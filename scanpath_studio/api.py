@@ -3749,11 +3749,14 @@ def render_parent_trial(
 
     Returns:
         ``{screen_id: figure}`` in the trial's order, ready to save as per-screen files.
-            A single-screen trial gives ``{"screen-1": figure}``.
+            A single-screen trial gives ``{"screen-1": figure}``. With
+            ``animate=True``, a screen with no fixations to replay is left out,
+            with a ``UserWarning`` naming it.
 
     Raises:
-        ValueError: A screen ID the trial does not have, or ``screens`` for a trial with
-            no screens to choose from.
+        ValueError: A screen ID the trial does not have, ``screens`` for a trial with
+            no screens to choose from, a screen named in ``screens`` with no
+            fixations to replay, or a replay of a trial no screen of which has any.
     """
     return _render_parent_trial(
         words,
@@ -3765,6 +3768,17 @@ def render_parent_trial(
         screens=screens,
         options=options,
     )
+
+
+def _fixated_screens(fixations: pd.DataFrame, pid: str, tid: str) -> set[str]:
+    """The screens of one reading that have at least one fixation."""
+    frame = _cn.to_canonical_frame(fixations)
+    if frame is None or frame.empty or SCREEN_ID not in frame:
+        return set()
+    own = (frame["participant_id"].astype(str) == str(pid)) & (
+        frame["trial_id"].astype(str) == str(tid)
+    )
+    return set(frame.loc[own, SCREEN_ID].dropna().astype(str))
 
 
 def _render_parent_trial(
@@ -3828,16 +3842,38 @@ def _render_parent_trial(
     drawn = [s for s in screen_ids if chosen is None or s in chosen]
     rendered: dict[str, go.Figure] = {}
     renderer = animate_scanpath if animate else plot_scanpath
+    fixated = _fixated_screens(fixations, pid, tid) if animate else set()
+    skipped = False
     previous = None
     for screen_id in drawn:
-        fig = renderer(
-            words,
-            fixations,
-            pid,
-            tid,
-            screen=screen_id,
-            **(options | (screen_options(screen_id) if screen_options else {})),
-        )
+        try:
+            fig = renderer(
+                words,
+                fixations,
+                pid,
+                tid,
+                screen=screen_id,
+                **(options | (screen_options(screen_id) if screen_options else {})),
+            )
+        except ValueError as exc:
+            # A screen the recording missed loads with its word boxes and no
+            # fixations; its replay has nothing to play, so the trial's other
+            # screens are still drawn, and one asked for by name is refused.
+            if (
+                not animate
+                or screen_id in fixated
+                or "no fixations to replay" not in str(exc)
+            ):
+                raise
+            empty = (
+                f"Screen {screen_id!r} of trial {tid!r} (participant {pid!r}) "
+                "has no fixations to replay"
+            )
+            if chosen is not None:
+                raise ValueError(f"{empty}.") from exc
+            warnings.warn(f"{empty}; it was left out.", UserWarning, stacklevel=3)
+            skipped = True
+            continue
         existing_meta = fig.layout.meta if isinstance(fig.layout.meta, dict) else {}
         fig.update_layout(
             meta={
@@ -3861,6 +3897,11 @@ def _render_parent_trial(
                 )
         previous = fig
         rendered[screen_id] = fig
+    if skipped and not rendered:
+        raise ValueError(
+            f"participant={pid!r}, trial={tid!r} has no fixations to replay "
+            "on any screen."
+        )
     return rendered
 
 

@@ -373,10 +373,13 @@ from scanpath_studio.illustration import illustration_reasons, resolve_label_rea
 from scanpath_studio.multipart import (
     SCREEN_ID,
     SCREEN_INDEX,
+    ScreensWithoutFixationsWarning,
     extract_part,
     has_screen_identity,
     screen_canvas_size,
     screen_rows,
+    screens_without_fixations,
+    screens_without_fixations_notice,
 )
 from scanpath_studio.plot_navigation import detail_section
 from scanpath_studio.plots import (
@@ -16093,9 +16096,10 @@ def _remap_proposed(schema: dict | None, frame_columns, canon: dict) -> dict:
     return proposed
 
 
-#: What a ✅ Save changes' stimulus join warned about (some readings
-#: found no word boxes), shown under the success line on the screen the save
-#: returns to. Not a `_remap_*` key: those are cleared when the save ends.
+#: What a ✅ Save changes warned about (some readings found no word boxes,
+#: or some screens have word boxes but no fixations), shown under the success
+#: line on the screen the save returns to. Not a `_remap_*` key: those are
+#: cleared when the save ends.
 STIMULUS_JOIN_NOTICE_KEY = "_stimulus_join_notice"
 
 
@@ -16107,7 +16111,8 @@ def _harmonize_noting_join(
     fixations: pd.DataFrame,
     rewrites: list | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """``harmonize_frames``, keeping its ``StimulusJoinWarning`` for the page
+    """``harmonize_frames``, keeping its ``StimulusJoinWarning`` and
+    ``ScreensWithoutFixationsWarning`` for the page
     (`_noting_join`). The columns whose values it changed (``data.Rewrite``)
     go into ``rewrites``."""
     words, fixations, _join, changed = _noting_join(
@@ -16119,7 +16124,8 @@ def _harmonize_noting_join(
 
 
 def _noting_join(build: Callable[[], _Built]) -> _Built:
-    """``build()``, keeping a ``StimulusJoinWarning`` it raises for the page.
+    """``build()``, keeping a ``StimulusJoinWarning`` or
+    ``ScreensWithoutFixationsWarning`` it raises for the page.
 
     ✅ Save changes reruns as soon as it saves, so a warning would only reach
     the server's terminal; this parks its text under
@@ -16130,7 +16136,9 @@ def _noting_join(build: Callable[[], _Built]) -> _Built:
         result = build()
     notices = []
     for record in caught:
-        if issubclass(record.category, StimulusJoinWarning):
+        if issubclass(
+            record.category, (StimulusJoinWarning, ScreensWithoutFixationsWarning)
+        ):
             notices.append(str(record.message))
         else:
             warnings.warn_explicit(
@@ -16640,10 +16648,15 @@ def _converted_entry(
             _DATASET_PROBLEM: [mapping_failure_problem(exc)]
         }
         return None
+    # Said again from the result, for a conversion the preview made: its
+    # warnings went by then, when nothing was being saved.
+    notices = []
     if result.join is not None and result.join.needs_warning:
-        # Said again for a conversion the preview made: its warning went by
-        # then, when nothing was being saved.
-        st.session_state[STIMULUS_JOIN_NOTICE_KEY] = [result.join.describe()]
+        notices.append(result.join.describe())
+    if missing := screens_without_fixations(result.words, result.fixations):
+        notices.append(screens_without_fixations_notice(missing))
+    if notices:
+        st.session_state[STIMULUS_JOIN_NOTICE_KEY] = notices
     if "raw_gaze" in added and (
         problem := raw_gaze_identity_problem(
             result.raw_gaze, {"words": result.words, "fixations": result.fixations}

@@ -89,8 +89,6 @@ print(words[columns].head(3))
 
 ::: scanpath_studio.api.list_parts
 
-::: scanpath_studio.api.check_data_health
-
 ::: scanpath_studio.api.run_analysis_recipe
 
 ## Plot

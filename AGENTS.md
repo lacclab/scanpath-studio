@@ -95,7 +95,7 @@ scanpath_studio/
 │  ├─ experimental_setup.py
 │  │                     display-geometry conversions + `SetupSnapshot` with per-group provenance
 │  ├─ persistence.py     the on-device recovery cache (loopback / desktop only)
-│  ├─ data_health.py     the Data page's *Data checks*
+│  ├─ data_health.py     the Data page's *Data checks* (experimental)
 │  ├─ synthetic.py       the hand-built ground-truth trial and the example import pair
 │  └─ update_sample_data.py, onestop_shard.py
 │                        maintainer scripts: regenerate the bundled demo; shard full OneStop
@@ -133,8 +133,8 @@ scanpath_studio/
 └─ Headless & distribution
    ├─ api.py             the public Python API (`load_scanpath_data`, `plot_scanpath`, `animate_scanpath`,
    │                     `compare_scanpaths`, `save_figure`, `figure_code`, …)
-   ├─ cli.py             `scanpath-studio`: `run`, `render`, `corpus`, `check`, `add`, `remove`, `open`, `cache`,
-   │                     `version`, `analyze`
+   ├─ cli.py             `scanpath-studio`: `run`, `render`, `corpus`, `add`, `remove`, `open`, `cache`,
+   │                     `version`, and the experimental `analyze` and `check`
    ├─ __init__.py        `__release__`, the lazy `__version__`, and lazy re-exports of `api.py`
    ├─ __main__.py, streamlit_entry.py
    │                     `python -m scanpath_studio` → the CLI; the script `run` hands to `streamlit run`
@@ -298,7 +298,12 @@ Some finished-but-unvalidated or unfinished features are off unless
   entries, `api.import_eyelink` / `load_eyelink` / `add_eyelink_dataset`, the
   CLI's `import-eyelink` and `render --eyelink-study` raise without the flag.
   `edf2asc` comes from the user's EyeLink Developers Kit (`SCANPATH_EDF2ASC`,
-  `PATH`, known install folders).
+  `PATH`, known install folders);
+- the data checks (`data_checks_enabled`): the Data page's *Data checks* panel
+  (recording quality checks, the comparison with planned trials, the
+  affected-readings review) is not offered, `api.check_data_health` raises and
+  the CLI's `check` is refused. The Scanpath view's notice when a check flags
+  most of a table stays, without its link to the panel.
 
 Hidden, not broken: the code and its tests stay, CLI flags still parse (they
 are only hidden from `--help`), and the docs site does not describe them.

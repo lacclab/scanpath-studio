@@ -588,3 +588,87 @@ class TestMultiplEYEFormatGate:
         assert at.session_state["wizard_dataset_format"] == "Generic"
         labels = [element.label for element in at.get("button_group")]
         assert "Dataset format" not in labels
+
+
+def _zero_duration_notice_app() -> None:
+    import streamlit as st
+
+    from scanpath_studio import tabs
+    from scanpath_studio.synthetic import load_synthetic_data
+
+    words, fixations = load_synthetic_data()
+    tabs.render_data_health_notice(
+        st.container(), words, fixations.assign(duration_ms=0.0), None
+    )
+
+
+class TestDataChecksGate:
+    """The data checks are experimental: the Data page offers no *Data checks*
+    panel, the API refuses ``check_data_health`` and the CLI hides ``check``.
+    The Scanpath view's notice when most of a table fails a check stays."""
+
+    def test_it_is_hidden_by_default(self):
+        assert constants.data_checks_enabled() is False
+
+    def test_the_experimental_flag_brings_it_back(self, monkeypatch):
+        monkeypatch.setenv(constants.EXPERIMENTAL_ENV_VAR, "1")
+        assert constants.data_checks_enabled() is True
+
+    def test_the_api_refuses_naming_the_env_var(
+        self, normalized_words_df, normalized_fixations_df
+    ):
+        with pytest.raises(ValueError, match=constants.EXPERIMENTAL_ENV_VAR):
+            api.check_data_health(normalized_words_df, normalized_fixations_df)
+
+    def test_the_package_resolves_it_but_does_not_list_it(self):
+        import scanpath_studio as sps
+
+        assert "check_data_health" not in sps.__all__
+        assert callable(sps.check_data_health)
+
+    def test_the_cli_refuses_check(self):
+        from scanpath_studio import cli
+
+        with pytest.raises(SystemExit, match=constants.EXPERIMENTAL_ENV_VAR):
+            cli.main(["check", "--sample"])
+
+    def test_the_cli_help_does_not_list_check(self, capsys, monkeypatch):
+        from scanpath_studio import cli
+
+        cli.main(["--help"])
+        assert "scanpath-studio check" not in capsys.readouterr().out
+        assert "check" not in cli._commands()
+        monkeypatch.setenv(constants.EXPERIMENTAL_ENV_VAR, "1")
+        cli.main(["--help"])
+        assert "scanpath-studio check" in capsys.readouterr().out
+
+    def test_the_data_page_offers_no_data_checks_panel(self):
+        from tests.conftest import pin_data_view
+
+        at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
+        at.session_state["data_source_choice"] = "Synthetic test trial"
+        # A session saved with the flag on falls back to the Overview.
+        at.session_state["data_inspection_panel"] = "Data checks"
+        pin_data_view(at)
+        at.run()
+        assert not at.exception, at.exception
+        panels = at.segmented_control(key="data_inspection_panel")
+        assert "Data checks" not in panels.options
+        assert panels.value == "Overview"
+        assert "Recording quality checks" not in [h.value for h in at.subheader]
+
+    @pytest.mark.parametrize("enabled", [False, True], ids=["default", "flag"])
+    def test_the_scanpath_notice_stays_and_links_only_with_the_flag(
+        self, monkeypatch, enabled
+    ):
+        if enabled:
+            monkeypatch.setenv(constants.EXPERIMENTAL_ENV_VAR, "1")
+        at = AppTest.from_function(_zero_duration_notice_app).run(timeout=60)
+        assert not at.exception, at.exception
+        (notice,) = [w.value for w in at.warning]
+        assert "Fixations lasting 0 ms or less" in notice
+        assert ("Data Management → Data checks" in notice) is enabled
+        assert (
+            bool([b for b in at.button if b.key == "data_health_notice_open"])
+            is enabled
+        )

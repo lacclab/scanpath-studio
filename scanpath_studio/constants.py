@@ -143,6 +143,23 @@ def derived_analysis_tables_enabled() -> bool:
     return experimental_features_enabled()
 
 
+def data_checks_enabled() -> bool:
+    """Whether the data checks are exposed as a feature of their own: the 🗂️
+    Data page's *Data checks* panel (recording quality checks, the comparison
+    with planned trials, the affected-readings review), ``api.check_data_health``
+    and the CLI's ``check`` command.
+
+    Off unless ``SCANPATH_EXPERIMENTAL`` is set: the checks are built and
+    tested, but which of them earn a place in the default build is not yet
+    settled. Off, the panel is not offered, the API raises and the CLI hides
+    its command. The Scanpath view's notice when a check flags most of a table
+    (`tabs.render_data_health_notice`) stays, since a column mapped to the
+    wrong field still draws a plausible figure; it just doesn't point at the
+    panel. ``data_health.py`` and ``study_checks.py`` stay importable.
+    """
+    return experimental_features_enabled()
+
+
 def multipleye_format_enabled() -> bool:
     """Whether a MultiplEYE session set can be added as one: the Add-dataset
     wizard's *Dataset format* choice, ``datasets.load_multipleye`` and

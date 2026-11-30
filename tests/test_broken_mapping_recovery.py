@@ -482,12 +482,14 @@ def test_the_scanpath_view_says_when_the_data_checks_fail_badly():
     """Duration mapped to the word labels: every fixation reads as 0 ms and
     the figure still draws. The Scanpath view says so and links the checks."""
     at = _boot()
-    assert not any("Data checks found problems" in w.value for w in at.warning)
+    assert not any("Values in this dataset look wrong" in w.value for w in at.warning)
 
     at = _remap(at, {"col_map_fix_duration": "CURRENT_FIX_INTEREST_AREA_LABEL"})
 
     assert not at.exception
-    (notice,) = [w.value for w in at.warning if "Data checks found problems" in w.value]
+    (notice,) = [
+        w.value for w in at.warning if "Values in this dataset look wrong" in w.value
+    ]
     assert "**Fixations lasting 0 ms or less**: 3,009 of 3,020 fixation rows." in (
         notice
     )

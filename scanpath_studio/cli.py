@@ -5450,7 +5450,6 @@ usage:
   scanpath-studio corpus …         render a corpus figure from a tidy CSV
   scanpath-studio recipe …         reproduce a cohort or difference profile CSV from its recipe
   scanpath-studio publication …    render a publication figure recipe
-  scanpath-studio check …          run the Data checks on your tables
   scanpath-studio add NAME …       add your tables to the app's dataset list
   scanpath-studio remove NAME      remove a dataset you added from that list
   scanpath-studio annotations export|import NAME …
@@ -5497,21 +5496,29 @@ _COMMANDS = (
 
 def _commands() -> tuple[str, ...]:
     """The commands this build offers: `analyze` is experimental, like the other
-    computed measures (`constants.computed_measures_enabled`)."""
-    from .constants import computed_measures_enabled
+    computed measures (`constants.computed_measures_enabled`), and so are
+    `check` (`constants.data_checks_enabled`) and `import-eyelink`."""
+    from .constants import computed_measures_enabled, data_checks_enabled
 
     return tuple(
         c
         for c in _COMMANDS
         if (c != "analyze" or computed_measures_enabled())
+        and (c != "check" or data_checks_enabled())
         and (c != "import-eyelink" or eyelink_import_enabled())
     )
 
 
 def _help_text() -> str:
-    from .constants import computed_measures_enabled
+    from .constants import computed_measures_enabled, data_checks_enabled
 
     text = _HELP
+    if data_checks_enabled():
+        text = text.replace(
+            "  scanpath-studio add NAME …",
+            "  scanpath-studio check …          run the Data checks on your tables\n"
+            "  scanpath-studio add NAME …",
+        )
     if computed_measures_enabled():
         text = text.replace(
             "  scanpath-studio corpus …",
@@ -5631,6 +5638,13 @@ def main(argv: list[str] | None = None) -> None:
     elif argv[0] == "corpus":
         corpus(argv[1:])
     elif argv[0] == "check":
+        from .constants import EXPERIMENTAL_ENV_VAR, data_checks_enabled
+
+        if not data_checks_enabled():
+            raise SystemExit(
+                "scanpath-studio: `check` is experimental and off by default. "
+                f"Set {EXPERIMENTAL_ENV_VAR}=1 to use it anyway."
+            )
         check(argv[1:])
     elif argv[0] == "add":
         add(argv[1:])

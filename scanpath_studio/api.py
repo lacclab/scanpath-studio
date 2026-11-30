@@ -78,6 +78,7 @@ from .constants import (  # noqa: E402
     UNIFORM_COLOR_FIELD,
     comparison_palette_style,
     computed_measures_enabled,
+    data_checks_enabled,
     drift_correction_enabled,
     palette_settings,
 )
@@ -1488,6 +1489,9 @@ def check_data_health(
     boxes with no area or no finite position, and per-screen screen sizes that are not
     finite and positive. Nothing is changed or dropped.
 
+    Experimental (`constants.data_checks_enabled`): raises ``ValueError`` unless
+    ``SCANPATH_EXPERIMENTAL=1``.
+
     Each row of the result is one check that found something:
 
     | Column | What it holds |
@@ -1511,12 +1515,20 @@ def check_data_health(
     Returns:
         The findings; an empty frame when every check passed.
 
+    Raises:
+        ValueError: The experimental features are off.
+
     Examples:
         ```python
         words, fixations = sps.load_scanpath_data("ia.csv", "fixations.csv")
         print(sps.check_data_health(words, fixations))
         ```
     """
+    if not data_checks_enabled():
+        raise ValueError(
+            "check_data_health is experimental and off by default. Set "
+            f"{EXPERIMENTAL_ENV_VAR}=1 to use it anyway."
+        )
     from .data_health import findings_frame
 
     return findings_frame(_health_findings(words, fixations, raw_gaze))

@@ -190,6 +190,7 @@ from scanpath_studio.constants import (
     WORD_LABEL_COLOR,
     compare_palette_color,
     computed_measures_enabled,
+    data_checks_enabled,
     derived_analysis_tables_enabled,
     drift_correction_enabled,
     icon_html,
@@ -18082,10 +18083,13 @@ def render_data_health_notice(
     The figure is drawn either way, and looks plausible: a duration mapped to
     a column of words draws every fixation at the smallest size. So when a
     check flags most of a table (`serious_health_lines`), say so above the
-    plot and point to 🗂️ Data Management → *Data checks*, where the rows are
-    listed. ``host`` is a slot drawn on every run. Without ``positions_drawn``
+    plot. ``host`` is a slot drawn on every run. Without ``positions_drawn``
     (a chart with no screen axis) the checks on screen positions are left out,
     since that figure draws none.
+
+    The notice is drawn in every build. Only when the Data checks panel is
+    offered (`constants.data_checks_enabled`) does it point to 🗂️ Data
+    Management → *Data checks*, where the rows are listed.
     """
     findings = _dataset_health_findings(words, fixations, raw_gaze)
     if not positions_drawn:
@@ -18095,15 +18099,19 @@ def render_data_health_notice(
     lines = serious_health_lines(findings)
     if not lines:
         return
+    panel = data_checks_enabled()
     box = host.container(key="data_health_notice")
     box.warning(
-        "Data checks found problems that may affect this figure.  \n"
+        "Values in this dataset look wrong and may affect this figure.  \n"
         + "  \n".join(lines)
-        + "  \nSee **Data Management → Data checks** for the rows. If a field "
-        "is mapped to the wrong column, change it under **Edit dataset**, or "
-        "remove the dataset and add its files again.",
+        + "  \n"
+        + ("See **Data Management → Data checks** for the rows. " if panel else "")
+        + "If a field is mapped to the wrong column, change it under **Edit "
+        "dataset**, or remove the dataset and add its files again.",
         icon=ICONS["warning"],
     )
+    if not panel:
+        return
     from scanpath_studio.app import open_dataset_panel
 
     box.button(

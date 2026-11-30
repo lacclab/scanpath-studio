@@ -1,27 +1,20 @@
 # Usage stats
 
-## 2026-11-23
+## 2026-11-30
 
-- PyPI: last_day 83 / last 7 days 204 / last 30 days 895. Without mirrors (UTC days up to 2026-11-22): last 7 days 204 vs previous 7 days 315 (-111).
-- PyPI top OS (30d): Linux 42, Darwin 14. Top Python (30d): 3.11 22, 3.12 22, 3.14 7. Latest version 0.47.0, uploaded 2026-11-22 (1 days ago).
-- Desktop bundles (v0.47.0): ScanpathStudio-linux-x86_64.tar.gz 1 (new 1), ScanpathStudio-windows-x86_64-setup.exe 3 (new 3), ScanpathStudio-windows-x86_64.zip 0 (new 0). All-time across releases: 261 (+21).
-- Repo: 8 (+0) stars / 0 (+0) forks / 1 (+0) watchers / 6 (+3) open issues.
-- Traffic, last 14 days: 95 views (15 uniques), 1209 clones (211 uniques).
-- Top referrers: lacclab.github.io (5), github.com (5). Top paths: /lacclab/scanpath-studio (23), /lacclab/scanpath-studio/issues (6), /lacclab/scanpath-studio/pulls (6).
-- Flags: new release(s) since last snapshot: v0.47.0; PyPI downloads spike on 2026-11-22: 83 (7-day avg 17.7); clones spike on 2026-11-19: 129 (7-day avg 31.7); clones spike on 2026-11-22: 379 (7-day avg 46.1); views spike on 2026-11-22: 47 (7-day avg 2.7).
-- (Compared with snapshot 2026-11-16.)
+- PyPI: last_day 4 / last 7 days 424 / last 30 days 1073. Without mirrors (UTC days up to 2026-11-29): last 7 days 424 vs previous 7 days 204 (+220).
+- PyPI top OS (30d): Linux 63, Darwin 28. Top Python (30d): 3.11 40, 3.12 36, 3.14 9. Latest version 0.50.0, uploaded 2026-11-27 (3 days ago).
+- Desktop bundles (v0.50.0): ScanpathStudio-linux-x86_64.tar.gz 1 (new 1), ScanpathStudio-macos-arm64.dmg 1 (new 1), ScanpathStudio-windows-x86_64-setup.exe 1 (new 1), ScanpathStudio-windows-x86_64.zip 0 (new 0). All-time across releases: 276 (+15).
+- Repo: 8 (+0) stars / 0 (+0) forks / 1 (+0) watchers / 16 (+10) open issues.
+- Traffic, last 14 days: 132 views (14 uniques), 6149 clones (785 uniques).
+- Top referrers: lacclab.github.io (2), github.com (1). Top paths: /lacclab/scanpath-studio (21), /lacclab/scanpath-studio/issues (16), /lacclab/scanpath-studio/pulls (11).
+- Flags: new release(s) since last snapshot: v0.48.0, v0.49.0, v0.50.0; PyPI downloads spike on 2026-11-23: 105 (7-day avg 29.1); PyPI downloads spike on 2026-11-25: 131 (7-day avg 35.4); clones spike on 2026-11-23: 804 (7-day avg 97.7); clones spike on 2026-11-24: 2038 (7-day avg 210.6); views spike on 2026-11-24: 39 (7-day avg 10.4).
+- (Compared with snapshot 2026-11-23.)
 
 ## Last 30 days
 
 | date | PyPI downloads | views | uniques | clones | unique clones |
 |---|---|---|---|---|---|
-| 2026-10-24 | 29 | 0 | 0 | 29 | 6 |
-| 2026-10-25 | 9 | 3 | 2 | 5 | 1 |
-| 2026-10-26 | 3 | 14 | 3 | 71 | 11 |
-| 2026-10-27 | 109 | 12 | 2 | 205 | 48 |
-| 2026-10-28 | 56 | 13 | 7 | 31 | 15 |
-| 2026-10-29 | 35 | 15 | 15 | 11 | 8 |
-| 2026-10-30 | 5 | 3 | 3 | 8 | 6 |
 | 2026-10-31 | 23 | 1 | 1 | 32 | 6 |
 | 2026-11-01 | 15 | 6 | 5 | 33 | 6 |
 | 2026-11-02 | 7 | 2 | 2 | 19 | 6 |
@@ -45,3 +38,10 @@
 | 2026-11-20 | 7 | 3 | 3 | 78 | 33 |
 | 2026-11-21 | 1 | 1 | 1 | 36 | 19 |
 | 2026-11-22 | 83 | 47 | 3 | 379 | 48 |
+| 2026-11-23 | 105 | 7 | 1 | 804 | 102 |
+| 2026-11-24 | 18 | 39 | 2 | 2038 | 213 |
+| 2026-11-25 | 131 | 9 | 3 | 1476 | 309 |
+| 2026-11-26 | 21 | 4 | 2 | 516 | 108 |
+| 2026-11-27 | 127 | 0 | 0 | 504 | 130 |
+| 2026-11-28 | 18 | 7 | 2 | 71 | 27 |
+| 2026-11-29 | 4 | 0 | 0 | 56 | 14 |

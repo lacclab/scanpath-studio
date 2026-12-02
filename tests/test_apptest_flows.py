@@ -899,7 +899,7 @@ class TestRecoveryCachePanelFlow:
         copies it: the list names it, beside the datasets you added, with its
         size and folder, and its own 🗑
         deletes its files — only after a confirmation, and only its files."""
-        from scanpath_studio import app, datasets
+        from scanpath_studio import datasets
 
         potec = tmp_path / "downloads" / "PoTeC"
         tsv = potec / "eyetracking_data" / "scanpaths" / "reader1.tsv"
@@ -930,10 +930,8 @@ class TestRecoveryCachePanelFlow:
         body = " ".join(str(m.value) for m in at.markdown)
         assert "This deletes 1 file of **PoTeC** (2.0 KB)" in body
         assert tsv.is_file(), "nothing goes before Delete"
-        # AppTest replays the script when a dialog button is clicked.
-        at.session_state[app.DELETE_DOWNLOAD_REQUEST_KEY] = (
-            "PoTeC — Potsdam Textbook Corpus"
-        )
+        # A button inside the dialog reruns only the dialog, as in the browser;
+        # the dialog's own rerun brings the page and its toast back.
         at.button(key="saved_here_delete_confirm").click()
         _rerun(at, view=VIEW_DATA)
         assert not at.exception, at.exception
@@ -969,11 +967,7 @@ class TestRecoveryCachePanelFlow:
         body = " ".join(str(m.value) for m in at.markdown)
         assert "the view, trial and plot settings you left" in body
         assert (tmp_path / "manifest.json").is_file(), "nothing goes before Delete"
-        # A dialog's click reruns only the dialog in a browser; AppTest replays
-        # the script, so re-arm it as `conftest.arm_debug_dialog` does.
-        from scanpath_studio import app
-
-        at.session_state[app.CLEAR_SAVED_REQUEST_KEY] = True
+        # A button inside the dialog reruns only the dialog, as in the browser.
         at.button(key="saved_here_clear_confirm").click()
         at.run(timeout=60)
         assert not at.exception, at.exception

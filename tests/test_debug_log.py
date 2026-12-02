@@ -281,9 +281,9 @@ def test_the_run_logs_its_computations_and_selections():
 def _boot_with_debug_open(**session) -> AppTest:
     """Boot with the Debug drawer open.
 
-    Its widgets render only while it is open, and `arm_debug_dialog` has to be
-    repeated before every run (AppTest replays the whole script rather than
-    rerunning the dialog fragment).
+    Its widgets render only while it is open. A flip of its toggle reruns only
+    the drawer, which then keeps itself open; any other run replays the whole
+    script and needs `arm_debug_dialog` first.
     """
     at = AppTest.from_file(APP_SCRIPT)
     for key, value in session.items():
@@ -309,8 +309,7 @@ def test_the_toggle_reveals_the_panel():
     toggles = [t for t in at.toggle if t.key == debug_log._DEBUG_TOGGLE_KEY]
 
     # Turning it on renders the panel: a level filter, a Clear button, a state
-    # snapshot and the JSON download.
-    arm_debug_dialog(at)
+    # snapshot and the JSON download, in the drawer the flip kept open.
     at = toggles[0].set_value(True).run(timeout=90)
     assert not at.exception, at.exception
     assert [s for s in at.selectbox if s.key == "_debug_level"]
@@ -364,11 +363,13 @@ class TestTheGroundTruthTrialIsAlwaysAvailable:
         assert "Hand-drawn sample" in at.session_state["_data_source_entries"]
         assert "Synthetic test trial" not in at.session_state["_data_source_entries"]
 
-        arm_debug_dialog(at)
+        # The flip reruns the page, so the list beside the drawer has it at once,
+        # and the drawer stays open.
         at.toggle(key=debug_log._DEBUG_TOGGLE_KEY).set_value(True).run(timeout=60)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         entries = at.session_state["_data_source_entries"]
         assert "Synthetic test trial" in entries, entries
+        assert at.toggle(key=debug_log._DEBUG_TOGGLE_KEY).value is True
 
     def test_selecting_it_loads_the_ground_truth_trial(self):
         """A `?source=synthetic` link resolves — the token stays in the
@@ -394,10 +395,10 @@ def test_the_url_param_does_not_override_turning_it_off():
     at.run(timeout=90)
     toggle = next(t for t in at.toggle if t.key == debug_log._DEBUG_TOGGLE_KEY)
     assert toggle.value is True, "the ?debug=1 seed should show the toggle on"
-    arm_debug_dialog(at)
     at = toggle.set_value(False).run(timeout=90)
     assert not at.exception, at.exception
     assert at.session_state[debug_log.DEBUG_STATE_KEY] is False
+    assert at.toggle(key=debug_log._DEBUG_TOGGLE_KEY).value is False
     assert not [s for s in at.selectbox if s.key == "_debug_level"]
 
 

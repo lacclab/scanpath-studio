@@ -84,14 +84,25 @@ def app_url():
 
 
 @pytest.fixture(scope="module")
-def browser():
-    with sync_api.sync_playwright() as pw:
-        try:
-            browser = pw.chromium.launch()
-        except sync_api.Error as exc:
-            pytest.skip(f"no Chromium for Playwright ({exc.message.splitlines()[0]})")
-        yield browser
-        browser.close()
+def pw():
+    """The module's one Playwright driver: a thread runs only one at a time."""
+    with sync_api.sync_playwright() as driver:
+        yield driver
+
+
+def _launch(pw, **options):
+    """Chromium with ``options``, or skip the test when Playwright has none."""
+    try:
+        return pw.chromium.launch(**options)
+    except sync_api.Error as exc:
+        pytest.skip(f"no Chromium for Playwright ({exc.message.splitlines()[0]})")
+
+
+@pytest.fixture(scope="module")
+def browser(pw):
+    browser = _launch(pw)
+    yield browser
+    browser.close()
 
 
 def _open(browser, url: str):
@@ -1005,6 +1016,53 @@ def test_the_rail_fits_between_the_header_and_the_window_edge(app_url, browser):
         page.get_by_role("option", name="Elapsed time by fixation index").wait_for()
     finally:
         page.context.close()
+
+
+def test_the_page_keeps_its_width_whether_or_not_it_scrolls(app_url, pw):
+    """The Scanpath view fits its figure to the column's width and the window's
+    height, so the page can end within a few pixels of the window's bottom
+    edge. Where a scrollbar takes room, a column that narrowed as the page
+    started to scroll would shrink the figure until the page fit, which takes
+    the scrollbar away, widens the column and grows the figure back, so the
+    whole page would shake every frame. The page keeps its scrollbar's room
+    whether it scrolls or not, so the column never changes width with it."""
+    # Playwright launches with `--hide-scrollbars`; without it, headless
+    # Chromium draws Streamlit's thin scrollbar in its own room, as Windows,
+    # Linux and a Mac set to always show scroll bars do. The `room` check
+    # below fails rather than passes should a browser give it none.
+    browser = _launch(pw, ignore_default_args=["--hide-scrollbars"])
+    try:
+        context = browser.new_context(viewport={"width": 1440, "height": 900})
+        page = context.new_page()
+        page.goto(app_url)
+        _settle(page)
+        frame = _plot_frame(page, "single_anim")
+        frame.locator("#truescale-single_anim .main-svg").first.wait_for()
+        measure = """() => {
+            const main = document.querySelector('[data-testid="stMain"]');
+            const plot = [...document.querySelectorAll('iframe')]
+                .find(f => f.title === 'Animated scanpath replay');
+            return {
+                scrolls: main.scrollHeight > main.clientHeight,
+                room: main.offsetWidth - main.clientWidth,
+                column: main.clientWidth,
+                plot: plot.getBoundingClientRect().width,
+            };
+        }"""
+        scrolling = page.evaluate(measure)
+        assert scrolling["scrolls"], "the page no longer scrolls; the check is moot"
+        assert scrolling["room"] > 0, "the scrollbar takes no room"
+        page.locator('[data-testid="stMainBlockContainer"]').evaluate(
+            "block => { block.style.height = '200px'; block.style.overflow = 'hidden'; }"
+        )
+        _next_frame(page)
+        _next_frame(page)
+        fitting = page.evaluate(measure)
+        assert not fitting["scrolls"], "the page still scrolls; the check is moot"
+        assert fitting["column"] == scrolling["column"], (scrolling, fitting)
+        assert fitting["plot"] == scrolling["plot"], (scrolling, fitting)
+    finally:
+        browser.close()
 
 
 def test_simple_opens_on_the_replay_with_its_own_controls(simple_page):

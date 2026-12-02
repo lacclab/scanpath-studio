@@ -4725,6 +4725,8 @@ Developed with AI assistance. Cross-check results before publishing.
 ### Fixed
 
 - The dataset library and the current dataset's Overview show Unknown under Participants for a dataset with no participant column, instead of counting its placeholder reader as 1.
+- Turning Debug mode on or off adds or removes the Synthetic test trial in the dataset list right away, with the Debug drawer kept open, instead of on your next click.
+- Deleting a downloaded dataset under Saved work closes the confirmation and confirms what was freed at once, instead of leaving the dialog open to say the dataset is no longer on this computer.
 
 ## Release v0.50.0
 

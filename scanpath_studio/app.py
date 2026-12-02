@@ -1479,6 +1479,11 @@ def _announce_download_deleted() -> None:
 @guarded()
 def _delete_download_dialog(choice: str) -> None:
     """Confirm deleting one downloaded corpus, saying what goes and what stays."""
+    # **Delete** reruns only this dialog, and its files are gone by then, so
+    # check for it before looking the corpus up: the whole page reruns, which
+    # closes the dialog and announces what was freed.
+    if st.session_state.get(DOWNLOAD_DELETED_KEY):
+        rerun()
     row = next((r for r in downloaded_public_datasets() if r.choice == choice), None)
     if row is None:
         st.markdown("This dataset is no longer on this computer.")
@@ -1509,8 +1514,6 @@ def _delete_download_dialog(choice: str) -> None:
         on_click=_delete_download,
         args=(choice,),
     )
-    if st.session_state.get(DOWNLOAD_DELETED_KEY):
-        rerun()  # the whole page, which closes this dialog
 
 
 def _show_dataset_library() -> None:

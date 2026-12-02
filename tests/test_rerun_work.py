@@ -226,9 +226,9 @@ def work(monkeypatch) -> Work:
 
     real_miss = cache_utils.CachedFunc._handle_cache_miss
 
-    def miss(self, cache, value_key, func_args, func_kwargs):
+    def miss(self, cache, value_key, func_args, func_kwargs, *rest):
         record(f"miss in {self._info.func.__qualname__}", func_args, func_kwargs)
-        return real_miss(self, cache, value_key, func_args, func_kwargs)
+        return real_miss(self, cache, value_key, func_args, func_kwargs, *rest)
 
     monkeypatch.setattr(cache_utils.CachedFunc, "_handle_cache_miss", miss)
 

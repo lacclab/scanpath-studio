@@ -339,13 +339,13 @@ def picker_trial_id(option: str) -> str:
 
 
 def arm_debug_dialog(at) -> None:
-    """Ask for the Debug drawer on the *next* run.
+    """Ask for the Debug drawer on the *next* full run.
 
-    Call it before **every** ``at.run()`` in a flow that drives the dialog, not
-    just the first. In a browser an interaction inside a dialog reruns only the
-    dialog — a fragment — so the modal stays open on its own; ``AppTest`` has no
-    fragment reruns and replays the whole script, which pops the request flag.
-    Re-arming is how a test says "the user has not dismissed it yet".
+    A full ``at.run()`` replays the whole script, which pops the request flag,
+    so call it before each one that should find the drawer open. Not before an
+    interaction with a widget inside the drawer: that reruns only the drawer, as
+    in a browser, and re-arming it there would hide an app that lets the drawer
+    close.
     """
     from scanpath_studio import debug_log
 

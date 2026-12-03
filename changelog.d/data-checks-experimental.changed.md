@@ -1,0 +1,1 @@
+Data checks are now experimental: the Data Management panel, `scanpath-studio check` and `check_data_health` need `SCANPATH_EXPERIMENTAL=1`. The Scanpath view still warns when most of a table looks wrong.

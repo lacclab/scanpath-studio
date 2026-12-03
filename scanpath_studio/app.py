@@ -155,6 +155,7 @@ from scanpath_studio.constants import (
     WIZARD_LEAVE_KEY,
     WIZARD_STAY_KEY,
     WORD_LABEL_COLOR,
+    data_checks_enabled,
     icon_html,
     md_literal,
     plural,
@@ -6348,10 +6349,16 @@ def _render_current_dataset(
     """Render the selected task with the trial pool it describes."""
     render_dataset_inspection_head(token)
     with st.container(key="tutorial_data_inspection"):
-        st.session_state.setdefault(DATA_INSPECTION_KEY, "Overview")
+        panels = ["Overview", "Tables", "Data checks", "Annotations"]
+        if not data_checks_enabled():
+            panels.remove("Data checks")
+        # A panel this build does not offer (Data checks, restored from a
+        # session that had the experimental flag on) opens on the Overview.
+        if st.session_state.get(DATA_INSPECTION_KEY) not in panels:
+            st.session_state[DATA_INSPECTION_KEY] = "Overview"
         panel = st.segmented_control(
             "Inspect dataset",
-            ["Overview", "Tables", "Data checks", "Annotations"],
+            panels,
             required=True,
             label_visibility="collapsed",
             key=DATA_INSPECTION_KEY,

@@ -91,14 +91,14 @@ Annotations, Stimulus & context and Comparisons are absent in Essentials.
 | ✏️ Edit dataset | A change re-normalizes and keeps the column-name map |
 | Empty annotations | Data → Current dataset → Annotations on a dataset with none: Full shows **Open Scanpath → Annotations**, which lands on that subtab. |
 | Data page links | The table button beside the dataset picker (Scanpath and Corpus Analysis) opens Data → Current dataset → **Tables**; Full → Annotations subtab → *Data Management → Annotations* opens the **Annotations** panel. |
-| Current dataset | Overview counts the filtered trials. Averages and table coverage describe the same selection. A recording row jumps to its table on a page with all six tables. Data checks cover the whole dataset even when the filters leave zero trials. |
+| Current dataset | Overview counts the filtered trials. Averages and table coverage describe the same selection. A recording row jumps to its table on a page with all six tables. Data checks (experimental) cover the whole dataset even when the filters leave zero trials. |
 | Dataset library | Search or filter by source, sort, and open a dataset. Opening another dataset with unsaved edits offers to keep or discard the draft. Renaming an upload preserves its annotations, saved selection and comparison identity. |
 | Saved work | Local recovery and downloaded corpora are accessible even when the current dataset fails to load. |
 | Mapping recovery | Upload a Fixations table with an unrecognized duration, press Add dataset, activate the blocker with Enter, and map a seconds column. The duration picker receives focus and shows two converted values. |
 | Dataset credit | Credit an unpublished lab dataset and a second comparison dataset. The saved README identifies which supplies the exported trials and BibTeX contains both references. |
 | Texts table | On the demo, each text lists every screen once, except Answers (and Feedback where a reader answered wrong): one copy per reader, marked *seen by*, with the *Differs by reader* column naming them. |
 | Metadata tables | Their columns appear as trial filters, chips and in the export bundle |
-| Data checks | Each check that found rows says how many, where, and what happens to them |
+| Data checks (experimental: `SCANPATH_EXPERIMENTAL=1`) | Each check that found rows says how many, where, and what happens to them. With the flag off the panel, `check` and `check_data_health` are gone, and the Scanpath view's notice still shows without its link |
 | Run sheet | A missing planned reading, a raw-gaze-only reading and a planned omission have separate outcomes |
 | Reviewer notes | A disputed screen note can be inspected before import and independent edits in two local sessions survive reopening |
 

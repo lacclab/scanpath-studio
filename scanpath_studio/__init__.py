@@ -12,7 +12,6 @@ __all__ = [
     "attach_stimulus_images",
     "build_authored_scanpath",
     "cache_status",
-    "check_data_health",
     "check_for_updates",
     "cite",
     "clear_cache",
@@ -74,6 +73,10 @@ _HELD_BACK_EXPORTS = frozenset(
 # its entries resolve, and raise without SCANPATH_EXPERIMENTAL=1, but are not
 # listed.
 _HELD_BACK_EXPORTS |= {"add_eyelink_dataset", "import_eyelink", "load_eyelink"}
+# The data checks are experimental too (`constants.data_checks_enabled`):
+# `check_data_health` resolves, and raises without SCANPATH_EXPERIMENTAL=1, but
+# is not listed.
+_HELD_BACK_EXPORTS |= {"check_data_health"}
 # `load_multipleye` is experimental too (`constants.multipleye_format_enabled`):
 # it resolves, and raises without SCANPATH_EXPERIMENTAL=1, but is not listed.
 _DATASET_EXPORTS = frozenset({"load_potec", "load_multipleye", "load_onestop"})

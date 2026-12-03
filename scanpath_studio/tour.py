@@ -130,7 +130,7 @@ TUTORIALS = (
             TutorialStep(
                 "Check what loaded",
                 "In **Current dataset → Overview**, check the participant and trial counts. "
-                "Open **Tables** to inspect the records or **Data checks** to review problems.",
+                "Open **Tables** to inspect the records.",
                 ".st-key-tutorial_data_inspection",
                 view=_VIEW_DATA,
             ),

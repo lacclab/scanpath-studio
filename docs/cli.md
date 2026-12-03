@@ -4,8 +4,8 @@ description: "Command-line reference for scanpath-studio: launch the app, or ren
 
 # CLI reference
 
-`scanpath-studio` launches the app. Use these commands to create figures,
-check data and manage saved work without opening the app:
+`scanpath-studio` launches the app. Use these commands to create figures
+and manage saved work without opening the app:
 
 | Command | What it does |
 | --- | --- |
@@ -14,7 +14,6 @@ check data and manage saved work without opening the app:
 | [`publication`](#publication) | Export a saved figure recipe or open it as an offline editor |
 | [`corpus`](#corpus) | Render a corpus figure from a tidy CSV you already have |
 | [`recipe`](#recipe) | Recreate a cohort profile CSV from its saved recipe |
-| [`check`](#check) | Run the Data checks on your tables |
 | [`add`](#add) | Add your tables to the app's dataset list |
 | [`remove`](#remove) | Remove a dataset you added from that list |
 | [`annotations`](#annotations) | Read or write a dataset's favorites, tags and notes |
@@ -242,8 +241,6 @@ scanpath-studio render --sample -p l37_273 -t l37_273_2_2_2_Adv --screen Paragra
 
 To plot the same reading's pupil area over its recorded clock, use
 `--x-field timestamp_ms --y-field pupil_area` with `--sample-raw-gaze`.
-`scanpath-studio check --sample` includes the raw table and reports how many
-samples have missing positions.
 
 When `--raw-gaze` is the only input, it is the dataset. `--list-trials` lists
 its trials, and `render` draws the chosen trial's samples as recorded. No
@@ -283,7 +280,7 @@ snake_case spellings). When one isn't, `render` stops and prints which field it
 could not find, the names it looked for, the columns your table has, and a
 mapping to start from. Pass that mapping back as JSON, inline or as a path to
 a `.json` file, with `--word-schema` (the `--words` table) and/or
-`--fix-schema` (the `--fixations` table). `check` takes the same two flags.
+`--fix-schema` (the `--fixations` table).
 
 ```bash
 scanpath-studio render --words ia.csv --fixations fix.csv \
@@ -351,40 +348,6 @@ scanpath-studio recipe profile.recipe.json --words words.csv --fixations fixatio
 from docs_support import cli_reference
 
 print(cli_reference("recipe"))
-```
-
-## check
-
-`check` runs the **:material/database: Data Management** page's **Data checks**
-on your tables without opening the app. It looks for:
-
-- fixations lasting 0 ms or less, or with an infinite duration or onset;
-- fixations and raw gaze samples with no finite position, or one more than a
-  million pixels off the screen;
-- word boxes with no area, or no finite position or size within a million
-  pixels;
-- screen sizes that are not finite and positive.
-
-Each finding gives the rows and trials affected, a few example rows, and what
-the app does with them. `check` changes nothing and exits 0 whatever it finds.
-`--json` prints the table
-[`check_data_health`][scanpath_studio.api.check_data_health] returns. In example rows,
-missing values are `null` and infinite values are the strings `"Infinity"` or
-`"-Infinity"`. To save a QC record, use `--json-report`. Its `tables` object
-counts the source rows read, the rows with usable identifiers, and the
-normalized rows checked. Stimulus words shared across readings can expand into
-more checked rows. The report distinguishes empty tables, blank rows and rows
-with missing participant or trial IDs. Its `findings` list matches `--json`.
-
-```bash
-scanpath-studio check --words ia.csv --fixations fixations.csv
-scanpath-studio check --raw-gaze gaze_samples.csv --json
-```
-
-```python exec="true"
-from docs_support import cli_reference
-
-print(cli_reference("check"))
 ```
 
 ## add

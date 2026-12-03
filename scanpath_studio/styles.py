@@ -41,6 +41,19 @@ def get_app_css() -> str:
            narrower `overflow-x: auto` and are unaffected by clipping here. */
         overflow-x: hidden;
     }
+    /* The page keeps its scrollbar's room even while it fits the window, so
+       a column is as wide when the page scrolls as when it doesn't. The
+       Scanpath view fits its figure to its column's width and the window's
+       height, which can end the page within a few pixels of the window's
+       bottom edge. Where a scrollbar takes room (Windows, Linux, a Mac set to
+       always show scroll bars), the scrollbar appearing would narrow the
+       column and shrink the figure until the page fit, which takes the
+       scrollbar away, widens the column and grows the figure back — every
+       frame, shaking the whole page. Overlay scrollbars take no room, so
+       this changes nothing where they are drawn. */
+    [data-testid="stMain"] {
+        scrollbar-gutter: stable;
+    }
     /* The page's side gutters. Streamlit's wide layout reserves ~5rem
        either side, which on this app is ~10rem of nothing beside the widest
        things it draws — the scanpath canvas plus its rail, the Corpus tables,

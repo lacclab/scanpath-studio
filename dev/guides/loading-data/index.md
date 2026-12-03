@@ -91,7 +91,6 @@ print(sps.list_trials(words, fixations))
 
 ```
 scanpath-studio render --words ia.csv --fixations fixations.csv --list-trials
-scanpath-studio check --words ia.csv --fixations fixations.csv
 ```
 
 For raw gaze, metadata and explicit column mappings, see the [loaders](https://lacclab.github.io/scanpath-studio/dev/api/#load-your-data) and [CLI input options](https://lacclab.github.io/scanpath-studio/dev/cli/#flags-input).
@@ -162,15 +161,13 @@ The table has one row per reading: `participant_id`, `trial_id`, `screen_id` for
 
 Click a table name to jump to its rows. **Tables** shows fixations, words, raw gaze samples, participants, trials and texts on one page. When you attach a participant, trial or text metadata file, that table shows the complete file.
 
-**Data checks** looks for unusable values in the whole dataset, including trials outside the filters. **Annotations** lets you review, import and export the dataset’s favorites, tags and notes. A script can read and write them too; see [Annotations from a script](#annotations-from-a-script).
+**Annotations** lets you review, import and export the dataset’s favorites, tags and notes. A script can read and write them too; see [Annotations from a script](#annotations-from-a-script).
 
 To switch datasets, open **Dataset library**. Search by name or filter by source, then click a dataset to open its overview. **Saved work** shows what will reopen next time. On a local install, **Dataset downloads** lists the public datasets on disk and lets you choose where future downloads go.
 
 Use **Edit dataset** to change its name, column mapping, recording setup or metadata, then click **Save changes**. **Download setup file** saves the mapping, recording setup and character-box merge, so you can apply them to similar data.
 
 The editor offers only the columns kept when the dataset was added. To use a column that isn't listed, remove the dataset and add it again from its files, mapping the column or keeping it under **Extra fields to keep**.
-
-Under **Data checks**, **Compare with planned trials (optional)** accepts a CSV with `participant_id` and `trial_id`. Add `screen_id` to check an individual screen. Enter a reason in `planned_omission` for readings you intended to omit and leave it blank for the rest. The report distinguishes missing readings, unscheduled recordings, and readings with raw gaze alone. **Review affected readings** shows all the rows behind a finding, one reading at a time, while your trial filters stay in place.
 
 Excel imports use the first worksheet and show its name. ID columns preserve literal labels such as `01` and `NA`. Leave a cell empty for a missing ID. On restoring a pilot setup, the wizard names files whose headers or time units differ from the saved mapping.
 

@@ -2878,7 +2878,6 @@ the app does.</p>
 </div>
 <div class="tabbed-block">
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span>--list-trials
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>scanpath-studio<span class="w"> </span>check<span class="w"> </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv
 </code></pre></div>
 </div>
 </div>
@@ -2991,8 +2990,7 @@ apply to these counts.</p>
 <p>Click a table name to jump to its rows. <strong>Tables</strong> shows fixations, words, raw
 gaze samples, participants, trials and texts on one page. When you attach a
 participant, trial or text metadata file, that table shows the complete file.</p>
-<p><strong>Data checks</strong> looks for unusable values in the whole dataset, including trials
-outside the filters. <strong>Annotations</strong> lets you review, import and export the
+<p><strong>Annotations</strong> lets you review, import and export the
 dataset’s favorites, tags and notes. A script can read and write them too; see
 <a href="#annotations-from-a-script">Annotations from a script</a>.</p>
 <p>To switch datasets, open <strong>Dataset library</strong>. Search by name or filter by
@@ -3006,13 +3004,6 @@ merge, so you can apply them to similar data.</p>
 <p>The editor offers only the columns kept when the dataset was added. To use a
 column that isn't listed, remove the dataset and add it again from its files,
 mapping the column or keeping it under <strong>Extra fields to keep</strong>.</p>
-<p>Under <strong>Data checks</strong>, <strong>Compare with planned trials (optional)</strong> accepts a
-CSV with <code>participant_id</code> and <code>trial_id</code>. Add <code>screen_id</code> to check an
-individual screen. Enter a reason in <code>planned_omission</code> for readings you
-intended to omit and leave it blank for the rest. The report distinguishes
-missing readings, unscheduled recordings, and readings with raw gaze alone.
-<strong>Review affected readings</strong> shows all the rows behind a finding, one reading
-at a time, while your trial filters stay in place.</p>
 <p>Excel imports use the first worksheet and show its name. ID columns preserve
 literal labels such as <code>01</code> and <code>NA</code>. Leave a cell empty for a missing ID.
 On restoring a pilot setup, the wizard names files whose headers or time

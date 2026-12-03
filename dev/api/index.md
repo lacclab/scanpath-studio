@@ -40,7 +40,6 @@ Every function on this page is importable from `scanpath_studio`. The figure bui
 | **Inspect**                                   |                                                                                       |
 | list_trials                                   | List every plottable trial: one row per participant and trial.                        |
 | list_parts                                    | List the ordered screens of multipart data, optionally for one trial.                 |
-| check_data_health                             | Check durations, positions and word boxes for data problems.                          |
 | run_analysis_recipe                           | Recreate a corpus overview, per-word cohort profile or two-group difference profile.  |
 | **Plot**                                      |                                                                                       |
 | plot_scanpath                                 | Build one trial's scanpath figure, by default in the app's Scanpath design.           |
@@ -569,46 +568,6 @@ Parameters:
 Returns:
 
 - `DataFrame` – One row per screen, in order; an empty table for single-screen data.
-
-### check_data_health
-
-```
-check_data_health(words=None, fixations=None, raw_gaze=None)
-```
-
-Check durations, positions and word boxes for data problems.
-
-The checks look for fixations lasting 0 ms or less or with an infinite duration or onset, fixations and raw-gaze samples whose position is missing or infinite, word boxes with no area or no finite position, and per-screen screen sizes that are not finite and positive. Nothing is changed or dropped.
-
-Each row of the result is one check that found something:
-
-| Column                      | What it holds                                                         |
-| --------------------------- | --------------------------------------------------------------------- |
-| `table`, `check`, `problem` | Where it looked, and what it found                                    |
-| `columns`                   | The columns it read, in the names the frames carry                    |
-| `rows`, `of_rows`           | How many rows, of how many                                            |
-| `trials`                    | The trials those rows fall in                                         |
-| `breakdown`                 | The rows by kind                                                      |
-| `severity`                  | `"note"` for raw-gaze gaps, which blinks and track loss make ordinary |
-| `what_happens`              | What the app does with those rows                                     |
-| `examples`                  | A few of them                                                         |
-
-Parameters:
-
-- **`words`** (`DataFrame | None`, default: `None` ) – A normalized words frame from load_scanpath_data.
-- **`fixations`** (`DataFrame | None`, default: `None` ) – A normalized fixations frame.
-- **`raw_gaze`** (`DataFrame | None`, default: `None` ) – A normalized raw-gaze frame from load_raw_gaze.
-
-Returns:
-
-- `DataFrame` – The findings; an empty frame when every check passed.
-
-Examples:
-
-```
-words, fixations = sps.load_scanpath_data("ia.csv", "fixations.csv")
-print(sps.check_data_health(words, fixations))
-```
 
 ### run_analysis_recipe
 

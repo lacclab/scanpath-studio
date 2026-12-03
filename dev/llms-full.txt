@@ -785,7 +785,6 @@ print(sps.list_trials(words, fixations))
 
 ```
 scanpath-studio render --words ia.csv --fixations fixations.csv --list-trials
-scanpath-studio check --words ia.csv --fixations fixations.csv
 ```
 
 For raw gaze, metadata and explicit column mappings, see the [loaders](https://lacclab.github.io/scanpath-studio/dev/api/#load-your-data) and [CLI input options](https://lacclab.github.io/scanpath-studio/dev/cli/#flags-input).
@@ -856,15 +855,13 @@ The table has one row per reading: `participant_id`, `trial_id`, `screen_id` for
 
 Click a table name to jump to its rows. **Tables** shows fixations, words, raw gaze samples, participants, trials and texts on one page. When you attach a participant, trial or text metadata file, that table shows the complete file.
 
-**Data checks** looks for unusable values in the whole dataset, including trials outside the filters. **Annotations** lets you review, import and export the dataset’s favorites, tags and notes. A script can read and write them too; see [Annotations from a script](#annotations-from-a-script).
+**Annotations** lets you review, import and export the dataset’s favorites, tags and notes. A script can read and write them too; see [Annotations from a script](#annotations-from-a-script).
 
 To switch datasets, open **Dataset library**. Search by name or filter by source, then click a dataset to open its overview. **Saved work** shows what will reopen next time. On a local install, **Dataset downloads** lists the public datasets on disk and lets you choose where future downloads go.
 
 Use **Edit dataset** to change its name, column mapping, recording setup or metadata, then click **Save changes**. **Download setup file** saves the mapping, recording setup and character-box merge, so you can apply them to similar data.
 
 The editor offers only the columns kept when the dataset was added. To use a column that isn't listed, remove the dataset and add it again from its files, mapping the column or keeping it under **Extra fields to keep**.
-
-Under **Data checks**, **Compare with planned trials (optional)** accepts a CSV with `participant_id` and `trial_id`. Add `screen_id` to check an individual screen. Enter a reason in `planned_omission` for readings you intended to omit and leave it blank for the rest. The report distinguishes missing readings, unscheduled recordings, and readings with raw gaze alone. **Review affected readings** shows all the rows behind a finding, one reading at a time, while your trial filters stay in place.
 
 Excel imports use the first worksheet and show its name. ID columns preserve literal labels such as `01` and `NA`. Leave a cell empty for a missing ID. On restoring a pilot setup, the wizard names files whose headers or time units differ from the saved mapping.
 
@@ -1449,7 +1446,6 @@ Every function on this page is importable from `scanpath_studio`. The figure bui
 | **Inspect**                                   |                                                                                       |
 | list_trials                                   | List every plottable trial: one row per participant and trial.                        |
 | list_parts                                    | List the ordered screens of multipart data, optionally for one trial.                 |
-| check_data_health                             | Check durations, positions and word boxes for data problems.                          |
 | run_analysis_recipe                           | Recreate a corpus overview, per-word cohort profile or two-group difference profile.  |
 | **Plot**                                      |                                                                                       |
 | plot_scanpath                                 | Build one trial's scanpath figure, by default in the app's Scanpath design.           |
@@ -1978,46 +1974,6 @@ Parameters:
 Returns:
 
 - `DataFrame` – One row per screen, in order; an empty table for single-screen data.
-
-### check_data_health
-
-```
-check_data_health(words=None, fixations=None, raw_gaze=None)
-```
-
-Check durations, positions and word boxes for data problems.
-
-The checks look for fixations lasting 0 ms or less or with an infinite duration or onset, fixations and raw-gaze samples whose position is missing or infinite, word boxes with no area or no finite position, and per-screen screen sizes that are not finite and positive. Nothing is changed or dropped.
-
-Each row of the result is one check that found something:
-
-| Column                      | What it holds                                                         |
-| --------------------------- | --------------------------------------------------------------------- |
-| `table`, `check`, `problem` | Where it looked, and what it found                                    |
-| `columns`                   | The columns it read, in the names the frames carry                    |
-| `rows`, `of_rows`           | How many rows, of how many                                            |
-| `trials`                    | The trials those rows fall in                                         |
-| `breakdown`                 | The rows by kind                                                      |
-| `severity`                  | `"note"` for raw-gaze gaps, which blinks and track loss make ordinary |
-| `what_happens`              | What the app does with those rows                                     |
-| `examples`                  | A few of them                                                         |
-
-Parameters:
-
-- **`words`** (`DataFrame | None`, default: `None` ) – A normalized words frame from load_scanpath_data.
-- **`fixations`** (`DataFrame | None`, default: `None` ) – A normalized fixations frame.
-- **`raw_gaze`** (`DataFrame | None`, default: `None` ) – A normalized raw-gaze frame from load_raw_gaze.
-
-Returns:
-
-- `DataFrame` – The findings; an empty frame when every check passed.
-
-Examples:
-
-```
-words, fixations = sps.load_scanpath_data("ia.csv", "fixations.csv")
-print(sps.check_data_health(words, fixations))
-```
 
 ### run_analysis_recipe
 
@@ -3266,7 +3222,7 @@ Raises:
 
 # CLI reference
 
-`scanpath-studio` launches the app. Use these commands to create figures, check data and manage saved work without opening the app:
+`scanpath-studio` launches the app. Use these commands to create figures and manage saved work without opening the app:
 
 | Command                                     | What it does                                                 |
 | ------------------------------------------- | ------------------------------------------------------------ |
@@ -3275,7 +3231,6 @@ Raises:
 | [`publication`](#publication)               | Export a saved figure recipe or open it as an offline editor |
 | [`corpus`](#corpus)                         | Render a corpus figure from a tidy CSV you already have      |
 | [`recipe`](#recipe)                         | Recreate a cohort profile CSV from its saved recipe          |
-| [`check`](#check)                           | Run the Data checks on your tables                           |
 | [`add`](#add)                               | Add your tables to the app's dataset list                    |
 | [`remove`](#remove)                         | Remove a dataset you added from that list                    |
 | [`annotations`](#annotations)               | Read or write a dataset's favorites, tags and notes          |
@@ -3453,7 +3408,7 @@ scanpath-studio render --sample -p l37_273 -t l37_273_2_2_2_Adv --screen Paragra
   --sample-raw-gaze --raw-gaze-opacity 0.4 -o raw_gaze.html
 ```
 
-To plot the same reading's pupil area over its recorded clock, use `--x-field timestamp_ms --y-field pupil_area` with `--sample-raw-gaze`. `scanpath-studio check --sample` includes the raw table and reports how many samples have missing positions.
+To plot the same reading's pupil area over its recorded clock, use `--x-field timestamp_ms --y-field pupil_area` with `--sample-raw-gaze`.
 
 When `--raw-gaze` is the only input, it is the dataset. `--list-trials` lists its trials, and `render` draws the chosen trial's samples as recorded. No fixations are detected from them, so `--animate` and `--compare-with` exit with an error that says so.
 
@@ -3479,7 +3434,7 @@ scanpath-studio render --words ia.csv --fixations fix.csv \
 
 ### When a column isn't recognized
 
-Column names are auto-detected (EyeLink, Tobii, SMI, Pupil Labs, Gazepoint and snake_case spellings). When one isn't, `render` stops and prints which field it could not find, the names it looked for, the columns your table has, and a mapping to start from. Pass that mapping back as JSON, inline or as a path to a `.json` file, with `--word-schema` (the `--words` table) and/or `--fix-schema` (the `--fixations` table). `check` takes the same two flags.
+Column names are auto-detected (EyeLink, Tobii, SMI, Pupil Labs, Gazepoint and snake_case spellings). When one isn't, `render` stops and prints which field it could not find, the names it looked for, the columns your table has, and a mapping to start from. Pass that mapping back as JSON, inline or as a path to a `.json` file, with `--word-schema` (the `--words` table) and/or `--fix-schema` (the `--fixations` table).
 
 ```
 scanpath-studio render --words ia.csv --fixations fix.csv \
@@ -3830,36 +3785,6 @@ scanpath-studio recipe profile.recipe.json --words words.csv --fixations fixatio
 | `--text-metadata`        | `TEXT_METADATA`             | —        | The text metadata table used by the recipe's filters.                                                                                                                                                                                                                                                                                                               |
 | `--annotations`          | `ANNOTATIONS`               | —        | Annotations JSON used for favorites or tag filters.                                                                                                                                                                                                                                                                                                                 |
 | `-o` `--output`          | `OUTPUT`                    | required | Where to write the reproduced CSV.                                                                                                                                                                                                                                                                                                                                  |
-
-## check
-
-`check` runs the **Data Management** page's **Data checks** on your tables without opening the app. It looks for:
-
-- fixations lasting 0 ms or less, or with an infinite duration or onset;
-- fixations and raw gaze samples with no finite position, or one more than a million pixels off the screen;
-- word boxes with no area, or no finite position or size within a million pixels;
-- screen sizes that are not finite and positive.
-
-Each finding gives the rows and trials affected, a few example rows, and what the app does with them. `check` changes nothing and exits 0 whatever it finds. `--json` prints the table check_data_health returns. In example rows, missing values are `null` and infinite values are the strings `"Infinity"` or `"-Infinity"`. To save a QC record, use `--json-report`. Its `tables` object counts the source rows read, the rows with usable identifiers, and the normalized rows checked. Stimulus words shared across readings can expand into more checked rows. The report distinguishes empty tables, blank rows and rows with missing participant or trial IDs. Its `findings` list matches `--json`.
-
-```
-scanpath-studio check --words ia.csv --fixations fixations.csv
-scanpath-studio check --raw-gaze gaze_samples.csv --json
-```
-
-| Option                   | Value                 | Default | Description                                                                                                                                                                                                                                                                                                                                                         |
-| ------------------------ | --------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--sample`               | switch                | —       | Check the bundled demo instead of your own tables.                                                                                                                                                                                                                                                                                                                  |
-| `--words`                | `PATH [PATH ...]`     | —       | Words table(s), as for render.                                                                                                                                                                                                                                                                                                                                      |
-| `--fixations`            | `PATH [PATH ...]`     | —       | Fixations table(s), as for render.                                                                                                                                                                                                                                                                                                                                  |
-| `--raw-gaze`             | `PATH [PATH ...]`     | —       | The Raw gaze table, as for render.                                                                                                                                                                                                                                                                                                                                  |
-| `--raw-gaze-schema`      | `JSON`                | —       | Column mapping for the `--raw-gaze` table, replacing auto-detection, in the form `--fix-schema` takes.                                                                                                                                                                                                                                                              |
-| `--trial-parts-manifest` | `PATH`                | —       | JSON manifest assigning source rows to ordered screens.                                                                                                                                                                                                                                                                                                             |
-| `--json`                 | switch                | —       | Print the findings as JSON (the rows api.check_data_health returns).                                                                                                                                                                                                                                                                                                |
-| `--json-report`          | switch                | —       | Include input, eligible and checked row counts beside the findings as JSON.                                                                                                                                                                                                                                                                                         |
-| `--word-schema`          | `JSON`                | —       | Column mapping for the `--words` table, replacing auto-detection. A JSON object from each field to a column name, or the path of a JSON file holding one, e.g. '{"trial": "TRIAL_INDEX", "word_id": "IA_ID", ...}'. It is the dict api.load_scanpath_data takes. Needed only when a column isn't recognized, and the error then prints a mapping to start from.     |
-| `--fix-schema`           | `JSON`                | —       | Column mapping for the `--fixations` table, replacing auto-detection. A JSON object from each field to a column name, or the path of a JSON file holding one, e.g. '{"trial": "TRIAL_INDEX", "word_id": "IA_ID", ...}'. It is the dict api.load_scanpath_data takes. Needed only when a column isn't recognized, and the error then prints a mapping to start from. |
-| `--keep-columns`         | `COLUMN [COLUMN ...]` | —       | More columns to keep through loading, under the names they have in your files (e.g. a pupil size), from whichever table has them. Without it, loading keeps only the mapped and recognized fields. A kept fixation column can be used by `--color-by`, an axis or a hover. Same as keep_columns= in api.load_scanpath_data.                                         |
 
 ## add
 
@@ -4721,6 +4646,10 @@ Developed with AI assistance. Cross-check results before publishing.
 # What's new
 
 ## In development
+
+### Changed
+
+- Data checks are now experimental: the Data Management panel, `scanpath-studio check` and `check_data_health` need `SCANPATH_EXPERIMENTAL=1`. The Scanpath view still warns when most of a table looks wrong.
 
 ### Fixed
 

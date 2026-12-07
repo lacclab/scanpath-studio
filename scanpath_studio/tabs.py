@@ -17856,6 +17856,8 @@ def _c_derived_tables(
         if not _fixations.empty and not _words.empty
         else _fixations
     )
+    # Built once: the participant summary totals the same per-trial rows.
+    trial_summary = trial_summary_table(measured_words, _fixations)
     return {
         "Stimuli": _build_stimuli_table_cached(_words, words_fingerprint),
         "Sentences": sentence_measures(measured_words, _fixations),
@@ -17865,8 +17867,10 @@ def _c_derived_tables(
             raw_gaze=_raw_gaze,
             words=_words,
         ),
-        "Trial summary": trial_summary_table(measured_words, _fixations),
-        "Participant summary": reader_summary_table(measured_words, _fixations),
+        "Trial summary": trial_summary,
+        "Participant summary": reader_summary_table(
+            measured_words, _fixations, trial_summary=trial_summary
+        ),
         "Characters": character_grid(_words),
         "Cleaning report": cleaning_report(_fixations),
     }

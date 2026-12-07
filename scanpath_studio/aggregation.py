@@ -1238,7 +1238,18 @@ def reader_summary(
     return _summary_row(words, fixations, participant_id)
 
 
-def _summary_row(words, fixations, pid) -> dict[str, float]:
+def _reader_trials(trial_summary: pd.DataFrame, pid: str) -> pd.DataFrame:
+    """``pid``'s rows of a `trial_summary_table`: the same rows, in the same
+    order, as that table built from ``pid``'s rows of its tables alone, since
+    each row is computed from its own trial only."""
+    if trial_summary.empty or "participant_id" not in trial_summary.columns:
+        return pd.DataFrame()
+    return trial_summary.loc[trial_summary["participant_id"].astype(str) == str(pid)]
+
+
+def _summary_row(
+    words, fixations, pid, *, trial_summary: pd.DataFrame | None = None
+) -> dict[str, float]:
     out: dict[str, float] = {"participant_id": str(pid)}
     fx = (
         fixations[fixations["participant_id"].astype(str) == str(pid)]
@@ -1286,7 +1297,11 @@ def _summary_row(words, fixations, pid) -> dict[str, float]:
                 if (rt["reading_time_source"] == READING_TIME_ESTIMATED).any()
                 else READING_TIME_RECORDED
             )
-        trials = trial_summary_table(wd, fx)
+        trials = (
+            trial_summary_table(wd, fx)
+            if trial_summary is None
+            else _reader_trials(trial_summary, str(pid))
+        )
         if not trials.empty:
             for column in (
                 "total_fixation_ms",
@@ -1326,8 +1341,14 @@ def cohort_summary_table(
     fixations: pd.DataFrame,
     *,
     participants: Sequence | None = None,
+    trial_summary: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
-    """One summary row per reader."""
+    """One summary row per reader.
+
+    ``trial_summary`` is `trial_summary_table` of these same ``words`` and
+    ``fixations``, when the caller has built it already: each reader's trial
+    totals are read from it instead of summarized again.
+    """
     pids: list = []
     for frame in (fixations, words):
         if frame is not None and not frame.empty and "participant_id" in frame.columns:
@@ -1338,7 +1359,9 @@ def cohort_summary_table(
         pids = [p for p in pids if p in keep]
     if not pids:
         return pd.DataFrame()
-    rows = [_summary_row(words, fixations, p) for p in pids]
+    rows = [
+        _summary_row(words, fixations, p, trial_summary=trial_summary) for p in pids
+    ]
     return pd.DataFrame(rows)
 
 
@@ -1347,12 +1370,15 @@ def reader_summary_table(
     fixations: pd.DataFrame,
     *,
     participants: Sequence | None = None,
+    trial_summary: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """First-class per-reader summary table.
 
     The public name for :func:`cohort_summary_table`.
     """
-    return cohort_summary_table(words, fixations, participants=participants)
+    return cohort_summary_table(
+        words, fixations, participants=participants, trial_summary=trial_summary
+    )
 
 
 def metric_over_time(

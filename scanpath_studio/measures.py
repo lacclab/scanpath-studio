@@ -347,19 +347,23 @@ def assign_fixations_to_words(
     return out
 
 
+#: The columns `materialize_runs` numbers.
+RUN_COLUMNS = (
+    "run",
+    "linerun",
+    "word_runid",
+    "word_run",
+    "word_run_fix",
+    "nrun",
+    "reread",
+)
+
+
 def materialize_runs(fixations: pd.DataFrame) -> pd.DataFrame:
     """Add trial run, line run, and per-word visit/pass columns."""
     if fixations.empty:
         return fixations.copy()
-    derived = (
-        "run",
-        "linerun",
-        "word_runid",
-        "word_run",
-        "word_run_fix",
-        "nrun",
-        "reread",
-    )
+    derived = RUN_COLUMNS
     out = fixations.drop(columns=[c for c in derived if c in fixations]).copy()
     if "word_id" not in out:
         out["word_id"] = pd.Series(pd.NA, index=out.index, dtype="Float64")

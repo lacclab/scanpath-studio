@@ -10,6 +10,7 @@ blind spots; these do not.
 from __future__ import annotations
 
 import copy
+import functools
 import io
 import json
 import zipfile
@@ -1703,3 +1704,82 @@ def test_a_bounded_number_is_kept_inside_its_range_and_refused_outside(data):
     )
     with pytest.raises(ValueError, match=option.name):
         figure_fields.parse(option.name, outside)
+
+
+@functools.cache
+def _demo_tables() -> tuple[pd.DataFrame, pd.DataFrame]:
+    from scanpath_studio import api
+
+    corpus = api.load_sample_data(names="canonical")
+    return corpus.words, corpus.fixations
+
+
+@st.composite
+def _demo_readings(draw):
+    """Some of the demo's readings, as a reader's files might hand them over:
+    fixations dropped, times rounded so two fixations share one, rows in any
+    order and indexed in any order."""
+    words, fixations = _demo_tables()
+    reading = pd.MultiIndex.from_frame(fixations[["participant_id", "trial_id"]])
+    chosen = draw(
+        st.lists(
+            st.sampled_from(sorted(reading.unique())),
+            min_size=1,
+            max_size=2,
+            unique=True,
+        )
+    )
+    fix = fixations.loc[reading.isin(chosen)].copy()
+    rng = np.random.default_rng(draw(st.integers(0, 2**32 - 1)))
+    fix = fix.loc[rng.random(len(fix)) >= draw(st.sampled_from([0.0, 0.2]))]
+    tick = draw(st.sampled_from([None, 50.0, 400.0]))
+    if tick is not None:
+        fix["timestamp_ms"] = (fix["timestamp_ms"] // tick) * tick
+    fix = fix.iloc[rng.permutation(len(fix))]
+    if draw(st.booleans()):
+        fix = fix.reset_index(drop=True)
+    word_reading = pd.MultiIndex.from_frame(words[["participant_id", "trial_id"]])
+    return words.loc[word_reading.isin(chosen)], fix
+
+
+@settings(max_examples=30, suppress_health_check=[HealthCheck.too_slow])
+@given(_demo_readings())
+def test_runs_said_to_renumber_alike_do(readings):
+    """A frame `_runs_renumber_alike` passes is numbered again exactly as it
+    was, so `sentence_measures` may read its runs as they stand; a frame never
+    numbered never passes."""
+    from scanpath_studio.preprocessing import _runs_renumber_alike
+
+    words, fixations = readings
+    assigned = measures.assign_fixations_to_words(fixations, words)
+    assert not _runs_renumber_alike(assigned)
+    numbered = measures.materialize_runs(assigned)
+    for column in measures.RUN_COLUMNS:
+        assert not _runs_renumber_alike(numbered.drop(columns=column))
+    assume(_runs_renumber_alike(numbered))
+    pd.testing.assert_frame_equal(measures.materialize_runs(numbered), numbered)
+
+
+@settings(max_examples=12, suppress_health_check=[HealthCheck.too_slow])
+@given(_demo_readings())
+def test_tables_built_from_shared_steps_match_tables_built_afresh(readings):
+    """The analysis tables `api.analysis_tables` builds from one trial summary
+    and from the runs `measures.enrich_fixations` numbered are the tables each
+    would compute for itself."""
+    from scanpath_studio.aggregation import reader_summary_table, trial_summary_table
+    from scanpath_studio.preprocessing import sentence_measures
+
+    words, fixations = readings
+    enriched = measures.enrich_fixations(
+        measures.assign_fixations_to_words(fixations, words), words
+    )
+    pd.testing.assert_frame_equal(
+        sentence_measures(words, enriched, runs_numbered=True),
+        sentence_measures(words, enriched),
+    )
+    pd.testing.assert_frame_equal(
+        reader_summary_table(
+            words, enriched, trial_summary=trial_summary_table(words, enriched)
+        ),
+        reader_summary_table(words, enriched),
+    )

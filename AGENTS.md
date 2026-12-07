@@ -436,6 +436,10 @@ tables instead, applied by `_apply_optional_fields` during normalization.
    `aggregation.available_measures`, which feeds the measure pickers).
 5. Add a test under `tests/test_measures.py`.
 
+A measure the app computes itself is experimental: without
+`SCANPATH_EXPERIMENTAL` it is hidden from Corpus Analysis and the API refuses
+it (see *Experimental features*).
+
 ## Adding a new figure type
 
 1. Add a `make_*_figure` function in `plots.py` using the helpers
@@ -495,8 +499,8 @@ when it is broken.
 
 ## Which viz settings apply in which render path
 
-The rail is one control set feeding three builders (static, Animate, Compare,
-and the co-animation). Which setting each one honours — and so which controls
+The rail is one control set feeding three builders (static, Animate and
+Compare; the co-animation is the Animate builder given a second reading). Which setting each one honours — and so which controls
 `controls._mode_gate` greys out — is the table in
 [`RENDER_PATHS.md`](RENDER_PATHS.md). Read it before adding or changing a figure
 option, and update it in the same PR.

@@ -35,8 +35,8 @@ Rates appear as percentages on screen and as proportions from 0 to 1 in the CSV.
 
 Text summaries use the Text ID mapped in the Words table. Without one,
 **Participants** opens first and **Texts** lets you inspect a single reading.
-The summary excludes shared stimulus values copied across readers. Older saved
-datasets that predate this mapping information use their stored text IDs.
+The summary excludes shared stimulus values copied across readers. A saved
+dataset without this mapping information uses its stored text IDs.
 
 ## Choose a view
 
@@ -118,10 +118,10 @@ For the bundled demo, use `--sample` in place of the table paths. If you
 filtered by participant, trial or text metadata, supply the original table with
 `--participant-metadata`, `--trial-metadata` or `--text-metadata`. For a star
 or tag filter, supply the dataset’s exported annotations with `--annotations`.
-New recipes also record a checksum of the CSV. If the rows or values differ,
-the command reports the mismatch before writing the output. Older recipes
-have no checksum. Supply their original mappings if needed, and download a
-fresh recipe when one of their filter labels is ambiguous. In Python, pass
+A recipe also records a checksum of the CSV. If the rows or values differ,
+the command reports the mismatch before writing the output. A recipe
+without a checksum skips this check. Supply its original mappings if needed, and download a
+fresh recipe when one of its filter labels is ambiguous. In Python, pass
 the decoded recipe or its path and the normalized frames to
 [`run_analysis_recipe`][scanpath_studio.api.run_analysis_recipe].
 

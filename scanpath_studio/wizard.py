@@ -2434,11 +2434,11 @@ def _keep_and_filter_section() -> dict | None:
     was touched.
 
     ``wizard_keep_by_table`` carries the per-table picks (one multiselect per
-    table, ``wizard_keep_<prefix>``). The flat ``wizard_filter_by`` /
-    ``wizard_keep_extra`` keys are written too (kept in sync from the per-table
-    picks) so a setup saved here also restores through an older reader of this
-    section. No ``PLOT_CONFIG_SCHEMA`` bump — this whole section is optional and
-    read defensively.
+    table, ``wizard_keep_<prefix>``). Restoring them restores the trial filters
+    too: the wizard derives those from the kept condition columns each time it
+    draws. The flat ``wizard_filter_by`` / ``wizard_keep_extra`` keys are
+    written for an older reader of this section. The section is optional and
+    read defensively, so it needs no schema version.
     """
     by_table = {
         # Raw gaze has its own keep-picker too.

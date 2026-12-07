@@ -27,7 +27,7 @@ import pytest
 from scanpath_studio import api, cli
 from scanpath_studio import code_snippet as cs
 from scanpath_studio.constants import SACCADE_CLASS_COLORS
-from scanpath_studio.figure_views import options_for_view
+from scanpath_studio.figure_fields import drawn_in
 
 #: A 1x1 PNG, for the stimulus-image flags.
 _PNG_1x1 = bytes.fromhex(
@@ -484,11 +484,9 @@ def test_every_option_the_command_writes_reaches_the_builder(
     checked, wrong = _command_reaches_builder(kind, first, monkeypatch)
     more, more_wrong = _command_reaches_builder(kind, layered, monkeypatch)
     assert not wrong + more_wrong, wrong + more_wrong
-    # What this figure draws with (`figure_views`, the render-path owner).
-    comparing = kind != "static"
-    expected = options_for_view(
-        api.figure_options(kind), kind, comparing=comparing
-    ) & set(cs._CLI_EMITTERS)
+    # What this figure draws with: a replay command here carries two scanpaths.
+    view = {"static": "static", "comparison": "comparison"}.get(kind, "co_replay")
+    expected = drawn_in(api.figure_options(kind), view) & set(cs._CLI_EMITTERS)
     unchecked = expected - checked - more - set(_NOT_WRITTEN_ALONE)
     assert not unchecked, (
         f"never written by the command, so never checked: {sorted(unchecked)}"

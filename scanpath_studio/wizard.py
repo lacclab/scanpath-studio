@@ -2483,7 +2483,7 @@ def _wizard_setup_config() -> dict:
 
     return {
         # The settings file's format — this setup file can be loaded through
-        # 🔗 Share → File's uploader too (which applies its setup, not its
+        # 🔗 Share → Settings file's uploader too (which applies its setup, not its
         # mapping), so it stamps the same single-source-of-truth schema version
         # rather than a literal.
         "schema": PLOT_CONFIG_SCHEMA,
@@ -4417,7 +4417,7 @@ def _render_data_setup(active: bool) -> _UploadResult:
         intro.caption(
             f"{ICONS['info']} Accepted: {upload_types_note()}", width="content"
         )
-        app_url = str(getattr(st.context, "url", "") or "")
+        app_url = str(st.context.url or "")
         if not is_loopback_url(app_url):
             # Said from this server's own state, as the About line and the FAQ
             # do: a self-hosted server may keep a recovery copy, and only the

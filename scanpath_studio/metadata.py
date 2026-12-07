@@ -1908,15 +1908,6 @@ _COMPARE_SAME_DATASET = SAME_DATASET
 _BUILT_KEY = "_metadata_built_for_compare"
 
 
-#: The table each grain is named by in a title / caption pattern:
-#: ``{trials.font_size}`` is the trial table's ``font_size``.
-PATTERN_TABLE_NAMES = {
-    GRAIN_PARTICIPANT: "participants",
-    GRAIN_TRIAL: "trials",
-    GRAIN_TEXT: "texts",
-}
-
-
 def pattern_rows(
     participant, trial, text_id=None, *, prefix: str = ""
 ) -> dict[str, dict[str, object]]:

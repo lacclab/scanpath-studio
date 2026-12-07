@@ -563,7 +563,7 @@ def test_plot_scanpath_rejects_unnormalized_raw_gaze(sample):
 def test_an_unset_fixation_opacity_draws_the_default_in_both_builders(sample):
     """``fixation_opacity=None`` is the option's default in the static figure
     and in the replay alike."""
-    from scanpath_studio.constants import FIXATION_OPACITY
+    from scanpath_studio.constants import DEFAULT_FIXATION_OPACITY
 
     words, fixations = sample
     pid, tid = sps.list_trials(words, fixations).iloc[0]
@@ -575,7 +575,7 @@ def test_an_unset_fixation_opacity_draws_the_default_in_both_builders(sample):
         for trace in figure.data
         if trace.name in ("Fixations", "Scanpath A")
     ]
-    assert drawn == [FIXATION_OPACITY.default] * 2
+    assert drawn == [DEFAULT_FIXATION_OPACITY] * 2
 
 
 def test_animate_scanpath_rejects_static_only_options(sample):

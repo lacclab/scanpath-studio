@@ -575,10 +575,6 @@ def analysis_recipe_table(
     return table
 
 
-# Direct callers of the word-profile runner use this name.
-cohort_recipe_table = analysis_recipe_table
-
-
 def _profile_table(a, words, fixations, measure):
     from .aggregation import (
         cohort_word_profile,

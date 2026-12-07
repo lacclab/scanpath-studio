@@ -264,8 +264,7 @@ def render_nav() -> str:
     url_named_page = _MIRROR_KEY not in st.session_state and active != _VIEW_SCANPATH
     if (
         requested in pages
-        and requested != active
-        and requested != mirrored
+        and requested not in (active, mirrored)
         and not url_named_page
     ):
         st.session_state[_MIRROR_KEY] = requested

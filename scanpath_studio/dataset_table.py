@@ -46,9 +46,6 @@ DATASET_COUNT_FIELDS: tuple[str, ...] = (
 #: points — are in the open dataset's Overview, under the table.
 TABLE_COUNT_FIELDS: tuple[str, ...] = ("Participants", "Texts", "Trials", "Fixations")
 
-#: The one count kept on a phone-width screen, beside the name and the actions.
-KEY_COUNT_FIELD = "Participants"
-
 NOT_LOADED = "Not counted"
 NOT_REPORTED = "Not reported"
 NOT_APPLICABLE = "Not applicable"

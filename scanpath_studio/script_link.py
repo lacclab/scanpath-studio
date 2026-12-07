@@ -23,13 +23,12 @@ from urllib.parse import urlencode
 from .constants import (
     BACKGROUND_PRESETS,
     FIXATION_FLAG_CATEGORIES,
-    FIXATION_LABEL_OPTIONS,
-    OPACITY_OPTIONS,
     SACCADE_CLASS_COLORS,
     SACCADE_CLASS_EDITABLE,
     SACCADE_CLASS_ORDER,
     SACCADE_DASH_OPTIONS,
 )
+from .figure_fields import INDEX_LABEL_OPTIONS, MARK_OPACITIES
 from .session_keys import (
     PARAM_DATASET,
     PARAM_DATASET_DIGEST,
@@ -123,8 +122,7 @@ _SAME_VALUE = {
     "fade_fixations": "global_anim_fade_fixations",
     "grow_start": "global_anim_grow_start",
     "fade_opacity": "global_anim_fade_opacity",
-    **{name: option.state_key for name, option in FIXATION_LABEL_OPTIONS.items()},
-    **{name: option.state_key for name, option in OPACITY_OPTIONS.items()},
+    **{name: f"global_{name}" for name in (*INDEX_LABEL_OPTIONS, *MARK_OPACITIES)},
     **{
         f"{bar}_colorbar_{part}": f"global_{bar}_colorbar_{part}"
         for bar in ("fixation", "heatmap")

@@ -78,7 +78,7 @@ def request_route() -> None:
 
 
 def render_chooser(host, *, has_text: bool, measures: list[Measure]) -> tuple[str, str]:
-    """Draw one destination control and return the legacy section and summary unit.
+    """Draw one destination control and return its section and summary unit.
 
     One visible destination can represent a summary or its detail. The public
     link distinguishes them with two parameters, so it cannot be bound to

@@ -264,6 +264,7 @@ from scanpath_studio.data import (
 from scanpath_studio.dataset_table import DATASET_COUNT_FIELDS, DatasetRow
 from scanpath_studio.datasets import (
     POTEC_FIX_SCHEMA,
+    POTEC_MONITOR,
     POTEC_WORD_SCHEMA,
 )
 from scanpath_studio.debug_log import (
@@ -1853,7 +1854,7 @@ def _about_dialog() -> None:
     with details:
         privacy = _about_privacy_line(
             local=server_bound_to_loopback(),
-            saving=persistence_enabled(str(getattr(st.context, "url", "") or "")),
+            saving=persistence_enabled(str(st.context.url or "")),
             paused=persistence_paused(st.session_state),
             unsaved=bool(
                 st.session_state.get(SAVE_FAILED_KEY)
@@ -1951,7 +1952,7 @@ def _render_build_and_updates(info: BuildInfo) -> None:
     ):
         # One opaque request of at most 5 s inside a dialog: a spinner, not a
         # loading card.
-        with st.spinner("Asking GitHub…"):
+        with st.spinner("Asking GitHub…"):  # noqa: TID251
             st.session_state[_UPDATE_CHECK_KEY] = update_check.check_for_updates(
                 latest=_latest_release_cached
             )
@@ -3057,7 +3058,7 @@ PUBLIC_DATASET_REGISTRY: dict = {
         # The schema `load_potec` uses, so the app's Trial ID is the headless
         # one: reader + text, not the text name every reader shares.
         declared_schemas=(POTEC_WORD_SCHEMA, POTEC_FIX_SCHEMA),
-        monitor=(1680, 1050),  # DELL P2210
+        monitor=POTEC_MONITOR,
         short="PoTeC",
         language="German",
         size="75 participants · 12 texts",
@@ -3774,9 +3775,9 @@ def _stash_active_mapping(
     keep_columns: Iterable[str] | None = None,
     names: ColumnNames | None = None,
 ) -> None:
-    """Record the schema (field → source column) actually used for ``table`` so
-    ``tabs.render_data_inspection_tab`` can show how columns were mapped. ``table``
-    is one of ``"words" / "fixations" / "raw_gaze"``.
+    """Record the schema (field → source column) actually used for ``table``, for
+    the Data page's mapping grid (``tabs._render_column_mapping_section``) and the
+    Share → Code replay. ``table`` is one of ``"words" / "fixations" / "raw_gaze"``.
 
     Also records the column-name map the schema implies — ``names`` when the
     caller already holds one (a stored upload), else built from the raw table's
@@ -4682,7 +4683,7 @@ def _read_uploaded_frame(
     # a step between the user and their own data on their own machine. Same
     # loopback test the wizard's "run locally" tip uses.
     if upload_exceeds_limit(uploaded) and not is_loopback_url(
-        str(getattr(st.context, "url", "") or "")
+        str(st.context.url or "")
     ):
         mb = uploaded_files_total_bytes(uploaded) / (1024 * 1024)
         messages.warning(
@@ -6984,7 +6985,7 @@ _DATASET_SORTABLE = ("Kind", "Dataset", *DATASET_COUNT_FIELDS, "Status")
 #: up. The name takes whatever is left (`width="stretch"`, with a CSS minimum).
 _DATASET_KIND_W = 92
 #: The name has a width of its own, so Status sits right after it and
-#: the free space goes between Status and the counts (`_row_gap`).
+#: the free space goes between Status and the counts (`head.space("stretch")`).
 _DATASET_NAME_W = 280
 _DATASET_COUNT_W = 96
 _DATASET_STATUS_W = 156  # fits the "Needs download" badge
@@ -9332,7 +9333,7 @@ def arm_backup_reminder() -> None:
     """
     if st.session_state.get(BACKUP_REMINDER_KEY) == "dismissed":
         return
-    if persistence_enabled(str(getattr(st.context, "url", "") or "")):
+    if persistence_enabled(str(st.context.url or "")):
         return
     st.session_state[BACKUP_REMINDER_KEY] = "show"
 
@@ -9589,7 +9590,7 @@ def _run_app() -> None:
     # which to isolate the cache). URL presets are applied first and therefore
     # win over restored settings; an explicit ?source= also wins over the stored
     # data-source choice.
-    app_url = str(getattr(st.context, "url", "") or "")
+    app_url = str(st.context.url or "")
     # Restoring large uploads reads their Parquet files before even the
     # title is drawn, so it gets a card of its own at the very top of the page —
     # only while there is something to restore: once the session has had its
@@ -10916,7 +10917,7 @@ def _run_app() -> None:
 
     # Restore settings from an uploaded settings file BEFORE the rail widgets
     # render, so they pick up the saved values (see _apply_url_preset for the
-    # same preset-then-render mechanism). The uploader is 🔗 Share → File's; its
+    # same preset-then-render mechanism). The uploader is 🔗 Share → Settings file's; its
     # file persists across reruns.
     _apply_uploaded_plot_config(combos, fixations_filtered, raw_gaze_filtered)
 
@@ -10982,7 +10983,7 @@ def _run_app() -> None:
     # The visualization controls live in the Scanpath screen's right-hand rail
     # (tabs.render_single_trial_tab renders them via
     # controls.render_plot_controls with host=rail). The other views — and
-    # 🔗 Share → File — need the resolved settings, so read them from
+    # 🔗 Share → Settings file — need the resolved settings, so read them from
     # session_state without rendering any widgets; the rail's widgets are the
     # source of truth and write the same keys.
     viz_settings = viz_settings_from_state(
@@ -11027,7 +11028,7 @@ def _run_app() -> None:
 
     # Dispatch the active view (top nav). Only one view body renders per run
     # — the nav persists the selection across reruns. render_single_trial_tab
-    # writes _share_selection, which 🔗 Share → File reads for the trial it
+    # writes _share_selection, which 🔗 Share → Settings file reads for the trial it
     # records.
     # The three things a log reader wants to correlate a slow rerun with
     # — which view, which trial, how narrow the pool is. One line each, only on
@@ -11235,13 +11236,13 @@ def _run_app() -> None:
     else:
         # The Scanpath view renders the viz controls itself (right rail) and
         # writes the global_* keys. Share is a subtab of this view — passed in as
-        # a renderer so the page owns its subtab bar — and its File section
+        # a renderer so the page owns its subtab bar — and its Settings file section
         # re-reads those keys when it draws, which is after the rail has.
 
         def _render_share_settings_file() -> None:
-            """🔗 Share → File: the settings file of the figure on screen.
+            """🔗 Share → Settings file: the settings file of the figure on screen.
 
-            Resolved only when the File section is drawn — the trial from
+            Resolved only when the Settings file section is drawn — the trial from
             ``_share_selection`` (written by the Scanpath view before its
             subtabs), the figure settings from the rail's live keys.
             """

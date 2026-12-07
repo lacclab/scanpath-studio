@@ -249,6 +249,19 @@ jobs:
       - name: ruff format check
         run: ruff format --check .
 
+      # ty needs the package's dependencies installed to resolve its imports.
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.2.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
+
+      - name: Install package + ty
+        run: uv pip install --system -e . ty==1.2.0
+
+      - name: ty check
+        run: ty check
+
   docs:
     # The docs build runs code — the gallery's figures, the printed examples,
     # the CLI and figure-option references are generated from the package at

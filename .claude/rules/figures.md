@@ -10,7 +10,7 @@ paths:
   - "scanpath_studio/file_citation.py"
   - "scanpath_studio/replay_frames.py"
   - "scanpath_studio/chart_axes.py"
-  - "scanpath_studio/figure_views.py"
+  - "scanpath_studio/figure_fields.py"
   - "scanpath_studio/publication.py"
   - "scanpath_studio/panel_proof.py"
   - "scanpath_studio/code_snippet.py"

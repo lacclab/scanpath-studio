@@ -11,16 +11,16 @@ from .constants import (
     DEFAULT_CROP_MARGIN_PX,
     DEFAULT_DURATION_SIZE_LEGEND,
     DEFAULT_FIXATION_COLOR,
+    DEFAULT_FIXATION_OPACITY,
     DEFAULT_FIXATION_SYMBOL,
     DEFAULT_HEATMAP_SIGMA_PX,
     DEFAULT_LINE_SPACING,
     DEFAULT_MARKER_DURATION_RANGE,
     DEFAULT_MARKER_SIZE_SCALE,
+    DEFAULT_ORDER_FONT_SIZE,
     DEFAULT_PALETTE,
     DEFAULT_SACCADE_WIDTH,
     DEFAULT_SNAP_POSITION,
-    FIXATION_LABEL_OPTIONS,
-    FIXATION_OPACITY,
     HIGHLIGHTED_TEXT_COLOR,
     SACCADE_CLASS_ORDER,
     SACCADE_COLOR,
@@ -32,6 +32,7 @@ from .constants import (
     WORD_LABEL_COLOR,
     drift_correction_enabled,
 )
+from .figure_fields import default as field_default
 from .plots import COLORBAR_DEFAULTS, FigureSettings, normalize_legend_layout
 from .session_keys import (
     DESIGN_COLOR_PARAMS,
@@ -135,7 +136,7 @@ def build_plot_config(
         "schema": PLOT_CONFIG_SCHEMA_VERSION,
         "app": {"name": "Scanpath Studio", "version": app_version},
         # When this config was saved (ISO 8601, local time) — provenance only,
-        # surfaced when restoring (Share → File + the upload wizard's restore step).
+        # surfaced when restoring (Share → Settings file + the upload wizard's restore step).
         "exported_at": exported_at,
         "data_source": data_source,
         "selection": {
@@ -307,7 +308,7 @@ def build_plot_config(
             "drift_connectors": bool(viz_settings.get("align_connectors", False)),
             "hollow_fixations": bool(viz_settings.get("hollow_fixations", False)),
             "fixation_opacity": float(
-                viz_settings.get("fixation_opacity", FIXATION_OPACITY.default)
+                viz_settings.get("fixation_opacity", DEFAULT_FIXATION_OPACITY)
             ),
             # Uniform fixation colour · marker shape · palette (the palette's
             # colours are already in the individual keys; the name rides along
@@ -354,11 +355,12 @@ def build_plot_config(
                     "duration_size_legend", DEFAULT_DURATION_SIZE_LEGEND
                 )
             ),
+            "order_font_size": int(
+                figure_settings.get("order_font_size") or DEFAULT_ORDER_FONT_SIZE
+            ),
             **{
-                name: int(figure_settings[name])
-                if option.kind == "int"
-                else figure_settings.get(name, option.default)
-                for name, option in FIXATION_LABEL_OPTIONS.items()
+                name: figure_settings.get(name, field_default(name))
+                for name in ("order_font_color", "order_label_position")
             },
             "base_font_size": int(base_font_size),
         },

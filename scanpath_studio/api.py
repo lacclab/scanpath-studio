@@ -70,8 +70,6 @@ from .constants import (  # noqa: E402
     DEFAULT_BACKGROUND_COLOR,
     DEFAULT_STIMULUS_IMAGE_PATTERN,
     EXPERIMENTAL_ENV_VAR,
-    FIXATION_LABEL_OPTIONS,
-    FIXATION_OPACITY,
     FONT_FAMILY,
     PLOTLY_CONFIG,
     SACCADE_CLASS_ORDER,
@@ -87,6 +85,8 @@ from .export import annotate_figure, figure_text_style  # noqa: E402
 
 # Re-exported: the experimental EyeLink import (`constants.eyelink_import_enabled`).
 from .eyelink import import_eyelink, load_eyelink  # noqa: E402, F401
+from .figure_fields import INDEX_LABEL_OPTIONS, accepted, parse, parse_all  # noqa: E402
+from .figure_fields import choices as option_choices  # noqa: E402
 from .file_citation import stamp_file  # noqa: E402
 from .file_lock import file_lock  # noqa: E402
 from .multipart import (  # noqa: E402
@@ -106,11 +106,7 @@ from .persistence import (  # noqa: E402, F401
     StoredDatasetNotFoundError,
 )
 from .plots import (  # noqa: E402
-    ANIMATION_FIGURE_OPTIONS,
-    COMPARISON_FIGURE_OPTIONS,
-    FIGURE_OPTION_CHOICES,
     SCANPATH_LAYER_ORDER,
-    STATIC_FIGURE_OPTIONS,
     FigureSettings,
     _resolve_trial_display_name,
     add_illustration_label,
@@ -122,8 +118,6 @@ from .plots import (  # noqa: E402
     make_scanpath_animation,
     make_scanpath_figure,
     make_word_profile_figure,
-    normalize_option_value,
-    normalize_option_values,
     normalize_palette,
     replay_page,
     split_scanpath_layers,
@@ -215,14 +209,14 @@ TablesLike = TableLike | list["TableLike"]
 _FIGURE_CONTEXT_FIELDS = frozenset(
     {"canvas_width", "canvas_height", "base_font_size", "font_family"}
 )
-_STATIC_FIGURE_PARAMS = frozenset(STATIC_FIGURE_OPTIONS) - _FIGURE_CONTEXT_FIELDS
+_STATIC_FIGURE_PARAMS = frozenset(accepted("static")) - _FIGURE_CONTEXT_FIELDS
 #: `layout`, `compare_stimulus`, `trial_labels` and `canvas_b` are named
 #: parameters of `compare_scanpaths`, so they are not also loose keywords.
-_COMPARISON_FIGURE_PARAMS = frozenset(COMPARISON_FIGURE_OPTIONS) - (
+_COMPARISON_FIGURE_PARAMS = frozenset(accepted("comparison")) - (
     _FIGURE_CONTEXT_FIELDS | {"layout", "compare_stimulus", "trial_labels", "canvas_b"}
 )
 _ANIMATION_FIGURE_PARAMS = (
-    frozenset(ANIMATION_FIGURE_OPTIONS)
+    frozenset(accepted("animation"))
     - _FIGURE_CONTEXT_FIELDS
     - {"playback_speed", "autoplay"}
 ) | {"fixations_b", "words_b"}
@@ -253,7 +247,7 @@ _CANONICAL_OPTION_NAMES = {
     "marker_duration_range",
     "duration_size_legend",
     "legend_layout",
-    *FIXATION_LABEL_OPTIONS,
+    *INDEX_LABEL_OPTIONS,
     "show_fixation_colorbar",
     "fixation_colorbar_orientation",
     "fixation_colorbar_tickangle",
@@ -325,7 +319,6 @@ CANONICAL_FIGURE_DEFAULTS: dict = FigureSettings.defaults(
     show_heatmap=False,
     heatmap_metric="duration_ms",
     saccade_classes=list(SACCADE_CLASS_ORDER),
-    fixation_opacity=FIXATION_OPACITY.default,
     background_color=DEFAULT_BACKGROUND_COLOR,
     fit_to_monitor=True,
     # The A/B legend is on, as in the app.
@@ -2398,11 +2391,11 @@ def _expand_palette(overrides: dict, *, comparing: bool = False) -> dict:
     forwarded. Raises on an unknown name — a silent fallback to the default
     palette would quietly produce the wrong figure for a print run.
 
-    Every enumerated option is read here too (`plots.normalize_option_values`):
+    Every enumerated option is read here too (`figure_fields.parse_all`):
     ``heatmap_norm="log"`` is ``"Log"``, and a value that is none of the
     choices raises rather than drawing the default.
     """
-    overrides = normalize_option_values(overrides)
+    overrides = parse_all(overrides)
     _check_colorscales(overrides)
     name = overrides.get("palette")
     if name is None:
@@ -2676,7 +2669,7 @@ def figure_options(kind: str = "static", *, choices: bool = False) -> dict:
             options[name] = None
     if choices:
         return {
-            name: {"default": default, "choices": FIGURE_OPTION_CHOICES.get(name)}
+            name: {"default": default, "choices": option_choices(name)}
             for name, default in options.items()
         }
     return options
@@ -2758,7 +2751,9 @@ def _check_canvas_size(canvas_size) -> None:
 
 
 #: What ``illustration=True`` sets: the app's *Illustration* design. An
-#: option given beside it wins.
+#: option given beside it wins. Its raw-gaze rule depends on the data, so it is
+#: `illustration_shows_raw_gaze`, not an entry here: a link carrying the preset
+#: leaves the layer to the app, which applies the same rule.
 ILLUSTRATION_PRESET = {
     "show_words": False,
     "show_word_labels": True,
@@ -2773,6 +2768,13 @@ ILLUSTRATION_PRESET = {
     "fixation_snap_to_line": True,
     "fixation_opacity": 1.0,
 }
+
+
+def illustration_shows_raw_gaze(fixations: pd.DataFrame | None) -> bool:
+    """Whether the Illustration design keeps the raw-gaze layer: it turns the
+    layer off, as the app's does, except for a dataset with no fixations, whose
+    samples are then all the figure has to draw."""
+    return fixations is None or fixations.empty
 
 
 def _declared_font_family(words: pd.DataFrame | None, font_family: str | None) -> str:
@@ -2853,8 +2855,8 @@ def plot_scanpath(
             **Fixations** → *Index range*.
         illustration: Apply the Illustration design: fixations snapped to their lines,
             arced saccades, one color for the fixations and one for the saccades, no
-            heatmap or word boxes. Keywords you pass
-            still win.
+            heatmap or word boxes, and no raw gaze unless the dataset has no
+            fixations. Keywords you pass still win.
         illustration_label: ``"auto"`` labels the figure an illustration when it no
             longer shows the data as recorded; ``"show"`` and ``"hide"`` decide it.
         title: A title band stamped onto the figure without shrinking the plot, like the
@@ -2986,7 +2988,9 @@ def plot_scanpath(
         figure_overrides,
     )
     if raw_gaze is not None:
-        settings.setdefault("show_raw_gaze", True)
+        settings.setdefault(
+            "show_raw_gaze", not illustration or illustration_shows_raw_gaze(fixations)
+        )
     render_settings = FigureSettings.from_mapping(
         settings,
         canvas_width=int(canvas_size[0]),
@@ -4117,7 +4121,7 @@ def compare_scanpaths(
         base_font_size=int(base_font_size),
         font_family=_declared_font_family(words, font_family),
         layout=resolved_layout,
-        compare_stimulus=normalize_option_value("compare_stimulus", compare_stimulus),
+        compare_stimulus=parse("compare_stimulus", compare_stimulus),
         trial_labels=tuple(labels) if labels else None,
         column_labels=_column_labels(
             names,

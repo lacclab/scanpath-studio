@@ -22,16 +22,19 @@ rejects.
 uv run --extra test pytest -n auto tests/test_measures.py  # the tests for what you changed
 uv run --extra test python scripts/verify_change.py         # see a change work (/verify)
 uv run --extra lint ruff check . && uv run --extra lint ruff format .
+uv run --extra lint ty check                               # the type checker
 uv run --extra docs mkdocs build --strict                   # docs gate
 uv run scanpath-studio                                      # the app, on 127.0.0.1
 ```
 
 ## Before every commit / push
 
-- **Run ruff first — always.** `uv run --extra lint ruff check .` and
-  `uv run --extra lint ruff format .` — the pinned ruff; the one on PATH may be
-  older. CI's Lint job gates on **both**, so a missed format fails the build,
-  even for a docs-only change.
+- **Run ruff and ty first — always.** `uv run --extra lint ruff check .`,
+  `uv run --extra lint ruff format .` and `uv run --extra lint ty check` — the
+  pinned versions; the ones on PATH may be older. CI's Lint job gates on all
+  three, so a missed format fails the build, even for a docs-only change. New
+  code meets the complexity and typing limits in `pyproject.toml`; the debt
+  lists there only shrink.
 - **Add a changelog fragment, never edit `CHANGELOG.md`.** Each item is one
   file, `changelog.d/<issue>.<group>.md` (`341.fixed.md`; several issues join
   with `+`), or `changelog.d/<slug>.<group>.md` when there is no issue — the

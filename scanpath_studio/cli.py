@@ -19,7 +19,7 @@ import os
 import re
 import shlex
 import sys
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from importlib import resources
 from pathlib import Path
@@ -50,11 +50,9 @@ from .constants import (
     FIXATION_FLAG_CATEGORIES,
     FIXATION_FLAG_MARKERS,
     FIXATION_FLAG_MODES,
-    FIXATION_LABEL_OPTIONS,
     FIXATION_SYMBOLS,
     FONT_FAMILY,
     GROW_START_BOUNDS,
-    OPACITY_OPTIONS,
     SACCADE_CLASS_COLORS,
     SACCADE_CLASS_EDITABLE,
     SACCADE_CLASS_ORDER,
@@ -66,8 +64,12 @@ from .constants import (
     eyelink_import_enabled,
     multipleye_format_enabled,
     palette_settings,
-    parse_opacity,
 )
+from .figure_fields import BY_NAME as FIELDS_BY_NAME
+from .figure_fields import INDEX_LABEL_OPTIONS, MARK_OPACITIES, STYLE_KEY_FIELDS
+from .figure_fields import choices as field_choices
+from .figure_fields import parse as parse_field
+from .figure_fields import parse_text as parse_field_text
 
 
 def _spell_color(argv: list[str]) -> list[str]:
@@ -175,11 +177,28 @@ def _colorscale_name(value: str) -> str:
     return str(value)
 
 
-def _opacity(value: str) -> float:
-    try:
-        return parse_opacity(value)
-    except ValueError as exc:
-        raise argparse.ArgumentTypeError(str(exc)) from None
+def _field_type(name: str) -> Callable[[str], object]:
+    """An argparse ``type`` reading a figure field's value as the API does."""
+
+    def read(value: str) -> object:
+        try:
+            return parse_field_text(name, value)
+        except ValueError as exc:
+            raise argparse.ArgumentTypeError(str(exc)) from None
+
+    return read
+
+
+def _add_field_flag(group: argparse._ArgumentGroup, name: str) -> None:
+    """The flag `figure_fields` describes for the option ``name``."""
+    option = FIELDS_BY_NAME[name]
+    group.add_argument(
+        "--" + name.replace("_", "-"),
+        type=_field_type(name),
+        metavar=option.metavar,
+        choices=field_choices(name),
+        help=option.help,
+    )
 
 
 def _json_hover_fields(value: str) -> list[str]:
@@ -1031,7 +1050,8 @@ def _render_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Apply the app's Illustration design: fixations snapped to their "
         "lines, arced saccades, one color for each, and no word boxes, "
-        "heatmap, fixation index or arrows. A flag you give still wins.",
+        "heatmap, fixation index, arrows or raw gaze (kept when the data has "
+        "no fixations). A flag you give still wins.",
     )
     viz.add_argument(
         "--illustration-label",
@@ -1144,7 +1164,7 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     viz.add_argument(
         "--heatmap-opacity",
-        type=float,
+        type=_field_type("heatmap_opacity"),
         metavar="O",
         help="Heatmap opacity, 0.05–1.0 (default: 0.5 for word-boxes, or 0.35 "
         "for a trial with no word boxes; 0.45 for smoothed).",
@@ -1251,7 +1271,7 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     viz.add_argument(
         "--stimulus-image-opacity",
-        type=float,
+        type=_field_type("background_image_opacity"),
         metavar="O",
         help="Stimulus image opacity, 0.1–1.0 (default: 1.0 = opaque). Lower it "
         "so the fixations, saccades and word boxes stand out on a busy image.",
@@ -1271,14 +1291,8 @@ def _render_parser() -> argparse.ArgumentParser:
     # what it left out. Each is spelled after its
     # figure option and takes that option's own value; `_DIRECT_OPTION_FLAGS` /
     # `_SWITCH_OPTION_FLAGS` below hand them to the builder.
-    for option in OPACITY_OPTIONS.values():
-        lo, hi = option.bounds
-        viz.add_argument(
-            option.flag,
-            type=_opacity,
-            metavar=option.metavar,
-            help=f"{option.description}, {lo:g}–{hi:g} (default: {option.default:g}).",
-        )
+    for name in MARK_OPACITIES:
+        _add_field_flag(viz, name)
     viz.add_argument(
         "--fixation-outline-width",
         type=float,
@@ -1318,14 +1332,8 @@ def _render_parser() -> argparse.ArgumentParser:
         metavar=("LO", "HI"),
         help="Fix the heatmap's color scale to LO..HI instead of the trial's range.",
     )
-    for option in FIXATION_LABEL_OPTIONS.values():
-        viz.add_argument(
-            option.flag,
-            type=int if option.kind == "int" else str,
-            metavar=option.metavar,
-            choices=option.choices or None,
-            help=f"{option.description} (default: {option.default}).",
-        )
+    for name in INDEX_LABEL_OPTIONS:
+        _add_field_flag(viz, name)
     viz.add_argument(
         "--text-color",
         metavar="COLOR",
@@ -1513,8 +1521,8 @@ def _render_parser() -> argparse.ArgumentParser:
         help="Heatmap color bar: length as a share of the plot's side, 0.1–1.0 "
         "(default: a third of its height upright, 0.6 of its width lying down).",
     )
-    # v0.33.0's shared colour-bar flags, kept so a script written for it still
-    # runs but not listed: `--colorbars` asks for the default, and each
+    # The shared colour-bar flags, kept so an older script still runs but not
+    # listed: `--colorbars` asks for the default, and each
     # `--colorbar-*` sets both bars unless the bar's own flag is given too
     # (`_apply_shared_colorbar_flags`).
     viz.add_argument(
@@ -1578,7 +1586,7 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     viz.add_argument(
         "--word-box-line-opacity",
-        type=float,
+        type=_field_type("word_box_line_opacity"),
         metavar="O",
         help="Word-box outline opacity, 0–1; 0 draws the fill only (default: 1). "
         "Below 1 the outline color must be #rrggbb, #rgb or rgb(r, g, b).",
@@ -1592,7 +1600,7 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     viz.add_argument(
         "--word-box-fill-opacity",
-        type=float,
+        type=_field_type("word_box_fill_opacity"),
         metavar="O",
         help="Word-box fill opacity, 0–1; 0 draws outlines only (default: 0.05).",
     )
@@ -1610,7 +1618,7 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     viz.add_argument(
         "--raw-gaze-opacity",
-        type=float,
+        type=_field_type("raw_gaze_opacity"),
         metavar="O",
         help="Raw gaze sample opacity, 0.1–1.0 (default: 0.6).",
     )
@@ -2008,8 +2016,8 @@ def _render_parser() -> argparse.ArgumentParser:
 _DIRECT_OPTION_FLAGS = (
     "duration_size_legend",
     "marker_size_scale",
-    *OPACITY_OPTIONS,
-    *FIXATION_LABEL_OPTIONS,
+    *MARK_OPACITIES,
+    *INDEX_LABEL_OPTIONS,
     "text_color",
     "highlight_text_color",
     "span_border_color",
@@ -2155,8 +2163,8 @@ def _parse_style_spec(specs: list[str] | None, flag: str) -> dict | None:
                     if raw.lower() not in ("1", "0", "true", "false", "yes", "no"):
                         raise ValueError
                     style[name] = raw.lower() in ("1", "true", "yes")
-                elif name in ("opacity", "box_line_opacity", "box_fill_opacity"):
-                    style[name] = parse_opacity(raw)
+                elif name in STYLE_KEY_FIELDS:
+                    style[name] = parse_field(STYLE_KEY_FIELDS[name], raw)
                 else:  # saccade_width
                     style[name] = float(raw)
             except ValueError:
@@ -2755,12 +2763,13 @@ def _print_reproduction_code(
         **api.figure_options(kind),
         **api._expand_palette(overrides, comparing=args.compare_with is not None),
     }
-    # `plot_scanpath` turns the raw-gaze layer on for the frame it is handed, so
-    # the flag never reaches `overrides`; the snippet reads it here. So does
-    # `compare_scanpaths` — whose samples may all be B's.
+    # `plot_scanpath` turns the raw-gaze layer on for the frame it is handed,
+    # so `overrides` holds the layer only when it is off (`--no-raw-gaze`, or
+    # `--illustration` over fixations). So does `compare_scanpaths` — whose
+    # samples may all be B's.
     draws_b = kind == "comparison" and bool(args.compare_raw_gaze)
     if (raw_gaze or draws_b) and kind in {"static", "comparison"}:
-        settings["show_raw_gaze"] = args.show_raw_gaze is not False
+        settings["show_raw_gaze"] = overrides.get("show_raw_gaze") is not False
     # These two are passed to `animate_scanpath` beside the overrides rather
     # than through them, so they never reach `settings` on their own — without
     # this, a silent drop of two real `figure_options("animation")` keys.
@@ -2976,7 +2985,7 @@ def _load_eyelink_render(
 
 
 def _apply_shared_colorbar_flags(args: argparse.Namespace) -> None:
-    """Hand v0.33.0's shared ``--colorbar-*`` values to each bar that was not
+    """Hand the shared ``--colorbar-*`` values to each bar that was not
     given its own; a bar's own flag wins, wherever it sits on the line.
     ``--colorbars`` needs nothing: both bars are shown unless a ``--no-*``
     leaves one out, which it still does beside ``--colorbars``."""
@@ -3149,26 +3158,13 @@ def _figure_overrides(args: argparse.Namespace) -> dict:
     if args.snap_position is not None:
         overrides["fixation_snap_position"] = args.snap_position
     if args.illustration:
-        preset = dict(
-            show_words=False,
-            show_word_labels=True,
-            show_fixations=True,
-            show_order=False,
-            show_saccades=True,
-            show_saccade_arrows=False,
-            show_heatmap=False,
-            color_by=UNIFORM_COLOR_FIELD,
-            saccade_color_mode="One color",
-            saccade_render_mode="Arc",
-            fixation_snap_to_line=True,
-            fixation_opacity=1.0,
-        )
+        from .api import ILLUSTRATION_PRESET
+
         # An explicit flag wins over the preset, as it does over
         # `plot_scanpath(illustration=True, …)`, so the preset must not
         # overwrite `--color-by`, `--no-labels` and the rest set above. A layer
         # switch is in `overrides` only when its flag was given.
-        stated = {key for key in preset if key in overrides}
-        overrides.update({k: v for k, v in preset.items() if k not in stated})
+        overrides = {**ILLUSTRATION_PRESET, **overrides}
     # The rest of the figure options. After `--illustration` on purpose,
     # so an explicit flag wins over the preset — the order `plot_scanpath`'s own
     # `illustration=True` applies them in.
@@ -3673,6 +3669,13 @@ def render(argv: list[str]) -> None:
     )
 
     overrides = _figure_overrides(args)
+    if (
+        args.illustration
+        and args.show_raw_gaze is None
+        and not args.animate
+        and not api.illustration_shows_raw_gaze(fixations)
+    ):
+        overrides["show_raw_gaze"] = False
     # Image stimulus background. make_scanpath_figure only draws the image
     # when a size is known, so default to the PNG's own pixel size, then the
     # canvas.

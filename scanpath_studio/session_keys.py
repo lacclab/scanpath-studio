@@ -6,7 +6,7 @@ three places that outlive the running process:
 * the **deep link / Share URL** (``url_state._URL_PRESETS`` on the read side,
   ``url_state._build_share_query`` on the write side) — links live in other
   people's bookmarks, papers, issue trackers and embedded review apps;
-* the **settings and setup files** (🔗 Share → File, written by
+* the **settings and setup files** (🔗 Share → Settings file, written by
   ``tabs._build_studio_config`` and read by ``url_state._restore_plot_config``;
   ✏️ Edit dataset → Download setup file, written by ``wizard._wizard_setup_config``) —
   files sit on disk for months;
@@ -1109,7 +1109,7 @@ URL_SEEDED_STATE_KEYS = frozenset(
 )
 
 # ---------------------------------------------------------------------------
-# 🔗 Share → File (the settings file) and the Download setup file
+# 🔗 Share → Settings file (the settings file) and the Download setup file
 # ---------------------------------------------------------------------------
 # The JSON schema version stamped by both writers and understood by the reader.
 # Bumping it in url_state without registering a migration (or without updating
@@ -1350,7 +1350,7 @@ LINK_STATE_KEYS = (
     | LEGEND_STATE_KEYS
 )
 
-#: Every session key a 🔗 Share → File settings file restores.
+#: Every session key the 🔗 Share → Settings file restores.
 SETTINGS_FILE_STATE_KEYS = (
     PLOT_CONFIG_STATE_KEYS
     | PLOT_CONFIG_OTHER_STATE_KEYS

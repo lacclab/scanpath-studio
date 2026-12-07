@@ -6,7 +6,7 @@ trials without reverse-engineering which of the ~dozens of options they actually
 changed.
 
 This is the **third** rendering of one state, after the deep link
-(``url_state._build_share_query``) and the settings file (🔗 Share → File) —
+(``url_state._build_share_query``) and the settings file (🔗 Share → Settings file) —
 so it is deliberately *not* a fourth reading of ``session_state``. All three
 take the same input: the settings dict the figure was built from
 (``controls._collect_viz_settings`` → ``tabs._build_figure_settings``). The app
@@ -38,12 +38,13 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from .column_names import encode_field_list
-from .constants import FIXATION_DURATION_FLAGS, FIXATION_LABEL_OPTIONS, OPACITY_OPTIONS
-from .figure_views import (
-    SECOND_SCANPATH_OPTIONS,
+from .constants import FIXATION_DURATION_FLAGS
+from .figure_fields import (
+    INDEX_LABEL_OPTIONS,
     STATIC_COMPARISON_LAYER_STYLES,
     STYLE_KEYS_FOR_TWO_SCANPATHS,
-    options_for_view,
+    drawn_in,
+    second_scanpath_only,
 )
 
 #: Where ``tabs._publish_snippet_state`` parks the :class:`FigureState` the
@@ -161,7 +162,9 @@ def source_canvas(kind: str) -> tuple[int, int] | None:
 
         return tuple(DEFAULT_FIGURE_SIZE)
     if kind == SOURCE_POTEC:
-        return (1680, 1050)  # PoTeC monitor (DELL P2210)
+        from .datasets import POTEC_MONITOR
+
+        return POTEC_MONITOR
     # MultiplEYE stamps each session set's own monitor on its fixations, so it
     # is read off the data like any other dataset's.
     return None
@@ -898,7 +901,8 @@ def _snippet_options(settings, kind, compare, *, explicit):
     if explicit or kind == "static":
         return settings, defaults
     dual = compare is not None and bool(compare.trial)
-    names = options_for_view(defaults, kind, comparing=dual)
+    view = "comparison" if kind == "comparison" else ("co_replay" if dual else "replay")
+    names = drawn_in(defaults, view)
     if kind == "animation" and dual:
         # If a Hide filter removes one reading, the remaining trail uses the
         # single-replay style. B's selected screen can also hold only words.
@@ -997,7 +1001,7 @@ _LAYER_OPTIONS = {
         "word_box_fill_color",
         "word_box_fill_opacity",
     ),
-    "show_order": tuple(FIXATION_LABEL_OPTIONS),
+    "show_order": INDEX_LABEL_OPTIONS,
     "show_heatmap": (
         "heatmap_metric",
         "heatmap_style",
@@ -1578,7 +1582,8 @@ _CLI_EMITTERS: dict[str, Any] = {
     "saccade_color": _valued("--saccade-color"),
     "saccade_style": _valued("--saccade-style"),
     "saccade_width": _valued("--saccade-width"),
-    **{name: _valued(option.flag) for name, option in OPACITY_OPTIONS.items()},
+    "fixation_opacity": _valued("--fixation-opacity"),
+    "saccade_opacity": _valued("--saccade-opacity"),
     # The rail's finer design choices.
     "saccade_arrow_size": _valued("--saccade-arrow-size"),
     "heatmap_opacity": _valued("--heatmap-opacity"),
@@ -1618,10 +1623,9 @@ _CLI_EMITTERS: dict[str, Any] = {
     "color_by_line": _flag_when("--color-by-line", True),
     "fixation_color_range": _two_numbers("--fixation-color-range"),
     "heatmap_range": _two_numbers("--heatmap-range"),
-    **{
-        name: _int_valued(option.flag) if option.kind == "int" else _valued(option.flag)
-        for name, option in FIXATION_LABEL_OPTIONS.items()
-    },
+    "order_font_size": _int_valued("--order-font-size"),
+    "order_font_color": _valued("--order-font-color"),
+    "order_label_position": _valued("--order-label-position"),
     "text_color": _valued("--text-color"),
     "redact_text": _flag_when("--redact-text", True),
     "highlight_text_color": _valued("--highlight-text-color"),
@@ -2184,23 +2188,22 @@ def cli_snippet(
         # named in that dataset's own tables, as in Python.
         if other is not None:
             argv += _second_dataset_cli(other, explicit=explicit)
-    else:
-        if state.drift_correction:
-            # Both flags exist only behind SCANPATH_EXPERIMENTAL=1, so
-            # `_render_parser` only grows them when it is set. Checking the gate
-            # *here* would be no check at all — `_collect_viz_settings` already
-            # forces `align_algorithm` to "Off" unless it is open, so a state
-            # that carries a correction can only have come from a process where
-            # it was. The command is copied into *another* terminal, though, so
-            # it has to carry the variable with it or die on `unrecognized
-            # arguments` there.
-            env_prefix = "SCANPATH_EXPERIMENTAL=1"
-            argv += ["--drift-correction", str(state.drift_correction).lower()]
-            # Static-only, exactly as `_call_kwargs` has it: `render`'s compare
-            # branch never forwards it, so emitting it here would be the two
-            # flavours of one recipe disagreeing.
-            if state.drift_connectors and state.kind == "static":
-                argv.append("--drift-connectors")
+    elif state.drift_correction:
+        # Both flags exist only behind SCANPATH_EXPERIMENTAL=1, so
+        # `_render_parser` only grows them when it is set. Checking the gate
+        # *here* would be no check at all — `_collect_viz_settings` already
+        # forces `align_algorithm` to "Off" unless it is open, so a state
+        # that carries a correction can only have come from a process where
+        # it was. The command is copied into *another* terminal, though, so
+        # it has to carry the variable with it or die on `unrecognized
+        # arguments` there.
+        env_prefix = "SCANPATH_EXPERIMENTAL=1"
+        argv += ["--drift-correction", str(state.drift_correction).lower()]
+        # Static-only, exactly as `_call_kwargs` has it: `render`'s compare
+        # branch never forwards it, so emitting it here would be the two
+        # flavours of one recipe disagreeing.
+        if state.drift_connectors and state.kind == "static":
+            argv.append("--drift-connectors")
     # The fixation-index window is a `plot_scanpath` / `animate_scanpath`
     # parameter rather than a figure keyword, so it is written by hand like the
     # drift pair above rather than through `_CLI_EMITTERS`. Both builders take
@@ -2264,7 +2267,7 @@ def cli_snippet(
                     value, palette_colors.get("saccade_class_colors")
                 )
             continue
-        if key in SECOND_SCANPATH_OPTIONS and (
+        if second_scanpath_only(key) and (
             state.kind == "animation" and state.compare is None
         ):
             continue  # a single replay takes these and draws nothing with them

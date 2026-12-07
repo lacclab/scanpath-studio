@@ -28,7 +28,7 @@ ours.
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from urllib.parse import urlencode
 
@@ -77,7 +77,7 @@ def show_crash(error: Exception) -> None:
 
 
 @contextmanager
-def guarded() -> Iterator[None]:
+def guarded() -> Generator[None]:
     """Turn an uncaught app error into :func:`show_crash` instead of a bare traceback.
 
     A context manager, and — like any ``contextmanager`` — a decorator too:

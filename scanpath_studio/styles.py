@@ -2605,7 +2605,7 @@ def get_app_css() -> str:
         pointer-events: none;
     }
     /* …and it is shown only while *its own* trigger is under the
-       pointer or holds *keyboard* focus. Streamlit 1.64's trigger will not
+       pointer or holds *keyboard* focus. Streamlit's trigger will not
        close on pointer-leave while focus is inside it, clicking a button puts
        focus there, and it can leave several panels in the page at once (some
        stuck half-closed) — so every button or popover with `help=` that was
@@ -2757,9 +2757,6 @@ def get_app_css() -> str:
         .st-key-scanpath_rail [data-testid="stWidgetLabel"] p { overflow-wrap: anywhere; }
         /* A figure that somehow can't scale down far enough scrolls rather than
            being squeezed out of true scale (the one guarantee that must hold). */
-        /* Match both iframe titles: "st.iframe", and "components.html" on
-           older Streamlit builds. */
-        [data-testid="stElementContainer"]:has(iframe[title*="components.html"]),
         [data-testid="stElementContainer"]:has(iframe[title*="st.iframe"]) {
             overflow-x: auto;
             /* Without this, overflow-x alone makes the y axis auto as well. */

@@ -3,7 +3,7 @@ from __future__ import annotations
 import html
 import json
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from copy import deepcopy
@@ -42,6 +42,7 @@ from .constants import (
     DEFAULT_FADE_OPACITY,
     DEFAULT_FIXATION_COLOR,
     DEFAULT_FIXATION_COLORSCALE,
+    DEFAULT_FIXATION_OPACITY,
     DEFAULT_FIXATION_OUTLINE_COLOR,
     DEFAULT_FIXATION_OUTLINE_WIDTH,
     DEFAULT_FIXATION_SYMBOL,
@@ -56,6 +57,7 @@ from .constants import (
     DEFAULT_PALETTE,
     DEFAULT_PLOT_FRAME_COLOR,
     DEFAULT_SACCADE_ARROW_SIZE,
+    DEFAULT_SACCADE_OPACITY,
     DEFAULT_SACCADE_WIDTH,
     DEFAULT_SNAP_POSITION,
     DEFAULT_TITLE_FONT_SIZE,
@@ -64,8 +66,6 @@ from .constants import (
     FIXATION_FLAG_MARKERS,
     FIXATION_FLAG_MODES,
     FIXATION_FLAG_THRESHOLD_BOUNDS,
-    FIXATION_LABEL_OPTIONS,
-    FIXATION_OPACITY,
     FIXATION_OUTLINE_WIDTH_BOUNDS,
     FIXATION_SYMBOLS,
     GRID_FONT_SIZE_BOUNDS,
@@ -73,15 +73,13 @@ from .constants import (
     HEATMAP_SIGMA_BOUNDS,
     HIGHLIGHTED_TEXT_COLOR,
     ICONS,
-    INDEX_COLOR,
-    INDEX_POSITION,
-    INDEX_SIZE,
     LEGEND_ARRANGEMENT_LABELS,
     LEGEND_KIND_LABELS,
     LEGEND_KINDS,
     LEGEND_POSITION_LABELS,
     MARKER_DURATION_BOUNDS,
     MARKER_SIZE_SCALES,
+    ORDER_FONT_SIZE_BOUNDS,
     OUT_OF_TEXT_COLOR,
     PALETTES,
     RAW_GAZE_LINK_FOR_KEY,
@@ -96,7 +94,6 @@ from .constants import (
     SACCADE_COLOR_MODES,
     SACCADE_DASH_OPTIONS,
     SACCADE_DIRECTION_CLASSES,
-    SACCADE_OPACITY,
     SACCADE_WIDTH_BOUNDS,
     SELF_SCALED_HEATMAP_STYLES,
     SNAP_POSITION_BOUNDS,
@@ -149,12 +146,20 @@ from .fields import (
     row_label,
     tooltip,
 )
+from .figure_fields import INDEX_LABEL_OPTIONS, choice, choices
+from .figure_fields import bounds as field_bounds
+from .figure_fields import default as field_default
 from .plot_navigation import detail_section, render_setting_finder
 from .reruns import rerun
 from .session_keys import (
     COMPARE_B_FILTER_STATE_KEYS,
     COMPARE_IDENTITY_STATE_KEY,
     COMPARE_SOURCE_STATE_KEY,
+    GLOBAL_FIXATION_OPACITY,
+    GLOBAL_ORDER_FONT_COLOR,
+    GLOBAL_ORDER_FONT_SIZE,
+    GLOBAL_ORDER_LABEL_POSITION,
+    GLOBAL_SACCADE_OPACITY,
     LEGEND_PARAMS,
     SHARE_FLOAT_RANGE_PARAMS,
     SINGLE_ANIMATE,
@@ -811,18 +816,21 @@ def _gated_help(base: str | None, reason: str) -> str | None:
 # the layer is off they are greyed, because they change something nothing is
 # drawing. Same rule as `_mode_gate`: disabling never rewrites the stored
 # value, since a disabled Streamlit widget keeps its key.
-_LAYER_OFF_REASON: list[str] = []
+#: The innermost greying block's reason. A ContextVar, not a module global,
+#: for the same reason as `_LABEL_W_OVERRIDE`: each session's script runs on
+#: its own thread, and a shared value would grey another session's rail.
+_LAYER_OFF_REASON: ContextVar[str | None] = ContextVar("layer_off_reason", default=None)
 
 
 @contextmanager
 def _layer_off(
     label: str, *, off: bool, reason: str | None = None, caption: bool = True
-):
+) -> Generator[None]:
     """Grey every rail control rendered inside, while ``off``.
 
     ``label`` names the layer's toggle, so the reason reads as an instruction
-    ("Turn **👁️ Fixations** on…") rather than a bare refusal. Nested use pushes
-    onto a stack, so an inner block that greys for its own reason wins.
+    ("Turn **👁️ Fixations** on…") rather than a bare refusal. In nested use the
+    inner block's reason wins until it closes.
     ``reason`` replaces that instruction when switching the layer on would not
     help — a trial with no fixations for the layer to draw.
     ``caption=False`` greys without writing the reason again, where the section
@@ -831,24 +839,25 @@ def _layer_off(
     if not off:
         yield
         return
-    _LAYER_OFF_REASON.append(
-        reason
-        or f"{ICONS['warning']} **{label}** is off. Turn the layer on to change "
+    text = reason or (
+        f"{ICONS['warning']} **{label}** is off. Turn the layer on to change "
         "this. Your settings are kept."
     )
+    token = _LAYER_OFF_REASON.set(text)
     try:
         if caption:
-            st.caption(_LAYER_OFF_REASON[-1])
+            st.caption(text)
         yield
     finally:
-        _LAYER_OFF_REASON.pop()
+        _LAYER_OFF_REASON.reset(token)
 
 
 def _layer_gate(disabled: bool, help: str | None) -> tuple[bool, str | None]:
     """Fold the active :func:`_layer_off` reason into one control's args."""
-    if not _LAYER_OFF_REASON:
+    reason = _LAYER_OFF_REASON.get()
+    if reason is None:
         return disabled, help
-    return True, _gated_help(help, _LAYER_OFF_REASON[-1])
+    return True, _gated_help(help, reason)
 
 
 # Static defaults for the keyed visualization widgets that the settings-file
@@ -880,7 +889,7 @@ _VIZ_WIDGET_DEFAULTS = {
     "global_saccade_style": "Solid",
     "global_saccade_width": DEFAULT_SACCADE_WIDTH,
     # The saccade lines' and arrows' opacity — fully opaque by default.
-    SACCADE_OPACITY.state_key: SACCADE_OPACITY.default,
+    GLOBAL_SACCADE_OPACITY: DEFAULT_SACCADE_OPACITY,
     # Colour saccades uniformly, or by reading type (forward / skip /
     # refixation / return sweep / regression). "By type" splits the saccade trace
     # into one colour per class with a small legend; the five class colours are
@@ -947,7 +956,7 @@ _VIZ_WIDGET_DEFAULTS = {
     # through (the classic translucent scanpath look); drag to 1.0 for fully
     # opaque markers. `global_hollow_fixations` has no widget; it is kept so saved
     # configs / deep links that carry it still render hollow.
-    FIXATION_OPACITY.state_key: FIXATION_OPACITY.default,
+    GLOBAL_FIXATION_OPACITY: DEFAULT_FIXATION_OPACITY,
     "global_hollow_fixations": False,
     # The flat colour every fixation wears when "Color fixations by" is
     # "(uniform)" — the default, since marker size already encodes duration.
@@ -1012,7 +1021,7 @@ _VIZ_WIDGET_DEFAULTS = {
     "global_crop_margin_auto": True,
     "global_crop_margin_px": DEFAULT_CROP_MARGIN_PX,
     "global_coordinate_grid_spacing": 100.0,
-    **{option.state_key: option.default for option in FIXATION_LABEL_OPTIONS.values()},
+    **{f"global_{name}": field_default(name) for name in INDEX_LABEL_OPTIONS},
     "global_fixation_colorscale": DEFAULT_FIXATION_COLORSCALE,
     "global_heatmap_colorscale": DEFAULT_HEATMAP_COLORSCALE,
     # Restorable by the settings file too, so seed here (no inline
@@ -1979,7 +1988,7 @@ def _apply_view_preset_state(ss, name: str, saved: dict) -> None:
 #: all, so snapshotting one and writing it back raises
 #: `StreamlitValueAssignmentNotAllowedError` and takes the whole page down —
 #: e.g. a Custom view captured with a stimulus image attached. The `_upload`
-#: suffix is the same convention `url_state._restore_column_mapping` excludes by.
+#: suffix is the same convention `url_state._seed_column_mapping` excludes by.
 def _is_restorable_global(key: object) -> bool:
     name = str(key)
     return name.startswith("global_") and not name.endswith("_upload")
@@ -4503,25 +4512,13 @@ def mark_cells(cells_by_state: dict) -> None:
     )
 
 
-def mark_missing_cells(cell_keys) -> None:
-    """Paint the *missing* tint onto keyed cells the mapping UI did not render.
-
-    `wizard._render_identity_field` builds its own multiselects — one per
-    table, laid out by the caller — so they never pass through
-    `column_mapping_ui` or its `tint_cells`; without this a required Trial ID
-    could survive a failed add without going red. This is the same `<style>`
-    block by the same rules; only the collection point differs.
-    """
-    _emit_field_tints({"missing": [str(key) for key in cell_keys]})
-
-
 def _emit_field_tints(tint_cells: dict[str, list[str]]) -> None:
     """One <style> block tinting each mapping cell by its state.
 
     Written after the rows because a cell's state is only known once its widget
-    has returned a value. Targets the BaseWeb select *control* rather than the
-    Streamlit wrapper, so the colour lands on the box the user is looking at and
-    not on the whole row.
+    has returned a value. Targets the box inside the select, not the Streamlit
+    wrapper, so the colour lands on the box the user is looking at and not on
+    the whole row.
     """
     rules = []
     for state, keys in tint_cells.items():
@@ -5717,8 +5714,8 @@ def _compare_opacity_slider(idx: int) -> None:
         f"{_COMPARE_SCANPATHS[idx][1]} — opacity",
         key=f"cmp{idx}_opacity",
         persist_state="session",
-        min_value=FIXATION_OPACITY.bounds[0],
-        max_value=FIXATION_OPACITY.bounds[1],
+        min_value=field_bounds("fixation_opacity")[0],
+        max_value=field_bounds("fixation_opacity")[1],
         step=0.05,
         slider_format="%.2f",
         help="Marker opacity for this scanpath (1.0 = fully opaque).",
@@ -7146,10 +7143,10 @@ def _collect_viz_settings(
         legend_layout=_collect_legend_layout(ss),
         # A deselected position control stores None and draws at its default.
         **{
-            name: (ss.get(option.state_key) or option.default)
-            if option.choices
-            else ss.get(option.state_key)
-            for name, option in FIXATION_LABEL_OPTIONS.items()
+            name: (ss.get(f"global_{name}") or field_default(name))
+            if choices(name)
+            else ss.get(f"global_{name}")
+            for name in INDEX_LABEL_OPTIONS
         },
         **{
             f"show_{bar}_colorbar": bool(ss.get(f"global_show_{bar}_colorbar"))
@@ -7228,7 +7225,7 @@ def _collect_viz_settings(
         anim_max_frames=int(ss.get("global_anim_max_frames", 360) or 360),
         hollow_fixations=bool(ss.get("global_hollow_fixations")),
         fixation_opacity=float(
-            ss.get("global_fixation_opacity", FIXATION_OPACITY.default)
+            ss.get(GLOBAL_FIXATION_OPACITY, DEFAULT_FIXATION_OPACITY)
         ),
         # Uniform fixation colour + marker shape.
         fixation_color=ss.get("global_fixation_color") or DEFAULT_FIXATION_COLOR,
@@ -8188,10 +8185,10 @@ def render_plot_controls(
             _numeric_slider(
                 st,
                 "Opacity",
-                key=FIXATION_OPACITY.state_key,
+                key=GLOBAL_FIXATION_OPACITY,
                 persist_state="session",
-                min_value=FIXATION_OPACITY.bounds[0],
-                max_value=FIXATION_OPACITY.bounds[1],
+                min_value=field_bounds("fixation_opacity")[0],
+                max_value=field_bounds("fixation_opacity")[1],
                 step=0.05,
                 slider_format="%.2f",
                 disabled=_dis,
@@ -8230,7 +8227,7 @@ def render_plot_controls(
         )
         color_col.color_picker(
             "Index label color",
-            key=INDEX_COLOR.state_key,
+            key=GLOBAL_ORDER_FONT_COLOR,
             persist_state="session",
             disabled=_dis,
             help=_tip,
@@ -8240,7 +8237,7 @@ def render_plot_controls(
         # the rail's CSS drops a `__num` box's steppers, and the canonical key is
         # what deep links, Share and restore read. Rounded, since a link or a
         # restored config can hand back a float and the box has int bounds.
-        size_key = INDEX_SIZE.state_key
+        size_key = GLOBAL_ORDER_FONT_SIZE
         size_num_key = f"{size_key}__num"
         if size_key in st.session_state:
             st.session_state[size_num_key] = round(st.session_state[size_key])
@@ -8258,8 +8255,8 @@ def render_plot_controls(
         size_col.number_input(
             "Index label size",
             key=size_num_key,
-            min_value=INDEX_SIZE.bounds[0],
-            max_value=INDEX_SIZE.bounds[1],
+            min_value=ORDER_FONT_SIZE_BOUNDS[0],
+            max_value=ORDER_FONT_SIZE_BOUNDS[1],
             step=1,
             on_change=_apply_index_size,
             disabled=_dis,
@@ -8317,9 +8314,9 @@ def render_plot_controls(
             )
             _layer_field("Number position", _tip).segmented_control(
                 "Index label position",
-                options=INDEX_POSITION.choices,
+                options=choice("order_label_position").values,
                 format_func=str.capitalize,
-                key=INDEX_POSITION.state_key,
+                key=GLOBAL_ORDER_LABEL_POSITION,
                 persist_state="session",
                 disabled=_dis,
                 help=_tip,
@@ -8669,10 +8666,10 @@ def render_plot_controls(
             _numeric_slider(
                 st,
                 "Saccade opacity",
-                key=SACCADE_OPACITY.state_key,
+                key=GLOBAL_SACCADE_OPACITY,
                 persist_state="session",
-                min_value=SACCADE_OPACITY.bounds[0],
-                max_value=SACCADE_OPACITY.bounds[1],
+                min_value=field_bounds("saccade_opacity")[0],
+                max_value=field_bounds("saccade_opacity")[1],
                 step=0.05,
                 slider_format="%.2f",
                 help=opacity_text,

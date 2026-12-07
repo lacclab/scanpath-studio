@@ -20,7 +20,7 @@ import tempfile
 import types
 import warnings
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Generator, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -1682,7 +1682,7 @@ def _read_session(job: dict) -> SessionTables | str:
 
 
 @contextmanager
-def _main_hidden() -> Iterator[None]:
+def _main_hidden() -> Generator[None]:
     """Start spawned workers without re-running the parent's ``__main__``.
 
     A spawned process imports the parent's main script before it runs a task.

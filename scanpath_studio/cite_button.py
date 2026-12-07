@@ -14,14 +14,8 @@ from __future__ import annotations
 import streamlit as st
 
 from . import dataset_credit
-from .citation import CORPORA, corpus_for
+from .citation import CORPORA
 from .constants import ICONS
-from .session_keys import DATA_SOURCE_CHOICE
-
-
-def session_corpus() -> str | None:
-    """The `citation.CORPORA` key of the dataset on screen, if it is a public one."""
-    return corpus_for(st.session_state.get(DATA_SOURCE_CHOICE))
 
 
 def render_cite_button(host, *, key: str, what: str = "this figure") -> None:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import math
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from concurrent.futures import CancelledError
 from contextlib import contextmanager, suppress
 
@@ -87,7 +87,7 @@ class _BulkBrowser(Kaleido):
 
 
 @contextmanager
-def bulk_renderer(browser_path: str) -> Iterator[Callable[[Figure, dict], bytes]]:
+def bulk_renderer(browser_path: str) -> Generator[Callable[[Figure, dict], bytes]]:
     """Yield a synchronous draw call, including for callers running an event loop."""
 
     async def start():

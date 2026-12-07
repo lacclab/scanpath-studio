@@ -5,16 +5,8 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass
-from typing import Literal
 
 from .build_info import DOCS_ROOT
-from .session_keys import (
-    GLOBAL_FIXATION_OPACITY,
-    GLOBAL_ORDER_FONT_COLOR,
-    GLOBAL_ORDER_FONT_SIZE,
-    GLOBAL_ORDER_LABEL_POSITION,
-    GLOBAL_SACCADE_OPACITY,
-)
 
 PACKAGE_NAME = "scanpath_studio"
 
@@ -35,12 +27,9 @@ WORD_KEY = "word_key"
 
 # --- Experimental features ----------------------------------------------------
 # Features that are built but not yet validated or fully integrated are off
-# unless ``SCANPATH_EXPERIMENTAL`` is set: vertical drift correction (a port of
-# Carr et al. 2021's line-assignment algorithms) and the NLD similarity scoring
-# under 🔬 Comparisons both work, but the similarity table still shows three
-# metrics as "Not yet computed" and the Line assignment subtab is unfinished.
-# This is a **visibility gate, not a removal**: `alignment.py` and
-# `similarity.py` stay where they are and stay importable.
+# unless ``SCANPATH_EXPERIMENTAL`` is set; each gate below names one. This is a
+# **visibility gate, not a removal**: the modules behind them stay where they
+# are and stay importable.
 #
 # Polarity is the opposite of `app.public_datasets_enabled`: these default
 # **off** and the env var turns them on. Read at *call time*, which is both what
@@ -223,8 +212,8 @@ COLORSCALES = [
 # Both colour scales open in Blues: one hue, light to dark, colourblind-safe.
 # A keyed selectbox first-rendered inside a popover would otherwise display its
 # first option rather than a non-index-0 seeded value on first open — handled by
-# `controls._popover_selectbox` (explicit `index=`) / `_pin` + `persist_state`, so a
-# non-index-0 default here still keeps the picker and the figure in sync.
+# `controls._pin` + `persist_state`, so a non-index-0 default here still keeps
+# the picker and the figure in sync.
 DEFAULT_FIXATION_COLORSCALE = "Blues"
 DEFAULT_HEATMAP_COLORSCALE = "Blues"
 #: Heatmap styles that scale their smoothed density to each figure's own peak
@@ -260,6 +249,7 @@ DEFAULT_MARKER_DURATION_RANGE = (50, 600)
 #: The duration-bounds widget's own limits (ms).
 MARKER_DURATION_BOUNDS = (10, 3000)
 DEFAULT_ORDER_FONT_SIZE = 10
+ORDER_FONT_SIZE_BOUNDS = (6, 72)
 DEFAULT_ORDER_FONT_COLOR = "#111111"
 #: Where each fixation's index number sits relative to its marker → the
 #: Plotly ``textposition`` that puts it there. "inside" centres it on the
@@ -272,88 +262,9 @@ ORDER_LABEL_POSITIONS = {
 DEFAULT_ORDER_LABEL_POSITION = "above"
 
 
-@dataclass(frozen=True)
-class FigureOption:
-    """One figure option shared by the rail, links, saved settings and the CLI."""
-
-    state_key: str
-    default: int | float | str
-    kind: Literal["int", "float", "color", "choice"]
-    description: str
-    metavar: str | None = None
-    bounds: tuple[float, float] | None = None
-    choices: tuple[str, ...] = ()
-
-    @property
-    def name(self) -> str:
-        return self.state_key.removeprefix("global_")
-
-    @property
-    def flag(self) -> str:
-        return "--" + self.name.replace("_", "-")
-
-
-# Both opacity sliders include fully transparent marks. Existing headless calls
-# can use any value in this interval, including those between slider steps.
-OPACITY_BOUNDS = (0.0, 1.0)
-FIXATION_OPACITY = FigureOption(
-    GLOBAL_FIXATION_OPACITY,
-    0.7,
-    "float",
-    "Opacity of fixation markers",
-    metavar="O",
-    bounds=OPACITY_BOUNDS,
-)
-SACCADE_OPACITY = FigureOption(
-    GLOBAL_SACCADE_OPACITY,
-    1.0,
-    "float",
-    "Opacity of saccade lines and arrows",
-    metavar="O",
-    bounds=OPACITY_BOUNDS,
-)
-OPACITY_OPTIONS = {
-    option.name: option for option in (FIXATION_OPACITY, SACCADE_OPACITY)
-}
-
-
-def parse_opacity(value: object) -> float:
-    """A finite opacity in the range shared by the slider and the figure."""
-    lo, hi = OPACITY_BOUNDS
-    try:
-        number = float(value)
-    except (TypeError, ValueError, OverflowError):
-        number = float("nan")
-    if not lo <= number <= hi:
-        raise ValueError(f"expected an opacity from {lo:g} to {hi:g}, got {value!r}")
-    return number
-
-
-INDEX_SIZE = FigureOption(
-    GLOBAL_ORDER_FONT_SIZE,
-    DEFAULT_ORDER_FONT_SIZE,
-    "int",
-    "Size of the fixation index numbers",
-    metavar="PX",
-    bounds=(6, 72),
-)
-INDEX_COLOR = FigureOption(
-    GLOBAL_ORDER_FONT_COLOR,
-    DEFAULT_ORDER_FONT_COLOR,
-    "color",
-    "Color of the fixation index numbers for a single scanpath",
-    metavar="COLOR",
-)
-INDEX_POSITION = FigureOption(
-    GLOBAL_ORDER_LABEL_POSITION,
-    DEFAULT_ORDER_LABEL_POSITION,
-    "choice",
-    "Where each fixation index number sits on its fixation",
-    choices=tuple(ORDER_LABEL_POSITIONS),
-)
-FIXATION_LABEL_OPTIONS = {
-    option.name: option for option in (INDEX_SIZE, INDEX_COLOR, INDEX_POSITION)
-}
+#: The fixation markers' and the saccades' opacity on every surface.
+DEFAULT_FIXATION_OPACITY = 0.7
+DEFAULT_SACCADE_OPACITY = 1.0
 
 
 @dataclass(frozen=True)
@@ -935,10 +846,6 @@ ONESTOP_FONT_PX = 19 / (1234 / 2048)
 # Share contract in url_state.py and compare_source.py can reference them
 # without importing app.py's PUBLIC_DATASET_REGISTRY.
 ONESTOP_PUBLIC_DEFAULT_DIR = "data/OneStop"
-# Default folder for the lacclab OneStop variant (a lab-processed local export;
-# superset schema, no download). Blank, since there is no path that holds for
-# every user: set `ONESTOP_LACCLAB_DIR`, or type the path on the 🗂️ Data page.
-ONESTOP_LACCLAB_DEFAULT_DIR = ""
 ONESTOP_REGIME_LABELS = {
     "ordinary": "Ordinary reading",
     "information_seeking": "Information seeking",
@@ -1007,7 +914,6 @@ _VIEW_CORPUS = "Corpus Analysis"
 # The third top-level view — everything about the dataset *itself* (source,
 # location, column mapping, contents, recording setup, preprocessing).
 _VIEW_DATA = "Data"
-_MAIN_TAB_LABELS = [_VIEW_SCANPATH, _VIEW_CORPUS, _VIEW_DATA]
 
 #: The dataset table's remembered headline counts, `{token: {...}}`.
 #: A session-state key that also travels in the recovery cache's manifest, so it

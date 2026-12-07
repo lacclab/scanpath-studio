@@ -18,7 +18,8 @@ feeding **three** figure builders, picked by the Animation and Compare readings 
 The table below describes the app's controls. For the headless API and CLI,
 the [figure options reference](https://lacclab.github.io/scanpath-studio/api/#figure-options)
 lists the four render views. The reference and compact Share snippets use
-`figure_views.options_for_view`; `api.figure_options` lists accepted keywords.
+`figure_fields.drawn_in`, read from each field's views in
+`figure_fields.FIELDS`; `api.figure_options` lists accepted keywords.
 
 | setting (`viz_settings` name) | static | animation | compare | notes |
 | --- | :---: | :---: | :---: | --- |

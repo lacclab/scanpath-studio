@@ -37,7 +37,7 @@ import contextvars
 import threading
 import time
 import weakref
-from collections.abc import Hashable, Iterator, Sequence
+from collections.abc import Generator, Hashable, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 
@@ -279,7 +279,7 @@ def active() -> Task | None:
 
 
 @contextmanager
-def task(key: Hashable, *, title: str, steps: Sequence[str] = ()) -> Iterator[Task]:
+def task(key: Hashable, *, title: str, steps: Sequence[str] = ()) -> Generator[Task]:
     """:func:`begin` + :func:`activate` for one block."""
     current = begin(key, title=title, steps=steps)
     token = activate(current)
@@ -290,7 +290,7 @@ def task(key: Hashable, *, title: str, steps: Sequence[str] = ()) -> Iterator[Ta
 
 
 @contextmanager
-def scope() -> Iterator[None]:
+def scope() -> Generator[None]:
     """No active task inside, whatever an earlier run in this thread left."""
     token = _ACTIVE.set(None)
     try:

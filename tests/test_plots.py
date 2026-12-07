@@ -914,7 +914,23 @@ class TestMakeScanpathFigure:
             fixation_color_range=None,
             heatmap_range=None,
         )
-        assert isinstance(fig, go.Figure)
+        # The word-box heatmap tints each fixated word's box, beneath the data.
+        heat = [s for s in fig.layout.shapes if s.name == "__sps_layer:heatmap"]
+        assert sorted((s.x0, s.x1) for s in heat) == [
+            (100, 150),
+            (200, 250),
+            (300, 350),
+        ]
+        assert all(s.layer == "below" for s in heat)
+        # Dwell times 200 / 250 / 180 ms are three different tints.
+        assert len({s.fillcolor for s in heat}) == 3
+        # Both requested colorbars draw: the heatmap's own scale, spanning the
+        # longest dwell, and the fixation markers' duration scale.
+        (bar,) = [t for t in fig.data if t.name == "heatmap colorbar"]
+        assert bar.marker.cmin == 0 and bar.marker.cmax == 250
+        fixations = next(t for t in fig.data if t.name == "Fixations")
+        assert fixations.marker.showscale is True
+        assert list(fixations.marker.color) == [200, 250, 180]
 
     def test_make_scanpath_figure_smoothed_heatmap(
         self, normalized_words_df, normalized_fixations_df
@@ -989,6 +1005,7 @@ class TestMakeScanpathFigure:
         assert len(arrow_traces[0].x) == 2
 
     def test_make_scanpath_figure_empty_fixations(self, normalized_words_df):
+        """No fixations still draws the text: its boxes and labels, nothing else."""
         empty_fixations = pd.DataFrame()
         fig = make_scanpath_figure(
             normalized_words_df,
@@ -1015,7 +1032,14 @@ class TestMakeScanpathFigure:
             fixation_color_range=None,
             heatmap_range=None,
         )
-        assert isinstance(fig, go.Figure)
+        boxes = [s for s in fig.layout.shapes if s.name == "__sps_layer:word_boxes"]
+        assert sorted((s.x0, s.x1) for s in boxes) == [
+            (100, 150),
+            (200, 250),
+            (300, 350),
+        ]
+        assert [t.name for t in fig.data] == ["words"]
+        assert list(fig.data[0].text) == ["word1", "word2", "word3"]
 
     def test_make_scanpath_figure_with_raw_gaze(
         self, normalized_words_df, normalized_fixations_df
@@ -1056,10 +1080,14 @@ class TestMakeScanpathFigure:
             raw_gaze=raw_gaze,
             show_raw_gaze=True,
         )
-        assert isinstance(fig, go.Figure)
+        names = [t.name for t in fig.data]
+        (raw,) = [t for t in fig.data if t.name == "Raw gaze"]
+        assert (list(raw.x), list(raw.y)) == ([120, 125], [70, 75])
+        # The samples sit beneath the fixations they were classified into.
+        assert names.index("Raw gaze") < names.index("Fixations")
 
     def test_make_scanpath_figure_non_spatial_axes(self, normalized_fixations_df):
-        # Test with non-spatial axes (e.g., timestamp vs duration)
+        """Time x duration is a chart, not a screen: titled axes, no flip."""
         empty_words = pd.DataFrame()
         fig = make_scanpath_figure(
             empty_words,
@@ -1086,7 +1114,15 @@ class TestMakeScanpathFigure:
             fixation_color_range=None,
             heatmap_range=None,
         )
-        assert isinstance(fig, go.Figure)
+        (fixations,) = fig.data
+        assert list(fixations.x) == [0, 200, 450]
+        assert list(fixations.y) == [200, 250, 180]
+        assert fig.layout.xaxis.title.text == "Recorded time (ms)"
+        assert fig.layout.yaxis.title.text == "Duration (ms)"
+        # Only screen y is inverted; a duration axis grows upwards.
+        low, high = fig.layout.yaxis.range
+        assert low < 180 and high > 250
+        assert not fig.layout.shapes
 
 
 class TestMakeScanpathAnimation:
@@ -1347,6 +1383,7 @@ class TestMakeScanpathAnimation:
         assert im.layer == "below"
 
     def test_make_scanpath_animation_empty_fixations(self, normalized_words_df):
+        """Nothing to replay: the text is drawn, with no frames and no player."""
         empty_fixations = pd.DataFrame()
         fig = make_scanpath_animation(
             normalized_words_df,
@@ -1356,21 +1393,37 @@ class TestMakeScanpathAnimation:
             base_font_size=12,
             font_family="Arial",
         )
-        assert isinstance(fig, go.Figure)
+        assert not fig.frames
+        assert not fig.layout.updatemenus and not fig.layout.sliders
+        assert [t.name for t in fig.data] == ["words"]
+        boxes = [s for s in fig.layout.shapes if s.name == "__sps_layer:word_boxes"]
+        assert len(boxes) == 3
 
     def test_make_scanpath_animation_playback_speed(
         self, normalized_words_df, normalized_fixations_df
     ):
-        fig = make_scanpath_animation(
-            normalized_words_df,
-            normalized_fixations_df,
-            canvas_width=800,
-            canvas_height=600,
-            base_font_size=12,
-            font_family="Arial",
-            playback_speed=2.0,
-        )
-        assert isinstance(fig, go.Figure)
+        """Double speed plays the same frames in half the time."""
+
+        def replay(speed):
+            return make_scanpath_animation(
+                normalized_words_df,
+                normalized_fixations_df,
+                canvas_width=800,
+                canvas_height=600,
+                base_font_size=12,
+                font_family="Arial",
+                playback_speed=speed,
+            )
+
+        def play_frame_ms(fig):
+            (menu,) = fig.layout.updatemenus
+            play = next(b for b in menu.buttons if "Play" in b.label)
+            return play.args[1]["frame"]["duration"]
+
+        normal, double = replay(1.0), replay(2.0)
+        assert len(double.frames) == len(normal.frames) > 1
+        assert play_frame_ms(double) == play_frame_ms(normal) / 2
+        assert double.layout.meta["scanpath_playback_speed"] == 2.0
 
     def test_animation_colors_by_numeric_metric(
         self, normalized_words_df, normalized_fixations_df

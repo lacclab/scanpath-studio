@@ -103,7 +103,11 @@ class TestTheHeadlessSurfacesRefuseRatherThanIgnore:
             participant="p1",
             trial="t1",
         )
-        assert fig is not None
+        # The fixations plot where they were recorded, with no drift connectors.
+        fixations = next(t for t in fig.data if t.name == "Fixations")
+        assert list(fixations.x) == list(normalized_fixations_df["x"])
+        assert list(fixations.y) == list(normalized_fixations_df["y"])
+        assert not [t for t in fig.data if "connector" in str(t.name).lower()]
 
     def test_alignment_sensitivity_raises(
         self, normalized_words_df, normalized_fixations_df

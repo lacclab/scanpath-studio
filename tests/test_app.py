@@ -176,20 +176,28 @@ class TestBuildComparisonOptions:
         options = build_comparison_options(
             combos, "p1", "t1", None, include_primary=False
         )
-        assert len(options) > 0
-        # Asked for "anything else", the primary trial is left out
-        assert not any(opt[0] == "p1" and opt[1] == "t1" for opt in options)
+        # Asked for "anything else", the primary trial is left out, and the
+        # other trial shares neither text nor reader, so it carries no marker.
+        assert options == [("p2", "t1", "t1", "")]
 
     def test_build_comparison_options_with_unique_text_id(self):
+        # unique_text_id, when present, decides "same text" over text_id: p2
+        # shares it under another text_id, p3 shares only the text_id.
         combos = pd.DataFrame(
             {
-                "participant_id": ["p1", "p2"],
-                "trial_id": ["t1", "t1"],
-                "unique_text_id": ["up1", "up1"],
+                "participant_id": ["p1", "p2", "p3"],
+                "trial_id": ["t1", "t1", "t1"],
+                "unique_text_id": ["up1", "up1", "up2"],
+                "text_id": ["para1", "para2", "para1"],
             }
         )
         options = build_comparison_options(combos, "p1", "t1", "up1")
-        assert len(options) > 0
+        # The selected trial stays in the pool (include_primary), first.
+        assert [(o[0], o[1], o[3]) for o in options] == [
+            ("p1", "t1", "📄👤"),
+            ("p2", "t1", "📄"),
+            ("p3", "t1", ""),
+        ]
 
 
 class _FakeSt:

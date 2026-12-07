@@ -10,6 +10,7 @@ render" checks there.
 
 from __future__ import annotations
 
+import re
 from unittest import mock
 
 import pytest
@@ -210,15 +211,25 @@ class TestAppLaunches:
         assert at.error == [], f"st.error calls: {[e.value for e in at.error]}"
 
     def test_multiple_comparison_tab_renders(self):
-        # Exercise the Comparisons subtab. The bundled demo has several
-        # readers of each paragraph, so grouping the same text by participant_id
-        # yields real comparison scanpaths to score against the selected trial.
-        # Change the grid columns; confirm no exceptions / errors.
+        # Open the Comparisons subtab with a restored grid width. The bundled
+        # demo has several readers of each paragraph, so matching the same text
+        # yields real comparison scanpaths for the grid to draw.
         at = _make_apptest()
-        at.session_state["multi_n_cols"] = 2
-        at.run(timeout=60)
+        at.session_state["multi_n_cols"] = 3
+        at.session_state[SUBTAB_KEY] = SUBTAB_COMPARISONS
+        at.run(timeout=120)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         assert at.error == [], f"st.error calls: {[e.value for e in at.error]}"
+        # The Columns slider is the Comparisons panel's own, and keeps the
+        # restored width rather than resetting to its default of 2.
+        columns = [s for s in at.slider if s.key == "multi_n_cols"]
+        assert columns, "the Comparisons panel did not render"
+        assert columns[0].value == 3
+        # The grid of matches drew, with its count line, rather than the
+        # "no other trial matches" note.
+        assert "Matching trials" in " ".join(m.value for m in at.markdown)
+        counts = [c.value for c in at.caption if re.search(r"\d+ match", c.value)]
+        assert counts, "the match count line should render above the grid"
 
     def test_stimulus_image_with_manual_alignment_renders(self):
         # The bundled demo ships a per-trial stimulus image. Turning it on
@@ -334,13 +345,20 @@ class TestAppLaunches:
         assert at.session_state["global_align_algorithm"] == "Attach"
 
     def test_line_assignment_comparison_grid_builds(self):
-        # The "📐 Line assignment" subtab builds its 11-panel comparison
-        # grid (original + 10 algorithms) once the toggle is on, without error.
+        # The "📐 Line assignment" subtab builds its comparison grid (original +
+        # every algorithm) once the toggle is on. The synthetic trial has two
+        # text lines, so there is drift to correct and the grid builds fast.
         at = _make_apptest(synthetic=True)
         at.session_state["align_grid_show"] = True
+        at.session_state[SUBTAB_KEY] = SUBTAB_LINE_ASSIGNMENT
         at.run(timeout=60)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         assert at.error == [], f"st.error calls: {[e.value for e in at.error]}"
+        # These controls sit past the grid toggle, so they exist only once the
+        # panel opened and the grid body ran.
+        assert [s for s in at.slider if s.key == "align_grid_ncols"]
+        assert [c for c in at.checkbox if c.key == "align_grid_connectors"]
+        assert not [i for i in at.info if "only one text line" in i.value]
 
     def test_single_fixation_opacity_builds_without_error(self):
         # A restored fixation opacity < 1.0 must survive and the figure build.

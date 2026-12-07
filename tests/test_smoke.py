@@ -180,8 +180,21 @@ class TestPipelineFigures:
             fixation_color_range=None,
             heatmap_range=None,
         )
-        assert isinstance(fig, go.Figure)
-        assert len(fig.data) >= 1, "Expected at least one trace"
+        # One marker per fixation, at its recorded position.
+        fixation_trace = next(t for t in fig.data if t.name == "Fixations")
+        assert list(fixation_trace.x) == list(tf["x"])
+        assert list(fixation_trace.y) == list(tf["y"])
+        # Every word is boxed and labelled.
+        boxes = [s for s in fig.layout.shapes if s.name == "__sps_layer:word_boxes"]
+        assert len(boxes) == len(tw)
+        labels = next(t for t in fig.data if t.name == "words")
+        assert list(labels.text) == list(tw["text"])
+        # One saccade segment between each pair of consecutive fixations.
+        saccades = next(t for t in fig.data if t.name == "saccades")
+        assert len(saccades.x) == 3 * (len(tf) - 1)
+        # Screen coordinates: y grows downwards.
+        top, bottom = fig.layout.yaxis.range
+        assert top > bottom
 
     def test_saccades_collapsed_into_single_trace(self, normalized_demo):
         """Saccades are never one trace per saccade: a trial with N fixations
@@ -312,7 +325,18 @@ class TestPipelineFigures:
             base_font_size=14,
             layout="overlay",
         )
-        assert isinstance(fig, go.Figure)
+        # Both readings share the one figure: each draws its own fixations and
+        # its saccades as one segmented trace, under a name that says whose.
+        for pid, tid in ((p1, t1), (p2, t2)):
+            n = len(
+                fixations[
+                    (fixations["participant_id"] == pid)
+                    & (fixations["trial_id"] == tid)
+                ]
+            )
+            traces = [t for t in fig.data if str(t.name).endswith(f" · {pid}")]
+            by_mode = {t.mode: len(t.x) for t in traces}
+            assert by_mode == {"markers": n, "lines": 3 * (n - 1)}, (pid, by_mode)
 
     def test_marker_sizes_consistent_across_figure_types(self, normalized_demo):
         """The same fixation should render at the same size in single-trial

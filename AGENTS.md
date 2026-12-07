@@ -466,8 +466,10 @@ toggle, option, or parameter) is only "done" when it reaches **all** of them:
    the settings file if it is a plot setting.
 3. **CLI** — a `render` flag in `cli.py` (follow the per-layer `--no-*` pattern).
 4. **Headless API** — a parameter on the relevant `api.py` builder
-   (`plot_scanpath` / `animate_scanpath` / `compare_scanpaths`) plus a default in
-   `CANONICAL_FIGURE_DEFAULTS`, so headless output matches the app.
+   (`plot_scanpath` / `animate_scanpath` / `compare_scanpaths`).
+   `CANONICAL_FIGURE_DEFAULTS` gives every figure option its builders'
+   default; add an entry there only when the app opens on another, so
+   headless output matches the app.
 
 Every figure option is a field of `figure_fields.FigureSettings` with one
 entry in `figure_fields.FIELDS`: its kind (`Number`, `Choice`, `Color`, …), its

@@ -98,8 +98,9 @@ cheaper than a reviewer and never forgets.
 15. **Trigger:** a new figure option (a parameter on a `make_*` builder or
     `FigureSettings`).
     **Check:** all four surfaces — UI, link / settings file, `render` flag,
-    `api.py` keyword with a `CANONICAL_FIGURE_DEFAULTS` entry — plus a
-    `code_snippet` emitter and a row in `RENDER_PATHS.md`.
+    `api.py` keyword, with a `CANONICAL_FIGURE_DEFAULTS` entry when the
+    app's default differs from the builder's — plus a `code_snippet` emitter
+    and a row in `RENDER_PATHS.md`.
     **Why:** `tests/test_render_every_option.py`; the `surface-parity-reviewer`.
 16. **Trigger:** a spatial figure rendered outside the Scanpath view's plot
     (Corpus Analysis, a dialog).

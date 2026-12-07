@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio import plots
+from scanpath_studio import corpus_figures, plots
 from scanpath_studio.aggregation import (
     MEASURES,
     available_features,
@@ -100,7 +100,7 @@ class TestTrendFigures:
         fx = demo.fixations.assign(trial_index=derive_trial_index(demo.fixations))
         df = metric_by_trial_index(fx, "duration_ms")
         assert not df.empty
-        fig = plots.make_trend_figure(
+        fig = corpus_figures.make_trend_figure(
             df,
             x_col="trial_index",
             y_label="Fixation duration (ms)",
@@ -126,7 +126,7 @@ class TestTrendFigures:
                 "sem": [1.0, 1.0, 1.0, 1.0],
             }
         )
-        fig = plots.make_trend_figure(
+        fig = corpus_figures.make_trend_figure(
             df,
             x_col="trial_index",
             x_label="Trial order (TRIAL_INDEX)",
@@ -140,7 +140,7 @@ class TestTrendFigures:
         assert list(band.x) == [1, 2, 2, 1, None, 5, 6, 6, 5]
         assert fig.layout.xaxis.title.text == "Trial order (TRIAL_INDEX)"
         # Non-integer positions (time, fractions) are never broken.
-        assert plots.break_at_gaps([0.5, 3.5], [1, 2]) == ([0.5, 3.5], [1, 2])
+        assert corpus_figures.break_at_gaps([0.5, 3.5], [1, 2]) == ([0.5, 3.5], [1, 2])
 
     def test_the_trial_order_axis_names_its_column(self, demo):
         """The demo carries two index columns that disagree, so the axis names one."""
@@ -155,7 +155,7 @@ class TestTrendFigures:
     def test_per_participant_lines_overlay_the_trend(self, demo):
         """The Groups subtab's "Per-reader behind" overlay."""
         fx = demo.fixations.assign(trial_index=derive_trial_index(demo.fixations))
-        fig = plots.make_trend_figure(
+        fig = corpus_figures.make_trend_figure(
             metric_by_trial_index(fx, "duration_ms"),
             x_col="trial_index",
             y_label="Fixation duration (ms)",
@@ -180,7 +180,7 @@ class TestPerTextFigures:
             ["word_id", "value"]
         ]
         n = len(demo.readers)
-        fig = plots.make_small_multiples_figure(
+        fig = corpus_figures.make_small_multiples_figure(
             per, measure_label=_TFD.axis_label, cohort=cohort, **_FW
         )
         # Per panel: the faint cohort overlay, then that reader's profile.
@@ -195,7 +195,7 @@ class TestPerTextFigures:
 
     def test_small_multiples_reports_the_panel_cap(self, demo):
         per = per_reader_word_measure(demo.words, demo.text_col, demo.text_id, _TFD)
-        fig = plots.make_small_multiples_figure(
+        fig = corpus_figures.make_small_multiples_figure(
             per, measure_label=_TFD.axis_label, max_panels=1, **_FW
         )
         assert len(fig.data) == 1  # no cohort overlay → one trace per panel
@@ -204,7 +204,7 @@ class TestPerTextFigures:
     def test_word_matrix_heatmap(self, demo):
         per = per_reader_word_measure(demo.words, demo.text_col, demo.text_id, _TFD)
         n_words = per["word_id"].nunique()
-        fig = plots.make_word_matrix_heatmap(
+        fig = corpus_figures.make_word_matrix_heatmap(
             per, row_col="participant_id", measure_label=_TFD.axis_label, **_FW
         )
         assert [t.type for t in fig.data] == ["heatmap"]
@@ -219,7 +219,7 @@ class TestPerTextFigures:
     def test_word_matrix_heatmap_row_order(self, demo):
         per = per_reader_word_measure(demo.words, demo.text_col, demo.text_id, _TFD)
         pinned = list(reversed(demo.readers))
-        fig = plots.make_word_matrix_heatmap(
+        fig = corpus_figures.make_word_matrix_heatmap(
             per,
             row_col="participant_id",
             measure_label=_TFD.axis_label,
@@ -232,7 +232,7 @@ class TestPerTextFigures:
         prof = cohort_word_profile(
             demo.words, demo.text_col, demo.text_id, _TFD, spread="SD"
         )
-        fig = plots.make_word_profile_figure(
+        fig = corpus_figures.make_word_profile_figure(
             {"Cohort": prof}, measure_label=_TFD.axis_label, spread_label="SD", **_FW
         )
         # Band + mean line; a lone cohort needs no legend.
@@ -245,7 +245,7 @@ class TestPerTextFigures:
         assert fig.layout.xaxis.title.text == "Word (reading order)"
         assert fig.layout.yaxis.title.text == _TFD.axis_label
 
-        two = plots.make_word_profile_figure(
+        two = corpus_figures.make_word_profile_figure(
             {"A": prof, "B": prof}, measure_label=_TFD.axis_label, **_FW
         )
         assert len(two.data) == 4  # two bands + two lines
@@ -254,7 +254,7 @@ class TestPerTextFigures:
 
     def test_word_profile_without_a_band(self, demo):
         prof = cohort_word_profile(demo.words, demo.text_col, demo.text_id, _TFD)
-        fig = plots.make_word_profile_figure(
+        fig = corpus_figures.make_word_profile_figure(
             {"Cohort": prof[["word_id", "value"]]},
             measure_label=_TFD.axis_label,
             **_FW,
@@ -268,7 +268,7 @@ class TestPerTextFigures:
         col, categorical = feats["GPT-2 surprisal"]
         assert categorical is False
         df = word_measure_vs_feature(demo.words, demo.text_col, demo.text_id, _TFD, col)
-        fig = plots.make_feature_scatter_figure(
+        fig = corpus_figures.make_feature_scatter_figure(
             df,
             measure_label=_TFD.axis_label,
             feature_label="GPT-2 surprisal",
@@ -290,7 +290,7 @@ class TestPerTextFigures:
         assert categorical is True
         df = word_measure_vs_feature(demo.words, demo.text_col, demo.text_id, _TFD, col)
         cats = sorted(df["feature"].dropna().astype(str).unique())
-        fig = plots.make_feature_scatter_figure(
+        fig = corpus_figures.make_feature_scatter_figure(
             df,
             measure_label=_TFD.axis_label,
             feature_label="Part of speech",
@@ -304,7 +304,7 @@ class TestPerTextFigures:
 
     def test_word_rate_figure(self, demo):
         rates = word_rate_profile(demo.words, demo.text_col, demo.text_id)
-        fig = plots.make_word_rate_figure(rates, **_FW)
+        fig = corpus_figures.make_word_rate_figure(rates, **_FW)
         assert [t.type for t in fig.data] == ["bar", "bar"]
         assert [t.name for t in fig.data] == ["Skip rate", "Regression-in rate"]
         assert len(fig.data[0].x) == len(rates)
@@ -314,7 +314,7 @@ class TestPerTextFigures:
 
     def test_word_rate_figure_skips_absent_series(self, demo):
         rates = word_rate_profile(demo.words, demo.text_col, demo.text_id)
-        fig = plots.make_word_rate_figure(
+        fig = corpus_figures.make_word_rate_figure(
             rates.drop(columns=["regression_in_rate"]), **_FW
         )
         assert [t.name for t in fig.data] == ["Skip rate"]
@@ -371,7 +371,7 @@ class TestPerReaderFigures:
     def test_distribution_figure(self, demo, kind, expected):
         groups = reader_vs_cohort_values(demo.fixations, demo.participant, _FIX_DUR)
         assert set(groups) == {"This participant", "Cohort"}
-        fig = plots.make_distribution_figure(
+        fig = corpus_figures.make_distribution_figure(
             groups, metric_label=_FIX_DUR.axis_label, kind=kind, **_FW
         )
         assert [t.type for t in fig.data] == [expected, expected]
@@ -382,7 +382,7 @@ class TestPerReaderFigures:
 
     def test_density_scatter(self, demo):
         df = saccade_vs_duration(demo.fixations, participant_id=demo.participant)
-        fig = plots.make_density_scatter_figure(
+        fig = corpus_figures.make_density_scatter_figure(
             df,
             x_col="duration_ms",
             y_col="saccade_amplitude",
@@ -401,7 +401,7 @@ class TestPerReaderFigures:
             demo.fixations, participant_id=demo.participant
         )
         assert not df.empty
-        fig = plots.make_progression_figure(df, **_FW)
+        fig = corpus_figures.make_progression_figure(df, **_FW)
         assert [t.type for t in fig.data] == ["bar", "bar", "scatter"]
         assert [t.name for t in fig.data] == [
             "Progressive",
@@ -424,7 +424,7 @@ class TestPerReaderFigures:
         # nearly all sit inside [0, 1] on their own, and none is folded onto 1.0.
         assert vals.size and ((vals >= 0) & (vals <= 1)).mean() > 0.99
         assert (vals == 1.0).mean() < 0.01
-        fig = plots.make_landing_curve_figure(vals, **_FW)
+        fig = corpus_figures.make_landing_curve_figure(vals, **_FW)
         assert [t.type for t in fig.data] == ["histogram"]
         assert len(fig.data[0].x) == vals.size
         assert f"n = {vals.size}" in fig.layout.title.text
@@ -441,7 +441,7 @@ class TestPerReaderFigures:
         # The px path is unclipped, so it carries real distances into the word
         # box rather than the 0–1 fractions of the default path.
         assert px.max() > 1.0
-        fig = plots.make_landing_curve_figure(px, as_fraction=False, **_FW)
+        fig = corpus_figures.make_landing_curve_figure(px, as_fraction=False, **_FW)
         assert len(fig.data[0].x) == px.size
         np.testing.assert_allclose(fig.data[0].x, px)
         assert "px" in fig.layout.xaxis.title.text
@@ -458,7 +458,7 @@ class TestGroupComparisonFigures:
             fixations=demo.fixations,
         )
         assert len(df) == 4  # 2 measures × 2 groups
-        fig = plots.make_paired_bars_figure(df, **_FW)
+        fig = corpus_figures.make_paired_bars_figure(df, **_FW)
         assert all(t.type == "bar" for t in fig.data)
         assert len(fig.data) == 4
         assert [a.text for a in fig.layout.annotations] == [
@@ -467,7 +467,7 @@ class TestGroupComparisonFigures:
         ]
         assert all(t.error_y.array is None for t in fig.data)
         assert fig.layout.title.text == "Group means per measure"
-        medians = plots.make_paired_bars_figure(df, aggregate="median", **_FW)
+        medians = corpus_figures.make_paired_bars_figure(df, aggregate="median", **_FW)
         assert medians.layout.title.text == "Group medians per measure"
         # Each group is legended once, on the first subplot only.
         assert sum(bool(t.showlegend) for t in fig.data) == 2
@@ -482,7 +482,7 @@ class TestGroupComparisonFigures:
             {"participant_id": [demo.readers[1]]},
         )
         assert not diff.empty
-        fig = plots.make_difference_profile_figure(
+        fig = corpus_figures.make_difference_profile_figure(
             diff,
             measure_label=_TFD.axis_label,
             label_a="Reader A",
@@ -513,7 +513,7 @@ class TestGroupComparisonFigures:
             label_a="Group A",
             label_b="Group B",
         )
-        fig = plots.make_word_matrix_heatmap(
+        fig = corpus_figures.make_word_matrix_heatmap(
             long,
             row_col="group",
             measure_label=_TFD.axis_label,
@@ -531,35 +531,39 @@ class TestNoDataFallbacks:
     def test_empty_inputs(self):
         empty = pd.DataFrame()
         figs = [
-            plots.make_trend_figure(
+            corpus_figures.make_trend_figure(
                 empty, x_col="trial_index", y_label="y", title="Trend", **_FW
             ),
-            plots.make_small_multiples_figure(empty, measure_label="m", **_FW),
-            plots.make_word_matrix_heatmap(
+            corpus_figures.make_small_multiples_figure(empty, measure_label="m", **_FW),
+            corpus_figures.make_word_matrix_heatmap(
                 empty, row_col="participant_id", measure_label="m", **_FW
             ),
-            plots.make_word_profile_figure({}, measure_label="m", **_FW),
-            plots.make_feature_scatter_figure(
+            corpus_figures.make_word_profile_figure({}, measure_label="m", **_FW),
+            corpus_figures.make_feature_scatter_figure(
                 empty,
                 measure_label="m",
                 feature_label="f",
                 categorical=False,
                 **_FW,
             ),
-            plots.make_word_rate_figure(empty, **_FW),
-            plots.make_distribution_figure({}, metric_label="m", **_FW),
-            plots.make_density_scatter_figure(
+            corpus_figures.make_word_rate_figure(empty, **_FW),
+            corpus_figures.make_distribution_figure({}, metric_label="m", **_FW),
+            corpus_figures.make_density_scatter_figure(
                 empty, x_col="a", y_col="b", x_label="a", y_label="b", **_FW
             ),
-            plots.make_progression_figure(empty, **_FW),
-            plots.make_paired_bars_figure(empty, **_FW),
-            plots.make_landing_curve_figure(np.array([]), **_FW),
-            plots.make_difference_profile_figure(empty, measure_label="m", **_FW),
+            corpus_figures.make_progression_figure(empty, **_FW),
+            corpus_figures.make_paired_bars_figure(empty, **_FW),
+            corpus_figures.make_landing_curve_figure(np.array([]), **_FW),
+            corpus_figures.make_difference_profile_figure(
+                empty, measure_label="m", **_FW
+            ),
         ]
         for fig in figs:
             assert len(fig.data) == 0
             assert "no data" in (fig.layout.title.text or "").lower()
 
     def test_all_nan_landing_values(self):
-        fig = plots.make_landing_curve_figure(np.array([np.nan, np.nan]), **_FW)
+        fig = corpus_figures.make_landing_curve_figure(
+            np.array([np.nan, np.nan]), **_FW
+        )
         assert "no data" in (fig.layout.title.text or "").lower()

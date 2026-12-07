@@ -326,6 +326,20 @@ CURRENT_FIX_COLOR = "rgba(255, 127, 14, 0.6)"
 CURRENT_FIX_OUTLINE = "#ff7f0e"
 FIX_MARKER_OUTLINE = "#111"
 COMPARISON_PALETTE = ["#1f77b4", "#e45756"]
+# Plotly's own qualitative colours: the series of a chart, in turn, and the
+# number of entries a scanpath's colour legend lists by name.
+QUALITATIVE_PALETTE = [
+    "#1f77b4",
+    "#ff7f0e",
+    "#2ca02c",
+    "#d62728",
+    "#9467bd",
+    "#8c564b",
+    "#e377c2",
+    "#7f7f7f",
+    "#bcbd22",
+    "#17becf",
+]
 
 
 def compare_palette_color(idx: int) -> str:

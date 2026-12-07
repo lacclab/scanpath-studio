@@ -112,7 +112,8 @@ scanpath_studio/
 ├─ Figures & export
 │  ├─ figure_fields.py   `FigureSettings` (the render contract) and each field described once: its kind,
 │  │                     bounds or choices, the views it changes, its flag; `parse` reads a value
-│  ├─ plots.py           every Plotly builder + layer split
+│  ├─ plots.py           the Scanpath view's Plotly builders + layer split
+│  ├─ corpus_figures.py  the Corpus Analysis figures, which `api.plot_corpus_figure` draws headless
 │  ├─ code_snippet.py    the Python / CLI code that reproduces the figure on screen
 │  ├─ figure_output.py   what a figure file accepts: the output a path and its size options name
 │  ├─ export.py          bulk export (figures + tables, per trial or combined)

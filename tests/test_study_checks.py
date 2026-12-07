@@ -52,7 +52,7 @@ def test_distribution_chart_labels_follow_normalization(section, compare, normal
 
 
 def test_insufficient_word_breaks_profile_and_uncertainty_band():
-    from scanpath_studio.plots import make_word_profile_figure
+    from scanpath_studio.corpus_figures import make_word_profile_figure
 
     table = pd.DataFrame(
         {

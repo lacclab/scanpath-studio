@@ -16,6 +16,7 @@ accepts.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 
@@ -261,6 +262,25 @@ def canonical_label(column) -> str:
         return _CANONICAL_LABELS[column]
     text = column.replace("_", " ").strip()
     return text[:1].upper() + text[1:]
+
+
+def humanize_column(column: str, *, unit: bool = True) -> str:
+    """``total_fixation_duration_ms`` → "Total fixation duration (ms)", and
+    ``participant_id`` → "Participant ID".
+
+    ``unit=False`` drops the unit, for a hover row that writes it after the
+    value, rather than read "… Duration Ms: 200 ms"."""
+    text = str(column)
+    if text in _CANONICAL_LABELS:
+        # The app's own columns read as the rail names them.
+        label = canonical_label(text)
+        return label if unit else label.removesuffix(" (ms)")
+    in_ms = text.endswith("_ms")
+    if in_ms:
+        text = text[: -len("_ms")]
+    words = text.replace("_", " ").strip()
+    title = re.sub(r"\bid\b", "ID", words[:1].upper() + words[1:], flags=re.IGNORECASE)
+    return f"{title} (ms)" if in_ms and unit else title
 
 
 @dataclass(frozen=True)

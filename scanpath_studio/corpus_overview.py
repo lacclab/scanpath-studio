@@ -15,8 +15,8 @@ from .column_names import active_all
 from .computations import measure_description
 from .constants import ICONS, PLOTLY_CONFIG, plural
 from .controls import _drop_stale, write_through
+from .corpus_figures import OVERVIEW_VISIBLE_ROWS, make_corpus_overview_figure
 from .data import AOI_TRIAL_ID, frame_fingerprint
-from .plots import OVERVIEW_VISIBLE_ROWS, make_corpus_overview_figure
 from .session_keys import CORPUS_MEASURE
 
 PENDING_TEXT = "_corpus_overview_open_text"

@@ -131,11 +131,17 @@ def test_plot_history_round_trips_the_last_thirty_edits(values):
 
 
 @given(st.lists(_ID_TEXT, min_size=1, max_size=5))
+@example(["a\\", "_b"])
+@example(["a\\_", ""])
+@example(["", "", "x"])
 def test_composite_id_round_trips(parts):
     """``split_composite_id`` reads back exactly the parts ``compose_id``
     joined — the property that makes two different readings never share an
-    id."""
-    assert data.split_composite_id(data.compose_id(parts)) == parts
+    id — and ``legacy_composite_id`` gives the plain ``_`` join an older
+    version saved, so a stored id still finds its trial."""
+    composed = data.compose_id(parts)
+    assert data.split_composite_id(composed) == parts
+    assert data.legacy_composite_id(composed) == "_".join(parts)
 
 
 @given(st.lists(_ID_TEXT, max_size=3), _ID_TEXT, _ID_TEXT)

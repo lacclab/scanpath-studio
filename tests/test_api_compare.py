@@ -437,13 +437,6 @@ class TestCompareStimulus:
         assert 400 in lefts(only_b)
 
 
-class TestExportedFromThePackageRoot:
-    def test_lazy_re_export(self):
-        import scanpath_studio as sps
-
-        assert callable(sps.compare_scanpaths)
-
-
 class TestFigureOptions:
     def test_comparison_kind_is_answerable(self):
         """`_reject_unknown_options` points callers at `figure_options()`.

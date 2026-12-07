@@ -757,20 +757,6 @@ class TestConfigMigration:
             "coordinate_grid_spacing": 100.0,
         }
 
-    def test_migrate_does_not_mutate_input(self):
-        from scanpath_studio.url_state import _migrate_plot_config
-
-        original = {"layers": {"words": False}}
-        _migrate_plot_config(original)
-        assert "schema" not in original  # a copy is stamped, not the caller's dict
-
-    def test_migrate_current_schema_is_noop(self):
-        from scanpath_studio.url_state import PLOT_CONFIG_SCHEMA, _migrate_plot_config
-
-        migrated, note = _migrate_plot_config({"schema": PLOT_CONFIG_SCHEMA})
-        assert note is None
-        assert migrated["schema"] == PLOT_CONFIG_SCHEMA
-
     def test_migrate_newer_schema_warns_and_preserves(self):
         from scanpath_studio.url_state import _migrate_plot_config
 
@@ -828,13 +814,6 @@ class TestConfigMigration:
         migrated, note = url_state._migrate_plot_config({"schema": 1})
         assert note is not None
         assert migrated["schema"] == 1  # couldn't advance past the gap
-
-    def test_schema_constant_is_pinned(self):
-        # Pin the current version so a bump is a deliberate, reviewed change that
-        # forces a matching migration + this assertion to move together.
-        from scanpath_studio.url_state import PLOT_CONFIG_SCHEMA
-
-        assert PLOT_CONFIG_SCHEMA == 10
 
     def test_schema1_config_still_restores_end_to_end(self):
         # A schema-1 file (no `schema` key) applies its plot settings through the

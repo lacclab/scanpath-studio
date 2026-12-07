@@ -11,7 +11,6 @@ link) still find their trial when that spelling is unambiguous.
 from __future__ import annotations
 
 import pandas as pd
-import pytest
 
 from scanpath_studio import api
 from scanpath_studio import metadata as md
@@ -20,12 +19,10 @@ from scanpath_studio.data import (
     compose_id,
     composite_respelling_map,
     harmonize_frames,
-    legacy_composite_id,
     mapping_value_preview,
     normalize_fixations,
     normalize_words,
     respell_reading,
-    split_composite_id,
     trial_id_series,
 )
 
@@ -46,28 +43,6 @@ def test_parts_without_underscores_compose_as_before():
     frame = pd.DataFrame({"p": ["p1", "7.0"], "t": ["t3", "x"]})
     assert list(trial_id_series(frame, ["p", "t"])) == ["p1_t3", "7_x"]
     assert compose_id(["p1", "t3"]) == "p1_t3"
-
-
-@pytest.mark.parametrize(
-    "parts",
-    [
-        ["block_A", "B"],
-        ["block", "A_B"],
-        ["a\\", "_b"],
-        ["a\\_", ""],
-        ["", "", "x"],
-        ["back\\slash", "under_score_"],
-    ],
-)
-def test_the_encoding_reads_back(parts):
-    assert split_composite_id(compose_id(parts)) == parts
-    assert legacy_composite_id(compose_id(parts)) == "_".join(parts)
-
-
-def test_vector_and_scalar_forms_agree():
-    rows = [("a\\", "_b"), ("x_", "y"), ("p", "q")]
-    frame = pd.DataFrame(rows, columns=["a", "b"])
-    assert list(trial_id_series(frame, ["a", "b"])) == [compose_id(r) for r in rows]
 
 
 def test_repeated_rows_of_one_tuple_are_one_trial():

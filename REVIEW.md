@@ -27,7 +27,7 @@ cheaper than a reviewer and never forgets.
    **Why:** released share links and settings files are in users' hands.
 2. **Trigger:** the settings file's shape changes (`plot_config.py`, a section
    or key in `url_state._restore_plot_config`).
-   **Check:** `PLOT_CONFIG_SCHEMA` bumped, a migration registered, and the
+   **Check:** `PLOT_CONFIG_SCHEMA_VERSION` bumped, a migration registered, and the
    migration leaves an annotations-only file without plot sections.
    **Why:** BUG-73 (an annotations backup reset the figure); v6→v7, v7→v8.
 3. **Trigger:** code writes a widget key that lives inside a popover, or a

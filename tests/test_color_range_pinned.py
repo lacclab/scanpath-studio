@@ -95,7 +95,7 @@ def _rail_app():
         other["duration_ms"] = 1000
         pool = pd.concat([fixations, other], ignore_index=True)
     st.session_state["_viz"] = controls.render_plot_controls(
-        pool, 16, words=words, fix_range_fixations=fixations
+        pool, words=words, fix_range_fixations=fixations
     )
     st.session_state["_share_selection"] = {"participant_id": "p", "trial_id": "t"}
     query, _caveats = _build_share_query(DEMO_CHOICE)

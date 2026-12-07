@@ -69,7 +69,7 @@ def demo():
     fixations = normalize_fixations(fixations_raw, infer_fix_schema(fixations_raw))
     words = words[words["screen_id"] == "Paragraph"]
     fixations = fixations[fixations["screen_id"] == "Paragraph"]
-    fixations = ensure_fixation_enrichment(fixations, words)
+    fixations = ensure_fixation_enrichment(fixations)
     text_col = next(
         c
         for c in ("unique_text_id", "text_id", "unique_paragraph_id")

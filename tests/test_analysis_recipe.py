@@ -608,7 +608,6 @@ def _group_difference_app():
             st.session_state["fix"],
             viz_settings={},
             canvas_width=700,
-            canvas_height=400,
             base_font_size=14,
             font_family="Arial",
         )

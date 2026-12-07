@@ -134,7 +134,7 @@ def test_a_chart_field_the_reading_lacks_falls_back_with_its_pair():
     st.session_state.clear()
     st.session_state["global_x_field"] = "pupil_diameter"
     st.session_state["global_y_field"] = "x"
-    controls._seed_viz_state(fixations[pick], 16, words, trial_samples)
+    controls._seed_viz_state(fixations[pick], words, trial_samples)
     assert (st.session_state["global_x_field"], st.session_state["global_y_field"]) == (
         "x",
         "y",
@@ -143,7 +143,7 @@ def test_a_chart_field_the_reading_lacks_falls_back_with_its_pair():
     assert SAMPLE_INDEX not in trial_samples
     st.session_state["global_x_field"] = SAMPLE_INDEX
     st.session_state["global_y_field"] = "x"
-    controls._seed_viz_state(fixations[pick], 16, words, trial_samples)
+    controls._seed_viz_state(fixations[pick], words, trial_samples)
     assert (st.session_state["global_x_field"], st.session_state["global_y_field"]) == (
         SAMPLE_INDEX,
         "x",
@@ -151,7 +151,7 @@ def test_a_chart_field_the_reading_lacks_falls_back_with_its_pair():
     # A chart the reading can draw is kept.
     st.session_state["global_x_field"] = "timestamp_ms"
     st.session_state["global_y_field"] = "pupil_area"
-    controls._seed_viz_state(fixations[pick], 16, words, trial_samples)
+    controls._seed_viz_state(fixations[pick], words, trial_samples)
     assert (st.session_state["global_x_field"], st.session_state["global_y_field"]) == (
         "timestamp_ms",
         "pupil_area",

@@ -98,7 +98,6 @@ def test_comparison_labels_stay_unique_when_the_qualified_form_is_taken():
     )
     options = build_comparison_options(
         combos,
-        "All trials",
         primary_participant="primary",
         primary_trial="primary",
         primary_text="primary",

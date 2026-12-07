@@ -2183,7 +2183,7 @@ class TestUnmappedRawDataView:
         monkeypatch.setitem(
             app.PUBLIC_DATASET_REGISTRY[potec_key],
             "loader",
-            # Loaders take (options_host, location_host) sub-slots.
+            # Loaders take the location_host sub-slot.
             lambda *_slots: (words, fixations),
         )
         # These stand-in frames are not PoTeC's, so its schema can't map them.

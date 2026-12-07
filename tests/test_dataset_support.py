@@ -1947,19 +1947,11 @@ def test_split_and_extract_from_a_column_other_than_source_file():
     assert out["question_id"].tolist() == ["04111", "04111"]
     assert out["aoi_block"].tolist() == ["target", "distractor1"]
 
-    # `column=` is accepted for signature symmetry with the other two, but a
-    # collision is against df's real columns regardless of which one the
-    # regex reads from — a group named after an existing column collides...
-    assert data_module.source_file_regex_collisions(
-        df, r"(?P<page>.)", column="page"
-    ) == ["page"]
+    # A collision is against df's real columns, whichever one the regex reads
+    # from — a group named after an existing column collides...
+    assert data_module.source_file_regex_collisions(df, r"(?P<page>.)") == ["page"]
     # ...one that isn't an existing column name does not.
-    assert (
-        data_module.source_file_regex_collisions(
-            df, r"(?P<question_id>\d+)", column="page"
-        )
-        == []
-    )
+    assert data_module.source_file_regex_collisions(df, r"(?P<question_id>\d+)") == []
 
 
 def test_aggregate_char_boxes_origin_size():

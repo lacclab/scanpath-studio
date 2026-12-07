@@ -596,7 +596,6 @@ class TestZeroPadding:
             {**_EDGE_SCHEMA, "trial": "trial"},
             fixations,
             _FIX_SCHEMA,
-            ("zero-padding", 1),
         )
         assert join.matched == join.readings == 1
         assert _boxes(w, "p1", "007") == ["seven"]

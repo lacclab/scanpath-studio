@@ -190,7 +190,7 @@ def _apply_bad_design_app() -> None:
     )
     st.button("Apply", on_click=controls._apply_view_preset, args=("Broken",))
     controls.viz_settings_from_state(
-        pd.DataFrame({"duration_ms": [100.0], "x": [1.0], "y": [2.0]}), 14
+        pd.DataFrame({"duration_ms": [100.0], "x": [1.0], "y": [2.0]})
     )
 
 

@@ -1657,7 +1657,7 @@ def preprocess_data(
     fixations, fix_names = _named_in(fixations, "fixations", optional=True)
 
     assigned = (
-        enrich_fixations(assign_fixations_to_words(fixations, words), words)
+        enrich_fixations(assign_fixations_to_words(fixations, words))
         if not fixations.empty
         else fixations
     )
@@ -1714,7 +1714,7 @@ def analysis_tables(
         raw_gaze, _gaze_names = _named_in(raw_gaze, "raw_gaze")
     enriched = not fixations.empty and not words.empty
     analysis_fixations = (
-        enrich_fixations(assign_fixations_to_words(fixations, words), words)
+        enrich_fixations(assign_fixations_to_words(fixations, words))
         if enriched
         else fixations
     )

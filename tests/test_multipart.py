@@ -84,7 +84,7 @@ def test_multipleye_display_prefers_fixation_order_over_stale_word_order():
 
 def test_scientific_enrichment_and_measures_never_cross_screen_boundary():
     words, fixations = make_multipart_synthetic_data()
-    enriched = enrich_fixations(fixations, words)
+    enriched = enrich_fixations(fixations)
     # The first fixation of screen 2 has no incoming cross-screen saccade.
     first_second = enriched[enriched[SCREEN_ID] == "question"].iloc[0]
     assert pd.isna(first_second["saccade_amplitude"])

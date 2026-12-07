@@ -2017,17 +2017,13 @@ def extract_columns_from_source_file(
     return df
 
 
-def source_file_regex_collisions(
-    df: pd.DataFrame, pattern: str, *, column: str = SOURCE_FILE_COLUMN
-) -> list:
+def source_file_regex_collisions(df: pd.DataFrame, pattern: str) -> list:
     """Named groups of ``pattern`` that already exist as columns in ``df``.
 
     :func:`extract_columns_from_source_file` skips these (so it never clobbers
     real data); the wizard surfaces them so the user can rename the group.
-    ``column`` is accepted for symmetry with its two siblings (the wizard
-    derives from any column, not only ``source_file``) but isn't otherwise
-    used: a collision is a collision against ``df``'s columns regardless of
-    which column the regex reads from."""
+    A collision is against ``df``'s columns, whichever column the regex reads
+    from."""
     if not pattern:
         return []
     try:
@@ -2235,7 +2231,7 @@ def _read_by_extension(
     if name.endswith(".feather"):
         return pd.read_feather(buf, columns=columns)
     if name.endswith((".xlsx", ".xls")):
-        if not _is_workbook(buf, name):
+        if not _is_workbook(buf):
             # EyeLink Data Viewer's "Excel" export is tab-separated text
             # with an .xls name — read it as what it is.
             return _read_delimited(
@@ -2386,7 +2382,7 @@ def _peek(file_like_or_path, size: int = 8) -> bytes:
         return b""
 
 
-def _is_workbook(buf, name: str) -> bool:
+def _is_workbook(buf) -> bool:
     """Whether an Excel-named file is a real workbook pandas can open.
 
     A zip container is an .xlsx and an OLE2 container is a legacy Excel
@@ -3960,7 +3956,7 @@ def read_table_columns(file_like_or_path, *, kind: str | None = None) -> list[st
 
                 _rewind(file_like_or_path)
                 return list(feather.read_table(file_like_or_path).schema.names)
-        if name.endswith((".xlsx", ".xls")) and _is_workbook(file_like_or_path, name):
+        if name.endswith((".xlsx", ".xls")) and _is_workbook(file_like_or_path):
             return list(
                 pd.read_excel(file_like_or_path, nrows=0, engine=EXCEL_ENGINE).columns
             )
@@ -9413,7 +9409,7 @@ def _preprocess_fixation_stage_cached(
     from .measures import assign_fixations_to_words, enrich_fixations
     from .preprocessing import preprocess_fixations
 
-    assigned = enrich_fixations(assign_fixations_to_words(_fixations, _words), _words)
+    assigned = enrich_fixations(assign_fixations_to_words(_fixations, _words))
     return preprocess_fixations(assigned, _words, settings=settings)
 
 

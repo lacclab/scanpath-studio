@@ -3815,9 +3815,7 @@ def bulk_export(
                 measured = trial_words
                 enriched = not trial_fix.empty and not trial_words.empty
                 analysis_fix = (
-                    enrich_fixations(
-                        assign_fixations_to_words(trial_fix, trial_words), trial_words
-                    )
+                    enrich_fixations(assign_fixations_to_words(trial_fix, trial_words))
                     if enriched
                     else trial_fix
                 )

@@ -247,7 +247,10 @@ def _animate(viz: dict, monkeypatch, *, drift_corrected: bool = False, dual=Fals
         playback_speed=1.0,
         drift_corrected=drift_corrected,
     )
-    view, *_ = tabs._build_and_render_animation(*frames, viz_settings=viz, plan=plan)
+    # The build takes every frame but B's words, which the plan carries.
+    view, *_ = tabs._build_and_render_animation(
+        *frames[:2], *frames[3:], viz_settings=viz, plan=plan
+    )
     return view.figure(), seen
 
 

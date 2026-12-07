@@ -331,7 +331,7 @@ def rail(monkeypatch):
                 "Bundled demo" if dataset == "demo" else "Other"
             )
             words, fixations = frames[dataset]
-            controls._seed_viz_state(fixations, 16, words)
+            controls._seed_viz_state(fixations, words)
 
     return Rail
 

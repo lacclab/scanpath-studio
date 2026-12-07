@@ -23,7 +23,7 @@ _COMBOS = pd.DataFrame(
 
 class TestThePoolIncludesTheSelectedTrial:
     def test_by_default_every_trial_is_a_candidate(self):
-        options = utils.build_comparison_options(_COMBOS, "None", "p1", "t1", "x")
+        options = utils.build_comparison_options(_COMBOS, "p1", "t1", "x")
         assert {(o[0], o[1]) for o in options} == {
             ("p1", "t1"),
             ("p1", "t2"),
@@ -31,7 +31,7 @@ class TestThePoolIncludesTheSelectedTrial:
         }
 
     def test_the_selected_trial_keeps_its_relation_markers(self):
-        options = utils.build_comparison_options(_COMBOS, "None", "p1", "t1", "x")
+        options = utils.build_comparison_options(_COMBOS, "p1", "t1", "x")
         markers = {(o[0], o[1]): o[3] for o in options}
         assert utils.SAME_TEXT_MARKER in markers[("p1", "t1")]
         assert utils.SAME_PARTICIPANT_MARKER in markers[("p1", "t1")]
@@ -40,9 +40,9 @@ class TestThePoolIncludesTheSelectedTrial:
         """The Compare gate's question — one trial compared with itself is not a
         comparison, so a single-trial pool must still read as empty there."""
         only = _COMBOS.iloc[[0]]
-        assert utils.build_comparison_options(only, "None", "p1", "t1", "x")
+        assert utils.build_comparison_options(only, "p1", "t1", "x")
         assert not utils.build_comparison_options(
-            only, "None", "p1", "t1", "x", include_primary=False
+            only, "p1", "t1", "x", include_primary=False
         )
 
 

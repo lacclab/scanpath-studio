@@ -47,8 +47,7 @@ def _picker_app():
         "repeated_reading_trial",
     ]
     combos, _, _ = build_combo_options(fixations)
-    participant, trial, mode, text = select_trial(combos, key_prefix="single")
-    st.session_state["_picked"] = (participant, trial, mode, text)
+    st.session_state["_picked"] = select_trial(combos, key_prefix="single")
 
 
 @pytest.mark.timeout(60)
@@ -198,7 +197,7 @@ class TestCompositeTrialPicker:
             "l10_338 · 1 · 11 · 3 · Adv",
             "l10_338 · 1 · 11 · 3 · Ele",
         ]
-        _, trial, _, text = at.session_state["_picked"]
+        _, trial, text = at.session_state["_picked"]
         assert trial == "l10_338_1_10_3_Adv"
         assert text == "1_10_3_Adv"
 
@@ -207,8 +206,7 @@ class TestCompositeTrialPicker:
         at.run(timeout=15)
         at.selectbox(key="single_trial_id").set_value("B_p1_False").run(timeout=15)
         assert not at.exception
-        participant, trial, mode, text = at.session_state["_picked"]
-        assert mode == "Trial"
+        participant, trial, text = at.session_state["_picked"]
         assert trial == "B_p1_False"
         assert participant == "p1"
         assert text == "B"

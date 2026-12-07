@@ -556,7 +556,7 @@ def rename_dataset(token: str, requested: str) -> str | None:
     return label
 
 
-def _render_leave_prompt(host) -> None:
+def _render_leave_prompt() -> None:
     """Ask before abandoning a half-built dataset.
 
     Raised by ``app.main`` when the user navigates away while the wizard is open:
@@ -570,10 +570,8 @@ def _render_leave_prompt(host) -> None:
     "park it and come back" is not available to promise. The mapping answers
     would survive; the uploads would not, which is the half that matters.
 
-    The question is a modal (:func:`_leave_prompt_dialog`). ``host`` is unused
-    but kept in the signature — the caller reserves a place in the wizard's
-    sticky bar and need not know that the question opens over the page rather
-    than inside it.
+    The question is a modal (:func:`_leave_prompt_dialog`), so it opens over
+    the page rather than inside the wizard's sticky bar.
     """
     destination = st.session_state.get(WIZARD_LEAVE_KEY)
     if not destination:
@@ -1486,9 +1484,7 @@ def _wizard_filename_derive(body, raw_words, raw_fix, raw_gaze):
             # A group named after an existing column would be skipped (real
             # data wins) — flag it so the user renames the group instead of
             # silently getting the original column.
-            collisions = source_file_regex_collisions(
-                target, applied_pattern, column=applied_column
-            )
+            collisions = source_file_regex_collisions(target, applied_pattern)
             if collisions:
                 body.warning(
                     "These group names already exist as columns, so they were not "
@@ -4303,7 +4299,7 @@ def _render_data_setup(active: bool) -> _UploadResult:
         # an `on_click` callback (which runs *before* that prologue) would have
         # its flag wiped before `_render_leave_prompt` ever saw it. Setting it
         # here, after the prologue has already run this pass, is what makes it
-        # stick for the `_render_leave_prompt(bar)` call three lines down.
+        # stick for the `_render_leave_prompt()` call three lines down.
         if cancel_col.button(
             "✕ Cancel",
             key="cancel_add_data",
@@ -4314,7 +4310,7 @@ def _render_data_setup(active: bool) -> _UploadResult:
             width="content",
         ):
             st.session_state[WIZARD_LEAVE_KEY] = _VIEW_DATA
-        _render_leave_prompt(bar)
+        _render_leave_prompt()
         # No progress chips: the parts are linear, so there is nothing to flip
         # between and a chip row would be a menu with one path through it.
         body = st.container()

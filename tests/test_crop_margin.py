@@ -176,9 +176,7 @@ def _figure_settings_app():
         st.session_state["global_fit_to_monitor"] = not crop
         st.session_state["global_crop_margin_auto"] = auto
         st.session_state["global_crop_margin_px"] = 30.0
-        viz = _collect_viz_settings(
-            fixations, None, numeric_fields=["x", "y"], highlight_options=[]
-        )
+        viz = _collect_viz_settings(fixations, None, highlight_options=[])
         out.append(_build_figure_settings(viz, False)["crop_margin"])
     st.session_state["_margins"] = out
 

@@ -247,8 +247,6 @@ def test_dwell_uses_recorded_ids_including_blanks_and_batches_the_same_colors(
         static,
         words,
         fixations,
-        x_field="x",
-        y_field="y",
         weights=fixations.duration_ms,
         heatmap_colorscale="Viridis",
         heatmap_range=(0, 200),

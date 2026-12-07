@@ -73,7 +73,7 @@ def _app():
         & (fixations["trial_id"] == first["trial_id"])
     ]
     st.session_state["_viz"] = controls.render_plot_controls(
-        fixations, 16, words=words, fix_range_fixations=trial
+        fixations, words=words, fix_range_fixations=trial
     )
     st.session_state["_keys"] = sorted(str(k) for k in st.session_state)
 

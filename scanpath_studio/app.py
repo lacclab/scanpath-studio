@@ -2784,9 +2784,7 @@ def _cached_potec_raw_frames(root: str) -> tuple[pd.DataFrame, pd.DataFrame]:
     return stamp_source(potec_raw_frames(root))
 
 
-def _load_potec_source(
-    options_host=None, location_host=None
-) -> tuple[pd.DataFrame, pd.DataFrame]:
+def _load_potec_source(location_host=None) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Location controls + loader for the PoTeC corpus data source.
 
     PoTeC can't be loaded through the generic Upload flow (trial/word ids live
@@ -2796,9 +2794,8 @@ def _load_potec_source(
     Column-mapping panels still appear and stay overridable. The whole
     corpus loads — narrow it with the **Narrow by** trial filters.
 
-    ``options_host`` / ``location_host`` are the source-options and
-    data-location sub-slots; PoTeC has no source options, so only the
-    data-location slot is used (a plain container when called without slots).
+    ``location_host`` is the data-location sub-slot (a plain container when
+    called without one).
     """
     from scanpath_studio import datasets
 
@@ -2851,7 +2848,7 @@ def _cached_onestop_raw_frames(
 
 
 def _load_onestop_regime_source(
-    options_host=None, location_host=None, *, regime: str
+    location_host=None, *, regime: str
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Loader for one OneStop regime's dataset — every part, from OSF.
 
@@ -2864,7 +2861,6 @@ def _load_onestop_regime_source(
     through the normal normalization pipeline and the Column-mapping panels
     still appear. Distinct from the env-var "OneStop (local export)" source.
 
-    ``options_host`` is unused (kept for the registry's loader signature);
     ``location_host`` is the data-location sub-slot.
     """
     from scanpath_studio import datasets
@@ -2931,7 +2927,7 @@ def picker_name_for(choice: str, registry: dict | None = None) -> str:
 
 
 # Registry behind the "Public datasets" source: label → loader (renders its own
-# source options and returns raw, pre-normalization frames), the corpus'
+# data-location controls and returns raw, pre-normalization frames), the corpus'
 # presentation-monitor size (canvas default for true-to-scale rendering; None to
 # estimate from data extents), and a little presentation metadata (a short name
 # for the picker, plus language / size / description / home link shown as a
@@ -3222,16 +3218,15 @@ def public_dataset_registry() -> dict:
 
 
 def _load_public_dataset(
-    description_host=None, options_host=None, location_host=None
+    description_host=None, location_host=None
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Dispatch for a "Public datasets" source.
 
     The corpus is chosen in the flat source picker and rides
     ``public_dataset_choice``. The selected corpus' compact language · size
     caption and home link render into ``description_host``, under the editable
-    description; the loader's source options + data-location controls render
-    into ``options_host`` / ``location_host``. Returns raw, pre-normalization
-    frames.
+    description; the loader's data-location controls render into
+    ``location_host``. Returns raw, pre-normalization frames.
     """
     registry = public_dataset_registry()
     chosen = st.session_state.get("public_dataset_choice")
@@ -3245,7 +3240,7 @@ def _load_public_dataset(
         desc.caption(facts)
     if spec.get("link"):
         desc.markdown(f"[Home page ↗]({spec['link']})")
-    return spec["loader"](options_host, location_host)
+    return spec["loader"](location_host)
 
 
 def _public_dataset_monitor(data_choice: str) -> tuple[int, int] | None:
@@ -3543,7 +3538,6 @@ def load_words_and_fixations(
     participant: str | None = None,
     *,
     description_host=None,
-    options_host=None,
     location_host=None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Load raw word + fixation frames for the **non-upload** data sources.
@@ -3553,9 +3547,9 @@ def load_words_and_fixations(
     mapping; this covers the bundled demo, synthetic trial, public datasets, and
     the OneStop local export.
 
-    ``description_host`` / ``options_host`` / ``location_host`` are the
-    sub-slots a public dataset's caption / source options / data-location
-    controls render into (ignored by the other sources).
+    ``description_host`` / ``location_host`` are the sub-slots a public
+    dataset's caption / data-location controls render into (ignored by the
+    other sources).
 
     Args:
         data_choice: ``DEMO_CHOICE`` ("Bundled demo") / ``SYNTHETIC_CHOICE`` /
@@ -3575,7 +3569,7 @@ def load_words_and_fixations(
 
         return load_synthetic_data()
     if data_choice == PUBLIC_DATASETS_CHOICE:
-        return _load_public_dataset(description_host, options_host, location_host)
+        return _load_public_dataset(description_host, location_host)
     # The Upload source is handled separately by the setup wizard
     # (`_render_data_setup`), which renders each table's upload + mapping; see main().
     if data_choice == ONESTOP_CHOICE:
@@ -3628,21 +3622,21 @@ def _normalize_pair_uncached(
     _word_schema: dict | None,
     _fixations_df: pd.DataFrame,
     _fix_schema: dict | None,
-    cache_key,
     _keep_words: set | None = None,
     _keep_fix: set | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, StimulusJoin | None, tuple]:
-    """Pure normalize + harmonize, cached on a cheap fingerprint of the inputs.
+    """Pure normalize + harmonize.
 
     Also returns how a stimulus-level Words table attached to the readings
     (the one ``data.harmonize_frames_with_join`` made) — ``None`` for a
     per-reader one — which ``_normalize_pair`` publishes for the add-dataset
     wizard to state.
 
-    ``cache_key`` carries a ``frame_fingerprint`` + schema signature + the
-    keep-column selection, so a trial change (which re-runs the script but feeds
-    byte-identical raw frames) hits the cache and skips re-normalizing the whole
-    corpus, while changing the kept columns correctly busts it.
+    ``_normalize_pair`` caches it on a cheap key: a ``frame_fingerprint`` +
+    schema signature + the keep-column selection, so a trial change (which
+    re-runs the script but feeds byte-identical raw frames) hits the cache and
+    skips re-normalizing the whole corpus, while changing the kept columns
+    correctly busts it.
 
     Deliberately **not** ``@st.cache_data``. That would store a copy of its own
     and hand out another on every hit, so the frames would sit in memory twice —
@@ -3743,7 +3737,6 @@ def _normalize_pair(
                 word_schema,
                 fixations_df,
                 fix_schema,
-                cache_key,
                 _keep_words=keep_words,
                 _keep_fix=keep_fix,
             ),
@@ -5847,7 +5840,7 @@ def _delete_confirmation_dialog(
         rerun(scope="app")
 
 
-def _render_delete_confirmation(host, tokens: list, uploaded: set[str]) -> None:
+def _render_delete_confirmation(tokens: list, uploaded: set[str]) -> None:
     """The confirm step between ✕ Delete and the dataset actually going away.
 
     Deleting an upload drops its frames, its mapping and its annotations from
@@ -7609,7 +7602,7 @@ def render_dataset_table(
             f"{ICONS['trial_filter']} {scope_note}"
         )
 
-    _render_delete_confirmation(box, tokens, uploaded)
+    _render_delete_confirmation(tokens, uploaded)
     if unreachable := st.session_state.get(_UNREACHABLE_DATASET_KEY):
         _unreachable_dataset_dialog(unreachable)
     if note := st.session_state.pop("_dataset_table_note", None):
@@ -9918,8 +9911,8 @@ def _run_app() -> None:
     #
     # The page is built on EVERY run and merely hidden when another view is
     # active (`DATA_PAGE_OFFSCREEN_KEY` → `display: none` in styles.py). That is
-    # not laziness: the slots below are filled by the loaders' directory input,
-    # ⬇ Download button and source options, all of which *drive* the load on
+    # not laziness: the slots below are filled by the loaders' directory input
+    # and ⬇ Download button, both of which *drive* the load on
     # every rerun — and Streamlit drops the key of a widget that did not
     # render. Rendering-then-hiding keeps every loader's every-run semantics
     # without splitting each into a render/resolve pair. The one exception is
@@ -9989,7 +9982,6 @@ def _run_app() -> None:
     editor_part_name_slot = editor_page.container()
     editor_part_data_slot = editor_page.container()
     description_slot = editor_page.container()
-    source_options_slot = editor_page.container()
     data_location_slot = editor_page.container()
     # "Add the AOI/fixations table this dataset was created without"
     # is an *upload*, and the add screen puts every upload above the mapping.
@@ -10410,10 +10402,9 @@ def _run_app() -> None:
         raw_words_df, raw_fixations_df = load_words_and_fixations(
             data_choice,
             participant=deep_link_pid,
-            # A public dataset renders its caption / source options /
-            # data-location controls into these reserved sub-slots.
+            # A public dataset renders its caption / data-location controls
+            # into these reserved sub-slots.
             description_host=description_slot,
-            options_host=source_options_slot,
             location_host=data_location_slot,
         )
         # The loader's own ID for these tables, so the normalization
@@ -10990,7 +10981,6 @@ def _run_app() -> None:
     # source of truth and write the same keys.
     viz_settings = viz_settings_from_state(
         fixations_filtered,
-        base_font_size,
         words=words_filtered,
         raw_gaze=raw_gaze_filtered,
     )
@@ -11250,7 +11240,6 @@ def _run_app() -> None:
             """
             live = viz_settings_from_state(
                 fixations_filtered,
-                base_font_size,
                 words=words_filtered,
                 raw_gaze=raw_gaze_filtered,
             )

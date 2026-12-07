@@ -59,7 +59,7 @@ class TestTheRenderContractResolvesToOff:
         st.session_state.clear()
         st.session_state["global_align_algorithm"] = "warp"
         st.session_state["global_align_connectors"] = True
-        settings = controls.viz_settings_from_state(pd.DataFrame(), 14)
+        settings = controls.viz_settings_from_state(pd.DataFrame())
         # Resolved once, here, rather than each consumer gating separately —
         # which is what makes a link naming it degrade silently and consistently.
         assert settings["align_algorithm"] == "Off"

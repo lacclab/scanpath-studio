@@ -333,7 +333,7 @@ class TestTheSelectorStopsClaimingAPalette:
 
         def settings():
             return viz_settings_from_state(
-                normalized_fixations_df, 12, words=normalized_words_df
+                normalized_fixations_df, words=normalized_words_df
             )
 
         apply_palette("Print / grayscale")

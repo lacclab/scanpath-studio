@@ -323,7 +323,7 @@ def profile(
     enriched = profiler.run(
         "enrich_fixations",
         ["assign.progression", "fix.saccade_amplitude", "fix.angles"],
-        lambda: measures.enrich_fixations(fixations, words),
+        lambda: measures.enrich_fixations(fixations),
         rows_in=len(fixations),
     )
     if enriched is not None:

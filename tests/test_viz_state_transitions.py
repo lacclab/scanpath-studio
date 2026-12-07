@@ -257,14 +257,14 @@ def test_full_monitor_changes_only_framing_state_and_cache_input(monkeypatch):
         }
     )
 
-    on = controls.viz_settings_from_state(fixations, 18, words=words)
+    on = controls.viz_settings_from_state(fixations, words=words)
     wire_before = {
         key: deepcopy(value)
         for key, value in store.items()
         if key.startswith(("global_", "single_", "cmp"))
     }
     store["global_fit_to_monitor"] = False
-    off = controls.viz_settings_from_state(fixations, 18, words=words)
+    off = controls.viz_settings_from_state(fixations, words=words)
     wire_after = {
         key: deepcopy(value)
         for key, value in store.items()

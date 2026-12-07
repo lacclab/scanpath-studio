@@ -131,7 +131,7 @@ class TestComputeTrialStats:
 class TestBuildComparisonOptions:
     """Tests for build_comparison_options function."""
 
-    def test_build_comparison_options_text_mode(self):
+    def test_same_text_and_same_participant_lead(self):
         combos = pd.DataFrame(
             {
                 "participant_id": ["p1", "p1", "p2"],
@@ -140,7 +140,7 @@ class TestBuildComparisonOptions:
             }
         )
         options = build_comparison_options(
-            combos, "Text", "p1", "t1", "para1", include_primary=False
+            combos, "p1", "t1", "para1", include_primary=False
         )
         # (participant, trial, label, markers). p1/t2 is same participant AND same
         # text → both markers, sorts first; p2/t1 is same text only → 📄.
@@ -149,7 +149,7 @@ class TestBuildComparisonOptions:
         assert options[1][3] == "📄"
         assert options[0][2].endswith("t2")  # label shows the trial id
 
-    def test_build_comparison_options_participant_mode(self):
+    def test_same_text_leads_the_rest(self):
         combos = pd.DataFrame(
             {
                 "participant_id": ["p1", "p2", "p3"],
@@ -158,14 +158,14 @@ class TestBuildComparisonOptions:
             }
         )
         options = build_comparison_options(
-            combos, "Participant", "p1", "t1", "para1", include_primary=False
+            combos, "p1", "t1", "para1", include_primary=False
         )
         # Same-text (📄) trial leads, then the different-text one (no marker).
         assert [(o[0], o[1]) for o in options] == [("p2", "t1"), ("p3", "t1")]
         assert options[0][3] == "📄"
         assert options[1][3] == ""
 
-    def test_build_comparison_options_none_mode(self):
+    def test_include_primary_false_leaves_the_primary_out(self):
         combos = pd.DataFrame(
             {
                 "participant_id": ["p1", "p2"],
@@ -174,7 +174,7 @@ class TestBuildComparisonOptions:
             }
         )
         options = build_comparison_options(
-            combos, "None", "p1", "t1", None, include_primary=False
+            combos, "p1", "t1", None, include_primary=False
         )
         assert len(options) > 0
         # Asked for "anything else", the primary trial is left out
@@ -188,7 +188,7 @@ class TestBuildComparisonOptions:
                 "unique_text_id": ["up1", "up1"],
             }
         )
-        options = build_comparison_options(combos, "Text", "p1", "t1", "up1")
+        options = build_comparison_options(combos, "p1", "t1", "up1")
         assert len(options) > 0
 
 
@@ -1011,7 +1011,7 @@ class TestNormalizePairUncachedReportsItsParts:
         words, word_schema, fixations, fix_schema = self._schemas_and_frames()
         with progress.task(("t", "normalize-parts"), title="Normalizing") as task:
             app_module._normalize_pair_uncached(
-                words, word_schema, fixations, fix_schema, ("k", 1)
+                words, word_schema, fixations, fix_schema
             )
         snap = task.snapshot()
         assert snap.done == snap.total == 3
@@ -1025,7 +1025,7 @@ class TestNormalizePairUncachedReportsItsParts:
             progress.cancel(key)
             with pytest.raises(progress.Cancelled):
                 app_module._normalize_pair_uncached(
-                    words, word_schema, fixations, fix_schema, ("k", 2)
+                    words, word_schema, fixations, fix_schema
                 )
 
 

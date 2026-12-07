@@ -180,7 +180,7 @@ def test_duration_mass_uses_character_support_and_preserves_total_duration():
 def test_sentence_and_saccade_tables(normalized_words_df, normalized_fixations_df):
     words = normalized_words_df.copy()
     words["text"] = ["One", "sentence.", "Next!"]
-    fixations = enrich_fixations(normalized_fixations_df, words)
+    fixations = enrich_fixations(normalized_fixations_df)
     sentences = sentence_measures(words, fixations)
     assert set(sentences["sentence_id"]) == {1, 2}
     saccades = saccade_table(fixations, pixels_per_degree=50, words=words)

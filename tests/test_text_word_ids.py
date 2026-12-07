@@ -384,8 +384,8 @@ class TestConsumersLineUp:
     def test_the_row_order_is_the_reading_order(self, pair):
         """w3 → w2 is a regression: the numbers order the words as the Words
         table lists them."""
-        words, fixations = pair
-        enriched = measures.enrich_fixations(fixations, words)
+        _, fixations = pair
+        enriched = measures.enrich_fixations(fixations)
         assert enriched["is_regression"].tolist() == [False, False, True, False]
 
     def test_heatmap_keys_join_the_word_boxes(self, pair):

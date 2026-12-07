@@ -138,7 +138,7 @@ from .dataset_identity import (
 )
 from .experimental_setup import format_provenance_param, parse_provenance_param
 from .export import PRINT_DPI_BOUNDS, PRINT_WIDTH_BOUNDS
-from .figure_fields import MARK_OPACITIES, STYLE_KEY_FIELDS
+from .figure_fields import FIELDS, MARK_OPACITIES, STYLE_KEY_FIELDS, Choice
 from .figure_fields import bounds as field_bounds
 from .figure_fields import choice as field_choice
 from .reruns import rerun
@@ -317,7 +317,9 @@ def _parse_compare_stimulus(v) -> str:
 
 
 def _parse_marker_size_scale(v) -> str:
-    return _parse_choice(v, tuple(MARKER_SIZE_SCALES), "marker size scale")
+    return _parse_choice(
+        v, field_choice("marker_size_scale").values, "marker size scale"
+    )
 
 
 #: The one colour spelling every `st.color_picker` holds and every figure
@@ -462,14 +464,17 @@ def _parse_saccade_style_label(v) -> str:
 
 
 def _parse_heatmap_style(value) -> str:
-    """A heatmap style: Word boxes or Smoothed."""
-    if value not in ("Word boxes", "Smoothed"):
+    """A heatmap style: Word boxes or Smoothed, spelt exactly."""
+    if value not in field_choice("heatmap_style").values:
         raise ValueError(f"not one of the widget's options: {value!r}")
     return value
 
 
 def _parse_colorbar_orientation(v) -> str:
-    return _parse_choice(v, ("Vertical", "Horizontal"), "color bar orientation")
+    """Either colour bar's orientation (both bars take the same ones)."""
+    return _parse_choice(
+        v, field_choice("fixation_colorbar_orientation").values, "color bar orientation"
+    )
 
 
 def _parse_align_algorithm(v) -> str:
@@ -2047,15 +2052,22 @@ _CHOICE_STATE_PARSERS = {
         for i in (0, 1)
     },
     "global_illustration_label": _closed_choice(("Auto", "Show", "Hide")),
-    "global_marker_size_scale": _closed_choice(tuple(MARKER_SIZE_SCALES)),
-    "global_order_label_position": _closed_choice(
-        field_choice("order_label_position").values
-    ),
+    # Each figure option's menu that holds the option's own values
+    # (`figure_fields.Choice`), under `global_<option>`. The heatmap style is
+    # spelt exactly and the line style's menu holds its labels, so each has
+    # its own parser below.
+    **{
+        f"global_{option.name}": _closed_choice(option.values)
+        for option in FIELDS
+        if isinstance(option, Choice)
+        and f"global_{option.name}" in _SHARE_VALUE_PARAMS.values()
+        and option.name not in {"heatmap_style", "saccade_style"}
+    },
+    "global_heatmap_style": _parse_heatmap_style,
+    "global_saccade_style": _closed_choice(tuple(SACCADE_DASH_OPTIONS)),
     "global_preproc_short_policy": _closed_choice(
         ("Off", "Merge", "Merge then discard", "Discard")
     ),
-    "global_heatmap_style": _parse_heatmap_style,
-    "global_heatmap_norm": _closed_choice(("Linear", "Log")),
     "global_heatmap_metric": _closed_choice(("duration_ms", "counts")),
     "global_fixation_colorscale": _colorscale_value,
     "global_heatmap_colorscale": _colorscale_value,
@@ -2064,15 +2076,6 @@ _CHOICE_STATE_PARSERS = {
     **{
         f"cmp{i}_heatmap_colorscale": _closed_choice(("", *COLORSCALES)) for i in (0, 1)
     },
-    "global_saccade_style": _closed_choice(tuple(SACCADE_DASH_OPTIONS)),
-    "global_saccade_render_mode": _closed_choice(("Straight", "Arc")),
-    "global_saccade_color_mode": _closed_choice(tuple(SACCADE_COLOR_MODES)),
-    "global_fixation_symbol": _closed_choice(tuple(FIXATION_SYMBOLS)),
-    "global_fixation_colorbar_orientation": _closed_choice(("Vertical", "Horizontal")),
-    "global_heatmap_colorbar_orientation": _closed_choice(("Vertical", "Horizontal")),
-    "global_critical_span_style": _closed_choice(
-        ("Mark text", "Mark border", "Underline", "None")
-    ),
     "global_palette": _closed_choice((*PALETTES, CUSTOM_PALETTE)),
     **{
         f"{side}_fixclass_{c}_mode": _closed_choice(tuple(FIXATION_FLAG_MODES))
@@ -3062,7 +3065,7 @@ def _restore_plot_config(
     if "heatmap_style" in coloring:
         style = coloring["heatmap_style"]
         put_valid(
-            style in ("Word boxes", "Smoothed"),
+            style in field_choice("heatmap_style").values,
             "global_heatmap_style",
             style,
             "heatmap style",
@@ -3082,7 +3085,7 @@ def _restore_plot_config(
         )
     if "heatmap_norm" in coloring:
         put_valid(
-            coloring["heatmap_norm"] in ("Linear", "Log"),
+            coloring["heatmap_norm"] in field_choice("heatmap_norm").values,
             "global_heatmap_norm",
             coloring["heatmap_norm"],
             "heatmap color scaling",
@@ -3144,7 +3147,8 @@ def _restore_plot_config(
     # Linear-reading mode (arced saccades + snap to line).
     if "saccade_render_mode" in coloring:
         put_valid(
-            coloring["saccade_render_mode"] in ("Straight", "Arc"),
+            coloring["saccade_render_mode"]
+            in field_choice("saccade_render_mode").values,
             "global_saccade_render_mode",
             coloring["saccade_render_mode"],
             "saccade line shape",
@@ -3262,7 +3266,7 @@ def _restore_plot_config(
         co = _bar_value("colorbar_orientation")
         if co is not None:
             put_valid(
-                co in ("Vertical", "Horizontal"),
+                co in field_choice(f"{bar}_colorbar_orientation").values,
                 f"global_{bar}_colorbar_orientation",
                 co,
                 f"{bar} color bar orientation",
@@ -3594,7 +3598,7 @@ def _restore_plot_config(
     if "critical_span_style" in highlighting:
         css = highlighting["critical_span_style"]
         put_valid(
-            css in ("Mark text", "Mark border", "Underline", "None"),
+            css in field_choice("critical_span_style").values,
             "global_critical_span_style",
             css,
             "text highlighting",

@@ -5888,7 +5888,7 @@ def _render_colorbar_rows(bar: str, *, disabled: bool, reason: str | None) -> No
     idle = disabled or not shown
     rest.radio(
         "Color bar orientation",
-        options=["Vertical", "Horizontal"],
+        options=choice(f"{bar}_colorbar_orientation").values,
         horizontal=True,
         key=f"global_{bar}_colorbar_orientation",
         persist_state="session",
@@ -8674,7 +8674,7 @@ def render_plot_controls(
             )
             _sub_row("Shape", caption_help=shape_help).segmented_control(
                 "Line shape",
-                options=["Straight", "Arc"],
+                options=choice("saccade_render_mode").values,
                 format_func={"Straight": "─ Straight", "Arc": "⌒ Arc"}.__getitem__,
                 key="global_saccade_render_mode",
                 persist_state="session",
@@ -9061,7 +9061,7 @@ def render_plot_controls(
         )
         heat_style = _layer_field("Draw as", style_help).selectbox(
             "Style",
-            options=["Word boxes", "Smoothed"],
+            options=choice("heatmap_style").values,
             key=(
                 "_effective_word_box_heatmap"
                 if (comparing or not has_positions)
@@ -9128,7 +9128,7 @@ def render_plot_controls(
             # collector's fallback).
             _sub_row("Scale", caption_help=norm_help).segmented_control(
                 "Scaling",
-                options=["Linear", "Log"],
+                options=choice("heatmap_norm").values,
                 required=True,
                 key="global_heatmap_norm",
                 persist_state="session",

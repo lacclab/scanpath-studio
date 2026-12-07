@@ -174,7 +174,7 @@ scanpath-studio render --words ia.csv --fixations fix.csv -p p1 -t t1 \
 | take B from another dataset | `--compare-words PATH… --compare-fixations PATH…`, plus `--compare-raw-gaze PATH…` and `--compare-dataset-name NAME` |
 | map B's columns yourself | `--compare-word-schema JSON`, `--compare-fix-schema JSON`, `--compare-raw-gaze-schema JSON`, as `--word-schema` and its siblings map A's |
 | set the two screen sizes | `--canvas WxH`, `--compare-canvas WxH` |
-| replay both on one clock | add `--animate` (HTML output) |
+| replay both on one clock | add `--animate` (an `.html`, `.gif` or `.mp4` output) |
 
 `--label-a` / `--label-b` and `--style-a` / `--style-b` apply to the
 `--animate` replay too.

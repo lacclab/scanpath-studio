@@ -3067,9 +3067,9 @@ def animate_scanpath(
 ) -> go.Figure:
     """Build the animated replay of one trial's scanpath, or of two on one clock.
 
-    Save it as interactive HTML with [`save_figure`][scanpath_studio.api.save_figure],
-    whose page keeps the replay's timing, or render it to GIF or MP4 with
-    `animation_export.export_animation`, which keeps the same timing. ``fig.show()``
+    Save it with [`save_figure`][scanpath_studio.api.save_figure]: as
+    interactive HTML, whose page keeps the replay's timing, or as a GIF or MP4,
+    which keep the same timing. ``fig.show()``
     plays it on Plotly's frame queue, which runs slower than the reading did.
 
     The replay takes a subset of [`plot_scanpath`][scanpath_studio.api.plot_scanpath]'s
@@ -4499,7 +4499,10 @@ def save_figure_layers(
     """
     directory = Path(directory)
     fmt = fmt.lstrip(".").lower()
-    spec = figure_output(
+    if fmt not in {"html", "png", "svg", "pdf"}:
+        raise ValueError("Choose html, png, svg or pdf for the layer format.")
+    # Refuse a size option the format can't take before any layer renders.
+    figure_output(
         f"layer.{fmt}",
         scale=scale,
         width=width,
@@ -4509,8 +4512,6 @@ def save_figure_layers(
         dpi=dpi,
         compact_png=compact_png,
     )
-    if not isinstance(spec, Interactive | Image | PrintImage):
-        raise ValueError("Choose html, png, svg or pdf for the layer format.")
     created = [path for path in (directory, *directory.parents) if not path.exists()]
     directory.mkdir(parents=True, exist_ok=True)
     written: dict[str, Path] = {}

@@ -578,8 +578,8 @@ def _render_parser() -> argparse.ArgumentParser:
         prog="scanpath-studio render",
         description=(
             "Write one trial's scanpath to a file without opening the app. "
-            "HTML output needs nothing else. PNG, SVG and PDF need Chrome, "
-            "Chromium or Edge, or run `plotly_get_chrome -y` once."
+            "HTML output needs nothing else. PNG, SVG, PDF, GIF and MP4 need "
+            "Chrome, Chromium or Edge, or run `plotly_get_chrome -y` once."
         ),
     )
     src = parser.add_argument_group(
@@ -2970,10 +2970,10 @@ def _load_eyelink_render(
 
 def _save_kwargs(args) -> dict:
     """`api.save_figure`'s size keywords from the render flags; the print
-    width only when one was given."""
-    if args.proof_width_mm is not None:
-        return {"proof_width_mm": args.proof_width_mm}
+    width and proof width only when one was given."""
     kwargs = {"scale": args.scale, "width": args.width, "height": args.height}
+    if args.proof_width_mm is not None:
+        kwargs["proof_width_mm"] = args.proof_width_mm
     if args.width_mm is not None:
         kwargs["width_mm"] = args.width_mm
     if args.width_in is not None:
@@ -3379,13 +3379,11 @@ def render(argv: list[str]) -> None:
     if args.crop_margin is not None and args.crop_margin < 0:
         raise SystemExit("--crop-margin must be zero or more pixels.")
     if args.animate and not (
-        output is None
-        or isinstance(output, Interactive | Video)
-        or args.output.lower().endswith(".publication.json")
+        output is None or isinstance(output, Interactive | Video | Publication)
     ):
         raise SystemExit(
             "--animate writes an interactive .html page, a .gif or .mp4, or a "
-            ".publication.json recipe."
+            ".publication.json / .publication.html project."
         )
     if isinstance(output, Video) and not args.animate:
         raise SystemExit("A .gif or .mp4 is a replay: add --animate.")
@@ -4678,6 +4676,7 @@ _OPEN_SKIPPED_FLAGS = frozenset(
         "height",
         "print_code",
         "print_code_explicit",
+        "max_frames",
         "proof_width_mm",
         "raw_gaze",
         "raw_gaze_schema",

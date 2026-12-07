@@ -219,6 +219,8 @@ def figure_output(  # noqa: PLR0913 — save_figure's size keywords
             "or .mp4.",
         ),
     )
+    if max_frames is not None and max_frames < 1:
+        raise ValueError(f"{spell('max_frames')} must be 1 or more.")
     for conflict, message in conflicts:
         if conflict:
             raise ValueError(message)

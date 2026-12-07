@@ -494,7 +494,7 @@ def test_every_render_flag_for_a_published_option_has_an_emitter():
     parser = cli._render_parser()
     dests = {action.dest for action in parser._actions}
     # Written by hand in `cli_snippet`'s comparison block rather than through
-    # the table, because they ride on `--compare-with` rather than standing alone.
+    # the table, because they ride on `--compare-participant` rather than standing alone.
     by_hand = {"compare_stimulus", "layout", "trial_labels"}
     for kind in cs.KINDS:
         for key in api.figure_options(kind):
@@ -1454,7 +1454,7 @@ def _one_line(command: str) -> str:
 
 @pytest.mark.parametrize("kind", ["comparison", "animation"])
 def test_a_second_datasets_b_is_named_in_its_own_tables(kind):
-    """Both halves load B's tables and name B in them. `--compare-with` alone
+    """Both halves load B's tables and name B in them. `--compare-participant` alone
     would look B's reader up in A's corpus — an error, or somebody else's
     reading where the ids collide."""
     state = _state(
@@ -1513,7 +1513,7 @@ def test_a_known_screen_for_b_is_stated_in_both_halves(kind):
 def test_render_accepts_a_second_datasets_command_line(kind, capsys):
     """Parse the emitted command with `render`'s own parser, B-side options and
     all — `--compare-stimulus`, the labels and the legend are refused without
-    `--compare-with`, which the second dataset's flags ride beside."""
+    `--compare-participant`, which the second dataset's flags ride beside."""
     state = _state(
         kind=kind,
         canvas=(2560, 1440),
@@ -1611,8 +1611,10 @@ def test_print_code_names_the_second_dataset_it_was_given(
             participant,
             "-t",
             trial,
-            "--compare-with",
-            f"{participant}:{trial}",
+            "--compare-participant",
+            participant,
+            "--compare-trial",
+            trial,
             "--compare-words",
             b_words,
             "--compare-fixations",
@@ -1755,8 +1757,10 @@ def test_print_code_carries_bs_mappings(
             participant,
             "-t",
             trial,
-            "--compare-with",
-            f"{participant}:{trial}",
+            "--compare-participant",
+            participant,
+            "--compare-trial",
+            trial,
             "--compare-words",
             b_words,
             "--compare-word-schema",
@@ -1798,8 +1802,10 @@ def test_a_mapping_for_b_needs_bs_table(flag, table, demo_trial, tmp_path):
                 participant,
                 "-t",
                 trial,
-                "--compare-with",
-                f"{participant}:{trial}",
+                "--compare-participant",
+                participant,
+                "--compare-trial",
+                trial,
                 flag,
                 '{"x": "X"}',
                 "-o",
@@ -1923,7 +1929,7 @@ def test_a_session_set_b_says_how_to_load_it(monkeypatch):
 
 
 def test_bs_tables_need_a_comparison(demo_trial, tmp_path):
-    """Without `--compare-with` there is no B to load them as."""
+    """Without `--compare-participant` there is no B to load them as."""
     _words, _fixations, participant, trial = demo_trial
     with pytest.raises(SystemExit, match="--compare-words load scanpath B's"):
         cli.main(
@@ -1973,8 +1979,10 @@ def test_render_reads_bs_raw_gaze_under_its_mapping(
             trial,
             "--screen",
             "Paragraph",
-            "--compare-with",
-            f"{participant}:{trial}",
+            "--compare-participant",
+            participant,
+            "--compare-trial",
+            trial,
             "--compare-screen",
             "Paragraph",
             "--compare-words",
@@ -2250,7 +2258,7 @@ def test_the_co_animations_labels_are_no_longer_cli_unsupported():
 def test_a_single_replay_writes_no_second_scanpath_flags():
     """A one-reading replay still carries the A/B legend switch and the default
     labels (the builder takes them and ignores them); writing them would hand
-    `render` flags it refuses without `--compare-with`."""
+    `render` flags it refuses without `--compare-participant`."""
     state = _state(
         "animation",
         figure={"show_legend": True, "label_a": "A", "compare_stimulus": "b"},
@@ -2270,8 +2278,10 @@ def test_render_takes_the_label_flags_it_is_handed():
             "x",
             "-t",
             "y",
-            "--compare-with",
-            "p2:t2",
+            "--compare-participant",
+            "p2",
+            "--compare-trial",
+            "t2",
             "--label-a",
             "Reader A",
             "--label-b",
@@ -2284,9 +2294,29 @@ def test_render_takes_the_label_flags_it_is_handed():
 @pytest.mark.parametrize(
     ("argv", "expected"),
     [
-        (["--compare-with", "p2:t2", "--label-a", "only"], "go together"),
-        (["--compare-with", "p2:t2", "--label-b", "only"], "go together"),
-        (["--label-a", "a", "--label-b", "b"], "need --compare-with"),
+        (
+            [
+                "--compare-participant",
+                "p2",
+                "--compare-trial",
+                "t2",
+                "--label-a",
+                "only",
+            ],
+            "go together",
+        ),
+        (
+            [
+                "--compare-participant",
+                "p2",
+                "--compare-trial",
+                "t2",
+                "--label-b",
+                "only",
+            ],
+            "go together",
+        ),
+        (["--label-a", "a", "--label-b", "b"], "need --compare-participant"),
     ],
 )
 def test_a_half_given_label_pair_is_refused_rather_than_dropped(

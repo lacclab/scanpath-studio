@@ -1497,7 +1497,7 @@ class TestCrossDatasetCompareFlow:
         assert warning.endswith("Only scanpath A is replayed.")
         assert "side by side" not in warning
         # And 🔗 Share's snippet reproduces what is drawn — A alone — rather than
-        # a co-animation (`trial_b=` / `--compare-with`) the app just refused.
+        # a co-animation (`trial_b=` / `--compare-participant`) the app just refused.
         state = at.session_state["_snippet_state"]
         assert state.kind == "animation"
         assert state.compare is None

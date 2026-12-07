@@ -3074,7 +3074,7 @@ def animate_scanpath(
     with ``dataset_b`` (or give its ``setup_b``), and the pair is checked the way
     [`compare_scanpaths`][scanpath_studio.api.compare_scanpaths] checks an overlay. B's
     frames passed without either are taken to be from A's dataset, as ``render`` passes
-    them for ``--compare-with`` alone, and are not checked: two readings of one corpus
+    them for ``--compare-participant`` / ``--compare-trial`` alone, and are not checked: two readings of one corpus
     can span different extents, and inferring a canvas from each would refuse pairs that
     shared a screen.
 

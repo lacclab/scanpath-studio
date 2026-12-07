@@ -8138,7 +8138,7 @@ def render_single_trial_tab(
             )
             # An animation names B only when it co-animates B. Where it falls
             # back to A alone (B empty, or two screens), a snippet naming B
-            # — `trial_b=` / `--compare-with` — would draw what the app doesn't.
+            # — `trial_b=` / `--compare-participant` — would draw what the app doesn't.
             if comparing
             and compare_meta is not None
             and (snippet_kind != "animation" or dual_anim)

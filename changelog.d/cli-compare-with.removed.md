@@ -1,0 +1,1 @@
+`render --compare-with PARTICIPANT:TRIAL` is removed: name scanpath B with `--compare-participant ID --compare-trial ID`. The hidden `--colorbars` and `--colorbar-*` spellings are removed too; use each bar's own `--fixation-colorbar-*` / `--heatmap-colorbar-*` flags.

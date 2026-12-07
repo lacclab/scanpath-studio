@@ -352,7 +352,7 @@ def comparison_palette_style(name: str, idx: int) -> dict:
 #: Each comparison scanpath's default marker alpha, shared the same way: the
 #: rail seeds ``cmp{idx}_opacity`` from it (``controls._seed_compare_styles``)
 #: and the builder falls back to it (``plots._comparison_scanpath_style``), so
-#: a headless ``compare_scanpaths`` / ``render --compare-with`` draws the app's
+#: a headless ``compare_scanpaths`` / ``render --compare-participant …`` draws the app's
 #: default. 0.7 matches the single-trial default, so overlaps show through.
 COMPARE_FIXATION_OPACITY = 0.7
 

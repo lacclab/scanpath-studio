@@ -73,7 +73,6 @@ def test_mapping_errors_name_the_file_and_recovery(tmp_path):
     [
         ["--compare-participant", "A"],
         ["--compare-trial", "t"],
-        ["--compare-with", "B:t", "--compare-participant", "A", "--compare-trial", "r"],
     ],
 )
 def test_comparison_requires_one_complete_selection(ids):

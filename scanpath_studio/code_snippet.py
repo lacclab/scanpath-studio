@@ -1906,7 +1906,7 @@ def second_dataset(state: FigureState) -> CompareTarget | None:
 
     B's ids then belong to *that* corpus, so both halves load its
     tables and name B in them — ``words_b=`` / ``fixations_b=`` in Python,
-    ``--compare-words`` / ``--compare-fixations`` beside ``--compare-with`` on
+    ``--compare-words`` / ``--compare-fixations`` beside ``--compare-participant`` on
     the CLI — rather than looking B's reader up in A's corpus.
     """
     compare = state.compare
@@ -2182,7 +2182,7 @@ def cli_snippet(
             argv += ["--playback-speed", _num(state.playback_speed)]
         if not state.autoplay:
             argv.append("--no-autoplay")
-        # The two-reading replay. `render --animate --compare-with` draws
+        # The two-reading replay. `render --animate --compare-participant …` draws
         # it, and the replay's B-side options (`--compare-stimulus`, the
         # labels, the legend) are refused without it. A second dataset's B is
         # named in that dataset's own tables, as in Python.

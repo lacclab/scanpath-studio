@@ -132,8 +132,10 @@ def test_the_cli_draws_raw_gaze_in_a_comparison(tmp_path, capsys):
             A[0],
             "-t",
             A[1],
-            "--compare-with",
-            f"{B[0]}:{B[1]}",
+            "--compare-participant",
+            B[0],
+            "--compare-trial",
+            B[1],
             "-o",
             str(out),
         ]
@@ -152,8 +154,10 @@ def test_compare_raw_gaze_needs_a_second_dataset(tmp_path):
                 A[0],
                 "-t",
                 A[1],
-                "--compare-with",
-                f"{B[0]}:{B[1]}",
+                "--compare-participant",
+                B[0],
+                "--compare-trial",
+                B[1],
                 "--compare-raw-gaze",
                 str(tmp_path / "gaze.csv"),
                 "-o",
@@ -187,7 +191,7 @@ def test_the_note_outside_compare_names_this_trial():
 
 
 def test_compare_raw_gaze_needs_compare_with(tmp_path):
-    with pytest.raises(SystemExit, match="pass --compare-with"):
+    with pytest.raises(SystemExit, match="pass --compare-participant"):
         cli.main(
             [
                 "render",

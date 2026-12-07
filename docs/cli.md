@@ -110,7 +110,7 @@ The Python API loads the same datasets with
 | set the screen size | `--canvas WIDTHxHEIGHT`. `--crop-to-data` frames the data instead of the whole screen, with `--crop-margin PX` around it (default: 5% of the data's extent, at least 20 px) |
 | color fixations | `--color-by FIELD`, including a column of your own once `--keep-columns COLUMN…` carries it through loading |
 | size fixations by duration | `--marker-size-scale sqrt\|linear\|log\|relative` (default `sqrt`), `--marker-duration-range LO HI` (ms, default `50 600`), `--marker-size-range MIN MAX` (px), `--duration-size-legend` (show the optional size key) |
-| draw only part of a trial | `--fix-index-range START:END` (1-based, both inclusive; `--animate` and `--compare-with` honor it too) |
+| draw only part of a trial | `--fix-index-range START:END` (1-based, both inclusive; `--animate` and comparisons honor it too) |
 | draw the stimulus | `--stimulus-image PATH` for one image. `--show-stimulus-image` draws each trial's stimulus image, named in the `image_path` column (`--sample` ships its images). `--image-root DIR --image-pattern '{text_id}.png'` fills `image_path` from a folder |
 | smooth the heatmap | `--heatmap-style smoothed --heatmap-sigma 20` (σ in px; leave it out for an automatic σ) |
 | style the word boxes | `--word-box-color`, `--word-box-line-opacity`, `--word-box-fill-color`, `--word-box-fill-opacity`. A fill opacity of 0 draws outlines only, and a line opacity of 0 the fill only |
@@ -128,34 +128,33 @@ layer accepts `--word-hover-fields-json` in the same way.
 ### Compare two scanpaths
 
 `--compare-participant ID --compare-trial ID` selects the second reading, B.
-For example, `--compare-participant B --compare-trial 'round:2'` preserves the
-colon in the trial ID. The shorthand `--compare-with PARTICIPANT:TRIAL` splits
-at the last colon.
+Each ID is its own flag, so a colon in a trial ID needs no escaping:
+`--compare-participant B --compare-trial 'round:2'`.
 
 ```bash
 # Two participants on the same paragraph, overlaid
 scanpath-studio render --sample -p l37_273 -t l37_273_2_1_1_Ele --screen Paragraph \
-  --compare-with l7_183:l7_183_2_1_1_Ele --compare-screen Paragraph -o compare.html
+  --compare-participant l7_183 --compare-trial l7_183_2_1_1_Ele --compare-screen Paragraph -o compare.html
 
 # The same overlay, drawing only B's word boxes and text
 scanpath-studio render --sample -p l37_273 -t l37_273_2_1_1_Ele --screen Paragraph \
-  --compare-with l7_183:l7_183_2_1_1_Ele --compare-screen Paragraph --compare-stimulus b \
+  --compare-participant l7_183 --compare-trial l7_183_2_1_1_Ele --compare-screen Paragraph --compare-stimulus b \
   -o compare_b.html
 
 # Side by side: each panel draws its trial's stimulus
 scanpath-studio render --sample -p l37_273 -t l37_273_2_1_1_Ele --screen Paragraph \
-  --compare-with l7_183:l7_183_2_1_1_Ele --compare-screen Paragraph \
+  --compare-participant l7_183 --compare-trial l7_183_2_1_1_Ele --compare-screen Paragraph \
   --compare-layout side-by-side -o compare.svg
 
 # A style for each scanpath
 scanpath-studio render --sample -p l37_273 -t l37_273_2_1_1_Ele --screen Paragraph \
-  --compare-with l7_183:l7_183_2_1_1_Ele --compare-screen Paragraph \
+  --compare-participant l7_183 --compare-trial l7_183_2_1_1_Ele --compare-screen Paragraph \
   --style-a fix_color=#D55E00,opacity=0.5 --style-b saccade_style=dash \
   -o compare_styled.html
 
 # B from a second dataset
 scanpath-studio render --words ia.csv --fixations fix.csv -p p1 -t t1 \
-  --compare-with p1:t1 \
+  --compare-participant p1 --compare-trial t1 \
   --compare-words other/ia.csv --compare-fixations other/fix.csv \
   --compare-dataset-name "Our lab" \
   --canvas 1680x1050 --compare-canvas 1680x1050 \
@@ -207,8 +206,8 @@ ignores the `box_*` keys and `raw_gaze_color`.
 
 #### What a comparison can't combine
 
-- `--compare-with` cannot be combined with `--all-screens` or `--screens`. A
-  comparison is one figure of two trials, each drawn from one screen. B's
+- A comparison cannot be combined with `--all-screens` or `--screens`: it is
+  one figure of two trials, each drawn from one screen. B's
   `--compare-screen` is looked up in B's trial, so it can be a later screen,
   or a screen of the second dataset.
 - **An overlay of two datasets needs matching canvases.** On two different
@@ -229,7 +228,7 @@ ignores the `box_*` keys and `raw_gaze_color`.
 
 `--raw-gaze PATH…` reads a Raw gaze table, with its columns auto-detected like
 `--fixations`, and draws the plotted trial's samples under the fixations. With
-`--compare-with` it covers both scanpaths, each in its scanpath's color.
+a comparison it covers both scanpaths, each in its scanpath's color.
 `--compare-raw-gaze PATH…` gives B's samples when B comes from another
 dataset. With the bundled demo, `--sample-raw-gaze` draws the recorded samples
 for the selected reading. `--animate` ignores raw gaze with a warning.
@@ -244,7 +243,7 @@ To plot the same reading's pupil area over its recorded clock, use
 
 When `--raw-gaze` is the only input, it is the dataset. `--list-trials` lists
 its trials, and `render` draws the chosen trial's samples as recorded. No
-fixations are detected from them, so `--animate` and `--compare-with` exit
+fixations are detected from them, so `--animate` and comparisons exit
 with an error that says so.
 
 ```bash

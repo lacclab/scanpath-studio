@@ -70,6 +70,14 @@ from .figure_fields import INDEX_LABEL_OPTIONS, MARK_OPACITIES, STYLE_KEY_FIELDS
 from .figure_fields import choices as field_choices
 from .figure_fields import parse as parse_field
 from .figure_fields import parse_text as parse_field_text
+from .figure_output import (
+    FigureOutput,
+    Interactive,
+    PanelProof,
+    Publication,
+    Video,
+    figure_output,
+)
 
 
 def _spell_color(argv: list[str]) -> list[str]:
@@ -798,12 +806,14 @@ def _render_parser() -> argparse.ArgumentParser:
         "-o",
         "--output",
         metavar="PATH",
-        help="Output file. Its extension sets the format: .html, .png, .svg or .pdf.",
+        help="Output file. Its extension sets the format: .html, .png, .svg or "
+        ".pdf, or .gif or .mp4 for an --animate replay.",
     )
     parser.add_argument(
         "--animate",
         action="store_true",
-        help="Create a replay as interactive HTML or an editable publication project.",
+        help="Create a replay: interactive HTML, a GIF or MP4, or an editable "
+        "publication project.",
     )
 
     viz = parser.add_argument_group(
@@ -1631,9 +1641,10 @@ def _render_parser() -> argparse.ArgumentParser:
     viz.add_argument(
         "--scale",
         type=float,
-        default=2.0,
         metavar="X",
-        help="Pixel-density multiplier for PNG, SVG and PDF (default: 2.0).",
+        help="Render scale: the pixel-density multiplier for PNG, SVG and PDF "
+        "(default: 2), and the size of a GIF or MP4 against the screen "
+        "(default: 1).",
     )
     # The app's Export → Current figure Width + DPI.
     print_width = viz.add_mutually_exclusive_group()
@@ -1667,6 +1678,14 @@ def _render_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Compress a .png output, and its --separable-layers, losslessly: the "
         "same pixels and metadata in a smaller file, for a little more time.",
+    )
+    # The app's Export → Replay → Frame cap.
+    viz.add_argument(
+        "--max-frames",
+        type=int,
+        metavar="N",
+        help="Render a .gif or .mp4 replay from at most N images, for a faster "
+        "render; the clip lasts as long.",
     )
     viz.add_argument(
         "--font-size",
@@ -2821,9 +2840,7 @@ def _print_reproduction_code(
     # `save_figure`'s own defaults, so a plain invocation writes a plain save
     # line and only a deliberate `--width` / `--scale` shows up.
     save_kwargs = {
-        name: value
-        for name, value in _save_kwargs(args).items()
-        if value is not None and not (name == "scale" and value == 2.0)
+        name: value for name, value in _save_kwargs(args).items() if value is not None
     }
     if "width_mm" in save_kwargs or "width_in" in save_kwargs:
         save_kwargs.pop("scale", None)  # the print width replaces it
@@ -2965,7 +2982,37 @@ def _save_kwargs(args) -> dict:
         kwargs["dpi"] = args.dpi
     if args.compact_png:
         kwargs["compact_png"] = True
+    if args.max_frames is not None:
+        kwargs["max_frames"] = args.max_frames
     return kwargs
+
+
+def _render_output(
+    parser: argparse.ArgumentParser, args: argparse.Namespace
+) -> FigureOutput | None:
+    """The file `render -o` writes, once the size flags agree with it; ``None``
+    when only listing."""
+    if not args.output:
+        return None
+    try:
+        output = figure_output(
+            args.output,
+            **_save_kwargs(args),
+            spell=lambda name: "--" + name.replace("_", "-"),
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
+    if isinstance(output, PanelProof) and (
+        not args.compare_ids or args.compare_layout == "overlay" or args.animate
+    ):
+        parser.error(
+            "--proof-width-mm requires a static side-by-side or stacked comparison."
+        )
+    if isinstance(output, PanelProof) and args.separable_layers:
+        parser.error(
+            "--proof-width-mm sets both panel dimensions; omit --separable-layers."
+        )
+    return output
 
 
 def _parse_screen_list(value: str | None) -> tuple[str, ...] | None:
@@ -3152,52 +3199,8 @@ def render(argv: list[str]) -> None:
     parser = _render_parser()
     args = parser.parse_args(argv)
     args.compare_ids = _comparison_ids(args)
-    if args.proof_width_mm is not None:
-        if not 1 <= args.proof_width_mm <= 2000:
-            parser.error("--proof-width-mm must be between 1 and 2000 mm.")
-        if not args.compare_ids or args.compare_layout == "overlay" or args.animate:
-            parser.error(
-                "--proof-width-mm requires a static side-by-side or stacked comparison."
-            )
-        if not str(args.output).lower().endswith(".svg"):
-            parser.error(
-                "--proof-width-mm writes a comparison SVG. Choose an .svg output."
-            )
-        if (
-            args.separable_layers
-            or args.width
-            or args.height
-            or args.dpi
-            or args.scale != 2
-        ):
-            parser.error(
-                "--proof-width-mm sets both panel dimensions. Omit other image sizing and layer options."
-            )
-    # Reject unsupported output sizes before loading the dataset.
-    printed = args.width_mm is not None or args.width_in is not None
-    publication_output = (
-        str(args.output).lower().endswith((".publication.json", ".publication.html"))
-    )
-    if args.dpi is not None and not (printed or publication_output):
-        parser.error(
-            "Use --dpi with --width-mm or --width-in to set the PNG print resolution."
-        )
-    if (
-        printed
-        and args.output
-        and not publication_output
-        and not str(args.output).lower().endswith(".png")
-    ):
-        parser.error(
-            "Print width applies to PNG files and publication projects. Use .png, .publication.json or .publication.html "
-            "with --width-mm or --width-in."
-        )
-    if (
-        args.compact_png
-        and args.output
-        and not str(args.output).lower().endswith(".png")
-    ):
-        parser.error("--compact-png compresses a PNG. Choose a .png output.")
+    # Reject an output the flags can't size before loading the dataset.
+    output = _render_output(parser, args)
     # Validate everything derivable from argv before the (possibly minutes-long
     # on full corpora) data load.
     corpus_inputs = [
@@ -3375,16 +3378,17 @@ def render(argv: list[str]) -> None:
         raise SystemExit("--coordinate-grid-spacing must be a positive number.")
     if args.crop_margin is not None and args.crop_margin < 0:
         raise SystemExit("--crop-margin must be zero or more pixels.")
-    if (
-        args.animate
-        and args.output
-        and not args.output.lower().endswith((".html", ".publication.json"))
+    if args.animate and not (
+        output is None
+        or isinstance(output, Interactive | Video)
+        or args.output.lower().endswith(".publication.json")
     ):
         raise SystemExit(
-            "--animate writes interactive .html files or a .publication.json recipe. For GIF or "
-            "MP4, use the app's Export, or "
-            "scanpath_studio.animation_export.export_animation in Python."
+            "--animate writes an interactive .html page, a .gif or .mp4, or a "
+            ".publication.json recipe."
         )
+    if isinstance(output, Video) and not args.animate:
+        raise SystemExit("A .gif or .mp4 is a replay: add --animate.")
     if args.animate and args.show_fixations is False and args.show_saccades is False:
         raise SystemExit(
             "--animate with --no-fixations and --no-saccades leaves nothing to "
@@ -3952,7 +3956,7 @@ def render(argv: list[str]) -> None:
         if args.all_screens:
             target = Path(args.output)
             stem, suffix = target.stem, target.suffix
-            if publication_output:
+            if isinstance(output, Publication):
                 stem, marker = stem.rsplit(".", 1)
                 suffix = f".{marker}{suffix}"
             written = []

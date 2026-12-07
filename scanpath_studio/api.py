@@ -32,7 +32,7 @@ from copy import deepcopy
 from dataclasses import dataclass, replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, assert_never
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -87,6 +87,16 @@ from .export import annotate_figure, figure_text_style  # noqa: E402
 from .eyelink import import_eyelink, load_eyelink  # noqa: E402, F401
 from .figure_fields import INDEX_LABEL_OPTIONS, accepted, parse, parse_all  # noqa: E402
 from .figure_fields import choices as option_choices  # noqa: E402
+from .figure_output import (  # noqa: E402
+    FigureOutput,
+    Image,
+    Interactive,
+    PanelProof,
+    PrintImage,
+    Publication,
+    Video,
+    figure_output,
+)
 from .file_citation import stamp_file  # noqa: E402
 from .file_lock import file_lock  # noqa: E402
 from .multipart import (  # noqa: E402
@@ -4246,7 +4256,7 @@ def save_figure(
     fig: go.Figure,
     path: str | Path,
     *,
-    scale: float = 2,
+    scale: float | None = None,
     width: int | None = None,
     height: int | None = None,
     width_mm: float | None = None,
@@ -4254,23 +4264,27 @@ def save_figure(
     dpi: int | None = None,
     proof_width_mm: float | None = None,
     compact_png: bool = False,
+    max_frames: int | None = None,
 ) -> Path:
-    """Save a figure as HTML, PNG, SVG or PDF.
+    """Save a figure as HTML, PNG, SVG or PDF, or a replay as GIF or MP4.
 
     The file carries the citation of Scanpath Studio in its metadata — PNG text
     chunks, an SVG ``<metadata>`` element, the PDF's document properties, the
-    HTML page's ``<head>`` — so a figure found later on its own still says how to
-    cite it ([`cite`][scanpath_studio.api.cite] prints it). Nothing is drawn.
+    HTML page's ``<head>``, the GIF's comment and the MP4's tags — so a figure
+    found later on its own still says how to cite it
+    ([`cite`][scanpath_studio.api.cite] prints it). Nothing is drawn.
 
     Args:
         fig: The figure.
-        path: The file to write: ``.html`` (interactive), or ``.png``, ``.svg`` or
-            ``.pdf`` (static, through Kaleido; see the [export
-            FAQ](faq.md#export-fails) for its
-            setup).
+        path: The file to write: ``.html`` (interactive), ``.png``, ``.svg`` or
+            ``.pdf`` (static), or ``.gif`` or ``.mp4`` for a replay from
+            [`animate_scanpath`][scanpath_studio.api.animate_scanpath]. All but
+            HTML render through Kaleido; see the [export
+            FAQ](faq.md#export-fails) for its setup.
             Use ``.publication.json`` for an editable recipe or ``.publication.html``
             for the offline figure editor.
-        scale: The static image's scale factor.
+        scale: The render's scale factor: 2 for a static image and 1 (the
+            on-screen size) for a GIF or MP4 unless given.
         width: The image width in px, overriding the figure's own. Ignored for
             ``.html``.
         height: The image height in px, likewise.
@@ -4284,110 +4298,124 @@ def save_figure(
         compact_png: Compress the PNG losslessly, as the app's Export bundle does
             under *Smaller PNG files*: the same pixels and metadata in a smaller file,
             for a little more time. Only for ``.png``.
+        max_frames: Render a GIF or MP4 from at most this many images, as the
+            app's Export → Replay *Frame cap* does; the clip lasts as long.
 
     Returns:
         The path written.
     """
-    if compact_png and not str(path).lower().endswith(".png"):
-        raise ValueError("compact_png compresses a PNG; save as .png.")
-    if str(path).lower().endswith((".publication.json", ".publication.html")):
-        if any(v is not None for v in (width, height, proof_width_mm)) or scale != 2:
-            raise ValueError("Use width_mm or width_in to size a publication figure.")
-        if width_mm is not None and width_in is not None:
-            raise ValueError("Pass width_mm or width_in, not both.")
-        name = Path(path).name.rsplit(".", 2)[0]
-        recipe = publication_figure(
-            fig,
-            name=name,
-            width_mm=width_mm
-            if width_mm is not None
-            else width_in * 25.4
-            if width_in is not None
-            else 170,
-        )
-        if dpi is not None:
-            recipe["dpi"] = dpi
-        return save_publication(recipe, path)
-    if proof_width_mm is not None:
-        if (
-            any(v is not None for v in (width, height, width_mm, width_in, dpi))
-            or scale != 2
-        ):
-            raise ValueError("A panel proof takes its size from proof_width_mm.")
-        return save_panel_proof(fig, path, width_mm=proof_width_mm)
+    spec = figure_output(
+        path,
+        scale=scale,
+        width=width,
+        height=height,
+        width_mm=width_mm,
+        width_in=width_in,
+        dpi=dpi,
+        proof_width_mm=proof_width_mm,
+        compact_png=compact_png,
+        max_frames=max_frames,
+    )
+    match spec:
+        case Publication(width_mm=mm, dpi=recipe_dpi):
+            recipe = publication_figure(
+                fig, name=Path(path).name.rsplit(".", 2)[0], width_mm=mm
+            )
+            if recipe_dpi is not None:
+                recipe["dpi"] = recipe_dpi
+            return save_publication(recipe, path)
+        case PanelProof(width_mm=mm):
+            return save_panel_proof(fig, path, width_mm=mm)
+        case Video() if not fig.frames:
+            raise ValueError(
+                "A GIF or MP4 is a replay; build the figure with animate_scanpath."
+            )
+        case _:
+            pass
     path = Path(path)
-    suffix = path.suffix.lower()
-    if suffix not in (".html", ".png", ".svg", ".pdf"):
-        raise ValueError(
-            f"save_figure writes .html, .png, .svg or .pdf, not {suffix or path.name!r}. "
-            "For a GIF or MP4 replay, use "
-            "scanpath_studio.animation_export.export_animation."
-        )
     if not path.parent.is_dir():
         raise FileNotFoundError(
             f"Can't write {path}: the folder {path.parent} does not exist."
-        )
-    if width_mm is not None or width_in is not None:
-        if width_mm is not None and width_in is not None:
-            raise ValueError("Pass width_mm or width_in, not both.")
-        if suffix != ".png":
-            raise ValueError(
-                "width_mm / width_in / dpi size a PNG; save as .png, or set "
-                "width / height / scale for other formats."
-            )
-        dpi = int(dpi or _export.DEFAULT_PRINT_DPI)
-        unit, value = ("mm", width_mm) if width_mm is not None else ("in", width_in)
-        base = int(width or fig.layout.width or 700)
-        scale = _export.print_scale(base, float(value), unit, dpi)
-    elif dpi is not None:
-        raise ValueError(
-            "dpi is the resolution of a print width: pass width_mm or width_in too."
         )
     # Keep the existing figure until rendering, print metadata and citation
     # stamping have all succeeded. A sibling stage stays on the same filesystem.
     with TemporaryDirectory(dir=path.parent, prefix=".scanpath-figure-") as stage:
         staged = Path(stage) / path.name
-        if suffix == ".html":
-            # An animation replays on the wall-clock player, which also autoplays
-            # it at the configured speed when asked. Plotly's own `auto_play` stays
-            # off — it ignores the frame duration. The frames are written packed
-            # and rebuilt by the page's own script, so a long replay writes a
-            # fraction of the bytes. Static figures are written as they are.
-            page = replay_page(fig)
-            if page is not None:
-                figure_dict, script = page
-                pio.write_html(
-                    figure_dict,
-                    str(staged),
-                    validate=False,
-                    auto_play=False,
-                    post_script=script,
-                    config={**PLOTLY_CONFIG},
-                )
-            elif fig.frames:
-                fig.write_html(str(staged), auto_play=False, config={**PLOTLY_CONFIG})
-            else:
-                fig.write_html(str(staged), config={**PLOTLY_CONFIG})
-        else:
-            raster = _export.render_static_figure_bytes(
-                fig,
-                fmt=suffix[1:],
-                width=width or fig.layout.width or pio.defaults.default_width,
-                height=height or fig.layout.height or pio.defaults.default_height,
-                scale=scale,
-            )
-            staged.write_bytes(raster)
-            if dpi is not None:
-                _export.set_png_dpi(staged, dpi)
-        if suffix == ".html" or dpi is not None:
-            stamp_file(staged)
-        if compact_png:
-            # Last, over the finished file: it keeps the dpi and the citation.
-            from .export_png import compact_png as compress
-
-            staged.write_bytes(compress(staged.read_bytes()))
+        _write_figure(fig, staged, spec)
         staged.replace(path)
     return path
+
+
+def _write_figure(fig: go.Figure, staged: Path, spec: FigureOutput) -> None:
+    """Write ``fig`` to ``staged`` as ``spec`` says, citation and all."""
+    match spec:
+        case Interactive():
+            _write_html(fig, staged)
+            stamp_file(staged)
+        case Image(fmt=fmt, width=width, height=height, scale=scale):
+            staged.write_bytes(_static_bytes(fig, fmt, width, height, scale))
+        case PrintImage(
+            print_width=value, unit=unit, dpi=given, width=width, height=height
+        ):
+            dpi = int(given or _export.DEFAULT_PRINT_DPI)
+            base = int(width or fig.layout.width or 700)
+            scale = _export.print_scale(base, value, unit, dpi)
+            staged.write_bytes(_static_bytes(fig, "png", width, height, scale))
+            _export.set_png_dpi(staged, dpi)
+            stamp_file(staged)
+        case Video(fmt=fmt, scale=scale, max_frames=cap):
+            from .animation_export import export_animation
+
+            staged.write_bytes(
+                export_animation(fig, fmt=fmt, scale=scale, max_frames=cap)
+            )
+        case Publication() | PanelProof():
+            raise AssertionError("save_figure writes these itself")
+        case _:
+            assert_never(spec)
+    if isinstance(spec, Image | PrintImage) and spec.compact:
+        # Last, over the finished file: it keeps the dpi and the citation.
+        from .export_png import compact_png as compress
+
+        staged.write_bytes(compress(staged.read_bytes()))
+
+
+def _static_bytes(
+    fig: go.Figure, fmt: str, width: int | None, height: int | None, scale: float
+) -> bytes:
+    """``fig`` rendered by Kaleido, at ``width`` x ``height`` px when given."""
+    return _export.render_static_figure_bytes(
+        fig,
+        fmt=fmt,
+        width=width or fig.layout.width or pio.defaults.default_width,
+        height=height or fig.layout.height or pio.defaults.default_height,
+        scale=scale,
+    )
+
+
+def _write_html(fig: go.Figure, staged: Path) -> None:
+    """Write ``fig`` as an HTML page.
+
+    An animation replays on the wall-clock player, which also autoplays it at
+    the configured speed when asked. Plotly's own `auto_play` stays off — it
+    ignores the frame duration. The frames are written packed and rebuilt by
+    the page's own script, so a long replay writes a fraction of the bytes.
+    Static figures are written as they are."""
+    page = replay_page(fig)
+    if page is not None:
+        figure_dict, script = page
+        pio.write_html(
+            figure_dict,
+            str(staged),
+            validate=False,
+            auto_play=False,
+            post_script=script,
+            config={**PLOTLY_CONFIG},
+        )
+    elif fig.frames:
+        fig.write_html(str(staged), auto_play=False, config={**PLOTLY_CONFIG})
+    else:
+        fig.write_html(str(staged), config={**PLOTLY_CONFIG})
 
 
 def _publish_layers(directory: Path, staged: Path, files: list[str], fmt: str) -> None:
@@ -4434,7 +4462,7 @@ def save_figure_layers(
     directory: str | Path,
     *,
     fmt: str = "svg",
-    scale: float = 2,
+    scale: float | None = None,
     width: int | None = None,
     height: int | None = None,
     width_mm: float | None = None,
@@ -4471,10 +4499,18 @@ def save_figure_layers(
     """
     directory = Path(directory)
     fmt = fmt.lstrip(".").lower()
-    if fmt not in {"html", "png", "svg", "pdf"}:
+    spec = figure_output(
+        f"layer.{fmt}",
+        scale=scale,
+        width=width,
+        height=height,
+        width_mm=width_mm,
+        width_in=width_in,
+        dpi=dpi,
+        compact_png=compact_png,
+    )
+    if not isinstance(spec, Interactive | Image | PrintImage):
         raise ValueError("Choose html, png, svg or pdf for the layer format.")
-    if compact_png and fmt != "png":
-        raise ValueError("compact_png compresses PNG layers; choose fmt='png'.")
     created = [path for path in (directory, *directory.parents) if not path.exists()]
     directory.mkdir(parents=True, exist_ok=True)
     written: dict[str, Path] = {}

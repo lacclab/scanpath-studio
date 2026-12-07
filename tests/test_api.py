@@ -1054,8 +1054,14 @@ def test_save_figure_html(sample, tmp_path):
 
 def test_save_figure_bad_extension(sample, tmp_path):
     fig = go.Figure()
-    with pytest.raises(ValueError, match="save_figure writes .html"):
+    with pytest.raises(ValueError, match=r"written as \.html.*not '\.docx'"):
         sps.save_figure(fig, tmp_path / "fig.docx")
+
+
+def test_save_figure_refuses_a_static_figure_as_a_replay(tmp_path):
+    with pytest.raises(ValueError, match="build the figure with animate_scanpath"):
+        sps.save_figure(go.Figure(), tmp_path / "fig.gif")
+    assert not (tmp_path / "fig.gif").exists()
 
 
 def test_save_figure_forwards_size(tmp_path, monkeypatch):

@@ -6009,14 +6009,17 @@ _COLOR_OPACITY_W = (1.0, 4.5)
 def _box_opacity(
     host, *, key: str, label: str, help: str, persist_state: str | None = None
 ) -> None:
-    """One ⬚ Word boxes opacity (outline or fill), drawn beside its colour."""
+    """One ⬚ Word boxes opacity (outline or fill), drawn beside its colour.
+    ``key`` is ``global_<option>``, and the slider spans the option's whole
+    range."""
+    lo, hi = field_bounds(key.removeprefix("global_"))
     _numeric_slider(
         st,
         label,
         key=key,
         persist_state=persist_state,
-        min_value=0.0,
-        max_value=1.0,
+        min_value=lo,
+        max_value=hi,
         step=0.01,
         number_format="%.2f",
         help=help,
@@ -6133,12 +6136,13 @@ def _compare_follow_opacity(
         else:
             st.session_state[key] = picked
 
+    lo, hi = field_bounds(f"word_box_{part}_opacity")
     _numeric_slider(
         st,
         f"{_COMPARE_SCANPATHS[idx][1]} — {label}",
         key=pick_key,
-        min_value=0.0,
-        max_value=1.0,
+        min_value=lo,
+        max_value=hi,
         step=0.01,
         number_format="%.2f",
         help=help,

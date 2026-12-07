@@ -154,10 +154,8 @@ from scanpath_studio.constants import (
     DEFAULT_MARKER_SIZE_SCALE,
     DEFAULT_SACCADE_WIDTH,
     DEFAULT_SNAP_POSITION,
-    FADE_OPACITY_BOUNDS,
     FIXATION_GLYPH_SYMBOLS,
     FOCUS_MAPPING_KEY,
-    GROW_START_BOUNDS,
     HIGHLIGHTED_TEXT_COLOR,
     ICONS,
     MANUAL_SAMPLE_CHOICE,
@@ -356,6 +354,7 @@ from scanpath_studio.figure_fields import (
     STATIC_COMPARISON_LAYER_STYLES,
     accepted,
 )
+from scanpath_studio.figure_fields import bounds as field_bounds
 from scanpath_studio.figure_fields import default as field_default
 from scanpath_studio.file_citation import png_text_chunks, stamp_html, svg_metadata
 from scanpath_studio.html_embed import embed_html_iframe, plotlyjs_script
@@ -7149,8 +7148,8 @@ def render_single_trial_tab(
                     "Start size",
                     key="global_anim_grow_start",
                     persist_state="session",
-                    min_value=GROW_START_BOUNDS[0],
-                    max_value=GROW_START_BOUNDS[1],
+                    min_value=field_bounds("grow_start")[0],
+                    max_value=field_bounds("grow_start")[1],
                     step=0.05,
                     slider_format="%.2f",
                     disabled=anim_disabled or bool(marks_reason) or grow_off,
@@ -7180,8 +7179,8 @@ def render_single_trial_tab(
                     "Faded opacity",
                     key="global_anim_fade_opacity",
                     persist_state="session",
-                    min_value=FADE_OPACITY_BOUNDS[0],
-                    max_value=FADE_OPACITY_BOUNDS[1],
+                    min_value=field_bounds("fade_opacity")[0],
+                    max_value=field_bounds("fade_opacity")[1],
                     step=0.05,
                     slider_format="%.2f",
                     disabled=anim_disabled or bool(marks_reason) or fade_off,

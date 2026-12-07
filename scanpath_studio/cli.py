@@ -46,13 +46,11 @@ from .constants import (
     DEFAULT_SACCADE_WIDTH,
     DEFAULT_SNAP_POSITION,
     DEFAULT_STIMULUS_IMAGE_PATTERN,
-    FADE_OPACITY_BOUNDS,
     FIXATION_FLAG_CATEGORIES,
     FIXATION_FLAG_MARKERS,
     FIXATION_FLAG_MODES,
     FIXATION_SYMBOLS,
     FONT_FAMILY,
-    GROW_START_BOUNDS,
     SACCADE_CLASS_COLORS,
     SACCADE_CLASS_EDITABLE,
     SACCADE_CLASS_ORDER,
@@ -67,6 +65,7 @@ from .constants import (
 )
 from .figure_fields import BY_NAME as FIELDS_BY_NAME
 from .figure_fields import INDEX_LABEL_OPTIONS, MARK_OPACITIES, STYLE_KEY_FIELDS
+from .figure_fields import bounds as field_bounds
 from .figure_fields import choices as field_choices
 from .figure_fields import parse as parse_field
 from .figure_fields import parse_text as parse_field_text
@@ -212,6 +211,12 @@ def _field_type(name: str) -> Callable[[str], object]:
             raise argparse.ArgumentTypeError(str(exc)) from None
 
     return read
+
+
+def _bounds_text(name: str) -> str:
+    """The number option ``name``'s limits as a help string writes them."""
+    lo, hi = field_bounds(name)
+    return f"{lo:g}–{hi:g}"
 
 
 def _add_field_flag(group: argparse._ArgumentGroup, name: str) -> None:
@@ -1782,7 +1787,7 @@ def _render_parser() -> argparse.ArgumentParser:
         type=float,
         metavar="SHARE",
         help="With --grow-fixations: the share of its full size a fixation "
-        f"starts at, {GROW_START_BOUNDS[0]:g}–{GROW_START_BOUNDS[1]:g} "
+        f"starts at, {_bounds_text('grow_start')} "
         f"(default: {DEFAULT_GROW_START:g}).",
     )
     viz.add_argument(
@@ -1790,7 +1795,7 @@ def _render_parser() -> argparse.ArgumentParser:
         type=float,
         metavar="SHARE",
         help="With --fade-fixations: the share of its opacity what has faded "
-        f"keeps, {FADE_OPACITY_BOUNDS[0]:g}–{FADE_OPACITY_BOUNDS[1]:g} "
+        f"keeps, {_bounds_text('fade_opacity')} "
         f"(default: {DEFAULT_FADE_OPACITY:g}).",
     )
     viz.add_argument(

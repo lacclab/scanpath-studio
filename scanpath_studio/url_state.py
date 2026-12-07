@@ -72,7 +72,6 @@ from .constants import (
     DATA_WORKSPACE_REQUEST,
     DEFAULT_HEATMAP_SIGMA_PX,
     DEMO_CHOICE,
-    FADE_OPACITY_BOUNDS,
     FIXATION_DURATION_FLAGS,
     FIXATION_FLAG_CATEGORIES,
     FIXATION_FLAG_MARKERS,
@@ -81,7 +80,6 @@ from .constants import (
     FIXATION_OUTLINE_WIDTH_BOUNDS,
     FIXATION_SYMBOLS,
     GRID_FONT_SIZE_BOUNDS,
-    GROW_START_BOUNDS,
     HEATMAP_OPACITY_BOUNDS,
     HEATMAP_SIGMA_BOUNDS,
     ICONS,
@@ -140,7 +138,7 @@ from .dataset_identity import (
 )
 from .experimental_setup import format_provenance_param, parse_provenance_param
 from .export import PRINT_DPI_BOUNDS, PRINT_WIDTH_BOUNDS
-from .figure_fields import MARK_OPACITIES
+from .figure_fields import MARK_OPACITIES, STYLE_KEY_FIELDS
 from .figure_fields import bounds as field_bounds
 from .figure_fields import choice as field_choice
 from .reruns import rerun
@@ -535,8 +533,8 @@ _DESIGN_PARAMS = {
     "plot_frame_color": ("global_plot_frame_color", "color"),
     "saccade_arrow_size": ("global_saccade_arrow_size", SACCADE_ARROW_SIZE_BOUNDS),
     # How small the replay's growing fixation starts, and how faint it fades.
-    "anim_grow_start": ("global_anim_grow_start", GROW_START_BOUNDS),
-    "anim_fade_opacity": ("global_anim_fade_opacity", FADE_OPACITY_BOUNDS),
+    "anim_grow_start": ("global_anim_grow_start", field_bounds("grow_start")),
+    "anim_fade_opacity": ("global_anim_fade_opacity", field_bounds("fade_opacity")),
     "fixation_outline_width": (
         "global_fixation_outline_width",
         FIXATION_OUTLINE_WIDTH_BOUNDS,
@@ -994,7 +992,13 @@ _URL_BOUNDED = {
     "global_heatmap_sigma_px": HEATMAP_SIGMA_BOUNDS,
     "global_line_spacing": (1.0, 10.0),
     "global_saccade_width": SACCADE_WIDTH_BOUNDS,
-    **{f"global_{name}": field_bounds(name) for name in MARK_OPACITIES},
+    # The opacities whose control spans the option's whole 0–1: the marks',
+    # and the word boxes' outline and fill (0 is a real choice for both:
+    # outlines only, fill only).
+    **{
+        f"global_{name}": field_bounds(name)
+        for name in (*MARK_OPACITIES, "word_box_line_opacity", "word_box_fill_opacity")
+    },
     "global_order_font_size": ORDER_FONT_SIZE_BOUNDS,
     "global_anim_grid_step_ms": (20, 500),
     "global_anim_max_frames": (30, 2000),
@@ -1012,9 +1016,6 @@ _URL_BOUNDED = {
     # slider. Mirrors controls.py's widgets.
     "global_raw_gaze_marker_size": (1.0, 12.0),
     "global_raw_gaze_opacity": (0.1, 1.0),
-    # 0 is a real choice for both — outlines only / fill only.
-    "global_word_box_line_opacity": (0.0, 1.0),
-    "global_word_box_fill_opacity": (0.0, 1.0),
     # The colour-bar tick sliders, and the fixation-flag thresholds.
     **{
         key: bounds
@@ -1041,11 +1042,12 @@ _URL_BOUNDED = {
     "export_figure_width": PRINT_WIDTH_BOUNDS,
     "export_figure_dpi": PRINT_DPI_BOUNDS,
     "global_stimulus_font_pt": (4.0, 144.0),
-    **{f"cmp{i}_opacity": field_bounds("fixation_opacity") for i in (0, 1)},
+    # Each scanpath's opacities, `cmp{i}_<style key>`, held to the figure
+    # option the style key stands for.
     **{
-        f"cmp{i}_box_{part}_opacity": (0.0, 1.0)
+        f"cmp{i}_{style_key}": field_bounds(name)
         for i in (0, 1)
-        for part in ("line", "fill")
+        for style_key, name in STYLE_KEY_FIELDS.items()
     },
     **{f"cmp{i}_saccade_width": SACCADE_WIDTH_BOUNDS for i in (0, 1)},
     **{f"cmp{i}_marker_size_range": _MARKER_BOUNDS for i in (0, 1)},

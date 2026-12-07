@@ -164,7 +164,6 @@
   "raw_gaze": {
     "available": false,
     "points": 0,
-    "synthesized": false,
     "color": "#888888",
     "marker_size": 4.0,
     "opacity": 0.6

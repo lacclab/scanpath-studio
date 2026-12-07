@@ -2243,41 +2243,69 @@ def _multipleye_read_reading_measures(
     ``stim_namemap`` resolves the id-stripped file-name stimulus (``Lit_Alchemist``)
     to the full stimulus (``Lit_Alchemist_4``). One row per ``(participant_id,
     stimulus, page, word_idx)``, the key the word boxes merge on, so the merge
-    never multiplies a box. Empty frame if none found."""
-    keep_src = list(MULTIPLEYE_RM_MAP)
+    never multiplies a box. Empty frame if none found.
+
+    A reader can have several files for one stimulus (a practice run of a
+    stimulus also read for real, a restarted trial), while the fixations of all
+    of them form the one reading ``<session>_<stimulus>``. Merging every file
+    would repeat each of that reader's word boxes once per file, so one is kept:
+    of the files with measures in them, the non-practice one first, then the one
+    with the most rows, then the lowest trial number. The others are named in a
+    warning. Files of stimuli outside this load are left out."""
     frames = []
-    for session, stimulus, path in _multipleye_rm_files(
+    for (session, stimulus), files in _multipleye_rm_files(
         root / "reading_measures", sessions, stim_namemap
-    ):
-        df = pd.read_csv(path)
-        if "page" not in df.columns or "word_idx" not in df.columns:
+    ).items():
+        read = [
+            (practice, -len(df), trial, path.name, df)
+            for practice, trial, path in files
+            if (df := _multipleye_rm_frame(path)) is not None
+        ]
+        if not read:
             continue
-        cols = ["page", "word_idx"] + [c for c in keep_src if c in df.columns]
-        df = df[cols].rename(columns=MULTIPLEYE_RM_MAP)
-        if "IA_REGRESSION_IN_COUNT" in df.columns:
-            df["IA_REGRESSION_IN"] = (df["IA_REGRESSION_IN_COUNT"] > 0).astype(int)
-        if "IA_REGRESSION_OUT_COUNT" in df.columns:
-            df["IA_REGRESSION_OUT"] = (df["IA_REGRESSION_OUT_COUNT"] > 0).astype(int)
-        df["participant_id"] = session
-        df["stimulus"] = stimulus
-        frames.append(df)
+        read.sort(key=lambda candidate: candidate[:4])
+        *_rank, used, df = read[0]
+        if len(files) > 1:
+            skipped = sorted(path.name for _p, _t, path in files if path.name != used)
+            _LOGGER.warning(
+                "MultiplEYE: reader %s has %d reading-measures files for %s; "
+                "using %s and skipping %s.",
+                session,
+                len(files),
+                stimulus,
+                used,
+                ", ".join(skipped),
+            )
+        frames.append(df.assign(participant_id=session, stimulus=stimulus))
     if not frames:
         return pd.DataFrame()
     rm = pd.concat(frames, ignore_index=True, sort=False)
     return rm.drop_duplicates(["participant_id", "stimulus", "page", "word_idx"])
 
 
+def _multipleye_rm_frame(path: Path) -> pd.DataFrame | None:
+    """One reading-measures file's rows with their columns renamed to IA_*, or
+    ``None`` when it holds none: empty, or without ``page`` and ``word_idx``."""
+    try:
+        df = pd.read_csv(path)
+    except pd.errors.EmptyDataError:
+        return None
+    if df.empty or "page" not in df.columns or "word_idx" not in df.columns:
+        return None
+    cols = ["page", "word_idx"] + [c for c in MULTIPLEYE_RM_MAP if c in df.columns]
+    df = df[cols].rename(columns=MULTIPLEYE_RM_MAP)
+    if "IA_REGRESSION_IN_COUNT" in df.columns:
+        df["IA_REGRESSION_IN"] = (df["IA_REGRESSION_IN_COUNT"] > 0).astype(int)
+    if "IA_REGRESSION_OUT_COUNT" in df.columns:
+        df["IA_REGRESSION_OUT"] = (df["IA_REGRESSION_OUT_COUNT"] > 0).astype(int)
+    return df
+
+
 def _multipleye_rm_files(
     base: Path, sessions: Iterable[str] | None, stim_namemap: dict
-) -> list[tuple[str, str, Path]]:
-    """``(session, stimulus, path)``: one reading-measures file per reader and stimulus.
-
-    A reader can have several files for one stimulus (a practice run of a
-    stimulus also read for real, a restarted trial), while the fixations of all
-    of them form the one reading ``<session>_<stimulus>``. Merging every file
-    would repeat each of that reader's word boxes once per file, so one is kept:
-    the non-practice file first, then the lowest trial number. The others are
-    skipped with a warning. Files of stimuli outside this load are left out."""
+) -> dict[tuple[str, str], list[tuple[bool, int, Path]]]:
+    """``{(session, stimulus): [(practice, trial number, path), …]}``: every
+    reading-measures file of each reader and stimulus in this load."""
     session_filter = None if sessions is None else {str(s) for s in sessions}
     candidates: dict[tuple[str, str], list[tuple[bool, int, Path]]] = {}
     for session_dir in sorted(p for p in base.iterdir() if p.is_dir()):
@@ -2293,20 +2321,7 @@ def _multipleye_rm_files(
             candidates.setdefault((m.group("session"), stimulus), []).append(
                 (m.group("practice") is not None, int(m.group("trial_num")), path)
             )
-    chosen = []
-    for (session, stimulus), files in candidates.items():
-        files.sort()
-        if len(files) > 1:
-            _LOGGER.warning(
-                "MultiplEYE: reader %s has %d reading-measures files for %s; "
-                "using %s and skipping the rest.",
-                session,
-                len(files),
-                stimulus,
-                files[0][2].name,
-            )
-        chosen.append((session, stimulus, files[0][2]))
-    return chosen
+    return candidates
 
 
 def _multipleye_words_per_reader(

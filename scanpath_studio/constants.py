@@ -1010,10 +1010,9 @@ DATA_EDITOR_OFFSCREEN_KEY = "data_dataset_editor_offscreen"
 # The two keys the Data page's outer container is built with — visible when
 # that view is active, off-screen otherwise.
 #
-# The setup widgets (the loaders' directory input and ⬇ Download button, the
-# source options) *drive* the load on every rerun, and Streamlit drops the key
-# of a widget that did not render. A
-# page body would only execute while its view is selected, so the page is
+# The setup widgets (the loaders' directory input and ⬇ Download button)
+# *drive* the load on every rerun, and Streamlit drops the key of a widget that
+# did not render. A page body would only execute while its view is selected, so the page is
 # rendered every run either way and simply hidden — `styles.py` gives the
 # off-screen key `display: none` — rather than splitting every loader into a
 # render/resolve pair.

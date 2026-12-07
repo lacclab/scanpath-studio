@@ -747,7 +747,7 @@ def test_side_data_is_scoped_to_the_narrowed_load(full_tree):
 
 def test_duplicate_reading_measures_files_do_not_multiply_word_rows(tmp_path):
     """Several files for one reader + stimulus keep one: real before practice,
-    then the lowest trial number."""
+    then the most rows, then the lowest trial number."""
     root = build_multipleye_tree(tmp_path)
     # More files for the SAME stimulus: the file-name id strip maps "Lit_Demo" to
     # Lit_Demo_1 for each of them, as it does for reader A's trial_1 file.
@@ -766,6 +766,33 @@ def test_duplicate_reading_measures_files_do_not_multiply_word_rows(tmp_path):
     assert _word_row(words, READER_A, LIT_P2, 0)["first_fixation_ms"] == 240
     # Reader B's single file is untouched by reader A's extras.
     assert _word_row(words, READER_B, LIT_P1, 0)["first_fixation_ms"] == 111
+
+
+@pytest.mark.parametrize(
+    "first_attempt",
+    [
+        "",  # an export cut off at 0 bytes
+        "page,word_idx,FFD\n",  # headers and no rows
+        "page,word_idx,FFD\n1,0,999\n",  # aborted after one word
+    ],
+)
+def test_an_empty_or_partial_first_attempt_never_beats_the_full_run(
+    tmp_path, caplog, first_attempt
+):
+    """A restarted trial recorded under a later number keeps its full measures,
+    whatever the aborted attempt under the lower number holds."""
+    root = build_multipleye_tree(tmp_path)
+    session_dir = root / "reading_measures" / READER_A
+    full = session_dir / f"{READER_A}_trial_1_Lit_Demo_reading_measures.csv"
+    full.rename(session_dir / f"{READER_A}_trial_9_Lit_Demo_reading_measures.csv")
+    full.write_text(first_attempt)
+    words, fixations = datasets.load_multipleye(root, names="canonical")
+
+    _assert_canonical_intact(words, fixations)
+    assert _word_row(words, READER_A, LIT_P1, 0)["first_fixation_ms"] == 210
+    assert _word_row(words, READER_A, LIT_P2, 0)["first_fixation_ms"] == 240
+    assert f"using {READER_A}_trial_9_Lit_Demo" in caplog.text
+    assert f"skipping {READER_A}_trial_1_Lit_Demo" in caplog.text
 
 
 def test_unreadable_participant_data_degrades_to_no_metadata(tmp_path, caplog):

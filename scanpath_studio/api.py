@@ -2760,6 +2760,7 @@ ILLUSTRATION_PRESET = {
     "show_saccades": True,
     "show_saccade_arrows": False,
     "show_heatmap": False,
+    "show_raw_gaze": False,
     "color_by": UNIFORM_COLOR_FIELD,
     "saccade_color_mode": "One color",
     "saccade_render_mode": "Arc",

@@ -4,7 +4,9 @@
 
 ### Changed
 
+- The API and the render command now refuse an opacity outside 0–1 for every layer (word boxes, heatmap, raw gaze, stimulus image), not only for fixations and saccades.
 - Data checks are now experimental: the Data Management panel, `scanpath-studio check` and `check_data_health` need `SCANPATH_EXPERIMENTAL=1`. The Scanpath view still warns when most of a table looks wrong.
+- render --order-label-position also takes top, center, middle and bottom, as the API does.
 
 ### Fixed
 
@@ -13,6 +15,9 @@
 - Turning Debug mode on or off adds or removes the Synthetic test trial in the dataset list right away, with the Debug drawer kept open, instead of on your next click.
 - Deleting a downloaded dataset under Saved work closes the confirmation and confirms what was freed at once, instead of leaving the dialog open to say the dataset is no longer on this computer.
 - The docs name the controls as the app labels them now: My presets and the Presets tiles, Playback settings → Speed, Share → Settings file, Illustration label → Label text, Show title and Show caption, and Compare + Animate.
+- `illustration=True` in the API and `render --illustration` now hide raw gaze over fixations and keep it on a dataset with only raw gaze, as the app's Illustration view does.
+- On a shared server, such as the hosted demo, one person turning a layer off no longer greys that layer's settings in another person's Scanpath rail.
+- The panel proof's settings-file help names the Share tab's Settings file view by its current label.
 
 ## Release v0.50.0
 

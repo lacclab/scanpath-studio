@@ -2559,7 +2559,9 @@
 <p><h2 id="exec-17--in-development">In development<a class="headerlink" href="#exec-17--in-development" title="Permanent link">&para;</a></h2>
 <h3 id="exec-17--changed">Changed<a class="headerlink" href="#exec-17--changed" title="Permanent link">&para;</a></h3>
 <ul>
+<li>The API and the render command now refuse an opacity outside 0–1 for every layer (word boxes, heatmap, raw gaze, stimulus image), not only for fixations and saccades.</li>
 <li>Data checks are now experimental: the Data Management panel, <code>scanpath-studio check</code> and <code>check_data_health</code> need <code>SCANPATH_EXPERIMENTAL=1</code>. The Scanpath view still warns when most of a table looks wrong.</li>
+<li>render --order-label-position also takes top, center, middle and bottom, as the API does.</li>
 </ul>
 <h3 id="exec-17--fixed">Fixed<a class="headerlink" href="#exec-17--fixed" title="Permanent link">&para;</a></h3>
 <ul>
@@ -2568,6 +2570,9 @@
 <li>Turning Debug mode on or off adds or removes the Synthetic test trial in the dataset list right away, with the Debug drawer kept open, instead of on your next click.</li>
 <li>Deleting a downloaded dataset under Saved work closes the confirmation and confirms what was freed at once, instead of leaving the dialog open to say the dataset is no longer on this computer.</li>
 <li>The docs name the controls as the app labels them now: My presets and the Presets tiles, Playback settings → Speed, Share → Settings file, Illustration label → Label text, Show title and Show caption, and Compare + Animate.</li>
+<li><code>illustration=True</code> in the API and <code>render --illustration</code> now hide raw gaze over fixations and keep it on a dataset with only raw gaze, as the app's Illustration view does.</li>
+<li>On a shared server, such as the hosted demo, one person turning a layer off no longer greys that layer's settings in another person's Scanpath rail.</li>
+<li>The panel proof's settings-file help names the Share tab's Settings file view by its current label.</li>
 </ul>
 <h2 id="exec-17--release-v0500">Release v0.50.0<a class="headerlink" href="#exec-17--release-v0500" title="Permanent link">&para;</a></h2>
 <h3 id="exec-17--added">Added<a class="headerlink" href="#exec-17--added" title="Permanent link">&para;</a></h3>

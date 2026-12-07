@@ -654,7 +654,7 @@ Parameters:
 - **`drift_correction`** (`str | None`, default: `None` ) – Experimental. Without SCANPATH_EXPERIMENTAL=1, anything but None or "off" raises ValueError.
 - **`drift_connectors`** (`bool`, default: `False` ) – Experimental, with drift_correction.
 - **`fix_index_range`** (`tuple[int, int] | None`, default: `None` ) – (start, end): draw only fixations start to end of the trial, 1-based and both inclusive. The app's Filters & highlights → Fixations → Index range.
-- **`illustration`** (`bool`, default: `False` ) – Apply the Illustration design: fixations snapped to their lines, arced saccades, one color for the fixations and one for the saccades, no heatmap or word boxes. Keywords you pass still win.
+- **`illustration`** (`bool`, default: `False` ) – Apply the Illustration design: fixations snapped to their lines, arced saccades, one color for the fixations and one for the saccades, no heatmap or word boxes, and no raw gaze unless the dataset has no fixations. Keywords you pass still win.
 - **`illustration_label`** (`str`, default: `'auto'` ) – "auto" labels the figure an illustration when it no longer shows the data as recorded; "show" and "hide" decide it.
 - **`title`** (`str`, default: `''` ) – A title band stamped onto the figure without shrinking the plot, like the app's Title & labels. Literal text, not the app's {trial_id}-style pattern, since you know which trial it is.
 - **`caption`** (`str`, default: `''` ) – A caption band, likewise.

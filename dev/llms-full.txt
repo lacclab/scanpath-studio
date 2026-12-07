@@ -2060,7 +2060,7 @@ Parameters:
 - **`drift_correction`** (`str | None`, default: `None` ) – Experimental. Without SCANPATH_EXPERIMENTAL=1, anything but None or "off" raises ValueError.
 - **`drift_connectors`** (`bool`, default: `False` ) – Experimental, with drift_correction.
 - **`fix_index_range`** (`tuple[int, int] | None`, default: `None` ) – (start, end): draw only fixations start to end of the trial, 1-based and both inclusive. The app's Filters & highlights → Fixations → Index range.
-- **`illustration`** (`bool`, default: `False` ) – Apply the Illustration design: fixations snapped to their lines, arced saccades, one color for the fixations and one for the saccades, no heatmap or word boxes. Keywords you pass still win.
+- **`illustration`** (`bool`, default: `False` ) – Apply the Illustration design: fixations snapped to their lines, arced saccades, one color for the fixations and one for the saccades, no heatmap or word boxes, and no raw gaze unless the dataset has no fixations. Keywords you pass still win.
 - **`illustration_label`** (`str`, default: `'auto'` ) – "auto" labels the figure an illustration when it no longer shows the data as recorded; "show" and "hide" decide it.
 - **`title`** (`str`, default: `''` ) – A title band stamped onto the figure without shrinking the plot, like the app's Title & labels. Literal text, not the app's {trial_id}-style pattern, since you know which trial it is.
 - **`caption`** (`str`, default: `''` ) – A caption band, likewise.
@@ -3636,17 +3636,17 @@ Every `render` flag, generated from the command's parser, with the defaults and 
 
 ### Title & labels
 
-| Option                 | Value                  | Default | Description                                                                                                                                                                                  |
-| ---------------------- | ---------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--illustration`       | switch                 | —       | Apply the app's Illustration design: fixations snapped to their lines, arced saccades, one color for each, and no word boxes, heatmap, fixation index or arrows. A flag you give still wins. |
-| `--illustration-label` | `auto`, `show`, `hide` | `auto`  | The Illustration label: auto adds it when the figure changes what the data shows (e.g. snapped fixations or arced saccades), show always adds it, and hide leaves it out (default: auto).    |
-| `--illustration-text`  | `TEXT`                 | —       | The Illustration label's text (default: "Illustration · <reasons>").                                                                                                                         |
-| `--title`              | `TEXT`                 | —       | A title on the figure. The figure grows to fit it, so the plot keeps its size.                                                                                                               |
-| `--caption`            | `TEXT`                 | —       | A caption on the figure.                                                                                                                                                                     |
-| `--title-size`         | `PX`                   | —       | Size of the `--title` text, 8–48 px (default: 20).                                                                                                                                           |
-| `--caption-size`       | `PX`                   | —       | Size of the `--caption` text, 6–36 px (default: 13).                                                                                                                                         |
-| `--caption-color`      | `COLOR`                | —       | Color of the `--caption` text (default: #555555).                                                                                                                                            |
-| `--credit`             | switch                 | —       | A small 'Made with Scanpath Studio' line under the plot. The figure grows to fit it.                                                                                                         |
+| Option                 | Value                  | Default | Description                                                                                                                                                                                                                                  |
+| ---------------------- | ---------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--illustration`       | switch                 | —       | Apply the app's Illustration design: fixations snapped to their lines, arced saccades, one color for each, and no word boxes, heatmap, fixation index, arrows or raw gaze (kept when the data has no fixations). A flag you give still wins. |
+| `--illustration-label` | `auto`, `show`, `hide` | `auto`  | The Illustration label: auto adds it when the figure changes what the data shows (e.g. snapped fixations or arced saccades), show always adds it, and hide leaves it out (default: auto).                                                    |
+| `--illustration-text`  | `TEXT`                 | —       | The Illustration label's text (default: "Illustration · <reasons>").                                                                                                                                                                         |
+| `--title`              | `TEXT`                 | —       | A title on the figure. The figure grows to fit it, so the plot keeps its size.                                                                                                                                                               |
+| `--caption`            | `TEXT`                 | —       | A caption on the figure.                                                                                                                                                                                                                     |
+| `--title-size`         | `PX`                   | —       | Size of the `--title` text, 8–48 px (default: 20).                                                                                                                                                                                           |
+| `--caption-size`       | `PX`                   | —       | Size of the `--caption` text, 6–36 px (default: 13).                                                                                                                                                                                         |
+| `--caption-color`      | `COLOR`                | —       | Color of the `--caption` text (default: #555555).                                                                                                                                                                                            |
+| `--credit`             | switch                 | —       | A small 'Made with Scanpath Studio' line under the plot. The figure grows to fit it.                                                                                                                                                         |
 
 ### Hover fields
 
@@ -4649,7 +4649,9 @@ Developed with AI assistance. Cross-check results before publishing.
 
 ### Changed
 
+- The API and the render command now refuse an opacity outside 0–1 for every layer (word boxes, heatmap, raw gaze, stimulus image), not only for fixations and saccades.
 - Data checks are now experimental: the Data Management panel, `scanpath-studio check` and `check_data_health` need `SCANPATH_EXPERIMENTAL=1`. The Scanpath view still warns when most of a table looks wrong.
+- render --order-label-position also takes top, center, middle and bottom, as the API does.
 
 ### Fixed
 
@@ -4658,6 +4660,9 @@ Developed with AI assistance. Cross-check results before publishing.
 - Turning Debug mode on or off adds or removes the Synthetic test trial in the dataset list right away, with the Debug drawer kept open, instead of on your next click.
 - Deleting a downloaded dataset under Saved work closes the confirmation and confirms what was freed at once, instead of leaving the dialog open to say the dataset is no longer on this computer.
 - The docs name the controls as the app labels them now: My presets and the Presets tiles, Playback settings → Speed, Share → Settings file, Illustration label → Label text, Show title and Show caption, and Compare + Animate.
+- `illustration=True` in the API and `render --illustration` now hide raw gaze over fixations and keep it on a dataset with only raw gaze, as the app's Illustration view does.
+- On a shared server, such as the hosted demo, one person turning a layer off no longer greys that layer's settings in another person's Scanpath rail.
+- The panel proof's settings-file help names the Share tab's Settings file view by its current label.
 
 ## Release v0.50.0
 

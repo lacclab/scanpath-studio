@@ -96,11 +96,13 @@ test = [
 edf = [
     "pymovements>=0.28.0",
 ]
-# The linter, pinned to exactly what CI runs (.github/workflows/ci.yml). An
-# unpinned ruff means a local run and CI can disagree — a new release lands new
-# rules and reds a branch that changed nothing. Bump both together.
+# The linter and the type checker, pinned to exactly what CI runs
+# (.github/workflows/ci.yml). An unpinned one means a local run and CI can
+# disagree — a new release lands new rules and reds a branch that changed
+# nothing. Bump both places together.
 lint = [
     "ruff==0.17.6",
+    "ty==1.2.0",
 ]
 # Build the documentation site (MkDocs Material + API autodoc from docstrings).
 # Material caps MkDocs below 2.0, which has no plugin system; every plugin here
@@ -181,7 +183,20 @@ include = ["scanpath_studio", "scanpath_studio.*"]
 # load-bearing import order, E712 four identity-vs-equality assertions that test
 # exactly that distinction, and N802 the `do_GET` / `do_PUT` names that
 # `BaseHTTPRequestHandler` requires.
-extend-select = ["E402", "E712", "N802"]
+#
+# The rest hold code — much of it written by coding agents — to small, typed
+# functions. Agents pile one more `if` onto a function rather than reshape it,
+# and leave parameters untyped or `Any`; these turn both into a failing check:
+# complexity and size caps (C901, PLR091x), a type on every parameter and
+# return and no `Any` (ANN), no bare boolean positional parameter (FBT), and no
+# blanket ignores, star imports or module globals rebound at run time. The files that predate them are listed at the end of
+# `per-file-ignores`, each with the rules it still breaks.
+extend-select = [
+    "E402", "E712", "N802",
+    "C901", "PLR0911", "PLR0912", "PLR0913", "PLR0915",
+    "ANN", "FBT001", "FBT002",
+    "PGH003", "F403", "F405", "PLW0603", "PLR1714", "PLR5501",
+]
 ignore = [
     # `dict(size=12, color="#fff")` is Plotly's own authoring idiom and how its
     # entire documentation is written; `plots.py` alone has 220 of them nested
@@ -238,9 +253,13 @@ ignore = [
 # is the only one that works on both, so tests must keep it. They are listed
 # together deliberately: silencing only SIM401 leaves RUF019 to make the same
 # edit under a different number.
+#
+# A test's parameters are the fixtures pytest injects by name, and a test
+# returns nothing, so annotating them (ANN) or capping them (PLR0913, FBT)
+# restates conftest without checking anything.
 "tests/*" = [
     "RUF012", "B018", "PLR0124", "PLW0177", "PLW1510", "SIM117", "SIM401",
-    "RUF019",
+    "RUF019", "ANN", "FBT001", "FBT002", "PLR0913",
 ]
 # One-off scripts, run by hand and read top to bottom: the closures they define
 # inside loops are called in the same iteration, and their subprocess calls have
@@ -248,6 +267,248 @@ ignore = [
 "benchmarks/*" = ["B023", "PLW1510"]
 "paper/*" = ["B023"]
 "desktop/*" = ["PLW1510"]
+#
+# Debt: the files written before the limits in `extend-select` above, each with
+# the rules it still breaks. Delete a file's entry, or a rule from it, as soon
+# as the file passes without it; never add one: a new file meets the limits
+# from its first commit.
+"assets/render_dual_scanpath.py" = ["ANN"]
+"benchmarks/computation_benchmark.py" = ["ANN", "C901", "PLR0913", "PLR0915"]
+"benchmarks/interaction_benchmark.py" = ["ANN", "C901", "PLR0912", "PLR0915"]
+"desktop/launcher.py" = ["ANN"]
+"desktop/smoke_test.py" = ["ANN"]
+"desktop/update_e2e.py" = ["C901", "PLR0912"]
+"paper/paper_fig_architecture.py" = ["ANN", "PLR0913"]
+"paper/paper_fig_corpus.py" = ["ANN"]
+"paper/paper_figs.py" = ["ANN"]
+"paper/paper_stats.py" = ["ANN"]
+"paper/paper_timings.py" = ["ANN"]
+"paper/paper_ui_screenshots.py" = ["ANN", "PLR0915"]
+"scanpath_studio/__init__.py" = ["ANN"]
+"scanpath_studio/aggregation.py" = ["ANN", "C901", "FBT001", "FBT002", "PLR0912", "PLR0913", "PLR0915"]
+"scanpath_studio/alignment.py" = ["ANN", "C901", "FBT002", "PLR0912", "PLR0913", "PLR0915"]
+"scanpath_studio/analysis_recipe.py" = ["ANN", "C901", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
+"scanpath_studio/animation_export.py" = ["ANN", "C901", "PLR0912", "PLR0913"]
+"scanpath_studio/annotations.py" = ["ANN", "C901", "PLR0913"]
+"scanpath_studio/api.py" = ["ANN", "C901", "FBT001", "FBT002", "PLR0912", "PLR0913", "PLR0915"]
+"scanpath_studio/app.py" = ["ANN", "C901", "FBT001", "FBT002", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
+"scanpath_studio/authoring.py" = ["ANN", "C901", "PLR0913"]
+"scanpath_studio/authoring_component.py" = ["ANN", "PLR0913"]
+"scanpath_studio/build_info.py" = ["FBT001", "PLR0911"]
+"scanpath_studio/bulk_renderer.py" = ["ANN"]
+"scanpath_studio/chart_axes.py" = ["ANN"]
+"scanpath_studio/citation.py" = ["ANN"]
+"scanpath_studio/cite_button.py" = ["ANN"]
+"scanpath_studio/cli.py" = ["ANN", "C901", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
+"scanpath_studio/code_snippet.py" = ["ANN", "C901", "FBT001", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
+"scanpath_studio/cohort_audit.py" = ["ANN", "C901"]
+"scanpath_studio/column_names.py" = ["ANN", "C901", "PLR0912", "PLR0915"]
+"scanpath_studio/compare_source.py" = ["ANN"]
+"scanpath_studio/constants.py" = ["ANN"]
+"scanpath_studio/controls.py" = ["ANN", "C901", "FBT001", "FBT002", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
+"scanpath_studio/corpus_navigation.py" = ["ANN", "C901", "FBT001", "PLR0912"]
+"scanpath_studio/corpus_overview.py" = ["ANN", "C901", "PLR0913", "PLR0915"]
+"scanpath_studio/data.py" = ["ANN", "C901", "FBT001", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
+"scanpath_studio/data_health.py" = ["ANN"]
+"scanpath_studio/dataset_credit.py" = ["ANN"]
+"scanpath_studio/dataset_identity.py" = ["ANN"]
+"scanpath_studio/dataset_table.py" = ["ANN"]
+"scanpath_studio/datasets.py" = ["ANN", "C901", "PLR0913"]
+"scanpath_studio/debug_log.py" = ["ANN"]
+"scanpath_studio/desktop_update.py" = ["ANN", "C901", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
+"scanpath_studio/easter_egg.py" = ["ANN"]
+"scanpath_studio/experimental_setup.py" = ["ANN", "C901"]
+"scanpath_studio/export.py" = ["ANN", "C901", "FBT001", "PLR0912", "PLR0913", "PLR0915"]
+"scanpath_studio/export_archive.py" = ["ANN", "PLW0603"]
+"scanpath_studio/export_dictionary.py" = ["ANN"]
+"scanpath_studio/export_retry.py" = ["ANN", "C901", "PLR0913"]
+"scanpath_studio/export_status.py" = ["PLR0913"]
+"scanpath_studio/eyelink.py" = ["ANN", "C901", "FBT001", "PLR0912", "PLR0913", "PLR0915"]
+"scanpath_studio/fields.py" = ["ANN", "PLR0913"]
+"scanpath_studio/figure_views.py" = ["ANN"]
+"scanpath_studio/file_citation.py" = ["ANN"]
+"scanpath_studio/file_lock.py" = ["ANN"]
+"scanpath_studio/fixation_source.py" = ["ANN"]
+"scanpath_studio/illustration.py" = ["PLR0913"]
+"scanpath_studio/loading.py" = ["ANN", "PLR0913"]
+"scanpath_studio/measures.py" = ["ANN", "C901", "PLR0912", "PLR0913", "PLR0915"]
+"scanpath_studio/menu.py" = ["ANN"]
+"scanpath_studio/metadata.py" = ["ANN"]
+"scanpath_studio/metadata_editor.py" = ["ANN"]
+"scanpath_studio/model_scanpaths.py" = ["ANN", "PLR0913"]
+"scanpath_studio/multipart.py" = ["ANN", "C901", "PLR0912"]
+"scanpath_studio/onestop_shard.py" = ["FBT001"]
+"scanpath_studio/panel_proof.py" = ["ANN"]
+"scanpath_studio/panel_proof_ui.py" = ["ANN"]
+"scanpath_studio/persistence.py" = ["ANN", "C901", "PLR0912", "PLR0913", "PLR0915"]
+"scanpath_studio/plot_config.py" = ["PLR0913"]
+"scanpath_studio/plot_navigation.py" = ["ANN"]
+"scanpath_studio/plots.py" = ["ANN", "C901", "FBT001", "FBT002", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
+"scanpath_studio/preprocessing.py" = ["ANN", "C901", "PLR0912", "PLR0915"]
+"scanpath_studio/progress.py" = ["ANN"]
+"scanpath_studio/publication.py" = ["ANN", "C901", "PLR0912", "PLR0913", "PLR0915"]
+"scanpath_studio/publication_ui.py" = ["ANN", "PLR0913"]
+"scanpath_studio/replay_frames.py" = ["ANN", "PLR0913"]
+"scanpath_studio/script_link.py" = ["ANN", "C901", "PLR0912", "PLR0913"]
+"scanpath_studio/study_checks.py" = ["ANN", "C901", "PLR0912"]
+"scanpath_studio/styles.py" = ["ANN"]
+"scanpath_studio/tabs.py" = ["ANN", "C901", "FBT001", "FBT002", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
+"scanpath_studio/tour.py" = ["ANN", "FBT001", "PLR0911"]
+"scanpath_studio/ui_mode.py" = ["FBT001"]
+"scanpath_studio/update_sample_data.py" = ["ANN", "C901", "PLR0912"]
+"scanpath_studio/updates.py" = ["ANN"]
+"scanpath_studio/upload_ui.py" = ["ANN"]
+"scanpath_studio/url_state.py" = ["ANN", "C901", "FBT001", "PLR0911", "PLR0912", "PLR0915"]
+"scanpath_studio/utils.py" = ["ANN", "C901", "PLR0912", "PLR0913", "PLR0915"]
+"scanpath_studio/viz_history.py" = ["ANN"]
+"scanpath_studio/wizard.py" = ["ANN", "C901", "FBT001", "FBT002", "PLR0912", "PLR0913", "PLR0915"]
+"scanpath_studio/wizard_shell.py" = ["ANN"]
+"scanpath_studio/wizard_watch.py" = ["ANN"]
+"scripts/capture_docs_screenshots.py" = ["ANN", "C901", "PLR0912", "PLR0915"]
+"scripts/capture_golden.py" = ["ANN"]
+"scripts/docs_support.py" = ["ANN", "C901", "PLR0912"]
+"scripts/edit_docs_workflows.py" = ["ANN"]
+"scripts/eyegenbench_to_studio.py" = ["C901"]
+"scripts/gallery_examples.py" = ["FBT001", "FBT002"]
+"scripts/mkdocs_hooks.py" = ["ANN"]
+"scripts/record_app_demo.py" = ["FBT001", "FBT002", "PLR0915"]
+"scripts/record_workflow_demos.py" = ["ANN", "FBT001", "FBT002", "PLR0913"]
+"scripts/verify_change.py" = ["C901"]
+"tests/test_app.py" = ["PLR0915"]
+"tests/test_apptest_flows.py" = ["PLR0915"]
+"tests/test_browser_smoke.py" = ["PLR0915"]
+"tests/test_bulk_renderer.py" = ["PLR0915"]
+"tests/test_coanimation_styles.py" = ["PLR0915"]
+"tests/test_compare_screen_context.py" = ["C901", "PLR0915"]
+"tests/test_corpus_overview.py" = ["PLR0915"]
+"tests/test_export.py" = ["C901", "PLR0915"]
+"tests/test_popover_names.py" = ["PLR0911"]
+"tests/test_reading_charts.py" = ["PLR0915"]
+"tests/test_rerun_work.py" = ["C901"]
+"tests/test_share_private_dataset.py" = ["PLR0915"]
+"tests/test_ui_mode.py" = ["PLR0911"]
+"tests/test_url_garbage.py" = ["C901"]
+"tests/wire_golden.py" = ["PLR0911"]
+
+[tool.ty.src]
+include = ["scanpath_studio"]
+
+# Warnings (the debt modules' findings below) are shown but don't fail the run.
+[tool.ty.terminal]
+error-on-warning = false
+
+# ty's defaults plus the opt-in rules its docs list as the equivalent of
+# mypy's and pyright's strict modes: every generic given its type argument, no
+# return, assignment or yield that only checks because of an unchecked cast,
+# and no blanket `# ty: ignore`.
+[tool.ty.rules]
+missing-type-argument = "error"
+unsound-return = "error"
+unsound-assignment = "error"
+unsound-yield = "error"
+blanket-ignore-comment = "error"
+dynamic-function-decorator-return = "error"
+possibly-unresolved-reference = "warn"
+
+# Debt: the modules written before the checker, which report its findings as
+# warnings, and skip the strict rules. Delete a module from the list as soon as
+# it checks clean; never add one.
+[[tool.ty.overrides]]
+include = [
+    "scanpath_studio/__init__.py",
+    "scanpath_studio/aggregation.py",
+    "scanpath_studio/alignment.py",
+    "scanpath_studio/analysis_recipe.py",
+    "scanpath_studio/animation_export.py",
+    "scanpath_studio/annotations.py",
+    "scanpath_studio/api.py",
+    "scanpath_studio/app.py",
+    "scanpath_studio/authoring.py",
+    "scanpath_studio/build_info.py",
+    "scanpath_studio/bulk_renderer.py",
+    "scanpath_studio/chart_axes.py",
+    "scanpath_studio/citation.py",
+    "scanpath_studio/cli.py",
+    "scanpath_studio/code_snippet.py",
+    "scanpath_studio/cohort_audit.py",
+    "scanpath_studio/column_names.py",
+    "scanpath_studio/compare_source.py",
+    "scanpath_studio/constants.py",
+    "scanpath_studio/controls.py",
+    "scanpath_studio/corpus_navigation.py",
+    "scanpath_studio/corpus_overview.py",
+    "scanpath_studio/crash_report.py",
+    "scanpath_studio/data.py",
+    "scanpath_studio/data_health.py",
+    "scanpath_studio/dataset_credit.py",
+    "scanpath_studio/dataset_identity.py",
+    "scanpath_studio/dataset_table.py",
+    "scanpath_studio/datasets.py",
+    "scanpath_studio/debug_log.py",
+    "scanpath_studio/desktop_update.py",
+    "scanpath_studio/export.py",
+    "scanpath_studio/export_archive.py",
+    "scanpath_studio/export_dictionary.py",
+    "scanpath_studio/export_retry.py",
+    "scanpath_studio/export_status.py",
+    "scanpath_studio/eyelink.py",
+    "scanpath_studio/feedback.py",
+    "scanpath_studio/figure_views.py",
+    "scanpath_studio/file_citation.py",
+    "scanpath_studio/file_lock.py",
+    "scanpath_studio/fixation_source.py",
+    "scanpath_studio/illustration.py",
+    "scanpath_studio/loading.py",
+    "scanpath_studio/measures.py",
+    "scanpath_studio/menu.py",
+    "scanpath_studio/metadata.py",
+    "scanpath_studio/metadata_editor.py",
+    "scanpath_studio/multipart.py",
+    "scanpath_studio/panel_proof.py",
+    "scanpath_studio/panel_proof_ui.py",
+    "scanpath_studio/persistence.py",
+    "scanpath_studio/plot_config.py",
+    "scanpath_studio/plots.py",
+    "scanpath_studio/preprocessing.py",
+    "scanpath_studio/progress.py",
+    "scanpath_studio/publication.py",
+    "scanpath_studio/publication_ui.py",
+    "scanpath_studio/replay_frames.py",
+    "scanpath_studio/reruns.py",
+    "scanpath_studio/script_link.py",
+    "scanpath_studio/session_keys.py",
+    "scanpath_studio/similarity.py",
+    "scanpath_studio/study_checks.py",
+    "scanpath_studio/synthetic.py",
+    "scanpath_studio/tabs.py",
+    "scanpath_studio/tour.py",
+    "scanpath_studio/ui_mode.py",
+    "scanpath_studio/update_sample_data.py",
+    "scanpath_studio/updates.py",
+    "scanpath_studio/url_state.py",
+    "scanpath_studio/utils.py",
+    "scanpath_studio/viz_history.py",
+    "scanpath_studio/wizard.py",
+]
+
+[tool.ty.overrides.rules]
+import-not-found = "warn"
+index-out-of-bounds = "warn"
+invalid-argument-type = "warn"
+invalid-assignment = "warn"
+invalid-context-manager = "warn"
+invalid-explicit-return = "warn"
+missing-attribute = "warn"
+missing-type-argument = "ignore"
+missing-union-attribute = "warn"
+no-matching-overload = "warn"
+not-callable = "warn"
+not-iterable = "warn"
+not-subscriptable = "warn"
+unsound-assignment = "ignore"
+unsound-return = "ignore"
+unsound-yield = "ignore"
+unsupported-operator = "warn"
 
 [tool.coverage.run]
 source = ["scanpath_studio"]

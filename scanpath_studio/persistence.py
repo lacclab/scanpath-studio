@@ -689,7 +689,7 @@ class AnnotationConflictError(RecoveryConflictError):
 
 def _merge_saved_annotations(base, local, disk):
     """Apply this session's annotation edits to the latest saved annotations."""
-    if disk == base or disk == local:
+    if disk in (base, local):
         return local
     if local == base:
         return disk
@@ -714,7 +714,7 @@ def _merge_saved_annotations(base, local, disk):
         mine, old, saved = edited.get(key), before.get(key), latest.get(key)
         if mine == old:
             continue
-        if saved != old and saved != mine:
+        if saved not in (old, mine):
             owner, reading = key
             raise AnnotationConflictError(
                 f"Another session changed the annotation for {owner or 'unassigned dataset'}, "

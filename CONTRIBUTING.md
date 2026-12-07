@@ -34,6 +34,7 @@ an old server holds the port (`lsof -nP -iTCP:8501 -sTCP:LISTEN`).
 uv run --extra test pytest -n auto tests/test_<module>.py   # the tests for what you changed
 uv run --extra lint ruff check .
 uv run --extra lint ruff format .
+uv run --extra lint ty check
 ```
 
 - **Run the tests for what you changed**, not the whole suite: CI runs the

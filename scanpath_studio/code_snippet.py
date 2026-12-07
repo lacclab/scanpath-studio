@@ -2184,23 +2184,22 @@ def cli_snippet(
         # named in that dataset's own tables, as in Python.
         if other is not None:
             argv += _second_dataset_cli(other, explicit=explicit)
-    else:
-        if state.drift_correction:
-            # Both flags exist only behind SCANPATH_EXPERIMENTAL=1, so
-            # `_render_parser` only grows them when it is set. Checking the gate
-            # *here* would be no check at all — `_collect_viz_settings` already
-            # forces `align_algorithm` to "Off" unless it is open, so a state
-            # that carries a correction can only have come from a process where
-            # it was. The command is copied into *another* terminal, though, so
-            # it has to carry the variable with it or die on `unrecognized
-            # arguments` there.
-            env_prefix = "SCANPATH_EXPERIMENTAL=1"
-            argv += ["--drift-correction", str(state.drift_correction).lower()]
-            # Static-only, exactly as `_call_kwargs` has it: `render`'s compare
-            # branch never forwards it, so emitting it here would be the two
-            # flavours of one recipe disagreeing.
-            if state.drift_connectors and state.kind == "static":
-                argv.append("--drift-connectors")
+    elif state.drift_correction:
+        # Both flags exist only behind SCANPATH_EXPERIMENTAL=1, so
+        # `_render_parser` only grows them when it is set. Checking the gate
+        # *here* would be no check at all — `_collect_viz_settings` already
+        # forces `align_algorithm` to "Off" unless it is open, so a state
+        # that carries a correction can only have come from a process where
+        # it was. The command is copied into *another* terminal, though, so
+        # it has to carry the variable with it or die on `unrecognized
+        # arguments` there.
+        env_prefix = "SCANPATH_EXPERIMENTAL=1"
+        argv += ["--drift-correction", str(state.drift_correction).lower()]
+        # Static-only, exactly as `_call_kwargs` has it: `render`'s compare
+        # branch never forwards it, so emitting it here would be the two
+        # flavours of one recipe disagreeing.
+        if state.drift_connectors and state.kind == "static":
+            argv.append("--drift-connectors")
     # The fixation-index window is a `plot_scanpath` / `animate_scanpath`
     # parameter rather than a figure keyword, so it is written by hand like the
     # drift pair above rather than through `_CLI_EMITTERS`. Both builders take

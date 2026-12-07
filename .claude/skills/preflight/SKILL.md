@@ -12,8 +12,9 @@ output). Fix trivial failures (formatting) directly; report anything else.
 
 ## Checks
 
-1. **Lint** — `uv run --extra lint ruff check .`
-2. **Format** — `uv run --extra lint ruff format .` (CI gates on both; this
+1. **Lint** — `uv run --extra lint ruff check .` and
+   `uv run --extra lint ty check` (the type checker)
+2. **Format** — `uv run --extra lint ruff format .` (CI gates on all three; this
    one rewrites files — if it changed anything, say which files). Run these
    even for "docs-only" changes — repo rule.
 3. **Tests** — the tests for what the diff touches, in the project's

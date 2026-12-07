@@ -328,9 +328,10 @@ uv run --extra test pytest -n auto                   # the full suite (CI runs i
 uv run --extra test pytest --cov                     # coverage; floor in pyproject.toml
 uv run --extra test python scripts/verify_change.py  # see a change work (/verify)
 
-# Lint — the `lint` extra, never `test`'s ruff
+# Lint and type check — the `lint` extra, never `test`'s ruff
 uv run --extra lint ruff check .
 uv run --extra lint ruff format .
+uv run --extra lint ty check
 
 # Regenerate the bundled L1 demo from the OneStop Full per-part reports, the raw ASC
 # files and the Experiment Builder project the readers ran (its DataViewer draw lists

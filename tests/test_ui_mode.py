@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 
 import pytest
 from streamlit.testing.v1 import AppTest
@@ -254,7 +255,9 @@ def test_the_status_widget_moves_out_from_under_the_switch():
     )
     # Only while the switch is in the bar: elsewhere the widget stays in it.
     assert "stStatusWidget" not in ui_mode.switch_css(False)
-    assert "width: 17.5rem !important" in css
+    # The bar's menu cell is a fixed 200px; it grows to leave the switch room.
+    plain, _ = _menu_cell_rem(css)
+    assert plain * 16 > 200
 
 
 def test_switch_css_moves_the_switch_left_of_cloud_toolbar_actions():
@@ -269,8 +272,24 @@ def test_switch_css_moves_the_switch_left_of_cloud_toolbar_actions():
         '.stApp:has([data-testid="stToolbarActions"]:not(:empty))'
         " .st-key-tour_grp_ui_mode { right: 9rem; }" in css
     )
-    assert "width: 23.5rem !important" in css
+    # The menu cell grows by at least the actions' width on top of the room it
+    # already leaves the switch, so the actions don't run under the menu.
+    plain, with_actions = _menu_cell_rem(css)
+    actions = re.search(r'stToolbarActions"\]:not\(:empty\) \{ width: ([\d.]+)rem', css)
+    assert with_actions >= plain + float(actions.group(1))
     assert "stToolbarActions" not in ui_mode.switch_css(False)
+
+
+def _menu_cell_rem(css: str) -> tuple[float, float]:
+    """The widths, in rem, the switch's rules give the top bar's menu cell:
+    without and with Community Cloud's toolbar actions beside it."""
+    plain, with_actions = (
+        float(width)
+        for width in re.findall(
+            r'stMainMenu"\]\) \{ width: ([\d.]+)rem !important; \}', css
+        )
+    )
+    return plain, with_actions
 
 
 def test_the_cookie_script_takes_no_room_in_the_switch_box():

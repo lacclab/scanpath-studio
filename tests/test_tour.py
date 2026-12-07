@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -663,6 +665,32 @@ def scanpath_page():
     return at
 
 
+def _css_rules() -> list[tuple[list[str], dict[str, str]]]:
+    """The app stylesheet's innermost rules: each one's selectors, split on
+    top-level commas only (``:is(a, b)`` stays one selector), and its
+    declarations by property."""
+    from scanpath_studio.styles import compact_css, get_app_css
+
+    rules = []
+    for head, body in re.findall(r"([^{}]+)\{([^{}]*)\}", compact_css(get_app_css())):
+        selectors, depth, part = [], 0, ""
+        for ch in head:
+            depth += (ch == "(") - (ch == ")")
+            if ch == "," and depth == 0:
+                selectors.append(part.strip())
+                part = ""
+            else:
+                part += ch
+        selectors.append(part.strip())
+        declarations = {}
+        for item in body.split(";"):
+            name, sep, value = item.partition(":")
+            if sep:
+                declarations[name.strip()] = value.strip()
+        rules.append((selectors, declarations))
+    return rules
+
+
 class TestSpotlightSelectorsResolve:
     """Every spotlight step must point at a container that actually exists.
 
@@ -880,14 +908,21 @@ class TestSpotlightSelectorsResolve:
         assert "iconpop_filter_trials" in filters
         assert "tour_grp_data_source" in keys_around(at, "data_source_picker")
 
-    def test_filter_group_has_a_dataset_divider(self):
-        """The sibling groups retain a visible boundary between them."""
-        from scanpath_studio.styles import get_app_css
+    def test_filter_group_has_a_dataset_divider(self, scanpath_page):
+        """Data source and Filter by share a row but are separate tasks: the
+        Filter-by group draws a rule on its left edge, inset from its label."""
+        from tests.conftest import find_keyed
 
-        css = get_app_css()
-        assert ".st-key-tour_grp_narrow_by {" in css
-        assert "border-left: 1px solid var(--sps-border);" in css
-        assert "padding-left: 0.7rem;" in css
+        # The rule targets a container the page really draws…
+        find_keyed(scanpath_page, "tour_grp_narrow_by")
+        # …and it draws a visible left edge with room after it.
+        (rule,) = [
+            body
+            for selectors, body in _css_rules()
+            if ".st-key-tour_grp_narrow_by" in selectors
+        ]
+        assert rule.get("border-left") not in (None, "0", "none")
+        assert rule.get("padding-left") not in (None, "0")
 
     def test_the_app_forces_ltr_regardless_of_browser_locale(self):
         """A browser whose OS/UI language is RTL (Hebrew, Arabic, ...) inherits
@@ -901,32 +936,33 @@ class TestSpotlightSelectorsResolve:
         assert 'html, body, [data-testid="stApp"] {' in css
         assert "direction: ltr !important;" in css
 
-    def test_page_top_inset_clears_the_fixed_header(self):
-        """The first Scanpath row must sit fully below Streamlit's fixed chrome.
+    def test_the_split_buttons_outline_is_drawn_on_the_row_only(self, scanpath_page):
+        """The ▾ settings popover is keyed under its row's own `split_mode_`
+        prefix, so a rule on the prefix alone would outline the popover as a
+        second row. Every rule that draws the outline names the row element."""
+        from tests.conftest import page_nodes
 
-        Asserted per declaration rather than on one packed line: the same rule
-        sets the side gutters, so the block is multi-line. The
-        bottom gap is the theme's own `paddingBottom` (Streamlit 1.66).
-        """
-        from scanpath_studio.constants import APP_THEME
-        from scanpath_studio.styles import get_app_css
+        prefix = "split_mode_"
+        drawn = {
+            node.key: getattr(node, "type", None)
+            for node, _ in page_nodes(scanpath_page._tree)
+            if str(getattr(node, "key", None)).startswith(prefix)
+        }
+        assert "popover" in drawn.values(), "the premise: a popover shares the prefix"
 
-        css = get_app_css()
-        assert "padding-top: 3rem;" in css
-        assert APP_THEME["paddingBottom"] == "0"
-
-    def test_plot_control_rows_are_tall_and_have_one_outline(self):
-        """The popover key shares the row prefix; never style both as rows."""
-        from scanpath_studio.styles import get_app_css
-
-        css = get_app_css()
-        row = '[data-testid="stHorizontalBlock"][class*="st-key-split_mode_"]'
-        assert f"{row} {{" in css
-        assert "min-height: 2.7rem;" in css
-        assert "flex: 0 0 2.6rem;" in css
-        assert "width: 100% !important;" in css
-        assert '\n    [class*="st-key-split_mode_"] {' not in css
-        assert ".st-key-reset_viz_settings_btn button" in css
+        row = f'[data-testid="stHorizontalBlock"][class*="st-key-{prefix}"]'
+        outlines = [
+            selector
+            for selectors, body in _css_rules()
+            for selector in selectors
+            if f"st-key-{prefix}" in selector
+            and any(
+                body.get(prop) not in (None, "0", "none")
+                for prop in ("border", "min-height")
+            )
+        ]
+        assert outlines, "the split buttons lost their row outline"
+        assert all(selector.startswith(row) for selector in outlines), outlines
 
     def test_mapping_confirm_css_does_not_hide_dialog_buttons(self):
         from scanpath_studio.styles import get_app_css

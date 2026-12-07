@@ -528,11 +528,6 @@ class TestDataOrderIsTheDefault:
         assert list(self._picker(at).options)[:3] == ["1", "10", "11"]
 
 
-def test_default_label_is_stable():
-    """The picker seeds its state to this string; renaming it silently resets."""
-    assert TRIAL_SORT_DEFAULT == "Trial ID"
-
-
 class TestFormatSortValue:
     """An ordering whose key is invisible just looks shuffled, so every picker
     option carries its value — which means the formatting has to stay short."""

@@ -742,61 +742,47 @@ def test_side_data_is_scoped_to_the_narrowed_load(full_tree):
     }
 
 
-# --- Known gaps in the loader (documented, not yet fixed) --------------------
-# These pin the behaviour the enrichment *should* have. They xfail today; when
-# the guard lands in datasets.py they xpass — delete the marker at that point.
+# --- Repeated or unreadable side data -----------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=False,
-    reason="_multipleye_words_per_reader merges the reading measures with no "
-    "uniqueness guard, so two reading_measures files whose id-stripped stimulus "
-    "resolves to the same stimulus (a repeated reading, or a PRACTICE trial of a "
-    "stimulus also read for real) duplicate that reader's word boxes. Fix: "
-    "de-duplicate the RM frame on (participant_id, stimulus, page, word_idx).",
-)
 def test_duplicate_reading_measures_files_do_not_multiply_word_rows(tmp_path):
+    """Several files for one reader + stimulus keep one: real before practice,
+    then the lowest trial number."""
     root = build_multipleye_tree(tmp_path)
-    # A second file for the SAME stimulus — the file-name id strip maps
-    # "Lit_Demo" to Lit_Demo_1 for both.
+    # More files for the SAME stimulus: the file-name id strip maps "Lit_Demo" to
+    # Lit_Demo_1 for each of them, as it does for reader A's trial_1 file.
     session_dir = root / "reading_measures" / READER_A
-    pd.DataFrame(dict(_READING_MEASURES[READER_A], FFD=[999] * 4)).to_csv(
-        session_dir / f"{READER_A}_trial_7_Lit_Demo_reading_measures.csv", index=False
-    )
+    for name, ffd in (("trial_7", 999), ("PRACTICE_trial_1", 555)):
+        pd.DataFrame(dict(_READING_MEASURES[READER_A], FFD=[ffd] * 4)).to_csv(
+            session_dir / f"{READER_A}_{name}_Lit_Demo_reading_measures.csv",
+            index=False,
+        )
     words, fixations = datasets.load_multipleye(root, names="canonical")
 
-    assert len(words) == 9  # 13 today: reader A's 4 Lit boxes are doubled
+    assert len(words) == 9
     _assert_canonical_intact(words, fixations)
+    # The non-practice trial_1 file wins over both the practice and the later run.
+    assert _word_row(words, READER_A, LIT_P1, 0)["first_fixation_ms"] == 210
+    assert _word_row(words, READER_A, LIT_P2, 0)["first_fixation_ms"] == 240
+    # Reader B's single file is untouched by reader A's extras.
+    assert _word_row(words, READER_B, LIT_P1, 0)["first_fixation_ms"] == 111
 
 
-@pytest.mark.xfail(
-    strict=False,
-    reason="_multipleye_participant_meta calls pd.read_csv unguarded, so an "
-    "empty / truncated participant_data.csv raises EmptyDataError out of "
-    "multipleye_raw_frames instead of skipping an optional enrichment. Fix: "
-    "catch (pd.errors.ParserError, pd.errors.EmptyDataError, OSError, "
-    "UnicodeDecodeError) and return None.",
-)
-def test_unreadable_participant_data_degrades_to_no_metadata(tmp_path):
+def test_unreadable_participant_data_degrades_to_no_metadata(tmp_path, caplog):
     root = build_multipleye_tree(tmp_path)
     (root / "participant_data.csv").write_text("")  # truncated export
     words, fixations = datasets.load_multipleye(root, names="canonical")
 
     assert not [c for c in fixations.columns if c.startswith("pp_")]
     _assert_canonical_intact(words, fixations)
+    assert "participant_data.csv" in caplog.text
 
 
-@pytest.mark.xfail(
-    strict=False,
-    reason="_multipleye_questions_by_stimulus catches only ImportError around "
-    "pd.read_excel, so an unreadable workbook raises ValueError out of "
-    "multipleye_raw_frames and kills the whole load. Fix: widen the except to "
-    "(ImportError, ValueError, OSError).",
-)
-def test_corrupt_questions_workbook_degrades_to_no_questions(tmp_path):
+def test_corrupt_questions_workbook_degrades_to_no_questions(tmp_path, caplog):
     root = build_multipleye_tree(tmp_path)
     (root / "stimuli_Demo" / _QUESTIONS_NAME).write_bytes(b"not a workbook")
     words, fixations = datasets.load_multipleye(root, names="canonical")
 
     assert "comprehension_questions" not in words.columns
     _assert_canonical_intact(words, fixations)
+    assert _QUESTIONS_NAME in caplog.text

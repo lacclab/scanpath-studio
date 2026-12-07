@@ -2068,7 +2068,8 @@ MULTIPLEYE_RM_MAP = {
 # Reading-measures file name: the stimulus part has NO trailing ``_<id>``.
 _MULTIPLEYE_RM_RE = re.compile(
     r"^(?P<session>\d+_[A-Za-z]{2}_[A-Za-z]{2}_\d+_ET\d+)_"
-    r"(?:PRACTICE_)?trial_\d+_(?P<stim_name>.+)_reading_measures$"
+    r"(?:(?P<practice>PRACTICE)_)?trial_(?P<trial_num>\d+)_"
+    r"(?P<stim_name>.+)_reading_measures$"
 )
 
 
@@ -2148,10 +2149,22 @@ def _multipleye_questions_by_stimulus(xlsx_path: Path) -> dict:
     """Read the comprehension workbook and return ``{stimulus -> questions JSON}``.
 
     Comprehension questions are optional enrichment, a per-stimulus JSON
-    column; the scanpaths and word boxes don't depend on them."""
+    column; the scanpaths and word boxes don't depend on them, so a workbook
+    that cannot be read is skipped with a warning and yields an empty map."""
+    from python_calamine import CalamineError
+
     from .data import EXCEL_ENGINE
 
-    frame = pd.read_excel(xlsx_path, sheet_name=0, engine=EXCEL_ENGINE)
+    try:
+        frame = pd.read_excel(xlsx_path, sheet_name=0, engine=EXCEL_ENGINE)
+    except (CalamineError, OSError, ValueError) as exc:
+        _LOGGER.warning(
+            "MultiplEYE: could not read the comprehension questions in %s (%s); "
+            "loading without them.",
+            xlsx_path,
+            exc,
+        )
+        return {}
     return _multipleye_questions_from_frame(frame)
 
 
@@ -2178,13 +2191,28 @@ def _normalize_multipleye_participant_meta(
 
 
 def _multipleye_participant_meta(root: Path) -> pd.DataFrame | None:
-    """Reader metadata from ``participant_data.csv`` (namespaced ``pp_*``), or None."""
+    """Reader metadata from ``participant_data.csv`` (namespaced ``pp_*``), or None.
+
+    The metadata is optional enrichment, so a file that cannot be parsed (empty,
+    truncated, not text) is skipped with a warning rather than failing the load."""
     path = root / "participant_data.csv"
-    return (
-        _normalize_multipleye_participant_meta(pd.read_csv(path))
-        if path.is_file()
-        else None
-    )
+    if not path.is_file():
+        return None
+    try:
+        frame = pd.read_csv(path)
+    except (
+        OSError,
+        UnicodeDecodeError,
+        pd.errors.ParserError,
+        pd.errors.EmptyDataError,
+    ) as exc:
+        _LOGGER.warning(
+            "MultiplEYE: could not read %s (%s); loading without reader metadata.",
+            path,
+            exc,
+        )
+        return None
+    return _normalize_multipleye_participant_meta(frame)
 
 
 def _merge_multipleye_participant_meta(
@@ -2213,11 +2241,45 @@ def _multipleye_read_reading_measures(
     """Per-(reader, page, word) reading measures, columns renamed to IA_*.
 
     ``stim_namemap`` resolves the id-stripped file-name stimulus (``Lit_Alchemist``)
-    to the full stimulus (``Lit_Alchemist_4``). Empty frame if none found."""
-    base = root / "reading_measures"
-    session_filter = None if sessions is None else {str(s) for s in sessions}
+    to the full stimulus (``Lit_Alchemist_4``). One row per ``(participant_id,
+    stimulus, page, word_idx)``, the key the word boxes merge on, so the merge
+    never multiplies a box. Empty frame if none found."""
     keep_src = list(MULTIPLEYE_RM_MAP)
     frames = []
+    for session, stimulus, path in _multipleye_rm_files(
+        root / "reading_measures", sessions, stim_namemap
+    ):
+        df = pd.read_csv(path)
+        if "page" not in df.columns or "word_idx" not in df.columns:
+            continue
+        cols = ["page", "word_idx"] + [c for c in keep_src if c in df.columns]
+        df = df[cols].rename(columns=MULTIPLEYE_RM_MAP)
+        if "IA_REGRESSION_IN_COUNT" in df.columns:
+            df["IA_REGRESSION_IN"] = (df["IA_REGRESSION_IN_COUNT"] > 0).astype(int)
+        if "IA_REGRESSION_OUT_COUNT" in df.columns:
+            df["IA_REGRESSION_OUT"] = (df["IA_REGRESSION_OUT_COUNT"] > 0).astype(int)
+        df["participant_id"] = session
+        df["stimulus"] = stimulus
+        frames.append(df)
+    if not frames:
+        return pd.DataFrame()
+    rm = pd.concat(frames, ignore_index=True, sort=False)
+    return rm.drop_duplicates(["participant_id", "stimulus", "page", "word_idx"])
+
+
+def _multipleye_rm_files(
+    base: Path, sessions: Iterable[str] | None, stim_namemap: dict
+) -> list[tuple[str, str, Path]]:
+    """``(session, stimulus, path)``: one reading-measures file per reader and stimulus.
+
+    A reader can have several files for one stimulus (a practice run of a
+    stimulus also read for real, a restarted trial), while the fixations of all
+    of them form the one reading ``<session>_<stimulus>``. Merging every file
+    would repeat each of that reader's word boxes once per file, so one is kept:
+    the non-practice file first, then the lowest trial number. The others are
+    skipped with a warning. Files of stimuli outside this load are left out."""
+    session_filter = None if sessions is None else {str(s) for s in sessions}
+    candidates: dict[tuple[str, str], list[tuple[bool, int, Path]]] = {}
     for session_dir in sorted(p for p in base.iterdir() if p.is_dir()):
         if session_filter is not None and session_dir.name not in session_filter:
             continue
@@ -2228,23 +2290,23 @@ def _multipleye_read_reading_measures(
             stimulus = stim_namemap.get(m.group("stim_name"))
             if stimulus is None:  # a stimulus not in this load (stimuli filter)
                 continue
-            df = pd.read_csv(path)
-            if "page" not in df.columns or "word_idx" not in df.columns:
-                continue
-            cols = ["page", "word_idx"] + [c for c in keep_src if c in df.columns]
-            df = df[cols].rename(columns=MULTIPLEYE_RM_MAP)
-            if "IA_REGRESSION_IN_COUNT" in df.columns:
-                df["IA_REGRESSION_IN"] = (df["IA_REGRESSION_IN_COUNT"] > 0).astype(int)
-            if "IA_REGRESSION_OUT_COUNT" in df.columns:
-                df["IA_REGRESSION_OUT"] = (df["IA_REGRESSION_OUT_COUNT"] > 0).astype(
-                    int
-                )
-            df["participant_id"] = m.group("session")
-            df["stimulus"] = stimulus
-            frames.append(df)
-    return (
-        pd.concat(frames, ignore_index=True, sort=False) if frames else pd.DataFrame()
-    )
+            candidates.setdefault((m.group("session"), stimulus), []).append(
+                (m.group("practice") is not None, int(m.group("trial_num")), path)
+            )
+    chosen = []
+    for (session, stimulus), files in candidates.items():
+        files.sort()
+        if len(files) > 1:
+            _LOGGER.warning(
+                "MultiplEYE: reader %s has %d reading-measures files for %s; "
+                "using %s and skipping the rest.",
+                session,
+                len(files),
+                stimulus,
+                files[0][2].name,
+            )
+        chosen.append((session, stimulus, files[0][2]))
+    return chosen
 
 
 def _multipleye_words_per_reader(

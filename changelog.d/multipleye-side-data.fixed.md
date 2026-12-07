@@ -1,0 +1,1 @@
+A MultiplEYE session set whose participant_data.csv or comprehension-question workbook cannot be read now loads without that side data instead of failing, and a reader with several reading-measures files for one stimulus no longer gets every word box twice.

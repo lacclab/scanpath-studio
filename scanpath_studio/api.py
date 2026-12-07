@@ -2751,7 +2751,9 @@ def _check_canvas_size(canvas_size) -> None:
 
 
 #: What ``illustration=True`` sets: the app's *Illustration* design. An
-#: option given beside it wins.
+#: option given beside it wins. Its raw-gaze rule depends on the data, so it is
+#: `illustration_shows_raw_gaze`, not an entry here: a link carrying the preset
+#: leaves the layer to the app, which applies the same rule.
 ILLUSTRATION_PRESET = {
     "show_words": False,
     "show_word_labels": True,
@@ -2760,13 +2762,19 @@ ILLUSTRATION_PRESET = {
     "show_saccades": True,
     "show_saccade_arrows": False,
     "show_heatmap": False,
-    "show_raw_gaze": False,
     "color_by": UNIFORM_COLOR_FIELD,
     "saccade_color_mode": "One color",
     "saccade_render_mode": "Arc",
     "fixation_snap_to_line": True,
     "fixation_opacity": 1.0,
 }
+
+
+def illustration_shows_raw_gaze(fixations: pd.DataFrame | None) -> bool:
+    """Whether the Illustration design keeps the raw-gaze layer: it turns the
+    layer off, as the app's does, except for a dataset with no fixations, whose
+    samples are then all the figure has to draw."""
+    return fixations is None or fixations.empty
 
 
 def _declared_font_family(words: pd.DataFrame | None, font_family: str | None) -> str:
@@ -2847,8 +2855,8 @@ def plot_scanpath(
             **Fixations** → *Index range*.
         illustration: Apply the Illustration design: fixations snapped to their lines,
             arced saccades, one color for the fixations and one for the saccades, no
-            heatmap or word boxes. Keywords you pass
-            still win.
+            heatmap or word boxes, and no raw gaze unless the dataset has no
+            fixations. Keywords you pass still win.
         illustration_label: ``"auto"`` labels the figure an illustration when it no
             longer shows the data as recorded; ``"show"`` and ``"hide"`` decide it.
         title: A title band stamped onto the figure without shrinking the plot, like the
@@ -2980,7 +2988,9 @@ def plot_scanpath(
         figure_overrides,
     )
     if raw_gaze is not None:
-        settings.setdefault("show_raw_gaze", True)
+        settings.setdefault(
+            "show_raw_gaze", not illustration or illustration_shows_raw_gaze(fixations)
+        )
     render_settings = FigureSettings.from_mapping(
         settings,
         canvas_width=int(canvas_size[0]),

@@ -1,1 +1,1 @@
-illustration=True in the API, render --illustration and the links they make now hide raw gaze, as the app's Illustration view does.
+`illustration=True` in the API and `render --illustration` now hide raw gaze over fixations and keep it on a dataset with only raw gaze, as the app's Illustration view does.

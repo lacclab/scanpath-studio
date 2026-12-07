@@ -110,8 +110,12 @@ def test_the_api_illustration_preset_is_the_apps_illustration_view():
     from scanpath_studio.controls import _VIEW_PRESETS, _VIZ_WIDGET_DEFAULTS
     from scanpath_studio.script_link import options_state
 
+    raw_gaze_layer = "global_show_raw_gaze"
     api_state = options_state(ILLUSTRATION_PRESET)
     app_view = _VIEW_PRESETS["illustration"]
     app_state = {**_VIZ_WIDGET_DEFAULTS, **app_view}
-    assert set(app_view) <= set(api_state)
+    # The raw-gaze layer follows the data, in the app (`seed_raw_gaze_default`)
+    # as in the API (`illustration_shows_raw_gaze`), so a link leaves it out.
+    assert raw_gaze_layer not in api_state
+    assert set(app_view) - {raw_gaze_layer} <= set(api_state)
     assert {key: app_state[key] for key in api_state} == api_state

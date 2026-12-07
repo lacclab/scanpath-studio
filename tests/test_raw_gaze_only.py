@@ -403,6 +403,29 @@ class TestApi:
         names = [trace.name for trace in fig.data]
         assert "Raw gaze" in names and "words" in names
 
+    def test_illustration_keeps_the_samples_when_they_are_all_there_is(self, raw_gaze):
+        """As the app's Illustration does on a dataset without fixations."""
+        words, _ = sps.load_sample_data(names="canonical")
+        pid, tid = _key(raw_gaze)
+        fig = sps.plot_scanpath(
+            words, None, pid, tid, raw_gaze=raw_gaze, illustration=True
+        )
+        assert "Raw gaze" in [trace.name for trace in fig.data]
+
+    def test_illustration_hides_the_samples_under_fixations(self, raw_gaze):
+        words, fixations = sps.load_sample_data(names="canonical")
+        pid, tid = _key(raw_gaze)
+
+        def drawn(**options: object) -> list[str]:
+            fig = sps.plot_scanpath(
+                words, fixations, pid, tid, raw_gaze=raw_gaze, **options
+            )
+            return [trace.name for trace in fig.data]
+
+        assert "Raw gaze" in drawn()
+        assert "Raw gaze" not in drawn(illustration=True)
+        assert "Raw gaze" in drawn(illustration=True, show_raw_gaze=True)
+
     def test_animate_scanpath_says_it_needs_fixations(self, raw_gaze):
         with pytest.raises(ValueError, match="no raw-gaze layer"):
             sps.animate_scanpath(raw_gaze=raw_gaze)
@@ -445,6 +468,23 @@ class TestCli:
         out = tmp_path / "rg.html"
         cli.main(["render", "--raw-gaze", gaze_file, "-o", str(out)])
         assert "Raw gaze" in out.read_text(encoding="utf-8")
+
+    def test_illustration_keeps_the_samples_alone(self, tmp_path, gaze_file):
+        out = tmp_path / "rg.html"
+        cli.main(["render", "--raw-gaze", gaze_file, "--illustration", "-o", str(out)])
+        assert '"name":"Raw gaze"' in out.read_text(encoding="utf-8")
+
+    def test_illustration_over_fixations_hides_them_in_the_figure_and_its_code(
+        self, tmp_path, gaze_file, raw_gaze, capsys
+    ):
+        pid, tid = _key(raw_gaze)
+        out = tmp_path / "rg.html"
+        args = ["render", "--sample", "--raw-gaze", gaze_file, "-p", pid, "-t", tid]
+        cli.main([*args, "--illustration", "--print-code", "python", "-o", str(out)])
+        assert '"name":"Raw gaze"' not in out.read_text(encoding="utf-8")
+        # The printed recipe leaves the hidden samples out too, so it draws
+        # what the command drew.
+        assert "raw_gaze" not in capsys.readouterr().out
 
     @pytest.mark.parametrize(
         "flags", [["--animate"], ["--compare-with", "p_other:t_other"]]

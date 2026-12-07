@@ -1050,7 +1050,8 @@ def _render_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Apply the app's Illustration design: fixations snapped to their "
         "lines, arced saccades, one color for each, and no word boxes, "
-        "heatmap, fixation index or arrows. A flag you give still wins.",
+        "heatmap, fixation index, arrows or raw gaze (kept when the data has "
+        "no fixations). A flag you give still wins.",
     )
     viz.add_argument(
         "--illustration-label",
@@ -2762,12 +2763,13 @@ def _print_reproduction_code(
         **api.figure_options(kind),
         **api._expand_palette(overrides, comparing=args.compare_with is not None),
     }
-    # `plot_scanpath` turns the raw-gaze layer on for the frame it is handed, so
-    # the flag never reaches `overrides`; the snippet reads it here. So does
-    # `compare_scanpaths` — whose samples may all be B's.
+    # `plot_scanpath` turns the raw-gaze layer on for the frame it is handed,
+    # so `overrides` holds the layer only when it is off (`--no-raw-gaze`, or
+    # `--illustration` over fixations). So does `compare_scanpaths` — whose
+    # samples may all be B's.
     draws_b = kind == "comparison" and bool(args.compare_raw_gaze)
     if (raw_gaze or draws_b) and kind in {"static", "comparison"}:
-        settings["show_raw_gaze"] = args.show_raw_gaze is not False
+        settings["show_raw_gaze"] = overrides.get("show_raw_gaze") is not False
     # These two are passed to `animate_scanpath` beside the overrides rather
     # than through them, so they never reach `settings` on their own — without
     # this, a silent drop of two real `figure_options("animation")` keys.
@@ -3667,6 +3669,13 @@ def render(argv: list[str]) -> None:
     )
 
     overrides = _figure_overrides(args)
+    if (
+        args.illustration
+        and args.show_raw_gaze is None
+        and not args.animate
+        and not api.illustration_shows_raw_gaze(fixations)
+    ):
+        overrides["show_raw_gaze"] = False
     # Image stimulus background. make_scanpath_figure only draws the image
     # when a size is known, so default to the PNG's own pixel size, then the
     # canvas.

@@ -3,7 +3,7 @@ from __future__ import annotations
 import html
 import json
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from copy import deepcopy
@@ -811,18 +811,23 @@ def _gated_help(base: str | None, reason: str) -> str | None:
 # the layer is off they are greyed, because they change something nothing is
 # drawing. Same rule as `_mode_gate`: disabling never rewrites the stored
 # value, since a disabled Streamlit widget keeps its key.
-_LAYER_OFF_REASON: list[str] = []
+#: The innermost greying block's reason. A ContextVar, not a module global,
+#: for the same reason as `_LABEL_W_OVERRIDE`: each session's script runs on
+#: its own thread, and a shared value would grey another session's rail.
+_LAYER_OFF_REASON: ContextVar[str | None] = ContextVar(
+    "layer_off_reason", default=None
+)
 
 
 @contextmanager
 def _layer_off(
     label: str, *, off: bool, reason: str | None = None, caption: bool = True
-):
+) -> Iterator[None]:
     """Grey every rail control rendered inside, while ``off``.
 
     ``label`` names the layer's toggle, so the reason reads as an instruction
-    ("Turn **👁️ Fixations** on…") rather than a bare refusal. Nested use pushes
-    onto a stack, so an inner block that greys for its own reason wins.
+    ("Turn **👁️ Fixations** on…") rather than a bare refusal. In nested use the
+    inner block's reason wins until it closes.
     ``reason`` replaces that instruction when switching the layer on would not
     help — a trial with no fixations for the layer to draw.
     ``caption=False`` greys without writing the reason again, where the section
@@ -831,24 +836,25 @@ def _layer_off(
     if not off:
         yield
         return
-    _LAYER_OFF_REASON.append(
-        reason
-        or f"{ICONS['warning']} **{label}** is off. Turn the layer on to change "
+    text = reason or (
+        f"{ICONS['warning']} **{label}** is off. Turn the layer on to change "
         "this. Your settings are kept."
     )
+    token = _LAYER_OFF_REASON.set(text)
     try:
         if caption:
-            st.caption(_LAYER_OFF_REASON[-1])
+            st.caption(text)
         yield
     finally:
-        _LAYER_OFF_REASON.pop()
+        _LAYER_OFF_REASON.reset(token)
 
 
 def _layer_gate(disabled: bool, help: str | None) -> tuple[bool, str | None]:
     """Fold the active :func:`_layer_off` reason into one control's args."""
-    if not _LAYER_OFF_REASON:
+    reason = _LAYER_OFF_REASON.get()
+    if reason is None:
         return disabled, help
-    return True, _gated_help(help, _LAYER_OFF_REASON[-1])
+    return True, _gated_help(help, reason)
 
 
 # Static defaults for the keyed visualization widgets that the settings-file

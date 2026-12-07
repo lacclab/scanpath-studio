@@ -1437,7 +1437,10 @@ class TestMakeScanpathAnimation:
         assert "0)" in slider.font.color or "rgba" in str(slider.font.color)
 
         # A very long reading coarsens the grid rather than exceeding the cap.
-        long_n = 800
+        # The grid counts time, not fixations: 80 s at the default 100 ms step
+        # would be about 800 frames, and one frame per fixation would be 5.
+        # Few fixations keep each frame small.
+        long_n = 5
         long_fix = pd.DataFrame(
             {
                 "participant_id": ["p1"] * long_n,
@@ -1445,7 +1448,7 @@ class TestMakeScanpathAnimation:
                 "x": [100 + (i % 3) * 50 for i in range(long_n)],
                 "y": [50] * long_n,
                 "duration_ms": [100] * long_n,
-                "timestamp_ms": list(range(0, long_n * 100, 100)),
+                "timestamp_ms": [i * 20_000 for i in range(long_n)],
                 "word_id": [1] * long_n,
                 "order_in_trial": list(range(1, long_n + 1)),
                 "pass_index": [1] * long_n,
@@ -1459,7 +1462,8 @@ class TestMakeScanpathAnimation:
             base_font_size=12,
             font_family="Arial",
         )
-        assert len(long_fig.frames) == _ANIM_MAX_FRAMES < long_n
+        assert len(long_fig.frames) == _ANIM_MAX_FRAMES
+        assert long_fig.layout.meta["scanpath_frame_times_ms"][-1] > 80_000
 
 
 class TestAnimationPlayer:

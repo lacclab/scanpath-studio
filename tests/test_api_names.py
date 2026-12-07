@@ -11,6 +11,7 @@ import pytest
 import scanpath_studio as sps
 from scanpath_studio import api
 from scanpath_studio import column_names as cn
+from tests.conftest import demo_text_slice
 
 
 @pytest.fixture(scope="module")
@@ -163,7 +164,7 @@ class TestOutputsFollowTheInputs:
         assert "single_fixation_duration_ms" in measures
 
     def test_a_derived_table_names_only_its_ids(self, demo):
-        words, fixations = demo
+        words, fixations = demo_text_slice(*demo)
         tables = sps.analysis_tables(words, fixations)
         assert "CURRENT_FIX_DURATION" in tables["fixations"]
         summary = tables["trial_summary"]
@@ -196,7 +197,7 @@ class TestCli:
         from scanpath_studio import cli
         from scanpath_studio.data import load_sample_data as raw_demo
 
-        words, fixations = raw_demo()
+        words, fixations = demo_text_slice(*raw_demo())
         fixations = fixations.astype({"CURRENT_FIX_START": float})
         fixations.loc[fixations.index[:2], "CURRENT_FIX_START"] = [0, float("nan")]
         words.to_csv(tmp_path / "ia.csv", index=False)

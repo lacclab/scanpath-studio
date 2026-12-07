@@ -368,10 +368,17 @@ class TestDerivedAnalysisTablesGate:
 
     def test_the_stimuli_table_shows_each_version_readers_saw(self, monkeypatch):
         from scanpath_studio import constants
-        from tests.conftest import pin_data_view
+        from tests.conftest import DEMO_TEXT, pin_data_view
 
         monkeypatch.setenv(constants.EXPERIMENTAL_ENV_VAR, "1")
         at = AppTest.from_file(APP_SCRIPT)
+        at.run(timeout=60)
+        # Narrowed to a text whose Feedback differs by reader. The seven
+        # derived tables are built from the Scanpath pool, so this builds them
+        # for its two readings rather than all 24 of the demo — the same
+        # builders, at a twelfth of the cost.
+        at.multiselect(key="filter_text_id").set_value([DEMO_TEXT])
+        at.run(timeout=60)
         at.session_state["data_inspection_panel"] = "Tables"
         at.session_state["data_derived_tables"] = True
         pin_data_view(at)
@@ -386,8 +393,9 @@ class TestDerivedAnalysisTablesGate:
         ]
         assert len(stimuli) == 1, [list(f.value.columns) for f in at.dataframe]
         stimuli = stimuli[0]
+        assert list(stimuli["Text ID"]) == [DEMO_TEXT]
         # The bundled demo's two readers saw their own Answers and Feedback.
-        row = stimuli.set_index("Text ID").loc["2_1_3_Adv"]
+        row = stimuli.set_index("Text ID").loc[DEMO_TEXT]
         assert "[Feedback · seen by l37_273] INCORRECT" in row["Text"]
         assert "[Feedback · seen by l7_183] CORRECT" in row["Text"]
         assert tabs.STIMULUS_VERSIONS_NOTE in [c.value for c in at.caption]

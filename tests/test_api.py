@@ -1035,8 +1035,9 @@ def test_analysis_tables_computes_no_reading_measures(sample):
     """`word_measures` is the words table as it came — the
     measures the dataset brought — and a words table with none leaves it out."""
     from scanpath_studio.data import READING_MEASURE_COLUMNS
+    from tests.conftest import demo_text_slice
 
-    words, fixations = sample
+    words, fixations = demo_text_slice(*sample)
     assert sps.analysis_tables(words, fixations)["word_measures"] is words
     bare = words.drop(columns=[c for c in READING_MEASURE_COLUMNS if c in words])
     assert "word_measures" not in sps.analysis_tables(bare, fixations)

@@ -261,10 +261,13 @@ def _drawn(view: str, state: dict, then: dict | None = None) -> AppTest:
         at.session_state[key] = value
     pin_view(at, view)
     at.run()
-    for key, value in (then or {}).items():
-        at.session_state[key] = value
-    at.run()
-    at.run()
+    if then:
+        # A filter key written to session state, not through its widget's
+        # callback, takes a second run to settle.
+        for key, value in then.items():
+            at.session_state[key] = value
+        at.run()
+        at.run()
     assert not at.exception, at.exception
     for key, value in (then or {}).items():
         assert at.session_state[key] == value, f"{key} did not hold"

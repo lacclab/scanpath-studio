@@ -53,7 +53,7 @@ def render(figure, print_size: dict, settings_for: Callable[[], dict]) -> None:
         file_name="panel_settings.json",
         mime="application/json",
         on_click="ignore",
-        help="Open this file in Share → File to restore the readings, panel order, layout, print width and color settings.",
+        help="Open this file in Share → Settings file to restore the readings, panel order, layout, print width and color settings.",
     )
     if group.button("Prepare manuscript SVG"):
         try:

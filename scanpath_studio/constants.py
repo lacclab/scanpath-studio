@@ -27,12 +27,9 @@ WORD_KEY = "word_key"
 
 # --- Experimental features ----------------------------------------------------
 # Features that are built but not yet validated or fully integrated are off
-# unless ``SCANPATH_EXPERIMENTAL`` is set: vertical drift correction (a port of
-# Carr et al. 2021's line-assignment algorithms) and the NLD similarity scoring
-# under 🔬 Comparisons both work, but the similarity table still shows three
-# metrics as "Not yet computed" and the Line assignment subtab is unfinished.
-# This is a **visibility gate, not a removal**: `alignment.py` and
-# `similarity.py` stay where they are and stay importable.
+# unless ``SCANPATH_EXPERIMENTAL`` is set; each gate below names one. This is a
+# **visibility gate, not a removal**: the modules behind them stay where they
+# are and stay importable.
 #
 # Polarity is the opposite of `app.public_datasets_enabled`: these default
 # **off** and the env var turns them on. Read at *call time*, which is both what
@@ -215,8 +212,8 @@ COLORSCALES = [
 # Both colour scales open in Blues: one hue, light to dark, colourblind-safe.
 # A keyed selectbox first-rendered inside a popover would otherwise display its
 # first option rather than a non-index-0 seeded value on first open — handled by
-# `controls._popover_selectbox` (explicit `index=`) / `_pin` + `persist_state`, so a
-# non-index-0 default here still keeps the picker and the figure in sync.
+# `controls._pin` + `persist_state`, so a non-index-0 default here still keeps
+# the picker and the figure in sync.
 DEFAULT_FIXATION_COLORSCALE = "Blues"
 DEFAULT_HEATMAP_COLORSCALE = "Blues"
 #: Heatmap styles that scale their smoothed density to each figure's own peak
@@ -849,10 +846,6 @@ ONESTOP_FONT_PX = 19 / (1234 / 2048)
 # Share contract in url_state.py and compare_source.py can reference them
 # without importing app.py's PUBLIC_DATASET_REGISTRY.
 ONESTOP_PUBLIC_DEFAULT_DIR = "data/OneStop"
-# Default folder for the lacclab OneStop variant (a lab-processed local export;
-# superset schema, no download). Blank, since there is no path that holds for
-# every user: set `ONESTOP_LACCLAB_DIR`, or type the path on the 🗂️ Data page.
-ONESTOP_LACCLAB_DEFAULT_DIR = ""
 ONESTOP_REGIME_LABELS = {
     "ordinary": "Ordinary reading",
     "information_seeking": "Information seeking",
@@ -921,7 +914,6 @@ _VIEW_CORPUS = "Corpus Analysis"
 # The third top-level view — everything about the dataset *itself* (source,
 # location, column mapping, contents, recording setup, preprocessing).
 _VIEW_DATA = "Data"
-_MAIN_TAB_LABELS = [_VIEW_SCANPATH, _VIEW_CORPUS, _VIEW_DATA]
 
 #: The dataset table's remembered headline counts, `{token: {...}}`.
 #: A session-state key that also travels in the recovery cache's manifest, so it

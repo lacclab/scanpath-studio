@@ -5,7 +5,7 @@ open list and in the closed box alike, and gives neither a ``title`` — so
 "OneStop · Information seeking (repeated)" can only be told apart from
 "OneStop · Information seeking" by picking it. Wrapping is not an option: the
 list is virtualized, with fixed row heights (see
-``styles.wide_dropdown_css``).
+``styles.menu_width_css``).
 
 So this sets the native ``title`` tooltip on hover, and only when the label is
 actually truncated. It applies to every selectbox and multiselect option in

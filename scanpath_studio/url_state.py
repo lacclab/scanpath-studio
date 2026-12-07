@@ -2191,7 +2191,7 @@ def sanitize_session_value(key: str, value):
 
 # --- Settings-file schema versioning --------------------------------------
 #
-# Single source of truth for the 🔗 Share → File settings-file schema version. The
+# Single source of truth for the 🔗 Share → Settings file schema version. The
 # writer (`tabs._build_studio_config`) stamps this onto every saved config; the
 # reader (`_restore_plot_config`) upgrades an older upload to it before applying,
 # so a config saved by an earlier build keeps loading as the layout evolves.
@@ -3972,7 +3972,7 @@ def _apply_uploaded_plot_config(
 ) -> None:
     """Restore settings from a freshly uploaded plot-config JSON, once per file.
 
-    Reads the file captured by 🔗 Share → File's ``plot_config_upload``
+    Reads the file captured by 🔗 Share → Settings file's ``plot_config_upload``
     uploader (persisted in session_state across reruns) and writes the saved
     settings into session_state *before* the widgets render — the same mechanism
     as ``_apply_url_preset``. Deduped by upload identity (``upload_identity``:

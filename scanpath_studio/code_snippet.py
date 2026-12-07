@@ -6,7 +6,7 @@ trials without reverse-engineering which of the ~dozens of options they actually
 changed.
 
 This is the **third** rendering of one state, after the deep link
-(``url_state._build_share_query``) and the settings file (🔗 Share → File) —
+(``url_state._build_share_query``) and the settings file (🔗 Share → Settings file) —
 so it is deliberately *not* a fourth reading of ``session_state``. All three
 take the same input: the settings dict the figure was built from
 (``controls._collect_viz_settings`` → ``tabs._build_figure_settings``). The app
@@ -162,7 +162,9 @@ def source_canvas(kind: str) -> tuple[int, int] | None:
 
         return tuple(DEFAULT_FIGURE_SIZE)
     if kind == SOURCE_POTEC:
-        return (1680, 1050)  # PoTeC monitor (DELL P2210)
+        from .datasets import POTEC_MONITOR
+
+        return POTEC_MONITOR
     # MultiplEYE stamps each session set's own monitor on its fixations, so it
     # is read off the data like any other dataset's.
     return None

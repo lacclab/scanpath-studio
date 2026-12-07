@@ -1520,8 +1520,8 @@ def _render_parser() -> argparse.ArgumentParser:
         help="Heatmap color bar: length as a share of the plot's side, 0.1–1.0 "
         "(default: a third of its height upright, 0.6 of its width lying down).",
     )
-    # v0.33.0's shared colour-bar flags, kept so a script written for it still
-    # runs but not listed: `--colorbars` asks for the default, and each
+    # The shared colour-bar flags, kept so an older script still runs but not
+    # listed: `--colorbars` asks for the default, and each
     # `--colorbar-*` sets both bars unless the bar's own flag is given too
     # (`_apply_shared_colorbar_flags`).
     viz.add_argument(
@@ -2983,7 +2983,7 @@ def _load_eyelink_render(
 
 
 def _apply_shared_colorbar_flags(args: argparse.Namespace) -> None:
-    """Hand v0.33.0's shared ``--colorbar-*`` values to each bar that was not
+    """Hand the shared ``--colorbar-*`` values to each bar that was not
     given its own; a bar's own flag wins, wherever it sits on the line.
     ``--colorbars`` needs nothing: both bars are shown unless a ``--no-*``
     leaves one out, which it still does beside ``--colorbars``."""

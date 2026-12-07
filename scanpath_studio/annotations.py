@@ -1268,7 +1268,7 @@ def render_trial_annotations(
         row_label(label_col, "Tags", tags_help)
         # Built directly in a column, so it does not go through
         # `fields.labeled` and needs its own `wrap` — a trial's tags are the
-        # thing this row exists to show, and Streamlit 1.63 would otherwise
+        # thing this row exists to show, and Streamlit would otherwise
         # scroll all but the first one or two out of sight.
         tags = tags_col.multiselect(
             "Tags",

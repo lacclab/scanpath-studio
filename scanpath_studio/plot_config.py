@@ -136,7 +136,7 @@ def build_plot_config(
         "schema": PLOT_CONFIG_SCHEMA_VERSION,
         "app": {"name": "Scanpath Studio", "version": app_version},
         # When this config was saved (ISO 8601, local time) — provenance only,
-        # surfaced when restoring (Share → File + the upload wizard's restore step).
+        # surfaced when restoring (Share → Settings file + the upload wizard's restore step).
         "exported_at": exported_at,
         "data_source": data_source,
         "selection": {

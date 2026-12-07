@@ -454,10 +454,8 @@ _CARD_CSS = """
 
 
 def _card_colors_css() -> str:
-    """The guide card's and its folded tab's colours, following the theme
-    when the runtime exposes it (st.context.theme, Streamlit ≥1.46)."""
-    theme = getattr(getattr(st, "context", None), "theme", None)
-    is_dark = getattr(theme, "type", "light") == "dark"
+    """The guide card's and its folded tab's colours, following the theme."""
+    is_dark = st.context.theme.type == "dark"
     bg, border = ("#262730", "#41434e") if is_dark else ("#ffffff", "#d5d6d9")
     return (
         f'.st-key-tour_card, [class*="st-key-guide_pill_"] {{ background: {bg}; '

@@ -5489,9 +5489,6 @@ def add_illustration_label(
 # compressing the top of the range so mid-range words stay distinguishable. The
 # transform is applied to the *values and the range endpoints together*, so the
 # raw-unit `heatmap_range` slider keeps its meaning; only the colour curve changes.
-_HEATMAP_NORMS = ("Linear", "Log")
-
-
 def _apply_heatmap_norm(values, norm: str):
     """Transform heatmap values for the chosen normalization.
 
@@ -10330,8 +10327,6 @@ def make_trend_figure(
 # frame from ``aggregation.py`` plus the usual ``canvas_width`` / ``base_font_size``
 # / ``font_family`` and returns a ``go.Figure``. Empty input → a "(no data)"
 # placeholder, matching ``make_trend_figure``.
-
-_DIVERGING_COLORSCALE = "RdBu"
 
 
 def _hex_to_rgba(color: str, alpha: float) -> str:

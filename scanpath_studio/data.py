@@ -3192,15 +3192,6 @@ def column_parse(
     )
 
 
-def unparsed_column(values: pd.Series) -> UnparsedColumn | None:
-    """The cells of a mapped numeric column :func:`_to_number` cannot read.
-
-    ``None`` when every filled cell reads as a number — a numeric or boolean
-    column always does. Blank cells and EyeLink's ``.`` are *empty*, not
-    unreadable."""
-    return _read_column(values).summary()
-
-
 def _field_text(key: str, *, fixations: bool) -> tuple[str, str]:
     """``(field name, what its column should hold)`` for a numeric field."""
     table = "fixations" if fixations else "words"
@@ -6049,11 +6040,11 @@ def broadcast_stimulus_words(
 def repair_stranded_stimulus_words(
     words: pd.DataFrame, fixations: pd.DataFrame
 ) -> tuple[pd.DataFrame, pd.DataFrame] | None:
-    """Re-broadcast a stored Words table an older version's ✅ Save changes stranded.
+    """Re-broadcast a stored Words table whose words were never broadcast.
 
-    Older versions, saving an edit to a dataset whose Words table has no
-    participant column, left every word on the ``""`` placeholder reader with
-    the ``_stimulus_words`` flag still set, so no trial found its boxes.
+    A stored Words table can hold every word on the ``""`` placeholder reader
+    with the ``_stimulus_words`` flag still set (an edit saved to a dataset
+    whose Words table has no participant column), so no trial finds its boxes.
     ``broadcast_stimulus_words`` always drops that flag, so a *stored* frame
     that still carries it is the diagnosis, and running the broadcast it
     missed is the repair. Returns the

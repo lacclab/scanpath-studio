@@ -1988,7 +1988,7 @@ def _apply_view_preset_state(ss, name: str, saved: dict) -> None:
 #: all, so snapshotting one and writing it back raises
 #: `StreamlitValueAssignmentNotAllowedError` and takes the whole page down —
 #: e.g. a Custom view captured with a stimulus image attached. The `_upload`
-#: suffix is the same convention `url_state._restore_column_mapping` excludes by.
+#: suffix is the same convention `url_state._seed_column_mapping` excludes by.
 def _is_restorable_global(key: object) -> bool:
     name = str(key)
     return name.startswith("global_") and not name.endswith("_upload")
@@ -4512,25 +4512,13 @@ def mark_cells(cells_by_state: dict) -> None:
     )
 
 
-def mark_missing_cells(cell_keys) -> None:
-    """Paint the *missing* tint onto keyed cells the mapping UI did not render.
-
-    `wizard._render_identity_field` builds its own multiselects — one per
-    table, laid out by the caller — so they never pass through
-    `column_mapping_ui` or its `tint_cells`; without this a required Trial ID
-    could survive a failed add without going red. This is the same `<style>`
-    block by the same rules; only the collection point differs.
-    """
-    _emit_field_tints({"missing": [str(key) for key in cell_keys]})
-
-
 def _emit_field_tints(tint_cells: dict[str, list[str]]) -> None:
     """One <style> block tinting each mapping cell by its state.
 
     Written after the rows because a cell's state is only known once its widget
-    has returned a value. Targets the BaseWeb select *control* rather than the
-    Streamlit wrapper, so the colour lands on the box the user is looking at and
-    not on the whole row.
+    has returned a value. Targets the box inside the select, not the Streamlit
+    wrapper, so the colour lands on the box the user is looking at and not on
+    the whole row.
     """
     rules = []
     for state, keys in tint_cells.items():

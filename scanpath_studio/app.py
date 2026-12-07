@@ -3775,9 +3775,9 @@ def _stash_active_mapping(
     keep_columns: Iterable[str] | None = None,
     names: ColumnNames | None = None,
 ) -> None:
-    """Record the schema (field → source column) actually used for ``table`` so
-    ``column_names.active`` can show each column under the dataset's own name. ``table``
-    is one of ``"words" / "fixations" / "raw_gaze"``.
+    """Record the schema (field → source column) actually used for ``table``, for
+    the Data page's mapping grid (``tabs._render_column_mapping_section``) and the
+    Share → Code replay. ``table`` is one of ``"words" / "fixations" / "raw_gaze"``.
 
     Also records the column-name map the schema implies — ``names`` when the
     caller already holds one (a stored upload), else built from the raw table's
@@ -11236,13 +11236,13 @@ def _run_app() -> None:
     else:
         # The Scanpath view renders the viz controls itself (right rail) and
         # writes the global_* keys. Share is a subtab of this view — passed in as
-        # a renderer so the page owns its subtab bar — and its File section
+        # a renderer so the page owns its subtab bar — and its Settings file section
         # re-reads those keys when it draws, which is after the rail has.
 
         def _render_share_settings_file() -> None:
             """🔗 Share → Settings file: the settings file of the figure on screen.
 
-            Resolved only when the File section is drawn — the trial from
+            Resolved only when the Settings file section is drawn — the trial from
             ``_share_selection`` (written by the Scanpath view before its
             subtabs), the figure settings from the rail's live keys.
             """

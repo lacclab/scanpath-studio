@@ -302,6 +302,7 @@ from scanpath_studio.data import (
     trial_keys,
     trial_mapping_columns,
     trial_order_label,
+    trial_part_catalog,
     unplaced_fixations_issue,
     user_columns,
     validate_fix_schema,
@@ -365,7 +366,6 @@ from scanpath_studio.multipart import (
     SCREEN_INDEX,
     extract_part,
     has_screen_identity,
-    part_catalog,
     screen_canvas_size,
     screen_rows,
 )
@@ -617,13 +617,13 @@ def _part_catalog_for_display(
 ) -> pd.DataFrame:
     """Use MultiplEYE's fixation-onset order if cached word order is stale."""
     try:
-        return part_catalog(words, fixations, raw_gaze)
+        return trial_part_catalog(words, fixations, raw_gaze)
     except ValueError as exc:
         if (
             str(exc) == "Multipart metadata 'screen_index' conflicts across tables."
             and "screen_kind" in fixations.columns
         ):
-            return part_catalog(fixations, raw_gaze)
+            return trial_part_catalog(fixations, raw_gaze)
         raise
 
 

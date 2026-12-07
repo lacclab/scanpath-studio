@@ -404,6 +404,7 @@ from scanpath_studio.plots import (
     normalize_legend_layout,
     overlay_reading_color,
     reading_stimulus_image,
+    replay_figure,
     replay_page,
     replay_page_box,
     replay_saccade_opacity,
@@ -2741,11 +2742,9 @@ class _ReplayView:
         return pickle.loads(zlib.decompress(self.figure_z))
 
     def figure(self) -> go.Figure:
-        """The finished replay as a figure — for an export, never a rerun: plotly
-        re-validates every frame, 9 s at 2,000 frames."""
-        import plotly.graph_objects as go
-
-        return go.Figure(replay_frames.expand_figure(self.figure_dict()))
+        """The finished replay as a figure, every frame expanded — for an
+        export, never a rerun."""
+        return replay_figure(replay_frames.expand_figure(self.figure_dict()))
 
 
 @st.cache_data(show_spinner=False, max_entries=8)

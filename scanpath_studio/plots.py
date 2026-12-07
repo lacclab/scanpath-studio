@@ -10,6 +10,7 @@ import hashlib
 import html
 import itertools
 import math
+import pickle
 import re
 import struct
 import warnings
@@ -24,6 +25,7 @@ from unicodedata import bidirectional
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
+from plotly.validator_cache import ValidatorCache
 
 from . import chart_axes, progress, replay_frames
 from .constants import (
@@ -7049,6 +7051,66 @@ def animation_clip_frame_ms(fig) -> float | None:
     return float(times[-1]) / float(speed) / len(times)
 
 
+def _replay_terminal(traces: list, indices: list) -> dict:
+    """The replay's last frame, every animated trace drawn in full.
+
+    Validated once, here: Plotly's coercions (a trace's ``type``, a named
+    colorscale spelled out) then ride into every frame derived from it, and the
+    frames need no validation of their own (`_set_replay_frames`).
+    """
+    return go.Frame(data=traces, traces=indices, name="terminal").to_plotly_json()
+
+
+def _set_replay_frames(fig: go.Figure, frames: Sequence[dict]) -> None:
+    """Give ``fig`` its replay ``frames`` without Plotly validating them again.
+
+    A replay restates every animated trace at full length on each of its
+    hundreds of frames, and ``fig.frames = …`` validates every element of every
+    array: most of a replay's build time. Each frame is derived from the
+    terminal frame, validated once, and changes only positions, sizes, colours
+    and opacities, so validating it again changes nothing, which
+    ``tests/test_plots.py`` pins by assigning the frames through Plotly's own
+    setter and comparing the figure's JSON. Plotly's ``_validate=False`` reaches
+    a figure's data and layout but not its frames, so each frame is built with
+    it and the list is set on the figure itself. Each frame's traces are
+    parented as Plotly parents a validated frame's, so ``fig.frames[k].data[i]``
+    reads each frame's traces, and validation is back on for later edits.
+
+    The frames were built sharing what they have in common, and a figure handed
+    to a script must take an edit to one frame without it reaching the next, as
+    Plotly's own copies do: each frame gets its own copy, by a pickle round trip,
+    which copies plain lists and dicts several times faster than
+    ``copy.deepcopy``. Should Plotly keep its frames elsewhere, its own setter
+    takes them.
+    """
+    validator = ValidatorCache.get_validator("frame", "data")
+    built = []
+    for shared in frames:
+        spec = pickle.loads(pickle.dumps(shared, protocol=pickle.HIGHEST_PROTOCOL))
+        frame = go.Frame(spec, _validate=False)
+        frame._compound_array_props["data"] = [
+            validator.get_trace_class(trace.get("type", "scatter"))(_parent=frame)
+            for trace in spec.get("data") or ()
+        ]
+        frame._validate = True
+        built.append(frame)
+    fig._frame_objs = built
+    if len(fig.frames) != len(built):
+        fig.frames = list(frames)
+
+
+def replay_figure(figure: Mapping) -> go.Figure:
+    """A replay's ``to_dict()`` (or `replay_frames.expand_figure`'s) as a figure.
+
+    ``go.Figure(figure)``, but the frames, all derived from the replay's
+    validated terminal frame, are set by `_set_replay_frames` rather than
+    validated again: at 2,000 frames that validation takes seconds."""
+    rest = {key: value for key, value in figure.items() if key != "frames"}
+    fig = go.Figure(rest)
+    _set_replay_frames(fig, figure.get("frames") or ())
+    return fig
+
+
 def _replay_clock_meta(frame_times, playback_speed: float, autoplay: bool) -> dict:
     """The replay's ``layout.meta``: the clock the player reads, and autoplay."""
     return {
@@ -8054,11 +8116,9 @@ def _render_scanpath_animation(
             )
             for s in specs
         ]
-        terminal = dict(
-            data=traces_in_frame, traces=traces_idx_in_frame, name="terminal"
-        )
+        terminal = _replay_terminal(traces_in_frame, traces_idx_in_frame)
         if compact:
-            fig.frames = [terminal]
+            _set_replay_frames(fig, [terminal])
         else:
             frames = []
             for k, time_ms in enumerate(frame_times):
@@ -8066,7 +8126,7 @@ def _render_scanpath_animation(
                 frames.append(
                     replay_frames.at_time(terminal, readings, time_ms, str(k))
                 )
-            fig.frames = frames
+            _set_replay_frames(fig, frames)
 
     if settings.show_plot_frame:
         shapes.append(

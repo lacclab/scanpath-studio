@@ -246,8 +246,9 @@ def _static_base(fig: go.Figure) -> go.Figure:
     on ``layout.meta`` goes too — only the live player reads it, and it
     would otherwise ride into every frame Kaleido renders.
     """
-    base = go.Figure(fig)
-    base.frames = ()
+    # From the data and layout alone: copying the figure would copy, and
+    # validate again, every frame only to drop it.
+    base = go.Figure(data=fig.data, layout=fig.layout)
     base.layout.updatemenus = []
     base.layout.sliders = []
     base.layout.meta = None

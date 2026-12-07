@@ -7,7 +7,6 @@ import json
 import zipfile
 
 import pandas as pd
-import pytest
 from streamlit.testing.v1 import AppTest
 
 from scanpath_studio.export import ExportOptions, bulk_export
@@ -25,8 +24,7 @@ class TestTheMissingSamplesNote:
         assert _raw_gaze_missing_note(True, trial_has_raw_gaze=True) == ""
 
 
-@pytest.mark.parametrize("synthesized", [False, True])
-def test_the_bundle_plot_config_records_the_sample_provenance(synthesized):
+def test_the_bundle_plot_config_records_the_samples():
     words = pd.DataFrame(
         {
             "participant_id": ["p1"],
@@ -61,10 +59,7 @@ def test_the_bundle_plot_config_records_the_sample_provenance(synthesized):
         font_family="monospace",
         x_field="x",
         y_field="y",
-        settings={
-            "show_raw_gaze": True,
-            **({"raw_gaze_synthesized": True} if synthesized else {}),
-        },
+        settings={"show_raw_gaze": True},
         options=ExportOptions(include_png=False, include_svg=False, include_pdf=False),
         raw_gaze=raw,
     )
@@ -75,7 +70,6 @@ def test_the_bundle_plot_config_records_the_sample_provenance(synthesized):
     assert config["raw_gaze"] == {
         "available": True,
         "points": 2,
-        "synthesized": synthesized,
         "color": "#888888",
         "marker_size": 4.0,
         "opacity": 0.6,

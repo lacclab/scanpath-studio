@@ -88,7 +88,6 @@ def build_plot_config(
     state: Mapping,
     setup_provenance: dict | None = None,
     print_size: dict | None = None,
-    raw_gaze_synthesized: bool = False,
 ) -> dict:
     """Build the 🔗 Share → **File** settings JSON (pure — no Streamlit).
 
@@ -421,8 +420,6 @@ def build_plot_config(
         "raw_gaze": {
             "available": not trial_raw_gaze.empty,
             "points": len(trial_raw_gaze) if not trial_raw_gaze.empty else 0,
-            # Records the origin of the samples on the saved trial.
-            "synthesized": raw_gaze_synthesized,
             # The layer's own style — the keys above describe the trial the
             # config was saved on and are not read back.
             "color": viz_settings.get("raw_gaze_color", "#888888"),

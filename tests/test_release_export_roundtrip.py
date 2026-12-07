@@ -200,14 +200,12 @@ def test_bundle_preserves_raw_gaze_style_with_sample_provenance(monkeypatch):
             "raw_gaze_color": "#ff0000",
             "raw_gaze_marker_size": 9,
             "raw_gaze_opacity": 0.25,
-            "raw_gaze_synthesized": True,
         },
         raw_gaze=raw,
     )
     assert config["raw_gaze"] == {
         "available": True,
         "points": 1,
-        "synthesized": True,
         "color": "#ff0000",
         "marker_size": 9,
         "opacity": 0.25,

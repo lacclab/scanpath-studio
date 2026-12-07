@@ -3795,7 +3795,6 @@ def bulk_export(
                     cfg["raw_gaze"].update(
                         available=True,
                         points=len(trial_raw_gaze),
-                        synthesized=bool(settings.get("raw_gaze_synthesized")),
                     )
                 data = json.dumps(cfg, indent=2).encode("utf-8")
                 path = _path("plot_config", "json")

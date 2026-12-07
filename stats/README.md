@@ -1,27 +1,20 @@
 # Usage stats
 
-## 2026-11-30
+## 2026-12-07
 
-- PyPI: last_day 4 / last 7 days 424 / last 30 days 1073. Without mirrors (UTC days up to 2026-11-29): last 7 days 424 vs previous 7 days 204 (+220).
-- PyPI top OS (30d): Linux 63, Darwin 28. Top Python (30d): 3.11 40, 3.12 36, 3.14 9. Latest version 0.50.0, uploaded 2026-11-27 (3 days ago).
-- Desktop bundles (v0.50.0): ScanpathStudio-linux-x86_64.tar.gz 1 (new 1), ScanpathStudio-macos-arm64.dmg 1 (new 1), ScanpathStudio-windows-x86_64-setup.exe 1 (new 1), ScanpathStudio-windows-x86_64.zip 0 (new 0). All-time across releases: 276 (+15).
-- Repo: 8 (+0) stars / 0 (+0) forks / 1 (+0) watchers / 16 (+10) open issues.
-- Traffic, last 14 days: 132 views (14 uniques), 6149 clones (785 uniques).
-- Top referrers: lacclab.github.io (2), github.com (1). Top paths: /lacclab/scanpath-studio (21), /lacclab/scanpath-studio/issues (16), /lacclab/scanpath-studio/pulls (11).
-- Flags: new release(s) since last snapshot: v0.48.0, v0.49.0, v0.50.0; PyPI downloads spike on 2026-11-23: 105 (7-day avg 29.1); PyPI downloads spike on 2026-11-25: 131 (7-day avg 35.4); clones spike on 2026-11-23: 804 (7-day avg 97.7); clones spike on 2026-11-24: 2038 (7-day avg 210.6); views spike on 2026-11-24: 39 (7-day avg 10.4).
-- (Compared with snapshot 2026-11-23.)
+- PyPI: last_day 36 / last 7 days 163 / last 30 days 1115. Without mirrors (UTC days up to 2026-12-06): last 7 days 163 vs previous 7 days 424 (-261).
+- PyPI top OS (30d): Linux 62, Darwin 28. Top Python (30d): 3.11 40, 3.12 36, 3.14 8. Latest version 0.50.0, uploaded 2026-11-27 (10 days ago).
+- Desktop bundles (v0.50.0): ScanpathStudio-linux-x86_64.tar.gz 2 (+1), ScanpathStudio-macos-arm64.dmg 3 (+2), ScanpathStudio-windows-x86_64-setup.exe 3 (+2), ScanpathStudio-windows-x86_64.zip 0 (+0). All-time across releases: 281 (+5).
+- Repo: 8 (+0) stars / 0 (+0) forks / 1 (+0) watchers / 16 (+0) open issues.
+- Traffic, last 14 days: 77 views (16 uniques), 5884 clones (764 uniques).
+- Top referrers: lacclab.github.io (2), github.com (1). Top paths: /lacclab/scanpath-studio/issues (11), /lacclab/scanpath-studio (10), /lacclab/scanpath-studio/pulls (7).
+- Flags: none.
+- (Compared with snapshot 2026-11-30.)
 
 ## Last 30 days
 
 | date | PyPI downloads | views | uniques | clones | unique clones |
 |---|---|---|---|---|---|
-| 2026-10-31 | 23 | 1 | 1 | 32 | 6 |
-| 2026-11-01 | 15 | 6 | 5 | 33 | 6 |
-| 2026-11-02 | 7 | 2 | 2 | 19 | 6 |
-| 2026-11-03 | 29 | 2 | 1 | 40 | 21 |
-| 2026-11-04 | 2 | 2 | 2 | 17 | 8 |
-| 2026-11-05 | 18 | 37 | 37 | 12 | 6 |
-| 2026-11-06 | 27 | 1 | 1 | 6 | 4 |
 | 2026-11-07 | 3 | 0 | 0 | 3 | 2 |
 | 2026-11-08 | 6 | 9 | 2 | 54 | 12 |
 | 2026-11-09 |  | 2 | 1 | 107 | 14 |
@@ -45,3 +38,10 @@
 | 2026-11-27 | 127 | 0 | 0 | 504 | 130 |
 | 2026-11-28 | 18 | 7 | 2 | 71 | 27 |
 | 2026-11-29 | 4 | 0 | 0 | 56 | 14 |
+| 2026-11-30 | 18 | 1 | 1 | 57 | 19 |
+| 2026-12-01 | 32 | 2 | 1 | 15 | 10 |
+| 2026-12-02 | 26 | 2 | 2 | 77 | 16 |
+| 2026-12-03 | 21 | 1 | 1 | 76 | 23 |
+| 2026-12-04 | 13 | 4 | 4 | 170 | 22 |
+| 2026-12-05 | 17 | 1 | 1 | 21 | 12 |
+| 2026-12-06 | 36 | 0 | 0 | 3 | 2 |

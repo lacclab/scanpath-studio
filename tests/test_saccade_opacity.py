@@ -115,20 +115,22 @@ def test_the_rail_row_drives_the_figure():
 @pytest.mark.parametrize("opacity", [0.0, 0.05, 1.0])
 def test_api_cli_rail_and_saved_file_support_the_same_opacity_interval(opacity):
     from scanpath_studio import api, cli
-    from scanpath_studio.constants import OPACITY_OPTIONS
+    from scanpath_studio.figure_fields import MARK_OPACITIES
     from scanpath_studio.url_state import _URL_BOUNDED
     from tests.test_plot_config_restore import _restore_app, _run
 
-    both = {name: opacity for name in OPACITY_OPTIONS}
+    both = {name: opacity for name in MARK_OPACITIES}
+    flags = ["--" + name.replace("_", "-") for name in MARK_OPACITIES]
     args = cli._render_parser().parse_args(
-        [x for option in OPACITY_OPTIONS.values() for x in (option.flag, str(opacity))]
+        [x for flag in flags for x in (flag, str(opacity))]
     )
     state = _run(_restore_app, _config={"coloring": both}).session_state
-    rail = _rail(**{o.state_key: opacity for o in OPACITY_OPTIONS.values()})
-    for name, option in OPACITY_OPTIONS.items():
-        assert getattr(args, name) == state[option.state_key] == opacity
-        assert _URL_BOUNDED[option.state_key] == (0.0, 1.0)
-        assert rail.slider(key=option.state_key).value == opacity
+    rail = _rail(**{f"global_{name}": opacity for name in MARK_OPACITIES})
+    for name in MARK_OPACITIES:
+        key = f"global_{name}"
+        assert getattr(args, name) == state[key] == opacity
+        assert _URL_BOUNDED[key] == (0.0, 1.0)
+        assert rail.slider(key=key).value == opacity
     figure = api.plot_scanpath(*_frames(), **both)
     assert set(_saccade_opacities(figure).values()) == {opacity}
     assert (

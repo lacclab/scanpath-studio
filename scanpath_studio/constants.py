@@ -5,16 +5,8 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass
-from typing import Literal
 
 from .build_info import DOCS_ROOT
-from .session_keys import (
-    GLOBAL_FIXATION_OPACITY,
-    GLOBAL_ORDER_FONT_COLOR,
-    GLOBAL_ORDER_FONT_SIZE,
-    GLOBAL_ORDER_LABEL_POSITION,
-    GLOBAL_SACCADE_OPACITY,
-)
 
 PACKAGE_NAME = "scanpath_studio"
 
@@ -260,6 +252,7 @@ DEFAULT_MARKER_DURATION_RANGE = (50, 600)
 #: The duration-bounds widget's own limits (ms).
 MARKER_DURATION_BOUNDS = (10, 3000)
 DEFAULT_ORDER_FONT_SIZE = 10
+ORDER_FONT_SIZE_BOUNDS = (6, 72)
 DEFAULT_ORDER_FONT_COLOR = "#111111"
 #: Where each fixation's index number sits relative to its marker → the
 #: Plotly ``textposition`` that puts it there. "inside" centres it on the
@@ -272,88 +265,9 @@ ORDER_LABEL_POSITIONS = {
 DEFAULT_ORDER_LABEL_POSITION = "above"
 
 
-@dataclass(frozen=True)
-class FigureOption:
-    """One figure option shared by the rail, links, saved settings and the CLI."""
-
-    state_key: str
-    default: int | float | str
-    kind: Literal["int", "float", "color", "choice"]
-    description: str
-    metavar: str | None = None
-    bounds: tuple[float, float] | None = None
-    choices: tuple[str, ...] = ()
-
-    @property
-    def name(self) -> str:
-        return self.state_key.removeprefix("global_")
-
-    @property
-    def flag(self) -> str:
-        return "--" + self.name.replace("_", "-")
-
-
-# Both opacity sliders include fully transparent marks. Existing headless calls
-# can use any value in this interval, including those between slider steps.
-OPACITY_BOUNDS = (0.0, 1.0)
-FIXATION_OPACITY = FigureOption(
-    GLOBAL_FIXATION_OPACITY,
-    0.7,
-    "float",
-    "Opacity of fixation markers",
-    metavar="O",
-    bounds=OPACITY_BOUNDS,
-)
-SACCADE_OPACITY = FigureOption(
-    GLOBAL_SACCADE_OPACITY,
-    1.0,
-    "float",
-    "Opacity of saccade lines and arrows",
-    metavar="O",
-    bounds=OPACITY_BOUNDS,
-)
-OPACITY_OPTIONS = {
-    option.name: option for option in (FIXATION_OPACITY, SACCADE_OPACITY)
-}
-
-
-def parse_opacity(value: object) -> float:
-    """A finite opacity in the range shared by the slider and the figure."""
-    lo, hi = OPACITY_BOUNDS
-    try:
-        number = float(value)
-    except (TypeError, ValueError, OverflowError):
-        number = float("nan")
-    if not lo <= number <= hi:
-        raise ValueError(f"expected an opacity from {lo:g} to {hi:g}, got {value!r}")
-    return number
-
-
-INDEX_SIZE = FigureOption(
-    GLOBAL_ORDER_FONT_SIZE,
-    DEFAULT_ORDER_FONT_SIZE,
-    "int",
-    "Size of the fixation index numbers",
-    metavar="PX",
-    bounds=(6, 72),
-)
-INDEX_COLOR = FigureOption(
-    GLOBAL_ORDER_FONT_COLOR,
-    DEFAULT_ORDER_FONT_COLOR,
-    "color",
-    "Color of the fixation index numbers for a single scanpath",
-    metavar="COLOR",
-)
-INDEX_POSITION = FigureOption(
-    GLOBAL_ORDER_LABEL_POSITION,
-    DEFAULT_ORDER_LABEL_POSITION,
-    "choice",
-    "Where each fixation index number sits on its fixation",
-    choices=tuple(ORDER_LABEL_POSITIONS),
-)
-FIXATION_LABEL_OPTIONS = {
-    option.name: option for option in (INDEX_SIZE, INDEX_COLOR, INDEX_POSITION)
-}
+#: The fixation markers' and the saccades' opacity on every surface.
+DEFAULT_FIXATION_OPACITY = 0.7
+DEFAULT_SACCADE_OPACITY = 1.0
 
 
 @dataclass(frozen=True)

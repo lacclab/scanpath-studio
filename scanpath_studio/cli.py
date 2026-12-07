@@ -19,7 +19,7 @@ import os
 import re
 import shlex
 import sys
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from importlib import resources
 from pathlib import Path
@@ -50,11 +50,9 @@ from .constants import (
     FIXATION_FLAG_CATEGORIES,
     FIXATION_FLAG_MARKERS,
     FIXATION_FLAG_MODES,
-    FIXATION_LABEL_OPTIONS,
     FIXATION_SYMBOLS,
     FONT_FAMILY,
     GROW_START_BOUNDS,
-    OPACITY_OPTIONS,
     SACCADE_CLASS_COLORS,
     SACCADE_CLASS_EDITABLE,
     SACCADE_CLASS_ORDER,
@@ -66,8 +64,12 @@ from .constants import (
     eyelink_import_enabled,
     multipleye_format_enabled,
     palette_settings,
-    parse_opacity,
 )
+from .figure_fields import BY_NAME as FIELDS_BY_NAME
+from .figure_fields import INDEX_LABEL_OPTIONS, MARK_OPACITIES, STYLE_KEY_FIELDS
+from .figure_fields import choices as field_choices
+from .figure_fields import parse as parse_field
+from .figure_fields import parse_text as parse_field_text
 
 
 def _spell_color(argv: list[str]) -> list[str]:
@@ -175,11 +177,28 @@ def _colorscale_name(value: str) -> str:
     return str(value)
 
 
-def _opacity(value: str) -> float:
-    try:
-        return parse_opacity(value)
-    except ValueError as exc:
-        raise argparse.ArgumentTypeError(str(exc)) from None
+def _field_type(name: str) -> Callable[[str], object]:
+    """An argparse ``type`` reading a figure field's value as the API does."""
+
+    def read(value: str) -> object:
+        try:
+            return parse_field_text(name, value)
+        except ValueError as exc:
+            raise argparse.ArgumentTypeError(str(exc)) from None
+
+    return read
+
+
+def _add_field_flag(group: argparse._ArgumentGroup, name: str) -> None:
+    """The flag `figure_fields` describes for the option ``name``."""
+    option = FIELDS_BY_NAME[name]
+    group.add_argument(
+        "--" + name.replace("_", "-"),
+        type=_field_type(name),
+        metavar=option.metavar,
+        choices=field_choices(name),
+        help=option.help,
+    )
 
 
 def _json_hover_fields(value: str) -> list[str]:
@@ -1144,7 +1163,7 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     viz.add_argument(
         "--heatmap-opacity",
-        type=float,
+        type=_field_type("heatmap_opacity"),
         metavar="O",
         help="Heatmap opacity, 0.05–1.0 (default: 0.5 for word-boxes, or 0.35 "
         "for a trial with no word boxes; 0.45 for smoothed).",
@@ -1251,7 +1270,7 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     viz.add_argument(
         "--stimulus-image-opacity",
-        type=float,
+        type=_field_type("background_image_opacity"),
         metavar="O",
         help="Stimulus image opacity, 0.1–1.0 (default: 1.0 = opaque). Lower it "
         "so the fixations, saccades and word boxes stand out on a busy image.",
@@ -1271,14 +1290,8 @@ def _render_parser() -> argparse.ArgumentParser:
     # what it left out. Each is spelled after its
     # figure option and takes that option's own value; `_DIRECT_OPTION_FLAGS` /
     # `_SWITCH_OPTION_FLAGS` below hand them to the builder.
-    for option in OPACITY_OPTIONS.values():
-        lo, hi = option.bounds
-        viz.add_argument(
-            option.flag,
-            type=_opacity,
-            metavar=option.metavar,
-            help=f"{option.description}, {lo:g}–{hi:g} (default: {option.default:g}).",
-        )
+    for name in MARK_OPACITIES:
+        _add_field_flag(viz, name)
     viz.add_argument(
         "--fixation-outline-width",
         type=float,
@@ -1318,14 +1331,8 @@ def _render_parser() -> argparse.ArgumentParser:
         metavar=("LO", "HI"),
         help="Fix the heatmap's color scale to LO..HI instead of the trial's range.",
     )
-    for option in FIXATION_LABEL_OPTIONS.values():
-        viz.add_argument(
-            option.flag,
-            type=int if option.kind == "int" else str,
-            metavar=option.metavar,
-            choices=option.choices or None,
-            help=f"{option.description} (default: {option.default}).",
-        )
+    for name in INDEX_LABEL_OPTIONS:
+        _add_field_flag(viz, name)
     viz.add_argument(
         "--text-color",
         metavar="COLOR",
@@ -1578,7 +1585,7 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     viz.add_argument(
         "--word-box-line-opacity",
-        type=float,
+        type=_field_type("word_box_line_opacity"),
         metavar="O",
         help="Word-box outline opacity, 0–1; 0 draws the fill only (default: 1). "
         "Below 1 the outline color must be #rrggbb, #rgb or rgb(r, g, b).",
@@ -1592,7 +1599,7 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     viz.add_argument(
         "--word-box-fill-opacity",
-        type=float,
+        type=_field_type("word_box_fill_opacity"),
         metavar="O",
         help="Word-box fill opacity, 0–1; 0 draws outlines only (default: 0.05).",
     )
@@ -1610,7 +1617,7 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     viz.add_argument(
         "--raw-gaze-opacity",
-        type=float,
+        type=_field_type("raw_gaze_opacity"),
         metavar="O",
         help="Raw gaze sample opacity, 0.1–1.0 (default: 0.6).",
     )
@@ -2008,8 +2015,8 @@ def _render_parser() -> argparse.ArgumentParser:
 _DIRECT_OPTION_FLAGS = (
     "duration_size_legend",
     "marker_size_scale",
-    *OPACITY_OPTIONS,
-    *FIXATION_LABEL_OPTIONS,
+    *MARK_OPACITIES,
+    *INDEX_LABEL_OPTIONS,
     "text_color",
     "highlight_text_color",
     "span_border_color",
@@ -2155,8 +2162,8 @@ def _parse_style_spec(specs: list[str] | None, flag: str) -> dict | None:
                     if raw.lower() not in ("1", "0", "true", "false", "yes", "no"):
                         raise ValueError
                     style[name] = raw.lower() in ("1", "true", "yes")
-                elif name in ("opacity", "box_line_opacity", "box_fill_opacity"):
-                    style[name] = parse_opacity(raw)
+                elif name in STYLE_KEY_FIELDS:
+                    style[name] = parse_field(STYLE_KEY_FIELDS[name], raw)
                 else:  # saccade_width
                     style[name] = float(raw)
             except ValueError:

@@ -110,13 +110,14 @@ scanpath_studio/
 │  ├─ model_scanpaths.py synthetic scanpaths over a text; `_ordered_word_rows` is used by alignment
 │  └─ illustration.py    which views must carry the automatic *Illustration* label
 ├─ Figures & export
-│  ├─ plots.py           `FigureSettings` (the render contract) + every Plotly builder + layer split
+│  ├─ figure_fields.py   `FigureSettings` (the render contract) and each field described once: its kind,
+│  │                     bounds or choices, the views it changes, its flag; `parse` reads a value
+│  ├─ plots.py           every Plotly builder + layer split
 │  ├─ code_snippet.py    the Python / CLI code that reproduces the figure on screen
 │  ├─ export.py          bulk export (figures + tables, per trial or combined)
 │  ├─ bulk_renderer.py   Kaleido page reuse and browser recycling for bulk figures
 │  ├─ animation_export.py GIF / MP4 from the replay (warm Kaleido + Pillow / imageio-ffmpeg)
 │  ├─ export_status.py   shared export stages and byte signatures
-│  ├─ figure_views.py    which figure options each view honours (`options_for_view`): the render paths
 │  ├─ chart_axes.py      coordinates shared by fixation charts and their raw-gaze layer
 │  ├─ replay_frames.py   a replay as completed traces plus each reading's fixation onsets
 │  ├─ publication.py, publication_ui.py
@@ -466,6 +467,12 @@ toggle, option, or parameter) is only "done" when it reaches **all** of them:
 4. **Headless API** — a parameter on the relevant `api.py` builder
    (`plot_scanpath` / `animate_scanpath` / `compare_scanpaths`) plus a default in
    `CANONICAL_FIGURE_DEFAULTS`, so headless output matches the app.
+
+Every figure option is a field of `figure_fields.FigureSettings` with one
+entry in `figure_fields.FIELDS`: its kind (`Number`, `Choice`, `Color`, …), its
+bounds or choices and the views it changes. The API's accepted options, the
+docs' option table, the value parsing and the Code snippet's view filter are
+read from that entry, so a new option is declared there once.
 
 Every figure option also needs a `render` flag and a `code_snippet` emitter:
 `tests/test_render_every_option.py` sets each option off its default and fails

@@ -325,7 +325,6 @@ ignore = [
 "scanpath_studio/export_status.py" = ["PLR0913"]
 "scanpath_studio/eyelink.py" = ["ANN", "C901", "FBT001", "PLR0912", "PLR0913", "PLR0915"]
 "scanpath_studio/fields.py" = ["ANN", "PLR0913"]
-"scanpath_studio/figure_views.py" = ["ANN"]
 "scanpath_studio/file_citation.py" = ["ANN"]
 "scanpath_studio/file_lock.py" = ["ANN"]
 "scanpath_studio/fixation_source.py" = ["ANN"]
@@ -453,7 +452,6 @@ include = [
     "scanpath_studio/export_status.py",
     "scanpath_studio/eyelink.py",
     "scanpath_studio/feedback.py",
-    "scanpath_studio/figure_views.py",
     "scanpath_studio/file_citation.py",
     "scanpath_studio/file_lock.py",
     "scanpath_studio/fixation_source.py",

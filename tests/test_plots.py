@@ -2377,7 +2377,7 @@ class TestPlotEnhancements:
         # Plotly's own default for variable-size markers: "opacity at 1" really
         # renders fully opaque, and the builder's default is the rail's and the
         # API's.
-        from scanpath_studio.constants import FIXATION_OPACITY
+        from scanpath_studio.constants import DEFAULT_FIXATION_OPACITY
 
         fig = self._figure(
             synthetic_words_df, synthetic_fixations_df, fixation_opacity=0.4
@@ -2390,7 +2390,7 @@ class TestPlotEnhancements:
         assert next(t for t in opaque.data if t.name == "Fixations").marker.opacity == 1
         default = self._figure(synthetic_words_df, synthetic_fixations_df)
         fix_default = next(t for t in default.data if t.name == "Fixations")
-        assert fix_default.marker.opacity == FIXATION_OPACITY.default == 0.7
+        assert fix_default.marker.opacity == DEFAULT_FIXATION_OPACITY == 0.7
 
     def test_saccade_style_dash(self, synthetic_words_df, synthetic_fixations_df):
         fig = self._figure(

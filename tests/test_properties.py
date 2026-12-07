@@ -21,7 +21,7 @@ import pytest
 from hypothesis import HealthCheck, assume, example, given, settings
 from hypothesis import strategies as st
 
-from scanpath_studio import controls, data, measures, plots, url_state
+from scanpath_studio import controls, data, figure_fields, measures, plots, url_state
 from scanpath_studio.column_names import encode_field_list
 from scanpath_studio.constants import (
     GROW_START_BOUNDS,
@@ -1659,3 +1659,47 @@ def test_a_growing_fixation_never_shrinks_and_stays_in_its_bounds(
     b = replay_frames.growth(run, 0, onset + second)
     assert start <= a <= b <= 1.0
     assert replay_frames.growth(run, 0, onset + duration) == pytest.approx(1.0)
+
+
+_CHOICES = [f for f in figure_fields.FIELDS if isinstance(f, figure_fields.Choice)]
+_BOUNDED = [
+    f
+    for f in figure_fields.FIELDS
+    if isinstance(f, figure_fields.Number) and f.bounds is not None
+]
+
+
+@st.composite
+def _choice_spelling(draw):
+    """A choice option and any spelling of one of its values or aliases: the
+    case of each letter and the separators between words are the writer's."""
+    option = draw(st.sampled_from(_CHOICES))
+    value = draw(st.sampled_from([*option.values, *option.aliases]))
+    cased = "".join(ch.upper() if draw(st.booleans()) else ch.lower() for ch in value)
+    sep = draw(st.sampled_from([" ", "-", "_", ""]))
+    return option, value, cased.replace(" ", sep)
+
+
+@given(_choice_spelling())
+def test_a_choice_reads_in_any_spelling_and_reading_it_again_changes_nothing(case):
+    option, value, spelling = case
+    read = figure_fields.parse(option.name, spelling)
+    assert read in option.values
+    assert read == (value if value in option.values else option.aliases[value])
+    assert figure_fields.parse(option.name, read) == read
+
+
+@given(st.data())
+def test_a_bounded_number_is_kept_inside_its_range_and_refused_outside(data):
+    option = data.draw(st.sampled_from(_BOUNDED))
+    lo, hi = option.bounds
+    inside = data.draw(st.floats(lo, hi, allow_nan=False))
+    assert figure_fields.parse(option.name, inside) == inside
+    assert figure_fields.parse(option.name, str(inside)) == inside
+    outside = data.draw(
+        st.floats(allow_nan=False, allow_infinity=False).filter(
+            lambda x: not lo <= x <= hi
+        )
+    )
+    with pytest.raises(ValueError, match=option.name):
+        figure_fields.parse(option.name, outside)

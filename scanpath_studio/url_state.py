@@ -78,8 +78,6 @@ from .constants import (
     FIXATION_FLAG_MARKERS,
     FIXATION_FLAG_MODES,
     FIXATION_FLAG_THRESHOLD_BOUNDS,
-    FIXATION_LABEL_OPTIONS,
-    FIXATION_OPACITY,
     FIXATION_OUTLINE_WIDTH_BOUNDS,
     FIXATION_SYMBOLS,
     GRID_FONT_SIZE_BOUNDS,
@@ -99,7 +97,7 @@ from .constants import (
     ONESTOP_REGIME_LABELS,
     ONESTOP_REGIME_SOURCE_TOKENS,
     ONESTOP_VARIANT_LABELS,
-    OPACITY_OPTIONS,
+    ORDER_FONT_SIZE_BOUNDS,
     PALETTES,
     PUBLIC_DATASETS_CHOICE,
     SACCADE_ARROW_SIZE_BOUNDS,
@@ -142,6 +140,9 @@ from .dataset_identity import (
 )
 from .experimental_setup import format_provenance_param, parse_provenance_param
 from .export import PRINT_DPI_BOUNDS, PRINT_WIDTH_BOUNDS
+from .figure_fields import MARK_OPACITIES
+from .figure_fields import bounds as field_bounds
+from .figure_fields import choice as field_choice
 from .reruns import rerun
 from .session_keys import (
     COMPARE_CORPUS_PARAM,
@@ -557,14 +558,6 @@ _DESIGN_PARAMS = {
 }
 
 
-def _fixation_label_params(*kinds: str) -> dict[str, str]:
-    return {
-        name: option.state_key
-        for name, option in FIXATION_LABEL_OPTIONS.items()
-        if option.kind in kinds
-    }
-
-
 def _design_params(kind: str) -> dict[str, str]:
     """The `_DESIGN_PARAMS` of one share group: "toggle", "color", "int" or
     "float" — param → session key."""
@@ -671,7 +664,8 @@ _SHARE_VALUE_PARAMS = {  # string / choice / color → str (emitted only when se
     # The duration scale: always emitted (it is seeded). A link carrying layer
     # toggles but no scale opens on the relative one — see `_apply_url_preset`.
     "marker_size_scale": "global_marker_size_scale",
-    **_fixation_label_params("choice", "color"),
+    "order_font_color": "global_order_font_color",
+    "order_label_position": "global_order_label_position",
     "illustration_label": "global_illustration_label",
     "illustration_text": "global_illustration_text",
     # Vertical drift correction ("Off" or a Carr et al. (2021) algorithm). It
@@ -768,7 +762,7 @@ _SHARE_COLOR_PARAMS = (
     "saccade_color_refixation",
     "saccade_color_return_sweep",
     "saccade_color_regression",
-    *_fixation_label_params("color"),
+    "order_font_color",
     "text_color",
     "highlight_text_color",
     "bg_custom",
@@ -784,7 +778,7 @@ _SHARE_COLOR_PARAMS = (
 _SHARE_INT_PARAMS = {
     **_design_params("int"),
     "export_dpi": "export_figure_dpi",
-    **_fixation_label_params("int"),
+    "order_font_size": "global_order_font_size",
     # The animation frame grid. Worth sharing — a link that
     # says "look at this replay" should reproduce the same smoothness.
     "anim_grid_step_ms": "global_anim_grid_step_ms",
@@ -916,14 +910,14 @@ _URL_PRESETS = {
     "cmp_layout": ("single_compare_layout", _parse_compare_layout),
     "cmp_stimulus": ("single_compare_stimulus", _parse_compare_stimulus),
     "marker_size_scale": ("global_marker_size_scale", _parse_marker_size_scale),
-    **{
-        name: (
-            option.state_key,
-            partial(_parse_choice, options=option.choices, what=name.replace("_", " ")),
-        )
-        for name, option in FIXATION_LABEL_OPTIONS.items()
-        if option.choices
-    },
+    "order_label_position": (
+        "global_order_label_position",
+        partial(
+            _parse_choice,
+            options=field_choice("order_label_position").values,
+            what="order label position",
+        ),
+    ),
     # And for every colour, which Plotly rejects outright.
     **{k: (_SHARE_VALUE_PARAMS[k], _parse_hex_color) for k in _SHARE_COLOR_PARAMS},
     # Figure text from a link is text, never markup.
@@ -1000,12 +994,8 @@ _URL_BOUNDED = {
     "global_heatmap_sigma_px": HEATMAP_SIGMA_BOUNDS,
     "global_line_spacing": (1.0, 10.0),
     "global_saccade_width": SACCADE_WIDTH_BOUNDS,
-    **{option.state_key: option.bounds for option in OPACITY_OPTIONS.values()},
-    **{
-        option.state_key: option.bounds
-        for option in FIXATION_LABEL_OPTIONS.values()
-        if option.bounds
-    },
+    **{f"global_{name}": field_bounds(name) for name in MARK_OPACITIES},
+    "global_order_font_size": ORDER_FONT_SIZE_BOUNDS,
     "global_anim_grid_step_ms": (20, 500),
     "global_anim_max_frames": (30, 2000),
     "global_marker_size_range": (4, 40),
@@ -1051,7 +1041,7 @@ _URL_BOUNDED = {
     "export_figure_width": PRINT_WIDTH_BOUNDS,
     "export_figure_dpi": PRINT_DPI_BOUNDS,
     "global_stimulus_font_pt": (4.0, 144.0),
-    **{f"cmp{i}_opacity": FIXATION_OPACITY.bounds for i in (0, 1)},
+    **{f"cmp{i}_opacity": field_bounds("fixation_opacity") for i in (0, 1)},
     **{
         f"cmp{i}_box_{part}_opacity": (0.0, 1.0)
         for i in (0, 1)
@@ -2078,11 +2068,9 @@ _CHOICE_STATE_PARSERS = {
     },
     "global_illustration_label": _closed_choice(("Auto", "Show", "Hide")),
     "global_marker_size_scale": _closed_choice(tuple(MARKER_SIZE_SCALES)),
-    **{
-        option.state_key: _closed_choice(option.choices)
-        for option in FIXATION_LABEL_OPTIONS.values()
-        if option.choices
-    },
+    "global_order_label_position": _closed_choice(
+        field_choice("order_label_position").values
+    ),
     "global_preproc_short_policy": _closed_choice(
         ("Off", "Merge", "Merge then discard", "Discard")
     ),
@@ -3251,8 +3239,8 @@ def _restore_plot_config(
     if "fixation_opacity" in coloring:
         put_float(
             coloring["fixation_opacity"],
-            FIXATION_OPACITY.state_key,
-            *FIXATION_OPACITY.bounds,
+            "global_fixation_opacity",
+            *field_bounds("fixation_opacity"),
             "fixation opacity",
         )
     if "stimulus_image_opacity" in coloring:
@@ -3377,18 +3365,24 @@ def _restore_plot_config(
                 spec["size"] = _legend_size(spec["size"])
             for key, value in _legend_state(kind, spec).items():
                 put(key, value)
-    for name, option in FIXATION_LABEL_OPTIONS.items():
-        if name not in sizing:
-            continue
-        value = sizing[name]
-        if option.bounds:
-            put_int(value, option.state_key, *option.bounds, name.replace("_", " "))
-        elif option.choices:
-            put_valid(
-                value in option.choices, option.state_key, value, name.replace("_", " ")
-            )
-        elif isinstance(value, str) and _HEX_COLOR.fullmatch(value):
-            put(option.state_key, value)
+    if "order_font_size" in sizing:
+        put_int(
+            sizing["order_font_size"],
+            "global_order_font_size",
+            *ORDER_FONT_SIZE_BOUNDS,
+            "order font size",
+        )
+    if "order_label_position" in sizing:
+        position = sizing["order_label_position"]
+        put_valid(
+            position in field_choice("order_label_position").values,
+            "global_order_label_position",
+            position,
+            "order label position",
+        )
+    color = sizing.get("order_font_color")
+    if isinstance(color, str) and _HEX_COLOR.fullmatch(color):
+        put("global_order_font_color", color)
     if "base_font_size" in sizing:
         put_int(
             sizing["base_font_size"],
@@ -3839,7 +3833,7 @@ def _restore_plot_config(
                 put_float(
                     entry["opacity"],
                     f"cmp{idx}_opacity",
-                    *FIXATION_OPACITY.bounds,
+                    *field_bounds("fixation_opacity"),
                     f"scanpath {idx + 1} opacity",
                 )
             # The A/B legend label override.

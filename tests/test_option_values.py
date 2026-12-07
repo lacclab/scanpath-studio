@@ -7,7 +7,7 @@ from __future__ import annotations
 import pytest
 
 import scanpath_studio as sps
-from scanpath_studio import plots
+from scanpath_studio import figure_fields, plots
 
 
 @pytest.fixture(scope="module")
@@ -38,7 +38,7 @@ def sample():
     ],
 )
 def test_option_values_take_any_spelling_of_a_choice(name, spelling, value):
-    assert plots.normalize_option_value(name, spelling) == value
+    assert figure_fields.parse(name, spelling) == value
 
 
 @pytest.mark.parametrize(
@@ -54,11 +54,11 @@ def test_option_values_take_any_spelling_of_a_choice(name, spelling, value):
 )
 def test_an_unknown_option_value_raises_listing_the_choices(name, bad):
     with pytest.raises(ValueError, match=rf"Unknown {name} '{bad}'; choose one of"):
-        plots.normalize_option_value(name, bad)
+        figure_fields.parse(name, bad)
 
 
 def test_style_dicts_are_read_too():
-    out = plots.normalize_option_values({"style_b": {"saccade_style": "Dotted"}})
+    out = figure_fields.parse_all({"style_b": {"saccade_style": "Dotted"}})
     assert out["style_b"]["saccade_style"] == "dot"
 
 
@@ -86,8 +86,11 @@ def test_figure_options_lists_the_accepted_values():
     assert options["color_by"]["choices"] is None
     comparison = sps.figure_options("comparison", choices=True)
     every = set(options) | set(comparison)
-    # `compare_stimulus` is a named parameter of `compare_scanpaths`.
-    assert set(plots.FIGURE_OPTION_CHOICES) - {"compare_stimulus"} <= every
+    # `compare_stimulus` and `layout` are named parameters of `compare_scanpaths`.
+    enumerated = {
+        f.name for f in figure_fields.FIELDS if isinstance(f, figure_fields.Choice)
+    }
+    assert enumerated - {"compare_stimulus", "layout"} <= every
 
 
 @pytest.mark.parametrize(

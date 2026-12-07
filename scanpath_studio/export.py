@@ -73,6 +73,7 @@ from .export_dictionary import R_IMPORT, CsvDictionary
 from .export_png import MAX_RGBA_PIXELS, compact_png
 from .export_status import ExportStage, StatusCallback, emit_status
 from .fields import panel_field
+from .figure_fields import accepted
 from .file_citation import stamp as stamp_citation
 from .file_citation import stamp_html
 from .illustration import illustration_reasons, resolve_label_reasons
@@ -87,7 +88,6 @@ from .multipart import (
 from .plot_config import render_plot_config
 from .plots import (
     SCANPATH_LAYER_ORDER,
-    STATIC_FIGURE_OPTIONS,
     FigureSettings,
     _plotly_literal,
     category_vocabulary,
@@ -3490,7 +3490,7 @@ def bulk_export(
         )
         render_values = {
             name: unit_settings[name]
-            for name in STATIC_FIGURE_OPTIONS
+            for name in accepted("static")
             if name in unit_settings
         }
         render_settings = FigureSettings.from_mapping(

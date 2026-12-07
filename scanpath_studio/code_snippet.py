@@ -38,12 +38,13 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from .column_names import encode_field_list
-from .constants import FIXATION_DURATION_FLAGS, FIXATION_LABEL_OPTIONS, OPACITY_OPTIONS
-from .figure_views import (
-    SECOND_SCANPATH_OPTIONS,
+from .constants import FIXATION_DURATION_FLAGS
+from .figure_fields import (
+    INDEX_LABEL_OPTIONS,
     STATIC_COMPARISON_LAYER_STYLES,
     STYLE_KEYS_FOR_TWO_SCANPATHS,
-    options_for_view,
+    drawn_in,
+    second_scanpath_only,
 )
 
 #: Where ``tabs._publish_snippet_state`` parks the :class:`FigureState` the
@@ -898,7 +899,8 @@ def _snippet_options(settings, kind, compare, *, explicit):
     if explicit or kind == "static":
         return settings, defaults
     dual = compare is not None and bool(compare.trial)
-    names = options_for_view(defaults, kind, comparing=dual)
+    view = "comparison" if kind == "comparison" else ("co_replay" if dual else "replay")
+    names = drawn_in(defaults, view)
     if kind == "animation" and dual:
         # If a Hide filter removes one reading, the remaining trail uses the
         # single-replay style. B's selected screen can also hold only words.
@@ -997,7 +999,7 @@ _LAYER_OPTIONS = {
         "word_box_fill_color",
         "word_box_fill_opacity",
     ),
-    "show_order": tuple(FIXATION_LABEL_OPTIONS),
+    "show_order": INDEX_LABEL_OPTIONS,
     "show_heatmap": (
         "heatmap_metric",
         "heatmap_style",
@@ -1578,7 +1580,8 @@ _CLI_EMITTERS: dict[str, Any] = {
     "saccade_color": _valued("--saccade-color"),
     "saccade_style": _valued("--saccade-style"),
     "saccade_width": _valued("--saccade-width"),
-    **{name: _valued(option.flag) for name, option in OPACITY_OPTIONS.items()},
+    "fixation_opacity": _valued("--fixation-opacity"),
+    "saccade_opacity": _valued("--saccade-opacity"),
     # The rail's finer design choices.
     "saccade_arrow_size": _valued("--saccade-arrow-size"),
     "heatmap_opacity": _valued("--heatmap-opacity"),
@@ -1618,10 +1621,9 @@ _CLI_EMITTERS: dict[str, Any] = {
     "color_by_line": _flag_when("--color-by-line", True),
     "fixation_color_range": _two_numbers("--fixation-color-range"),
     "heatmap_range": _two_numbers("--heatmap-range"),
-    **{
-        name: _int_valued(option.flag) if option.kind == "int" else _valued(option.flag)
-        for name, option in FIXATION_LABEL_OPTIONS.items()
-    },
+    "order_font_size": _int_valued("--order-font-size"),
+    "order_font_color": _valued("--order-font-color"),
+    "order_label_position": _valued("--order-label-position"),
     "text_color": _valued("--text-color"),
     "redact_text": _flag_when("--redact-text", True),
     "highlight_text_color": _valued("--highlight-text-color"),
@@ -2263,7 +2265,7 @@ def cli_snippet(
                     value, palette_colors.get("saccade_class_colors")
                 )
             continue
-        if key in SECOND_SCANPATH_OPTIONS and (
+        if second_scanpath_only(key) and (
             state.kind == "animation" and state.compare is None
         ):
             continue  # a single replay takes these and draws nothing with them

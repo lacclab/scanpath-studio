@@ -22,12 +22,11 @@ from packaging.version import Version
 
 from scanpath_studio import __release__
 from scanpath_studio.build_info import Channel
-from scanpath_studio.constants import FIXATION_LABEL_OPTIONS
-from scanpath_studio.figure_views import (
-    HEATMAP_OPTIONS,
-    RAW_GAZE_OPTIONS,
+from scanpath_studio.figure_fields import (
+    INDEX_LABEL_OPTIONS,
     STYLE_KEYS_FOR_TWO_SCANPATHS,
-    options_for_view,
+    choices,
+    drawn_in,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -315,7 +314,7 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "fixation_colorbar_tickangle",
         "fixation_colorbar_tickfont_size",
         "show_order",
-        *FIXATION_LABEL_OPTIONS,
+        *INDEX_LABEL_OPTIONS,
         "fixation_snap_to_line",
         "fixation_snap_position",
     ),
@@ -354,8 +353,30 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "word_box_fill_color",
         "word_box_fill_opacity",
     ),
-    "Heatmap": HEATMAP_OPTIONS,
-    "Raw gaze": RAW_GAZE_OPTIONS,
+    "Heatmap": (
+        "show_heatmap",
+        "heatmap_style",
+        "heatmap_metric",
+        "heatmap_colorscale",
+        "heatmap_norm",
+        "heatmap_range",
+        "heatmap_opacity",
+        "heatmap_sigma_px",
+        "word_heatmap_col",
+        "word_heatmap_title",
+        "show_heatmap_colorbar",
+        "heatmap_colorbar_orientation",
+        "heatmap_colorbar_length",
+        "heatmap_colorbar_thickness",
+        "heatmap_colorbar_tickangle",
+        "heatmap_colorbar_tickfont_size",
+    ),
+    "Raw gaze": (
+        "show_raw_gaze",
+        "raw_gaze_color",
+        "raw_gaze_marker_size",
+        "raw_gaze_opacity",
+    ),
     "Filters & highlights": ("fixation_flags", "saccade_classes"),
     "Screen & framing": (
         "background_color",
@@ -503,13 +524,14 @@ def _figure_views(kinds) -> dict[str, set[str]]:
     compare = set(kinds["compare"]) | (
         set(inspect.signature(api.compare_scanpaths).parameters) & animation.keys()
     )
-    # The CLI sends both labels through labels= and B's filters through style_b.
-    compare.update(("label_a", "label_b", "fixation_flags_b"))
+    # The CLI sends both labels through labels= and B's filters through style_b,
+    # so a still comparison draws them though its builder takes neither.
+    routed = {"label_a", "label_b", "fixation_flags_b"}
     return {
-        "Single plot": options_for_view(kinds["plot"], "static"),
-        "Single replay": options_for_view(animation, "animation"),
-        "Compare": options_for_view(compare, "comparison"),
-        "Compare + Animate": options_for_view(animation, "animation", comparing=True),
+        "Single plot": drawn_in(kinds["plot"], "static"),
+        "Single replay": drawn_in(animation, "replay"),
+        "Compare": drawn_in(compare, "comparison") | routed,
+        "Compare + Animate": drawn_in(animation, "co_replay"),
     }
 
 
@@ -627,7 +649,6 @@ def figure_options_reference(*, heading: str = "##") -> str:
     """
     from scanpath_studio import cli
     from scanpath_studio.constants import drift_correction_enabled
-    from scanpath_studio.plots import FIGURE_OPTION_CHOICES
 
     kinds = _figure_kinds()
     views = _figure_views(kinds)
@@ -666,9 +687,9 @@ def figure_options_reference(*, heading: str = "##") -> str:
                 description = _cell(help_text)
             else:
                 description = _OPTION_NOTES[name]
-            choices = FIGURE_OPTION_CHOICES.get(name)
-            if choices:
-                values = ", ".join(f"`{c!r}`" for c in choices)
+            values_of = choices(name)
+            if values_of:
+                values = ", ".join(f"`{c!r}`" for c in values_of)
                 description += f" One of {values}."
             if name in STYLE_KEYS_FOR_TWO_SCANPATHS:
                 key = STYLE_KEYS_FOR_TWO_SCANPATHS[name]

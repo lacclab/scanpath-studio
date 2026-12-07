@@ -144,6 +144,7 @@ from scanpath_studio.constants import (
     DEFAULT_DURATION_SIZE_LEGEND,
     DEFAULT_FADE_OPACITY,
     DEFAULT_FIXATION_COLOR,
+    DEFAULT_FIXATION_OPACITY,
     DEFAULT_FIXATION_SYMBOL,
     DEFAULT_GROW_START,
     DEFAULT_HEATMAP_COLORSCALE,
@@ -155,8 +156,6 @@ from scanpath_studio.constants import (
     DEFAULT_SNAP_POSITION,
     FADE_OPACITY_BOUNDS,
     FIXATION_GLYPH_SYMBOLS,
-    FIXATION_LABEL_OPTIONS,
-    FIXATION_OPACITY,
     FOCUS_MAPPING_KEY,
     GROW_START_BOUNDS,
     HIGHLIGHTED_TEXT_COLOR,
@@ -352,7 +351,12 @@ from scanpath_studio.fields import (
     row_label,
     switch,
 )
-from scanpath_studio.figure_views import STATIC_COMPARISON_LAYER_STYLES
+from scanpath_studio.figure_fields import (
+    INDEX_LABEL_OPTIONS,
+    STATIC_COMPARISON_LAYER_STYLES,
+    accepted,
+)
+from scanpath_studio.figure_fields import default as field_default
 from scanpath_studio.file_citation import png_text_chunks, stamp_html, svg_metadata
 from scanpath_studio.html_embed import embed_html_iframe, plotlyjs_script
 from scanpath_studio.illustration import illustration_reasons, resolve_label_reasons
@@ -370,7 +374,6 @@ from scanpath_studio.plots import (
     COLORBAR_DEFAULTS,
     COMPARE_FILTER_STYLE_KEYS,
     DESIGN_CHOICE_FIELDS,
-    STATIC_FIGURE_OPTIONS,
     TEXT_STYLE_FIELDS,
     FigureSettings,
     _discard_flagged_fixations,
@@ -2202,8 +2205,8 @@ def _build_figure_settings(viz_settings: dict, effective_show_raw_gaze: bool) ->
         ),
         legend_layout=viz_settings.get("legend_layout"),
         **{
-            name: viz_settings.get(name, option.default)
-            for name, option in FIXATION_LABEL_OPTIONS.items()
+            name: viz_settings.get(name, field_default(name))
+            for name in INDEX_LABEL_OPTIONS
         },
         **{
             key: viz_settings.get(key, default)
@@ -2234,7 +2237,7 @@ def _build_figure_settings(viz_settings: dict, effective_show_raw_gaze: bool) ->
             "fixation_snap_position", DEFAULT_SNAP_POSITION
         ),
         hollow_fixations=viz_settings.get("hollow_fixations", False),
-        fixation_opacity=viz_settings.get("fixation_opacity", FIXATION_OPACITY.default),
+        fixation_opacity=viz_settings.get("fixation_opacity", DEFAULT_FIXATION_OPACITY),
         fixation_color=viz_settings.get("fixation_color", DEFAULT_FIXATION_COLOR),
         fixation_symbol=viz_settings.get("fixation_symbol", DEFAULT_FIXATION_SYMBOL),
         text_color=viz_settings.get("text_color", WORD_LABEL_COLOR),
@@ -8368,7 +8371,7 @@ def render_single_trial_tab(
                 size=loading.plot_size("single", canvas_width, canvas_height),
             ):
                 static_settings = render_settings.with_overrides(**extra_settings)
-                build_inputs = static_settings.for_builder(STATIC_FIGURE_OPTIONS)
+                build_inputs = static_settings.for_builder(accepted("static"))
                 # The builder never reads the title/caption styling —
                 # `_apply_title_caption` stamps it on the copy after the cache —
                 # so it keys no rebuild.
@@ -8486,7 +8489,7 @@ def render_single_trial_tab(
                             trial_words,
                             fig_fixations,
                             {
-                                **original.for_builder(STATIC_FIGURE_OPTIONS),
+                                **original.for_builder(accepted("static")),
                                 "raw_gaze": figure_raw_gaze,
                                 "column_labels": original.column_labels,
                                 "color_categories": original.color_categories,
@@ -11921,8 +11924,8 @@ def render_per_text_tab(
                 "marker_size_range", DEFAULT_MARKER_SIZE_RANGE
             ),
             **{
-                name: viz_settings.get(name, option.default)
-                for name, option in FIXATION_LABEL_OPTIONS.items()
+                name: viz_settings.get(name, field_default(name))
+                for name in INDEX_LABEL_OPTIONS
             },
             **{
                 key: viz_settings.get(key, default)

@@ -99,10 +99,11 @@ _REMOVED_FLAGS = {
 
 
 class _ShortErrorParser(argparse.ArgumentParser):
-    """A parser whose error is three lines at most — the error, a
-    "did you mean" for a misspelled flag, and where every option is listed —
-    instead of the usage block (``render``'s alone runs to ~125 lines). The
-    "did you mean" is our own difflib pass, so it works on 3.11–3.13 too."""
+    """A parser whose error is a few lines — the error, what replaces each
+    removed flag, a "did you mean" for a misspelled one, and where every option
+    is listed — instead of the usage block (``render``'s alone runs to ~125
+    lines). The "did you mean" is our own difflib pass, so it works on
+    3.11–3.13 too."""
 
     def parse_known_args(self, args=None, namespace=None):
         args = sys.argv[1:] if args is None else list(args)
@@ -4797,7 +4798,8 @@ def _open_when_ready(url: str, port: int, wait_s: float = 120.0) -> None:
 def open_link(argv: list[str]) -> None:
     """Open the app on a dataset, a reading and a figure (`api.app_link`)."""
     parser = _open_parser()
-    render_only = set(parser.get_default("_render_only"))
+    # `--compare-with` is gone from render too; open never took scanpath B.
+    render_only = {*parser.get_default("_render_only"), "--compare-with"}
     given = [word.split("=")[0] for word in argv if word.startswith("-")]
     refused = [flag for flag in given if flag in render_only]
     if refused:

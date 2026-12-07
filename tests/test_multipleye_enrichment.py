@@ -747,13 +747,18 @@ def test_side_data_is_scoped_to_the_narrowed_load(full_tree):
 
 def test_duplicate_reading_measures_files_do_not_multiply_word_rows(tmp_path):
     """Several files for one reader + stimulus keep one: real before practice,
-    then the most rows, then the lowest trial number."""
+    then the most fixated words, then the most rows, then the lowest trial
+    number."""
     root = build_multipleye_tree(tmp_path)
     # More files for the SAME stimulus: the file-name id strip maps "Lit_Demo" to
     # Lit_Demo_1 for each of them, as it does for reader A's trial_1 file.
     session_dir = root / "reading_measures" / READER_A
+    # Each fixates the same words as the trial_1 file, so only the practice
+    # flag and the trial number tell them apart.
+    fixated = [bool(v) for v in _READING_MEASURES[READER_A]["FFD"]]
     for name, ffd in (("trial_7", 999), ("PRACTICE_trial_1", 555)):
-        pd.DataFrame(dict(_READING_MEASURES[READER_A], FFD=[ffd] * 4)).to_csv(
+        ffds = [ffd if hit else 0 for hit in fixated]
+        pd.DataFrame(dict(_READING_MEASURES[READER_A], FFD=ffds)).to_csv(
             session_dir / f"{READER_A}_{name}_Lit_Demo_reading_measures.csv",
             index=False,
         )
@@ -773,7 +778,11 @@ def test_duplicate_reading_measures_files_do_not_multiply_word_rows(tmp_path):
     [
         "",  # an export cut off at 0 bytes
         "page,word_idx,FFD\n",  # headers and no rows
-        "page,word_idx,FFD\n1,0,999\n",  # aborted after one word
+        "page,word_idx,FFD,TFC\npage_1,0,999,1\n",  # aborted after one word
+        # Aborted after one word, with a row for every word, as an export has.
+        "page,word_idx,FFD,TFC\npage_1,0,999,1\npage_1,1,0,0\n"
+        "page_2,0,0,0\npage_2,1,0,0\n",
+        'page,word_idx\npage_1,0\n\x00\x00,"\n',  # cut off mid-record
     ],
 )
 def test_an_empty_or_partial_first_attempt_never_beats_the_full_run(
@@ -793,6 +802,33 @@ def test_an_empty_or_partial_first_attempt_never_beats_the_full_run(
     assert _word_row(words, READER_A, LIT_P2, 0)["first_fixation_ms"] == 240
     assert f"using {READER_A}_trial_9_Lit_Demo" in caplog.text
     assert f"skipping {READER_A}_trial_1_Lit_Demo" in caplog.text
+
+
+def test_a_real_run_beats_a_practice_run_with_more_rows(tmp_path):
+    root = build_multipleye_tree(tmp_path)
+    session_dir = root / "reading_measures" / READER_A
+    longer = dict(_READING_MEASURES[READER_A])
+    longer = {k: [*v, v[-1]] for k, v in longer.items()}
+    longer["word_idx"][-1] = 2
+    longer["FFD"] = [555] * 5
+    longer["TFC"] = [1] * 5
+    pd.DataFrame(longer).to_csv(
+        session_dir / f"{READER_A}_PRACTICE_trial_1_Lit_Demo_reading_measures.csv",
+        index=False,
+    )
+    words, _fixations = datasets.load_multipleye(root, names="canonical")
+
+    assert _word_row(words, READER_A, LIT_P1, 0)["first_fixation_ms"] == 210
+
+
+def test_a_reader_with_no_usable_measures_file_is_named(tmp_path, caplog):
+    root = build_multipleye_tree(tmp_path)
+    session_dir = root / "reading_measures" / READER_A
+    (session_dir / f"{READER_A}_trial_1_Lit_Demo_reading_measures.csv").write_text("")
+    words, fixations = datasets.load_multipleye(root, names="canonical")
+
+    _assert_canonical_intact(words, fixations)
+    assert f"no reading measures in {READER_A}_trial_1_Lit_Demo" in caplog.text
 
 
 def test_unreadable_participant_data_degrades_to_no_metadata(tmp_path, caplog):

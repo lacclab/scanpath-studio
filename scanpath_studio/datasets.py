@@ -2250,20 +2250,28 @@ def _multipleye_read_reading_measures(
     of them form the one reading ``<session>_<stimulus>``. Merging every file
     would repeat each of that reader's word boxes once per file, so one is kept:
     of the files with measures in them, the non-practice one first, then the one
-    with the most rows, then the lowest trial number. The others are named in a
-    warning. Files of stimuli outside this load are left out."""
+    with the most fixated words (an export lists every word, read or not, so an
+    aborted attempt has as many rows as the full run), then the most rows, then
+    the lowest trial number. The others are named in a warning. Files of stimuli
+    outside this load are left out."""
     frames = []
     for (session, stimulus), files in _multipleye_rm_files(
         root / "reading_measures", sessions, stim_namemap
     ).items():
         read = [
-            (practice, -len(df), trial, path.name, df)
+            (practice, -_fixated_words(df), -len(df), trial, path.name, df)
             for practice, trial, path in files
             if (df := _multipleye_rm_frame(path)) is not None
         ]
         if not read:
+            _LOGGER.warning(
+                "MultiplEYE: no reading measures in %s for reader %s and %s.",
+                ", ".join(sorted(path.name for _p, _t, path in files)),
+                session,
+                stimulus,
+            )
             continue
-        read.sort(key=lambda candidate: candidate[:4])
+        read.sort(key=lambda candidate: candidate[:5])
         *_rank, used, df = read[0]
         if len(files) > 1:
             skipped = sorted(path.name for _p, _t, path in files if path.name != used)
@@ -2283,12 +2291,33 @@ def _multipleye_read_reading_measures(
     return rm.drop_duplicates(["participant_id", "stimulus", "page", "word_idx"])
 
 
+#: The measures that are positive exactly where a word was fixated.
+_FIXATION_MEASURES = (
+    "IA_FIXATION_COUNT",
+    "IA_DWELL_TIME",
+    "IA_FIRST_FIXATION_DURATION",
+)
+
+
+def _fixated_words(rm: pd.DataFrame) -> int:
+    """How many words a reading-measures file records as fixated."""
+    cols = [c for c in _FIXATION_MEASURES if c in rm.columns]
+    if not cols:
+        return 0
+    values = rm[cols].apply(pd.to_numeric, errors="coerce").fillna(0)
+    return int((values > 0).any(axis=1).sum())
+
+
 def _multipleye_rm_frame(path: Path) -> pd.DataFrame | None:
     """One reading-measures file's rows with their columns renamed to IA_*, or
-    ``None`` when it holds none: empty, or without ``page`` and ``word_idx``."""
+    ``None`` when it holds none: empty, unreadable, or without ``page`` and
+    ``word_idx``."""
     try:
         df = pd.read_csv(path)
     except pd.errors.EmptyDataError:
+        return None
+    except (pd.errors.ParserError, UnicodeDecodeError, OSError) as exc:
+        _LOGGER.warning("MultiplEYE: could not read %s (%s).", path.name, exc)
         return None
     if df.empty or "page" not in df.columns or "word_idx" not in df.columns:
         return None

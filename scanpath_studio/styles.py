@@ -130,8 +130,7 @@ def get_app_css() -> str:
 
     /* === The Data page, off-screen ===========================================
        The setup widgets — the loaders' directory input and ⬇ Download
-       button, the source options, the column-mapping selectboxes — *drive*
-       `prepare_data` on every rerun, and Streamlit drops the key of a widget
+       button — *drive* `prepare_data` on every rerun, and Streamlit drops the key of a widget
        that did not render. So `app.main` builds the page every run and switches
        only its key: visible under `data_setup_page`, hidden under this one.
 

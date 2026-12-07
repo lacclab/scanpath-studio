@@ -33,7 +33,13 @@ import logging
 import re
 import threading
 import time
-from collections.abc import Callable, Hashable, Iterator, MutableMapping, Sequence
+from collections.abc import (
+    Callable,
+    Generator,
+    Hashable,
+    MutableMapping,
+    Sequence,
+)
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -809,7 +815,7 @@ def card(
     task_key: Hashable | None = None,
     duration_key: Hashable | None = None,
     reveal_on_work: bool = False,
-) -> Iterator[Card]:
+) -> Generator[Card]:
     """A region card for one ``with`` block.
 
     Opening one releases the page skeleton: the view has drawn its controls by
@@ -861,7 +867,7 @@ def card(
 
 
 @contextlib.contextmanager
-def run_scope() -> Iterator[None]:
+def run_scope() -> Generator[None]:
     """Wrap one script run: fresh state in, every timer stopped out.
 
     A run whose work was cancelled ends as a **stopped** one: the `Cancelled`
@@ -1147,4 +1153,4 @@ def spinner(text: str) -> contextlib.AbstractContextManager[Any]:
     """``st.spinner`` with the elapsed time — silent while a card covers it."""
     if covered():
         return contextlib.nullcontext()
-    return st.spinner(text, show_time=True)
+    return st.spinner(text, show_time=True)  # noqa: TID251 — the wrapper itself

@@ -13,7 +13,7 @@ import math
 import re
 import struct
 import warnings
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, fields, replace
@@ -3197,7 +3197,7 @@ _COLUMN_LABELS: ContextVar[Mapping[str, str] | None] = ContextVar(
 
 
 @contextmanager
-def _labelled_columns(labels: Mapping[str, str] | None) -> Iterator[None]:
+def _labelled_columns(labels: Mapping[str, str] | None) -> Generator[None]:
     """Make ``labels`` the column names one figure build writes."""
     token = _COLUMN_LABELS.set(dict(labels or {}))
     try:

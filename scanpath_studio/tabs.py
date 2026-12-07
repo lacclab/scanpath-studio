@@ -11287,7 +11287,7 @@ def _render_per_sentence_tab(
 
 def _chart(fig) -> None:
     """Render a non-spatial Plotly figure stretched to the column width."""
-    st.plotly_chart(
+    st.plotly_chart(  # noqa: TID251 — a chart, no screen coordinates
         fig,
         width="stretch",
         config={**PLOTLY_CONFIG},
@@ -14592,7 +14592,7 @@ def render_multiple_comparison_tab(
                 base_font_size=int(base_font_size),
                 font_family=font_family,
             )
-            st.plotly_chart(
+            st.plotly_chart(  # noqa: TID251 — a chart, no screen coordinates
                 fig_idx,
                 width="stretch",
                 config={**PLOTLY_CONFIG, "responsive": True},
@@ -14608,7 +14608,7 @@ def render_multiple_comparison_tab(
                 base_font_size=int(base_font_size),
                 font_family=font_family,
             )
-            st.plotly_chart(
+            st.plotly_chart(  # noqa: TID251 — a chart, no screen coordinates
                 fig_time,
                 width="stretch",
                 config={**PLOTLY_CONFIG, "responsive": True},

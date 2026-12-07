@@ -7,12 +7,12 @@ import math
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 
 EXPORTER_VERSION = "exp6-v4"
 
 
-class ExportStage(str, Enum):
+class ExportStage(StrEnum):
     PREPARING = "preparing"
     STARTING_RENDERER = "starting_renderer"
     RASTERIZING = "rasterizing"

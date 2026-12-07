@@ -1951,7 +1951,7 @@ def _render_build_and_updates(info: BuildInfo) -> None:
     ):
         # One opaque request of at most 5 s inside a dialog: a spinner, not a
         # loading card.
-        with st.spinner("Asking GitHub…"):
+        with st.spinner("Asking GitHub…"):  # noqa: TID251
             st.session_state[_UPDATE_CHECK_KEY] = update_check.check_for_updates(
                 latest=_latest_release_cached
             )

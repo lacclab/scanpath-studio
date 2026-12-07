@@ -3,7 +3,7 @@ from __future__ import annotations
 import html
 import json
 import math
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from copy import deepcopy
@@ -825,7 +825,7 @@ _LAYER_OFF_REASON: ContextVar[str | None] = ContextVar("layer_off_reason", defau
 @contextmanager
 def _layer_off(
     label: str, *, off: bool, reason: str | None = None, caption: bool = True
-) -> Iterator[None]:
+) -> Generator[None]:
     """Grey every rail control rendered inside, while ``off``.
 
     ``label`` names the layer's toggle, so the reason reads as an instruction

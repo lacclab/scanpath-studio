@@ -60,7 +60,7 @@ uv run --extra lint ruff format .
   before starting it; closing it is the maintainer's sign-off, not yours.
   Conventions: CLAUDE.md → *Tracking work*.
 - `main` is protected: land work as a branch + PR, one commit per feature or
-  fix, with the issue in the subject (`fix(viz): … (#341)`).
+  fix, with the issue in the subject (`Keep the legend inside the export (#341)`).
 - Comments and docs describe the code as it is now; the history of a change
   belongs in its commit message, PR and issue.
 

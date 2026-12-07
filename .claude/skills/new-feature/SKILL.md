@@ -51,7 +51,7 @@ Optional passthrough columns go through the `WORD_OPTIONAL_FIELDS` /
    `_apply_url_preset` (read) and `_build_share_query` (write); add to
    `_URL_BOUNDED` if it needs clamping. Without this the Share widget won't
    round-trip it. A plot setting also goes into the settings file
-   (🔗 Share → File).
+   (🔗 Share → Settings file).
 3. **CLI** — a `render` flag in `cli.py` (follow the per-layer `--no-*`
    pattern).
 4. **Headless API** — a parameter on the relevant `api.py` builder

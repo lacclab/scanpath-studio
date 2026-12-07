@@ -84,6 +84,20 @@ def _spell_color(argv: list[str]) -> list[str]:
     return out
 
 
+#: Flags the CLI no longer takes, with what replaces each, so an old script is
+#: told the replacement instead of the nearest spelling.
+_REMOVED_FLAGS = {
+    "--compare-with": "use --compare-participant ID --compare-trial ID",
+    "--colorbars": "the colour bars show without it",
+    **{
+        f"--colorbar-{setting}": (
+            f"use --fixation-colorbar-{setting} and --heatmap-colorbar-{setting}"
+        )
+        for setting in ("orientation", "tickangle", "tickfont-size")
+    },
+}
+
+
 class _ShortErrorParser(argparse.ArgumentParser):
     """A parser whose error is three lines at most — the error, a
     "did you mean" for a misspelled flag, and where every option is listed —
@@ -106,14 +120,15 @@ class _ShortErrorParser(argparse.ArgumentParser):
             for flag in action.option_strings
             if flag.startswith("--")
         ]
-        hints = []
+        hints, replaced = [], []
         for token in match.group(1).split():
-            if not token.startswith("--"):
-                continue
-            close = difflib.get_close_matches(token.split("=")[0], known, n=1)
-            if close:
-                hints.append(close[0])
-        return f"Did you mean {', '.join(hints)}?" if hints else ""
+            flag = token.split("=")[0]
+            if flag in _REMOVED_FLAGS:
+                replaced.append(f"{flag} is gone; {_REMOVED_FLAGS[flag]}.")
+            elif flag.startswith("--"):
+                hints.extend(difflib.get_close_matches(flag, known, n=1))
+        did_you_mean = [f"Did you mean {', '.join(hints)}?"] if hints else []
+        return "\n".join([*replaced, *did_you_mean])
 
     def error(self, message: str):
         lines = [f"{self.prog}: error: {message}"]
@@ -3585,13 +3600,17 @@ def render(argv: list[str]) -> None:
         # Say it in the command's own terms before the API says it in
         # Python's. Both modes are made of fixations, and none are detected
         # from the samples. Decided for this trial, not the dataset.
-        for flag, given in (
-            ("--animate", args.animate),
-            ("--compare-participant", args.compare_ids is not None),
+        for flag, draws, given in (
+            ("--animate", "draws", args.animate),
+            (
+                "--compare-participant and --compare-trial",
+                "draw",
+                args.compare_ids is not None,
+            ),
         ):
             if given:
                 raise SystemExit(
-                    f"{flag} draws fixations, and this trial has none — only "
+                    f"{flag} {draws} fixations, and this trial has none — only "
                     "raw gaze samples, which Scanpath Studio does not turn into "
                     f"fixations. Drop {flag} to draw the samples."
                 )

@@ -149,7 +149,6 @@ class MetadataField:
     grain: str
     dtype: str
     source: str
-    n_unique: int
     n_missing: int
 
     @property
@@ -668,7 +667,6 @@ def build_trial_metadata(
                 grain=GRAIN_TRIAL,
                 dtype=dtype,
                 source=source_name,
-                n_unique=int(values.dropna().nunique()),
                 n_missing=int(values.isna().sum()),
             )
         )
@@ -1091,7 +1089,6 @@ def build_text_metadata(
                 grain=GRAIN_TEXT,
                 dtype=dtype,
                 source=source_name,
-                n_unique=int(values.dropna().nunique()),
                 n_missing=int(values.isna().sum()),
             )
         )
@@ -1388,7 +1385,6 @@ def build_participant_metadata(
                 grain=GRAIN_PARTICIPANT,
                 dtype=dtype,
                 source=source_name,
-                n_unique=int(values.dropna().nunique()),
                 n_missing=int(values.isna().sum()),
             )
         )

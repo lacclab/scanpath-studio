@@ -1,0 +1,1 @@
+The metadata field registry that the participant, trial and text metadata loaders return no longer carries `n_unique`, which nothing read; count a column's distinct values from the table, `meta.frame[column].nunique()`.

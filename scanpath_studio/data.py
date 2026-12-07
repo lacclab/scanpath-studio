@@ -5273,16 +5273,6 @@ def _shared_sample_raw_gaze() -> tuple[
     return normalize_raw_gaze(sample, schema), schema, tuple(sample.columns), ident
 
 
-def infer_raw_gaze_schema(raw_gaze: pd.DataFrame) -> dict[str, str] | None:
-    """Infer schema for raw millisecond-level gaze data."""
-    schema = propose_raw_gaze_schema(raw_gaze)
-    problems = validate_raw_gaze_schema(schema)
-    if problems:
-        st.error(f"Missing required raw gaze fields: {', '.join(problems)}")
-        return None
-    return schema
-
-
 def normalize_raw_gaze(
     raw_gaze: pd.DataFrame,
     schema: dict,
@@ -5369,24 +5359,6 @@ def normalize_raw_gaze(
         _carry_extra_columns(df, raw_gaze, keep_columns, skip)
     df = _preserve_composite_columns(df, raw_gaze, schema["trial"])
     return df
-
-
-def infer_word_schema(words: pd.DataFrame) -> dict[str, str] | None:
-    schema = propose_word_schema(words)
-    problems = validate_word_schema(schema)
-    if problems:
-        st.error(f"Words table problems: {'; '.join(problems)}")
-        return None
-    return schema
-
-
-def infer_fix_schema(fixations: pd.DataFrame) -> dict[str, str] | None:
-    schema = propose_fix_schema(fixations)
-    problems = validate_fix_schema(schema)
-    if problems:
-        st.error(f"Fixations table problems: {'; '.join(problems)}")
-        return None
-    return schema
 
 
 # Placeholder participant id for stimulus-level Words tables (no participant
@@ -5928,22 +5900,6 @@ def _plan_stimulus_join(
     )
     readings[_STIMULUS_KEY] = stimulus
     return join, readings, reading_key
-
-
-def plan_stimulus_join(
-    words: pd.DataFrame, fixations: pd.DataFrame
-) -> StimulusJoin | None:
-    """How :func:`broadcast_stimulus_words` attaches ``words``.
-
-    ``None`` when there is nothing to join: the words carry a Participant ID
-    (so they are not stimulus-level), or either frame is empty. Otherwise the
-    :class:`StimulusJoin` it would make — ``key=None`` when it would refuse.
-    ``harmonize_frames`` runs other fixups first (zero-padding reconciliation), so
-    for the join a load actually made, use :func:`harmonize_frames_with_join`.
-    """
-    if STIMULUS_WORDS_FLAG not in words.columns or words.empty or fixations.empty:
-        return None
-    return _plan_stimulus_join(words, fixations)[0]
 
 
 def _broadcast_stimulus_words(

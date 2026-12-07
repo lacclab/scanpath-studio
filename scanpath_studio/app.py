@@ -5584,16 +5584,6 @@ def dataset_row_counts(
     return DatasetRowCounts(measured, "loaded", differences)
 
 
-def published_dataset_counts(token: str, registry: dict | None = None) -> dict:
-    """The figures this catalogue publishes for a dataset, or ``{}``.
-
-    Reached through `dataset_about`, so a public corpus and a packaged source
-    answer the same way — and an upload answers ``{}``, which is the honest
-    answer: nothing here knows anything about it.
-    """
-    return dict(dataset_about(token, registry).get("published_counts") or {})
-
-
 def _counts_store() -> dict:
     store = st.session_state.get(DATASET_COUNTS_STORE_KEY)
     if not isinstance(store, dict):

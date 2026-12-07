@@ -1635,28 +1635,6 @@ def link_sets(state_key: str) -> bool:
     )
 
 
-def linked_state_keys() -> frozenset[str]:
-    """The session keys the open deep link carries a value for.
-
-    What the rail's design highlight is recomputed from on a link's first run:
-    a link built from a customized view opens on Custom, not on the design
-    whose own few settings it happens to match."""
-    try:
-        params = st.query_params
-    except Exception:
-        return frozenset()
-    return frozenset(
-        target
-        for url_key, (target, _coerce) in _URL_PRESETS.items()
-        if url_key in params
-    ) | frozenset(
-        key
-        for param, kind in LEGEND_PARAMS.items()
-        if param in params
-        for key in _legend_state(kind, {})
-    )
-
-
 #: A link to an added dataset this session doesn't hold, kept so the
 #: notice stays up (the link's params are dropped once it is read) until
 #: another dataset is opened: ``{"message": str, "choice": str | None}``.

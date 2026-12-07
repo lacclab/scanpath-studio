@@ -372,16 +372,13 @@ _SPOTLIGHT_STEPS = (
 )
 
 
-#: The stacking order of the floating card and its folded tab (written as a
-#: literal in `_CARD_CSS` / `_GUIDE_MOVE_CSS`, which are plain strings): above
-#: Streamlit's header (999990) and the Essentials | Full switch
-#: (`ui_mode.SWITCH_Z_INDEX`, which sits in the header's bar), so a tour never
-#: runs under either, and below Streamlit's popovers and modals (1000060 and up).
-GUIDE_Z_INDEX = 999995
-
 # The floating card: a keyed st.container pinned bottom-right via its
 # `.st-key-tour_card` class. Plain strings (no .format) so the CSS braces
-# don't need escaping.
+# don't need escaping. The card and its folded tab (`_GUIDE_MOVE_CSS`) stack at
+# z-index 999995: above Streamlit's header (999990) and the Essentials | Full
+# switch (`ui_mode.SWITCH_Z_INDEX`, which sits in the header's bar), so a tour
+# never runs under either, and below Streamlit's popovers and modals (1000060
+# and up).
 _CARD_CSS = """
 .st-key-tour_card {
     position: fixed;

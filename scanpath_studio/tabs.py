@@ -196,7 +196,6 @@ from scanpath_studio.constants import (
     md_literal,
     plural,
     preprocessing_enabled,
-    sentence_analysis_enabled,
     similarity_enabled,
     spoken,
     upload_limit_mb,
@@ -473,7 +472,6 @@ from scanpath_studio.utils import (
     trial_options_snapshot_key,
     trial_sort_is_set,
     trial_sort_keys,
-    unqualify_for_export,
 )
 
 if TYPE_CHECKING:
@@ -486,15 +484,6 @@ if TYPE_CHECKING:
 
 #: Published section names for bookmarks, recipes and tutorial steps.
 CORPUS_SUBTABS = ("Overview", "Per text", "Per sentence", "Per participant", "Groups")
-
-
-def corpus_subtabs() -> tuple[str, ...]:
-    """The published sections available in this build."""
-    return tuple(
-        name
-        for name in CORPUS_SUBTABS
-        if name != "Per sentence" or sentence_analysis_enabled()
-    )
 
 
 def _safe_filename(text: str) -> str:
@@ -4873,13 +4862,12 @@ def _compare_setups(
     return setups_comparable(setup_a, setup_b)
 
 
-# These four live in `utils.py`: the app, `api.compare_scanpaths` and
+# These three live in `utils.py`: the app, `api.compare_scanpaths` and
 # `cli.render --compare-*` all build cross-dataset comparison frames, and the
 # participant-namespacing rule must have exactly one definition. The private
 # names are aliases for this module's call sites and its tests.
 _qualify_for_compare = qualify_for_compare
 _qualified_participant = qualified_participant
-_unqualify_for_export = unqualify_for_export
 _align_compare_columns = align_compare_columns
 
 

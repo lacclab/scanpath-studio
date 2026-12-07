@@ -233,10 +233,10 @@ def test_switch_stacks_between_the_header_and_the_tour():
     and modals (1000060 and up)."""
     from scanpath_studio import tour
 
-    header = 999990
-    assert header < ui_mode.SWITCH_Z_INDEX < tour.GUIDE_Z_INDEX < 1000060
-    assert f"z-index: {tour.GUIDE_Z_INDEX};" in tour._CARD_CSS
-    assert f"z-index: {tour.GUIDE_Z_INDEX};" in tour._GUIDE_MOVE_CSS
+    header, guide = 999990, 999995
+    assert header < ui_mode.SWITCH_Z_INDEX < guide < 1000060
+    assert f"z-index: {guide};" in tour._CARD_CSS
+    assert f"z-index: {guide};" in tour._GUIDE_MOVE_CSS
 
 
 def test_the_status_widget_moves_out_from_under_the_switch():

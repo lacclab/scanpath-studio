@@ -1317,12 +1317,6 @@ def _saccade_filter_badge(key: str = "global_saccade_classes") -> str:
 # deterministic: returning to Scanpath cannot keep a colour, size, filter or
 # geometry edit made in Custom. The persistent Custom tile owns that hand-tuned
 # state and restores it exactly when selected again.
-_ILLUSTRATION_OVERRIDE_KEYS = (
-    "global_saccade_render_mode",
-    "global_fixation_snap_to_line",
-    "global_saccade_color_mode",
-    "global_fixation_opacity",
-)
 _PRE_ILLUSTRATION_STATE = "_quick_view_pre_illustration"
 _QUICK_VIEW_SELECTION_KEY = "_quick_view_selection"
 _QUICK_VIEW_CUSTOM_STATE = "_quick_view_custom_state"

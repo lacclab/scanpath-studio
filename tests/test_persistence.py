@@ -31,6 +31,7 @@ from scanpath_studio.persistence import (
     save_state,
 )
 from scanpath_studio.session_keys import DESIGN_PRESETS, SINGLE_COMPARE_TOGGLE
+from tests.conftest import is_restored
 
 
 def _dataset():
@@ -1646,7 +1647,7 @@ class TestMetadataTablesInTheRecoveryCache:
         restore_state(restored, tmp_path)
         md.activate_dataset(restored, "study")
         for grain in ("participant", "trial", "text"):
-            assert md.is_restored(restored, grain)
+            assert is_restored(restored, grain)
         assert restored[md.RAW_SESSION_KEY] is restored[md.SESSION_KEY].frame
 
     def test_a_table_already_attached_is_not_overwritten(self, tmp_path):
@@ -1661,7 +1662,7 @@ class TestMetadataTablesInTheRecoveryCache:
         restored = {md.OWNER_KEY: "study", md.SESSION_KEY: own}
         restore_state(restored, tmp_path)
         assert restored[md.SESSION_KEY] is own
-        assert not md.is_restored(restored, "participant")
+        assert not is_restored(restored, "participant")
         assert restored_summary(restored)["metadata"] == 2
 
     def test_attaching_or_changing_a_table_is_a_change_worth_saving(self, tmp_path):

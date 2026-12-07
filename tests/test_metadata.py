@@ -12,6 +12,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import metadata as md
+from tests.conftest import is_restored
 
 
 @pytest.fixture
@@ -228,13 +229,13 @@ class TestFilteringIsParticipantFiltering:
         # Loaded readers only — see TestControlsOnlyOfferLoadedReaders. p3 is in
         # the table but not in the data, so its age (19) is not a bound.
         assert md.options_for(meta, "native_language") == ["English", "Hebrew"]
-        assert md.bounds_for(meta, "age") == (24.0, 31.0)
-        # A constant column offers no useful range.
+        assert md.numeric_extent(meta, "age") == (24.0, 31.0)
+        # A constant column has its one value, shown in place of a slider.
         constant = md.build_participant_metadata(
             pd.DataFrame({"participant_id": ["p1", "p2"], "age": [30, 30]}),
             "participant_id",
         )
-        assert md.bounds_for(constant, "age") is None
+        assert md.numeric_extent(constant, "age") == (30.0, 30.0)
 
 
 class TestProjectionOntoTheTrialPath:
@@ -457,7 +458,7 @@ class TestARestoredTableSurvivesTheDataPage:
         at.run(timeout=90)
         assert not at.exception, at.exception
         assert md.SESSION_KEY not in at.session_state
-        assert not md.is_restored(at.session_state, "participant")
+        assert not is_restored(at.session_state, "participant")
 
     def test_removing_an_uploaded_file_still_detaches_it(self):
         """A table that *did* come from the uploader still goes when its file
@@ -504,12 +505,12 @@ class TestControlsOnlyOfferLoadedReaders:
         assert meta.report.only_in_table == ("p3",)
         # p3 is the only Hebrew speaker besides p1, and holds the min age (19).
         assert md.options_for(meta, "native_language") == ["English", "Hebrew"]
-        assert md.bounds_for(meta, "age") == (24.0, 31.0)
+        assert md.numeric_extent(meta, "age") == (24.0, 31.0)
 
     def test_an_unjoined_table_still_offers_everything(self, raw_table):
         """With no participant list there is nothing to hide behind."""
         built = md.build_participant_metadata(raw_table, "subject")
-        assert md.bounds_for(built, "age") == (19.0, 31.0)
+        assert md.numeric_extent(built, "age") == (19.0, 31.0)
 
 
 class TestAnImpossibleNarrowingEmptiesThePool:
@@ -1229,7 +1230,7 @@ class TestTablesBelongToADataset:
         session[md.SESSION_KEY] = self._readers("b.csv", "site")
         md.activate_dataset(session, "A")
         assert session[md.SESSION_KEY].source_name == "a.csv"
-        assert md.is_restored(session, "participant")
+        assert is_restored(session, "participant")
         md.activate_dataset(session, "B")
         assert session[md.SESSION_KEY].source_name == "b.csv"
         assert list(session[md.SESSION_KEY].names) == ["site"]

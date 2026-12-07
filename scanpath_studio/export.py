@@ -2673,20 +2673,6 @@ def apply_export_scope(combos: pd.DataFrame, options: ExportOptions) -> pd.DataF
     return _apply_scope(combos, options)
 
 
-def plan_export(
-    combos: pd.DataFrame,
-    words: pd.DataFrame,
-    fixations: pd.DataFrame,
-    options: ExportOptions,
-    raw_gaze: pd.DataFrame | None = None,
-) -> ExportPlan:
-    """The trial, screen and figure-file counts :func:`bulk_export` will
-    produce for these inputs and ``options``."""
-    scoped = _apply_scope(combos, options)
-    trials, units = count_export(scoped, words, fixations, raw_gaze, options.screens)
-    return plan_from_counts(trials, units, options)
-
-
 def count_export_units(
     combos: pd.DataFrame,
     words: pd.DataFrame,

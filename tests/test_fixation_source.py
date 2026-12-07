@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import api, data, export, fixation_source, preprocessing
+from tests.conftest import infer_fix_schema
 
 
 def load_reading(tmp_path):
@@ -70,10 +71,10 @@ def test_remapping_retains_only_previously_recorded_input_cells():
     raw = pd.DataFrame(
         [{"participant_id": "p", "trial_id": "t", "x": 21, "y": 20, "FPOGD": 0.04}]
     )
-    schema = data.infer_fix_schema(raw)
+    schema = infer_fix_schema(raw)
     ordinary = data.normalize_fixations(raw, schema)
     recorded = data.normalize_fixations(raw, schema, keep_source_cells=True)
-    mapping = data.infer_fix_schema(ordinary)
+    mapping = infer_fix_schema(ordinary)
 
     remapped = data.remap_normalized_frame(ordinary, mapping, kind="fixations")
     assert not fixation_source.PRIVATE_COLUMNS.intersection(ordinary)

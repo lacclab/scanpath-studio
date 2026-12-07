@@ -15,7 +15,6 @@ from scanpath_studio.data import frame_fingerprint
 from scanpath_studio.export import (
     ExportOptions,
     bulk_export,
-    plan_export,
     screen_choices,
 )
 from scanpath_studio.measures import compute_per_word_measures, enrich_fixations
@@ -36,6 +35,7 @@ from scanpath_studio.tabs import (
     _c_derived_tables,
     _part_catalog_for_display,
 )
+from tests.conftest import plan_export
 
 
 def _multipart_navigator_app():

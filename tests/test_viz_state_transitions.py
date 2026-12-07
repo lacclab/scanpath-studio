@@ -94,7 +94,13 @@ def test_restored_illustration_without_snapshot_can_exit_to_scanpath(monkeypatch
     controls._apply_view_preset("scanpath")
 
     assert controls._active_quick_view() == "scanpath"
-    for key in controls._ILLUSTRATION_OVERRIDE_KEYS:
+    # The styling Illustration alone changes goes back to the defaults.
+    for key in (
+        "global_saccade_render_mode",
+        "global_fixation_snap_to_line",
+        "global_saccade_color_mode",
+        "global_fixation_opacity",
+    ):
         assert store[key] == controls._VIZ_WIDGET_DEFAULTS[key]
 
 

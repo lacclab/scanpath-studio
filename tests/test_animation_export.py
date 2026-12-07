@@ -28,7 +28,7 @@ from scanpath_studio.animation_export import (
     mime_for,
 )
 from scanpath_studio.file_citation import stamp
-from scanpath_studio.plots import animation_playback_ms, make_scanpath_animation
+from scanpath_studio.plots import animation_timeline_summary, make_scanpath_animation
 
 _MP4_DT_MS = 1000.0 / 60.0  # the module's fixed MP4 timebase
 
@@ -483,7 +483,8 @@ class TestRealTimeClip:
     ):
         captured = self._capture(monkeypatch, fmt)
         export_animation(anim_fig, fmt=fmt)
-        _span, playback_ms = animation_playback_ms([normalized_fixations_df], 1.0)
+        summary = animation_timeline_summary([normalized_fixations_df], 1.0)
+        playback_ms = summary["playback_ms"]
         assert captured["n"] == len(anim_fig.frames)
         assert captured["n"] * captured["dur"] == pytest.approx(playback_ms)
 
@@ -599,7 +600,8 @@ class TestEndToEnd:
             playback_speed=speed,
         )
         n = len(fig.frames)
-        _span, playback_ms = animation_playback_ms([normalized_fixations_df], speed)
+        summary = animation_timeline_summary([normalized_fixations_df], speed)
+        playback_ms = summary["playback_ms"]
         frame_ms = playback_ms / n
         try:
             data = export_animation(

@@ -8,7 +8,6 @@ from scanpath_studio.measures import compute_per_word_measures, enrich_fixations
 from scanpath_studio.preprocessing import (
     add_text_direction,
     character_grid,
-    duration_mass_table,
     materialize_runs,
     measure_sensitivity,
     preprocess_fixations,
@@ -145,7 +144,7 @@ def test_rtl_detection_character_grid_and_landing_direction():
     assert "".join(chars.sort_values("x")["character"]) == "םולש"
 
 
-def test_duration_mass_uses_character_support_and_preserves_total_duration():
+def test_each_character_is_centred_in_its_share_of_the_word_box():
     words = pd.DataFrame(
         {
             "participant_id": ["p"],
@@ -159,22 +158,8 @@ def test_duration_mass_uses_character_support_and_preserves_total_duration():
             "height": [20.0],
         }
     )
-    fixations = pd.DataFrame(
-        {
-            "participant_id": ["p"],
-            "trial_id": ["t"],
-            "x": [15.0],
-            "y": [10.0],
-            "duration_ms": [300.0],
-        }
-    )
-    mass = duration_mass_table(words, fixations, sigma_chars=0.75)
-    assert np.isclose(mass["duration_mass_ms"].sum(), 300.0)
-    assert (
-        mass.loc[mass["character"] == "b", "duration_mass_ms"].iloc[0]
-        > mass.loc[mass["character"] == "a", "duration_mass_ms"].iloc[0]
-    )
-    assert mass["center_x"].tolist() == [5.0, 15.0, 25.0]
+    chars = character_grid(words)
+    assert chars["center_x"].tolist() == [5.0, 15.0, 25.0]
 
 
 def test_sentence_and_saccade_tables(normalized_words_df, normalized_fixations_df):

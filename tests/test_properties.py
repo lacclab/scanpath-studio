@@ -13,6 +13,7 @@ import copy
 import functools
 import io
 import json
+import math
 import zipfile
 from urllib.parse import parse_qsl
 
@@ -722,7 +723,7 @@ def test_a_category_keeps_its_colour_in_every_figure_of_its_dataset(vocabulary, 
     assert figure[stranger] not in colors
     if len(vocabulary) <= len(plots._CATEGORY_PALETTE):
         labs = [plots._color_lab(color) for color in colors]
-        assert all(plots._delta_e(a, b) >= 23 for a, b in combinations(labs, 2))
+        assert all(math.dist(a, b) >= 23 for a, b in combinations(labs, 2))
 
 
 @given(

@@ -135,15 +135,15 @@ class TestTheFilterReaders:
         assert md.options_for(_participants(), "cohort") == ["A", "B"]
 
     def test_numeric_bounds_come_back_as_a_pair(self):
-        assert md.bounds_for(_participants(), "age") == (21.0, 44.0)
+        assert md.numeric_extent(_participants(), "age") == (21.0, 44.0)
 
     def test_an_unknown_field_answers_empty(self):
         assert md.options_for(_participants(), "nope") == []
-        assert md.bounds_for(_participants(), "nope") is None
+        assert md.numeric_extent(_participants(), "nope") is None
 
     def test_no_table_answers_empty(self):
         assert md.options_for(None, "cohort") == []
-        assert md.bounds_for(None, "age") is None
+        assert md.numeric_extent(None, "age") is None
 
     def test_options_are_dtype_agnostic_the_field_registry_picks_the_widget(self):
         """`options_for` answers for any field; which *control* to build comes
@@ -153,15 +153,15 @@ class TestTheFilterReaders:
         assert table.field("age").is_numeric
         assert not table.field("cohort").is_numeric
 
-    def test_a_constant_numeric_field_has_no_bounds(self):
-        """min == max is not a range: a slider over it cannot be moved, and the
-        filter it builds can only be a no-op or an empty pool."""
+    def test_a_constant_numeric_field_is_its_one_value(self):
+        """min == max is not a range: the panel shows that value in place of a
+        slider, which Streamlit refuses to draw with equal ends."""
         table = md.build_participant_metadata(
             pd.DataFrame({"participant_id": ["p1", "p2"], "age": [30, 30]}),
             "participant_id",
             participants=["p1", "p2"],
         )
-        assert md.bounds_for(table, "age") is None
+        assert md.numeric_extent(table, "age") == (30.0, 30.0)
 
     def test_options_come_from_the_loaded_readers_only(self):
         """A value belonging to a reader the report just called "not in the

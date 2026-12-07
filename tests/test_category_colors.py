@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import io
 import json
+import math
 import time
 import zipfile
 from itertools import combinations
@@ -46,7 +47,8 @@ def _readings(fixations: pd.DataFrame) -> list[tuple[str, str]]:
 
 def _closest(colors) -> float:
     labs = [plots._color_lab(color) for color in colors]
-    return min(plots._delta_e(a, b) for a, b in combinations(labs, 2))
+    # CIE76 ΔE*ab: the Euclidean distance between two CIELAB colours.
+    return min(math.dist(a, b) for a, b in combinations(labs, 2))
 
 
 def _marker_colors(fig, trial: pd.DataFrame, column: str) -> dict[str, set[str]]:
@@ -170,7 +172,7 @@ def test_a_label_the_vocabulary_lacks_still_gets_its_own_colour():
     assert all(mapping[label] == whole[label] for label in shown)
     others = [whole[label] for label in vocabulary]
     stranger = plots._color_lab(mapping["stranger"])
-    gap = min(plots._delta_e(stranger, plots._color_lab(c)) for c in others)
+    gap = min(math.dist(stranger, plots._color_lab(c)) for c in others)
     assert gap >= plots._CATEGORY_FALLBACK_DELTA_E
 
 

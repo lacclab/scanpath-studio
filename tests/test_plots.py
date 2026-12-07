@@ -23,8 +23,8 @@ from scanpath_studio.plots import (
     _saccade_arrow_markers,
     _width_fit_font,
     _word_label_font_px,
-    animation_playback_ms,
     animation_player_post_script,
+    animation_timeline_summary,
     build_critical_span_overlay,
     build_word_boxes,
     make_comparison_figure,
@@ -1664,8 +1664,8 @@ class TestAnimationPlayer:
         assert len(times) == len(fig.frames)
         assert times[0] == 0
         assert times == sorted(times)
-        span, _playback = animation_playback_ms([normalized_fixations_df], 4.0)
-        assert times[-1] == pytest.approx(span)
+        summary = animation_timeline_summary([normalized_fixations_df], 4.0)
+        assert times[-1] == pytest.approx(summary["reading_span_ms"])
 
     def test_autoplay_off_still_gets_the_player(
         self, normalized_words_df, normalized_fixations_df
@@ -2177,12 +2177,14 @@ class TestAnimationPlaybackTiming:
         # what it takes — and what the side panel quotes — is the reading span
         # divided by the speed, not n_frames × Play's frame duration (a floored,
         # truncated duration that Play would overrun).
-        span, playback_ms = animation_playback_ms([normalized_fixations_df], speed)
+        summary = animation_timeline_summary([normalized_fixations_df], speed)
+        span, playback_ms = summary["reading_span_ms"], summary["playback_ms"]
         assert span > 0
         assert playback_ms == pytest.approx(span / speed)
 
     def test_playback_ms_empty(self):
-        assert animation_playback_ms([], 1.0) == (0.0, 0.0)
+        summary = animation_timeline_summary([], 1.0)
+        assert (summary["reading_span_ms"], summary["playback_ms"]) == (0.0, 0.0)
 
     def test_frame_floor_clamps_fast_playback(self, normalized_words_df):
         # Plotly's own Play — what a figure plays with where the player script
@@ -2231,7 +2233,7 @@ class TestAnimationPlaybackTiming:
                 "order_in_trial": [1, 2, 3],
             }
         )
-        span_ms, _playback = animation_playback_ms([fix], 1.0)
+        span_ms = animation_timeline_summary([fix], 1.0)["reading_span_ms"]
         assert span_ms == 630  # 200+250+180, NOT ~2 ms
 
     def test_single_mode_color_is_canonical_from_b_slot(
@@ -3187,12 +3189,14 @@ class TestCategoryColors:
 
     @staticmethod
     def _closest(colors) -> float:
+        import math
         from itertools import combinations
 
-        from scanpath_studio.plots import _color_lab, _delta_e
+        from scanpath_studio.plots import _color_lab
 
         labs = [_color_lab(c) for c in colors]
-        return min(_delta_e(a, b) for a, b in combinations(labs, 2))
+        # CIE76 ΔE*ab: the Euclidean distance between two CIELAB colours.
+        return min(math.dist(a, b) for a, b in combinations(labs, 2))
 
     def test_the_palette_is_well_separated_and_apart_from_the_missing_grey(self):
         from scanpath_studio.plots import _CATEGORY_MISSING, _CATEGORY_PALETTE
@@ -3242,12 +3246,13 @@ class TestCategoryColors:
         assert _category_color_map(others) == _category_color_map(others[::-1])
 
     def test_a_scanpaths_own_colour_is_never_a_fill(self):
+        import math
+
         from scanpath_studio.plots import (
             _CATEGORY_AVOID_DELTA_E,
             _CATEGORY_PALETTE,
             _category_color_map,
             _color_lab,
-            _delta_e,
         )
 
         outlines = ["#1f77b4", "#e45756", _CATEGORY_PALETTE[0]]
@@ -3255,7 +3260,7 @@ class TestCategoryColors:
         mapping = _category_color_map([*labels, None], outlines)
         for label in labels:
             for outline in outlines:
-                gap = _delta_e(_color_lab(mapping[label]), _color_lab(outline))
+                gap = math.dist(_color_lab(mapping[label]), _color_lab(outline))
                 assert gap >= _CATEGORY_AVOID_DELTA_E
         assert _category_color_map([None], ["#777777"])[None] == "#aaaaaa"
 

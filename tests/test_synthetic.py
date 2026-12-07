@@ -85,12 +85,11 @@ def test_synthetic_source_through_app_pipeline():
     (the app's load path) and still yield the ground-truth measures."""
     from scanpath_studio.data import (
         compute_word_metrics,
-        infer_fix_schema,
-        infer_word_schema,
         normalize_fixations,
         normalize_words,
     )
     from scanpath_studio.synthetic import load_synthetic_data
+    from tests.conftest import infer_fix_schema, infer_word_schema
 
     words, fixations = load_synthetic_data()
     words_n = normalize_words(words, infer_word_schema(words))

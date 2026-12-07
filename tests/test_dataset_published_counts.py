@@ -44,6 +44,12 @@ def _measure(words, fixations, raw_gaze=None, key=("k",)) -> dict:
     )
 
 
+def _published(token: str) -> dict:
+    """The figures the catalogue publishes for a dataset, or ``{}``, read as the
+    dataset table reads them: through `dataset_about`."""
+    return dict(app.dataset_about(token).get("published_counts") or {})
+
+
 def _normalized_sample() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     words_raw, fixations_raw = load_sample_data()
     return (
@@ -104,14 +110,14 @@ class TestDatasetsThatShipHere:
     def test_the_demo_figures_match_the_bundled_corpus(self):
         words, fixations, raw_gaze = _normalized_sample()
         measured = _measure(words, fixations, raw_gaze, key=("demo",))
-        published = app.published_dataset_counts(DEMO_CHOICE)
+        published = _published(DEMO_CHOICE)
         assert published, "the bundled demo publishes no figures"
         assert published == {k: v for k, v in measured.items() if v is not None}
 
     def test_the_synthetic_figures_match_the_fixture(self):
         words, fixations = load_synthetic_data()
         measured = _measure(words, fixations, key=("synthetic",))
-        published = app.published_dataset_counts(SYNTHETIC_CHOICE)
+        published = _published(SYNTHETIC_CHOICE)
         assert published, "the synthetic trial publishes no figures"
         assert published == {k: v for k, v in measured.items() if v is not None}
 
@@ -200,7 +206,7 @@ class TestTheLookup:
         """`dataset_about` hands out the entry's own figures; a caller that
         edited them in place would be editing the catalogue for the session."""
         app.dataset_about(DEMO_CHOICE)["published_counts"]["Participants"] = 999
-        assert app.published_dataset_counts(DEMO_CHOICE)["Participants"] == 2
+        assert _published(DEMO_CHOICE)["Participants"] == 2
 
 
 class TestTrialsAreTrialsNotTrialIds:
@@ -350,12 +356,12 @@ class TestTextsAreCountedFromEveryTable:
 
 @pytest.mark.parametrize("token", [DEMO_CHOICE, SYNTHETIC_CHOICE])
 def test_the_packaged_sources_publish_figures(token):
-    assert app.published_dataset_counts(token)
+    assert _published(token)
 
 
 def test_the_public_corpora_publish_figures():
     """A corpus nobody has opened still has a filled row."""
-    assert app.published_dataset_counts("PoTeC — Potsdam Textbook Corpus")
+    assert _published("PoTeC — Potsdam Textbook Corpus")
 
 
 @pytest.mark.parametrize("regime", list(app.ONESTOP_REGIME_CHOICES))
@@ -364,7 +370,7 @@ def test_a_onestop_regime_publishes_only_its_own_measured_figures(regime):
     never quotes them. The reports are pinned to one OSF version, which makes a
     regime's own count stable enough to publish: a counted regime shows exactly what was
     measured, and one not yet counted says *Not counted* until it is opened."""
-    published = app.published_dataset_counts(app.ONESTOP_REGIME_CHOICES[regime])
+    published = _published(app.ONESTOP_REGIME_CHOICES[regime])
     assert published == app._ONESTOP_REGIME_COUNTS.get(regime, {})
     if published:
         assert set(published) <= set(app.DATASET_COUNT_FIELDS)

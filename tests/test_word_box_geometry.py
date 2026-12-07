@@ -351,11 +351,8 @@ class TestTheGlyphsStayWhereTheStimulusHadThem:
 
 def test_the_bundled_demo_is_recognised_as_a_tiling_layout():
     """The bundled demo is detected as tiling, with a 19 px space."""
-    from scanpath_studio.data import (
-        infer_word_schema,
-        load_sample_data,
-        normalize_words,
-    )
+    from scanpath_studio.data import load_sample_data, normalize_words
+    from tests.conftest import infer_word_schema
 
     words_raw, _ = load_sample_data()
     words = normalize_words(words_raw, infer_word_schema(words_raw))

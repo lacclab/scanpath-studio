@@ -17,7 +17,7 @@ import argparse
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, constants, controls, feedback, tabs
+from scanpath_studio import api, constants, controls, corpus_navigation, feedback, tabs
 from tests.conftest import APP_SCRIPT, SUBTAB_KEY, pin_view
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -411,17 +411,16 @@ class TestPerSentenceGate:
 
     def test_it_is_hidden_by_default(self):
         assert not constants.sentence_analysis_enabled()
-        assert "Per sentence" not in tabs.corpus_subtabs()
-        assert tabs.corpus_subtabs() == (
-            "Overview",
-            "Per text",
-            "Per participant",
-            "Groups",
-        )
+        assert corpus_navigation.destinations() == ["Texts", "Participants", "Groups"]
 
     def test_the_experimental_flag_brings_it_back(self, monkeypatch):
         monkeypatch.setenv("SCANPATH_EXPERIMENTAL", "1")
-        assert tabs.corpus_subtabs() == tabs.CORPUS_SUBTABS
+        assert corpus_navigation.destinations() == [
+            "Texts",
+            "Participants",
+            "Groups",
+            "Sentences",
+        ]
 
     def test_the_corpus_view_draws_the_public_subtabs_and_no_sentence_table(
         self, monkeypatch

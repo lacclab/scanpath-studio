@@ -14,8 +14,6 @@ import plotly.graph_objects as go
 import pytest
 
 from scanpath_studio.data import (
-    infer_fix_schema,
-    infer_word_schema,
     load_sample_data,
     normalize_fixations,
     normalize_words,
@@ -26,6 +24,7 @@ from scanpath_studio.plots import (
     _saccade_arrow_markers,
     make_scanpath_figure,
 )
+from tests.conftest import infer_fix_schema, infer_word_schema
 
 
 def _two_fixations(x0: float, y0: float, x1: float, y1: float) -> pd.DataFrame:

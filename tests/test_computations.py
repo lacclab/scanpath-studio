@@ -17,6 +17,15 @@ import pytest
 from scanpath_studio import computations as reg
 
 REPO = Path(__file__).resolve().parents[1]
+#: Every register entry, by its id.
+BY_ID = {entry.id: entry for entry in reg.REGISTER}
+#: The statuses an entry may claim.
+STATUSES = (
+    reg.STATUS_VERIFIED,
+    reg.STATUS_PARTIAL,
+    reg.STATUS_UNVERIFIED,
+    reg.STATUS_CONVENTION,
+)
 
 
 class TestSchema:
@@ -34,7 +43,7 @@ class TestSchema:
             assert entry.summary.endswith("."), f"{entry.id}: summary is a sentence"
             assert entry.formula, f"{entry.id}: no formula"
             assert entry.category in reg.CATEGORIES, f"{entry.id}: {entry.category}"
-            assert entry.status in reg.STATUSES, f"{entry.id}: {entry.status}"
+            assert entry.status in STATUSES, f"{entry.id}: {entry.status}"
             assert entry.consumers, f"{entry.id}: names no consumer"
 
     def test_a_verified_entry_names_the_test_that_verifies_it(self):
@@ -81,13 +90,13 @@ class TestNothingUserVisibleIsMissing:
     def test_every_drift_correction_algorithm_is_covered(self):
         from scanpath_studio.alignment import ALGORITHMS
 
-        entry = reg.BY_ID["align.algorithms"]
+        entry = BY_ID["align.algorithms"]
         for name in ALGORITHMS:
             assert name in entry.formula, f"algorithm '{name}' is not listed"
 
     def test_the_similarity_metric_is_covered(self):
-        assert "sim.nld" in reg.BY_ID
-        assert reg.BY_ID["sim.nld"].unit.startswith("dimensionless")
+        assert "sim.nld" in BY_ID
+        assert BY_ID["sim.nld"].unit.startswith("dimensionless")
 
     def test_each_category_is_populated(self):
         """An empty category means a whole class of work goes undescribed."""
@@ -109,7 +118,7 @@ class TestKnownInconsistenciesAreRecorded:
     entries carry what changed and why."""
 
     def test_the_saccade_amplitude_units_finding_is_recorded(self):
-        entry = reg.BY_ID["fix.saccade_amplitude"]
+        entry = BY_ID["fix.saccade_amplitude"]
         assert entry.unit == "px"
         assert "_deg" in entry.precedence
 
@@ -119,15 +128,15 @@ class TestKnownInconsistenciesAreRecorded:
         say how the two scales relate — a reader landing on either one must not
         conclude that a tiling box's right edge (the experiment's, including the
         trailing space) is where its letters end."""
-        advance = reg.BY_ID["geom.word_char_advance"]
+        advance = BY_ID["geom.word_char_advance"]
         assert "width / len(text)" in advance.precedence
         for consumer in (
             "measure.landing_position",
             "agg.landing_curve",
         ):
             assert consumer in advance.precedence
-            assert "word_char_advance" in reg.BY_ID[consumer].formula
-        bounds = reg.BY_ID["geom.word_box_bounds"]
+            assert "word_char_advance" in BY_ID[consumer].formula
+        bounds = BY_ID["geom.word_box_bounds"]
         assert "between" in bounds.precedence
         assert "word_char_advance" in bounds.precedence
         assert "word_glyph_span" in bounds.precedence

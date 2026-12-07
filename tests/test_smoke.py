@@ -15,8 +15,6 @@ from scanpath_studio.aggregation import MEASURES, corpus_overview
 from scanpath_studio.api import plot_corpus_figure
 from scanpath_studio.data import (
     compute_word_metrics,
-    infer_fix_schema,
-    infer_word_schema,
     load_sample_data,
     normalize_fixations,
     normalize_words,
@@ -26,6 +24,7 @@ from scanpath_studio.plots import (
     make_scanpath_animation,
     make_scanpath_figure,
 )
+from tests.conftest import infer_fix_schema, infer_word_schema
 
 
 @pytest.fixture(scope="module")

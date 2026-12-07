@@ -305,6 +305,7 @@ class TestEyeLinkAmplitudesStayInDegrees:
 
     def test_normalization_gives_each_source_column_its_own_name(self):
         from scanpath_studio import data as data_mod
+        from tests.conftest import infer_fix_schema
 
         raw = pd.DataFrame(
             {
@@ -318,7 +319,7 @@ class TestEyeLinkAmplitudesStayInDegrees:
                 "PREVIOUS_SAC_AMPLITUDE": [0.8, 1.9],
             }
         )
-        schema = data_mod.infer_fix_schema(raw)
+        schema = infer_fix_schema(raw)
         keep = data_mod.compute_keep_columns(schema, optional_sources=list(raw.columns))
         out = data_mod.normalize_fixations(raw, schema, keep_columns=keep)
         assert out["next_saccade_amplitude_deg"].tolist() == [1.9, 2.1]

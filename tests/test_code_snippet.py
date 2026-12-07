@@ -18,7 +18,12 @@ import pytest
 from scanpath_studio import api, cli, url_state
 from scanpath_studio import code_snippet as cs
 from scanpath_studio.plots import palette_slug
-from tests.conftest import APP_SCRIPT
+from tests.conftest import (
+    APP_SCRIPT,
+    infer_fix_schema,
+    infer_raw_gaze_schema,
+    infer_word_schema,
+)
 
 
 def _state(kind: str = "static", **overrides) -> cs.FigureState:
@@ -1646,13 +1651,11 @@ def hand_mapped_second_dataset(tmp_path):
 
     import pandas as pd
 
-    from scanpath_studio import data
-
     sample = Path(cs.__file__).parent / "sample_data"
     paths, schemas = [], {}
     for name, infer, option in (
-        ("ia", data.infer_word_schema, "word_schema"),
-        ("fixations", data.infer_fix_schema, "fix_schema"),
+        ("ia", infer_word_schema, "word_schema"),
+        ("fixations", infer_fix_schema, "fix_schema"),
     ):
         frame = pd.read_parquet(sample / f"{name}.parquet")
         mapped = {field: column for field, column in infer(frame).items() if column}
@@ -1955,15 +1958,13 @@ def test_render_reads_bs_raw_gaze_under_its_mapping(
     ``--compare-raw-gaze-schema`` and draw under B's scanpath."""
     import pandas as pd
 
-    from scanpath_studio import data
-
     _words, _fixations, participant, trial = demo_trial
     b_words, b_fixations, schemas = hand_mapped_second_dataset
     gaze = pd.read_parquet(
         cs.__file__.rsplit("/", 1)[0] + "/sample_data/raw_gaze.parquet"
     )
     gaze = gaze[gaze["unique_trial_id"] == trial]
-    mapped = {f: c for f, c in data.infer_raw_gaze_schema(gaze).items() if c}
+    mapped = {f: c for f, c in infer_raw_gaze_schema(gaze).items() if c}
     opaque = {column: f"g{i}" for i, column in enumerate(mapped.values())}
     gaze.rename(columns=opaque).to_parquet(tmp_path / "b_gaze.parquet")
     gaze_schema = {field: opaque[column] for field, column in mapped.items()}

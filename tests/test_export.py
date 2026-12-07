@@ -1407,8 +1407,9 @@ class TestExportPlan:
     def test_screens_and_formats_multiply(
         self, minimal_combos, minimal_words, minimal_fixations
     ):
-        from scanpath_studio.export import describe_plan, plan_export
+        from scanpath_studio.export import describe_plan
         from scanpath_studio.plots import SCANPATH_LAYER_ORDER
+        from tests.conftest import plan_export
 
         words, fixations = self._multipart(minimal_words, minimal_fixations)
         options = ExportOptions(include_png=True, include_svg=True)
@@ -1425,7 +1426,7 @@ class TestExportPlan:
     def test_the_plan_matches_what_the_build_writes(
         self, minimal_combos, minimal_words, minimal_fixations, base_settings
     ):
-        from scanpath_studio.export import plan_export
+        from tests.conftest import plan_export
 
         words, fixations = self._multipart(minimal_words, minimal_fixations)
         options = ExportOptions(
@@ -1531,7 +1532,7 @@ def test_bundle_html_follows_the_self_contained_choice(
 def test_an_unresolved_scope_never_widens_the_bundle(
     minimal_combos, minimal_words, minimal_fixations, scope, selection, expected
 ):
-    from scanpath_studio.export import plan_export
+    from tests.conftest import plan_export
 
     combos = minimal_combos.drop(columns="text_id")
     options = ExportOptions(

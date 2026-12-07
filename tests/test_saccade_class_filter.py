@@ -28,14 +28,13 @@ import pytest
 
 from scanpath_studio.constants import SACCADE_CLASS_ORDER
 from scanpath_studio.data import (
-    infer_fix_schema,
-    infer_word_schema,
     load_sample_data,
     normalize_fixations,
     normalize_words,
 )
 from scanpath_studio.measures import classify_saccades
 from scanpath_studio.plots import make_scanpath_figure
+from tests.conftest import infer_fix_schema, infer_word_schema
 
 _LINE_NAMES = {
     "saccades",

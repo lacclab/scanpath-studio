@@ -500,11 +500,10 @@ def numeric_extent(metadata, name: str) -> tuple[float, float] | None:
     """``(min, max)`` of a numeric field over the loaded records, **equal ends
     included** — or ``None`` when no loaded record has a value.
 
-    :func:`bounds_for` and its siblings answer "is there a range to slide
-    over?" and so return ``None`` for a constant field. This one answers "what
-    values are there?", which a constant field still has: the filter panel
-    shows it as a fixed value, and its *Keep unknown values* choice can still
-    leave out the records that have none. Works on any of the three tables.
+    It answers "what values are there?", which a constant field still has: the
+    filter panel shows it as a fixed value rather than a slider, and its *Keep
+    unknown values* choice can still leave out the records that have none.
+    Works on any of the three tables.
     """
     if metadata is None or metadata.frame.empty or name not in metadata.frame.columns:
         return None
@@ -848,29 +847,6 @@ def trial_options_for(metadata: TrialMetadata | None, name: str) -> list[str]:
     return sorted({str(value) for value in metadata.joined_frame[name].dropna()})
 
 
-def trial_bounds_for(
-    metadata: TrialMetadata | None, name: str
-) -> tuple[float, float] | None:
-    """``(min, max)`` of a numeric trial field over the loaded trials, or
-    ``None`` when it has no range.
-
-    A field with one value over the loaded trials — a one-row table, or a pilot
-    whose trials all share it — has no range, the rule :func:`bounds_for` and
-    :func:`text_bounds_for` follow. Returning ``(20.0, 20.0)`` would hand the
-    filter panel a slider Streamlit refuses to draw, which stops the whole
-    Scanpath view.
-    """
-    if metadata is None or metadata.frame.empty or name not in metadata.frame.columns:
-        return None
-    numeric = pd.to_numeric(metadata.joined_frame[name], errors="coerce").dropna()
-    if numeric.empty:
-        return None
-    low, high = float(numeric.min()), float(numeric.max())
-    if low == high:
-        return None
-    return low, high
-
-
 def trial_to_payload(metadata: TrialMetadata | None) -> dict | None:
     """Serialize the trial table for save & restore."""
     if metadata is None or metadata.frame.empty:
@@ -1198,21 +1174,6 @@ def text_options_for(metadata: TextMetadata | None, name: str) -> list[str]:
     if metadata is None or metadata.frame.empty or name not in metadata.frame.columns:
         return []
     return sorted({str(value) for value in metadata.joined_frame[name].dropna()})
-
-
-def text_bounds_for(
-    metadata: TextMetadata | None, name: str
-) -> tuple[float, float] | None:
-    """``(min, max)`` of a numeric text field, or ``None`` when it has no range."""
-    if metadata is None or metadata.frame.empty or name not in metadata.frame.columns:
-        return None
-    numeric = pd.to_numeric(metadata.joined_frame[name], errors="coerce").dropna()
-    if numeric.empty:
-        return None
-    low, high = float(numeric.min()), float(numeric.max())
-    if low == high:
-        return None
-    return low, high
 
 
 def text_to_payload(metadata: TextMetadata | None) -> dict | None:
@@ -1568,21 +1529,6 @@ def options_for(metadata: ParticipantMetadata | None, name: str) -> list[str]:
     return sorted({str(value) for value in values})
 
 
-def bounds_for(
-    metadata: ParticipantMetadata | None, name: str
-) -> tuple[float, float] | None:
-    """``(min, max)`` of a numeric field, or ``None`` when it has no range."""
-    if metadata is None or metadata.frame.empty or name not in metadata.frame.columns:
-        return None
-    numeric = pd.to_numeric(metadata.joined_frame[name], errors="coerce").dropna()
-    if numeric.empty:
-        return None
-    low, high = float(numeric.min()), float(numeric.max())
-    if low == high:
-        return None
-    return low, high
-
-
 # -----------------------------------------------------------------------------
 # Serialization — the on-device recovery cache (see `session_payloads` below)
 # and the payload `api`/`cli` hand in. Records rather than a pickled frame, so
@@ -1752,11 +1698,6 @@ def mark_restored(session, grain: str, attached) -> None:
     session[key] = attached
     session[raw] = attached.frame
     session[file] = RESTORED_FILE_SIGNATURE
-
-
-def is_restored(session, grain: str) -> bool:
-    """Whether ``grain``'s attached table came back without a file behind it."""
-    return session.get(_GRAIN_KEYS[grain][2]) == RESTORED_FILE_SIGNATURE
 
 
 def restore_payloads(session, payloads) -> int:

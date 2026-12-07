@@ -77,10 +77,10 @@ class TestThePartHeadline:
         hover-only, not a caption line under every part."""
         import streamlit as st
 
-        from scanpath_studio.wizard_shell import EDITOR_STEPS_BY_ID, part
+        from scanpath_studio.wizard_shell import EDITOR_STEPS, part
 
         st.session_state.clear()
-        step = EDITOR_STEPS_BY_ID["edit_identity"]
+        step = next(s for s in EDITOR_STEPS if s.id == "edit_identity")
         rendered: list[str] = []
 
         class _Host:

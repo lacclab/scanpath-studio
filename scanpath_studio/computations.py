@@ -67,13 +67,6 @@ STATUS_PARTIAL = "Partially verified"
 STATUS_UNVERIFIED = "Unverified"
 STATUS_CONVENTION = "Intentional convention"
 
-STATUSES: tuple[str, ...] = (
-    STATUS_VERIFIED,
-    STATUS_PARTIAL,
-    STATUS_UNVERIFIED,
-    STATUS_CONVENTION,
-)
-
 
 @dataclass(frozen=True)
 class Computation:
@@ -1586,8 +1579,6 @@ REGISTER: tuple[Computation, ...] = (
         tests=("tests/test_illustration.py", "tests/test_disclosure.py"),
     ),
 )
-
-BY_ID = {entry.id: entry for entry in REGISTER}
 
 #: Entries the default build does not compute: they need
 #: ``SCANPATH_EXPERIMENTAL=1`` (`constants.computed_measures_enabled`,

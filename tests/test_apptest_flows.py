@@ -39,6 +39,7 @@ from tests.conftest import (
     SUBTAB_KEY,
     VIEW_DATA,
     edit_builtin_mapping,
+    infer_raw_gaze_schema,
     open_dataset_editor,
     pin_view,
 )
@@ -1532,7 +1533,7 @@ def test_raw_gaze_switch_left_on_can_be_turned_off_on_a_trial_without_samples():
     at a trial with no samples of its own. It stays live there while the
     dataset has samples elsewhere, so the warning above the plot can be
     dismissed by switching it off."""
-    from scanpath_studio.data import infer_raw_gaze_schema, normalize_raw_gaze
+    from scanpath_studio.data import normalize_raw_gaze
     from scanpath_studio.synthetic import (
         make_synthetic_fixations,
         make_synthetic_words,

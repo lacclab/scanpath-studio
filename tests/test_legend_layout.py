@@ -520,24 +520,23 @@ class TestStoredValues:
         assert record["legends"]["compare"]["position"] == "auto"
 
 
-def _linked_keys_app():
-    import streamlit as st
+def test_a_linked_legend_counts_as_a_departure_from_the_design(monkeypatch):
+    """A link that moves a legend opens on Custom, not on the design whose
+    other settings it matches: the first run compares every plot setting with
+    each design's own."""
+    from copy import deepcopy
 
-    from scanpath_studio.url_state import linked_state_keys
+    from scanpath_studio import controls
+    from scanpath_studio.url_state import _legend_state
 
-    st.query_params["legend_saccades"] = "right"
-    st.session_state["_linked"] = sorted(linked_state_keys())
-
-
-def test_a_linked_legend_counts_as_a_departure_from_the_design():
-    at = AppTest.from_function(_linked_keys_app)
-    at.run(timeout=30)
-    assert not at.exception, at.exception
-    assert {
-        "global_legend_saccades_position",
-        "global_legend_saccades_arrangement",
-        "global_legend_saccades_size",
-    } <= set(at.session_state["_linked"])
+    store = deepcopy(controls._VIZ_WIDGET_DEFAULTS)
+    store.update(controls.palette_state(controls.DEFAULT_PALETTE, include_compare=True))
+    monkeypatch.setattr(controls.st, "session_state", store)
+    stock = controls._capture_quick_view_state()
+    assert controls._initial_plot_design(stock) == "scanpath"
+    store.update(_legend_state("saccades", parse_legend_spec("right")))
+    linked = controls._capture_quick_view_state()
+    assert controls._initial_plot_design(linked) == controls._CUSTOM_VIEW
 
 
 class TestTheColourLegendSwitch:

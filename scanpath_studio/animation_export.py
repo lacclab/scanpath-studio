@@ -15,7 +15,8 @@ How it stays faithful to what the user sees on screen:
   order numbers and the orange current-fixation highlight all match the live view.
 * **Same clock.** The on-screen replay takes ``reading span / playback speed``
   (the wall-clock player); the clip spreads that over its frames, so its
-  runtime equals the playback time quoted on screen (``animation_playback_ms``).
+  runtime equals the playback time quoted on screen
+  (``animation_timeline_summary``'s ``playback_ms``).
   A replay faster than the format can show drops frames to stay on time, as the
   player does between display ticks (:func:`clip_frame_count`).
 * **Same readout.** The slider's "Elapsed: X.Xs" value is re-drawn as a static

@@ -143,7 +143,8 @@ class TestEyeLinkMeasuresWin:
     survive both normalization and the end of the pipeline."""
 
     def test_a_precomputed_column_survives_normalization_unchanged(self):
-        from scanpath_studio.data import infer_word_schema, normalize_words
+        from scanpath_studio.data import normalize_words
+        from tests.conftest import infer_word_schema
 
         raw = pd.DataFrame(
             {

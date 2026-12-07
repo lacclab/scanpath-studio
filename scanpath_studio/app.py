@@ -8066,8 +8066,10 @@ def seed_canvas_state(
     # prefers the stored key. First run derives it; every rerun after that would
     # pay for a value it throws away. `tabs._compare_setups` withholds the same
     # scan from B's side for the same reason.
-    canvas_seeded = {"global_canvas_width", "global_canvas_height"} <= set(
-        st.session_state
+    # Two lookups: listing the session state copies every key in it, each rerun.
+    canvas_seeded = (
+        "global_canvas_width" in st.session_state
+        and "global_canvas_height" in st.session_state
     )
     # The source's own screen: a recording setup the user saved for it is
     # applied after these snaps (below), so what it replaces — and puts back on

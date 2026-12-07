@@ -101,11 +101,21 @@ def _seed_app():
         )
         return real(words, fixations)
 
+    st.session_state["_walks"] = 0
+    proxy = type(st.session_state)
+    real_iter = proxy.__iter__
+
+    def _listed(self):
+        st.session_state["_walks"] += 1
+        return real_iter(self)
+
     app_mod.compute_canvas_size = _counted
+    proxy.__iter__ = _listed
     try:
         app_mod.seed_canvas_state(_WORDS, _FIXATIONS, data_choice="Some upload")
     finally:
         app_mod.compute_canvas_size = real
+        proxy.__iter__ = real_iter
 
 
 class TestTheDerivedCanvasIsNotRederivedForever:
@@ -131,6 +141,17 @@ class TestTheDerivedCanvasIsNotRederivedForever:
             "the stored canvas already answers, so neither frame is scanned"
         )
         assert at.session_state["global_canvas_width"] == 1920
+
+    def test_a_rerun_never_lists_the_whole_session_state(self):
+        # Listing it copies every key the session holds, hundreds of them, on
+        # every rerun; the keys this needs are looked up one by one.
+        at = AppTest.from_function(_seed_app)
+        at.session_state["global_canvas_width"] = 1920
+        at.session_state["global_canvas_height"] = 1080
+        at.run(timeout=30)
+
+        assert not at.exception, at.exception
+        assert at.session_state["_walks"] == 0
 
     def test_half_a_canvas_still_estimates(self):
         # Only one of the pair present is not "seeded" — `defaults` still has to

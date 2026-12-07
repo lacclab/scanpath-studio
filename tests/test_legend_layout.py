@@ -876,6 +876,17 @@ def test_a_box_pushed_out_by_its_own_move_keeps_its_spots_carry():
     ],
     plot=(400, 300),
 )
+@example(
+    # The same at a side spot: the carry alone takes the third box past the
+    # figure's left edge, so it goes back to its place in the stack.
+    placements=[
+        ("top-right-inside", 254.0, 108.0, 0.0),
+        ("right-inside", 55.0, 70.0, 0.0),
+        ("right-inside", 55.0, 16.0, 0.0),
+        ("right-inside", 55.0, 16.0, 0.0),
+    ],
+    plot=(400, 300),
+)
 @given(
     placements=st.lists(
         st.tuples(

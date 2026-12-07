@@ -531,10 +531,15 @@ class TestRealTimeClip:
         assert captured["indices"][0] == 0
         assert captured["indices"][-1] == len(anim_fig.frames) - 1
 
-    def test_every_demo_reading_ends_with_its_last_fixation(self, monkeypatch):
+    def test_every_screen_of_a_demo_text_ends_with_its_last_fixation(self, monkeypatch):
         from scanpath_studio import api
+        from tests.conftest import demo_text_slice
 
-        words, fixations = api.load_sample_data(names="canonical")
+        # Both readers' readings of one text: recorded clocks, five screens
+        # each, from 3 fixations to 117. The rule for the last image is
+        # checked above on a synthetic replay at several frame caps; this
+        # checks it on real replays, as the API builds them per screen.
+        words, fixations = demo_text_slice(*api.load_sample_data(names="canonical"))
         captured = self._capture(monkeypatch, "mp4")
         # Each screen of a multi-screen reading is its own replay, timed from
         # that screen's first fixation.

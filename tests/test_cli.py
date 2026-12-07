@@ -812,8 +812,9 @@ def test_analyze_and_corpus_commands(tmp_path):
     import pandas as pd
 
     from scanpath_studio import data as data_module
+    from tests.conftest import demo_text_slice
 
-    words, fixations = data_module.load_sample_data()
+    words, fixations = demo_text_slice(*data_module.load_sample_data())
     words_path = tmp_path / "ia.csv"
     fixations_path = tmp_path / "fixations.csv"
     words.to_csv(words_path, index=False)
@@ -1860,8 +1861,9 @@ def test_analyze_writes_a_readable_cleaning_qa_with_preprocessing_off(tmp_path):
     import pandas as pd
 
     from scanpath_studio import data as data_module
+    from tests.conftest import demo_text_slice
 
-    words, fixations = data_module.load_sample_data()
+    words, fixations = demo_text_slice(*data_module.load_sample_data())
     words.to_csv(tmp_path / "ia.csv", index=False)
     fixations.to_csv(tmp_path / "fix.csv", index=False)
     out = tmp_path / "analysis"
@@ -1889,8 +1891,9 @@ def test_analyze_keeps_the_preprocessing_report_when_it_ran(tmp_path):
     import pandas as pd
 
     from scanpath_studio import data as data_module
+    from tests.conftest import demo_text_slice
 
-    words, fixations = data_module.load_sample_data()
+    words, fixations = demo_text_slice(*data_module.load_sample_data())
     words.to_csv(tmp_path / "ia.csv", index=False)
     fixations.to_csv(tmp_path / "fix.csv", index=False)
     out = tmp_path / "analysis"

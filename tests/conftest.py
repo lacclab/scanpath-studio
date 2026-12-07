@@ -210,6 +210,29 @@ def normalized_fixations_df():
     )
 
 
+#: A text of the bundled demo whose Feedback screen, not only its Answers,
+#: differs by reader: l37_273 saw INCORRECT, l7_183 CORRECT.
+DEMO_TEXT = "2_1_3_Adv"
+
+
+def demo_text_slice(
+    words: pd.DataFrame, fixations: pd.DataFrame, text: str = DEMO_TEXT
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Both readers' readings of one demo text, every screen of each.
+
+    For a check that runs a whole-dataset step (``analyze``, the derived
+    tables) and needs two readers and several screens, not all 24 readings:
+    every table those steps write still has rows. Takes the frames
+    ``load_sample_data`` returns, in either naming.
+    """
+    key = "unique_trial_id" if "unique_trial_id" in fixations else "trial_id"
+    trials = fixations.loc[
+        fixations[key].astype(str).str.endswith(f"_{text}"), key
+    ].unique()
+    assert len(trials) == 2, trials
+    return words[words[key].isin(trials)], fixations[fixations[key].isin(trials)]
+
+
 #: Labels of the Scanpath view's per-trial subtabs, and the session key that
 #: selects one. The expensive panels render only when their tab is open
 #: (`st.tabs(key=…)` + `tab.open`), so a test that wants Export must open it

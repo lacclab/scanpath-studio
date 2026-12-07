@@ -163,7 +163,8 @@ def _popover_keys() -> frozenset[str]:
         for key, value in state.items():
             at.session_state[key] = value
         pin_view(at, view)
-        at.run()
+        # One run draws the requested view with every popover it has; a
+        # rerun of the same state draws the same keys.
         at.run()
         assert not at.exception, at.exception
         for popover in at.get("popover"):

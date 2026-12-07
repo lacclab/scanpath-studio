@@ -3520,8 +3520,11 @@ class TestCorpusAnalysisTab:
 
         from scanpath_studio import api
         from scanpath_studio.data import load_sample_data
+        from tests.conftest import demo_text_slice
 
-        raw_words, raw_fix = load_sample_data()
+        # A new dataset misses every cache: two readings keep each view's
+        # first run small.
+        raw_words, raw_fix = demo_text_slice(*load_sample_data())
         fix_schema = api.propose_schema(raw_fix, "fixations") | {"timestamp": None}
         words, fixations = api.load_scanpath_data(
             raw_words, raw_fix, fix_schema=fix_schema, names="canonical"

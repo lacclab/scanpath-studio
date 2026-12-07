@@ -393,7 +393,7 @@ Save an animated reading for a talk or supplement.
 Before you start, switch to **Full** at the top of the **Scanpath View** ([Essentials and Full](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/#essentials-and-full)).
 
 1. Pick a trial in the **Scanpath View** and choose **Animation**.
-1. In **Animation settings** → **Replay**, set the **Speed**. Turn on the layers you want to show.
+1. In **Playback settings**, set the **Speed**. Turn on the layers you want to show.
 1. Open the **Export** tab. Under **Current figure**, set **Download format** to **GIF**, **MP4** or **HTML**.
 1. Download the replay. GIF and MP4 play at the selected speed. HTML keeps the interactive playback controls.
 
@@ -434,11 +434,11 @@ For a [scripted batch](https://lacclab.github.io/scanpath-studio/dev/guides/expo
 
 Save a scanpath, heatmap or comparison at the size you need.
 
-In either mode, use the view tiles to choose a figure. For **Compare readings** and **My views**, switch to **Full** at the top of the **Scanpath View** ([Essentials and Full](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/#essentials-and-full)).
+In either mode, use the **Presets** tiles to choose a figure. For **Compare readings** and **My presets**, switch to **Full** at the top of the **Scanpath View** ([Essentials and Full](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/#essentials-and-full)).
 
 ## 1. Choose the view
 
-Pick a trial in the **Scanpath View**. Choose a **View** tile, or set the layers in Full. Turn on **Compare** if the figure needs two readings. Check that text and markers are readable and nothing is clipped.
+Pick a trial in the **Scanpath View**. Choose a **Presets** tile, or set the layers in Full. Turn on **Compare** if the figure needs two readings. Check that text and markers are readable and nothing is clipped.
 
 ## 2. Set the format and size
 
@@ -464,7 +464,7 @@ Click the download button for the chosen format, such as **⬇ Download PNG**.
 
 ## 4. Reuse the design or share the figure
 
-- **My views** in the Plot controls saves the look for other trials.
+- **My presets** in the Plot controls saves the look for other trials.
 - **Share** → **Link** reopens the trial and its settings. For data you imported, send the source files and tell the recipient the dataset name shown in the link. They can open the link after importing the files under that name. If a comparison uses two imported datasets, send both. Someone who has only A can open its trial and return to the link after adding B. Your own copy of the link still works if you rename either dataset later.
 - [**Share** → **Code**](https://lacclab.github.io/scanpath-studio/dev/guides/exporting/#from-the-app-to-a-script) gives Python or CLI code that redraws the figure.
 - **Share** → **Settings file** → **Download settings** saves the settings, and **Restore settings** loads them again.
@@ -506,7 +506,7 @@ Each reading contributes the mean of its finite word values across all its scree
 
 The chart starts with the 12 highest means. Select a dot to see the exact mean, range and number of observations. Use **Find a text** or **Find a participant** to inspect any ID, including one outside the first 12. **Table and downloads** includes every group with the required IDs, even those with no recorded values. Rates appear as percentages on screen and as proportions from 0 to 1 in the CSV.
 
-Text summaries use the Text ID mapped in the Words table. Without one, **Participants** opens first and **Texts** lets you inspect a single reading. The summary excludes shared stimulus values copied across readers. Older saved datasets that predate this mapping information use their stored text IDs.
+Text summaries use the Text ID mapped in the Words table. Without one, **Participants** opens first and **Texts** lets you inspect a single reading. The summary excludes shared stimulus values copied across readers. A saved dataset without this mapping information uses its stored text IDs.
 
 ## Choose a view
 
@@ -544,7 +544,7 @@ Save the recipe alongside the CSV from a text or participant summary, a **Cohort
 scanpath-studio recipe profile.recipe.json --words words.csv --fixations fixations.csv -o profile.csv
 ```
 
-For the bundled demo, use `--sample` in place of the table paths. If you filtered by participant, trial or text metadata, supply the original table with `--participant-metadata`, `--trial-metadata` or `--text-metadata`. For a star or tag filter, supply the dataset’s exported annotations with `--annotations`. New recipes also record a checksum of the CSV. If the rows or values differ, the command reports the mismatch before writing the output. Older recipes have no checksum. Supply their original mappings if needed, and download a fresh recipe when one of their filter labels is ambiguous. In Python, pass the decoded recipe or its path and the normalized frames to run_analysis_recipe.
+For the bundled demo, use `--sample` in place of the table paths. If you filtered by participant, trial or text metadata, supply the original table with `--participant-metadata`, `--trial-metadata` or `--text-metadata`. For a star or tag filter, supply the dataset’s exported annotations with `--annotations`. A recipe also records a checksum of the CSV. If the rows or values differ, the command reports the mismatch before writing the output. A recipe without a checksum skips this check. Supply its original mappings if needed, and download a fresh recipe when one of its filter labels is ambiguous. In Python, pass the decoded recipe or its path and the normalized frames to run_analysis_recipe.
 
 ## Plot a summary in code
 
@@ -597,7 +597,7 @@ Open **Scanpath → Export → Prepare figure for export**. The preview shows th
 - For a replay, **Replay clip** lets you choose the interval, speed and poster frame. **Prepare MP4 and poster** produces a ZIP with the clip, poster and editable file. Rendering PDF or video in the app requires Chromium on the server.
 - When a journal specifies dimensions, open **Print settings** to set the width, resolution or minimum text size. In Full mode on the Scanpath View, **Use this size for batch export** prints each bundle figure at the prepared artwork’s width and resolution; the crop, labels and caption stay with the prepared figure.
 
-Under **Save or open**, save a copy on this device or download an editable file for a coauthor. The file includes the plotted data, tooltip fields and embedded images. Open it here, under **Data Management → Saved work → Saved figures**, or via **Share → Settings file**. A Share link opens the editor on the source view. An editable file also restores your crop, labels and caption. Older files containing several figures open with their saved layout.
+Under **Save or open**, save a copy on this device or download an editable file for a coauthor. The file includes the plotted data, tooltip fields and embedded images. Open it here, under **Data Management → Saved work → Saved figures**, or via **Share → Settings file**. A Share link opens the editor on the source view. An editable file also restores your crop, labels and caption. A file that holds several figures opens with its saved layout.
 
 ## Reproduce a coauthor's results
 
@@ -622,7 +622,7 @@ Files saved through **Export** include citation information in their metadata. T
 
 \](../../assets/workflows/share-link_poster.webp)\](../../assets/workflows/share-link.mp4)
 
-A link can find an imported dataset on the same computer after you rename it. On another computer, import the sender’s data under the name in the link. The link checks that the recording tables match, including those for a second imported dataset in a comparison. Older links can open without checking the tables. [All controls → Under the plot](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/#under-the-plot) says what the recipient needs.
+A link can find an imported dataset on the same computer after you rename it. On another computer, import the sender’s data under the name in the link. The link checks that the recording tables match, including those for a second imported dataset in a comparison. A link that carries no table check opens without one. [All controls → Under the plot](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/#under-the-plot) says what the recipient needs.
 
 ## Reproduce a figure
 
@@ -690,7 +690,7 @@ Use `fmt="gif"` and a `.gif` filename for GIF output.
 
 In **Compare**, choose two readings with the same screen dimensions and a side-by-side or stacked layout. In **Export → Current figure → Manuscript panel proof**, enter the total print width. The proof shows the resulting label sizes in points and the numeric color limits shared by the two panels. Use the Fixations or Heatmap controls to choose your own limits.
 
-**Prepare manuscript SVG** provides the lettered vector panels at that physical width. **Save panel settings** preserves their order, styles, width and selected limits. Open the settings file in **Share → File**, replace one reading and prepare the revised SVG.
+**Prepare manuscript SVG** provides the lettered vector panels at that physical width. **Save panel settings** preserves their order, styles, width and selected limits. Open the settings file in **Share → Settings file**, replace one reading and prepare the revised SVG.
 
 # Data Management
 
@@ -2345,7 +2345,7 @@ Raises:
 
 ## Figure options
 
-Set layers, colors, sizes and legends with keyword arguments to `plot_scanpath`, `animate_scanpath` or `compare_scanpaths`. The tables below list each option's default and matching CLI `render` flag, under the section names of the app's **Plot controls**. If an option applies to fewer than four views, its row names them. **Single plot** and **Single replay** show one scanpath. **Compare** shows two scanpaths together or in separate panels, and **Compare readings** with **Animation** replays two scanpaths.
+Set layers, colors, sizes and legends with keyword arguments to `plot_scanpath`, `animate_scanpath` or `compare_scanpaths`. The tables below list each option's default and matching CLI `render` flag, under the section names of the app's **Plot controls**. If an option applies to fewer than four views, its row names them. **Single plot** and **Single replay** show one scanpath. **Compare** shows two scanpaths together or in separate panels, and **Compare + Animate** replays two scanpaths.
 
 For options with a fixed set of values, case, spaces, `-` and `_` are ignored; other values raise a `ValueError`. A `--no-…` flag turns off an option that is on by default.
 
@@ -4083,9 +4083,9 @@ Make a figure for a talk or teaching: pink hearts for fixations, purple arrows f
 1. Load your Words and Fixations tables, or the example [words](https://lacclab.github.io/scanpath-studio/dev/gallery/hearts-arrows/words.csv) and [fixations](https://lacclab.github.io/scanpath-studio/dev/gallery/hearts-arrows/fixations.csv). For the example, set **Recording setup** → **Screen** to **I know it**, 450 × 300 px. Open the dataset in the **Scanpath View** and pick a trial in **Select trial**.
 1. In **Fixations** → **Marker appearance**, set **Shape** to **♥ Heart**. Keep **Color** at **One color** and set its box to `#d12d72`. Set **Size** to **18–30** and **Opacity** to **0.85**. Under **Position on the text**, tick **Snap to line**, and leave **Fixation index** → **Show** unticked.
 1. In **Saccades** → **Line and arrow appearance**, set **Shape** to **Arc**. In the main Saccades menu, keep **Color** at **One color** with `#4f46a5`, and set **Width** to **2.5**. Tick **Direction arrows** and set **Line and arrow appearance** → **Arrow size** to **12**.
-1. In **Figure** → **Title & labels** → **Illustration**, enter “Illustration · hand-drawn” in **Text**. Leave **Stimulus** ▾ → **Highlight words** unticked.
+1. In **Figure** → **Title & labels** → **Illustration label**, enter “Illustration · hand-drawn” in **Label text**. Leave **Stimulus** ▾ → **Highlight words** unticked.
 
-Save the look under **My views** to apply it to your own data.
+Save the look under **My presets** to apply it to your own data.
 
 [Open the demo](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
 
@@ -4229,7 +4229,7 @@ A hand-drawn two-line text, with one fixation per word in reading order: The →
 1. Load your Words and Fixations tables, or the example [words](https://lacclab.github.io/scanpath-studio/dev/gallery/illustration/words.csv) and [fixations](https://lacclab.github.io/scanpath-studio/dev/gallery/illustration/fixations.csv). For the example, set **Recording setup** → **Screen** to **I know it**, 450 × 340 px.
 1. Open the dataset in the **Scanpath View** and pick a trial in **Select trial**.
 1. In **Fixations** ▾, open **Position on the text** and tick **Snap to line** and **Fixation index** → **Show**. In **Saccades** → **Line and arrow appearance** → **Shape**, choose **Arc**.
-1. In **Figure** → **Title & labels** → **Illustration**, enter “Illustration · hand-drawn” in **Text**.
+1. In **Figure** → **Title & labels** → **Illustration label**, enter “Illustration · hand-drawn” in **Label text**.
 
 [Open the demo](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
 
@@ -4353,7 +4353,7 @@ Replay a reading in fixation order. Press **▶ Play** above the text to start t
 
 1. Open your data in the **Scanpath View** and pick a trial in **Select trial**.
 1. Choose **Animation**. To replay part of the reading, set **Filters & highlights** ▾ → **Fixations** → **Index range**, here 1 to 40.
-1. In **Animation settings** → **Replay** → **Speed**, choose **×2**, then press **▶ Play** above the plot. Use **⏸ Pause** or the time slider to inspect the reading.
+1. In **Playback settings** → **Speed**, choose **×2**, then press **▶ Play** above the plot. Use **⏸ Pause** or the time slider to inspect the reading.
 1. Save the replay from **Export** → **Current figure**.
 
 [Open the demo](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
@@ -4493,7 +4493,7 @@ A figure ready for a slide or a paper. It has a title above the plot, a caption 
 
 1. Open your data in the **Scanpath View** and pick a trial in **Select trial**.
 1. In **Saccades** → **Color**, choose **By type**.
-1. In **Figure** → **Title & labels**, tick **Title** and **Caption**. Enter a title for your reading and a caption that explains the markers and colors. Under **Text size and color**, set each size, here 34 px and 20 px.
+1. In **Figure** → **Title & labels**, tick **Show title** and **Show caption**. Enter a title for your reading and a caption that explains the markers and colors. Under **Text size and color**, set each size, here 34 px and 20 px.
 1. Under **Legends**, tick **Show** for **Fixation sizes**. Open **Legend position and style** and set **Saccade types** to **Right, outside** and **Fixation sizes** to **Bottom right, outside**, both with text size 18.
 1. Under **Screen & framing**, tick **Crop to data**. Under **Margins and border color**, untick the automatic margin and enter 60 px.
 
@@ -4657,6 +4657,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - The Scanpath view no longer shakes back and forth at some window sizes in browsers whose scrollbars take room (Windows, Linux, a Mac set to always show scroll bars): the page keeps its scrollbar's room, so the figure's fit no longer flips as the scrollbar comes and goes.
 - Turning Debug mode on or off adds or removes the Synthetic test trial in the dataset list right away, with the Debug drawer kept open, instead of on your next click.
 - Deleting a downloaded dataset under Saved work closes the confirmation and confirms what was freed at once, instead of leaving the dialog open to say the dataset is no longer on this computer.
+- The docs name the controls as the app labels them now: My presets and the Presets tiles, Playback settings → Speed, Share → Settings file, Illustration label → Label text, Show title and Show caption, and Compare + Animate.
 
 ## Release v0.50.0
 

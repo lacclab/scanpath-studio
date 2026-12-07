@@ -2062,7 +2062,12 @@ class _LegendSlots:
         # Above the plot, legends stand on the content's top, not the edge.
         self.inset = _content_top_inset(fig) if inset is None else inset
         self.top_start = _panel_names_px(fig) + top_start - self.inset
-        self.used: dict = {}
+        # How far each spot's boxes reach, stacked end to end ...
+        self.used: dict[str, float] = {}
+        # ... and how much further clearing other spots' boxes has carried
+        # them, which every later box at the spot inherits until the carry
+        # alone would push one out of the figure.
+        self.carry: dict[str, float] = {}
         # The first legend's height on each outside edge, which a size key on
         # that edge is centred against.
         self.rows: dict = {}
@@ -2102,7 +2107,8 @@ class _LegendSlots:
         """
         _plot_w, _plot_h, margin = _plot_px(fig)
         edge, along, outside = _spot_parts(position)
-        used = self.used.get(position, 0.0)
+        stack = self.used.get(position, 0.0)
+        used = stack + self.carry.get(position, 0.0)
         out = {"dx": 0.0, "dy": 0.0}
         if edge in ("top", "bottom"):
             row = self.rows.get(edge)
@@ -2114,7 +2120,7 @@ class _LegendSlots:
             out["xanchor"] = along
             if not outside and along != "center":
                 out["dx"] = gap if along == "left" else -gap
-            self.used[position] = max(used, 0.0) + h + gap
+            self.used[position] = stack + h + gap
             if edge == "top":
                 out["y"] = 1.0
                 if outside:
@@ -2138,7 +2144,7 @@ class _LegendSlots:
             return self._clear(fig, position, out, w, h, gap)
         # The left and right sides: a legend runs down the side, centred.
         out["y"], out["yanchor"] = 0.5, "middle"
-        self.used[position] = used + w + gap
+        self.used[position] = stack + w + gap
         side = "l" if edge == "left" else "r"
         out["x"] = 0.0 if edge == "left" else 1.0
         if outside:
@@ -2151,6 +2157,18 @@ class _LegendSlots:
             out["dx"] = gap + used if edge == "left" else -(gap + used)
         return self._clear(fig, position, out, w, h, gap)
 
+    @staticmethod
+    def _off_figure(fig: go.Figure, x0: float, y0: float, w: float, h: float) -> bool:
+        """Whether a box at (``x0``, ``y0``) px from the plot's corner reaches
+        past the figure's edge."""
+        plot_w, plot_h, m = _plot_px(fig)
+        return (
+            x0 < -m["l"] - 0.5
+            or y0 < -m["b"] - 0.5
+            or x0 + w > plot_w + m["r"] + 0.5
+            or y0 + h > plot_h + m["t"] + 0.5
+        )
+
     def _clear(
         self, fig: go.Figure, position: str, out: dict, w: float, h: float, gap: float
     ) -> dict:
@@ -2158,15 +2176,20 @@ class _LegendSlots:
         before it, at other spots too: away from the plot from an outside spot,
         toward its middle from an inside one. Each spot stacks its own boxes,
         so two spots on one edge (or round one corner) meet only when a box is
-        wide or tall for the plot; then the later one makes room, and an
-        outside one grows the figure as far as it moved. An inside box that
-        would be carried out of the figure keeps its spot instead."""
+        wide or tall for the plot; then the later one makes room, carrying the
+        rest of its spot's stack with it, and an outside one grows the figure
+        as far as it moved. An inside box that its own move would carry out of
+        the figure stays where its spot put it; one that its spot's carry alone
+        puts out of the figure goes back to its place in the stack, and the
+        spot gives the carry up."""
         plot_w, plot_h, _margin = _plot_px(fig)
         x0 = out["x"] * plot_w + out["dx"] - _ANCHOR_SHARE[out["xanchor"]] * w
         y0 = out["y"] * plot_h + out["dy"] - _ANCHOR_SHARE[out["yanchor"]] * h
         edge, _along, outside = _spot_parts(position)
         away = {"top": (0, 1), "bottom": (0, -1), "left": (-1, 0), "right": (1, 0)}
         sx, sy = away[edge] if outside else tuple(-v for v in away[edge])
+        carry = self.carry.get(position, 0.0)
+        start = (x0, y0)
         moved = 0.0
         for _ in range(len(self.boxes)):
             box = (x0, y0, x0 + w, y0 + h)
@@ -2178,20 +2201,17 @@ class _LegendSlots:
             else:
                 step = (hit[3] + gap - y0) if sy > 0 else (y0 + h - (hit[1] - gap))
             x0, y0, moved = x0 + sx * step, y0 + sy * step, moved + step
-        if moved and not outside:
-            # An inside box that would be carried out of the figure stays where
-            # its spot put it: overlapping a neighbour beats being clipped.
-            m = _margin
-            beyond = x0 < -m["l"] - 0.5 or y0 < -m["b"] - 0.5
-            far = x0 + w > plot_w + m["r"] + 0.5 or y0 + h > plot_h + m["t"] + 0.5
-            if beyond or far:
-                x0, y0 = x0 - sx * moved, y0 - sy * moved
-                moved = 0.0
+        if (moved or carry) and not outside and self._off_figure(fig, x0, y0, w, h):
+            # Overlapping a neighbour beats being clipped: undo the box's own
+            # move, and the spot's carry too when that alone puts it out.
+            back = carry if self._off_figure(fig, *start, w, h) else 0.0
+            x0, y0 = start[0] - sx * back, start[1] - sy * back
+            moved = -back
         self.boxes.append((x0, y0, x0 + w, y0 + h))
+        self.carry[position] = carry + moved
         if not moved:
             return out
         out = {**out, "dx": out["dx"] + sx * moved, "dy": out["dy"] + sy * moved}
-        self.used[position] = self.used.get(position, 0.0) + moved
         if outside:
             margin = _plot_px(fig)[2]
             if edge == "top":

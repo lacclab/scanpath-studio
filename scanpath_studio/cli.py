@@ -3149,26 +3149,13 @@ def _figure_overrides(args: argparse.Namespace) -> dict:
     if args.snap_position is not None:
         overrides["fixation_snap_position"] = args.snap_position
     if args.illustration:
-        preset = dict(
-            show_words=False,
-            show_word_labels=True,
-            show_fixations=True,
-            show_order=False,
-            show_saccades=True,
-            show_saccade_arrows=False,
-            show_heatmap=False,
-            color_by=UNIFORM_COLOR_FIELD,
-            saccade_color_mode="One color",
-            saccade_render_mode="Arc",
-            fixation_snap_to_line=True,
-            fixation_opacity=1.0,
-        )
+        from .api import ILLUSTRATION_PRESET
+
         # An explicit flag wins over the preset, as it does over
         # `plot_scanpath(illustration=True, …)`, so the preset must not
         # overwrite `--color-by`, `--no-labels` and the rest set above. A layer
         # switch is in `overrides` only when its flag was given.
-        stated = {key for key in preset if key in overrides}
-        overrides.update({k: v for k, v in preset.items() if k not in stated})
+        overrides = {**ILLUSTRATION_PRESET, **overrides}
     # The rest of the figure options. After `--illustration` on purpose,
     # so an explicit flag wins over the preset — the order `plot_scanpath`'s own
     # `illustration=True` applies them in.

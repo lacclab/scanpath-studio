@@ -20,7 +20,7 @@ import re
 import shlex
 import sys
 from collections.abc import Callable, Mapping
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from importlib import resources
 from pathlib import Path
 
@@ -5394,10 +5394,97 @@ def check(argv: list[str]) -> None:
     print(_health_report(findings, counts))
 
 
-_HELP = f"""scanpath-studio {__version__} — visualize eye-tracking-while-reading scanpaths
+def _publication(argv: list[str]) -> None:
+    """``scanpath-studio publication RECIPE -o OUT``: render a figure project
+    saved in Prepare figure."""
+    from .api import save_publication
 
-usage:
-  scanpath-studio                  launch the interactive app (Streamlit)
+    parser = argparse.ArgumentParser(
+        prog="scanpath-studio publication",
+        description="Render a figure project saved in Prepare figure.",
+    )
+    parser.add_argument("recipe", type=Path)
+    parser.add_argument("-o", "--output", required=True, type=Path)
+    args = parser.parse_args(argv)
+    try:
+        save_publication(
+            json.loads(args.recipe.read_text(encoding="utf-8")), args.output
+        )
+    except (ValueError, RuntimeError, OSError) as exc:
+        parser.error(str(exc))
+
+
+def _analyze_command(argv: list[str]) -> None:
+    from .constants import EXPERIMENTAL_ENV_VAR
+
+    if not _computed_measures_on():
+        raise SystemExit(
+            "scanpath-studio: `analyze` is experimental and off by default: the "
+            "tables it writes are computed by Scanpath Studio and have not "
+            f"been validated yet. Set {EXPERIMENTAL_ENV_VAR}=1 to use it anyway."
+        )
+    analyze(argv)
+
+
+def _check_command(argv: list[str]) -> None:
+    from .constants import EXPERIMENTAL_ENV_VAR
+
+    if not _data_checks_on():
+        raise SystemExit(
+            "scanpath-studio: `check` is experimental and off by default. "
+            f"Set {EXPERIMENTAL_ENV_VAR}=1 to use it anyway."
+        )
+    check(argv)
+
+
+def _import_eyelink_command(argv: list[str]) -> None:
+    from . import eyelink
+
+    try:
+        eyelink._require_enabled("`import-eyelink`")
+    except ValueError as exc:
+        print(f"scanpath-studio: {exc}", file=sys.stderr)
+        raise SystemExit(2) from None
+    import_eyelink(argv)
+
+
+def _always() -> bool:
+    return True
+
+
+def _computed_measures_on() -> bool:
+    # Looked up on each call, so a test that switches the gate is seen.
+    from .constants import computed_measures_enabled
+
+    return computed_measures_enabled()
+
+
+def _data_checks_on() -> bool:
+    from .constants import data_checks_enabled
+
+    return data_checks_enabled()
+
+
+@dataclass(frozen=True, kw_only=True)
+class _Command:
+    """One subcommand: the word, what runs it, its lines in ``--help``, and
+    whether this build offers it (the experimental ones are listed and
+    suggested only when they are on)."""
+
+    name: str
+    run: Callable[[list[str]], None]
+    usage: str
+    offered: Callable[[], bool] = _always
+
+
+#: Every subcommand, in ``--help`` order. `main` dispatches from it, ``--help``
+#: is written from it, and a mistyped word is matched against it. Each ``run``
+#: looks its function up when called, so a test that replaces one is obeyed.
+_COMMANDS: tuple[_Command, ...] = (
+    _Command(
+        name="run",
+        run=lambda argv: launch_app(argv),
+        usage="""\
   scanpath-studio run [args…]      same, forwarding args to `streamlit run`
                                    (its --help lists Streamlit's options only)
   scanpath-studio [run] --no-persist
@@ -5405,27 +5492,123 @@ usage:
                                    (this run only; see `cache` below)
   scanpath-studio [run] --download-dir DIR
                                    where Download saves public datasets when
-                                   the Data Management page's Download folder is blank
+                                   the Data Management page's Download folder is blank""",
+    ),
+    _Command(
+        name="render",
+        run=lambda argv: render(argv),
+        usage="""\
   scanpath-studio render …         render one trial to .html/.png/.svg/.pdf
-                                   (see `scanpath-studio render --help`)
-  scanpath-studio corpus …         render a corpus figure from a tidy CSV
-  scanpath-studio recipe …         reproduce a cohort or difference profile CSV from its recipe
-  scanpath-studio publication …    render a publication figure recipe
-  scanpath-studio add NAME …       add your tables to the app's dataset list
-  scanpath-studio remove NAME      remove a dataset you added from that list
+                                   (see `scanpath-studio render --help`)""",
+    ),
+    _Command(
+        name="analyze",
+        run=_analyze_command,
+        usage="  scanpath-studio analyze …        export preprocessing + the full "
+        "measure family",
+        offered=_computed_measures_on,
+    ),
+    _Command(
+        name="corpus",
+        run=lambda argv: corpus(argv),
+        usage="  scanpath-studio corpus …         render a corpus figure from a tidy CSV",
+    ),
+    _Command(
+        name="recipe",
+        run=lambda argv: recipe(argv),
+        usage="  scanpath-studio recipe …         reproduce a cohort or difference "
+        "profile CSV from its recipe",
+    ),
+    _Command(
+        name="publication",
+        run=_publication,
+        usage="  scanpath-studio publication …    render a publication figure recipe",
+    ),
+    _Command(
+        name="check",
+        run=_check_command,
+        usage="  scanpath-studio check …          run the Data checks on your tables",
+        offered=_data_checks_on,
+    ),
+    _Command(
+        name="add",
+        run=lambda argv: add(argv),
+        usage="  scanpath-studio add NAME …       add your tables to the app's dataset list",
+    ),
+    _Command(
+        name="import-eyelink",
+        run=_import_eyelink_command,
+        usage="""\
+  scanpath-studio import-eyelink PATH… --study-dir DIR
+                                   read EyeLink recordings into a study folder""",
+        offered=lambda: eyelink_import_enabled(),
+    ),
+    _Command(
+        name="remove",
+        run=lambda argv: remove(argv),
+        usage="  scanpath-studio remove NAME      remove a dataset you added from that list",
+    ),
+    _Command(
+        name="annotations",
+        run=lambda argv: annotations(argv),
+        usage="""\
   scanpath-studio annotations export|import NAME …
                                    read or write a dataset's favorites, tags
-                                   and notes
+                                   and notes""",
+    ),
+    _Command(
+        name="open",
+        run=lambda argv: open_link(argv),
+        usage="""\
   scanpath-studio open NAME …      open the app on one of them, at a reading,
-                                   with render's figure flags (--print: the link)
-  scanpath-studio cache …          show / clear the on-device recovery cache
+                                   with render's figure flags (--print: the link)""",
+    ),
+    _Command(
+        name="cache",
+        run=lambda argv: cache(argv),
+        usage="  scanpath-studio cache …          show / clear the on-device recovery cache",
+    ),
+    _Command(
+        name="version",
+        run=lambda argv: version(argv),
+        usage="""\
   scanpath-studio version [--check]
                                    show this build and how it was installed;
                                    --check asks GitHub whether a newer
-                                   release is out
+                                   release is out""",
+    ),
+    _Command(
+        name="cite",
+        run=lambda argv: cite(argv),
+        usage="""\
   scanpath-studio cite [--format F] [--corpus C]
                                    print how to cite Scanpath Studio (BibTeX,
-                                   APA, RIS, CSL-JSON or a figure credit)
+                                   APA, RIS, CSL-JSON or a figure credit)""",
+    ),
+)
+
+
+_COMMANDS_BY_NAME: Mapping[str, _Command] = {
+    command.name: command for command in _COMMANDS
+}
+
+
+def _offered() -> dict[str, _Command]:
+    """The commands this build offers, by name."""
+    return {command.name: command for command in _COMMANDS if command.offered()}
+
+
+def _commands() -> tuple[str, ...]:
+    return tuple(_offered())
+
+
+def _help_text() -> str:
+    lines = "\n".join(command.usage for command in _offered().values())
+    return f"""scanpath-studio {__version__} — visualize eye-tracking-while-reading scanpaths
+
+usage:
+  scanpath-studio                  launch the interactive app (Streamlit)
+{lines}
   scanpath-studio --version        print the version
 
 Other flags are passed to `streamlit run` (e.g.
@@ -5433,67 +5616,6 @@ Other flags are passed to `streamlit run` (e.g.
 The app listens on this computer only. `--server.address 0.0.0.0` serves it
 on your network, with no login, and turns local folder access off unless
 SCANPATH_LOCAL_FS=1."""
-
-
-#: The subcommands `main` dispatches, for the did-you-mean below.
-_COMMANDS = (
-    "run",
-    "render",
-    "analyze",
-    "corpus",
-    "recipe",
-    "publication",
-    "check",
-    "add",
-    "import-eyelink",
-    "remove",
-    "annotations",
-    "open",
-    "cache",
-    "version",
-    "cite",
-)
-
-
-def _commands() -> tuple[str, ...]:
-    """The commands this build offers: `analyze` is experimental, like the other
-    computed measures (`constants.computed_measures_enabled`), and so are
-    `check` (`constants.data_checks_enabled`) and `import-eyelink`."""
-    from .constants import computed_measures_enabled, data_checks_enabled
-
-    return tuple(
-        c
-        for c in _COMMANDS
-        if (c != "analyze" or computed_measures_enabled())
-        and (c != "check" or data_checks_enabled())
-        and (c != "import-eyelink" or eyelink_import_enabled())
-    )
-
-
-def _help_text() -> str:
-    from .constants import computed_measures_enabled, data_checks_enabled
-
-    text = _HELP
-    if data_checks_enabled():
-        text = text.replace(
-            "  scanpath-studio add NAME …",
-            "  scanpath-studio check …          run the Data checks on your tables\n"
-            "  scanpath-studio add NAME …",
-        )
-    if computed_measures_enabled():
-        text = text.replace(
-            "  scanpath-studio corpus …",
-            "  scanpath-studio analyze …        export preprocessing + the full "
-            "measure family\n  scanpath-studio corpus …",
-        )
-    if eyelink_import_enabled():
-        text = text.replace(
-            "  scanpath-studio remove NAME",
-            "  scanpath-studio import-eyelink PATH… --study-dir DIR\n"
-            "                                   read EyeLink recordings into a study "
-            "folder\n  scanpath-studio remove NAME",
-        )
-    return text
 
 
 def _refuse_unknown_command(word: str) -> None:
@@ -5560,76 +5682,12 @@ def main(argv: list[str] | None = None) -> None:
         )
     ):
         _refuse_misplaced_options(argv)
+    # An experimental command that is off still runs, to say so.
+    command = _COMMANDS_BY_NAME.get(argv[0]) if argv else None
     if not argv:
         launch_app([])
-    elif argv[0] == "run":
-        launch_app(argv[1:])
-    elif argv[0] == "render":
-        render(argv[1:])
-    elif argv[0] == "analyze":
-        from .constants import EXPERIMENTAL_ENV_VAR, computed_measures_enabled
-
-        if not computed_measures_enabled():
-            raise SystemExit(
-                "scanpath-studio: `analyze` is experimental and off by default: the "
-                "tables it writes are computed by Scanpath Studio and have not "
-                f"been validated yet. Set {EXPERIMENTAL_ENV_VAR}=1 to use it anyway."
-            )
-        analyze(argv[1:])
-    elif argv[0] == "publication":
-        import json
-
-        from .api import save_publication
-
-        parser = argparse.ArgumentParser(
-            prog="scanpath-studio publication",
-            description="Render a figure project saved in Prepare figure.",
-        )
-        parser.add_argument("recipe", type=Path)
-        parser.add_argument("-o", "--output", required=True, type=Path)
-        args = parser.parse_args(argv[1:])
-        try:
-            save_publication(
-                json.loads(args.recipe.read_text(encoding="utf-8")), args.output
-            )
-        except (ValueError, RuntimeError, OSError) as exc:
-            parser.error(str(exc))
-    elif argv[0] == "recipe":
-        recipe(argv[1:])
-    elif argv[0] == "corpus":
-        corpus(argv[1:])
-    elif argv[0] == "check":
-        from .constants import EXPERIMENTAL_ENV_VAR, data_checks_enabled
-
-        if not data_checks_enabled():
-            raise SystemExit(
-                "scanpath-studio: `check` is experimental and off by default. "
-                f"Set {EXPERIMENTAL_ENV_VAR}=1 to use it anyway."
-            )
-        check(argv[1:])
-    elif argv[0] == "add":
-        add(argv[1:])
-    elif argv[0] == "import-eyelink":
-        from . import eyelink
-
-        try:
-            eyelink._require_enabled("`import-eyelink`")
-        except ValueError as exc:
-            print(f"scanpath-studio: {exc}", file=sys.stderr)
-            raise SystemExit(2) from None
-        import_eyelink(argv[1:])
-    elif argv[0] == "remove":
-        remove(argv[1:])
-    elif argv[0] == "annotations":
-        annotations(argv[1:])
-    elif argv[0] == "open":
-        open_link(argv[1:])
-    elif argv[0] == "cache":
-        cache(argv[1:])
-    elif argv[0] == "version":
-        version(argv[1:])
-    elif argv[0] == "cite":
-        cite(argv[1:])
+    elif command is not None:
+        command.run(argv[1:])
     elif argv[0] in ("-h", "--help"):
         print(_help_text())
     elif argv[0] in ("-V", "--version"):

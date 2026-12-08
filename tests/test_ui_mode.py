@@ -804,9 +804,9 @@ HIGH_CONTRAST = "High contrast"
 
 
 def _palette_colors(at: AppTest, name: str) -> dict:
-    from scanpath_studio import controls
+    from scanpath_studio import presets
 
-    return {key: at.session_state[key] for key in controls.palette_state(name)}
+    return {key: at.session_state[key] for key in presets.palette_state(name)}
 
 
 def test_simple_palette_pick_keeps_the_tile_lit():
@@ -822,7 +822,7 @@ def test_simple_palette_pick_keeps_the_tile_lit():
 
 
 def test_simple_tile_keeps_the_palette():
-    from scanpath_studio import controls
+    from scanpath_studio import controls, presets
 
     at = _boot()
     at.button(key="viz_view_scanpath").click().run()
@@ -831,7 +831,7 @@ def test_simple_tile_keeps_the_palette():
     assert not at.exception
     assert at.session_state["global_show_heatmap"] is True
     assert at.session_state["global_palette"] == HIGH_CONTRAST
-    wanted = controls.palette_state(HIGH_CONTRAST)
+    wanted = presets.palette_state(HIGH_CONTRAST)
     assert {
         k: controls._palette_match_key(v)
         for k, v in _palette_colors(at, HIGH_CONTRAST).items()

@@ -619,6 +619,10 @@ def _manifest_for(
         # A literal upload ID. Older manifests used this text for A's source.
         values[COMPARE_SOURCE_STATE_KEY] = {"dataset": "This dataset"}
     body = {"datasets": datasets, "session": values, "annotations": annotations}
+    if values.get(DESIGN_PRESETS):
+        from .presets import DESIGNS_FILE_SCHEMA
+
+        body["designs_schema"] = DESIGNS_FILE_SCHEMA
     return envelope(RECOVERY_CACHE, body)
 
 
@@ -1124,7 +1128,10 @@ def _restore_manifest(
             )
         progress.report(index, len(stored_datasets), unit="datasets")
     try:
-        stored_session = _restorable_session(manifest.get("session", {}))
+        stored_session = _restorable_session(
+            manifest.get("session", {}),
+            designs_schema=manifest.get("designs_schema", 1),
+        )
     except (ValueError, TypeError, AttributeError) as exc:
         # Settings are rewritten from this session on the next save; a block
         # that is not even an object has nothing in it worth keeping.
@@ -1389,7 +1396,7 @@ def _as_mapping(value: Any) -> dict:
     return value
 
 
-def _restorable_session(stored: Any) -> dict:
+def _restorable_session(stored: Any, *, designs_schema: object = 1) -> dict:
     """The manifest's ``session`` block, cut down to what is safe to seed.
 
     Only keys this module writes are restored — the durable settings and the
@@ -1495,15 +1502,18 @@ def _restorable_session(stored: Any) -> dict:
             # design rather than all-or-nothing.
             # One saved before the fixed duration scale keeps the relative one.
             if isinstance(value, dict):
-                from .controls import sanitize_design
+                from .presets import DESIGNS_FILE_KIND, read_designs
 
-                clean[key] = {
-                    str(name): sanitize_design(
-                        keep_legacy_marker_scale(rename_legacy_keys(design))
-                    )[0]
-                    for name, design in value.items()
-                    if isinstance(design, dict)
-                }
+                try:
+                    clean[key] = read_designs(
+                        {
+                            "kind": DESIGNS_FILE_KIND,
+                            "schema": designs_schema,
+                            "designs": value,
+                        }
+                    )
+                except ValueError as exc:
+                    _LOGGER.warning("Dropped the saved designs from recovery: %s", exc)
             continue
         try:
             clean[key] = sanitize_session_value(key, value)

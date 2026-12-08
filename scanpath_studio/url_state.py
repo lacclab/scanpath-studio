@@ -128,7 +128,6 @@ from .controls import (
     forget_color_range,
     forget_design_selection,
     numeric_field_options,
-    palette_state,
 )
 from .data import composite_respelling_map, respell_reading, share_dataset_fingerprint
 from .dataset_identity import (
@@ -144,6 +143,7 @@ from .figure_fields import bounds as field_bounds
 from .figure_fields import choice as field_choice
 from .figure_fields import limits as field_limits
 from .figure_fields import parse_text as parse_field_text
+from .presets import palette_state
 from .reruns import rerun
 from .session_keys import (
     COMPARE_CORPUS_PARAM,

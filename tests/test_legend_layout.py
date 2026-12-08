@@ -526,11 +526,11 @@ def test_a_linked_legend_counts_as_a_departure_from_the_design(monkeypatch):
     each design's own."""
     from copy import deepcopy
 
-    from scanpath_studio import controls
+    from scanpath_studio import controls, presets
     from scanpath_studio.url_state import _legend_state
 
     store = deepcopy(controls._VIZ_WIDGET_DEFAULTS)
-    store.update(controls.palette_state(controls.DEFAULT_PALETTE, include_compare=True))
+    store.update(presets.palette_state(controls.DEFAULT_PALETTE, include_compare=True))
     monkeypatch.setattr(controls.st, "session_state", store)
     stock = controls._capture_quick_view_state()
     assert controls._initial_plot_design(stock) == "scanpath"

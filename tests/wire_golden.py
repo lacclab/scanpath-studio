@@ -148,13 +148,13 @@ def maximal_link_state() -> dict[str, Any]:
 
 def palette_link_states() -> dict[str, dict[str, Any]]:
     """One state per named palette, Compare styles included."""
-    from scanpath_studio import controls
+    from scanpath_studio import controls, presets
     from scanpath_studio.constants import PALETTES
 
     return {
         name: {
             **controls._VIZ_WIDGET_DEFAULTS,
-            **controls.palette_state(name, include_compare=True),
+            **presets.palette_state(name, include_compare=True),
             "global_palette": name,
         }
         for name in PALETTES

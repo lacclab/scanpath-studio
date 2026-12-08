@@ -273,7 +273,8 @@ class TestBuildShareQuery:
     def test_print_comparison_round_trips_both_readers_styles(
         self, fake_st, use_palette_styles
     ):
-        from scanpath_studio.controls import compare_style_defaults, palette_state
+        from scanpath_studio.controls import compare_style_defaults
+        from scanpath_studio.presets import palette_state
 
         palette = "Print / grayscale"
         styles = palette_state(palette, include_compare=True)

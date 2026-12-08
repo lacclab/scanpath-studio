@@ -9,7 +9,7 @@ import json
 
 import pytest
 
-from scanpath_studio import controls
+from scanpath_studio import controls, presets
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -20,10 +20,10 @@ def test_the_file_round_trips_a_library():
         "Paper figure": {"global_show_fix": True, "global_font_family": "Courier New"},
         "Heatmap only": {"global_show_heatmap": True},
     }
-    text = controls.designs_to_json(library)
+    text = presets.designs_to_json(library)
     data = json.loads(text)
-    assert data["kind"] == controls.DESIGNS_FILE_KIND
-    assert controls.designs_from_json(text) == library
+    assert data["kind"] == presets.DESIGNS_FILE_KIND
+    assert presets.designs_from_json(text) == library
 
 
 def test_only_plot_settings_come_in():
@@ -33,8 +33,8 @@ def test_only_plot_settings_come_in():
     """
     text = json.dumps(
         {
-            "kind": controls.DESIGNS_FILE_KIND,
-            "schema": controls.DESIGNS_FILE_SCHEMA,
+            "kind": presets.DESIGNS_FILE_KIND,
+            "schema": presets.DESIGNS_FILE_SCHEMA,
             "designs": {
                 "  Mine  ": {
                     "global_show_fix": False,
@@ -46,7 +46,7 @@ def test_only_plot_settings_come_in():
             },
         }
     )
-    assert controls.designs_from_json(text) == {"Mine": {"global_show_fix": False}}
+    assert presets.designs_from_json(text) == {"Mine": {"global_show_fix": False}}
 
 
 def test_compare_settings_come_in_with_the_design():
@@ -54,8 +54,8 @@ def test_compare_settings_come_in_with_the_design():
     replay speed); an imported one must keep those too."""
     text = json.dumps(
         {
-            "kind": controls.DESIGNS_FILE_KIND,
-            "schema": controls.DESIGNS_FILE_SCHEMA,
+            "kind": presets.DESIGNS_FILE_KIND,
+            "schema": presets.DESIGNS_FILE_SCHEMA,
             "designs": {
                 "Mine": {
                     "cmp0_box_color": "",
@@ -66,7 +66,7 @@ def test_compare_settings_come_in_with_the_design():
             },
         }
     )
-    assert controls.designs_from_json(text) == {
+    assert presets.designs_from_json(text) == {
         "Mine": {
             "cmp0_box_color": "",
             "cmp1_fix_color": "#123456",
@@ -81,7 +81,7 @@ def test_designs_keep_their_names_when_a_new_tile_shares_one():
         "gaze_over_time": {"global_show_order": True},
         "gaze_over_time (mine)": {"global_show_order": False},
     }
-    assert controls.designs_from_json(controls.designs_to_json(designs)) == designs
+    assert presets.designs_from_json(presets.designs_to_json(designs)) == designs
 
 
 @pytest.mark.parametrize(
@@ -89,13 +89,13 @@ def test_designs_keep_their_names_when_a_new_tile_shares_one():
     [
         {"annotations": []},
         {"kind": "something_else", "designs": {}},
-        {"kind": controls.DESIGNS_FILE_KIND},
+        {"kind": presets.DESIGNS_FILE_KIND},
         [],
     ],
 )
 def test_anything_else_is_refused(payload):
     with pytest.raises(ValueError):
-        controls.designs_from_json(json.dumps(payload))
+        presets.designs_from_json(json.dumps(payload))
 
 
 def _import_app():
@@ -119,7 +119,7 @@ def _import_app():
 
 
 def test_import_merges_and_replaces_by_name():
-    text = controls.designs_to_json(
+    text = presets.designs_to_json(
         {"Replaced": {"global_show_fix": False}, "New": {"global_show_heatmap": True}}
     )
     at = AppTest.from_function(_import_app)
@@ -149,8 +149,8 @@ def test_invalid_values_are_skipped_and_reported():
     report: list[str] = []
     text = json.dumps(
         {
-            "kind": controls.DESIGNS_FILE_KIND,
-            "schema": controls.DESIGNS_FILE_SCHEMA + 1,
+            "kind": presets.DESIGNS_FILE_KIND,
+            "schema": presets.DESIGNS_FILE_SCHEMA + 1,
             "designs": {
                 "Broken": {
                     "global_fixation_opacity": "not-a-number",
@@ -167,7 +167,7 @@ def test_invalid_values_are_skipped_and_reported():
             },
         }
     )
-    designs = controls.designs_from_json(text, report=report)
+    designs = presets.designs_from_json(text, report=report)
     assert designs["Broken"] == {"global_show_saccades": False}
     # Clamped to the widget's bound, not stored as given.
     assert designs["Fine"]["global_fixation_opacity"] <= 1
@@ -208,9 +208,9 @@ def test_every_design_key_has_a_rule():
     accept its own default."""
     from scanpath_studio import url_state
 
-    keys = {
-        k for k in controls._VIZ_WIDGET_DEFAULTS if controls._is_design_key(k)
-    } | set(controls._DESIGN_EXTRA_KEYS)
+    keys = {k for k in controls._VIZ_WIDGET_DEFAULTS if presets.is_design_key(k)} | set(
+        presets.DESIGN_EXTRA_KEYS
+    )
     unruled = []
     for key in sorted(keys):
         try:

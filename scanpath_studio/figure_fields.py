@@ -17,6 +17,9 @@ from types import MappingProxyType
 from typing import Any, Literal, SupportsFloat, assert_never
 
 from .constants import (
+    CAPTION_FONT_SIZE_BOUNDS,
+    COLORBAR_LENGTH_BOUNDS,
+    COLORBAR_THICKNESS_BOUNDS,
     DEFAULT_CAPTION_COLOR,
     DEFAULT_CAPTION_FONT_SIZE,
     DEFAULT_COLORBAR_THICKNESS,
@@ -44,15 +47,20 @@ from .constants import (
     DEFAULT_SACCADE_WIDTH,
     DEFAULT_SNAP_POSITION,
     DEFAULT_TITLE_FONT_SIZE,
+    FIXATION_OUTLINE_WIDTH_BOUNDS,
     FIXATION_SYMBOLS,
     FONT_FAMILY,
+    GRID_FONT_SIZE_BOUNDS,
+    HEATMAP_OPACITY_BOUNDS,
     HIGHLIGHTED_TEXT_COLOR,
     MARKER_SIZE_SCALES,
     ORDER_LABEL_POSITIONS,
+    SACCADE_ARROW_SIZE_BOUNDS,
     SACCADE_COLOR,
     SACCADE_COLOR_MODES,
     SACCADE_DASH_OPTIONS,
     SACCADE_WIDTH_BOUNDS,
+    TITLE_FONT_SIZE_BOUNDS,
     UNIFORM_COLOR_FIELD,
     WORD_BOX_COLOR,
     WORD_BOX_FILL_COLOR,
@@ -470,6 +478,7 @@ def _colorbar_style(bar: str, views: frozenset[View]) -> tuple[Field, ...]:
         ),
         Number(
             f"{bar}_colorbar_tickangle",
+            bounds=(-90, 90),
             integer=True,
             views=views,
             help=f"{title} tick-label angle, -90–90 (default: 0).",
@@ -484,6 +493,7 @@ def _colorbar_style(bar: str, views: frozenset[View]) -> tuple[Field, ...]:
         ),
         Number(
             f"{bar}_colorbar_thickness",
+            bounds=COLORBAR_THICKNESS_BOUNDS,
             integer=True,
             views=views,
             help=f"{title} thickness, 4–40 px (default: 14).",
@@ -491,6 +501,7 @@ def _colorbar_style(bar: str, views: frozenset[View]) -> tuple[Field, ...]:
         ),
         Number(
             f"{bar}_colorbar_length",
+            bounds=COLORBAR_LENGTH_BOUNDS,
             views=views,
             help=f"{title} length as a share of the plot's side, 0.1–1.0 "
             "(default: a third of its height upright, 0.6 of its width lying down).",
@@ -582,7 +593,7 @@ FIELDS: tuple[Field, ...] = (
     ),
     Number(
         "heatmap_opacity",
-        bounds=_OPACITY,
+        bounds=HEATMAP_OPACITY_BOUNDS,
         views=STILL,
         help="Heatmap opacity, 0.05–1.0 (default: 0.5 for word-boxes, or 0.35 for "
         "a trial with no word boxes; 0.45 for smoothed).",
@@ -677,13 +688,14 @@ FIELDS: tuple[Field, ...] = (
     ),
     Number(
         "raw_gaze_marker_size",
+        bounds=(1.0, 12.0),
         views=STILL,
         help="Raw gaze sample size, 1–12 px (default: 4).",
         metavar="PX",
     ),
     Number(
         "raw_gaze_opacity",
-        bounds=_OPACITY,
+        bounds=(0.1, 1.0),
         views=STILL,
         help="Raw gaze sample opacity, 0.1–1.0 (default: 0.6).",
         metavar="O",
@@ -715,6 +727,7 @@ FIELDS: tuple[Field, ...] = (
     ),
     Number(
         "saccade_width",
+        bounds=SACCADE_WIDTH_BOUNDS,
         views=ONE_SCANPATH,
         help="Saccade line width in px, "
         f"{SACCADE_WIDTH_BOUNDS[0]:g}–{SACCADE_WIDTH_BOUNDS[1]:g} "
@@ -730,6 +743,7 @@ FIELDS: tuple[Field, ...] = (
     ),
     Number(
         "saccade_arrow_size",
+        bounds=SACCADE_ARROW_SIZE_BOUNDS,
         help="Size of the --saccade-arrows arrowheads, 4–40 px (default: 12).",
         metavar="PX",
     ),
@@ -775,6 +789,7 @@ FIELDS: tuple[Field, ...] = (
     ),
     Number(
         "fixation_outline_width",
+        bounds=FIXATION_OUTLINE_WIDTH_BOUNDS,
         help="Outline width around each filled fixation marker, 0–5 px; 0 draws "
         "none (default: 0.5).",
         metavar="PX",
@@ -845,7 +860,7 @@ FIELDS: tuple[Field, ...] = (
     Text("background_image"),
     Pair("background_image_size"),
     Pair("background_image_origin"),
-    Number("background_image_opacity", bounds=_OPACITY),
+    Number("background_image_opacity", bounds=(0.1, 1.0)),
     Switch(
         "show_stimulus_image",
         help="Draw each trial's stimulus image under the scanpath, from the "
@@ -876,6 +891,7 @@ FIELDS: tuple[Field, ...] = (
     ),
     Number(
         "coordinate_grid_font_size",
+        bounds=GRID_FONT_SIZE_BOUNDS,
         integer=True,
         help="Size of the coordinate grid's labels, 6–36 px (default: 18).",
         metavar="PX",
@@ -919,8 +935,8 @@ FIELDS: tuple[Field, ...] = (
         help='The Illustration label\'s text (default: "Illustration · <reasons>").',
         metavar="TEXT",
     ),
-    Number("title_font_size", integer=True),
-    Number("caption_font_size", integer=True),
+    Number("title_font_size", integer=True, bounds=TITLE_FONT_SIZE_BOUNDS),
+    Number("caption_font_size", integer=True, bounds=CAPTION_FONT_SIZE_BOUNDS),
     Color(
         "caption_color",
         help="Color of the --caption text (default: #555555).",
@@ -1225,8 +1241,9 @@ def _parse_as(name: str, label: str, value: object) -> object:
     match BY_NAME.get(name):
         case Choice() as option:
             return _parse_choice(option, label, value)
-        case Number(bounds=(lo, hi)) if value is not None:
-            return _in_bounds(label, lo, hi, _as_float(value), value)
+        case Number(integer=whole, bounds=(lo, hi)) if value is not None:
+            number = _in_bounds(label, lo, hi, _as_float(value), value)
+            return int(number) if whole and number % 1 == 0 else number
         case _:
             return value
 

@@ -444,7 +444,9 @@ def _check_link_values(params: Mapping[str, str]) -> None:
             if value is not None and state_key in us._CHOICE_STATE_PARSERS:
                 value = us._CHOICE_STATE_PARSERS[state_key](value)
         except (ValueError, TypeError, OverflowError) as exc:
-            raise ValueError(f"The app can't read {param}={raw!r}: {exc}") from exc
+            raise ValueError(
+                f"The app can't read {param}={us._shown_link_value(raw)}: {exc}"
+            ) from exc
         if us._clamp_url_value(state_key, value) != value:
             lo, hi = us._URL_BOUNDED[state_key]
             raise ValueError(f"{param}={raw} is outside the app's range {lo}–{hi}.")

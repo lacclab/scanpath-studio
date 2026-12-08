@@ -13,6 +13,7 @@ from __future__ import annotations
 import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import MISSING, dataclass, field, fields, replace
+from decimal import Decimal, InvalidOperation
 from types import MappingProxyType
 from typing import Any, SupportsFloat, assert_never
 
@@ -1214,6 +1215,42 @@ def _parse_choice(option: Choice, label: str, value: object) -> str:
     raise ValueError(
         f"Unknown {label} {value!r}; choose one of {', '.join(option.values)}."
     )
+
+
+def fixation_window(value: object, *, order_bounds: bool = False) -> tuple[int, int]:
+    """Two inclusive, one-based fixation indices in the parent reading."""
+    if isinstance(value, (str, bytes)) or not isinstance(value, Iterable):
+        raise ValueError(f"fix_index_range must be a (start, end) pair, got {value!r}.")
+    try:
+        start, end = value
+    except ValueError as exc:
+        raise ValueError(
+            f"fix_index_range must be a (start, end) pair, got {value!r}."
+        ) from exc
+
+    def index(bound: object) -> int:
+        try:
+            number = Decimal(str(bound))
+            if not math.isfinite(number) or number != number.to_integral_value():
+                raise ValueError
+            return int(number)
+        except (InvalidOperation, ValueError, OverflowError) as exc:
+            raise ValueError(
+                f"fix_index_range bounds must be integers, got {value!r}."
+            ) from exc
+
+    lo, hi = index(start), index(end)
+    if lo < 1 or hi < 1:
+        raise ValueError(
+            f"fix_index_range needs 1 <= start <= end (1-based), got {value!r}."
+        )
+    if lo > hi:
+        if order_bounds:
+            return hi, lo
+        raise ValueError(
+            f"fix_index_range={value!r} is empty: start {lo} is after end {hi}."
+        )
+    return lo, hi
 
 
 def _as_float(value: object) -> float:

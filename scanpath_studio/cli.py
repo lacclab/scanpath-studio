@@ -74,6 +74,7 @@ from .figure_fields import (
     Switch,
     Text,
     cli_choice,
+    fixation_window,
 )
 from .figure_fields import choice as field_choice
 from .figure_fields import default as field_default
@@ -2300,17 +2301,11 @@ def _parse_fix_index_range(value: str | None) -> tuple | None:
     if not value:
         return None
     try:
-        lo, hi = (int(part) for part in value.replace("-", ":").split(":"))
-    except ValueError:
+        return fixation_window(value.split(":" if ":" in value else "-"))
+    except ValueError as exc:
         raise SystemExit(
-            f"--fix-index-range expects START:END (e.g. 1:40), got {value!r}"
-        )
-    if lo < 1 or hi < lo:
-        raise SystemExit(
-            f"--fix-index-range needs 1 <= START <= END (1-based, both "
-            f"inclusive), got {value!r}"
-        )
-    return (lo, hi)
+            f"--fix-index-range expects START:END (1-based, both inclusive): {exc}"
+        ) from exc
 
 
 def _parse_legend_layout(specs: list[str]) -> dict:

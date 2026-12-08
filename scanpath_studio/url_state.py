@@ -268,6 +268,13 @@ def _parse_int_range(v) -> tuple:
     return _parse_pair(v, lambda x: int(_parse_finite_float(x)))
 
 
+def _parse_fixation_window(value: str) -> tuple[int, int]:
+    from .figure_fields import fixation_window
+
+    # Released links accept either order for the two positive endpoints.
+    return fixation_window(value.split(","), order_bounds=True)
+
+
 def _parse_float_range(v) -> tuple:
     return _parse_pair(v, _parse_finite_float)
 
@@ -914,6 +921,8 @@ _URL_PRESETS = {
         for k, s in _SHARE_FLOAT_PARAMS.items()
     },
     **{k: (s, _parse_int_range) for k, s in _SHARE_INT_RANGE_PARAMS.items()},
+    FIX_RANGE_PARAM: (SINGLE_FIX_RANGE, _parse_fixation_window),
+    COMPARE_FIX_RANGE_PARAM: (SINGLE_COMPARE_FIX_RANGE, _parse_fixation_window),
     **{k: (s, _parse_float_range) for k, s in _SHARE_FLOAT_RANGE_PARAMS.items()},
     # Validated choice (must come after the generic `str` sweep above, which
     # covers the same param): the drift-correction picker rejects any value
@@ -2538,6 +2547,18 @@ def _with_demo_screen(selection: dict, *, demo: bool | None = None) -> tuple[dic
     return moved, shift
 
 
+def _shift_linked_window(shift: int, param: str, key: str) -> None:
+    raw = st.query_params.get(param)
+    if not shift or raw is None:
+        return
+    try:
+        linked = _parse_fixation_window(raw)
+    except ValueError:
+        return  # The link reader already reported this value.
+    if tuple(st.session_state.get(key) or ()) == linked:
+        st.session_state[key] = (linked[0] + shift, linked[1] + shift)
+
+
 def _seed_demo_compare_screen() -> None:
     """Open a linked scanpath B in the bundled demo on its paragraph when the
     link names no screen for it, shifting B's window as `_with_demo_screen`
@@ -2565,12 +2586,7 @@ def _seed_demo_compare_screen() -> None:
     if selection.get("screen_id") in (None, ""):
         return
     st.session_state.setdefault(SINGLE_COMPARE_SCREEN_ID, selection["screen_id"])
-    window = st.session_state.get(SINGLE_COMPARE_FIX_RANGE)
-    if shift and COMPARE_FIX_RANGE_PARAM in qp and window is not None:
-        st.session_state[SINGLE_COMPARE_FIX_RANGE] = (
-            window[0] + shift,
-            window[1] + shift,
-        )
+    _shift_linked_window(shift, COMPARE_FIX_RANGE_PARAM, SINGLE_COMPARE_FIX_RANGE)
 
 
 def _demo_compare_selection(compare: dict) -> dict:
@@ -2660,9 +2676,7 @@ def _apply_url_trial_selection(combos: pd.DataFrame) -> str | None:
     _row, reason = _match_selection(selection, combos)
     if reason:
         return f"The link's trial couldn't be opened: {reason}."
-    window = st.session_state.get(SINGLE_FIX_RANGE)
-    if shift and FIX_RANGE_PARAM in st.query_params and window is not None:
-        st.session_state[SINGLE_FIX_RANGE] = (window[0] + shift, window[1] + shift)
+    _shift_linked_window(shift, FIX_RANGE_PARAM, SINGLE_FIX_RANGE)
     _seed_demo_compare_screen()
     for prefix in _SELECTION_PREFIXES:
         _restore_selection(selection, combos, key_prefix=prefix)

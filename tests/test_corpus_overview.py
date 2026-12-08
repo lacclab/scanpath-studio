@@ -12,7 +12,7 @@ from streamlit.testing.v1 import AppTest
 
 from scanpath_studio import aggregation as agg
 from scanpath_studio import api, cli, data, tabs
-from tests.conftest import APP_SCRIPT, pin_view
+from tests.conftest import APP_SCRIPT, editor_key, pin_view
 
 
 def test_overview_weights_readings_then_participants_and_retains_empty_groups():
@@ -197,7 +197,7 @@ def test_filtered_overview_replays_and_opens_selected_profile(
     assert not at.exception
     if group == "Text":
         assert at.selectbox(key="ptext_text").value.startswith(f"{selected}  (")
-        assert at.selectbox(key="ptext_view").value == "Cohort profile"
+        assert at.selectbox(key=editor_key(at, "ptext_view")).value == "Cohort profile"
         assert at.selectbox(key="ptext_measure").value == agg.MEASURES["ffd"].label
         view_key, alternate = "ptext_view", "Measure on the stimulus"
     else:
@@ -205,8 +205,8 @@ def test_filtered_overview_replays_and_opens_selected_profile(
         assert at.selectbox(key="prdr_measure").value == agg.MEASURES["ffd"].label
         view_key, alternate = "prdr_view", "Per-trial trend"
     # The first edit inside Chart settings must replace the drill-down default.
-    at.selectbox(key=view_key).select(alternate).run()
-    assert at.selectbox(key=view_key).value == alternate
+    at.selectbox(key=editor_key(at, view_key)).select(alternate).run()
+    assert at.selectbox(key=editor_key(at, view_key)).value == alternate
 
 
 def test_bookmarked_overview_opens_group_comparison_with_the_same_measure():
@@ -223,7 +223,9 @@ def test_bookmarked_overview_opens_group_comparison_with_the_same_measure():
     at.segmented_control(key="corpus_destination").set_value("Groups").run()
     assert not at.exception
     assert at.toggle(key="groups_compare").value
-    assert at.selectbox(key="cmp_view").value == "Group means & difference"
+    assert (
+        at.selectbox(key=editor_key(at, "cmp_view")).value == "Group means & difference"
+    )
     assert at.selectbox(key="cmp_measure").value == agg.MEASURES["ffd"].label
 
 

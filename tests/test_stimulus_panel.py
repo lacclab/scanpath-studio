@@ -17,6 +17,7 @@ from scanpath_studio.tabs import (
     _field_label,
     _is_boolish,
 )
+from tests.conftest import editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -303,7 +304,11 @@ class TestFieldPicker:
         md = " ".join(m.value for m in at.markdown)
         # Nothing is detected by name here, so nothing shows by default…
         assert "Which one stands out?" not in md
-        picker = [ms for ms in at.multiselect if ms.key == "stimulus_qa_fields"]
+        picker = [
+            ms
+            for ms in at.multiselect
+            if ms.key == editor_key(at, "stimulus_qa_fields")
+        ]
         assert picker, "the ⚙️ Fields picker should offer the Q&A columns"
         assert "probe_text" in picker[0].options
         # …until the user picks them, and then it does.
@@ -623,3 +628,34 @@ def test_the_context_fields_are_one_block():
     block = tabs._context_block_html(["<b>a:</b> 1", "<b>b:</b> 2"])
     assert block.count('class="sps-context"') == 1
     assert block.count('class="sps-context-line"') == 2
+
+
+def test_a_hidden_span_keeps_its_place_when_the_visible_selections_change():
+    def app():
+        import pandas as pd
+        import streamlit as st
+
+        from scanpath_studio.tabs import _render_stimulus_field_picker, _stimulus_fields
+
+        words = pd.DataFrame(
+            {
+                "word": ["a", "b"],
+                "first": [True, False],
+                "is_target": [not st.session_state.get("hidden", False), False],
+                "second": [True, False],
+                "third": [True, False],
+            }
+        )
+        _, _, spans, qa = _stimulus_fields(words)
+        _render_stimulus_field_picker(st, spans, qa)
+
+    at = AppTest.from_function(app).run()
+    at.multiselect[0].set_value(["first", "is_target", "second"]).run()
+    at.session_state["hidden"] = True
+    at.run()
+    assert at.multiselect[0].value == ["first", "second"]
+    at.multiselect[0].set_value(["second", "third"]).run()
+    at.session_state["hidden"] = False
+    at.run()
+    assert at.multiselect[0].value == ["is_target", "second", "third"]
+    assert not at.exception, at.exception

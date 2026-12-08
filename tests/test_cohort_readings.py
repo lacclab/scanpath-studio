@@ -24,7 +24,7 @@ from scanpath_studio.aggregation import (
     paired_group_summary,
     resolve_group_spec,
 )
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_key
 
 ADV = {"difficulty_level": ["Adv"]}
 ELE = {"difficulty_level": ["Ele"]}
@@ -219,13 +219,19 @@ def test_groups_opens_on_named_means_with_the_editor_and_chart_options_collapsed
     at = _bookmarked_groups().run()
     assert not at.exception
     assert at.toggle(key="groups_compare").value is True
-    assert at.selectbox(key="cmp_view").value == "Group means & difference"
+    assert (
+        at.selectbox(key=editor_key(at, "cmp_view")).value == "Group means & difference"
+    )
     assert at.selectbox(key="cmp_measure").value == "Total fixation duration — TFD"
     popovers = {p.proto.popover.label: p for p in at.get("popover")}
-    assert popovers["Edit groups"].multiselect(key="cmp_a").value == ["Adv"]
-    assert popovers["Edit groups"].multiselect(key="cmp_b").value == ["Ele"]
+    assert popovers["Edit groups"].multiselect(key=editor_key(at, "cmp_a")).value == [
+        "Adv"
+    ]
+    assert popovers["Edit groups"].multiselect(key=editor_key(at, "cmp_b")).value == [
+        "Ele"
+    ]
     settings = popovers["Chart settings"]
-    assert {s.key for s in settings.selectbox} == {"cmp_view"}
+    assert {s.key for s in settings.selectbox} == {editor_key(at, "cmp_view")}
     assert [m.label for m in settings.metric] == ["Standardized difference"]
     means = {m.label: m.value for m in at.metric if m.label.endswith(" mean")}
     assert any("Adv" in name for name in means) and any("Ele" in name for name in means)
@@ -233,8 +239,8 @@ def test_groups_opens_on_named_means_with_the_editor_and_chart_options_collapsed
     assert at.metric[-1].label == "Difference (A − B)"
     at.toggle(key="groups_compare").set_value(False).run()
     assert not at.exception
-    assert at.selectbox(key="pgrp_view").value == "Distributions"
-    assert at.multiselect(key="pgrp_g").value == ["Adv"]
+    assert at.selectbox(key=editor_key(at, "pgrp_view")).value == "Distributions"
+    assert at.multiselect(key=editor_key(at, "pgrp_g")).value == ["Adv"]
 
 
 @pytest.mark.parametrize("owner", ["words", "fixations"])
@@ -244,7 +250,7 @@ def test_a_field_on_one_table_can_split_both_groups(owner):
     at.session_state["cmp_view"] = "Side-by-side summary bars"
     at.run(timeout=60)
     assert not at.exception
-    assert at.selectbox(key="cmp_field").value == "difficulty_level"
+    assert at.selectbox(key=editor_key(at, "cmp_field")).value == "difficulty_level"
     assert [r["value"] for r in at.session_state["_bars"]] == [100.0, 300.0]
 
 
@@ -349,17 +355,19 @@ def test_profile_becomes_group_a_and_an_unfinished_split_has_no_result(
     at = _bookmarked_groups()
     at.session_state["groups_compare"] = False
     at.run()
-    at.multiselect(key="pgrp_g").set_value(["Ele"]).run()
+    at.multiselect(key=editor_key(at, "pgrp_g")).set_value(["Ele"]).run()
     at.toggle(key="groups_compare").set_value(True).run()
-    assert at.multiselect(key="cmp_a").value == ["Ele"]
-    assert at.multiselect(key="cmp_b").value == ["Adv"]
-    at.selectbox(key="cmp_view").select("Group means & difference").run()
+    assert at.multiselect(key=editor_key(at, "cmp_a")).value == ["Ele"]
+    assert at.multiselect(key=editor_key(at, "cmp_b")).value == ["Adv"]
+    at.selectbox(key=editor_key(at, "cmp_view")).select(
+        "Group means & difference"
+    ).run()
     downloads = {"dl_cmp21", "dl_cmp21_recipe"}
     assert downloads <= {button.key for button in at.download_button}
 
     # Either empty side or both together must hold back the result and its files.
     for key, values in (("cmp_a", []), ("cmp_b", []), ("cmp_a", ["Adv"])):
-        at.multiselect(key=key).set_value(values).run()
+        at.multiselect(key=editor_key(at, key)).set_value(values).run()
         assert not at.exception
         assert any(
             "at least one value for each group" in info.value for info in at.info
@@ -367,10 +375,10 @@ def test_profile_becomes_group_a_and_an_unfinished_split_has_no_result(
         assert "Difference (A − B)" not in {metric.label for metric in at.metric}
         assert downloads.isdisjoint(button.key for button in at.download_button)
 
-    at.multiselect(key="cmp_b").set_value(["Ele"]).run()
+    at.multiselect(key=editor_key(at, "cmp_b")).set_value(["Ele"]).run()
     assert downloads <= {button.key for button in at.download_button}
     at.toggle(key="groups_compare").set_value(False).run()
-    assert at.multiselect(key="pgrp_g").value == ["Adv"]
+    assert at.multiselect(key=editor_key(at, "pgrp_g")).value == ["Adv"]
 
 
 def test_independent_filters_keep_the_named_group_and_allow_the_whole_pool(
@@ -379,15 +387,26 @@ def test_independent_filters_keep_the_named_group_and_allow_the_whole_pool(
     at = _bookmarked_groups()
     at.session_state["groups_compare"] = False
     at.run()
-    at.radio(key="pgrp_mode").set_value("Independent filter sets").run()
-    at.text_input(key="pgrp_set0_label").set_value("Elementary readings")
-    at.multiselect(key="pgrp_set0_difficulty_level").set_value(["Ele"]).run()
+    at.radio(key=editor_key(at, "pgrp_mode")).set_value("Independent filter sets").run()
+    at.text_input(key=editor_key(at, "pgrp_set0_label")).set_value(
+        "Elementary readings"
+    )
+    at.multiselect(key=editor_key(at, "pgrp_set0_difficulty_level")).set_value(
+        ["Ele"]
+    ).run()
     at.toggle(key="groups_compare").set_value(True).run()
-    assert at.radio(key="cmp_mode").value == "Independent filter sets"
-    assert at.multiselect(key="cmp_setA_difficulty_level").value == ["Ele"]
-    assert at.text_input(key="cmp_setA_label").value == "Elementary readings"
-    assert at.multiselect(key="cmp_setB_difficulty_level").value == []
-    at.selectbox(key="cmp_view").select("Group means & difference").run()
+    assert at.radio(key=editor_key(at, "cmp_mode")).value == "Independent filter sets"
+    assert at.multiselect(key=editor_key(at, "cmp_setA_difficulty_level")).value == [
+        "Ele"
+    ]
+    assert (
+        at.text_input(key=editor_key(at, "cmp_setA_label")).value
+        == "Elementary readings"
+    )
+    assert at.multiselect(key=editor_key(at, "cmp_setB_difficulty_level")).value == []
+    at.selectbox(key=editor_key(at, "cmp_view")).select(
+        "Group means & difference"
+    ).run()
     assert not at.exception
     words = api.load_sample_data(names="canonical").words
     for label, rows in (
@@ -419,10 +438,12 @@ def test_pool_without_a_split_field_shows_how_to_continue(experimental_off):
     assert any("No field is available to split" in info.value for info in at.info)
     assert not at.get("plotly_chart")
     at.toggle(key="groups_compare").set_value(True).run()
-    at.selectbox(key="cmp_view").select("Group means & difference").run()
+    at.selectbox(key=editor_key(at, "cmp_view")).select(
+        "Group means & difference"
+    ).run()
     assert not at.exception
     assert "dl_cmp21" not in {button.key for button in at.download_button}
-    at.radio(key="cmp_mode").set_value("Independent filter sets").run()
+    at.radio(key=editor_key(at, "cmp_mode")).set_value("Independent filter sets").run()
     assert not at.exception
     assert any(
         "Both groups contain the same readings" in note.value for note in at.info

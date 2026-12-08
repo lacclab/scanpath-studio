@@ -51,7 +51,6 @@ from .constants import (
     preprocessing_enabled,
     spoken,
 )
-from .reruns import rerun
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from collections.abc import Callable
@@ -1319,7 +1318,7 @@ def _rerun_after_guide_navigation() -> None:
     # A fragment can disappear as a result of its own callback (Exit or Done).
     # Its parent must still redraw the view, even if the button is gone.
     if st.session_state.pop("_guide_navigation_requested", False):
-        rerun(scope="app")
+        st.rerun(scope="app")
 
 
 def _tutorial_progress() -> dict[str, int]:
@@ -1563,7 +1562,7 @@ def maybe_show_welcome_tour(active_view: str | None = None) -> None:
         state.pop("_sample_invitation", None)
         if state.get("tour_mode") == "spotlight":
             _request_sample_exit(return_to_view=False)
-            rerun(scope="app")
+            st.rerun(scope="app")
         return
     if state.get("tutorial_active"):
         state.pop("_sample_invitation", None)

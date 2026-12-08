@@ -11,15 +11,10 @@ off at load, or its whole panel lives on a view the user isn't on:
    ``st.segmented_control``, black on a colour picker — while the figure keeps
    drawing the value the state actually holds.
 
-Streamlit handles both itself: ``persist_state="session"`` preserves the value
-while the widget is unmounted *and* marks it changed on remount so the frontend
-adopts it. ``controls._pin`` is a plain default-if-absent; nothing re-asserts
-every stored value on every run.
-
-So these tests pin the outcome (a value survives a run without its widget) and
-the contract that produces it (every wire-format widget declares
-``persist_state``), plus the invariant that keeps it safe (no such widget passes
-its own default) — none of which is visible in the rendered output.
+Model-backed controls draw each editor from its stored setting. A widget
+still bound directly to a saved key needs ``persist_state="session"`` to keep
+its value across unmounts and send it to the browser on remount. These tests
+check the restored value and the declarations on the remaining direct bindings.
 """
 
 from __future__ import annotations
@@ -165,6 +160,12 @@ def _saved_widgets():
                 or name in _NOT_VALUE_HOLDERS
                 or "editor" in kwargs
                 or ast.unparse(func) == "editor.draw"
+                or (
+                    isinstance(func, ast.Attribute)
+                    and func.attr == "draw"
+                    and isinstance(func.value, ast.Call)
+                    and ast.unparse(func.value.func) == "ModelMenu"
+                )
             ):
                 continue
             if isinstance(key, ast.Constant):

@@ -14,7 +14,7 @@ from .analysis_recipe import OVERVIEW_VIEW
 from .column_names import active_all
 from .computations import measure_description
 from .constants import ICONS, PLOTLY_CONFIG, plural
-from .controls import _drop_stale, write_through
+from .controls import _drop_stale
 from .corpus_figures import OVERVIEW_VISIBLE_ROWS, make_corpus_overview_figure
 from .data import AOI_TRIAL_ID, frame_fingerprint
 from .session_keys import CORPUS_MEASURE
@@ -30,26 +30,18 @@ def _summary(
     return corpus_overview(_words, MEASURES[measure_key], group_by)
 
 
-def _set_popover_choice(key: str, value) -> None:
-    # The settings persist after their first render. A new key has no older
-    # browser value to reassert against the user's first edit.
-    state = st.session_state
-    if key not in state or state[key] != value:
-        write_through(key, value, shown=state.get(key, value))
-
-
 def _open_profile(group_by: str, identifier, measure_label: str) -> None:
     state = st.session_state
     corpus_navigation.open_profile(group_by)
     if group_by == "text":
         if identifier is not None:
             state[PENDING_TEXT] = identifier
-        _set_popover_choice("ptext_view", "Cohort profile")
+        state["ptext_view"] = "Cohort profile"
         state["ptext_measure"] = measure_label
     else:
         if identifier is not None:
             state["prdr_pid"] = str(identifier)
-        _set_popover_choice("prdr_view", "Distribution vs cohort")
+        state["prdr_view"] = "Distribution vs cohort"
         state["prdr_measure"] = measure_label
 
 
@@ -61,23 +53,23 @@ def keep_first_group() -> None:
     mode = state.get(f"{source}_mode")
     if mode is None:
         return
-    _set_popover_choice(f"{target}_mode", mode)
+    state[f"{target}_mode"] = mode
     if mode == "Split a field":
         field = state.get(f"{source}_field")
         if field is None:
             return
         if adding and field != state.get("cmp_field"):
             state.pop("cmp_b", None)
-        _set_popover_choice(f"{target}_field", field)
+        state[f"{target}_field"] = field
         old_values, new_values = ("pgrp_g", "cmp_a") if adding else ("cmp_a", "pgrp_g")
-        _set_popover_choice(new_values, state.get(old_values, []))
+        state[new_values] = state.get(old_values, [])
     else:
         old, new = (
             ("pgrp_set0_", "cmp_setA_") if adding else ("cmp_setA_", "pgrp_set0_")
         )
-        for key in state:
+        for key in list(state):
             if key.startswith(old):
-                _set_popover_choice(new + key.removeprefix(old), state[key])
+                state[new + key.removeprefix(old)] = state[key]
 
 
 def _format_value(value: float, measure: Measure) -> str:

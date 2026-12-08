@@ -171,10 +171,8 @@ from scanpath_studio.controls import (
     column_mapping_from_state,
     column_mapping_ui,
     has_active_trial_filters,
-    hold_script_writes,
     metadata_readings,
     read_trial_filters,
-    reassert_pending_writes,
     render_plot_background,
     shadow_widget_key,
     unique_field_labels,
@@ -392,7 +390,6 @@ from scanpath_studio.utils import (
 )
 
 from .dataset_identity import dataset_share_id, unique_name
-from .reruns import rerun
 from .widget_model import edit_model, widget_render
 
 try:
@@ -1123,7 +1120,7 @@ def _delete_download_dialog(choice: str) -> None:
     # check for it before looking the corpus up: the whole page reruns, which
     # closes the dialog and announces what was freed.
     if st.session_state.get(DOWNLOAD_DELETED_KEY):
-        rerun()
+        st.rerun()
     row = next((r for r in downloaded_public_datasets() if r.choice == choice), None)
     if row is None:
         st.markdown("This dataset is no longer on this computer.")
@@ -1144,7 +1141,7 @@ def _delete_download_dialog(choice: str) -> None:
     )
     cancel, confirm = st.columns(2)
     if cancel.button("Cancel", key="saved_here_delete_cancel", width="stretch"):
-        rerun()
+        st.rerun()
     confirm.button(
         "Delete",
         icon=ICONS["delete"],
@@ -1376,7 +1373,7 @@ def _clear_saved_dialog(app_url: str) -> None:
     )
     cancel, confirm = st.columns(2)
     if cancel.button("Cancel", key="saved_here_clear_cancel", width="stretch"):
-        rerun()
+        st.rerun()
     # A callback, so the delete happens before anything else in the rerun
     # (the nav may rerun the script before this dialog is reached again).
     confirm.button(
@@ -1388,7 +1385,7 @@ def _clear_saved_dialog(app_url: str) -> None:
         on_click=_clear_and_start_over,
     )
     if st.session_state.get(STARTED_OVER_KEY):
-        rerun()  # the whole page, which closes this dialog
+        st.rerun()  # the whole page, which closes this dialog
 
 
 #: The last *Check for updates* answer, shown under the button until the
@@ -1515,7 +1512,7 @@ def _about_dialog() -> None:
                 key="about_open_feedback",
             ):
                 dialogs.arm(dialogs.Feedback())
-                rerun()
+                st.rerun()
             if st.button(
                 "Debug",
                 icon=ICONS["debug"],
@@ -1524,7 +1521,7 @@ def _about_dialog() -> None:
                 help="Open the debug log and a snapshot of what's loaded.",
             ):
                 dialogs.arm(dialogs.Debug())
-                rerun()
+                st.rerun()
 
 
 def _update_check_offered() -> bool:
@@ -2050,7 +2047,7 @@ def _dataset_dir_input(
         chosen = _pick_directory_dialog()
         if chosen:
             st.session_state[f"{dir_key}_picked"] = chosen
-            rerun()
+            st.rerun()
         else:
             cfg.caption("Enter or paste the folder path.")
     resolved = _resolve_data_dir(raw)
@@ -2231,7 +2228,7 @@ def _switch_missing_corpus_to_demo() -> None:
         return
     st.session_state[_UNAVAILABLE_CARRIED_KEY] = note
     st.session_state["_pending_source_choice"] = DEMO_CHOICE
-    rerun()
+    st.rerun()
 
 
 def _dismiss_carried_unavailable_note() -> None:
@@ -2338,7 +2335,7 @@ def _render_dataset_unavailable() -> None:
                     "another computer and copy them into the folder named above."
                 )
                 return
-            rerun()
+            st.rerun()
 
 
 def _dataset_access_status(
@@ -2410,7 +2407,7 @@ def _dataset_access_status(
         except (OSError, ValueError) as exc:
             cfg.error(f"Download failed: {exc}. Check your connection and retry.")
             return False
-        rerun()
+        st.rerun()
     return False
 
 
@@ -5387,7 +5384,7 @@ def _delete_confirmation_dialog(
             st.session_state[HIDDEN_DATASETS_KEY] = sorted(hidden)
             if st.session_state.get("data_source_choice") == token:
                 st.session_state["_pending_source_choice"] = remaining[0]
-        rerun(scope="app")
+        st.rerun(scope="app")
     if not remaining:
         st.caption("At least one dataset must remain available.")
     if no.button(
@@ -5396,7 +5393,7 @@ def _delete_confirmation_dialog(
         width="stretch",
     ):
         dialogs.close()
-        rerun(scope="app")
+        st.rerun(scope="app")
 
 
 def _unique_dataset_alias(requested: str, token: str, tokens: list[str]) -> str:
@@ -6091,7 +6088,7 @@ def _trial_identity_alert_dialog(asked_by: str, warning: str) -> None:
         help=f"Open {ICONS['edit']} Edit dataset at the Trial ID mapping.",
     ):
         _open_mapping_editor()
-        rerun(scope="app")
+        st.rerun(scope="app")
     if keep_col.button(
         "Keep it as is",
         key="trial_identity_alert_keep",
@@ -6099,7 +6096,7 @@ def _trial_identity_alert_dialog(asked_by: str, warning: str) -> None:
         help=f"Dismiss. Nothing changes. The check's result stays under "
         f"{ICONS['view_data']} Data Management → Edit dataset → Trial identity.",
     ):
-        rerun(scope="app")
+        st.rerun(scope="app")
     if asked_by == "add":
         st.caption(
             "Checked automatically because the dataset was just added. The "
@@ -6129,7 +6126,7 @@ def _dataset_added_dialog(message: str) -> None:
         help="Show the new dataset's first trial in the Scanpath View.",
     ):
         _go_scanpath()
-        rerun(scope="app")
+        st.rerun(scope="app")
     if again_col.button(
         f"{ICONS['add']} Add another",
         key="dataset_added_again",
@@ -6139,7 +6136,7 @@ def _dataset_added_dialog(message: str) -> None:
         from scanpath_studio.wizard import _enter_add_data_wizard
 
         _enter_add_data_wizard()
-        rerun(scope="app")
+        st.rerun(scope="app")
     st.caption(
         f"Close this to stay on {ICONS['view_data']} Data Management. "
         "Choose **Open in Scanpath View** to open it later."
@@ -6462,12 +6459,12 @@ def _leave_dataset_editor_dialog(leave: dialogs.LeaveEditor) -> None:
         width="stretch",
     ):
         _leave_dataset_editor(leave)
-        rerun(scope="app")
+        st.rerun(scope="app")
     if stay_col.button(
         "Keep editing", key="dataset_editor_leave_cancel", width="stretch"
     ):
         _dismiss_leave_dataset_editor()
-        rerun(scope="app")
+        st.rerun(scope="app")
 
 
 def _render_dataset_editor_bar(host, data_choice: str) -> None:
@@ -6704,7 +6701,7 @@ def _unreachable_dataset_dialog(token: str) -> None:
     )
     if st.button("OK", key="dataset_unreachable_ok", type="primary"):
         dialogs.close()
-        rerun(scope="app")
+        st.rerun(scope="app")
 
 
 def _open_dataset_row(token: str) -> None:
@@ -7090,7 +7087,7 @@ def render_dataset_table(
     # whole-app one. Opening a dataset asks for the app rerun here, because a
     # callback may not.
     if st.session_state.pop(_TABLE_NEEDS_APP_RERUN, False):
-        rerun(scope="app")
+        st.rerun(scope="app")
     rows = _dataset_table_rows(
         active=active, words=words, fixations=fixations, raw_gaze=raw_gaze
     )
@@ -7563,13 +7560,6 @@ def seed_canvas_state(
         line_spacing, scale_text_to_boxes). The text-sizing pair keeps the reading
         text true-to-scale: see `plots._word_label_font_px`.
     """
-    # The snaps below write these in the script, and a menu the user had open
-    # sends back what it showed for the dataset before (`hold_script_writes`).
-    setup_before = {
-        key: copy.deepcopy(st.session_state[key])
-        for key in SETUP_OVERRIDE_SESSION_KEYS
-        if key in st.session_state
-    }
     # OneStop local export + bundled demo share the same experimental setup
     # (Dell U2715H, 2560x1440 — cited at `constants.DEFAULT_FIGURE_SIZE`).
     # Data-derived extents undershoot — text only fills part of the screen — so
@@ -7785,7 +7775,6 @@ def seed_canvas_state(
             2,
         ),
     )
-    hold_script_writes(setup_before)
     # Point-specified stimulus typography converts to px through the DPI above.
     # The rendering path recomputes this from its own widget values (which is
     # what makes an edit apply the same run); this keeps the non-rendering
@@ -8413,7 +8402,7 @@ def _render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
             st.session_state["_authored_events_frame"] = cleared
             st.session_state["_author_events_editor_revision"] = editor_revision + 1
             st.session_state[_AUTHOR_STALE_TARGETS_KEY].pop(source, None)
-            rerun()
+            st.rerun()
 
     fixations = authored_fixations(words, effective_events)
     _, canvas_height = canvas_size(words, layout)
@@ -8447,7 +8436,7 @@ def _render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
             # client-side base (the same invariant as the table's stable
             # `seed` above, in the other direction).
             st.session_state["_author_events_editor_revision"] = editor_revision + 1
-            rerun()
+            st.rerun()
 
     name_key = f"author_dataset_name_{source}"
     st.text_input(
@@ -9065,9 +9054,6 @@ def _run_app() -> None:
     # Start capturing log records into the in-app debug buffer before any data
     # or plot work runs, so the debug panel sees this run's logs.
     install_log_capture()
-    # Before any widget, so a write a closed popover would undo holds
-    # (`controls.write_through`).
-    reassert_pending_writes()
     restore_sample_on_rerun()
     announce_start_over()
     # Apply deep-link presets BEFORE any widget renders — see _apply_url_preset

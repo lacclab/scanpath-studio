@@ -19,6 +19,7 @@ from scanpath_studio import controls
 from scanpath_studio import metadata as md
 from scanpath_studio.data import filter_trials
 from scanpath_studio.trial_filters import Range, TrialFilters
+from tests.conftest import editor_key
 
 
 @pytest.fixture(autouse=True)
@@ -132,7 +133,7 @@ class TestThePanel:
     def test_the_choice_is_drawn_with_its_count_and_survives_a_view_switch(self):
         at = AppTest.from_function(_filter_panel_app).run()
         assert not at.exception, at.exception
-        box = at.checkbox(key="filter_keepunknown_score_range")
+        box = at.checkbox(key=editor_key(at, "filter_keepunknown_score_range"))
         assert box.label == "Keep unknown values" and box.value is True
         captions = [c.value for c in at.caption]
         assert "1 trial has no value and is kept." in captions
@@ -146,7 +147,10 @@ class TestThePanel:
         at.run()
         at.query_params["view"] = "scanpath"
         at.run()
-        assert at.checkbox(key="filter_keepunknown_score_range").value is False
+        assert (
+            at.checkbox(key=editor_key(at, "filter_keepunknown_score_range")).value
+            is False
+        )
         assert at.session_state["_trial_filters"].select_params()[3] == ("score",)
 
 
@@ -300,7 +304,7 @@ def test_a_constant_metadata_field_can_still_leave_its_unknowns_out(
     assert any("20" in c and "that has a value" in c for c in captions)
     assert kept(at.session_state["_trial_filters"]) is None
 
-    at.checkbox(key=key).uncheck().run()
+    at.checkbox(key=editor_key(at, key)).uncheck().run()
     assert not at.exception, at.exception
     assert kept(at.session_state["_trial_filters"]) == expected
 

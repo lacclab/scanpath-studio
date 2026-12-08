@@ -90,11 +90,11 @@ def test_comparison_controls_follow_reading_b_even_when_a_has_only_one_trial():
     check_figure("comparison")
     assert at.session_state["_share_selection"]["compare"]["source"] == DEMO_CHOICE
 
-    at.checkbox(key="cmpfilter_favorites").check().run()
+    at.checkbox(key=editor_key(at, "cmpfilter_favorites")).check().run()
     check_figure("static")
     assert "compare" not in at.session_state["_share_selection"]
     assert at.selectbox(key=COMPARE_SOURCE_STATE_KEY).value == DEMO_CHOICE
-    at.checkbox(key="cmpfilter_favorites").uncheck().run()
+    at.checkbox(key=editor_key(at, "cmpfilter_favorites")).uncheck().run()
     check_figure("comparison")
 
 

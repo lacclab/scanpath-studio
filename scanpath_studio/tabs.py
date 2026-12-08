@@ -186,6 +186,7 @@ from scanpath_studio.controls import (
     WORD_FIELD_SPECS,
     _collect_compare_styles,
     _drop_stale,
+    _drop_stale_multi,
     _form,
     _gated_help,
     _numeric_slider,
@@ -194,7 +195,6 @@ from scanpath_studio.controls import (
     active_filter_items,
     chip_field_label,
     clear_trial_filters,
-    clear_trial_filters_from_outside,
     column_mapping_ui,
     compare_b_filters,
     corpus_style_controls,
@@ -202,7 +202,6 @@ from scanpath_studio.controls import (
     field_help,
     format_filter_item,
     has_active_trial_filters,
-    hold_cleared_filters,
     leave_animation,
     metadata_readings,
     modes_summary,
@@ -223,7 +222,6 @@ from scanpath_studio.controls import (
     selected_hover_text,
     shadow_widget_key,
     static_plot_view,
-    write_through,
 )
 from scanpath_studio.corpus_figures import (
     break_at_gaps,
@@ -473,7 +471,7 @@ from scanpath_studio.utils import (
     trial_sort_keys,
 )
 from scanpath_studio.view_request import CompareTarget, ViewRequest
-from scanpath_studio.widget_model import ModelMenu
+from scanpath_studio.widget_model import ModelMenu, edit_model
 
 if TYPE_CHECKING:
     import plotly.graph_objects as go
@@ -3806,15 +3804,6 @@ _STIMULUS_FIELD_EXCLUDE = frozenset(
 #: Session keys behind the picker. UI-only in the four-surface sense — they
 #: choose what a *panel* lists, not anything a figure renders, so there is nothing
 #: for the deep link / CLI / headless API to carry.
-#:
-#: They are still **widget** keys, though, which the trial-chip picker they
-#: otherwise resemble is not (`controls.py` writes `trial_chip_fields` directly).
-#: That difference is load-bearing: Streamlit drops a widget's key at the end of
-#: any run in which the widget did not render, and this panel lives only in the
-#: Scanpath view — so one trip through Corpus Analysis would prune both keys, and
-#: the signature guard below (a plain key, which survives) would then never
-#: re-seed them. Hence `persist_state="session"` on both multiselects, the same
-#: rule as every `global_*` / `single_*` widget.
 _STIMULUS_SPAN_KEY = "stimulus_span_fields"
 _STIMULUS_QA_KEY = "stimulus_qa_fields"
 _STIMULUS_SIG_KEY = "_stimulus_fields_signature"
@@ -3868,7 +3857,9 @@ def _stimulus_field_candidates(
     return spans, qa
 
 
-def _stimulus_fields(trial_words: pd.DataFrame) -> tuple[list[str], list[str]]:
+def _stimulus_fields(
+    trial_words: pd.DataFrame,
+) -> tuple[list[str], list[str], list[str], list[str]]:
     """The span + Q&A columns to render, honouring the user's picks.
 
     Auto-detection stays the *default*; the picker only overrides it. The stored
@@ -3889,26 +3880,14 @@ def _stimulus_fields(trial_words: pd.DataFrame) -> tuple[list[str], list[str]]:
     # them would silently reset the user's picks on that trial, which is the
     # opposite of what the paragraph above promises.
     signature = tuple(map(str, trial_words.columns))
-    # Re-seed on a changed candidate pool *or* on a missing key. The second case
-    # should not happen — `persist_state="session"` is what keeps these alive
-    # while the panel is unmounted — but the signature is a plain key and would
-    # survive a pruning that took the widget keys with it, leaving the panel
-    # permanently blank with nothing to trigger a recovery.
     if (
         st.session_state.get(_STIMULUS_SIG_KEY) != signature
         or _STIMULUS_SPAN_KEY not in st.session_state
         or _STIMULUS_QA_KEY not in st.session_state
     ):
         st.session_state[_STIMULUS_SIG_KEY] = signature
-        # Held (`write_through`): a browser that had the ⚙ Fields menu open
-        # sends back the previous dataset's columns, which this one lacks, and
-        # the panel would show none of its own.
-        write_through(
-            _STIMULUS_SPAN_KEY, _detect_span_columns(trial_words), in_callback=False
-        )
-        write_through(
-            _STIMULUS_QA_KEY, _detect_question_columns(trial_words), in_callback=False
-        )
+        st.session_state[_STIMULUS_SPAN_KEY] = _detect_span_columns(trial_words)
+        st.session_state[_STIMULUS_QA_KEY] = _detect_question_columns(trial_words)
     spans = [
         c for c in st.session_state.get(_STIMULUS_SPAN_KEY, []) if c in span_options
     ]
@@ -3944,7 +3923,8 @@ def _render_stimulus_field_picker(host, span_options, qa_options) -> None:
                 options=span_options,
                 format_func=_field_label,
                 key=_STIMULUS_SPAN_KEY,
-                persist_state="session",
+                editor=ModelMenu(),
+                vocabulary=tuple((c, _field_label(c)) for c in span_options),
                 help="Choose true/false word columns. Each column highlights "
                 "its matching words in the text and adds a summary below.",
             )
@@ -3956,7 +3936,8 @@ def _render_stimulus_field_picker(host, span_options, qa_options) -> None:
                 options=qa_options,
                 format_func=_field_label,
                 key=_STIMULUS_QA_KEY,
-                persist_state="session",
+                editor=ModelMenu(),
+                vocabulary=tuple((c, _field_label(c)) for c in qa_options),
                 help="Trial-level context such as a title, instruction, question, "
                 "or answer.",
             )
@@ -6785,18 +6766,12 @@ def render_single_trial_tab(
                 width="content",
                 help="Select the whole readings available in the trial list.",
                 key=FILTER_POPOVER_KEY,
-                # Tracked, so a held *Clear filters* reset lets go the moment
-                # the panel opens and its widgets show the cleared values.
-                on_change="rerun",
             )
             box = pop.container(key="tour_grp_narrow_by")
             box.caption(
                 "Select whole readings. Each selected reading keeps all of its fixations."
             )
             _render_pool_filters(box, words_all, fixations_all, raw_gaze_all)
-            # A reset from *Clear filters* under the picker, held now that the
-            # widgets have re-seeded the defaults it resets to.
-            hold_cleared_filters()
             # After the filters, so the dot reflects this run's edits.
             funnel.html(_funnel_state_css(has_active_trial_filters()))
             # The chips' menu closes A's cluster (◀ ▶ ⇅ 🔎 ✏️), so the chip
@@ -10641,11 +10616,11 @@ def _group_name(col, values) -> str:
 def _render_filter_set(words, fixations, *, key, default_label, host):
     """One independent group's filter-set picker → ``(spec, label)``."""
     spec = {}
-    label = host.text_input(
+    label = edit_model(
+        host.text_input,
         "Group name",
         placeholder=default_label,
         key=f"{key}_label",
-        persist_state="session",
     )
     text_col = corpus_text_column(fixations) or corpus_text_column(words)
     for col, pretty in (
@@ -10661,12 +10636,14 @@ def _render_filter_set(words, fixations, *, key, default_label, host):
         opts = _both_frame_values(words, fixations, col)
         if len(opts) < 2 or len(opts) > 400:
             continue
-        sel = host.multiselect(
+        _drop_stale_multi(f"{key}_{col}", opts)
+        sel = edit_model(
+            host.multiselect,
             pretty,
-            opts,
+            options=opts,
+            vocabulary=tuple(opts),
             key=f"{key}_{col}",
             placeholder="All",
-            persist_state="session",
             help=field_help(col, active_all(st.session_state)) or None,
         )
         for column, values in _group_spec(col, sel, words, fixations).items():
@@ -10731,11 +10708,11 @@ def _render_group_definition(words, fixations, *, key, two_groups, host=None):
     """
     host = host or st
     editor = "Edit groups" if two_groups else "Edit group"
-    mode = host.radio(
+    mode = edit_model(
+        host.radio,
         "Define groups by",
-        ["Split a field", "Independent filter sets"],
+        options=["Split a field", "Independent filter sets"],
         key=f"{key}_mode",
-        persist_state="session",
         horizontal=True,
         help="Split one categorical column into groups, or build each group from "
         "a participant, text or condition filter.",
@@ -10753,12 +10730,13 @@ def _render_group_definition(words, fixations, *, key, two_groups, host=None):
         # on screen changes with no notice (`controls._drop_stale`'s job).
         _drop_stale(f"{key}_field", cols)
         picked = st.session_state.get(f"{key}_field")
-        col = host.selectbox(
+        col = edit_model(
+            host.selectbox,
             "Field",
-            cols,
+            options=cols,
+            vocabulary=tuple((c, _pretty_col(c)) for c in cols),
             key=f"{key}_field",
             format_func=_pretty_col,
-            persist_state="session",
             help=field_help(
                 picked if picked in cols else cols[0], active_all(st.session_state)
             )
@@ -10766,20 +10744,24 @@ def _render_group_definition(words, fixations, *, key, two_groups, host=None):
         )
         vals = _both_frame_values(words, fixations, col)
         if two_groups:
-            a = host.multiselect(
+            _drop_stale_multi(f"{key}_a", vals)
+            a = edit_model(
+                host.multiselect,
                 f"Group A — {_pretty_col(col)}",
-                vals,
+                options=vals,
+                vocabulary=(col, tuple(vals)),
                 default=None if f"{key}_a" in st.session_state else vals[:1],
                 key=f"{key}_a",
-                persist_state="session",
             )
             rest = [v for v in vals if v not in a]
-            b = host.multiselect(
+            _drop_stale_multi(f"{key}_b", vals)
+            b = edit_model(
+                host.multiselect,
                 f"Group B — {_pretty_col(col)}",
-                vals,
+                options=vals,
+                vocabulary=(col, tuple(vals)),
                 default=None if f"{key}_b" in st.session_state else rest[:1],
                 key=f"{key}_b",
-                persist_state="session",
             )
             if not a or not b:
                 st.info(
@@ -10792,12 +10774,14 @@ def _render_group_definition(words, fixations, *, key, two_groups, host=None):
                 _group_name(col, a),
                 _group_name(col, b),
             )
-        sel = host.multiselect(
+        _drop_stale_multi(f"{key}_g", vals)
+        sel = edit_model(
+            host.multiselect,
             f"Values for {_pretty_col(col)}",
-            vals,
+            options=vals,
+            vocabulary=(col, tuple(vals)),
             default=None if f"{key}_g" in st.session_state else vals[:1],
             key=f"{key}_g",
-            persist_state="session",
         )
         if not sel:
             st.info(
@@ -10999,7 +10983,7 @@ def _render_filter_scope(
         icon=ICONS["close"],
         key="trial_filter_scope_clear",
         type="tertiary",
-        on_click=clear_trial_filters_from_outside,
+        on_click=clear_trial_filters,
         help="Reset every trial filter.",
     )
 
@@ -11688,11 +11672,12 @@ def _view_menu(
     """Draw a tab's View menu over the views this build offers; return the chosen one."""
     shown = {v.name: v for v in views if computed_measures_enabled() or not v.computed}
     _drop_stale(key, list(shown))
-    name = host.selectbox(
+    name = edit_model(
+        host.selectbox,
         "View",
-        list(shown),
+        options=list(shown),
+        vocabulary=tuple((v.name, v.title) for v in shown.values()),
         key=key,
-        persist_state="session",
         format_func=lambda option: shown[option].title or option,
     )
     return shown[name]

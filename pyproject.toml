@@ -514,7 +514,6 @@ include = [
     "scanpath_studio/publication.py",
     "scanpath_studio/publication_ui.py",
     "scanpath_studio/replay_frames.py",
-    "scanpath_studio/reruns.py",
     "scanpath_studio/session_keys.py",
     "scanpath_studio/similarity.py",
     "scanpath_studio/study_checks.py",

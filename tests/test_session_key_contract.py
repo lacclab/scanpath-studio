@@ -28,6 +28,7 @@ from urllib.parse import parse_qs
 import pytest
 
 from scanpath_studio import session_keys as sk
+from tests.conftest import editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -1027,7 +1028,9 @@ def test_the_groups_setup_survives_another_subtab():
     at = AppTest.from_function(_groups_definition_app)
     at.run(timeout=30)
     at.toggle(key="groups_compare").set_value(True).run(timeout=30)
-    at.multiselect(key="cmp_b").set_value(["Adv", "Ele"]).run(timeout=30)
+    at.multiselect(key=editor_key(at, "cmp_b")).set_value(["Adv", "Ele"]).run(
+        timeout=30
+    )
     assert not at.exception, at.exception
     at.session_state["_groups_open"] = False
     at.run(timeout=30)
@@ -1035,7 +1038,7 @@ def test_the_groups_setup_survives_another_subtab():
     at.run(timeout=30)
     assert not at.exception, at.exception
     assert at.toggle(key="groups_compare").value is True
-    assert at.multiselect(key="cmp_b").value == ["Adv", "Ele"]
+    assert at.multiselect(key=editor_key(at, "cmp_b")).value == ["Adv", "Ele"]
 
 
 def test_replay_fixations_param_is_pinned():

@@ -20,7 +20,7 @@ from scanpath_studio.trial_filters import (
     Range,
     TrialFilters,
 )
-from tests.conftest import APP_SCRIPT, pin_view
+from tests.conftest import APP_SCRIPT, editor_key, pin_view
 
 
 class TestPoolCountText:
@@ -158,11 +158,11 @@ def test_corpus_analysis_names_the_filtered_pool_and_clears_it():
     assert line.startswith("**12 of 24 trials · 1 of 2 participants**")
     # The filter value is drawn as written, never as markdown.
     assert md_literal("Participant: l7_183") in line
-    assert "filter_participants" not in {m.key for m in at.multiselect}
+    assert "Participant" not in {m.label for m in at.multiselect}
     at.session_state["corpus_pool_popover"] = True
     at.run(timeout=90)
     # The editor restores the same selections as the Scanpath funnel.
-    assert at.multiselect(key="filter_participants").value == [reader]
+    assert at.multiselect(key=editor_key(at, "filter_participants")).value == [reader]
     clear = at.button(key="corpus_pool_clear")
     assert not clear.disabled
 
@@ -172,10 +172,10 @@ def test_corpus_analysis_names_the_filtered_pool_and_clears_it():
     assert not at.exception, at.exception
     assert _pool_line(at) == "**24 trials · 2 participants**"
     assert "corpus_pool_clear" not in {b.key for b in at.button}
-    assert "filter_participants" not in {m.key for m in at.multiselect}
+    assert "Participant" not in {m.label for m in at.multiselect}
     at.session_state["corpus_pool_popover"] = True
     at.run(timeout=90)
-    assert at.multiselect(key="filter_participants").value == []
+    assert at.multiselect(key=editor_key(at, "filter_participants")).value == []
     assert at.session_state["_trial_filters"].select_params()[0] is None
 
 

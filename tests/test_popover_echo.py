@@ -113,10 +113,10 @@ def test_a_palette_restored_elsewhere_holds_against_the_corpus_menus_echo():
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
     pin_view(at, _VIEW_CORPUS)
     at.run()
-    _shadow(at.selectbox, "corpus_palette").set_value(picked).run()
+    at.selectbox(key=editor_key(at, "global_palette")).set_value(picked).run()
     at.run()  # the open menu's colour pickers take the palette's colours
     assert at.session_state["global_palette"] == picked
-    echoed = _shadow(at.selectbox, "corpus_palette").key
+    echoed = at.selectbox(key=editor_key(at, "global_palette")).key
     # A settings file restores another palette's colours.
     for key, value in presets.palette_state(restored, include_compare=True).items():
         at.session_state[key] = value
@@ -128,76 +128,73 @@ def test_a_palette_restored_elsewhere_holds_against_the_corpus_menus_echo():
     at.run()
     assert not at.exception, at.exception
     assert at.session_state["global_palette"] == restored
-    assert _shadow(at.selectbox, "corpus_palette").value == restored
+    assert at.selectbox(key=editor_key(at, "global_palette")).value == restored
 
 
-def test_a_dataset_switch_reseeds_the_stimulus_fields_against_the_menus_echo(
-    monkeypatch,
-):
-    """A dataset with other columns gets its own highlighted spans and context
-    fields, though the closed ⚙ Fields menu keeps sending the last dataset's."""
-    from scanpath_studio import controls, tabs
+def test_restoring_a_different_custom_palette_retires_the_old_choice():
+    from streamlit.proto.WidgetStates_pb2 import WidgetStates
 
-    state: dict = {}
-    monkeypatch.setattr(tabs.st, "session_state", state)
-    first = pd.DataFrame(
-        {"word": ["a", "b"], "is_target": [True, False], "question": ["q", "q"]}
+    from scanpath_studio.constants import _VIEW_CORPUS, CUSTOM_PALETTE, PALETTES
+    from tests.conftest import pin_view
+
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
+    pin_view(at, _VIEW_CORPUS)
+    at.session_state["global_fixation_color"] = "#1376a1"
+    at.run()
+
+    def picker():
+        return at.selectbox(key=editor_key(at, "global_palette"))
+
+    assert picker().value == CUSTOM_PALETTE
+    selected = next(iter(PALETTES))
+    old = picker().set_value(selected)._widget_state
+    at.session_state["plot_config_upload"] = _SettingsFile(
+        {
+            "schema": PLOT_CONFIG_SCHEMA_VERSION,
+            "coloring": {"fixation_color": "#8040c0"},
+        }
     )
-    second = pd.DataFrame(
-        {"word": ["a", "b"], "in_span": [False, True], "answer": ["x", "x"]}
+    at._run(
+        WidgetStates(
+            widgets=[w for w in at._tree.get_widget_states().widgets if w.id != old.id]
+        )
     )
-    spans, qa, *_ = tabs._stimulus_fields(first)
-    assert (spans, qa) == (["is_target"], ["question"])
-    # The next run: the user had the menu open; the dataset changes.
-    controls.reassert_pending_writes()
-    spans, qa, *_ = tabs._stimulus_fields(second)
-    assert (spans, qa) == (["in_span"], ["answer"])
-    # The run after: the closed menu sends the first dataset's columns back.
-    state[tabs._STIMULUS_SPAN_KEY] = ["is_target"]
-    state[tabs._STIMULUS_QA_KEY] = ["question"]
-    controls.reassert_pending_writes()
-    spans, qa, *_ = tabs._stimulus_fields(second)
-    assert (spans, qa) == (["in_span"], ["answer"])
+    assert picker().value == CUSTOM_PALETTE
+    at._run(WidgetStates(widgets=[*at._tree.get_widget_states().widgets, old]))
+    assert at.session_state["global_fixation_color"] == "#8040c0"
+    picker().set_value(selected).run()
+    assert at.session_state["global_palette"] == selected
+    assert not at.exception, at.exception
 
 
-@pytest.mark.parametrize("rerun", [False, True], ids=["plain", "script-rerun"])
-def test_a_script_write_over_a_held_value_holds_against_the_older_echo(
-    rerun, monkeypatch
-):
-    """A view tile holds two values; before the browser answers, a settings
-    file changes one and leaves the other. The closed menus still send back
-    what they showed before the tile, so both must hold against that — also
-    when the restore runs the script once more first, a run that brings no
-    values from the browser."""
-    from scanpath_studio import controls
+def test_a_dataset_switch_reseeds_the_stimulus_fields_against_the_menus_echo():
+    from streamlit.proto.WidgetStates_pb2 import WidgetStates
 
-    state: dict = {
-        "global_saccade_style": "Solid",
-        "global_order_label_position": "top",
-    }
-    monkeypatch.setattr(controls.st, "session_state", state)
-    # The tile's callback.
-    controls.write_through("global_saccade_style", "Dashed")
-    controls.write_through("global_order_label_position", "below")
-    controls.reassert_pending_writes()
-    # The next run: the closed menus echo, the hold puts the tile back, and a
-    # settings file then changes the style alone.
-    state["global_saccade_style"] = "Solid"
-    state["global_order_label_position"] = "top"
-    controls.reassert_pending_writes()
-    before = controls.design_state()
-    state["global_saccade_style"] = "Dotted"
-    controls.hold_script_writes(before)
-    if rerun:
-        # The script's own rerun, as `reruns.rerun` starts it.
-        controls.keep_holds_through_rerun()
-        controls.reassert_pending_writes()
-    # The run after: the menus echo what they showed before the tile.
-    state["global_saccade_style"] = "Solid"
-    state["global_order_label_position"] = "top"
-    controls.reassert_pending_writes()
-    assert state["global_saccade_style"] == "Dotted"
-    assert state["global_order_label_position"] == "below"
+    def app():
+        import pandas as pd
+        import streamlit as st
+
+        from scanpath_studio import tabs
+
+        if st.session_state.get("second"):
+            columns = {"in_span": [False, True], "answer": ["x", "x"]}
+        else:
+            columns = {"is_target": [True, False], "question": ["q", "q"]}
+        words = pd.DataFrame({"word": ["a", "b"], **columns})
+        spans, qa, span_options, qa_options = tabs._stimulus_fields(words)
+        tabs._render_stimulus_field_picker(st, span_options, qa_options)
+        st.session_state["shown"] = (spans, qa)
+
+    at = AppTest.from_function(app).run()
+    assert at.session_state["shown"] == (["is_target"], ["question"])
+    first = [picker._widget_state for picker in at.multiselect]
+    at.session_state["second"] = True
+    at.run()
+    current = list(at._tree.get_widget_states().widgets)
+    at._run(WidgetStates(widgets=[*current, *first]))
+    assert not at.exception, at.exception
+    assert at.session_state["shown"] == (["in_span"], ["answer"])
+    assert [picker.value for picker in at.multiselect] == [["in_span"], ["answer"]]
 
 
 @pytest.mark.timeout(180)
@@ -230,6 +227,7 @@ def test_a_datasets_text_sizing_holds_against_the_text_menus_echo():
             "setup": sized,
         }
     }
+    at.session_state["plot_menu_stim"] = True
     at.run()
     shown = {key: at.session_state[key] for key in keys}
     assert shown == {
@@ -237,6 +235,8 @@ def test_a_datasets_text_sizing_holds_against_the_text_menus_echo():
         "global_line_spacing": 3.0,
         "global_scale_text_to_boxes": True,
     }
+    old = [at.number_input(key=editor_key(at, key))._widget_state for key in keys[:2]]
+    old.append(at.checkbox(key=editor_key(at, keys[2]))._widget_state)
     at.session_state["_pending_source_choice"] = "Sized"
     at.run()
     expected = {
@@ -245,9 +245,9 @@ def test_a_datasets_text_sizing_holds_against_the_text_menus_echo():
         "global_scale_text_to_boxes": False,
     }
     assert {key: at.session_state[key] for key in keys} == expected
-    for key, value in shown.items():
-        at.session_state[key] = value
-    at.run()
+    states = at._tree.get_widget_states()
+    states.widgets.extend(old)
+    at._run(states)
     at.run()
     assert not at.exception, at.exception
     assert at.session_state["data_source_choice"] == "Sized"

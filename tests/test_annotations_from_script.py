@@ -19,7 +19,7 @@ import scanpath_studio.api as sps
 from scanpath_studio import cli, persistence
 from scanpath_studio.constants import DEMO_CHOICE
 from scanpath_studio.data import read_sample_tables
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_key
 
 
 @pytest.fixture
@@ -478,7 +478,7 @@ def test_the_app_filters_by_a_tag_a_script_wrote(pilot):
     at.run(timeout=180)
     assert not at.exception, [e.value for e in at.exception]
     assert at.session_state["data_source_choice"] == "Pilot"
-    tags = at.multiselect(key="filter_req_tags")
+    tags = at.multiselect(key=editor_key(at, "filter_req_tags"))
     assert "Flagged by QC" in tags.options
     tags.set_value(["Flagged by QC"]).run(timeout=180)
     assert not at.exception, [e.value for e in at.exception]

@@ -12,7 +12,7 @@ from scanpath_studio import cohort_audit, study_checks, utils
 from scanpath_studio.data import filter_to_keys
 from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
 from scanpath_studio.tabs import remap_reading_changes
-from tests.conftest import APP_SCRIPT, pin_view
+from tests.conftest import APP_SCRIPT, editor_key, pin_view
 
 
 @pytest.mark.parametrize(
@@ -37,8 +37,14 @@ def test_distribution_chart_labels_follow_normalization(section, compare, normal
         settings = next(
             p for p in at.get("popover") if p.proto.popover.label == "Chart settings"
         )
-        assert settings.selectbox(key="prdr_view").value == "Distribution vs cohort"
-        assert {s.key for s in settings.selectbox} == {"prdr_view", "prdr7_kind"}
+        assert (
+            settings.selectbox(key=editor_key(at, "prdr_view")).value
+            == "Distribution vs cohort"
+        )
+        assert {s.key for s in settings.selectbox} == {
+            editor_key(at, "prdr_view"),
+            "prdr7_kind",
+        }
         assert {s.key for s in at.selectbox} >= {"prdr_pid", "prdr_measure"}
     for normalized in (False, True):
         if normalized:
@@ -200,7 +206,7 @@ def test_the_open_inclusion_report_is_reused_until_what_it_reads_changes(
     # filter excludes changes its reasons but not the kept readings.
     star = {"star": True, "tags": [], "note": ""}
     at.session_state["trial_annotations"] = {first: star}
-    at.checkbox(key="filter_favorites").check().run()
+    at.checkbox(key=editor_key(at, "filter_favorites")).check().run()
     assert reports[-1][0]["readings"].tolist() == [24, 1, 23]
     at.session_state["trial_annotations"] = {first: star, other: star}
     at.run()

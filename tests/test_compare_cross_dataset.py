@@ -21,6 +21,7 @@ from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
 from scanpath_studio.plots import FigureSettings, make_comparison_figure
 from scanpath_studio.trial_filters import Participants, TrialFilters
 from scanpath_studio.utils import unqualify_for_export
+from tests.conftest import editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -752,19 +753,21 @@ def test_external_b_participant_filter_survives_reruns_and_can_be_cleared():
     at.session_state["single_compare_toggle"] = True
     at.session_state[COMPARE_SOURCE_STATE_KEY] = "Bundled demo"
     at.run()
-    picker = at.multiselect(key="cmpfilter_participants")
+    picker = at.multiselect(key=editor_key(at, "cmpfilter_participants"))
     readers = list(picker.options)
     assert len(readers) == 2
     picker.select(readers[0]).run()
     for _ in range(3):
         assert not at.exception, at.exception
-        picker = at.multiselect(key="cmpfilter_participants")
+        picker = at.multiselect(key=editor_key(at, "cmpfilter_participants"))
         assert picker.options == readers
         assert picker.value == [readers[0]]
         trials = at.selectbox(key="single_compare_trial").options
         assert trials and all(readers[0] in trial for trial in trials)
         at.run()
-    at.multiselect(key="cmpfilter_participants").unselect(readers[0]).run()
+    at.multiselect(key=editor_key(at, "cmpfilter_participants")).unselect(
+        readers[0]
+    ).run()
     assert any(
         readers[1] in trial
         for trial in at.selectbox(key="single_compare_trial").options

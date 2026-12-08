@@ -722,9 +722,9 @@ class TestResolveCompareSource:
         # filter result belongs to it.
         st.session_state[tabs._COMPARE_SOURCE_RESOLVED_KEY] = "PoTeC"
         st.session_state[f"{tabs._COMPARE_FILTER_PREFIX}_trial_filters"] = _NOBODY_IN_B
-        narrowed, notice = tabs._resolve_compare_source({"PoTeC": True}, {})
-        assert notice == ""
-        assert narrowed is not None
+        full, notice = tabs._resolve_compare_source({"PoTeC": True}, {})
+        assert full is source and notice == ""
+        narrowed = tabs._compare_pool(full, "PoTeC")
         assert narrowed.fixations.empty, "B's own filters were not applied"
 
     def test_a_dataset_switch_ignores_the_previous_corpus_filters(self, monkeypatch):
@@ -738,9 +738,37 @@ class TestResolveCompareSource:
         st.session_state[COMPARE_SOURCE_KEY] = "PoTeC"
         st.session_state[tabs._COMPARE_SOURCE_RESOLVED_KEY] = "OneStop"
         st.session_state[f"{tabs._COMPARE_FILTER_PREFIX}_trial_filters"] = _NOBODY_IN_B
-        narrowed, _ = tabs._resolve_compare_source({"PoTeC": True}, {})
+        narrowed = tabs._compare_pool(source, "PoTeC")
         assert narrowed is source, "the switch run should not narrow at all"
         assert st.session_state[tabs._COMPARE_SOURCE_RESOLVED_KEY] == "PoTeC"
+
+
+def test_external_b_participant_filter_survives_reruns_and_can_be_cleared():
+    from scanpath_studio.session_keys import COMPARE_SOURCE_STATE_KEY
+    from tests.conftest import APP_SCRIPT
+
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
+    at.session_state["data_source_choice"] = "Synthetic test trial"
+    at.session_state["single_compare_toggle"] = True
+    at.session_state[COMPARE_SOURCE_STATE_KEY] = "Bundled demo"
+    at.run()
+    picker = at.multiselect(key="cmpfilter_participants")
+    readers = list(picker.options)
+    assert len(readers) == 2
+    picker.select(readers[0]).run()
+    for _ in range(3):
+        assert not at.exception, at.exception
+        picker = at.multiselect(key="cmpfilter_participants")
+        assert picker.options == readers
+        assert picker.value == [readers[0]]
+        trials = at.selectbox(key="single_compare_trial").options
+        assert trials and all(readers[0] in trial for trial in trials)
+        at.run()
+    at.multiselect(key="cmpfilter_participants").unselect(readers[0]).run()
+    assert any(
+        readers[1] in trial
+        for trial in at.selectbox(key="single_compare_trial").options
+    )
 
 
 @pytest.fixture(scope="module")

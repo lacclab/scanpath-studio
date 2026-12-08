@@ -2911,19 +2911,13 @@ def _resolve_compare_source(
     *,
     loading_slot=None,
 ) -> tuple[SecondaryDataset | None, str]:
-    """Load scanpath B's dataset, narrowed by its own filters.
+    """Load scanpath B's full dataset for its filter controls.
 
     Returns ``(source, notice)``. ``source`` is ``None`` for "This dataset" —
     where B comes out of A's pool — and also for a source
     that is offered but not loadable (a public corpus whose location has never
     been set), in which case ``notice`` says why: silently falling back would
     look like the picker was ignored.
-
-    B's filters are **read from session state** rather than taken from the
-    widgets, which render inside this row's filter popover, after this runs.
-    That is the same contract A has — ``render_trial_filters`` stashes
-    its result, and every widget's ``on_change`` recomputes the stash before the
-    rerun, so a filter change still applies on the run it happens.
 
     ``loading_slot`` gives B's own load a card, with a Cancel back to
     "This dataset" — the compare picker is a selectbox in the middle of the plot
@@ -2971,18 +2965,19 @@ def _resolve_compare_source(
             f"{ICONS['warning']} Couldn't load **{md_literal(_dataset_label(chosen))}** "
             "for scanpath B.",
         )
-    # The run that *switches* dataset ignores the stored result: it was computed
-    # against the corpus just left, and applying one corpus' reader ids to
-    # another empties the pool for a run with nothing on screen explaining it.
-    # The widgets below re-seed against the new source and stash a fresh result,
-    # so the following run filters normally.
+    return source, ""
+
+
+def _compare_pool(source: SecondaryDataset, chosen: str) -> SecondaryDataset:
+    """Apply B's filters to the complete source. A dataset switch discards
+    the previous dataset's selection before the popover seeds the new one."""
     filters = read_trial_filters(
         _COMPARE_FILTER_PREFIX, (source.words, source.fixations, source.raw_gaze)
     )
     if st.session_state.get(_COMPARE_SOURCE_RESOLVED_KEY) != chosen:
         filters = TrialFilters()
     st.session_state[_COMPARE_SOURCE_RESOLVED_KEY] = chosen
-    return _narrow_secondary(source, filters), ""
+    return _narrow_secondary(source, filters)
 
 
 def _render_compare_dataset_cell(
@@ -3204,12 +3199,12 @@ def _render_compare_selector(
     one (A's row has one, so the two rows keep the same tracks).
     """
     names, ready_by_name, reason_by_name = _compare_source_choices()
-    source, source_notice = _resolve_compare_source(
+    filter_source, source_notice = _resolve_compare_source(
         ready_by_name, reason_by_name, loading_slot=loading_slot
     )
-    filter_source = source
-    comparison_pool = source
-    if source is not None:
+    source = comparison_pool = None
+    if filter_source is not None:
+        source = comparison_pool = _compare_pool(filter_source, filter_source.name)
         # B's pool is its own dataset, narrowed by its own filters, and
         # nothing about A applies to it.
         options = build_comparison_options(
@@ -3256,14 +3251,7 @@ def _render_compare_selector(
                 for table in ("fixations", "words", "raw_gaze")
             },
         )
-        same_filters = read_trial_filters(
-            _COMPARE_FILTER_PREFIX,
-            (filter_source.words, filter_source.fixations, filter_source.raw_gaze),
-        )
-        if st.session_state.get(_COMPARE_SOURCE_RESOLVED_KEY) != THIS_DATASET:
-            same_filters = TrialFilters()
-        st.session_state[_COMPARE_SOURCE_RESOLVED_KEY] = THIS_DATASET
-        narrowed = _narrow_secondary(filter_source, same_filters)
+        narrowed = _compare_pool(filter_source, THIS_DATASET)
         comparison_pool = narrowed
         combos = narrowed.combos
         words_filtered = narrowed.words

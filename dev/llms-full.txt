@@ -5067,6 +5067,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - Fixation windows in scripts and links require positive whole indices for both readings.
 - Restarting the app preserves the fixation marker scale of an imported design that uses the default scale.
 - When a fixation window leaves the second reading empty, replay shows the first reading’s styling controls and keeps the second window available to adjust.
+- Following a table link in Data Management keeps that table in view even while the page is still laying out the previous selection.
 
 ## Release v0.50.0
 

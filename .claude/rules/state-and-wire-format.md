@@ -5,6 +5,7 @@ paths:
   - "scanpath_studio/url_state.py"
   - "scanpath_studio/session_keys.py"
   - "scanpath_studio/plot_config.py"
+  - "scanpath_studio/settings_document.py"
   - "scanpath_studio/script_link.py"
   - "scanpath_studio/tabs.py"
   - "scanpath_studio/ui_mode.py"

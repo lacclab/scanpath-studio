@@ -9649,6 +9649,37 @@ def _c_cohort_summary(_words, _fix, fwkey, ffkey):
     return reader_summary_table(_words, _fix)
 
 
+# Per participant's views, each over one participant's rows of the pool.
+@st.cache_data(show_spinner=False, max_entries=32)
+def _c_reader_summary(_words, _fix, fwkey, ffkey, pid):
+    return reader_summary(_words, _fix, pid)
+
+
+@st.cache_data(show_spinner=False, max_entries=32)
+def _c_metric_over_time(_fix, ffkey, mkey, pid, by):
+    return metric_over_time(_fix, MEASURES[mkey], participant_id=pid, by=by)
+
+
+@st.cache_data(show_spinner=False, max_entries=32)
+def _c_saccade_vs_duration(_fix, ffkey, pid):
+    return saccade_vs_duration(_fix, participant_id=pid)
+
+
+@st.cache_data(show_spinner=False, max_entries=32)
+def _c_progression(_fix, ffkey, pid):
+    return progressive_regressive_counts(_fix, participant_id=pid)
+
+
+@st.cache_data(show_spinner=False, max_entries=32)
+def _c_landing_positions(_words, _fix, fwkey, ffkey, pid):
+    return landing_positions(_words, _fix, participant_id=pid)
+
+
+@st.cache_data(show_spinner=False, max_entries=32)
+def _c_participant_rows(_frame, fkey, pid):
+    return _frame[_frame["participant_id"].astype(str) == str(pid)]
+
+
 @st.cache_data(show_spinner=False)
 def _c_trial_summary(_words, _fix, fwkey, ffkey):
     return trial_summary_table(_words, _fix)
@@ -12168,10 +12199,9 @@ def _render_reader_comparison(r: _ReaderScope) -> None:
 def _render_reading_summary(r: _ReaderScope) -> None:
     """Reading summary: this participant's headline numbers, ranked among the others."""
     words, fix_e, pid = r.ctx.words, r.fixations, r.pid
-    summary = reader_summary(words, fix_e, pid)
-    cohort = _c_cohort_summary(
-        words, fix_e, frame_fingerprint(words), frame_fingerprint(fix_e)
-    )
+    keys = frame_fingerprint(words), frame_fingerprint(fix_e)
+    summary = _c_reader_summary(words, fix_e, *keys, pid)
+    cohort = _c_cohort_summary(words, fix_e, *keys)
     speed_estimated = summary.get("reading_time_source") == READING_TIME_ESTIMATED
     if speed_estimated:
         st.caption(
@@ -12218,9 +12248,7 @@ def _render_reading_summary(r: _ReaderScope) -> None:
         "lower value for that measure. The count includes only participants "
         "with a value; no percentile is shown when none are available."
     )
-    trials = _c_trial_summary(
-        words, fix_e, frame_fingerprint(words), frame_fingerprint(fix_e)
-    )
+    trials = _c_trial_summary(words, fix_e, *keys)
     trials = trials[trials["participant_id"].astype(str) == str(pid)]
     with st.expander("Summary tables", expanded=False):
         reader_table, trial_table = st.tabs(["Participant", "Trials"])
@@ -12274,7 +12302,7 @@ def _render_duration_over_time(r: _ReaderScope) -> None:
         "Each point is this participant's mean over the fixations at that "
         "point in their trials.",
     )
-    df = metric_over_time(fix_e, measure, participant_id=r.pid, by=by)
+    df = _c_metric_over_time(fix_e, frame_fingerprint(fix_e), measure.key, r.pid, by)
     _chart(
         make_trend_figure(
             df,
@@ -12298,7 +12326,7 @@ def _render_saccade_vs_duration(r: _ReaderScope) -> None:
     """Saccade vs fixation duration: each fixation against its incoming saccade."""
     if _no_fixations(r):
         return
-    df = saccade_vs_duration(r.fixations, participant_id=r.pid)
+    df = _c_saccade_vs_duration(r.fixations, frame_fingerprint(r.fixations), r.pid)
     _chart(
         make_density_scatter_figure(
             df,
@@ -12313,7 +12341,7 @@ def _render_saccade_vs_duration(r: _ReaderScope) -> None:
 
 def _render_progression(r: _ReaderScope) -> None:
     """Progressive vs regressive: the participant's forward and backward moves."""
-    df = progressive_regressive_counts(r.fixations, participant_id=r.pid)
+    df = _c_progression(r.fixations, frame_fingerprint(r.fixations), r.pid)
     if df.empty:
         st.info("This view needs fixations assigned to words to classify regressions.")
         return
@@ -12329,7 +12357,10 @@ def _render_progression(r: _ReaderScope) -> None:
 
 def _render_landing_curve(r: _ReaderScope) -> None:
     """Landing-position curve: where in a word the first fixation lands."""
-    vals = landing_positions(r.ctx.words, r.fixations, participant_id=r.pid)
+    words, fix_e = r.ctx.words, r.fixations
+    vals = _c_landing_positions(
+        words, fix_e, frame_fingerprint(words), frame_fingerprint(fix_e), r.pid
+    )
     if vals.size == 0:
         st.info(
             "This view needs first-fixation landing positions, which come "
@@ -12351,7 +12382,7 @@ def _render_reader_trend(r: _ReaderScope) -> None:
         f"{'fixations' if measure.frame == 'fixations' else 'words'}.",
     )
     frame = _measure_frame(measure, words, fix_e)
-    sub = frame[frame["participant_id"].astype(str) == str(r.pid)]
+    sub = _c_participant_rows(frame, frame_fingerprint(frame), r.pid)
     df, fig = _trial_order_trend(sub, measure, agg, of=r.pid, fonts=r.ctx.fonts)
     _chart(fig)
     _download_tidy(

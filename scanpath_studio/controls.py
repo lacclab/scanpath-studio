@@ -235,8 +235,10 @@ class Form:
 
     One form is current at a time (:func:`_form`): :func:`_popover_rows`
     narrows the title column for a popover's rows and :func:`_layer_off` sets
-    ``gate``. Each row greys what it draws and says why on its title's tooltip;
-    greying never rewrites a stored value, since a disabled widget keeps its key.
+    ``gate``. Every row says why on its title's or caption's tooltip; `field`,
+    `check` and the slider helpers also grey their widget, while a widget drawn
+    into a column `row` or `sub` returns takes ``disabled=form.grey(...)[0]``.
+    Greying never rewrites a stored value, since a disabled widget keeps its key.
     """
 
     #: Tuned for the ~28rem popover body (`styles.get_app_css` pins

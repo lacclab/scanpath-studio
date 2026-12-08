@@ -134,3 +134,28 @@ def test_the_same_controls_are_live_with_the_layer_on(toggle_key, kind, setting_
     at.run()
     assert not at.exception, at.exception
     assert not getattr(at, kind)(key=setting_key).proto.disabled
+
+
+def test_a_greyed_rows_caption_says_why_as_its_title_does():
+    """While a layer is off, a grouped row's caption carries the reason on its
+    tooltip, as a plain row's title does."""
+    from scanpath_studio import controls
+
+    class Host:
+        def __init__(self) -> None:
+            self.marks: list[str] = []
+
+        def columns(self, weights, **_kwargs):
+            return [self] * len(weights)
+
+        def markdown(self, body, **_kwargs) -> None:
+            self.marks.append(body)
+
+    host = Host()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(controls, "_HERE", host)
+        with controls._using(controls.Form(gate="Turn the layer on")):
+            controls._form().sub("Range", "What the range spans")
+            controls._form().row("Width", "How wide")
+    assert len(host.marks) == 2
+    assert all("Turn the layer on" in mark for mark in host.marks)

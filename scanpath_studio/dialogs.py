@@ -4,10 +4,13 @@ Streamlit opens at most one ``st.dialog`` per run, and a callback cannot open
 one at all. So a click *arms* a dialog — :func:`arm` stores one `OpenDialog`
 variant, holding exactly what that dialog shows, in `OPEN_DIALOG_KEY` — and a
 later point of the run opens it. One key holds one dialog, so arming one
-replaces whichever was armed and two can never compete for a run — except a
-post-load check (`LoadedDialog`), a safeguard a click must not drop: one
-displaced before it opened waits in `WAITING_DIALOG_KEY`, and :func:`start_run`
-arms it again on the first run that starts with no dialog armed.
+replaces whichever was armed. A post-load check (`LoadedDialog`) is the
+exception, a safeguard a click must not drop: one displaced before it opened
+waits in `WAITING_DIALOG_KEY`, and :func:`start_run` arms it again on the first
+run that starts with no dialog armed. So a control drawn after the post-load
+point arms its dialog in its ``on_click``, which runs before :func:`start_run`:
+armed from the button's return value instead, its dialog would open in the run
+that re-armed a check, after the check, and Streamlit refuses a second dialog.
 
 Each variant opens at exactly one point, by group:
 
@@ -26,11 +29,11 @@ Each variant opens at exactly one point, by group:
 The first three open once: their opening closes them, and a later full run
 does not draw them again. The rest stay armed until a button in them, or their
 ``on_dismiss`` (✕, Esc, a click outside), closes them; a full run in between
-draws them again. `LeaveSetup` is also armed by the run itself: every run that
-finds the wizard open and the nav on another view arms it.
+draws them again. `LeaveSetup` has no ``on_dismiss``: every run that finds the
+wizard open and the nav on another view arms it, and any other run closes it.
 
-A dialog body is a fragment: its buttons act on their return value and end in
-``reruns.rerun(scope="app")``, since a callback inside one would rerun the
+A dialog body is a fragment, so most of its buttons act on their return value
+and end in ``reruns.rerun(scope="app")``: a callback inside one reruns the
 dialog alone. Session state only; nothing here is written to a link, a
 settings file or the recovery cache.
 """

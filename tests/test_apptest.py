@@ -4210,6 +4210,28 @@ class TestResetSettings:
         at = reset[0].click().run(timeout=30)
         assert _open_dialog_titles(at) == ["Reset visualization?"]
 
+    @pytest.mark.parametrize("button", ["reset_viz_settings_btn", "design_save"])
+    def test_a_rail_dialog_and_a_waiting_check_never_share_a_run(self, button):
+        """A post-load check another dialog displaced waits for a run that
+        starts with nothing armed. ♻️ Reset and 💾 arm in their click's
+        callback, so their click's run starts armed: their dialog opens alone,
+        and the check follows once it closes."""
+        at = _make_apptest(synthetic=True)
+        at.run(timeout=30)
+        at.session_state[dialogs.WAITING_DIALOG_KEY] = dialogs.DatasetAdded(
+            at.session_state["data_source_choice"]
+        )
+        (clicked,) = [b for b in at.button if b.key == button]
+        at = clicked.click().run(timeout=30)
+        assert not at.exception, f"Streamlit exceptions: {at.exception}"
+        (title,) = _open_dialog_titles(at)
+        assert "Dataset added" not in title
+
+        at = _dismiss_dialog(at, title)
+        assert not at.exception, f"Streamlit exceptions: {at.exception}"
+        (title,) = _open_dialog_titles(at)
+        assert "Dataset added" in title
+
     def test_reset_dialog_cancel_keeps_settings_and_closes(self):
         at = _make_apptest(synthetic=True)
         at.run(timeout=30)

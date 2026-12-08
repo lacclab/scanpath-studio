@@ -284,7 +284,7 @@ class TestTheVerdictIsRaisedWhereTheMappingIsChosen:
         st.session_state["wizard_dataset_name"] = "My corpus"
         wizard._finalize_wizard_dataset()
 
-        assert isinstance(dialogs.armed(), dialogs.DatasetAdded)
+        assert dialogs.armed() == dialogs.DatasetAdded("My corpus")
         st.session_state.clear()
 
     @pytest.mark.timeout(240)

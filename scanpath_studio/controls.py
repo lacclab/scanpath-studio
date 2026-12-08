@@ -2093,20 +2093,25 @@ def _render_saved_designs(host) -> None:
                 args=(name,),
             )
         _render_design_file_row(st, saved)
-    if shell.button(
+    shell.button(
         spoken("Save the plot settings as a preset"),
         icon=ICONS["save"],
         wrap=True,
         key="design_save",
         help="Save the plot settings on screen now as a named preset.",
-    ):
-        dialogs.arm(dialogs.SavePreset())
-        st.session_state[_DESIGN_SAVE_MODE_KEY] = _SAVE_MODE_NEW
+        on_click=_ask_save_design,
+    )
     match dialogs.armed():
         case dialogs.SavePreset():
             _design_save_dialog()
         case dialogs.DeletePreset(name=name) if name in saved:
             _design_delete_dialog(name)
+
+
+def _ask_save_design() -> None:
+    """💾 arms the name-it dialog; it opens beside the button."""
+    dialogs.arm(dialogs.SavePreset())
+    st.session_state[_DESIGN_SAVE_MODE_KEY] = _SAVE_MODE_NEW
 
 
 def _ask_delete_design(name: str) -> None:
@@ -7652,13 +7657,14 @@ def render_viz_reset(host) -> None:
             on_click=_step_plot_history,
             args=(action == "Redo",),
         )
-    if row.button(
+    row.button(
         f"{ICONS['reset']} Reset",
         key="reset_viz_settings_btn",
         help="Reset every plot setting, Filters & highlights included. Annotations, "
         "trial filters, data and the selected trial are kept.",
-    ):
-        dialogs.arm(dialogs.ResetPlot())
+        on_click=dialogs.arm,
+        args=(dialogs.ResetPlot(),),
+    )
     if isinstance(dialogs.armed(), dialogs.ResetPlot):
         _reset_viz_confirmation_dialog()
 

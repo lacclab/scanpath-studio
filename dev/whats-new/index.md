@@ -38,6 +38,7 @@
 - Layer switches, axis choices, playback settings and comparison layouts now follow changes from Undo, saved designs and settings files even while their menus are closed.
 - Applying a design, palette, or settings file updates the figure directly, including settings in closed menus.
 - The export panel remembers print settings, bundle contents, and replay options when you switch views.
+- Corpus Analysis keeps its chart and reading selections when you switch panels. Either page selector now changes the same page of comparison results.
 
 ### Removed
 

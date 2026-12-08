@@ -342,6 +342,19 @@ def test_write_error_fails_only_that_session(study, monkeypatch):
     assert _manifest(study_dir)["sessions"]["p02"]["status"] == "failed"
 
 
+@pytest.mark.parametrize(
+    ("version", "says"), [(2, "is from a newer version"), ("two", "not one")]
+)
+def test_a_study_folder_this_version_does_not_read_is_named(tmp_path, version, says):
+    study_dir = tmp_path / "study"
+    study_dir.mkdir()
+    manifest = {"version": version, "display": None, "sessions": {}}
+    (study_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(ValueError, match=says) as refused:
+        eyelink.load_eyelink(study_dir)
+    assert str(refused.value).startswith(f"{study_dir.resolve()}: ")
+
+
 def test_unsafe_participant_ids_refused(study, tmp_path):
     experiment, study_dir = study
     eyelink.import_eyelink(experiment, study_dir, workers=1)

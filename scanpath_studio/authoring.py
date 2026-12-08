@@ -11,6 +11,8 @@ from typing import Any
 
 import pandas as pd
 
+from .documents import DocumentFormat, decode, envelope
+
 AUTHORING_SCHEMA = 2
 AUTHORED_ATTR = "scanpath_studio.authored"
 SAMPLE_TEXT = "The cat sat\non the mat."
@@ -535,37 +537,37 @@ def authoring_json(
     layout_value = {**DEFAULT_LAYOUT, **dict(layout or {})}
     if not layout_value.get("right_to_left"):
         layout_value.pop("right_to_left", None)
-    return json.dumps(
-        {
-            "schema": AUTHORING_SCHEMA,
-            "text": text,
-            "layout": layout_value,
-            "fixations": _json_records(events),
-        },
-        indent=2,
-    )
+    body = {"text": text, "layout": layout_value, "fixations": _json_records(events)}
+    return json.dumps(envelope(AUTHORING_FILE, body), indent=2)
 
 
-#: Schema 1 or 2 is accepted; the user is told only what the file is not.
+#: What the user is told about a file that is not a draft. A draft from a newer
+#: version is refused with `decode`'s own message, which says so.
 _NOT_AUTHORING = "That file isn't a draft file saved from this screen."
+#: Schema 2 added the layout; a schema-1 draft is laid out by default.
+AUTHORING_FILE = DocumentFormat(
+    name="draft file",
+    version=AUTHORING_SCHEMA,
+    not_this=_NOT_AUTHORING,
+    migrations=(lambda draft: {**draft, "layout": {}},),
+)
 
 
 def parse_authoring_document(payload: str) -> AuthoringDocument:
-    """Restore schema 2 or migrate a schema-1 authoring document."""
+    """Restore a draft file, of any schema this version reads."""
     try:
         value = json.loads(payload)
     except ValueError:
-        value = None
-    if not isinstance(value, dict):
-        raise ValueError(_NOT_AUTHORING)
-    schema = value.get("schema")
-    if schema not in (1, AUTHORING_SCHEMA) or not isinstance(value.get("text"), str):
+        raise ValueError(_NOT_AUTHORING) from None
+    value = decode(AUTHORING_FILE, value)
+    text = value.get("text")
+    if not isinstance(text, str):
         raise ValueError(_NOT_AUTHORING)
     events = value.get("fixations", [])
     if not isinstance(events, list):
         raise ValueError("The draft file's fixations must be a list.")
     frame = event_records_frame(events)
-    layout = value.get("layout", {}) if schema == AUTHORING_SCHEMA else {}
+    layout = value.get("layout", {})
     if not isinstance(layout, dict):
         raise ValueError("The draft file's layout must be an object.")
     unknown = sorted(set(layout) - set(DEFAULT_LAYOUT))
@@ -577,4 +579,4 @@ def parse_authoring_document(payload: str) -> AuthoringDocument:
         }
     except (TypeError, ValueError) as exc:
         raise ValueError("Authoring layout values must be whole numbers.") from exc
-    return AuthoringDocument(value["text"], frame, normalized_layout)
+    return AuthoringDocument(text, frame, normalized_layout)

@@ -250,18 +250,29 @@ class TestSameDataset:
         names = {t.name for t in fig.data if t.name}
         assert names and not any("· B" in name for name in names), names
 
-    def test_hyphenated_layout_is_accepted(self):
-        """`--compare-layout side-by-side` and the API must agree on one name."""
+    @pytest.mark.parametrize(
+        ("spelling", "layout"),
+        [
+            ("side-by-side", "side_by_side"),
+            ("Side by side", "side_by_side"),
+            (" STACKED ", "stacked"),
+        ],
+    )
+    def test_a_layout_in_any_spelling_draws_that_layout(self, spelling, layout):
+        """The API takes every spelling the app, a link and `--compare-layout` do."""
         words, fixations = _pair()
-        fig = api.compare_scanpaths(
-            words,
-            fixations,
-            ("p1", "t1"),
-            ("p2", "t2"),
-            layout="side-by-side",
-            canvas_size=(1920, 1080),
-        )
-        assert fig.data
+
+        def draw(name):
+            return api.compare_scanpaths(
+                words,
+                fixations,
+                ("p1", "t1"),
+                ("p2", "t2"),
+                layout=name,
+                canvas_size=(1920, 1080),
+            ).to_json()
+
+        assert draw(spelling) == draw(layout)
 
     def test_an_unknown_layout_names_the_valid_ones(self):
         words, fixations = _pair()

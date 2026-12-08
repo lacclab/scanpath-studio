@@ -1322,10 +1322,11 @@ def _render_parser() -> argparse.ArgumentParser:
     # it left out. Those in `code_snippet.FIELD_FLAGS` are generated from
     # `figure_fields` (`_add_field_flag`) and handed to the builder by
     # `_field_flag_values`. The rest are written by hand — the flags not
-    # spelled after their option, the composites, the few whose value needs
-    # its own spelling, and the comparison's and the replay's own call
-    # arguments — and handed on by `_DIRECT_OPTION_FLAGS` /
-    # `_SWITCH_OPTION_FLAGS` and `_figure_overrides`.
+    # spelled after their option, the composites and the few whose value
+    # needs its own spelling — and handed on by `_DIRECT_OPTION_FLAGS` /
+    # `_SWITCH_OPTION_FLAGS` and `_figure_overrides`. The comparison's and
+    # the replay's own call arguments are passed by name where the builders
+    # are called.
     _add_field_flags(
         viz,
         "fixation_opacity",

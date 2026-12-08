@@ -3591,9 +3591,6 @@ def render_parent_trial(
     return rendered
 
 
-#: Layout names `compare_scanpaths` accepts, mapped to the builder's spelling.
-#: Hyphens are accepted so `cli.render --compare-layout side-by-side`, the share
-#: link's `cmp_layout`, and this function all name the layout the same way.
 def _compare_setup(
     setup: SetupSnapshot | None,
     canvas_size: tuple[int, int] | None,

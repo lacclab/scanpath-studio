@@ -198,21 +198,21 @@ class TestSampleInvitation:
 
 class TestWizardGuideSpotlight:
     def test_closing_and_finishing_each_end_the_guide(self):
-        from scanpath_studio.tour import _WIZARD_GUIDE_STEPS
+        from scanpath_studio.tour import SETUP_GUIDE
 
         at = AppTest.from_function(_wizard_guide_app).run()
         assert not at.exception, at.exception
         at.button(key="wizard_sp_exit").click().run()
         assert not at.progress
         at = AppTest.from_function(_wizard_guide_app).run()
-        at.session_state["wizard_guide_step"] = len(_WIZARD_GUIDE_STEPS) - 1
+        at.session_state["wizard_guide_step"] = len(SETUP_GUIDE.steps) - 1
         at.run()
         at.button(key="wizard_sp_done").click().run()
         assert not at.progress
 
 
 def _surface_open_probe_app():
-    """Verdicts of ``_tutorial_surface_is_open`` from each of the three views.
+    """Verdicts of ``_surface_is_open`` from each of the three views.
 
     Runs as its own app because the function reads ``st.session_state``, which
     needs a script run context. Order: a Data-page step seen from Data /
@@ -221,20 +221,21 @@ def _surface_open_probe_app():
     import streamlit as st
 
     from scanpath_studio.constants import _VIEW_CORPUS, _VIEW_DATA, _VIEW_SCANPATH
-    from scanpath_studio.tour import TUTORIALS, TutorialStep, _tutorial_surface_is_open
+    from scanpath_studio.tour import TUTORIALS, Surface, _surface_is_open
 
-    data_step = next(
-        s for tutorial in TUTORIALS for s in tutorial.steps if s.view == _VIEW_DATA
+    data_surface = next(
+        s.surface
+        for tutorial in TUTORIALS
+        for s in tutorial.steps
+        if s.surface is not None and s.surface.view == _VIEW_DATA
     )
-    st.session_state["data_workspace"] = data_step.data_section
+    st.session_state["data_workspace"] = data_surface.data_section
     verdicts = []
     for view in (_VIEW_DATA, _VIEW_CORPUS, _VIEW_SCANPATH):
         st.session_state["main_nav"] = view
-        verdicts.append(_tutorial_surface_is_open(data_step))
+        verdicts.append(_surface_is_open(data_surface))
     st.session_state["main_nav"] = _VIEW_DATA
-    verdicts.append(
-        _tutorial_surface_is_open(TutorialStep("t", "b", ".x", view=_VIEW_SCANPATH))
-    )
+    verdicts.append(_surface_is_open(Surface(_VIEW_SCANPATH)))
     st.markdown(",".join(str(v) for v in verdicts))
 
 
@@ -696,8 +697,8 @@ def _css_rules() -> list[tuple[list[str], dict[str, str]]]:
 class TestSpotlightSelectorsResolve:
     """Every spotlight step must point at a container that actually exists.
 
-    ``AGENTS.md`` says to keep ``_SPOTLIGHT_STEPS`` in sync with the
-    ``tour_grp_*`` wrappers, and this enforces it: a renamed or removed
+    The sample guide's steps have to stay in sync with the ``tour_grp_*``
+    wrappers, and this enforces it: a renamed or removed
     container leaves the step silently un-highlighted — the card still advances,
     it just points at nothing, which no other test would notice.
     """
@@ -722,9 +723,9 @@ class TestSpotlightSelectorsResolve:
         ]
 
     def test_every_selector_has_a_container(self):
-        from scanpath_studio.tour import _SPOTLIGHT_STEPS
+        from scanpath_studio.tour import SAMPLE_GUIDE
 
-        missing = self._unresolved(step.get("selector") for step in _SPOTLIGHT_STEPS)
+        missing = self._unresolved(step.selector for step in SAMPLE_GUIDE.steps)
         assert not missing, (
             "these tour steps point at containers that no longer exist — the step "
             f"will highlight nothing: {missing}"
@@ -757,9 +758,14 @@ class TestSpotlightSelectorsResolve:
             tabs.SUBTAB_EXPORT,
             tabs.SUBTAB_SHARE,
         }
-        steps = [step for tutorial in TUTORIALS for step in tutorial.steps]
-        assert {s.subtab for s in steps if s.subtab} <= scanpath
-        assert {s.corpus_subtab for s in steps if s.corpus_subtab} <= set(
+        surfaces = [
+            step.surface
+            for tutorial in TUTORIALS
+            for step in tutorial.steps
+            if step.surface is not None
+        ]
+        assert {s.subtab for s in surfaces if s.subtab} <= scanpath
+        assert {s.corpus_subtab for s in surfaces if s.corpus_subtab} <= set(
             tabs.CORPUS_SUBTABS
         )
 
@@ -786,9 +792,9 @@ class TestSpotlightSelectorsResolve:
         Were the "narrow the pool" and "pick a trial" steps both to target a
         wrapper around *both* rows, each would highlight the other's subject.
         """
-        from scanpath_studio.tour import _SPOTLIGHT_STEPS
+        from scanpath_studio.tour import SAMPLE_GUIDE
 
-        selectors = [s["selector"] for s in _SPOTLIGHT_STEPS if s.get("selector")]
+        selectors = [s.selector for s in SAMPLE_GUIDE.steps if s.selector]
         duplicates = {s for s in selectors if selectors.count(s) > 1}
         assert not duplicates, f"steps share a spotlight target: {duplicates}"
 
@@ -805,7 +811,7 @@ class TestSpotlightSelectorsResolve:
         not listed here, so the next control that moves into a popover fails
         this instead of going quiet in the browser.
         """
-        from scanpath_studio.tour import _SPOTLIGHT_STEPS, TUTORIALS
+        from scanpath_studio.tour import SAMPLE_GUIDE, TUTORIALS
 
         inside = _keys_built_inside_a_popover()
         assert "tour_grp_narrow_by" in inside, (
@@ -813,14 +819,9 @@ class TestSpotlightSelectorsResolve:
             "stopped seeing what it is meant to police"
         )
         undeclared = [
-            step["title"]
-            for step in _SPOTLIGHT_STEPS
-            if (step.get("selector") or "").removeprefix(".st-key-") in inside
-            and not step.get("popover")
-        ] + [
             step.title
-            for tutorial in TUTORIALS
-            for step in tutorial.steps
+            for guide in (SAMPLE_GUIDE, *TUTORIALS)
+            for step in guide.steps
             if step.selector.removeprefix(".st-key-") in inside and not step.popover
         ]
         assert not undeclared, (
@@ -832,18 +833,14 @@ class TestSpotlightSelectorsResolve:
         """Both narrow-the-pool steps name the funnel trigger — in both of the
         layouts the picker row has (a pool of one drops the slider and puts the
         funnel in its own trailing column)."""
-        from scanpath_studio.tour import _SPOTLIGHT_STEPS, FUNNEL_TRIGGER, TUTORIALS
+        from scanpath_studio.tour import FUNNEL_TRIGGER, SAMPLE_GUIDE, TUTORIALS
 
         assert ".st-key-railbtn_single_filter " in FUNNEL_TRIGGER
         assert ".st-key-railbtn_single_filter_solo " in FUNNEL_TRIGGER
         declared = [
-            step.get("popover")
-            for step in _SPOTLIGHT_STEPS
-            if step["selector"] == ".st-key-tour_grp_narrow_by"
-        ] + [
             step.popover
-            for tutorial in TUTORIALS
-            for step in tutorial.steps
+            for guide in (SAMPLE_GUIDE, *TUTORIALS)
+            for step in guide.steps
             if step.selector == ".st-key-tour_grp_narrow_by"
         ]
         assert declared == [FUNNEL_TRIGGER]
@@ -1118,18 +1115,18 @@ def test_spotlight_helpers_are_plain_functions_that_return_their_css():
 def test_wizard_guide_steps_are_anchored_to_real_wizard_steps():
     """The guide drives the wizard instead of narrating beside it."""
     from scanpath_studio import wizard_shell
-    from scanpath_studio.tour import _WIZARD_GUIDE_STEPS
+    from scanpath_studio.tour import SETUP_GUIDE
 
     known = {s.id for s in wizard_shell.STEPS}
-    anchored = [s for s in _WIZARD_GUIDE_STEPS if s["step_id"]]
+    anchored = [s for s in SETUP_GUIDE.steps if s.part]
     assert len(anchored) == len(wizard_shell.STEPS), (
         "every wizard step should have a guide step pointing at it"
     )
     for step in anchored:
-        assert step["step_id"] in known
+        assert step.part in known
         # The parts are linear labels, not keyed expanders, so the
         # selector comes from their own container key.
-        assert step["selector"] == f".st-key-{wizard_shell.part_key(step['step_id'])}"
+        assert step.selector == f".st-key-{wizard_shell.part_key(step.part)}"
 
 
 def test_the_setup_guide_counts_the_parts_it_names(monkeypatch):
@@ -1142,19 +1139,20 @@ def test_the_setup_guide_counts_the_parts_it_names(monkeypatch):
 
     for local, expected in (("1", 4), ("0", 3)):
         monkeypatch.setenv("SCANPATH_LOCAL_FS", local)
-        intro, *parts, save = tour._wizard_guide_steps()
-        assert "parts" not in intro["body"]
+        steps = tour.steps_of(tour.SETUP_GUIDE)
+        intro, *parts, save = steps
+        assert "parts" not in intro.body
         assert len(parts) == expected
         for number, part in enumerate(parts, start=1):
-            assert part["title"].startswith(f"{number} · ")
-            assert part["step_id"]
-            assert tour._wizard_guide_progress(number, part) == (
+            assert part.title.startswith(f"{number} · ")
+            assert part.part
+            assert tour._progress_text(steps, number) == (
                 f"Part {number} of {expected}"
             )
-        assert tour._wizard_guide_progress(0, intro) == f"Overview · {expected} parts"
+        assert tour._progress_text(steps, 0) == f"Overview · {expected} parts"
     # The closing card is not a fourth part: no number, no wizard part to open.
-    assert save["step_id"] is None
-    assert not save["title"][0].isdigit()
+    assert save.part is None
+    assert not save.title[0].isdigit()
 
 
 def test_the_setup_guide_ends_on_saving():
@@ -1163,9 +1161,9 @@ def test_the_setup_guide_ends_on_saving():
     from scanpath_studio import app, tour
     from tests.conftest import APP_SCRIPT, keys_around
 
-    save = tour._WIZARD_GUIDE_STEPS[-1]
-    assert save["selector"] == ".st-key-wizard_footer_row"
-    assert "Add dataset" in save["body"] and "Download setup file" in save["body"]
+    save = tour.SETUP_GUIDE.steps[-1]
+    assert save.selector == ".st-key-wizard_footer_row"
+    assert "Add dataset" in save.body and "Download setup file" in save.body
     # The selector names the container that holds both buttons on the add screen.
     at = AppTest.from_file(APP_SCRIPT, default_timeout=150)
     at.session_state["data_source_choice"] = app.UPLOAD_CHOICE
@@ -1178,9 +1176,9 @@ def test_the_setup_guide_ends_on_saving():
 def test_the_setup_guide_progress_names_the_save_step():
     at = AppTest.from_function(_wizard_guide_app)
     at.run()
-    from scanpath_studio.tour import _WIZARD_GUIDE_STEPS
+    from scanpath_studio.tour import SETUP_GUIDE
 
-    at.session_state["wizard_guide_step"] = len(_WIZARD_GUIDE_STEPS) - 1
+    at.session_state["wizard_guide_step"] = len(SETUP_GUIDE.steps) - 1
     at.run()
     (bar,) = at.progress
     assert "Last step" in bar.text

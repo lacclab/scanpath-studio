@@ -1,9 +1,18 @@
-"""In-app help for replaying a reading, following a task and setting up a dataset."""
+"""In-app help for replaying a reading, following a task and setting up a dataset.
+
+Three guides run on one engine: the sample replay offered on a first visit, the
+task guides under ❓ Help → Task guides, and the setup guide beside the
+add-dataset form. Each is a :class:`Guide` value — its steps, and through its
+kind the labels and keys of its card (`_CARDS`), where it keeps its place and
+what leaving it restores. One set of functions arms a guide (`_arm`), moves it
+(`_move`), draws its card or folded tab (`_render_card`) and ends it (`_leave`).
+"""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from enum import StrEnum
+from typing import TYPE_CHECKING, cast
 
 import streamlit as st
 
@@ -44,6 +53,10 @@ from .constants import (
 from .reruns import rerun
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
+    from collections.abc import Callable
+    from types import ModuleType
+
+    import pandas as pd
     from streamlit.delta_generator import DeltaGenerator
 
 # Reuse the welcome preference so a browser that previously dismissed it stays quiet.
@@ -65,219 +78,347 @@ FUNNEL_TRIGGER = (
 )
 
 
-@dataclass(frozen=True)
-class TutorialStep:
-    """One reusable spotlight step in a task-oriented tutorial."""
+class GuideKind(StrEnum):
+    """Which card a guide draws. The value names the card's folded flag
+    (``_guide_folded_<kind>``), its tab's keys and its remembered spot."""
 
-    title: str
-    body: str
-    selector: str
+    TOUR = "tour"
+    TUTORIAL = "tutorial"
+    WIZARD = "wizard"
+
+
+class Gate(StrEnum):
+    """A build setting a step is about; the step is left out where it is off."""
+
+    PREPROCESSING = "preprocessing"
+    LOCAL_FILES = "local_files"
+
+
+@dataclass(frozen=True)
+class Surface:
+    """The view, tab and panel a step's target is drawn in, opened before the
+    step points at it."""
+
     view: str = _VIEW_SCANPATH
     subtab: str | None = None
     #: The published Corpus section, plus the summary unit when the step
     #: targets Texts or Participants in Overview.
     corpus_subtab: str | None = None
     corpus_group_by: str | None = None
-    #: The step's target lives on the 🗂️ Data page's **✏️ Edit dataset**
-    #: screen rather than its overview, so opening the view is not enough: the
+    #: The target lives on the 🗂️ Data page's **✏️ Edit dataset** screen
+    #: rather than its overview, so opening the view is not enough: the
     #: editor has to be raised too, or the spotlight aims at a hidden container.
     dataset_editor: bool = False
     data_section: str = DATA_CURRENT
-    #: The step's target is built inside a popover, so it is not in the
-    #: page until that popover's trigger is clicked. The selector of the trigger;
-    #: the spotlight opens it before it looks for the target (`_popover_script`).
-    popover: str = ""
-    gate: str | None = None
 
 
 @dataclass(frozen=True)
-class TutorialDefinition:
-    """The same instructions are available to read or follow in the app."""
+class GuideStep:
+    """One card of a guide and the control it spotlights.
 
+    A step with a ``surface`` opens it before pointing; a step without one
+    points at what is already on screen.
+    """
+
+    title: str
+    body: str
+    selector: str = ""
+    surface: Surface | None = None
+    #: The target is built inside a popover, so it is not in the page until
+    #: that popover's trigger is clicked. The selector of the trigger; the
+    #: spotlight opens it before it looks for the target (`_popover_script`).
+    popover: str = ""
+    gate: Gate | None = None
+    #: The add screen's part this card describes. A guide whose steps name
+    #: parts counts its progress in them (`_progress_text`).
+    part: str | None = None
+
+
+@dataclass(frozen=True)
+class Guide:
+    """A guide's steps; a task guide's are also there to read in Task guides."""
+
+    kind: GuideKind
     id: str
     title: str
-    docs_url: str
-    steps: tuple[TutorialStep, ...]
+    steps: tuple[GuideStep, ...]
+    docs_url: str = ""
+    #: The steps point at Full-only controls, so starting it switches to Full.
     requires_full: bool = False
 
 
 DOCS_URL = build_info().docs_url
 DOCS_TUTORIALS_URL = f"{DOCS_URL}tutorials/"
 
+#: Two optional steps on the sample's plot and trial picker, shared by both modes.
+SAMPLE_GUIDE = Guide(
+    GuideKind.TOUR,
+    "welcome",
+    "Replay a sample reading",
+    (
+        GuideStep(
+            "Follow the fixations",
+            "During a fixation, the eyes stay relatively still. The replay follows one "
+            "reader's fixations in time order. Choose **Pause**, then **Next fixation** "
+            "to see when a fixation began and how long it lasted, in milliseconds.",
+            ".st-key-tour_grp_plot",
+        ),
+        GuideStep(
+            "Try another reading",
+            "Choose another trial to see how the eyes moved during that reading. "
+            "To watch the same trial again, choose **Restart**, then **Play** above the plot.",
+            ".st-key-tour_grp_trial_picker",
+        ),
+    ),
+)
 
 TUTORIALS = (
-    TutorialDefinition(
+    Guide(
+        GuideKind.TUTORIAL,
         "load_inspect",
         "Import and check a recording",
-        f"{DOCS_URL}guides/loading-data/#add-your-own-data",
         (
-            TutorialStep(
+            GuideStep(
                 "Add your files",
                 "In **Data Management → Dataset library**, choose **Add dataset → Import files**. "
                 "Add a Fixations, Words or Raw gaze table, map its columns, and check the recording setup.",
                 ".st-key-data_page_add",
-                view=_VIEW_DATA,
-                data_section=DATA_LIBRARY,
+                Surface(_VIEW_DATA, data_section=DATA_LIBRARY),
             ),
-            TutorialStep(
+            GuideStep(
                 "Check the column mapping",
                 "In **Current dataset**, open **Edit dataset → Data tables & column mapping**. Check that the participant, "
                 "trial, and coordinates match your source columns. Save changes if you correct a mapping.",
                 ".st-key-tutorial_column_mapping",
-                view=_VIEW_DATA,
-                dataset_editor=True,
+                Surface(_VIEW_DATA, dataset_editor=True),
             ),
-            TutorialStep(
+            GuideStep(
                 "Check what loaded",
                 "In **Current dataset → Overview**, check the participant and trial counts. "
                 "Open **Tables** to inspect the records.",
                 ".st-key-tutorial_data_inspection",
-                view=_VIEW_DATA,
+                Surface(_VIEW_DATA),
             ),
-            TutorialStep(
+            GuideStep(
                 "Review preprocessing if needed",
                 "Under **Edit dataset → Preprocessing**, you can exclude or merge short fixations. "
                 "This is optional and is off by default.",
                 ".st-key-tutorial_preprocessing",
-                view=_VIEW_DATA,
-                dataset_editor=True,
-                gate="preprocessing",
+                Surface(_VIEW_DATA, dataset_editor=True),
+                gate=Gate.PREPROCESSING,
             ),
         ),
+        docs_url=f"{DOCS_URL}guides/loading-data/#add-your-own-data",
     ),
-    TutorialDefinition(
+    Guide(
+        GuideKind.TUTORIAL,
         "filter_annotate",
         "Filter and mark trials",
-        f"{DOCS_TUTORIALS_URL}data-filtering/exclude-unsuitable-trials/",
         (
-            TutorialStep(
+            GuideStep(
                 "Pick a reading",
                 "In **Scanpath View**, choose a reading in **Select trial**.",
                 ".st-key-tour_grp_trial_picker",
+                Surface(),
             ),
-            TutorialStep(
+            GuideStep(
                 "Mark the trial",
                 "Under **Annotations**, add a tag or favorite. For a reading with "
                 "several screens, choose whether the mark applies to one screen or the whole trial.",
                 ".st-key-tutorial_annotations",
-                subtab=SUBTAB_ANNOTATIONS,
+                Surface(subtab=SUBTAB_ANNOTATIONS),
             ),
-            TutorialStep(
+            GuideStep(
                 "Filter the trial list",
                 "Open the filter beside **Select trial**. Under **By trial annotation**, "
                 "include or exclude a tag, or show favorites. The trial picker now lists the matching readings.",
                 ".st-key-tour_grp_narrow_by",
+                Surface(),
                 popover=FUNNEL_TRIGGER,
             ),
         ),
+        docs_url=f"{DOCS_TUTORIALS_URL}data-filtering/exclude-unsuitable-trials/",
         requires_full=True,
     ),
-    TutorialDefinition(
+    Guide(
+        GuideKind.TUTORIAL,
         "compare_readings",
         "Compare readings",
-        f"{DOCS_URL}guides/scanpath-visualization/controls/#compare",
         (
-            TutorialStep(
+            GuideStep(
                 "Choose the first reading",
                 "In **Scanpath View**, pick a trial with fixations. Choose the **Scanpath** tile for a static comparison.",
                 ".st-key-tour_grp_trial_picker",
+                Surface(),
             ),
-            TutorialStep(
+            GuideStep(
                 "Choose the second reading",
                 "Turn on **Compare readings**. Choose a different reading with fixations in **Trial B**. "
                 "If you only have one, choose another dataset under **Dataset B**.",
                 ".st-key-tour_grp_view_modes",
+                Surface(),
             ),
-            TutorialStep(
+            GuideStep(
                 "Compare the paths",
                 "Open **Compare settings** and choose **Side by side** or **Overlay**. "
                 "An overlay across datasets needs the same recording screen size.",
                 ".st-key-tour_grp_view_modes",
+                Surface(),
             ),
         ),
+        docs_url=f"{DOCS_URL}guides/scanpath-visualization/controls/#compare",
         requires_full=True,
     ),
-    TutorialDefinition(
+    Guide(
+        GuideKind.TUTORIAL,
         "explore_corpus",
         "Analyze a corpus",
-        f"{DOCS_TUTORIALS_URL}corpus-analysis/analyze-one-text/",
         (
-            TutorialStep(
+            GuideStep(
                 "Choose a text and a measure",
                 "In **Texts**, select a dot or search for a text. Choose a reading measure, "
                 "such as first fixation duration. The view uses the trials in your current selection.",
                 ".st-key-tutorial_corpus_subtabs",
-                view=_VIEW_CORPUS,
-                corpus_subtab="Overview",
-                corpus_group_by="Text",
+                Surface(_VIEW_CORPUS, corpus_subtab="Overview", corpus_group_by="Text"),
             ),
-            TutorialStep(
+            GuideStep(
                 "Read the result",
                 "Open **Chart settings** and choose **Cohort profile**. Set **Aggregate** "
                 "to how you want to combine the readings and check how many participants contributed.",
                 ".st-key-tutorial_corpus_analysis",
-                view=_VIEW_CORPUS,
-                corpus_subtab="Per text",
+                Surface(_VIEW_CORPUS, corpus_subtab="Per text"),
             ),
-            TutorialStep(
+            GuideStep(
                 "Save the table and recipe",
                 "Open **Download results**. Save the **CSV** for the values and the **JSON recipe** for the analysis choices. "
                 "Keep the original dataset with them.",
                 ".st-key-tutorial_corpus_analysis",
-                view=_VIEW_CORPUS,
-                corpus_subtab="Per text",
+                Surface(_VIEW_CORPUS, corpus_subtab="Per text"),
             ),
         ),
+        docs_url=f"{DOCS_TUTORIALS_URL}corpus-analysis/analyze-one-text/",
     ),
-    TutorialDefinition(
+    Guide(
+        GuideKind.TUTORIAL,
         "publication_figure",
         "Export or reproduce a figure",
-        f"{DOCS_URL}guides/exporting/#from-the-app-to-a-script",
         (
-            TutorialStep(
+            GuideStep(
                 "Save the current figure",
                 "In **Scanpath → Export**, choose a download format under **Current figure**. "
                 "HTML keeps the figure interactive. Use **Cite** beside the download for the reference.",
                 ".st-key-tutorial_export",
-                subtab=SUBTAB_EXPORT,
+                Surface(subtab=SUBTAB_EXPORT),
             ),
-            TutorialStep(
+            GuideStep(
                 "Reproduce the figure in code",
                 "Open **Share → Code**, choose **Python** or **CLI**, and copy the example. "
                 "For an uploaded dataset, point it to your own files.",
                 ".st-key-tutorial_share",
-                subtab=SUBTAB_SHARE,
+                Surface(subtab=SUBTAB_SHARE),
             ),
-            TutorialStep(
+            GuideStep(
                 "Share the settings",
                 "Choose **Share → Settings file** to download the plot settings. Send your "
                 "coauthor the source data separately so they can use the same reading.",
                 ".st-key-tutorial_share",
-                subtab=SUBTAB_SHARE,
+                Surface(subtab=SUBTAB_SHARE),
             ),
         ),
+        docs_url=f"{DOCS_URL}guides/exporting/#from-the-app-to-a-script",
     ),
 )
 
 
 _TUTORIAL_BY_ID = {tutorial.id: tutorial for tutorial in TUTORIALS}
 
+WIZARD_HELP_KEY = "wizard_setup_help"
+
+#: An overview, one card per part of the add screen in order, then the closing
+#: Save card. Every part's container is keyed by `wizard_shell.part_key`, which
+#: gives it a `.st-key-wiz_part_<id>` selector; finer targets reuse existing
+#: widget keys.
+SETUP_GUIDE = Guide(
+    GuideKind.WIZARD,
+    "wizard",
+    "Setup guide",
+    (
+        GuideStep(
+            f"{ICONS['datasets']} Set up your dataset",
+            "You need at least one table of fixations, words or raw gaze. "
+            "Measurements from the recording setup help place the text and gaze on screen.",
+        ),
+        GuideStep(
+            "1 · Name & description",
+            "Give the dataset a **Name**. It shows on the "
+            f"{ICONS['view_data']} **Data Management** page and in the dataset "
+            "picker. A **Description** is optional.",
+            ".st-key-wiz_part_name",
+            part="name",
+        ),
+        GuideStep(
+            "2 · Data tables & column mapping",
+            "Upload a table and check which column supplies each field. "
+            "Use **Extra fields to keep** for other columns you need. "
+            "Anything missing is listed above **Add dataset**.",
+            ".st-key-wiz_part_data",
+            part="data",
+        ),
+        GuideStep(
+            "3 · Recording setup",
+            "Choose *I know it* for values recorded during the experiment, "
+            "such as the screen resolution or font size. Check any estimates "
+            "and defaults before saving.",
+            ".st-key-wiz_part_setup",
+            part="setup",
+        ),
+        # The add screen's optional fourth part, drawn only on a local install.
+        GuideStep(
+            "4 · Stimulus images",
+            "Optionally, choose a folder of stimulus screenshots to display "
+            "behind the scanpath. Use a filename pattern such as `{text_id}.png` "
+            "to match each image to a text or trial.",
+            ".st-key-wiz_part_images",
+            part="images",
+            gate=Gate.LOCAL_FILES,
+        ),
+        # The way out of the parts, not one more part — no `part`, so the
+        # progress line reads "Last step" rather than "Part 5 of 4".
+        GuideStep(
+            f"{ICONS['confirm']} Save it",
+            "Click **Add dataset**, then **Open in Scanpath View** or "
+            "**Add another**. Use **Download setup file** to save the mapping "
+            "and recording setup. When adding similar data, choose the saved "
+            "file or this dataset under *Start from*.",
+            ".st-key-wizard_footer_row",
+        ),
+    ),
+)
+
+
+def _local_files_enabled() -> bool:
+    from .app import local_filesystem_enabled
+
+    return local_filesystem_enabled()
+
+
 #: Which builds show a gated step. Read at *call* time, not at import,
 #: so a test (or a session started with the env var) sees the current answer.
-_STEP_GATES = {"preprocessing": preprocessing_enabled}
+_STEP_GATES: dict[Gate, Callable[[], bool]] = {
+    Gate.PREPROCESSING: preprocessing_enabled,
+    Gate.LOCAL_FILES: _local_files_enabled,
+}
 
 
-def steps_of(tutorial: TutorialDefinition) -> tuple[TutorialStep, ...]:
-    """The tutorial's steps this build can honestly walk.
+def steps_of(guide: Guide) -> tuple[GuideStep, ...]:
+    """The guide's steps this build can honestly walk.
 
     A step about a feature this build does not show is dropped rather than
     shown-and-skipped: it would otherwise spotlight a surface that does not
     exist, and count toward "step 3 of 7" for something the reader cannot do.
     """
     return tuple(
-        step
-        for step in tutorial.steps
-        if step.gate is None or _STEP_GATES.get(step.gate, lambda: True)()
+        step for step in guide.steps if step.gate is None or _STEP_GATES[step.gate]()
     )
 
 
@@ -288,14 +429,16 @@ def sample_reading_available() -> bool:
         "data_source_choice", DEMO_CHOICE
     )
     context = state.get("_tutorial_context") or {}
-    return (
+    return bool(
         source == DEMO_CHOICE
         and not state.get("_show_upload_wizard")
-        and bool(context.get("selected_has_fixations"))
+        and context.get("selected_has_fixations")
     )
 
 
-def sample_replay_outside_scanpath(words, fixations, combos) -> bool:
+def sample_replay_outside_scanpath(
+    words: pd.DataFrame, fixations: pd.DataFrame, combos: pd.DataFrame
+) -> bool:
     """Can the Scanpath selection replay when its trial picker is off screen?"""
     from .data import trial_keys
     from .multipart import PART_KEY, SCREEN_ID, extract_part
@@ -327,18 +470,18 @@ def sample_replay_outside_scanpath(words, fixations, combos) -> bool:
             SCREEN_ID in rows
             and not extract_part(rows, participant, trial, screen).empty
         )
-    if not trial_keys(combos).issubset(trial_keys(fixations)):
-        # Before a first visit to the picker, its sort can choose any reading.
-        return False
-    if SCREEN_ID not in words:
-        return True
-    if SCREEN_ID not in fixations:
-        return False
-    # Any screen the picker could open must have recorded fixations.
-    return bool(
-        words.set_index(list(PART_KEY))
-        .index.isin(fixations.set_index(list(PART_KEY)).index)
-        .all()
+    # Before a first visit to the picker, its sort can choose any reading; and
+    # any screen the picker could open must have recorded fixations.
+    return trial_keys(combos).issubset(trial_keys(fixations)) and (
+        SCREEN_ID not in words
+        or (
+            SCREEN_ID in fixations
+            and bool(
+                words.set_index(list(PART_KEY))
+                .index.isin(fixations.set_index(list(PART_KEY)).index)
+                .all()
+            )
+        )
     )
 
 
@@ -353,23 +496,6 @@ def _use_own_data() -> None:
 
     _dismiss_invitation()
     _enter_add_data_wizard()
-
-
-_SPOTLIGHT_STEPS = (
-    {
-        "selector": ".st-key-tour_grp_plot",
-        "title": "Follow the fixations",
-        "body": "During a fixation, the eyes stay relatively still. The replay follows one "
-        "reader's fixations in time order. Choose **Pause**, then **Next fixation** "
-        "to see when a fixation began and how long it lasted, in milliseconds.",
-    },
-    {
-        "selector": ".st-key-tour_grp_trial_picker",
-        "title": "Try another reading",
-        "body": "Choose another trial to see how the eyes moved during that reading. "
-        "To watch the same trial again, choose **Restart**, then **Play** above the plot.",
-    },
-)
 
 
 # The floating card: a keyed st.container pinned bottom-right via its
@@ -402,9 +528,8 @@ _CARD_CSS = """
     height: auto !important;
     flex-basis: auto !important;
 }
-/* The card title is an <h2> for a valid page heading outline (see the title
-   render in render_spotlight_tour), sized like an <h4> so the card stays
-   compact. */
+/* The card title is an <h2> for a valid page heading outline (see
+   `_render_card_head`), sized like an <h4> so the card stays compact. */
 .st-key-tour_card h2 {
     font-size: 24px !important;
     line-height: 1.3 !important;
@@ -465,22 +590,18 @@ def _card_colors_css() -> str:
 # -----------------------------------------------------------------------------
 # Every guide card — sample replay, task walkthrough or setup guide — can be
 # dragged by its title to wherever it covers nothing, and folded (—) to a small
-# tab that keeps its place. ``kind`` names the card ("tour", "tutorial",
-# "wizard"): its folded flag, its buttons' keys and its remembered spot are its
-# own. Arming a guide unfolds it.
+# tab that keeps its place. The guide's kind names the card: its folded flag,
+# its buttons' keys and its remembered spot are its own. Arming a guide unfolds
+# it.
 
 
-def _guide_folded_key(kind: str) -> str:
-    return f"_guide_folded_{kind}"
-
-
-def guide_folded(kind: str) -> bool:
+def guide_folded(kind: GuideKind) -> bool:
     """Whether the ``kind`` guide is folded to its tab."""
-    return bool(st.session_state.get(_guide_folded_key(kind)))
+    return bool(st.session_state.get(f"_guide_folded_{kind}"))
 
 
-def _set_guide_folded(kind: str, folded: bool) -> None:
-    st.session_state[_guide_folded_key(kind)] = folded
+def _set_guide_folded(kind: GuideKind, *, folded: bool) -> None:
+    st.session_state[f"_guide_folded_{kind}"] = folded
 
 
 def _guide_card() -> DeltaGenerator:
@@ -497,46 +618,32 @@ def _guide_card() -> DeltaGenerator:
     return st.container(key="tour_card", height=1, border=False)
 
 
-def _render_guide_fold_button(kind: str, name: str) -> None:
-    """The card's — button, pinned to its top-right corner (left of a ✕)."""
-    st.button(
-        f"— {spoken(f'Minimize the {name}')}",
-        key=f"guide_fold_{kind}",
-        on_click=_set_guide_folded,
-        args=(kind, True),
-        help=f"Minimize the {name} to a small tab. Drag it by its title to move it.",
-    )
-
-
-def _render_guide_pill(
-    kind: str, label: str, progress: str, name: str, *, on_close=None
-) -> None:
-    """The folded card: a tab naming the guide and where it is, with Open.
-
-    ``on_close`` adds a ✕ that ends the guide from the tab, so a folded guide
-    can be dismissed without opening it again first.
-    """
+def _render_guide_pill(guide: Guide, progress: str) -> None:
+    """The folded card: a tab naming the guide and where it is, with Open, and
+    a ✕ that ends the guide without opening it again first."""
+    kind, name = guide.kind, _CARDS[guide.kind].name
     with st.container(
         key=f"guide_pill_{kind}",
         horizontal=True,
         vertical_alignment="center",
         gap="small",
     ):
-        st.markdown(f"**{label}** · {progress}")
+        st.markdown(f"**{guide.title}** · {progress}")
         st.button(
             "Open",
             key=f"guide_unfold_{kind}",
             on_click=_set_guide_folded,
-            args=(kind, False),
+            args=(kind,),
+            kwargs={"folded": False},
             help=f"Open the {name} again.",
         )
-        if on_close is not None and st.button(
+        st.button(
             f"✕ {spoken(f'Close the {name}')}",
             key=f"guide_close_{kind}",
             help=f"Close the {name}",
-        ):
-            on_close()
-            rerun(scope="app")
+            on_click=_leave,
+            args=(guide,),
+        )
         embed_html_iframe(_guide_drag_script(kind), height=0)
 
 
@@ -694,7 +801,7 @@ def restore_sample_on_rerun() -> None:
         _exit_spotlight(return_to_view=st.session_state.pop("_sample_exit"))
 
 
-def _data_location() -> dict:
+def _data_location() -> dict[str, object]:
     """Remember the Data Management tab, its inspection panel and an open editor."""
     state = st.session_state
     return {
@@ -705,7 +812,7 @@ def _data_location() -> dict:
     }
 
 
-def _restore_guide_location(original: dict) -> None:
+def _restore_guide_location(original: dict[str, object]) -> None:
     """Apply the user's settings through the same paths as their controls."""
     if CORPUS_SUBTAB in original:
         from .corpus_navigation import request_route
@@ -724,6 +831,15 @@ def _restore_guide_location(original: dict) -> None:
             st.session_state[key] = value
 
 
+_CORPUS_KEYS = (CORPUS_SUBTAB, CORPUS_GROUP_BY, CORPUS_MEASURE)
+_DATA_KEYS = (DATA_WORKSPACE_KEY, DATA_INSPECTION_KEY, DATASET_EDITOR_OPEN_KEY)
+
+
+def _corpus_location() -> dict[str, object]:
+    """The Corpus section, unit and measure the user had chosen."""
+    return {k: st.session_state[k] for k in _CORPUS_KEYS if k in st.session_state}
+
+
 def _exit_spotlight(*, return_to_view: bool = True) -> None:
     """Undo the sample guide's temporary plot choices and return to its caller."""
     state = st.session_state
@@ -731,23 +847,12 @@ def _exit_spotlight(*, return_to_view: bool = True) -> None:
     state.pop("_sample_restart", None)
     original = state.pop(GUIDE_RETURN_KEY, {})
     if not return_to_view:
-        for key in (
-            "main_nav",
-            CORPUS_SUBTAB,
-            CORPUS_GROUP_BY,
-            CORPUS_MEASURE,
-            DATA_WORKSPACE_KEY,
-            DATA_INSPECTION_KEY,
-            DATASET_EDITOR_OPEN_KEY,
-        ):
+        for key in ("main_nav", *_CORPUS_KEYS, *_DATA_KEYS):
             original.pop(key, None)
     _restore_guide_location(original)
 
 
-def _dismiss_listener_script(
-    selector: str | None,
-    exit_keys: tuple[str, ...] = ("tour_sp_done", "tour_sp_close"),
-) -> str:
+def _dismiss_listener_script(selector: str | None, exit_keys: tuple[str, ...]) -> str:
     """Hide the guide immediately while a busy app handles its close button."""
     outline_clear = (
         f"{selector} {{ outline: none !important; animation: none !important; }}"
@@ -969,6 +1074,36 @@ def _scroll_into_view_script(selector: str) -> str:
                 </script>"""
 
 
+def _scroll_page_script(selector: str) -> str:
+    """Scroll the page to `selector`'s first visible match once its view draws.
+
+    A task guide's step may have just opened another view, which takes a full
+    run to draw, so this waits for the target for up to 30 s.
+    """
+    return f"""<script>
+                (function () {{
+                    const doc = window.parent.document;
+                    let tries = 0;
+                    (function findAndScroll() {{
+                        const el = [...doc.querySelectorAll({selector!r})].find((e) => {{
+                            const r = e.getBoundingClientRect();
+                            const s = window.getComputedStyle(e);
+                            return r.width && r.height && s.display !== "none"
+                                && s.visibility !== "hidden";
+                        }});
+                        if (!el) {{
+                            if (++tries < 200) setTimeout(findAndScroll, 150);
+                            return;
+                        }}
+                        el.scrollIntoView({{
+                            behavior: doc.defaultView.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+                            block: "center"
+                        }});
+                    }})();
+                }})();
+                </script>"""
+
+
 # A replay that was already open can be paused, finished, or mid-trial. Its
 # iframe might be reused, so mounting Animation with autoplay would not alone
 # replay that reading. Use the player's own controls once, as it becomes ready.
@@ -993,6 +1128,354 @@ _RESTART_SAMPLE_SCRIPT = """<script>
 })();
 </script>"""
 
+#: Focus the setup guide's heading once its launching popover has closed.
+_FOCUS_SETUP_GUIDE_SCRIPT = """<script>
+    (() => {
+        const doc = window.parent.document;
+        let attempts = 0;
+        function focusGuide() {
+            const heading = doc.querySelector(".st-key-tour_card h2");
+            const launch = doc.querySelector(".st-key-wizard_guide_replay button");
+            if (heading && !launch?.checkVisibility()) {
+                heading.tabIndex = -1;
+                heading.focus({preventScroll: true});
+            } else if (++attempts < 120) {
+                window.requestAnimationFrame(focusGuide);
+            }
+        }
+        window.requestAnimationFrame(focusGuide);
+    })();
+    </script>"""
+
+
+#: The setup guide is a floating card over the wizard, dragged by its title to
+#: wherever it covers nothing and folded to a small tab, like the welcome
+#: tour's and the tutorials' cards. The page keeps room at its foot, so
+#: whatever the card covers at the bottom can still be scrolled clear of it.
+_WIZARD_GUIDE_PAGE_CSS = """
+[data-testid="stMainBlockContainer"] { padding-bottom: 16rem !important; }
+@media (max-width: 44rem) {
+    .st-key-tour_card {
+        position: relative !important; inset: auto !important; transform: none !important;
+        width: 100% !important; max-width: 100% !important; max-height: 45dvh; overflow-y: auto;
+    }
+}
+"""
+
+
+@dataclass(frozen=True)
+class _Card:
+    """How a guide's card is labelled and keyed: the guides differ only here."""
+
+    #: "the {name}" on the folded tab's Open and ✕, and on a corner ✕.
+    name: str
+    #: "Minimize the {fold_name}" on the — button.
+    fold_name: str
+    #: Prefix of the card's own buttons' keys: ``{keys}next``, ``{keys}done``….
+    keys: str
+    back: str = "Back"
+    next: str = "Next"
+    #: The footer's exit button; a card without one closes from a ✕ in its
+    #: corner, and leaves Back out on its first step rather than disable it.
+    exit: str = ""
+    exit_on_last: bool = True
+    #: Head the card with the guide's title, and each step's title under it.
+    names_guide: bool = False
+    #: The buttons whose click hides the card at once, before a busy app
+    #: answers (`_dismiss_listener_script`), and whether the step's highlight
+    #: goes with it.
+    dismiss: tuple[str, ...] = ()
+    dismiss_highlight: bool = False
+    #: A flag arming the guide sets, and the script the card's next draw runs once.
+    first_draw: tuple[str, str] = ("", "")
+    page_css: str = ""
+
+
+_CARDS = {
+    GuideKind.TOUR: _Card(
+        name="sample guide",
+        fold_name="sample guide",
+        keys="tour_sp_",
+        dismiss=("tour_sp_done", "tour_sp_close"),
+        dismiss_highlight=True,
+        first_draw=("_sample_restart", _RESTART_SAMPLE_SCRIPT),
+    ),
+    GuideKind.TUTORIAL: _Card(
+        name="guide",
+        fold_name="tutorial",
+        keys="tutorial_",
+        exit="Exit",
+        names_guide=True,
+    ),
+    GuideKind.WIZARD: _Card(
+        name="setup guide",
+        fold_name="setup guide",
+        keys="wizard_sp_",
+        back="← Back",
+        next="Next →",
+        exit="Close guide",
+        exit_on_last=False,
+        # A busy upload can finish after the user closes the guide.
+        dismiss=("wizard_sp_exit", "wizard_sp_done"),
+        first_draw=("_focus_setup_guide", _FOCUS_SETUP_GUIDE_SCRIPT),
+        page_css=_WIZARD_GUIDE_PAGE_CSS,
+    ),
+}
+
+
+# -----------------------------------------------------------------------------
+# The engine: arm, move, draw and leave a guide
+# -----------------------------------------------------------------------------
+
+#: Where the sample and setup guides keep their step. Each task guide keeps its
+#: own in ``tutorial_progress``, so a task resumes where it was left.
+_STEP_KEYS = {GuideKind.TOUR: "tour_step", GuideKind.WIZARD: "wizard_guide_step"}
+
+#: ``tour_mode`` while each guide runs. A task guide is named by
+#: ``tutorial_active`` instead.
+_TOUR_MODES = {
+    GuideKind.TOUR: "spotlight",
+    GuideKind.TUTORIAL: None,
+    GuideKind.WIZARD: "wizard",
+}
+
+
+def _position(guide: Guide) -> int:
+    """The step ``guide`` is on, clamped to the steps this build shows."""
+    if guide.kind is GuideKind.TUTORIAL:
+        stored = _tutorial_progress().get(guide.id, 0)
+    else:
+        stored = st.session_state.get(_STEP_KEYS[guide.kind], 0)
+    return max(0, min(stored, len(steps_of(guide)) - 1))
+
+
+def _go(guide: Guide, index: int) -> None:
+    """Put ``guide`` on step ``index``, clamped, and open where that step is."""
+    steps = steps_of(guide)
+    index = max(0, min(index, len(steps) - 1))
+    if guide.kind is GuideKind.TUTORIAL:
+        _tutorial_progress()[guide.id] = index
+    else:
+        st.session_state[_STEP_KEYS[guide.kind]] = index
+    surface = steps[index].surface
+    if surface is not None:
+        _open_surface(surface)
+
+
+def _move(guide: Guide, delta: int) -> None:
+    """Back (``-1``) or Next (``1``)."""
+    _go(guide, _position(guide) + delta)
+
+
+def _arm(guide: Guide, index: int) -> None:
+    """Show ``guide``, unfolded, on step ``index``."""
+    _go(guide, index)
+    _set_guide_folded(guide.kind, folded=False)
+    st.session_state["tour_mode"] = _TOUR_MODES[guide.kind]
+
+
+def _leave(guide: Guide, *, done: bool = False) -> None:
+    """End ``guide`` from its ✕, Exit, Done or folded tab (a widget callback)."""
+    match guide.kind:
+        case GuideKind.TOUR:
+            # Restored before the next run's widgets mount (`restore_sample_on_rerun`).
+            _request_sample_exit()
+        case GuideKind.TUTORIAL:
+            if done:
+                _tutorial_completed()[guide.id] = True
+            _restore_tutorial_return()
+        case GuideKind.WIZARD:
+            # Only the card goes: the form beside it stays as it is.
+            st.session_state["tour_mode"] = None
+            return
+    # The view behind the card changes, so the whole page redraws.
+    st.session_state["_guide_navigation_requested"] = True
+
+
+def _navigate_from_guide(action: Callable[..., None], *args: str) -> None:
+    """Apply navigation in a widget callback, before any target widgets mount."""
+    action(*args)
+    st.session_state["_guide_navigation_requested"] = True
+
+
+def _rerun_after_guide_navigation() -> None:
+    # A fragment can disappear as a result of its own callback (Exit or Done).
+    # Its parent must still redraw the view, even if the button is gone.
+    if st.session_state.pop("_guide_navigation_requested", False):
+        rerun(scope="app")
+
+
+def _tutorial_progress() -> dict[str, int]:
+    return cast("dict[str, int]", st.session_state.setdefault("tutorial_progress", {}))
+
+
+def _tutorial_completed() -> dict[str, bool]:
+    return cast(
+        "dict[str, bool]", st.session_state.setdefault("tutorial_completed", {})
+    )
+
+
+def _progress_text(steps: tuple[GuideStep, ...], index: int) -> str:
+    """Where the guide is: "Step 2 of 3".
+
+    A guide whose cards describe the add screen's parts counts in those parts
+    ("2 · Data tables & column mapping" is part 2), not in cards: neither the
+    overview card nor the closing Save card is a part, and a card count under a
+    "2 ·" heading would contradict the parts the screen numbers.
+    """
+    n_parts = sum(1 for step in steps if step.part)
+    if not n_parts:
+        return f"Step {index + 1} of {len(steps)}"
+    if steps[index].part:
+        return f"Part {index} of {n_parts}"
+    return "Last step · save" if index else f"Overview · {n_parts} parts"
+
+
+def _style(css: str) -> None:
+    st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
+
+
+def _render_card(guide: Guide) -> None:
+    """``guide``'s card on its current step, or the tab it is folded to.
+
+    Folded, the tab alone: no highlight, and nothing scrolled. A step whose
+    surface is not on screen offers to open it instead of spotlighting it.
+    """
+    card = _CARDS[guide.kind]
+    steps = steps_of(guide)
+    index = _position(guide)
+    step = steps[index]
+    progress = _progress_text(steps, index)
+    if guide_folded(guide.kind):
+        _style(_card_colors_css() + _GUIDE_MOVE_CSS + card.page_css)
+        _render_guide_pill(guide, progress)
+        return
+    surface_open = step.surface is None or _surface_is_open(step.surface)
+    selector = step.selector if surface_open else ""
+    accent = st.get_option("theme.primaryColor") or "#1f77b4"
+    over_popover = _CARD_OVER_POPOVER_CSS if step.popover else ""
+    _style(
+        _CARD_CSS
+        + _card_colors_css()
+        + _GUIDE_MOVE_CSS
+        + card.page_css
+        + over_popover
+        + _highlight_css(selector, accent)
+    )
+    with _guide_card():
+        _render_card_head(guide, step)
+        st.markdown(step.body)
+        if not surface_open:
+            st.button(
+                "Open this panel",
+                key=f"{card.keys}open_surface",
+                type="primary",
+                width="stretch",
+                on_click=_open_surface,
+                args=(step.surface,),
+            )
+        st.progress((index + 1) / len(steps), text=progress)
+        if guide.docs_url:
+            st.markdown(f"[Read the guide online ↗]({guide.docs_url})")
+        _render_footer(guide, index, len(steps))
+        for script in _card_scripts(guide, step, selector):
+            embed_html_iframe(script, height=0)
+
+
+def _render_card_head(guide: Guide, step: GuideStep) -> None:
+    """The card's title and the buttons pinned to its top-right corner: — to
+    fold it, beside a ✕ on a card with no exit in its footer."""
+    card = _CARDS[guide.kind]
+    # <h2> for a valid heading outline; sized down via `.st-key-tour_card h2`.
+    st.markdown(f"## {guide.title if card.names_guide else step.title}")
+    if not card.exit:
+        st.button(
+            f"✕ {spoken(f'Close the {card.name}')}",
+            key=f"{card.keys}close",
+            wrap=True,
+            help=f"Close the {card.name} and return to your work.",
+            on_click=_leave,
+            args=(guide,),
+        )
+    st.button(
+        f"— {spoken(f'Minimize the {card.fold_name}')}",
+        key=f"guide_fold_{guide.kind}",
+        on_click=_set_guide_folded,
+        args=(guide.kind,),
+        kwargs={"folded": True},
+        help=f"Minimize the {card.fold_name} to a small tab. Drag it by its title to move it.",
+    )
+    if card.names_guide:
+        st.markdown(f"**{step.title}**")
+
+
+def _render_footer(guide: Guide, index: int, n: int) -> None:
+    """Back, the footer's exit where the card has one, then Next or Done."""
+    card = _CARDS[guide.kind]
+    last = index == n - 1
+    width = "stretch" if card.exit else "content"
+    columns = st.columns(3 if card.exit else 2)
+    if index or card.exit:
+        columns[0].button(
+            card.back,
+            key=f"{card.keys}back",
+            disabled=index == 0,
+            width=width,
+            on_click=_move,
+            args=(guide, -1),
+        )
+    if card.exit and (card.exit_on_last or not last):
+        columns[1].button(
+            card.exit,
+            key=f"{card.keys}exit",
+            width=width,
+            on_click=_leave,
+            args=(guide,),
+        )
+    if last:
+        columns[-1].button(
+            "Done",
+            key=f"{card.keys}done",
+            type="primary",
+            width=width,
+            on_click=_leave,
+            args=(guide,),
+            kwargs={"done": True},
+        )
+    else:
+        columns[-1].button(
+            card.next,
+            key=f"{card.keys}next",
+            type="primary",
+            width=width,
+            on_click=_move,
+            args=(guide, 1),
+        )
+
+
+def _card_scripts(guide: Guide, step: GuideStep, selector: str) -> list[str]:
+    """The card's zero-height script carriers: drag, instant hide, the step's
+    popover, scrolling to its target, and a one-off script after arming."""
+    card = _CARDS[guide.kind]
+    scripts = [_guide_drag_script(guide.kind)]
+    if card.dismiss:
+        outline = selector if card.dismiss_highlight else None
+        scripts.append(_dismiss_listener_script(outline, card.dismiss))
+    if step.surface is not None:
+        scripts.append(_popover_script(step.popover))
+    if selector:
+        scroll = _scroll_page_script if step.surface else _scroll_into_view_script
+        scripts.append(scroll(selector))
+    flag, script = card.first_draw
+    if flag and st.session_state.pop(flag, False):
+        scripts.append(script)
+    return [script for script in scripts if script]
+
+
+# -----------------------------------------------------------------------------
+# The sample replay
+# -----------------------------------------------------------------------------
+
 
 def _arm_tour() -> None:
     """Replay the selected bundled reading in its current interface mode."""
@@ -1005,13 +1488,7 @@ def _arm_tour() -> None:
     if state.get("tour_mode") != "spotlight":
         original = {"main_nav": view}
         if view == _VIEW_CORPUS and CORPUS_SUBTAB in state:
-            original.update(
-                {
-                    k: state[k]
-                    for k in (CORPUS_SUBTAB, CORPUS_GROUP_BY, CORPUS_MEASURE)
-                    if k in state
-                }
-            )
+            original.update(_corpus_location())
         elif view == _VIEW_DATA:
             original.update(_data_location())
         state[GUIDE_RETURN_KEY] = original
@@ -1037,10 +1514,8 @@ def _arm_tour() -> None:
         _dismiss_invitation()
     state["main_nav"] = _VIEW_SCANPATH
     state["tour_seen"] = True
-    state["tour_step"] = 0
-    state["tour_mode"] = "spotlight"
     state["_sample_restart"] = True
-    _set_guide_folded("tour", False)
+    _arm(SAMPLE_GUIDE, 0)
 
 
 def maybe_show_welcome_tour(active_view: str | None = None) -> None:
@@ -1056,7 +1531,7 @@ def maybe_show_welcome_tour(active_view: str | None = None) -> None:
             height=0,
         )
     if state.get("tour_mode") == "wizard" and not state.get("_show_upload_wizard"):
-        _exit_wizard_guide()
+        _leave(SETUP_GUIDE)
     if not state.get("tour_seen"):
         state["tour_seen"] = True
         if (
@@ -1103,66 +1578,10 @@ def maybe_show_welcome_tour(active_view: str | None = None) -> None:
 @st.fragment
 @guarded()
 def render_spotlight_tour() -> None:
-    """Two optional steps on the sample's plot and trial picker, shared by both modes."""
-    state = st.session_state
-    if state.get("tour_mode") != "spotlight":
-        return
-    step_index = min(state.get("tour_step", 0), len(_SPOTLIGHT_STEPS) - 1)
-    step = _SPOTLIGHT_STEPS[step_index]
-    progress = f"Step {step_index + 1} of {len(_SPOTLIGHT_STEPS)}"
-    styles = _card_colors_css() + _GUIDE_MOVE_CSS
-    if guide_folded("tour"):
-        st.markdown(f"<style>{styles}</style>", unsafe_allow_html=True)
-        _render_guide_pill(
-            "tour",
-            "Replay a sample reading",
-            progress,
-            "sample guide",
-            on_close=_request_sample_exit,
-        )
-        return
-    accent = st.get_option("theme.primaryColor") or "#1f77b4"
-    highlight = _highlight_css(step["selector"], accent)
-    st.markdown(
-        f"<style>{_CARD_CSS}{styles}{highlight}</style>", unsafe_allow_html=True
-    )
-    with _guide_card():
-        if st.button(
-            f"✕ {spoken('Close the sample guide')}",
-            key="tour_sp_close",
-            wrap=True,
-            help="Close the sample guide and return to your work.",
-        ):
-            _request_sample_exit()
-            rerun(scope="app")
-        _render_guide_fold_button("tour", "sample guide")
-        st.markdown(f"## {step['title']}")
-        st.markdown(step["body"])
-        st.progress((step_index + 1) / len(_SPOTLIGHT_STEPS), text=progress)
-        back, forward = st.columns(2)
-        if step_index:
-            back.button(
-                "Back",
-                key="tour_sp_back",
-                on_click=state.update,
-                args=({"tour_step": step_index - 1},),
-            )
-        if step_index + 1 < len(_SPOTLIGHT_STEPS):
-            forward.button(
-                "Next",
-                key="tour_sp_next",
-                type="primary",
-                on_click=state.update,
-                args=({"tour_step": step_index + 1},),
-            )
-        elif forward.button("Done", key="tour_sp_done", type="primary"):
-            _request_sample_exit()
-            rerun(scope="app")
-        embed_html_iframe(_guide_drag_script("tour"), height=0)
-        embed_html_iframe(_dismiss_listener_script(step["selector"]), height=0)
-        embed_html_iframe(_scroll_into_view_script(step["selector"]), height=0)
-        if state.pop("_sample_restart", False):
-            embed_html_iframe(_RESTART_SAMPLE_SCRIPT, height=0)
+    """The sample guide's card, beside the plot it points at."""
+    _rerun_after_guide_navigation()
+    if st.session_state.get("tour_mode") == "spotlight":
+        _render_card(SAMPLE_GUIDE)
 
 
 # -----------------------------------------------------------------------------
@@ -1170,8 +1589,14 @@ def render_spotlight_tour() -> None:
 # -----------------------------------------------------------------------------
 
 
-def build_tutorial_context(words, fixations, combos) -> dict[str, object]:
+def build_tutorial_context(
+    words: pd.DataFrame | None,
+    fixations: pd.DataFrame | None,
+    combos: pd.DataFrame | None,
+) -> dict[str, object]:
     """The trial picker covers every table. Compare and Corpus require more."""
+    import pandas as pd
+
     from scanpath_studio.aggregation import available_measures
 
     return {
@@ -1179,16 +1604,17 @@ def build_tutorial_context(words, fixations, combos) -> dict[str, object]:
         # Dataset B has independent filters and includes the packaged sources.
         # A single A reading with fixations can be compared across datasets.
         "has_fixations": fixations is not None and not fixations.empty,
+        # Only the Words table's own measures count.
         "has_word_measures": bool(
             words is not None
             and not words.empty
-            and available_measures(words, None, per_word_only=True)
+            and available_measures(words, pd.DataFrame(), per_word_only=True)
         ),
     }
 
 
 def tutorial_availability(
-    tutorial: TutorialDefinition,
+    tutorial: Guide,
     context: dict[str, object],
     *,
     needs_add_button: bool = False,
@@ -1216,9 +1642,7 @@ def tutorial_availability(
     return bool(context.get("n_trials")), "Open a dataset with at least one trial."
 
 
-def filtered_reason(
-    tutorial: TutorialDefinition, context: dict[str, object]
-) -> str | None:
+def filtered_reason(tutorial: Guide, context: dict[str, object]) -> str | None:
     """Say how to start a walkthrough that the trial filters rule out."""
     unfiltered = context.get("unfiltered")
     if not isinstance(unfiltered, dict) or tutorial_availability(tutorial, context)[0]:
@@ -1232,81 +1656,34 @@ def filtered_reason(
     return "Widen the trial filters to include at least one reading."
 
 
-def _navigate_from_guide(action, *args) -> None:
-    """Apply navigation in a widget callback, before any target widgets mount."""
-    action(*args)
-    st.session_state["_guide_navigation_requested"] = True
-
-
-def _rerun_after_guide_navigation() -> None:
-    # A fragment can disappear as a result of its own callback (Exit or Done).
-    # Its parent must still redraw the view, even if the button is gone.
-    if st.session_state.pop("_guide_navigation_requested", False):
-        rerun(scope="app")
-
-
-def _tutorial_progress() -> dict[str, int]:
-    return st.session_state.setdefault("tutorial_progress", {})
-
-
-def _tutorial_completed() -> dict[str, bool]:
-    return st.session_state.setdefault("tutorial_completed", {})
-
-
 def _start_use_case(tutorial_id: str) -> None:
     """Start on the first unfinished step and remember where the guide was opened."""
+    state = st.session_state
     tutorial = _TUTORIAL_BY_ID.get(tutorial_id)
     if (
         tutorial is None
         or not tutorial_availability(
-            tutorial,
-            st.session_state.get("_tutorial_context", {}),
-            needs_add_button=True,
+            tutorial, state.get("_tutorial_context", {}), needs_add_button=True
         )[0]
     ):
         return
-    if st.session_state.get("tour_mode") == "spotlight":
+    if state.get("tour_mode") == "spotlight":
         _exit_spotlight()
-    if st.session_state.get("tutorial_active"):
+    if state.get("tutorial_active"):
         _restore_tutorial_return()
-    st.session_state[GUIDE_RETURN_KEY] = {
-        "main_nav": st.session_state.get("main_nav", _VIEW_SCANPATH),
+    state[GUIDE_RETURN_KEY] = {
+        "main_nav": state.get("main_nav", _VIEW_SCANPATH),
         "single_subtab": _current_subtab(),
-        **{
-            k: st.session_state[k]
-            for k in (CORPUS_SUBTAB, CORPUS_GROUP_BY, CORPUS_MEASURE)
-            if k in st.session_state
-        },
+        **_corpus_location(),
         **_data_location(),
         UI_MODE: ui_mode.current_mode(),
     }
     if tutorial.requires_full:
-        st.session_state[UI_MODE] = ui_mode.ADVANCED
-    progress = _tutorial_progress()
-    completed = _tutorial_completed().pop(tutorial_id, False)
-    if completed:
-        progress[tutorial_id] = 0
-    steps = steps_of(tutorial)
-    step_index = max(0, min(progress.get(tutorial_id, 0), len(steps) - 1))
-    progress[tutorial_id] = step_index
-    _open_tutorial_surface(steps[step_index])
-    st.session_state["tutorial_active"] = tutorial_id
-    _set_guide_folded("tutorial", False)
-    st.session_state["tour_mode"] = None
-
-
-def _move_use_case(tutorial_id: str, delta: int) -> None:
-    tutorial = _TUTORIAL_BY_ID[tutorial_id]
-    current = _tutorial_progress().get(tutorial_id, 0)
-    steps = steps_of(tutorial)
-    target = max(0, min(len(steps) - 1, current + delta))
-    _tutorial_progress()[tutorial_id] = target
-    _open_tutorial_surface(steps[target])
-
-
-def _finish_use_case(tutorial_id: str) -> None:
-    _tutorial_completed()[tutorial_id] = True
-    _restore_tutorial_return()
+        state[UI_MODE] = ui_mode.ADVANCED
+    if _tutorial_completed().pop(tutorial_id, False):
+        _tutorial_progress()[tutorial_id] = 0
+    _arm(tutorial, _position(tutorial))
+    state["tutorial_active"] = tutorial_id
 
 
 def _restore_tutorial_return() -> None:
@@ -1327,38 +1704,40 @@ def change_tutorial_mode(mode: str) -> None:
         st.session_state[GUIDE_RETURN_KEY][UI_MODE] = mode
 
 
-def _open_tutorial_surface(step: TutorialStep) -> None:
-    st.session_state["main_nav"] = step.view
-    if step.subtab is not None:
-        st.session_state["single_subtab"] = step.subtab
-    if step.corpus_subtab is not None:
+def _open_surface(surface: Surface) -> None:
+    """Open the view, tab and panel ``surface`` names, from a widget callback
+    that runs before any of them mount; the page then redraws around the card."""
+    state = st.session_state
+    state["_guide_navigation_requested"] = True
+    state["main_nav"] = surface.view
+    if surface.subtab is not None:
+        state["single_subtab"] = surface.subtab
+    if surface.corpus_subtab is not None:
         from .corpus_navigation import request_route
 
         request_route()
-        st.session_state[CORPUS_SUBTAB] = step.corpus_subtab
-    if step.corpus_group_by is not None:
-        st.session_state["corpus_group_by"] = step.corpus_group_by
-    if step.view == _VIEW_DATA:
-        if step.dataset_editor:
-            st.session_state[DATASET_EDITOR_OPEN_KEY] = True
-        elif step.data_section == DATA_CURRENT or st.session_state.get(
-            DATASET_EDITOR_OPEN_KEY
-        ):
+        state[CORPUS_SUBTAB] = surface.corpus_subtab
+    if surface.corpus_group_by is not None:
+        state["corpus_group_by"] = surface.corpus_group_by
+    if surface.view == _VIEW_DATA:
+        if surface.dataset_editor:
+            state[DATASET_EDITOR_OPEN_KEY] = True
+        elif surface.data_section == DATA_CURRENT or state.get(DATASET_EDITOR_OPEN_KEY):
             from .app import open_dataset_panel
 
             open_dataset_panel("Overview")
             # Going Back to Add files can leave the editor. Its normal leave
             # prompt keeps an unfinished edit on screen until the user decides.
-            if st.session_state.get(DATASET_EDITOR_OPEN_KEY):
+            if state.get(DATASET_EDITOR_OPEN_KEY):
                 return
-        st.session_state[DATA_WORKSPACE_REQUEST] = step.data_section
+        state[DATA_WORKSPACE_REQUEST] = surface.data_section
 
 
 _KNOWN_VIEWS = (_VIEW_SCANPATH, _VIEW_CORPUS, _VIEW_DATA)
 
 
-def _tutorial_surface_is_open(step: TutorialStep) -> bool:
-    """Is the view (and subtab) this step points at the one on screen?
+def _surface_is_open(surface: Surface) -> bool:
+    """Is the view (and subtab) ``surface`` names the one on screen?
 
     Each known view is compared as itself; only an unknown ``main_nav`` value
     counts as Scanpath. Folding the Data page into Scanpath would report a
@@ -1366,46 +1745,46 @@ def _tutorial_surface_is_open(step: TutorialStep) -> bool:
     page*, offering to open the panel they are looking at and withholding its
     spotlight.
     """
-    current_view = st.session_state.get("main_nav", _VIEW_SCANPATH)
+    state = st.session_state
+    current_view = state.get("main_nav", _VIEW_SCANPATH)
     if current_view not in _KNOWN_VIEWS:
         current_view = _VIEW_SCANPATH
-    if current_view != step.view:
+    if current_view != surface.view:
         return False
-    if step.view == _VIEW_DATA and (
-        st.session_state.get(DATA_WORKSPACE_KEY, DATA_CURRENT) != step.data_section
+    if surface.view == _VIEW_DATA and (
+        state.get(DATA_WORKSPACE_KEY, DATA_CURRENT) != surface.data_section
         or (
-            step.data_section == DATA_CURRENT
-            and not step.dataset_editor
-            and st.session_state.get(DATA_INSPECTION_KEY, "Overview") != "Overview"
+            surface.data_section == DATA_CURRENT
+            and not surface.dataset_editor
+            and state.get(DATA_INSPECTION_KEY, "Overview") != "Overview"
         )
     ):
         return False
     # On the Data page, "which screen" is part of the answer — an
     # editor step is not open while the overview is showing, and vice versa.
     if (
-        step.view == _VIEW_DATA
-        and step.data_section == DATA_CURRENT
-        and bool(st.session_state.get(DATASET_EDITOR_OPEN_KEY))
-        != bool(step.dataset_editor)
+        surface.view == _VIEW_DATA
+        and surface.data_section == DATA_CURRENT
+        and bool(state.get(DATASET_EDITOR_OPEN_KEY)) != surface.dataset_editor
     ):
         return False
     if (
-        step.corpus_subtab is not None
-        and st.session_state.get("corpus_subtab", "Overview") != step.corpus_subtab
+        surface.corpus_subtab is not None
+        and state.get("corpus_subtab", "Overview") != surface.corpus_subtab
     ):
         return False
     if (
-        step.corpus_group_by is not None
-        and st.session_state.get("corpus_group_by") != step.corpus_group_by
+        surface.corpus_group_by is not None
+        and state.get("corpus_group_by") != surface.corpus_group_by
     ):
         return False
-    return step.subtab is None or _current_subtab() == step.subtab
+    return surface.subtab is None or _current_subtab() == surface.subtab
 
 
 def _current_subtab() -> str:
     """The selected per-trial subtab, defaulting to the mode's first one."""
     first = SUBTAB_EXPORT if ui_mode.is_simple() else SUBTAB_ANNOTATIONS
-    return st.session_state.get("single_subtab", first)
+    return str(st.session_state.get("single_subtab", first))
 
 
 def maybe_show_tutorial_library() -> None:
@@ -1488,409 +1867,48 @@ def _tutorial_library_dialog() -> None:
 def render_use_case_tutorial() -> None:
     """Render the active guide and return to its launching view on Exit or Done."""
     _rerun_after_guide_navigation()
-    tutorial_id = st.session_state.get("tutorial_active")
-    tutorial = _TUTORIAL_BY_ID.get(tutorial_id)
+    tutorial = _TUTORIAL_BY_ID.get(st.session_state.get("tutorial_active"))
     if tutorial is None:
         return
     context = st.session_state.get("_tutorial_context") or {}
-    steps = steps_of(tutorial)
-    step_index = max(0, min(_tutorial_progress().get(tutorial.id, 0), len(steps) - 1))
     available, reason = tutorial_availability(
-        tutorial, context, needs_add_button=step_index == 0
+        tutorial, context, needs_add_button=_position(tutorial) == 0
     )
-    if not available:
-        st.info(
-            f"**{tutorial.title}** is paused. {filtered_reason(tutorial, context) or reason}"
-        )
-        st.button(
-            "Exit guide",
-            key="tutorial_exit",
-            on_click=_navigate_from_guide,
-            args=(_restore_tutorial_return,),
-        )
+    if available:
+        _render_card(tutorial)
         return
-    step = steps[step_index]
-    progress_text = f"Step {step_index + 1} of {len(steps)}"
-    if guide_folded("tutorial"):
-        st.markdown(
-            "<style>" + _card_colors_css() + _GUIDE_MOVE_CSS + "</style>",
-            unsafe_allow_html=True,
-        )
-        _render_guide_pill(
-            "tutorial",
-            tutorial.title,
-            progress_text,
-            "guide",
-            on_close=_restore_tutorial_return,
-        )
-        return
-    surface_open = _tutorial_surface_is_open(step)
-    selector = step.selector if surface_open else None
-    accent = st.get_option("theme.primaryColor") or "#1f77b4"
-    highlight = _highlight_css(selector or "", accent)
-    st.markdown(
-        "<style>"
-        + _CARD_CSS
-        + _card_colors_css()
-        + _GUIDE_MOVE_CSS
-        + (_CARD_OVER_POPOVER_CSS if step.popover else "")
-        + highlight
-        + "</style>",
-        unsafe_allow_html=True,
+    st.info(
+        f"**{tutorial.title}** is paused. {filtered_reason(tutorial, context) or reason}"
     )
-    with _guide_card():
-        st.markdown(f"## {tutorial.title}")
-        _render_guide_fold_button("tutorial", "tutorial")
-        st.markdown(f"**{step.title}**")
-        st.markdown(step.body)
-        if not surface_open:
-            st.button(
-                "Open this panel",
-                key="tutorial_open_surface",
-                type="primary",
-                width="stretch",
-                on_click=_navigate_from_guide,
-                args=(_open_tutorial_surface, step),
-            )
-        st.progress(
-            (step_index + 1) / len(steps),
-            text=progress_text,
-        )
-        st.markdown(f"[Read the guide online ↗]({tutorial.docs_url})")
-        back_col, exit_col, next_col = st.columns(3)
-        back_col.button(
-            "Back",
-            key="tutorial_back",
-            disabled=step_index == 0,
-            width="stretch",
-            on_click=_navigate_from_guide,
-            args=(_move_use_case, tutorial.id, -1),
-        )
-        exit_col.button(
-            "Exit",
-            key="tutorial_exit",
-            width="stretch",
-            on_click=_navigate_from_guide,
-            args=(_restore_tutorial_return,),
-        )
-        if step_index < len(steps) - 1:
-            next_col.button(
-                "Next",
-                key="tutorial_next",
-                type="primary",
-                width="stretch",
-                on_click=_navigate_from_guide,
-                args=(_move_use_case, tutorial.id, 1),
-            )
-        else:
-            next_col.button(
-                "Done",
-                key="tutorial_done",
-                type="primary",
-                width="stretch",
-                on_click=_navigate_from_guide,
-                args=(_finish_use_case, tutorial.id),
-            )
-
-        embed_html_iframe(_guide_drag_script("tutorial"), height=0)
-
-        popover_script = _popover_script(step.popover)
-        if popover_script:
-            embed_html_iframe(popover_script, height=0)
-
-        if selector:
-            embed_html_iframe(
-                f"""<script>
-                (function () {{
-                    const doc = window.parent.document;
-                    let tries = 0;
-                    (function findAndScroll() {{
-                        const el = [...doc.querySelectorAll({selector!r})].find((e) => {{
-                            const r = e.getBoundingClientRect();
-                            const s = window.getComputedStyle(e);
-                            return r.width && r.height && s.display !== "none"
-                                && s.visibility !== "hidden";
-                        }});
-                        if (!el) {{
-                            if (++tries < 200) setTimeout(findAndScroll, 150);
-                            return;
-                        }}
-                        el.scrollIntoView({{
-                            behavior: doc.defaultView.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
-                            block: "center"
-                        }});
-                    }})();
-                }})();
-                </script>""",
-                height=0,
-            )
+    st.button("Exit guide", key="tutorial_exit", on_click=_leave, args=(tutorial,))
 
 
 # -----------------------------------------------------------------------------
 # On-demand guide to the Add dataset wizard
 # -----------------------------------------------------------------------------
 
-WIZARD_HELP_KEY = "wizard_setup_help"
 
-
-def _focus_setup_guide_script() -> str:
-    """Focus the guide heading once its launching popover has closed."""
-    return """<script>
-    (() => {
-        const doc = window.parent.document;
-        let attempts = 0;
-        function focusGuide() {
-            const heading = doc.querySelector(".st-key-tour_card h2");
-            const launch = doc.querySelector(".st-key-wizard_guide_replay button");
-            if (heading && !launch?.checkVisibility()) {
-                heading.tabIndex = -1;
-                heading.focus({preventScroll: true});
-            } else if (++attempts < 120) {
-                window.requestAnimationFrame(focusGuide);
-            }
-        }
-        window.requestAnimationFrame(focusGuide);
-    })();
-    </script>"""
-
-
-# (title, markdown body) per step — an overview, one per part of the wizard in
-# order, then the closing Save card. Each card names the wizard part it talks
-# about (``step_id``) and a CSS selector to highlight + scroll to: every part's
-# container is keyed by `wizard_shell.part_key`, which gives it a
-# `.st-key-wiz_part_<id>` selector; finer targets reuse existing widget keys.
-_WIZARD_GUIDE_STEPS = [
-    {
-        "title": f"{ICONS['datasets']} Set up your dataset",
-        "body": (
-            "You need at least one table of fixations, words or raw gaze. "
-            "Measurements from the recording setup help place the text and gaze on screen."
-        ),
-        "selector": "",
-        "step_id": None,
-    },
-    {
-        "title": "1 · Name & description",
-        "body": (
-            "Give the dataset a **Name**. It shows on the "
-            f"{ICONS['view_data']} **Data Management** page and in the dataset "
-            "picker. A **Description** is optional."
-        ),
-        "selector": ".st-key-wiz_part_name",
-        "step_id": "name",
-    },
-    {
-        "title": "2 · Data tables & column mapping",
-        "body": (
-            "Upload a table and check which column supplies each field. "
-            "Use **Extra fields to keep** for other columns you need. "
-            "Anything missing is listed above **Add dataset**."
-        ),
-        "selector": ".st-key-wiz_part_data",
-        "step_id": "data",
-    },
-    {
-        "title": "3 · Recording setup",
-        "body": (
-            "Choose *I know it* for values recorded during the experiment, "
-            "such as the screen resolution or font size. Check any estimates "
-            "and defaults before saving."
-        ),
-        "selector": ".st-key-wiz_part_setup",
-        "step_id": "setup",
-    },
-    # The add screen's optional fourth part, drawn only on a local
-    # install; `_wizard_guide_steps` leaves this card out wherever it is not.
-    {
-        "title": "4 · Stimulus images",
-        "body": (
-            "Optionally, choose a folder of stimulus screenshots to display "
-            "behind the scanpath. Use a filename pattern such as `{text_id}.png` "
-            "to match each image to a text or trial."
-        ),
-        "selector": ".st-key-wiz_part_images",
-        "step_id": "images",
-        "local_only": True,
-    },
-    # The way out of the parts, not one more part — no `step_id`, so the
-    # progress line reads "Last step" rather than "Part 5 of 4".
-    {
-        "title": f"{ICONS['confirm']} Save it",
-        "body": (
-            "Click **Add dataset**, then **Open in Scanpath View** or "
-            "**Add another**. Use **Download setup file** to save the mapping "
-            "and recording setup. When adding similar data, choose the saved "
-            "file or this dataset under *Start from*."
-        ),
-        "selector": ".st-key-wizard_footer_row",
-        "step_id": None,
-    },
-]
-
-
-#: The setup guide is a floating card over the wizard, dragged by its title to
-#: wherever it covers nothing and folded to a small tab, like the welcome
-#: tour's and the tutorials' cards. The page keeps room at its foot, so
-#: whatever the card covers at the bottom can still be scrolled clear of it.
-_WIZARD_GUIDE_PAGE_CSS = """
-[data-testid="stMainBlockContainer"] { padding-bottom: 16rem !important; }
-@media (max-width: 44rem) {
-    .st-key-tour_card {
-        position: relative !important; inset: auto !important; transform: none !important;
-        width: 100% !important; max-width: 100% !important; max-height: 45dvh; overflow-y: auto;
-    }
-}
-"""
-
-
-def _wizard_guide_steps() -> list[dict]:
-    """The guide's cards for the add screen as it is drawn here: the
-    *Stimulus images* card only where that part is (a local install)."""
-    from .app import local_filesystem_enabled
-
-    local = local_filesystem_enabled()
-    return [s for s in _WIZARD_GUIDE_STEPS if local or not s.get("local_only")]
-
-
-def _wizard_guide_go(step_idx: int) -> None:
-    """Move the guide to ``step_idx``, clamped to its cards."""
-    steps = _wizard_guide_steps()
-    st.session_state["wizard_guide_step"] = max(0, min(step_idx, len(steps) - 1))
-
-
-def _wizard_guide_back() -> None:
-    _wizard_guide_go(st.session_state.get("wizard_guide_step", 0) - 1)
-
-
-def _wizard_guide_next() -> None:
-    _wizard_guide_go(st.session_state.get("wizard_guide_step", 0) + 1)
-
-
-def _exit_wizard_guide() -> None:
-    st.session_state["tour_mode"] = None
-
-
-def _wizard_guide_progress(step_idx: int, step: dict) -> str:
-    """Where the guide is, counted in the screen's own parts ("2 · Data tables &
-    column mapping" is part 2), not in cards: neither the overview card nor the
-    closing Save card is a part, and a card count under a "2 ·" heading would
-    contradict the parts the screen numbers."""
-    n_parts = sum(1 for s in _wizard_guide_steps() if s["step_id"])
-    if step["step_id"]:
-        return f"Part {step_idx} of {n_parts}"
-    if step_idx:
-        return "Last step · save"
-    return f"Overview · {n_parts} parts"
-
-
-def _wizard_guide_buttons(back_col, exit_col, next_col, step_idx: int, n: int) -> None:
-    """Navigation for the optional setup guide."""
-    back_col.button(
-        "← Back",
-        key="wizard_sp_back",
-        width="stretch",
-        disabled=step_idx == 0,
-        on_click=_wizard_guide_back,
-    )
-    if step_idx < n - 1:
-        exit_col.button(
-            "Close guide",
-            key="wizard_sp_exit",
-            width="stretch",
-            on_click=_exit_wizard_guide,
-        )
-        next_col.button(
-            "Next →",
-            key="wizard_sp_next",
-            width="stretch",
-            type="primary",
-            on_click=_wizard_guide_next,
-        )
-    else:
-        next_col.button(
-            "Done",
-            key="wizard_sp_done",
-            width="stretch",
-            type="primary",
-            on_click=_exit_wizard_guide,
-        )
+def _arm_wizard_guide() -> None:
+    """Open the optional setup guide at its first step."""
+    st.session_state[WIZARD_HELP_KEY] = False
+    st.session_state["_focus_setup_guide"] = True
+    _arm(SETUP_GUIDE, 0)
 
 
 @st.fragment
 @guarded()
 def render_spotlight_wizard_guide() -> None:
     """Show the requested setup step alongside the editable form."""
-    if st.session_state.get("tour_mode") != "wizard":
-        return
-    steps = _wizard_guide_steps()
-    n = len(steps)
-    step_idx = min(st.session_state.get("wizard_guide_step", 0), n - 1)
-    step = steps[step_idx]
-    progress_text = _wizard_guide_progress(step_idx, step)
-    if guide_folded("wizard"):
-        # Folded: the tab alone — no highlight, and nothing scrolled.
-        st.markdown(
-            "<style>"
-            + _card_colors_css()
-            + _GUIDE_MOVE_CSS
-            + _WIZARD_GUIDE_PAGE_CSS
-            + "</style>",
-            unsafe_allow_html=True,
-        )
-        _render_guide_pill(
-            "wizard",
-            "Setup guide",
-            progress_text,
-            "setup guide",
-            on_close=_exit_wizard_guide,
-        )
-        return
-
-    selector = step["selector"]
-    accent = st.get_option("theme.primaryColor") or "#1f77b4"
-    st.markdown(
-        "<style>"
-        + _CARD_CSS
-        + _card_colors_css()
-        + _GUIDE_MOVE_CSS
-        + _WIZARD_GUIDE_PAGE_CSS
-        + _highlight_css(selector, accent)
-        + "</style>",
-        unsafe_allow_html=True,
-    )
-    if selector:
-        embed_html_iframe(_scroll_into_view_script(selector), height=0)
-
-    with _guide_card():
-        # <h2> for a valid heading outline; sized down via `.st-key-tour_card h2`.
-        st.markdown(f"## {step['title']}")
-        _render_guide_fold_button("wizard", "setup guide")
-        if st.session_state.pop("_focus_setup_guide", False):
-            embed_html_iframe(_focus_setup_guide_script(), height=0)
-        st.markdown(step["body"])
-        st.progress((step_idx + 1) / n, text=progress_text)
-        back_col, exit_col, next_col = st.columns(3)
-        _wizard_guide_buttons(back_col, exit_col, next_col, step_idx, n)
-    embed_html_iframe(_guide_drag_script("wizard"), height=0)
-    # A busy upload can finish after the user closes the guide.
-    embed_html_iframe(
-        _dismiss_listener_script(None, exit_keys=("wizard_sp_exit", "wizard_sp_done")),
-        height=0,
-    )
+    if st.session_state.get("tour_mode") == "wizard":
+        _render_card(SETUP_GUIDE)
 
 
-def _arm_wizard_guide() -> None:
-    """Open the optional setup guide at its first step."""
-    st.session_state[WIZARD_HELP_KEY] = False
-    st.session_state["_focus_setup_guide"] = True
-    st.session_state["wizard_guide_step"] = 0
-    _set_guide_folded("wizard", False)
-    st.session_state["tour_mode"] = "wizard"
+def render_wizard_guide_button(host: DeltaGenerator | ModuleType) -> None:
+    """A button inside the wizard that (re)opens the setup guide from step 1.
 
-
-def render_wizard_guide_button(host) -> None:
-    """A button inside the wizard that (re)opens the setup guide from step 1."""
-    host.button(
+    ``host`` is a container, or the ``streamlit`` module itself to draw inside
+    the caller's ``with`` block."""
+    cast("DeltaGenerator", host).button(
         "Show setup guide",
         key="wizard_guide_replay",
         icon=ICONS["help"],

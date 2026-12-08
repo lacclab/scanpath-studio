@@ -4,7 +4,10 @@ Streamlit opens at most one ``st.dialog`` per run, and a callback cannot open
 one at all. So a click *arms* a dialog — :func:`arm` stores one `OpenDialog`
 variant, holding exactly what that dialog shows, in `OPEN_DIALOG_KEY` — and a
 later point of the run opens it. One key holds one dialog, so arming one
-replaces whichever was armed and two can never compete for a run.
+replaces whichever was armed and two can never compete for a run — except a
+post-load check (`LoadedDialog`), a safeguard a click must not drop: one
+displaced before it opened waits in `WAITING_DIALOG_KEY`, and :func:`start_run`
+arms it again on the first run that starts with no dialog armed.
 
 Each variant opens at exactly one point, by group:
 
@@ -40,6 +43,8 @@ import streamlit as st
 
 #: The armed dialog, an `OpenDialog`.
 OPEN_DIALOG_KEY = "_open_dialog"
+#: A `LoadedDialog` another dialog displaced before it opened.
+WAITING_DIALOG_KEY = "_waiting_dialog"
 
 
 @dataclass(frozen=True)
@@ -160,8 +165,23 @@ def armed() -> OpenDialog | None:
 
 
 def arm(dialog: OpenDialog) -> None:
-    """Open ``dialog`` where it opens, in place of any other armed dialog."""
+    """Open ``dialog`` where it opens, in place of any other armed dialog.
+
+    A displaced `LoadedDialog` waits for :func:`start_run`; a new one replaces
+    any that waits, since it checks the newer frames."""
+    if isinstance(dialog, LoadedDialog):
+        st.session_state.pop(WAITING_DIALOG_KEY, None)
+    elif isinstance(displaced := armed(), LoadedDialog):
+        st.session_state[WAITING_DIALOG_KEY] = displaced
     st.session_state[OPEN_DIALOG_KEY] = dialog
+
+
+def start_run() -> None:
+    """Arm the waiting `LoadedDialog`, when the run starts with no dialog armed."""
+    if armed() is None and isinstance(
+        waiting := st.session_state.pop(WAITING_DIALOG_KEY, None), LoadedDialog
+    ):
+        st.session_state[OPEN_DIALOG_KEY] = waiting
 
 
 def close(*kinds: type[OpenDialog]) -> None:

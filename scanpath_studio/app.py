@@ -9140,6 +9140,7 @@ def _run_app() -> None:
        this computer* section.
     """
     configure_page()
+    dialogs.start_run()
     # The cache-key memo is scoped to ONE script run — drop last run's
     # entries before anything fingerprints a frame, so a frame rebuilt this run
     # is hashed afresh and last run's frames stop being kept alive.

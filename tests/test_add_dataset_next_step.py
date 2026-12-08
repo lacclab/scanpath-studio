@@ -149,6 +149,33 @@ def test_the_trial_id_verdict_keeps_the_dialog_and_the_counts_become_a_toast():
     assert [t.value for t in at.toast if t.value.startswith("**Lab** added: ")]
 
 
+@pytest.mark.timeout(240)
+def test_a_help_click_during_the_load_opens_first_and_the_added_dialog_follows():
+    """❓ Help → About, picked while the new dataset loads, takes that run's one
+    dialog; what ✅ Add dataset asked for opens on the run after, not never."""
+    from unittest.mock import patch
+
+    import streamlit as st
+
+    from scanpath_studio import dialogs, menu
+    from tests.test_apptest import _open_dialog_titles
+    from tests.test_trial_identity import demo_dataset_app
+
+    at = demo_dataset_app()
+    at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.DatasetAdded("Lab")
+    with patch.object(st, "session_state", at.session_state):
+        menu._arm_help_action("help_about")
+    at.run()
+    assert not at.exception, at.exception
+    (title,) = _open_dialog_titles(at)
+    assert "About Scanpath Studio" in title
+    at.run()
+    assert not at.exception, at.exception
+    (title,) = _open_dialog_titles(at)
+    assert "Dataset added" in title
+    assert "dataset_added_open" in {b.key for b in at.button}
+
+
 def test_the_section_scroll_targets_the_key_it_is_given():
     from scanpath_studio import app
 

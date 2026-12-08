@@ -4987,6 +4987,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - Importing an annotations file in a newer format now shows a notice in the app or a warning in a script and reads the fields this version recognizes.
 - The Python API and render command reject figure options outside their documented ranges. Share links report and skip those values while applying the other settings.
 - Share links and links from Python and the CLI now use the figure option names for fixation windows, replay styling and axes. Existing links still open.
+- Figure settings files now store the figure options together and name the saved view mode. Older settings files still restore.
 
 ### Removed
 

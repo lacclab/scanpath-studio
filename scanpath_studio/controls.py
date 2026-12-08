@@ -3,12 +3,13 @@ from __future__ import annotations
 import html
 import json
 import math
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
+from typing import TYPE_CHECKING, Any, Literal, Required, TypedDict, Unpack, cast
 
 import numpy as np
 import pandas as pd
@@ -144,6 +145,7 @@ from .fields import (
     NARROW_LABEL_W,
     labeled,
     plain,
+    row,
     row_label,
     tooltip,
 )
@@ -178,91 +180,214 @@ from .session_keys import DESIGN_PRESETS as _DESIGN_PRESETS_WIRE_KEY
 from .ui_mode import advanced_only, render_more_popover, simple_only
 from .viz_history import Design, PlotHistory
 
+if TYPE_CHECKING:
+    from streamlit.delta_generator import DeltaGenerator
+
 NONE_OPTION = "(none)"
 
 
-# --- compact `label | field` rows ---------------------------------------------
+# --- the rail's `label | field` grid ------------------------------------------
 # Every control in the Scanpath rail puts its title in a column to the LEFT of
 # its field rather than above it: a row is one line instead of two, and a
 # section reads as a compact form rather than a long scroll.
 #
-# Built from per-row `st.columns`, not CSS on Streamlit's own widget-label DOM.
-# The split is then ordinary layout — it cannot leak outside the containers we
-# build it in, and it does not ride on internal test ids a Streamlit re-skin can
-# move.
+# Built from per-row `st.columns` (`fields.row`), not CSS on Streamlit's own
+# widget-label DOM, so the split cannot leak outside the rows we build and does
+# not ride on internal test ids a Streamlit re-skin can move. The widget keeps
+# its real `label` and `help`, merely collapsed, so the accessible name,
+# `AppTest` lookups and the wire format are untouched; the title column shows
+# the label, with the help on its hover tooltip rather than a `?` icon.
 #
-# ONE label width for the whole rail (`_LABEL_W`) rather than a width per row:
-# labels lining up down a section — and across sections — is most of what makes
-# the result read as a form. A label too long for the column truncates with an
-# ellipsis and shows in full on hover, instead of widening the column for every
-# other row in the section.
-#
-# The widget keeps its real `label` and `help`, and merely hides them
-# (`label_visibility="collapsed"`), so the accessible name, `AppTest` lookups and
-# the wire format are all untouched. What the user sees is the markdown twin in
-# the left column, with the help text as the label's own hover tooltip rather
-# than a `?` icon, which buys back the icon's width on every row.
-#
-# Controls whose label already sits beside the field — `st.checkbox`,
-# `st.toggle` — keep their native one-line shape; splitting those would only
-# indent them away from the section's other rows.
+# ONE label width for a whole section rather than a width per row: titles
+# lining up down a section — and across sections — is most of what makes it
+# read as a form. A title too long for the column truncates, and shows in full
+# on hover. `st.checkbox` and `st.toggle`, whose label already sits beside the
+# box, keep their native one-line shape.
 
-#: The label column's share of a `label | field` row. Tuned for the ~28rem
-#: popover body (`styles.get_app_css` pins `stPopoverBody`), which is where these
-#: rows live: ~160px of label — about 23 characters at the rail's 0.92rem — while
-#: leaving the field wide enough for a multiselect's chips, or for a slider plus
-#: the box you type an exact value into.
-#:
-#: The row itself lives in `fields.py`, so the Scanpath subtabs can share it
-#: without importing this module (which imports two of them); this module keeps
-#: its own names for it, being the row's heaviest user by far.
-_LABEL_W = NARROW_LABEL_W
+#: `st`'s own functions are its main DeltaGenerator's, which draw into the
+#: container of the innermost `with` block.
+_HERE = cast("DeltaGenerator", st)
 
-#: A popover whose titles are all short can narrow its own label column
-#: (`_rail_label_width`), so its fields sit closer to their titles. A ContextVar,
-#: not a module global, because Streamlit runs each session's script on its own
-#: thread and a temporarily-rebound global would leak into another session.
-_LABEL_W_OVERRIDE: ContextVar[float | None] = ContextVar(
-    "rail_label_width", default=None
-)
+#: A slider's line and a range's: the slider keeps a 5 : 1.5 proportion against
+#: each box you type an exact value into.
+_SLIDER_W = (5.0, 1.5)
+_RANGE_W = (5.0, 1.5, 1.5)
 
 
-def _label_w() -> float:
-    """The rail's label-column share for the row being drawn now."""
-    override = _LABEL_W_OVERRIDE.get()
-    return _LABEL_W if override is None else override
+class _CheckboxArgs(TypedDict, total=False):
+    """What `Form.check` hands its checkbox besides its label and greying.
+
+    A wire-format key spells out ``persist_state="session"``
+    (`test_widget_value_sync` reads the call); ``value`` is only for a shadow
+    (`shadow_widget_key` with ``seed=False``), which takes it as its own
+    default.
+    """
+
+    key: Required[str]
+    persist_state: Literal["session"]
+    on_change: Callable[[], None]
+    value: bool
 
 
-#: The rail popovers' label column: with titles kept short, this much of the
+@dataclass(frozen=True)
+class Form:
+    """The rail's ``label | field`` grid: the title column's share of a row,
+    and the reason every control in it is greyed while a layer is off.
+
+    One form is current at a time (:func:`_form`): :func:`_popover_rows`
+    narrows the title column for a popover's rows and :func:`_layer_off` sets
+    ``gate``. Every row says why on its title's or caption's tooltip; `field`,
+    `check` and the slider helpers also grey their widget, while a widget drawn
+    into a column `row` or `sub` returns takes ``disabled=form.grey(...)[0]``.
+    Greying never rewrites a stored value, since a disabled widget keeps its key.
+    """
+
+    #: Tuned for the ~28rem popover body (`styles.get_app_css` pins
+    #: `stPopoverBody`), where these rows live: ~160px of title at the
+    #: default — about 23 characters at the rail's 0.92rem — and the field
+    #: wide enough for a multiselect's chips, or a slider and its box.
+    label_w: float = NARROW_LABEL_W
+    gate: str | None = None
+
+    def grey(self, disabled: bool, help: str | None) -> tuple[bool, str | None]:
+        """Fold the gate into one control's ``disabled`` and ``help``."""
+        if self.gate is None:
+            return disabled, help
+        return True, _gated_help(help, self.gate)
+
+    def row(
+        self, title: str, help: str | None = None, *, split: Sequence[float] = (1.0,)
+    ) -> list[DeltaGenerator]:
+        """``title | field…``: the field columns, sharing the line by ``split``."""
+        return row(
+            _HERE,
+            title,
+            self.grey(False, help)[1],
+            label_width=self.label_w,
+            split=split,
+        )
+
+    def sub(
+        self,
+        caption: str | None,
+        help: str | None = None,
+        *,
+        section: str | None = None,
+        section_help: str | None = None,
+        section_share: float = 0.45,
+    ) -> DeltaGenerator:
+        """One row of a titled group of rows; return the column for its field.
+
+        The title column is split in two: the group's title (``section``, on its
+        first row only) and this row's short, quieter caption, so a run of
+        related controls reads as one setting without a full title per row; the
+        fields still line up with the plain rows around them. ``section_share``
+        is the group title's part of the column — wider for a longer one
+        ("Scanpath A"). A ``None`` caption leaves its cell empty.
+        """
+        section_w = self.label_w * section_share
+        section_col, caption_col, field = _HERE.columns(
+            [section_w, self.label_w - section_w, 1.0 - self.label_w],
+            gap=LABEL_GAP,
+            vertical_alignment="center",
+        )
+        if section is not None:
+            row_label(section_col, section, self.grey(False, section_help)[1])
+        if caption:
+            row_label(caption_col, caption, self.grey(False, help)[1], muted=True)
+        return field
+
+    def check(
+        self,
+        title: str,
+        help: str | None = None,
+        *,
+        label: str = "Show",
+        split: Sequence[float] = (0.26, 0.74),
+        disabled: bool = False,
+        **checkbox: Unpack[_CheckboxArgs],
+    ) -> tuple[bool, *tuple[DeltaGenerator, ...]]:
+        """``title | ☑ label | rest…``: the box's value, then the rest's columns.
+
+        A checkbox that says what it does, and the rest of the line for what it
+        governs — which the caller greys while it is off rather than hiding it.
+        The help goes on the title, so the row carries no ``?`` icon.
+        """
+        box, *rest = self.row(title, help, split=split)
+        on = box.checkbox(label, disabled=self.grey(disabled, None)[0], **checkbox)
+        return on, *rest
+
+    def field(
+        self,
+        kind: str,
+        label: str,
+        *,
+        host: DeltaGenerator = _HERE,
+        help: str | None = None,
+        disabled: bool = False,
+        **widget,
+    ):
+        """One widget as a ``title | widget`` row (`fields.labeled`); its value."""
+        disabled, help = self.grey(disabled, help)
+        return labeled(
+            host,
+            kind,
+            label,
+            help=help,
+            disabled=disabled,
+            label_width=self.label_w,
+            **widget,
+        )
+
+
+#: The rail's own rows: the default title column, nothing greyed. Frozen, so
+#: sharing it as the context default is safe.
+_RAIL_FORM = Form()
+
+#: Not a module global: Streamlit runs each session's script on its own thread,
+#: and a rebound global would reach another session's rail.
+_FORM: ContextVar[Form] = ContextVar("rail_form", default=_RAIL_FORM)
+
+#: The rail popovers' title column: with titles kept short, this much of the
 #: ~28rem body holds the longest of them ("Fixation index", "Direction arrows")
-#: and brings every field closer to its title than the rail's default split does.
+#: and brings every field closer to its title than the default split does.
 _POPOVER_LABEL_W = 0.3
 
 
+def _form() -> Form:
+    """The form the row being drawn now belongs to."""
+    return _FORM.get()
+
+
 @contextmanager
-def _rail_label_width(width: float):
-    """Draw the rows inside with a label column of ``width``."""
-    token = _LABEL_W_OVERRIDE.set(width)
+def _using(form: Form) -> Generator[Form]:
+    """Draw the rows inside on ``form``."""
+    token = _FORM.set(form)
     try:
-        yield
+        yield form
     finally:
-        _LABEL_W_OVERRIDE.reset(token)
+        _FORM.reset(token)
+
+
+def _split(host: DeltaGenerator, *weights: float) -> list[DeltaGenerator]:
+    """A row's field split into columns by relative weight."""
+    return host.columns(weights, gap=LABEL_GAP, vertical_alignment="center")
 
 
 @contextmanager
-def _popover_rows(slug: str):
+def _popover_rows(slug: str) -> Generator[Form]:
     """Lay a rail popover's rows out as a form.
 
-    The popover's own label column (`_POPOVER_LABEL_W`) and a keyed container,
+    The popovers' title column (`_POPOVER_LABEL_W`) and a keyed container,
     ``rail_rows_<slug>``, that `styles.py` spaces the rows of apart — the same
     for every popover.
     """
     with (
         _menu_draws_pending_writes(slug),
-        _rail_label_width(_POPOVER_LABEL_W),
+        _using(replace(_form(), label_w=_POPOVER_LABEL_W)) as form,
         st.container(key=f"rail_rows_{slug}"),
     ):
-        yield
+        yield form
 
 
 @contextmanager
@@ -306,11 +431,8 @@ def plot_popover_on_change() -> str:
     )
 
 
-#: Tighter than the 1rem default: these rows are dense and the width is scarce.
-_LABEL_GAP = LABEL_GAP
-
 #: `label | field | note` for one column-mapping row. Its own triple rather
-#: than `_LABEL_W`: the mapping renders full-width on the 🗂️ Data
+#: than the rail `Form`'s: the mapping renders full-width on the 🗂️ Data
 #: page and inside the upload wizard, not in the rail's ~28rem popover, so there
 #: is room for the "✨ auto-detected …" note beside the field instead of under it.
 _MAPPING_ROW_W = (0.24, 0.40, 0.36)
@@ -322,50 +444,10 @@ _MAPPING_ROW_W = (0.24, 0.40, 0.36)
 _GRID_LABEL_W = (0.85, 0.15)
 
 
-def inline_field_label(
-    host, label: str, help_text: str | None = None, *, emphasis: bool = False
-) -> None:
-    """Render a field title above its control.
-
-    The public door onto `_row_label`, for callers that build their own row:
-    `wizard._render_identity_field` puts one picker per table across a shared
-    row and needs their titles to look like every other mapping title, tooltip
-    included. ``emphasis`` is the bolder/larger `.sps-flabel-emph`
-    variant, for a title that should stand out among its neighbours (the
-    wizard's own upload/attach table titles).
-    """
-    _row_label(host, label, help_text, emphasis=emphasis)
-
-
 #: Shown in a select with nothing chosen. The select has a real empty state
 #: rather than a `"(none)"` *option*, so this is placeholder text, not a value
 #: anyone can pick.
 _UNMAPPED_PLACEHOLDER = "Not mapped"
-
-
-#: `fields.plain` under this module's own name — the markdown-stripping the
-#: mapping UI's headings and flags do before writing a plain-text tooltip.
-_plain = plain
-
-
-#: `fields.row_label` under this module's own name: one row's title, with its
-#: description folded into the title's own hover tooltip rather than a `?` icon.
-_row_label = row_label
-
-
-def _labeled(host, kind: str, label: str, **kwargs):
-    """`fields.labeled` at the rail's label width — see that module's docstring.
-
-    Every call site in this module renders into the rail or its popovers, so the
-    narrow width is the one they all want; passing `label_width` explicitly
-    overrides it.
-    """
-    kwargs.setdefault("label_width", _label_w())
-    # A layer's controls grey out while its layer toggle is off.
-    kwargs["disabled"], kwargs["help"] = _layer_gate(
-        bool(kwargs.get("disabled", False)), kwargs.get("help")
-    )
-    return labeled(host, kind, label, **kwargs)
 
 
 def _rail_names() -> cn.ColumnNames:
@@ -375,32 +457,6 @@ def _rail_names() -> cn.ColumnNames:
     (surprisal, frequency …) carried onto fixations. The pickers' values stay
     canonical — only what they show changes."""
     return cn.active_all(st.session_state)
-
-
-def _slider_row(host, n_boxes: int, lead: float = 0.0) -> list:
-    """Columns for a ``label | slider | box…`` row, label column first.
-
-    The slider keeps a 5 : 1.5 proportion against each typed box; the
-    label takes ``_LABEL_W`` off the top so the row lines up with the plain
-    ``label | field`` rows around it. ``vertical_alignment="center"`` is what puts
-    the label beside the slider's *track*: a slider prints its current value
-    above the track, so a top-aligned label would sit against that number instead
-    of against the control.
-
-    ``lead`` inserts a column of that relative weight between the label
-    and the slider, for a control that belongs on the slider's line — the colour
-    range's *Auto* checkbox.
-    """
-    label_w = _label_w()
-    rest = 1.0 - label_w
-    total = lead + 5.0 + 1.5 * n_boxes
-    weights = [
-        label_w,
-        *([rest * lead / total] if lead else []),
-        rest * 5.0 / total,
-        *([rest * 1.5 / total] * n_boxes),
-    ]
-    return host.columns(weights, gap=_LABEL_GAP, vertical_alignment="center")
 
 
 # --- sliders you can also type an exact value into ----------------------------
@@ -468,8 +524,16 @@ def _number_box_format(fmt: str | None, *values) -> str | None:
     return fmt
 
 
+def _slider_columns(
+    host: DeltaGenerator | Sequence[DeltaGenerator], weights: Sequence[float]
+) -> Sequence[DeltaGenerator]:
+    """A slider's columns: ``host`` split by ``weights``, or ``host`` itself when
+    it is already the columns (`Form.row`'s, beside the slider's title)."""
+    return host if isinstance(host, Sequence) else _split(host, *weights)
+
+
 def _numeric_slider(
-    host,
+    host: DeltaGenerator | Sequence[DeltaGenerator],
     label: str,
     *,
     key: str,
@@ -481,16 +545,16 @@ def _numeric_slider(
     help: str | None = None,
     disabled: bool = False,
     on_change=None,
-    persist_state: str | None = None,
-    label_left: bool = False,
-    display: str | None = None,
-    field_host=None,
+    persist_state: Literal["session"] | None = None,
+    label_visibility: Literal["visible", "collapsed"] = "collapsed",
     value=None,
 ) -> None:
     """A single-value slider plus a number box bound to the same setting.
 
-    ``field_host`` draws the slider and its box into that column, for a
-    `_sub_row` whose title and caption the caller has already drawn.
+    ``host`` is the row's field, split ``slider | box`` (`_SLIDER_W`), or those
+    two columns already made. The box is narrow: it holds the number you type,
+    so the CSS drops its +/- steppers and caps its width, and the slider keeps
+    most of the line.
 
     ``number_format`` defaults to ``slider_format``; pass it separately when the
     slider's format carries a unit suffix (``"%.1f px"``), which ``number_input``
@@ -499,11 +563,8 @@ def _numeric_slider(
     ``disabled`` greys BOTH halves without touching the canonical key —
     a disabled Streamlit widget still owns and keeps its value, so a mode toggle
     never rewrites a deep-linked / restored setting.
-
-    ``label_left`` opts the row into the ``label | slider | box`` shape; without
-    it (and without ``field_host``) the label sits above a ``slider | box`` pair.
     """
-    disabled, help = _layer_gate(disabled, help)  # greyed while the layer is off
+    disabled, help = _form().grey(disabled, help)  # greyed while the layer is off
     num_key = f"{key}__num"
     if value is not None:
         # A shadow (`shadow_widget_key(seed=False)`): both halves take ``value``
@@ -536,19 +597,7 @@ def _numeric_slider(
 
         slider_change = on_change
     shown = {} if value is None else {"value": value}
-
-    # A narrow box on the same line as the slider: the box is for typing an
-    # exact value, so it only needs room for the number itself (the CSS drops its
-    # +/- steppers and caps its width), and the slider keeps most of the row.
-    if field_host is not None:
-        slider_col, num_col = field_host.columns(
-            [5, 1.5], gap=_LABEL_GAP, vertical_alignment="center"
-        )
-    elif label_left:
-        label_col, slider_col, num_col = _slider_row(host, 1)
-        _row_label(label_col, display if display is not None else label, help)
-    else:
-        slider_col, num_col = host.columns([5, 1.5], vertical_alignment="bottom")
+    slider_col, num_col = _slider_columns(host, _SLIDER_W)
     slider_col.slider(
         label,
         min_value=min_value,
@@ -560,9 +609,7 @@ def _numeric_slider(
         disabled=disabled,
         on_change=slider_change,
         persist_state=persist_state,
-        label_visibility=(
-            "collapsed" if label_left or field_host is not None else "visible"
-        ),
+        label_visibility=label_visibility,
         **shown,
     )
     num_col.number_input(
@@ -586,7 +633,7 @@ def _numeric_slider(
 
 
 def _range_slider(
-    host,
+    host: DeltaGenerator | Sequence[DeltaGenerator],
     label: str,
     *,
     key: str,
@@ -598,15 +645,14 @@ def _range_slider(
     help: str | None = None,
     disabled: bool = False,
     on_change=None,
-    persist_state: str | None = None,
-    label_left: bool = False,
-    display: str | None = None,
-    lead=None,
-    field_host=None,
+    persist_state: Literal["session"] | None = None,
     number_bounds: tuple | None = None,
     value: tuple | None = None,
 ) -> None:
     """A two-handle range slider plus min/max number boxes, all on one line.
+
+    ``host`` is as in `_numeric_slider`, split ``slider | min | max``
+    (`_RANGE_W`).
 
     ``value`` draws it as a shadow (`shadow_widget_key(seed=False)`), as in
     `_numeric_slider`: all three take ``value`` as their own default, nothing is
@@ -617,19 +663,12 @@ def _range_slider(
     slider's span is then the caller's to make room for on the next run, as
     `_render_color_range` does by widening the slider to the stored range.
 
-    ``lead`` is a callable given a column ahead of the slider, to draw
-    a control of its own there. ``field_host`` draws the whole line
-    into that column, for a `_sub_row` whose title and caption the caller has
-    already drawn.
-
     The boxes are deliberately small — they hold a number, not a sentence — so
     the slider still gets most of the row. A min typed above the max is swapped
     rather than rejected. ``disabled`` greys all three without changing the
     stored range.
-
-    ``label_left`` / ``display`` behave as in :func:`_numeric_slider`.
     """
-    disabled, help = _layer_gate(disabled, help)  # greyed while the layer is off
+    disabled, help = _form().grey(disabled, help)  # greyed while the layer is off
     lo_key, hi_key = f"{key}__num_lo", f"{key}__num_hi"
     slider_change = on_change
     defaults: dict = {key: {}, lo_key: {}, hi_key: {}}
@@ -671,25 +710,7 @@ def _range_slider(
             if on_change is not None:
                 on_change()
 
-    if field_host is not None:
-        weights = [*([2.2] if lead is not None else []), 5, 1.5, 1.5]
-        cols = field_host.columns(weights, gap=_LABEL_GAP, vertical_alignment="center")
-        if lead is not None:
-            lead(cols[0])
-        slider_col, lo_col, hi_col = cols[-3:]
-    elif label_left:
-        if lead is not None:
-            label_col, lead_col, slider_col, lo_col, hi_col = _slider_row(
-                host, 2, lead=2.2
-            )
-            lead(lead_col)
-        else:
-            label_col, slider_col, lo_col, hi_col = _slider_row(host, 2)
-        _row_label(label_col, display if display is not None else label, help)
-    else:
-        slider_col, lo_col, hi_col = host.columns(
-            [5, 1.5, 1.5], vertical_alignment="bottom"
-        )
+    slider_col, lo_col, hi_col = _slider_columns(host, _RANGE_W)
     slider_col.slider(
         label,
         min_value=min_value,
@@ -701,9 +722,7 @@ def _range_slider(
         disabled=disabled,
         on_change=slider_change,
         persist_state=persist_state,
-        label_visibility=(
-            "collapsed" if label_left or field_host is not None else "visible"
-        ),
+        label_visibility="collapsed",
         **defaults[key],
     )
     fmt = number_format if number_format is not None else slider_format
@@ -817,17 +836,13 @@ def _gated_help(base: str | None, reason: str) -> str | None:
 # the layer is off they are greyed, because they change something nothing is
 # drawing. Same rule as `_mode_gate`: disabling never rewrites the stored
 # value, since a disabled Streamlit widget keeps its key.
-#: The innermost greying block's reason. A ContextVar, not a module global,
-#: for the same reason as `_LABEL_W_OVERRIDE`: each session's script runs on
-#: its own thread, and a shared value would grey another session's rail.
-_LAYER_OFF_REASON: ContextVar[str | None] = ContextVar("layer_off_reason", default=None)
 
 
 @contextmanager
 def _layer_off(
     label: str, *, off: bool, reason: str | None = None, caption: bool = True
 ) -> Generator[None]:
-    """Grey every rail control rendered inside, while ``off``.
+    """Grey every rail control rendered inside, while ``off`` (`Form.gate`).
 
     ``label`` names the layer's toggle, so the reason reads as an instruction
     ("Turn **👁️ Fixations** on…") rather than a bare refusal. In nested use the
@@ -844,21 +859,10 @@ def _layer_off(
         f"{ICONS['warning']} **{label}** is off. Turn the layer on to change "
         "this. Your settings are kept."
     )
-    token = _LAYER_OFF_REASON.set(text)
-    try:
+    with _using(replace(_form(), gate=text)):
         if caption:
             st.caption(text)
         yield
-    finally:
-        _LAYER_OFF_REASON.reset(token)
-
-
-def _layer_gate(disabled: bool, help: str | None) -> tuple[bool, str | None]:
-    """Fold the active :func:`_layer_off` reason into one control's args."""
-    reason = _LAYER_OFF_REASON.get()
-    if reason is None:
-        return disabled, help
-    return True, _gated_help(help, reason)
 
 
 # Static defaults for the keyed visualization widgets that the settings-file
@@ -1145,22 +1149,25 @@ def _render_fixation_cleaning(
     # Separating the marker styles leaves enough room to show each rule and
     # its threshold even in the narrower comparison tabs.
     rule_widths = (0.36, 0.34, 0.30)
-    head = st.columns(rule_widths, gap=_LABEL_GAP, vertical_alignment="center")
-    _sub_caption(head[0], "Fixation rule")
-    _sub_caption(
+    head = st.columns(rule_widths, gap=LABEL_GAP, vertical_alignment="center")
+    row_label(head[0], "Fixation rule", muted=True)
+    row_label(
         head[1],
         "Action",
         "Show keeps the usual marker. Highlight changes its appearance. Hide removes "
         "the marker and skips it in replay and fixation-index sequences. Spatial "
         "saccade lines and static heatmaps still use the fixation.",
+        muted=True,
     )
-    _sub_caption(head[2], "Cutoff (ms)", "Shorter than or longer than this duration.")
-    layer_disabled, _ = _layer_gate(disabled, None)
+    row_label(
+        head[2], "Cutoff (ms)", "Shorter than or longer than this duration.", muted=True
+    )
+    layer_disabled, _ = _form().grey(disabled, None)
     for category, spec in FIXATION_FLAG_CATEGORIES.items():
         label = spec.label
         rule_disabled = layer_disabled or category not in available
-        cols = st.columns(rule_widths, gap=_LABEL_GAP, vertical_alignment="center")
-        _row_label(cols[0], label, spec.help)
+        cols = st.columns(rule_widths, gap=LABEL_GAP, vertical_alignment="center")
+        row_label(cols[0], label, spec.help)
         mode = cols[1].selectbox(
             f"{label} fixations",
             options=FIXATION_FLAG_MODES,
@@ -1193,10 +1200,10 @@ def _render_fixation_cleaning(
     with detail_section("Highlight markers", key="plot_detail_highlight_markers"):
         if comparing:
             st.caption("Each marker applies to the same rule in both readings.")
-        head = st.columns(rule_widths, gap=_LABEL_GAP, vertical_alignment="center")
-        _sub_caption(head[0], "Fixation rule")
-        _sub_caption(head[1], "Shape")
-        _sub_caption(head[2], "Color")
+        head = st.columns(rule_widths, gap=LABEL_GAP, vertical_alignment="center")
+        row_label(head[0], "Fixation rule", muted=True)
+        row_label(head[1], "Shape", muted=True)
+        row_label(head[2], "Color", muted=True)
         for category, spec in FIXATION_FLAG_CATEGORIES.items():
             active = (
                 show_markers
@@ -1208,8 +1215,8 @@ def _render_fixation_cleaning(
                 and category in secondary_available
                 and ss.get(f"cmp1_fixclass_{category}_mode") == "Highlight"
             )
-            cols = st.columns(rule_widths, gap=_LABEL_GAP, vertical_alignment="center")
-            _row_label(cols[0], spec.label, spec.help)
+            cols = st.columns(rule_widths, gap=LABEL_GAP, vertical_alignment="center")
+            row_label(cols[0], spec.label, spec.help)
             cols[1].selectbox(
                 f"{spec.label} marker",
                 options=list(FIXATION_FLAG_MARKERS),
@@ -4022,7 +4029,7 @@ def column_mapping_ui(
     def _grid_cell(host):
         """The next free cell in a `columns_per_row`-wide grid."""
         if grid["host"] is not host or grid["used"] >= columns_per_row:
-            grid["cols"] = host.columns(columns_per_row, gap=_LABEL_GAP)
+            grid["cols"] = host.columns(columns_per_row, gap=LABEL_GAP)
             grid["used"] = 0
             grid["host"] = host
         cell = grid["cols"][grid["used"]]
@@ -4053,7 +4060,7 @@ def column_mapping_ui(
             label_col, flag_col = head.columns(
                 _GRID_LABEL_W, gap=None, vertical_alignment="center"
             )
-            _row_label(label_col, field_label, help_text)
+            row_label(label_col, field_label, help_text)
             return cell, flag_col
         if stacked:
             # Label over field. Each cell writes its title first and
@@ -4070,12 +4077,12 @@ def column_mapping_ui(
             label_col, flag_col = head.columns(
                 _GRID_LABEL_W, gap=None, vertical_alignment="center"
             )
-            _row_label(label_col, field_label, help_text)
+            row_label(label_col, field_label, help_text)
             return cell, flag_col
         label_col, field_col, note_col = host.columns(
-            _MAPPING_ROW_W, gap=_LABEL_GAP, vertical_alignment="center"
+            _MAPPING_ROW_W, gap=LABEL_GAP, vertical_alignment="center"
         )
-        _row_label(label_col, field_label, help_text)
+        row_label(label_col, field_label, help_text)
         return field_col, note_col
 
     def _selectbox(field_key: str, field_label: str, help_text=None) -> str | None:
@@ -4261,7 +4268,7 @@ def column_mapping_ui(
             _seed_box_format_key(fmt_key, proposed)
             star = " *" if spec.get("required") else ""
             box_host = hosts["main"]
-            title = html.escape(_plain(spec["label"]) + star)
+            title = html.escape(plain(spec["label"]) + star)
             # Title, format radio and the four coordinate selects on **one**
             # line: stacked, they would cost three lines for one field, and the
             # radio would look like a heading for the row beneath rather than
@@ -4273,7 +4280,7 @@ def column_mapping_ui(
             # "Word box *" plus both radio options on one line.
             head = box_host
             if stacked:
-                cells = box_host.columns(_BOX_ROW_W, gap=_LABEL_GAP)
+                cells = box_host.columns(_BOX_ROW_W, gap=LABEL_GAP)
                 head = cells[0]
                 box_grid["cells"] = list(cells[1:])
                 box_grid["used"] = 0
@@ -5025,6 +5032,7 @@ def _heatmap_value_bounds_cached(
 
 
 def _render_color_range(
+    host: DeltaGenerator,
     label: str,
     state_key: str,
     lo: float,
@@ -5033,19 +5041,14 @@ def _render_color_range(
     disabled: bool,
     reason: str,
     help: str | None = None,
-    field_host=None,
     slider_format: str = "%d",
     number_format: str = "%d",
     step: float = 1.0,
 ) -> None:
-    """*Auto* checkbox + the ``[lo, hi]``-bounded range slider.
+    """*Auto* checkbox + the ``[lo, hi]``-bounded range slider, in ``host``.
 
     ``slider_format`` labels the handles, e.g. ``"%d ms"`` for a range in ms;
     the number boxes beside it keep a bare number.
-
-    ``field_host`` draws *Auto*, the slider and its boxes into that
-    column, for a `_sub_row` whose title and caption the caller has already
-    drawn.
 
     While the range is auto the slider sits at its full bounds and *Auto* is
     ticked; the figure is scaled to the trial, not to those bounds. Dragging the
@@ -5100,25 +5103,20 @@ def _render_color_range(
         "B share one range. Off: the same range applies to every trial. Dragging "
         "the range turns Auto off."
     )
-    auto_disabled, _ = _layer_gate(disabled, None)
-
-    # *Auto* sits on the range's own line, between its title and the
-    # slider. Its explanation joins the row title's tooltip: a `?` icon
-    # beside it would squeeze "Auto" to "A…".
-    def _auto(col) -> None:
-        col.checkbox(
-            "Auto",
-            value=explicit is None,
-            key=auto_key,
-            on_change=_toggle_auto,
-            disabled=auto_disabled,
-        )
-
-    range_help = _gated_help(f"{help} {auto_text}" if help else auto_text, reason)
+    # *Auto* sits on the range's own line, ahead of the slider. Its
+    # explanation joins the row title's tooltip: a `?` icon beside it would
+    # squeeze "Auto" to "A…".
+    auto_col, *range_cols = _split(host, 2.2, *_RANGE_W)
+    auto_col.checkbox(
+        "Auto",
+        value=explicit is None,
+        key=auto_key,
+        on_change=_toggle_auto,
+        disabled=_form().grey(disabled, None)[0],
+    )
     _range_slider(
-        st,
+        range_cols,
         label,
-        label_left=True,
         key=view_key,
         min_value=lo,
         max_value=hi,
@@ -5127,57 +5125,12 @@ def _render_color_range(
         number_format=number_format,
         disabled=disabled,
         on_change=_commit_view,
-        help=range_help,
-        lead=_auto,
-        field_host=field_host,
+        help=_gated_help(f"{help} {auto_text}" if help else auto_text, reason),
         # Any endpoint can be typed: the slider spans the data, but a common
         # scale often reaches past this pool's largest value.
         number_bounds=(None, None),
         value=shown,
     )
-
-
-def _sub_row(
-    caption: str | None,
-    *,
-    section: str | None = None,
-    section_help: str | None = None,
-    caption_help: str | None = None,
-    section_share: float = 0.45,
-):
-    """One row of a titled group of rows; return the column for its field.
-
-    The label column is split in two: the group's title (``section``, drawn on
-    the group's first row only) and this row's short caption, so a run of
-    related controls reads as one setting without a full title per row. The
-    two together are exactly the label column's width, so the fields line up
-    with the ordinary ``label | field`` rows around them. ``section_share`` is
-    the title's part of that column — wider for a longer title ("Scanpath A").
-    A ``None`` caption leaves its cell empty, for a group's continuation row.
-    """
-    label_w = _label_w()
-    section_w = label_w * section_share
-    section_col, caption_col, field_col = st.columns(
-        [section_w, label_w - section_w, 1.0 - label_w],
-        gap=_LABEL_GAP,
-        vertical_alignment="center",
-    )
-    if section is not None:
-        _, section_help = _layer_gate(False, section_help)
-        _row_label(section_col, section, section_help)
-    if caption:
-        _sub_caption(caption_col, caption, caption_help)
-    return field_col
-
-
-def _layer_field(label: str, help_text: str | None = None):
-    """A full-width label and its field for a standalone layer setting."""
-    label_width = _label_w()
-    title, field = st.columns(
-        [label_width, 1 - label_width], gap=_LABEL_GAP, vertical_alignment="center"
-    )
-    _row_label(title, label, help_text)
-    return field
 
 
 def _colorscale_picker(
@@ -5223,54 +5176,6 @@ def _colorscale_picker(
         )
 
 
-def _check_row(
-    label: str,
-    *,
-    key: str,
-    help: str | None = None,
-    check_label: str = "Show",
-    check_share: float = 0.26,
-    disabled: bool = False,
-    on_change=None,
-    args: tuple = (),
-    persist_state: str | None = None,
-    value: bool | None = None,
-):
-    """A ``label | ☑ Show | …`` row; return ``(value, rest)``.
-
-    The row's title on the left, a checkbox that says what it does, and the
-    rest of the row (``rest``) for the
-    controls it governs — which the caller greys while it is off rather than
-    hiding them. The help goes on the title's tooltip, not the checkbox, so the
-    row carries no ``?`` icon. ``persist_state`` is forwarded to the checkbox,
-    and every caller on a wire-format key spells out ``"session"`` —
-    `test_widget_value_sync` checks for it at the call site. ``value`` is for a
-    shadow (`shadow_widget_key` with ``seed=False``), which takes its value as
-    its own default; a wire-format key never passes one.
-    """
-    disabled, help = _layer_gate(disabled, help)
-    label_w = _label_w()
-    rest_w = 1.0 - label_w
-    label_col, check_col, rest_col = st.columns(
-        [label_w, rest_w * check_share, rest_w * (1.0 - check_share)],
-        gap=_LABEL_GAP,
-        vertical_alignment="center",
-    )
-    _row_label(label_col, label, help)
-    return (
-        check_col.checkbox(
-            check_label,
-            key=key,
-            disabled=disabled,
-            on_change=on_change,
-            args=args,
-            persist_state=persist_state,
-            **({} if value is None else {"value": value}),
-        ),
-        rest_col,
-    )
-
-
 #: The help on the duration-scale rows — shared with nothing else, but long
 #: enough that the row code reads better without it inline.
 _SCALE_HELP = (
@@ -5291,14 +5196,15 @@ def _render_duration_scale_rows() -> None:
     per scanpath there), so none of the three carries Compare's gate. The bounds
     and the key are greyed, never hidden, on the relative scale.
     """
-    scale_dis, scale_help = _layer_gate(False, _SCALE_HELP)
+    form = _form()
+    scale_dis, scale_help = form.grey(False, _SCALE_HELP)
     # Keyless, like the colorscale picker: a keyed selectbox first painted in a
     # closed popover shows its first option rather than the seeded value — and a
     # link or settings file that predates the fixed scale seeds "relative".
     options = list(MARKER_SIZE_SCALES)
     current = st.session_state.get("global_marker_size_scale")
-    st.session_state["global_marker_size_scale"] = _sub_row(
-        "Scale", caption_help=scale_help
+    st.session_state["global_marker_size_scale"] = form.sub(
+        "Scale", _SCALE_HELP
     ).selectbox(
         "Duration scale",
         options=options,
@@ -5309,9 +5215,8 @@ def _render_duration_scale_rows() -> None:
         label_visibility="collapsed",
     )
     relative = st.session_state["global_marker_size_scale"] == "relative"
-    _, bounds_help = _layer_gate(relative, _DURATION_BOUNDS_HELP)
     _range_slider(
-        st,
+        form.sub("Durations", _DURATION_BOUNDS_HELP),
         "Durations (ms)",
         key="global_marker_duration_range",
         persist_state="session",
@@ -5322,25 +5227,6 @@ def _render_duration_scale_rows() -> None:
         slider_format="%d ms",
         number_format="%d",
         help=_DURATION_BOUNDS_HELP,
-        field_host=_sub_row("Durations", caption_help=bounds_help),
-    )
-
-
-def _sub_caption(host, text: str, help: str | None = None) -> None:
-    """A muted field caption — `fields.row_label`'s markup plus ``.sps-fsub``."""
-    text = _plain(text)
-    if not help:
-        host.markdown(
-            f'<span class="sps-flabel sps-fsub">{html.escape(text)}</span>',
-            unsafe_allow_html=True,
-        )
-        return
-    tip = tooltip(text, help)
-    host.markdown(
-        f'<span class="sps-fhelp" data-tip="{tip}" aria-label="{tip}">'
-        f'<span class="sps-flabel sps-flabel-help sps-fsub">{html.escape(text)}'
-        "</span></span>",
-        unsafe_allow_html=True,
     )
 
 
@@ -5487,10 +5373,10 @@ def render_pattern_input(
     describe the pattern that *is* stored, not one being typed.
     """
     if label_left:
-        _labeled(
-            host,
+        _form().field(
             "text_input",
             label,
+            host=host,
             key=key,
             persist_state="session",
             help=help,
@@ -5637,17 +5523,17 @@ def _render_compare_fix_styles(*, uniform: bool = True) -> None:
     ``cmp0_*`` keys).
 
     The scanpath's name as the group title and a caption per row
-    (`_sub_row`). The widgets keep the prefixed label as their accessible name;
+    (`Form.sub`). The widgets keep the prefixed label as their accessible name;
     only the visible text is shortened. With a colour-by column the markers are
     filled by it, so the scanpath's colour is captioned as their *Outline*."""
     idx, name = _COMPARE_SCANPATHS[1]
     caption = "Color" if uniform else "Outline"
     _compare_fix_color_picker(
-        _sub_row(
+        _form().sub(
             caption,
+            None if uniform else _COMPARE_OUTLINE_HELP,
             section=name,
             section_help=_COMPARE_SCANPATH_HELP[idx],
-            caption_help=None if uniform else _COMPARE_OUTLINE_HELP,
             section_share=_COMPARE_SECTION_SHARE,
         ),
         idx,
@@ -5666,7 +5552,7 @@ _COMPARE_OUTLINE_HELP = (
 
 def _compare_fix_color_picker(host, idx: int) -> None:
     """One scanpath's flat fixation colour, ``cmp{idx}_fix_color``."""
-    disabled, _ = _layer_gate(False, None)
+    disabled, _ = _form().grey(False, None)
     host.color_picker(
         f"{_COMPARE_SCANPATHS[idx][1]} — fixation color",
         key=f"cmp{idx}_fix_color",
@@ -5678,23 +5564,21 @@ def _compare_fix_color_picker(host, idx: int) -> None:
 
 def _compare_size_slider(idx: int, help: str) -> None:
     """One scanpath's marker size range, ``cmp{idx}_marker_size_range``."""
-    _, size_help = _layer_gate(False, help)
     _range_slider(
-        st,
+        _form().sub("Size", help),
         f"{_COMPARE_SCANPATHS[idx][1]} — marker size range",
         key=f"cmp{idx}_marker_size_range",
         persist_state="session",
         min_value=4,
         max_value=40,
         help=help,
-        field_host=_sub_row("Size", caption_help=size_help),
     )
 
 
 def _compare_opacity_slider(idx: int) -> None:
     """One scanpath's marker opacity, ``cmp{idx}_opacity``."""
     _numeric_slider(
-        st,
+        _form().sub("Opacity"),
         f"{_COMPARE_SCANPATHS[idx][1]} — opacity",
         key=f"cmp{idx}_opacity",
         persist_state="session",
@@ -5703,7 +5587,6 @@ def _compare_opacity_slider(idx: int) -> None:
         step=0.05,
         slider_format="%.2f",
         help="Marker opacity for this scanpath (1.0 = fully opaque).",
-        field_host=_sub_row("Opacity"),
     )
 
 
@@ -5723,7 +5606,7 @@ _COMPARE_SCANPATH_HELP = {
 
 def _compare_saccade_color_picker(host, idx: int) -> None:
     """One scanpath's saccade colour, ``cmp{idx}_saccade_color``."""
-    disabled, _ = _layer_gate(False, None)
+    disabled, _ = _form().grey(False, None)
     host.color_picker(
         f"{_COMPARE_SCANPATHS[idx][1]} — saccade color",
         key=f"cmp{idx}_saccade_color",
@@ -5744,8 +5627,9 @@ _SACCADE_DASH_LABELS = {
 def _compare_saccade_line_rows(idx: int) -> None:
     """One scanpath's saccade *Style* and *Width* rows (``cmp{idx}_saccade_*``)."""
     name = _COMPARE_SCANPATHS[idx][1]
-    disabled, _ = _layer_gate(False, None)
-    _sub_row("Style").selectbox(
+    form = _form()
+    disabled, _ = form.grey(False, None)
+    form.sub("Style").selectbox(
         f"{name} — line style",
         options=list(SACCADE_DASH_OPTIONS.keys()),
         format_func=_SACCADE_DASH_LABELS.__getitem__,
@@ -5755,7 +5639,7 @@ def _compare_saccade_line_rows(idx: int) -> None:
         label_visibility="collapsed",
     )
     _numeric_slider(
-        st,
+        form.sub("Width"),
         f"{name} — line width",
         key=f"cmp{idx}_saccade_width",
         persist_state="session",
@@ -5764,7 +5648,6 @@ def _compare_saccade_line_rows(idx: int) -> None:
         step=0.5,
         slider_format="%.1f px",
         number_format="%.1f",
-        field_host=_sub_row("Width"),
     )
 
 
@@ -5775,7 +5658,7 @@ def _render_compare_saccade_styles() -> None:
     ``cmp0_*`` keys. Laid out like :func:`_render_compare_fix_styles`."""
     idx, name = _COMPARE_SCANPATHS[1]
     _compare_saccade_color_picker(
-        _sub_row(
+        _form().sub(
             "Color",
             section=name,
             section_help=_COMPARE_SCANPATH_HELP[idx],
@@ -5801,18 +5684,17 @@ def _render_heatmap_blur_row(
     value is never written over the user's own."""
     from scanpath_studio.plots import _compute_axis_ranges, interpolated_sigma_px
 
-    help_text = _gated_help(
-        "Smoothed only: the Gaussian blur's σ, in px. Auto: 2% of the "
-        "larger span of fixations and word boxes, at least 8 px.",
-        reason,
-    )
-    auto, rest = _check_row(
+    auto, rest = _form().check(
         "Blur",
+        _gated_help(
+            "Smoothed only: the Gaussian blur's σ, in px. Auto: 2% of the "
+            "larger span of fixations and word boxes, at least 8 px.",
+            reason,
+        ),
+        label="Auto",
         key="global_heatmap_sigma_auto",
         persist_state="session",
-        check_label="Auto",
         disabled=disabled,
-        help=help_text,
     )
     view_key = "_heatmap_sigma_view"
     if auto:
@@ -5843,9 +5725,7 @@ def _render_heatmap_blur_row(
             return
         st.session_state["global_heatmap_sigma_px"] = float(st.session_state[view_key])
 
-    box_col, unit_col = rest.columns(
-        [0.75, 0.25], gap=_LABEL_GAP, vertical_alignment="center"
-    )
+    box_col, unit_col = _split(rest, 0.75, 0.25)
     box_col.number_input(
         "Blur σ (px)",
         min_value=HEATMAP_SIGMA_BOUNDS[0],
@@ -5854,10 +5734,10 @@ def _render_heatmap_blur_row(
         format="%.1f",
         key=view_key,
         on_change=_apply,
-        disabled=_layer_gate(disabled or auto, None)[0],
+        disabled=_form().grey(disabled or auto, None)[0],
         label_visibility="collapsed",
     )
-    _sub_caption(unit_col, "px")
+    row_label(unit_col, "px", muted=True)
 
 
 def _render_colorbar_rows(bar: str, *, disabled: bool, reason: str | None) -> None:
@@ -5867,16 +5747,17 @@ def _render_colorbar_rows(bar: str, *, disabled: bool, reason: str | None) -> No
     Each bar has its own keys, so the fixations' and the heatmap's can be styled
     apart. ``disabled`` greys all four (the scale itself is idle) without
     touching a stored value."""
-    shown, rest = _check_row(
+    form = _form()
+    shown, rest = form.check(
         "Color bar",
-        key=f"global_show_{bar}_colorbar",
-        persist_state="session",
-        disabled=disabled,
-        help=_gated_help(
+        _gated_help(
             "The scale's legend: right of the plot (Vertical) or below it "
             "(Horizontal).",
             reason,
         ),
+        key=f"global_show_{bar}_colorbar",
+        persist_state="session",
+        disabled=disabled,
     )
     idle = disabled or not shown
     rest.radio(
@@ -5885,12 +5766,12 @@ def _render_colorbar_rows(bar: str, *, disabled: bool, reason: str | None) -> No
         horizontal=True,
         key=f"global_{bar}_colorbar_orientation",
         persist_state="session",
-        disabled=_layer_gate(idle, None)[0],
+        disabled=_form().grey(idle, None)[0],
         label_visibility="collapsed",
     )
     angle_help = _gated_help("Tick-label angle, in degrees.", reason)
     _numeric_slider(
-        st,
+        form.sub("Angle", angle_help),
         "Tick label angle",
         key=f"global_{bar}_colorbar_tickangle",
         persist_state="session",
@@ -5899,11 +5780,10 @@ def _render_colorbar_rows(bar: str, *, disabled: bool, reason: str | None) -> No
         step=15,
         disabled=idle,
         help=angle_help,
-        field_host=_sub_row("Angle", caption_help=_layer_gate(False, angle_help)[1]),
     )
     size_help = _gated_help("Tick-label size, in px.", reason)
     _numeric_slider(
-        st,
+        form.sub("Size", size_help),
         "Tick label size",
         key=f"global_{bar}_colorbar_tickfont_size",
         persist_state="session",
@@ -5911,14 +5791,13 @@ def _render_colorbar_rows(bar: str, *, disabled: bool, reason: str | None) -> No
         max_value=20,
         disabled=idle,
         help=size_help,
-        field_host=_sub_row("Size", caption_help=_layer_gate(False, size_help)[1]),
     )
     # The bar's own size — its thickness in px,
     # and its length as a fraction of the plot's side (Auto: a third of the
     # height upright, 0.6 of the width lying down).
     thickness_help = _gated_help("How thick the bar is, in px. Default 14.", reason)
     _numeric_slider(
-        st,
+        form.sub("Thickness", thickness_help),
         "Color bar thickness",
         key=f"global_{bar}_colorbar_thickness",
         persist_state="session",
@@ -5926,23 +5805,18 @@ def _render_colorbar_rows(bar: str, *, disabled: bool, reason: str | None) -> No
         max_value=COLORBAR_THICKNESS_BOUNDS[1],
         disabled=idle,
         help=thickness_help,
-        field_host=_sub_row(
-            "Thickness", caption_help=_layer_gate(False, thickness_help)[1]
-        ),
     )
     length_help = _gated_help(
         "How long the bar is, as a share of the plot's side. Auto: a third of "
         "its height when vertical, 0.6 of its width when horizontal.",
         reason,
     )
-    auto_col, length_col = _sub_row(
-        "Length", caption_help=_layer_gate(False, length_help)[1]
-    ).columns([0.4, 0.6], gap=_LABEL_GAP, vertical_alignment="center")
+    auto_col, length_col = _split(form.sub("Length", length_help), 0.4, 0.6)
     auto_length = auto_col.checkbox(
         "Auto",
         key=f"global_{bar}_colorbar_length_auto",
         persist_state="session",
-        disabled=_layer_gate(idle, None)[0],
+        disabled=_form().grey(idle, None)[0],
         help=length_help,
     )
     length_col.number_input(
@@ -5953,7 +5827,7 @@ def _render_colorbar_rows(bar: str, *, disabled: bool, reason: str | None) -> No
         format="%.2f",
         key=f"global_{bar}_colorbar_length",
         persist_state="session",
-        disabled=_layer_gate(idle or auto_length, None)[0],
+        disabled=_form().grey(idle or auto_length, None)[0],
         label_visibility="collapsed",
     )
 
@@ -5967,11 +5841,12 @@ def _render_marker_outline_row(
         "marker. Hollow markers are outlined in the marker color."
         + (" Shared by both scanpaths." if comparing else "")
     )
-    width_col, unit_col, color_col = _sub_row(
-        "Outline", caption_help=_layer_gate(False, outline_help)[1]
-    ).columns([0.5, 0.16, 0.34], gap=_LABEL_GAP, vertical_alignment="center")
+    form = _form()
+    width_col, unit_col, color_col = _split(
+        form.sub("Outline", outline_help), 0.5, 0.16, 0.34
+    )
     # Greyed with the rest of 👁️ Fixations while the section is off.
-    off = _layer_gate(identity_outline, None)[0]
+    off = form.grey(identity_outline, None)[0]
     width_col.number_input(
         "Marker outline width",
         min_value=FIXATION_OUTLINE_WIDTH_BOUNDS[0],
@@ -5984,7 +5859,7 @@ def _render_marker_outline_row(
         help=outline_help,
         label_visibility="collapsed",
     )
-    _sub_caption(unit_col, "px")
+    row_label(unit_col, "px", muted=True)
     color_col.color_picker(
         "Marker outline color",
         key="global_fixation_outline_color",
@@ -6000,14 +5875,19 @@ _COLOR_OPACITY_W = (1.0, 4.5)
 
 
 def _box_opacity(
-    host, *, key: str, label: str, help: str, persist_state: str | None = None
+    host,
+    *,
+    key: str,
+    label: str,
+    help: str,
+    persist_state: Literal["session"] | None = None,
 ) -> None:
     """One ⬚ Word boxes opacity (outline or fill), drawn beside its colour.
     ``key`` is ``global_<option>``, and the slider spans the option's whole
     range."""
     lo, hi = field_bounds(key.removeprefix("global_"))
     _numeric_slider(
-        st,
+        host,
         label,
         key=key,
         persist_state=persist_state,
@@ -6016,7 +5896,6 @@ def _box_opacity(
         step=0.01,
         number_format="%.2f",
         help=help,
-        field_host=host,
     )
 
 
@@ -6086,7 +5965,7 @@ def _compare_follow_color_picker(
         if part == "box_fill":
             _show_picked_fill(f"cmp{idx}_box_fill_opacity")
 
-    disabled, tip = _layer_gate(disabled, help)
+    disabled, tip = _form().grey(disabled, help)
     host.color_picker(
         f"{_COMPARE_SCANPATHS[idx][1]} — {what} color",
         value=shown,
@@ -6131,7 +6010,7 @@ def _compare_follow_opacity(
 
     lo, hi = field_bounds(f"word_box_{part}_opacity")
     _numeric_slider(
-        st,
+        host,
         f"{_COMPARE_SCANPATHS[idx][1]} — {label}",
         key=pick_key,
         min_value=lo,
@@ -6141,7 +6020,6 @@ def _compare_follow_opacity(
         help=help,
         value=shown,
         on_change=_apply,
-        field_host=host,
     )
 
 
@@ -6157,20 +6035,24 @@ def _render_compare_box_groups(fill_help: str) -> None:
     figure_fill = (
         st.session_state.get("global_word_box_fill_color") or WORD_BOX_FILL_COLOR
     )
+    form = _form()
     for idx, name in _COMPARE_SCANPATHS:
         line_help = f"{name}'s word-box outline color. Defaults to its fixation color."
-        line_col, line_opacity_col = _sub_row(
-            "Line",
-            section=name,
-            section_help=_COMPARE_SCANPATH_HELP[idx]
-            + (
-                " Line and fill colors and opacities are set per scanpath."
-                if idx == 0
-                else ""
+        line_col, line_opacity_col = _split(
+            form.sub(
+                "Line",
+                line_help,
+                section=name,
+                section_help=_COMPARE_SCANPATH_HELP[idx]
+                + (
+                    " Line and fill colors and opacities are set per scanpath."
+                    if idx == 0
+                    else ""
+                ),
+                section_share=_COMPARE_SECTION_SHARE,
             ),
-            caption_help=_layer_gate(False, line_help)[1],
-            section_share=_COMPARE_SECTION_SHARE,
-        ).columns(_COLOR_OPACITY_W, gap=_LABEL_GAP, vertical_alignment="center")
+            *_COLOR_OPACITY_W,
+        )
         _compare_follow_color_picker(
             line_col,
             idx,
@@ -6180,9 +6062,9 @@ def _render_compare_box_groups(fill_help: str) -> None:
             what="word box line",
         )
         this_fill_help = f"{name}'s word-box fill color. {fill_help}"
-        fill_col, fill_opacity_col = _sub_row(
-            "Fill", caption_help=_layer_gate(False, this_fill_help)[1]
-        ).columns(_COLOR_OPACITY_W, gap=_LABEL_GAP, vertical_alignment="center")
+        fill_col, fill_opacity_col = _split(
+            form.sub("Fill", this_fill_help), *_COLOR_OPACITY_W
+        )
         _compare_follow_color_picker(
             fill_col,
             idx,
@@ -6224,16 +6106,16 @@ def _compare_heatmap_colorscale_row(
     follow = (
         st.session_state.get("global_heatmap_colorscale") or DEFAULT_HEATMAP_COLORSCALE
     )
-    disabled, tip = _layer_gate(
-        disabled,
-        _gated_help(
-            f"{name}'s heatmap color scale, on the range both share. Defaults to "
-            "the figure's.",
-            reason,
-        ),
+    form = _form()
+    help_text = _gated_help(
+        f"{name}'s heatmap color scale, on the range both share. Defaults to "
+        "the figure's.",
+        reason,
     )
-    field = _sub_row(
+    disabled, tip = form.grey(disabled, help_text)
+    field = form.sub(
         "Colors",
+        help_text,
         section=name,
         section_help=_COMPARE_SCANPATH_HELP[idx]
         + (
@@ -6241,7 +6123,6 @@ def _compare_heatmap_colorscale_row(
             if idx == 0
             else ""
         ),
-        caption_help=tip,
         section_share=_COMPARE_SECTION_SHARE,
     )
     _colorscale_picker(
@@ -6262,8 +6143,9 @@ def _compare_raw_gaze_color_row(idx: int, *, disabled: bool) -> None:
     name = _COMPARE_SCANPATHS[idx][1]
     help_text = f"{name}'s raw-gaze sample color. Defaults to its fixation color."
     _compare_follow_color_picker(
-        _sub_row(
+        _form().sub(
             "Color",
+            help_text,
             section=name,
             section_help=_COMPARE_SCANPATH_HELP[idx]
             + (
@@ -6271,7 +6153,6 @@ def _compare_raw_gaze_color_row(idx: int, *, disabled: bool) -> None:
                 if idx == 0
                 else ""
             ),
-            caption_help=_layer_gate(disabled, help_text)[1],
             section_share=_COMPARE_SECTION_SHARE,
         ),
         idx,
@@ -6418,10 +6299,9 @@ def render_compare_filters(
                 f"{_saccade_filter_badge('cmp1_saccade_classes')}",
                 note=_cls_reason,
             ),
-            _popover_rows("filter_sac_b"),
+            _popover_rows("filter_sac_b") as form,
         ):
-            _labeled(
-                st,
+            form.field(
                 "multiselect",
                 "Show saccade types · B",
                 display="Types",
@@ -6612,22 +6492,21 @@ def _render_fix_range_slider(
         st.session_state[key] = tuple(st.session_state[widget_key])
         st.session_state[user_key] = True
 
+    help_text = "Choose the first and last fixation to draw from this reading."
     _range_slider(
-        st,
+        _form().row("Index range", help_text, split=_RANGE_W),
         "Fixation index range"
         if key == "single_fix_range"
         else "B fixation index range",
-        display="Index range",
-        label_left=True,
         key=widget_key,
         persist_state="session",
         min_value=min_fix,
         max_value=max_fix,
         on_change=_mark_fix_range_user_set,
-        help="Choose the first and last fixation to draw from this reading.",
+        help=help_text,
     )
     if all_trials_key:
-        all_trials_disabled, _ = _layer_gate(False, None)
+        all_trials_disabled, _ = _form().grey(False, None)
         st.checkbox(
             "Keep this range across trials",
             key=all_trials_key,
@@ -6959,7 +6838,7 @@ def background_swatch(host, *, label: str, disabled: bool = False, **kwargs):
 
 def render_plot_background(host) -> None:
     """The figure-wide background preset and its editable color swatch."""
-    preset, swatch = host.columns([2, 1], gap=_LABEL_GAP, vertical_alignment="bottom")
+    preset, swatch = host.columns([2, 1], gap=LABEL_GAP, vertical_alignment="bottom")
     preset.selectbox(
         "Plot background",
         options=BG_CHOICES,
@@ -8008,7 +7887,7 @@ def render_plot_controls(
             off=not show_fix or not has_fixations or not has_markers,
             reason=no_fixations_note or (None if has_markers else fix_axis_help),
         ),
-        _popover_rows("fix"),
+        _popover_rows("fix") as form,
     ):
         # The metric that maps to fixation HUE — applies on every render path.
         # In Compare and the co-animation (Animate + Compare) the chosen values
@@ -8016,30 +7895,31 @@ def render_plot_controls(
         # markers on one shared scale / one shared category→colour mapping,
         # and each scanpath's flat colour becomes its marker outline.
         metric_disabled, metric_reason = _mode_gate(animating, comparing)
-        by_help = _gated_help(
+        by_text = _gated_help(
             "Choose one color, a numeric field for a color scale, or a category "
             "for a separate color per group. Both readings use the same mapping in Compare.",
             metric_reason,
         )
-        by_disabled, by_help = _layer_gate(metric_disabled, by_help)
+        by_disabled, by_help = form.grey(metric_disabled, by_text)
         # In Compare this group *is* scanpath A's: its colour, size and opacity
         # rows write A's `cmp0_*` keys (the figure-wide ones are inert there),
         # and scanpath B's group follows it. Shape and the duration scale stay
         # shared by both.
-        field = _sub_row(
-            "Color",
-            section=_COMPARE_SCANPATHS[0][1] if comparing else "Marker",
-            section_help=(
-                _COMPARE_SCANPATH_HELP[0] + " Color, size and opacity are set "
-                "per scanpath; shape and duration scale are shared."
-                if comparing
-                else "How fixation markers are drawn."
+        by_col, style_col = _split(
+            form.sub(
+                "Color",
+                by_text,
+                section=_COMPARE_SCANPATHS[0][1] if comparing else "Marker",
+                section_help=(
+                    _COMPARE_SCANPATH_HELP[0] + " Color, size and opacity are set "
+                    "per scanpath; shape and duration scale are shared."
+                    if comparing
+                    else "How fixation markers are drawn."
+                ),
+                section_share=_COMPARE_SECTION_SHARE if comparing else 0.45,
             ),
-            caption_help=by_help,
-            section_share=_COMPARE_SECTION_SHARE if comparing else 0.45,
-        )
-        by_col, style_col = field.columns(
-            [0.6, 0.4], gap=_LABEL_GAP, vertical_alignment="center"
+            0.6,
+            0.4,
         )
         # The dataset's own names, its columns before the app's.
         rail_names = _rail_names()
@@ -8075,7 +7955,7 @@ def render_plot_controls(
             _compare_fix_color_picker(style_col, 0)
         elif color_by == UNIFORM_COLOR_FIELD:
             _dis, _reason = _mode_gate(animating, comparing, **_no_compare)
-            _dis, _tip = _layer_gate(
+            _dis, _tip = form.grey(
                 _dis,
                 _gated_help("The color of every fixation marker.", _reason),
             )
@@ -8094,7 +7974,7 @@ def render_plot_controls(
                 color_by in trial_fixations.columns
                 and not pd.api.types.is_numeric_dtype(trial_fixations[color_by])
             )
-            _dis, _tip = _layer_gate(
+            _dis, _tip = form.grey(
                 metric_disabled or discrete,
                 _gated_help(
                     "The color scale for a numeric column. Not used for **Text line** or "
@@ -8111,9 +7991,7 @@ def render_plot_controls(
             )
         if comparing and color_by != UNIFORM_COLOR_FIELD:
             # A column fills the markers, so A's colour is their outline.
-            _compare_fix_color_picker(
-                _sub_row("Outline", caption_help=_COMPARE_OUTLINE_HELP), 0
-            )
+            _compare_fix_color_picker(form.sub("Outline", _COMPARE_OUTLINE_HELP), 0)
         numeric_color = color_by in trial_fixations and pd.api.types.is_numeric_dtype(
             trial_fixations[color_by]
         )
@@ -8124,32 +8002,27 @@ def render_plot_controls(
         if comparing:
             _compare_size_slider(0, size_text)
         else:
-            _, size_help = _layer_gate(_dis, _gated_help(size_text, _reason))
+            size_help = _gated_help(size_text, _reason)
             _range_slider(
-                st,
+                form.sub("Size", size_help),
                 "Size",
                 key="global_marker_size_range",
                 persist_state="session",
                 min_value=4,
                 max_value=40,
                 disabled=_dis,
-                help=_gated_help(size_text, _reason),
-                field_host=_sub_row("Size", caption_help=size_help),
+                help=size_help,
             )
         if comparing:
             _compare_opacity_slider(0)
             # Scanpath B's group, straight under A's.
             _render_compare_fix_styles(uniform=color_by == UNIFORM_COLOR_FIELD)
         else:
-            _, opac_help = _layer_gate(
-                _dis,
-                _gated_help(
-                    "Marker opacity; lower it to see overlapping fixations.",
-                    _reason,
-                ),
+            opac_help = _gated_help(
+                "Marker opacity; lower it to see overlapping fixations.", _reason
             )
             _numeric_slider(
-                st,
+                form.sub("Opacity", opac_help),
                 "Opacity",
                 key=GLOBAL_FIXATION_OPACITY,
                 persist_state="session",
@@ -8158,36 +8031,22 @@ def render_plot_controls(
                 step=0.05,
                 slider_format="%.2f",
                 disabled=_dis,
-                help=_gated_help(
-                    "Marker opacity; lower it to see overlapping fixations.",
-                    _reason,
-                ),
-                field_host=_sub_row("Opacity", caption_help=opac_help),
+                help=opac_help,
             )
 
-        order_disabled, order_help = _layer_gate(
-            False, "Number each fixation by its order in the trial."
-        )
-        label_w = _label_w()
-        rest = 1.0 - label_w
         # The checkbox says what it does ("Show") and the number box is
         # captioned, so the row reads without hovering.
-        label_col, check_col, color_col, size_cap_col, size_col = st.columns(
-            [label_w, rest * 0.26, rest * 0.2, rest * 0.18, rest * 0.36],
-            gap=_LABEL_GAP,
-            vertical_alignment="center",
-        )
-        _row_label(label_col, "Fixation index", order_help)
-        show_order = check_col.checkbox(
-            "Show",
+        show_order, color_col, size_cap_col, size_col = form.check(
+            "Fixation index",
+            "Number each fixation by its order in the trial.",
             key="global_show_order",
             persist_state="session",
-            disabled=order_disabled,
+            split=(0.26, 0.2, 0.18, 0.36),
         )
         # In Compare (and in a dual animation) the index labels are tinted to
         # each scanpath's own colour, so the global colour is inert there.
         _dis, _reason = _mode_gate(animating, comparing, **_no_compare)
-        _dis, _tip = _layer_gate(
+        _dis, _tip = form.grey(
             _dis or not show_order,
             _gated_help("Fixation-index label color.", _reason),
         )
@@ -8213,11 +8072,11 @@ def render_plot_controls(
                 return
             st.session_state[size_key] = st.session_state[size_num_key]
 
-        _dis, _tip = _layer_gate(
+        _dis, _tip = form.grey(
             not show_order,
             "Index label size, in px.",
         )
-        _sub_caption(size_cap_col, "Size")
+        row_label(size_cap_col, "Size", muted=True)
         size_col.number_input(
             "Index label size",
             key=size_num_key,
@@ -8234,9 +8093,9 @@ def render_plot_controls(
             # Shape survives greyscale printing where hue doesn't, and it is a
             # true global — the one marker property Compare does NOT override
             # per scanpath.
-            shape_help = "Marker shape. Applies to every figure, and to both scanpaths in Compare."
-            shape_dis, shape_help = _layer_gate(False, shape_help)
-            _sub_row("Shape", caption_help=shape_help).selectbox(
+            shape_text = "Marker shape. Applies to every figure, and to both scanpaths in Compare."
+            shape_dis, shape_help = form.grey(False, shape_text)
+            form.sub("Shape", shape_text).selectbox(
                 "Marker shape",
                 options=list(FIXATION_SYMBOLS),
                 format_func=lambda s: FIXATION_SYMBOLS[s],
@@ -8274,11 +8133,11 @@ def render_plot_controls(
             else:
                 fixed_outline = bool(st.session_state.get("global_hollow_fixations"))
             _render_marker_outline_row(comparing, identity_outline=fixed_outline)
-            _dis, _tip = _layer_gate(
-                not show_order,
-                "Put each index number above its fixation, inside it, or below it.",
+            position_text = (
+                "Put each index number above its fixation, inside it, or below it."
             )
-            _layer_field("Number position", _tip).segmented_control(
+            _dis, _tip = form.grey(not show_order, position_text)
+            form.row("Number position", position_text)[0].segmented_control(
                 "Index label position",
                 options=choice("order_label_position").values,
                 format_func=str.capitalize,
@@ -8304,7 +8163,9 @@ def render_plot_controls(
                         st.session_state.get("global_fixation_color_range")
                     )
                     fractional = any(v % 1 for v in (cmin, cmax, *(explicit or ())))
+                    range_help = "The values at the two ends of the color scale."
                     _render_color_range(
+                        form.sub("Range", range_help),
                         "Fixation color range",
                         "global_fixation_color_range",
                         cmin,
@@ -8312,13 +8173,9 @@ def render_plot_controls(
                         step=0.01 if fractional else 1.0,
                         slider_format="%.3g" if fractional else "%d",
                         number_format="%.6g" if fractional else "%d",
-                        field_host=_sub_row(
-                            "Range",
-                            caption_help="The values at the two ends of the color scale.",
-                        ),
                         disabled=metric_disabled,
                         reason=metric_reason,
-                        help="The values at the two ends of the color scale.",
+                        help=range_help,
                     )
             if color_by == UNIFORM_COLOR_FIELD:
                 bar_idle = (
@@ -8344,18 +8201,18 @@ def render_plot_controls(
             )
             snap_disabled = static_disabled or chart_axes or not primary_words
             snap_reason = screen_help if chart_axes else static_reason
-            snapped, _ = _check_row(
+            snapped, _ = form.check(
                 "Snap",
-                key="global_fixation_snap_to_line",
-                check_label="To line",
-                check_share=0.4,
-                persist_state="session",
-                disabled=snap_disabled,
-                help=_gated_help(
+                _gated_help(
                     "Move each fixation up or down onto its text line, keeping its "
                     "x. It goes to its word's line, or else the nearest line.",
                     snap_reason,
                 ),
+                label="To line",
+                split=(0.4, 0.6),
+                key="global_fixation_snap_to_line",
+                persist_state="session",
+                disabled=snap_disabled,
             )
             position_help = _gated_help(
                 "Where on its line a snapped fixation sits, in line heights: 0 is "
@@ -8363,7 +8220,7 @@ def render_plot_controls(
                 snap_reason,
             )
             _numeric_slider(
-                st,
+                form.sub("Position", position_help),
                 "Snap position",
                 key="global_fixation_snap_position",
                 persist_state="session",
@@ -8373,16 +8230,12 @@ def render_plot_controls(
                 slider_format="%.2f",
                 disabled=snap_disabled or not snapped,
                 help=position_help,
-                field_host=_sub_row(
-                    "Position", caption_help=_layer_gate(False, position_help)[1]
-                ),
             )
             # Not fully integrated, so hidden unless SCANPATH_EXPERIMENTAL
             # is set. The keys keep their defaults ("Off"), so nothing downstream
             # needs a second gate to render correctly.
             if drift_correction_enabled():
-                align_algo = _labeled(
-                    st,
+                align_algo = form.field(
                     "selectbox",
                     "Drift correction",
                     options=_ALIGN_OPTIONS,
@@ -8395,8 +8248,7 @@ def render_plot_controls(
                     f"{ICONS['line_assignment']} Line assignment.",
                 )
                 if align_algo != "Off":
-                    _labeled(
-                        st,
+                    form.field(
                         "checkbox",
                         "Show drift connectors",
                         key="global_align_connectors",
@@ -8458,7 +8310,7 @@ def render_plot_controls(
             reason=no_fixations_note
             or (fix_axis_help if chart_axes and not has_markers else None),
         ),
-        _popover_rows("sac"),
+        _popover_rows("sac") as form,
     ):
         # Uniform colour, the two-way forward-vs-regression
         # split, or the full reading-class breakdown. Reading-class colouring
@@ -8475,33 +8327,32 @@ def render_plot_controls(
         # figure and the animation; Compare paints each scanpath in its own
         # colour and style instead (see `_render_compare_saccade_styles`).
         _dis, _reason = _mode_gate(animating, comparing, **_no_compare)
-        mode_disabled, mode_help = _layer_gate(
-            class_disabled,
-            _gated_help(
-                "One color: all saccades alike. Forward / regression: two colors. By type: "
-                "forward, skip, refixation, return sweep and regression.",
-                class_reason,
-            ),
+        mode_text = _gated_help(
+            "One color: all saccades alike. Forward / regression: two colors. By type: "
+            "forward, skip, refixation, return sweep and regression.",
+            class_reason,
         )
+        mode_disabled, mode_help = form.grey(class_disabled, mode_text)
         # In Compare this group *is* scanpath A's, as the Fixations popover's
         # *Marker* group is: its colour, style and width rows write A's
         # `cmp0_*` keys, and scanpath B's group follows the shared Shape row.
-        field = _sub_row(
-            "Color",
-            section=_COMPARE_SCANPATHS[0][1] if comparing else "Line",
-            section_help=(
-                _COMPARE_SCANPATH_HELP[0] + " Color, style and width are set "
-                "per scanpath; opacity, shape and direction arrows are shared."
-                if comparing
-                else "The line connects visible fixations in reading order."
-                if sequence
-                else "How saccades are drawn."
+        mode_col, swatch_col = _split(
+            form.sub(
+                "Color",
+                mode_text,
+                section=_COMPARE_SCANPATHS[0][1] if comparing else "Line",
+                section_help=(
+                    _COMPARE_SCANPATH_HELP[0] + " Color, style and width are set "
+                    "per scanpath; opacity, shape and direction arrows are shared."
+                    if comparing
+                    else "The line connects visible fixations in reading order."
+                    if sequence
+                    else "How saccades are drawn."
+                ),
+                section_share=_COMPARE_SECTION_SHARE if comparing else 0.45,
             ),
-            caption_help=mode_help,
-            section_share=_COMPARE_SECTION_SHARE if comparing else 0.45,
-        )
-        mode_col, swatch_col = field.columns(
-            [0.6, 0.4], gap=_LABEL_GAP, vertical_alignment="center"
+            0.6,
+            0.4,
         )
         color_mode = mode_col.selectbox(
             "Saccade color",
@@ -8517,7 +8368,7 @@ def render_plot_controls(
         if comparing:
             _compare_saccade_color_picker(swatch_col, 0)
         elif color_mode == "One color" or class_disabled:
-            swatch_disabled, swatch_help = _layer_gate(
+            swatch_disabled, swatch_help = form.grey(
                 _dis,
                 _gated_help(
                     "Color of the saccade lines and direction arrows.", _reason
@@ -8546,13 +8397,11 @@ def render_plot_controls(
                 else "Skips, refixations and return sweeps count as forward; "
                 "saccades that start or land off the text are *Off the text*."
             )
-            swatch_disabled, _ = _layer_gate(False, None)
+            swatch_disabled, _ = form.grey(False, None)
             for start in range(0, len(classes), 3):
-                row = _sub_row(
-                    "Types" if start == 0 else None, caption_help=classes_help
-                )
+                row = form.sub("Types" if start == 0 else None, classes_help)
                 for col, cls_name in zip(
-                    row.columns(3, gap=_LABEL_GAP), classes[start : start + 3]
+                    row.columns(3, gap=LABEL_GAP), classes[start : start + 3]
                 ):
                     # `persist_state` is what keeps a picker first drawn in a
                     # popover from mounting at its proto default (black) while
@@ -8566,11 +8415,11 @@ def render_plot_controls(
         if comparing:
             _compare_saccade_line_rows(0)
         else:
-            _, width_help = _layer_gate(
-                _dis, _gated_help("Thickness of the saccade lines. Default 2.", _reason)
+            width_help = _gated_help(
+                "Thickness of the saccade lines. Default 2.", _reason
             )
             _numeric_slider(
-                st,
+                form.sub("Width", width_help),
                 "Saccade line width",
                 key="global_saccade_width",
                 persist_state="session",
@@ -8580,22 +8429,21 @@ def render_plot_controls(
                 slider_format="%.1f px",
                 number_format="%.1f",
                 disabled=_dis,
-                help=_gated_help("Thickness of the saccade lines. Default 2.", _reason),
-                field_host=_sub_row("Width", caption_help=width_help),
+                help=width_help,
             )
         if comparing:
             _render_compare_saccade_styles()
         # `make_scanpath_animation` has an arrow layer of its own (each
         # arrowhead un-masks with the saccade it belongs to), so direction
         # arrows reach all three builders.
-        arrows_on, _ = _check_row(
+        arrows_on, _ = form.check(
             "Direction arrows",
+            screen_help
+            if sequence
+            else "An arrowhead on each saccade, pointing in the gaze direction.",
             key="global_show_saccade_arrows",
             persist_state="session",
             disabled=sequence,
-            help=screen_help
-            if sequence
-            else "An arrowhead on each saccade, pointing in the gaze direction.",
         )
 
         with detail_section("Line and arrow appearance", key="plot_detail_sac_line"):
@@ -8605,13 +8453,11 @@ def render_plot_controls(
                     not in SACCADE_DASH_OPTIONS
                 ):
                     st.session_state["global_saccade_style"] = "Solid"
-                style_disabled, style_help = _layer_gate(
-                    _dis,
-                    _gated_help(
-                        "Stroke style for the line connecting fixations.", _reason
-                    ),
+                style_text = _gated_help(
+                    "Stroke style for the line connecting fixations.", _reason
                 )
-                _sub_row("Style", caption_help=style_help).selectbox(
+                style_disabled, style_help = form.grey(_dis, style_text)
+                form.sub("Style", style_text).selectbox(
                     "Saccade line style",
                     options=list(SACCADE_DASH_OPTIONS.keys()),
                     format_func=_SACCADE_DASH_LABELS.__getitem__,
@@ -8630,7 +8476,7 @@ def render_plot_controls(
                 + (" Shared by both scanpaths." if comparing else "")
             )
             _numeric_slider(
-                st,
+                form.sub("Opacity", opacity_text),
                 "Saccade opacity",
                 key=GLOBAL_SACCADE_OPACITY,
                 persist_state="session",
@@ -8639,23 +8485,18 @@ def render_plot_controls(
                 step=0.05,
                 slider_format="%.2f",
                 help=opacity_text,
-                field_host=_sub_row(
-                    "Opacity", caption_help=_layer_gate(False, opacity_text)[1]
-                ),
             )
             # "Linear reading" schematic — arched saccades. Its paired
             # control, Snap to line, is under Fixations because it moves
             # fixations. Arcs are a `make_scanpath_figure` feature.
-            shape_disabled, shape_help = _layer_gate(
-                class_disabled,
-                _gated_help(
-                    "Straight lines, or upward **arcs** over the text. Arcs pair "
-                    f"well with {ICONS['fixations']} Fixations → **Position on the text** → **Snap** → "
-                    "**To line**.",
-                    class_reason,
-                ),
+            shape_text = _gated_help(
+                "Straight lines, or upward **arcs** over the text. Arcs pair "
+                f"well with {ICONS['fixations']} Fixations → **Position on the text** → **Snap** → "
+                "**To line**.",
+                class_reason,
             )
-            _sub_row("Shape", caption_help=shape_help).segmented_control(
+            shape_disabled, shape_help = form.grey(class_disabled, shape_text)
+            form.sub("Shape", shape_text).segmented_control(
                 "Line shape",
                 options=choice("saccade_render_mode").values,
                 format_func={"Straight": "─ Straight", "Arc": "⌒ Arc"}.__getitem__,
@@ -8672,7 +8513,7 @@ def render_plot_controls(
                 else f"{ICONS['warning']} Used only with **Direction arrows** on."
             )
             _numeric_slider(
-                st,
+                form.sub("Arrow size", arrow_help),
                 "Arrowhead size",
                 key="global_saccade_arrow_size",
                 persist_state="session",
@@ -8682,9 +8523,6 @@ def render_plot_controls(
                 slider_format="%.0f",
                 disabled=sequence or not arrows_on,
                 help=arrow_help,
-                field_host=_sub_row(
-                    "Arrow size", caption_help=_layer_gate(not arrows_on, arrow_help)[1]
-                ),
             )
 
     # The saccade *filter* block, the counterpart to the fixation one above —
@@ -8710,10 +8548,9 @@ def render_plot_controls(
             ),
             caption=has_fixations,
         ),
-        _popover_rows("filter_sac"),
+        _popover_rows("filter_sac") as form,
     ):
-        _labeled(
-            st,
+        form.field(
             "multiselect",
             "Show saccade types",
             display="Types",
@@ -8738,15 +8575,15 @@ def render_plot_controls(
             off=chart_axes or not show_stimulus,
             reason=screen_help if chart_axes else None,
         ),
-        _popover_rows("stim"),
+        _popover_rows("stim") as form,
     ):
-        show_labels, text_rest = _check_row(
+        show_labels, text_rest = form.check(
             "Text",
+            "Draw the words at their recorded positions. Text appearance starts "
+            "with the font and size from the dataset’s recording setup.",
             key="global_show_labels",
             disabled=not has_words,
             persist_state="session",
-            help="Draw the words at their recorded positions. Text appearance starts "
-            "with the font and size from the dataset’s recording setup.",
         )
         text_rest.checkbox(
             "Redact",
@@ -8793,21 +8630,28 @@ def render_plot_controls(
                 st.session_state[_SPAN_STYLE_SHOWN_KEY] = chosen
                 st.session_state["global_critical_span_style"] = chosen
 
-            span_on, span_rest = _check_row(
+            span_on, span_rest = form.check(
                 "Highlight words",
+                "Mark the words where the chosen true/false column is true "
+                "(e.g. a target span).",
                 key=on_key,
                 value=canonical != "None",
                 disabled=not has_words or not highlight_options,
                 on_change=_on_span_toggle,
-                help="Mark the words where the chosen true/false column is true "
-                "(e.g. a target span).",
             )
-            span_off_disabled, _ = _layer_gate(
+            span_off_disabled, _ = form.grey(
                 not span_on or not has_words or not highlight_options, None
             )
             if highlight_options:
                 highlight_labels = cn.active(st.session_state, "words").option_labels(
                     highlight_options
+                )
+                # Nothing is seeded outside the demo, and an unseeded
+                # selectbox would otherwise pick its first option itself.
+                unseeded: dict[str, Any] = (
+                    {}
+                    if "global_highlight_column" in st.session_state
+                    else {"index": None}
                 )
                 span_rest.selectbox(
                     "Highlight words by",
@@ -8818,22 +8662,13 @@ def render_plot_controls(
                     disabled=span_off_disabled,
                     label_visibility="collapsed",
                     placeholder="Choose a column",
-                    # Nothing is seeded outside the demo, and an unseeded
-                    # selectbox would otherwise pick its first option itself.
-                    **(
-                        {}
-                        if "global_highlight_column" in st.session_state
-                        else {"index": None}
-                    ),
+                    **unseeded,
                 )
             style_help = (
                 "**Mark text** colors the span's words (needs **Text** on). "
                 "**Mark border** outlines the span. **Underline** draws a line beneath each marked word in its text color (needs **Text** on)."
             )
-            style_field = _sub_row("Style", caption_help=style_help)
-            mode_col, span_color_col = style_field.columns(
-                [0.75, 0.25], gap=_LABEL_GAP, vertical_alignment="center"
-            )
+            mode_col, span_color_col = _split(form.sub("Style", style_help), 0.75, 0.25)
             span_mode = mode_col.radio(
                 "Style",
                 options=list(_SPAN_STYLES),
@@ -8875,20 +8710,20 @@ def render_plot_controls(
             # `background_image*` are parameters of all three builders — the
             # comparison figure places one `layout.image` per panel in the split
             # layouts — so the whole image group is live in every mode.
-            show_stim_image, _ = _check_row(
+            show_stim_image, _ = form.check(
                 "Image",
+                "The stimulus page behind the scanpath: the dataset's image, "
+                "or one you upload."
+                + ("" if can_show_image else " Upload one below to switch it on."),
                 key="global_show_stimulus_image",
                 persist_state="session",
                 disabled=not can_show_image,
-                help="The stimulus page behind the scanpath: the dataset's image, "
-                "or one you upload."
-                + ("" if can_show_image else " Upload one below to switch it on."),
             )
             # The uploader can enable the image layer when a spatial view has no page.
             # and enable the switch in the first place.
-            _sub_row(
+            form.sub(
                 "File",
-                caption_help="Upload a screenshot of the reading screen. It replaces "
+                "Upload a screenshot of the reading screen. It replaces "
                 "the dataset's image and is stretched to fill the monitor; use "
                 "Offset and Scale to align it. Not included in Share links.",
             ).file_uploader(
@@ -8908,7 +8743,7 @@ def render_plot_controls(
                 image_idle = chart_axes or not show_stimulus or not show_stim_image
                 opacity_help = "Image opacity."
                 _numeric_slider(
-                    st,
+                    form.sub("Opacity", opacity_help),
                     "Image opacity",
                     key="global_stimulus_image_opacity",
                     persist_state="session",
@@ -8918,20 +8753,17 @@ def render_plot_controls(
                     number_format="%.2f",
                     disabled=image_idle,
                     help=opacity_help,
-                    field_host=_sub_row("Opacity", caption_help=opacity_help),
                 )
                 # Manual alignment. When the data's coordinates don't match the
                 # image exactly, nudge it (X/Y px) and scale it to line it up with the
                 # word boxes and fixations. Dataset and uploaded images alike.
-                offset = _sub_row(
+                offset = form.sub(
                     "Offset",
-                    caption_help="Shift the image right (X) and down (Y), in px, to "
+                    "Shift the image right (X) and down (Y), in px, to "
                     "align it with the text.",
                 )
-                x_cap, x_col, y_cap, y_col = offset.columns(
-                    [0.1, 0.4, 0.1, 0.4], gap=_LABEL_GAP, vertical_alignment="center"
-                )
-                _sub_caption(x_cap, "X")
+                x_cap, x_col, y_cap, y_col = _split(offset, 0.1, 0.4, 0.1, 0.4)
+                row_label(x_cap, "X", muted=True)
                 x_col.number_input(
                     "Image X offset (px)",
                     min_value=STIMULUS_IMAGE_OFFSET_BOUNDS[0],
@@ -8942,7 +8774,7 @@ def render_plot_controls(
                     disabled=image_idle,
                     label_visibility="collapsed",
                 )
-                _sub_caption(y_cap, "Y")
+                row_label(y_cap, "Y", muted=True)
                 y_col.number_input(
                     "Image Y offset (px)",
                     min_value=STIMULUS_IMAGE_OFFSET_BOUNDS[0],
@@ -8955,7 +8787,7 @@ def render_plot_controls(
                 )
                 scale_help = "Scale the image so its text matches the word boxes (1 = no scaling)."
                 _numeric_slider(
-                    st,
+                    form.sub("Scale", scale_help),
                     "Image scale",
                     key="global_stimulus_image_scale",
                     persist_state="session",
@@ -8965,7 +8797,6 @@ def render_plot_controls(
                     number_format="%.2f",
                     disabled=image_idle,
                     help=scale_help,
-                    field_host=_sub_row("Scale", caption_help=scale_help),
                 )
 
     # --- Heatmap ----------------------------------------------------------
@@ -8982,16 +8813,14 @@ def render_plot_controls(
             if heat_nothing
             else None,
         ),
-        _popover_rows("heatmap"),
+        _popover_rows("heatmap") as form,
     ):
-        metric_disabled_h, metric_help = _layer_gate(
-            heat_disabled,
-            _gated_help(
-                "Dwell time adds fixation durations. Fixation count gives each fixation equal weight.",
-                heat_reason,
-            ),
+        metric_text = _gated_help(
+            "Dwell time adds fixation durations. Fixation count gives each fixation equal weight.",
+            heat_reason,
         )
-        metric_col = _layer_field("Measure", metric_help)
+        metric_disabled_h, metric_help = form.grey(heat_disabled, metric_text)
+        (metric_col,) = form.row("Measure", metric_text)
         metric_labels = _rail_names().option_labels(
             ["duration_ms", "counts"], {"counts": "Fixation count"}, roles=True
         )
@@ -9009,12 +8838,10 @@ def render_plot_controls(
             label_visibility="collapsed",
         )
         if not comparing:
-            _, scale_help = _layer_gate(
-                heat_disabled, _gated_help("Color scale for the heatmap.", heat_reason)
-            )
-            scale_col = _layer_field("Colors", scale_help)
+            scale_text = _gated_help("Color scale for the heatmap.", heat_reason)
+            _, scale_help = form.grey(heat_disabled, scale_text)
             _colorscale_picker(
-                scale_col,
+                form.row("Colors", scale_text)[0],
                 "Colors",
                 "global_heatmap_colorscale",
                 disabled=metric_disabled_h,
@@ -9031,18 +8858,16 @@ def render_plot_controls(
         # beside a title, and a wrapped radio reads as two settings.
         # `persist_state` shows the seeded style on first open.
         has_positions = charts.drawable_fixations(("x", "y"), primary_fix)
-        style_disabled, style_help = _layer_gate(
-            heat_disabled or comparing or not has_positions,
-            _gated_help(
-                "Word boxes: color each word box by its fixations. Smoothed: "
-                "the fixations blurred with a Gaussian (see Blur), scaled to the "
-                "figure's peak. Compare always uses word boxes.",
-                "Comparison heatmaps use split word boxes."
-                if comparing
-                else heat_reason,
-            ),
+        style_text = _gated_help(
+            "Word boxes: color each word box by its fixations. Smoothed: "
+            "the fixations blurred with a Gaussian (see Blur), scaled to the "
+            "figure's peak. Compare always uses word boxes.",
+            "Comparison heatmaps use split word boxes." if comparing else heat_reason,
         )
-        heat_style = _layer_field("Draw as", style_help).selectbox(
+        style_disabled, style_help = form.grey(
+            heat_disabled or comparing or not has_positions, style_text
+        )
+        heat_style = form.row("Draw as", style_text)[0].selectbox(
             "Style",
             options=choice("heatmap_style").values,
             key=(
@@ -9064,14 +8889,12 @@ def render_plot_controls(
             "for both styles." + (" Shared by both scanpaths." if comparing else ""),
             heat_reason,
         )
-        auto_col, opacity_col = _layer_field(
-            "Opacity", _layer_gate(heat_disabled, opacity_help)[1]
-        ).columns([0.4, 0.6], gap=_LABEL_GAP, vertical_alignment="center")
+        auto_col, opacity_col = _split(form.row("Opacity", opacity_help)[0], 0.4, 0.6)
         auto_opacity = auto_col.checkbox(
             "Auto",
             key="global_heatmap_opacity_auto",
             persist_state="session",
-            disabled=_layer_gate(heat_disabled, None)[0],
+            disabled=form.grey(heat_disabled, None)[0],
             help=opacity_help,
         )
         opacity_col.number_input(
@@ -9082,7 +8905,7 @@ def render_plot_controls(
             format="%.2f",
             key="global_heatmap_opacity",
             persist_state="session",
-            disabled=_layer_gate(heat_disabled or auto_opacity, None)[0],
+            disabled=form.grey(heat_disabled or auto_opacity, None)[0],
             label_visibility="collapsed",
         )
 
@@ -9098,18 +8921,16 @@ def render_plot_controls(
                 if comparing
                 else heat_reason,
             )
-            norm_disabled, norm_help = _layer_gate(
-                heat_disabled,
-                _gated_help(
-                    "Linear: color follows the value. Log: color follows log(1 + "
-                    "value), so a few high values don't wash out the rest.",
-                    heat_reason,
-                ),
+            norm_text = _gated_help(
+                "Linear: color follows the value. Log: color follows log(1 + "
+                "value), so a few high values don't wash out the rest.",
+                heat_reason,
             )
+            norm_disabled, norm_help = form.grey(heat_disabled, norm_text)
             # `required`, so it can never be deselected: an empty segmented
             # control would read "nothing" while the figure draws Linear (the
             # collector's fallback).
-            _sub_row("Scale", caption_help=norm_help).segmented_control(
+            form.sub("Scale", norm_text).segmented_control(
                 "Scaling",
                 options=choice("heatmap_norm").values,
                 required=True,
@@ -9147,6 +8968,7 @@ def render_plot_controls(
                 self_scaled = not comparing and heat_style in SELF_SCALED_HEATMAP_STYLES
                 # Auto (per trial, like the API) until a range is chosen.
                 _render_color_range(
+                    form.sub("Range", range_text),
                     "Color range",
                     "global_heatmap_color_range",
                     hmin,
@@ -9161,7 +8983,6 @@ def render_plot_controls(
                     ),
                     help=range_text,
                     slider_format="%d" if counts else "%d ms",
-                    field_host=_sub_row("Range", caption_help=range_text),
                 )
 
             elif (
@@ -9185,11 +9006,11 @@ def render_plot_controls(
             off=not show_raw_gaze or raw_axis_off,
             reason=raw_axis_help if raw_axis_off else None,
         ),
-        _popover_rows("rawgaze"),
+        _popover_rows("rawgaze") as form,
     ):
         size_help = "Diameter of each raw-gaze sample dot, in px."
         _numeric_slider(
-            st,
+            form.row("Dot size", size_help)[0],
             "Marker size",
             key="global_raw_gaze_marker_size",
             persist_state="session",
@@ -9198,11 +9019,10 @@ def render_plot_controls(
             step=0.5,
             disabled=raw_disabled,
             help=size_help,
-            field_host=_layer_field("Dot size", _layer_gate(False, size_help)[1]),
         )
         opacity_help = "Sample opacity; lower it to see dense clusters."
         _numeric_slider(
-            st,
+            form.row("Opacity", opacity_help)[0],
             "Opacity",
             key="global_raw_gaze_opacity",
             persist_state="session",
@@ -9212,7 +9032,6 @@ def render_plot_controls(
             number_format="%.2f",
             disabled=raw_disabled,
             help=opacity_help,
-            field_host=_layer_field("Opacity", _layer_gate(False, opacity_help)[1]),
         )
 
         if comparing:
@@ -9231,14 +9050,12 @@ def render_plot_controls(
                 st.caption(
                     "A single reading colors samples by recorded time or, when it has no timestamps, by sample order."
                 )
-                color_disabled, color_help = _layer_gate(
-                    raw_disabled,
-                    _gated_help(
-                        "The flat color for samples that have neither timestamps nor sample order.",
-                        raw_reason,
-                    ),
+                color_text = _gated_help(
+                    "The flat color for samples that have neither timestamps nor sample order.",
+                    raw_reason,
                 )
-                _layer_field("Fallback color", color_help).color_picker(
+                color_disabled, color_help = form.grey(raw_disabled, color_text)
+                form.row("Fallback color", color_text)[0].color_picker(
                     "Color",
                     key="global_raw_gaze_color",
                     persist_state="session",
@@ -9264,13 +9081,13 @@ def render_plot_controls(
             if has_words
             else f"{ICONS['warning']} This trial has no word boxes to draw.",
         ),
-        _popover_rows("boxes"),
+        _popover_rows("boxes") as form,
     ):
-        color_heading, opacity_heading = _sub_row(None).columns(
-            _COLOR_OPACITY_W, gap=_LABEL_GAP
+        color_heading, opacity_heading = form.sub(None).columns(
+            _COLOR_OPACITY_W, gap=LABEL_GAP
         )
-        _sub_caption(color_heading, "Color")
-        _sub_caption(opacity_heading, "Opacity")
+        row_label(color_heading, "Color", muted=True)
+        row_label(opacity_heading, "Opacity", muted=True)
         fill_text = (
             "Keep the opacity low so the text, fixations and image under the "
             f"boxes stay visible; 0 draws outlines only. {_FILL_PICK_NOTE}"
@@ -9280,11 +9097,10 @@ def render_plot_controls(
                 "Defaults to the figure's fill color. " + fill_text
             )
         else:
-            line_disabled, line_help = _layer_gate(
-                False, "Color of each word box's outline."
-            )
-            color_col, opacity_col = _layer_field("Outline", line_help).columns(
-                _COLOR_OPACITY_W, gap=_LABEL_GAP, vertical_alignment="center"
+            line_text = "Color of each word box's outline."
+            line_disabled, line_help = form.grey(False, line_text)
+            color_col, opacity_col = _split(
+                form.row("Outline", line_text)[0], *_COLOR_OPACITY_W
             )
             color_col.color_picker(
                 "Line color",
@@ -9301,12 +9117,10 @@ def render_plot_controls(
                 label="Line opacity",
                 help=_LINE_OPACITY_HELP,
             )
-            fill_disabled, fill_help = _layer_gate(
-                False,
-                "Fill color of each box, at the opacity beside it. " + fill_text,
-            )
-            color_col, opacity_col = _layer_field("Fill", fill_help).columns(
-                _COLOR_OPACITY_W, gap=_LABEL_GAP, vertical_alignment="center"
+            fill_tip = "Fill color of each box, at the opacity beside it. " + fill_text
+            fill_disabled, fill_help = form.grey(False, fill_tip)
+            color_col, opacity_col = _split(
+                form.row("Fill", fill_tip)[0], *_COLOR_OPACITY_W
             )
             color_col.color_picker(
                 "Fill color",
@@ -9412,7 +9226,10 @@ def render_plot_controls(
         # The typography rows always draw, greyed while *Text* is off
         # (`text_disabled`), at the popovers' label width. They belong to
         # 📄 Stimulus → Text and must never fall back into this one.
-        with _rail_label_width(_POPOVER_LABEL_W), _menu_draws_pending_writes("stim"):
+        with (
+            _using(replace(_form(), label_w=_POPOVER_LABEL_W)),
+            _menu_draws_pending_writes("stim"),
+        ):
             canvas_renderer(
                 screen_rows,
                 text_host=stim_text_slot,
@@ -9421,7 +9238,7 @@ def render_plot_controls(
             )
 
     with axes:
-        axis_disabled, axis_help = _layer_gate(
+        axis_disabled, axis_help = _form().grey(
             animating,
             "Animation uses screen coordinates. Choose a static view to edit the axes."
             if animating
@@ -9598,14 +9415,16 @@ def render_plot_controls(
             persist_state="session",
             disabled=grid_off or automatic_grid,
         )
+        # Stacked, its label above it like the box's above: no title column.
         _numeric_slider(
-            grid_details,
+            grid_details.columns(_SLIDER_W, vertical_alignment="bottom"),
             "Grid label size (px)",
             key="global_coordinate_grid_font_size",
             persist_state="session",
             min_value=GRID_FONT_SIZE_BOUNDS[0],
             max_value=GRID_FONT_SIZE_BOUNDS[1],
             disabled=grid_off,
+            label_visibility="visible",
         )
 
     # Title/caption on the figure — set here, so it's visible live rather than
@@ -10000,10 +9819,10 @@ def _bool_metadata_filter(
     if len(options) < 2:
         return
     _seed_filter_widget(key, options, options)
-    _labeled(
-        host,
+    _form().field(
         "multiselect",
         label,
+        host=host,
         options=options,
         key=key,
         on_change=on_change,
@@ -10987,10 +10806,10 @@ def _render_keep_unknown(
     if key not in st.session_state:
         mirror = st.session_state.get(f"{prefix}_trial_filters_raw") or {}
         st.session_state[key] = mirror.get(key, True) is not False
-    _labeled(
-        host,
+    _form().field(
         "checkbox",
         "Keep unknown values",
+        host=host,
         key=key,
         on_change=on_change,
         help=f"On: {noun}s with no value are kept whatever the range. "
@@ -11186,10 +11005,10 @@ def _render_metadata_filters(
         if len(options) <= 1:
             continue
         _seed_filter_widget(key, options, options, prefix=prefix)
-        _labeled(
-            host,
+        _form().field(
             "multiselect",
             field.label,
+            host=host,
             options=options,
             key=key,
             on_change=on_change,
@@ -11785,10 +11604,10 @@ def render_trial_filters(
                 _seed_filter_widget(
                     f"{prefix}filter_{col}", values, values, prefix=prefix
                 )
-                _labeled(
-                    host,
+                _form().field(
                     "multiselect",
                     label,
+                    host=host,
                     options=values,
                     key=f"{prefix}filter_{col}",
                     on_change=_apply,
@@ -11814,10 +11633,10 @@ def render_trial_filters(
                 f"{prefix}filter_favorites", False
             )
         )
-    _labeled(
-        host,
+    _form().field(
         "checkbox",
         f"{ICONS['favorite']} Favorites only",
+        host=host,
         key=f"{prefix}filter_favorites",
         on_change=_apply,
         help="Keep trials starred as a whole trial. A star on a single screen "
@@ -11828,20 +11647,20 @@ def render_trial_filters(
     tags = known_tags(prefix, trial_level=True)
     if tags:
         _seed_filter_widget(f"{prefix}filter_req_tags", tags, [], prefix=prefix)
-        _labeled(
-            host,
+        _form().field(
             "multiselect",
             "With any of these tags",
+            host=host,
             options=tags,
             key=f"{prefix}filter_req_tags",
             on_change=_apply,
             help="Keep trials whose whole-trial tags include any of these.",
         )
         _seed_filter_widget(f"{prefix}filter_exc_tags", tags, [], prefix=prefix)
-        _labeled(
-            host,
+        _form().field(
             "multiselect",
             "Excluding tags",
+            host=host,
             options=tags,
             key=f"{prefix}filter_exc_tags",
             on_change=_apply,

@@ -1449,7 +1449,7 @@ def get_app_css() -> str:
 
     /* The rail's `label | field` rows: the title sits in a column to the
        LEFT of its field rather than above it, which keeps a style panel within
-       a screen. The split itself is built in Python (controls._labeled, one
+       a screen. The split itself is built in Python (`fields.row`, one
        `st.columns` per row) precisely so it does not depend on Streamlit's own
        label DOM; all this rule set owns is how the title TEXT behaves inside the
        column we made for it.
@@ -1486,7 +1486,7 @@ def get_app_css() -> str:
     /* A row whose title carries help. The dotted underline is the only hint
        that there is something to hover: the `?` icon is folded into the title
        itself. */
-    /* A row's caption inside a titled group of rows (`controls._sub_row`):
+    /* A row's caption inside a titled group of rows (`controls.Form.sub`):
        the group's title leads the first row, and each row's own caption is
        quieter so the title still reads as the heading of the run. */
     .sps-fsub {

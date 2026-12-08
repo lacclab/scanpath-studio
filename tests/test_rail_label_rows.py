@@ -35,12 +35,9 @@ COLLAPSED = LabelVisibility.LabelVisibilityOptions.COLLAPSED
 
 def _row_app():
     """One converted control, standing in for every rail row."""
-    import streamlit as st
+    from scanpath_studio.controls import _form
 
-    from scanpath_studio.controls import _labeled
-
-    _labeled(
-        st,
+    _form().field(
         "selectbox",
         "Color fixations by",
         options=["(uniform)", "duration_ms"],
@@ -52,21 +49,16 @@ def _row_app():
 
 def _plain_row_app():
     """A control with no help — no tooltip affordance to add."""
-    import streamlit as st
+    from scanpath_studio.controls import _form
 
-    from scanpath_studio.controls import _labeled
-
-    _labeled(st, "selectbox", "Marker shape", options=["circle"], key="global_x")
+    _form().field("selectbox", "Marker shape", options=["circle"], key="global_x")
 
 
 def _unsafe_row_app():
     """A label and a help string that would be markup if left unescaped."""
-    import streamlit as st
+    from scanpath_studio.controls import _form
 
-    from scanpath_studio.controls import _labeled
-
-    _labeled(
-        st,
+    _form().field(
         "selectbox",
         '<b>Size</b> & "shape"',
         options=["a"],
@@ -77,12 +69,9 @@ def _unsafe_row_app():
 
 def _gated_row_app():
     """A control greyed by the mode gate, whose help is therefore two paragraphs."""
-    import streamlit as st
+    from scanpath_studio.controls import _form, _gated_help
 
-    from scanpath_studio.controls import _gated_help, _labeled
-
-    _labeled(
-        st,
+    _form().field(
         "selectbox",
         "Playback speed",
         options=["a"],
@@ -97,14 +86,11 @@ def _gated_row_app():
 
 def _slider_app():
     """The slider + typed box, in its `label | slider | box` form."""
-    import streamlit as st
-
-    from scanpath_studio.controls import _numeric_slider
+    from scanpath_studio.controls import _SLIDER_W, _form, _numeric_slider
 
     _numeric_slider(
-        st,
+        _form().row("Opacity", "Fixation marker opacity.", split=_SLIDER_W),
         "Opacity",
-        label_left=True,
         key="global_fixation_opacity",
         min_value=0.1,
         max_value=1.0,

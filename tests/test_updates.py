@@ -11,10 +11,11 @@ import urllib.error
 from email.message import Message
 from pathlib import Path
 
+import desktop_update
 import pytest
 import truststore
 
-from scanpath_studio import desktop_update, progress, updates
+from scanpath_studio import progress, updates
 from scanpath_studio.build_info import BuildInfo, from_describe
 
 RELEASE = BuildInfo("0.35.0", "0.35.0")
@@ -454,6 +455,47 @@ def test_a_refused_update_says_why_and_still_offers_the_download(monkeypatch):
     assert not at.exception, at.exception
     assert not [b for b in at.button if b.key == "about_update_restart"]
     assert any("can't change" in caption.value for caption in at.caption)
+
+
+def test_about_without_the_desktop_updater_says_nothing_of_an_update(monkeypatch):
+    # A pip install, a checkout and the hosted demo don't ship the updater.
+    from streamlit.testing.v1 import AppTest
+
+    from scanpath_studio import app
+
+    _local_run(monkeypatch)
+    monkeypatch.setattr(app, "desktop_update", None)
+    at = AppTest.from_function(_about_script).run()
+    assert not at.exception, at.exception
+    assert not at.warning
+    assert not any("Updated from" in caption.value for caption in at.caption)
+    at.button(key="about_check_updates").click().run()
+    assert not at.exception, at.exception
+    # the command that updates this install, as without the updater before
+    assert any(code.language == "bash" and code.value for code in at.code)
+    assert not [b for b in at.button if b.key == "about_update_restart"]
+
+
+def test_a_copy_without_the_desktop_updater_cannot_update_itself(monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
+    from scanpath_studio import app
+
+    _desktop_about(monkeypatch)
+    monkeypatch.setattr(app, "desktop_update", None)
+    at = AppTest.from_function(_about_script).run()
+    at.button(key="about_check_updates").click().run()
+    assert not at.exception, at.exception
+    assert not [b for b in at.button if b.key == "about_update_restart"]
+    assert any(app.NO_DESKTOP_UPDATER == caption.value for caption in at.caption)
+
+
+def test_without_the_updater_about_says_what_the_updater_says_outside_the_app():
+    from scanpath_studio import app
+
+    assert desktop_update.refusal(_desktop_update_check(), None) == (
+        app.NO_DESKTOP_UPDATER
+    )
 
 
 def test_update_and_restart_swaps_then_quits(monkeypatch):

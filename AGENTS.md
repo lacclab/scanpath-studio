@@ -146,12 +146,13 @@ scanpath_studio/
    ├─ file_citation.py   writes the citation into each exported file's metadata, editing bytes in place
    ├─ cite_button.py     the Cite popover under every figure, replay and bundle download
    ├─ build_info.py      which build this is (release, git checkout, desktop stamp, VCS install)
-   ├─ updates.py         *Check for updates* against the latest GitHub release (on request only)
-   └─ desktop_update.py  the desktop app's own *Update & restart*
+   └─ updates.py         *Check for updates* against the latest GitHub release (on request only)
 ```
 
 `sample_data/` holds the bundled demo; `desktop/` the PyInstaller launcher, spec
-and smoke tests; `paper/` the scripts that make the manuscript's figures;
+and smoke tests, and `desktop_update.py`, the desktop app's own *Update &
+restart*, which only the bundle ships, so the app imports it inside a `try`;
+`paper/` the scripts that make the manuscript's figures;
 `scripts/` docs, release and recording helpers, and `eyegenbench_to_studio.py`, which adds EyeGenBench corpora and model runs as datasets (`api.add_dataset`).
 
 ### Pipeline

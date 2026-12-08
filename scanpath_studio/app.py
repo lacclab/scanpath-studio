@@ -67,7 +67,6 @@ if __package__ is None or __package__ == "":
 from scanpath_studio import (
     dataset_credit,
     dataset_table,
-    desktop_update,
     loading,
     progress,
     ui_mode,
@@ -416,7 +415,16 @@ from scanpath_studio.utils import (
 from .dataset_identity import dataset_share_id, unique_name
 from .reruns import rerun
 
+try:
+    # The desktop app's own *Update & restart* ships with the desktop bundle
+    # alone, as a top-level module beside its launcher. A pip install, a
+    # checkout and the hosted demo have none, and no install it could update.
+    import desktop_update
+except ImportError:
+    desktop_update = None
+
 if TYPE_CHECKING:  # pragma: no cover - typing only
+    from desktop_update import Install, UpdateResult
     from streamlit.delta_generator import DeltaGenerator
 
 
@@ -1815,7 +1823,7 @@ def _about_dialog() -> None:
             release = f"Based on {release}"
         st.caption(f"{info.channel.title()} · {release}")
         render_easter_egg()
-    last = desktop_update.last_result()
+    last = desktop_update.last_result() if desktop_update is not None else None
     if last is not None:
         _render_last_update(last, info.version)
 
@@ -1906,9 +1914,12 @@ def _latest_release_cached() -> update_check.Release:
 
 #: How long About goes on saying how the last update ended.
 LAST_UPDATE_SHOWN_S = 7 * 24 * 3600
+#: Why a copy without the desktop updater can't update itself: what
+#: ``desktop_update.refusal`` says outside the desktop app.
+NO_DESKTOP_UPDATER = "Only the desktop app can update itself."
 
 
-def _render_last_update(last: desktop_update.UpdateResult, current: str) -> None:
+def _render_last_update(last: UpdateResult, current: str) -> None:
     """The outcome the update helper left behind, across the restart.
 
     Said only of the build that is running: a record that names neither
@@ -1985,8 +1996,11 @@ def _render_update_result(result: update_check.UpdateCheck) -> None:
 def _render_desktop_update(result: update_check.UpdateCheck) -> None:
     """**Update & restart** when this app can update itself, and the
     download either way — beside the button, or instead of it with the reason."""
-    install = desktop_update.current_install()
-    reason = desktop_update.refusal(result, install)
+    if desktop_update is None:
+        install, reason = None, NO_DESKTOP_UPDATER
+    else:
+        install = desktop_update.current_install()
+        reason = desktop_update.refusal(result, install)
     clicked = False
     if reason is None:
         clicked = st.button(
@@ -2015,10 +2029,10 @@ def _stop_desktop_update(task_key: tuple) -> None:
     progress.cancel(task_key)
 
 
-def _run_desktop_update(
-    result: update_check.UpdateCheck, install: desktop_update.Install
-) -> None:
+def _run_desktop_update(result: update_check.UpdateCheck, install: Install) -> None:
     """Download, check and test under a card, then hand over to the helper and quit."""
+    if desktop_update is None:  # only the desktop bundle offers Update & restart
+        return
     task_key = ("desktop_update", loading.session_id())
     try:
         with loading.card(

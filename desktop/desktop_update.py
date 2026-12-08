@@ -2,7 +2,9 @@
 
 Only the frozen bundle can replace itself, so this belongs to the desktop app
 alone: Help → About & citation → App details → *Check for updates* → **Update & restart**, or
-``ScanpathStudio --update`` headless. An update runs in five steps:
+``ScanpathStudio --update`` headless. It ships with the bundle alone, as a
+top-level module beside the launcher (``scanpath_studio.spec``); the PyPI
+package leaves it out. An update runs in five steps:
 
 1. :func:`refusal` — can this install update itself at all?
 2. :func:`download` the release's archive and check its sha256 against the
@@ -46,8 +48,8 @@ from pathlib import Path
 
 from packaging.version import InvalidVersion, Version
 
-from . import progress, updates
-from .updates import Asset, Release, UpdateCheck, UpdateCheckError
+from scanpath_studio import progress, updates
+from scanpath_studio.updates import Asset, Release, UpdateCheck, UpdateCheckError
 
 APP_NAME = "ScanpathStudio"
 #: The macOS tools the updater trusts, by absolute path so nothing earlier on
@@ -491,7 +493,7 @@ def download(
             "This release's download has no checksum to verify it against, so "
             "it can't be installed automatically."
         )
-    from .build_info import build_info
+    from scanpath_studio.build_info import build_info
 
     opener = updates._urlopen if opener is None else opener
     folder.mkdir(parents=True, exist_ok=True)

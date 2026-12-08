@@ -26,9 +26,10 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import desktop_update
 from launcher import _free_port
 
-from scanpath_studio import desktop_update, updates
+from scanpath_studio import updates
 
 #: --update itself: copy the archive, unpack it, run the staged --selfcheck.
 UPDATE_TIMEOUT_S = 900.0

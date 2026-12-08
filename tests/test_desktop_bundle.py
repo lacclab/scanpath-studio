@@ -404,7 +404,9 @@ def _desktop_check(status="update_available"):
 
 
 def test_update_flag_prepares_and_starts_the_swap(monkeypatch, capsys):
-    from scanpath_studio import desktop_update, updates
+    import desktop_update
+
+    from scanpath_studio import updates
 
     calls = []
     monkeypatch.setattr(updates, "check_for_updates", lambda **kw: _desktop_check())
@@ -427,7 +429,9 @@ def test_update_flag_prepares_and_starts_the_swap(monkeypatch, capsys):
 
 
 def test_update_flag_with_nothing_newer_exits_cleanly(monkeypatch, capsys):
-    from scanpath_studio import desktop_update, updates
+    import desktop_update
+
+    from scanpath_studio import updates
 
     monkeypatch.setattr(
         updates, "check_for_updates", lambda **kw: _desktop_check("up_to_date")
@@ -443,7 +447,9 @@ def test_update_flag_with_nothing_newer_exits_cleanly(monkeypatch, capsys):
 
 
 def test_update_flag_reports_a_refusal(monkeypatch, capsys):
-    from scanpath_studio import desktop_update, updates
+    import desktop_update
+
+    from scanpath_studio import updates
 
     def refuse(*args, **kwargs):
         raise desktop_update.UpdateFailed("nope, and why")
@@ -455,7 +461,9 @@ def test_update_flag_reports_a_refusal(monkeypatch, capsys):
 
 
 def test_update_flag_reads_the_test_feed(monkeypatch, tmp_path):
-    from scanpath_studio import desktop_update, updates
+    import desktop_update
+
+    from scanpath_studio import updates
 
     feed = tmp_path / "feed.json"
     feed.write_text('{"tag_name": "v99.0.0", "assets": []}')
@@ -472,7 +480,7 @@ def test_update_flag_reads_the_test_feed(monkeypatch, tmp_path):
 
 
 def test_the_boot_is_confirmed_once_the_server_answers(monkeypatch):
-    from scanpath_studio import desktop_update
+    import desktop_update
 
     noted = []
     monkeypatch.setattr(launcher, "_wait_for_server", lambda url, timeout_s=0: True)
@@ -488,7 +496,7 @@ def test_the_boot_is_confirmed_once_the_server_answers(monkeypatch):
 def test_desktop_confirms_only_a_ready_health_body(monkeypatch, ready):
     from io import BytesIO
 
-    from scanpath_studio import desktop_update
+    import desktop_update
 
     now = 0
     seen = []
@@ -569,7 +577,9 @@ def test_update_and_selfcheck_runs_never_report_in(monkeypatch, launch_calls, fl
 
 @pytest.mark.parametrize("feed", [True, False])
 def test_only_the_test_feed_lets_update_fetch_a_local_file(monkeypatch, tmp_path, feed):
-    from scanpath_studio import desktop_update, updates
+    import desktop_update
+
+    from scanpath_studio import updates
 
     if feed:
         monkeypatch.setenv(desktop_update.FEED_ENV, str(tmp_path / "feed.json"))

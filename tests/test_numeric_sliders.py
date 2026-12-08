@@ -163,6 +163,14 @@ class TestRangeSlider:
         at.number_input[0].set_value(30).run()
         assert at.session_state["global_marker_size_range"] == (24, 30)
 
+    def test_reversing_both_endpoints_keeps_the_sorted_boxes_editable(self):
+        at = AppTest.from_function(_range_app).run()
+        at.number_input[0].set_value(24)
+        at.number_input[1].set_value(8).run()
+        assert [box.value for box in at.number_input] == [8, 24]
+        at.slider[0].set_range(10, 20).run()
+        assert at.session_state["global_marker_size_range"] == (10, 20)
+
     def test_dragging_the_slider_moves_the_boxes(self):
         at = AppTest.from_function(_range_app)
         at.run()

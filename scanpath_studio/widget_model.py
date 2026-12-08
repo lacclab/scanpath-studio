@@ -94,12 +94,22 @@ class ModelMenu:
             options.get("max_value"),
             options.get("step"),
         )
+        # An explicit None keeps a number box clearable (e.g. Auto legend size).
+        native_number = (
+            "min_value" in options and options.get("value", _MISSING) is not None
+        )
         slot = slots.get(stem)
         changed = (
             slot is None
             or slot.value != value
             or slot.identity != identity
             or (self.owner is not None and slot.key not in ss)
+            # Sorting crossed endpoints can restore the same model value
+            # while the browser still holds the two numbers in reverse.
+            or (
+                native_number
+                and _snapshot(ss.get(slot.key, displayed)) != _snapshot(displayed)
+            )
         )
         if slot is None:
             slot = slots[stem] = _Slot(stem + "_0", value, identity)
@@ -115,7 +125,7 @@ class ModelMenu:
             slot.identity = identity
         self.active[control] = slot
         if displayed is not _MISSING:
-            if "min_value" in options:
+            if native_number:
                 # A closed popover mounts its numeric fields with their native
                 # default. A session-only seed can echo the minimum on first open.
                 options["value"] = displayed

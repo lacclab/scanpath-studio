@@ -248,6 +248,31 @@ def test_the_readings_overlay_bar_comes_from_the_first_reading_that_draws():
     assert _bars(off) == []
 
 
+@pytest.mark.parametrize("symbol", ["circle", "heart"])
+def test_readings_with_no_finite_metric_do_not_claim_the_colour_bar(symbol):
+    words, fixations = _frames()
+    missing = fixations.assign(metric=float("nan"))
+    readings = [("Missing", missing)]
+    options = {
+        **_options("Vertical", heatmap=False),
+        "fixation_symbol": symbol,
+        "color_by": "metric",
+    }
+    coloured = plots.make_readings_overlay_figure(words, readings, **options)
+    plain = plots.make_readings_overlay_figure(
+        words, readings, **{**options, "color_by": None}
+    )
+    assert _bars(coloured) == []
+    assert _size(coloured) == _size(plain)
+
+    readings.append(("Measured", fixations.assign(metric=fixations["duration_ms"])))
+    mixed = plots.make_readings_overlay_figure(words, readings, **options)
+    (bar,) = _colorbar_owners(mixed)
+    assert (bar.cmin, bar.cmax) == (100, 300)
+    if symbol == "circle":
+        assert next(t.name for t in mixed.data if t.marker is bar) == "Measured"
+
+
 @pytest.mark.parametrize("orientation", ["Vertical", "Horizontal"])
 def test_the_readings_overlay_keeps_room_for_its_bar(orientation):
     """As on the static figure, the bar takes room beside or below the plot

@@ -8029,7 +8029,11 @@ class Track:
     def shown_fixations(self) -> pd.DataFrame:
         """The fixations this track draws: its own without those its *Hide*
         flags drop."""
-        return _shown_fixations(self.fixations, self.words, self.style)
+        fixations = self.fixations
+        if self.category_colors is not None:
+            # Category colours follow the original row positions through Hide.
+            fixations = fixations.assign(_category_color=self.category_colors)
+        return _shown_fixations(fixations, self.words, self.style)
 
     def word_boxes(self) -> list[dict]:
         """This reading's word boxes, outlined and filled in its style."""
@@ -8255,9 +8259,6 @@ def _add_comparison_fixation_trace(
     if trial_fix.empty:
         return
     style, display_name, words = track.style, track.name, track.words
-    if track.category_colors is not None:
-        # Positional, before *Hide* drops rows, so the two stay aligned.
-        trial_fix = trial_fix.assign(_category_color=list(track.category_colors))
     fields = (settings.x_field, settings.y_field)
     show_fixations = settings.show_fixations
     show_saccades = settings.show_saccades
@@ -8344,11 +8345,10 @@ def _add_comparison_fixation_trace(
     if spatial and not show_fixations:
         return
 
+    trial_fix = track.shown_fixations
+    if trial_fix.empty:
+        return
     flags = _active_flags(style)
-    if flags:
-        trial_fix = _discard_flagged_fixations(trial_fix, words, flags)
-        if trial_fix.empty:
-            return
     if not spatial:
         for line in _chart_lines(
             trial_fix,
@@ -8803,11 +8803,12 @@ def _comparison_color_range(
     shown = [
         track.shown_fixations[color_by]
         for track in tracks
-        if _numeric_color_column(track.shown_fixations, color_by)
+        if _numeric_color_column(track.fixations, color_by)
     ]
     values = pd.concat(shown) if shown else pd.Series(dtype=float)
-    if values.notna().any():
-        return (float(values.min()), float(values.max()))
+    finite = values[np.isfinite(values)]
+    if not finite.empty:
+        return (float(finite.min()), float(finite.max()))
     return None
 
 
@@ -8834,7 +8835,7 @@ def _colorbar_track(tracks: Sequence[Track], settings: FigureSettings) -> int | 
             for idx, track in enumerate(tracks)
             if not track.style.hollow
             and _numeric_color_column(track.fixations, settings.color_by)
-            and not track.shown_fixations.empty
+            and np.isfinite(track.shown_fixations[settings.color_by]).any()
         ),
         None,
     )

@@ -421,12 +421,12 @@ class MetadataTable:
 
     @property
     def trial_column(self) -> str:
-        """``id_column``, under the name the trial table's attribute had."""
+        """``id_column``, for scripts that read a trial table's ``trial_column``."""
         return self.id_column
 
     @property
     def text_column(self) -> str:
-        """``id_column``, under the name the text table's attribute had."""
+        """``id_column``, for scripts that read a text table's ``text_column``."""
         return self.id_column
 
     @property
@@ -465,13 +465,33 @@ class MetadataTable:
             return self.frame
         return self.frame[self.key_series().isin(set(self.report.matched))]
 
-    def values_for(self, *ids: object) -> dict[str, object]:
+    def series(self, name: str) -> pd.Series:
+        """One field's values, indexed by the table's key columns (empty when
+        the field is not in the table)."""
+        if self.frame.empty or name not in self.frame.columns:
+            return pd.Series(dtype="object")
+        return self.frame.set_index(list(self.key_columns))[name]
+
+    def values_for(
+        self,
+        *ids: object,
+        participant_id: object = None,
+        trial_id: object = None,
+        text_id: object = None,
+    ) -> dict[str, object]:
         """Every registered value for one record (an unknown key gives ``{}``).
 
         ``ids`` name it as the grain does: a reader id, a text id, or a trial
         table's ``(participant_id, trial_id)`` — of which a table keyed by
-        trial alone reads the trial id.
+        trial alone reads the trial id. The same ids can be passed by name
+        instead: ``participant_id=``, ``trial_id=`` or ``text_id=``.
         """
+        if not ids:
+            ids = {
+                Grain.PARTICIPANT: (participant_id,),
+                Grain.TRIAL: (participant_id, trial_id),
+                Grain.TEXT: (text_id,),
+            }[self.grain]
         if self.frame.empty:
             return {}
         columns = self.key_columns

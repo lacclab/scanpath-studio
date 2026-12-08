@@ -1368,3 +1368,53 @@ class TestTablesBelongToADataset:
 
         session["cmp_dataset"] = SAME_DATASET
         assert md.active(md.Grain.PARTICIPANT, "cmp").source_name == "a.csv"
+
+    def test_compare_b_offers_the_filters_of_its_own_datasets_fields(self, monkeypatch):
+        """B's filter mirror keeps the keys of B's own fields, so a narrowing on
+        a field only B's dataset has survives a run without B's popover."""
+        import streamlit as st
+
+        from scanpath_studio.controls import metadata_fields
+
+        session = {}
+        md.activate_dataset(session, "B")
+        session[md.SESSION_KEY] = self._readers("b.csv", "site")
+        md.activate_dataset(session, "A")
+        session[md.SESSION_KEY] = self._readers("a.csv")
+        session["cmp_dataset"] = "B"
+        monkeypatch.setattr(st, "session_state", session)
+
+        def names(prefix: str) -> list[str]:
+            return [field.name for field in metadata_fields("participant", prefix)]
+
+        assert names("") == ["age"]
+        assert names("cmp") == ["site"]
+
+
+class TestScriptAccess:
+    """What scripts read from the tables `api.load_*_metadata` return."""
+
+    READERS = pd.DataFrame({"participant_id": ["p1", "p2"], "age": [20, 30]})
+    TEXTS = pd.DataFrame({"text_id": ["t1", "t2"], "genre": ["news", "fiction"]})
+    READINGS = pd.DataFrame(
+        {"participant_id": ["p1", "p2"], "trial_id": ["a", "a"], "rt": [1.5, 2.5]}
+    )
+
+    def test_series_is_indexed_by_the_key(self):
+        readers = md.Grain.PARTICIPANT.build(self.READERS, "participant_id")
+        assert readers.series("age").to_dict() == {"p1": 20, "p2": 30}
+        texts = md.Grain.TEXT.build(self.TEXTS, "text_id")
+        assert texts.series("genre").index.name == "text_id"
+        assert texts.series("missing").empty
+        readings = md.Grain.TRIAL.build(self.READINGS, "trial_id", "participant_id")
+        assert readings.series("rt").to_dict() == {("p1", "a"): 1.5, ("p2", "a"): 2.5}
+
+    def test_ids_can_be_passed_by_name(self):
+        readers = md.Grain.PARTICIPANT.build(self.READERS, "participant_id")
+        assert readers.values_for(participant_id="p2") == readers.values_for("p2")
+        texts = md.Grain.TEXT.build(self.TEXTS, "text_id")
+        assert texts.values_for(text_id="t1") == {"genre": "news"}
+        readings = md.Grain.TRIAL.build(self.READINGS, "trial_id", "participant_id")
+        assert readings.values_for(participant_id="p2", trial_id="a") == {"rt": 2.5}
+        by_trial = md.Grain.TRIAL.build(self.READINGS.iloc[:1], "trial_id")
+        assert by_trial.values_for(participant_id="p9", trial_id="a") == {"rt": 1.5}

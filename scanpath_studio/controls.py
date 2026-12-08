@@ -11080,11 +11080,13 @@ def metadata_filter_key(name: str, prefix: str = "", grain: str = "participant")
     return f"{prefix}{_METADATA_FILTER_STEM[grain]}{name}"
 
 
-def metadata_fields(grain: str) -> tuple:
-    """The attached ``grain`` table's fields, or ``()`` when none."""
+def metadata_fields(grain: str, prefix: str = "") -> tuple:
+    """The fields of the ``grain`` table the filters under ``prefix`` read, or
+    ``()`` when there is none: scanpath B's (``cmp``) can come from another
+    dataset."""
     from scanpath_studio import metadata as md
 
-    attached = md.active(md.Grain(grain))
+    attached = md.active(md.Grain(grain), prefix)
     return attached.fields if attached is not None else ()
 
 
@@ -11899,7 +11901,7 @@ def render_trial_filters(
         + [
             metadata_filter_key(f.name, prefix, grain)
             for grain in _METADATA_FILTER_STEM
-            for f in metadata_fields(grain)
+            for f in metadata_fields(grain, prefix)
         ]
     )
     # Each range's *Keep unknown values* choice, for the same reason as the

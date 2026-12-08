@@ -2582,7 +2582,8 @@ def figure_options(kind: str = "static", *, choices: bool = False) -> dict:
               ``ValueError``.
             - ``"flags"``: the ``render`` flags that set it; empty for none.
             - ``"description"``: what it does, in the words of the flag that
-              changes its default.
+              changes its default, or in the registry's own for an option no
+              flag sets.
 
     Returns:
         ``{name: default}``, or ``{name: details}`` with ``choices``, sorted by

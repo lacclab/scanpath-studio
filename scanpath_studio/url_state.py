@@ -141,6 +141,7 @@ from .export import PRINT_DPI_BOUNDS, PRINT_WIDTH_BOUNDS
 from .figure_fields import FIELDS, MARK_OPACITIES, STYLE_KEY_FIELDS, Choice
 from .figure_fields import bounds as field_bounds
 from .figure_fields import choice as field_choice
+from .figure_fields import limits as field_limits
 from .reruns import rerun
 from .session_keys import (
     COMPARE_CORPUS_PARAM,
@@ -1050,9 +1051,10 @@ _URL_BOUNDED = {
     # Each scanpath's opacities, `cmp{i}_<style key>`, held to the figure
     # option the style key stands for.
     **{
-        f"cmp{i}_{style_key}": field_bounds(name)
+        f"cmp{i}_{style_key}": bounds
         for i in (0, 1)
         for style_key, name in STYLE_KEY_FIELDS.items()
+        if (bounds := field_limits(name)) is not None
     },
     **{f"cmp{i}_saccade_width": SACCADE_WIDTH_BOUNDS for i in (0, 1)},
     **{f"cmp{i}_marker_size_range": _MARKER_BOUNDS for i in (0, 1)},

@@ -269,7 +269,15 @@ def option_description(name: str, default: object) -> str:
     that changes its ``default``, or its `figure_fields` entry's own words
     for an option no flag sets."""
     flag = _describing_flag(option_flags(name), default)
-    return _render_flag_help()[flag] if flag else field_help(name)
+    if not flag:
+        return field_help(name)
+    helps = _render_flag_help()
+    if flag not in helps:
+        raise RuntimeError(
+            f"The Code snippet sets {name} with {flag}, which is not a render "
+            "flag with help."
+        )
+    return helps[flag]
 
 
 def _json_hover_fields(value: str) -> list[str]:

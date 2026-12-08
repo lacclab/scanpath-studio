@@ -127,7 +127,18 @@ def test_figure_options_describes_each_option_as_the_registry_does(kind):
             case figure_fields.Choice(values=values):
                 assert (option["type"], option["choices"]) == ("choice", values)
             case _:
-                assert option["type"] == figure_fields._VALUE_TYPES[type(field)]
+                # The names figure_options' docstring documents.
+                documented = {
+                    figure_fields.Switch: "switch",
+                    figure_fields.Color: "color",
+                    figure_fields.Column: "column",
+                    figure_fields.Text: "text",
+                    figure_fields.Pair: "pair",
+                    figure_fields.Many: "names",
+                    figure_fields.Composite: "mapping",
+                    figure_fields.Context: "context",
+                }
+                assert option["type"] == documented[type(field)]
                 assert option["bounds"] is None
 
 

@@ -21,7 +21,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from dataclasses import fields as dataclass_fields
 from functools import partial
-from typing import TYPE_CHECKING, Any, assert_never
+from typing import TYPE_CHECKING, Any, Generic, TypeVar, assert_never
 
 import numpy as np
 import pandas as pd
@@ -264,7 +264,6 @@ from scanpath_studio.data import (
     AOI_TRIAL_ID,
     IDENTITY_SCHEMA_FIELDS,
     PLACEHOLDER_PARTICIPANTS,
-    READING_MEASURE_FIELDS,
     READING_MEASURE_KEYS,
     TEXT_ID_MAPPED,
     UNFIXATED_BLANK_MEASURES,
@@ -321,6 +320,7 @@ from scanpath_studio.data import (
     verbatim_text_plan,
     with_onset_provenance,
 )
+from scanpath_studio.data_fields import ALTERNATIVES, BROUGHT_MEASURES, FIELD, TableKind
 from scanpath_studio.debug_log import timed
 from scanpath_studio.export import (
     DEFAULT_PRINT_DPI,
@@ -434,6 +434,7 @@ from scanpath_studio.session_keys import (
     SINGLE_COMPARE_TOGGLE,
     SINGLE_SHOW_CHIPS,
     SINGLE_TRIAL_ID,
+    CorpusSection,
 )
 from scanpath_studio.similarity import (
     METRICS,
@@ -483,10 +484,6 @@ if TYPE_CHECKING:
 # -----------------------------------------------------------------------------
 # Single Trial Tab
 # -----------------------------------------------------------------------------
-
-
-#: Published section names for bookmarks, recipes and tutorial steps.
-CORPUS_SUBTABS = ("Overview", "Per text", "Per sentence", "Per participant", "Groups")
 
 
 def _safe_filename(text: str) -> str:
@@ -9827,23 +9824,105 @@ def _measure_picker(
     return MEASURES[labels[chosen]]
 
 
-#: Corpus Analysis views whose numbers the app computes from the fixations
-#: (reading speed, regression rate, landing positions, the summary tables)
-#: rather than reading them from the dataset. Shown only when
-#: `constants.computed_measures_enabled`.
-_COMPUTED_READER_VIEWS = frozenset(
-    {
-        "Reading summary",
-        "Progressive vs regressive",
-        "Landing-position curve",
-        "Participant summary table",
-    }
-)
-
-
 def _chart_settings(host):
     """The chart choice and options for the current detailed analysis."""
     return host.popover("Chart settings", icon=ICONS["settings"], on_change="rerun")
+
+
+def _plot_kind_select(host: Any, *, key: str) -> str:
+    """A distribution view's choice of violin or box."""
+    return host.selectbox(
+        "Plot",
+        ["violin", "box"],
+        key=key,
+        format_func=str.capitalize,
+        persist_state="session",
+    )
+
+
+def _aggregate_select(host: Any, *, key: str, help_text: str) -> str:
+    """An Aggregate choice; ``help_text`` says which values it combines."""
+    return host.selectbox(
+        "Aggregate",
+        _AGG_OPTIONS,
+        format_func=str.capitalize,
+        key=key,
+        persist_state="session",
+        help=help_text,
+    )
+
+
+_TREND_AGG_HELP = (
+    "How the measure is combined within each trial (across its words / fixations)."
+)
+
+
+def _measure_frame(
+    measure: Measure, words: pd.DataFrame, fixations: pd.DataFrame
+) -> pd.DataFrame:
+    """The table ``measure``'s values are read from."""
+    return fixations if measure.frame == "fixations" else words
+
+
+def _trial_order_trend(
+    sub: pd.DataFrame,
+    measure: Measure,
+    agg: str,
+    *,
+    of: object,
+    fonts: dict,
+    readers: bool = False,
+) -> tuple[pd.DataFrame, Any]:
+    """``measure`` per trial position in ``sub`` and its trend figure, titled
+    for whom (``of``) it describes; ``readers`` draws a faint line per
+    participant over it.
+
+    Says so when the trial order is inferred rather than recorded.
+    """
+    if not has_explicit_trial_index(sub):
+        st.caption(
+            f"{ICONS['info']} The data has no trial-order column, so this "
+            "order is inferred and may not be the order trials were shown."
+        )
+    x_label = trial_order_label(sub)
+    sub = sub.assign(trial_index=derive_trial_index(sub))
+    df = metric_by_trial_index(sub, measure.column, agg=agg)
+    fig = make_trend_figure(
+        df,
+        x_col="trial_index",
+        x_label=x_label,
+        y_label=measure.axis_label,
+        title=f"{measure.label} by trial order — {of}",
+        break_gaps=True,
+        **fonts,
+    )
+    if readers:
+        per = per_participant_trend(sub, measure.column, agg=agg)
+        for rdr, grp in per.groupby("participant_id"):
+            grp = grp.sort_values("trial_index")
+            gx, gy = break_at_gaps(grp["trial_index"], grp["value"])
+            fig.add_scatter(
+                x=gx,
+                y=gy,
+                mode="lines",
+                line=dict(color="rgba(150,150,150,0.35)", width=1),
+                name=str(rdr),
+                showlegend=False,
+                hoverinfo="skip",
+            )
+    return df, fig
+
+
+def _identity_table(frame: pd.DataFrame) -> None:
+    """``frame`` as a full-width table under the dataset's column labels."""
+    st.dataframe(
+        frame,
+        width="stretch",
+        hide_index=True,
+        column_config=column_label_config(
+            frame.columns, active_all(st.session_state).identity()
+        ),
+    )
 
 
 #: Appended to a measure note when the values are z-scored.
@@ -10976,6 +11055,48 @@ def _recipe_section(section: str):
         _RECIPE_CONTEXT.reset(token)
 
 
+@dataclass(frozen=True, eq=False)
+class CorpusContext:
+    """What every Corpus Analysis section reads.
+
+    The filtered pool, the corpus figure style and the canvas and typography
+    the figures are drawn at. The Overview also draws into the page's
+    navigation row: its profile button beside the destinations
+    (``profile_host``) and its measure picker beside the figure controls
+    (``measure_host``), for the summary unit ``group_by``.
+    """
+
+    words: pd.DataFrame
+    fixations: pd.DataFrame
+    viz_settings: dict
+    canvas_width: int
+    canvas_height: int
+    base_font_size: int
+    font_family: str
+    line_spacing: float = DEFAULT_LINE_SPACING
+    scale_text_to_boxes: bool = True
+    group_by: str = "text"
+    profile_host: Any = None
+    measure_host: Any = None
+
+    @property
+    def fonts(self) -> dict[str, Any]:
+        """The canvas width and typography every corpus chart builder takes."""
+        return {
+            "canvas_width": self.canvas_width,
+            "base_font_size": self.base_font_size,
+            "font_family": self.font_family,
+        }
+
+    @property
+    def colors(self) -> tuple[str, str]:
+        """The palette's primary and secondary colours, for one or two series."""
+        return (
+            self.viz_settings.get("fixation_color", DEFAULT_FIXATION_COLOR),
+            self.viz_settings.get("saccade_color", SACCADE_COLOR),
+        )
+
+
 def render_corpus_analysis_tab(
     words_filtered: pd.DataFrame,
     fixations_filtered: pd.DataFrame,
@@ -11003,15 +11124,17 @@ def render_corpus_analysis_tab(
     token = _RECIPE_CONTEXT.set(dict(recipe_context) if recipe_context else None)
     try:
         _render_corpus_analysis_body(
-            words_filtered,
-            fixations_filtered,
-            canvas_width=canvas_width,
-            canvas_height=canvas_height,
-            base_font_size=base_font_size,
-            font_family=font_family,
-            viz_settings=viz_settings,
-            line_spacing=line_spacing,
-            scale_text_to_boxes=scale_text_to_boxes,
+            CorpusContext(
+                words_filtered,
+                fixations_filtered,
+                viz_settings,
+                canvas_width,
+                canvas_height,
+                base_font_size,
+                font_family,
+                line_spacing,
+                scale_text_to_boxes,
+            ),
             canvas_renderer=canvas_renderer,
             has_raw_gaze=has_raw_gaze,
             dataset_words=words_filtered if dataset_words is None else dataset_words,
@@ -11023,33 +11146,24 @@ def render_corpus_analysis_tab(
 
 
 def _render_corpus_analysis_body(
-    words_filtered: pd.DataFrame,
-    fixations_filtered: pd.DataFrame,
+    ctx: CorpusContext,
     *,
-    canvas_width: int,
-    canvas_height: int,
-    base_font_size: int,
-    font_family: str,
-    viz_settings: dict,
-    line_spacing: float,
-    scale_text_to_boxes: bool,
     canvas_renderer: Callable[[Any], None] | None,
     has_raw_gaze: bool,
     dataset_words: pd.DataFrame,
     can_remap_builtin: bool,
-    raw_gaze: pd.DataFrame | None = None,
+    raw_gaze: pd.DataFrame | None,
 ) -> None:
     """The body of :func:`render_corpus_analysis_tab`."""
+    words = ctx.words
     # The page shows the reading measures the dataset *brought* and computes
     # none. Without one there is nothing to show.
-    if words_filtered.empty and available_measures(
-        dataset_words, None, per_word_only=True
-    ):
+    if words.empty and available_measures(dataset_words, None, per_word_only=True):
         st.info(
             "These trials have no word rows. Open **Edit filters** to include readings with word measures."
         )
         return
-    measures = available_measures(words_filtered, None, per_word_only=True)
+    measures = available_measures(words, None, per_word_only=True)
     if not measures:
         _corpus_unavailable_notice(
             has_aoi_table=not dataset_words.empty,
@@ -11057,14 +11171,7 @@ def _render_corpus_analysis_body(
             can_remap_builtin=can_remap_builtin,
         )
         return
-    common = dict(
-        canvas_width=canvas_width,
-        base_font_size=base_font_size,
-        font_family=font_family,
-    )
-    has_text = corpus_text_column(words_filtered) is not None and carries_mapped_text(
-        words_filtered
-    )
+    has_text = corpus_text_column(words) is not None and carries_mapped_text(words)
     navigation = st.container(
         key="tutorial_corpus_subtabs",
         horizontal=True,
@@ -11081,11 +11188,11 @@ def _render_corpus_analysis_body(
     figure_controls = navigation.container(
         horizontal=True, vertical_alignment="bottom", width="content", gap="xsmall"
     )
-    if section == "Overview":
-        measure_host = figure_controls.container(width=245)
+    overview = section == CorpusSection.OVERVIEW
+    measure_host = figure_controls.container(width=245) if overview else None
     viz_settings = corpus_style_controls(
-        fixations_filtered,
-        words=words_filtered,
+        ctx.fixations,
+        words=words,
         host=figure_controls,
         raw_gaze=raw_gaze,
         # This view renders true-to-scale stimulus figures from the
@@ -11094,55 +11201,35 @@ def _render_corpus_analysis_body(
         canvas_renderer=canvas_renderer,
     )
     corpus_navigation.back_to_summary(destinations, section, has_text=has_text)
-    if (
-        section != "Overview"
-        and AOI_TRIAL_ID in words_filtered
-        and words_filtered[AOI_TRIAL_ID].notna().any()
-    ):
+    if not overview and AOI_TRIAL_ID in words and words[AOI_TRIAL_ID].notna().any():
         st.info(
             "The Words table includes shared stimulus values. Each matching reading displays "
             "a copy, so several participants can show the same source measurement."
         )
     with _recipe_section(section):
-        if section == "Overview":
-            corpus_overview.render_corpus_overview(
-                words_filtered,
+        _SECTION_VIEWS[section](
+            replace(
+                ctx,
+                viz_settings=viz_settings,
                 group_by=group_by,
                 profile_host=destinations,
                 measure_host=measure_host,
-                download=_download_tidy,
-                canvas_width=canvas_width,
-                base_font_size=base_font_size,
-                font_family=font_family,
-                colors=_corpus_series_colors(viz_settings),
             )
-        elif section == "Per text":
-            render_per_text_tab(
-                words_filtered,
-                fixations_filtered,
-                viz_settings=viz_settings,
-                canvas_height=canvas_height,
-                line_spacing=line_spacing,
-                scale_text_to_boxes=scale_text_to_boxes,
-                **common,
-            )
-        elif section == "Per participant":
-            render_per_reader_tab(
-                words_filtered,
-                fixations_filtered,
-                viz_settings=viz_settings,
-                **common,
-            )
-        elif section == "Per sentence":
-            _render_per_sentence_tab(words_filtered, fixations_filtered)
-        elif section == "Groups":
-            render_groups_tab(
-                words_filtered,
-                fixations_filtered,
-                viz_settings=viz_settings,
-                **common,
-            )
+        )
     corpus_navigation.update_bookmark(has_text=has_text, measures=measures)
+
+
+def _render_overview(ctx: CorpusContext) -> None:
+    """The Overview: one summary per text or participant, linked to its profile."""
+    corpus_overview.render_corpus_overview(
+        ctx.words,
+        group_by=ctx.group_by,
+        profile_host=ctx.profile_host,
+        measure_host=ctx.measure_host,
+        download=_download_tidy,
+        colors=ctx.colors,
+        **ctx.fonts,
+    )
 
 
 @st.cache_data(show_spinner="Computing sentence measures…", show_time=True)
@@ -11177,15 +11264,13 @@ _SENTENCE_MEASURE_LABELS = {
 }
 
 
-def _render_per_sentence_tab(
-    words_filtered: pd.DataFrame, fixations_filtered: pd.DataFrame
-) -> None:
+def _render_per_sentence_tab(ctx: CorpusContext) -> None:
     """The Per sentence subtab: one measure per text/sentence, across readers."""
     sentence_table = _c_sentence_measures(
-        words_filtered,
-        fixations_filtered,
-        frame_fingerprint(words_filtered),
-        frame_fingerprint(fixations_filtered),
+        ctx.words,
+        ctx.fixations,
+        frame_fingerprint(ctx.words),
+        frame_fingerprint(ctx.fixations),
     )
     st.caption(
         "One measure per sentence, combined across participants for each "
@@ -11258,14 +11343,6 @@ def _chart(fig) -> None:
     title = _figure_alt(fig, "Corpus chart")
     publication_ui.render(
         fig, title=title, kind="chart", key=publication_ui.chart_key(fig)
-    )
-
-
-def _corpus_series_colors(viz_settings: dict) -> tuple[str, str]:
-    """Palette-derived primary/secondary colours shared by corpus builders."""
-    return (
-        viz_settings.get("fixation_color", DEFAULT_FIXATION_COLOR),
-        viz_settings.get("saccade_color", SACCADE_COLOR),
     )
 
 
@@ -11437,561 +11514,625 @@ def _ordinal(number: int) -> str:
     return f"{number}{suffix}"
 
 
-def render_per_text_tab(
-    words_filtered: pd.DataFrame,
-    fixations_filtered: pd.DataFrame,
-    *,
-    viz_settings: dict,
-    canvas_width: int,
-    canvas_height: int,
-    base_font_size: int,
-    font_family: str,
-    line_spacing: float = DEFAULT_LINE_SPACING,
-    scale_text_to_boxes: bool = True,
+_Scope = TypeVar("_Scope")
+
+
+@dataclass(frozen=True)
+class CorpusView(Generic[_Scope]):
+    """One entry of a Corpus Analysis tab's View menu.
+
+    ``name`` is the menu's value: the string the tab's View widget, the recipes
+    and the Overview's profile links carry. ``title`` is what the menu shows
+    when it differs. A ``computed`` view works its numbers out from the
+    fixations, so it is offered only with `computed_measures_enabled`.
+    """
+
+    name: str
+    render: Callable[[_Scope], None]
+    title: str | None = None
+    computed: bool = False
+
+
+def _view_menu(
+    host, views: tuple[CorpusView[_Scope], ...], *, key: str
+) -> CorpusView[_Scope]:
+    """Draw a tab's View menu over the views this build offers; return the chosen one."""
+    shown = {v.name: v for v in views if computed_measures_enabled() or not v.computed}
+    _drop_stale(key, list(shown))
+    name = host.selectbox(
+        "View",
+        list(shown),
+        key=key,
+        persist_state="session",
+        format_func=lambda option: shown[option].title or option,
+    )
+    return shown[name]
+
+
+@dataclass(frozen=True)
+class _TextMeasure:
+    """Per text's measure and how its values combine."""
+
+    measure: Measure
+    agg: str
+    normalize: bool
+
+    def choices(self) -> dict[str, Any]:
+        return {
+            "measure": self.measure,
+            "aggregation": self.agg,
+            "normalize": self.normalize,
+        }
+
+
+@dataclass(frozen=True, eq=False)
+class _TextScope:
+    """What Per text's views share: the text and screen chosen, and where the
+    measure picker (``top[1]``) and the chart settings (``options``) go."""
+
+    ctx: CorpusContext
+    view: str
+    text_col: str
+    text_id: Any
+    screen_id: Any
+    fkey: Any
+    top: list
+    options: Any
+
+    def recipe(self, **choices: Any) -> dict[str, Any]:
+        """A table's recipe: the view, the text and screen, and ``choices``."""
+        return {
+            "view": self.view,
+            "text": (self.text_col, self.text_id),
+            "screen": self.screen_id,
+            **choices,
+        }
+
+    def per_reader_word(self, m: _TextMeasure) -> pd.DataFrame:
+        return _c_per_reader_word(
+            self.ctx.words,
+            self.text_col,
+            self.text_id,
+            m.measure.key,
+            m.agg,
+            m.normalize,
+            self.fkey,
+            self.screen_id,
+        )
+
+    def cohort_profile(
+        self, m: _TextMeasure, spread: str, min_readers: int
+    ) -> pd.DataFrame:
+        return _c_cohort_profile(
+            self.ctx.words,
+            self.text_col,
+            self.text_id,
+            m.measure.key,
+            m.agg,
+            spread,
+            m.normalize,
+            min_readers,
+            self.fkey,
+            self.screen_id,
+        )
+
+    def contributions(self, m: _TextMeasure) -> pd.DataFrame:
+        return reading_word_contributions(
+            self.ctx.words,
+            self.text_col,
+            self.text_id,
+            m.measure,
+            normalize=m.normalize,
+            screen_id=self.screen_id,
+        )
+
+
+def _text_measure(
+    t: _TextScope, *, per_reader: bool = False, normalizes: bool = True
+) -> _TextMeasure | None:
+    """Per text's measure, aggregate and z-score choices, under a caption
+    saying what one plotted value is.
+
+    A ``per_reader`` view plots one value per participant and word. Normalization
+    is per participant, so a view of one aggregate tint per word
+    (``normalizes=False``) disables the toggle rather than show an inert control.
+    """
+    measure = _measure_picker(
+        t.ctx.words,
+        t.ctx.fixations,
+        key="ptext_measure",
+        host=t.top[1],
+        per_word_only=True,
+    )
+    if measure is None:
+        return None
+    agg = _aggregate_select(
+        t.options,
+        key="ptext_agg",
+        help_text="How values are combined: a participant's repeated trials of "
+        "this text, then each word's values across participants.",
+    )
+    normalize = _normalize_toggle(
+        t.options, key="ptext_norm", disabled=measure.is_rate or not normalizes
+    )
+    st.caption(
+        f"**{t.view}** · "
+        + (
+            f"Each value is one participant on one word (the {agg} of their "
+            "trials of this text)."
+            if per_reader
+            else f"Each word's value is the {agg} across its participants."
+        )
+        + (_Z_NOTE if normalize else ""),
+    )
+    return _TextMeasure(measure, agg, normalize)
+
+
+def _render_text_rates(t: _TextScope) -> None:
+    """Skip / regression rate: each word's share of skips and regressions in."""
+    words = t.ctx.words
+    if not {"skip_flag", "regression_in_flag"} & set(words.columns):
+        st.info(
+            "This dataset maps no skip or regression-in flag, so there is no "
+            "rate to show."
+        )
+        return
+    rates = [
+        name
+        for column, name in (
+            ("skip_flag", "Skip rate"),
+            ("regression_in_flag", "Regression-in rate"),
+        )
+        if column in words
+    ]
+    t.top[1].markdown(" · ".join(rates))
+    min_readers = _min_readers_input(t.options, key="ptext6_min")
+    rate = _c_word_rate(words, t.text_col, t.text_id, min_readers, t.fkey, t.screen_id)
+    rate = _apply_rate_min_readers(st, rate, min_readers)
+    _chart(make_word_rate_figure(rate, **t.ctx.fonts))
+    _download_tidy(
+        st,
+        rate,
+        name=f"word_rates_{t.text_id}.csv",
+        key="dl_ptext6",
+        recipe=t.recipe(min_readers=min_readers),
+    )
+
+
+def _render_text_profiles(t: _TextScope) -> None:
+    """Per-participant profiles: one small profile per participant."""
+    m = _text_measure(t, per_reader=True)
+    if m is None:
+        return
+    overlay = t.options.checkbox(
+        f"Cohort {m.agg}", value=True, key="ptext1_overlay", persist_state="session"
+    )
+    per = t.per_reader_word(m)
+    cohort = None
+    if overlay:
+        coh = t.cohort_profile(m, "SD", 1)
+        cohort = coh[["word_id", "value"]] if not coh.empty else None
+    _chart(
+        make_small_multiples_figure(
+            per,
+            measure_label=m.measure.value_label(normalize=m.normalize),
+            cohort=cohort,
+            aggregate=m.agg,
+            **t.ctx.fonts,
+        )
+    )
+    _download_tidy(
+        st,
+        per,
+        name=f"per_reader_{m.measure.key}_{t.text_id}.csv",
+        key="dl_ptext1",
+        recipe=t.recipe(**m.choices()),
+    )
+
+
+def _render_text_heatmap(t: _TextScope) -> None:
+    """Word × participant heatmap: every participant's value on every word."""
+    m = _text_measure(t, per_reader=True)
+    if m is None:
+        return
+    per = t.per_reader_word(m)
+    _chart(
+        make_word_matrix_heatmap(
+            per,
+            row_col="participant_id",
+            row_label=active_all(st.session_state).field_label("participant_id"),
+            measure_label=m.measure.value_label(normalize=m.normalize),
+            colorscale=t.ctx.viz_settings.get(
+                "heatmap_colorscale", DEFAULT_HEATMAP_COLORSCALE
+            ),
+            **t.ctx.fonts,
+        )
+    )
+    _download_tidy(
+        st,
+        per,
+        name=f"word_reader_{m.measure.key}_{t.text_id}.csv",
+        key="dl_ptext2",
+        recipe=t.recipe(**m.choices()),
+    )
+
+
+def _render_text_cohort_profile(t: _TextScope) -> None:
+    """Cohort profile: each word's value across participants, with its spread."""
+    m = _text_measure(t)
+    if m is None:
+        return
+    measure = m.measure
+    spread = t.options.selectbox(
+        "Spread",
+        _SPREAD_OPTIONS,
+        key="ptext3_spread",
+        persist_state="session",
+        help="The band drawn around each word's value across participants: "
+        "SD, SEM, IQR or a 95% bootstrap confidence interval.",
+    )
+    _spread_note(t.options, spread, m.agg)
+    min_readers = _min_readers_input(t.options, key="ptext3_min")
+    prof = t.cohort_profile(m, spread, min_readers)
+    supported = _apply_min_readers(st, prof, min_readers)
+    if not supported.empty:
+        supported = supported[supported["enough"]]
+    if supported.empty:
+        if prof.empty:
+            st.info(
+                "There are no words with Word IDs in this selection. Choose another text or screen."
+            )
+        elif not prof["n"].gt(0).any():
+            st.info(
+                f"No word has a recorded value for {measure.label} in this selection. Choose another measure or inspect the readings below."
+            )
+        else:
+            st.info(
+                "No word meets **Min participants per word**. Lower it in **Chart settings** or include more readers with **Edit filters**."
+            )
+    else:
+        _chart(
+            make_word_profile_figure(
+                {
+                    f"Cohort ({measure.value_label(normalize=True) if m.normalize and not measure.is_rate else measure.label})": prof
+                },
+                measure_label=measure.value_label(normalize=m.normalize),
+                spread_label="95% bootstrap CI"
+                if effective_spread(spread, m.agg) == "Bootstrap CI"
+                else spread,
+                aggregate=m.agg,
+                colors=t.ctx.colors,
+                **t.ctx.fonts,
+            )
+        )
+    choices = {**m.choices(), "spread": spread, "min_readers": min_readers}
+    _download_tidy(
+        st,
+        supported,
+        name=f"cohort_profile_{measure.key}_{t.text_id}.csv",
+        key="dl_ptext3",
+        recipe=t.recipe(**choices),
+    )
+    _render_profile_readings(t, m, prof)
+    _render_profile_revisions(t, m, supported, choices)
+
+
+def _render_profile_readings(
+    t: _TextScope, m: _TextMeasure, prof: pd.DataFrame
 ) -> None:
+    """The cohort profile's "Readings behind a word": one word's source values."""
+    detail = st.expander(
+        "Readings behind a word", key="ptext3_readings", on_change="rerun"
+    )
+    if not detail.open or prof.empty:
+        return
+    labels = prof.set_index("word_id")["word_text"].to_dict()
+    word = detail.selectbox(
+        "Word to inspect",
+        list(labels),
+        format_func=lambda wid: f"{wid} · {labels[wid]}",
+        key="ptext3_inspect_word",
+    )
+    contributions = t.contributions(m)
+    rows = contributions[contributions["word_id"].eq(word)].copy()
+    reader_values = t.per_reader_word(m)
+    reader_values = reader_values[reader_values["word_id"].eq(word)].set_index(
+        "participant_id"
+    )["value"]
+    rows["reader_value"] = rows["participant_id"].map(reader_values)
+    detail.caption(
+        f"Source values use {m.measure.unit or 'the recorded scale'}. Reader values combine repeated readings by {m.agg}."
+    )
+    detail.dataframe(rows, hide_index=True)
+
+
+def _render_profile_revisions(
+    t: _TextScope, m: _TextMeasure, supported: pd.DataFrame, choices: dict
+) -> None:
+    """The cohort profile's snapshot, and its comparison with an earlier one."""
+    audit = st.expander(
+        "Compare profile revisions", key="ptext3_revisions", on_change="rerun"
+    )
+    if not audit.open:
+        return
+    from .cohort_audit import compare_profiles, profile_snapshot
+
+    context = _RECIPE_CONTEXT.get() or {}
+    written = _tidy_csv(supported, active_all(st.session_state).identity())
+    choices = analysis_choices(
+        text=(t.text_col, t.text_id), screen=t.screen_id, **choices
+    )
+    snapshot = profile_snapshot(
+        t.contributions(m),
+        supported,
+        written,
+        {**choices, "filters": context.get("trial_filters", [])},
+    )
+    audit.caption(
+        "This file contains participant and reading IDs, words and individual observations."
+    )
+    audit.download_button(
+        "Download profile snapshot",
+        data=json.dumps(snapshot, ensure_ascii=False),
+        file_name="cohort_snapshot.json",
+        mime="application/json",
+        on_click="ignore",
+    )
+    prior = audit.file_uploader(
+        "Earlier profile snapshot",
+        type=["json"],
+        key="ptext3_earlier",
+        max_upload_size=upload_limit_mb(),
+    )
+    if prior is None:
+        return
+    try:
+        changes, note = compare_profiles(json.loads(prior.getvalue()), snapshot)
+    except (UnicodeError, ValueError) as exc:
+        audit.error(str(exc))
+        return
+    audit.caption(note)
+    if not changes.empty:
+        audit.dataframe(changes, hide_index=True)
+    else:
+        audit.caption("Reading membership and contributions are identical.")
+
+
+def _render_text_stimulus(t: _TextScope) -> None:
+    """Measure on the stimulus: the text's words tinted by their aggregate value."""
+    m = _text_measure(t, normalizes=False)
+    if m is None:
+        return
+    ctx, measure = t.ctx, m.measure
+    viz_settings = ctx.viz_settings
+    revisions = _c_stimulus_revisions(
+        ctx.words, t.text_col, t.text_id, t.fkey, t.screen_id
+    )
+    chosen = None
+    if len(revisions) > 1:
+        st.warning(
+            "This text has different wording or word boxes across readings. Choose the version to include in the figure."
+        )
+        # A version chosen for another text or screen names no option here.
+        _drop_stale("ptext_stimulus_revision", list(revisions))
+        chosen = st.selectbox(
+            "Stimulus version, by representative reading",
+            list(revisions),
+            index=None,
+            format_func=lambda k: (
+                f"{' / '.join(map(str, k))} · {len(revisions[k])} reading(s)"
+            ),
+            key="ptext_stimulus_revision",
+            persist_state="session",
+        )
+        if chosen is None:
+            return
+    agg_words = _c_word_box_aggregate(
+        ctx.words,
+        t.text_col,
+        t.text_id,
+        measure.key,
+        m.agg,
+        t.fkey,
+        t.screen_id,
+        tuple(revisions[chosen]) if chosen else None,
+    )
+    if agg_words.empty:
+        st.info("This text has no word geometry to tint.")
+        return
+    fig = make_scanpath_figure(
+        agg_words,
+        pd.DataFrame(),
+        canvas_width=int(ctx.canvas_width),
+        canvas_height=int(ctx.canvas_height),
+        base_font_size=int(ctx.base_font_size),
+        font_family=ctx.font_family,
+        x_field="x",
+        y_field="y",
+        column_labels=active_figure_labels(st.session_state, words=agg_words.columns),
+        show_words=True,
+        show_word_labels=viz_settings.get("show_labels", True),
+        show_fixations=False,
+        show_order=False,
+        show_saccades=False,
+        show_heatmap=True,
+        color_by="value",
+        heatmap_metric=None,
+        heatmap_style="Word boxes",
+        heatmap_norm=viz_settings.get("heatmap_norm", "Linear"),
+        marker_size_range=viz_settings.get(
+            "marker_size_range", DEFAULT_MARKER_SIZE_RANGE
+        ),
+        **{
+            name: viz_settings.get(name, field_default(name))
+            for name in INDEX_LABEL_OPTIONS
+        },
+        **{
+            key: viz_settings.get(key, default)
+            for key, default in COLORBAR_DEFAULTS.items()
+        },
+        fixation_color_range=None,
+        heatmap_range=None,
+        heatmap_colorscale=viz_settings.get(
+            "heatmap_colorscale", DEFAULT_HEATMAP_COLORSCALE
+        ),
+        text_color=viz_settings.get("text_color", WORD_LABEL_COLOR),
+        redact_text=viz_settings.get("redact_text", False),
+        background_color=viz_settings.get("background_color"),
+        line_spacing=ctx.line_spacing,
+        scale_text_to_boxes=ctx.scale_text_to_boxes,
+        fit_to_monitor=viz_settings.get("fit_to_monitor", True),
+        crop_margin=viz_settings.get("crop_margin"),
+        word_heatmap_col="value",
+        word_heatmap_title=measure.axis_label,
+    )
+    if chosen:
+        fig.update_layout(
+            meta={**(fig.layout.meta or {}), "representative_reading": list(chosen)}
+        )
+        st.caption(
+            f"Stimulus layout from {md_literal(str(chosen[0]))} / {md_literal(str(chosen[1]))}."
+        )
+    _render_true_scale_chart(fig, key="ptext_stimulus")
+    from . import publication_ui
+
+    publication_ui.render(
+        fig,
+        title=f"{measure.axis_label} · {t.text_id}",
+        kind="chart",
+        key="ptext_stimulus",
+    )
+    values = agg_words[["word_id", "value"]]
+    if chosen:
+        values = values.assign(
+            representative_participant=chosen[0], representative_trial=chosen[1]
+        )
+    _download_tidy(
+        st,
+        values,
+        name=f"stimulus_{measure.key}_{t.text_id}.csv",
+        key="dl_ptext4",
+        recipe=t.recipe(measure=measure, aggregation=m.agg),
+    )
+
+
+def _render_text_feature(t: _TextScope) -> None:
+    """Measure vs feature: each word's value against a linguistic feature."""
+    m = _text_measure(t)
+    if m is None:
+        return
+    feats = available_features(t.ctx.words)
+    if not feats:
+        st.info(
+            "No linguistic features in this dataset: the view reads "
+            "`gpt2_surprisal`, `wordfreq_frequency`, `word_length` and "
+            "`universal_pos`."
+        )
+        return
+    feat_label = st.selectbox("Feature", list(feats), key="ptext5_feat")
+    feature_col, categorical = feats[feat_label]
+    df = _c_word_feature(
+        t.ctx.words,
+        t.text_col,
+        t.text_id,
+        m.measure.key,
+        feature_col,
+        m.agg,
+        m.normalize,
+        t.fkey,
+        t.screen_id,
+    )
+    _chart(
+        make_feature_scatter_figure(
+            df,
+            measure_label=m.measure.value_label(normalize=m.normalize),
+            feature_label=feat_label,
+            categorical=categorical,
+            **t.ctx.fonts,
+        )
+    )
+    _download_tidy(
+        st,
+        df,
+        name=f"feature_{m.measure.key}_{feature_col}_{t.text_id}.csv",
+        key="dl_ptext5",
+        recipe=t.recipe(**m.choices(), feature=feat_label),
+    )
+
+
+#: Per text's views, in menu order.
+_TEXT_VIEWS: tuple[CorpusView[_TextScope], ...] = (
+    CorpusView("Cohort profile", _render_text_cohort_profile),
+    CorpusView("Per-participant profiles", _render_text_profiles),
+    CorpusView("Word × participant heatmap", _render_text_heatmap),
+    CorpusView("Measure on the stimulus", _render_text_stimulus),
+    CorpusView("Measure vs feature", _render_text_feature),
+    CorpusView("Skip / regression rate", _render_text_rates),
+)
+
+
+def render_per_text_tab(ctx: CorpusContext) -> None:
     """*What does this text look like?* — one text, many readers."""
-    if words_filtered.empty or "word_id" not in words_filtered.columns:
+    words = ctx.words
+    if words.empty or "word_id" not in words.columns:
         st.info("Per-text views need a Words table (word ids + reading measures).")
         return
-    fkey = frame_fingerprint(words_filtered)
-    multipart = has_screen_identity(words_filtered)
+    fkey = frame_fingerprint(words)
+    multipart = has_screen_identity(words)
     top = st.columns(
         [2, 3, 1, 2] if multipart else [2, 3, 2], vertical_alignment="bottom"
     )
     text_col, text_id = _text_picker(
-        words_filtered, key="ptext_text", host=top[0], follow_scanpath=True
+        words, key="ptext_text", host=top[0], follow_scanpath=True
     )
     if text_id is None:
         return
     screen_id = (
-        _screen_picker(
-            words_filtered, text_col, text_id, key="ptext_screen", host=top[2]
-        )
+        _screen_picker(words, text_col, text_id, key="ptext_screen", host=top[2])
         if multipart
         else None
     )
     options = _chart_settings(top[-1])
-    view = options.selectbox(
-        "View",
-        [
-            "Cohort profile",
-            "Per-participant profiles",
-            "Word × participant heatmap",
-            "Measure on the stimulus",
-            "Measure vs feature",
-            "Skip / regression rate",
-        ],
-        key="ptext_view",
-        persist_state="session",
-    )
-    fw = dict(
-        canvas_width=canvas_width,
-        base_font_size=base_font_size,
-        font_family=font_family,
+    view = _view_menu(options, _TEXT_VIEWS, key="ptext_view")
+    view.render(
+        _TextScope(ctx, view.name, text_col, text_id, screen_id, fkey, top, options)
     )
 
-    if view == "Skip / regression rate":  # no measure picker
-        if not {"skip_flag", "regression_in_flag"} & set(words_filtered.columns):
-            st.info(
-                "This dataset maps no skip or regression-in flag, so there is no "
-                "rate to show."
-            )
-            return
-        rates = [
-            name
-            for column, name in (
-                ("skip_flag", "Skip rate"),
-                ("regression_in_flag", "Regression-in rate"),
-            )
-            if column in words_filtered
-        ]
-        top[1].markdown(" · ".join(rates))
-        min_readers = _min_readers_input(options, key="ptext6_min")
-        rate = _c_word_rate(
-            words_filtered, text_col, text_id, min_readers, fkey, screen_id
-        )
-        rate = _apply_rate_min_readers(st, rate, min_readers)
-        _chart(make_word_rate_figure(rate, **fw))
-        _download_tidy(
-            st,
-            rate,
-            name=f"word_rates_{text_id}.csv",
-            key="dl_ptext6",
-            recipe=dict(
-                view=view,
-                text=(text_col, text_id),
-                screen=screen_id,
-                min_readers=min_readers,
-            ),
-        )
-        return
 
+@dataclass(frozen=True, eq=False)
+class _ReaderScope:
+    """What Per participant's views share: the participant, and where the
+    measure picker (``measure_host``) and the chart settings go."""
+
+    ctx: CorpusContext
+    view: str
+    pid: Any
+    measure_host: Any
+    settings: Any
+
+    @functools.cached_property
+    def fixations(self) -> pd.DataFrame:
+        """The pool's fixations with the measures the app derives from them."""
+        return _enriched_corpus_fixations(self.ctx.fixations, self.ctx.words)
+
+    def recipe(self, **choices: Any) -> dict[str, Any]:
+        """A table's recipe: the view, the participant and ``choices``."""
+        return {"view": self.view, "reader": self.pid, **choices}
+
+
+def _no_fixations(r: _ReaderScope) -> bool:
+    """Whether a view that plots fixations has none in scope, and says so."""
+    if r.ctx.fixations.empty:
+        st.info("This view needs fixations, and none are in scope.")
+    return r.ctx.fixations.empty
+
+
+def _render_reader_comparison(r: _ReaderScope) -> None:
+    """Compare with other participants: this participant's values beside the rest."""
+    words, settings = r.ctx.words, r.settings
     measure = _measure_picker(
-        words_filtered,
-        fixations_filtered,
-        key="ptext_measure",
-        host=top[1],
-        per_word_only=True,
+        words, r.ctx.fixations, key="prdr_measure", host=r.measure_host
     )
-    if measure is None:
-        return
-    agg = options.selectbox(
-        "Aggregate",
-        _AGG_OPTIONS,
-        format_func=str.capitalize,
-        key="ptext_agg",
-        persist_state="session",
-        help="How values are combined: a participant's repeated trials of this "
-        "text, then each word's values across participants.",
-    )
-    # Normalization is per-reader; it doesn't apply to the single aggregate tint
-    # of the stimulus view, so disable the toggle there rather than show an
-    # inert control.
-    normalize = _normalize_toggle(
-        options,
-        key="ptext_norm",
-        disabled=measure.is_rate or view == "Measure on the stimulus",
-    )
-    st.caption(
-        f"**{view}** · "
-        + (
-            f"Each value is one participant on one word (the {agg} of their "
-            "trials of this text)."
-            if view in ("Per-participant profiles", "Word × participant heatmap")
-            else f"Each word's value is the {agg} across its participants."
-        )
-        + (_Z_NOTE if normalize and view != "Measure on the stimulus" else ""),
-    )
-
-    if view == "Per-participant profiles":
-        overlay = options.checkbox(
-            f"Cohort {agg}", value=True, key="ptext1_overlay", persist_state="session"
-        )
-        per = _c_per_reader_word(
-            words_filtered,
-            text_col,
-            text_id,
-            measure.key,
-            agg,
-            normalize,
-            fkey,
-            screen_id,
-        )
-        cohort = None
-        if overlay:
-            coh = _c_cohort_profile(
-                words_filtered,
-                text_col,
-                text_id,
-                measure.key,
-                agg,
-                "SD",
-                normalize,
-                1,
-                fkey,
-                screen_id,
-            )
-            cohort = coh[["word_id", "value"]] if not coh.empty else None
-        _chart(
-            make_small_multiples_figure(
-                per,
-                measure_label=measure.value_label(normalize),
-                cohort=cohort,
-                aggregate=agg,
-                **fw,
-            )
-        )
-        _download_tidy(
-            st,
-            per,
-            name=f"per_reader_{measure.key}_{text_id}.csv",
-            key="dl_ptext1",
-            recipe=dict(
-                view=view,
-                text=(text_col, text_id),
-                screen=screen_id,
-                measure=measure,
-                aggregation=agg,
-                normalize=normalize,
-            ),
-        )
-    elif view == "Word × participant heatmap":
-        per = _c_per_reader_word(
-            words_filtered,
-            text_col,
-            text_id,
-            measure.key,
-            agg,
-            normalize,
-            fkey,
-            screen_id,
-        )
-        _chart(
-            make_word_matrix_heatmap(
-                per,
-                row_col="participant_id",
-                row_label=active_all(st.session_state).field_label("participant_id"),
-                measure_label=measure.value_label(normalize),
-                colorscale=viz_settings.get(
-                    "heatmap_colorscale", DEFAULT_HEATMAP_COLORSCALE
-                ),
-                **fw,
-            )
-        )
-        _download_tidy(
-            st,
-            per,
-            name=f"word_reader_{measure.key}_{text_id}.csv",
-            key="dl_ptext2",
-            recipe=dict(
-                view=view,
-                text=(text_col, text_id),
-                screen=screen_id,
-                measure=measure,
-                aggregation=agg,
-                normalize=normalize,
-            ),
-        )
-    elif view == "Cohort profile":
-        spread = options.selectbox(
-            "Spread",
-            _SPREAD_OPTIONS,
-            key="ptext3_spread",
-            persist_state="session",
-            help="The band drawn around each word's value across participants: "
-            "SD, SEM, IQR or a 95% bootstrap confidence interval.",
-        )
-        _spread_note(options, spread, agg)
-        min_readers = _min_readers_input(options, key="ptext3_min")
-        prof = _c_cohort_profile(
-            words_filtered,
-            text_col,
-            text_id,
-            measure.key,
-            agg,
-            spread,
-            normalize,
-            min_readers,
-            fkey,
-            screen_id,
-        )
-        supported = _apply_min_readers(st, prof, min_readers)
-        if not supported.empty:
-            supported = supported[supported["enough"]]
-        if supported.empty:
-            if prof.empty:
-                st.info(
-                    "There are no words with Word IDs in this selection. Choose another text or screen."
-                )
-            elif not prof["n"].gt(0).any():
-                st.info(
-                    f"No word has a recorded value for {measure.label} in this selection. Choose another measure or inspect the readings below."
-                )
-            else:
-                st.info(
-                    "No word meets **Min participants per word**. Lower it in **Chart settings** or include more readers with **Edit filters**."
-                )
-        else:
-            _chart(
-                make_word_profile_figure(
-                    {
-                        f"Cohort ({measure.value_label(True) if normalize and not measure.is_rate else measure.label})": prof
-                    },
-                    measure_label=measure.value_label(normalize),
-                    spread_label="95% bootstrap CI"
-                    if effective_spread(spread, agg) == "Bootstrap CI"
-                    else spread,
-                    aggregate=agg,
-                    colors=_corpus_series_colors(viz_settings),
-                    **fw,
-                )
-            )
-        _download_tidy(
-            st,
-            supported,
-            name=f"cohort_profile_{measure.key}_{text_id}.csv",
-            key="dl_ptext3",
-            recipe=dict(
-                view=view,
-                text=(text_col, text_id),
-                screen=screen_id,
-                measure=measure,
-                aggregation=agg,
-                normalize=normalize,
-                spread=spread,
-                min_readers=min_readers,
-            ),
-        )
-        detail = st.expander(
-            "Readings behind a word", key="ptext3_readings", on_change="rerun"
-        )
-        if detail.open and not prof.empty:
-            labels = prof.set_index("word_id")["word_text"].to_dict()
-            word = detail.selectbox(
-                "Word to inspect",
-                list(labels),
-                format_func=lambda wid: f"{wid} · {labels[wid]}",
-                key="ptext3_inspect_word",
-            )
-            contributions = reading_word_contributions(
-                words_filtered,
-                text_col,
-                text_id,
-                measure,
-                normalize=normalize,
-                screen_id=screen_id,
-            )
-            rows = contributions[contributions["word_id"].eq(word)].copy()
-            reader_values = _c_per_reader_word(
-                words_filtered,
-                text_col,
-                text_id,
-                measure.key,
-                agg,
-                normalize,
-                fkey,
-                screen_id,
-            )
-            reader_values = reader_values[reader_values["word_id"].eq(word)].set_index(
-                "participant_id"
-            )["value"]
-            rows["reader_value"] = rows["participant_id"].map(reader_values)
-            detail.caption(
-                f"Source values use {measure.unit or 'the recorded scale'}. Reader values combine repeated readings by {agg}."
-            )
-            detail.dataframe(rows, hide_index=True)
-        audit = st.expander(
-            "Compare profile revisions", key="ptext3_revisions", on_change="rerun"
-        )
-        if audit.open:
-            from .cohort_audit import compare_profiles, profile_snapshot
-
-            context = _RECIPE_CONTEXT.get() or {}
-            inputs = reading_word_contributions(
-                words_filtered,
-                text_col,
-                text_id,
-                measure,
-                normalize=normalize,
-                screen_id=screen_id,
-            )
-            written = _tidy_csv(supported, active_all(st.session_state).identity())
-            choices = analysis_choices(
-                text=(text_col, text_id),
-                screen=screen_id,
-                measure=measure,
-                aggregation=agg,
-                normalize=normalize,
-                spread=spread,
-                min_readers=min_readers,
-            )
-            snapshot = profile_snapshot(
-                inputs,
-                supported,
-                written,
-                {**choices, "filters": context.get("trial_filters", [])},
-            )
-            audit.caption(
-                "This file contains participant and reading IDs, words and individual observations."
-            )
-            audit.download_button(
-                "Download profile snapshot",
-                data=json.dumps(snapshot, ensure_ascii=False),
-                file_name="cohort_snapshot.json",
-                mime="application/json",
-                on_click="ignore",
-            )
-            prior = audit.file_uploader(
-                "Earlier profile snapshot",
-                type=["json"],
-                key="ptext3_earlier",
-                max_upload_size=upload_limit_mb(),
-            )
-            if prior is not None:
-                try:
-                    changes, note = compare_profiles(
-                        json.loads(prior.getvalue()), snapshot
-                    )
-                except (UnicodeError, ValueError) as exc:
-                    audit.error(str(exc))
-                else:
-                    audit.caption(note)
-                    if not changes.empty:
-                        audit.dataframe(changes, hide_index=True)
-                    else:
-                        audit.caption(
-                            "Reading membership and contributions are identical."
-                        )
-    elif view == "Measure on the stimulus":  # reads viz_settings
-        revisions = _c_stimulus_revisions(
-            words_filtered, text_col, text_id, fkey, screen_id
-        )
-        chosen = None
-        if len(revisions) > 1:
-            st.warning(
-                "This text has different wording or word boxes across readings. Choose the version to include in the figure."
-            )
-            # A version chosen for another text or screen names no option here.
-            _drop_stale("ptext_stimulus_revision", list(revisions))
-            chosen = st.selectbox(
-                "Stimulus version, by representative reading",
-                list(revisions),
-                index=None,
-                format_func=lambda k: (
-                    f"{' / '.join(map(str, k))} · {len(revisions[k])} reading(s)"
-                ),
-                key="ptext_stimulus_revision",
-                persist_state="session",
-            )
-            if chosen is None:
-                return
-        agg_words = _c_word_box_aggregate(
-            words_filtered,
-            text_col,
-            text_id,
-            measure.key,
-            agg,
-            fkey,
-            screen_id,
-            tuple(revisions[chosen]) if chosen else None,
-        )
-        if agg_words.empty:
-            st.info("This text has no word geometry to tint.")
-            return
-        fig = make_scanpath_figure(
-            agg_words,
-            pd.DataFrame(),
-            canvas_width=int(canvas_width),
-            canvas_height=int(canvas_height),
-            base_font_size=int(base_font_size),
-            font_family=font_family,
-            x_field="x",
-            y_field="y",
-            column_labels=active_figure_labels(
-                st.session_state, words=agg_words.columns
-            ),
-            show_words=True,
-            show_word_labels=viz_settings.get("show_labels", True),
-            show_fixations=False,
-            show_order=False,
-            show_saccades=False,
-            show_heatmap=True,
-            color_by="value",
-            heatmap_metric=None,
-            heatmap_style="Word boxes",
-            heatmap_norm=viz_settings.get("heatmap_norm", "Linear"),
-            marker_size_range=viz_settings.get(
-                "marker_size_range", DEFAULT_MARKER_SIZE_RANGE
-            ),
-            **{
-                name: viz_settings.get(name, field_default(name))
-                for name in INDEX_LABEL_OPTIONS
-            },
-            **{
-                key: viz_settings.get(key, default)
-                for key, default in COLORBAR_DEFAULTS.items()
-            },
-            fixation_color_range=None,
-            heatmap_range=None,
-            heatmap_colorscale=viz_settings.get(
-                "heatmap_colorscale", DEFAULT_HEATMAP_COLORSCALE
-            ),
-            text_color=viz_settings.get("text_color", WORD_LABEL_COLOR),
-            redact_text=viz_settings.get("redact_text", False),
-            background_color=viz_settings.get("background_color"),
-            line_spacing=line_spacing,
-            scale_text_to_boxes=scale_text_to_boxes,
-            fit_to_monitor=viz_settings.get("fit_to_monitor", True),
-            crop_margin=viz_settings.get("crop_margin"),
-            word_heatmap_col="value",
-            word_heatmap_title=measure.axis_label,
-        )
-        if chosen:
-            fig.update_layout(
-                meta={**(fig.layout.meta or {}), "representative_reading": list(chosen)}
-            )
-            st.caption(
-                f"Stimulus layout from {md_literal(str(chosen[0]))} / {md_literal(str(chosen[1]))}."
-            )
-        _render_true_scale_chart(fig, key="ptext_stimulus")
-        from . import publication_ui
-
-        publication_ui.render(
-            fig,
-            title=f"{measure.axis_label} · {text_id}",
-            kind="chart",
-            key="ptext_stimulus",
-        )
-        values = agg_words[["word_id", "value"]]
-        if chosen:
-            values = values.assign(
-                representative_participant=chosen[0], representative_trial=chosen[1]
-            )
-        _download_tidy(
-            st,
-            values,
-            name=f"stimulus_{measure.key}_{text_id}.csv",
-            key="dl_ptext4",
-            recipe=dict(
-                view=view,
-                text=(text_col, text_id),
-                screen=screen_id,
-                measure=measure,
-                aggregation=agg,
-            ),
-        )
-    elif view == "Measure vs feature":
-        feats = available_features(words_filtered)
-        if not feats:
-            st.info(
-                "No linguistic features in this dataset: the view reads "
-                "`gpt2_surprisal`, `wordfreq_frequency`, `word_length` and "
-                "`universal_pos`."
-            )
-            return
-        feat_label = st.selectbox("Feature", list(feats), key="ptext5_feat")
-        feature_col, categorical = feats[feat_label]
-        df = _c_word_feature(
-            words_filtered,
-            text_col,
-            text_id,
-            measure.key,
-            feature_col,
-            agg,
-            normalize,
-            fkey,
-            screen_id,
-        )
-        _chart(
-            make_feature_scatter_figure(
-                df,
-                measure_label=measure.value_label(normalize),
-                feature_label=feat_label,
-                categorical=categorical,
-                **fw,
-            )
-        )
-        _download_tidy(
-            st,
-            df,
-            name=f"feature_{measure.key}_{feature_col}_{text_id}.csv",
-            key="dl_ptext5",
-            recipe=dict(
-                view=view,
-                text=(text_col, text_id),
-                screen=screen_id,
-                measure=measure,
-                aggregation=agg,
-                normalize=normalize,
-                feature=feat_label,
-            ),
-        )
-
-
-def _render_reader_comparison(
-    words, fixations, pid, colors, figure_settings, measure_host, settings
-) -> None:
-    measure = _measure_picker(words, fixations, key="prdr_measure", host=measure_host)
     if measure is None:
         return
     normalize = False
@@ -12000,28 +12141,18 @@ def _render_reader_comparison(
             "Each measured word counts once here. The participant summary gives each reading equal weight."
         )
     else:
-        kind = settings.selectbox(
-            "Plot",
-            ["violin", "box"],
-            key="prdr7_kind",
-            format_func=str.capitalize,
-            persist_state="session",
-        )
+        kind = _plot_kind_select(settings, key="prdr7_kind")
         normalize = _normalize_toggle(settings, key="prdr7_norm")
         settings.caption(
             "Wider parts of a violin show where more values fall."
             if kind == "violin"
             else "The box covers the middle half of the values. Its center line marks the median."
         )
-    frame = (
-        _enriched_corpus_fixations(fixations, words)
-        if measure.frame == "fixations"
-        else words
-    )
+    frame = r.fixations if measure.frame == "fixations" else words
     groups = _c_reader_vs_cohort(
-        frame, pid, measure.key, normalize, frame_fingerprint(frame)
+        frame, r.pid, measure.key, normalize, frame_fingerprint(frame)
     )
-    participant = f"Participant {pid}"
+    participant = f"Participant {r.pid}"
     if not groups:
         st.info(
             "Nobody in the selected trials has a value for this measure. Choose another measure or change the trial filters."
@@ -12049,357 +12180,258 @@ def _render_reader_comparison(
     if "Cohort" in groups:
         note += " Other participants’ values are pooled across their selected readings."
     st.caption(note)
+    colors = r.ctx.colors
     _chart(
         make_distribution_figure(
             {labels[name]: values for name, values in groups.items()},
-            metric_label=measure.value_label(normalize),
+            metric_label=measure.value_label(normalize=normalize),
             kind=kind,
             colors=colors if "This participant" in groups else colors[1:],
-            **figure_settings,
+            **r.ctx.fonts,
         )
     )
 
 
-def render_per_reader_tab(
-    words_filtered: pd.DataFrame,
-    fixations_filtered: pd.DataFrame,
-    *,
-    viz_settings: dict,
-    canvas_width: int,
-    base_font_size: int,
-    font_family: str,
-) -> None:
+def _render_reading_summary(r: _ReaderScope) -> None:
+    """Reading summary: this participant's headline numbers, ranked among the others."""
+    words, fix_e, pid = r.ctx.words, r.fixations, r.pid
+    summary = reader_summary(words, fix_e, pid)
+    cohort = _c_cohort_summary(
+        words, fix_e, frame_fingerprint(words), frame_fingerprint(fix_e)
+    )
+    speed_estimated = summary.get("reading_time_source") == READING_TIME_ESTIMATED
+    if speed_estimated:
+        st.caption(
+            "This data has no fixation timestamps, so reading speed is "
+            "estimated from the summed fixation durations, without the time "
+            "between fixations."
+        )
+    # `st.metric(icon=…)`: six numbers in one row read as an
+    # undifferentiated wall; the glyph is what lets you find "the speed one"
+    # without reading every label. Chosen to say what the number *is*, not to
+    # decorate — speed, duration, count, direction of travel.
+    specs = [
+        (
+            "wpm",
+            "Reading speed (estimate)" if speed_estimated else "Reading speed",
+            "{:.0f} wpm",
+            ICONS["reading_speed"],
+        ),
+        ("mean_fixation_ms", "Mean fixation", "{:.0f} ms", ICONS["fixation_duration"]),
+        ("n_fixations", "Fixations", "{:.0f}", ICONS["fixations"]),
+        ("regression_rate", "Regression rate", "{:.0%}", ICONS["regressions"]),
+        ("skip_rate", "Skip rate", "{:.0%}", ICONS["skip_rate"]),
+        ("mean_saccade_px", "Mean saccade", "{:.1f} px", ICONS["saccade_amplitude"]),
+    ]
+    present = [s for s in specs if s[0] in summary]
+    cols = st.columns(len(present)) if present else []
+    for col, (skey, label, fmt, icon) in zip(cols, present):
+        value = summary.get(skey)
+        pct, n_others = _percentile_among_others(cohort, pid, skey, value)
+        col.metric(
+            label,
+            fmt.format(value) if value is not None else "—",
+            delta=(
+                f"{_ordinal(round(pct))} percentile of {n_others}"
+                if pct is not None
+                else None
+            ),
+            delta_color="off",
+            icon=icon,
+        )
+    st.caption(
+        f"**Reading summary** · Participant {md_literal(pid)} compared with the others in the selection. "
+        "Each percentile shows the percentage of other participants with a "
+        "lower value for that measure. The count includes only participants "
+        "with a value; no percentile is shown when none are available."
+    )
+    trials = _c_trial_summary(
+        words, fix_e, frame_fingerprint(words), frame_fingerprint(fix_e)
+    )
+    trials = trials[trials["participant_id"].astype(str) == str(pid)]
+    with st.expander("Summary tables", expanded=False):
+        reader_table, trial_table = st.tabs(["Participant", "Trials"])
+        with reader_table:
+            selected_reader = cohort[cohort["participant_id"].astype(str) == str(pid)]
+            _identity_table(selected_reader)
+            _download_tidy(
+                st,
+                selected_reader,
+                name=f"reader_summary_{pid}.csv",
+                key="dl_prdr8_reader",
+                recipe=r.recipe(),
+            )
+        with trial_table:
+            _render_trials_with_open_button(trials, pid, key="prdr8")
+            _download_tidy(
+                st,
+                trials,
+                name=f"trial_summaries_{pid}.csv",
+                key="dl_prdr8_trials",
+                recipe=r.recipe(),
+            )
+
+
+def _render_duration_over_time(r: _ReaderScope) -> None:
+    """Fixation duration over time: a fixation measure along the trial."""
+    if _no_fixations(r):
+        return
+    fix_e = r.fixations
+    measure = _measure_picker(
+        r.ctx.words, fix_e, key="prdr9_measure", host=r.measure_host, fixation_only=True
+    )
+    if measure is None:
+        return
+    # Numbered fixations are not a time axis: without recorded onsets
+    # `timestamp_ms` is 0, 1, 2, … and only the order is offered.
+    x_options = ["order_in_trial"]
+    if not timestamps_synthesized(fix_e):
+        x_options.append("timestamp_ms")
+    if st.session_state.get("prdr9_x") not in (None, *x_options):
+        del st.session_state["prdr9_x"]
+    names = active_all(st.session_state)
+    by = r.settings.selectbox(
+        "X axis",
+        x_options,
+        key="prdr9_x",
+        persist_state="session",
+        format_func=names.field_label,
+    )
+    st.caption(
+        "Each point is this participant's mean over the fixations at that "
+        "point in their trials.",
+    )
+    df = metric_over_time(fix_e, measure, participant_id=r.pid, by=by)
+    _chart(
+        make_trend_figure(
+            df,
+            x_col="x",
+            x_label=names.field_label(by),
+            y_label=measure.axis_label,
+            title=f"{measure.label} over {names.field_label(by)} — {r.pid}",
+            **r.ctx.fonts,
+        )
+    )
+    _download_tidy(
+        st,
+        df,
+        name=f"over_time_{measure.key}_{r.pid}.csv",
+        key="dl_prdr9",
+        recipe=r.recipe(measure=measure, x_axis=by),
+    )
+
+
+def _render_saccade_vs_duration(r: _ReaderScope) -> None:
+    """Saccade vs fixation duration: each fixation against its incoming saccade."""
+    if _no_fixations(r):
+        return
+    df = saccade_vs_duration(r.fixations, participant_id=r.pid)
+    _chart(
+        make_density_scatter_figure(
+            df,
+            x_col="duration_ms",
+            y_col="saccade_amplitude",
+            x_label="Fixation duration (ms)",
+            y_label="Incoming saccade amplitude (px)",
+            **r.ctx.fonts,
+        )
+    )
+
+
+def _render_progression(r: _ReaderScope) -> None:
+    """Progressive vs regressive: the participant's forward and backward moves."""
+    df = progressive_regressive_counts(r.fixations, participant_id=r.pid)
+    if df.empty:
+        st.info("This view needs fixations assigned to words to classify regressions.")
+        return
+    _chart(make_progression_figure(df, **r.ctx.fonts))
+    _download_tidy(
+        st,
+        df,
+        name=f"progression_{r.pid}.csv",
+        key="dl_prdr11",
+        recipe=r.recipe(),
+    )
+
+
+def _render_landing_curve(r: _ReaderScope) -> None:
+    """Landing-position curve: where in a word the first fixation lands."""
+    vals = landing_positions(r.ctx.words, r.fixations, participant_id=r.pid)
+    if vals.size == 0:
+        st.info(
+            "This view needs first-fixation landing positions, which come "
+            "from fixation positions and word boxes."
+        )
+        return
+    _chart(make_landing_curve_figure(vals, **r.ctx.fonts))
+
+
+def _render_reader_trend(r: _ReaderScope) -> None:
+    """Per-trial trend: one value per trial, in the order the trials were read."""
+    words, fix_e = r.ctx.words, r.fixations
+    measure = _measure_picker(words, fix_e, key="prdr_measure", host=r.measure_host)
+    if measure is None:
+        return
+    agg = _aggregate_select(r.settings, key="prdr13_agg", help_text=_TREND_AGG_HELP)
+    st.caption(
+        f"Each point is one trial: the {agg} over its "
+        f"{'fixations' if measure.frame == 'fixations' else 'words'}.",
+    )
+    frame = _measure_frame(measure, words, fix_e)
+    sub = frame[frame["participant_id"].astype(str) == str(r.pid)]
+    df, fig = _trial_order_trend(sub, measure, agg, of=r.pid, fonts=r.ctx.fonts)
+    _chart(fig)
+    _download_tidy(
+        st,
+        df,
+        name=f"trend_{measure.key}_{r.pid}.csv",
+        key="dl_prdr13",
+        recipe=r.recipe(measure=measure, aggregation=agg),
+    )
+
+
+#: Per participant's views, in menu order.
+_READER_VIEWS: tuple[CorpusView[_ReaderScope], ...] = (
+    CorpusView(
+        "Distribution vs cohort",
+        _render_reader_comparison,
+        title="Compare with other participants",
+    ),
+    CorpusView("Reading summary", _render_reading_summary, computed=True),
+    CorpusView("Fixation duration over time", _render_duration_over_time),
+    CorpusView("Saccade vs fixation duration", _render_saccade_vs_duration),
+    CorpusView("Progressive vs regressive", _render_progression, computed=True),
+    CorpusView("Landing-position curve", _render_landing_curve, computed=True),
+    CorpusView("Per-trial trend", _render_reader_trend),
+)
+
+
+def render_per_reader_tab(ctx: CorpusContext) -> None:
     """*What does this participant look like?* — one participant, many
     trials."""
-    views = [
-        "Distribution vs cohort",
-        "Reading summary",
-        "Fixation duration over time",
-        "Saccade vs fixation duration",
-        "Progressive vs regressive",
-        "Landing-position curve",
-        "Per-trial trend",
-    ]
-    if not computed_measures_enabled():
-        # Their numbers are worked out by the app from the fixations, not read
-        # from the dataset, and stay behind the experimental flag until checked
-        # by hand.
-        views = [v for v in views if v not in _COMPUTED_READER_VIEWS]
-    if fixations_filtered.empty and words_filtered.empty:
+    if ctx.fixations.empty and ctx.words.empty:
         st.info("No data after filtering.")
         return
     # Keyed → the tutorial's "pick the reader, then the view" step.
     top = st.container(key="tutorial_per_reader_view").columns(
         [2, 3, 2], vertical_alignment="bottom"
     )
-    pid = _participant_picker(
-        words_filtered, fixations_filtered, key="prdr_pid", host=top[0]
-    )
+    pid = _participant_picker(ctx.words, ctx.fixations, key="prdr_pid", host=top[0])
     if pid is None:
         st.info("No participant column found.")
         return
-    if st.session_state.get("prdr_view") not in (None, *views):
-        del st.session_state["prdr_view"]
     settings = _chart_settings(top[2])
-    view = settings.selectbox(
-        "View",
-        views,
-        key="prdr_view",
-        persist_state="session",
-        format_func=lambda name: (
-            "Compare with other participants"
-            if name == "Distribution vs cohort"
-            else name
-        ),
-    )
-    if (
-        view in ("Fixation duration over time", "Saccade vs fixation duration")
-        and fixations_filtered.empty
-    ):
-        st.info("This view needs fixations, and none are in scope.")
-        return
-    fw = dict(
-        canvas_width=canvas_width,
-        base_font_size=base_font_size,
-        font_family=font_family,
-    )
-
-    if view == "Distribution vs cohort":
-        _render_reader_comparison(
-            words_filtered,
-            fixations_filtered,
-            pid,
-            _corpus_series_colors(viz_settings),
-            fw,
-            top[1],
-            settings,
-        )
-        return
-    fix_e = _enriched_corpus_fixations(fixations_filtered, words_filtered)
-    if view == "Reading summary":
-        summary = reader_summary(words_filtered, fix_e, pid)
-        cohort = _c_cohort_summary(
-            words_filtered,
-            fix_e,
-            frame_fingerprint(words_filtered),
-            frame_fingerprint(fix_e),
-        )
-        speed_estimated = summary.get("reading_time_source") == READING_TIME_ESTIMATED
-        if speed_estimated:
-            st.caption(
-                "This data has no fixation timestamps, so reading speed is "
-                "estimated from the summed fixation durations, without the time "
-                "between fixations."
-            )
-        # `st.metric(icon=…)`: six numbers in one row read as an
-        # undifferentiated wall; the glyph is what lets you find "the speed one"
-        # without reading every label. Chosen to say what the number *is*, not to
-        # decorate — speed, duration, count, direction of travel.
-        specs = [
-            (
-                "wpm",
-                "Reading speed (estimate)" if speed_estimated else "Reading speed",
-                "{:.0f} wpm",
-                ICONS["reading_speed"],
-            ),
-            (
-                "mean_fixation_ms",
-                "Mean fixation",
-                "{:.0f} ms",
-                ICONS["fixation_duration"],
-            ),
-            ("n_fixations", "Fixations", "{:.0f}", ICONS["fixations"]),
-            (
-                "regression_rate",
-                "Regression rate",
-                "{:.0%}",
-                ICONS["regressions"],
-            ),
-            ("skip_rate", "Skip rate", "{:.0%}", ICONS["skip_rate"]),
-            (
-                "mean_saccade_px",
-                "Mean saccade",
-                "{:.1f} px",
-                ICONS["saccade_amplitude"],
-            ),
-        ]
-        present = [s for s in specs if s[0] in summary]
-        cols = st.columns(len(present)) if present else []
-        for col, (skey, label, fmt, icon) in zip(cols, present):
-            value = summary.get(skey)
-            pct, n_others = _percentile_among_others(cohort, pid, skey, value)
-            col.metric(
-                label,
-                fmt.format(value) if value is not None else "—",
-                delta=(
-                    f"{_ordinal(round(pct))} percentile of {n_others}"
-                    if pct is not None
-                    else None
-                ),
-                delta_color="off",
-                icon=icon,
-            )
-        st.caption(
-            f"**Reading summary** · Participant {md_literal(pid)} compared with the others in the selection. "
-            "Each percentile shows the percentage of other participants with a "
-            "lower value for that measure. The count includes only participants "
-            "with a value; no percentile is shown when none are available."
-        )
-        trials = _c_trial_summary(
-            words_filtered,
-            fix_e,
-            frame_fingerprint(words_filtered),
-            frame_fingerprint(fix_e),
-        )
-        trials = trials[trials["participant_id"].astype(str) == str(pid)]
-        with st.expander("Summary tables", expanded=False):
-            reader_table, trial_table = st.tabs(["Participant", "Trials"])
-            with reader_table:
-                selected_reader = cohort[
-                    cohort["participant_id"].astype(str) == str(pid)
-                ]
-                st.dataframe(
-                    selected_reader,
-                    width="stretch",
-                    hide_index=True,
-                    column_config=column_label_config(
-                        selected_reader.columns, active_all(st.session_state).identity()
-                    ),
-                )
-                _download_tidy(
-                    st,
-                    selected_reader,
-                    name=f"reader_summary_{pid}.csv",
-                    key="dl_prdr8_reader",
-                    recipe=dict(view=view, reader=pid),
-                )
-            with trial_table:
-                _render_trials_with_open_button(trials, pid, key="prdr8")
-                _download_tidy(
-                    st,
-                    trials,
-                    name=f"trial_summaries_{pid}.csv",
-                    key="dl_prdr8_trials",
-                    recipe=dict(view=view, reader=pid),
-                )
-    elif view == "Fixation duration over time":
-        measure = _measure_picker(
-            words_filtered, fix_e, key="prdr9_measure", host=top[1], fixation_only=True
-        )
-        if measure is None:
-            return
-        # Numbered fixations are not a time axis: without recorded onsets
-        # `timestamp_ms` is 0, 1, 2, … and only the order is offered.
-        x_options = ["order_in_trial"]
-        if not timestamps_synthesized(fix_e):
-            x_options.append("timestamp_ms")
-        if st.session_state.get("prdr9_x") not in (None, *x_options):
-            del st.session_state["prdr9_x"]
-        names = active_all(st.session_state)
-        by = settings.selectbox(
-            "X axis",
-            x_options,
-            key="prdr9_x",
-            persist_state="session",
-            format_func=names.field_label,
-        )
-        st.caption(
-            "Each point is this participant's mean over the fixations at that "
-            "point in their trials.",
-        )
-        df = metric_over_time(fix_e, measure, participant_id=pid, by=by)
-        _chart(
-            make_trend_figure(
-                df,
-                x_col="x",
-                x_label=names.field_label(by),
-                y_label=measure.axis_label,
-                title=f"{measure.label} over {names.field_label(by)} — {pid}",
-                **fw,
-            )
-        )
-        _download_tidy(
-            st,
-            df,
-            name=f"over_time_{measure.key}_{pid}.csv",
-            key="dl_prdr9",
-            recipe=dict(view=view, reader=pid, measure=measure, x_axis=by),
-        )
-    elif view == "Saccade vs fixation duration":
-        df = saccade_vs_duration(fix_e, participant_id=pid)
-        _chart(
-            make_density_scatter_figure(
-                df,
-                x_col="duration_ms",
-                y_col="saccade_amplitude",
-                x_label="Fixation duration (ms)",
-                y_label="Incoming saccade amplitude (px)",
-                **fw,
-            )
-        )
-    elif view == "Progressive vs regressive":
-        df = progressive_regressive_counts(fix_e, participant_id=pid)
-        if df.empty:
-            st.info(
-                "This view needs fixations assigned to words to classify regressions."
-            )
-            return
-        _chart(make_progression_figure(df, **fw))
-        _download_tidy(
-            st,
-            df,
-            name=f"progression_{pid}.csv",
-            key="dl_prdr11",
-            recipe=dict(view=view, reader=pid),
-        )
-    elif view == "Landing-position curve":
-        vals = landing_positions(words_filtered, fix_e, participant_id=pid)
-        if vals.size == 0:
-            st.info(
-                "This view needs first-fixation landing positions, which come "
-                "from fixation positions and word boxes."
-            )
-            return
-        _chart(make_landing_curve_figure(vals, **fw))
-    elif view == "Per-trial trend":
-        measure = _measure_picker(
-            words_filtered, fix_e, key="prdr_measure", host=top[1]
-        )
-        if measure is None:
-            return
-        agg = settings.selectbox(
-            "Aggregate",
-            _AGG_OPTIONS,
-            format_func=str.capitalize,
-            key="prdr13_agg",
-            persist_state="session",
-            help="How the measure is combined within each trial (across its words / fixations).",
-        )
-        st.caption(
-            f"Each point is one trial: the {agg} over its "
-            f"{'fixations' if measure.frame == 'fixations' else 'words'}.",
-        )
-        frame = fix_e if measure.frame == "fixations" else words_filtered
-        sub = frame[frame["participant_id"].astype(str) == str(pid)].copy()
-        if not has_explicit_trial_index(sub):
-            st.caption(
-                f"{ICONS['info']} The data has no trial-order column, so this "
-                "order is inferred and may not be the order trials were shown."
-            )
-        x_label = trial_order_label(sub)
-        sub["trial_index"] = derive_trial_index(sub)
-        df = metric_by_trial_index(sub, measure.column, agg=agg)
-        _chart(
-            make_trend_figure(
-                df,
-                x_col="trial_index",
-                x_label=x_label,
-                y_label=measure.axis_label,
-                title=f"{measure.label} by trial order — {pid}",
-                break_gaps=True,
-                **fw,
-            )
-        )
-        _download_tidy(
-            st,
-            df,
-            name=f"trend_{measure.key}_{pid}.csv",
-            key="dl_prdr13",
-            recipe=dict(view=view, reader=pid, measure=measure, aggregation=agg),
-        )
+    view = _view_menu(settings, _READER_VIEWS, key="prdr_view")
+    view.render(_ReaderScope(ctx, view.name, pid, top[1], settings))
 
 
-def render_groups_tab(
-    words_filtered: pd.DataFrame,
-    fixations_filtered: pd.DataFrame,
-    *,
-    viz_settings: dict,
-    canvas_width: int,
-    base_font_size: int,
-    font_family: str,
-) -> None:
+def render_groups_tab(ctx: CorpusContext) -> None:
     """Compare two groups or turn the comparison off to profile the first group."""
     toolbar = st.container(horizontal=True, vertical_alignment="bottom")
-    common = dict(
-        canvas_width=canvas_width,
-        base_font_size=base_font_size,
-        font_family=font_family,
-        toolbar=toolbar,
-    )
     if _groups_compare_toggle(toolbar):
-        render_group_comparison_tab(
-            words_filtered,
-            fixations_filtered,
-            viz_settings=viz_settings,
-            **common,
-        )
+        render_group_comparison_tab(ctx, toolbar)
     else:
-        render_per_group_tab(
-            words_filtered,
-            fixations_filtered,
-            viz_settings=viz_settings,
-            **common,
-        )
+        render_per_group_tab(ctx, toolbar)
 
 
 def _groups_compare_toggle(host=None) -> bool:
@@ -12414,36 +12446,218 @@ def _groups_compare_toggle(host=None) -> bool:
     )
 
 
-def render_per_group_tab(
-    words_filtered: pd.DataFrame,
-    fixations_filtered: pd.DataFrame,
-    *,
-    viz_settings: dict,
-    canvas_width: int,
-    base_font_size: int,
-    font_family: str,
-    toolbar=None,
-) -> None:
+@dataclass(frozen=True, eq=False)
+class _GroupScope:
+    """What the one-group views share: the group's definition (``spec``, for
+    the recipes), its words and fixations, and where the measure picker and
+    the chart settings go."""
+
+    ctx: CorpusContext
+    view: str
+    measure_host: Any
+    settings: Any
+    label: str
+    spec: dict
+    words: pd.DataFrame
+    fixations: pd.DataFrame
+    n_readers: int
+    n_fixations: int
+
+    def recipe(self, **choices: Any) -> dict[str, Any]:
+        """A table's recipe: the view, the group, ``choices`` and its counts."""
+        return {
+            "view": self.view,
+            "groups": [(self.label, self.spec)],
+            **choices,
+            "counts": {
+                "group_readers": self.n_readers,
+                "group_fixations": self.n_fixations,
+            },
+        }
+
+
+def _render_group_distribution(g: _GroupScope) -> None:
+    """Distributions: the group's values of one measure."""
+    measure = _measure_picker(
+        g.words, g.fixations, key="pgrp_measure", host=g.measure_host
+    )
+    if measure is None:
+        return
+    kind = _plot_kind_select(g.settings, key="pgrp14_kind")
+    normalize = _normalize_toggle(
+        g.settings, key="pgrp14_norm", disabled=measure.is_rate
+    )
+    st.caption(_observation(measure, normalize))
+    frame = _measure_frame(measure, g.words, g.fixations)
+    _chart(
+        make_distribution_figure(
+            {g.label: measure_values(frame, measure, normalize=normalize)},
+            metric_label=measure.value_label(normalize=normalize),
+            kind=kind,
+            colors=g.ctx.colors,
+            **g.ctx.fonts,
+        )
+    )
+
+
+def _render_group_word_profile(g: _GroupScope) -> None:
+    """Word profile: the group's value at each word of one text."""
+    words, settings = g.words, g.settings
+    text_col, text_id = _text_picker(words, key="pgrp_text")
+    if text_id is None:
+        return
+    measure = _measure_picker(
+        words, g.fixations, key="pgrp_measure", host=g.measure_host, per_word_only=True
+    )
+    if measure is None:
+        return
+    agg = _aggregate_select(
+        settings,
+        key="pgrp15_agg",
+        help_text="How each word's value is combined across the group's participants.",
+    )
+    spread = settings.selectbox(
+        "Spread", _SPREAD_OPTIONS, key="pgrp15_spread", persist_state="session"
+    )
+    st.caption(
+        f"Each point shows the {agg} for one word across the group’s participants."
+    )
+    _spread_note(settings, spread, agg)
+    min_readers = _min_readers_input(settings, key="pgrp15_min")
+    # Same single-screen scoping as the Per text views. There is no free column
+    # on this row for a picker, so the helper's default (the first screen in
+    # reading order) stands and the caption names it — a profile pooled across
+    # screens would be keyed on a `word_id` that means a different word per
+    # screen.
+    screens = text_screen_options(words, text_col, text_id)
+    screen = screens[0] if screens else None
+    prof = _c_cohort_profile(
+        words,
+        text_col,
+        text_id,
+        measure.key,
+        agg,
+        spread,
+        False,
+        min_readers,
+        frame_fingerprint(words),
+        screen,
+    )
+    if len(screens) > 1:
+        st.caption(
+            f"This text spans {len(screens)} screens; showing **{screen}**. Word "
+            "ids restart on each screen, so a profile across screens would mix "
+            "different words."
+        )
+    supported = _apply_min_readers(st, prof, min_readers)
+    _chart(
+        make_word_profile_figure(
+            {g.label: prof},
+            measure_label=measure.axis_label,
+            spread_label=effective_spread(spread, agg),
+            aggregate=agg,
+            colors=g.ctx.colors,
+            **g.ctx.fonts,
+        )
+    )
+    _download_tidy(
+        st,
+        supported,
+        name=f"group_profile_{measure.key}_{text_id}.csv",
+        key="dl_pgrp15",
+        recipe=g.recipe(
+            text=(text_col, text_id),
+            screen=screen,
+            measure=measure,
+            aggregation=agg,
+            normalize=False,
+            spread=spread,
+            min_readers=min_readers,
+        ),
+    )
+
+
+def _render_group_summary_table(g: _GroupScope) -> None:
+    """Participant summary table: the group's participants and trials, one
+    summary row each."""
+    keys = (frame_fingerprint(g.words), frame_fingerprint(g.fixations))
+    table = _c_cohort_summary(g.words, g.fixations, *keys)
+    if table.empty:
+        st.info("No per-participant summaries for this group.")
+        return
+    trials = _c_trial_summary(g.words, g.fixations, *keys)
+    tables = (
+        (table, "group_reader_summaries.csv", "dl_pgrp16"),
+        (trials, "group_trial_summaries.csv", "dl_pgrp16_trials"),
+    )
+    for tab, (frame, name, key) in zip(
+        st.tabs(["Participants", "Trials"]), tables, strict=True
+    ):
+        with tab:
+            _identity_table(frame)
+            _download_tidy(st, frame, name=name, key=key, recipe=g.recipe())
+
+
+def _render_group_trend(g: _GroupScope) -> None:
+    """Group trend: the group's value at each trial position, and optionally
+    each participant's."""
+    measure = _measure_picker(
+        g.words, g.fixations, key="pgrp_measure", host=g.measure_host
+    )
+    if measure is None:
+        return
+    agg = _aggregate_select(g.settings, key="pgrp17_agg", help_text=_TREND_AGG_HELP)
+    show_readers = g.settings.checkbox(
+        "Show each participant",
+        value=False,
+        key="pgrp17_readers",
+        persist_state="session",
+    )
+    st.caption(
+        f"Each trial gets the {agg} over its "
+        f"{'fixations' if measure.frame == 'fixations' else 'words'}; each "
+        "point is the mean of those values over the trials at that position.",
+    )
+    df, fig = _trial_order_trend(
+        _measure_frame(measure, g.words, g.fixations),
+        measure,
+        agg,
+        of=g.label,
+        fonts=g.ctx.fonts,
+        readers=show_readers,
+    )
+    _chart(fig)
+    _download_tidy(
+        st,
+        df,
+        name=f"group_trend_{measure.key}.csv",
+        key="dl_pgrp17",
+        recipe=g.recipe(measure=measure, aggregation=agg),
+    )
+
+
+#: Groups' one-group views, in menu order.
+_GROUP_VIEWS: tuple[CorpusView[_GroupScope], ...] = (
+    CorpusView("Distributions", _render_group_distribution),
+    CorpusView("Word profile", _render_group_word_profile),
+    CorpusView("Participant summary table", _render_group_summary_table, computed=True),
+    CorpusView("Group trend", _render_group_trend),
+)
+
+
+def render_per_group_tab(ctx: CorpusContext, toolbar: Any = None) -> None:
     """*What does this group look like?* — a cohort by the active filter.
 
     The one-group case of the Groups tab (wrapped by ``render_groups_tab``)."""
-    views = [
-        "Distributions",
-        "Word profile",
-        "Participant summary table",
-        "Group trend",
-    ]
-    if not computed_measures_enabled():
-        views = [v for v in views if v not in _COMPUTED_READER_VIEWS]
+    words_filtered, fixations_filtered = ctx.words, ctx.fixations
     if fixations_filtered.empty and words_filtered.empty:
         st.info("No data after filtering.")
         return
-    _drop_stale("pgrp_view", views)
     toolbar = toolbar or st.container(horizontal=True, vertical_alignment="bottom")
     measure_host = toolbar.container()
     editor = toolbar.popover("Edit group", icon=ICONS["edit"], on_change="rerun")
     settings = _chart_settings(toolbar)
-    view = settings.selectbox("View", views, key="pgrp_view", persist_state="session")
+    view = _view_menu(settings, _GROUP_VIEWS, key="pgrp_view")
     spec, label = _render_group_definition(
         words_filtered, fixations_filtered, key="pgrp", two_groups=False, host=editor
     )
@@ -12469,242 +12683,25 @@ def render_per_group_tab(
     n_readers = _cohort_readers(fix_g, words_g)
     n_fix = len(fix_g) if fix_g is not None else 0
     st.caption(
-        f"**{view}** · {md_literal(label)} · {_n_readers(n_readers)}, {plural(n_fix, 'fixation')} in scope."
+        f"**{view.name}** · {md_literal(label)} · {_n_readers(n_readers)}, {plural(n_fix, 'fixation')} in scope."
     )
     if (words_g is None or words_g.empty) and (fix_g is None or fix_g.empty):
         st.info("This group is empty. Widen its definition.")
         return
-    fw = dict(
-        canvas_width=canvas_width,
-        base_font_size=base_font_size,
-        font_family=font_family,
-    )
-
-    if view == "Distributions":
-        measure = _measure_picker(words_g, fix_g, key="pgrp_measure", host=measure_host)
-        if measure is None:
-            return
-        kind = settings.selectbox(
-            "Plot",
-            ["violin", "box"],
-            key="pgrp14_kind",
-            format_func=str.capitalize,
-            persist_state="session",
-        )
-        normalize = _normalize_toggle(
-            settings, key="pgrp14_norm", disabled=measure.is_rate
-        )
-        st.caption(_observation(measure, normalize))
-        frame = fix_g if measure.frame == "fixations" else words_g
-        vals = measure_values(frame, measure, normalize=normalize)
-        _chart(
-            make_distribution_figure(
-                {label: vals},
-                metric_label=measure.value_label(normalize),
-                kind=kind,
-                colors=_corpus_series_colors(viz_settings),
-                **fw,
-            )
-        )
-    elif view == "Word profile":
-        text_col, text_id = _text_picker(words_g, key="pgrp_text")
-        if text_id is None:
-            return
-        measure = _measure_picker(
-            words_g, fix_g, key="pgrp_measure", host=measure_host, per_word_only=True
-        )
-        if measure is None:
-            return
-        agg = settings.selectbox(
-            "Aggregate",
-            _AGG_OPTIONS,
-            format_func=str.capitalize,
-            key="pgrp15_agg",
-            persist_state="session",
-            help="How each word's value is combined across the group's participants.",
-        )
-        spread = settings.selectbox(
-            "Spread", _SPREAD_OPTIONS, key="pgrp15_spread", persist_state="session"
-        )
-        st.caption(
-            f"Each point shows the {agg} for one word across the group’s participants."
-        )
-        _spread_note(settings, spread, agg)
-        min_readers = _min_readers_input(settings, key="pgrp15_min")
-        # Same single-screen scoping as the Per text views. There is no
-        # free column on this row for a picker, so the helper's default (the
-        # first screen in reading order) stands and the caption names it — a
-        # profile pooled across screens would be keyed on a `word_id` that means
-        # a different word per screen.
-        grp_screens = text_screen_options(words_g, text_col, text_id)
-        prof = _c_cohort_profile(
+    view.render(
+        _GroupScope(
+            ctx,
+            view.name,
+            measure_host,
+            settings,
+            label,
+            spec,
             words_g,
-            text_col,
-            text_id,
-            measure.key,
-            agg,
-            spread,
-            False,
-            min_readers,
-            frame_fingerprint(words_g),
-            grp_screens[0] if grp_screens else None,
+            fix_g,
+            n_readers,
+            n_fix,
         )
-        if len(grp_screens) > 1:
-            st.caption(
-                f"This text spans {len(grp_screens)} screens; showing "
-                f"**{grp_screens[0]}**. Word ids restart on each screen, so a "
-                "profile across screens would mix different words."
-            )
-        supported = _apply_min_readers(st, prof, min_readers)
-        _chart(
-            make_word_profile_figure(
-                {label: prof},
-                measure_label=measure.axis_label,
-                spread_label=effective_spread(spread, agg),
-                aggregate=agg,
-                colors=_corpus_series_colors(viz_settings),
-                **fw,
-            )
-        )
-        _download_tidy(
-            st,
-            supported,
-            name=f"group_profile_{measure.key}_{text_id}.csv",
-            key="dl_pgrp15",
-            recipe=dict(
-                view=view,
-                groups=[(label, spec)],
-                text=(text_col, text_id),
-                screen=grp_screens[0] if grp_screens else None,
-                measure=measure,
-                aggregation=agg,
-                normalize=False,
-                spread=spread,
-                min_readers=min_readers,
-                counts={"group_readers": n_readers, "group_fixations": n_fix},
-            ),
-        )
-    elif view == "Participant summary table":
-        table = _c_cohort_summary(
-            words_g, fix_g, frame_fingerprint(words_g), frame_fingerprint(fix_g)
-        )
-        if table.empty:
-            st.info("No per-participant summaries for this group.")
-            return
-        trials = _c_trial_summary(
-            words_g, fix_g, frame_fingerprint(words_g), frame_fingerprint(fix_g)
-        )
-        reader_tab, trial_tab = st.tabs(["Participants", "Trials"])
-        with reader_tab:
-            st.dataframe(
-                table,
-                width="stretch",
-                hide_index=True,
-                column_config=column_label_config(
-                    table.columns, active_all(st.session_state).identity()
-                ),
-            )
-            _download_tidy(
-                st,
-                table,
-                name="group_reader_summaries.csv",
-                key="dl_pgrp16",
-                recipe=dict(
-                    view=view,
-                    groups=[(label, spec)],
-                    counts={"group_readers": n_readers, "group_fixations": n_fix},
-                ),
-            )
-        with trial_tab:
-            st.dataframe(
-                trials,
-                width="stretch",
-                hide_index=True,
-                column_config=column_label_config(
-                    trials.columns, active_all(st.session_state).identity()
-                ),
-            )
-            _download_tidy(
-                st,
-                trials,
-                name="group_trial_summaries.csv",
-                key="dl_pgrp16_trials",
-                recipe=dict(
-                    view=view,
-                    groups=[(label, spec)],
-                    counts={"group_readers": n_readers, "group_fixations": n_fix},
-                ),
-            )
-    elif view == "Group trend":
-        measure = _measure_picker(words_g, fix_g, key="pgrp_measure", host=measure_host)
-        if measure is None:
-            return
-        agg = settings.selectbox(
-            "Aggregate",
-            _AGG_OPTIONS,
-            format_func=str.capitalize,
-            key="pgrp17_agg",
-            persist_state="session",
-            help="How the measure is combined within each trial (across its words / fixations).",
-        )
-        show_readers = settings.checkbox(
-            "Show each participant",
-            value=False,
-            key="pgrp17_readers",
-            persist_state="session",
-        )
-        st.caption(
-            f"Each trial gets the {agg} over its "
-            f"{'fixations' if measure.frame == 'fixations' else 'words'}; each "
-            "point is the mean of those values over the trials at that position.",
-        )
-        frame = fix_g if measure.frame == "fixations" else words_g
-        sub = frame.copy()
-        if not has_explicit_trial_index(sub):
-            st.caption(
-                f"{ICONS['info']} The data has no trial-order column, so this "
-                "order is inferred and may not be the order trials were shown."
-            )
-        x_label = trial_order_label(sub)
-        sub["trial_index"] = derive_trial_index(sub)
-        df = metric_by_trial_index(sub, measure.column, agg=agg)
-        fig = make_trend_figure(
-            df,
-            x_col="trial_index",
-            x_label=x_label,
-            y_label=measure.axis_label,
-            title=f"{measure.label} by trial order — {label}",
-            break_gaps=True,
-            **fw,
-        )
-        if show_readers:
-            per = per_participant_trend(sub, measure.column, agg=agg)
-            for rdr, grp in per.groupby("participant_id"):
-                grp = grp.sort_values("trial_index")
-                gx, gy = break_at_gaps(grp["trial_index"], grp["value"])
-                fig.add_scatter(
-                    x=gx,
-                    y=gy,
-                    mode="lines",
-                    line=dict(color="rgba(150,150,150,0.35)", width=1),
-                    name=str(rdr),
-                    showlegend=False,
-                    hoverinfo="skip",
-                )
-        _chart(fig)
-        _download_tidy(
-            st,
-            df,
-            name=f"group_trend_{measure.key}.csv",
-            key="dl_pgrp17",
-            recipe=dict(
-                view=view,
-                groups=[(label, spec)],
-                measure=measure,
-                aggregation=agg,
-                counts={"group_readers": n_readers, "group_fixations": n_fix},
-            ),
-        )
+    )
 
 
 def _fmt_stat(value, digits: int = 2) -> str:
@@ -12724,17 +12721,452 @@ def _group_difference_metric(host, label: str, value, measure: Measure) -> None:
         )
 
 
-def render_group_comparison_tab(
-    words_filtered: pd.DataFrame,
-    fixations_filtered: pd.DataFrame,
-    *,
-    viz_settings: dict,
-    canvas_width: int,
-    base_font_size: int,
-    font_family: str,
-    toolbar=None,
-) -> None:
+@dataclass(frozen=True, eq=False)
+class _GroupsScope:
+    """What the two-group views share: each group's definition (``spec_*``,
+    for the recipes), the readings it resolved to (``use_*``, ``readings_*``)
+    and its participants, and where the measure picker and the chart settings
+    go."""
+
+    ctx: CorpusContext
+    view: str
+    measure_host: Any
+    settings: Any
+    label_a: str
+    label_b: str
+    spec_a: dict
+    spec_b: dict
+    use_a: dict
+    use_b: dict
+    readings_a: pd.MultiIndex
+    readings_b: pd.MultiIndex
+    ids_a: set
+    ids_b: set
+
+    @property
+    def shared(self) -> int:
+        """How many participants are in both groups."""
+        return len(self.ids_a & self.ids_b)
+
+    @property
+    def reader_counts(self) -> dict[str, int]:
+        """Each group's participant count, as a recipe records it."""
+        return {"group_a_readers": len(self.ids_a), "group_b_readers": len(self.ids_b)}
+
+    def recipe(
+        self, *, counts: dict[str, int] | None = None, **choices: Any
+    ) -> dict[str, Any]:
+        """A table's recipe: the view, both groups, ``choices`` and ``counts``
+        (each group's participants unless given)."""
+        return {
+            "view": self.view,
+            "groups": [(self.label_a, self.spec_a), (self.label_b, self.spec_b)],
+            **choices,
+            "counts": self.reader_counts if counts is None else counts,
+        }
+
+
+@dataclass(frozen=True, eq=False)
+class _GroupsText:
+    """A two-group word view's text: the words it is read from, the text and
+    screen chosen, and the per-word measure."""
+
+    words: pd.DataFrame
+    text_col: str
+    text_id: Any
+    screen_id: Any
+    measure: Measure
+
+    def choices(self) -> dict[str, Any]:
+        """The text, screen and measure, as a recipe records them."""
+        return {
+            "text": (self.text_col, self.text_id),
+            "screen": self.screen_id,
+            "measure": self.measure,
+        }
+
+
+def _two_group_words(g: _GroupsScope) -> pd.DataFrame | None:
+    """The pool's words cut to the two groups' readings, so the text and screen
+    pickers describe what the groups read. An unrelated reading's fallback ID
+    then cannot make theirs ambiguous. ``None``, after saying why, when the
+    Words table cannot be split into readings."""
+    words = g.ctx.words
+    if words.empty or not (g.use_a and g.use_b):
+        return words
+    if not set(_TRIAL_KEY_COLUMNS) <= set(words):
+        st.info(
+            "To compare words across groups, map the participant and trial IDs in the Words table."
+        )
+        return None
+    codes, word_readings = distinct_key_codes(words, _TRIAL_KEY_COLUMNS)
+    included = word_readings.isin(g.readings_a.union(g.readings_b, sort=False))
+    if included.all():
+        return words
+    scoped = words.loc[included[codes]]
+    assign_derived(scoped, "corpus_group_texts", words, (g.use_a, g.use_b))
+    return scoped
+
+
+def _two_group_text(g: _GroupsScope) -> _GroupsText | None:
+    """A two-group word view's text, screen and per-word measure pickers."""
+    words = _two_group_words(g)
+    if words is None:
+        return None
+    text_col, text_id = _text_picker(words, key="cmp_text")
+    if text_id is None:
+        return None
+    # One screen for both groups, chosen before they are split.
+    screen_id = _screen_picker(words, text_col, text_id, key="cmp_screen")
+    measure = _measure_picker(
+        words,
+        g.ctx.fixations,
+        key="cmp_measure",
+        host=g.measure_host,
+        per_word_only=True,
+    )
+    if measure is None:
+        return None
+    return _GroupsText(words, text_col, text_id, screen_id, measure)
+
+
+def _two_group_measure(g: _GroupsScope) -> Measure | None:
+    """The measure picker of a two-group view of the whole pool."""
+    return _measure_picker(
+        g.ctx.words, g.ctx.fixations, key="cmp_measure", host=g.measure_host
+    )
+
+
+def _render_overlaid_distributions(g: _GroupsScope) -> None:
+    """Overlaid distributions: both groups' values of one measure."""
+    measure = _two_group_measure(g)
+    if measure is None:
+        return
+    kind = _plot_kind_select(g.settings, key="cmp18_kind")
+    normalize = _normalize_toggle(
+        g.settings, key="cmp18_norm", disabled=measure.is_rate
+    )
+    st.caption(f"**{g.view}** · {_observation(measure, normalize)}")
+    groups = two_group_values(
+        _measure_frame(measure, g.ctx.words, g.ctx.fixations),
+        measure,
+        g.use_a,
+        g.use_b,
+        label_a=g.label_a,
+        label_b=g.label_b,
+        normalize=normalize,
+    )
+    _chart(
+        make_distribution_figure(
+            groups,
+            metric_label=measure.value_label(normalize=normalize),
+            kind=kind,
+            colors=g.ctx.colors,
+            **g.ctx.fonts,
+        )
+    )
+
+
+def _render_difference_profile(g: _GroupsScope) -> None:
+    """Difference word profile: group A minus group B at each word of one text."""
+    w = _two_group_text(g)
+    if w is None:
+        return
+    measure = w.measure
+    agg = _aggregate_select(
+        g.settings,
+        key="cmp19_agg",
+        help_text="How each word's value is combined across each group's "
+        "participants, before A−B.",
+    )
+    min_readers = _min_readers_input(
+        g.settings, key="cmp19_min", label="Min participants per group"
+    )
+    st.caption(
+        f"**{g.view}** · Each point is one word: group A's {agg} across its participants "
+        "minus group B's.",
+    )
+    diff = group_word_difference(
+        w.words,
+        w.text_col,
+        w.text_id,
+        measure,
+        g.use_a,
+        g.use_b,
+        agg=agg,
+        min_readers=min_readers,
+        screen_id=w.screen_id,
+    )
+    if "word_text_b" in diff:
+        st.warning(
+            "The groups use different word text at one or more word IDs. The CSV includes both labels for those positions."
+        )
+    diff = _apply_min_readers(st, diff, min_readers)
+    _chart(
+        make_difference_profile_figure(
+            diff,
+            measure_label=measure.axis_label,
+            label_a=g.label_a,
+            label_b=g.label_b,
+            colors=g.ctx.colors,
+            **g.ctx.fonts,
+        )
+    )
+    _download_tidy(
+        st,
+        diff,
+        name=f"difference_{measure.key}_{w.text_id}.csv",
+        key="dl_cmp19",
+        recipe=g.recipe(**w.choices(), aggregation=agg, min_readers=min_readers),
+    )
+
+
+def _render_summary_bars(g: _GroupsScope) -> None:
+    """Side-by-side summary bars: both groups' value of several measures."""
+    words, fixations = g.ctx.words, g.ctx.fixations
+    all_measures = available_measures(words, fixations)
+    labels = {m.label: m.key for m in all_measures}
+    default = [m.label for m in all_measures if m.key in ("fix_dur", "sacc_amp", "tfd")]
+    chosen = g.measure_host.multiselect(
+        "Measures",
+        list(labels),
+        default=default or list(labels)[:3],
+        key="cmp20_measures",
+    )
+    agg = _aggregate_select(
+        g.settings,
+        key="cmp20_agg",
+        help_text="How each measure's values are combined within a group: all its "
+        "words or fixations, pooled across participants.",
+    )
+    # No error bars: a spread over words pooled from the same few
+    # participants overstates how precise a bar is.
+    st.caption(
+        f"**{g.view}** · Each bar is the {agg} of the group's values for that measure, with "
+        "its words or fixations pooled across participants."
+    )
+    measures = [MEASURES[labels[m]] for m in chosen]
+    if not measures:
+        st.info("Pick at least one measure.")
+        return
+    df = paired_group_summary(
+        fixations,
+        measures,
+        g.use_a,
+        g.use_b,
+        agg=agg,
+        label_a=g.label_a,
+        label_b=g.label_b,
+        words=words,
+        fixations=fixations,
+    )
+    _chart(make_paired_bars_figure(df, aggregate=agg, **g.ctx.fonts))
+    _download_tidy(
+        st,
+        df,
+        name="paired_group_means.csv",
+        key="dl_cmp20",
+        recipe=g.recipe(measures=measures, aggregation=agg),
+    )
+
+
+def _render_within_contrast(g: _GroupsScope) -> None:
+    """Within-participant contrast: each participant's A and B means side by side."""
+    measure = _two_group_measure(g)
+    if measure is None:
+        return
+    frame = _measure_frame(measure, g.ctx.words, g.ctx.fixations)
+    table = within_reader_contrast(
+        apply_group(frame, g.use_a),
+        apply_group(frame, g.use_b),
+        measure,
+        participants=g.ids_a | g.ids_b,
+    )
+    differences = table["difference_a_minus_b"].dropna()
+    st.caption(
+        f"**{g.view}** · A = {md_literal(g.label_a)}. B = {md_literal(g.label_b)}. Each cell is one participant’s "
+        f"mean for {measure.value_label(normalize=False)}. {len(differences)} complete pairs. "
+        f"{table['value_a'].isna().sum()} missing A and {table['value_b'].isna().sum()} missing B."
+    )
+    if not differences.empty:
+        _group_difference_metric(
+            st,
+            "Mean within-participant difference (A − B)",
+            differences.mean(),
+            measure,
+        )
+    if measure.is_rate:
+        st.dataframe(
+            table.assign(difference_a_minus_b=100 * table["difference_a_minus_b"]),
+            hide_index=True,
+            column_config={
+                "value_a": st.column_config.NumberColumn("Group A", format="percent"),
+                "value_b": st.column_config.NumberColumn("Group B", format="percent"),
+                "difference_a_minus_b": st.column_config.NumberColumn(
+                    "A − B (percentage points)", format="%.1f"
+                ),
+            },
+        )
+    else:
+        st.dataframe(table, hide_index=True)
+    _download_tidy(
+        st,
+        table,
+        name=f"within_participant_{measure.key}.csv",
+        key="dl_cmp_within",
+        recipe=g.recipe(
+            measure=measure,
+            aggregation="mean",
+            counts={"complete_pairs": len(differences)},
+        ),
+    )
+
+
+def _render_group_means(g: _GroupsScope) -> None:
+    """Group means & difference: each group's mean and their difference,
+    described rather than tested."""
+    measure = _two_group_measure(g)
+    if measure is None:
+        return
+    frame = _measure_frame(measure, g.ctx.words, g.ctx.fixations)
+    by_reader = "participant_id" in frame
+    readings, specs = (g.readings_a, g.readings_b), (g.use_a, g.use_b)
+    a, b = _c_group_means(
+        frame,
+        measure.key,
+        readings,
+        specs,
+        _group_means_key(frame, readings, specs),
+    )
+    observations = "fixations" if measure.frame == "fixations" else "words"
+    observation = (
+        f"For each participant, the mean includes all {observations} with a value "
+        "across their selected trials. Each participant then counts equally in the group mean."
+        if by_reader
+        else f"Participant IDs are missing, so the means pool all measured {observations}."
+    )
+    res = group_mean_difference(a, b)
+    missing = [
+        md_literal(label)
+        for label, n in ((g.label_a, res["n_a"]), (g.label_b, res["n_b"]))
+        if not n
+    ]
+    if missing:
+        st.info(
+            f"No recorded values for {measure.label} in {' or '.join(missing)}. Choose another measure or open **Edit groups**."
+        )
+    unit = "participants" if by_reader else "values"
+    n_word = "participant" if by_reader else "observation"
+    counted = " with a value" if by_reader else ""
+
+    def _stat(value) -> str:
+        if measure.is_rate:
+            return f"{value:.1%}" if pd.notna(value) else "—"
+        text = _fmt_stat(value)
+        return f"{text} {measure.unit}" if measure.unit and text != "—" else text
+
+    cols = st.columns(3)
+    for col, label, side in zip(cols[:2], (g.label_a, g.label_b), "ab", strict=True):
+        col.metric(
+            f"{md_literal(label)} mean",
+            _stat(res[f"mean_{side}"]),
+            delta=f"{plural(res[f'n_{side}'], n_word)}{counted}",
+            delta_color="off",
+            delta_arrow="off",
+        )
+    _group_difference_metric(cols[2], "Difference (A − B)", res["mean_diff"], measure)
+    # Cohen's d pools the two groups' spreads as if they were separate
+    # samples, so it is shown only when no reader is in both groups.
+    show_d = by_reader and not g.shared
+    g.settings.metric(
+        "Standardized difference",
+        _fmt_stat(res["cohen_d"]) if show_d else "—",
+        help="Cohen’s d divides the difference by the pooled standard deviation. "
+        "It needs two participants per group, separate groups and a nonzero pooled spread.",
+    )
+    st.caption(observation)
+    if not show_d:
+        g.settings.caption(
+            "The standardized difference is not shown when participants overlap or participant IDs are missing."
+        )
+    _download_tidy(
+        st,
+        pd.DataFrame(
+            {
+                "group": [g.label_a, g.label_b],
+                "mean": [res["mean_a"], res["mean_b"]],
+                "n": [res["n_a"], res["n_b"]],
+                "n_counts": [unit, unit],
+            }
+        ),
+        name=f"group_means_{measure.key}.csv",
+        key="dl_cmp21",
+        recipe=g.recipe(
+            measure=measure,
+            aggregation="mean",
+            counts={**g.reader_counts, "readers_in_both": g.shared},
+        ),
+    )
+
+
+def _render_two_group_heatmap(g: _GroupsScope) -> None:
+    """Two-group word heatmap: each group's value at each word of one text."""
+    w = _two_group_text(g)
+    if w is None:
+        return
+    agg = _aggregate_select(
+        g.settings,
+        key="cmp22_agg",
+        help_text="How each word's value is combined across each group's participants.",
+    )
+    st.caption(
+        f"**{g.view}** · Each cell is one word in one group: the {agg} across that group's "
+        "participants.",
+    )
+    long = two_group_word_profiles(
+        w.words,
+        w.text_col,
+        w.text_id,
+        w.measure,
+        g.use_a,
+        g.use_b,
+        agg=agg,
+        label_a=g.label_a,
+        label_b=g.label_b,
+        screen_id=w.screen_id,
+    )
+    _chart(
+        make_word_matrix_heatmap(
+            long,
+            row_col="group",
+            measure_label=w.measure.axis_label,
+            row_order=[g.label_a, g.label_b],
+            **g.ctx.fonts,
+        )
+    )
+    _download_tidy(
+        st,
+        long,
+        name=f"two_group_{w.measure.key}_{w.text_id}.csv",
+        key="dl_cmp22",
+        recipe=g.recipe(**w.choices(), aggregation=agg),
+    )
+
+
+#: Groups' two-group views, in menu order.
+_GROUPS_VIEWS: tuple[CorpusView[_GroupsScope], ...] = (
+    CorpusView(corpus_overview.GROUP_MEANS_VIEW, _render_group_means),
+    CorpusView("Overlaid distributions", _render_overlaid_distributions),
+    CorpusView("Difference word profile", _render_difference_profile),
+    CorpusView("Side-by-side summary bars", _render_summary_bars),
+    CorpusView("Within-participant contrast", _render_within_contrast),
+    CorpusView("Two-group word heatmap", _render_two_group_heatmap),
+)
+
+
+def render_group_comparison_tab(ctx: CorpusContext, toolbar: Any = None) -> None:
     """*How do two groups differ?* — two cohorts side by side."""
+    words_filtered, fixations_filtered = ctx.words, ctx.fixations
     if fixations_filtered.empty and words_filtered.empty:
         st.info("No data after filtering.")
         return
@@ -12742,19 +13174,7 @@ def render_group_comparison_tab(
     measure_host = toolbar.container()
     editor = toolbar.popover("Edit groups", icon=ICONS["edit"], on_change="rerun")
     settings = _chart_settings(toolbar)
-    view = settings.selectbox(
-        "View",
-        [
-            corpus_overview.GROUP_MEANS_VIEW,
-            "Overlaid distributions",
-            "Difference word profile",
-            "Side-by-side summary bars",
-            "Within-participant contrast",
-            "Two-group word heatmap",
-        ],
-        key="cmp_view",
-        persist_state="session",
-    )
+    view = _view_menu(settings, _GROUPS_VIEWS, key="cmp_view")
     spec_a, spec_b, label_a, label_b = _render_group_definition(
         words_filtered, fixations_filtered, key="cmp", two_groups=True, host=editor
     )
@@ -12773,10 +13193,22 @@ def render_group_comparison_tab(
     use_a, use_b = cohort_a.spec, cohort_b.spec
     readings_a = _cohort_reading_keys(fixations_filtered, words_filtered, use_a)
     readings_b = _cohort_reading_keys(fixations_filtered, words_filtered, use_b)
-    ids_a = set(readings_a.get_level_values("participant_id"))
-    ids_b = set(readings_b.get_level_values("participant_id"))
-    readers_a, readers_b = len(ids_a), len(ids_b)
-    shared = len(ids_a & ids_b)
+    g = _GroupsScope(
+        ctx,
+        view.name,
+        measure_host,
+        settings,
+        label_a,
+        label_b,
+        spec_a,
+        spec_b,
+        use_a,
+        use_b,
+        readings_a,
+        readings_b,
+        set(readings_a.get_level_values("participant_id")),
+        set(readings_b.get_level_values("participant_id")),
+    )
     if not readings_a.empty and readings_a.equals(readings_b):
         st.info(
             "Both groups contain the same readings. Change a group selection to compare different readings."
@@ -12786,432 +13218,25 @@ def render_group_comparison_tab(
         for group, name in (("Group A", label_a), ("Group B", label_b))
     )
     st.caption(
-        f"**{scope_a}**: {_n_readers(readers_a)} · **{scope_b}**: "
-        f"{_n_readers(readers_b)}"
+        f"**{scope_a}**: {_n_readers(len(g.ids_a))} · **{scope_b}**: "
+        f"{_n_readers(len(g.ids_b))}"
         + (
-            f" · **{shared} in both**, so the two groups are not independent."
-            if shared
+            f" · **{g.shared} in both**, so the two groups are not independent."
+            if g.shared
             else " · no participant in both."
         )
     )
-    fw = dict(
-        canvas_width=canvas_width,
-        base_font_size=base_font_size,
-        font_family=font_family,
-    )
+    view.render(g)
 
-    # The text and screen pickers describe the union of the two groups'
-    # readings. An unrelated reading's fallback ID cannot make theirs ambiguous.
-    if (
-        view in ("Difference word profile", "Two-group word heatmap")
-        and not words_filtered.empty
-        and use_a
-        and use_b
-    ):
-        if not set(_TRIAL_KEY_COLUMNS) <= set(words_filtered):
-            st.info(
-                "To compare words across groups, map the participant and trial IDs in the Words table."
-            )
-            return
-        codes, word_readings = distinct_key_codes(words_filtered, _TRIAL_KEY_COLUMNS)
-        included = word_readings.isin(readings_a.union(readings_b, sort=False))
-        if not included.all():
-            scoped = words_filtered.loc[included[codes]]
-            assign_derived(scoped, "corpus_group_texts", words_filtered, (use_a, use_b))
-            words_filtered = scoped
 
-    if view == "Overlaid distributions":
-        measure = _measure_picker(
-            words_filtered, fixations_filtered, key="cmp_measure", host=measure_host
-        )
-        if measure is None:
-            return
-        kind = settings.selectbox(
-            "Plot",
-            ["violin", "box"],
-            key="cmp18_kind",
-            format_func=str.capitalize,
-            persist_state="session",
-        )
-        normalize = _normalize_toggle(
-            settings, key="cmp18_norm", disabled=measure.is_rate
-        )
-        st.caption(f"**{view}** · {_observation(measure, normalize)}")
-        frame = fixations_filtered if measure.frame == "fixations" else words_filtered
-        groups = two_group_values(
-            frame,
-            measure,
-            use_a,
-            use_b,
-            label_a=label_a,
-            label_b=label_b,
-            normalize=normalize,
-        )
-        _chart(
-            make_distribution_figure(
-                groups,
-                metric_label=measure.value_label(normalize),
-                kind=kind,
-                colors=_corpus_series_colors(viz_settings),
-                **fw,
-            )
-        )
-    elif view == "Difference word profile":
-        text_col, text_id = _text_picker(words_filtered, key="cmp_text")
-        if text_id is None:
-            return
-        # One screen for both groups, chosen before they are split.
-        screen_id = _screen_picker(words_filtered, text_col, text_id, key="cmp_screen")
-        measure = _measure_picker(
-            words_filtered,
-            fixations_filtered,
-            key="cmp_measure",
-            host=measure_host,
-            per_word_only=True,
-        )
-        if measure is None:
-            return
-        agg = settings.selectbox(
-            "Aggregate",
-            _AGG_OPTIONS,
-            format_func=str.capitalize,
-            key="cmp19_agg",
-            persist_state="session",
-            help="How each word's value is combined across each group's participants, before A−B.",
-        )
-        min_readers = _min_readers_input(
-            settings, key="cmp19_min", label="Min participants per group"
-        )
-        st.caption(
-            f"**{view}** · Each point is one word: group A's {agg} across its participants "
-            "minus group B's.",
-        )
-        diff = group_word_difference(
-            words_filtered,
-            text_col,
-            text_id,
-            measure,
-            use_a,
-            use_b,
-            agg=agg,
-            min_readers=min_readers,
-            screen_id=screen_id,
-        )
-        if "word_text_b" in diff:
-            st.warning(
-                "The groups use different word text at one or more word IDs. The CSV includes both labels for those positions."
-            )
-        diff = _apply_min_readers(st, diff, min_readers)
-        _chart(
-            make_difference_profile_figure(
-                diff,
-                measure_label=measure.axis_label,
-                label_a=label_a,
-                label_b=label_b,
-                colors=_corpus_series_colors(viz_settings),
-                **fw,
-            )
-        )
-        _download_tidy(
-            st,
-            diff,
-            name=f"difference_{measure.key}_{text_id}.csv",
-            key="dl_cmp19",
-            recipe=dict(
-                view=view,
-                groups=[
-                    (label_a, spec_a),
-                    (label_b, spec_b),
-                ],
-                text=(text_col, text_id),
-                screen=screen_id,
-                measure=measure,
-                aggregation=agg,
-                min_readers=min_readers,
-                counts={"group_a_readers": readers_a, "group_b_readers": readers_b},
-            ),
-        )
-    elif view == "Side-by-side summary bars":
-        all_measures = available_measures(words_filtered, fixations_filtered)
-        labels = {m.label: m.key for m in all_measures}
-        default = [
-            m.label for m in all_measures if m.key in ("fix_dur", "sacc_amp", "tfd")
-        ]
-        chosen = measure_host.multiselect(
-            "Measures",
-            list(labels),
-            default=default or list(labels)[:3],
-            key="cmp20_measures",
-        )
-        agg = settings.selectbox(
-            "Aggregate",
-            _AGG_OPTIONS,
-            format_func=str.capitalize,
-            key="cmp20_agg",
-            persist_state="session",
-            help="How each measure's values are combined within a group: all its "
-            "words or fixations, pooled across participants.",
-        )
-        # No error bars: a spread over words pooled from the same few
-        # participants overstates how precise a bar is.
-        st.caption(
-            f"**{view}** · Each bar is the {agg} of the group's values for that measure, with "
-            "its words or fixations pooled across participants."
-        )
-        measures = [MEASURES[labels[m]] for m in chosen]
-        if not measures:
-            st.info("Pick at least one measure.")
-            return
-        df = paired_group_summary(
-            fixations_filtered,
-            measures,
-            use_a,
-            use_b,
-            agg=agg,
-            label_a=label_a,
-            label_b=label_b,
-            words=words_filtered,
-            fixations=fixations_filtered,
-        )
-        _chart(make_paired_bars_figure(df, aggregate=agg, **fw))
-        _download_tidy(
-            st,
-            df,
-            name="paired_group_means.csv",
-            key="dl_cmp20",
-            recipe=dict(
-                view=view,
-                groups=[
-                    (label_a, spec_a),
-                    (label_b, spec_b),
-                ],
-                measures=measures,
-                aggregation=agg,
-                counts={"group_a_readers": readers_a, "group_b_readers": readers_b},
-            ),
-        )
-    elif view == "Within-participant contrast":
-        measure = _measure_picker(
-            words_filtered, fixations_filtered, key="cmp_measure", host=measure_host
-        )
-        if measure is None:
-            return
-        frame = fixations_filtered if measure.frame == "fixations" else words_filtered
-        table = within_reader_contrast(
-            apply_group(frame, use_a),
-            apply_group(frame, use_b),
-            measure,
-            participants=ids_a | ids_b,
-        )
-        differences = table["difference_a_minus_b"].dropna()
-        st.caption(
-            f"**{view}** · A = {md_literal(label_a)}. B = {md_literal(label_b)}. Each cell is one participant’s "
-            f"mean for {measure.value_label(False)}. {len(differences)} complete pairs. "
-            f"{table['value_a'].isna().sum()} missing A and {table['value_b'].isna().sum()} missing B."
-        )
-        if not differences.empty:
-            _group_difference_metric(
-                st,
-                "Mean within-participant difference (A − B)",
-                differences.mean(),
-                measure,
-            )
-        if measure.is_rate:
-            st.dataframe(
-                table.assign(difference_a_minus_b=100 * table["difference_a_minus_b"]),
-                hide_index=True,
-                column_config={
-                    "value_a": st.column_config.NumberColumn(
-                        "Group A", format="percent"
-                    ),
-                    "value_b": st.column_config.NumberColumn(
-                        "Group B", format="percent"
-                    ),
-                    "difference_a_minus_b": st.column_config.NumberColumn(
-                        "A − B (percentage points)", format="%.1f"
-                    ),
-                },
-            )
-        else:
-            st.dataframe(table, hide_index=True)
-        _download_tidy(
-            st,
-            table,
-            name=f"within_participant_{measure.key}.csv",
-            key="dl_cmp_within",
-            recipe=dict(
-                view=view,
-                groups=[(label_a, spec_a), (label_b, spec_b)],
-                measure=measure,
-                aggregation="mean",
-                counts={"complete_pairs": len(differences)},
-            ),
-        )
-    elif view == corpus_overview.GROUP_MEANS_VIEW:  # descriptive only
-        measure = _measure_picker(
-            words_filtered, fixations_filtered, key="cmp_measure", host=measure_host
-        )
-        if measure is None:
-            return
-        frame = fixations_filtered if measure.frame == "fixations" else words_filtered
-        by_reader = "participant_id" in frame
-        readings, specs = (readings_a, readings_b), (use_a, use_b)
-        a, b = _c_group_means(
-            frame,
-            measure.key,
-            readings,
-            specs,
-            _group_means_key(frame, readings, specs),
-        )
-        observations = "fixations" if measure.frame == "fixations" else "words"
-        observation = (
-            f"For each participant, the mean includes all {observations} with a value "
-            "across their selected trials. Each participant then counts equally in the group mean."
-            if by_reader
-            else f"Participant IDs are missing, so the means pool all measured {observations}."
-        )
-        res = group_mean_difference(a, b)
-        missing = [
-            md_literal(label)
-            for label, n in ((label_a, res["n_a"]), (label_b, res["n_b"]))
-            if not n
-        ]
-        if missing:
-            st.info(
-                f"No recorded values for {measure.label} in {' or '.join(missing)}. Choose another measure or open **Edit groups**."
-            )
-        unit = "participants" if by_reader else "values"
-        n_word = "participant" if by_reader else "observation"
-        counted = " with a value" if by_reader else ""
-
-        def _stat(value) -> str:
-            if measure.is_rate:
-                return f"{value:.1%}" if pd.notna(value) else "—"
-            text = _fmt_stat(value)
-            return f"{text} {measure.unit}" if measure.unit and text != "—" else text
-
-        cols = st.columns(3)
-        cols[0].metric(
-            f"{md_literal(label_a)} mean",
-            _stat(res["mean_a"]),
-            delta=f"{plural(res['n_a'], n_word)}{counted}",
-            delta_color="off",
-            delta_arrow="off",
-        )
-        cols[1].metric(
-            f"{md_literal(label_b)} mean",
-            _stat(res["mean_b"]),
-            delta=f"{plural(res['n_b'], n_word)}{counted}",
-            delta_color="off",
-            delta_arrow="off",
-        )
-        _group_difference_metric(
-            cols[2], "Difference (A − B)", res["mean_diff"], measure
-        )
-        # Cohen's d pools the two groups' spreads as if they were separate
-        # samples, so it is shown only when no reader is in both groups.
-        show_d = by_reader and not shared
-        settings.metric(
-            "Standardized difference",
-            _fmt_stat(res["cohen_d"]) if show_d else "—",
-            help="Cohen’s d divides the difference by the pooled standard deviation. "
-            "It needs two participants per group, separate groups and a nonzero pooled spread.",
-        )
-        st.caption(observation)
-        if not show_d:
-            settings.caption(
-                "The standardized difference is not shown when participants overlap or participant IDs are missing."
-            )
-        _download_tidy(
-            st,
-            pd.DataFrame(
-                {
-                    "group": [label_a, label_b],
-                    "mean": [res["mean_a"], res["mean_b"]],
-                    "n": [res["n_a"], res["n_b"]],
-                    "n_counts": [unit, unit],
-                }
-            ),
-            name=f"group_means_{measure.key}.csv",
-            key="dl_cmp21",
-            recipe=dict(
-                view=view,
-                groups=[(label_a, spec_a), (label_b, spec_b)],
-                measure=measure,
-                aggregation="mean",
-                counts={
-                    "group_a_readers": readers_a,
-                    "group_b_readers": readers_b,
-                    "readers_in_both": shared,
-                },
-            ),
-        )
-    elif view == "Two-group word heatmap":
-        text_col, text_id = _text_picker(words_filtered, key="cmp_text")
-        if text_id is None:
-            return
-        # One screen for both groups, chosen before they are split.
-        screen_id = _screen_picker(words_filtered, text_col, text_id, key="cmp_screen")
-        measure = _measure_picker(
-            words_filtered,
-            fixations_filtered,
-            key="cmp_measure",
-            host=measure_host,
-            per_word_only=True,
-        )
-        if measure is None:
-            return
-        agg = settings.selectbox(
-            "Aggregate",
-            _AGG_OPTIONS,
-            format_func=str.capitalize,
-            key="cmp22_agg",
-            persist_state="session",
-            help="How each word's value is combined across each group's participants.",
-        )
-        st.caption(
-            f"**{view}** · Each cell is one word in one group: the {agg} across that group's "
-            "participants.",
-        )
-        long = two_group_word_profiles(
-            words_filtered,
-            text_col,
-            text_id,
-            measure,
-            use_a,
-            use_b,
-            agg=agg,
-            label_a=label_a,
-            label_b=label_b,
-            screen_id=screen_id,
-        )
-        _chart(
-            make_word_matrix_heatmap(
-                long,
-                row_col="group",
-                measure_label=measure.axis_label,
-                row_order=[label_a, label_b],
-                **fw,
-            )
-        )
-        _download_tidy(
-            st,
-            long,
-            name=f"two_group_{measure.key}_{text_id}.csv",
-            key="dl_cmp22",
-            recipe=dict(
-                view=view,
-                groups=[
-                    (label_a, spec_a),
-                    (label_b, spec_b),
-                ],
-                text=(text_col, text_id),
-                screen=screen_id,
-                measure=measure,
-                aggregation=agg,
-                counts={"group_a_readers": readers_a, "group_b_readers": readers_b},
-            ),
-        )
+#: Each Corpus Analysis section's view, drawn under its destination.
+_SECTION_VIEWS: dict[CorpusSection, Callable[[CorpusContext], None]] = {
+    CorpusSection.OVERVIEW: _render_overview,
+    CorpusSection.PER_TEXT: render_per_text_tab,
+    CorpusSection.PER_SENTENCE: _render_per_sentence_tab,
+    CorpusSection.PER_PARTICIPANT: render_per_reader_tab,
+    CorpusSection.GROUPS: render_groups_tab,
+}
 
 
 # -----------------------------------------------------------------------------
@@ -15262,8 +15287,7 @@ def _render_data_provenance() -> None:
 def _render_word_reading_measures(words: pd.DataFrame) -> None:
     measures = brought_reading_measures(words)
     if measures:
-        labels = {column: label for _, column, label, *_ in READING_MEASURE_FIELDS}
-        labels.update((m.column, m.label) for m in MEASURES.values())
+        labels = {m.column: m.label for m in MEASURES.values()}
         with st.expander(f"Reading measures in the Words table ({len(measures)})"):
             st.markdown("\n".join(f"- {labels[column]}" for column in measures))
 
@@ -15371,34 +15395,41 @@ def _dataset_statistics(
     }
 
 
-# Friendly field labels for the column-mapping summary, per source table. Box
-# fields are spelled out so the words table reads clearly (e.g. "Box left").
+# Field labels for the column-mapping summary, per source table, in its row
+# order. The summary names the box's x/y plainly; the form adds "(top-left)"
+# to tell them apart from the Edges.
 _WORD_MAPPING_LABELS = {
-    "participant": "Participant ID",
-    "trial": "Trial ID",
-    "word_id": "Word ID",
-    "text": "Word text",
-    "text_id": "Text ID",
-    "line": "Line index",
-    "left": "Box left",
-    "right": "Box right",
-    "top": "Box top",
-    "bottom": "Box bottom",
-    "x": "Box x",
-    "y": "Box y",
-    "width": "Box width",
-    "height": "Box height",
+    key: {"x": "Box x", "y": "Box y"}.get(key, FIELD[TableKind.WORDS, key].label)
+    for key in (
+        "participant",
+        "trial",
+        "word_id",
+        "text",
+        "text_id",
+        "line",
+        "left",
+        "right",
+        "top",
+        "bottom",
+        "x",
+        "y",
+        "width",
+        "height",
+    )
 }
 _FIX_MAPPING_LABELS = {
-    "participant": "Participant ID",
-    "trial": "Trial ID",
-    "x": "X coordinate",
-    "y": "Y coordinate",
-    "duration": "Duration (ms)",
-    "timestamp": "Timestamp (ms)",
-    "fixation_id": "Fixation ID",
-    "text_id": "Text ID",
-    "word_id": "Word ID",
+    key: FIELD[TableKind.FIXATIONS, key].label
+    for key in (
+        "participant",
+        "trial",
+        "x",
+        "y",
+        "duration",
+        "timestamp",
+        "fixation_id",
+        "text_id",
+        "word_id",
+    )
 }
 _RAW_GAZE_MAPPING_LABELS = {spec["key"]: spec["label"] for spec in RAW_GAZE_FIELD_SPECS}
 _MAPPING_TABLES = [
@@ -15473,7 +15504,7 @@ _WORD_REMAP_CANON = {
     "width": "width",
     "height": "height",
     # Each reading measure is stored under its canonical column.
-    **{key: column for key, column, *_ in READING_MEASURE_FIELDS},
+    **{m.schema_key: m.column for m in BROUGHT_MEASURES},
 }
 _FIX_REMAP_CANON = {
     "participant": "participant_id",
@@ -15542,7 +15573,7 @@ def _remap_proposed(schema: dict | None, frame_columns, canon: dict) -> dict:
     for key, canonical in canon.items():
         if canonical not in cols:
             proposed[key] = None
-        elif is_word_box and key in ("x", "y", "width", "height"):
+        elif is_word_box and key in _BOX_ORIGIN_KEYS:
             proposed[key] = canonical
         elif key in READING_MEASURE_KEYS:
             # A stored measure column is what the dataset brought, even in a
@@ -16224,10 +16255,8 @@ def box_edges_note(stored: dict) -> str | None:
     when the box was read as x/y/width/height to begin with.
     """
     names = ColumnNames.from_payload((stored.get("column_names") or {}).get("words"))
-    restated, _unresolved = source_schema(
-        {"x": "x", "y": "y", "width": "width", "height": "height"}, names
-    )
-    edges = [(restated or {}).get(side) for side in ("left", "right", "top", "bottom")]
+    restated, _unresolved = source_schema({key: key for key in _BOX_ORIGIN_KEYS}, names)
+    edges = [(restated or {}).get(side) for side in _BOX_EDGE_KEYS]
     if not all(isinstance(edge, str) for edge in edges):
         return None
     left, right, top, bottom = edges
@@ -17244,8 +17273,8 @@ _SETUP_TABLE_NAMES = {
     "fixations": "Fixations table",
     "raw_gaze": "Raw gaze table",
 }
-_BOX_EDGE_KEYS = ("left", "right", "top", "bottom")
-_BOX_ORIGIN_KEYS = ("x", "y", "width", "height")
+_BOX_EDGE_KEYS = ALTERNATIVES[TableKind.WORDS].groups["edges"]
+_BOX_ORIGIN_KEYS = ALTERNATIVES[TableKind.WORDS].groups["origin"]
 
 
 def _setup_file_mapping(

@@ -7,17 +7,20 @@ import streamlit as st
 from .aggregation import MEASURES, Measure
 from .constants import sentence_analysis_enabled
 from .menu import ARRIVED_KEY
-from .session_keys import CORPUS_GROUP_BY, CORPUS_MEASURE, CORPUS_SUBTAB
+from .session_keys import CORPUS_GROUP_BY, CORPUS_MEASURE, CORPUS_SUBTAB, CorpusSection
 
 DESTINATION_KEY = "corpus_destination"
 _KEYS = (CORPUS_SUBTAB, CORPUS_GROUP_BY, CORPUS_MEASURE)
 _LAST_ROUTE = "_corpus_navigation_route"
-_PROFILE = {"text": "Per text", "participant": "Per participant"}
+_PROFILE = {
+    "text": CorpusSection.PER_TEXT,
+    "participant": CorpusSection.PER_PARTICIPANT,
+}
 _DESTINATIONS = {
-    "Per text": "Texts",
-    "Per participant": "Participants",
-    "Groups": "Groups",
-    "Per sentence": "Sentences",
+    CorpusSection.PER_TEXT: "Texts",
+    CorpusSection.PER_PARTICIPANT: "Participants",
+    CorpusSection.GROUPS: "Groups",
+    CorpusSection.PER_SENTENCE: "Sentences",
 }
 _MEASURES_BY_LABEL = {measure.label: measure for measure in MEASURES.values()}
 
@@ -36,7 +39,7 @@ def open_profile(group_by: str) -> None:
 
 
 def _open_summary(group_by: str) -> None:
-    st.session_state[CORPUS_SUBTAB] = "Overview"
+    st.session_state[CORPUS_SUBTAB] = CorpusSection.OVERVIEW
     st.session_state[CORPUS_GROUP_BY] = group_by
 
 
@@ -45,7 +48,11 @@ def _choose_destination(has_text: bool) -> None:
     destination = state[DESTINATION_KEY]
     if destination == "Groups":
         section = state.get(CORPUS_SUBTAB)
-        if section in ("Overview", "Per text", "Per participant"):
+        if section in (
+            CorpusSection.OVERVIEW,
+            CorpusSection.PER_TEXT,
+            CorpusSection.PER_PARTICIPANT,
+        ):
             detail_key = _detail_measure_key(section)
             measure = (
                 _MEASURES_BY_LABEL.get(state.get(detail_key)) if detail_key else None
@@ -53,9 +60,9 @@ def _choose_destination(has_text: bool) -> None:
             measure = measure or MEASURES.get(state.get(CORPUS_MEASURE))
             if measure is not None:
                 state["cmp_measure"] = state["pgrp_measure"] = measure.label
-        state[CORPUS_SUBTAB] = "Groups"
+        state[CORPUS_SUBTAB] = CorpusSection.GROUPS
     elif destination == "Sentences":
-        state[CORPUS_SUBTAB] = "Per sentence"
+        state[CORPUS_SUBTAB] = CorpusSection.PER_SENTENCE
     elif destination == "Texts" and not has_text:
         open_profile("text")
     else:
@@ -63,13 +70,16 @@ def _choose_destination(has_text: bool) -> None:
 
 
 def _detail_measure_key(section: str) -> str | None:
-    if section == "Groups":
+    if section == CorpusSection.GROUPS:
         return (
             "cmp_measure"
             if st.session_state.get("groups_compare", True)
             else "pgrp_measure"
         )
-    return {"Per text": "ptext_measure", "Per participant": "prdr_measure"}.get(section)
+    return {
+        CorpusSection.PER_TEXT: "ptext_measure",
+        CorpusSection.PER_PARTICIPANT: "prdr_measure",
+    }.get(section)
 
 
 def request_route() -> None:
@@ -77,7 +87,9 @@ def request_route() -> None:
     st.session_state["_corpus_route_requested"] = True
 
 
-def render_chooser(host, *, has_text: bool, measures: list[Measure]) -> tuple[str, str]:
+def render_chooser(
+    host, *, has_text: bool, measures: list[Measure]
+) -> tuple[CorpusSection, str]:
     """Draw one destination control and return its section and summary unit.
 
     One visible destination can represent a summary or its detail. The public
@@ -110,11 +122,18 @@ def render_chooser(host, *, has_text: bool, measures: list[Measure]) -> tuple[st
         section, group, measure = local
 
     options = destinations()
-    if _DESTINATIONS.get(section) not in options:
-        section = "Overview"
-    if section == "Per text":
+    section = (
+        CorpusSection(section)
+        if _DESTINATIONS.get(section) in options
+        else CorpusSection.OVERVIEW
+    )
+    if section == CorpusSection.PER_TEXT:
         group = "Text"
-    elif section == "Per participant" or not has_text or group == "Participant":
+    elif (
+        section == CorpusSection.PER_PARTICIPANT
+        or not has_text
+        or group == "Participant"
+    ):
         group = "Participant"
     else:
         group = "Text"
@@ -161,9 +180,9 @@ def update_bookmark(*, has_text: bool, measures: list[Measure]) -> None:
         if selected in measures:
             state[CORPUS_MEASURE] = selected.key
     address = (
-        section if section != "Overview" else None,
+        section if section != CorpusSection.OVERVIEW else None,
         group
-        if section == "Overview" and group == "Participant" and has_text
+        if section == CorpusSection.OVERVIEW and group == "Participant" and has_text
         else None,
         selected.label if selected != measures[0] else None,
     )
@@ -177,8 +196,10 @@ def update_bookmark(*, has_text: bool, measures: list[Measure]) -> None:
 
 
 def back_to_summary(host, section: str, *, has_text: bool) -> None:
-    if section == "Per participant" or (section == "Per text" and has_text):
-        group = "Text" if section == "Per text" else "Participant"
+    if section == CorpusSection.PER_PARTICIPANT or (
+        section == CorpusSection.PER_TEXT and has_text
+    ):
+        group = "Text" if section == CorpusSection.PER_TEXT else "Participant"
         host.button(
             "Back to texts" if group == "Text" else "Back to participants",
             key="corpus_back_to_summary",

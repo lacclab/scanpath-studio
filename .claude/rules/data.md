@@ -1,6 +1,7 @@
 ---
 paths:
   - "scanpath_studio/data.py"
+  - "scanpath_studio/data_fields.py"
   - "scanpath_studio/column_names.py"
   - "scanpath_studio/multipart.py"
   - "scanpath_studio/metadata.py"
@@ -42,10 +43,12 @@ paths:
   samples, and the Raw gaze layer then turns on by default.
 - **Column auto-detection** (`data.pick_column`) ignores case and separators
   and one trailing unit block (`Fixation Duration [ms]` == `fixation_duration`),
-  so `*_CANDIDATES` lists hold only distinct conventions. A whole-token match
-  (`AOI_LEFT`) is taken only when exactly one column survives it.
-- **`*` on a mapping field means exactly "validation blocks without it."**
-  Without X/Y, fixations whose Word IDs name no word of their trial are refused
+  so a field's `candidates` (`data_fields`) hold only distinct conventions. A
+  whole-token match (`AOI_LEFT`) is taken only when exactly one column
+  survives it.
+- **`*` on a mapping field means exactly "validation blocks without it"**
+  (`Field.required`, or a group of `data_fields.ALTERNATIVES`). Without X/Y,
+  fixations whose Word IDs name no word of their trial are refused
   (`harmonize_frames` → `UnplacedFixationsError`).
 - **pandas joins NaN to NaN** in `merge` and `Series.map(dict)`: drop missing
   keys before any lookup keyed on a word id.

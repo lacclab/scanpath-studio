@@ -177,12 +177,7 @@ def _groups_app():
     tabs.make_paired_bars_figure = spy
     try:
         tabs.render_group_comparison_tab(
-            words,
-            fixations,
-            viz_settings={},
-            canvas_width=2560,
-            base_font_size=16,
-            font_family="Arial",
+            tabs.CorpusContext(words, fixations, {}, 2560, 1440, 16, "Arial")
         )
     finally:
         tabs.make_paired_bars_figure = real
@@ -334,12 +329,10 @@ def test_group_means_without_reader_ids_pool_recorded_values():
 import pandas as pd
 from scanpath_studio import tabs
 
-tabs.render_group_comparison_tab(
+tabs.render_group_comparison_tab(tabs.CorpusContext(
     pd.DataFrame({"first_fixation_ms": [100.0, None, 300.0]}),
-    pd.DataFrame(),
-    viz_settings={}, canvas_width=700,
-    base_font_size=14, font_family="Arial",
-)
+    pd.DataFrame(), {}, 700, 460, 14, "Arial",
+))
 """
     )
     at.session_state["cmp_mode"] = "Independent filter sets"

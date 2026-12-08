@@ -566,7 +566,7 @@ def test_both_modes_draw_one_grid_and_palette(mode):
 
 def test_animation_preserves_custom_scanpath_and_comparison_across_modes():
     at = _boot(mode="full")
-    at.color_picker(key="global_fixation_color").pick("#123456").run()
+    at.color_picker(key=editor_key(at, "global_fixation_color")).pick("#123456").run()
     at.toggle(key="single_compare_toggle").set_value(True).run()
     selection = at.session_state["single_compare_trial"]
     at.toggle(key="single_animate").set_value(True).run()
@@ -614,7 +614,7 @@ def test_the_custom_tile_leaves_compare_as_it_is(compare):
     brings back its own design without switching Compare on or off."""
     at = _boot(mode="full")
     at.toggle(key="single_animate").set_value(False).run()
-    at.color_picker(key="global_fixation_color").pick("#123456").run()
+    at.color_picker(key=editor_key(at, "global_fixation_color")).pick("#123456").run()
     at.toggle(key="single_compare_toggle").set_value(not compare).run()
     assert _lit_tiles(at) == ["custom"]
     at.button(key="viz_view_heatmap").click().run()
@@ -856,7 +856,7 @@ def test_custom_marker_color_selects_custom():
     at.button(key="viz_view_scanpath").click().run()
     # Straight after the view: the preset holds its write to the picker
     # (`write_through`), and a pick of the user's own still stands.
-    at.color_picker(key="global_fixation_color").pick("#123456").run()
+    at.color_picker(key=editor_key(at, "global_fixation_color")).pick("#123456").run()
     assert not at.exception
     assert at.session_state["global_palette"] == "Custom"
     assert _lit_tiles(at) == ["custom"]

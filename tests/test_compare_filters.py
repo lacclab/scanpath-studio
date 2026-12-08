@@ -16,7 +16,7 @@ import pytest
 
 from scanpath_studio import api, cli
 from scanpath_studio.plots import FigureSettings, make_comparison_figure
-from tests.conftest import APP_SCRIPT, editor_owners, widget_named
+from tests.conftest import APP_SCRIPT, editor_key, editor_owners, widget_named
 
 
 def _words(participant: str, trial: str) -> pd.DataFrame:
@@ -247,18 +247,23 @@ class TestTheRail:
     def test_b_has_its_own_filter_block_and_as_is_live(self):
         at = _boot_compare()
         keys = {w.key for w in at.selectbox} | {w.key for w in at.multiselect}
-        assert {"cmp1_fixclass_short_mode", "cmp1_saccade_classes"} <= keys
+        assert {
+            editor_key(at, "cmp1_fixclass_short_mode"),
+            "cmp1_saccade_classes",
+        } <= keys
         assert (
             widget_named(at.slider, "B fixation index range").value
             == at.session_state["single_compare_fix_range"]
         )
         # A's flags are live in Compare, not greyed out.
-        assert not at.selectbox(key="global_fixclass_short_mode").disabled
+        assert not at.selectbox(
+            key=editor_key(at, "global_fixclass_short_mode")
+        ).disabled
         assert not at.multiselect(key="global_saccade_classes").disabled
 
     def test_bs_filters_reach_bs_style(self):
         at = _boot_compare()
-        at.selectbox(key="cmp1_fixclass_short_mode").set_value("Hide")
+        at.selectbox(key=editor_key(at, "cmp1_fixclass_short_mode")).set_value("Hide")
         at.multiselect(key="cmp1_saccade_classes").set_value(["regression"])
         at.run(timeout=90)
         assert not at.exception, at.exception

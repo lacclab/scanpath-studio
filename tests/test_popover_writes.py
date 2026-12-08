@@ -98,11 +98,6 @@ ALLOWED = {
         "seeds the favorites switch only while its key is absent, so the "
         "browser has no value of its own to send back",
     ),
-    "controls.render_plot_controls": (
-        {"global_saccade_style"},
-        "heals an invalid saccade style on every run before its control draws; "
-        "an echo can only send a valid one, and the control has no callback",
-    ),
     "plot_navigation._open_setting": (
         {"plot_filter_readings"},
         "the setting finder's callback opens the menu and section holding the "
@@ -249,7 +244,7 @@ def test_a_write_to_a_popover_widget_holds_against_its_echo():
     through `write_through`."""
     popover = _popover_keys()
     # A broken walk would find no keys and pass everything below.
-    assert "global_saccade_style" in popover
+    assert "global_show_saccade_arrows" in popover
     assert any(key.startswith("cmp0_") for key in popover)
     assert any(key.startswith("_anim_quality__w") for key in popover)
 

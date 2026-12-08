@@ -8,7 +8,7 @@ from streamlit.testing.v1 import AppTest
 from scanpath_studio import tabs
 from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
 from scanpath_studio.constants import CUSTOM_PALETTE, DEFAULT_PALETTE, palette_settings
-from tests.conftest import APP_SCRIPT, editor_owners
+from tests.conftest import APP_SCRIPT, editor_key, editor_owners
 
 
 def _app(source: str = "synthetic"):
@@ -84,26 +84,29 @@ def test_each_layer_exposes_its_common_controls_before_the_details():
 def test_undo_restores_marker_shape_inside_its_disclosure():
     app = _app()
     shape = "global_fixation_symbol"
-    app.selectbox(key=shape).set_value("diamond").run()
+    app.selectbox(key=editor_key(app, shape)).set_value("diamond").run()
     assert app.session_state[shape] == "diamond"
     app.button(key="viz_undo").click().run()
-    assert app.selectbox(key=shape).value == "circle"
+    assert app.selectbox(key=editor_key(app, shape)).value == "circle"
     app.button(key="viz_redo").click().run()
-    assert app.selectbox(key=shape).value == "diamond"
+    assert app.selectbox(key=editor_key(app, shape)).value == "diamond"
     assert not app.exception
 
 
 def test_saccade_style_previews_keep_the_same_choices_for_both_readings():
     app = _app("demo")
-    style = app.selectbox(key="global_saccade_style")
+    style = app.selectbox(key=editor_key(app, "global_saccade_style"))
     previews = style.options
     assert previews == ["━━━━ Solid", "━ ━ ━ Dashed", "······ Dotted", "━·━·━ Dash-dot"]
     style.set_value("Dotted").run()
     assert app.session_state["global_saccade_style"] == "Dotted"
     app.toggle(key="single_compare_toggle").set_value(True).run()
     for idx in (0, 1):
-        assert app.selectbox(key=f"cmp{idx}_saccade_style").options == previews
-    app.selectbox(key="cmp1_saccade_style").set_value("Dash-dot").run()
+        assert (
+            app.selectbox(key=editor_key(app, f"cmp{idx}_saccade_style")).options
+            == previews
+        )
+    app.selectbox(key=editor_key(app, "cmp1_saccade_style")).set_value("Dash-dot").run()
     assert app.session_state["cmp1_saccade_style"] == "Dash-dot"
     assert not app.exception
 

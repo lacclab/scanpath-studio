@@ -33,6 +33,7 @@ from scanpath_studio.synthetic import (
     load_synthetic_data,
     make_multipart_synthetic_data,
 )
+from tests.conftest import editor_key
 
 
 def test_save_failure_preserves_the_previous_published_figure(tmp_path, monkeypatch):
@@ -593,8 +594,8 @@ def test_index_connector_styles_the_line_and_gates_only_spatial_controls():
         global_saccade_render_mode="Arc",
         global_show_saccade_arrows=True,
     )
-    assert not at.selectbox(key="global_saccade_style").disabled
-    assert at.selectbox(key="global_saccade_color_mode").disabled
+    assert not at.selectbox(key=editor_key(at, "global_saccade_style")).disabled
+    assert at.selectbox(key=editor_key(at, "global_saccade_color_mode")).disabled
     assert at.checkbox(key="global_show_saccade_arrows").disabled
     trace = next(
         t

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Hashable, KeysView, Mapping
+from collections.abc import Callable, Hashable, KeysView, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TypeVar, cast
 
@@ -39,6 +39,39 @@ def model_keys() -> KeysView[str]:
     return slots.keys()
 
 
+def edit_model(
+    widget: Callable[..., _T],
+    label: str,
+    *,
+    key: str,
+    on_change: Callable[[], None] | None = None,
+    **options: object,
+) -> _T:
+    """Edit a setting shared by several controls, links, files and history."""
+    return ModelMenu().draw(widget, label, key=key, on_change=on_change, **options)
+
+
+def _native_default(
+    widget: Callable[..., object], options: dict[str, object], displayed: object
+) -> bool:
+    """Give the browser the model value when it mounts a formerly closed control."""
+    if displayed is _MISSING:
+        return False
+    kind = getattr(widget, "__name__", None)
+    if kind in ("selectbox", "radio"):
+        choices = cast("Sequence[object]", options["options"])
+        if displayed in choices:
+            options["index"] = choices.index(displayed)
+            return True
+    elif kind in ("checkbox", "color_picker", "toggle") or (
+        "min_value" in options and options.get("value", _MISSING) is not None
+    ):
+        # An explicit None keeps a number box clearable (e.g. Auto legend size).
+        options["value"] = displayed
+        return True
+    return False
+
+
 def retire_model_editor(key: str) -> None:
     """Reject delayed input when a reading has no editable range."""
     st.session_state.get("_active_model_widgets", {}).pop(key, None)
@@ -60,12 +93,16 @@ class ModelMenu:
     """Draw the open menu's widgets as editors of plain session values."""
 
     def __init__(
-        self, menu_key: str, *, owner: tuple[object, ...] | None = None
+        self, menu_key: str | None = None, *, owner: tuple[object, ...] | None = None
     ) -> None:
         self.key = menu_key
         self.owner = owner
         active = st.session_state.setdefault("_active_model_widgets", {})
-        self.active = active[menu_key] = {}
+        # Standalone controls share one callback registry for the render. A
+        # named menu registers its own currently visible fields and endpoints.
+        if menu_key is not None:
+            active[menu_key] = {}
+        self.active = active.setdefault(menu_key, {})
 
     def draw(
         self,
@@ -94,10 +131,7 @@ class ModelMenu:
             options.get("max_value"),
             options.get("step"),
         )
-        # An explicit None keeps a number box clearable (e.g. Auto legend size).
-        native_number = (
-            "min_value" in options and options.get("value", _MISSING) is not None
-        )
+        native_default = _native_default(widget, options, displayed)
         slot = slots.get(stem)
         changed = (
             slot is None
@@ -107,7 +141,7 @@ class ModelMenu:
             # Sorting crossed endpoints can restore the same model value
             # while the browser still holds the two numbers in reverse.
             or (
-                native_number
+                native_default
                 and _snapshot(ss.get(slot.key, displayed)) != _snapshot(displayed)
             )
         )
@@ -124,13 +158,12 @@ class ModelMenu:
             slot.value = value
             slot.identity = identity
         self.active[control] = slot
-        if displayed is not _MISSING:
-            if native_number:
-                # A closed popover mounts its numeric fields with their native
-                # default. A session-only seed can echo the minimum on first open.
-                options["value"] = displayed
-            elif changed or ss.get(slot.key, _MISSING) != displayed:
-                ss[slot.key] = displayed
+        if (
+            displayed is not _MISSING
+            and not native_default
+            and (changed or ss.get(slot.key, _MISSING) != displayed)
+        ):
+            ss[slot.key] = displayed
         result = widget(
             label,
             key=slot.key,
@@ -145,7 +178,7 @@ class ModelMenu:
 
 
 def _commit(
-    menu_key: str,
+    menu_key: str | None,
     control: tuple[str, str],
     widget_key: str,
     callback: Callable[[], None] | None,

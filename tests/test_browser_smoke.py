@@ -713,9 +713,7 @@ def test_figure_and_filter_menus_stay_editable_after_undo(app_url, browser):
             "spinbutton", name="Fixation index range (max)", exact=True
         )
         sync_api.expect(maximum).to_have_value("9")
-        short = page.locator(".st-key-global_fixclass_short_mode").get_by_role(
-            "combobox"
-        )
+        short = page.get_by_role("combobox", name="Short fixations", exact=True)
         for mode in ("Hide", "Show"):
             short.click()
             page.get_by_role("option", name=mode, exact=True).click()

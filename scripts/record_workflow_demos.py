@@ -656,9 +656,8 @@ def plot_controls(d: Demo) -> None:
         wait=False,
         hold=0.5,
     )
-    d.choose(
-        "global_saccade_color_mode", "Forward / regression", "forward / regression"
-    )
+    d.open(page.get_by_role("combobox", name="Saccade color", exact=True))
+    d.click(_option(page, "Forward / regression"), "forward / regression", hold=0.6)
     d.close_popover()
     d.pause(0.8)
     d.click(_toggle(page, "global_show_words"), "word boxes", hold=1.0)

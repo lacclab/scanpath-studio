@@ -11,6 +11,8 @@ from typing import TypeVar, cast
 import streamlit as st
 from streamlit.runtime.scriptrunner import get_script_run_ctx
 
+from .session_keys import DATA_SOURCE_CHOICE, PUBLIC_DATASET_CHOICE
+
 _MISSING = object()
 _T = TypeVar("_T")
 _ENDPOINTS = {"__num_lo": 0, "__num_hi": 1}
@@ -94,6 +96,17 @@ def _display_value(value: object, view: str) -> object:
     return value
 
 
+def dataset_owner(*parent_keys: str) -> tuple[object, ...]:
+    """The active dataset, including a source change still drawing its new controls."""
+    state = st.session_state
+    return (
+        state.get(DATA_SOURCE_CHOICE),
+        state.get(PUBLIC_DATASET_CHOICE),
+        state.get("_filters_for"),
+        *(state.get(key) for key in parent_keys),
+    )
+
+
 def edit_model(
     widget: Callable[..., _T],
     label: str,
@@ -135,11 +148,14 @@ def _native_default(
         return False
     kind = getattr(widget, "__name__", None)
     if kind in ("selectbox", "radio"):
+        if kind == "selectbox" and options.get("index", 0) is None:
+            # A cleared selectbox deserializes to its index default.
+            return False
         choices = cast("Sequence[object]", options["options"])
         if displayed in choices:
             options["index"] = choices.index(displayed)
             return True
-    elif kind in ("multiselect", "pills", "segmented_control"):
+    elif kind in ("multiselect", "pills", "segmented_control", "pagination"):
         # A popover can first mount in the browser several reruns after the
         # server drew it. Its initial chips or segment must match the model.
         options["default"] = displayed
@@ -202,7 +218,7 @@ class ModelMenu:
     def draw(
         self,
         widget: Callable[..., _T],
-        label: str,
+        label: str | int,
         *,
         key: str | tuple[str, str],
         vocabulary: Hashable = (),
@@ -313,6 +329,25 @@ class ModelMenu:
             ss[key] = result
             slot.value = _snapshot(result)
         return result
+
+
+def _live_slot(key: str) -> _Slot | None:
+    active = cast("_Drawn", st.session_state.get("_active_model_widgets", {}))
+    return active.get(None, {}).get((key, ""))
+
+
+def live_editor_key(key: str) -> str | None:
+    """The visible control editing this setting, if its panel is mounted."""
+    slot = _live_slot(key)
+    return slot.key if slot is not None else None
+
+
+def commit_pending_choice(key: str) -> None:
+    """Read a visible choice submitted in the same packet as a navigation click."""
+    control = (key, "")
+    slot = _live_slot(key)
+    if slot is not None and st.session_state.get(slot.key, _MISSING) != slot.value:
+        _commit(None, control, slot.key, None)
 
 
 def _commit(

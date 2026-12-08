@@ -240,7 +240,7 @@ def test_downloaded_filtered_profile_replays_through_cli_and_api(monkeypatch, tm
     at.selectbox(key=editor_key(at, "ptext_view")).select("Cohort profile").run(
         timeout=90
     )
-    at.selectbox(key="ptext_agg").select("median").run(timeout=90)
+    at.selectbox(key=editor_key(at, "ptext_agg")).select("median").run(timeout=90)
     assert not at.exception, at.exception
     expected = captured["csv"]()
     saved = tmp_path / "profile.recipe.json"

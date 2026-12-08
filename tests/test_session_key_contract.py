@@ -1027,7 +1027,7 @@ def test_the_groups_setup_survives_another_subtab():
     Compare toggle and the group definitions."""
     at = AppTest.from_function(_groups_definition_app)
     at.run(timeout=30)
-    at.toggle(key="groups_compare").set_value(True).run(timeout=30)
+    at.toggle(key=editor_key(at, "groups_compare")).set_value(True).run(timeout=30)
     at.multiselect(key=editor_key(at, "cmp_b")).set_value(["Adv", "Ele"]).run(
         timeout=30
     )
@@ -1037,7 +1037,7 @@ def test_the_groups_setup_survives_another_subtab():
     at.session_state["_groups_open"] = True
     at.run(timeout=30)
     assert not at.exception, at.exception
-    assert at.toggle(key="groups_compare").value is True
+    assert at.toggle(key=editor_key(at, "groups_compare")).value is True
     assert at.multiselect(key=editor_key(at, "cmp_b")).value == ["Adv", "Ele"]
 
 

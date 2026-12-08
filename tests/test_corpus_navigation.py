@@ -32,21 +32,34 @@ def _bookmarked(**query):
 def test_legacy_section_bookmarks_select_their_parent_destination(section, destination):
     at = _bookmarked(corpus_subtab=section).run()
     assert not at.exception
-    assert at.segmented_control(key="corpus_destination").value == destination
+    assert (
+        at.segmented_control(key=editor_key(at, "corpus_destination")).value
+        == destination
+    )
     assert at.session_state["corpus_subtab"] == section
     assert at.query_params["corpus_subtab"] == section
     if section in ("Per text", "Per participant"):
         profile_measure = "ptext_measure" if section == "Per text" else "prdr_measure"
-        at.selectbox(key=profile_measure).select(MEASURES["ffd"].label).run()
+        at.selectbox(key=editor_key(at, profile_measure)).select(
+            MEASURES["ffd"].label
+        ).run()
         address = dict(at.query_params)
-        at.segmented_control(key="corpus_destination").set_value("Groups").run()
-        assert at.selectbox(key="cmp_measure").value == MEASURES["ffd"].label
+        at.segmented_control(key=editor_key(at, "corpus_destination")).set_value(
+            "Groups"
+        ).run()
+        assert (
+            at.selectbox(key=editor_key(at, "cmp_measure")).value
+            == MEASURES["ffd"].label
+        )
         at.query_params.clear()
         at.query_params.update(address)
         at.run()
         at.button(key="corpus_back_to_summary").click().run()
         assert not at.exception
-        assert at.segmented_control(key="corpus_destination").value == destination
+        assert (
+            at.segmented_control(key=editor_key(at, "corpus_destination")).value
+            == destination
+        )
         assert at.session_state["corpus_subtab"] == "Overview"
         assert "corpus_subtab" not in at.query_params
 
@@ -61,11 +74,14 @@ def test_legacy_section_bookmarks_select_their_parent_destination(section, desti
 def test_profile_opens_before_selecting_a_summary_point(group, picker, measure_key):
     measure = MEASURES["ffd"].label
     at = _bookmarked(corpus_group_by=group, corpus_measure=measure).run()
-    assert at.selectbox(key=f"corpus_inspect_{group.lower()}").value is None
+    assert (
+        at.selectbox(key=editor_key(at, f"corpus_inspect_{group.lower()}")).value
+        is None
+    )
     at.button(key="corpus_open_profile").click().run()
     assert not at.exception
-    assert at.selectbox(key=picker).value
-    assert at.selectbox(key=measure_key).value == measure
+    assert at.selectbox(key=editor_key(at, picker)).value
+    assert at.selectbox(key=editor_key(at, measure_key)).value == measure
 
 
 def test_browser_history_reopens_the_summary_profile_and_measure(experimental_off):
@@ -74,24 +90,29 @@ def test_browser_history_reopens_the_summary_profile_and_measure(experimental_of
         corpus_group_by="Participant", corpus_measure=measure, keep=["a", "b"]
     ).run()
     assert not at.exception
-    chooser = at.segmented_control(key="corpus_destination")
+    chooser = at.segmented_control(key=editor_key(at, "corpus_destination"))
     assert chooser.options == ["Texts", "Participants", "Groups"]
     assert chooser.value == "Participants"
-    assert at.selectbox(key="corpus_measure").value == "ffd"
+    assert at.selectbox(key=editor_key(at, "corpus_measure")).value == "ffd"
     summary_link = dict(at.query_params)
-    participant = at.selectbox(key="corpus_inspect_participant")
+    participant = at.selectbox(key=editor_key(at, "corpus_inspect_participant"))
     participant.select(participant.options[-1]).run()
     at.button(key="corpus_open_profile").click().run()
     assert not at.exception
-    assert at.segmented_control(key="corpus_destination").value == "Participants"
-    assert at.selectbox(key="prdr_measure").value == measure
+    assert (
+        at.segmented_control(key=editor_key(at, "corpus_destination")).value
+        == "Participants"
+    )
+    assert at.selectbox(key=editor_key(at, "prdr_measure")).value == measure
     profile_link = dict(at.query_params)
     assert profile_link == {
         k: v for k, v in summary_link.items() if k != "corpus_group_by"
     } | {"corpus_subtab": "Per participant"}
-    at.selectbox(key="prdr_measure").select(MEASURES["tfd"].label).run()
+    at.selectbox(key=editor_key(at, "prdr_measure")).select(MEASURES["tfd"].label).run()
     assert "corpus_measure" not in at.query_params
-    at.segmented_control(key="corpus_destination").set_value("Groups").run()
+    at.segmented_control(key=editor_key(at, "corpus_destination")).set_value(
+        "Groups"
+    ).run()
     assert at.session_state["corpus_subtab"] == "Groups"
     for address, section in (
         (profile_link, "Per participant"),
@@ -102,22 +123,32 @@ def test_browser_history_reopens_the_summary_profile_and_measure(experimental_of
         at.run()
         assert not at.exception
         assert at.session_state["corpus_subtab"] == section
-        assert at.segmented_control(key="corpus_destination").value == "Participants"
+        assert (
+            at.segmented_control(key=editor_key(at, "corpus_destination")).value
+            == "Participants"
+        )
         assert at.query_params == address
         if section == "Per participant":
-            assert at.selectbox(key="prdr_measure").value == measure
+            assert at.selectbox(key=editor_key(at, "prdr_measure")).value == measure
 
-    at.segmented_control(key="corpus_destination").set_value("Groups").run()
+    at.segmented_control(key=editor_key(at, "corpus_destination")).set_value(
+        "Groups"
+    ).run()
     assert at.session_state["cmp_measure"] == measure
     assert at.query_params["keep"] == ["a", "b"]
-    at.segmented_control(key="corpus_destination").set_value("Texts").run()
+    at.segmented_control(key=editor_key(at, "corpus_destination")).set_value(
+        "Texts"
+    ).run()
     assert at.session_state["corpus_subtab"] == "Overview"
-    assert at.selectbox(key="corpus_measure").value == "ffd"
+    assert at.selectbox(key=editor_key(at, "corpus_measure")).value == "ffd"
     at.session_state["corpus_subtab"] = (
         "Per participant"  # A tutorial opens its detailed view.
     )
     at.run()
-    assert at.segmented_control(key="corpus_destination").value == "Participants"
+    assert (
+        at.segmented_control(key=editor_key(at, "corpus_destination")).value
+        == "Participants"
+    )
     assert at.query_params["corpus_subtab"] == "Per participant"
 
 
@@ -148,22 +179,31 @@ def test_detail_bookmark_restores_a_fixation_measure_while_the_summary_keeps_its
         return at.run()
 
     at = open_source(corpus_subtab=section, corpus_measure=word_measure)
-    at.selectbox(key=measure_key).select(fixation_measure).run()
+    at.selectbox(key=editor_key(at, measure_key)).select(fixation_measure).run()
     assert not at.exception
     assert at.query_params["corpus_measure"] == fixation_measure
     fresh = open_source(**at.query_params)
     assert not fresh.exception
-    assert fresh.selectbox(key=measure_key).value == fixation_measure
+    assert fresh.selectbox(key=editor_key(fresh, measure_key)).value == fixation_measure
     if section == "Per participant":
-        fresh.segmented_control(key="corpus_destination").set_value("Groups").run()
-        assert fresh.selectbox(key="cmp_measure").value == fixation_measure
+        fresh.segmented_control(key=editor_key(fresh, "corpus_destination")).set_value(
+            "Groups"
+        ).run()
+        assert (
+            fresh.selectbox(key=editor_key(fresh, "cmp_measure")).value
+            == fixation_measure
+        )
         at.session_state["cmp_view"] = "Difference word profile"
-        at.segmented_control(key="corpus_destination").set_value("Groups").run()
+        at.segmented_control(key=editor_key(at, "corpus_destination")).set_value(
+            "Groups"
+        ).run()
         assert not at.exception
-        assert at.selectbox(key="cmp_measure").value == word_measure
+        assert at.selectbox(key=editor_key(at, "cmp_measure")).value == word_measure
         assert at.query_params["corpus_measure"] == word_measure
-    at.segmented_control(key="corpus_destination").set_value("Texts").run()
-    summary = at.selectbox(key="corpus_measure")
+    at.segmented_control(key=editor_key(at, "corpus_destination")).set_value(
+        "Texts"
+    ).run()
+    summary = at.selectbox(key=editor_key(at, "corpus_measure"))
     assert summary.value == "ffd"
     assert fixation_measure not in summary.options
     assert at.query_params["corpus_measure"] == word_measure
@@ -188,11 +228,16 @@ def test_without_text_ids_participants_open_first_and_one_reading_can_still_be_i
     }
     at.run()
     assert not at.exception
-    assert at.segmented_control(key="corpus_destination").value == "Participants"
-    at.segmented_control(key="corpus_destination").set_value("Texts").run()
+    assert (
+        at.segmented_control(key=editor_key(at, "corpus_destination")).value
+        == "Participants"
+    )
+    at.segmented_control(key=editor_key(at, "corpus_destination")).set_value(
+        "Texts"
+    ).run()
     assert not at.exception
     assert at.query_params["corpus_subtab"] == "Per text"
-    assert at.selectbox(key="ptext_text").value
+    assert at.selectbox(key=editor_key(at, "ptext_text")).value
 
 
 def test_corpus_tutorial_opens_a_word_profile_and_returns_to_texts(experimental_off):
@@ -200,15 +245,19 @@ def test_corpus_tutorial_opens_a_word_profile_and_returns_to_texts(experimental_
     at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.TaskGuides()
     at.run()
     at.button(key="tutorial_start_explore_corpus").click().run()
-    assert at.segmented_control(key="corpus_destination").value == "Texts"
+    assert (
+        at.segmented_control(key=editor_key(at, "corpus_destination")).value == "Texts"
+    )
     assert at.session_state["corpus_subtab"] == "Overview"
     at.button(key="tutorial_next").click().run()
-    assert at.selectbox(key="ptext_text").value
+    assert at.selectbox(key=editor_key(at, "ptext_text")).value
     assert at.query_params["corpus_subtab"] == "Per text"
     at.button(key="tutorial_back").click().run()
     assert not at.exception
     assert at.session_state["corpus_subtab"] == "Overview"
-    assert at.segmented_control(key="corpus_destination").value == "Texts"
+    assert (
+        at.segmented_control(key=editor_key(at, "corpus_destination")).value == "Texts"
+    )
 
 
 def _visit(at, url_path: str):
@@ -221,22 +270,29 @@ def _visit(at, url_path: str):
 @pytest.mark.parametrize("elsewhere", ["scanpath", "data"])
 def test_returning_from_another_view_keeps_the_corpus_route(elsewhere):
     at = _bookmarked().run()
-    at.selectbox(key="corpus_measure").select("ffd").run()
-    at.segmented_control(key="corpus_destination").set_value("Participants").run()
+    at.selectbox(key=editor_key(at, "corpus_measure")).select("ffd").run()
+    at.segmented_control(key=editor_key(at, "corpus_destination")).set_value(
+        "Participants"
+    ).run()
     address = {k: v for k, v in at.query_params.items() if k.startswith("corpus_")}
     assert address["corpus_group_by"] == "Participant"
 
     _visit(at, elsewhere)
     _visit(at, "corpus-analysis")
     assert not at.exception
-    assert at.segmented_control(key="corpus_destination").value == "Participants"
-    assert at.selectbox(key="corpus_measure").value == "ffd"
+    assert (
+        at.segmented_control(key=editor_key(at, "corpus_destination")).value
+        == "Participants"
+    )
+    assert at.selectbox(key=editor_key(at, "corpus_measure")).value == "ffd"
     assert dict(at.query_params) == address
 
     # Browser history inside Corpus Analysis still moves the route.
     at.query_params.clear()
     at.run()
-    assert at.segmented_control(key="corpus_destination").value == "Texts"
+    assert (
+        at.segmented_control(key=editor_key(at, "corpus_destination")).value == "Texts"
+    )
 
 
 def test_the_chosen_stimulus_version_survives_another_view(experimental_off):
@@ -256,10 +312,10 @@ def test_the_chosen_stimulus_version_survives_another_view(experimental_off):
     at.run()
 
     def open_text(text):
-        picker = at.selectbox(key="ptext_text")
+        picker = at.selectbox(key=editor_key(at, "ptext_text"))
         picker.select(next(o for o in picker.options if o.startswith(text))).run()
         assert not at.exception
-        return at.selectbox(key="ptext_stimulus_revision")
+        return at.selectbox(key=editor_key(at, "ptext_stimulus_revision"))
 
     at.selectbox(key=editor_key(at, "ptext_view")).select(
         "Measure on the stimulus"
@@ -267,13 +323,13 @@ def test_the_chosen_stimulus_version_survives_another_view(experimental_off):
     version = open_text(texts[0])
     assert version.value is None and len(version.options) == 2
     version.select(version.options[1]).run()
-    chosen = at.selectbox(key="ptext_stimulus_revision").value
+    chosen = at.selectbox(key=editor_key(at, "ptext_stimulus_revision")).value
 
     # Data Management, since a first visit to Scanpath moves the text to its trial.
     _visit(at, "data")
     _visit(at, "corpus-analysis")
     assert not at.exception
-    assert at.selectbox(key="ptext_stimulus_revision").value == chosen
+    assert at.selectbox(key=editor_key(at, "ptext_stimulus_revision")).value == chosen
 
     # Another text's versions do not include the one chosen for the first.
     assert open_text(texts[1]).value is None
@@ -282,12 +338,53 @@ def test_the_chosen_stimulus_version_survives_another_view(experimental_off):
 def test_a_help_action_bounces_back_to_the_open_profile():
     at = _bookmarked().run()
     at.button(key="corpus_open_profile").click().run()
-    at.selectbox(key="ptext_measure").select(MEASURES["ffd"].label).run()
+    at.selectbox(key=editor_key(at, "ptext_measure")).select(
+        MEASURES["ffd"].label
+    ).run()
     assert at.session_state["corpus_subtab"] == "Per text"
 
     _visit(at, "help-about")
     assert not at.exception
     assert at.session_state["corpus_subtab"] == "Per text"
-    assert at.segmented_control(key="corpus_destination").value == "Texts"
-    assert at.selectbox(key="ptext_measure").value == MEASURES["ffd"].label
+    assert (
+        at.segmented_control(key=editor_key(at, "corpus_destination")).value == "Texts"
+    )
+    assert (
+        at.selectbox(key=editor_key(at, "ptext_measure")).value == MEASURES["ffd"].label
+    )
     assert at.query_params["corpus_subtab"] == "Per text"
+
+
+def test_late_measure_edit_cannot_change_the_next_charts_bookmark(monkeypatch):
+    import streamlit as st
+    from streamlit.proto.WidgetStates_pb2 import WidgetStates
+
+    from scanpath_studio import tabs
+
+    at = _bookmarked(corpus_subtab="Per text").run()
+    previous = at.selectbox(key=editor_key(at, "ptext_measure"))
+    old = previous.select(MEASURES["ffd"].label)._widget_state
+    next_chart = (
+        at.selectbox(key=editor_key(at, "ptext_view"))
+        .select("Word × participant heatmap")
+        ._widget_state
+    )
+    with monkeypatch.context() as patch:
+        patch.setattr(tabs, "_measure_picker", lambda *args, **kwargs: st.stop())
+        at._run(WidgetStates(widgets=[next_chart]))
+    at._run(WidgetStates(widgets=[old]))
+    assert not at.exception
+    current = at.selectbox(key=editor_key(at, "ptext_measure"))
+    assert current.value == MEASURES["tfd"].label
+    current.select(MEASURES["ffd"].label).run()
+    assert at.query_params["corpus_measure"] == MEASURES["ffd"].label
+
+
+def test_profile_reads_the_measure_submitted_with_the_open_button():
+    at = _bookmarked(corpus_subtab="Overview", corpus_group_by="Participant").run()
+    at.selectbox(key=editor_key(at, "corpus_measure")).select("skip")
+    at.button(key="corpus_open_profile").click().run()
+    assert not at.exception
+    assert (
+        at.selectbox(key=editor_key(at, "prdr_measure")).value == MEASURES["skip"].label
+    )

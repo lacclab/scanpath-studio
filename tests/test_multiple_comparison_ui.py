@@ -479,12 +479,17 @@ def test_another_match_set_starts_on_page_one(monkeypatch):
 
 
 def test_either_pager_moves_both(monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
     from scanpath_studio import tabs
 
-    state = {"multi_gen_page": 1, "multi_gen_page_end": 3}
-    monkeypatch.setattr(tabs.st, "session_state", state)
-    tabs._sync_gen_pages("multi_gen_page_end")
-    assert state == {"multi_gen_page": 3, "multi_gen_page_end": 3}
+    monkeypatch.setattr(tabs, "_GEN_PAGE_SIZE", 2)
+    at = AppTest.from_function(_lookalike_comparisons_app).run(timeout=60)
+    at.pagination[1].set_value(2).run(timeout=60)
+    assert [pager.value for pager in at.pagination] == [2, 2]
+    at.pagination[0].set_value(1).run(timeout=60)
+    assert [pager.value for pager in at.pagination] == [1, 1]
+    assert not at.exception
 
 
 # --- The chips above the plot, for the selected trial and its matches --------

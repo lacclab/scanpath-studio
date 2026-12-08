@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Hashable, Sequence
+from functools import partial
+from typing import TypeVar, cast
+
 import streamlit as st
 
 from .aggregation import MEASURES, Measure
 from .constants import sentence_analysis_enabled
 from .menu import ARRIVED_KEY
 from .session_keys import CORPUS_GROUP_BY, CORPUS_MEASURE, CORPUS_SUBTAB, CorpusSection
+from .widget_model import ModelMenu, commit_pending_choice, dataset_owner
 
 DESTINATION_KEY = "corpus_destination"
 _KEYS = (CORPUS_SUBTAB, CORPUS_GROUP_BY, CORPUS_MEASURE)
@@ -46,14 +51,15 @@ def _open_summary(group_by: str) -> None:
 def _choose_destination(has_text: bool) -> None:
     state = st.session_state
     destination = state[DESTINATION_KEY]
+    section = state.get(CORPUS_SUBTAB)
+    detail_key = _detail_measure_key(section)
+    commit_pending_choice(detail_key or CORPUS_MEASURE)
     if destination == "Groups":
-        section = state.get(CORPUS_SUBTAB)
         if section in (
             CorpusSection.OVERVIEW,
             CorpusSection.PER_TEXT,
             CorpusSection.PER_PARTICIPANT,
         ):
-            detail_key = _detail_measure_key(section)
             measure = (
                 _MEASURES_BY_LABEL.get(state.get(detail_key)) if detail_key else None
             )
@@ -69,17 +75,68 @@ def _choose_destination(has_text: bool) -> None:
         _open_summary("Text" if destination == "Texts" else "Participant")
 
 
-def _detail_measure_key(section: str) -> str | None:
+def _detail_prefix(section: str) -> str | None:
     if section == CorpusSection.GROUPS:
-        return (
-            "cmp_measure"
-            if st.session_state.get("groups_compare", True)
-            else "pgrp_measure"
+        return "cmp" if st.session_state.get("groups_compare", True) else "pgrp"
+    return {CorpusSection.PER_TEXT: "ptext", CorpusSection.PER_PARTICIPANT: "prdr"}.get(
+        section
+    )
+
+
+def _detail_measure_key(section: str) -> str | None:
+    prefix = _detail_prefix(section)
+    return f"{prefix}_measure" if prefix else None
+
+
+def section_owner() -> tuple[object, ...]:
+    """The summary or detail before its chart and reading selectors draw."""
+    return dataset_owner(CORPUS_SUBTAB, CORPUS_GROUP_BY)
+
+
+def chart_owner() -> tuple[object, ...]:
+    section = st.session_state.get(CORPUS_SUBTAB)
+    prefix = _detail_prefix(section)
+    parents = (CORPUS_SUBTAB, CORPUS_GROUP_BY)
+    if prefix:
+        parents += (f"{prefix}_view",)
+        parents += (
+            ("prdr_pid",)
+            if prefix == "prdr"
+            else (f"{prefix}_text", f"{prefix}_screen")
         )
-    return {
-        CorpusSection.PER_TEXT: "ptext_measure",
-        CorpusSection.PER_PARTICIPANT: "prdr_measure",
-    }.get(section)
+    return (*dataset_owner(*parents), prefix)
+
+
+_T = TypeVar("_T")
+
+
+def edit_corpus_option(
+    widget: Callable[..., _T],
+    label: str,
+    *,
+    key: str,
+    owner: Callable[[], tuple[object, ...]] = chart_owner,
+    on_change: Callable[[], None] | None = None,
+    **options: object,
+) -> _T:
+    """Edit a choice while its dataset, chart and displayed options still apply."""
+    choices = cast("Sequence[Hashable]", options.get("options", ()))
+    vocabulary: Hashable = tuple(choices)
+    if "format_func" in options:
+        # The browser reports displayed labels. A changed label retires the
+        # editor even if its column name or reading ID stayed the same.
+        format_choice = cast("Callable[[Hashable], str]", options["format_func"])
+        labels = {choice: format_choice(choice) for choice in choices}
+        vocabulary = tuple(labels.items())
+        options["format_func"] = labels.__getitem__
+    return ModelMenu(owner=owner).draw(
+        widget,
+        label,
+        key=key,
+        vocabulary=vocabulary,
+        on_change=on_change,
+        **options,
+    )
 
 
 def request_route() -> None:
@@ -156,15 +213,15 @@ def render_chooser(
     )
     if state.get(DESTINATION_KEY) != destination:
         state[DESTINATION_KEY] = destination
-    host.segmented_control(
+    edit_corpus_option(
+        host.segmented_control,
         "Corpus destination",
-        options,
+        options=options,
         key=DESTINATION_KEY,
+        owner=section_owner,
         required=True,
         label_visibility="collapsed",
-        on_change=_choose_destination,
-        args=(has_text,),
-        persist_state="session",
+        on_change=partial(_choose_destination, has_text),
     )
     return section, group.lower()
 

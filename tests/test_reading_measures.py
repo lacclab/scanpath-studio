@@ -14,7 +14,7 @@ import pytest
 from scanpath_studio import data
 from scanpath_studio.data import READING_MEASURE_KEYS, normalize, propose_word_schema
 from scanpath_studio.data_fields import BROUGHT_MEASURES, TableKind
-from tests.conftest import pin_view
+from tests.conftest import editor_key, pin_view
 
 
 def _ia() -> pd.DataFrame:
@@ -136,7 +136,7 @@ class TestThePages:
         pin_view(at, "Corpus Analysis")
         at.run(timeout=90)
         assert not at.exception, at.exception
-        picker = at.selectbox(key="corpus_measure")
+        picker = at.selectbox(key=editor_key(at, "corpus_measure"))
         # The demo's report has no single-fixation or landing measures, and
         # the page does not derive them.
         labels = " ".join(picker.options)

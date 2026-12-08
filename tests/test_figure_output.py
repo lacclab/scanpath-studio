@@ -50,11 +50,11 @@ def _flag(name: str) -> str:
                 compact=True,
             ),
         ),
-        ("f.gif", {}, Video(fmt="gif", scale=VIDEO_SCALE, max_frames=None)),
+        ("f.gif", {}, Video(fmt="gif", scale=VIDEO_SCALE, frame_cap=None)),
         (
             "f.mp4",
-            {"scale": 0.5, "max_frames": 120},
-            Video(fmt="mp4", scale=0.5, max_frames=120),
+            {"scale": 0.5, "frame_cap": 120},
+            Video(fmt="mp4", scale=0.5, frame_cap=120),
         ),
         ("f.svg", {"proof_width_mm": 180.0}, PanelProof(width_mm=180.0)),
         (
@@ -79,10 +79,12 @@ def test_a_path_and_its_options_name_one_file(path, options, expected):
         ("f.docx", {}, "not '.docx'"),
         ("f.png", {"width_mm": 80.0, "width_in": 3.0}, "or {width_in}, not both"),
         ("f.svg", {"compact_png": True}, "{compact_png} compresses a PNG"),
-        ("f.html", {"max_frames": 10}, "{max_frames} caps"),
+        ("f.html", {"frame_cap": 10}, "{frame_cap} caps"),
         ("f.png", {"dpi": 300}, "{dpi} is the resolution of a print width"),
         ("f.svg", {"width_mm": 80.0}, "{width_mm} / {width_in} size a PNG"),
-        ("f.gif", {"width": 800}, "set {scale} instead of {width}"),
+        ("f.gif", {"width": 800}, "own size; set {scale} to resize it"),
+        ("f.gif", {"width_mm": 80.0}, "own size; set {scale} to resize it"),
+        ("f.mp4", {"dpi": 300}, "own size; set {scale} to resize it"),
         (
             "f.png",
             {"proof_width_mm": 180.0},
@@ -95,12 +97,12 @@ def test_a_path_and_its_options_name_one_file(path, options, expected):
         ),
         ("f.svg", {"proof_width_mm": 0.5}, "{proof_width_mm} must be 1 to 2000 mm"),
         ("f.publication.json", {"scale": 2.0}, "{width_mm} or {width_in} to size"),
-        ("f.gif", {"max_frames": 0}, "{max_frames} must be 1 or more"),
+        ("f.gif", {"frame_cap": 0}, "{frame_cap} must be 1 or more"),
     ],
 )
 @pytest.mark.parametrize("spell", [str, _flag])
 def test_each_conflict_is_refused_in_the_callers_spelling(path, options, words, spell):
-    names = ("width_mm", "width_in", "compact_png", "max_frames", "dpi", "scale")
+    names = ("width_mm", "width_in", "compact_png", "frame_cap", "dpi", "scale")
     expected = words.format(
         **{name: spell(name) for name in (*names, "width", "proof_width_mm")}
     )
@@ -150,14 +152,14 @@ def test_render_refuses_a_proof_width_beside_another_size_before_loading(
 
 
 def test_print_code_carries_the_frame_cap(monkeypatch, capsys):
-    argv = ["--animate", "--max-frames", "12", "--print-code", "both", "-o", "r.gif"]
+    argv = ["--animate", "--frame-cap", "12", "--print-code", "both", "-o", "r.gif"]
     _render(monkeypatch, argv)
     out = capsys.readouterr().out
-    assert "max_frames=12" in out
-    assert "--max-frames 12" in out
+    assert "frame_cap=12" in out
+    assert "--frame-cap 12" in out
 
 
 def test_open_refuses_the_frame_cap_it_cannot_carry(capsys):
     with pytest.raises(SystemExit):
-        cli.main(["open", "D", "--animate", "--max-frames", "12", "--print"])
-    assert "--max-frames" in capsys.readouterr().err
+        cli.main(["open", "D", "--animate", "--frame-cap", "12", "--print"])
+    assert "--frame-cap" in capsys.readouterr().err

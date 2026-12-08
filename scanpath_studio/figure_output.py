@@ -71,7 +71,7 @@ class Video:
 
     fmt: Literal["gif", "mp4"]
     scale: float
-    max_frames: int | None
+    frame_cap: int | None
 
 
 FigureOutput = Interactive | Image | PrintImage | PanelProof | Publication | Video
@@ -123,11 +123,22 @@ def _sized_file(  # noqa: PLR0913 — the size options `figure_output` takes
     width_in: float | None,
     dpi: int | None,
     compact_png: bool,
-    max_frames: int | None,
+    frame_cap: int | None,
     spell: Callable[[str], str],
 ) -> FigureOutput:
     """An HTML, image or video file, once the size options agree with it."""
     printed = width_mm is not None or width_in is not None
+    if suffix in (".gif", ".mp4"):
+        if printed or any(v is not None for v in (width, height, dpi)):
+            raise ValueError(
+                f"A GIF or MP4 keeps the replay's own size; set {spell('scale')} "
+                "to resize it."
+            )
+        return Video(
+            fmt="gif" if suffix == ".gif" else "mp4",
+            scale=VIDEO_SCALE if scale is None else scale,
+            frame_cap=frame_cap,
+        )
     if dpi is not None and not printed:
         raise ValueError(
             f"{spell('dpi')} is the resolution of a print width: pass "
@@ -142,17 +153,6 @@ def _sized_file(  # noqa: PLR0913 — the size options `figure_output` takes
     match suffix:
         case ".html":
             return Interactive()
-        case ".gif" | ".mp4":
-            if width is not None or height is not None:
-                raise ValueError(
-                    f"A GIF or MP4 keeps the replay's own size; set {spell('scale')} "
-                    f"instead of {spell('width')} / {spell('height')}."
-                )
-            return Video(
-                fmt="gif" if suffix == ".gif" else "mp4",
-                scale=VIDEO_SCALE if scale is None else scale,
-                max_frames=max_frames,
-            )
         case ".png" if printed:
             unit: Literal["mm", "in"] = "mm" if width_mm is not None else "in"
             return PrintImage(
@@ -192,7 +192,7 @@ def figure_output(  # noqa: PLR0913 — save_figure's size keywords
     dpi: int | None = None,
     proof_width_mm: float | None = None,
     compact_png: bool = False,
-    max_frames: int | None = None,
+    frame_cap: int | None = None,
     spell: Callable[[str], str] = str,
 ) -> FigureOutput:
     """The file ``path`` names, sized by the options given.
@@ -214,13 +214,13 @@ def figure_output(  # noqa: PLR0913 — save_figure's size keywords
             f"{spell('compact_png')} compresses a PNG; save as .png.",
         ),
         (
-            max_frames is not None and suffix not in (".gif", ".mp4"),
-            f"{spell('max_frames')} caps a GIF's or an MP4's frames; save as .gif "
+            frame_cap is not None and suffix not in (".gif", ".mp4"),
+            f"{spell('frame_cap')} caps a GIF's or an MP4's frames; save as .gif "
             "or .mp4.",
         ),
     )
-    if max_frames is not None and max_frames < 1:
-        raise ValueError(f"{spell('max_frames')} must be 1 or more.")
+    if frame_cap is not None and frame_cap < 1:
+        raise ValueError(f"{spell('frame_cap')} must be 1 or more.")
     for conflict, message in conflicts:
         if conflict:
             raise ValueError(message)
@@ -250,6 +250,6 @@ def figure_output(  # noqa: PLR0913 — save_figure's size keywords
         width_in=width_in,
         dpi=dpi,
         compact_png=compact_png,
-        max_frames=max_frames,
+        frame_cap=frame_cap,
         spell=spell,
     )

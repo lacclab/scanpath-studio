@@ -150,9 +150,9 @@ begins between two frames first shows in the later one.
 From Python, `save_figure` writes a replay to a `.gif` or `.mp4` path; from the
 CLI, `render --animate -o replay.mp4` does. Both take the app's **Resolution**
 as `scale` / `--scale` (1, the on-screen size, by default) and its **Frame cap**
-as `max_frames` / `--max-frames`. The app caps a replay longer than 250 frames
+as `frame_cap` / `--frame-cap`. The app caps a replay longer than 250 frames
 at 250 unless you untick it; Python and the CLI render every frame unless given a
-cap, so pass `max_frames=250` for the app's file.
+cap, so pass `frame_cap=250` for the app's file.
 
 ??? example "Python: save a GIF or MP4"
 

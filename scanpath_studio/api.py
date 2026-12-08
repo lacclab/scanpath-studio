@@ -4264,7 +4264,7 @@ def save_figure(
     dpi: int | None = None,
     proof_width_mm: float | None = None,
     compact_png: bool = False,
-    max_frames: int | None = None,
+    frame_cap: int | None = None,
 ) -> Path:
     """Save a figure as HTML, PNG, SVG or PDF, or a replay as GIF or MP4.
 
@@ -4298,7 +4298,7 @@ def save_figure(
         compact_png: Compress the PNG losslessly, as the app's Export bundle does
             under *Smaller PNG files*: the same pixels and metadata in a smaller file,
             for a little more time. Only for ``.png``.
-        max_frames: Render a GIF or MP4 from at most this many images, as the
+        frame_cap: Render a GIF or MP4 from at most this many images, as the
             app's Export → Replay *Frame cap* does; the clip lasts as long.
 
     Returns:
@@ -4314,7 +4314,7 @@ def save_figure(
         dpi=dpi,
         proof_width_mm=proof_width_mm,
         compact_png=compact_png,
-        max_frames=max_frames,
+        frame_cap=frame_cap,
     )
     match spec:
         case Publication(width_mm=mm, dpi=recipe_dpi):
@@ -4327,9 +4327,7 @@ def save_figure(
         case PanelProof(width_mm=mm):
             return save_panel_proof(fig, path, width_mm=mm)
         case Video() if not fig.frames:
-            raise ValueError(
-                "A GIF or MP4 is a replay; build the figure with animate_scanpath."
-            )
+            raise ValueError("A GIF or MP4 is a replay, and this figure has no frames.")
         case _:
             pass
     path = Path(path)
@@ -4363,7 +4361,7 @@ def _write_figure(fig: go.Figure, staged: Path, spec: FigureOutput) -> None:
             staged.write_bytes(_static_bytes(fig, "png", width, height, scale))
             _export.set_png_dpi(staged, dpi)
             stamp_file(staged)
-        case Video(fmt=fmt, scale=scale, max_frames=cap):
+        case Video(fmt=fmt, scale=scale, frame_cap=cap):
             from .animation_export import export_animation
 
             staged.write_bytes(
@@ -4703,7 +4701,7 @@ def figure_code(
         explicit: Write every option at its current value, not only the ones that differ
             from the defaults.
         output: The file the snippet saves. Defaults to ``scanpath.html`` for an
-            animation (``render --animate`` writes only HTML) and to a PNG otherwise.
+            animation and to a PNG otherwise.
         **figure_overrides: The figure options, as the builder takes them.
 
     Returns:

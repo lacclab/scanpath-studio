@@ -1681,7 +1681,7 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     # The app's Export → Replay → Frame cap.
     viz.add_argument(
-        "--max-frames",
+        "--frame-cap",
         type=int,
         metavar="N",
         help="Render a .gif or .mp4 replay from at most N images, for a faster "
@@ -2982,8 +2982,8 @@ def _save_kwargs(args) -> dict:
         kwargs["dpi"] = args.dpi
     if args.compact_png:
         kwargs["compact_png"] = True
-    if args.max_frames is not None:
-        kwargs["max_frames"] = args.max_frames
+    if args.frame_cap is not None:
+        kwargs["frame_cap"] = args.frame_cap
     return kwargs
 
 
@@ -4676,7 +4676,7 @@ _OPEN_SKIPPED_FLAGS = frozenset(
         "height",
         "print_code",
         "print_code_explicit",
-        "max_frames",
+        "frame_cap",
         "proof_width_mm",
         "raw_gaze",
         "raw_gaze_schema",

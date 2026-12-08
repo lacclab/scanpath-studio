@@ -61,6 +61,7 @@
 - Scanpaths built from tables with repeated row labels now show the correct fixation hover and text line for each reading.
 - Fixation windows in scripts and links require positive whole indices for both readings.
 - Restarting the app preserves the fixation marker scale of an imported design that uses the default scale.
+- When a fixation window leaves the second reading empty, replay shows the first reading’s styling controls and keeps the second window available to adjust.
 
 ## Release v0.50.0
 

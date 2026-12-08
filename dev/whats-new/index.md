@@ -28,6 +28,7 @@
 - Share links and links from Python and the CLI now use the figure option names for fixation windows, replay styling and axes. Existing links still open.
 - Figure settings files now store the figure options together and name the saved view mode. Older settings files still restore.
 - Share links use the Python option names for comparison layouts, legends and drift correction. Existing links still open with their original settings.
+- The render command and Share → Code use Python figure option names for CLI flags. Both positions of a switch can override saved settings, and existing commands still work.
 
 ### Removed
 

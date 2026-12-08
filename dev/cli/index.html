@@ -3451,6 +3451,7 @@ sets the format: <code>.html</code> opens as an interactive figure in your brows
 once; see the <a href="../faq/#export-fails">FAQ</a>). The figure is the app's Scanpath
 design unless a flag changes it, and every <a href="../api/#figure-options">figure option</a>
 has a flag.</p>
+<p>Figure flags use the Python option name with hyphens. For example, <code>show_word_labels=False</code> is <code>--no-show-word-labels</code>. Both switch positions can override a saved setting. Existing commands using spellings such as <code>--no-text</code> and <code>--word-boxes</code> still work.</p>
 <p>To draw the reading saved with <strong>Share → Settings file</strong>, supply the settings file and the dataset it describes. The same command reads a bundle’s <code>plot_config.json</code>. Explicit flags override saved choices.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--sample<span class="w"> </span>--settings<span class="w"> </span>scanpath_studio_settings.json<span class="w"> </span>-o<span class="w"> </span>reading.html
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--words<span class="w"> </span>words.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span>--settings<span class="w"> </span>plot_config.json<span class="w"> </span>-o<span class="w"> </span>reading.svg
@@ -4018,31 +4019,37 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 </thead>
 <tbody>
 <tr>
+<td><code>--show-fixations</code><br><code>--no-show-fixations</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Draw the fixations.</td>
+</tr>
+<tr>
 <td><code>--no-fixations</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Hide the fixations.</td>
+<td>Alias for <code>--no-show-fixations</code>.</td>
 </tr>
 <tr>
-<td><code>--fixation-index</code></td>
+<td><code>--show-order</code><br><code>--no-show-order</code><br><code>--fixation-index</code><br><code>--no-fixation-index</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Number the fixations in order (the app's Fixation index).</td>
+<td>Number the fixations in reading order.</td>
 </tr>
 <tr>
-<td><code>--no-fixation-index</code><br><code>--no-order</code></td>
+<td><code>--no-order</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Hide the fixation numbers (the default).</td>
+<td>Alias for <code>--no-show-order</code>.</td>
 </tr>
 <tr>
-<td><code>--snap-fixations</code></td>
+<td><code>--fixation-snap-to-line</code><br><code>--no-fixation-snap-to-line</code><br><code>--snap-fixations</code><br><code>--no-snap-fixations</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Move each fixation up or down onto its text line: its word's line, else the nearest. Its x stays. <code>--snap-position</code> sets where on the line.</td>
+<td>Move each fixation vertically to its word's line, or the nearest line. The snap position sets its height on that line.</td>
 </tr>
 <tr>
-<td><code>--snap-position</code></td>
+<td><code>--snap-position</code><br><code>--fixation-snap-position</code></td>
 <td><code>LINES</code></td>
 <td>—</td>
 <td>Where on its line a snapped fixation sits, in line heights from the line's middle: 0 centers it, -0.5 is the top edge, 0.5 the bottom edge (default: -0.5). Used with <code>--snap-fixations</code>.</td>
@@ -4114,13 +4121,13 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Color of that outline (default: #111111).</td>
 </tr>
 <tr>
-<td><code>--hollow-fixations</code></td>
+<td><code>--hollow-fixations</code><br><code>--no-hollow-fixations</code></td>
 <td>switch</td>
 <td>—</td>
 <td>Draw the fixations as outlines instead of filled markers.</td>
 </tr>
 <tr>
-<td><code>--color-by-line</code></td>
+<td><code>--color-by-line</code><br><code>--no-color-by-line</code></td>
 <td>switch</td>
 <td>—</td>
 <td>Color each fixation by the text line it lands on, with the lines found from the word boxes. Overrides <code>--color-by</code>. Same as <code>--color-by</code> line.</td>
@@ -4150,10 +4157,16 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Where each fixation index number sits on its fixation (default: above).</td>
 </tr>
 <tr>
+<td><code>--show-fixation-colorbar</code><br><code>--no-show-fixation-colorbar</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Draw the color bar for numeric fixation colors.</td>
+</tr>
+<tr>
 <td><code>--no-fixation-colorbar</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Leave out <code>--color-by</code>'s color bar.</td>
+<td>Alias for <code>--no-show-fixation-colorbar</code>.</td>
 </tr>
 <tr>
 <td><code>--fixation-colorbar-orientation</code></td>
@@ -4201,16 +4214,22 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 </thead>
 <tbody>
 <tr>
+<td><code>--show-saccades</code><br><code>--no-show-saccades</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Draw the saccades.</td>
+</tr>
+<tr>
 <td><code>--no-saccades</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Hide the saccades.</td>
+<td>Alias for <code>--no-show-saccades</code>.</td>
 </tr>
 <tr>
-<td><code>--saccade-arrows</code></td>
+<td><code>--show-saccade-arrows</code><br><code>--no-show-saccade-arrows</code><br><code>--saccade-arrows</code><br><code>--no-saccade-arrows</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Draw an arrowhead on each saccade (the app's Direction arrows).</td>
+<td>Draw an arrowhead on each saccade.</td>
 </tr>
 <tr>
 <td><code>--saccade-color</code></td>
@@ -4237,6 +4256,12 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Size of the <code>--saccade-arrows</code> arrowheads, 4–40 px (default: 12).</td>
 </tr>
 <tr>
+<td><code>--saccade-color-mode</code></td>
+<td><code>one-color</code>, <code>forward-regression</code>, <code>by-type</code></td>
+<td>—</td>
+<td>Color saccades uniformly, by direction, or by reading type.</td>
+</tr>
+<tr>
 <td><code>--saccade-color-by-type</code></td>
 <td>switch</td>
 <td>—</td>
@@ -4249,10 +4274,16 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Color each saccade as forward or regression (the app's Forward / regression).</td>
 </tr>
 <tr>
-<td><code>--saccade-type-color</code></td>
+<td><code>--saccade-type-color</code><br><code>--saccade-class-colors</code></td>
 <td><code>CLASS=COLOR</code></td>
 <td>—</td>
 <td>Set one saccade type's color, e.g. <code>--saccade-type-color</code> regression=#000000. Repeatable. Types: forward, skip, refixation, return_sweep, regression. Implies <code>--saccade-color-by-type</code>. With <code>--saccade-color-by-direction</code>, it sets the forward and regression colors instead.</td>
+</tr>
+<tr>
+<td><code>--saccade-render-mode</code></td>
+<td><code>straight</code>, <code>arc</code></td>
+<td>—</td>
+<td>Draw saccades as straight segments or upward arcs.</td>
 </tr>
 <tr>
 <td><code>--saccade-arcs</code></td>
@@ -4282,10 +4313,16 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 </thead>
 <tbody>
 <tr>
+<td><code>--show-word-labels</code><br><code>--no-show-word-labels</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Draw the stimulus text.</td>
+</tr>
+<tr>
 <td><code>--no-text</code><br><code>--no-labels</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Hide the stimulus text.</td>
+<td>Alias for <code>--no-show-word-labels</code>.</td>
 </tr>
 <tr>
 <td><code>--highlight-column</code></td>
@@ -4300,31 +4337,31 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>How the <code>--highlight-column</code> words are marked: mark-text recolors them, mark-border outlines their boxes, underline underlines each word, none hides the marks (default: mark-text).</td>
 </tr>
 <tr>
-<td><code>--stimulus-image</code></td>
+<td><code>--stimulus-image</code><br><code>--background-image</code></td>
 <td><code>PATH</code></td>
 <td>—</td>
 <td>Draw an image (PNG or JPG) under the scanpath as the stimulus. It is sized to the PNG's pixel size, else to the canvas. Use <code>--stimulus-image-size</code> and <code>--stimulus-image-origin</code> to place a cropped image in fixation coordinates.</td>
 </tr>
 <tr>
-<td><code>--stimulus-image-size</code></td>
+<td><code>--stimulus-image-size</code><br><code>--background-image-size</code></td>
 <td><code>WxH</code></td>
 <td>—</td>
 <td>Stimulus image size in px, e.g. 1310x991 (default: the PNG's pixel size, else the canvas). Use with <code>--stimulus-image</code>.</td>
 </tr>
 <tr>
-<td><code>--stimulus-image-origin</code></td>
+<td><code>--stimulus-image-origin</code><br><code>--background-image-origin</code></td>
 <td><code>X,Y</code></td>
 <td>—</td>
 <td>Top-left corner of the stimulus image in screen px, e.g. 305,44 (default: 0,0). Use with <code>--stimulus-image</code> to line a centered crop up with the fixations.</td>
 </tr>
 <tr>
-<td><code>--stimulus-image-opacity</code></td>
+<td><code>--stimulus-image-opacity</code><br><code>--background-image-opacity</code></td>
 <td><code>O</code></td>
 <td>—</td>
 <td>Stimulus image opacity, 0.1–1.0 (default: 1.0 = opaque). Lower it so the fixations, saccades and word boxes stand out on a busy image.</td>
 </tr>
 <tr>
-<td><code>--show-stimulus-image</code></td>
+<td><code>--show-stimulus-image</code><br><code>--no-show-stimulus-image</code></td>
 <td>switch</td>
 <td>—</td>
 <td>Draw each trial's stimulus image under the scanpath, from the image_path column of its rows, placed at image_x / image_y. <code>--image-root</code> fills that column, and <code>--sample</code> ships its images. <code>--stimulus-image</code> takes precedence.</td>
@@ -4336,7 +4373,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Stimulus text color (default: #000000).</td>
 </tr>
 <tr>
-<td><code>--redact-text</code></td>
+<td><code>--redact-text</code><br><code>--no-redact-text</code></td>
 <td>switch</td>
 <td>—</td>
 <td>Replace each word with a rounded block in the text color and hide its text in tooltips. Preserves the text layout while concealing the words (the app's Text → Redact).</td>
@@ -4360,13 +4397,13 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Line spacing, in font sizes: the text's font size is the distance between lines ÷ N (default: 3, a blank line above and below).</td>
 </tr>
 <tr>
-<td><code>--no-scale-text-to-boxes</code></td>
+<td><code>--scale-text-to-boxes</code><br><code>--no-scale-text-to-boxes</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Draw the text at <code>--font-size</code> instead of fitting it to the word boxes (the app's Fit to word boxes).</td>
+<td>Scale the stimulus text to its recorded word boxes. Turn this off to draw it at the base font size.</td>
 </tr>
 <tr>
-<td><code>--font-size</code></td>
+<td><code>--font-size</code><br><code>--base-font-size</code></td>
 <td><code>PX</code></td>
 <td><code>16</code></td>
 <td>Base figure font size (default: 16).</td>
@@ -4393,16 +4430,16 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 </thead>
 <tbody>
 <tr>
-<td><code>--word-boxes</code></td>
+<td><code>--show-words</code><br><code>--no-show-words</code><br><code>--word-boxes</code><br><code>--no-word-boxes</code></td>
 <td>switch</td>
 <td>—</td>
 <td>Draw the word boxes.</td>
 </tr>
 <tr>
-<td><code>--no-word-boxes</code><br><code>--no-words</code></td>
+<td><code>--no-words</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Hide the word boxes (the default).</td>
+<td>Alias for <code>--no-show-words</code>.</td>
 </tr>
 <tr>
 <td><code>--word-box-color</code></td>
@@ -4444,16 +4481,10 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 </thead>
 <tbody>
 <tr>
-<td><code>--heatmap</code></td>
+<td><code>--show-heatmap</code><br><code>--no-show-heatmap</code><br><code>--heatmap</code><br><code>--no-heatmap</code></td>
 <td>switch</td>
 <td>—</td>
 <td>Draw the heatmap.</td>
-</tr>
-<tr>
-<td><code>--no-heatmap</code></td>
-<td>switch</td>
-<td>—</td>
-<td>Hide the heatmap (the default).</td>
 </tr>
 <tr>
 <td><code>--heatmap-metric</code></td>
@@ -4468,7 +4499,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Heatmap style: word-boxes tints each word box, smoothed blurs the fixations (default: word-boxes).</td>
 </tr>
 <tr>
-<td><code>--heatmap-sigma</code></td>
+<td><code>--heatmap-sigma</code><br><code>--heatmap-sigma-px</code></td>
 <td><code>PX</code></td>
 <td>—</td>
 <td>Blur of <code>--heatmap-style</code> smoothed, as a Gaussian σ in px (default: 2% of the data's larger span, at least 8 px).</td>
@@ -4510,10 +4541,16 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Color-bar title for <code>--word-heatmap-col</code> (default: Value).</td>
 </tr>
 <tr>
+<td><code>--show-heatmap-colorbar</code><br><code>--no-show-heatmap-colorbar</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Draw the heatmap color bar.</td>
+</tr>
+<tr>
 <td><code>--no-heatmap-colorbar</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Leave out the heatmap's color bar.</td>
+<td>Alias for <code>--no-show-heatmap-colorbar</code>.</td>
 </tr>
 <tr>
 <td><code>--heatmap-colorbar-orientation</code></td>
@@ -4567,10 +4604,16 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>The Raw gaze table to draw under the fixations, in the formats <code>--fixations</code> reads and auto-detected the same way. Several paths, or a quoted glob, are stacked into one table. Drawn on static figures and comparisons, where each scanpath's samples take its color, but not with <code>--animate</code>. As the only input it is the dataset: its trials are listed and drawn as recorded, and no fixations are detected from the samples.</td>
 </tr>
 <tr>
+<td><code>--show-raw-gaze</code><br><code>--no-show-raw-gaze</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Draw the raw gaze samples supplied with <code>--raw-gaze</code> or <code>--sample-raw-gaze</code>.</td>
+</tr>
+<tr>
 <td><code>--no-raw-gaze</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Load the <code>--raw-gaze</code> table but hide its layer, like turning off the app's Raw gaze switch. With raw gaze as the only input, the figure then shows no gaze.</td>
+<td>Alias for <code>--no-show-raw-gaze</code>.</td>
 </tr>
 <tr>
 <td><code>--sample-raw-gaze</code></td>
@@ -4624,7 +4667,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Draw only fixations START to END, counting from 1, both included, e.g. <code>--fix-index-range</code> 1:40. <code>--animate</code> then replays only that range. In a comparison it applies to both scanpaths, unless <code>--compare-fix-index-range</code> sets B's.</td>
 </tr>
 <tr>
-<td><code>--fixation-flag</code></td>
+<td><code>--fixation-flag</code><br><code>--fixation-flags</code></td>
 <td><code>SPEC</code></td>
 <td>—</td>
 <td>Highlight or hide one kind of fixation, like the app's Filters &amp; highlights. Repeatable. SPEC is CATEGORY=MODE[,threshold_ms=N][,symbol=S][,color=#RRGGBB]. CATEGORY is short, long, oob (outside every word box) or blink. MODE is off, highlight or hide. threshold_ms applies to short and long only. hide removes the fixations from the figure only; measures and exports keep them. E.g. <code>--fixation-flag</code> short=hide,threshold_ms=80.</td>
@@ -4663,10 +4706,16 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Plot background color (default: #ffffff).</td>
 </tr>
 <tr>
+<td><code>--show-plot-frame</code><br><code>--no-show-plot-frame</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Draw the border around the plot area.</td>
+</tr>
+<tr>
 <td><code>--no-plot-frame</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Leave out the border around the plot area.</td>
+<td>Alias for <code>--no-show-plot-frame</code>.</td>
 </tr>
 <tr>
 <td><code>--plot-frame-color</code></td>
@@ -4675,10 +4724,16 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Color of the border around the plot area (default: #000000).</td>
 </tr>
 <tr>
+<td><code>--fit-to-monitor</code><br><code>--no-fit-to-monitor</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Frame the plot on the full screen. Turn this off to crop to the data.</td>
+</tr>
+<tr>
 <td><code>--crop-to-data</code><br><code>--no-full-monitor</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Frame the plot on the data instead of the whole <code>--canvas</code> screen (the app's Crop to data).</td>
+<td>Alias for <code>--no-fit-to-monitor</code>.</td>
 </tr>
 <tr>
 <td><code>--crop-margin</code></td>
@@ -4702,10 +4757,10 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 </thead>
 <tbody>
 <tr>
-<td><code>--coordinate-grid</code></td>
+<td><code>--show-coordinate-grid</code><br><code>--no-show-coordinate-grid</code><br><code>--coordinate-grid</code><br><code>--no-coordinate-grid</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Draw a grid in screen pixels over the scanpath (the app's Axes &amp; grid → Grid).</td>
+<td>Draw a grid in screen pixels over the scanpath.</td>
 </tr>
 <tr>
 <td><code>--coordinate-grid-spacing</code></td>
@@ -4732,16 +4787,16 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Vertical axis of the static chart (default: y). Takes the same fields as <code>--x-field</code>.</td>
 </tr>
 <tr>
-<td><code>--reverse-x</code></td>
+<td><code>--reverse-x-axis</code><br><code>--no-reverse-x-axis</code><br><code>--reverse-x</code><br><code>--no-reverse-x</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Run the static chart's horizontal axis right to left (charts only; the screen view keeps the stimulus as shown).</td>
+<td>Reverse the horizontal axis of a static chart.</td>
 </tr>
 <tr>
-<td><code>--reverse-y</code></td>
+<td><code>--reverse-y-axis</code><br><code>--no-reverse-y-axis</code><br><code>--reverse-y</code><br><code>--no-reverse-y</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Flip the static chart's vertical axis, so the end at the bottom goes to the top (charts only; screen Y already runs top to bottom).</td>
+<td>Reverse the vertical axis of a static chart.</td>
 </tr>
 </tbody>
 </table>
@@ -4789,13 +4844,13 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>A caption on the figure.</td>
 </tr>
 <tr>
-<td><code>--title-size</code></td>
+<td><code>--title-size</code><br><code>--title-font-size</code></td>
 <td><code>PX</code></td>
 <td>—</td>
 <td>Size of the title's text, 8–48 px (default: 20).</td>
 </tr>
 <tr>
-<td><code>--caption-size</code></td>
+<td><code>--caption-size</code><br><code>--caption-font-size</code></td>
 <td><code>PX</code></td>
 <td>—</td>
 <td>Size of the caption's text, 6–36 px (default: 13).</td>
@@ -4807,10 +4862,10 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Color of the <code>--caption</code> text (default: #555555).</td>
 </tr>
 <tr>
-<td><code>--credit</code></td>
+<td><code>--show-credit</code><br><code>--no-show-credit</code><br><code>--credit</code><br><code>--no-credit</code></td>
 <td>switch</td>
 <td>—</td>
-<td>A small 'Made with Scanpath Studio' line under the plot. The figure grows to fit it.</td>
+<td>Draw a small 'Made with Scanpath Studio' line below the plot.</td>
 </tr>
 </tbody>
 </table>
@@ -4873,25 +4928,37 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 </thead>
 <tbody>
 <tr>
+<td><code>--show-highlight-legend</code><br><code>--no-show-highlight-legend</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Draw the legend naming the highlighted words.</td>
+</tr>
+<tr>
 <td><code>--no-highlight-legend</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Hide the Text highlight legend, which names the highlighted words. The words stay marked. <code>--legend</code> highlight=SPEC places it.</td>
+<td>Alias for <code>--no-show-highlight-legend</code>.</td>
+</tr>
+<tr>
+<td><code>--show-color-legend</code><br><code>--no-show-color-legend</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Draw the legend for categorical fixation colors and highlighted fixations.</td>
 </tr>
 <tr>
 <td><code>--no-color-legend</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Hide the Fixation colors legend, which lists the categories of a categorical <code>--color-by</code> and the highlighted fixations. The markers still draw.</td>
+<td>Alias for <code>--no-show-color-legend</code>.</td>
 </tr>
 <tr>
-<td><code>--no-saccade-type-legend</code></td>
+<td><code>--saccade-type-legend</code><br><code>--no-saccade-type-legend</code></td>
 <td>switch</td>
 <td>—</td>
-<td>With <code>--saccade-color-by-type</code>: hide the Saccade types legend. The colored lines still draw.</td>
+<td>Draw the Saccade types legend when saccades are colored by reading type.</td>
 </tr>
 <tr>
-<td><code>--legend</code></td>
+<td><code>--legend</code><br><code>--legend-layout</code></td>
 <td><code>SPEC</code></td>
 <td>—</td>
 <td>Place one legend. Repeatable. SPEC is KIND=POSITION[,ARRANGEMENT][,SIZE]. KIND is compare (Compare (A/B)), saccades (Saccade types), colors (Fixation colors), size-key (Fixation sizes) or highlight (Text highlight). POSITION is auto, or SPOT-outside or SPOT-inside, with SPOT one of top-left, top-center, top-right, left, right, bottom-left, bottom-center, bottom-right. Outside grows the figure, and left and right run down the side. ARRANGEMENT is stacked or side-by-side, and SIZE the text size in px. E.g. <code>--legend</code> saccades=right-outside,stacked,14. Each legend's switch still decides whether it is drawn.</td>
@@ -4900,7 +4967,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>--duration-size-legend</code><br><code>--no-duration-size-legend</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Show reference circles labeled in milliseconds for the sqrt, linear or log fixation size scale (off by default).</td>
+<td>Draw reference circles labeled in milliseconds for the sqrt, linear or log fixation size scale.</td>
 </tr>
 </tbody>
 </table>
@@ -4924,19 +4991,19 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Animation speed multiplier for <code>--animate</code> (default: 1.0 = real time).</td>
 </tr>
 <tr>
-<td><code>--no-autoplay</code></td>
+<td><code>--autoplay</code><br><code>--no-autoplay</code></td>
 <td>switch</td>
 <td>—</td>
-<td>With <code>--animate</code>: start the replay paused. By default the HTML file starts playing when it opens.</td>
+<td>Start the replay when its HTML file opens.</td>
 </tr>
 <tr>
-<td><code>--grow-fixations</code></td>
+<td><code>--grow-fixations</code><br><code>--no-grow-fixations</code></td>
 <td>switch</td>
 <td>—</td>
 <td>With <code>--animate</code>: the current fixation starts small and reaches its full size when its duration has passed.</td>
 </tr>
 <tr>
-<td><code>--fade-fixations</code></td>
+<td><code>--fade-fixations</code><br><code>--no-fade-fixations</code></td>
 <td>switch</td>
 <td>—</td>
 <td>With <code>--animate</code>: draw the fixations before the current one, their numbers and the saccades faded.</td>
@@ -5086,7 +5153,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>B's screen in a multipart trial, looked up in B's trial (default: its first screen). <code>--screen</code> picks A's. Each scanpath is drawn from one screen.</td>
 </tr>
 <tr>
-<td><code>--compare-layout</code></td>
+<td><code>--compare-layout</code><br><code>--layout</code></td>
 <td><code>overlay</code>, <code>side-by-side</code>, <code>stacked</code></td>
 <td><code>overlay</code></td>
 <td>How A and B are arranged (default: overlay). Across two datasets, an overlay with a screen-position axis (x or y) needs canvases of the same size; other <code>--x-field</code>/<code>--y-field</code> charts overlay on any. On those axes, different canvases are refused, so use side-by-side or stacked for them. Matching canvases that a dataset did not record still overlay, with a warning.</td>
@@ -5110,10 +5177,10 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Name of scanpath B in the legend and tooltips. Requires <code>--label-a</code>.</td>
 </tr>
 <tr>
-<td><code>--compare-legend</code><br><code>--no-compare-legend</code></td>
+<td><code>--show-legend</code><br><code>--no-show-legend</code><br><code>--compare-legend</code><br><code>--no-compare-legend</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Draw the Compare (A/B) legend, which names the two scanpaths. On by default; <code>--no-compare-legend</code> hides it. Also applies to <code>--animate</code>.</td>
+<td>Draw the legend naming scanpaths A and B in a comparison or replay.</td>
 </tr>
 <tr>
 <td><code>--style-a</code></td>
@@ -5128,7 +5195,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Style for scanpath B, repeatable: KEY=VALUE[,...]. Colors (#RRGGBB): fix_color, saccade_color, box_color (word-box outline; default fix_color), box_fill_color (default <code>--word-box-fill-color</code>), raw_gaze_color (default fix_color). Also heatmap_colorscale (default <code>--heatmap-colorscale</code>, on the shared range), saccade_style (solid|dash|dot|dashdot), saccade_width (px), marker_size_range (MIN:MAX), opacity (0–1), box_line_opacity / box_fill_opacity (0–1; default <code>--word-box-line-opacity</code> / <code>--word-box-fill-opacity</code>), hollow (true|false). E.g. <code>--style-b</code> fix_color=#D55E00,opacity=0.5. A two-scanpath replay uses the fixation and saccade styles.</td>
 </tr>
 <tr>
-<td><code>--compare-fixation-flag</code></td>
+<td><code>--compare-fixation-flag</code><br><code>--fixation-flags-b</code></td>
 <td><code>SPEC</code></td>
 <td>—</td>
 <td>Filters &amp; highlights for scanpath B only. Repeatable. Same SPEC as <code>--fixation-flag</code>, e.g. <code>--compare-fixation-flag</code> short=hide,threshold_ms=80. Replaces <code>--fixation-flag</code> for B.</td>
@@ -5140,25 +5207,25 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>The saccade types scanpath B draws, comma-separated, named as in <code>--saccade-classes</code>. Replaces <code>--saccade-classes</code> for B. Not with <code>--animate</code>, which draws every type.</td>
 </tr>
 <tr>
-<td><code>--compare-fix-index-range</code></td>
+<td><code>--compare-fix-index-range</code><br><code>--fix-index-range-b</code></td>
 <td><code>START:END</code></td>
 <td>—</td>
 <td>Draw only fixations START to END of scanpath B, counting from 1, both included. Replaces <code>--fix-index-range</code> for B.</td>
 </tr>
 <tr>
-<td><code>--stimulus-image-b</code></td>
+<td><code>--stimulus-image-b</code><br><code>--background-image-b</code></td>
 <td><code>PATH</code></td>
 <td>—</td>
 <td>Scanpath B's stimulus image, for a side-by-side or stacked comparison across two datasets, where each panel draws its image. Sized and placed like <code>--stimulus-image</code>.</td>
 </tr>
 <tr>
-<td><code>--stimulus-image-size-b</code></td>
+<td><code>--stimulus-image-size-b</code><br><code>--background-image-size-b</code></td>
 <td><code>WxH</code></td>
 <td>—</td>
 <td>Size of <code>--stimulus-image-b</code> in px (default: the PNG's pixel size, else <code>--compare-canvas</code>, else <code>--canvas</code>).</td>
 </tr>
 <tr>
-<td><code>--stimulus-image-origin-b</code></td>
+<td><code>--stimulus-image-origin-b</code><br><code>--background-image-origin-b</code></td>
 <td><code>X,Y</code></td>
 <td>—</td>
 <td>Top-left corner of <code>--stimulus-image-b</code> in B's screen px (default: 0,0).</td>
@@ -5206,7 +5273,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Name of the second dataset, used in the trace names (default: 'Dataset B').</td>
 </tr>
 <tr>
-<td><code>--compare-canvas</code></td>
+<td><code>--compare-canvas</code><br><code>--canvas-b</code></td>
 <td><code>WxH</code></td>
 <td>—</td>
 <td>The second dataset's screen size in px, e.g. 1680x1050. Estimated from its data when left out. An overlay, or <code>--animate</code> with both scanpaths, checks it against <code>--canvas</code>.</td>
@@ -5545,7 +5612,7 @@ and the command exits with an error that names it.</p>
 <td>Column mapping for the <code>--raw-gaze</code> table, replacing auto-detection, in the form <code>--fix-schema</code> takes. Needed only when a column isn't recognized.</td>
 </tr>
 <tr>
-<td><code>--font-size</code></td>
+<td><code>--font-size</code><br><code>--base-font-size</code></td>
 <td><code>PX</code></td>
 <td><code>16</code></td>
 <td>Base figure font size (default: 16).</td>

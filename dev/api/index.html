@@ -7946,9 +7946,9 @@ subset), or <code>"comparison"</code> for
 </thead>
 <tbody>
 <tr>
-<td><code>show_fixations</code><br><code>--no-fixations</code></td>
+<td><code>show_fixations</code><br><code>--no-show-fixations</code><br><code>--show-fixations</code></td>
 <td><code>True</code></td>
-<td>Hide the fixations.</td>
+<td>Draw the fixations.</td>
 </tr>
 <tr>
 <td><code>fixation_color</code><br><code>--fixation-color</code></td>
@@ -7961,7 +7961,7 @@ subset), or <code>"comparison"</code> for
 <td>Fixations table column to color the fixations by, e.g. duration_ms, or 'line' for each fixation's text line (same as <code>--color-by-line</code>). Default: '(uniform)', one color, since marker size already shows duration.</td>
 </tr>
 <tr>
-<td><code>color_by_line</code><br><code>--color-by-line</code></td>
+<td><code>color_by_line</code><br><code>--no-color-by-line</code><br><code>--color-by-line</code></td>
 <td><code>False</code></td>
 <td>Color each fixation by the text line it lands on, with the lines found from the word boxes. Overrides <code>--color-by</code>. Same as <code>--color-by</code> line.</td>
 </tr>
@@ -7986,7 +7986,7 @@ subset), or <code>"comparison"</code> for
 <td>Fixation marker shape. Unlike color, shape survives a grayscale print. One of <code>'circle'</code>, <code>'square'</code>, <code>'diamond'</code>, <code>'triangle-up'</code>, <code>'cross'</code>, <code>'x'</code>, <code>'star'</code>, <code>'hexagon'</code>, <code>'heart'</code>.</td>
 </tr>
 <tr>
-<td><code>hollow_fixations</code><br><code>--hollow-fixations</code></td>
+<td><code>hollow_fixations</code><br><code>--no-hollow-fixations</code><br><code>--hollow-fixations</code></td>
 <td><code>False</code></td>
 <td>Draw the fixations as outlines instead of filled markers. For two scanpaths, set <code>hollow</code> in <code>style_a</code> or <code>style_b</code>.<br><em>Single plot, Single replay.</em></td>
 </tr>
@@ -8016,9 +8016,9 @@ subset), or <code>"comparison"</code> for
 <td>The durations in ms that get the smallest and largest marker. Shorter and longer fixations are clamped to them. Not used by <code>--marker-size-scale</code> relative.</td>
 </tr>
 <tr>
-<td><code>show_fixation_colorbar</code><br><code>--no-fixation-colorbar</code></td>
+<td><code>show_fixation_colorbar</code><br><code>--no-show-fixation-colorbar</code><br><code>--show-fixation-colorbar</code></td>
 <td><code>True</code></td>
-<td>Leave out <code>--color-by</code>'s color bar.</td>
+<td>Draw the color bar for numeric fixation colors.</td>
 </tr>
 <tr>
 <td><code>fixation_colorbar_orientation</code><br><code>--fixation-colorbar-orientation</code></td>
@@ -8046,9 +8046,9 @@ subset), or <code>"comparison"</code> for
 <td>Fixation color bar: tick-label size.</td>
 </tr>
 <tr>
-<td><code>show_order</code><br><code>--no-fixation-index</code><br><code>--fixation-index</code></td>
+<td><code>show_order</code><br><code>--no-show-order</code><br><code>--show-order</code></td>
 <td><code>False</code></td>
-<td>Number the fixations in order (the app's Fixation index).</td>
+<td>Number the fixations in reading order.</td>
 </tr>
 <tr>
 <td><code>order_font_size</code><br><code>--order-font-size</code></td>
@@ -8066,12 +8066,12 @@ subset), or <code>"comparison"</code> for
 <td>Where each fixation index number sits on its fixation. One of <code>'above'</code>, <code>'inside'</code>, <code>'below'</code>.</td>
 </tr>
 <tr>
-<td><code>fixation_snap_to_line</code><br><code>--snap-fixations</code></td>
+<td><code>fixation_snap_to_line</code><br><code>--no-fixation-snap-to-line</code><br><code>--fixation-snap-to-line</code></td>
 <td><code>False</code></td>
-<td>Move each fixation up or down onto its text line: its word's line, else the nearest. Its x stays. <code>--snap-position</code> sets where on the line.<br><em>Single plot.</em></td>
+<td>Move each fixation vertically to its word's line, or the nearest line. The snap position sets its height on that line.<br><em>Single plot.</em></td>
 </tr>
 <tr>
-<td><code>fixation_snap_position</code><br><code>--snap-position</code></td>
+<td><code>fixation_snap_position</code><br><code>--fixation-snap-position</code></td>
 <td><code>-0.5</code></td>
 <td>Where on its line a snapped fixation sits, in line heights from the line's middle: 0 centers it, -0.5 is the top edge, 0.5 the bottom edge. Used with <code>--snap-fixations</code>.<br><em>Single plot.</em></td>
 </tr>
@@ -8090,9 +8090,9 @@ subset), or <code>"comparison"</code> for
 </thead>
 <tbody>
 <tr>
-<td><code>show_saccades</code><br><code>--no-saccades</code></td>
+<td><code>show_saccades</code><br><code>--no-show-saccades</code><br><code>--show-saccades</code></td>
 <td><code>True</code></td>
-<td>Hide the saccades.</td>
+<td>Draw the saccades.</td>
 </tr>
 <tr>
 <td><code>saccade_color</code><br><code>--saccade-color</code></td>
@@ -8115,9 +8115,9 @@ subset), or <code>"comparison"</code> for
 <td>Opacity of saccade lines and arrows, 0–1.</td>
 </tr>
 <tr>
-<td><code>show_saccade_arrows</code><br><code>--saccade-arrows</code></td>
+<td><code>show_saccade_arrows</code><br><code>--no-show-saccade-arrows</code><br><code>--show-saccade-arrows</code></td>
 <td><code>False</code></td>
-<td>Draw an arrowhead on each saccade (the app's Direction arrows).</td>
+<td>Draw an arrowhead on each saccade.</td>
 </tr>
 <tr>
 <td><code>saccade_arrow_size</code><br><code>--saccade-arrow-size</code></td>
@@ -8125,17 +8125,17 @@ subset), or <code>"comparison"</code> for
 <td>Size of the <code>--saccade-arrows</code> arrowheads, 4–40 px.</td>
 </tr>
 <tr>
-<td><code>saccade_render_mode</code><br><code>--saccade-arcs</code></td>
+<td><code>saccade_render_mode</code><br><code>--saccade-render-mode</code></td>
 <td><code>'Straight'</code></td>
-<td>Draw saccades as upward arcs instead of straight lines (the app's Shape: Arc). One of <code>'Straight'</code>, <code>'Arc'</code>.<br><em>Single plot.</em></td>
+<td>Draw saccades as straight segments or upward arcs. One of <code>'Straight'</code>, <code>'Arc'</code>.<br><em>Single plot.</em></td>
 </tr>
 <tr>
-<td><code>saccade_color_mode</code><br><code>--saccade-color-by-type</code><br><code>--saccade-color-by-direction</code></td>
+<td><code>saccade_color_mode</code><br><code>--saccade-color-mode</code></td>
 <td><code>'One color'</code></td>
-<td>Color each saccade by its type: forward, skip, refixation, return sweep or regression (the app's By type). One of <code>'One color'</code>, <code>'Forward / regression'</code>, <code>'By type'</code>.<br><em>Single plot.</em></td>
+<td>Color saccades uniformly, by direction, or by reading type. One of <code>'One color'</code>, <code>'Forward / regression'</code>, <code>'By type'</code>.<br><em>Single plot.</em></td>
 </tr>
 <tr>
-<td><code>saccade_class_colors</code><br><code>--saccade-type-color</code></td>
+<td><code>saccade_class_colors</code><br><code>--saccade-class-colors</code></td>
 <td><code>None</code></td>
 <td>Set one saccade type's color, e.g. <code>--saccade-type-color</code> regression=#000000. Repeatable. Types: forward, skip, refixation, return_sweep, regression. Implies <code>--saccade-color-by-type</code>. With <code>--saccade-color-by-direction</code>, it sets the forward and regression colors instead.<br><em>Single plot.</em></td>
 </tr>
@@ -8154,12 +8154,12 @@ subset), or <code>"comparison"</code> for
 </thead>
 <tbody>
 <tr>
-<td><code>show_word_labels</code><br><code>--no-text</code></td>
+<td><code>show_word_labels</code><br><code>--no-show-word-labels</code><br><code>--show-word-labels</code></td>
 <td><code>True</code></td>
-<td>Hide the stimulus text.</td>
+<td>Draw the stimulus text.</td>
 </tr>
 <tr>
-<td><code>redact_text</code><br><code>--redact-text</code></td>
+<td><code>redact_text</code><br><code>--no-redact-text</code><br><code>--redact-text</code></td>
 <td><code>False</code></td>
 <td>Replace each word with a rounded block in the text color and hide its text in tooltips. Preserves the text layout while concealing the words (the app's Text → Redact).</td>
 </tr>
@@ -8169,9 +8169,9 @@ subset), or <code>"comparison"</code> for
 <td>Line spacing, in font sizes: the text's font size is the distance between lines ÷ N.</td>
 </tr>
 <tr>
-<td><code>scale_text_to_boxes</code><br><code>--no-scale-text-to-boxes</code></td>
+<td><code>scale_text_to_boxes</code><br><code>--no-scale-text-to-boxes</code><br><code>--scale-text-to-boxes</code></td>
 <td><code>True</code></td>
-<td>Draw the text at <code>--font-size</code> instead of fitting it to the word boxes (the app's Fit to word boxes).</td>
+<td>Scale the stimulus text to its recorded word boxes. Turn this off to draw it at the base font size.</td>
 </tr>
 <tr>
 <td><code>text_color</code><br><code>--text-color</code></td>
@@ -8199,27 +8199,27 @@ subset), or <code>"comparison"</code> for
 <td>Box color under <code>--critical-span-style</code> mark-border.</td>
 </tr>
 <tr>
-<td><code>show_stimulus_image</code><br><code>--show-stimulus-image</code></td>
+<td><code>show_stimulus_image</code><br><code>--no-show-stimulus-image</code><br><code>--show-stimulus-image</code></td>
 <td><code>False</code></td>
 <td>Draw each trial's stimulus image under the scanpath, from the image_path column of its rows, placed at image_x / image_y. <code>--image-root</code> fills that column, and <code>--sample</code> ships its images. <code>--stimulus-image</code> takes precedence.</td>
 </tr>
 <tr>
-<td><code>background_image</code><br><code>--stimulus-image</code></td>
+<td><code>background_image</code><br><code>--background-image</code></td>
 <td><code>None</code></td>
 <td>Draw an image (PNG or JPG) under the scanpath as the stimulus. It is sized to the PNG's pixel size, else to the canvas. Use <code>--stimulus-image-size</code> and <code>--stimulus-image-origin</code> to place a cropped image in fixation coordinates.</td>
 </tr>
 <tr>
-<td><code>background_image_size</code><br><code>--stimulus-image-size</code></td>
+<td><code>background_image_size</code><br><code>--background-image-size</code></td>
 <td><code>None</code></td>
 <td>Stimulus image size in px, e.g. 1310x991. Use with <code>--stimulus-image</code>.</td>
 </tr>
 <tr>
-<td><code>background_image_origin</code><br><code>--stimulus-image-origin</code></td>
+<td><code>background_image_origin</code><br><code>--background-image-origin</code></td>
 <td><code>None</code></td>
 <td>Top-left corner of the stimulus image in screen px, e.g. 305,44. Use with <code>--stimulus-image</code> to line a centered crop up with the fixations.</td>
 </tr>
 <tr>
-<td><code>background_image_opacity</code><br><code>--stimulus-image-opacity</code></td>
+<td><code>background_image_opacity</code><br><code>--background-image-opacity</code></td>
 <td><code>1.0</code></td>
 <td>Stimulus image opacity, 0.1–1.0. Lower it so the fixations, saccades and word boxes stand out on a busy image.</td>
 </tr>
@@ -8238,7 +8238,7 @@ subset), or <code>"comparison"</code> for
 </thead>
 <tbody>
 <tr>
-<td><code>show_words</code><br><code>--no-word-boxes</code><br><code>--word-boxes</code></td>
+<td><code>show_words</code><br><code>--no-show-words</code><br><code>--show-words</code></td>
 <td><code>False</code></td>
 <td>Draw the word boxes.</td>
 </tr>
@@ -8277,7 +8277,7 @@ subset), or <code>"comparison"</code> for
 </thead>
 <tbody>
 <tr>
-<td><code>show_heatmap</code><br><code>--no-heatmap</code><br><code>--heatmap</code></td>
+<td><code>show_heatmap</code><br><code>--no-show-heatmap</code><br><code>--show-heatmap</code></td>
 <td><code>False</code></td>
 <td>Draw the heatmap.<br><em>Single plot, Compare.</em></td>
 </tr>
@@ -8312,7 +8312,7 @@ subset), or <code>"comparison"</code> for
 <td>Heatmap opacity, 0.05–1.0.<br><em>Single plot, Compare.</em></td>
 </tr>
 <tr>
-<td><code>heatmap_sigma_px</code><br><code>--heatmap-sigma</code></td>
+<td><code>heatmap_sigma_px</code><br><code>--heatmap-sigma-px</code></td>
 <td><code>None</code></td>
 <td>Blur of <code>--heatmap-style</code> smoothed, as a Gaussian σ in px.<br><em>Single plot.</em></td>
 </tr>
@@ -8327,9 +8327,9 @@ subset), or <code>"comparison"</code> for
 <td>Color-bar title for <code>--word-heatmap-col</code>.<br><em>Single plot.</em></td>
 </tr>
 <tr>
-<td><code>show_heatmap_colorbar</code><br><code>--no-heatmap-colorbar</code></td>
+<td><code>show_heatmap_colorbar</code><br><code>--no-show-heatmap-colorbar</code><br><code>--show-heatmap-colorbar</code></td>
 <td><code>True</code></td>
-<td>Leave out the heatmap's color bar.<br><em>Single plot, Compare.</em></td>
+<td>Draw the heatmap color bar.<br><em>Single plot, Compare.</em></td>
 </tr>
 <tr>
 <td><code>heatmap_colorbar_orientation</code><br><code>--heatmap-colorbar-orientation</code></td>
@@ -8371,9 +8371,9 @@ subset), or <code>"comparison"</code> for
 </thead>
 <tbody>
 <tr>
-<td><code>show_raw_gaze</code><br><code>--raw-gaze</code><br><code>--no-raw-gaze</code></td>
+<td><code>show_raw_gaze</code><br><code>--show-raw-gaze</code><br><code>--no-show-raw-gaze</code><br><code>--raw-gaze</code></td>
 <td><code>False</code></td>
-<td>The Raw gaze table to draw under the fixations, in the formats <code>--fixations</code> reads and auto-detected the same way. Several paths, or a quoted glob, are stacked into one table. Drawn on static figures and comparisons, where each scanpath's samples take its color, but not with <code>--animate</code>. As the only input it is the dataset: its trials are listed and drawn as recorded, and no fixations are detected from the samples.<br><em>Single plot, Compare.</em></td>
+<td>Draw the raw gaze samples supplied with <code>--raw-gaze</code> or <code>--sample-raw-gaze</code>.<br><em>Single plot, Compare.</em></td>
 </tr>
 <tr>
 <td><code>raw_gaze_color</code><br><code>--raw-gaze-color</code></td>
@@ -8405,7 +8405,7 @@ subset), or <code>"comparison"</code> for
 </thead>
 <tbody>
 <tr>
-<td><code>fixation_flags</code><br><code>--fixation-flag</code></td>
+<td><code>fixation_flags</code><br><code>--fixation-flags</code></td>
 <td><code>None</code></td>
 <td>Highlight or hide one kind of fixation, like the app's Filters &amp; highlights. Repeatable. SPEC is CATEGORY=MODE[,threshold_ms=N][,symbol=S][,color=#RRGGBB]. CATEGORY is short, long, oob (outside every word box) or blink. MODE is off, highlight or hide. threshold_ms applies to short and long only. hide removes the fixations from the figure only; measures and exports keep them. E.g. <code>--fixation-flag</code> short=hide,threshold_ms=80.</td>
 </tr>
@@ -8434,9 +8434,9 @@ subset), or <code>"comparison"</code> for
 <td>Plot background color.</td>
 </tr>
 <tr>
-<td><code>fit_to_monitor</code><br><code>--no-full-monitor</code></td>
+<td><code>fit_to_monitor</code><br><code>--no-fit-to-monitor</code><br><code>--fit-to-monitor</code></td>
 <td><code>True</code></td>
-<td>Frame the plot on the data instead of the whole <code>--canvas</code> screen (the app's Crop to data).</td>
+<td>Frame the plot on the full screen. Turn this off to crop to the data.</td>
 </tr>
 <tr>
 <td><code>crop_margin</code><br><code>--crop-margin</code></td>
@@ -8444,9 +8444,9 @@ subset), or <code>"comparison"</code> for
 <td>The margin around the data, in screen px, when cropping to it. Implies <code>--crop-to-data</code>.</td>
 </tr>
 <tr>
-<td><code>show_plot_frame</code><br><code>--no-plot-frame</code></td>
+<td><code>show_plot_frame</code><br><code>--no-show-plot-frame</code><br><code>--show-plot-frame</code></td>
 <td><code>True</code></td>
-<td>Leave out the border around the plot area.</td>
+<td>Draw the border around the plot area.</td>
 </tr>
 <tr>
 <td><code>plot_frame_color</code><br><code>--plot-frame-color</code></td>
@@ -8468,9 +8468,9 @@ subset), or <code>"comparison"</code> for
 </thead>
 <tbody>
 <tr>
-<td><code>show_coordinate_grid</code><br><code>--coordinate-grid</code></td>
+<td><code>show_coordinate_grid</code><br><code>--no-show-coordinate-grid</code><br><code>--show-coordinate-grid</code></td>
 <td><code>False</code></td>
-<td>Draw a grid in screen pixels over the scanpath (the app's Axes &amp; grid → Grid).</td>
+<td>Draw a grid in screen pixels over the scanpath.</td>
 </tr>
 <tr>
 <td><code>coordinate_grid_spacing</code><br><code>--coordinate-grid-spacing</code></td>
@@ -8493,14 +8493,14 @@ subset), or <code>"comparison"</code> for
 <td>Vertical axis of the static chart. Takes the same fields as <code>--x-field</code>.<br><em>Single plot, Compare.</em></td>
 </tr>
 <tr>
-<td><code>reverse_x_axis</code><br><code>--reverse-x</code></td>
+<td><code>reverse_x_axis</code><br><code>--no-reverse-x-axis</code><br><code>--reverse-x-axis</code></td>
 <td><code>False</code></td>
-<td>Run the static chart's horizontal axis right to left (charts only; the screen view keeps the stimulus as shown).<br><em>Single plot, Compare.</em></td>
+<td>Reverse the horizontal axis of a static chart.<br><em>Single plot, Compare.</em></td>
 </tr>
 <tr>
-<td><code>reverse_y_axis</code><br><code>--reverse-y</code></td>
+<td><code>reverse_y_axis</code><br><code>--no-reverse-y-axis</code><br><code>--reverse-y-axis</code></td>
 <td><code>False</code></td>
-<td>Flip the static chart's vertical axis, so the end at the bottom goes to the top (charts only; screen Y already runs top to bottom).<br><em>Single plot, Compare.</em></td>
+<td>Reverse the vertical axis of a static chart.<br><em>Single plot, Compare.</em></td>
 </tr>
 </tbody>
 </table>
@@ -8527,12 +8527,12 @@ subset), or <code>"comparison"</code> for
 <td>Why the figure is labeled an illustration. The builder works it out from <code>illustration_label</code>. Pass it only to word the label yourself.<br><em>Single plot, Compare.</em></td>
 </tr>
 <tr>
-<td><code>title_font_size</code><br><code>--title-size</code></td>
+<td><code>title_font_size</code><br><code>--title-font-size</code></td>
 <td><code>20</code></td>
 <td>Size of the title's text, 8–48 px.</td>
 </tr>
 <tr>
-<td><code>caption_font_size</code><br><code>--caption-size</code></td>
+<td><code>caption_font_size</code><br><code>--caption-font-size</code></td>
 <td><code>13</code></td>
 <td>Size of the caption's text, 6–36 px.</td>
 </tr>
@@ -8542,9 +8542,9 @@ subset), or <code>"comparison"</code> for
 <td>Color of the <code>--caption</code> text.</td>
 </tr>
 <tr>
-<td><code>show_credit</code><br><code>--credit</code></td>
+<td><code>show_credit</code><br><code>--no-show-credit</code><br><code>--show-credit</code></td>
 <td><code>False</code></td>
-<td>A small 'Made with Scanpath Studio' line under the plot. The figure grows to fit it.</td>
+<td>Draw a small 'Made with Scanpath Studio' line below the plot.</td>
 </tr>
 </tbody>
 </table>
@@ -8590,29 +8590,29 @@ subset), or <code>"comparison"</code> for
 </thead>
 <tbody>
 <tr>
-<td><code>legend_layout</code><br><code>--legend</code></td>
+<td><code>legend_layout</code><br><code>--legend-layout</code></td>
 <td><code>None</code></td>
 <td>Place one legend. Repeatable. SPEC is KIND=POSITION[,ARRANGEMENT][,SIZE]. KIND is compare (Compare (A/B)), saccades (Saccade types), colors (Fixation colors), size-key (Fixation sizes) or highlight (Text highlight). POSITION is auto, or SPOT-outside or SPOT-inside, with SPOT one of top-left, top-center, top-right, left, right, bottom-left, bottom-center, bottom-right. Outside grows the figure, and left and right run down the side. ARRANGEMENT is stacked or side-by-side, and SIZE the text size in px. E.g. <code>--legend</code> saccades=right-outside,stacked,14. Each legend's switch still decides whether it is drawn.</td>
 </tr>
 <tr>
-<td><code>show_color_legend</code><br><code>--no-color-legend</code></td>
+<td><code>show_color_legend</code><br><code>--no-show-color-legend</code><br><code>--show-color-legend</code></td>
 <td><code>True</code></td>
-<td>Hide the Fixation colors legend, which lists the categories of a categorical <code>--color-by</code> and the highlighted fixations. The markers still draw.</td>
+<td>Draw the legend for categorical fixation colors and highlighted fixations.</td>
 </tr>
 <tr>
-<td><code>show_highlight_legend</code><br><code>--no-highlight-legend</code></td>
+<td><code>show_highlight_legend</code><br><code>--no-show-highlight-legend</code><br><code>--show-highlight-legend</code></td>
 <td><code>True</code></td>
-<td>Hide the Text highlight legend, which names the highlighted words. The words stay marked. <code>--legend</code> highlight=SPEC places it.</td>
+<td>Draw the legend naming the highlighted words.</td>
 </tr>
 <tr>
-<td><code>saccade_type_legend</code><br><code>--no-saccade-type-legend</code></td>
+<td><code>saccade_type_legend</code><br><code>--no-saccade-type-legend</code><br><code>--saccade-type-legend</code></td>
 <td><code>True</code></td>
-<td>With <code>--saccade-color-by-type</code>: hide the Saccade types legend. The colored lines still draw.<br><em>Single plot.</em></td>
+<td>Draw the Saccade types legend when saccades are colored by reading type.<br><em>Single plot.</em></td>
 </tr>
 <tr>
 <td><code>duration_size_legend</code><br><code>--no-duration-size-legend</code><br><code>--duration-size-legend</code></td>
 <td><code>False</code></td>
-<td>Show reference circles labeled in milliseconds for the sqrt, linear or log fixation size scale (off by default).</td>
+<td>Draw reference circles labeled in milliseconds for the sqrt, linear or log fixation size scale.</td>
 </tr>
 </tbody>
 </table>
@@ -8639,12 +8639,12 @@ subset), or <code>"comparison"</code> for
 <td>With <code>--animate</code>: at most N frames. A trial too long for that many at <code>--anim-grid-step-ms</code> gets a wider step.<br><em>Single replay, Compare + Animate.</em></td>
 </tr>
 <tr>
-<td><code>grow_fixations</code><br><code>--grow-fixations</code></td>
+<td><code>grow_fixations</code><br><code>--no-grow-fixations</code><br><code>--grow-fixations</code></td>
 <td><code>False</code></td>
 <td>With <code>--animate</code>: the current fixation starts small and reaches its full size when its duration has passed.<br><em>Single replay, Compare + Animate.</em></td>
 </tr>
 <tr>
-<td><code>fade_fixations</code><br><code>--fade-fixations</code></td>
+<td><code>fade_fixations</code><br><code>--no-fade-fixations</code><br><code>--fade-fixations</code></td>
 <td><code>False</code></td>
 <td>With <code>--animate</code>: draw the fixations before the current one, their numbers and the saccades faded.<br><em>Single replay, Compare + Animate.</em></td>
 </tr>
@@ -8693,9 +8693,9 @@ subset), or <code>"comparison"</code> for
 <td>Style for scanpath B, repeatable: KEY=VALUE[,...]. Colors (#RRGGBB): fix_color, saccade_color, box_color (word-box outline; default fix_color), box_fill_color (default <code>--word-box-fill-color</code>), raw_gaze_color (default fix_color). Also heatmap_colorscale (default <code>--heatmap-colorscale</code>, on the shared range), saccade_style (solid|dash|dot|dashdot), saccade_width (px), marker_size_range (MIN:MAX), opacity (0–1), box_line_opacity / box_fill_opacity (0–1; default <code>--word-box-line-opacity</code> / <code>--word-box-fill-opacity</code>), hollow (true|false). E.g. <code>--style-b</code> fix_color=#D55E00,opacity=0.5. A two-scanpath replay uses the fixation and saccade styles.<br><em>Compare, Compare + Animate.</em></td>
 </tr>
 <tr>
-<td><code>show_legend</code><br><code>--no-compare-legend</code></td>
+<td><code>show_legend</code><br><code>--no-show-legend</code><br><code>--show-legend</code></td>
 <td><code>True</code></td>
-<td>Draw the Compare (A/B) legend, which names the two scanpaths. On by default; <code>--no-compare-legend</code> hides it. Also applies to <code>--animate</code>.<br><em>Compare, Compare + Animate.</em></td>
+<td>Draw the legend naming scanpaths A and B in a comparison or replay.<br><em>Compare, Compare + Animate.</em></td>
 </tr>
 <tr>
 <td><code>compare_stimulus</code><br><code>--compare-stimulus</code></td>
@@ -8713,22 +8713,22 @@ subset), or <code>"comparison"</code> for
 <td>Scanpath B's Fixations table when it comes from a second dataset.<br><em>Compare, Compare + Animate.</em></td>
 </tr>
 <tr>
-<td><code>fixation_flags_b</code><br><code>--compare-fixation-flag</code></td>
+<td><code>fixation_flags_b</code><br><code>--fixation-flags-b</code></td>
 <td><code>None</code></td>
 <td>Filters &amp; highlights for scanpath B only. Repeatable. Same SPEC as <code>--fixation-flag</code>, e.g. <code>--compare-fixation-flag</code> short=hide,threshold_ms=80. Replaces <code>--fixation-flag</code> for B. In Python, pass <code>style_b={'fixation_flags': flags}</code> to <code>compare_scanpaths</code>.<br><em>Compare, Compare + Animate.</em></td>
 </tr>
 <tr>
-<td><code>background_image_b</code><br><code>--stimulus-image-b</code></td>
+<td><code>background_image_b</code><br><code>--background-image-b</code></td>
 <td><code>None</code></td>
 <td>Scanpath B's stimulus image, for a side-by-side or stacked comparison across two datasets, where each panel draws its image. Sized and placed like <code>--stimulus-image</code>.<br><em>Compare.</em></td>
 </tr>
 <tr>
-<td><code>background_image_size_b</code><br><code>--stimulus-image-size-b</code></td>
+<td><code>background_image_size_b</code><br><code>--background-image-size-b</code></td>
 <td><code>None</code></td>
 <td>Size of <code>--stimulus-image-b</code> in px.<br><em>Compare.</em></td>
 </tr>
 <tr>
-<td><code>background_image_origin_b</code><br><code>--stimulus-image-origin-b</code></td>
+<td><code>background_image_origin_b</code><br><code>--background-image-origin-b</code></td>
 <td><code>None</code></td>
 <td>Top-left corner of <code>--stimulus-image-b</code> in B's screen px.<br><em>Compare.</em></td>
 </tr>

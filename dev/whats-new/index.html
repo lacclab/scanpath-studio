@@ -2616,6 +2616,8 @@
 <li>The Scanpath view reruns a little faster: a trial's screens are listed once, not on every rerun.</li>
 <li><code>save_figure</code> and <code>render</code> refuse a size option that doesn't fit the output file in the same words, each naming the option as it spells it; <code>scale=2</code> given with a publication or panel-proof output, which passed as the default before, is now refused like any other scale, and so is a scale given beside a PNG's print width, which it used to ignore.</li>
 <li><code>api.CANONICAL_FIGURE_DEFAULTS</code> now holds every figure option, the replay's included, so passing it whole to <code>compare_scanpaths</code> raises <code>TypeError</code>; pass <code>figure_options("comparison")</code> (or <code>"static"</code>, <code>"animation"</code>) for the builder you call.</li>
+<li>A saved file whose format version is not a plain whole number (null, true, 2.5, "abc", " 10", "+10") is refused as not that kind of file rather than read as a guessed format, and a settings, designs or saved-work file nested too deeply to read is refused instead of stopping the app; a version written as "2" or 2.0 reads as 2 in every saved file.</li>
+<li>A draft file, analysis recipe, cohort snapshot, saved work or EyeLink study folder from a newer version of Scanpath Studio now says it comes from a newer version, names both format versions and says to update, in place of the message each one gave before.</li>
 </ul>
 <h3 id="exec-17--removed">Removed<a class="headerlink" href="#exec-17--removed" title="Permanent link">&para;</a></h3>
 <ul>

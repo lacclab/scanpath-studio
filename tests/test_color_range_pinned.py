@@ -204,7 +204,7 @@ class TestAPinnedRangeSurvivesANarrowerPool:
         scales = _marker_scales(_comparison(viz))
         assert scales and {(lo, hi) for _, lo, hi in scales} == {(50.0, 1000.0)}
         assert at.session_state["_params"]["fixation_color_range"] == ["50,1000"]
-        assert _config(viz)["coloring"]["fixation_range"] == [50.0, 1000.0]
+        assert _config(viz)["settings"]["fixation_color_range"] == [50.0, 1000.0]
 
     def test_the_heatmap_range(self):
         at = _rail(

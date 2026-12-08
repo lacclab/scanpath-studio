@@ -663,9 +663,9 @@ class TestBulkDriftCorrection:
             # The manifest records which correction produced the batch, and the
             # effective (forced) line colouring.
             cfg = json.loads(zf.read("per_trial/p1__t1/plot_config.json"))
-            assert cfg["coloring"]["drift_correction"] == "Chain"
-            assert cfg["coloring"]["drift_connectors"] is False
-            assert cfg["coloring"]["color_by_line"] is True
+            assert cfg["settings"]["drift_correction"] == "Chain"
+            assert cfg["settings"]["drift_connectors"] is False
+            assert cfg["settings"]["color_by_line"] is True
             # …while the exported fixations table keeps the recorded y values.
             table = pd.read_csv(io.BytesIO(zf.read("per_trial/p1__t1/fixations.csv")))
             assert list(table["y"]) == [78.0, 85.0, 158.0, 179.0]

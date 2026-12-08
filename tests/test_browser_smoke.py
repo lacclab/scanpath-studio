@@ -1347,7 +1347,7 @@ def test_live_comparison_exports_a_physical_svg_and_reopenable_panel_settings(
         config = json.loads(download.value.path().read_text())
         assert config["selection"]["participant_id"] == "synthetic"
         assert config["selection"]["compare"]["participant_id"] == "synthetic"
-        assert config["mode"] == {"animate": False, "compare": True}
+        assert config["mode"] == "comparison"
         page.get_by_role("button", name="Prepare manuscript SVG", exact=True).click()
         with page.expect_download(timeout=60000) as download:
             page.get_by_role(

@@ -53,9 +53,13 @@ def settings(config: dict, proof: dict, *, keep_limits: bool) -> dict:
     out.setdefault("export", {}).update(width=proof["width_mm"], unit="mm")
     for key in ("fixation_range", "heatmap_range"):
         value = proof.get(key)
-        out["coloring"][key] = (
-            list(value) if keep_limits and value is not None else None
+        section = out["settings"] if "settings" in out else out["coloring"]
+        name = (
+            "fixation_color_range"
+            if "settings" in out and key == "fixation_range"
+            else key
         )
+        section[name] = list(value) if keep_limits and value is not None else None
     return out
 
 

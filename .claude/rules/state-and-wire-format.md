@@ -38,7 +38,7 @@ paths:
   presets are applied before widgets render (`app.py`); renaming one breaks
   links and files already in users' hands (`tests/test_session_key_contract.py`).
   A settings-file shape change bumps `session_keys.PLOT_CONFIG_SCHEMA_VERSION`
-  and registers a migration in `url_state._PLOT_CONFIG_MIGRATIONS`.
+  and registers a migration in `settings_document.MIGRATIONS`.
 - **`persist_state="session"` on every persisted widget**, or a control that
   renders only sometimes remounts at its default
   (`tests/test_widget_value_sync.py`).

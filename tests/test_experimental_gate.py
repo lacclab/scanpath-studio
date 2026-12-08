@@ -216,8 +216,8 @@ class TestTheExportManifestDoesNotAdvertiseIt:
         config = _plot_config_dict(
             "p1", "t1", 100, 100, "x", "y", {"align_algorithm": "warp"}
         )
-        assert "drift_correction" not in config["coloring"]
-        assert "drift_connectors" not in config["coloring"]
+        assert "drift_correction" not in config["settings"]
+        assert "drift_connectors" not in config["settings"]
 
     def test_they_are_present_with_the_flag_on(self, monkeypatch):
         monkeypatch.setenv(constants.EXPERIMENTAL_ENV_VAR, "1")
@@ -226,7 +226,7 @@ class TestTheExportManifestDoesNotAdvertiseIt:
         config = _plot_config_dict(
             "p1", "t1", 100, 100, "x", "y", {"align_algorithm": "warp"}
         )
-        assert config["coloring"]["drift_correction"] == "warp"
+        assert config["settings"]["drift_correction"] == "warp"
 
 
 def test_the_modules_themselves_are_untouched():

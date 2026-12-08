@@ -461,5 +461,5 @@ class TestTheSavedConfig:
             app_version="test",
             exported_at="2026-09-23",
         )
-        assert config["coloring"]["fixation_range"] is None
-        assert config["coloring"]["heatmap_range"] is None
+        assert config["settings"]["fixation_color_range"] is None
+        assert config["settings"]["heatmap_range"] is None

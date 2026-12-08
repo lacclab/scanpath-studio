@@ -624,7 +624,7 @@ class TestBulkExportFlow:
             )
         assert cfg["selection"]["participant_id"] == "l7_183"
         assert cfg["selection"]["trial_id"] == pool[0]
-        assert cfg["layers"]["words"] is True
+        assert cfg["settings"]["show_words"] is True
 
         # Each per-trial table holds that trial's fixations on that screen and
         # nothing else. Expectation comes from the bundled CSV, not from the

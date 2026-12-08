@@ -133,7 +133,7 @@ from .dataset_identity import (
     dataset_share_id,
     resolve_dataset_reference,
 )
-from .documents import DocumentError, DocumentFormat, decode
+from .documents import DocumentError
 from .experimental_setup import format_provenance_param, parse_provenance_param
 from .export import PRINT_DPI_BOUNDS, PRINT_WIDTH_BOUNDS
 from .figure_fields import FIELDS, MARK_OPACITIES, STYLE_KEY_FIELDS, Choice
@@ -199,6 +199,13 @@ from .session_keys import (
     SINGLE_FIX_RANGE,
     SINGLE_FIX_RANGE_ALL_TRIALS,
     compare_style_params,
+)
+from .settings_document import (
+    REPLAY_ONLY_FIXATIONS,
+    editor_sections,
+    has_plot_section,
+    read_document,
+    uses_released_sections,
 )
 from .utils import (
     combo_reading_keys,
@@ -1946,227 +1953,8 @@ def sanitize_session_value(key: str, value):
 
 # --- Settings-file schema versioning --------------------------------------
 #
-# Single source of truth for the 🔗 Share → Settings file schema version. The
-# writer (`tabs._build_studio_config`) stamps this onto every saved config; the
-# reader (`_restore_plot_config`) upgrades an older upload to it before applying,
-# so a config saved by an earlier build keeps loading as the layout evolves.
-#
-#   schema 1 — the original plot-config-only format (no `schema` key at all,
-#              no annotations / provenance / text / highlighting sections).
-#   schema 2 — config + annotations + text/highlighting + provenance.
-#   schema 3 — the coordinate-grid axes fields.
-#   schema 4 — the figure only. Annotations, the column mapping, the
-#              metadata tables and the saved designs are not in the file (each
-#              has its own export); the reader ignores them in an older one.
-#   schema 5 — the fixed duration scale (`sizing.marker_size_scale`,
-#              `marker_duration_range`, `duration_size_legend`). Older files
-#              were drawn on the relative scale and are migrated to it.
-#   schema 6 — the figure *mode* (`mode.animate` / `mode.compare`) and
-#              scanpath B (`selection.compare`: its reader, trial, dataset and
-#              screen). Older files carry neither, so they restore no
-#              comparison and leave the current mode alone.
-#   v6 -> v7 : the fixations' and the heatmap's colour bars got their own
-#              settings, and title and caption their own switch; each shared
-#              value moves to both (`_migrate_config_6_to_7`).
-#   v7 -> v8 : "Snap above words" became Snap to line
-#              (`coloring.fixation_snap_to_word` → `fixation_snap_to_line`),
-#              so a file that snapped still snaps (`_migrate_config_7_to_8`).
-#
-# **Bump `PLOT_CONFIG_SCHEMA` and register a migration in `_PLOT_CONFIG_MIGRATIONS`
-# whenever the config layout changes** (a renamed key, a moved section, a changed
-# value encoding). Each migration is a pure `dict -> dict` upgrading version N to
-# N+1; they run in sequence so a very old config is walked forward one step at a
-# time. The field-by-field reader already tolerates *missing* sections, so a
-# migration is only needed when an old key must be *translated*, not merely when
-# new keys are added.
+#: The format used by Share and export bundles. Released-file migrations live in settings_document.
 PLOT_CONFIG_SCHEMA = PLOT_CONFIG_SCHEMA_VERSION
-
-
-#: The sections that make a saved config a *plot* config, as opposed to a file
-#: that carries only annotations (or only a design library). Their presence is
-#: what licenses the reader — and the 2→3 migration — to fill in defaults for
-#: sections an older build did not write.
-_PLOT_SECTIONS = (
-    "layers",
-    "coloring",
-    "sizing",
-    "canvas_px",
-    "axes",
-    "text",
-    "highlighting",
-)
-
-
-def _has_plot_section(config: dict) -> bool:
-    return any(isinstance(config.get(name), dict) for name in _PLOT_SECTIONS)
-
-
-def _migrate_config_2_to_3(config: dict) -> dict:
-    """Upgrade to the optional coordinate-grid axes fields.
-
-    Stamp explicit defaults so a v1/v2 file restores the complete current
-    settings contract without changing its rendered result — but only a file
-    that *has* plot settings. An annotations-only backup
-    (``{"schema": 2, "annotations": [...]}``) must not come out of this with an
-    ``axes`` section: the reader would take it for a full plot config and pin
-    the defaults of every section it lacks, so restoring notes would reset the
-    grid, illustration label, preprocessing and title to factory settings.
-    """
-    migrated = dict(config)
-    if "axes" in config and not isinstance(config.get("axes"), dict):
-        return migrated
-    if not _has_plot_section(config):
-        return migrated
-    axes = dict(config.get("axes") or {})
-    axes.setdefault("coordinate_grid", False)
-    axes.setdefault("coordinate_grid_auto", True)
-    axes.setdefault("coordinate_grid_spacing", 100.0)
-    migrated["axes"] = axes
-    return migrated
-
-
-def _migrate_config_4_to_5(config: dict) -> dict:
-    """Keep an older figure on the scale it was drawn with.
-
-    Before schema 5 every figure sized its markers relative to its own
-    shortest and longest fixation; the default is a fixed duration scale.
-    Stamping ``marker_size_scale: "relative"`` makes an old file restore the
-    figure it saved rather than silently resizing it. Only a file with plot
-    settings is touched — an annotations-only backup gains no ``sizing``
-    section (the same rule as in the 2→3 step).
-    """
-    migrated = dict(config)
-    if not _has_plot_section(config):
-        return migrated
-    if "sizing" in config and not isinstance(config.get("sizing"), dict):
-        return migrated
-    sizing = dict(config.get("sizing") or {})
-    sizing.setdefault("marker_size_scale", LEGACY_MARKER_SIZE_SCALE)
-    migrated["sizing"] = sizing
-    return migrated
-
-
-def _migrate_config_5_to_6(config: dict) -> dict:
-    """Schema 6 *added* the figure mode and scanpath B; nothing to translate.
-
-    A schema-5 file never recorded whether it was saved in Animate or Compare,
-    nor which reading B was — so it gets no ``mode`` section here, and the
-    reader leaves the current mode alone rather than guessing a comparison the
-    file cannot name. Only a schema-6 file's explicit ``mode`` (including an
-    explicit static one) moves the switches.
-    """
-    migrated = dict(config)
-    migrated.pop("mode", None)
-    selection = migrated.get("selection")
-    if isinstance(selection, dict) and "compare" in selection:
-        migrated["selection"] = {k: v for k, v in selection.items() if k != "compare"}
-    return migrated
-
-
-def _migrate_config_6_to_7(config: dict) -> dict:
-    """Schema 7 split two shared settings: the fixations and the heatmap each
-    got their own colour bar (`coloring.show_colorbars` / `colorbar_*` →
-    `show_{bar}_colorbar` / `{bar}_colorbar_*`), and title and caption their
-    own switch (`labels.show_title_caption` → `show_title` + `show_caption`).
-    Each old value now sets both."""
-    migrated = dict(config)
-    coloring = migrated.get("coloring")
-    if isinstance(coloring, dict):
-        coloring = dict(coloring)
-        if "show_colorbars" in coloring:
-            value = coloring.pop("show_colorbars")
-            for bar in ("fixation", "heatmap"):
-                coloring.setdefault(f"show_{bar}_colorbar", value)
-        for name in ("orientation", "tickangle", "tickfont_size"):
-            if f"colorbar_{name}" in coloring:
-                value = coloring.pop(f"colorbar_{name}")
-                for bar in ("fixation", "heatmap"):
-                    coloring.setdefault(f"{bar}_colorbar_{name}", value)
-        migrated["coloring"] = coloring
-    labels = migrated.get("labels")
-    if isinstance(labels, dict) and "show_title_caption" in labels:
-        labels = dict(labels)
-        value = labels.pop("show_title_caption")
-        labels.setdefault("show_title", value)
-        labels.setdefault("show_caption", value)
-        migrated["labels"] = labels
-    return migrated
-
-
-def _migrate_config_7_to_8(config: dict) -> dict:
-    """Read "Snap above words" as Snap to line. The old switch moved a
-    fixation onto its word, sideways too; Snap to line moves it only up or
-    down, onto its line, and draws it where the old one did vertically by
-    default (its position, absent here, falls back to that). Without this an
-    old file that snapped would restore unsnapped, silently."""
-    migrated = dict(config)
-    coloring = migrated.get("coloring")
-    if isinstance(coloring, dict) and "fixation_snap_to_word" in coloring:
-        coloring = dict(coloring)
-        coloring.setdefault(
-            "fixation_snap_to_line", coloring.pop("fixation_snap_to_word")
-        )
-        migrated["coloring"] = coloring
-    return migrated
-
-
-def _migrate_config_9_to_10(config: dict) -> dict:
-    """Draw a saved replay's fixations. A replay drew them whatever the
-    Fixation switch said, so a file that saved a replay with the switch off
-    showed them; read as saved, it would open an empty replay, or saccades
-    alone. Fixation windows and their scope are left alone.
-
-    As with an old link, the fixations are on for the replay only: the
-    in-memory ``mode`` marks it, and leaving the replay hides them again."""
-    migrated = dict(config)
-    mode, layers = migrated.get("mode"), migrated.get("layers")
-    if (
-        isinstance(mode, dict)
-        and mode.get("animate") is True
-        and isinstance(layers, dict)
-        and "fixations" in layers
-        and not layers["fixations"]
-    ):
-        migrated["layers"] = {**layers, "fixations": True}
-        migrated["mode"] = {**mode, _REPLAY_ONLY_FIXATIONS: True}
-    return migrated
-
-
-#: Set by `_migrate_config_9_to_10` on the migrated (never saved) config.
-_REPLAY_ONLY_FIXATIONS = "_replay_only_fixations"
-
-
-# version N -> callable that upgrades an N config to N+1, keyed by the
-# *source* version; `SETTINGS_FILE` runs them in order.
-_PLOT_CONFIG_MIGRATIONS = {
-    # Schema 2 only added sections; the reader keeps the default of one absent.
-    1: dict,
-    2: _migrate_config_2_to_3,
-    # Schema 4 only dropped sections; the reader ignores keys it does not know.
-    3: dict,
-    4: _migrate_config_4_to_5,
-    5: _migrate_config_5_to_6,
-    6: _migrate_config_6_to_7,
-    7: _migrate_config_7_to_8,
-    # Without an upload ID, a saved name still resolves by its original store key.
-    8: dict,
-    9: _migrate_config_9_to_10,
-}
-
-#: Schema 1 predates the ``schema`` key, so a file without one, or with one
-#: below 1, is read as schema 1. A file from a newer version restores
-#: best-effort: the reader ignores the keys it does not know.
-SETTINGS_FILE = DocumentFormat(
-    name="settings file",
-    version=PLOT_CONFIG_SCHEMA,
-    not_this="That file isn't a settings file.",
-    migrations=tuple(_PLOT_CONFIG_MIGRATIONS[n] for n in range(1, PLOT_CONFIG_SCHEMA)),
-    missing=1,
-    newer_note=(
-        "This settings file was saved by a newer version of Scanpath Studio. "
-        "Settings this version doesn't recognize were ignored."
-    ),
-)
 
 
 def _migrate_plot_config(config: dict) -> tuple[dict, str | None]:
@@ -2174,7 +1962,10 @@ def _migrate_plot_config(config: dict) -> tuple[dict, str | None]:
     (`documents.decode`), and the warning a newer file gets (``None``
     otherwise)."""
     notes: list[str] = []
-    return decode(SETTINGS_FILE, config, notes), next(iter(notes), None)
+    document = read_document(config, notes)
+    return editor_sections(document, released=uses_released_sections(config)), next(
+        iter(notes), None
+    )
 
 
 def _match_selection(
@@ -2597,8 +2388,9 @@ class _RestoreContext:
     @staticmethod
     def number(value) -> float | None:
         try:
-            return float(value)
-        except (TypeError, ValueError):
+            number = float(value)
+            return number if math.isfinite(number) else None
+        except (TypeError, ValueError, OverflowError):
             return None
 
     def put(self, key: str, value) -> None:
@@ -2680,6 +2472,7 @@ def _restore_plot_config(
     don't apply, so a config shared with a different dataset degrades gracefully."""
     # Upgrade an older (or flag a newer) saved config to the current
     # schema before reading its fields, so configs keep loading across versions.
+    current_fields = not uses_released_sections(config)
     config, migration_note = _migrate_plot_config(config)
     if migration_note:
         st.toast(migration_note, icon=ICONS["warning"])
@@ -2700,7 +2493,8 @@ def _restore_plot_config(
     # Older valid configs predate the illustration/preprocessing sections. They
     # still need deterministic defaults for the newly frozen state keys, while
     # a document made entirely of wrong-typed sections must remain a true no-op.
-    has_valid_plot_section = _has_plot_section(config)
+    has_valid_plot_section = has_plot_section(config)
+    use_legacy_defaults = not current_fields and has_valid_plot_section
 
     layers = section("layers")
     if (
@@ -2712,7 +2506,7 @@ def _restore_plot_config(
     for cfg_key, state_key in _PLOT_CONFIG_LAYER_KEYS.items():
         if cfg_key in layers:
             put(state_key, bool(layers[cfg_key]))
-    if section("mode").get(_REPLAY_ONLY_FIXATIONS) is True:
+    if section("mode").get(REPLAY_ONLY_FIXATIONS) is True:
         st.session_state[_AUTO_REPLAY_FIXATIONS] = True
 
     illustration = section("illustration")
@@ -2723,13 +2517,13 @@ def _restore_plot_config(
             illustration["label_mode"],
             "illustration label",
         )
-    elif "illustration" not in config and has_valid_plot_section:
+    elif "illustration" not in config and use_legacy_defaults:
         put("global_illustration_label", "Auto")
     # Figure text from a config is text, never markup. Absent in a
     # config saved before it existed, which leaves the automatic wording.
     if isinstance(illustration.get("text"), str):
         put("global_illustration_text", _strip_markup(illustration["text"]))
-    elif has_valid_plot_section:
+    elif use_legacy_defaults:
         put("global_illustration_text", "")
 
     preprocessing = section("preprocessing")
@@ -2764,7 +2558,7 @@ def _restore_plot_config(
             10.0,
             "short-fixation merge distance",
         )
-    elif "preprocessing" not in config and has_valid_plot_section:
+    elif "preprocessing" not in config and use_legacy_defaults:
         # Schema-1/2 configs have no preprocessing block; pin the same defaults
         # used by the controls without treating a malformed explicit block as
         # permission to overwrite live state.
@@ -2780,7 +2574,7 @@ def _restore_plot_config(
     # not the other way round. Same ordering rule as the `?palette=` deep link.
     palette = coloring.get("palette")
     if palette is not None:
-        if palette in PALETTES:
+        if isinstance(palette, str) and palette in PALETTES:
             for state_key, value in palette_state(
                 palette, include_compare=True
             ).items():
@@ -2801,11 +2595,13 @@ def _restore_plot_config(
         )
     # The Smoothed blur: Auto, and the fixed σ (px) used when it is off.
     # Absent from a file written before it existed: automatic, as then.
-    if isinstance(config.get("coloring"), dict):
+    legacy_coloring = not current_fields and isinstance(config.get("coloring"), dict)
+    if "heatmap_sigma_auto" in coloring or legacy_coloring:
         put(
             "global_heatmap_sigma_auto",
             bool(coloring.get("heatmap_sigma_auto", True)),
         )
+    if "heatmap_sigma_px" in coloring or legacy_coloring:
         put_float(
             coloring.get("heatmap_sigma_px", DEFAULT_HEATMAP_SIGMA_PX),
             "global_heatmap_sigma_px",
@@ -2853,7 +2649,8 @@ def _restore_plot_config(
         put("global_saccade_color", sac)
     if "saccade_style" in coloring:
         put_valid(
-            coloring["saccade_style"] in SACCADE_DASH_OPTIONS,
+            isinstance(coloring["saccade_style"], str)
+            and coloring["saccade_style"] in SACCADE_DASH_OPTIONS,
             "global_saccade_style",
             coloring["saccade_style"],
             "saccade line style",
@@ -2932,7 +2729,7 @@ def _restore_plot_config(
     # be wrong (it shows more saccades, never fewer than the file asked for).
     saccade_classes = coloring.get("saccade_classes")
     if isinstance(saccade_classes, list):
-        kept = [cls for cls in SACCADE_CLASS_ORDER if cls in set(saccade_classes)]
+        kept = [cls for cls in SACCADE_CLASS_ORDER if cls in saccade_classes]
         if kept:
             put("global_saccade_classes", kept)
     # Marker shape · uniform fixation colour.
@@ -3170,7 +2967,7 @@ def _restore_plot_config(
     # settings-file uploader must not overwrite those three with the reader's
     # own fallbacks. A section that never mentions a setting must not restate
     # it.
-    full_config = isinstance(config.get("canvas_px"), dict)
+    full_config = not current_fields and isinstance(config.get("canvas_px"), dict)
     setup_context = isinstance(config.get("experimental_setup"), dict) or full_config
 
     def _stated(key: str) -> bool:
@@ -3178,24 +2975,14 @@ def _restore_plot_config(
         return full_config or key in setup
 
     if setup_context:
-        monitor_width = number(setup.get("monitor_width_mm", 597.0))
-        put_valid(
-            monitor_width is not None,
-            "global_monitor_width_mm",
-            max(100.0, min(float(monitor_width), 3000.0))
-            if monitor_width is not None
-            else 597.0,
-            "monitor width",
-        )
-        viewing_distance = number(setup.get("viewing_distance_mm", 800.0))
-        put_valid(
-            viewing_distance is not None,
-            "global_viewing_distance_mm",
-            max(100.0, min(float(viewing_distance), 3000.0))
-            if viewing_distance is not None
-            else 800.0,
-            "viewing distance",
-        )
+        for key, default, label in (
+            ("monitor_width_mm", 597.0, "monitor width"),
+            ("viewing_distance_mm", 800.0, "viewing distance"),
+        ):
+            if not current_fields or _stated(key):
+                put_float(
+                    setup.get(key, default), f"global_{key}", 100.0, 3000.0, label
+                )
         if _stated("display_dpi"):
             display_dpi = number(setup.get("display_dpi", 96.0))
             put_valid(
@@ -3282,12 +3069,12 @@ def _restore_plot_config(
     # A file saved without the switch shows the words: it never redacted them.
     if "redact_text" in text:
         put("global_redact_text", bool(text["redact_text"]))
-    elif has_valid_plot_section:
+    elif use_legacy_defaults:
         put("global_redact_text", False)
     word_hover_fields = text.get(
         "word_hover_fields",
         ["text", "word_id", "line_idx", "total_fixation_duration_ms"]
-        if isinstance(config.get("text"), dict)
+        if not current_fields and isinstance(config.get("text"), dict)
         else None,
     )
     if isinstance(word_hover_fields, list) and all(
@@ -3297,7 +3084,7 @@ def _restore_plot_config(
     fixation_hover_fields = text.get(
         "fixation_hover_fields",
         ["order_in_trial", "duration_ms", "word_id"]
-        if isinstance(config.get("text"), dict)
+        if not current_fields and isinstance(config.get("text"), dict)
         else None,
     )
     if isinstance(fixation_hover_fields, list) and all(
@@ -3315,7 +3102,7 @@ def _restore_plot_config(
         put("global_title_pattern", _strip_markup(labels["title_pattern"]))
     if isinstance(labels.get("caption_pattern"), str):
         put("global_caption_pattern", _strip_markup(labels["caption_pattern"]))
-    elif "labels" not in config and has_valid_plot_section:
+    elif "labels" not in config and use_legacy_defaults:
         # Older configs have no labels block; pin the off defaults so the
         # frozen state-key set is still fully written.
         put("global_show_title", False)
@@ -3518,7 +3305,8 @@ def _restore_plot_config(
                 )
             if "saccade_style" in entry:
                 put_valid(
-                    entry["saccade_style"] in SACCADE_DASH_OPTIONS,
+                    isinstance(entry["saccade_style"], str)
+                    and entry["saccade_style"] in SACCADE_DASH_OPTIONS,
                     f"cmp{idx}_saccade_style",
                     entry["saccade_style"],
                     f"scanpath {idx + 1} line style",
@@ -4169,7 +3957,7 @@ def _restore_compare_b_filters(entry: dict, put) -> None:
                     pass
     classes = entry.get("saccade_classes")
     if isinstance(classes, list):
-        kept = [cls for cls in SACCADE_CLASS_ORDER if cls in set(classes)]
+        kept = [cls for cls in SACCADE_CLASS_ORDER if cls in classes]
         if kept:
             put("cmp1_saccade_classes", kept)
 

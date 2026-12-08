@@ -142,7 +142,15 @@ class TestSettingsFileMode:
     ):
         config = _save(monkeypatch, animate=animate, compare=compare)
         assert config["schema"] == PLOT_CONFIG_SCHEMA
-        assert config["mode"] == {"animate": animate, "compare": compare}
+        assert (
+            config["mode"]
+            == {
+                (False, False): "static",
+                (True, False): "replay",
+                (False, True): "comparison",
+                (True, True): "co_replay",
+            }[animate, compare]
+        )
         if compare:
             assert config["selection"]["compare"] == {
                 "participant_id": "synthetic",

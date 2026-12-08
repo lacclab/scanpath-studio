@@ -259,7 +259,9 @@ what the reviewers marked.
 The table has one row per reading: `participant_id`, `trial_id`, `screen_id`
 for one screen of a trial recorded over several, and any of `favorite`, `tags`
 and `note`. In a CSV file, separate tags with `;`. The app's exported
-`annotations.json` works too. Writing adds a reading's tags to the ones it
+`annotations.json` works too. If the file uses a newer format, the import preview
+shows a notice and scripts issue a warning. Both read the annotation fields they recognize.
+Writing adds a reading's tags to the ones it
 has, and a favorite or note you give replaces its own. Pass `mode="replace"`
 (`--replace`) to make the dataset's annotations exactly the ones given; it is
 refused when none of the given readings is in the dataset. A

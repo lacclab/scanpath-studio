@@ -723,6 +723,26 @@ def _review_import_app():
     ann_ui.render_disputed_note(st, "01", "trial", "page1")
 
 
+def test_newer_file_shows_a_notice_before_applying_known_fields():
+    from streamlit.testing.v1 import AppTest
+
+    entry = {"participant_id": "01", "trial_id": "new", "note": "Check", "future": 7}
+    at = AppTest.from_function(_review_import_app)
+    at.session_state["_incoming"] = json.dumps(
+        {"schema": annotations_mod.SCHEMA_VERSION + 1, "annotations": [entry]}
+    ).encode()
+    at.run()
+    assert not at.exception
+    assert any("newer format" in warning.value for warning in at.warning)
+    assert ("01", "new") not in at.session_state[annotations_mod.ANNOTATIONS_STATE_KEY]
+    next(b for b in at.button if b.label == "Apply import").click().run()
+    assert (
+        at.session_state[annotations_mod.ANNOTATIONS_STATE_KEY][("01", "new")]["note"]
+        == "Check"
+    )
+    assert not at.warning
+
+
 def test_review_conflicting_import_preserves_local_note_until_explicit_acceptance():
     from streamlit.testing.v1 import AppTest
 

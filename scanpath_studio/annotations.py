@@ -24,11 +24,13 @@ annotations live in :mod:`scanpath_studio.annotations_ui`.
 from __future__ import annotations
 
 import json
+import warnings
 from collections.abc import Iterable
 
 import pandas as pd
 import streamlit as st
 
+from . import documents
 from .data import respell_reading
 from .dataset_store import PENDING_DATASET, DatasetStore, Session
 
@@ -38,6 +40,14 @@ ANNOTATIONS_STATE_KEY = "trial_annotations"
 #: exported from — for the reader, not the importer: a file of any schema
 #: imports into the dataset that is open, the only one it can belong to.
 SCHEMA_VERSION = 3
+_FORMAT = documents.DocumentFormat(
+    name="annotations file",
+    version=SCHEMA_VERSION,
+    not_this="Invalid annotations format number",
+    missing=SCHEMA_VERSION,
+    newer_note="This annotations file uses a newer format. Scanpath Studio can read "
+    "the favorites, tags and notes it recognizes. Other fields may be missing.",
+)
 
 # Per-trial annotation widgets use this prefix so they can be cleared on import
 # (forcing a re-seed from the freshly loaded store), and on a dataset swap.
@@ -128,7 +138,7 @@ def serialize(store: dict[Key, Entry], *, dataset: str | None = None) -> str:
     ``dataset`` names the dataset the annotations were made on; the file says
     so, and :func:`deserialize` does not need it back.
     """
-    document: dict[str, object] = {"schema": SCHEMA_VERSION}
+    document: dict[str, object] = documents.envelope(_FORMAT, {})
     if dataset:
         document["dataset"] = str(dataset)
     document["annotations"] = store_to_records(store)
@@ -184,7 +194,9 @@ def _check_record(index: int, record: object) -> None:
         raise AnnotationsFileError(f"{where}: note must be text")
 
 
-def deserialize(text: str | bytes) -> dict[Key, Entry]:
+def deserialize(
+    text: str | bytes, *, notes: list[str] | None = None
+) -> dict[Key, Entry]:
     """Parse a JSON document (object with ``annotations`` or a bare list).
 
     The shape is checked before anything is built, so a JSON file that is not
@@ -193,18 +205,9 @@ def deserialize(text: str | bytes) -> dict[Key, Entry]:
     importing nothing or failing half-way. Invalid JSON raises ``ValueError``
     from :func:`json.loads`.
     """
-    data = _json_document(text)
-    if isinstance(data, dict):
-        if "annotations" not in data:
-            raise AnnotationsFileError("it has no annotations list")
-        records = data["annotations"]
-    else:
-        records = data
-    if not isinstance(records, list):
-        raise AnnotationsFileError("its annotations are not a list")
+    records = document_records(_json_document(text), notes=notes)
     seen: dict[Key, tuple[int, Entry]] = {}
     for index, record in enumerate(records):
-        _check_record(index, record)
         key = _record_key(record)
         entry = _normalize_entry(
             record.get("star"), record.get("tags"), record.get("note")
@@ -482,18 +485,36 @@ def frame_entries(frame: pd.DataFrame) -> dict[Key, Given]:
     return entries
 
 
-def document_records(document: object) -> list[dict]:
-    """The records of an annotations file's parsed JSON — the object the app
-    exports, or a bare list — checked as :func:`deserialize` checks them."""
+def document_records(document: object, *, notes: list[str] | None = None) -> list[dict]:
+    """Read the records from a file object or a legacy bare list.
+
+    The import preview displays any format notice. A script receives it as a
+    Python warning when it did not supply a list to collect notices.
+    """
     if isinstance(document, dict):
         if "annotations" not in document:
             raise AnnotationsFileError("it has no annotations list")
-        document = document["annotations"]
-    if not isinstance(document, list):
+        records = document["annotations"]
+    else:
+        records = document
+    if not isinstance(records, list):
         raise AnnotationsFileError("its annotations are not a list")
-    for index, record in enumerate(document):
+    for index, record in enumerate(records):
         _check_record(index, record)
-    return document
+    if isinstance(document, dict):
+        format_notes: list[str] = []
+        try:
+            documents.decode(_FORMAT, document, format_notes)
+        except documents.DocumentError:
+            # The annotation records also stand on their own. An unrecognized
+            # schema label on an otherwise readable file has no version to compare.
+            pass
+        for note in format_notes:
+            if notes is None:
+                warnings.warn(note, UserWarning, stacklevel=2)
+            else:
+                notes.append(note)
+    return records
 
 
 def _as_read(given: Given) -> Entry:
@@ -503,7 +524,7 @@ def _as_read(given: Given) -> Entry:
     )
 
 
-def record_entries(records: list[dict]) -> dict[Key, Given]:
+def record_entries(document: object) -> dict[Key, Given]:
     """The readings a list of file records annotates, with the fields each
     record states (a record without ``star`` leaves the favorite as it is).
 
@@ -511,7 +532,7 @@ def record_entries(records: list[dict]) -> dict[Key, Given]:
     """
     entries: dict[Key, Given] = {}
     first: dict[Key, int] = {}
-    for index, record in enumerate(document_records(list(records))):
+    for index, record in enumerate(document_records(document)):
         key = _record_key(record)
         given = _given_entry(
             record.get("star"),

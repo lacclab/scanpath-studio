@@ -174,6 +174,47 @@ def _servable_app():
     st.session_state["answer"] = _servable_image_path(st.session_state["probe_path"])
 
 
+def _folder_sources_app():
+    import pandas as pd
+    import streamlit as st
+
+    from scanpath_studio import app
+
+    st.session_state["corpus_folder"] = app._dataset_dir_input(
+        st, default_dir="data/PoTeC", dir_help="", structure_md="", key_prefix="potec"
+    )
+    words = pd.DataFrame({"text_id": ["page"]})
+    folder = st.session_state["image_folder"]
+    pattern = "{text_id}.png"
+    app.set_dataset_stimulus_images("Mine", folder, pattern)
+    st.session_state["images_found"] = app.with_dataset_stimulus_images(
+        "Mine", words, None
+    ).found
+    app.render_stimulus_images_preview(st, folder, pattern, (words, None))
+
+
+@pytest.mark.parametrize("local", [True, False])
+def test_only_a_local_editor_controls_corpus_and_image_paths(
+    monkeypatch, tmp_path, local
+):
+    from streamlit.testing.v1 import AppTest
+
+    monkeypatch.setenv(LOCAL_FS_ENV, "1" if local else "0")
+    monkeypatch.setenv(DATA_ROOT_ENV, str(tmp_path))
+    selected = tmp_path / "study"
+    selected.mkdir()
+    (selected / "page.png").touch()
+    at = AppTest.from_function(_folder_sources_app)
+    at.session_state["potec_dir"] = str(selected)
+    at.session_state["image_folder"] = str(selected)
+    at.run()
+    assert not at.exception
+    assert at.session_state["corpus_folder"] == str(selected if local else tmp_path)
+    assert any(w.label == "Data directory" for w in at.text_input) == local
+    assert at.session_state["images_found"] == int(local)
+    assert any("Found an image" in c.value for c in at.caption) == local
+
+
 class TestUploadedImagePaths:
     """The stimulus layer reads ``image_path`` off the server's disk and sends
     it to the browser. With local access off, an uploaded table's ``image_path``

@@ -3190,7 +3190,7 @@ def column_mapping_ui(
         # rather than a `"(none)"` sentinel option, and the ✕ sits *inside*
         # the control instead of beside it.
         _seed_select_key(state_key, default, options)
-        chosen = editor.draw(
+        selected = editor.draw(
             field_col.selectbox,
             field_label,
             options=options,
@@ -3205,6 +3205,8 @@ def column_mapping_ui(
             # out of amber even when the value is identical.
             on_change=partial(_mark_field_touched, state_key),
         )
+        # A mapping can only reference a column offered by this table's header.
+        chosen = selected if selected in labels else None
         # Surface what auto-detection found for this field, flag when the
         # user has overridden it, and carry the row's colour so its state is
         # readable without parsing the sentence. `(none)` gets its own

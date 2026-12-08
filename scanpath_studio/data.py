@@ -927,7 +927,16 @@ def load_onestop_server_bundle(
     return stamp_source((_with_onestop_font(words), fixations))
 
 
-_TRAILING_UNIT = re.compile(r"\s*[\[(][^\[\]()]*[\])]\s*$")
+def _column_and_unit(name) -> tuple[str, str | None]:
+    """Split off a single trailing bracketed unit, scanning the header once."""
+    text = str(name).rstrip()
+    if text.endswith(("]", ")")):
+        for i in range(len(text) - 2, -1, -1):
+            if text[i] in "[(":
+                return text[:i].rstrip(), text[i + 1 : -1].strip()
+            if text[i] in "])":
+                break
+    return text, None
 
 
 def _norm_col(name) -> str:
@@ -946,7 +955,7 @@ def _norm_col(name) -> str:
     that names the same thing, sending three major vendors' exports to the
     manual mapping step. Only one trailing block goes — a bracket in the middle
     of a name is part of the name."""
-    text = _TRAILING_UNIT.sub("", str(name))
+    text, _ = _column_and_unit(name)
     return re.sub(r"[^a-z0-9]", "", text.lower())
 
 
@@ -962,7 +971,7 @@ def _col_tokens(name) -> list[str]:
     ``_norm_col`` — so a vendor's ``LEFT_px`` tokenizes to ``["left", "px"]``
     with the unit noise already gone, not left to coincidentally never match
     a candidate."""
-    text = _TRAILING_UNIT.sub("", str(name))
+    text, _ = _column_and_unit(name)
     # A CamelCase name (`BoxLeft`, `AoiTop`) has no separator to split
     # on, so a lower→upper case change counts as one.
     text = _CAMEL_BOUNDARY.sub(" ", text)
@@ -1049,10 +1058,9 @@ def time_unit_ms(column) -> float:
     else — no block, ``[ms]``, a block that names no time unit — is 1: the app's
     unit, and the only safe guess.
     """
-    match = _TRAILING_UNIT.search(str(column))
-    if match:
-        unit = match.group(0).strip().strip("[]()").strip().lower()
-        return _TIME_UNIT_MS.get(unit, 1.0)
+    _, unit = _column_and_unit(column)
+    if unit is not None:
+        return _TIME_UNIT_MS.get(unit.lower(), 1.0)
     return 1000.0 if _norm_col(column) in _SECONDS_WITHOUT_A_SUFFIX else 1.0
 
 

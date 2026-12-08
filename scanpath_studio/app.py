@@ -1792,8 +1792,8 @@ def download_folder() -> Path:
     The 🗂️ Data page's *Download folder* (a blank box means the default), else
     :func:`_default_download_folder`. A relative entry anchors like a Data
     directory does, and ``SCANPATH_DATA_ROOT`` confines it the same way."""
-    chosen = str(st.session_state.get(DOWNLOAD_DIR_KEY) or "").strip()
-    if chosen and local_filesystem_enabled():
+    chosen = local_folder_setting(DOWNLOAD_DIR_KEY)
+    if chosen:
         return Path(_resolve_data_dir(chosen))
     return _default_download_folder()
 
@@ -1852,6 +1852,14 @@ def data_root() -> Path | None:
     """The configured allow-root for corpus paths, or ``None`` if unset."""
     raw = os.environ.get(DATA_ROOT_ENV, "").strip()
     return Path(raw).expanduser().resolve() if raw else None
+
+
+def local_folder_setting(key: str, default: str = "") -> str:
+    """A folder committed by a local editor. A hosted session cannot supply one."""
+    if not local_filesystem_enabled():
+        return ""
+    folder = st.session_state.get(key, default)
+    return folder.strip() if isinstance(folder, str) and "\x00" not in folder else ""
 
 
 def active_stimulus_folder() -> tuple[str, str] | None:
@@ -2000,7 +2008,7 @@ def _dataset_dir_input(
     # On a shared deployment the path box is a path-existence oracle, so it
     # isn't rendered at all — the location comes from the server's environment.
     if not local_filesystem_enabled():
-        configured = str(data_root()) if data_root() else _resolve_data_dir(default_dir)
+        configured = _dataset_folder(key_prefix, default_dir)
         cfg.caption(
             f"Reading from the server's configured data location: `{configured}`"
         )
@@ -2027,7 +2035,7 @@ def _dataset_dir_input(
     # state, and passing both makes Streamlit warn.
     st.session_state.setdefault(dir_key, default_dir)
     text_col, browse_col = cfg.columns([4, 1])
-    raw = edit_model(
+    edit_model(
         text_col.text_input,
         "Data directory",
         help=dir_help,
@@ -2048,12 +2056,12 @@ def _dataset_dir_input(
             st.rerun()
         else:
             cfg.caption("Enter or paste the folder path.")
-    resolved = _resolve_data_dir(raw)
+    resolved = _dataset_folder(key_prefix, default_dir)
     # A relative entry such as the default `data/PoTeC` resolves against the
     # checkout, or in an installed copy against the per-user data home — on
     # Windows `%LOCALAPPDATA%`, a folder the box never names, so a finished
     # download would look lost. Name the folder it actually means.
-    if resolved and resolved != raw.strip():
+    if resolved and resolved != st.session_state[dir_key]:
         cfg.caption(f"Full path: `{resolved}`")
     with cfg.expander("Expected files", expanded=False):
         st.markdown(structure_md)
@@ -2072,8 +2080,8 @@ def _dataset_folder(key_prefix: str, default_dir: str) -> str:
     if not local_filesystem_enabled():
         return str(data_root()) if data_root() else _resolve_data_dir(default_dir)
     dir_key = f"{key_prefix}_dir"
-    typed = str(st.session_state.get(dir_key) or "").strip()
-    if not typed or typed == st.session_state.get(f"{dir_key}_default"):
+    typed = local_folder_setting(dir_key, default_dir)
+    if typed == st.session_state.get(f"{dir_key}_default"):
         typed = default_dir
     return _resolve_data_dir(typed)
 
@@ -5579,7 +5587,7 @@ def render_stimulus_images_fields(
         "under the scanpath. Saved with the dataset. Share links don't include it."
     )
     row_label(host, "Image folder", folder_help)
-    folder = ModelMenu(owner=_editor_owner).draw(
+    ModelMenu(owner=_editor_owner).draw(
         host.text_input,
         "Image folder",
         key=folder_key,
@@ -5599,7 +5607,7 @@ def render_stimulus_images_fields(
         help=pattern_help,
         label_visibility="collapsed",
     )
-    return str(folder or "").strip(), str(pattern or "").strip()
+    return local_folder_setting(folder_key), str(pattern or "").strip()
 
 
 class StimulusImages(NamedTuple):
@@ -5704,6 +5712,8 @@ def with_dataset_stimulus_images(
     (``"cmp_stimulus_images"``) each have a slot of their own, or the two would
     evict each other on every run.
     """
+    if not local_filesystem_enabled():
+        return StimulusImages(words, fixations)
     source = dataset_stimulus_images(token)
     if source is None:
         return StimulusImages(words, fixations)
@@ -5733,6 +5743,8 @@ def render_stimulus_images_preview(
     per frames + folder + pattern, so typing elsewhere on the screen does not
     probe the folder again.
     """
+    if not local_filesystem_enabled():
+        return
     source = stimulus_image_source({"folder": folder, "pattern": pattern})
     if source is None:
         return

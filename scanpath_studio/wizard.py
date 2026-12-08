@@ -3659,7 +3659,7 @@ def _multipleye_folder_field(host, active: bool) -> str:
     )
     row_label(host, "Session set folder", help_text)
     row = host.container(horizontal=True, vertical_alignment="center", gap="small")
-    typed = edit_model(
+    edit_model(
         row.text_input,
         "Session set folder",
         key=MULTIPLEYE_DIR_KEY,
@@ -3680,8 +3680,9 @@ def _multipleye_folder_field(host, active: bool) -> str:
             st.session_state[f"{MULTIPLEYE_DIR_KEY}_picked"] = chosen
             st.rerun()
         host.caption("Enter or paste the folder path.")
-    resolved = app._resolve_data_dir(str(typed or ""))
-    if resolved and resolved != str(typed).strip():
+    typed = app.local_folder_setting(MULTIPLEYE_DIR_KEY)
+    resolved = app._resolve_data_dir(typed)
+    if resolved and resolved != typed:
         host.caption(f"Full path: `{resolved}`")
     if active:
         with host.expander("Expected files", expanded=False):

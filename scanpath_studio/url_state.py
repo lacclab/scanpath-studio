@@ -3935,7 +3935,7 @@ def _apply_uploaded_plot_config(
         config = json.loads(uploaded.getvalue())
         if not isinstance(config, dict):
             raise ValueError("expected a JSON object")
-    except (ValueError, UnicodeDecodeError):
+    except (ValueError, UnicodeDecodeError, RecursionError):
         st.toast("That file isn't a settings file.", icon=ICONS["warning"])
         return
     from . import publication, publication_ui

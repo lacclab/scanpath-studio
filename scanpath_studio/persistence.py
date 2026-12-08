@@ -1073,7 +1073,14 @@ def restore_state(
                 RECOVERY_CACHE, json.loads(path.read_text(encoding="utf-8"))
             )
             stored_datasets = _as_mapping(manifest.get("datasets", {}))
-        except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+        except (
+            OSError,
+            ValueError,
+            TypeError,
+            KeyError,
+            AttributeError,
+            RecursionError,
+        ) as exc:
             # An empty session must never overwrite data it could not open.
             session[_CACHE_FAILURE_KEY] = _failure_reason(exc)
             session[_PAUSED_KEY] = True
@@ -1197,7 +1204,7 @@ def _failure_reason(exc: BaseException) -> str:
         return f"a stored file is missing ({name})" if name else "a file is missing"
     if isinstance(exc, PermissionError):
         return "a stored file can't be opened (permission denied)"
-    if isinstance(exc, json.JSONDecodeError):
+    if isinstance(exc, (json.JSONDecodeError, RecursionError)):
         return "its index file (manifest.json) is damaged"
     message = str(exc).strip()
     if isinstance(exc, DocumentError):
@@ -1668,7 +1675,7 @@ def _read_manifest_for_update(root: Path) -> dict:
     try:
         text = path.read_text(encoding="utf-8")
         manifest = decode(RECOVERY_CACHE, json.loads(text))
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         if isinstance(exc, DocumentError) and exc.newer:
             # Clearing it would lose work the newer version opens.
             raise ValueError(
@@ -2624,7 +2631,7 @@ def cache_status(
         # A newer/unknown schema is present but will not restore — say so here
         # rather than let the panel claim the work is safely stored.
         status["readable"] = schema == SCHEMA_VERSION
-    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
         status["readable"] = False
     return status
 

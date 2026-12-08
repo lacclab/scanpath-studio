@@ -545,7 +545,11 @@ def test_a_written_document_reads_back_as_written(fmt, body, app):
 @given(
     _DOCUMENT_FORMATS,
     _DOCUMENT_BODY,
-    st.one_of(st.integers(min_value=-2, max_value=12), _JSON_LEAF),
+    st.one_of(
+        st.integers(min_value=-2, max_value=12),
+        _JSON_LEAF,
+        st.sampled_from([float("inf"), float("-inf"), float("nan"), "9" * 5000]),
+    ),
 )
 def test_reading_a_document_never_edits_it_and_a_second_read_changes_nothing(
     fmt, body, version

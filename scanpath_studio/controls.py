@@ -1556,7 +1556,7 @@ def _import_designs() -> None:
     report: list[str] = []
     try:
         incoming = designs_from_json(uploaded.getvalue().decode("utf-8"), report=report)
-    except (ValueError, UnicodeDecodeError):
+    except (ValueError, UnicodeDecodeError, RecursionError):
         st.session_state[_DESIGN_IMPORT_NOTE_KEY] = (
             "error:Choose a file saved with **My presets** → **Export**."
         )

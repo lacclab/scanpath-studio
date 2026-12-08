@@ -1,1 +1,1 @@
-A settings or designs file whose format version is not a whole number (null, true, 2.5, "abc") is refused as not that kind of file rather than read as a guessed format; a version written as "2" or 2.0 reads as 2 in every saved file.
+A saved file whose format version is not a plain whole number (null, true, 2.5, "abc", " 10", "+10") is refused as not that kind of file rather than read as a guessed format, and a settings, designs or saved-work file nested too deeply to read is refused instead of stopping the app; a version written as "2" or 2.0 reads as 2 in every saved file.

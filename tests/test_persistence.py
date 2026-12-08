@@ -897,6 +897,24 @@ def test_a_refusal_reads_as_a_clause_after_couldnt_be_read(tmp_path):
     )
 
 
+def test_an_index_nested_too_deep_to_read_is_damaged_not_a_crash(tmp_path):
+    """`json.loads` recurses too: an index nested deeper than it reads is
+    reported as damaged by every reader of it, never raised."""
+    deep = '{"schema": 1, "datasets": {}, "x": ' + "[" * 100_000 + "]" * 100_000 + "}"
+    (tmp_path / "manifest.json").write_text(deep, encoding="utf-8")
+    assert (
+        cache_status(tmp_path, url="http://localhost:8501", environ={})["readable"]
+        is False
+    )
+    session: dict = {}
+    assert not restore_state(session, tmp_path)
+    assert persistence.cache_failure(session) == (
+        "its index file (manifest.json) is damaged"
+    )
+    with pytest.raises(ValueError, match="is damaged"):
+        persistence._read_manifest_for_update(tmp_path)
+
+
 def test_a_paused_session_does_not_save(tmp_path, monkeypatch):
     """A session paused by a restore safeguard does not save."""
     import scanpath_studio.persistence as module

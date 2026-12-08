@@ -89,7 +89,10 @@ def version_of(fmt: DocumentFormat, payload: Mapping[str, object]) -> int | None
     if isinstance(found, float) and math.isfinite(found) and found.is_integer():
         return int(found)
     if isinstance(found, str) and found.isascii() and found.isdigit():
-        return int(found)
+        try:
+            return int(found)
+        except ValueError:  # more digits than Python converts
+            raise DocumentError(fmt.not_this) from None
     raise DocumentError(fmt.not_this)
 
 

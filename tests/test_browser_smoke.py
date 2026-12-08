@@ -343,6 +343,27 @@ def test_overview_opens_the_right_table_and_all_six_stay_on_the_page(app_url, br
         ).to_be_in_viewport()
 
 
+def test_a_second_table_link_keeps_its_scroll_position(browser):
+    from scanpath_studio.app import _scroll_to_section_script
+
+    with browser.new_context(viewport={"width": 390, "height": 844}) as context:
+        page = context.new_page()
+        page.clock.install()
+        page.set_content(
+            '<main style="height:600px;overflow:auto">'
+            '<a href="#texts">Texts</a><div style="height:900px"></div>'
+            '<h3 class="st-key-data_table_words">Words</h3><div style="height:900px"></div>'
+            '<h3 id="texts">Texts</h3><div style="height:900px"></div></main>'
+            "<iframe hidden></iframe>"
+        )
+        frame = page.frames[1]
+        frame.set_content(_scroll_to_section_script("data_table_words"))
+        sync_api.expect(page.get_by_role("heading", name="Words")).to_be_in_viewport()
+        page.get_by_role("link", name="Texts").click()
+        page.clock.run_for(1500)
+        sync_api.expect(page.get_by_role("heading", name="Texts")).to_be_in_viewport()
+
+
 def test_dataset_editor_can_remove_an_uploaded_metadata_file_by_name(app_url, browser):
     with browser.new_context() as context:
         page = context.new_page()

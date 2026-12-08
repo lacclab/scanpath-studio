@@ -27,9 +27,12 @@ from __future__ import annotations
 import difflib
 import json
 import logging
+import warnings
+import zipfile
 from collections.abc import Iterable, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, replace
+from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Any, assert_never
@@ -90,7 +93,7 @@ from .data_fields import ALTERNATIVES, FIELD, TableKind  # noqa: E402
 from .data_fields import FIELDS as DATA_FIELDS  # noqa: E402
 from .data_fields import Field as DataField  # noqa: E402
 from .experimental_setup import Provenance, SetupSnapshot  # noqa: E402
-from .export import annotate_figure, figure_text_style  # noqa: E402
+from .export import ExportOptions, annotate_figure, figure_text_style  # noqa: E402
 
 # Re-exported: the experimental EyeLink import (`constants.eyelink_import_enabled`).
 from .eyelink import import_eyelink, load_eyelink  # noqa: E402, F401
@@ -4450,6 +4453,364 @@ def save_figure_layers(
                 path.rmdir()
         raise
     return written
+
+
+def export_bundle(
+    words: pd.DataFrame | None,
+    fixations: pd.DataFrame | None,
+    path: str | Path,
+    *,
+    options: ExportOptions | None = None,
+    raw_gaze: pd.DataFrame | None = None,
+    canvas_size: tuple[int, int] | None = None,
+    base_font_size: int = 16,
+    font_family: str | None = None,
+    metadata: Iterable[MetadataTable] = (),
+    annotations: pd.DataFrame | list[dict] | dict | str | Path | None = None,
+    column_names: dict | None = None,
+    illustration: bool = False,
+    illustration_label: str = "auto",
+    **figure_overrides: Any,
+) -> Path:
+    """Write many trials' figures and tables into one ZIP, as the app's Export bundle.
+
+    The bundle is the one the app's :material/file_export: **Export** →
+    **Export bundle** builds from the same data and choices: a figure per trial
+    (and per screen of a multipart trial) in each chosen format, the chosen
+    tables, each figure's settings file, ``index.csv`` listing every file,
+    ``README.md``, ``CITATION.bib`` and, for CSV tables, ``columns.json`` and
+    ``read_csv.R``. A figure that fails to render is listed in ``index.csv``
+    and the rest of the bundle is still written.
+
+    Args:
+        words: A normalized words frame from
+            [`load_scanpath_data`][scanpath_studio.api.load_scanpath_data], or
+            ``None`` for a dataset recorded as raw gaze alone.
+        fixations: The normalized fixations frame, or ``None`` likewise.
+        path: The ``.zip`` file to write. An existing file is replaced only once
+            the new bundle is complete.
+        options: What goes in, as an
+            [`ExportOptions`][scanpath_studio.export.ExportOptions]: the figure
+            formats, tables, file names, trials and screens. Left out, a PNG
+            and an SVG of every trial's figure and its settings file.
+        raw_gaze: Samples from [`load_raw_gaze`][scanpath_studio.api.load_raw_gaze],
+            drawn under each trial's fixations and written as a table when
+            ``options.include_raw_gaze``.
+        canvas_size: The monitor size in px, ``(width, height)``, as in
+            [`plot_scanpath`][scanpath_studio.api.plot_scanpath]. A screen that
+            records its own size keeps it.
+        base_font_size: The base font size in px.
+        font_family: The font family. Left out, the font the data declares,
+            else ``monospace``.
+        metadata: Tables from
+            [`load_participant_metadata`][scanpath_studio.api.load_participant_metadata],
+            [`load_trial_metadata`][scanpath_studio.api.load_trial_metadata] and
+            [`load_text_metadata`][scanpath_studio.api.load_text_metadata], one
+            per kind. Each is written under ``metadata/`` (narrowed by
+            ``options.metadata_fields`` and its siblings), and their fields can
+            be named in the file and title patterns, as ``{trials.condition}``.
+        annotations: Favorites, tags and notes to write as ``annotations.json``,
+            in any form [`write_annotations`][scanpath_studio.api.write_annotations]
+            takes. Only the exported trials' are kept.
+        column_names: The column map for frames loaded with
+            ``names="canonical"``, as in
+            [`plot_scanpath`][scanpath_studio.api.plot_scanpath]. The tables
+            are written under the dataset's own column names either way.
+        illustration: Apply the Illustration design, as in
+            [`plot_scanpath`][scanpath_studio.api.plot_scanpath].
+        illustration_label: ``"auto"``, ``"show"`` or ``"hide"``, as in
+            [`plot_scanpath`][scanpath_studio.api.plot_scanpath].
+        **figure_overrides: Any [figure option](#figure-options), as
+            [`plot_scanpath`][scanpath_studio.api.plot_scanpath] takes it, for
+            every figure in the bundle.
+
+    Returns:
+        The path written.
+
+    Raises:
+        TypeError: An unknown keyword, or an ``options.scope`` that is none of
+            the four.
+        ValueError: Options the app's panel would not offer or the data can't
+            satisfy: a bundle with nothing in it, a scale, resolution or print
+            width out of range, a file name pattern that names no trial field,
+            a scope or screen no trial matches, a metadata field its table
+            lacks, ``options.include_annotations`` without ``annotations``, or
+            the computed measures while they are experimental.
+
+    Warns:
+        UserWarning: Some files failed to render. ``index.csv`` in the bundle
+            lists them with the reason; PNG, SVG and PDF figures need Chrome,
+            Chromium or Edge (see the [export FAQ](faq.md#export-fails)).
+
+    Examples:
+        ```python
+        words, fixations = sps.load_sample_data()
+        sps.export_bundle(
+            words,
+            fixations,
+            "bundle.zip",
+            options=sps.ExportOptions(
+                include_png=False,
+                include_html=True,
+                include_fixations=True,
+                scope=sps.OneParticipant("l7_183"),
+                screens=("Paragraph",),
+                dataset_name="Bundled demo",
+            ),
+            show_heatmap=True,
+        )
+        ```
+    """
+    options = _bundle_options(options, annotations)
+    path = Path(path)
+    if path.suffix.lower() != ".zip":
+        raise ValueError(f"An export bundle is a .zip file, not {path.name!r}.")
+    if not path.parent.is_dir():
+        raise FileNotFoundError(
+            f"Can't write {path}: the folder {path.parent} does not exist."
+        )
+    if illustration:
+        figure_overrides = {**ILLUSTRATION_PRESET, **figure_overrides}
+    _reject_unknown_options(
+        figure_overrides, _STATIC_FIGURE_PARAMS | {"palette"}, "export_bundle"
+    )
+    _check_canvas_size(canvas_size)
+    label_mode = str(illustration_label).capitalize()
+    if label_mode not in {"Auto", "Show", "Hide"}:
+        raise ValueError("illustration_label must be 'auto', 'show', or 'hide'.")
+    records = _bundle_annotations(annotations)
+    words, word_names = _named_in(words, "words", optional=True)
+    fixations, fix_names = _named_in(fixations, "fixations", optional=True)
+    gaze_names = None
+    if raw_gaze is not None:
+        raw_gaze, gaze_names = _named_in(raw_gaze, "raw_gaze")
+    names = _call_names(
+        column_names, fixations=fix_names, words=word_names, raw_gaze=gaze_names
+    )
+    table_names = {
+        table: found
+        for table, carried in (
+            ("fixations", fix_names),
+            ("words", word_names),
+            ("raw_gaze", gaze_names),
+        )
+        if (found := _table_names(column_names, table, carried)) is not None
+    }
+    figure_overrides = _canonical_options(
+        figure_overrides,
+        names,
+        words=table_names.get("words"),
+        raw_gaze=table_names.get("raw_gaze"),
+    )
+    _check_column_options(figure_overrides, words=words, fixations=fixations)
+    settings = _figure_kwargs(figure_overrides)
+    # What the app's settings file records beside the figure options.
+    settings.update(
+        illustration_label=label_mode,
+        synthetic_source=is_authored(words, fixations),
+        title_pattern=options.title_pattern,
+        caption_pattern=options.caption_pattern,
+    )
+    if raw_gaze is not None:
+        settings.setdefault(
+            "show_raw_gaze", not illustration or illustration_shows_raw_gaze(fixations)
+        )
+    from . import metadata as _metadata
+
+    tables = _metadata_by_grain(metadata)
+    _check_metadata_fields(options, tables)
+    width, height = _bundle_canvas(words, fixations, raw_gaze, canvas_size)
+    request = _export.ExportRequest(
+        _bundle_trials(words, fixations, raw_gaze, tables),
+        words,
+        fixations,
+        canvas_width=width,
+        canvas_height=height,
+        base_font_size=int(base_font_size),
+        font_family=_declared_font_family(words, font_family),
+        x_field=settings.pop("x_field", "x"),
+        y_field=settings.pop("y_field", "y"),
+        settings=settings,
+        raw_gaze=raw_gaze,
+        column_names=table_names,
+        metadata={
+            grain: table.frame
+            for grain, table in tables.items()
+            if not table.frame.empty
+        },
+        metadata_rows_for=partial(_metadata.pattern_rows, tables=tables),
+        annotation_records=records,
+        annotation_dataset=options.dataset_name or None,
+    )
+    if _export.scoped_trials(request.combos, options.scope).empty:
+        raise ValueError(f"No trial matches the bundle's scope, {options.scope}.")
+    with TemporaryDirectory(dir=path.parent, prefix=".scanpath-bundle-") as stage:
+        staged = Path(stage) / path.name
+        with zipfile.ZipFile(staged, "w", zipfile.ZIP_DEFLATED) as archive:
+            _, progress = _export.bulk_export(request, options, sink=archive)
+        if not progress.total_trials:
+            raise ValueError(
+                f"No trial shows the screens the bundle asks for, {options.screens}."
+            )
+        staged.replace(path)
+    summary = _export.summarize_export(progress, path.stat().st_size)
+    if progress.errors:
+        listed = "; ".join(progress.errors[:3])
+        more = len(progress.errors) - 3
+        warnings.warn(
+            f"{summary.message}. index.csv in {path.name} lists what failed: "
+            f"{listed}{f'; and {more} more' if more > 0 else ''}.",
+            _BundleFailureWarning,
+            stacklevel=2,
+        )
+    return path
+
+
+class _BundleFailureWarning(UserWarning):
+    """Some of a written bundle's files failed; ``index.csv`` lists them."""
+
+
+def _bundle_options(
+    options: ExportOptions | None, annotations: object
+) -> ExportOptions:
+    """``options`` checked as the app's panel bounds them, with the annotations
+    on when given and a script's every trial stated as the whole dataset (it
+    has no trial filters)."""
+    options = ExportOptions() if options is None else options
+    if not isinstance(options.scope, _export.Scope):
+        raise TypeError(
+            "options.scope is AllTrials(), OneTrial(participant, trial), "
+            f"OneParticipant(participant) or OneText(text); got {options.scope!r}."
+        )
+    for name in (
+        "screens",
+        "metadata_fields",
+        "trial_metadata_fields",
+        "text_metadata_fields",
+    ):
+        if isinstance(value := getattr(options, name), str):
+            raise TypeError(
+                f"options.{name} is a tuple of names, such as ({value!r},); got "
+                f"the string {value!r}."
+            )
+    if options.table_format not in {"csv", "parquet", "both"}:
+        raise ValueError(
+            "options.table_format is 'csv', 'parquet' or 'both'; got "
+            f"{options.table_format!r}."
+        )
+    for name, value, low, high in (
+        ("png_scale", options.png_scale, 1, 4),
+        ("print_dpi", options.print_dpi, 50, 1200),
+        ("print_width_mm", options.print_width_mm, 1, 1000),
+    ):
+        if value is not None and not low <= value <= high:
+            raise ValueError(f"options.{name} is {low} to {high}; got {value}.")
+    if annotations is not None:
+        options = replace(options, include_annotations=True)
+    elif options.include_annotations:
+        raise ValueError(
+            "options.include_annotations writes annotations.json: pass "
+            "annotations= too."
+        )
+    if not (
+        options.needs_figure()
+        or options.include_plot_config
+        or options.include_annotations
+        or options.any_table()
+    ):
+        raise ValueError(
+            "The options ask for no figure, settings file, table or annotations: "
+            "the bundle would be empty."
+        )
+    if options.include_analysis_family:
+        _require_computed_measures("options.include_analysis_family")
+    if options.scope == _export.AllTrials():
+        options = replace(options, scope=_export.AllTrials(ignore_filters=True))
+    return options
+
+
+def _bundle_annotations(annotations: Any) -> list[dict] | None:
+    """The annotation records a bundle writes: ``annotations`` read as
+    `write_annotations` reads them, or ``None`` for no ``annotations.json``."""
+    if annotations is None:
+        return None
+    from .annotations import store_to_records
+
+    return store_to_records(_annotation_entries(annotations))
+
+
+def _check_metadata_fields(
+    options: ExportOptions, tables: dict[Grain, MetadataTable]
+) -> None:
+    """Refuse a metadata field the options name that its table lacks."""
+    from . import metadata as _metadata
+
+    for grain in _metadata.Grain:
+        fields = options.metadata_fields_for(grain)
+        if not fields:
+            continue
+        table = tables.get(grain)
+        if table is None:
+            raise ValueError(
+                f"The options pick {grain} metadata fields, but no {grain} "
+                "metadata table was given."
+            )
+        unknown = sorted(set(fields) - set(table.names))
+        if unknown:
+            raise ValueError(
+                f"The {grain} metadata has no field {', '.join(map(repr, unknown))}; "
+                f"it has {', '.join(table.names)}."
+            )
+
+
+def _metadata_by_grain(metadata: Iterable[MetadataTable]) -> dict[Grain, MetadataTable]:
+    """``metadata`` keyed by grain, refusing two tables of one kind."""
+    tables: dict[Grain, MetadataTable] = {}
+    for table in metadata:
+        if table.grain in tables:
+            raise ValueError(
+                f"Two {table.grain} metadata tables were given; pass one of each kind."
+            )
+        tables[table.grain] = table
+    return tables
+
+
+def _bundle_trials(
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    raw_gaze: pd.DataFrame | None,
+    tables: dict[Grain, MetadataTable],
+) -> pd.DataFrame:
+    """The trial list the app's bundle starts from: every trial any table has,
+    in the trial picker's order, with the metadata fields joined on."""
+    from . import metadata as _metadata
+    from .utils import build_combo_options_for, combo_source
+
+    source = combo_source(fixations, words, raw_gaze, composite_cols=())
+    combos, _, _ = build_combo_options_for(source)
+    readings = (
+        _metadata.recording_keys(fixations, words, raw_gaze)
+        if _metadata.Grain.TEXT in tables
+        else None
+    )
+    return _metadata.joined_trials(combos, tables, readings)
+
+
+def _bundle_canvas(
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    raw_gaze: pd.DataFrame | None,
+    canvas_size: tuple[int, int] | None,
+) -> tuple[int, int]:
+    """The bundle's canvas: the one given, the recorded screen, else one sized
+    from the data's extent (the samples', when there are no fixations)."""
+    if canvas_size is None:
+        canvas_size = _recorded_screen(words, fixations, raw_gaze)
+    if canvas_size is None:
+        canvas_size = _data.compute_canvas_size(
+            words, fixations if not fixations.empty or raw_gaze is None else raw_gaze
+        )
+    return int(canvas_size[0]), int(canvas_size[1])
 
 
 #: What ``figure_code``'s ``compare_source_options`` takes: B's table paths and

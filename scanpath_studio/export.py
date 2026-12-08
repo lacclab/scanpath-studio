@@ -108,6 +108,7 @@ from .progress import report as report_progress
 from .utils import extract_trial
 
 if TYPE_CHECKING:
+    from .experimental_setup import SetupSnapshot
     from .export_archive import DiskBundle
     from .export_retry import RetryPlan
 
@@ -221,17 +222,25 @@ DEFAULT_CAPTION_PATTERN = "{text_id} · {n_fixations} fixations · {settings}"
 
 @dataclass(frozen=True)
 class AllTrials:
-    """Every trial the bundle is given. ``ignore_filters`` says those are the
-    whole dataset rather than the trials the filters kept, which picks the
-    frames in the app and the wording of the README."""
+    """Every trial the bundle is given.
+
+    Attributes:
+        ignore_filters: In the app, the whole dataset rather than the trials
+            the filters keep; the README says which.
+    """
 
     ignore_filters: bool = False
 
 
 @dataclass(frozen=True)
 class OneTrial:
-    """One participant's reading of one trial. ``None`` (nothing picked) matches
-    no trial, as in every scope below."""
+    """One participant's reading of one trial.
+
+    Attributes:
+        participant: The participant id. ``None`` (nothing picked) matches no
+            trial, as in every scope.
+        trial: The trial id.
+    """
 
     participant: str | None
     trial: str | None
@@ -239,15 +248,23 @@ class OneTrial:
 
 @dataclass(frozen=True)
 class OneParticipant:
-    """Every trial one participant read."""
+    """Every trial one participant read.
+
+    Attributes:
+        participant: The participant id.
+    """
 
     participant: str | None
 
 
 @dataclass(frozen=True)
 class OneText:
-    """Every reading of one text: its ``unique_text_id`` where the trials carry
-    one, else its ``text_id``."""
+    """Every reading of one text.
+
+    Attributes:
+        text: The text id: its ``unique_text_id`` where the trials carry one,
+            else its ``text_id``.
+    """
 
     text: str | None
 
@@ -282,84 +299,99 @@ def scoped_trials(combos: pd.DataFrame, scope: Scope) -> pd.DataFrame:
 
 @dataclass
 class ExportOptions:
-    """User-chosen export artifacts.
+    """What an export bundle holds: the choices of the app's **Export bundle**.
 
-    Defaults: figures on (PNG + SVG), tabular data off, every trial given.
+    By default a bundle holds a PNG and an SVG of every trial's figure and its
+    settings file, and no tables.
+
+    Attributes:
+        include_png: A PNG of each figure.
+        include_svg: An SVG of each figure.
+        include_pdf: A PDF of each figure.
+        include_html: An interactive HTML page of each figure. It needs no
+            browser to build; PNG, SVG, PDF and TIFF need Chrome, Chromium or
+            Edge.
+        include_plot_config: Each figure's settings file, ``plot_config.json``,
+            which reopens the figure in the app.
+        include_annotations: The exported trials' favorites, tags and notes as
+            one ``annotations.json``, the file 🗂️ Data → Annotations imports.
+            Off by default, since notes can be personal.
+        include_fixations: Each trial's fixations table.
+        include_raw_gaze: Each trial's raw gaze samples, as recorded.
+        include_measures: Each trial's words table with the reading measures
+            the dataset brought. The bundle computes none.
+        include_analysis_family: The app's computed measures, where they are
+            enabled.
+        combine_trials: Write each table once, every exported trial in it, as
+            ``aggregate/all_<table>``, instead of one file per trial.
+        separable_layers: Also write each layer of a figure (word boxes,
+            fixations, saccades, heatmap, labels, stimulus image) as its own
+            file under ``layers/``, in the chosen formats other than HTML, or
+            SVG when there are none.
+        table_format: ``"csv"``, ``"parquet"`` or ``"both"``.
+        png_scale: The PNG and TIFF scale factor, 1 to 4, when no print width
+            is set.
+        path_pattern: Where each file goes in the ZIP. ``{artifact}`` and
+            ``{ext}`` name the file; every other placeholder is a trial's field,
+            such as ``{participant_id}``, or a metadata field, such as
+            ``{trials.condition}``.
+        title_pattern: A title drawn on each figure, with the same
+            placeholders. Empty for none.
+        caption_pattern: A caption, likewise.
+        dataset_name: What ``{dataset_name}`` stands for, and the dataset the
+            README names. The name the app's dataset list gives a public
+            corpus, such as ``"Bundled demo"``, also cites that corpus.
+        metadata_fields: The participant metadata fields written to
+            ``metadata/participants.*``: ``None`` for every field, a tuple for
+            those (beside the participant id), an empty tuple to leave the table
+            out. Reader attributes can identify a person, so each field can be
+            left out.
+        trial_metadata_fields: The same for the trial metadata table.
+        text_metadata_fields: The same for the text metadata table.
+        html_self_contained: HTML figures embed the plotting library, so they
+            open offline, about 4.8 MB larger each, instead of loading it from
+            cdn.plot.ly.
+        scope: The trials the bundle covers:
+            [`AllTrials`][scanpath_studio.export.AllTrials],
+            [`OneTrial`][scanpath_studio.export.OneTrial],
+            [`OneParticipant`][scanpath_studio.export.OneParticipant] or
+            [`OneText`][scanpath_studio.export.OneText].
+        screens: Which screens of a multipart trial go in, by screen id, one
+            id across trials (OneStop's ``"Paragraph"``). ``None`` for every
+            screen; a trial showing none of them is left out.
+        compact_pngs: Compress PNG figures and layers losslessly: the same
+            pixels in a smaller file, for a slower build.
+        print_width_mm: Size each PNG, TIFF, SVG and PDF figure to this print
+            width in mm. ``None`` keeps each figure's own size.
+        print_dpi: The PNG and TIFF resolution at ``print_width_mm``.
+        include_tiff: A TIFF of each figure.
     """
 
     include_png: bool = True
     include_svg: bool = True
     include_pdf: bool = False
-    # HTML is a browser-free figure format (fig.to_html — no Kaleido/Chrome) and
-    # stays interactive; handled specially in the export loop.
     include_html: bool = False
     include_plot_config: bool = True
-    # The exported trials' annotations (favorites, tags, notes) as one
-    # `annotations.json` at the bundle root — the file 🗂️ Data → Annotations
-    # exports and imports. Off by default: notes can be personal.
     include_annotations: bool = False
     include_fixations: bool = False
-    # Each trial's raw (sample-level) gaze as its own table, written as
-    # recorded — for a raw-gaze-only dataset it is the only recording there is.
     include_raw_gaze: bool = False
-    # The word table with the reading measures the dataset *brought*. Export
-    # computes none, as the Corpus Analysis page doesn't.
     include_measures: bool = False
     include_analysis_family: bool = False
-    # Write each chosen table once, every exported trial stacked, as
-    # `aggregate/all_<table>` — instead of one file per trial.
     combine_trials: bool = False
-    # Also drop a per-layer breakdown of the figure (word boxes / fixations
-    # / saccades / heatmap / labels / stimulus image) into `layers/` so each can be
-    # restyled independently in Illustrator / Inkscape. Uses the selected vector /
-    # raster formats (SVG when none was picked — the publication default).
     separable_layers: bool = False
-    table_format: str = "csv"  # "csv" | "parquet" | "both"
+    table_format: str = "csv"
     png_scale: int = 2
-    # Where each artifact lands inside the zip. `{artifact}` / `{ext}` name the
-    # file (figure / fixations / measures / plot_config / layer names); every
-    # other placeholder comes from the trial.
     path_pattern: str = DEFAULT_PATH_PATTERN
-    # An optional title + caption rendered into the exported image and
-    # recorded in the per-trial manifest. Empty = off.
     title_pattern: str = ""
     caption_pattern: str = ""
-    # What `{dataset_name}` substitutes to. The app fills it from the
-    # dataset picker's label; a headless caller that says nothing gets "", so
-    # the placeholder renders empty rather than erroring on a surface nobody is
-    # watching.
     dataset_name: str = ""
-    # Which columns of the attached participant table go into
-    # `metadata/participants.*`. `None` is every field (the default, and what a
-    # headless caller that knows nothing about this gets); a tuple is exactly
-    # those, always alongside the reader id; an **empty** tuple leaves the table
-    # out of the bundle. Reader attributes are the most re-identifying thing an
-    # export can carry, so the opt-out has to be per field rather than
-    # all-or-nothing.
     metadata_fields: tuple[str, ...] | None = None
-    # The same per-field opt-out for the attached *trial* table, written to
-    # `metadata/trials.*`. Kept as its own field rather than folded into
-    # `metadata_fields` because the two tables are attached and cleared
-    # independently, and because what is safe to ship differs by grain: a
-    # reader attribute re-identifies a person, a trial attribute usually
-    # describes the material.
     trial_metadata_fields: tuple[str, ...] | None = None
-    # And the same opt-out for the attached *text* table, written to
-    # `metadata/texts.*` — the third grain, same reasoning again.
     text_metadata_fields: tuple[str, ...] | None = None
-    # HTML figures embed the Plotly library (opens offline, ~4.8 MB more per
-    # file) instead of loading it from cdn.plot.ly when opened. Off by default:
-    # the bundle's *Self-contained HTML* choice, shown while HTML is picked.
     html_self_contained: bool = False
-    # The trials the bundle covers, out of the frames it is given.
     scope: Scope = AllTrials()
-    # Which screens of a multipart trial go in, by `screen_id` — one id across
-    # trials (OneStop's `Paragraph`, MultiplEYE's `page_1`). `None` is every
-    # screen; a trial showing none of the chosen screens is left out.
     screens: tuple[str, ...] | None = None
-    # Spend extra encoding time on lossless compression of PNG figures and layers.
     compact_pngs: bool = False
-
     print_width_mm: float | None = None
     print_dpi: int = DEFAULT_PRINT_DPI
     include_tiff: bool = False
@@ -1426,6 +1458,7 @@ def _plot_config_dict(
     drift_applied: bool = False,
     base_font_size: int = 16,
     font_family: str = "monospace",
+    setup: dict | None = None,
 ) -> dict:
     """The same restorable settings file as Share, for one exported figure."""
     return render_plot_config(
@@ -1442,24 +1475,8 @@ def _plot_config_dict(
         x_field=x_field,
         y_field=y_field,
         screen_id=screen_id,
-        setup=_setup_section(),
+        setup=setup,
     )
-
-
-def _setup_section() -> dict | None:
-    """The active source's `SetupSnapshot` as a dict, or ``None``.
-
-    Imported lazily and defensively: `bulk_export` also runs headlessly (the CLI
-    and `api.py`), where there is no session to read a snapshot from, and an
-    export must never fail because it could not describe its own geometry.
-    """
-    try:
-        from scanpath_studio.app import active_setup_snapshot
-
-        snapshot = active_setup_snapshot()
-    except Exception:  # pragma: no cover - headless / no session
-        return None
-    return snapshot.to_dict() if snapshot is not None else None
 
 
 #: The *Trials to include* radio's choices, in order. *All* is the whole dataset,
@@ -2797,7 +2814,9 @@ class ExportRequest:
     it). ``color_categories`` is every label of a categorical ``color_by`` in
     the dataset (`plots.category_vocabulary`), which each figure assigns its
     category colours over, so the files match the figure on screen; without
-    it they are read off ``fixations``.
+    it they are read off ``fixations``. ``setup`` is the dataset's recorded
+    setup (its monitor and where each part of it came from), which each
+    settings file states.
     """
 
     combos: pd.DataFrame
@@ -2819,6 +2838,7 @@ class ExportRequest:
     annotation_dataset: str | None = None
     stimulus_image_resolver: Callable | None = None
     color_categories: Sequence[str] | None = None
+    setup: SetupSnapshot | None = None
 
     @property
     def axes(self) -> tuple[str, str]:
@@ -3066,6 +3086,7 @@ def write_bundle(
     words, fixations, raw_gaze = request.words, request.fixations, request.raw_gaze
     settings, x_field, y_field = request.settings, request.x_field, request.y_field
     base_font_size, font_family = request.base_font_size, request.font_family
+    setup = request.setup.to_dict() if request.setup is not None else None
     pattern_problem = path_structure_error(options.path_pattern)
     if pattern_problem:
         raise ValueError(pattern_problem)
@@ -3775,6 +3796,7 @@ def write_bundle(
                     drift_applied=drift_applied,
                     base_font_size=base_font_size,
                     font_family=font_family,
+                    setup=setup,
                 )
                 # The title/caption are part of how the figure looked, so
                 # the manifest records them verbatim alongside the settings.

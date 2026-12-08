@@ -506,6 +506,50 @@ class TestBulkExportFlow:
         assert "aggregate/all_fixations.csv" in names
         assert not any(n.endswith("/fixations.csv") for n in names)
 
+    def test_a_script_writes_the_bundle_the_app_builds(self, monkeypatch, tmp_path):
+        """`api.export_bundle` with the choices the panel collected writes the
+        app's files and the same tables: one writer, two surfaces."""
+        import scanpath_studio as sps
+        from scanpath_studio import tabs
+
+        calls: list = []
+        real_build_download = tabs.build_download
+
+        def capturing(*args, **kwargs):
+            result = real_build_download(*args, **kwargs)
+            calls.append((args, result[0]))
+            return result
+
+        monkeypatch.setattr(tabs, "build_download", capturing)
+
+        at = _boot(subtab=SUBTAB_EXPORT)
+        at.radio(key="bulk_export_scope").set_value("All trials of one participant")
+        at.pills(key="bulk_export_figfmts").set_value([])
+        at.pills(key="bulk_export_tabular").set_value(["Fixations", "Word measures"])
+        at.multiselect(key="bulk_export_screens").set_value(["Paragraph"])
+        at.run(timeout=60)
+        at.selectbox(key="bulk_export_scope_pid").set_value("l7_183")
+        at.run(timeout=60)
+        _clean(at, "after picking the tables:")
+        next(b for b in at.button if b.label == "Build export").click()
+        at.run(timeout=120)
+        _clean(at, "after building the bundle:")
+
+        (_, _, options), app_zip = calls[-1]
+        words, fixations = sps.load_sample_data()
+        script_zip = sps.export_bundle(
+            words, fixations, tmp_path / "bundle.zip", options=options
+        ).read_bytes()
+        with (
+            zipfile.ZipFile(io.BytesIO(app_zip)) as app,
+            zipfile.ZipFile(io.BytesIO(script_zip)) as script,
+        ):
+            assert script.namelist() == app.namelist()
+            tables = [n for n in app.namelist() if n.endswith(".csv")]
+            assert any(n.endswith("/measures.csv") for n in tables)
+            for name in [*tables, "read_csv.R"]:
+                assert script.read(name) == app.read(name), name
+
     def test_build_export_zips_the_filtered_pool_and_honours_the_scope(
         self, monkeypatch
     ):

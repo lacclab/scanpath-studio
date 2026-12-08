@@ -8900,11 +8900,11 @@ def _render_bulk_export(
     )
     # The file names the dataset its annotations were made on, as the
     # one 🗂️ Data → Annotations exports does.
+    from scanpath_studio.app import _dataset_display_name, active_setup_snapshot
+
     annotation_owner = _annotations_mod.current_dataset(st.session_state)
     annotation_dataset = None
     if annotation_owner is not None:
-        from scanpath_studio.app import _dataset_display_name
-
         annotation_dataset = _dataset_display_name(annotation_owner)
     settings_key = json.dumps(figure_settings, sort_keys=True, default=str)
     # The figure on screen assigns category colours over the whole dataset's
@@ -8939,6 +8939,8 @@ def _render_bulk_export(
         annotation_dataset=annotation_dataset,
         stimulus_image_resolver=_reading_stimulus_image,
         color_categories=color_categories,
+        # Each settings file states the dataset's setup, as Share's does.
+        setup=active_setup_snapshot(),
     )
     preview = st.expander(
         "Preview bundle contents", key="bulk_export_contents", on_change="rerun"

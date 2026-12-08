@@ -115,7 +115,9 @@ the working directory to the extracted bundle and run `source("read_csv.R")`
 with the jsonlite package installed. The example preserves reader IDs such as
 `01` and `1` as text. A blank measurement becomes `NA` and zero stays zero.
 
-For a scripted batch, loop over the trial list.
+From a script, [`export_bundle`](../../api.md#export-bundles) writes the same
+bundle, and from the command line [`scanpath-studio export`](../../cli.md#export)
+does. To save figures one at a time instead, loop over the trial list.
 
 ??? example "Python: one HTML figure per trial"
 

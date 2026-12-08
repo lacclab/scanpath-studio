@@ -24,7 +24,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from importlib import resources
 from pathlib import Path
-from typing import assert_never
+from typing import TYPE_CHECKING, assert_never
 
 import pandas as pd
 
@@ -45,6 +45,7 @@ from .constants import (
     DEFAULT_FIXATION_COLOR,
     DEFAULT_SNAP_POSITION,
     DEFAULT_STIMULUS_IMAGE_PATTERN,
+    DEMO_CHOICE,
     FIXATION_FLAG_CATEGORIES,
     FIXATION_FLAG_MARKERS,
     FIXATION_FLAG_MODES,
@@ -88,6 +89,9 @@ from .figure_output import (
     Video,
     figure_output,
 )
+
+if TYPE_CHECKING:
+    from .export import ExportOptions
 
 
 def _spell_color(argv: list[str]) -> list[str]:
@@ -1553,14 +1557,14 @@ def _render_parser() -> argparse.ArgumentParser:
         dest="title_font_size",
         type=_field_type("title_font_size"),
         metavar="PX",
-        help="Size of the --title text, 8–48 px (default: 20).",
+        help="Size of the title's text, 8–48 px (default: 20).",
     )
     viz.add_argument(
         "--caption-size",
         dest="caption_font_size",
         type=_field_type("caption_font_size"),
         metavar="PX",
-        help="Size of the --caption text, 6–36 px (default: 13).",
+        help="Size of the caption's text, 6–36 px (default: 13).",
     )
     _add_field_flag(viz, "caption_color")
     viz.add_argument(
@@ -4577,6 +4581,529 @@ def open_link(argv: list[str]) -> None:
     launch_app([f"--server.port={args.port}", "--server.headless=true"])
 
 
+#: render's figure flags `export` takes in its input group, as render spells them.
+_EXPORT_INPUT_FLAGS = (
+    "raw_gaze",
+    "raw_gaze_schema",
+    "sample_raw_gaze",
+    "canvas",
+    "font_size",
+    "font_family",
+)
+#: render's figure flags `export` has no use for: a replay's, one file's size
+#: and text (a bundle has its own), the stimulus image given as a file, and
+#: the experimental drift correction, which the bundle takes from the app's
+#: panel alone.
+_EXPORT_SKIPPED_FLAGS = frozenset(
+    {
+        "anim_grid_step_ms",
+        "anim_max_frames",
+        "autoplay",
+        "caption",
+        "compact_png",
+        "dpi",
+        "drift_connectors",
+        "drift_correction",
+        "fade_fixations",
+        "fade_opacity",
+        "fix_index_range",
+        "frame_cap",
+        "grow_fixations",
+        "grow_start",
+        "height",
+        "playback_speed",
+        "print_code",
+        "print_code_explicit",
+        "proof_width_mm",
+        "scale",
+        "separable_layers",
+        "stimulus_image",
+        "stimulus_image_origin",
+        "stimulus_image_size",
+        "title",
+        "width",
+        "width_in",
+        "width_mm",
+    }
+)
+#: render's flags whose job a bundle flag does under another name.
+_EXPORT_RENAMED_FLAGS = {
+    "--title": "--title-pattern",
+    "--caption": "--caption-pattern",
+    "--screen": "--screens",
+    "--scale": "--png-scale",
+    "--width-in": "--width-mm",
+}
+#: ``--formats``' words, as `ExportOptions` fields.
+_EXPORT_FORMATS = {
+    "png": "include_png",
+    "tiff": "include_tiff",
+    "svg": "include_svg",
+    "pdf": "include_pdf",
+    "html": "include_html",
+}
+
+
+def _export_tables() -> dict[str, str]:
+    """``--tables``' words, as `ExportOptions` fields: the app's computed
+    measures only while they are enabled."""
+    tables = {
+        "fixations": "include_fixations",
+        "raw-gaze": "include_raw_gaze",
+        "word-measures": "include_measures",
+    }
+    if _computed_measures_on():
+        tables["computed-measures"] = "include_analysis_family"
+    return tables
+
+
+def _export_parser() -> argparse.ArgumentParser:
+    """The `export` parser: its input and bundle flags, and `render`'s figure
+    flags as they are (its own argparse actions, as `open` takes them)."""
+    parser = _ShortErrorParser(
+        prog="scanpath-studio export",
+        allow_abbrev=False,
+        description="Write many trials' figures and tables into one ZIP, the "
+        "bundle the app's Export → Export bundle builds. Same as "
+        "api.export_bundle. HTML figures need nothing else; PNG, SVG, PDF and "
+        "TIFF need Chrome, Chromium or Edge, or run `plotly_get_chrome -y` once.",
+    )
+    _export_bundle_flags(parser)
+    src = parser.add_argument_group(
+        "input (the bundled demo or your own tables, as for render)"
+    )
+    src.add_argument(
+        "--sample", action="store_true", help="Use the bundled demo, from OneStop."
+    )
+    src.add_argument(
+        "--words", metavar="PATH", nargs="+", help="The Words table(s), as for render."
+    )
+    src.add_argument(
+        "--fixations",
+        metavar="PATH",
+        nargs="+",
+        help="The Fixations table(s), as for render.",
+    )
+    _add_schema_flags(src)
+    _export_metadata_flags(src)
+    render = _render_parser()
+    by_dest = {action.dest: action for action in render._actions}
+    for dest in ("image_root", "image_pattern"):
+        src._add_action(by_dest[dest])
+    (viz,) = (
+        g for g in render._action_groups if (g.title or "").startswith("visualization")
+    )
+    figure = parser.add_argument_group(
+        "figure (the flags render takes, spelled the same; see `scanpath-studio "
+        "render --help`)"
+    )
+    for action in viz._group_actions:
+        if action.dest in _EXPORT_INPUT_FLAGS:
+            src._add_action(action)
+        elif action.dest not in _EXPORT_SKIPPED_FLAGS:
+            figure._add_action(action)
+    taken = {flag for action in parser._actions for flag in action.option_strings}
+    parser.set_defaults(
+        # The skipped flags stay in the namespace at render's defaults, so
+        # `_figure_overrides` reads them as not given.
+        **{
+            action.dest: action.default
+            for action in viz._group_actions
+            if action.dest in _EXPORT_SKIPPED_FLAGS
+        },
+        _render_only=sorted(
+            flag
+            for action in render._actions
+            for flag in action.option_strings
+            if flag not in taken
+        ),
+    )
+    return parser
+
+
+def _export_bundle_flags(parser: argparse.ArgumentParser) -> None:
+    """`export`'s bundle flags: the choices of the app's Export bundle."""
+    # Through `api`, which quiets Streamlit's warnings for a script with no app.
+    from .api import ExportOptions
+
+    defaults = ExportOptions()
+    default_pattern, default_dpi = defaults.path_pattern, defaults.print_dpi
+
+    parser.add_argument(
+        "-o", "--output", required=True, metavar="PATH", help="The .zip to write."
+    )
+    parser.add_argument(
+        "--formats",
+        default="png,svg",
+        metavar="LIST",
+        help="The figure formats, comma-separated: png, tiff, svg, pdf, html, or "
+        "none (default: png,svg).",
+    )
+    parser.add_argument(
+        "--tables",
+        metavar="LIST",
+        help=f"The tables, comma-separated: {', '.join(_export_tables())} "
+        "(default: none).",
+    )
+    parser.add_argument(
+        "--table-format",
+        choices=("csv", "parquet", "both"),
+        default="csv",
+        help="The tables' file format (default: csv).",
+    )
+    parser.add_argument(
+        "--combine-trials",
+        action="store_true",
+        help="Write each table once under aggregate/, every trial in it, instead "
+        "of one file per trial.",
+    )
+    parser.add_argument(
+        "--separable-layers",
+        action="store_true",
+        help="Also write each figure's layers as separate files under layers/.",
+    )
+    parser.add_argument(
+        "--no-settings-file",
+        dest="include_plot_config",
+        action="store_false",
+        help="Leave out each figure's settings file, plot_config.json.",
+    )
+    parser.add_argument(
+        "--annotations",
+        metavar="FILE",
+        help="An annotations.json (or CSV) of favorites, tags and notes to write "
+        "into the bundle, for the exported trials.",
+    )
+    scope = parser.add_argument_group(
+        "trials (every trial by default; the app's Trials to include)"
+    )
+    scope.add_argument("-p", "--participant", help="Only this participant's trials.")
+    scope.add_argument(
+        "-t", "--trial", help="Only this trial of the participant -p names."
+    )
+    scope.add_argument("--text", help="Only the readings of this text.")
+    scope.add_argument(
+        "--screens",
+        metavar="LIST",
+        help="Only these screens of a multipart trial, comma-separated screen "
+        "IDs (e.g. Paragraph).",
+    )
+    names = parser.add_argument_group("file names, title and caption")
+    names.add_argument(
+        "--path-pattern",
+        default=default_pattern,
+        help="Where each file goes in the ZIP, with {artifact}.{ext} and the "
+        f"trial's fields (default: {default_pattern}).",
+    )
+    names.add_argument(
+        "--title-pattern",
+        default="",
+        help="A title drawn on each figure, e.g. '{participant_id} · {trial_id}'.",
+    )
+    names.add_argument("--caption-pattern", default="", help="A caption, likewise.")
+    names.add_argument(
+        "--dataset-name",
+        help="What {dataset_name} stands for, and the dataset README.md names "
+        f"(default: with --sample, {DEMO_CHOICE!r}, which also cites its corpus).",
+    )
+    size = parser.add_argument_group("image files")
+    size.add_argument(
+        "--png-scale",
+        type=int,
+        choices=range(1, 5),
+        default=defaults.png_scale,
+        metavar="N",
+        help=f"The PNG and TIFF scale factor, 1 to 4 (default: {defaults.png_scale}).",
+    )
+    size.add_argument(
+        "--width-mm",
+        dest="print_width_mm",
+        type=_bounded(float, 1, 1000),
+        metavar="MM",
+        help="Size every figure to this print width, in place of --png-scale.",
+    )
+    size.add_argument(
+        "--dpi",
+        dest="print_dpi",
+        type=_bounded(int, 50, 1200),
+        default=default_dpi,
+        metavar="N",
+        help=f"The PNG and TIFF resolution at --width-mm (default: {default_dpi}).",
+    )
+    size.add_argument(
+        "--compact-png",
+        action="store_true",
+        help="Compress PNG files losslessly: smaller files, a slower build.",
+    )
+    size.add_argument(
+        "--html-self-contained",
+        action="store_true",
+        help="Embed the plotting library in each HTML figure, so it opens "
+        "offline (about 4.8 MB more each).",
+    )
+
+
+def _bounded(
+    kind: type[int | float], low: float, high: float
+) -> Callable[[str], float]:
+    """An argparse ``type=`` for a number of ``kind`` from ``low`` to ``high``,
+    the bounds the app's Export bundle panel sets."""
+
+    def read(value: str) -> float:
+        try:
+            number = kind(value)
+        except ValueError:
+            raise argparse.ArgumentTypeError(
+                f"expected a number, got {value!r}"
+            ) from None
+        if not low <= number <= high:
+            raise argparse.ArgumentTypeError(f"{value} is not {low:g} to {high:g}")
+        return number
+
+    return read
+
+
+def _export_metadata_flags(group: argparse._ArgumentGroup) -> None:
+    """`export`'s metadata tables, and the fields of each the bundle keeps."""
+    for grain, row in (
+        ("participant", "one row per participant"),
+        ("trial", "one row per trial"),
+        ("text", "one row per text"),
+    ):
+        group.add_argument(
+            f"--{grain}-metadata",
+            metavar="FILE",
+            nargs="+",
+            help=f"A {grain} metadata table, {row}, written under metadata/. Its "
+            f"fields can be named in the patterns, as {{{grain}s.FIELD}}.",
+        )
+        group.add_argument(
+            f"--{grain}-metadata-fields",
+            metavar="LIST",
+            help=f"The --{grain}-metadata fields to write, comma-separated "
+            "(default: all of them; '' for none).",
+        )
+    group.add_argument(
+        "--trial-metadata-participant-column",
+        "--trial-metadata-reader-column",
+        dest="trial_metadata_reader_column",
+        metavar="COLUMN",
+        help="Key the --trial-metadata table by participant and trial, with this "
+        "column as the participant ID, as for render.",
+    )
+
+
+def _export_options(args: argparse.Namespace) -> ExportOptions:
+    """The bundle `export`'s flags ask for."""
+    from .export import AllTrials, ExportOptions, OneParticipant, OneText, OneTrial
+
+    if args.trial and not args.participant:
+        raise SystemExit("-t/--trial names a trial of one participant: pass -p too.")
+    if args.text and args.participant:
+        raise SystemExit("--text and -p/--participant pick trials two ways: pass one.")
+    scope = (
+        OneText(args.text)
+        if args.text
+        else OneTrial(args.participant, args.trial)
+        if args.trial
+        else OneParticipant(args.participant)
+        if args.participant
+        else AllTrials()
+    )
+    return ExportOptions(
+        **_export_choices(args.formats, _EXPORT_FORMATS, "--formats"),
+        **_export_choices(args.tables or "", _export_tables(), "--tables"),
+        include_plot_config=args.include_plot_config,
+        combine_trials=args.combine_trials,
+        separable_layers=args.separable_layers,
+        table_format=args.table_format,
+        png_scale=args.png_scale,
+        path_pattern=args.path_pattern,
+        title_pattern=args.title_pattern,
+        caption_pattern=args.caption_pattern,
+        dataset_name=(
+            args.dataset_name
+            if args.dataset_name is not None
+            else DEMO_CHOICE
+            if args.sample
+            else ""
+        ),
+        metadata_fields=_field_list(args.participant_metadata_fields),
+        trial_metadata_fields=_field_list(args.trial_metadata_fields),
+        text_metadata_fields=_field_list(args.text_metadata_fields),
+        html_self_contained=args.html_self_contained,
+        scope=scope,
+        screens=_parse_screen_list(args.screens),
+        compact_pngs=args.compact_png,
+        print_width_mm=args.print_width_mm,
+        print_dpi=args.print_dpi,
+    )
+
+
+def _export_choices(value: str, fields: Mapping[str, str], flag: str) -> dict:
+    """A comma-separated ``--formats`` / ``--tables`` as `ExportOptions`
+    switches, every one of ``fields`` on or off."""
+    words = {part.strip().lower() for part in value.split(",") if part.strip()}
+    words.discard("none")
+    unknown = sorted(words - set(fields))
+    if unknown:
+        raise SystemExit(
+            f"{flag}: unknown {', '.join(unknown)}; choose from {', '.join(fields)}."
+        )
+    return {field: word in words for word, field in fields.items()}
+
+
+def _field_list(value: str | None) -> tuple[str, ...] | None:
+    """A ``--*-metadata-fields`` list: ``None`` (every field) when not given."""
+    if value is None:
+        return None
+    return tuple(part.strip() for part in value.split(",") if part.strip())
+
+
+def _export_frames(args: argparse.Namespace):
+    """``(words, fixations, raw_gaze)`` as `export`'s input flags load them."""
+    from . import api
+
+    if sum([args.sample, bool(args.words or args.fixations)]) != 1 and not (
+        args.raw_gaze and not args.sample
+    ):
+        raise SystemExit(
+            "Provide one input: --sample, or your own tables (--words and/or "
+            "--fixations; --raw-gaze alone for raw gaze only)."
+        )
+    if args.sample_raw_gaze and not args.sample:
+        raise SystemExit("--sample-raw-gaze needs --sample.")
+    words = fixations = None
+    try:
+        if args.sample:
+            words, fixations = api.load_sample_data()
+        elif args.words or args.fixations:
+            words, fixations = api.load_scanpath_data(
+                args.words,
+                args.fixations,
+                word_schema=_parse_schema_arg(args.word_schema, "--word-schema"),
+                fix_schema=_parse_schema_arg(args.fix_schema, "--fix-schema"),
+                image_root=args.image_root,
+                image_pattern=args.image_pattern,
+                keep_columns=args.keep_columns,
+            )
+        if args.image_root and args.sample:
+            words, fixations = api.attach_stimulus_images(
+                words, fixations, args.image_root, args.image_pattern
+            )
+    except (ValueError, OSError) as exc:
+        raise SystemExit(_load_error_message(exc)) from exc
+    raw_gaze = None
+    if args.raw_gaze or args.sample_raw_gaze:
+        schema = _parse_schema_arg(args.raw_gaze_schema, "--raw-gaze-schema")
+        try:
+            raw_gaze = (
+                api.load_sample_raw_gaze()
+                if args.sample_raw_gaze
+                else api.load_raw_gaze(args.raw_gaze, raw_gaze_schema=schema)
+            )
+        except (ValueError, OSError) as exc:
+            raise SystemExit("--raw-gaze: " + _load_error_message(exc)) from exc
+    return words, fixations, raw_gaze
+
+
+def _export_metadata(args: argparse.Namespace, *frames) -> list:
+    """The metadata tables `export`'s flags name, checked against every
+    reading the tables hold."""
+    from . import api
+    from . import metadata as _metadata
+
+    readings = _metadata.recording_keys(
+        *(None if frame is None else _cn.to_canonical_frame(frame) for frame in frames)
+    )
+    if args.trial_metadata_reader_column and not args.trial_metadata:
+        raise SystemExit(
+            "--trial-metadata-participant-column needs --trial-metadata: it names "
+            "a column in that table."
+        )
+    for grain in ("participant", "trial", "text"):
+        if getattr(args, f"{grain}_metadata_fields") is not None and not getattr(
+            args, f"{grain}_metadata"
+        ):
+            raise SystemExit(
+                f"--{grain}-metadata-fields needs --{grain}-metadata: it names "
+                "fields of that table."
+            )
+    loaders = {
+        "participant": lambda path: api.load_participant_metadata(
+            path, participants=readings
+        ),
+        "trial": lambda path: api.load_trial_metadata(
+            path,
+            participant_column=args.trial_metadata_reader_column,
+            trials=readings,
+        ),
+        "text": lambda path: api.load_text_metadata(path, texts=readings),
+    }
+    tables = []
+    for grain, load in loaders.items():
+        path = getattr(args, f"{grain}_metadata")
+        if path:
+            try:
+                tables.append(load(path))
+            except (ValueError, OSError) as exc:
+                raise SystemExit(f"--{grain}-metadata: {exc}") from exc
+    return tables
+
+
+def export(argv: list[str]) -> None:
+    """Write an export bundle (`api.export_bundle`)."""
+    import warnings
+
+    parser = _export_parser()
+    given = [word.split("=")[0] for word in argv if word.startswith("-")]
+    render_only = parser.get_default("_render_only")
+    refused = [flag for flag in given if flag in render_only]
+    if refused:
+        hints = [
+            f"{_EXPORT_RENAMED_FLAGS[flag]} for {flag}"
+            for flag in refused
+            if flag in _EXPORT_RENAMED_FLAGS
+        ]
+        parser.error(
+            f"{', '.join(refused)}: render's, not export's. A bundle holds still "
+            "figures and names its own files, titles and sizes"
+            + (f"; use {', '.join(hints)}." if hints else ".")
+        )
+    args = parser.parse_args(argv)
+    if not args.output.lower().endswith(".zip"):
+        parser.error("-o/--output is the bundle's .zip file.")
+    options = _export_options(args)
+    words, fixations, raw_gaze = _export_frames(args)
+    metadata = _export_metadata(args, words, fixations, raw_gaze)
+
+    from . import api
+
+    with warnings.catch_warnings():
+        # Failed figures end the command with an error, once the bundle that
+        # lists them is written.
+        warnings.simplefilter("error", api._BundleFailureWarning)
+        try:
+            path = api.export_bundle(
+                words,
+                fixations,
+                args.output,
+                options=options,
+                raw_gaze=raw_gaze,
+                canvas_size=_parse_canvas(args.canvas),
+                base_font_size=args.font_size or 16,
+                font_family=args.font_family,
+                metadata=metadata,
+                annotations=args.annotations,
+                illustration=args.illustration,
+                illustration_label=str(args.illustration_label or "auto").lower(),
+                **_figure_overrides(args),
+            )
+        except (TypeError, ValueError, OSError, api._BundleFailureWarning) as exc:
+            raise SystemExit(str(exc)) from exc
+    print(f"Wrote {path}", file=sys.stderr)
+
+
 def _annotations_parser() -> argparse.ArgumentParser:
     """The `annotations` parser (see `_analyze_parser`)."""
     parser = _ShortErrorParser(
@@ -5192,6 +5719,13 @@ _COMMANDS: tuple[_Command, ...] = (
   scanpath-studio render …         render one trial to .html/.png/.svg/.pdf,
                                    or its replay to .gif/.mp4
                                    (see `scanpath-studio render --help`)""",
+    ),
+    _Command(
+        name="export",
+        run=lambda argv: export(argv),
+        usage="""\
+  scanpath-studio export …         write many trials' figures and tables to one
+                                   ZIP, as the app's Export bundle""",
     ),
     _Command(
         name="analyze",

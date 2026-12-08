@@ -8,26 +8,8 @@ from typing import Any
 from urllib.parse import urlencode
 
 from .figure_mode import Mode
+from .link_fields import LINK_ALIASES
 
-# Published spellings that differ from the figure builders' option names.
-# The app applies either spelling to the same control.
-LINK_ALIASES = {
-    "snap_fixations": "fixation_snap_to_line",
-    "snap_position": "fixation_snap_position",
-    "coordinate_grid": "show_coordinate_grid",
-    "reverse_x": "reverse_x_axis",
-    "reverse_y": "reverse_y_axis",
-    "show_labels": "show_word_labels",
-    "anim_autoplay": "autoplay",
-    "anim_grow_fixations": "grow_fixations",
-    "anim_fade_fixations": "fade_fixations",
-    "anim_grow_start": "grow_start",
-    "anim_fade_opacity": "fade_opacity",
-    "stimulus_image_opacity": "background_image_opacity",
-    "heatmap_color_range": "heatmap_range",
-    "fix_range": "fix_index_range",
-    "cmp_b_fix_range": "fix_index_range_b",
-}
 _LEGACY_LINK_NAMES = {name: old for old, name in LINK_ALIASES.items()}
 
 

@@ -24,8 +24,8 @@ Scope is deliberately narrow. This module does **not** try to name all
 ~270 ``session_state`` keys in the app — a key with no external contract is just
 a local variable and can be renamed freely. Only the contract keys live here.
 
-Adding a key to the wire format? Add the constant **and** put it in the frozen
-grouping below in the same commit; the contract test tells you so by name.
+Scalar link fields and their encodings come from ``link_fields``. The released
+field fixture pins which editor control each parameter restores.
 Changing the *meaning* or encoding of an existing key is the same kind of break
 as renaming it — take a new key instead.
 """
@@ -35,6 +35,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from enum import StrEnum
 from types import MappingProxyType
+
+from .link_fields import WireType, released_fields
 
 # ---------------------------------------------------------------------------
 # Visualization settings — the `global_*` keys the plot rail's widgets own.
@@ -605,234 +607,16 @@ SINGLE_SCREEN_ID = "single_screen_id"
 # "lo,hi"). Moving a param between groups changes the encoding, so the contract
 # test pins the groups separately rather than one flat set.
 # ---------------------------------------------------------------------------
-# bool -> "1"/"0"
-SHARE_TOGGLE_PARAMS: Mapping[str, str] = MappingProxyType(
-    {
-        **DESIGN_TOGGLE_PARAMS,
-        "show_words": GLOBAL_SHOW_WORDS,
-        "show_labels": GLOBAL_SHOW_LABELS,
-        "redact_text": GLOBAL_REDACT_TEXT,
-        "show_stimulus": GLOBAL_SHOW_STIMULUS,
-        "show_fixations": GLOBAL_SHOW_FIX,
-        "show_order": GLOBAL_SHOW_ORDER,
-        "show_saccades": GLOBAL_SHOW_SACCADES,
-        "show_saccade_arrows": GLOBAL_SHOW_SACCADE_ARROWS,
-        "saccade_type_legend": GLOBAL_SACCADE_TYPE_LEGEND,
-        "show_color_legend": GLOBAL_SHOW_COLOR_LEGEND,
-        "show_highlight_legend": GLOBAL_SHOW_HIGHLIGHT_LEGEND,
-        "duration_size_legend": GLOBAL_DURATION_SIZE_LEGEND,
-        "snap_fixations": GLOBAL_FIXATION_SNAP_TO_LINE,
-        "align_connectors": GLOBAL_ALIGN_CONNECTORS,
-        "anim_autoplay": GLOBAL_ANIM_AUTOPLAY,
-        "anim_grow_fixations": GLOBAL_ANIM_GROW_FIXATIONS,
-        "anim_fade_fixations": GLOBAL_ANIM_FADE_FIXATIONS,
-        "show_heatmap": GLOBAL_SHOW_HEATMAP,
-        "show_raw_gaze": GLOBAL_SHOW_RAW_GAZE,
-        "show_fixation_colorbar": GLOBAL_SHOW_FIXATION_COLORBAR,
-        "show_heatmap_colorbar": GLOBAL_SHOW_HEATMAP_COLORBAR,
-        "heatmap_sigma_auto": GLOBAL_HEATMAP_SIGMA_AUTO,
-        "hollow_fixations": GLOBAL_HOLLOW_FIXATIONS,
-        "scale_text_to_boxes": GLOBAL_SCALE_TEXT_TO_BOXES,
-        "show_title": GLOBAL_SHOW_TITLE,
-        "show_caption": GLOBAL_SHOW_CAPTION,
-        "coordinate_grid": GLOBAL_SHOW_COORDINATE_GRID,
-        "coordinate_grid_auto": GLOBAL_COORDINATE_GRID_AUTO,
-        "reverse_x": GLOBAL_REVERSE_X_AXIS,
-        "reverse_y": GLOBAL_REVERSE_Y_AXIS,
-        "crop_margin_auto": GLOBAL_CROP_MARGIN_AUTO,
-        "preproc_enabled": GLOBAL_PREPROC_ENABLED,
-        "preproc_blink_adjacent": GLOBAL_PREPROC_BLINK_ADJACENT,
-        "show_stimulus_image": GLOBAL_SHOW_STIMULUS_IMAGE,
-        "fit_to_monitor": GLOBAL_FIT_TO_MONITOR,
-        "show_compare_legend": GLOBAL_SHOW_COMPARE_LEGEND,
-        # Recording setup, then the per-scanpath compare styles.
-        "use_stimulus_font_pt": GLOBAL_USE_STIMULUS_FONT_PT,
-        **compare_style_params("hollow"),
-        # The trial chips above the plot.
-        "show_chips": SINGLE_SHOW_CHIPS,
-        # The fixation window's scope. Optional on the wire (see
-        # `URL_OPTIONAL_PARAMS`): only a window kept across trials says so.
-        FIX_RANGE_ALL_TRIALS_PARAM: SINGLE_FIX_RANGE_ALL_TRIALS,
-    }
-)
+# The app reads released names as editor keys. The codec derives the scalar
+# fields from the figure registry and supplies the editor-only controls.
+SHARE_TOGGLE_PARAMS = released_fields(WireType.TOGGLE)
+SHARE_VALUE_PARAMS = released_fields(WireType.VALUE)
+SHARE_INT_PARAMS = released_fields(WireType.INT)
+SHARE_FLOAT_PARAMS = released_fields(WireType.FLOAT)
+SHARE_INT_RANGE_PARAMS = released_fields(WireType.INT_RANGE)
+SHARE_FLOAT_RANGE_PARAMS = released_fields(WireType.FLOAT_RANGE)
 
-# string / choice / colour
-SHARE_VALUE_PARAMS: Mapping[str, str] = MappingProxyType(
-    {
-        **DESIGN_COLOR_PARAMS,
-        "export_width_unit": EXPORT_FIGURE_WIDTH_UNIT,
-        "color_by": GLOBAL_COLOR_BY,
-        "heatmap_style": GLOBAL_HEATMAP_STYLE,
-        "heatmap_norm": GLOBAL_HEATMAP_NORM,
-        "heatmap_metric": GLOBAL_HEATMAP_METRIC,
-        "critical_span_style": GLOBAL_CRITICAL_SPAN_STYLE,
-        "highlight_column": GLOBAL_HIGHLIGHT_COLUMN,
-        "x_field": GLOBAL_X_FIELD,
-        "y_field": GLOBAL_Y_FIELD,
-        "saccade_style": GLOBAL_SACCADE_STYLE,
-        "saccade_render_mode": GLOBAL_SACCADE_RENDER_MODE,
-        "marker_size_scale": GLOBAL_MARKER_SIZE_SCALE,
-        "order_label_position": GLOBAL_ORDER_LABEL_POSITION,
-        "align_algorithm": GLOBAL_ALIGN_ALGORITHM,
-        "fixation_symbol": GLOBAL_FIXATION_SYMBOL,
-        "fixation_color": GLOBAL_FIXATION_COLOR,
-        "palette": GLOBAL_PALETTE,
-        "fixation_colorscale": GLOBAL_FIXATION_COLORSCALE,
-        "heatmap_colorscale": GLOBAL_HEATMAP_COLORSCALE,
-        "saccade_color": GLOBAL_SACCADE_COLOR,
-        "raw_gaze_color": GLOBAL_RAW_GAZE_COLOR,
-        "word_box_color": GLOBAL_WORD_BOX_COLOR,
-        "word_box_fill_color": GLOBAL_WORD_BOX_FILL_COLOR,
-        "saccade_color_mode": GLOBAL_SACCADE_COLOR_MODE,
-        "saccade_color_forward": GLOBAL_SACCADE_CLASS_COLOR_FORWARD,
-        "saccade_color_skip": GLOBAL_SACCADE_CLASS_COLOR_SKIP,
-        "saccade_color_refixation": GLOBAL_SACCADE_CLASS_COLOR_REFIXATION,
-        "saccade_color_return_sweep": GLOBAL_SACCADE_CLASS_COLOR_RETURN_SWEEP,
-        "saccade_color_regression": GLOBAL_SACCADE_CLASS_COLOR_REGRESSION,
-        "saccade_classes": GLOBAL_SACCADE_CLASSES,
-        "order_font_color": GLOBAL_ORDER_FONT_COLOR,
-        "text_color": GLOBAL_TEXT_COLOR,
-        "highlight_text_color": GLOBAL_HIGHLIGHT_TEXT_COLOR,
-        "bg_choice": GLOBAL_BG_CHOICE,
-        "bg_custom": GLOBAL_BG_CUSTOM,
-        "font_family": GLOBAL_FONT_FAMILY,
-        "word_hover_measure": GLOBAL_WORD_HOVER_MEASURE,
-        "word_hover_fields": GLOBAL_WORD_HOVER_FIELDS,
-        "fixation_hover_fields": GLOBAL_FIXATION_HOVER_FIELDS,
-        "illustration_label": GLOBAL_ILLUSTRATION_LABEL,
-        "illustration_text": GLOBAL_ILLUSTRATION_TEXT,
-        "preproc_short_policy": GLOBAL_PREPROC_SHORT_POLICY,
-        "title_pattern": GLOBAL_TITLE_PATTERN,
-        "caption_pattern": GLOBAL_CAPTION_PATTERN,
-        # Compare-mode settings rather than viz settings, but they ride
-        # the same value encoding, and a compare link that restores neither the
-        # layout nor the stimulus source restores the wrong figure.
-        COMPARE_LAYOUT_PARAM: SINGLE_COMPARE_LAYOUT,
-        COMPARE_STIMULUS_PARAM: SINGLE_COMPARE_STIMULUS,
-        # Colour-bar styling, the span border, the fixation flags.
-        "fixation_colorbar_orientation": GLOBAL_FIXATION_COLORBAR_ORIENTATION,
-        "heatmap_colorbar_orientation": GLOBAL_HEATMAP_COLORBAR_ORIENTATION,
-        "span_border_color": GLOBAL_SPAN_BORDER_COLOR,
-        "fixclass_short_mode": GLOBAL_FIXCLASS_SHORT_MODE,
-        "fixclass_short_symbol": GLOBAL_FIXCLASS_SHORT_SYMBOL,
-        "fixclass_short_color": GLOBAL_FIXCLASS_SHORT_COLOR,
-        "fixclass_long_mode": GLOBAL_FIXCLASS_LONG_MODE,
-        "fixclass_long_symbol": GLOBAL_FIXCLASS_LONG_SYMBOL,
-        "fixclass_long_color": GLOBAL_FIXCLASS_LONG_COLOR,
-        "fixclass_oob_mode": GLOBAL_FIXCLASS_OOB_MODE,
-        "fixclass_oob_symbol": GLOBAL_FIXCLASS_OOB_SYMBOL,
-        "fixclass_oob_color": GLOBAL_FIXCLASS_OOB_COLOR,
-        "fixclass_blink_mode": GLOBAL_FIXCLASS_BLINK_MODE,
-        "fixclass_blink_symbol": GLOBAL_FIXCLASS_BLINK_SYMBOL,
-        "fixclass_blink_color": GLOBAL_FIXCLASS_BLINK_COLOR,
-        # Per-scanpath compare styles.
-        **compare_style_params(
-            "fix_color",
-            "saccade_color",
-            "saccade_style",
-            "label_pattern",
-            "box_color",
-            "box_fill_color",
-            "raw_gaze_color",
-            "heatmap_colorscale",
-        ),
-        # Scanpath B's own filters.
-        "cmp_b_saccade_classes": CMP_B_SACCADE_CLASSES,
-        "cmp_b_fixclass_short_mode": CMP_B_FIXCLASS_SHORT_MODE,
-        "cmp_b_fixclass_long_mode": CMP_B_FIXCLASS_LONG_MODE,
-        "cmp_b_fixclass_oob_mode": CMP_B_FIXCLASS_OOB_MODE,
-        "cmp_b_fixclass_blink_mode": CMP_B_FIXCLASS_BLINK_MODE,
-    }
-)
 
-# int
-SHARE_INT_PARAMS: Mapping[str, str] = MappingProxyType(
-    {
-        **DESIGN_INT_PARAMS,
-        "export_dpi": EXPORT_FIGURE_DPI,
-        "order_font_size": GLOBAL_ORDER_FONT_SIZE,
-        "anim_grid_step_ms": GLOBAL_ANIM_GRID_STEP_MS,
-        "anim_max_frames": GLOBAL_ANIM_MAX_FRAMES,
-        # Colour-bar styling, the fixation-flag thresholds.
-        "fixation_colorbar_tickangle": GLOBAL_FIXATION_COLORBAR_TICKANGLE,
-        "fixation_colorbar_tickfont_size": GLOBAL_FIXATION_COLORBAR_TICKFONT_SIZE,
-        "heatmap_colorbar_tickangle": GLOBAL_HEATMAP_COLORBAR_TICKANGLE,
-        "heatmap_colorbar_tickfont_size": GLOBAL_HEATMAP_COLORBAR_TICKFONT_SIZE,
-        "fixclass_short_threshold_ms": GLOBAL_FIXCLASS_SHORT_THRESHOLD_MS,
-        "fixclass_long_threshold_ms": GLOBAL_FIXCLASS_LONG_THRESHOLD_MS,
-        # Recording setup.
-        "canvas_width": GLOBAL_CANVAS_WIDTH,
-        "canvas_height": GLOBAL_CANVAS_HEIGHT,
-        "base_font_size": GLOBAL_BASE_FONT_SIZE,
-        # Scanpath B's own filter thresholds.
-        "cmp_b_fixclass_short_threshold_ms": CMP_B_FIXCLASS_SHORT_THRESHOLD_MS,
-        "cmp_b_fixclass_long_threshold_ms": CMP_B_FIXCLASS_LONG_THRESHOLD_MS,
-    }
-)
-
-# float
-SHARE_FLOAT_PARAMS: Mapping[str, str] = MappingProxyType(
-    {
-        **DESIGN_FLOAT_PARAMS,
-        "export_width": EXPORT_FIGURE_WIDTH,
-        "line_spacing": GLOBAL_LINE_SPACING,
-        "heatmap_sigma_px": GLOBAL_HEATMAP_SIGMA_PX,
-        "preproc_short_threshold_ms": GLOBAL_PREPROC_SHORT_THRESHOLD_MS,
-        "preproc_merge_distance_chars": GLOBAL_PREPROC_MERGE_DISTANCE_CHARS,
-        "saccade_width": GLOBAL_SACCADE_WIDTH,
-        "saccade_opacity": GLOBAL_SACCADE_OPACITY,
-        "fixation_opacity": GLOBAL_FIXATION_OPACITY,
-        "snap_position": GLOBAL_FIXATION_SNAP_POSITION,
-        "stimulus_image_opacity": GLOBAL_STIMULUS_IMAGE_OPACITY,
-        "stimulus_image_offset_x": GLOBAL_STIMULUS_IMAGE_OFFSET_X,
-        "stimulus_image_offset_y": GLOBAL_STIMULUS_IMAGE_OFFSET_Y,
-        "stimulus_image_scale": GLOBAL_STIMULUS_IMAGE_SCALE,
-        "coordinate_grid_spacing": GLOBAL_COORDINATE_GRID_SPACING,
-        "crop_margin": GLOBAL_CROP_MARGIN_PX,
-        "raw_gaze_marker_size": GLOBAL_RAW_GAZE_MARKER_SIZE,
-        "raw_gaze_opacity": GLOBAL_RAW_GAZE_OPACITY,
-        "word_box_line_opacity": GLOBAL_WORD_BOX_LINE_OPACITY,
-        "word_box_fill_opacity": GLOBAL_WORD_BOX_FILL_OPACITY,
-        # The replay speed.
-        "playback_speed": SINGLE_PLAYBACK_SPEED,
-        # Recording setup, then the per-scanpath compare styles.
-        "monitor_width_mm": GLOBAL_MONITOR_WIDTH_MM,
-        "viewing_distance_mm": GLOBAL_VIEWING_DISTANCE_MM,
-        "display_dpi": GLOBAL_DISPLAY_DPI,
-        "stimulus_font_pt": GLOBAL_STIMULUS_FONT_PT,
-        **compare_style_params(
-            "saccade_width", "opacity", "box_line_opacity", "box_fill_opacity"
-        ),
-    }
-)
-
-# (int, int) -> "lo,hi"
-SHARE_INT_RANGE_PARAMS: Mapping[str, str] = MappingProxyType(
-    {
-        "marker_size_range": GLOBAL_MARKER_SIZE_RANGE,
-        "marker_duration_range": GLOBAL_MARKER_DURATION_RANGE,
-        # The fixation-index window. Optional on the wire (see
-        # `URL_OPTIONAL_PARAMS`): the slider *defaults* to the trial's own full
-        # range, so an untouched one is not a setting and must not be stamped
-        # onto every link.
-        FIX_RANGE_PARAM: SINGLE_FIX_RANGE,
-        # Per-scanpath compare styles.
-        **compare_style_params("marker_size_range"),
-        # B's window; optional on the same terms as A's.
-        COMPARE_FIX_RANGE_PARAM: SINGLE_COMPARE_FIX_RANGE,
-    }
-)
-
-# (float, float) -> "lo,hi"
-SHARE_FLOAT_RANGE_PARAMS: Mapping[str, str] = MappingProxyType(
-    {
-        "fixation_color_range": GLOBAL_FIXATION_COLOR_RANGE,
-        "heatmap_color_range": GLOBAL_HEATMAP_COLOR_RANGE,
-    }
-)
-
-# Saved-config `layers` key -> session key (the config's own naming,
-# deliberately different from the URL params above).
 PLOT_CONFIG_LAYER_KEYS: Mapping[str, str] = MappingProxyType(
     {
         "words": GLOBAL_SHOW_WORDS,

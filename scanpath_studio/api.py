@@ -5964,7 +5964,8 @@ def app_link(
         ```
     """
     from . import persistence as _persistence
-    from .script_link import link_query, local_url
+    from .view_links import LinkSource, link_query, local_url, reading_id
+    from .view_request import ViewRequest
 
     options = (
         {**ILLUSTRATION_PRESET, **figure_options}
@@ -5978,16 +5979,16 @@ def app_link(
     reference = _persistence.stored_dataset_reference(dataset) if saving else None
     shown, share_id, digest = reference or (dataset, None, None)
     query = link_query(
-        shown,
-        participant,
-        trial,
-        screen=screen,
-        animate=animate,
+        ViewRequest(
+            mode=Mode.from_flags(animate=animate, compare=False),
+            participant=reading_id(participant),
+            trial=reading_id(trial),
+            screen=reading_id(screen) or None,
+            settings=options,
+        ),
+        LinkSource(shown, share_id, digest),
         match=match,
         match_view=match_view,
-        options=options,
-        share_id=share_id,
-        digest=digest,
         aliases=_persistence.stored_dataset_aliases() if saving else None,
     )
     return local_url(query, port)

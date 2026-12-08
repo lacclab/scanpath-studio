@@ -364,7 +364,6 @@ ignore = [
 "scanpath_studio/publication.py" = ["ANN", "C901", "PLR0912", "PLR0913", "PLR0915"]
 "scanpath_studio/publication_ui.py" = ["ANN", "PLR0913"]
 "scanpath_studio/replay_frames.py" = ["ANN", "PLR0913"]
-"scanpath_studio/script_link.py" = ["ANN", "C901", "PLR0912", "PLR0913"]
 "scanpath_studio/study_checks.py" = ["ANN", "C901", "PLR0912"]
 "scanpath_studio/styles.py" = ["ANN"]
 "scanpath_studio/tabs.py" = ["ANN", "ARG001", "C901", "FBT001", "FBT002", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
@@ -516,7 +515,6 @@ include = [
     "scanpath_studio/publication_ui.py",
     "scanpath_studio/replay_frames.py",
     "scanpath_studio/reruns.py",
-    "scanpath_studio/script_link.py",
     "scanpath_studio/session_keys.py",
     "scanpath_studio/similarity.py",
     "scanpath_studio/study_checks.py",

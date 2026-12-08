@@ -14,7 +14,7 @@ from urllib.parse import parse_qsl, urlsplit
 import pytest
 
 import scanpath_studio.api as sps
-from scanpath_studio import cli, code_snippet, persistence, script_link, url_state
+from scanpath_studio import cli, code_snippet, persistence, url_state, view_links
 from scanpath_studio.code_snippet import _comparable
 from scanpath_studio.figure_mode import Mode
 from tests.conftest import APP_SCRIPT
@@ -22,9 +22,7 @@ from tests.test_render_every_option import NON_DEFAULT
 
 #: Every option a link carries, off its default.
 LINKED = {
-    key: value
-    for key, value in NON_DEFAULT.items()
-    if key in script_link.LINKED_OPTIONS
+    key: value for key, value in NON_DEFAULT.items() if key in view_links.LINKED_OPTIONS
 }
 
 
@@ -138,7 +136,7 @@ def test_a_link_and_share_write_the_same_view_alike(monkeypatch):
     }
     linked = _query(sps.app_link("D", "p1", "t1", **options))
     state = {
-        **script_link.options_state(options),
+        **view_links.options_state(options),
         "global_marker_size_scale": "sqrt",
         "_share_selection": {"participant_id": "p1", "trial_id": "t1"},
     }
@@ -515,10 +513,8 @@ def test_a_dataset_the_app_ships_is_named_as_share_names_it(name, expected):
 
 def test_a_renamed_dataset_the_app_ships_is_found_by_its_new_name():
     renamed = {"Bundled demo": "Wolf pilot"}
-    assert script_link.builtin_source_params("wolf PILOT", renamed) == {
-        "source": "demo"
-    }
-    assert script_link.builtin_source_params("Wolf pilot") is None
+    assert view_links.builtin_source_params("wolf PILOT", renamed) == {"source": "demo"}
+    assert view_links.builtin_source_params("Wolf pilot") is None
 
 
 def test_the_saved_names_reach_the_link(cache_dir):
@@ -545,7 +541,7 @@ def test_every_figure_option_is_linked_or_named_unlinkable(kind):
     refuse it as unknown, though `figure_options` lists it."""
     missing = (
         set(sps.figure_options(kind))
-        - script_link.LINKED_OPTIONS
-        - set(script_link.UNLINKABLE_OPTIONS)
+        - view_links.LINKED_OPTIONS
+        - set(view_links.UNLINKABLE_OPTIONS)
     )
     assert not missing, sorted(missing)

@@ -50,7 +50,6 @@ from .code_snippet import (
     upload_source,
 )
 from .column_names import (
-    encode_field_list,
     is_multipleye_entry,
     json_field_list,
     split_field_list,
@@ -141,6 +140,7 @@ from .figure_fields import bounds as field_bounds
 from .figure_fields import choice as field_choice
 from .figure_fields import limits as field_limits
 from .figure_fields import parse_text as parse_field_text
+from .link_fields import LINK_FIELDS
 from .presets import palette_state
 from .reruns import rerun
 from .session_keys import (
@@ -3513,47 +3513,20 @@ def settings_params(state: Mapping) -> dict[str, str]:
     values), as Share → Link writes them.
 
     The settings half of `_build_share_query`, with nothing in it that needs a
-    running app, so `script_link.link_query` writes a link from a script with
+    running app, so `view_links.link_query` writes a link from a script with
     the same code. Settings a link carries only beside a comparison, a trial
     or a source are pruned by the caller, which knows whether it has one.
     """
     params: dict[str, str] = {}
-    # Visualization toggles — emit an explicit 0/1 so a layer the user turned
-    # *off* is shared as off (the URL coercion reads "0" as False).
-    for url_key, state_key in SHARE_TOGGLE_PARAMS.items():
-        if url_key in _GATED_URL_PARAMS and not _GATED_URL_PARAMS[url_key]():
-            continue  # gated off
-        if state_key in state:
-            params[url_key] = "1" if state[state_key] else "0"
-    # Strings / choices / colours / numbers — emit only when set.
-    for url_key, state_key in {**SHARE_VALUE_PARAMS, **SHARE_INT_PARAMS}.items():
-        if url_key in _GATED_URL_PARAMS and not _GATED_URL_PARAMS[url_key]():
-            continue  # don't put a gated setting on a link
-        value = state.get(state_key)
-        if value not in (None, ""):
-            if url_key in {"word_hover_fields", "fixation_hover_fields"} and isinstance(
-                value, (list, tuple)
-            ):
-                fields, as_json = encode_field_list(value)
-                params[f"{url_key}_json" if as_json else url_key] = fields
-                continue
-            params[url_key] = (
-                ",".join(str(item) for item in value)
-                if isinstance(value, (list, tuple))
-                else str(value)
-            )
-    for url_key, state_key in SHARE_FLOAT_PARAMS.items():
-        value = state.get(state_key)
-        if value is not None:
-            params[url_key] = str(value)
-    # Two-element ranges → "lo,hi".
-    for url_key, state_key in {
-        **SHARE_INT_RANGE_PARAMS,
-        **SHARE_FLOAT_RANGE_PARAMS,
-    }.items():
-        value = state.get(state_key)
-        if isinstance(value, (list, tuple)) and len(value) == 2:
-            params[url_key] = f"{value[0]},{value[1]}"
+    missing = object()
+    for option in LINK_FIELDS:
+        gate = _GATED_URL_PARAMS.get(option.released)
+        if gate is not None and not gate():
+            continue
+        value = state.get(option.state_key, missing)
+        if value is not missing and (encoded := option.encode(value)):
+            key, value = encoded
+            params[key] = value
     _legend_query(params, state)
     return params
 

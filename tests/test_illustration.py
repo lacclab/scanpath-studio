@@ -109,7 +109,7 @@ def test_the_api_illustration_preset_is_the_apps_illustration_view():
     from scanpath_studio.api import ILLUSTRATION_PRESET
     from scanpath_studio.controls import _VIZ_WIDGET_DEFAULTS
     from scanpath_studio.presets import VIEW_SETTINGS
-    from scanpath_studio.script_link import options_state
+    from scanpath_studio.view_links import options_state
 
     raw_gaze_layer = "global_show_raw_gaze"
     api_state = options_state(ILLUSTRATION_PRESET)

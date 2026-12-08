@@ -152,6 +152,7 @@ from .plots import (  # noqa: E402
     replay_page,
     split_scanpath_layers,
 )
+from .replay_frames import samples_in_fixation_window, timed_samples  # noqa: E402
 from .updates import UpdateCheck  # noqa: E402
 
 if TYPE_CHECKING:
@@ -2728,7 +2729,7 @@ def figure_from_settings(
     object. The file supplies the reading, screen, fixation windows, view mode
     and figure options. Keyword overrides take precedence over saved values.
     For a comparison with another dataset, pass its tables as `words_b` and
-    `fixations_b`. A split comparison can also draw that dataset's raw gaze.
+    `fixations_b`. Pass the raw gaze tables to replay samples from either reading.
 
     Examples:
         ```python
@@ -2806,7 +2807,12 @@ def _draw_saved_view(
     other = view.compare
     reading = (view.participant or None, view.trial or None)
     if other is not None:
-        if other.dataset and words_b is None and fixations_b is None:
+        if (
+            other.dataset
+            and words_b is None
+            and fixations_b is None
+            and not (view.mode.animates and raw_gaze_b is not None)
+        ):
             raise ValueError(
                 f"Pass the tables for scanpath B's dataset {other.dataset!r} as words_b and fixations_b."
             )
@@ -2835,7 +2841,14 @@ def _draw_saved_view(
         for key, label in zip(("label_a", "label_b"), view.replay_labels, strict=False):
             options.setdefault(key, label)
     if view.mode.animates:
-        return animate_scanpath(words, fixations, *reading, **options)
+        return animate_scanpath(
+            words,
+            fixations,
+            *reading,
+            raw_gaze=raw_gaze,
+            raw_gaze_b=raw_gaze_b,
+            **options,
+        )
     return plot_scanpath(words, fixations, *reading, raw_gaze=raw_gaze, **options)
 
 
@@ -3083,9 +3096,12 @@ def animate_scanpath(
     *,
     screen: str | None = None,
     screen_b: str | None = None,
+    raw_gaze: pd.DataFrame | None = None,
+    raw_gaze_b: pd.DataFrame | None = None,
     canvas_size: tuple[int, int] | None = None,
     base_font_size: int = 16,
     font_family: str | None = None,
+    compact: bool | None = None,
     playback_speed: float = 1.0,
     autoplay: bool = True,
     fix_index_range: tuple[int, int] | None = None,
@@ -3110,8 +3126,8 @@ def animate_scanpath(
     The replay takes a subset of [`plot_scanpath`][scanpath_studio.api.plot_scanpath]'s
     options (``figure_options("animation")``), and the ones they share default alike, so
     the replay matches the static figure. Set ``show_fixations=False`` to replay the
-    saccades alone. The replay uses fixation times and positions and has no raw-gaze
-    layer.
+    saccades alone. Pass timestamped raw gaze to reveal samples alongside fixations
+    or to replay a samples-only recording.
 
     **Two scanpaths.** ``trial_b`` co-animates a second trial, like the app's Animate +
     Compare. Both readings are drawn in A's coordinates, so a co-animation is an
@@ -3128,6 +3144,12 @@ def animate_scanpath(
         fixations: As in [`plot_scanpath`][scanpath_studio.api.plot_scanpath].
         participant: As in [`plot_scanpath`][scanpath_studio.api.plot_scanpath].
         trial: As in [`plot_scanpath`][scanpath_studio.api.plot_scanpath].
+        raw_gaze: Normalized raw gaze samples with timestamps and screen positions.
+            The current point disappears during tracking loss. Set ``gaze_hold=True``
+            to hold it. Set ``gaze_history="trail"`` for a moving window
+            (``gaze_trail_ms=250``), or ``"all"`` for full history. Both accept
+            ``gaze_fade=True`` to fade earlier points with age.
+        raw_gaze_b: B's samples when B comes from another dataset.
         screen: A's screen of a multipart trial, as in
             [`plot_scanpath`][scanpath_studio.api.plot_scanpath].
         screen_b: B's screen, looked up in B's own trial. Left out, its first recorded
@@ -3140,6 +3162,10 @@ def animate_scanpath(
         playback_speed: The replay lasts the reading time divided by this. Any other
             value than ``1`` makes the automatic Illustration label say the timing was
             changed.
+        compact: Build frames on demand in saved HTML and movie exports. The
+            default uses this for trails and full histories when native frames would
+            repeat more than one million sample positions. Use ``False`` to request
+            every native Plotly frame for ``fig.show()`` or inspection.
         autoplay: Start the saved HTML's replay when it opens, at ``playback_speed``.
             ``False`` saves it paused, to start with ▶ Play. A GIF or MP4 always plays
             from its first frame.
@@ -3186,35 +3212,25 @@ def animate_scanpath(
         The animated Plotly figure.
 
     Raises:
-        ValueError: The trial has no fixations (one recorded as raw gaze alone, or a
-            words-only one). Also for ``raw_gaze=``; draw samples with
-            ``plot_scanpath(raw_gaze=…)``.
+        ValueError: The selected reading has neither visible fixations nor
+            timestamped gaze samples to replay.
         ValueError: An option the replay does not take (the message names the valid
             ones), a style naming ``saccade_classes`` (the replay has no saccade-class
             filter), or B frames holding several trials without ``trial_b``.
-        ValueError: ``show_fixations=False`` with ``show_saccades=False``, which
-            leaves the replay nothing to draw.
         IncomparableScreensError: B's dataset has a different canvas from A's. A
             ``ValueError``.
     """
     _check_canvas_size(canvas_size)
-    if "raw_gaze" in animation_overrides:
+    if fixations is None and raw_gaze is None:
         raise ValueError(
-            "animate_scanpath replays fixations and has no raw-gaze layer, and "
-            "Scanpath Studio does not detect fixations from gaze samples. Draw the "
-            "samples with plot_scanpath(..., raw_gaze=...) instead."
-        )
-    if fixations is None:
-        raise ValueError(
-            "This dataset has no fixations to replay (one recorded as raw gaze "
-            "alone) — the replay is built from fixations. Draw its samples with "
-            "plot_scanpath(..., raw_gaze=...); they are not turned into fixations."
+            "This dataset has no fixations to replay. Pass timestamped raw_gaze samples."
         )
     valid = set(_ANIMATION_FIGURE_PARAMS)
     explicit = set(animation_overrides) - {"palette"}
     animation_overrides = _expand_palette(
         animation_overrides,
         comparing=trial_b is not None
+        or raw_gaze_b is not None
         or animation_overrides.get("fixations_b") is not None,
     )
     # Only the keys the caller named are held to the "is this supported?" rule;
@@ -3242,34 +3258,37 @@ def animate_scanpath(
     # `plot_scanpath` and `animate_scanpath` don't render the same trial
     # differently (the app feeds both from one settings dict).
     animation_overrides = {**_animation_defaults(), **animation_overrides}
-    if not (
-        animation_overrides.get("show_fixations", True)
-        or animation_overrides.get("show_saccades", True)
-    ):
-        raise ValueError(
-            "show_fixations=False and show_saccades=False leave nothing to replay: "
-            "the replay draws the fixations and the saccades between them, and no "
-            "heatmap or raw gaze. Keep one of them on, or draw a static figure "
-            "with plot_scanpath(...)."
-        )
+    animation_overrides.setdefault(
+        "show_raw_gaze", raw_gaze is not None or raw_gaze_b is not None
+    )
+    gaze_names = None
+    if raw_gaze is not None:
+        raw_gaze, gaze_names = _named_in(raw_gaze, "raw_gaze")
+    if raw_gaze_b is not None:
+        raw_gaze_b, _ = _named_in(raw_gaze_b, "raw_gaze")
     words, word_names = _named_in(words, "words", optional=True)
     fixations, fix_names = _named_in(fixations, "fixations", optional=True)
-    names = _call_names(column_names, fixations=fix_names, words=word_names)
+    names = _call_names(
+        column_names, fixations=fix_names, words=word_names, raw_gaze=gaze_names
+    )
     word_side = _table_names(column_names, "words", word_names)
     animation_overrides = _canonical_options(
         animation_overrides, names, words=word_side
     )
     named = _canonical_options(named, names, words=word_side)
-    trial_words, trial_fixations, pid, tid, _selected_screen = _select_part(
-        words, fixations, participant, trial, screen
+    show_events = animation_overrides.get(
+        "show_fixations", True
+    ) or animation_overrides.get("show_saccades", True)
+    trial_words, trial_fixations, pid, tid, selected_screen = _select_part(
+        words,
+        fixations,
+        participant,
+        trial,
+        screen,
+        raw_gaze=raw_gaze,
+        positions_needed=show_events,
     )
-    if trial_fixations.empty:
-        raise ValueError(
-            f"participant={pid!r}, trial={tid!r} has no fixations to replay — the "
-            "replay is built from fixations. Draw it with plot_scanpath(...): its "
-            "words alone, or, for a trial recorded as raw gaze, with raw_gaze=... "
-            "(its samples are not turned into fixations)."
-        )
+    trial_samples = _compare_raw_gaze(raw_gaze, pid, tid, selected_screen)
     _check_column_options(named, words=trial_words, fixations=trial_fixations)
     full_fix_range = None
     if not trial_fixations.empty and "order_in_trial" in trial_fixations.columns:
@@ -3280,40 +3299,60 @@ def animate_scanpath(
             full_fix_range = (int(full_order.min()), int(full_order.max()))
     fix_index_range = _requested_window(fix_index_range)
     trial_fixations = _apply_fix_index_range(trial_fixations, fix_index_range, pid, tid)
+    if (
+        fix_index_range is not None
+        and full_fix_range is not None
+        and tuple(fix_index_range) != full_fix_range
+    ):
+        trial_samples = samples_in_fixation_window(trial_samples, trial_fixations)
     # A's screen: a stated `setup`, else `canvas_size`, else read off the data —
     # the order `compare_scanpaths` resolves it in, and what the screen gate
     # below reads.
-    setup_a = _compare_setup(
-        setup, canvas_size, trial_words, trial_fixations, side="setup"
-    )
+    extent_a = trial_samples if trial_fixations.empty else trial_fixations
+    setup_a = _compare_setup(setup, canvas_size, trial_words, extent_a, side="setup")
     passed_b = (
         animation_overrides.pop("words_b", None),
         animation_overrides.pop("fixations_b", None),
     )
     second_dataset = dataset_b is not None or setup_b is not None
-    if second_dataset and all(frame is None for frame in passed_b):
+    if second_dataset and all(f is None for f in (*passed_b, raw_gaze_b)):
         raise ValueError(
             "dataset_b / setup_b describe scanpath B's own dataset, but neither "
-            "words_b nor fixations_b was passed. Pass B's frames too, or leave "
-            "both out to draw trial_b from these frames."
+            "words_b nor fixations_b nor raw_gaze_b was passed. Pass B's frames too."
         )
-    if screen_b is not None and trial_b is None and all(f is None for f in passed_b):
+    if (
+        screen_b is not None
+        and trial_b is None
+        and all(f is None for f in (*passed_b, raw_gaze_b))
+    ):
         raise ValueError(
-            "screen_b= picks scanpath B's screen, but there is no scanpath B. "
-            "Pass trial_b=(participant, trial) too."
+            "screen_b= picks scanpath B's screen, but there is no scanpath B."
         )
-    words_b, fixations_b = _second_reading(
-        words, fixations, *passed_b, trial_b, screen_b=screen_b
+    other_data = second_dataset or raw_gaze_b is not None
+    b_samples = raw_gaze_b if other_data else raw_gaze
+    wants_b = trial_b is not None or any(f is not None for f in (*passed_b, raw_gaze_b))
+    words_b, fixations_b, trial_samples_b = _second_reading(
+        None if other_data else words,
+        None if other_data else fixations,
+        *passed_b,
+        trial_b,
+        screen_b=screen_b,
+        raw_gaze=b_samples if wants_b else None,
     )
-    if second_dataset and fixations_b is not None and not fixations_b.empty:
+    extent_b = (
+        fixations_b
+        if fixations_b is not None and not fixations_b.empty
+        else trial_samples_b
+    )
+    if second_dataset and extent_b is not None and not extent_b.empty:
         _refuse_co_animation_across_screens(
             setup_a,
             setup_b,
             words_b,
-            fixations_b,
+            extent_b,
             a_inferred=setup is None and canvas_size is None,
         )
-    elif fixations_b is not None and not fixations_b.empty:
+    elif extent_b is not None and not extent_b.empty:
         # One dataset, two screen sizes it knows of: refused as the app and
         # `compare_scanpaths`' overlay refuse them.
         same_b = _same_dataset_setup_b(
@@ -3321,13 +3360,13 @@ def animate_scanpath(
             setup_b,
             a_known=setup is not None or canvas_size is not None,
             words_a=trial_words,
-            fixations_a=trial_fixations,
+            fixations_a=extent_a,
             words_b=words_b,
-            fixations_b=fixations_b,
+            fixations_b=extent_b,
         )
         if same_b is not None:
             _refuse_co_animation_across_screens(
-                setup_a, same_b, words_b, fixations_b, a_inferred=False
+                setup_a, same_b, words_b, extent_b, a_inferred=False
             )
     full_fix_range_b = None
     if (
@@ -3346,18 +3385,51 @@ def animate_scanpath(
         fixations_b = _apply_fix_index_range(
             fixations_b, fix_index_range_b, pid_b, tid_b
         )
-    if fixations_b is not None:
+        if (
+            full_fix_range_b is not None
+            and tuple(fix_index_range_b) != full_fix_range_b
+        ):
+            trial_samples_b = samples_in_fixation_window(trial_samples_b, fixations_b)
+    show_samples = animation_overrides["show_raw_gaze"]
+    timed_a = timed_samples(trial_samples) if show_samples else None
+    timed_b = timed_samples(trial_samples_b) if show_samples else None
+    if trial_fixations.empty and timed_a is None:
+        raise ValueError(
+            f"participant={pid!r}, trial={tid!r} has no fixations to replay. "
+            "Enable raw gaze with recorded timestamps and screen positions."
+        )
+    if (
+        trial_samples_b is not None
+        and not trial_samples_b.empty
+        and (fixations_b is None or fixations_b.empty)
+        and timed_b is None
+    ):
+        raise ValueError(
+            "Scanpath B has no fixations to replay. Enable raw gaze with recorded "
+            "timestamps and screen positions for its selected reading."
+        )
+    if not show_events and timed_a is None and timed_b is None:
+        raise ValueError(
+            "show_fixations=False and show_saccades=False leave nothing to replay without timestamped raw gaze."
+        )
+    if trial_b is not None:
         from .saved_view import ReplayLabel
 
-        for key, rows, fixes, page, window in (
-            ("label_a", trial_words, trial_fixations, screen, fix_index_range),
-            ("label_b", words_b, fixations_b, screen_b, fix_index_range_b),
+        for key, ids, tables, page, window in (
+            (
+                "label_a",
+                (pid, tid),
+                (trial_words, trial_fixations),
+                screen,
+                fix_index_range,
+            ),
+            ("label_b", trial_b, (words_b, fixations_b), screen_b, fix_index_range_b),
         ):
             label = animation_overrides.get(key)
             if isinstance(label, ReplayLabel):
                 animation_overrides[key] = label.render(
-                    rows,
-                    fixes,
+                    ids,
+                    tables,
                     screen=page,
                     window=window,
                     dataset=(dataset_b if key == "label_b" else None) or label.dataset,
@@ -3403,7 +3475,12 @@ def animate_scanpath(
         playback_speed=playback_speed,
         autoplay=autoplay,
         column_labels=_column_labels(
-            names, trial_words, trial_fixations, words=word_side
+            names,
+            trial_words,
+            trial_fixations,
+            words=word_side,
+            raw_gaze=trial_samples,
+            sample_names=_table_names(column_names, "raw_gaze", gaze_names),
         ),
         # A's whole frames and B's own, as the app colours a co-animation.
         color_categories=category_vocabulary(
@@ -3416,6 +3493,9 @@ def animate_scanpath(
         trial_words,
         trial_fixations,
         settings=render_settings,
+        compact=compact,
+        raw_gaze=timed_a,
+        raw_gaze_b=timed_b,
         fixations_b=fixations_b,
         words_b=words_b,
     )
@@ -3431,14 +3511,15 @@ def animate_scanpath(
 
 
 def _second_reading(
-    words: pd.DataFrame,
-    fixations: pd.DataFrame,
+    words: pd.DataFrame | None,
+    fixations: pd.DataFrame | None,
     words_b: pd.DataFrame | None,
     fixations_b: pd.DataFrame | None,
     trial_b: tuple[str, str] | None,
     *,
     screen_b: str | None = None,
-) -> tuple[pd.DataFrame | None, pd.DataFrame | None]:
+    raw_gaze: pd.DataFrame | None = None,
+) -> tuple[pd.DataFrame | None, pd.DataFrame | None, pd.DataFrame | None]:
     """Scanpath B's frames for a co-animation, cut to one reading.
 
     The animation builder draws every row it is handed, so frames passed the
@@ -3451,10 +3532,18 @@ def _second_reading(
     and the app's B navigator start.
     """
     if trial_b is None:
-        source = fixations_b if fixations_b is not None else words_b
-        if source is None or source.empty:
-            return words_b, fixations_b
-        label = "fixations_b" if fixations_b is not None else "words_b"
+        supplied = [
+            (label, frame)
+            for label, frame in (
+                ("fixations_b", fixations_b),
+                ("words_b", words_b),
+                ("raw_gaze_b", raw_gaze),
+            )
+            if frame is not None and not frame.empty
+        ]
+        if not supplied:
+            return words_b, fixations_b, None
+        label, source = supplied[0]
         pairs = _require_normalized(source, label)[
             ["participant_id", "trial_id"]
         ].drop_duplicates()
@@ -3483,12 +3572,17 @@ def _second_reading(
     trial_fix_b = one_reading(fixations_b, "fixations_b")
     if trial_fix_b is not None:
         trial_fix_b = _data.with_onset_provenance(trial_fix_b)
-    if trial_b is not None and (trial_fix_b is None or trial_fix_b.empty):
+    samples_b = _compare_raw_gaze(raw_gaze, pid_b, tid_b, None)
+    if (
+        trial_b is not None
+        and (trial_fix_b is None or trial_fix_b.empty)
+        and samples_b.empty
+    ):
         raise ValueError(
             f"No fixations for the second scanpath participant={pid_b!r}, "
             f"trial={tid_b!r}. list_trials() shows what the frames contain."
         )
-    catalog = part_catalog(trial_words_b, trial_fix_b)
+    catalog = part_catalog(trial_words_b, trial_fix_b, samples_b)
     if catalog.empty:
         if screen_b is not None:
             raise ValueError(
@@ -3505,12 +3599,10 @@ def _second_reading(
             )
         screen_b = str(screen_b) if screen_b is not None else available[0]
         trial_words_b, trial_fix_b = (
-            extract_part(frame, pid_b, tid_b, screen_b)
-            if frame is not None and SCREEN_ID in frame.columns
-            else frame
+            None if frame is None else screen_rows(frame, screen_b)
             for frame in (trial_words_b, trial_fix_b)
         )
-    return trial_words_b, trial_fix_b
+    return trial_words_b, trial_fix_b, screen_rows(samples_b, screen_b)
 
 
 def _inferred_screen_hint(*, a_inferred: bool, b_inferred: bool) -> str:
@@ -3619,8 +3711,8 @@ def _refuse_co_animation_across_screens(
 
 
 def render_parent_trial(
-    words: pd.DataFrame,
-    fixations: pd.DataFrame,
+    words: pd.DataFrame | None,
+    fixations: pd.DataFrame | None,
     participant: str | None = None,
     trial: str | None = None,
     *,
@@ -3698,7 +3790,6 @@ def _render_parent_trial(
     catalog = _cn.to_canonical_frame(
         list_parts(words, fixations, pid, tid, raw_gaze=raw_gaze)
     )
-    canonical_fixations = _cn.to_canonical_frame(fixations)
     if catalog.empty:
         if screens is not None:
             raise ValueError(
@@ -3732,8 +3823,9 @@ def _render_parent_trial(
     # the next one *drawn*, and the last drawn has none.
     drawn = [s for s in screen_ids if chosen is None or s in chosen]
     rendered: dict[str, go.Figure] = {}
-    for position, screen_id in enumerate(drawn):
-        renderer = animate_scanpath if animate else plot_scanpath
+    renderer = animate_scanpath if animate else plot_scanpath
+    previous = None
+    for screen_id in drawn:
         fig = renderer(
             words,
             fixations,
@@ -3742,20 +3834,6 @@ def _render_parent_trial(
             screen=screen_id,
             **(options | (screen_options(screen_id) if screen_options else {})),
         )
-        delay = 0.0
-        if animate and transition_mode == "recorded" and position < len(drawn) - 1:
-            current = extract_part(canonical_fixations, pid, tid, screen_id)
-            following = extract_part(canonical_fixations, pid, tid, drawn[position + 1])
-            if not current.empty and not following.empty:
-                current_end = (
-                    pd.to_numeric(current["timestamp_ms"], errors="coerce")
-                    + pd.to_numeric(current["duration_ms"], errors="coerce").fillna(0)
-                ).max()
-                next_start = pd.to_numeric(
-                    following["timestamp_ms"], errors="coerce"
-                ).min()
-                if pd.notna(current_end) and pd.notna(next_start):
-                    delay = max(0.0, float(next_start - current_end))
         existing_meta = fig.layout.meta if isinstance(fig.layout.meta, dict) else {}
         fig.update_layout(
             meta={
@@ -3765,9 +3843,19 @@ def _render_parent_trial(
                 "screen_id": screen_id,
                 "screen_index": int(screen_indices[screen_id]),
                 "transition_mode": transition_mode,
-                "transition_after_ms": delay,
+                "transition_after_ms": 0.0,
             }
         )
+        if animate and transition_mode == "recorded" and previous is not None:
+            start = getattr(fig, "_scanpath_recording_start_ms", None)
+            prev_meta = previous.layout.meta
+            prev_start = getattr(previous, "_scanpath_recording_start_ms", None)
+            times = prev_meta.get("scanpath_frame_times_ms")
+            if start is not None and prev_start is not None and times:
+                prev_meta["transition_after_ms"] = max(
+                    0.0, start - prev_start - times[-1]
+                )
+        previous = fig
         rendered[screen_id] = fig
     return rendered
 
@@ -5052,6 +5140,7 @@ def _snippet_compare_tables(
         },
     }
     if options.get("raw_gaze") or options.get("raw_gaze_schema"):
+        fields["samples_only"] = not (fields["words"] or fields["fixations"])
         fields["raw_gaze"] = paths("raw_gaze")  # () keeps B's placeholder
         fields["primary_raw_gaze"] = a_has_raw_gaze
     from .code_snippet import DEFAULT_DATASET_B

@@ -306,6 +306,7 @@ def test_deep_link_seeds_frozen_state_keys():
     validated["fixation_colorbar_orientation"] = "Horizontal"
     validated["heatmap_style"] = "Smoothed"
     validated["heatmap_colorbar_orientation"] = "Horizontal"
+    validated["gaze_history"] = "trail"
     validated["marker_size_scale"] = "linear"
     validated["order_label_position"] = "inside"
     for category in ("short", "long", "oob", "blink"):
@@ -582,7 +583,15 @@ def _restore_config_app():
             "order_label_position": "below",
             "base_font_size": 14,
         },
-        "animation": {"grid_step_ms": 100, "max_frames": 360, "playback_speed": 2.0},
+        "animation": {
+            "grid_step_ms": 100,
+            "max_frames": 360,
+            "playback_speed": 2.0,
+            "gaze_history": "all",
+            "gaze_trail_ms": 333,
+            "gaze_hold": True,
+            "gaze_fade": True,
+        },
         # Figure → Legends: every legend, as the writer saves them.
         "legends": {
             "compare": {"position": "left", "arrangement": "stacked", "size": 14},

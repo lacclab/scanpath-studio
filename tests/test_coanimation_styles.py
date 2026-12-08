@@ -373,7 +373,16 @@ def test_app_co_animation_wears_the_rail_styles_and_static_gets_them_back(
     real_anim = plots.build_scanpath_replay
     real_compare = plots.make_comparison_figure
 
-    def anim(words, fixations, settings, fixations_b, words_b, anim_key):
+    def anim(
+        words,
+        fixations,
+        settings,
+        fixations_b,
+        words_b,
+        anim_key,
+        _raw_gaze=None,
+        _raw_gaze_b=None,
+    ):
         seen["anim"].append(settings)
         return real_anim(
             words,
@@ -381,6 +390,8 @@ def test_app_co_animation_wears_the_rail_styles_and_static_gets_them_back(
             settings=settings,
             fixations_b=fixations_b,
             words_b=words_b,
+            raw_gaze=_raw_gaze,
+            raw_gaze_b=_raw_gaze_b,
         )
 
     def compare(words, fixations, trial_a, trial_b, **kwargs):

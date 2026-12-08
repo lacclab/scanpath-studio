@@ -213,8 +213,7 @@ scanpath's default.
 | `opacity` | 0–1 | that scanpath's default |
 | `hollow` | `true` or `false` | that scanpath's default |
 
-The `--animate` replay draws one set of word boxes and no raw gaze, so it
-ignores the `box_*` keys and `raw_gaze_color`.
+The `--animate` replay draws one set of word boxes and ignores the per-reading `box_*` keys. It uses each reading’s `raw_gaze_color` for its samples.
 
 #### What a comparison can't combine
 
@@ -243,7 +242,10 @@ ignores the `box_*` keys and `raw_gaze_color`.
 a comparison it covers both scanpaths, each in its scanpath's color.
 `--compare-raw-gaze PATH…` gives B's samples when B comes from another
 dataset. With the bundled demo, `--sample-raw-gaze` draws the recorded samples
-for the selected reading. `--animate` ignores raw gaze with a warning.
+for the selected reading. Add `--animate` to replay timestamped screen positions.
+The current point disappears during tracking loss unless you pass `--gaze-hold`.
+For a trail, use `--gaze-history trail --gaze-trail-ms 250`. For every position
+reached so far, use `--gaze-history all`. Either history can use `--gaze-fade`.
 
 ```bash
 scanpath-studio render --sample -p l37_273 -t l37_273_2_2_2_Adv --screen Paragraph \
@@ -254,9 +256,7 @@ To plot the same reading's pupil area over its recorded clock, use
 `--x-field timestamp_ms --y-field pupil_area` with `--sample-raw-gaze`.
 
 When `--raw-gaze` is the only input, it is the dataset. `--list-trials` lists
-its trials, and `render` draws the chosen trial's samples as recorded. No
-fixations are detected from them, so `--animate` and comparisons exit
-with an error that says so.
+its trials, and `render` draws the chosen trial's samples as recorded. Use `--animate` for timestamped samples or choose a static plot to inspect samples recorded without timestamps.
 
 ```bash
 scanpath-studio render --raw-gaze gaze_samples.csv --list-trials

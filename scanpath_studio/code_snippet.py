@@ -1614,21 +1614,15 @@ _RAW_GAZE_PLACEHOLDER = "raw_gaze.csv"
 
 
 def draws_raw_gaze(state: ViewRequest) -> bool:
-    """Whether the figure on screen draws a raw-gaze layer.
-
-    The single-trial and comparison builders have one (`raw_gaze=` is a frame
-    of `plot_scanpath` and `compare_scanpaths`), so a replay that
-    carries the switch draws none, and its snippet has nothing to load."""
-    return not state.mode.animates and bool(state.settings.get("show_raw_gaze"))
+    """Whether the figure on screen draws a raw-gaze layer."""
+    return bool(state.settings.get("show_raw_gaze"))
 
 
 def _draws_primary_raw_gaze(state: ViewRequest) -> bool:
     """Whether A's dataset's samples are loaded — every drawn layer except a
     comparison whose samples all come from B's dataset."""
     return draws_raw_gaze(state) and (
-        state.mode is not Mode.COMPARISON
-        or state.compare is None
-        or state.compare.primary_raw_gaze
+        state.compare is None or state.compare.primary_raw_gaze
     )
 
 
@@ -1728,22 +1722,25 @@ def second_dataset(state: ViewRequest) -> CompareTarget | None:
 def _second_dataset_tables(compare: CompareTarget) -> tuple[list, list]:
     """B's words / fixations paths: the ones it was read from, when there are
     any (either may be absent, as `render` allows), else both placeholders."""
-    if compare.words or compare.fixations:
+    if compare.samples_only or compare.words or compare.fixations:
         return list(compare.words), list(compare.fixations)
     return [B_WORDS_PLACEHOLDER], [B_FIXATIONS_PLACEHOLDER]
 
 
 def _second_dataset_python(compare: CompareTarget, keep: list[str]) -> list[str]:
-    words, fixations = _second_dataset_tables(compare)
-    lines = [
-        f"# Scanpath B is from a second dataset, {compare.dataset}.",
-        "words_b, fixations_b = sps.load_scanpath_data(",
-        f"    {_py(_one_or_list(words) if words else None)},",
-        f"    {_py(_one_or_list(fixations) if fixations else None)},",
-        *_schema_python(compare.schemas),
-        *([f"    keep_columns={_py(keep)},"] if keep else []),
-        ")",
-    ]
+    lines = [f"# Scanpath B is from a second dataset, {compare.dataset}."]
+    if compare.samples_only:
+        lines.append("words_b, fixations_b = None, None")
+    else:
+        words, fixations = _second_dataset_tables(compare)
+        lines += [
+            "words_b, fixations_b = sps.load_scanpath_data(",
+            f"    {_py(_one_or_list(words) if words else None)},",
+            f"    {_py(_one_or_list(fixations) if fixations else None)},",
+            *_schema_python(compare.schemas),
+            *([f"    keep_columns={_py(keep)},"] if keep else []),
+            ")",
+        ]
     if compare.canvas:
         # `--canvas-b`'s own snapshot (`cli._compare_setup_snapshot`): a
         # stated screen is a measured one, which is what the overlay gate reads.
@@ -2064,18 +2061,18 @@ def cli_snippet(
         argv += _raw_gaze_cli(source)
     if _raw_gaze_layer_off(source, state):
         argv.append("--no-show-raw-gaze")
+    raw_gaze_b = _second_raw_gaze(state)
+    if raw_gaze_b is not None:
+        argv += ["--compare-raw-gaze", *raw_gaze_b]
+        if schema := other.schemas.get("raw_gaze_schema"):
+            argv += [
+                "--compare-raw-gaze-schema",
+                json.dumps(schema, separators=(",", ":")),
+            ]
     if state.mode is Mode.COMPARISON:
         compare = state.compare or CompareTarget()
         if other is not None:
             argv += _second_dataset_cli(other, explicit=explicit)
-        raw_gaze_b = _second_raw_gaze(state)
-        if raw_gaze_b is not None:
-            argv += ["--compare-raw-gaze", *raw_gaze_b]
-            if schema := other.schemas.get("raw_gaze_schema"):
-                argv += [
-                    "--compare-raw-gaze-schema",
-                    json.dumps(schema, separators=(",", ":")),
-                ]
         argv += ["--layout", cli_choice(parse("layout", compare.layout))]
         if explicit or compare.compare_stimulus != "both":
             argv += ["--compare-stimulus", str(compare.compare_stimulus).lower()]
@@ -2254,7 +2251,7 @@ def state_caveats(source: SnippetSource, state: ViewRequest) -> list[str]:
             f"Scanpath B comes from a second dataset (`{other.dataset}`), so "
             f"`{other.participant}` is a participant in that dataset, not this one."
         )
-        if not (other.words or other.fixations):
+        if not (other.samples_only or other.words or other.fixations):
             note += (
                 f" The snippet loads it from `{B_WORDS_PLACEHOLDER}` / "
                 f"`{B_FIXATIONS_PLACEHOLDER}` (`--compare-words` / "

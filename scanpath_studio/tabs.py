@@ -263,6 +263,7 @@ from scanpath_studio.data import (
     drop_internal_columns,
     empty_fixations_frame,
     empty_words_frame,
+    filter_frame_to_keys,
     filter_to_keys_cached,
     forget_frame_cache,
     frame_cache,
@@ -2004,7 +2005,7 @@ def _render_animation_export(replay: _ReplayView, *, file_stem: str) -> None:
 
         try:
             data = export_animation(
-                replay.figure(),
+                replay_figure(replay.figure_dict()),
                 fmt=fmt.lower(),
                 frame_duration_ms=frame_ms,
                 scale=float(scale),
@@ -2491,6 +2492,10 @@ def _figure_input_key(
             parts.append((k, (v, _file_version(v))))
         elif isinstance(v, pd.DataFrame):
             parts.append((k, frame_fingerprint(v)))
+            if "_gaze_time_bounds" in v.attrs:
+                parts.append((k, v.attrs["_gaze_time_bounds"]))
+                # Tracking-loss timestamps may differ even for identical coordinates.
+                parts.append((k, v.attrs.get("_gaze_missing_digest")))
         elif isinstance(v, dict):
             # `repr`, not `str`: `{1: …}` and `{"1": …}` must not share a key.
             parts.append((k, tuple(sorted((repr(a), repr(b)) for a, b in v.items()))))
@@ -2642,6 +2647,8 @@ def _cached_scanpath_animation(
     _fixations_b: pd.DataFrame | None,
     _words_b: pd.DataFrame | None,
     anim_key,
+    _raw_gaze: pd.DataFrame | None = None,
+    _raw_gaze_b: pd.DataFrame | None = None,
 ):
     """Build + cache the animated scanpath, as ``_cached_scanpath_figure`` does
     for the static one. Returns ``(figure, frame_step_ms)``.
@@ -2664,6 +2671,8 @@ def _cached_scanpath_animation(
             _fixations,
             settings=_settings,
             compact=True,
+            raw_gaze=_raw_gaze,
+            raw_gaze_b=_raw_gaze_b,
             fixations_b=_fixations_b,
             words_b=_words_b,
         )
@@ -3092,6 +3101,7 @@ COMPARE_NARROWING_SLOTS = (
     "cmp_trial_filters",
     "cmp_trial_metadata_filter",
     "cmp_annotation_filter_readings",
+    "cmp_replay_trial_list",
     "cmp_annotation_filter",
 )
 
@@ -3117,6 +3127,7 @@ def _narrow_secondary(
     # in `app._run_app` does, so B's pool is not re-hashed per rerun. Decided
     # per reading across B's two tables, once per filter change — in a slot of
     # its own, or A's and B's would evict each other each run.
+    params = filters.select_params()
     selected = select_trials_cached(
         source.words, source.fixations, filters, slot="cmp_trial_filters"
     )
@@ -3125,7 +3136,7 @@ def _narrow_secondary(
         (words, fixations),
         "filter_trials",
         (source.words, source.fixations),
-        filters.select_params(),
+        params,
     )
     words, fixations = filter_to_keys_cached(
         words,
@@ -3134,13 +3145,57 @@ def _narrow_secondary(
         slot="cmp_trial_metadata_filter",
         digest=filters.readings_digest,
     )
+    # A replay can offer a reading known only to its samples. Narrow the
+    # one-row-per-reading picker table without scanning every sample.
+    replay_combos = source.combos if st.session_state.get(SINGLE_ANIMATE) else None
+    if replay_combos is not None and (
+        params[0] is not None
+        or selected.selection is not None
+        or filters.readings is not None
+    ):
+
+        def narrow_replay_combos():
+            combos = source.combos
+            participants = params[0]
+            if participants is not None:
+                combos = combos.loc[
+                    combos["participant_id"].astype(str).isin(map(str, participants))
+                ]
+            if selected.selection is not None:
+                allowed = set(selected.selection.kept)
+                if selected.selection.keeps_unknown:
+                    known = _c_trial_keys(
+                        source.words, frame_fingerprint(source.words)
+                    ) | _c_trial_keys(
+                        source.fixations, frame_fingerprint(source.fixations)
+                    )
+                    allowed |= trial_keys(combos) - known
+                combos = filter_frame_to_keys(combos, allowed)
+            if filters.readings is not None:
+                combos = filter_frame_to_keys(combos, filters.readings)
+            return combos
+
+        replay_combos = frame_cache(
+            "cmp_replay_trial_list",
+            (
+                frame_fingerprint(source.combos),
+                frame_fingerprint(source.words),
+                frame_fingerprint(source.fixations),
+                hashable_key(params),
+                filters.readings_digest,
+            ),
+            narrow_replay_combos,
+        )
     kept = None
     if filters.annotations:
-        present = frame_cache(
-            "cmp_annotation_filter_readings",
-            (frame_fingerprint(words), frame_fingerprint(fixations)),
-            lambda: trial_keys(words) | trial_keys(fixations),
-        )
+        if replay_combos is None:
+            present = frame_cache(
+                "cmp_annotation_filter_readings",
+                (frame_fingerprint(words), frame_fingerprint(fixations)),
+                lambda: trial_keys(words) | trial_keys(fixations),
+            )
+        else:
+            present = _c_trial_keys(replay_combos, frame_fingerprint(replay_combos))
         kept = set(
             filter_keys(
                 list(present), **filters.annotations, prefix=_COMPARE_FILTER_PREFIX
@@ -3151,6 +3206,10 @@ def _narrow_secondary(
     words, fixations = filter_to_keys_cached(
         words, fixations, kept, slot="cmp_annotation_filter"
     )
+    if replay_combos is not None:
+        if kept is not None:
+            replay_combos = filter_frame_to_keys(replay_combos, kept)
+        return replace(source, words=words, fixations=fixations, combos=replay_combos)
     if fixations is source.fixations and words is source.words:
         return source
     combos, _, _ = build_combo_options_for(fixations, source.composite_trial_columns)
@@ -4413,24 +4472,16 @@ def _no_fixations_note(
     """
     if trial_has_fixations:
         return ""
-    modes = [
-        name
-        for name, on in (
-            ("Animation", animate_requested),
-            ("Compare", compare_requested),
-        )
-        if on
-    ]
-    resolved = (
-        f" {' and '.join(f'**{m}**' for m in modes)} "
-        f"{'draw' if len(modes) > 1 else 'draws'} fixations, so the static figure "
-        "is shown instead."
-        if modes
-        else ""
-    )
+    resolved = ""
+    if animate_requested:
+        resolved = " Playback needs a visible raw gaze layer with timestamped screen positions."
+    if compare_requested:
+        resolved += " Compare needs a second reading to draw."
     if not trial_has_raw_gaze:
         return (
-            f"{ICONS['info']} This trial has no fixations.{resolved}" if modes else ""
+            f"{ICONS['info']} This trial has no fixations.{resolved}"
+            if resolved
+            else ""
         )
     shown = (
         "Its gaze samples are drawn as recorded."
@@ -4442,7 +4493,7 @@ def _no_fixations_note(
     return (
         f"{ICONS['info']} **Raw gaze only.** There are no fixations in this "
         f"trial. {shown} "
-        "Fixations, saccades, the replay and Compare need fixations, and "
+        ""
         "Scanpath Studio does not detect fixations from gaze samples."
         f"{resolved}"
     )
@@ -4966,19 +5017,9 @@ def _build_compare_meta(
     if elapsed_axis:
         compare_fix = chart_axes.with_origin(compare_fix)
     if compare_screen is not None:
-        if not compare_words.empty:
-            if SCREEN_ID not in compare_words.columns:
-                return None
-            compare_words = extract_part(
-                compare_words, compare_participant, compare_trial, compare_screen
-            )
-        if not compare_fix.empty:
-            if SCREEN_ID not in compare_fix.columns:
-                return None
-            compare_fix = extract_part(
-                compare_fix, compare_participant, compare_trial, compare_screen
-            )
-        if compare_words.empty and compare_fix.empty:
+        compare_words = screen_rows(compare_words, compare_screen)
+        compare_fix = screen_rows(compare_fix, compare_screen)
+        if compare_words.empty and compare_fix.empty and compare_raw.empty:
             return None
     # Short, distinct column headers: participant ids when comparing different
     # participants (the common same-text case), else the trial ids — the long
@@ -5090,6 +5131,25 @@ _ANIM_QUALITY_PRESETS = {
 _ANIM_CHECK_W = (0.76, 0.24)
 
 
+def _timed_trial_samples(samples: pd.DataFrame, side: str) -> pd.DataFrame | None:
+    return frame_cache(
+        f"replay_samples_{side}",
+        frame_fingerprint(samples),
+        lambda: replay_frames.timed_samples(samples),
+    )
+
+
+def _windowed_gaze(samples, raw, fixations, side):
+    """The timed rows for the selected fixation window, including tracking loss."""
+    if samples is None:
+        return None
+    return frame_cache(
+        f"replay_window_samples_{side}",
+        (frame_fingerprint(raw), frame_fingerprint(fixations)),
+        lambda: replay_frames.samples_in_fixation_window(samples, fixations),
+    )
+
+
 def _render_anim_info(
     timing_host,
     frames_host,
@@ -5102,25 +5162,37 @@ def _render_anim_info(
     playback_speed: float,
     grid_step_ms: float | None = None,
     max_frames: int | None = None,
+    raw_gaze=None,
+    raw_gaze_b=None,
+    show_events=True,
 ) -> float:
     """Write the replay's timing and frame count into the Animate popover.
 
     The duration sits beside the playback controls. The frame count and
     effective interval follow the smoothness preset.
     Returns the playback duration in ms."""
-    dual = fixations_b is not None and not fixations_b.empty
+    dual = fixations_b is not None and (not fixations_b.empty or raw_gaze_b is not None)
+    if not show_events:
+        trial_fixations = trial_fixations.iloc[:0]
+        if dual:
+            fixations_b = fixations_b.iloc[:0]
     summary = animation_timeline_summary(
-        [trial_fixations] + ([fixations_b] if dual else []),
+        [trial_fixations, fixations_b],
         playback_speed,
         grid_step_ms=grid_step_ms,
         max_frames=max_frames,
+        raw_gaze_list=[raw_gaze, raw_gaze_b],
     )
     playback_ms = summary["playback_ms"]
     if dual:
         span = _replay_span_text(
             {
-                "A": animation_timeline_summary([trial_fixations], 1.0),
-                "B": animation_timeline_summary([fixations_b], 1.0),
+                "A": animation_timeline_summary(
+                    [trial_fixations], 1.0, raw_gaze_list=[raw_gaze]
+                ),
+                "B": animation_timeline_summary(
+                    [fixations_b], 1.0, raw_gaze_list=[raw_gaze_b]
+                ),
             }
         )
     else:
@@ -5156,7 +5228,7 @@ def _render_anim_info(
 #: data recorded the fixation onsets. Without them the replay lays the
 #: fixations end to end, and that span is the summed fixation time — the chip
 #: table's *Total fixation time* — not how long the trial took.
-_REPLAY_SPAN_NAMES = {True: "Trial", False: "Fixation time"}
+_REPLAY_SPAN_NAMES = {True: "Trial", False: "Fixation time", None: "Replay span"}
 _NO_ONSETS_NOTE = "no onset times, so fixations play back to back"
 
 
@@ -5165,9 +5237,7 @@ def _replay_span_text(parts: dict[str, dict]) -> str:
     `animation_timeline_summary` per scanpath keyed by its label — ``{"": s}``
     for one replay, ``{"A": a, "B": b}`` for a co-animation — each span named
     for what it measured."""
-    recorded = {
-        label: part["recorded_clock"] is not False for label, part in parts.items()
-    }
+    recorded = {label: part["recorded_clock"] for label, part in parts.items()}
 
     def span(label: str) -> str:
         return f"{parts[label]['reading_span_ms'] / 1000:.1f} s"
@@ -5178,13 +5248,15 @@ def _replay_span_text(parts: dict[str, dict]) -> str:
             f"**{label}** {_REPLAY_SPAN_NAMES[rec].lower()} {span(label)}"
             for label, rec in recorded.items()
         )
-    rec = all(recorded.values())
+    rec = next(iter(recorded.values()))
     if list(parts) == [""]:
         text = f"{_REPLAY_SPAN_NAMES[rec]} {span('')}"
     else:
         text = f"{_REPLAY_SPAN_NAMES[rec]} " + " · ".join(
             f"**{label}** {span(label)}" for label in parts
         )
+    if rec is None:
+        return f"{text} (fixations play back to back from the first sample)"
     return text if rec else f"{text} ({_NO_ONSETS_NOTE})"
 
 
@@ -5546,9 +5618,9 @@ def _replay_style(style: dict | None) -> dict | None:
     """A per-scanpath comparison style as the co-animation takes it: its look
     only, without the filters (`COMPARE_FILTER_STYLE_KEYS`) `_plan_replay`
     hands the replay another way, and without `box_color` / `box_fill_color` /
-    the box opacities / `raw_gaze_color` / `heatmap_colorscale` — the replay
+    the box opacities / `heatmap_colorscale` — the replay
     draws one set of boxes
-    in the figure's colours and no raw gaze or heatmap, so they would only split
+    in the figure's colours and no heatmap, so they would only split
     the cache key."""
     if not style:
         return None
@@ -5602,6 +5674,8 @@ def _plan_replay(
     settings: FigureSettings,
     viz_settings: dict,
     playback_speed: float,
+    raw_gaze: pd.DataFrame | None = None,
+    raw_gaze_b: pd.DataFrame | None = None,
     drift_corrected: bool = False,
     dataset_name_b: str = "",
 ) -> _ReplayPlan:
@@ -5614,7 +5688,7 @@ def _plan_replay(
     caller applies it once for all three render paths); ``drift_corrected``
     just says so, so the single replay can force colour-by-line the way the static
     figure does. There is no connector layer here — see the note at the hoist."""
-    dual = fixations_b is not None and not fixations_b.empty
+    dual = fixations_b is not None and (not fixations_b.empty or raw_gaze_b is not None)
     grid_step_ms = viz_settings.get("anim_grid_step_ms")
     max_frames = viz_settings.get("anim_max_frames")
     # The reading-time / playback info renders in the rail's Animate popover
@@ -5646,6 +5720,10 @@ def _plan_replay(
             else "Scanpath B"
         ),
         autoplay=viz_settings.get("anim_autoplay", True),
+        gaze_history=viz_settings.get("gaze_history", "current"),
+        gaze_trail_ms=viz_settings.get("gaze_trail_ms", 250),
+        gaze_hold=viz_settings.get("gaze_hold", False),
+        gaze_fade=viz_settings.get("gaze_fade", False),
         grow_fixations=bool(viz_settings.get("anim_grow_fixations")),
         fade_fixations=bool(viz_settings.get("anim_fade_fixations")),
         grow_start=float(viz_settings.get("anim_grow_start", DEFAULT_GROW_START)),
@@ -5705,6 +5783,11 @@ def _plan_replay(
     }
     anim_inputs["fixations_b"] = fixations_b if dual else None
     anim_inputs["words_b"] = words_b if dual else None
+    if settings.show_raw_gaze:
+        if raw_gaze is not None:
+            anim_inputs["raw_gaze"] = raw_gaze
+        if raw_gaze_b is not None:
+            anim_inputs["raw_gaze_b"] = raw_gaze_b
     return _ReplayPlan(
         settings=animation_settings,
         frame_settings=frame_settings,
@@ -5734,7 +5817,7 @@ def _build_and_render_animation(
     card opens because the replay's task is keyed by it — so the key
     the task carries and the key the build uses are one derivation. B's words
     reach the build through ``plan.inputs``."""
-    dual = fixations_b is not None and not fixations_b.empty
+    dual = plan.inputs["fixations_b"] is not None
     animation_settings = plan.settings
     frame_settings = plan.frame_settings
     anim_inputs = plan.inputs
@@ -5791,6 +5874,8 @@ def _build_and_render_animation(
             anim_inputs["fixations_b"],
             anim_inputs["words_b"],
             anim_key=anim_key,
+            _raw_gaze=anim_inputs.get("raw_gaze"),
+            _raw_gaze_b=anim_inputs.get("raw_gaze_b"),
         )
         # The frames exist; what is left is the player — the clock, the
         # labels and the 10 MB of markup `_ReplayView.from_figure` writes.
@@ -5801,8 +5886,7 @@ def _build_and_render_animation(
         apply_legend_layout(
             fig,
             animation_settings.legend_layout,
-            comparing=anim_inputs["fixations_b"] is not None
-            and not anim_inputs["fixations_b"].empty,
+            comparing=dual,
             show_colors=animation_settings.show_color_legend,
             show_highlight=animation_settings.show_highlight_legend,
         )
@@ -6867,13 +6951,20 @@ def render_single_trial_tab(
         trial_fixations = parent_fixations
         trial_raw_gaze = parent_raw_gaze
     trial_has_raw_gaze = not trial_raw_gaze.empty
-    # The replay, Compare and the fixation / saccade layers are all made
-    # of fixations, and nothing in the app derives fixations from samples — so a
-    # trial without them (raw gaze only, or words only) draws the static figure,
-    # with those controls greyed and the reason said above the plot.
     trial_has_fixations = not trial_fixations.empty
+    global_raw_toggle = bool(st.session_state.get("global_show_raw_gaze"))
+    animate_requested = st.session_state.setdefault(SINGLE_ANIMATE, False)
+    timed_a = (
+        _timed_trial_samples(trial_raw_gaze, "a")
+        if animate_requested and global_raw_toggle
+        else None
+    )
+    samples_play = global_raw_toggle and timed_a is not None
     if on_reading_selected is not None:
-        on_reading_selected(trial_has_fixations)
+        on_reading_selected(
+            trial_has_fixations
+            or (global_raw_toggle and "timestamp_ms" in trial_raw_gaze)
+        )
     has_raw_gaze = raw_gaze is not None and not raw_gaze.empty
 
     # Stimulus-page background image (MultiplEYE): the trial's (screen's) own.
@@ -6888,8 +6979,7 @@ def render_single_trial_tab(
     # The editor and the figure use the same comparison. B's picker resolves
     # its own dataset, trial filters and screen, including when A and B are the
     # same reading or B's filters leave no trial. Its row was reserved above.
-    animate_requested = st.session_state.setdefault(SINGLE_ANIMATE, False)
-    animate = animate_requested and trial_has_fixations
+    animate = animate_requested and (trial_has_fixations or samples_play)
     compare_requested = st.session_state.setdefault(SINGLE_COMPARE_TOGGLE, False)
     compare_participant, compare_trial = None, None
     data_source: SecondaryDataset | None = None
@@ -6897,7 +6987,7 @@ def render_single_trial_tab(
     selected_compare_screen: str | None = None
     compare_screen_canvas = None
     compare_screen_error = ""
-    if compare_requested and trial_has_fixations:
+    if compare_requested and (trial_has_fixations or animate):
         with compare_slot:
             compare_participant, compare_trial, data_source, compare_pool = (
                 _render_compare_selector(
@@ -6971,8 +7061,6 @@ def render_single_trial_tab(
         compare_words_pool = words_filtered
         compare_fixations_pool = fixations_filtered
 
-    global_raw_toggle = bool(st.session_state.get("global_show_raw_gaze"))
-    draw_compare_raw_gaze = global_raw_toggle and not animate
     compare_meta = _build_compare_meta(
         compare_words_pool,
         compare_fixations_pool,
@@ -6984,12 +7072,8 @@ def render_single_trial_tab(
         source=data_source,
         # A's corpus, so a cross-dataset pair names both sides.
         primary_dataset=current_dataset_name(),
-        # Only the static comparison can draw B's samples. The *unfiltered*
-        # samples: B's pool ignores A's filters, so A's `raw_gaze` can lack B.
-        raw_gaze=(raw_gaze if raw_gaze_all is None else raw_gaze_all)
-        if not animate
-        else None,
-        include_raw_gaze=not animate,
+        # B's picker can select a reading outside A's filters.
+        raw_gaze=raw_gaze if raw_gaze_all is None else raw_gaze_all,
         dataset_canvas=dataset_canvas,
         screen_canvas=compare_screen_canvas,
         elapsed_axis=elapsed_axis,
@@ -6998,9 +7082,19 @@ def render_single_trial_tab(
     compare_comparable, compare_setup_note = _compare_setups(
         compare_meta, trial_words, trial_fixations, canvas_width, canvas_height
     )
+    timed_b = (
+        _timed_trial_samples(compare_meta["raw_gaze"], "b")
+        if animate and comparing and global_raw_toggle
+        else None
+    )
+    b_has_clock = (
+        comparing
+        and not compare_meta["raw_gaze"].empty
+        and "timestamp_ms" in compare_meta["raw_gaze"]
+    )
     compare_fix = compare_meta["fixations"] if compare_meta else pd.DataFrame()
     can_filter_b = comparing and (
-        not animate or (compare_comparable and not compare_fix.empty)
+        not animate or (compare_comparable and (not compare_fix.empty or b_has_clock))
     )
     full_b = window_b = None
     fig_compare_fix = compare_fix
@@ -7014,9 +7108,18 @@ def render_single_trial_tab(
         window_b = st.session_state.get("single_compare_fix_range")
         if window_b is not None and tuple(window_b) != full_b:
             fig_compare_fix = _slice_fix_range(compare_fix, window_b)
+            if animate:
+                timed_b = _windowed_gaze(
+                    timed_b, compare_meta["raw_gaze"], fig_compare_fix, "b"
+                )
     mode = Mode.from_flags(
         animate=bool(animate),
-        compare=can_filter_b and (not animate or not fig_compare_fix.empty),
+        compare=can_filter_b
+        and (
+            not animate
+            or not fig_compare_fix.empty
+            or (global_raw_toggle and timed_b is not None)
+        ),
     )
 
     # Render the rail (plot controls) before the figure so it sees the
@@ -7045,7 +7148,7 @@ def render_single_trial_tab(
             anim_gate = (
                 ""
                 if animate
-                else f"{ICONS['warning']} This trial has no fixations to animate."
+                else f"{ICONS['warning']} Playback needs fixations or a visible raw gaze layer with recorded timestamps."
                 if animate_requested
                 else f"{ICONS['warning']} Turn on **Playback** to change these settings."
             )
@@ -7088,7 +7191,7 @@ def render_single_trial_tab(
                     key="single_playback_speed",
                     persist_state="session",
                     disabled=anim_disabled,
-                    help="At ×1 the replay follows the reading’s fixation timings.",
+                    help="At ×1 one second of reading time takes one second to play.",
                 )
                 form.check(
                     "Autoplay",
@@ -7099,10 +7202,71 @@ def render_single_trial_tab(
                     persist_state="session",
                     disabled=anim_disabled,
                 )
+                gaze_disabled = (
+                    anim_disabled
+                    or not global_raw_toggle
+                    or (timed_a is None and timed_b is None)
+                )
+                if trial_has_raw_gaze or b_has_clock:
+                    gaze_modes = {
+                        "current": "Current point",
+                        "trail": "Trail",
+                        "all": "Full history",
+                    }
+                    gaze_mode = form.field(
+                        "selectbox",
+                        "Gaze history",
+                        options=list(gaze_modes),
+                        format_func=gaze_modes.get,
+                        key="global_gaze_history",
+                        persist_state="session",
+                        disabled=gaze_disabled,
+                        help="Show the latest measured point, a moving time window, or all points reached so far.",
+                    )
+                    if gaze_mode == "current":
+                        form.check(
+                            "Tracking gaps",
+                            "Keep the last measured position visible during a blink or a gap. With this off, the point disappears at an invalid sample or after three typical sampling intervals.",
+                            label="Hold last point",
+                            key="global_gaze_hold",
+                            persist_state="session",
+                            disabled=gaze_disabled,
+                        )
+                    else:
+                        form.check(
+                            "Earlier samples",
+                            "Reduce the opacity of older points, down to one fifth of the layer opacity.",
+                            label="Fade by age",
+                            key="global_gaze_fade",
+                            persist_state="session",
+                            disabled=gaze_disabled,
+                        )
+                    if gaze_mode == "trail":
+                        st.session_state.setdefault("global_gaze_trail_ms", 250)
+                        form.field(
+                            "number_input",
+                            "Trail length (ms)",
+                            min_value=1,
+                            max_value=60000,
+                            step=1,
+                            key="global_gaze_trail_ms",
+                            persist_state="session",
+                            disabled=gaze_disabled,
+                            help="Milliseconds of recording time. Playback speed and frame spacing do not change the length of the trail.",
+                        )
+                    if gaze_mode != "current" and any(
+                        g is not None and len(g) > 2000 for g in (timed_a, timed_b)
+                    ):
+                        st.caption(
+                            "The player’s Sampled preview can speed up long trails. Exports use every visible sample."
+                        )
                 # Both restyle the fixation markers, so they do nothing while
                 # fixations are hidden or drawn as a glyph (♥, a text layer).
                 marks_reason = (
-                    "Turn on **Fixations** to use this."
+                    "This replay has no fixations."
+                    if not trial_has_fixations
+                    and not (compare_meta and not compare_meta["fixations"].empty)
+                    else "Turn on **Fixations** to use this."
                     if not st.session_state.get("global_show_fix", True)
                     else "A glyph shape (♥) neither grows nor fades."
                     if st.session_state.get("global_fixation_symbol")
@@ -7320,7 +7484,7 @@ def render_single_trial_tab(
                 cmp_disabled = not comparing
                 if not compare_requested:
                     cmp_gate = f"{ICONS['warning']} Turn on **Compare readings** to change these."
-                elif not trial_has_fixations:
+                elif not (trial_has_fixations or samples_play):
                     cmp_gate = (
                         f"{ICONS['warning']} This trial has no fixations to compare."
                     )
@@ -7488,10 +7652,16 @@ def render_single_trial_tab(
             # B's fixation window is rendered into its tab after the rail.
             slots=rail_slots,
             has_raw_gaze=trial_has_raw_gaze
-            or (mode.compares and not compare_meta["raw_gaze"].empty),
+            or (can_filter_b and not compare_meta["raw_gaze"].empty),
             compare_meta=compare_meta if can_filter_b else None,
             has_stimulus_image=has_stimulus_image,
             has_fixations=trial_has_fixations,
+            timed_gaze_available=(
+                timed_a is not None or (can_filter_b and timed_b is not None)
+                if global_raw_toggle
+                else (trial_has_raw_gaze and "timestamp_ms" in trial_raw_gaze)
+                or (can_filter_b and b_has_clock)
+            ),
             has_words=chart_axes.has_word_boxes(trial_words),
             words=words_filtered,
             # The selected trial's fixations size the fixation-index window
@@ -7510,7 +7680,6 @@ def render_single_trial_tab(
                 {
                     **settings,
                     "caption_raw_gaze": bool(settings.get("show_raw_gaze"))
-                    and not animate
                     and chart_axes.drawable_raw_samples(
                         (
                             settings.get("x_field") or "x",
@@ -7568,8 +7737,10 @@ def render_single_trial_tab(
     fields = (viz_settings.get("x_field", "x"), viz_settings.get("y_field", "y"))
     if animate:
         fields = ("x", "y")
-    effective_show_raw_gaze = global_raw_toggle and chart_axes.raw_axes_available(
-        fields, trial_raw_gaze
+    effective_show_raw_gaze = global_raw_toggle and (
+        timed_a is not None
+        if animate
+        else chart_axes.raw_axes_available(fields, trial_raw_gaze)
     )
     figure_settings = _build_figure_settings(viz_settings, effective_show_raw_gaze)
     figure_raw_gaze = trial_raw_gaze if trial_has_raw_gaze else None
@@ -7601,25 +7772,25 @@ def render_single_trial_tab(
     )
     compare_shows_raw_gaze = bool(
         comparing
-        and draw_compare_raw_gaze
-        and (trial_has_raw_gaze or not compare_raw_gaze.empty)
-    )
-    viz_settings["caption_raw_gaze"] = (
-        not animate
         and global_raw_toggle
         and (
-            chart_axes.drawable_raw_samples(fields, trial_raw_gaze, trial_fixations)
-            or (
-                compare_shows_raw_gaze
-                and chart_axes.drawable_raw_samples(
-                    fields, compare_raw_gaze, compare_meta["fixations"]
-                )
+            (samples_play or (timed_b is not None and mode.compares))
+            if animate
+            else (trial_has_raw_gaze or not compare_raw_gaze.empty)
+        )
+    )
+    viz_settings["caption_raw_gaze"] = global_raw_toggle and (
+        chart_axes.drawable_raw_samples(
+            fields, timed_a if animate else trial_raw_gaze, trial_fixations
+        )
+        or (
+            compare_shows_raw_gaze
+            and chart_axes.drawable_raw_samples(
+                fields, compare_raw_gaze, compare_meta["fixations"]
             )
         )
     )
     if compare_shows_raw_gaze:
-        # Never while animating: `show_raw_gaze` is part of the replay's cache
-        # key, and the replay draws no raw gaze.
         figure_settings["show_raw_gaze"] = True
     # Publish B for the Share link, alongside A above. Always the
     # *real* ids, never the namespaced ones — a link names readers as their own
@@ -7737,6 +7908,8 @@ def render_single_trial_tab(
             snippet_window_b = tuple(int(v) for v in window_b)
         elif windowed:
             snippet_window_b = full_b
+    if animate and windowed and len(fig_fixations) < len(trial_fixations):
+        timed_a = _windowed_gaze(timed_a, trial_raw_gaze, fig_fixations, "a")
     # The dual animation takes B's flags as a setting (the static comparison
     # reads them off B's style); set only while comparing, so a single-trial
     # figure's cache key is unchanged.
@@ -8067,6 +8240,11 @@ def render_single_trial_tab(
                     else None
                 ),
                 primary_raw_gaze=has_raw_gaze,
+                samples_only=bool(
+                    data_source is not None
+                    and data_source.fixations.empty
+                    and data_source.words.empty
+                ),
                 # An uploaded B's column mapping, so the recipe reads B's
                 # files as the app did, and what its add did that the
                 # recipe cannot repeat.
@@ -8086,7 +8264,7 @@ def render_single_trial_tab(
 
     # The replay's timing and frame count, in their slots inside the rail's
     # Animate popover.
-    if animate and not fig_fixations.empty and anim_timing_slot is not None:
+    if animate and anim_timing_slot is not None:
         # Quote the same timeline the replay draws. The animation
         # builder drops Hide-mode fixation classes internally; apply the
         # shared classifier here too so the info cannot count hidden rows.
@@ -8116,25 +8294,37 @@ def render_single_trial_tab(
             playback_speed,
             grid_step_ms=viz_settings.get("anim_grid_step_ms"),
             max_frames=viz_settings.get("anim_max_frames"),
+            raw_gaze=timed_a if global_raw_toggle else None,
+            raw_gaze_b=timed_b
+            if global_raw_toggle and mode is Mode.CO_REPLAY
+            else None,
+            show_events=render_settings.show_fixations or render_settings.show_saccades,
         )
 
     with plot_slot:
         if not animate:
             _abandon_animation_task()
-        # The replay draws no raw gaze, and with no samples anywhere the rail
-        # greys the switch, so neither has anything missing to say.
         any_samples = (
             trial_has_raw_gaze
             or (raw_gaze is not None and not raw_gaze.empty)
             or (comparing and not compare_raw_gaze.empty)
         )
         raw_gaze_missing = _raw_gaze_missing_note(
-            global_raw_toggle and not animate and any_samples,
+            global_raw_toggle and any_samples,
             trial_has_raw_gaze=trial_has_raw_gaze,
-            comparing=comparing and not animate,
+            comparing=mode.compares,
             compare_has_raw_gaze=not compare_raw_gaze.empty,
             screen=selected_screen is not None,
         )
+        if (
+            animate_requested
+            and global_raw_toggle
+            and trial_has_raw_gaze
+            and timed_a is None
+        ):
+            plot_notes_slot.caption(
+                "Raw gaze playback needs samples with recorded timestamps and screen coordinates."
+            )
         if raw_gaze_missing:
             plot_notes_slot.warning(raw_gaze_missing, icon=ICONS["warning"])
         no_fixations_note = _no_fixations_note(
@@ -8143,8 +8333,8 @@ def render_single_trial_tab(
             raw_gaze_shown=effective_show_raw_gaze,
             drawable_samples=trial_has_fixations
             or chart_axes.drawable_raw_samples(fields, trial_raw_gaze, trial_fixations),
-            animate_requested=animate_requested,
-            compare_requested=compare_requested,
+            animate_requested=animate_requested and not animate,
+            compare_requested=compare_requested and not mode.compares,
         )
         if no_fixations_note:
             # Above the stage, like every other pre-figure note.
@@ -8159,7 +8349,7 @@ def render_single_trial_tab(
         if window_note:
             plot_notes_slot.info(window_note, icon=ICONS["plot_filter"])
         if mode.animates:
-            replay_frames = (
+            replay_inputs = (
                 trial_words,
                 plot_fixations,
                 compare_meta["words"] if mode is Mode.CO_REPLAY else None,
@@ -8181,8 +8371,10 @@ def render_single_trial_tab(
                 )
                 _amend_snippet_own_pages({"": _own_page_b(viz_settings, compare_meta)})
             replay = _plan_replay(
-                *replay_frames,
+                *replay_inputs,
                 settings=replay_settings,
+                raw_gaze=timed_a,
+                raw_gaze_b=timed_b if mode is Mode.CO_REPLAY else None,
                 viz_settings=viz_settings,
                 playback_speed=playback_speed,
                 drift_corrected=drift_corrected_primary,
@@ -8215,8 +8407,8 @@ def render_single_trial_tab(
             ):
                 anim_view, save_slug, anim_file_stem = _build_and_render_animation(
                     # Every frame but B's words, which `replay` carries.
-                    *replay_frames[:2],
-                    *replay_frames[3:],
+                    *replay_inputs[:2],
+                    *replay_inputs[3:],
                     viz_settings=viz_settings,
                     plan=replay,
                     dataset_name_b=dataset_name_b,
@@ -8231,9 +8423,9 @@ def render_single_trial_tab(
                     f"screen. {compare_setup_note} Only scanpath A is replayed.",
                     icon=ICONS["warning"],
                 )
-            elif comparing and fig_compare_fix.empty:
+            elif comparing and mode is not Mode.CO_REPLAY:
                 st.warning(
-                    "Scanpath B has no fixations on its trial or screen, so only scanpath A is replayed."
+                    "Scanpath B has no fixations or visible timed samples here, so only scanpath A is replayed."
                     if compare_fix.empty
                     else "Scanpath B’s index range contains no fixations. Only scanpath A is replayed."
                 )

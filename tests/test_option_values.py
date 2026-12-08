@@ -83,7 +83,9 @@ def test_figure_options_lists_the_accepted_values():
     assert options["heatmap_norm"]["choices"] == ("Linear", "Log")
     assert options["color_by"]["choices"] is None
     comparison = sps.figure_options("comparison", choices=True)
-    every = set(options) | set(comparison)
+    animation = sps.figure_options("animation", choices=True)
+    assert animation["gaze_history"]["choices"] == ("current", "trail", "all")
+    every = set(options) | set(comparison) | set(animation)
     # `compare_stimulus` and `layout` are named parameters of `compare_scanpaths`.
     enumerated = {
         f.name for f in figure_fields.FIELDS if isinstance(f, figure_fields.Choice)

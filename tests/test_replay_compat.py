@@ -167,7 +167,7 @@ def test_the_last_layer_of_a_replay_cannot_be_switched_off():
     fixations = at.toggle(key="global_show_fix")
     assert fixations.value is True
     assert fixations.disabled
-    assert "A replay draws fixations or saccades" in (fixations.help or "")
+    assert "Keep one replay layer on" in (fixations.help or "")
     # With both on, either can go; then the other is the one left.
     at.toggle(key="global_show_saccades").set_value(True).run()
     assert not at.toggle(key="global_show_fix").disabled

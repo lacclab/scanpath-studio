@@ -56,7 +56,9 @@ _SECTIONS = {
         reasons="illustration_reasons",
     ),
     "animation": _fields(
-        "playback_speed", grid_step_ms="anim_grid_step_ms", max_frames="anim_max_frames"
+        "playback_speed gaze_history gaze_trail_ms gaze_hold gaze_fade",
+        grid_step_ms="anim_grid_step_ms",
+        max_frames="anim_max_frames",
     ),
     "coloring": {
         **_fields(

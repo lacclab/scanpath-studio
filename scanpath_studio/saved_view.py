@@ -43,8 +43,8 @@ class ReplayLabel:
 
     def render(
         self,
-        words: pd.DataFrame | None,
-        fixations: pd.DataFrame,
+        ids: tuple[str, str],
+        tables: tuple[pd.DataFrame | None, pd.DataFrame | None],
         *,
         screen: str | None,
         window: tuple[int, int] | None,
@@ -52,13 +52,6 @@ class ReplayLabel:
     ) -> str:
         from .export import reading_label
 
-        if fixations.empty:
-            # A words-only B screen leaves its trail out of the replay.
-            return self.text or " · ".join(self.reading)
-        ids = (
-            str(fixations["participant_id"].iat[0]),
-            str(fixations["trial_id"].iat[0]),
-        )
         if self.text is not None and (ids, screen, window, dataset) == (
             self.reading,
             self.screen,
@@ -66,7 +59,7 @@ class ReplayLabel:
             self.dataset,
         ):
             return self.text
-        return reading_label(self.pattern, *ids, words, fixations, dataset_name=dataset)
+        return reading_label(self.pattern, *ids, *tables, dataset_name=dataset)
 
 
 @dataclass(frozen=True)

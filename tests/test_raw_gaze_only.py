@@ -213,7 +213,7 @@ def test_the_note_above_the_plot_says_nothing_is_detected():
     )
     assert "Raw gaze only" in note
     assert "does not detect fixations" in note
-    assert "**Animation** draws fixations" in note
+    assert "timestamped screen positions" in note
     # Off → it says how to see them.
     assert "Turn on" in tabs._no_fixations_note(
         trial_has_fixations=False,
@@ -430,13 +430,199 @@ class TestApi:
         assert "Raw gaze" not in drawn(illustration=True)
         assert "Raw gaze" in drawn(illustration=True, show_raw_gaze=True)
 
-    def test_animate_scanpath_says_it_needs_fixations(self, raw_gaze):
-        with pytest.raises(ValueError, match="no raw-gaze layer"):
-            sps.animate_scanpath(raw_gaze=raw_gaze)
+    def test_animate_scanpath_replays_samples_without_fixations(self, raw_gaze):
+        gaze = raw_gaze.iloc[:4].assign(
+            timestamp_ms=[105, 100, 105, 110], x=[2, 1, 3, 4], y=20
+        )
+        fig = sps.animate_scanpath(raw_gaze=gaze, anim_grid_step_ms=5)
+        assert [t.name for t in fig.data] == ["Raw gaze"]
+        assert fig.layout.legend.x <= 1 and fig.layout.legend.xanchor == "right"
+        assert list(fig.data[0].x) == [1]
+        assert [list(frame.data[0].x) for frame in fig.frames] == [[1], [3], [4]]
+        with pytest.raises(ValueError, match="timestamp"):
+            sps.animate_scanpath(raw_gaze=gaze.drop(columns="timestamp_ms"))
         words, _ = sps.load_sample_data(names="canonical")
         pid, tid = _key(raw_gaze)
         with pytest.raises(ValueError, match="no fixations to replay"):
             sps.animate_scanpath(words, None, pid, tid)
+
+    @pytest.mark.parametrize(
+        ("mode", "hold", "expected"),
+        [
+            ("current", False, [[], [1], [], [3], [4], [4], [4], [], [8], []]),
+            ("current", True, [[], [1], [1], [3], [4], [4], [4], [4], [8], [8]]),
+            ("trail", False, [[], [1], [1], [3], [3, 4], [4], [], [], [8], [8]]),
+            (
+                "all",
+                False,
+                [
+                    [],
+                    [1],
+                    [1],
+                    [1, 3],
+                    [1, 3, 4],
+                    [1, 3, 4],
+                    [1, 3, 4],
+                    [1, 3, 4],
+                    [1, 3, 4, 8],
+                    [1, 3, 4, 8],
+                ],
+            ),
+        ],
+    )
+    def test_raw_gaze_display_over_blinks_and_silence(
+        self, raw_gaze, mode, hold, expected
+    ):
+        gaze = raw_gaze.iloc[:7].assign(
+            timestamp_ms=[0, 10, 20, 30, 40, 80, 90],
+            x=[None, 1, None, 3, 4, 8, None],
+            y=10,
+        )
+        fig = sps.animate_scanpath(
+            raw_gaze=gaze,
+            anim_grid_step_ms=10,
+            gaze_history=mode,
+            gaze_trail_ms=20,
+            gaze_hold=hold,
+        )
+        assert [list(fr.data[0].x) for fr in fig.frames] == expected
+        assert list(fig.layout.meta["scanpath_frame_times_ms"]) == list(
+            range(0, 91, 10)
+        )
+
+    def test_stepping_preserves_missing_rows_and_duplicate_timestamp_order(
+        self, raw_gaze
+    ):
+        from scanpath_studio import replay_frames
+
+        gaze = raw_gaze.iloc[:8].assign(
+            timestamp_ms=[2, 1, 2, 2, 3, 4, 5, 6],
+            x=[None, 1, 2, None, None, 4, None, 6],
+            y=5,
+        )
+        fig = sps.animate_scanpath(raw_gaze=gaze)
+        run = fig.layout.meta[replay_frames.READINGS][0]
+        assert run["missing_steps"] == [1, 3, 4, 6]
+        assert run["missing_timestamps"] == [2, 2, 3, 5]
+        assert run["timestamps"] == [1, 2, 4, 6]
+        fixes = pd.DataFrame({"timestamp_ms": [3], "duration_ms": [2]})
+        window = replay_frames.samples_in_fixation_window(
+            replay_frames.timed_samples(gaze), fixes
+        )
+        indices, stamps = replay_frames.missing_steps(window)
+        assert indices.tolist() == [0, 2]
+        assert stamps.tolist() == [3, 5]
+
+    def test_a_tracking_loss_only_window_and_recording_keep_their_steps(self):
+        from scanpath_studio import replay_frames
+        from scanpath_studio.synthetic import load_synthetic_data
+
+        words, fixes = load_synthetic_data()
+        pid, tid = _key(fixes)
+        gaze = pd.DataFrame(
+            dict(
+                participant_id=pid,
+                trial_id=tid,
+                timestamp_ms=[0, 10, 20, 100],
+                x=[0, None, None, 2],
+                y=10,
+            )
+        )
+        fixes = fixes.iloc[:2].assign(
+            timestamp_ms=[10, 100], duration_ms=[10, 10], order_in_trial=[1, 2]
+        )
+        for fig in (
+            sps.animate_scanpath(words, fixes, raw_gaze=gaze, fix_index_range=(1, 1)),
+            sps.animate_scanpath(
+                raw_gaze=gaze.iloc[1:3], gaze_history="all", gaze_fade=True
+            ),
+        ):
+            run = fig.layout.meta[replay_frames.READINGS][-1]
+            assert run["timestamps"] == [] and run["missing_steps"] == [0, 1]
+            assert run["missing_timestamps"] == [10, 20]
+            assert all(not frame.data[-1].x for frame in fig.frames)
+
+    def test_gaze_fade_scales_the_layer_opacity(self, raw_gaze):
+        gaze = raw_gaze.iloc[:3].assign(timestamp_ms=[20, 30, 40], x=[1, 2, 3], y=10)
+        kw = dict(
+            raw_gaze=gaze,
+            anim_grid_step_ms=10,
+            raw_gaze_opacity=0.5,
+            gaze_history="all",
+        )
+        plain = sps.animate_scanpath(**kw)
+        assert plain.data[0].marker.opacity == 0.5
+        assert plain.frames[-1].data[0].marker.opacity is None
+        faded = sps.animate_scanpath(**kw, gaze_fade=True)
+        assert list(faded.frames[-1].data[0].marker.opacity) == pytest.approx(
+            [0.1, 0.3, 0.5]
+        )
+
+    def test_independent_recordings_can_share_ids_and_keep_their_own_clocks(self):
+        samples_a = pd.DataFrame(
+            dict(
+                participant_id="reader",
+                trial_id="reading",
+                timestamp_ms=[400, 420],
+                x=[11, 12],
+                y=20,
+                canvas_width=800,
+                canvas_height=600,
+            )
+        )
+        samples_b = samples_a.assign(timestamp_ms=[1000, 1010], x=[31, 32])
+        fig = sps.animate_scanpath(
+            raw_gaze=samples_a,
+            raw_gaze_b=samples_b,
+            dataset_b="Second",
+            trial_b=_key(samples_b),
+            anim_grid_step_ms=10,
+        )
+        assert [list(trace.x) for trace in fig.frames[0].data] == [[11], [31]]
+        assert [list(trace.x) for trace in fig.frames[1].data] == [[11], [32]]
+        assert [list(trace.x) for trace in fig.frames[2].data] == [[12], [32]]
+        with pytest.raises(ValueError, match="Scanpath B.*timestamps"):
+            sps.animate_scanpath(
+                raw_gaze=samples_a, raw_gaze_b=samples_b.drop(columns="timestamp_ms")
+            )
+        with pytest.raises(ValueError, match="different screens"):
+            sps.animate_scanpath(
+                raw_gaze=samples_a,
+                raw_gaze_b=samples_b.assign(canvas_width=1024),
+                dataset_b="Second",
+            )
+
+    def test_one_sample_has_a_visible_movie_frame(self, raw_gaze):
+        fig = sps.animate_scanpath(raw_gaze=raw_gaze.iloc[:1].assign(x=10, y=20))
+        assert len(fig.frames) == 1
+        assert list(fig.frames[0].data[0].x) == [10]
+        assert api.animation_clip_frame_ms(fig) > 0
+
+    def test_samples_preserve_the_lead_in_and_respect_a_fixation_window(self, raw_gaze):
+        _, fixations = sps.load_sample_data(names="canonical")
+        pid, tid = _key(raw_gaze)
+        fixations = (
+            fixations.loc[
+                fixations["participant_id"].astype(str).eq(pid)
+                & fixations["trial_id"].astype(str).eq(tid)
+            ]
+            .iloc[:2]
+            .assign(timestamp_ms=[110, 130], duration_ms=10, order_in_trial=[1, 2])
+        )
+        samples = raw_gaze.iloc[:5].assign(
+            timestamp_ms=[100, 110, 130, 140, 145], x=10, y=20
+        )
+        replay = sps.animate_scanpath(
+            None, fixations, raw_gaze=samples, anim_grid_step_ms=10
+        )
+        assert replay.layout.meta["scanpath_fixation_steps"][0]["times"] == [10.0, 30.0]
+        window = sps.animate_scanpath(
+            None, fixations, raw_gaze=samples, fix_index_range=(2, 2)
+        )
+        assert window.layout.meta["scanpath_fixation_steps"][-1]["timestamps"] == [
+            130,
+            140,
+        ]
 
     def test_figure_code_writes_a_samples_only_recipe_that_runs(
         self, raw_gaze, tmp_path, gaze_file
@@ -493,7 +679,6 @@ class TestCli:
     @pytest.mark.parametrize(
         "flags",
         [
-            ["--animate"],
             ["--compare-participant", "p_other", "--compare-trial", "t_other"],
         ],
     )
@@ -767,13 +952,102 @@ class TestScanpathView:
         assert not at.exception, at.exception
         assert at.session_state[LAYER] is False
 
-    def test_animate_on_draws_the_static_figure_with_a_reason(self, raw_gaze, figures):
+    def test_animate_on_replays_a_samples_only_recording(self, raw_gaze):
         at = self._open(raw_gaze, demo_first=False)
         at.toggle(key="single_animate").set_value(True).run()
         assert not at.exception, at.exception
-        assert [trace.name for trace in figures[-1].data] == ["Raw gaze"]
-        captions = " ".join(c.value for c in at.caption)
-        assert "**Animation** draws fixations" in captions
+        assert at.session_state[tabs.SNIPPET_STATE_KEY].mode.animates
+        assert (
+            not at.toggle(key="global_show_fix").value
+            or at.toggle(key="global_show_fix").disabled
+        )
+        assert any("Playback" in c.value and "Trial" in c.value for c in at.caption)
+
+    def test_a_recording_with_only_tracking_loss_opens_its_replay(self, raw_gaze):
+        at = self._open(
+            raw_gaze.iloc[:3].assign(x=float("nan"), y=float("nan")), demo_first=False
+        )
+        at.toggle(key="single_animate").set_value(True).run()
+        assert not at.exception, at.exception
+        assert at.session_state[tabs.SNIPPET_STATE_KEY].mode.animates
+        assert not at.selectbox(key="global_gaze_history").disabled
+        assert any("Playback" in c.value and "Trial" in c.value for c in at.caption)
+
+    def test_raw_only_secondary_reading_follows_the_gaze_switch(self, raw_gaze):
+        from streamlit.testing.v1 import AppTest
+
+        from scanpath_studio.data_source import COMPARE_SOURCE_KEY
+        from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
+        from scanpath_studio.synthetic import (
+            make_synthetic_fixations,
+            make_synthetic_words,
+        )
+
+        at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
+        setup = SetupSnapshot(screen_provenance=Provenance.MEASURED).to_dict()
+        at.session_state["_datasets"] = {
+            "A": {
+                **_stored(
+                    make_synthetic_words(), make_synthetic_fixations(), pd.DataFrame()
+                ),
+                "setup": setup,
+            },
+            "B": {
+                **_stored(empty_words_frame(), empty_fixations_frame(), raw_gaze),
+                "setup": setup,
+            },
+        }
+        at.session_state["data_source_choice"] = "A"
+        at.session_state["single_compare_toggle"] = True
+        at.session_state["single_animate"] = True
+        at.session_state[COMPARE_SOURCE_KEY] = "B"
+        at.run()
+        assert not at.exception, at.exception
+        assert at.session_state[tabs.SNIPPET_STATE_KEY].mode is Mode.REPLAY
+        gaze_switch = at.toggle(key=LAYER)
+        assert not gaze_switch.value and not gaze_switch.disabled
+
+        gaze_switch.set_value(True).run()
+        assert not at.exception, at.exception
+        state = at.session_state[tabs.SNIPPET_STATE_KEY]
+        assert state.mode is Mode.CO_REPLAY
+        assert state.compare.dataset == "B"
+        at.toggle(key=LAYER).set_value(False).run()
+        assert not at.exception, at.exception
+        assert at.session_state[tabs.SNIPPET_STATE_KEY].mode is Mode.REPLAY
+        assert at.selectbox(key=COMPARE_SOURCE_KEY).value == "B"
+
+    def test_gaze_playback_settings_survive_switching_the_display(self, raw_gaze):
+        from urllib.parse import parse_qsl
+
+        at = self._open(raw_gaze, demo_first=False)
+        at.toggle(key="single_animate").set_value(True).run()
+        history = "global_gaze_history"
+        assert at.selectbox(key=history).value == "current"
+        assert not at.checkbox(key="global_gaze_hold").value
+        assert at.checkbox(key="global_anim_grow_fixations").disabled
+        at.checkbox(key="global_gaze_hold").set_value(True).run()
+        at.selectbox(key=history).set_value("trail").run()
+        assert at.number_input(key="global_gaze_trail_ms").value == 250
+        at.number_input(key="global_gaze_trail_ms").set_value(500).run()
+        at.checkbox(key="global_gaze_fade").set_value(True).run()
+        at.selectbox(key=history).set_value("all").run()
+        query = dict(parse_qsl(at.session_state["_share_query_current"][0]))
+        assert {
+            k: query[k]
+            for k in ("gaze_history", "gaze_fade", "gaze_trail_ms", "gaze_hold")
+        } == {
+            "gaze_history": "all",
+            "gaze_fade": "1",
+            "gaze_trail_ms": "500",
+            "gaze_hold": "1",
+        }
+        at.toggle(key="single_animate").set_value(False).run()
+        at.toggle(key="single_animate").set_value(True).run()
+        assert at.selectbox(key=history).value == "all"
+        at.selectbox(key=history).set_value("current").run()
+        assert at.checkbox(key="global_gaze_hold").value
+        assert not at.exception, at.exception
 
     def test_every_samples_only_trial_is_pickable(self, two_trial_raw_gaze):
         at = self._open(two_trial_raw_gaze, demo_first=False)
@@ -884,6 +1158,44 @@ def two_screen_raw_gaze(raw_gaze) -> pd.DataFrame:
     screens = ["s1"] * half + ["s2"] * (len(raw_gaze) - half)
     positions = [1] * half + [2] * (len(raw_gaze) - half)
     return raw_gaze.assign(screen_id=screens, screen_index=positions)
+
+
+def test_compare_reader_filter_keeps_a_samples_only_recording(
+    two_trial_raw_gaze, monkeypatch
+):
+    from scanpath_studio.data_source import SecondaryDataset
+    from scanpath_studio.experimental_setup import SetupSnapshot
+    from scanpath_studio.trial_filters import Participants, TrialFilters
+
+    combos = api.list_trials(None, None, raw_gaze=two_trial_raw_gaze)
+    source = SecondaryDataset(
+        "recordings",
+        empty_words_frame(),
+        empty_fixations_frame(),
+        combos,
+        SetupSnapshot(),
+        raw_gaze=two_trial_raw_gaze,
+    )
+    monkeypatch.setitem(tabs.st.session_state, "single_animate", True)
+    filters = TrialFilters((Participants(("p_other",), ("cmpfilter_participants",)),))
+    assert tabs._narrow_secondary(source, filters).combos[
+        "participant_id"
+    ].tolist() == ["p_other"]
+
+
+def test_recorded_screen_gap_uses_the_raw_sample_clock(raw_gaze):
+    gaze = raw_gaze.iloc[:4].assign(
+        screen_id=["first", "first", "second", "second"],
+        screen_index=[1, 1, 2, 2],
+        timestamp_ms=[101, 111, 151, 161],
+        x=10,
+        y=20,
+    )
+    figures = sps.render_parent_trial(
+        None, None, *_key(gaze), animate=True, raw_gaze=gaze, transition_mode="recorded"
+    )
+    assert figures["first"].layout.meta["transition_after_ms"] == 40
+    assert figures["second"].layout.meta["transition_after_ms"] == 0
 
 
 def test_multipart_samples_draw_one_screen_at_a_time(two_screen_raw_gaze):

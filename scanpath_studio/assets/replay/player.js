@@ -18,11 +18,11 @@
   var gd = document.getElementById('{plot_id}');
   if (!gd) { return; }
   __FRAME_AT_TIME__
-  var terminal = gd._spsTerminal;
+  var terminal = gd._spsTerminal, previewLimit = 0;
   if (terminal) {
     var clock = gd.layout.meta;
     gd._spsFrameAt = function (i) {
-      return frameAtTime(terminal, clock.scanpath_fixation_steps, clock.scanpath_frame_times_ms[i], String(i));
+      return frameAtTime(terminal, clock.scanpath_fixation_steps, clock.scanpath_frame_times_ms[i], String(i), previewLimit);
     };
   }
   var readFrame = gd._spsFrameAt;
@@ -59,6 +59,33 @@
     });
     events.sort(function (a, b) { return a.ms - b.ms || a.side - b.side || a.index - b.index; });
     var template = terminal;
+    var sampleRuns = readings.filter(function (r) { return r.sample_times && (r.sample_times.length || (r.missing_steps || []).length); });
+    var stepRun = !events.length && sampleRuns.length ? sampleRuns[0] : null;
+    var sampleIndex = -1, selectedSample = null;
+    function frameTemplate() {
+      if (!template) { template = readFrame ? readFrame(last) : gd._transitionData._frames[last]; }
+      return template;
+    }
+    function observation(run, index) {
+      var gaps = run.missing_steps || [], lo = 0, hi = gaps.length;
+      while (lo < hi) {
+        var mid = (lo + hi) >>> 1;
+        if (gaps[mid] <= index) { lo = mid + 1; } else { hi = mid; }
+      }
+      var missing = lo > 0 && gaps[lo - 1] === index;
+      var point = index - lo;
+      var stamp = missing ? run.missing_timestamps[lo - 1] : run.timestamps[point];
+      return {run: run, index: point, missing: missing, stamp: stamp,
+              time: missing ? stamp - run.origin : run.sample_times[point]};
+    }
+    function currentSample(run, time, count) {
+      var lo = 0, hi = count;
+      while (lo < hi) {
+        var mid = (lo + hi) >>> 1;
+        if (observation(run, mid).time <= time) { lo = mid + 1; } else { hi = mid; }
+      }
+      return lo - 1;
+    }
 
     function frameAt(ms) {  // the last frame whose reading time has been reached
       var lo = 0, hi = last;
@@ -84,7 +111,9 @@
       });
     }
     function draw(k, options) {
-      animate(readFrame ? readFrame(k) : [String(k)], options);
+      var frame = previewLimit && !terminal ? frameAtTime(frameTemplate(), readings, times[k], String(k), previewLimit) :
+        (readFrame ? readFrame(k) : [String(k)]);
+      animate(frame, options);
       if (readFrame) {
         if (bar) { bar.at(k); }
         else if (gd.layout.sliders && gd.layout.sliders[0] && gd.layout.sliders[0].active !== k) {
@@ -94,7 +123,7 @@
     }
     function show(k) {
       shown = k;
-      exactTime = null; eventIndex = -1;
+      exactTime = null; eventIndex = -1; sampleIndex = -1; selectedSample = null;
       draw(k, jump);
     }
     // A late tick skips frames rather than falling behind the clock.
@@ -120,7 +149,7 @@
     // each other.
     function seek(k) {
       stop();
-      exactTime = null; eventIndex = -1;
+      exactTime = null; eventIndex = -1; sampleIndex = -1; selectedSample = null;
       shown = k;
       var queued = pendingSeek !== null;
       pendingSeek = k;
@@ -133,19 +162,34 @@
     }
     function step(direction) {
       stop();
+      if (stepRun) {
+        var cursor = exactTime === null ? times[shown] : exactTime;
+        var count = stepRun.sample_times.length + (stepRun.missing_steps || []).length;
+        var index = sampleIndex < 0 ? currentSample(stepRun, cursor, count) : sampleIndex;
+        if (direction < 0 && sampleIndex < 0 && index >= 0 && observation(stepRun, index).time < cursor) { index++; }
+        sampleIndex = Math.min(count - 1, Math.max(0, index + direction));
+        selectedSample = observation(stepRun, sampleIndex);
+        exactTime = selectedSample.time;
+        shown = frameAt(exactTime);
+        animate(frameAtTime(frameTemplate(), readings, exactTime, 'sample-step', previewLimit, selectedSample), leap);
+        var point = selectedSample.index;
+        var position = selectedSample.missing ? 'Tracking lost' : '(' + stepRun.x[point] + ', ' + stepRun.y[point] + ')';
+        bar.at(shown, (stepRun.label ? stepRun.label + ' · ' : '') + 'Sample ' + (sampleIndex + 1) +
+          ', ' + selectedSample.stamp + ' ms, ' + position);
+        return;
+      }
       var i = eventIndex;
       if (i < 0) {
         // From a frame (playing, paused or scrubbed), step from the fixation
         // it shows: the latest one whose onset it has reached.
-        var ms = times[shown];
+        var ms = exactTime === null ? times[shown] : exactTime;
         i = -1;
         while (i + 1 < events.length && events[i + 1].ms <= ms) { i++; }
       }
       i = Math.max(0, Math.min(i + direction, events.length - 1));
       var e = events[i], r = readings[e.side], j = e.index;
-      eventIndex = i; exactTime = e.ms; shown = frameAt(e.ms);
-      if (!template) { template = readFrame ? readFrame(last) : gd._transitionData._frames[last]; }
-      var frame = frameAtTime(template, readings, e.ms, 'fixation-step');
+      selectedSample = null; eventIndex = i; exactTime = e.ms; shown = frameAt(e.ms);
+      var frame = frameAtTime(frameTemplate(), readings, e.ms, 'fixation-step', previewLimit);
       animate(frame, leap);
       var words = r.words[j], duration = r.durations[j];
       var detail = (r.label ? r.label + ' · ' : '') + 'Fixation ' + (r.ids[j] || (j + 1)) +
@@ -242,6 +286,7 @@
       slot.setAttribute('aria-label', 'Replay controls');
       var st = slot.style;
       st.display = 'flex';
+      st.overflowX = 'auto';
       st.alignItems = 'center';
       st.gap = '6px';
       st.boxSizing = 'border-box';
@@ -274,13 +319,47 @@
         bs.whiteSpace = 'nowrap';
         b.addEventListener('click', fn);
         slot.appendChild(b);
+        return b;
       }
       button('play', 'Play', play);
       button('pause', 'Pause', stop);
       button('restart', 'Restart', function () { seek(0); });
-      if (events.length) {
-        button('previous', '‹', function () { step(-1); });
-        button('next', '›', function () { step(1); });
+      if (events.length || sampleRuns.length) {
+        var previous = button('previous', '‹', function () { step(-1); });
+        var next = button('next', '›', function () { step(1); });
+        function labelSteps() {
+          var unit = stepRun ? 'gaze sample' : 'fixation';
+          previous.title = 'Previous ' + unit; next.title = 'Next ' + unit;
+          previous.setAttribute('aria-label', previous.title); next.setAttribute('aria-label', next.title);
+        }
+        labelSteps();
+        if (sampleRuns.length + (events.length ? 1 : 0) > 1) {
+          var picker = document.createElement('select');
+          picker.setAttribute('aria-label', 'Step by');
+          picker.title = 'Choose what the previous and next buttons step through';
+          function option(value, text) {
+            var o = document.createElement('option'); o.value = value; o.textContent = text; picker.appendChild(o);
+          }
+          if (events.length) { option('fixation', 'Fixations'); }
+          sampleRuns.forEach(function (run, i) { option(String(i), run.label ? 'Samples · ' + run.label : 'Gaze samples'); });
+          picker.addEventListener('change', function () {
+            stop(); sampleIndex = -1; eventIndex = -1;
+            stepRun = picker.value === 'fixation' ? null : sampleRuns[Number(picker.value)];
+            labelSteps();
+          });
+          slot.appendChild(picker);
+        }
+      }
+      if (sampleRuns.some(function (r) { return r.history !== 'current' && r.sample_times.length > 2000; })) {
+        var preview = button('sampled', 'Sampled preview', function () {
+          stop(); previewLimit = previewLimit ? 0 : 2000;
+          preview.setAttribute('aria-pressed', String(!!previewLimit));
+          preview.textContent = previewLimit ? 'Sampled preview on' : 'Sampled preview';
+          if (exactTime === null) { seek(shown); }
+          else { animate(frameAtTime(frameTemplate(), readings, exactTime, 'preview', previewLimit, selectedSample), leap); }
+        });
+        preview.setAttribute('aria-pressed', 'false');
+        preview.title = 'Draw up to 2,000 evenly spaced visible samples per reading. Files and sample stepping retain the recorded data.';
       }
       var range = document.createElement('input');
       range.type = 'range';

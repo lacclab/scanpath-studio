@@ -2,16 +2,138 @@
 
 from __future__ import annotations
 
+import hashlib
 from bisect import bisect_right
 
+import numpy as np
 import pandas as pd
 
 from . import js_assets
-from .constants import DEFAULT_FADE_OPACITY, DEFAULT_GROW_START
+from .constants import DEFAULT_FADE_OPACITY, DEFAULT_GROW_START, DRAWABLE_PX_LIMIT
 
-# Private keys on a replay layout. A compact figure is used only inside the UI.
+# Private layout keys shared by the player, publication editor and movie exports.
 READINGS = "scanpath_fixation_steps"
 COMPACT = "_scanpath_terminal_frame"
+
+
+def timed_samples(samples: pd.DataFrame | None) -> pd.DataFrame | None:
+    """Screen positions with recorded times, in stable playback order."""
+    fields = ["timestamp_ms", "x", "y"]
+    if samples is None or not set(fields) <= set(samples):
+        return None
+    if "_gaze_time_bounds" in samples.attrs and "_valid_until_ms" in samples:
+        return (
+            samples
+            if len(samples) or samples.attrs.get("_gaze_missing_steps", (b"",))[0]
+            else None
+        )
+    values = samples[fields].apply(pd.to_numeric, errors="coerce")
+    values = values.loc[np.isfinite(values["timestamp_ms"])]
+    if not values["timestamp_ms"].is_monotonic_increasing:
+        values = values.sort_values("timestamp_ms", kind="stable")
+    # A position expires at the next observation (which may be a blink) or
+    # after three sampling periods of silence. Keep this before dropping blinks.
+    times = values["timestamp_ms"].to_numpy(dtype=float)
+    if not len(times):
+        return None
+    intervals = np.diff(times)
+    periods = intervals[intervals > 0]
+    # With only one timestamp we know the position at that instant alone.
+    lifetime = 3 * float(np.median(periods)) if len(periods) else 0.0
+    expiry = times + lifetime if lifetime else np.nextafter(times, np.inf)
+    until = np.minimum(np.r_[times[1:], np.inf], expiry)
+    valid = np.isfinite(values[["x", "y"]]).all(axis=1) & (
+        values[["x", "y"]].abs() <= DRAWABLE_PX_LIMIT
+    ).all(axis=1)
+    result = values.assign(_valid_until_ms=until).loc[valid]
+    result.attrs["_gaze_time_bounds"] = (float(times[0]), float(times[-1]))
+    # Only missing observations need a second index. Immutable buffers stay
+    # cheap when pandas copies attrs onto a trial slice or the legend trace.
+    missing = np.flatnonzero(~valid.to_numpy(dtype=bool))
+    if missing.size:
+        _set_missing_steps(result, missing, times[missing])
+    return result
+
+
+def _set_missing_steps(samples, indices, times):
+    """Keep the blink rows for stepping and a small identity for the replay cache."""
+    if not len(indices):
+        samples.attrs.pop("_gaze_missing_steps", None)
+        samples.attrs.pop("_gaze_missing_digest", None)
+        return
+    slots = indices.astype(np.int64, copy=False).tobytes()
+    stamps = times.tobytes()
+    samples.attrs["_gaze_missing_steps"] = (slots, stamps)
+    digest = hashlib.blake2b(slots, digest_size=16)
+    digest.update(stamps)
+    samples.attrs["_gaze_missing_digest"] = digest.digest()
+
+
+def missing_steps(samples: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+    """Ordinals and recorded timestamps for observations without screen coordinates."""
+    indices, times = samples.attrs.get("_gaze_missing_steps", (b"", b""))
+    return np.frombuffer(indices, dtype=np.int64), np.frombuffer(
+        times, dtype=np.float64
+    )
+
+
+def samples_in_fixation_window(samples, fixations):
+    """Samples inside the selected fixations' recorded time span."""
+    from .data import timestamps_synthesized
+
+    if samples is None or "timestamp_ms" not in samples:
+        return samples
+    if fixations.empty or timestamps_synthesized(fixations):
+        return None
+    onsets = fixations["timestamp_ms"]
+    end = (onsets + fixations["duration_ms"].fillna(0)).max()
+    start = onsets.min()
+    samples = timed_samples(samples)
+    if samples is None:
+        return None
+    stamps = samples["timestamp_ms"]
+    first_valid = stamps.searchsorted(start)
+    window = samples.iloc[first_valid : stamps.searchsorted(end, side="right")]
+    first, last = samples.attrs["_gaze_time_bounds"]
+    window.attrs["_gaze_time_bounds"] = (max(start, first), min(end, last))
+    if "_gaze_missing_steps" in samples.attrs:
+        indices, times = missing_steps(samples)
+        left, right = times.searchsorted(start), times.searchsorted(end, side="right")
+        skipped = left + first_valid
+        _set_missing_steps(window, indices[left:right] - skipped, times[left:right])
+    return timed_samples(window)
+
+
+def sample_clocks(specs, samples_by_side, *, bounds_only=False):
+    """Align each reading's samples and recorded fixations to one local origin.
+
+    Fixations whose onsets were estimated keep their duration-based clock.
+    Their first fixation and the first sample both start at zero.
+    """
+    fixes = {s["side"]: s for s in specs}
+    clocks = []
+    for side, samples in enumerate(samples_by_side):
+        if samples is None:
+            continue
+        origin, last = samples.attrs["_gaze_time_bounds"]
+        spec = fixes.get(side)
+        if spec is not None and spec["recorded_clock"]:
+            first_fix = float(spec["ordered"]["timestamp_ms"].iloc[0])
+            origin = min(origin, first_fix)
+            spec["onsets"] = spec["onsets"] + (first_fix - origin)
+            spec["end"] += first_fix - origin
+        clocks.append(
+            dict(
+                side=side,
+                times=()
+                if bounds_only
+                else samples["timestamp_ms"].to_numpy(dtype=float) - origin,
+                origin=origin,
+                end=float(last - origin),
+                recorded_clock=True,
+            )
+        )
+    return clocks
 
 
 def reading(
@@ -121,6 +243,70 @@ def _restyle_trail(trace: dict, i: int, frac: float, *, fade: float | None) -> d
     return {**trace, "marker": {**marker, **changes}}
 
 
+def _style_reached_fixations(data, terminal, run, count, time_ms):
+    """Style the revealed trail and move the current-fixation marker."""
+    frac = growth(run, count - 1, time_ms) if run.get("grow") else 1.0
+    for slot in run.get("trails", ()):
+        data[slot] = _restyle_trail(
+            data[slot],
+            count - 1,
+            frac,
+            fade=run["fade_opacity"] if run["fade"] else None,
+        )
+    if run.get("order") is not None:
+        trace = data[run["order"]]
+        faded, full = run["order_colors"]
+        colors = [faded] * (count - 1) + [full] * (len(trace["x"]) - count + 1)
+        data[run["order"]] = {
+            **trace,
+            "textfont": {**(trace.get("textfont") or {}), "color": colors},
+        }
+    if run["current"] is None:
+        return
+    source = terminal["data"][run["points"][0]]
+    current = data[run["current"]]
+    data[run["current"]] = {
+        **current,
+        "x": [source["x"][count - 1]],
+        "y": [source["y"][count - 1]],
+        "marker": {
+            **current["marker"],
+            "size": [(run["sizes"][count - 1] - 8) * frac + 8],
+        },
+    }
+
+
+def _sample_frame(run, time_ms):
+    times = run["sample_times"]
+    end = bisect_right(times, time_ms)
+    mode = run.get("history", "interval")
+    if mode == "current":
+        start = max(0, end - 1)
+        if end and not run["hold"] and time_ms >= run["valid_until"][start]:
+            start = end
+    elif mode == "all":
+        start = 0
+    else:
+        span = run["interval"]
+        start = bisect_right(times, time_ms - span) if span else 0
+    stamps = run["timestamps"][start:end]
+    trace = dict(
+        type="scatter", x=run["x"][start:end], y=run["y"][start:end], customdata=stamps
+    )
+    marker = {}
+    if run["time_color"]:
+        marker["color"] = stamps
+    if end and mode != "current" and run.get("fade"):
+        span = run["interval"] if mode == "trail" else max(time_ms - times[0], 1)
+        marker["opacity"] = [
+            run["opacity"] * (1 - 0.8 * min(1, (time_ms - t) / span))
+            for t in times[start:end]
+        ]
+    if marker:
+        trace["marker"] = marker
+    return trace
+
+
 def at_time(terminal: dict, readings: list[dict], time_ms: float, name: str) -> dict:
     """Reveal only the coordinates reached by this time, retaining every trace style."""
     if not terminal.get("data"):
@@ -138,47 +324,26 @@ def at_time(terminal: dict, readings: list[dict], time_ms: float, name: str) -> 
         }
 
     for run in readings:
-        count = max(1, bisect_right(run["times"], time_ms))
+        if "sample_times" in run:
+            data[run["sample_slot"]] = _sample_frame(run, time_ms)
+            continue
+        count = bisect_right(run["times"], time_ms)
         for slot in run["points"]:
             reveal(slot, count)
         if run["saccades"] is not None:
-            reveal(run["saccades"], 3 * (count - 1))
+            reveal(run["saccades"], 3 * max(0, count - 1))
         if run["arrows"] is not None:
             reveal(run["arrows"], bisect_right(run["segments"], count - 2))
-        frac = growth(run, count - 1, time_ms) if run.get("grow") else 1.0
-        for slot in run.get("trails", ()):
-            data[slot] = _restyle_trail(
-                data[slot],
-                count - 1,
-                frac,
-                fade=run["fade_opacity"] if run["fade"] else None,
-            )
-        if run.get("order") is not None:
-            trace = data[run["order"]]
-            faded, full = run["order_colors"]
-            colors = [faded] * (count - 1) + [full] * (len(trace["x"]) - count + 1)
-            data[run["order"]] = {
-                **trace,
-                "textfont": {**(trace.get("textfont") or {}), "color": colors},
-            }
-        if run["current"] is None:
+        if count == 0:
+            if run["current"] is not None:
+                reveal(run["current"], 0)
             continue
-        source = terminal["data"][run["points"][0]]
-        current = data[run["current"]]
-        data[run["current"]] = {
-            **current,
-            "x": [source["x"][count - 1]],
-            "y": [source["y"][count - 1]],
-            "marker": {
-                **current["marker"],
-                "size": [(run["sizes"][count - 1] - 8) * frac + 8],
-            },
-        }
+        _style_reached_fixations(data, terminal, run, count, time_ms)
     return {"name": name, "traces": terminal["traces"], "data": data}
 
 
 def expand_figure(figure: dict) -> dict:
-    """Materialize the UI's compact figure only when a movie needs its frames."""
+    """Materialize every native Plotly frame from a compact replay."""
     layout = figure.get("layout", {})
     meta = layout.get("meta") or {}
     if not meta.get(COMPACT):

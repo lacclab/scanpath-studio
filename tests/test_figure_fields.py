@@ -245,7 +245,7 @@ def test_scripts_and_links_enforce_the_published_ranges(field, limits):
 
 def test_the_still_comparison_draws_no_raw_gaze_style_and_a_replay_no_heatmap():
     assert "raw_gaze_color" not in drawn_in(["raw_gaze_color"], "comparison")
-    assert not drawn_in(["show_heatmap", "show_raw_gaze"], "replay")
+    assert drawn_in(["show_heatmap", "show_raw_gaze"], "replay") == {"show_raw_gaze"}
     assert drawn_in(["show_heatmap"], "static") == {"show_heatmap"}
 
 

@@ -262,6 +262,10 @@ class FigureSettings:
     #: figure that travels without its caption (`export.annotate_figure`).
     show_credit: bool = False
     playback_speed: float = 1.0
+    gaze_history: str = "current"
+    gaze_trail_ms: int = 250
+    gaze_hold: bool = False
+    gaze_fade: bool = False
     #: Replay only: the current fixation's marker grows from small to its full
     #: duration size over the fixation's own duration.
     grow_fixations: bool = False
@@ -356,7 +360,7 @@ class FigureSettings:
 
 
 EVERYWHERE: frozenset[Mode] = frozenset(Mode)
-#: The still figures; the replay draws no heatmap, raw gaze or chart axes.
+#: The still figures; the replay draws no heatmap or chart axes.
 STILL: frozenset[Mode] = frozenset({Mode.STATIC, Mode.COMPARISON})
 STATIC_ONLY: frozenset[Mode] = frozenset({Mode.STATIC})
 REPLAY: frozenset[Mode] = frozenset({Mode.REPLAY, Mode.CO_REPLAY})
@@ -688,7 +692,7 @@ FIELDS: tuple[Field, ...] = (
         help=f"Heatmap color scale, e.g. Greens (default: {DEFAULT_HEATMAP_COLORSCALE}).",
         metavar="NAME",
     ),
-    Switch("show_raw_gaze", views=STILL),
+    Switch("show_raw_gaze"),
     Color(
         "raw_gaze_color",
         views=STATIC_ONLY,
@@ -699,14 +703,12 @@ FIELDS: tuple[Field, ...] = (
     Number(
         "raw_gaze_marker_size",
         bounds=(1.0, 12.0),
-        views=STILL,
         help="Raw gaze sample size, 1–12 px (default: 4).",
         metavar="PX",
     ),
     Number(
         "raw_gaze_opacity",
         bounds=(0.1, 1.0),
-        views=STILL,
         help="Raw gaze sample opacity, 0.1–1.0 (default: 0.6).",
         metavar="O",
     ),
@@ -971,6 +973,30 @@ FIELDS: tuple[Field, ...] = (
         help="Draw a small 'Made with Scanpath Studio' line below the plot.",
     ),
     Number("playback_speed", views=REPLAY),
+    Choice(
+        "gaze_history",
+        values=("current", "trail", "all"),
+        views=REPLAY,
+        help="Raw gaze during replay: current point, timed trail, or all samples so far.",
+    ),
+    Number(
+        "gaze_trail_ms",
+        bounds=(1, 60000),
+        integer=True,
+        views=REPLAY,
+        help="Length of the raw gaze trail in milliseconds of recording time.",
+        metavar="MS",
+    ),
+    Switch(
+        "gaze_hold",
+        views=REPLAY,
+        help="Hold the last current gaze point through missing samples.",
+    ),
+    Switch(
+        "gaze_fade",
+        views=REPLAY,
+        help="Fade older raw gaze samples in a trail or full history.",
+    ),
     Switch(
         "grow_fixations",
         views=REPLAY,
@@ -1073,7 +1099,6 @@ STATIC_COMPARISON_LAYER_STYLES = frozenset(
         "box_fill_color",
         "box_line_opacity",
         "box_fill_opacity",
-        "raw_gaze_color",
         "heatmap_colorscale",
     }
 )

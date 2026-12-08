@@ -111,7 +111,8 @@ def test_figure_reference_names_the_views_that_draw_the_option():
     assert "unless its style supplies one" in rows["marker_size_range"]
     assert "*Single plot.*" in rows["heatmap_style"]
     assert "*Single plot, Compare.*" in rows["heatmap_colorbar_length"]
-    assert "*Single plot, Compare.*" in rows["raw_gaze_marker_size"]
+    assert "<br>*" not in rows["raw_gaze_marker_size"]
+    assert "*Single replay, Compare + Animate.*" in rows["gaze_history"]
     for name in (
         "compare_stimulus",
         "label_b",

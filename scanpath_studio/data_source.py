@@ -28,6 +28,8 @@ from .constants import (
 from .data import (
     STIMULUS_WORDS_FLAG,
     adopt_source,
+    empty_fixations_frame,
+    empty_words_frame,
     frame_fingerprint,
     load_onestop_server_bundle,
     load_sample_data,
@@ -41,6 +43,7 @@ from .session_keys import (
     COMPARE_IDENTITY_STATE_KEY,
     COMPARE_SOURCE_STATE_KEY,
     SAME_DATASET,
+    SINGLE_ANIMATE,
 )
 
 if TYPE_CHECKING:
@@ -421,7 +424,7 @@ def load_secondary_dataset(name: str | None) -> SecondaryDataset | None:
     ``None`` / `THIS_DATASET` / an unready name all return ``None`` — the caller
     then draws B out of A's own pool.
     """
-    from scanpath_studio.utils import build_combo_options_for
+    from scanpath_studio.utils import build_combo_options_for, combo_source
 
     if not name or name == THIS_DATASET:
         return None
@@ -451,7 +454,9 @@ def load_secondary_dataset(name: str | None) -> SecondaryDataset | None:
         raw_gaze, schema, names = normalized_sample_raw_gaze()
         if schema and names is not None:
             column_names["raw_gaze"] = names
-    if fixations is None or fixations.empty:
+    has_fixations = fixations is not None and not fixations.empty
+    replay_samples = raw_gaze if st.session_state.get(SINGLE_ANIMATE) else None
+    if not has_fixations and (replay_samples is None or replay_samples.empty):
         return None
     from scanpath_studio import app
 
@@ -462,13 +467,20 @@ def load_secondary_dataset(name: str | None) -> SecondaryDataset | None:
             name, words, fixations, slot="cmp_stimulus_images"
         )
         words, fixations = images.words, images.fixations
-    combos, _, _ = build_combo_options_for(fixations, composite)
+    words = empty_words_frame() if words is None else words
+    fixations = empty_fixations_frame() if fixations is None else fixations
+    pool = (
+        combo_source(fixations, words, replay_samples, composite_cols=composite)
+        if replay_samples is not None
+        else fixations
+    )
+    combos, _, _ = build_combo_options_for(pool, composite)
     return SecondaryDataset(
         name=name,
         words=words,
         fixations=fixations,
         combos=combos,
-        setup=snapshot_for(name, words, fixations),
+        setup=snapshot_for(name, words, fixations if has_fixations else raw_gaze),
         composite_trial_columns=composite,
         raw_gaze=raw_gaze if raw_gaze is not None and not raw_gaze.empty else None,
         column_names=column_names,

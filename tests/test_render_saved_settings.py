@@ -227,6 +227,63 @@ def test_a_saved_replay_with_no_b_fixations_on_the_selected_screen_draws_a(sampl
     assert trails == [("l37_273 · l37_273_2_2_2_Adv", 4)]
 
 
+@pytest.mark.parametrize("second_dataset", [False, True])
+def test_saved_replay_draws_raw_gaze_from_its_source(
+    sample, tmp_path, monkeypatch, second_dataset
+):
+    from scanpath_studio.replay_frames import READINGS
+
+    config = _file(
+        "co_replay" if second_dataset else "replay",
+        show_raw_gaze=True,
+        gaze_history="trail",
+        gaze_trail_ms=90,
+        gaze_fade=True,
+    )
+    config["data_source"] = "Bundled demo"
+    selection = config["selection"]
+    raw = api.load_sample_raw_gaze(names="canonical")
+    args = []
+    api_args = {"raw_gaze": raw}
+    if second_dataset:
+        config["compare"] = [{}, {"label_pattern": "{participant_id} ({n_fixations})"}]
+        samples_b = (
+            raw[["x", "y", "timestamp_ms"]]
+            .iloc[:3]
+            .assign(participant_id="B", trial_id="T")
+        )
+        selection["compare"] = {
+            "source": "Second dataset",
+            "participant_id": "B",
+            "trial_id": "T",
+            "canvas_px": config["canvas_px"],
+        }
+        path = tmp_path / "b.csv"
+        samples_b.to_csv(path, index=False)
+        args.extend(["--compare-raw-gaze", str(path)])
+        api_args["raw_gaze_b"] = samples_b
+    settings = tmp_path / "replay.json"
+    settings.write_text(json.dumps(config))
+    figures = []
+    monkeypatch.setattr(api, "save_figure", lambda fig, *a, **kw: figures.append(fig))
+    cli.render(
+        ["--settings", str(settings), *args, "-o", str(tmp_path / "replay.html")]
+    )
+    expected = api.figure_from_settings(*sample, settings, **api_args)
+    for fig in (figures[0], expected):
+        if second_dataset:
+            assert any(t.name == "B (0) · raw gaze" for t in fig.data)
+        samples = [run for run in fig.layout.meta[READINGS] if "sample_slot" in run]
+        assert len(samples) == 1 + int(second_dataset)
+        assert all(
+            run["history"] == "trail" and run["interval"] == 90 and run["fade"]
+            for run in samples
+        )
+    assert [
+        r["timestamps"] for r in figures[0].layout.meta[READINGS] if "sample_slot" in r
+    ] == [r["timestamps"] for r in expected.layout.meta[READINGS] if "sample_slot" in r]
+
+
 def test_palette_override_and_illustration(sample):
     config = _file(illustration_reasons=[], saccade_color="#ff0000")
     fig = api.figure_from_settings(*sample, config, palette="print")

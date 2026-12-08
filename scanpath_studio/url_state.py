@@ -657,6 +657,14 @@ _URL_PRESETS = {
     # covers the same param): the drift-correction picker rejects any value
     # outside its options, so the link's spelling is checked here.
     "align_algorithm": ("global_align_algorithm", _parse_align_algorithm),
+    "gaze_history": (
+        "global_gaze_history",
+        partial(
+            _parse_choice,
+            options=field_choice("gaze_history").values,
+            what="gaze history",
+        ),
+    ),
     "word_hover_fields": ("global_word_hover_fields", split_field_list),
     "fixation_hover_fields": ("global_fixation_hover_fields", split_field_list),
     "word_hover_fields_json": ("global_word_hover_fields", json_field_list),
@@ -763,6 +771,7 @@ _URL_BOUNDED = {
         for name in (*MARK_OPACITIES, "word_box_line_opacity", "word_box_fill_opacity")
     },
     "global_order_font_size": ORDER_FONT_SIZE_BOUNDS,
+    "global_gaze_trail_ms": field_bounds("gaze_trail_ms"),
     "global_anim_grid_step_ms": (20, 500),
     "global_anim_max_frames": (30, 2000),
     "global_marker_size_range": (4, 40),
@@ -2860,6 +2869,31 @@ def _restore_plot_config(
 
     # The animation frame grid.
     animation = section("animation")
+    if "gaze_history" in animation:
+        try:
+            put(
+                "global_gaze_history",
+                _parse_choice(
+                    animation["gaze_history"],
+                    field_choice("gaze_history").values,
+                    "gaze history",
+                ),
+            )
+        except (TypeError, ValueError):
+            skipped.append("gaze history")
+    if "gaze_trail_ms" in animation:
+        put_int(
+            animation["gaze_trail_ms"],
+            "global_gaze_trail_ms",
+            *map(int, field_bounds("gaze_trail_ms")),
+            "gaze trail",
+        )
+    for key in ("gaze_hold", "gaze_fade"):
+        if key in animation:
+            try:
+                put("global_" + key, _coerce_bool(animation[key]))
+            except ValueError:
+                skipped.append(key)
     if "grid_step_ms" in animation:
         put_int(
             animation["grid_step_ms"],

@@ -118,6 +118,15 @@ class TestStaticBase:
         # The replay's clock is for the live player, not every raster.
         assert base.layout.meta is None
 
+    def test_export_skips_copying_the_raw_sample_history(self):
+        class Samples(list[int]):
+            def __deepcopy__(self, memo):
+                raise AssertionError("Copying the replay's sample history")
+
+        fig = go.Figure(layout={"meta": {"sample_times": []}})
+        fig.layout.meta["sample_times"] = Samples([0, 1, 2])
+        assert ae._static_base(fig).layout.meta is None
+
     def test_does_not_mutate_original(self, anim_fig):
         n_frames = len(anim_fig.frames)
         ae._static_base(anim_fig)
@@ -634,3 +643,53 @@ def test_a_browser_that_closes_at_once_fails_the_render_instead_of_hanging():
                 ae.warm_calc_fig(fig, {"format": "png"})
         finally:
             kaleido.stop_sync_server(silence_warnings=True)
+
+
+def test_dense_history_draws_only_requested_movie_frames(monkeypatch):
+    """The rasterizer draws every reached sample at each selected time."""
+    import kaleido
+    import pandas as pd
+
+    from scanpath_studio import api, replay_frames
+
+    count = 20001
+    gaze = pd.DataFrame(
+        dict(
+            participant_id="reader",
+            trial_id="one",
+            x=12,
+            y=10,
+            timestamp_ms=range(count),
+        )
+    )
+    fig = api.animate_scanpath(raw_gaze=gaze, gaze_history="all", anim_grid_step_ms=100)
+    assert fig.layout.meta[replay_frames.COMPACT] and len(fig.frames) == 1
+    n_frames = len(fig.layout.meta["scanpath_frame_times_ms"])
+    calls = []
+    rasterized = []
+    at_time = replay_frames.at_time
+
+    def draw(terminal, readings, ms, name):
+        calls.append(ms)
+        return at_time(terminal, readings, ms, name)
+
+    def raster(frame, options):
+        rasterized.append(len(frame.data[0].x))
+        return _png("white")
+
+    monkeypatch.setattr(replay_frames, "at_time", draw)
+    monkeypatch.setattr(ae, "chromium_browser_path", lambda: "unused-browser")
+    monkeypatch.setattr(kaleido, "start_sync_server", lambda **kw: None)
+    monkeypatch.setattr(kaleido, "stop_sync_server", lambda **kw: None)
+    monkeypatch.setattr(ae, "warm_calc_fig", raster)
+    ae.render_png_frames(fig, frame_indices=[0, n_frames - 1])
+    assert calls == [0, count - 1]
+    assert rasterized == [1, count]
+
+
+def test_native_movie_frames_accept_arbitrary_plotly_metadata():
+    fig = go.Figure(layout={"meta": ["experiment"]}, frames=[go.Frame(name="0")])
+    assert ae._frame_count(fig) == 1
+    assert [(i, list(updates)) for i, updates in ae._frame_updates(fig, [0])] == [
+        (0, [])
+    ]

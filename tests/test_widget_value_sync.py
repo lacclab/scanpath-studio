@@ -100,7 +100,7 @@ def test_a_value_survives_a_run_whose_widget_did_not_render():
 
 #: Calls that take a ``key=`` but hold no value of their own, each with why.
 #: Every other call with a saved key is a widget or a wrapper that forwards
-#: ``persist_state`` to one (``_numeric_slider``, ``_check_row``, ``panel_field``…).
+#: ``persist_state`` to one (``_numeric_slider``, ``Form.check``, ``panel_field``…).
 _NOT_VALUE_HOLDERS = {
     "card": "loading.card's key names the card's container, not a value.",
     "_render_fix_range_slider": (

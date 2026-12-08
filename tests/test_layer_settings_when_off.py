@@ -23,14 +23,11 @@ AppTest = streamlit_testing.AppTest
 
 
 def _off_app():
-    """One `_labeled` row and one slider, both inside an off layer."""
-    import streamlit as st
-
-    from scanpath_studio.controls import _labeled, _layer_off, _numeric_slider
+    """One `Form.field` row and one slider, both inside an off layer."""
+    from scanpath_studio.controls import _SLIDER_W, _form, _layer_off, _numeric_slider
 
     with _layer_off("↗️ Saccades", off=True):
-        _labeled(
-            st,
+        _form().field(
             "selectbox",
             "Line style",
             options=["solid", "dash"],
@@ -38,9 +35,8 @@ def _off_app():
             help="Saccade line style.",
         )
         _numeric_slider(
-            st,
+            _form().row("Line width", split=_SLIDER_W),
             "Line width",
-            label_left=True,
             key="global_saccade_width",
             min_value=0.5,
             max_value=6.0,
@@ -50,13 +46,10 @@ def _off_app():
 
 def _on_app():
     """The same row with the layer on — nothing is greyed."""
-    import streamlit as st
-
-    from scanpath_studio.controls import _labeled, _layer_off
+    from scanpath_studio.controls import _form, _layer_off
 
     with _layer_off("↗️ Saccades", off=False):
-        _labeled(
-            st,
+        _form().field(
             "selectbox",
             "Line style",
             options=["solid", "dash"],

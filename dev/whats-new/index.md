@@ -79,6 +79,7 @@
 - Sliders and their number boxes stay in sync after Undo and trial changes. If a drag and a typed value arrive together, the typed value wins.
 - Replaying two readings from a saved settings file keeps the legend labels shown in the app.
 - A saved figure uses its selected screen’s canvas when rendered in Python or the CLI, including when the dataset editor uses a different screen size.
+- Opening a saved comparison with a fixation range on reading A keeps reading B complete when its range was left at the full reading.
 
 ## Release v0.50.0
 

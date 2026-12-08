@@ -767,7 +767,7 @@ Parameters:
 - **`compact`** (`bool | None`, default: `None` ) – Build frames on demand in saved HTML and movie exports. The default uses this for trails and full histories when native frames would repeat more than one million sample positions. Use False to request every native Plotly frame for fig.show() or inspection.
 - **`autoplay`** (`bool`, default: `True` ) – Start the saved HTML's replay when it opens, at playback_speed. False saves it paused, to start with ▶ Play. A GIF or MP4 always plays from its first frame.
 - **`fix_index_range`** (`tuple[int, int] | None`, default: `None` ) – (start, end): replay only that window of the trial's fixations, 1-based and inclusive. In a co-animation it windows A only, as in the app, where A's slider never cuts B.
-- **`fix_index_range_b`** (`tuple[int, int] | None`, default: `None` ) – B's window, in a co-animation.
+- **`fix_index_range_b`** (`ComparisonWindow | None`, default: `None` ) – B's window, in a co-animation. "all" keeps every fixation.
 - **`illustration_label`** (`str`, default: `'auto'` ) – As in plot_scanpath.
 - **`title`** (`str`, default: `''` ) – As in plot_scanpath.
 - **`caption`** (`str`, default: `''` ) – As in plot_scanpath.
@@ -877,7 +877,7 @@ Parameters:
 - **`base_font_size`** (`int`, default: `16` ) – The base font size in px.
 - **`font_family`** (`str | None`, default: `None` ) – The font family. Left out, the font the data declares for its stimulus (OneStop's Lucida Sans Typewriter), else monospace.
 - **`fix_index_range`** (`tuple[int, int] | None`, default: `None` ) – (start, end): draw only that window of both scanpaths' fixations.
-- **`fix_index_range_b`** (`tuple[int, int] | None`, default: `None` ) – B's own window, as the app's B slider sets it.
+- **`fix_index_range_b`** (`ComparisonWindow | None`, default: `None` ) – B's own window, as the app's B slider sets it. Pass "all" to keep every fixation on B when A has a window.
 - **`drift_correction`** (`str | None`, default: `None` ) – Experimental, as in plot_scanpath.
 - **`illustration_label`** (`str`, default: `'auto'` ) – As in plot_scanpath. An authored reading on either side labels the comparison.
 - **`title`** (`str`, default: `''` ) – As in plot_scanpath.
@@ -1321,7 +1321,7 @@ Parameters:
 - **`title`** (`str`, default: `''` ) – As the builders take it.
 - **`caption`** (`str`, default: `''` ) – As the builders take it.
 - **`fix_index_range`** (`tuple[int, int] | None`, default: `None` ) – As the builders take it.
-- **`fix_index_range_b`** (`tuple[int, int] | None`, default: `None` ) – B's window, with compare, as compare_scanpaths and animate_scanpath take it (--compare-fix-index-range).
+- **`fix_index_range_b`** (`ComparisonWindow | None`, default: `None` ) – B's window, with compare, as compare_scanpaths and animate_scanpath take it (--compare-fix-index-range).
 - **`illustration_label`** (`str`, default: `'auto'` ) – As the builders take it.
 - **`drift_correction`** (`str | None`, default: `None` ) – Experimental, as in plot_scanpath.
 - **`drift_connectors`** (`bool`, default: `False` ) – Experimental, as in plot_scanpath.

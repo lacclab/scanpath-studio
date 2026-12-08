@@ -4664,7 +4664,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>--fix-index-range</code></td>
 <td><code>START:END</code></td>
 <td>—</td>
-<td>Draw only fixations START to END, counting from 1, both included, e.g. <code>--fix-index-range</code> 1:40. <code>--animate</code> then replays only that range. In a comparison it applies to both scanpaths, unless <code>--compare-fix-index-range</code> sets B's.</td>
+<td>Draw only fixations START to END, counting from 1, both included, e.g. <code>--fix-index-range</code> 1:40. <code>--animate</code> then replays only that range. A saved comparison keeps B’s own window. In a new comparison this range also applies to B unless you set <code>--compare-fix-index-range</code>.</td>
 </tr>
 <tr>
 <td><code>--fixation-flag</code><br><code>--fixation-flags</code></td>
@@ -5232,9 +5232,9 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 </tr>
 <tr>
 <td><code>--compare-fix-index-range</code><br><code>--fix-index-range-b</code></td>
-<td><code>START:END</code></td>
+<td><code>START:END|all</code></td>
 <td>—</td>
-<td>Draw only fixations START to END of scanpath B, counting from 1, both included. Replaces <code>--fix-index-range</code> for B.</td>
+<td>Draw only fixations START to END of scanpath B, counting from 1, both included. Use all to keep B’s full reading when A has a window.</td>
 </tr>
 <tr>
 <td><code>--stimulus-image-b</code><br><code>--background-image-b</code></td>

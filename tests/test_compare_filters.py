@@ -283,6 +283,7 @@ def test_replay_styles_follow_bs_window_while_the_window_stays_editable():
         participant_id="B", trial_id="b", order_in_trial=10 * fix.order_in_trial
     )
     at = streamlit_testing.AppTest.from_file(APP_SCRIPT, default_timeout=90)
+    at.session_state["plot_menu_fix"] = True
     at.session_state["_datasets"] = {
         "Sparse": {
             "words": pd.concat(

@@ -150,14 +150,16 @@ def test_hidden_markers_leave_window_for_fixation_derived_layers(heat, saccades,
 def test_outline_and_word_only_controls_follow_the_current_marks():
     at = _app(
         plot_menu_hover=True,
+        plot_menu_fix=True,
+        plot_menu_stim=True,
         global_fixation_outline_width=0.0,
         global_show_stimulus=False,
     )
     assert at.color_picker(key=editor_key(at, "global_fixation_outline_color")).disabled
     assert at.checkbox(key="global_show_labels").disabled
-    assert at.checkbox(key="global_scale_text_to_boxes").disabled
+    assert at.checkbox(key=editor_key(at, "global_scale_text_to_boxes")).disabled
     assert next(w for w in at.multiselect if w.label == "Fields on a word").disabled
-    assert not at.number_input(key="global_base_font_size").disabled
+    assert not at.number_input(key=editor_key(at, "global_base_font_size")).disabled
     at.toggle(key="global_show_stimulus").set_value(True).run()
     assert at.checkbox(key="global_show_labels").value
     assert not next(w for w in at.multiselect if w.label == "Fields on a word").disabled

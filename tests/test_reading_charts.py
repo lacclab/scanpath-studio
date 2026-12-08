@@ -520,7 +520,9 @@ def test_mode_round_trip_keeps_export_scope_and_artifacts():
 
 
 def test_time_view_replay_and_custom_restore():
-    at = AppTest.from_file(APP_SCRIPT, default_timeout=60).run()
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
+    at.session_state["plot_menu_fix"] = True
+    at.run()
     at.button(key="viz_view_custom").click().run()
     assert at.button(key="viz_view_custom").proto.type == "primary"
     at.checkbox(key="global_show_order").check().run()
@@ -665,6 +667,7 @@ def test_axis_preset_and_compare_survive_mode_switch_until_a_tile_is_selected():
 @pytest.mark.parametrize("all_trials", [False, True], ids=["per-trial", "all-trials"])
 def test_saved_reading_design_after_trial_mode_changes_and_reset(all_trials):
     at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
+    at.session_state["plot_menu_fix"] = True
     # The Paragraph screen has room for an eight-fixation window. Its
     # fixations are numbered after the earlier screens' in the reading.
     at.query_params["screen"] = "Paragraph"

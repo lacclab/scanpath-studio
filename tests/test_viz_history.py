@@ -6,7 +6,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
-from tests.conftest import APP_SCRIPT, widget_named
+from tests.conftest import APP_SCRIPT, editor_key, widget_named
 
 
 def _click(at, key):
@@ -68,22 +68,39 @@ def test_title_edit_on_the_same_rerun_as_opening_a_menu(menu, browser_title, exp
 def test_font_size_edit_on_the_same_rerun_as_opening_its_menu(menu, accepted):
     """The text rows are drawn into Stimulus → Text after that menu's own rows,
     and opening it still releases the value Undo put back."""
-    at = AppTest.from_file(APP_SCRIPT, default_timeout=60).run()
-    before = at.number_input(key="global_base_font_size").value
-    at.number_input(key="global_base_font_size").set_value(before + 4).run()
-    _click(at, "viz_undo")
-    assert at.number_input(key="global_base_font_size").value == before
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
+    at.session_state["plot_menu_stim"] = True
+    at.run()
 
+    def font_box():
+        return at.number_input(key=editor_key(at, "global_base_font_size"))
+
+    before = font_box().value
+    font_box().set_value(before + 4).run()
+    stale = font_box()._widget_state
+    _click(at, "viz_undo")
+    assert font_box().value == before
+
+    at.session_state["plot_menu_stim"] = menu == "stim"
     at.session_state[f"plot_menu_{menu}"] = True
-    at.number_input(key="global_base_font_size").set_value(before + 4).run()
+    if accepted:
+        font_box().set_value(before + 4).run()
+    else:
+        states = at._tree.get_widget_states()
+        states.widgets.append(stale)
+        at._run(states)
     assert not at.exception
     expected = before + 4 if accepted else before
-    assert at.number_input(key="global_base_font_size").value == expected
     assert at.session_state["global_base_font_size"] == expected
+    at.session_state["plot_menu_stim"] = True
+    at.run()
+    assert font_box().value == expected
 
 
 def test_undo_names_the_restored_value_after_navigating_to_another_trial():
-    at = AppTest.from_file(APP_SCRIPT, default_timeout=90).run()
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
+    at.session_state["plot_menu_fix"] = True
+    at.run()
     at.checkbox(key="global_show_order").check().run()
     _click(at, "single_next_trial")
     held = at.selectbox(key="single_trial_id").value
@@ -99,7 +116,9 @@ def test_undo_names_the_restored_value_after_navigating_to_another_trial():
 
 
 def test_presets_reset_and_edits_round_trip_on_the_current_trial():
-    at = AppTest.from_file(APP_SCRIPT, default_timeout=90).run()
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
+    at.session_state["plot_menu_fix"] = True
+    at.run()
     assert at.button(key="viz_undo").disabled and at.button(key="viz_redo").disabled
     initial_trial = at.selectbox(key="single_trial_id").value
     preset = next(s for s in at.selectbox if s.label == "Axis layout")
@@ -140,6 +159,7 @@ def test_presets_reset_and_edits_round_trip_on_the_current_trial():
 
 def test_navigating_trials_drops_only_the_local_fixation_window_edit():
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
+    at.session_state["plot_menu_fix"] = True
     # The Paragraph screen has room for an eight-fixation window. Its
     # fixations are numbered after the earlier screens' in the reading.
     at.query_params["screen"] = "Paragraph"
@@ -160,7 +180,9 @@ def test_navigating_trials_drops_only_the_local_fixation_window_edit():
 
 
 def test_compare_and_animate_accept_an_edit_immediately_after_undo():
-    at = AppTest.from_file(APP_SCRIPT, default_timeout=90).run()
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
+    at.session_state["plot_menu_fix"] = True
+    at.run()
     at.toggle(key="single_compare_toggle").set_value(True).run()
     at.checkbox(key="global_show_order").check().run()
     _click(at, "viz_undo")
@@ -175,6 +197,7 @@ def test_compare_and_animate_accept_an_edit_immediately_after_undo():
 
 def test_linked_axes_and_window_survive_undo_and_a_reset_round_trip():
     at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
+    at.session_state["plot_menu_fix"] = True
     # The window lies within the eight fixations of the first reading's
     # title screen.
     at.query_params.update(
@@ -214,7 +237,9 @@ def test_undo_cannot_reapply_a_linked_window_to_another_trial(params):
 
 
 def test_redo_then_custom_cannot_bring_a_local_window_to_another_reading():
-    at = AppTest.from_file(APP_SCRIPT, default_timeout=60).run()
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
+    at.session_state["plot_menu_fix"] = True
+    at.run()
     at.checkbox(key="global_show_order").check().run()
     next(s for s in at.slider if s.label == "Fixation index range").set_range(
         5, 12

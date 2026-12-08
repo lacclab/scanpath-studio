@@ -4151,6 +4151,7 @@ class TestFigureAndCanvasSubGroups:
 
     def test_axes_and_figure_put_each_setting_in_its_own_panel(self):
         at = _make_apptest(synthetic=True)
+        at.session_state["plot_menu_stim"] = True
         at.session_state["plot_menu_labels"] = True
         at.session_state["plot_menu_grid"] = True
         at.run(timeout=30)

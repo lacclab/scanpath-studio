@@ -83,16 +83,6 @@ def _states() -> list[tuple[str, dict, str]]:
 #: Plain writes to a popover key: ``module.function`` → the keys it writes,
 #: and why the browser's echo cannot undo them.
 ALLOWED = {
-    "app.seed_canvas_state": (
-        {"global_base_font_size"},
-        "the px font size is derived from the pt size on every run while pt is "
-        "in use, and the px box is not drawn then",
-    ),
-    "app._rail_text_rows": (
-        {"global_base_font_size"},
-        "the same derivation, as the rail draws the pt box; the px box is not "
-        "drawn in that branch",
-    ),
     "controls.render_trial_filters": (
         {"filter_favorites", "cmpfilter_favorites"},
         "seeds the favorites switch only while its key is absent, so the "
@@ -152,6 +142,8 @@ def _popover_keys() -> frozenset[str]:
         at.query_params["ui"] = ui
         for key, value in state.items():
             at.session_state[key] = value
+        for menu in ("fix", "sac", "stim", "heatmap", "rawgaze", "boxes"):
+            at.session_state[f"plot_menu_{menu}"] = True
         pin_view(at, view)
         # One run draws the requested view with every popover it has; a
         # rerun of the same state draws the same keys.

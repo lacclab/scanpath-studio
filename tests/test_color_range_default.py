@@ -119,6 +119,8 @@ def _rail_app():
 
 def _rail(trial, **state) -> AppTest:
     at = AppTest.from_function(_rail_app)
+    at.session_state["plot_menu_fix"] = True
+    at.session_state["plot_menu_heatmap"] = True
     at.session_state["_trial"] = trial
     for key, value in {**COLOURED, **state}.items():
         at.session_state[key] = value
@@ -305,6 +307,8 @@ class TestTheLink:
 
         # The recipient: a fresh session opened from that link.
         opened = AppTest.from_function(_rail_app)
+        opened.session_state["plot_menu_fix"] = True
+        opened.session_state["plot_menu_heatmap"] = True
         opened.session_state["_trial"] = two_trials[1]
         for key, value in COLOURED.items():
             opened.session_state[key] = value
@@ -320,6 +324,8 @@ class TestTheLink:
         probe = _rail(two_trials[0])
         bounds = _w(probe.slider, FIX_VIEW).value
         opened = AppTest.from_function(_rail_app)
+        opened.session_state["plot_menu_fix"] = True
+        opened.session_state["plot_menu_heatmap"] = True
         opened.session_state["_trial"] = two_trials[0]
         for key, value in COLOURED.items():
             opened.session_state[key] = value
@@ -339,6 +345,8 @@ class TestTheLink:
         """`_apply_url_preset` re-seeds from the query string every rerun, so
         going back to auto has to take the param with it."""
         opened = AppTest.from_function(_rail_app)
+        opened.session_state["plot_menu_fix"] = True
+        opened.session_state["plot_menu_heatmap"] = True
         opened.session_state["_trial"] = two_trials[0]
         for key, value in COLOURED.items():
             opened.session_state[key] = value

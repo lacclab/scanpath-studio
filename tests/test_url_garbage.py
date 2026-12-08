@@ -332,6 +332,12 @@ def test_every_value_a_menu_offers_survives_a_link(monkeypatch):
         drawn.clear()
         at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
         for key in (
+            "plot_menu_fix",
+            "plot_menu_sac",
+            "plot_menu_stim",
+            "plot_menu_heatmap",
+            "plot_menu_rawgaze",
+            "plot_menu_boxes",
             "plot_menu_labels",
             "plot_menu_legends",
             "global_show_heatmap",

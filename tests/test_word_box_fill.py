@@ -23,6 +23,7 @@ OPACITY = "global_word_box_fill_opacity"
 
 def _app(opacity: float | None = None):
     at = AppTest.from_file(str(APP_SCRIPT), default_timeout=180)
+    at.session_state["plot_menu_boxes"] = True
     at.session_state["global_show_words"] = True
     if opacity is not None:
         at.session_state[OPACITY] = opacity

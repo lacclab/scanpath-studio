@@ -314,6 +314,7 @@ class TestTheRealRail:
     def test_rail_controls_keep_their_settings(self):
         at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
         at.session_state["data_source_choice"] = "Synthetic test trial"
+        at.session_state["plot_menu_fix"] = True
         at.session_state["plot_menu_hover"] = True
         at.run()
         assert not at.exception, at.exception
@@ -337,6 +338,8 @@ class TestTheRealRail:
     def test_rail_rows_render_their_titles_as_label_columns(self):
         at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
         at.session_state["data_source_choice"] = "Synthetic test trial"
+        at.session_state["plot_menu_fix"] = True
+        at.session_state["plot_menu_sac"] = True
         at.run()
         labels = " ".join(_label_markup(at))
         assert labels, "no `label | field` row labels rendered anywhere in the rail"

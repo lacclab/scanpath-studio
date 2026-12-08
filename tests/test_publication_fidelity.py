@@ -585,6 +585,7 @@ def test_index_connector_styles_the_line_and_gates_only_spatial_controls():
     from tests.test_rail_mode_choices import _rail, _rerun, _static
 
     at = _rail(
+        plot_menu_sac=True,
         global_x_field="order_in_trial",
         global_y_field="y",
         global_saccade_style="Dashed",

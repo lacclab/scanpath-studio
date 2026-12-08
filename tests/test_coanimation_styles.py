@@ -406,6 +406,8 @@ def test_app_co_animation_wears_the_rail_styles_and_static_gets_them_back(
     tabs._cached_comparison_figure.clear()
 
     at = AppTest.from_file(APP_SCRIPT)
+    at.session_state["plot_menu_fix"] = True
+    at.session_state["plot_menu_sac"] = True
     at.run(timeout=90)
     assert not at.exception, at.exception
     at.session_state["single_compare_toggle"] = True

@@ -154,12 +154,16 @@ def test_mode_css_hides_the_other_mode():
     assert "display: none !important" in simple
 
 
-def _boot(view: str = _VIEW_SCANPATH, mode: str | None = "essentials") -> AppTest:
+def _boot(
+    view: str = _VIEW_SCANPATH, mode: str | None = "essentials", *, menus=()
+) -> AppTest:
     at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
     if mode is None:
         del at.query_params["ui"]  # the conftest pins ?ui=full
     else:
         at.query_params["ui"] = mode
+    for menu in menus:
+        at.session_state[f"plot_menu_{menu}"] = True
     pin_view(at, view)
     at.run()
     assert not at.exception
@@ -394,7 +398,7 @@ def test_heatmap_range_and_position_preview_follow_the_selected_reading(monkeypa
         charts[key] = fig
 
     monkeypatch.setattr(tabs, "_render_true_scale_chart", chart)
-    at = _boot(mode="full")
+    at = _boot(mode="full", menus=("fix", "heatmap"))
     at.checkbox(key="global_fixation_snap_to_line").check().run()
     # Compare two cached figures: Plotly discards empty axis-title dictionaries
     # on the first pickle round trip.
@@ -508,7 +512,7 @@ def test_animation_keeps_the_underlying_static_layers():
 
 
 def test_saccades_only_replay_keeps_a_hand_edited_scanpath():
-    at = _boot(mode="full")
+    at = _boot(mode="full", menus=("sac",))
     at.slider(key=editor_key(at, "global_saccade_width")).set_value(4.5).run()
     at.toggle(key="global_show_fix").set_value(False).run()
     for replay in (True, False):
@@ -565,7 +569,7 @@ def test_both_modes_draw_one_grid_and_palette(mode):
 
 
 def test_animation_preserves_custom_scanpath_and_comparison_across_modes():
-    at = _boot(mode="full")
+    at = _boot(mode="full", menus=("fix",))
     at.color_picker(key=editor_key(at, "global_fixation_color")).pick("#123456").run()
     at.toggle(key="single_compare_toggle").set_value(True).run()
     selection = at.session_state["single_compare_trial"]
@@ -612,7 +616,7 @@ def test_replay_settings_leave_the_view_highlighted(mode):
 def test_the_custom_tile_leaves_compare_as_it_is(compare):
     """Compare is a way of viewing the figure: like every other tile, Custom
     brings back its own design without switching Compare on or off."""
-    at = _boot(mode="full")
+    at = _boot(mode="full", menus=("fix",))
     at.toggle(key="single_animate").set_value(False).run()
     at.color_picker(key=editor_key(at, "global_fixation_color")).pick("#123456").run()
     at.toggle(key="single_compare_toggle").set_value(not compare).run()
@@ -852,7 +856,7 @@ def test_simple_tile_keeps_the_palette():
 
 def test_custom_marker_color_selects_custom():
     """A colour past every palette is shaped in Full, and counts."""
-    at = _boot()
+    at = _boot(menus=("fix",))
     at.button(key="viz_view_scanpath").click().run()
     # Straight after the view: the preset holds its write to the picker
     # (`write_through`), and a pick of the user's own still stands.

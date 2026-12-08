@@ -31,7 +31,9 @@ def _shadow(widgets, stem: str):
 
 @pytest.mark.timeout(180)
 def test_an_undone_word_highlight_holds_against_the_closed_menus_echo():
-    at = AppTest.from_file(APP_SCRIPT, default_timeout=90).run()
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
+    at.session_state["plot_menu_stim"] = True
+    at.run()
     assert at.session_state[STYLE] == "None"
     switch = _shadow(at.checkbox, "highlight_span_on")
     assert switch.value is False and not switch.disabled
@@ -41,11 +43,13 @@ def test_an_undone_word_highlight_holds_against_the_closed_menus_echo():
     assert at.session_state[STYLE] == "Underline"
     shown_on = _shadow(at.checkbox, "highlight_span_on").key
     shown_style = _shadow(at.radio, "highlight_span_mode").key
+    at.session_state["plot_menu_stim"] = False
+    at.run()
 
     at.button(key="viz_undo").click().run()
     at.button(key="viz_undo").click().run()
     assert at.session_state[STYLE] == "None"
-    assert _shadow(at.checkbox, "highlight_span_on").value is False
+    assert not any(w.key == shown_on for w in at.checkbox)
     # The next run brings back what the closed menu last showed: the switch
     # on and Underline, under the keys the browser knew.
     at.session_state[shown_on] = True
@@ -54,6 +58,8 @@ def test_an_undone_word_highlight_holds_against_the_closed_menus_echo():
     at.run()
     assert not at.exception, at.exception
     assert at.session_state[STYLE] == "None"
+    at.session_state["plot_menu_stim"] = True
+    at.run()
     assert _shadow(at.checkbox, "highlight_span_on").value is False
 
 
@@ -63,7 +69,9 @@ def test_one_click_turns_the_highlight_on_after_a_design_change(change):
     """A view tile or Reset sets the highlight off without its controls. No
     widget sits on the style any more, so nothing echoes it and nothing holds
     it: the next click on the switch turns the highlight on."""
-    at = AppTest.from_file(APP_SCRIPT, default_timeout=90).run()
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
+    at.session_state["plot_menu_stim"] = True
+    at.run()
     _shadow(at.checkbox, "highlight_span_on").check().run()
     _shadow(at.radio, "highlight_span_mode").set_value("Underline").run()
     assert at.session_state[STYLE] == "Underline"
@@ -83,7 +91,9 @@ def test_one_click_turns_the_highlight_on_after_a_design_change(change):
 @pytest.mark.timeout(180)
 def test_the_style_chosen_while_on_is_kept_while_off():
     """Switching the highlight off and on again keeps its style."""
-    at = AppTest.from_file(APP_SCRIPT, default_timeout=90).run()
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
+    at.session_state["plot_menu_stim"] = True
+    at.run()
     _shadow(at.checkbox, "highlight_span_on").check().run()
     _shadow(at.radio, "highlight_span_mode").set_value("Mark border").run()
     _shadow(at.checkbox, "highlight_span_on").uncheck().run()
@@ -267,11 +277,15 @@ def test_a_settings_file_holds_against_a_closed_menus_echo(staged, monkeypatch):
     before the browser answers."""
     if staged:
         monkeypatch.setenv("SCANPATH_EXPERIMENTAL", "1")
-    at = AppTest.from_file(APP_SCRIPT, default_timeout=90).run()
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
+    at.session_state["plot_menu_sac"] = True
+    at.run()
     assert at.session_state["global_saccade_style"] == "Solid"
     width = at.session_state["global_saccade_width"]
     old_style = at.selectbox(key=editor_key(at, "global_saccade_style"))._widget_state
     old_slider = at.slider(key=editor_key(at, "global_saccade_width"))._widget_state
+    at.session_state["plot_menu_sac"] = False
+    at.run()
     config = {
         "schema": PLOT_CONFIG_SCHEMA_VERSION,
         "coloring": {"saccade_style": "Dashed", "saccade_width": width + 2},
@@ -302,6 +316,7 @@ def test_a_colour_range_a_settings_file_sets_holds_against_the_menus_echo(before
     showed, under the keys the browser knew; the file's range stays."""
     state = "global_heatmap_color_range"
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
+    at.session_state["plot_menu_heatmap"] = True
     at.session_state["global_show_heatmap"] = True
     if before is not None:
         at.session_state[state] = before

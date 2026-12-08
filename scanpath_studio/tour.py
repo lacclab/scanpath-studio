@@ -862,11 +862,11 @@ def _exit_spotlight(*, return_to_view: bool = True) -> None:
 
 
 def _dismiss_listener_script(
-    selector: str | None, exit_keys: tuple[str, ...], step: int
+    selector: str | None, exit_keys: tuple[str, ...], index: int
 ) -> str:
     """Hide the guide immediately while a busy app handles its close button.
 
-    ``step`` is written into the text so each step draws the carrier afresh:
+    ``index`` is written into the text so each step draws the carrier afresh:
     Streamlit keeps a frame whose text did not change, and a button only a
     later step draws (the setup guide's Done) would go unwired."""
     outline_clear = (
@@ -880,7 +880,7 @@ def _dismiss_listener_script(
     )
     btn_selectors = [f".st-key-{k} button" for k in exit_keys]
     return f"""<script>
-    (function () {{  // step {step}
+    (function () {{  // step {index}
         const doc = window.parent.document;
         doc.getElementById("tour-instant-hide")?.remove();  // clear stale hide
         const hide = () => {{
@@ -1399,7 +1399,7 @@ def _render_card(guide: Guide) -> None:
         if guide.docs_url:
             st.markdown(f"[Read the guide online ↗]({guide.docs_url})")
         _render_footer(guide, index, len(steps))
-        for script in _card_scripts(guide, index, selector):
+        for script in _card_scripts(guide, step, index, selector):
             embed_html_iframe(script, height=0)
 
 
@@ -1474,12 +1474,13 @@ def _render_footer(guide: Guide, index: int, n: int) -> None:
         )
 
 
-def _card_scripts(guide: Guide, index: int, selector: str) -> list[str]:
+def _card_scripts(
+    guide: Guide, step: GuideStep, index: int, selector: str
+) -> list[str]:
     """The card's zero-height script carriers on step ``index``: drag, instant
     hide, the step's popover, scrolling to its target, and a one-off script
     after arming."""
     card = _CARDS[guide.kind]
-    step = steps_of(guide)[index]
     scripts = [_guide_drag_script(guide.kind)]
     if card.dismiss:
         outline = selector if card.dismiss_highlight else None

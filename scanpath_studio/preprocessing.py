@@ -14,7 +14,7 @@ from collections.abc import Mapping, Sequence
 import numpy as np
 import pandas as pd
 
-from .measures import materialize_runs
+from .measures import RUN_COLUMNS, materialize_runs
 from .multipart import SCREEN_ID, grouping_columns
 
 DEFAULT_PREPROCESSING = {
@@ -292,8 +292,33 @@ def infer_sentence_ids(words: pd.DataFrame) -> pd.DataFrame:
     return pd.concat(pieces).sort_index()
 
 
-def sentence_measures(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.DataFrame:
-    """First-class per-sentence reading table derived from run structure."""
+def _runs_renumber_alike(fixations: pd.DataFrame) -> bool:
+    """Whether ``fixations`` carry `measures.materialize_runs`' numbering, and
+    it would number them again exactly as it did.
+
+    It walks each trial in time order and takes two fixations at one time in
+    the order the frame held them. A frame it numbered has been re-sorted
+    since, so a tie could fall the other way; with no tie, the time order is
+    the whole order and the numbering is the same."""
+    order = [
+        *grouping_columns(fixations),
+        *(["timestamp_ms"] if "timestamp_ms" in fixations else []),
+    ]
+    if not order or fixations.empty or not set(RUN_COLUMNS) <= set(fixations):
+        return False
+    return not fixations.duplicated(order).any()
+
+
+def sentence_measures(
+    words: pd.DataFrame, fixations: pd.DataFrame, *, runs_numbered: bool = False
+) -> pd.DataFrame:
+    """First-class per-sentence reading table derived from run structure.
+
+    ``runs_numbered``: ``fixations`` already carry `measures.materialize_runs`'
+    columns, as `measures.enrich_fixations` returns them, so they are not
+    numbered again unless numbering them again could come out differently
+    (`_runs_renumber_alike`).
+    """
     words = infer_sentence_ids(words)
     if words.empty:
         return pd.DataFrame()
@@ -303,7 +328,12 @@ def sentence_measures(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.DataFr
     # would put every off-text fixation in that word's sentence.
     join = words[[*word_keys, "sentence_id"]].dropna(subset=["word_id"])
     join = join.drop_duplicates()
-    fix = materialize_runs(fixations).merge(join, on=word_keys, how="left")
+    runs = (
+        fixations
+        if runs_numbered and _runs_renumber_alike(fixations)
+        else materialize_runs(fixations)
+    )
+    fix = runs.merge(join, on=word_keys, how="left")
     rows = []
     included = (
         ~fix["excluded"].fillna(False).astype(bool)

@@ -3814,11 +3814,12 @@ def bulk_export(
             family = {}
             if options.include_analysis_family and not combo.get(_UNASSIGNED):
                 measured = trial_words
+                enriched = not trial_fix.empty and not trial_words.empty
                 analysis_fix = (
                     enrich_fixations(
                         assign_fixations_to_words(trial_fix, trial_words), trial_words
                     )
-                    if not trial_fix.empty and not trial_words.empty
+                    if enriched
                     else trial_fix
                 )
                 family = {
@@ -3830,7 +3831,9 @@ def bulk_export(
                         raw_gaze=trial_raw_gaze,
                         words=trial_words,
                     ),
-                    "sentence_measures": sentence_measures(measured, analysis_fix),
+                    "sentence_measures": sentence_measures(
+                        measured, analysis_fix, runs_numbered=enriched
+                    ),
                     "trial_summary": trial_summary_table(measured, analysis_fix),
                     "characters": character_grid(trial_words),
                     "cleaning_qa": cleaning_report(

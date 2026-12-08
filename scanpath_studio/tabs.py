@@ -302,6 +302,7 @@ from scanpath_studio.data import (
     trial_keys,
     trial_mapping_columns,
     trial_order_label,
+    trial_part_catalog,
     unplaced_fixations_issue,
     user_columns,
     validate_fix_schema,
@@ -365,7 +366,6 @@ from scanpath_studio.multipart import (
     SCREEN_INDEX,
     extract_part,
     has_screen_identity,
-    part_catalog,
     screen_canvas_size,
     screen_rows,
 )
@@ -404,6 +404,7 @@ from scanpath_studio.plots import (
     normalize_legend_layout,
     overlay_reading_color,
     reading_stimulus_image,
+    replay_figure,
     replay_page,
     replay_page_box,
     replay_saccade_opacity,
@@ -616,13 +617,13 @@ def _part_catalog_for_display(
 ) -> pd.DataFrame:
     """Use MultiplEYE's fixation-onset order if cached word order is stale."""
     try:
-        return part_catalog(words, fixations, raw_gaze)
+        return trial_part_catalog(words, fixations, raw_gaze)
     except ValueError as exc:
         if (
             str(exc) == "Multipart metadata 'screen_index' conflicts across tables."
             and "screen_kind" in fixations.columns
         ):
-            return part_catalog(fixations, raw_gaze)
+            return trial_part_catalog(fixations, raw_gaze)
         raise
 
 
@@ -2741,11 +2742,9 @@ class _ReplayView:
         return pickle.loads(zlib.decompress(self.figure_z))
 
     def figure(self) -> go.Figure:
-        """The finished replay as a figure — for an export, never a rerun: plotly
-        re-validates every frame, 9 s at 2,000 frames."""
-        import plotly.graph_objects as go
-
-        return go.Figure(replay_frames.expand_figure(self.figure_dict()))
+        """The finished replay as a figure, every frame expanded — for an
+        export, never a rerun."""
+        return replay_figure(replay_frames.expand_figure(self.figure_dict()))
 
 
 @st.cache_data(show_spinner=False, max_entries=8)
@@ -17857,6 +17856,8 @@ def _c_derived_tables(
         if not _fixations.empty and not _words.empty
         else _fixations
     )
+    # Built once: the participant summary totals the same per-trial rows.
+    trial_summary = trial_summary_table(measured_words, _fixations)
     return {
         "Stimuli": _build_stimuli_table_cached(_words, words_fingerprint),
         "Sentences": sentence_measures(measured_words, _fixations),
@@ -17866,8 +17867,10 @@ def _c_derived_tables(
             raw_gaze=_raw_gaze,
             words=_words,
         ),
-        "Trial summary": trial_summary_table(measured_words, _fixations),
-        "Participant summary": reader_summary_table(measured_words, _fixations),
+        "Trial summary": trial_summary,
+        "Participant summary": reader_summary_table(
+            measured_words, _fixations, trial_summary=trial_summary
+        ),
         "Characters": character_grid(_words),
         "Cleaning report": cleaning_report(_fixations),
     }

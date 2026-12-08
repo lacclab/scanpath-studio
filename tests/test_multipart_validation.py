@@ -149,6 +149,58 @@ class TestTheCatalogue:
         assert list(catalog["screen_id"]) == ["b", "a"]
 
 
+class TestTheTrialCatalogueCache:
+    """`data.trial_part_catalog` lists a trial's screens once per content."""
+
+    @pytest.fixture
+    def computed(self, monkeypatch):
+        from scanpath_studio import data
+
+        calls = []
+
+        def counting(*frames):
+            calls.append(len(frames))
+            return part_catalog(*frames)
+
+        monkeypatch.setattr(data, "part_catalog", counting)
+        data._trial_part_catalog_cached.clear()
+        yield calls
+        data._trial_part_catalog_cached.clear()
+
+    def test_the_same_tables_are_catalogued_once(self, computed):
+        from scanpath_studio.data import trial_part_catalog
+
+        words, fixations = _frame(), _frame()
+        first = trial_part_catalog(words, fixations, None)
+        again = trial_part_catalog(words.copy(), fixations.copy(), None)
+
+        assert computed == [3]
+        pd.testing.assert_frame_equal(again, first)
+        pd.testing.assert_frame_equal(first, part_catalog(words, fixations, None))
+
+    def test_other_content_is_catalogued_afresh(self, computed):
+        from scanpath_studio.data import trial_part_catalog
+
+        trial_part_catalog(_frame(), _frame())
+        reordered = trial_part_catalog(
+            _frame(screen_id=["b", "b", "a", "a"]),
+            _frame(screen_id=["b", "b", "a", "a"]),
+        )
+
+        assert computed == [2, 2]
+        assert list(reordered["screen_id"]) == ["b", "a"]
+
+    def test_a_conflict_raises_on_every_call(self, computed):
+        from scanpath_studio.data import trial_part_catalog
+
+        words = _frame(canvas_width=[100, 100, 100, 100])
+        fixations = _frame(canvas_width=[999, 999, 100, 100])
+        for _ in range(2):
+            with pytest.raises(ValueError, match="conflicts across tables"):
+                trial_part_catalog(words, fixations)
+        assert computed == [2, 2]
+
+
 class TestMatchingParts:
     def test_identity_in_only_one_report_is_refused(self):
         with pytest.raises(ValueError, match="only one table"):

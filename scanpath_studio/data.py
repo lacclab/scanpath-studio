@@ -9381,6 +9381,29 @@ def preprocess_fixation_stage(
 PER_TRIAL_CACHE_ENTRIES = 128
 
 
+def trial_part_catalog(*frames: pd.DataFrame | None) -> pd.DataFrame:
+    """`multipart.part_catalog` of the app's tables, cached on their fingerprints.
+
+    Every Scanpath rerun lists the selected trial's screens, and the catalog
+    checks the screen metadata of every table it is given, tens of milliseconds
+    even for one trial. The app's slices carry their fingerprints
+    (`assign_derived`), so the key costs next to nothing. The API calls
+    `part_catalog` itself: its slices are new on every call, so a key would hash
+    them in full only to miss on the next trial. A conflict raises on every
+    call: Streamlit caches no exception.
+    """
+    return _trial_part_catalog_cached(
+        frames, tuple(frame_fingerprint(frame) for frame in frames)
+    )
+
+
+@st.cache_data(show_spinner=False, max_entries=PER_TRIAL_CACHE_ENTRIES)
+def _trial_part_catalog_cached(
+    _frames: tuple[pd.DataFrame | None, ...], cache_key: tuple
+) -> pd.DataFrame:
+    return part_catalog(*_frames)
+
+
 @st.cache_data(
     show_spinner="Preprocessing fixations…", max_entries=PER_TRIAL_CACHE_ENTRIES
 )

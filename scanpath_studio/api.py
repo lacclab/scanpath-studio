@@ -1712,11 +1712,14 @@ def analysis_tables(
     fixations, fix_names = _named_in(fixations, "fixations", optional=True)
     if raw_gaze is not None:
         raw_gaze, _gaze_names = _named_in(raw_gaze, "raw_gaze")
+    enriched = not fixations.empty and not words.empty
     analysis_fixations = (
         enrich_fixations(assign_fixations_to_words(fixations, words), words)
-        if not fixations.empty and not words.empty
+        if enriched
         else fixations
     )
+    # Built once: the reader summary totals the same per-trial rows.
+    trial_summary = trial_summary_table(words, analysis_fixations)
     tables = {
         "fixations": analysis_fixations,
         "saccades": saccade_table(
@@ -1726,9 +1729,13 @@ def analysis_tables(
             words=words,
         ),
         "word_measures": words,
-        "sentence_measures": sentence_measures(words, analysis_fixations),
-        "trial_summary": trial_summary_table(words, analysis_fixations),
-        "reader_summary": reader_summary_table(words, analysis_fixations),
+        "sentence_measures": sentence_measures(
+            words, analysis_fixations, runs_numbered=enriched
+        ),
+        "trial_summary": trial_summary,
+        "reader_summary": reader_summary_table(
+            words, analysis_fixations, trial_summary=trial_summary
+        ),
         "characters": character_grid(words),
         "cleaning_qa": cleaning_report(analysis_fixations),
     }

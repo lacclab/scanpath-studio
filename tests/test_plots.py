@@ -1118,6 +1118,121 @@ class TestMakeScanpathAnimation:
     @pytest.mark.parametrize(
         "style",
         [
+            {},
+            dict(color_by="duration_ms", show_fixation_colorbar=True),
+            dict(color_by_line=True, show_legend=True),
+            dict(fixation_symbol="heart", fade_fixations=True, grow_fixations=True),
+            dict(hollow_fixations=True, show_saccade_arrows=True),
+            dict(show_fixations=False),
+        ],
+    )
+    @pytest.mark.parametrize("shape", ["single", "dual", "compact"])
+    def test_the_replay_is_what_validating_every_frame_built(
+        self, monkeypatch, normalized_words_df, normalized_fixations_df, style, shape
+    ):
+        """The replay validates its terminal frame once and sets the frames
+        derived from it unvalidated (`_set_replay_frames`). It is byte for byte
+        the replay built by deriving the frames from the raw terminal and
+        assigning every one through Plotly's own validating setter, and every
+        frame's traces read back the same."""
+        from plotly.io.json import to_json_plotly
+
+        from scanpath_studio import plots
+
+        def frame_traces(figure):
+            return to_json_plotly(
+                [[t.to_plotly_json() for t in f.data] for f in figure.frames]
+            )
+
+        def build():
+            fig, _step = plots.build_scanpath_replay(
+                normalized_words_df,
+                normalized_fixations_df,
+                compact=shape == "compact",
+                fixations_b=(
+                    normalized_fixations_df.assign(x=normalized_fixations_df["x"] + 7)
+                    if shape == "dual"
+                    else None
+                ),
+                canvas_width=800,
+                canvas_height=600,
+                base_font_size=12,
+                **style,
+            )
+            return fig
+
+        built = build()
+        assert built.frames and all(f.data for f in built.frames)
+        monkeypatch.setattr(
+            plots,
+            "_replay_terminal",
+            lambda traces, indices: dict(data=traces, traces=indices, name="terminal"),
+        )
+        monkeypatch.setattr(
+            plots,
+            "_set_replay_frames",
+            lambda fig, frames: setattr(fig, "frames", frames),
+        )
+        validated = build()
+
+        assert built.to_json() == validated.to_json()
+        assert frame_traces(built) == frame_traces(validated)
+
+    def test_the_replay_s_frames_are_set_without_validating_them(
+        self, monkeypatch, normalized_words_df, normalized_fixations_df
+    ):
+        """The frames go onto the figure past Plotly's frames validator: were
+        Plotly to keep them elsewhere, `_set_replay_frames` would fall back to
+        it, and the replay would build as slowly as validating every frame."""
+        validator = go.Figure()._frames_validator
+        validated = []
+        real = validator.validate_coerce
+
+        def counted(frames, *args, **kwargs):
+            validated.extend(frames or ())
+            return real(frames, *args, **kwargs)
+
+        monkeypatch.setattr(validator, "validate_coerce", counted)
+        fig = make_scanpath_animation(
+            normalized_words_df,
+            normalized_fixations_df,
+            canvas_width=800,
+            canvas_height=600,
+            base_font_size=12,
+        )
+
+        assert len(fig.frames) > 1
+        assert validated == []
+
+    def test_the_replay_s_frames_take_edits_as_plotly_s_own_do(
+        self, normalized_words_df, normalized_fixations_df
+    ):
+        """A replay handed to a script is edited frame by frame: an edit to one
+        frame stays in it, and a frame's traces can be replaced."""
+        fig = make_scanpath_animation(
+            normalized_words_df,
+            normalized_fixations_df,
+            canvas_width=800,
+            canvas_height=600,
+            base_font_size=12,
+        )
+        from plotly.io.json import to_json_plotly
+
+        first, second = fig.frames[1], fig.frames[2]
+        before = to_json_plotly(second.to_plotly_json())
+        trace = next(i for i, t in enumerate(first.data) if "marker" in t)
+
+        first.data[trace].marker.color = "red"
+        assert to_json_plotly(second.to_plotly_json()) == before
+
+        second.data = [go.Scatter(x=[1, 2], y=[3, 4])]
+        assert list(second.data[0].x) == [1, 2]
+        with pytest.raises(ValueError, match="Invalid value"):
+            first.data[trace].marker.size = "large"
+
+    @pytest.mark.parametrize(
+        "style",
+        [
             dict(fixation_symbol="heart"),
             dict(fixation_symbol="heart", hollow_fixations=True),
             dict(fixation_symbol="circle", hollow_fixations=True),

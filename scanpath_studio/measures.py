@@ -420,7 +420,7 @@ def materialize_runs(fixations: pd.DataFrame) -> pd.DataFrame:
     return out.sort_index()
 
 
-def enrich_fixations(fixations: pd.DataFrame, words: pd.DataFrame) -> pd.DataFrame:
+def enrich_fixations(fixations: pd.DataFrame) -> pd.DataFrame:
     """Add saccade_amplitude, progression, and is_regression to fixations."""
     if fixations.empty:
         return fixations
@@ -721,7 +721,7 @@ def compute_per_word_measures(
         return words.copy()
 
     enriched = (
-        enrich_fixations(assign_fixations_to_words(fixations, words), words)
+        enrich_fixations(assign_fixations_to_words(fixations, words))
         if not fixations.empty
         else fixations
     )

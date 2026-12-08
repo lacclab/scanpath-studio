@@ -8,8 +8,24 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from scanpath_studio import metadata as md
 from scanpath_studio import tabs
 from scanpath_studio.constants import _VIEW_DATA
+from scanpath_studio.data import (
+    propose_fix_schema,
+    propose_raw_gaze_schema,
+    propose_word_schema,
+    validate_fix_schema,
+    validate_raw_gaze_schema,
+    validate_word_schema,
+)
+from scanpath_studio.export import (
+    ExportOptions,
+    ExportPlan,
+    apply_export_scope,
+    count_export,
+    plan_from_counts,
+)
 from tests.synthetic_data import make_synthetic_fixations, make_synthetic_words
 
 #: Absolute path to the app entry point driven by ``AppTest.from_file``.
@@ -231,6 +247,49 @@ def demo_text_slice(
     ].unique()
     assert len(trials) == 2, trials
     return words[words[key].isin(trials)], fixations[fixations[key].isin(trials)]
+
+
+def infer_word_schema(words: pd.DataFrame) -> dict | None:
+    """The Words mapping the app auto-detects from ``words``, or ``None`` when
+    that mapping fails validation."""
+    schema = propose_word_schema(words)
+    return None if validate_word_schema(schema) else schema
+
+
+def infer_fix_schema(fixations: pd.DataFrame) -> dict | None:
+    """The fixations mapping the app auto-detects from ``fixations``, or
+    ``None`` when that mapping fails validation."""
+    schema = propose_fix_schema(fixations)
+    return None if validate_fix_schema(schema) else schema
+
+
+def infer_raw_gaze_schema(raw_gaze: pd.DataFrame) -> dict | None:
+    """The raw gaze mapping the app auto-detects from ``raw_gaze``, or ``None``
+    when that mapping fails validation."""
+    schema = propose_raw_gaze_schema(raw_gaze)
+    return None if validate_raw_gaze_schema(schema) else schema
+
+
+def is_restored(session, grain: str) -> bool:
+    """Whether ``grain``'s attached metadata table came back with no uploaded
+    file behind it (`metadata.mark_restored`). The membership form works on
+    ``AppTest.session_state`` as well as on a dict."""
+    file_key = md.grain_keys(grain)[2]
+    return file_key in session and session[file_key] == md.RESTORED_FILE_SIGNATURE
+
+
+def plan_export(
+    combos: pd.DataFrame,
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    options: ExportOptions,
+    raw_gaze: pd.DataFrame | None = None,
+) -> ExportPlan:
+    """The trials, screens and files the line above Build export promises for
+    ``options``, from the steps the export panel takes: scope, count, plan."""
+    scoped = apply_export_scope(combos, options)
+    trials, units = count_export(scoped, words, fixations, raw_gaze, options.screens)
+    return plan_from_counts(trials, units, options)
 
 
 #: Labels of the Scanpath view's per-trial subtabs, and the session key that

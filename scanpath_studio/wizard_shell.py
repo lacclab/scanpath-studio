@@ -166,8 +166,6 @@ EDITOR_STEPS: tuple[WizardStep, ...] = (
     ),
 )
 
-EDITOR_STEPS_BY_ID: dict[str, WizardStep] = {s.id: s for s in EDITOR_STEPS}
-
 
 def numbered(
     steps: Iterable[WizardStep], shown: Iterable[str]

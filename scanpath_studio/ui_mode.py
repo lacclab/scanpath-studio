@@ -474,7 +474,8 @@ _SWITCH_FALLBACK_PX = 520
 
 #: The switch's stacking order: just above Streamlit's header (999990), whose
 #: bar it sits in and would otherwise swallow its clicks, and under the
-#: tour's card (`tour.GUIDE_Z_INDEX`) so a running tour is never covered by it.
+#: tour's card (z-index 999995, `tour._CARD_CSS`) so a running tour is never
+#: covered by it.
 #: Streamlit's popovers and modals (1000060 and up) stay above both.
 SWITCH_Z_INDEX = 999991
 

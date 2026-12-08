@@ -437,13 +437,6 @@ class TestCompareStimulus:
         assert 400 in lefts(only_b)
 
 
-class TestExportedFromThePackageRoot:
-    def test_lazy_re_export(self):
-        import scanpath_studio as sps
-
-        assert callable(sps.compare_scanpaths)
-
-
 class TestFigureOptions:
     def test_comparison_kind_is_answerable(self):
         """`_reject_unknown_options` points callers at `figure_options()`.
@@ -674,7 +667,7 @@ class TestCoAnimationAcrossTwoDatasets:
         assert any("animate_scanpath" in r.getMessage() for r in caplog.records)
 
     def test_b_frames_without_either_are_not_checked(self):
-        """How `render --compare-with` alone passes a reading of A's own
+        """How `render --compare-participant … --compare-trial …` alone passes a reading of A's own
         dataset: two readings of one corpus can span different extents, so
         inferring a canvas from each would refuse pairs that shared a screen."""
         fig = self._animate(canvas_size=(1920, 1080))

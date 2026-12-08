@@ -188,58 +188,6 @@ def test_render_forwards_heatmap_norm(tmp_path, monkeypatch):
     assert captured["heatmap_norm"] == "Log"
 
 
-@pytest.mark.parametrize(
-    ("flags", "expected"),
-    [
-        # `--colorbars` (v0.33.0's spelling) asks for what is the default.
-        (["--colorbars"], {}),
-        (
-            ["--colorbars", "--no-heatmap-colorbar"],
-            {"show_heatmap_colorbar": False},
-        ),
-        # A shared `--colorbar-*` sets both bars; a bar's own flag wins.
-        (
-            ["--colorbar-orientation", "horizontal", "--colorbar-tickangle", "45"],
-            {
-                "fixation_colorbar_orientation": "Horizontal",
-                "heatmap_colorbar_orientation": "Horizontal",
-                "fixation_colorbar_tickangle": 45,
-                "heatmap_colorbar_tickangle": 45,
-            },
-        ),
-        (
-            [
-                "--fixation-colorbar-tickfont-size",
-                "9",
-                "--colorbar-tickfont-size",
-                "14",
-            ],
-            {
-                "fixation_colorbar_tickfont_size": 9,
-                "heatmap_colorbar_tickfont_size": 14,
-            },
-        ),
-    ],
-)
-def test_render_keeps_the_v0_33_colorbar_flags(tmp_path, monkeypatch, flags, expected):
-    """A command written for v0.33.0 still runs."""
-    from scanpath_studio import api
-
-    captured = {}
-
-    def fake_plot(words, fixations, participant=None, trial=None, **kwargs):
-        captured.update(kwargs)
-        return "FIG"
-
-    monkeypatch.setattr(api, "plot_scanpath", fake_plot)
-    monkeypatch.setattr(api, "save_figure", lambda fig, path, **k: path)
-    cli.main(["render", "--sample", *flags, "-o", str(tmp_path / "x.html")])
-    bars = {k: v for k, v in captured.items() if "colorbar" in k}
-    assert bars == expected
-    help_text = cli._render_parser().format_help()
-    assert "--colorbars" not in help_text and "--colorbar-tickangle" not in help_text
-
-
 def test_render_forwards_linear_reading_flags(tmp_path, monkeypatch):
     # --saccade-arcs / --snap-fixations (+ --snap-position) reach the figure
     # builder.
@@ -1028,8 +976,10 @@ def test_render_compare_with_writes_a_figure(tmp_path):
             _SAMPLE_PARTICIPANT,
             "-t",
             _SAMPLE_TRIAL_A,
-            "--compare-with",
-            f"{_SAMPLE_PARTICIPANT}:{_SAMPLE_TRIAL_B}",
+            "--compare-participant",
+            _SAMPLE_PARTICIPANT,
+            "--compare-trial",
+            _SAMPLE_TRIAL_B,
             "-o",
             str(out),
         ]
@@ -1048,8 +998,10 @@ def test_render_compare_layouts(tmp_path, layout):
             _SAMPLE_PARTICIPANT,
             "-t",
             _SAMPLE_TRIAL_A,
-            "--compare-with",
-            f"{_SAMPLE_PARTICIPANT}:{_SAMPLE_TRIAL_B}",
+            "--compare-participant",
+            _SAMPLE_PARTICIPANT,
+            "--compare-trial",
+            _SAMPLE_TRIAL_B,
             "--compare-layout",
             layout,
             "-o",
@@ -1079,8 +1031,10 @@ def test_render_compare_forwards_layout_and_stimulus(tmp_path, monkeypatch):
             _SAMPLE_PARTICIPANT,
             "-t",
             _SAMPLE_TRIAL_A,
-            "--compare-with",
-            f"{_SAMPLE_PARTICIPANT}:{_SAMPLE_TRIAL_B}",
+            "--compare-participant",
+            _SAMPLE_PARTICIPANT,
+            "--compare-trial",
+            _SAMPLE_TRIAL_B,
             "--compare-layout",
             "stacked",
             "--compare-stimulus",
@@ -1091,28 +1045,6 @@ def test_render_compare_forwards_layout_and_stimulus(tmp_path, monkeypatch):
     )
     assert seen["layout"] == "stacked"
     assert seen["compare_stimulus"] == "b"
-
-
-@pytest.mark.parametrize("bad", ["nocolon", ":t1", "p1:", ""])
-def test_render_compare_with_rejects_a_malformed_pair(tmp_path, bad):
-    with pytest.raises(SystemExit) as excinfo:
-        cli.main(
-            [
-                "render",
-                "--sample",
-                "--compare-with",
-                bad,
-                "-o",
-                str(tmp_path / "cmp.html"),
-            ]
-        )
-    assert "PARTICIPANT:TRIAL" in str(excinfo.value)
-
-
-def test_render_compare_with_splits_on_the_last_colon():
-    assert cli._parse_compare_with("p01:t03") == ("p01", "t03")
-    # A participant id containing a colon still resolves — the trial is the tail.
-    assert cli._parse_compare_with("lab:p01:t03") == ("lab:p01", "t03")
 
 
 def test_render_compare_across_two_datasets(tmp_path):
@@ -1134,8 +1066,10 @@ def test_render_compare_across_two_datasets(tmp_path):
             _SAMPLE_PARTICIPANT,
             "-t",
             _SAMPLE_TRIAL_A,
-            "--compare-with",
-            f"{_SAMPLE_PARTICIPANT}:{_SAMPLE_TRIAL_B}",
+            "--compare-participant",
+            _SAMPLE_PARTICIPANT,
+            "--compare-trial",
+            _SAMPLE_TRIAL_B,
             "--compare-words",
             str(words_path),
             "--compare-fixations",
@@ -1172,8 +1106,10 @@ def test_render_compare_overlay_refuses_two_different_screens(tmp_path):
                 _SAMPLE_PARTICIPANT,
                 "-t",
                 _SAMPLE_TRIAL_A,
-                "--compare-with",
-                f"{_SAMPLE_PARTICIPANT}:{_SAMPLE_TRIAL_B}",
+                "--compare-participant",
+                _SAMPLE_PARTICIPANT,
+                "--compare-trial",
+                _SAMPLE_TRIAL_B,
                 "--compare-words",
                 str(words_path),
                 "--compare-fixations",
@@ -1311,8 +1247,10 @@ def test_render_compare_with_rejects_all_screens(tmp_path):
             [
                 "render",
                 "--sample",
-                "--compare-with",
-                f"{_SAMPLE_PARTICIPANT}:{_SAMPLE_TRIAL_B}",
+                "--compare-participant",
+                _SAMPLE_PARTICIPANT,
+                "--compare-trial",
+                _SAMPLE_TRIAL_B,
                 "--all-screens",
                 "-o",
                 str(tmp_path / "cmp.html"),
@@ -1322,7 +1260,7 @@ def test_render_compare_with_rejects_all_screens(tmp_path):
 
 
 def test_render_animate_with_compare_co_animates(tmp_path, monkeypatch):
-    """`--animate --compare-with` co-animates rather than silently dropping
+    """`--animate --compare-participant …` co-animates rather than silently dropping
     the comparison.
 
     The app renders a dual co-animation when both modes are on, so the CLI
@@ -1347,8 +1285,10 @@ def test_render_animate_with_compare_co_animates(tmp_path, monkeypatch):
             _SAMPLE_PARTICIPANT,
             "-t",
             _SAMPLE_TRIAL_A,
-            "--compare-with",
-            f"{_SAMPLE_PARTICIPANT}:{_SAMPLE_TRIAL_B}",
+            "--compare-participant",
+            _SAMPLE_PARTICIPANT,
+            "--compare-trial",
+            _SAMPLE_TRIAL_B,
             "--animate",
             "-o",
             str(out),
@@ -1378,8 +1318,10 @@ def test_render_animate_compare_rejects_two_screens(tmp_path):
                 _SAMPLE_PARTICIPANT,
                 "-t",
                 _SAMPLE_TRIAL_A,
-                "--compare-with",
-                f"{_SAMPLE_PARTICIPANT}:{_SAMPLE_TRIAL_B}",
+                "--compare-participant",
+                _SAMPLE_PARTICIPANT,
+                "--compare-trial",
+                _SAMPLE_TRIAL_B,
                 "--compare-words",
                 str(words_path),
                 "--compare-fixations",
@@ -1425,8 +1367,10 @@ def test_render_animate_compare_reads_an_unstated_screen_off_the_data(tmp_path):
                 _SAMPLE_PARTICIPANT,
                 "-t",
                 _SAMPLE_TRIAL_A,
-                "--compare-with",
-                f"{_SAMPLE_PARTICIPANT}:{_SAMPLE_TRIAL_B}",
+                "--compare-participant",
+                _SAMPLE_PARTICIPANT,
+                "--compare-trial",
+                _SAMPLE_TRIAL_B,
                 "--compare-words",
                 str(words_path),
                 "--compare-fixations",
@@ -1446,7 +1390,7 @@ def test_render_animate_compare_reads_an_unstated_screen_off_the_data(tmp_path):
 
 
 def test_render_animate_compare_leaves_one_datasets_pair_alone(tmp_path):
-    """--compare-with alone draws B from A's dataset, so a stated --canvas
+    """--compare-participant/--compare-trial alone draw B from A's dataset, so a stated --canvas
     that B's own extents would not infer must not refuse the pair."""
     out = tmp_path / "dual.html"
     cli.main(
@@ -1457,8 +1401,10 @@ def test_render_animate_compare_leaves_one_datasets_pair_alone(tmp_path):
             _SAMPLE_PARTICIPANT,
             "-t",
             _SAMPLE_TRIAL_A,
-            "--compare-with",
-            f"{_SAMPLE_PARTICIPANT}:{_SAMPLE_TRIAL_B}",
+            "--compare-participant",
+            _SAMPLE_PARTICIPANT,
+            "--compare-trial",
+            _SAMPLE_TRIAL_B,
             "--canvas",
             "1680x1050",
             "--animate",
@@ -1505,7 +1451,7 @@ def test_the_replay_takes_the_fixation_index_window_too(tmp_path, monkeypatch):
 
 def test_a_comparison_takes_the_fixation_index_window_too(tmp_path, monkeypatch):
     """The compare branch passes `fix_index_range` to `compare_scanpaths`, so
-    `--compare-with --fix-index-range 1:10` does not draw both whole trials."""
+    `--compare-participant … --fix-index-range 1:10` does not draw both whole trials."""
     from scanpath_studio import api
 
     captured = {}
@@ -1525,8 +1471,10 @@ def test_a_comparison_takes_the_fixation_index_window_too(tmp_path, monkeypatch)
             _SAMPLE_PARTICIPANT,
             "-t",
             _SAMPLE_TRIAL_A,
-            "--compare-with",
-            f"{_SAMPLE_PARTICIPANT}:{_SAMPLE_TRIAL_B}",
+            "--compare-participant",
+            _SAMPLE_PARTICIPANT,
+            "--compare-trial",
+            _SAMPLE_TRIAL_B,
             "--fix-index-range",
             "1:10",
             "-o",
@@ -1817,8 +1765,10 @@ def test_compare_stimulus_on_a_split_layout_is_named_as_ignored(
             _SAMPLE_PARTICIPANT,
             "-t",
             _SAMPLE_TRIAL_A,
-            "--compare-with",
-            f"{_SAMPLE_PARTICIPANT}:{_SAMPLE_TRIAL_B}",
+            "--compare-participant",
+            _SAMPLE_PARTICIPANT,
+            "--compare-trial",
+            _SAMPLE_TRIAL_B,
             "--compare-layout",
             layout,
             "--compare-stimulus",
@@ -1840,8 +1790,10 @@ def test_compare_stimulus_on_an_overlay_is_not_warned_about(tmp_path, capsys):
             _SAMPLE_PARTICIPANT,
             "-t",
             _SAMPLE_TRIAL_A,
-            "--compare-with",
-            f"{_SAMPLE_PARTICIPANT}:{_SAMPLE_TRIAL_B}",
+            "--compare-participant",
+            _SAMPLE_PARTICIPANT,
+            "--compare-trial",
+            _SAMPLE_TRIAL_B,
             "--compare-stimulus",
             "b",
             "-o",

@@ -181,7 +181,6 @@ def _groups_app():
             fixations,
             viz_settings={},
             canvas_width=2560,
-            canvas_height=1440,
             base_font_size=16,
             font_family="Arial",
         )
@@ -338,7 +337,7 @@ from scanpath_studio import tabs
 tabs.render_group_comparison_tab(
     pd.DataFrame({"first_fixation_ms": [100.0, None, 300.0]}),
     pd.DataFrame(),
-    viz_settings={}, canvas_width=700, canvas_height=460,
+    viz_settings={}, canvas_width=700,
     base_font_size=14, font_family="Arial",
 )
 """

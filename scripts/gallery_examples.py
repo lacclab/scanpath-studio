@@ -368,7 +368,7 @@ BY_SLUG = {example.slug: example for example in EXAMPLES}
 
 
 @cache
-def _build(slug: str, preview: bool = False) -> dict:
+def _build(slug: str) -> dict:
     return BY_SLUG[slug].build()
 
 
@@ -376,7 +376,7 @@ def gallery_cards() -> str:
     """Compact links with previews of the same example figures, including replay."""
     cards = []
     for example in EXAMPLES:
-        figure = embed(_build(example.slug, preview=True)["fig"], preview=True)
+        figure = embed(_build(example.slug)["fig"], preview=True)
         cards.append(
             f'<a class="sps-gallery-card" href="{example.slug}/">'
             f'<div aria-hidden="true">{figure}</div>'

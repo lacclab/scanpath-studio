@@ -1823,7 +1823,7 @@ def select_trial(
     leading_renderer=None,
     filter_renderer=None,
     trailing_renderer=None,
-) -> tuple[str | None, str | None, str, str | None]:
+) -> tuple[str | None, str | None, str | None]:
     """Pick a specific trial from the (already-narrowed) pool.
 
     The pool is narrowed by the inline **Narrow by** Text / Participant
@@ -1850,9 +1850,7 @@ def select_trial(
     reading time). Without them the sort still offers the column-based orderings.
 
     Returns:
-        Tuple of (participant_id, trial_id, selection_mode, selected_text).
-        ``selection_mode`` is always ``"Trial"`` (kept for
-        :func:`build_comparison_options`' signature, which ignores it).
+        Tuple of (participant_id, trial_id, selected_text).
     """
     if combos.empty:
         st.warning(
@@ -1880,7 +1878,7 @@ def select_trial(
         fixations=fixations,
     )
 
-    return participant, trial, "Trial", text
+    return participant, trial, text
 
 
 # -----------------------------------------------------------------------------
@@ -2020,7 +2018,6 @@ def _trial_id_remainder(trial_id: str, text_id: str, participant_id: str) -> str
 
 def build_comparison_options(
     combos: pd.DataFrame,
-    selection_mode: str,
     primary_participant: str,
     primary_trial: str,
     primary_text: str | None,

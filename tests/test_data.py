@@ -1,7 +1,6 @@
 """Tests for data.py module."""
 
 import warnings
-from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
@@ -20,18 +19,19 @@ from scanpath_studio.data import (
     filter_data,
     filter_raw_gaze,
     frame_fingerprint,
-    infer_fix_schema,
-    infer_raw_gaze_schema,
-    infer_word_schema,
     normalize_fixations,
     normalize_raw_gaze,
     normalize_words,
     pick_column,
     propose_fix_schema,
+    propose_raw_gaze_schema,
     propose_word_schema,
     reset_fingerprint_memo,
     trial_id_series,
     trial_mapping_columns,
+    validate_fix_schema,
+    validate_raw_gaze_schema,
+    validate_word_schema,
 )
 
 
@@ -456,11 +456,11 @@ class TestDefaultBoxFormat:
         assert _default_box_format({}) == BOX_FORMAT_EDGES
 
 
-class TestInferWordSchema:
-    """Tests for infer_word_schema function."""
+class TestAutoDetectedWordSchema:
+    """The Words mapping `propose_word_schema` detects, as `validate_word_schema`
+    judges it."""
 
-    @patch("scanpath_studio.data.st")
-    def test_infer_word_schema_success(self, mock_st):
+    def test_a_complete_table_maps_every_required_field(self):
         df = pd.DataFrame(
             {
                 "participant_id": ["p1"],
@@ -473,21 +473,18 @@ class TestInferWordSchema:
                 "IA_LABEL": ["word"],
             }
         )
-        schema = infer_word_schema(df)
-        assert schema is not None
+        schema = propose_word_schema(df)
+        assert not validate_word_schema(schema)
         assert schema["participant"] == "participant_id"
         assert schema["trial"] == "trial_id"
         assert schema["word_id"] == "IA_ID"
         assert schema["left"] == "IA_LEFT"
 
-    @patch("scanpath_studio.data.st")
-    def test_infer_word_schema_missing_required(self, mock_st):
+    def test_missing_required_fields_are_reported(self):
         df = pd.DataFrame({"col1": [1]})
-        schema = infer_word_schema(df)
-        assert schema is None
+        assert validate_word_schema(propose_word_schema(df))
 
-    @patch("scanpath_studio.data.st")
-    def test_infer_word_schema_missing_coordinates(self, mock_st):
+    def test_missing_coordinates_are_reported(self):
         df = pd.DataFrame(
             {
                 "participant_id": ["p1"],
@@ -495,15 +492,14 @@ class TestInferWordSchema:
                 "IA_ID": [1],
             }
         )
-        schema = infer_word_schema(df)
-        assert schema is None
+        assert validate_word_schema(propose_word_schema(df))
 
 
-class TestInferFixSchema:
-    """Tests for infer_fix_schema function."""
+class TestAutoDetectedFixSchema:
+    """The fixations mapping `propose_fix_schema` detects, as
+    `validate_fix_schema` judges it."""
 
-    @patch("scanpath_studio.data.st")
-    def test_infer_fix_schema_success(self, mock_st):
+    def test_a_complete_table_maps_every_required_field(self):
         df = pd.DataFrame(
             {
                 "participant_id": ["p1"],
@@ -513,25 +509,23 @@ class TestInferFixSchema:
                 "CURRENT_FIX_DURATION": [250],
             }
         )
-        schema = infer_fix_schema(df)
-        assert schema is not None
+        schema = propose_fix_schema(df)
+        assert not validate_fix_schema(schema)
         assert schema["participant"] == "participant_id"
         assert schema["x"] == "CURRENT_FIX_X"
         assert schema["y"] == "CURRENT_FIX_Y"
         assert schema["duration"] == "CURRENT_FIX_DURATION"
 
-    @patch("scanpath_studio.data.st")
-    def test_infer_fix_schema_missing_required(self, mock_st):
+    def test_missing_required_fields_are_reported(self):
         df = pd.DataFrame({"col1": [1]})
-        schema = infer_fix_schema(df)
-        assert schema is None
+        assert validate_fix_schema(propose_fix_schema(df))
 
 
-class TestInferRawGazeSchema:
-    """Tests for infer_raw_gaze_schema function."""
+class TestAutoDetectedRawGazeSchema:
+    """The raw gaze mapping `propose_raw_gaze_schema` detects, as
+    `validate_raw_gaze_schema` judges it."""
 
-    @patch("scanpath_studio.data.st")
-    def test_infer_raw_gaze_schema_success(self, mock_st):
+    def test_a_complete_table_maps_every_required_field(self):
         df = pd.DataFrame(
             {
                 "participant_id": ["p1"],
@@ -541,18 +535,16 @@ class TestInferRawGazeSchema:
                 "timestamp": [0],
             }
         )
-        schema = infer_raw_gaze_schema(df)
-        assert schema is not None
+        schema = propose_raw_gaze_schema(df)
+        assert not validate_raw_gaze_schema(schema)
         assert schema["participant"] == "participant_id"
         assert schema["trial"] == "trial_id"
         assert schema["x"] == "x"
         assert schema["y"] == "y"
 
-    @patch("scanpath_studio.data.st")
-    def test_infer_raw_gaze_schema_missing_required(self, mock_st):
+    def test_missing_required_fields_are_reported(self):
         df = pd.DataFrame({"col1": [1]})
-        schema = infer_raw_gaze_schema(df)
-        assert schema is None
+        assert validate_raw_gaze_schema(propose_raw_gaze_schema(df))
 
 
 class TestNormalizeWords:
@@ -1874,14 +1866,10 @@ class TestCoerceFlag:
 
     def test_the_bundled_demo_no_longer_flags_every_row(self):
         """EyeLink flags must keep their recorded values during normalization."""
-        from scanpath_studio.data import (
-            infer_word_schema,
-            load_sample_data,
-            normalize_words,
-        )
+        from scanpath_studio.data import load_sample_data, normalize_words
 
         words_raw, _ = load_sample_data()
-        words = normalize_words(words_raw, infer_word_schema(words_raw))
+        words = normalize_words(words_raw, propose_word_schema(words_raw))
         for col in ("regression_in_flag", "regression_out_flag"):
             assert words[col].any(), f"{col} is all False"
             assert not words[col].all(), f"{col} is all True"

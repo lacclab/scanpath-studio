@@ -1317,12 +1317,6 @@ def _saccade_filter_badge(key: str = "global_saccade_classes") -> str:
 # deterministic: returning to Scanpath cannot keep a colour, size, filter or
 # geometry edit made in Custom. The persistent Custom tile owns that hand-tuned
 # state and restores it exactly when selected again.
-_ILLUSTRATION_OVERRIDE_KEYS = (
-    "global_saccade_render_mode",
-    "global_fixation_snap_to_line",
-    "global_saccade_color_mode",
-    "global_fixation_opacity",
-)
 _PRE_ILLUSTRATION_STATE = "_quick_view_pre_illustration"
 _QUICK_VIEW_SELECTION_KEY = "_quick_view_selection"
 _QUICK_VIEW_CUSTOM_STATE = "_quick_view_custom_state"
@@ -3537,7 +3531,6 @@ RAW_GAZE_FIELD_SPECS: list[dict] = [
 
 
 def _assemble_mapping(
-    df: pd.DataFrame,
     field_specs: list[dict],
     proposed: dict[str, str | None],
     only_keys: list[str] | None,
@@ -3913,7 +3906,6 @@ def column_mapping_from_state(
         return list(st.session_state[state_key])
 
     return _assemble_mapping(
-        df,
         field_specs,
         proposed,
         None,
@@ -4364,7 +4356,6 @@ def column_mapping_ui(
             return list(chosen_cols)
 
         mapping = _assemble_mapping(
-            df,
             field_specs,
             proposed,
             only_keys,
@@ -6651,7 +6642,6 @@ def _render_fix_range_slider(
 
 def _seed_viz_state(
     trial_fixations: pd.DataFrame,
-    base_font_size: int,
     words: pd.DataFrame | None,
     raw_gaze: pd.DataFrame | None = None,
 ) -> tuple[list[str], list[str], list[str]]:
@@ -7011,7 +7001,6 @@ def _collect_viz_settings(
     trial_fixations: pd.DataFrame,
     words: pd.DataFrame | None,
     *,
-    numeric_fields: list[str] | None = None,
     highlight_options: list[str] | None = None,
 ) -> dict:
     """Build the viz-settings dict from session_state (pure — renders nothing).
@@ -7347,7 +7336,6 @@ def _collect_viz_settings(
 
 def viz_settings_from_state(
     trial_fixations: pd.DataFrame,
-    base_font_size: int,
     words: pd.DataFrame | None = None,
     raw_gaze: pd.DataFrame | None = None,
 ) -> dict:
@@ -7358,20 +7346,14 @@ def viz_settings_from_state(
     with the scanpath rail (which renders the actual widgets via
     ``render_plot_controls``) on whatever the user last set.
     """
-    _, numeric_fields, highlight_options = _seed_viz_state(
-        trial_fixations, base_font_size, words, raw_gaze
-    )
+    _, _, highlight_options = _seed_viz_state(trial_fixations, words, raw_gaze)
     return _collect_viz_settings(
-        trial_fixations,
-        words,
-        numeric_fields=numeric_fields,
-        highlight_options=highlight_options,
+        trial_fixations, words, highlight_options=highlight_options
     )
 
 
 def corpus_style_controls(
     trial_fixations: pd.DataFrame,
-    base_font_size: int,
     *,
     words: pd.DataFrame | None = None,
     raw_gaze: pd.DataFrame | None = None,
@@ -7390,7 +7372,7 @@ def corpus_style_controls(
     size, fonts, line spacing, background — so the view that consumes them needs
     a way to change them.
     """
-    _seed_viz_state(trial_fixations, base_font_size, words, raw_gaze)
+    _seed_viz_state(trial_fixations, words, raw_gaze)
     target = host or st
     with target.popover(
         "Figure style",
@@ -7442,9 +7424,7 @@ def corpus_style_controls(
         )
         if canvas_renderer is not None:
             canvas_renderer(style_panel)
-    return viz_settings_from_state(
-        trial_fixations, base_font_size, words=words, raw_gaze=raw_gaze
-    )
+    return viz_settings_from_state(trial_fixations, words=words, raw_gaze=raw_gaze)
 
 
 #: What an unavailable layer switch says during replay.
@@ -7704,7 +7684,6 @@ def render_viz_reset(host) -> None:
 
 def render_plot_controls(
     trial_fixations: pd.DataFrame,
-    base_font_size: int,
     *,
     host=None,
     view_host=None,
@@ -7757,7 +7736,7 @@ def render_plot_controls(
     """
     # Seed every widget's default before any widget renders (see `_pin`).
     color_fields, numeric_fields, highlight_options = _seed_viz_state(
-        trial_fixations, base_font_size, words, raw_gaze
+        trial_fixations, words, raw_gaze
     )
     if not numeric_fields:
         st.error(
@@ -9908,10 +9887,7 @@ def render_plot_controls(
     # exactly; then fill in the per-scanpath comparison styling, shown only when
     # the Compare toggle (rail plot-controls section) is on, so all styling sits here.
     settings = _collect_viz_settings(
-        trial_fixations,
-        words,
-        numeric_fields=numeric_fields,
-        highlight_options=highlight_options,
+        trial_fixations, words, highlight_options=highlight_options
     )
     # The per-scanpath comparison styling is rendered inline under each layer's
     # popover (Fixation / Saccade) above; here we just collect it from the keys.

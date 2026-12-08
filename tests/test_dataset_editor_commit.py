@@ -10,6 +10,8 @@ from __future__ import annotations
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from tests.conftest import is_restored
+
 
 def _editor_app(kind: str = "fixations") -> None:
     import pandas as pd
@@ -603,7 +605,7 @@ class TestNameDescriptionAndMetadataWaitForSave:
         app.apply_editor_restore()
         assert state[md.SESSION_KEY] is original
         # Its file is no longer in the uploader: it is back as a restored table.
-        assert md.is_restored(state, "participant")
+        assert is_restored(state, "participant")
         assert "participant_metadata_upload" not in state
 
     def test_an_untouched_table_is_left_alone(self, monkeypatch):

@@ -174,8 +174,10 @@ class TestTheCli:
                 "l37_273",
                 "-t",
                 "l37_273_2_1_1_Ele",
-                "--compare-with",
-                "l37_273:l37_273_2_1_3_Adv",
+                "--compare-participant",
+                "l37_273",
+                "--compare-trial",
+                "l37_273_2_1_3_Adv",
                 "--compare-fixation-flag",
                 "short=hide,threshold_ms=90",
                 "--compare-saccade-classes",
@@ -192,7 +194,7 @@ class TestTheCli:
         assert "fixation_flags" not in seen  # A is left alone
 
     def test_the_compare_flags_need_a_comparison(self, tmp_path):
-        with pytest.raises(SystemExit, match="--compare-with"):
+        with pytest.raises(SystemExit, match="--compare-participant"):
             cli.main(
                 [
                     "render",

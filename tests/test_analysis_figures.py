@@ -41,12 +41,11 @@ from scanpath_studio.constants import DEFAULT_MARKER_SIZE_RANGE
 from scanpath_studio.data import (
     correct_word_id_offset,
     derive_trial_index,
-    infer_fix_schema,
-    infer_word_schema,
     load_sample_data,
     normalize_fixations,
     normalize_words,
 )
+from tests.conftest import infer_fix_schema, infer_word_schema
 
 # Canvas/font args every analysis builder takes.
 _FW = dict(canvas_width=700, base_font_size=12, font_family="Arial")
@@ -69,7 +68,7 @@ def demo():
     fixations = normalize_fixations(fixations_raw, infer_fix_schema(fixations_raw))
     words = words[words["screen_id"] == "Paragraph"]
     fixations = fixations[fixations["screen_id"] == "Paragraph"]
-    fixations = ensure_fixation_enrichment(fixations, words)
+    fixations = ensure_fixation_enrichment(fixations)
     text_col = next(
         c
         for c in ("unique_text_id", "text_id", "unique_paragraph_id")

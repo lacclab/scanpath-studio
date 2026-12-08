@@ -2673,20 +2673,6 @@ def apply_export_scope(combos: pd.DataFrame, options: ExportOptions) -> pd.DataF
     return _apply_scope(combos, options)
 
 
-def plan_export(
-    combos: pd.DataFrame,
-    words: pd.DataFrame,
-    fixations: pd.DataFrame,
-    options: ExportOptions,
-    raw_gaze: pd.DataFrame | None = None,
-) -> ExportPlan:
-    """The trial, screen and figure-file counts :func:`bulk_export` will
-    produce for these inputs and ``options``."""
-    scoped = _apply_scope(combos, options)
-    trials, units = count_export(scoped, words, fixations, raw_gaze, options.screens)
-    return plan_from_counts(trials, units, options)
-
-
 def count_export_units(
     combos: pd.DataFrame,
     words: pd.DataFrame,
@@ -3795,7 +3781,6 @@ def bulk_export(
                     cfg["raw_gaze"].update(
                         available=True,
                         points=len(trial_raw_gaze),
-                        synthesized=bool(settings.get("raw_gaze_synthesized")),
                     )
                 data = json.dumps(cfg, indent=2).encode("utf-8")
                 path = _path("plot_config", "json")
@@ -3816,9 +3801,7 @@ def bulk_export(
                 measured = trial_words
                 enriched = not trial_fix.empty and not trial_words.empty
                 analysis_fix = (
-                    enrich_fixations(
-                        assign_fixations_to_words(trial_fix, trial_words), trial_words
-                    )
+                    enrich_fixations(assign_fixations_to_words(trial_fix, trial_words))
                     if enriched
                     else trial_fix
                 )

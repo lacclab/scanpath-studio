@@ -132,8 +132,10 @@ def test_the_cli_draws_raw_gaze_in_a_comparison(tmp_path, capsys):
             A[0],
             "-t",
             A[1],
-            "--compare-with",
-            f"{B[0]}:{B[1]}",
+            "--compare-participant",
+            B[0],
+            "--compare-trial",
+            B[1],
             "-o",
             str(out),
         ]
@@ -152,8 +154,10 @@ def test_compare_raw_gaze_needs_a_second_dataset(tmp_path):
                 A[0],
                 "-t",
                 A[1],
-                "--compare-with",
-                f"{B[0]}:{B[1]}",
+                "--compare-participant",
+                B[0],
+                "--compare-trial",
+                B[1],
                 "--compare-raw-gaze",
                 str(tmp_path / "gaze.csv"),
                 "-o",
@@ -187,7 +191,7 @@ def test_the_note_outside_compare_names_this_trial():
 
 
 def test_compare_raw_gaze_needs_compare_with(tmp_path):
-    with pytest.raises(SystemExit, match="pass --compare-with"):
+    with pytest.raises(SystemExit, match="pass --compare-participant"):
         cli.main(
             [
                 "render",
@@ -198,29 +202,6 @@ def test_compare_raw_gaze_needs_compare_with(tmp_path):
                 str(tmp_path / "out.html"),
             ]
         )
-
-
-def test_the_rail_peeks_at_bs_dataset_for_samples():
-    """The rail is drawn before B loads, so whether B's dataset has
-    raw gaze is read without loading it."""
-    import pandas as pd
-    import streamlit as st
-
-    from scanpath_studio.compare_source import THIS_DATASET, source_has_raw_gaze
-    from scanpath_studio.constants import DEMO_CHOICE
-
-    st.session_state["_datasets"] = {
-        "with": {"raw_gaze": pd.DataFrame({"x": [1.0]})},
-        "without": {"raw_gaze": pd.DataFrame()},
-    }
-    try:
-        assert source_has_raw_gaze(DEMO_CHOICE)
-        assert source_has_raw_gaze("with")
-        assert not source_has_raw_gaze("without")
-        assert not source_has_raw_gaze(THIS_DATASET)
-        assert not source_has_raw_gaze("PoTeC — Potsdam Textbook Corpus")
-    finally:
-        del st.session_state["_datasets"]
 
 
 def test_a_snippet_whose_samples_are_all_bs_loads_none_for_a():

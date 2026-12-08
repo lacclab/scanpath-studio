@@ -199,7 +199,7 @@ def _maximal_state(kind: str) -> cs.FigureState:
         participant=TRIAL[0],
         trial=TRIAL[1],
         # A comparison needs its B; so does the co-animation, whose B-side
-        # options `render` refuses without `--compare-with`.
+        # options `render` refuses without `--compare-participant`.
         compare=(
             cs.CompareTarget(participant=OTHER[0], trial=OTHER[1])
             if kind in ("comparison", "animation")
@@ -293,7 +293,7 @@ def _spy(monkeypatch, name: str) -> dict:
 
 
 _BASE = ["render", "--sample", "-p", TRIAL[0], "-t", TRIAL[1], "-o", "unused.html"]
-_COMPARE = ["--compare-with", f"{OTHER[0]}:{OTHER[1]}"]
+_COMPARE = ["--compare-participant", OTHER[0], "--compare-trial", OTHER[1]]
 
 
 @pytest.mark.parametrize(
@@ -545,9 +545,9 @@ def test_a_raw_gaze_mapping_names_the_columns(monkeypatch, tmp_path):
     [
         (["--sample-raw-gaze", "--raw-gaze", "x.csv"], "not both"),
         (["--raw-gaze-schema", "{}"], "pass --raw-gaze too"),
-        (["--compare-legend"], "--compare-with"),
-        (["--style-a", "opacity=0.5"], "--compare-with"),
-        (["--stimulus-image-b", "b.png"], "--compare-with"),
+        (["--compare-legend"], "--compare-participant"),
+        (["--style-a", "opacity=0.5"], "--compare-participant"),
+        (["--stimulus-image-b", "b.png"], "--compare-participant"),
     ],
 )
 def test_a_flag_without_what_it_describes_is_refused(argv, expected):
@@ -813,7 +813,7 @@ def test_every_new_comparison_option_round_trips(monkeypatch, capsys, tmp_path):
 
 
 def test_the_co_animation_round_trips(monkeypatch, capsys):
-    """`--compare-with` is written for the two-reading replay too: the
+    """`--compare-participant` is written for the two-reading replay too: the
     labels, the stimulus and the legend are refused without it."""
     first, second, printed = _round_trip(
         monkeypatch,

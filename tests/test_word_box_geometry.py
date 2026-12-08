@@ -235,8 +235,6 @@ class TestDependentConsumers:
             plots.go.Figure(),
             words,
             fixations,
-            x_field="x",
-            y_field="y",
             weights=None,
             heatmap_colorscale="Viridis",
             heatmap_range=None,
@@ -258,8 +256,6 @@ class TestDependentConsumers:
             plots.go.Figure(),
             words,
             _fixation(491.0, timestamp_ms=0.0),
-            x_field="x",
-            y_field="y",
             weights=None,
             heatmap_colorscale="Viridis",
             heatmap_range=None,
@@ -355,11 +351,8 @@ class TestTheGlyphsStayWhereTheStimulusHadThem:
 
 def test_the_bundled_demo_is_recognised_as_a_tiling_layout():
     """The bundled demo is detected as tiling, with a 19 px space."""
-    from scanpath_studio.data import (
-        infer_word_schema,
-        load_sample_data,
-        normalize_words,
-    )
+    from scanpath_studio.data import load_sample_data, normalize_words
+    from tests.conftest import infer_word_schema
 
     words_raw, _ = load_sample_data()
     words = normalize_words(words_raw, infer_word_schema(words_raw))

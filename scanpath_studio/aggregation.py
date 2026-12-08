@@ -1465,9 +1465,7 @@ def progressive_regressive_counts(
     return out[cols].sort_values("trial_id").reset_index(drop=True)
 
 
-def ensure_fixation_enrichment(
-    fixations: pd.DataFrame, words: pd.DataFrame
-) -> pd.DataFrame:
+def ensure_fixation_enrichment(fixations: pd.DataFrame) -> pd.DataFrame:
     """Add ``is_regression`` / ``saccade_amplitude`` to ``fixations`` if missing.
 
     The pre-aggregated OneStop path keeps the EyeLink IA measures on *words* and
@@ -1483,7 +1481,7 @@ def ensure_fixation_enrichment(
     try:
         from .measures import enrich_fixations
 
-        return enrich_fixations(fixations, words)
+        return enrich_fixations(fixations)
     except Exception:  # pragma: no cover - defensive
         return fixations
 

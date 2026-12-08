@@ -49,8 +49,10 @@ DATA_WORK = [
     (data, "normalize_fixations"),
     (data, "normalize_raw_gaze"),
     (data, "harmonize_frames"),
-    (data, "infer_word_schema"),
-    (data, "infer_fix_schema"),
+    # The auto-detected mappings, kept per table (`app._proposed_schema`): the
+    # Words one reads cells, not only the header.
+    (data, "propose_word_schema"),
+    (data, "propose_fix_schema"),
     (data, "filter_to_keys"),
     (data, "trial_keys"),
     (measures, "compute_per_word_measures"),

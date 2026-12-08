@@ -1277,11 +1277,6 @@ def _color_lab(color: str) -> tuple[float, float, float] | None:
     return 116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)
 
 
-def _delta_e(a: tuple[float, float, float], b: tuple[float, float, float]) -> float:
-    """CIE76 colour difference ΔE*ab."""
-    return math.dist(a, b)
-
-
 def _label_digest(label: str) -> bytes:
     return hashlib.sha256(label.encode("utf-8")).digest()
 
@@ -4951,8 +4946,6 @@ def _render_scanpath_figure(
                 fig,
                 words,
                 fixations,
-                x_field=x_field,
-                y_field=y_field,
                 weights=weights,
                 heatmap_colorscale=heatmap_colorscale,
                 heatmap_range=heatmap_range,
@@ -5574,8 +5567,6 @@ def _add_word_level_heatmap(
     words: pd.DataFrame,
     fixations: pd.DataFrame,
     *,
-    x_field: str,
-    y_field: str,
     weights: pd.Series | None,
     heatmap_colorscale: str,
     heatmap_range: tuple[float, float] | None,
@@ -6265,23 +6256,6 @@ def _revealed_arrow_xy(all_x, all_y, seg_index, kk):
     return xs, ys
 
 
-def animation_playback_ms(
-    fixations_list, playback_speed, *, grid_step_ms=None, max_frames=None
-):
-    """Reading span and *actual* animation runtime for the given scanpath(s).
-
-    Returns ``(reading_span_ms, playback_ms)``. ``playback_ms`` is what the replay
-    takes: the wall-clock player (:func:`animation_player_post_script`) reaches the
-    last frame once ``reading_span_ms / playback_speed`` has elapsed, so that is
-    the time the side panel quotes and a GIF/MP4 lasts. Both 0 when there
-    are no fixations.
-    """
-    summary = animation_timeline_summary(
-        fixations_list, playback_speed, grid_step_ms=grid_step_ms, max_frames=max_frames
-    )
-    return summary["reading_span_ms"], summary["playback_ms"]
-
-
 def animation_timeline_summary(
     fixations_list, playback_speed, *, grid_step_ms=None, max_frames=None
 ) -> dict:
@@ -6297,6 +6271,10 @@ def animation_timeline_summary(
     can name it. ``recorded_clock`` is ``True`` only when every scanpath plays
     on its recorded onsets; otherwise ``reading_span_ms`` is (at least partly)
     summed fixation time, which the side panel must not call a trial duration.
+    ``playback_ms`` is what the replay actually takes: the wall-clock player
+    (:func:`animation_player_post_script`) reaches the last frame once
+    ``reading_span_ms / playback_speed`` has elapsed, so that is the time the
+    side panel quotes and a GIF/MP4 lasts. Both are 0 with no fixations.
     """
     requested = float(grid_step_ms if grid_step_ms else _ANIM_GRID_STEP_MS)
     specs = _scanpath_anim_specs(
@@ -7308,8 +7286,8 @@ def _render_scanpath_animation(
     every HTML surface embeds (:func:`animation_player_post_script`) shows each
     frame once its reading time over ``playback_speed`` has elapsed, so the
     whole replay takes
-    ``reading_span / playback_speed`` — exactly what
-    :func:`animation_playback_ms` reports (and the side panel quotes).
+    ``reading_span / playback_speed`` — exactly the ``playback_ms``
+    :func:`animation_timeline_summary` reports (and the side panel quotes).
 
     With two scanpaths each trail wears its own style — ``style_a`` /
     ``style_b``, resolved exactly as :func:`make_comparison_figure` resolves

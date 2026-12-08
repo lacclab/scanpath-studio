@@ -19,6 +19,7 @@ from scanpath_studio import tabs
 from scanpath_studio.compare_source import SecondaryDataset
 from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
 from scanpath_studio.plots import FigureSettings, make_comparison_figure
+from scanpath_studio.utils import unqualify_for_export
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -789,7 +790,5 @@ def test_a_cross_dataset_b_counts_its_own_gaze_samples(_synthetic_vs_demo):
 
 def test_compare_qualification_preserves_the_labs_dataset_column_through_export():
     source = _fixations("p1", "t1").assign(dataset="pilot")
-    restored = tabs._unqualify_for_export(
-        tabs._qualify_for_compare(source, "Corpus B"), "p1"
-    )
+    restored = unqualify_for_export(tabs._qualify_for_compare(source, "Corpus B"), "p1")
     pd.testing.assert_frame_equal(restored, source)

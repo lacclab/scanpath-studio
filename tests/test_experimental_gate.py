@@ -17,7 +17,7 @@ import argparse
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, constants, controls, feedback, tabs
+from scanpath_studio import api, constants, controls, corpus_navigation, feedback, tabs
 from tests.conftest import APP_SCRIPT, SUBTAB_KEY, pin_view
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -59,7 +59,7 @@ class TestTheRenderContractResolvesToOff:
         st.session_state.clear()
         st.session_state["global_align_algorithm"] = "warp"
         st.session_state["global_align_connectors"] = True
-        settings = controls.viz_settings_from_state(pd.DataFrame(), 14)
+        settings = controls.viz_settings_from_state(pd.DataFrame())
         # Resolved once, here, rather than each consumer gating separately —
         # which is what makes a link naming it degrade silently and consistently.
         assert settings["align_algorithm"] == "Off"
@@ -103,7 +103,11 @@ class TestTheHeadlessSurfacesRefuseRatherThanIgnore:
             participant="p1",
             trial="t1",
         )
-        assert fig is not None
+        # The fixations plot where they were recorded, with no drift connectors.
+        fixations = next(t for t in fig.data if t.name == "Fixations")
+        assert list(fixations.x) == list(normalized_fixations_df["x"])
+        assert list(fixations.y) == list(normalized_fixations_df["y"])
+        assert not [t for t in fig.data if "connector" in str(t.name).lower()]
 
     def test_alignment_sensitivity_raises(
         self, normalized_words_df, normalized_fixations_df
@@ -407,17 +411,16 @@ class TestPerSentenceGate:
 
     def test_it_is_hidden_by_default(self):
         assert not constants.sentence_analysis_enabled()
-        assert "Per sentence" not in tabs.corpus_subtabs()
-        assert tabs.corpus_subtabs() == (
-            "Overview",
-            "Per text",
-            "Per participant",
-            "Groups",
-        )
+        assert corpus_navigation.destinations() == ["Texts", "Participants", "Groups"]
 
     def test_the_experimental_flag_brings_it_back(self, monkeypatch):
         monkeypatch.setenv("SCANPATH_EXPERIMENTAL", "1")
-        assert tabs.corpus_subtabs() == tabs.CORPUS_SUBTABS
+        assert corpus_navigation.destinations() == [
+            "Texts",
+            "Participants",
+            "Groups",
+            "Sentences",
+        ]
 
     def test_the_corpus_view_draws_the_public_subtabs_and_no_sentence_table(
         self, monkeypatch

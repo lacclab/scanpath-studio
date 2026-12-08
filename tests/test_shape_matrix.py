@@ -338,7 +338,9 @@ def _render_replay(shape: Shape, tmp_path: Path) -> None:
 
 def _render_compare(shape: Shape, tmp_path: Path) -> None:
     participant, trial = _pool(*shape.load())[-1]
-    _render(shape, tmp_path, "--compare-with", f"{participant}:{trial}")
+    _render(
+        shape, tmp_path, "--compare-participant", participant, "--compare-trial", trial
+    )
 
 
 def _export(shape: Shape, tmp_path: Path) -> None:

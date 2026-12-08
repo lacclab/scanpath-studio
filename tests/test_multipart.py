@@ -15,7 +15,6 @@ from scanpath_studio.data import frame_fingerprint
 from scanpath_studio.export import (
     ExportOptions,
     bulk_export,
-    plan_export,
     screen_choices,
 )
 from scanpath_studio.measures import compute_per_word_measures, enrich_fixations
@@ -36,6 +35,7 @@ from scanpath_studio.tabs import (
     _c_derived_tables,
     _part_catalog_for_display,
 )
+from tests.conftest import plan_export
 
 
 def _multipart_navigator_app():
@@ -84,7 +84,7 @@ def test_multipleye_display_prefers_fixation_order_over_stale_word_order():
 
 def test_scientific_enrichment_and_measures_never_cross_screen_boundary():
     words, fixations = make_multipart_synthetic_data()
-    enriched = enrich_fixations(fixations, words)
+    enriched = enrich_fixations(fixations)
     # The first fixation of screen 2 has no incoming cross-screen saccade.
     first_second = enriched[enriched[SCREEN_ID] == "question"].iloc[0]
     assert pd.isna(first_second["saccade_amplitude"])

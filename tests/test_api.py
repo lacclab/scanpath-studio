@@ -769,7 +769,7 @@ def _app_figure_defaults(words, fixations, monkeypatch):
     # The sample is the bundled demo, the one dataset the app seeds a highlight
     # on.
     streamlit.session_state["data_source_choice"] = constants.DEMO_CHOICE
-    controls._seed_viz_state(fixations, 16, words)
+    controls._seed_viz_state(fixations, words)
     viz = controls._collect_viz_settings(fixations, words)
     settings = tabs._build_figure_settings(viz, viz["show_raw_gaze"])
     # tabs.py passes these four outside _build_figure_settings: the axis fields

@@ -119,7 +119,6 @@ def _group_word_app():
         pd.DataFrame(),
         viz_settings={},
         canvas_width=700,
-        canvas_height=460,
         base_font_size=14,
         font_family="Arial",
     )

@@ -117,7 +117,7 @@ class TestControlsAndRoundTrip:
         built = metadata.build_text_metadata(_table(), "text", keys={"a"})
         # b is in the table but not in the data, so it offers nothing.
         assert metadata.text_options_for(built, "genre") == ["fiction"]
-        assert metadata.text_bounds_for(built, "word_count") is None
+        assert metadata.numeric_extent(built, "word_count") == (800.0, 800.0)
 
     def test_the_table_round_trips_through_save_and_restore(self):
         built = metadata.build_text_metadata(_table(), "text", keys=KEYS)

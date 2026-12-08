@@ -110,9 +110,20 @@ def test_every_data_tip_goes_through_the_tooltip_helper():
                 )
 
 
-def test_subtab_labels_are_built_from_the_registry():
-    assert constants.SUBTAB_EXPORT == f"{ICONS['export']} Export"
-    assert constants.SUBTAB_ANNOTATIONS.startswith(ICONS["annotations"])
+def test_every_subtab_label_leads_with_a_registry_icon():
+    """The subtab bar is chrome, so each tab's icon is a registry entry, then
+    its name — never a literal emoji or a shortcode typed into the label."""
+    labels = {
+        name: value
+        for name, value in vars(constants).items()
+        if name.startswith("SUBTAB_") and isinstance(value, str)
+    }
+    assert labels
+    icons = set(ICONS.values())
+    for name, label in labels.items():
+        icon, _, text = label.partition(" ")
+        assert icon in icons, (name, label)
+        assert text.strip(), (name, label)
 
 
 def test_the_rail_heading_is_sized_by_its_key_not_its_text():

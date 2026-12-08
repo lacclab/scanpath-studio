@@ -196,7 +196,6 @@ from scanpath_studio.constants import (
     md_literal,
     plural,
     preprocessing_enabled,
-    sentence_analysis_enabled,
     similarity_enabled,
     spoken,
     upload_limit_mb,
@@ -473,7 +472,6 @@ from scanpath_studio.utils import (
     trial_options_snapshot_key,
     trial_sort_is_set,
     trial_sort_keys,
-    unqualify_for_export,
 )
 
 if TYPE_CHECKING:
@@ -486,15 +484,6 @@ if TYPE_CHECKING:
 
 #: Published section names for bookmarks, recipes and tutorial steps.
 CORPUS_SUBTABS = ("Overview", "Per text", "Per sentence", "Per participant", "Groups")
-
-
-def corpus_subtabs() -> tuple[str, ...]:
-    """The published sections available in this build."""
-    return tuple(
-        name
-        for name in CORPUS_SUBTABS
-        if name != "Per sentence" or sentence_analysis_enabled()
-    )
 
 
 def _safe_filename(text: str) -> str:
@@ -3185,11 +3174,9 @@ def _narrow_secondary(source: SecondaryDataset, filters: dict) -> SecondaryDatas
 
 def _render_compare_selector(
     combos: pd.DataFrame,
-    selection_mode: str,
     selected_participant: str,
     selected_trial: str,
     selected_text: str | None,
-    animate: bool = False,
     fixations_filtered: pd.DataFrame | None = None,
     words_filtered: pd.DataFrame | None = None,
     combos_all: pd.DataFrame | None = None,
@@ -3244,7 +3231,6 @@ def _render_compare_selector(
         # nothing about A applies to it.
         options = build_comparison_options(
             source.combos,
-            selection_mode,
             selected_participant,
             selected_trial,
             selected_text,
@@ -3297,7 +3283,7 @@ def _render_compare_selector(
         words_filtered = narrowed.words
         fixations_filtered = narrowed.fixations
         options = build_comparison_options(
-            combos, selection_mode, selected_participant, selected_trial, selected_text
+            combos, selected_participant, selected_trial, selected_text
         )
     # Any multipart trial is a valid B candidate, whatever screen A has
     # selected: B chooses its own screen from its own navigator (rendered once
@@ -4876,13 +4862,12 @@ def _compare_setups(
     return setups_comparable(setup_a, setup_b)
 
 
-# These four live in `utils.py`: the app, `api.compare_scanpaths` and
+# These three live in `utils.py`: the app, `api.compare_scanpaths` and
 # `cli.render --compare-*` all build cross-dataset comparison frames, and the
 # participant-namespacing rule must have exactly one definition. The private
 # names are aliases for this module's call sites and its tests.
 _qualify_for_compare = qualify_for_compare
 _qualified_participant = qualified_participant
-_unqualify_for_export = unqualify_for_export
 _align_compare_columns = align_compare_columns
 
 
@@ -5747,7 +5732,6 @@ def _plan_replay(
 def _build_and_render_animation(
     trial_words: pd.DataFrame,
     trial_fixations: pd.DataFrame,
-    words_b: pd.DataFrame | None,
     fixations_b: pd.DataFrame | None,
     selected_participant: str,
     selected_trial: str,
@@ -5762,9 +5746,10 @@ def _build_and_render_animation(
     main column. Returns ``(view, save_slug, file_stem)`` — the replay's
     `_ReplayView`, whose ``figure()`` is the finished figure.
 
-    ``plan`` is `_plan_replay`'s for these same arguments, worked out before the
+    ``plan`` is `_plan_replay`'s for these same frames, worked out before the
     card opens because the replay's task is keyed by it — so the key
-    the task carries and the key the build uses are one derivation."""
+    the task carries and the key the build uses are one derivation. B's words
+    reach the build through ``plan.inputs``."""
     dual = fixations_b is not None and not fixations_b.empty
     animation_settings = plan.settings
     frame_settings = plan.frame_settings
@@ -6792,19 +6777,17 @@ def render_single_trial_tab(
 
         # Trial picker (its own row of columns): selectbox + slider + ◀ ▶.
         with st.container(key="tour_grp_trial_picker"):
-            selected_participant, selected_trial, selection_mode, selected_text = (
-                select_trial(
-                    combos,
-                    key_prefix="single",
-                    leading_renderer=_render_dataset_cell,
-                    filter_renderer=_render_filters,
-                    trailing_renderer=_reserve_screen_cell if has_screens else None,
-                    # The frames `combos` was built from, so the ⇅ sort
-                    # popover can offer computed keys (fixation count, reading
-                    # time) alongside the reader / text / condition columns.
-                    words=words_filtered,
-                    fixations=fixations_filtered,
-                )
+            selected_participant, selected_trial, selected_text = select_trial(
+                combos,
+                key_prefix="single",
+                leading_renderer=_render_dataset_cell,
+                filter_renderer=_render_filters,
+                trailing_renderer=_reserve_screen_cell if has_screens else None,
+                # The frames `combos` was built from, so the ⇅ sort
+                # popover can offer computed keys (fixation count, reading
+                # time) alongside the reader / text / condition columns.
+                words=words_filtered,
+                fixations=fixations_filtered,
             )
         screen_slot = screen_cells.get("a")
         # Drawn every run (empty when nothing filters), so turning a filter on
@@ -6956,11 +6939,9 @@ def render_single_trial_tab(
             compare_participant, compare_trial, compare_source, compare_pool = (
                 _render_compare_selector(
                     combos,
-                    selection_mode,
                     selected_participant,
                     selected_trial,
                     selected_text,
-                    animate=animate,
                     # Lets the selector order candidates by the main
                     # picker's own sort keys (fixation count, reading time, …).
                     fixations_filtered=fixations_filtered,
@@ -7523,7 +7504,6 @@ def render_single_trial_tab(
         # sit beside the plot they drive.
         viz_settings = render_plot_controls(
             fixations_filtered,
-            base_font_size,
             host=rail,
             view_host=view_host,
             # B's fixation window is rendered into its tab after the rail.
@@ -8138,7 +8118,7 @@ def render_single_trial_tab(
             )
             # An animation names B only when it co-animates B. Where it falls
             # back to A alone (B empty, or two screens), a snippet naming B
-            # — `trial_b=` / `--compare-with` — would draw what the app doesn't.
+            # — `trial_b=` / `--compare-participant` — would draw what the app doesn't.
             if comparing
             and compare_meta is not None
             and (snippet_kind != "animation" or dual_anim)
@@ -8276,7 +8256,9 @@ def render_single_trial_tab(
                 ),
             ):
                 anim_view, save_slug, anim_file_stem = _build_and_render_animation(
-                    *replay_frames,
+                    # Every frame but B's words, which `replay` carries.
+                    *replay_frames[:2],
+                    *replay_frames[3:],
                     viz_settings=viz_settings,
                     plan=replay,
                     dataset_name_b=dataset_name_b,
@@ -8646,8 +8628,6 @@ def render_single_trial_tab(
                 viz_settings=viz_settings,
                 line_spacing=line_spacing,
                 scale_text_to_boxes=scale_text_to_boxes,
-                selected_participant=selected_participant,
-                selected_trial=selected_trial,
             )
 
     with tab_export:
@@ -9710,16 +9690,14 @@ def _c_trial_summary(_words, _fix, fwkey, ffkey):
 
 
 @st.cache_data(show_spinner=False, max_entries=4)
-def _c_enrich_fix(_fix, _words, ffkey, fwkey):
-    return ensure_fixation_enrichment(_fix, _words)
+def _c_enrich_fix(_fix, ffkey):
+    return ensure_fixation_enrichment(_fix)
 
 
 def _enriched_corpus_fixations(
     fixations: pd.DataFrame, words: pd.DataFrame
 ) -> pd.DataFrame:
-    enriched = _c_enrich_fix(
-        fixations, words, frame_fingerprint(fixations), frame_fingerprint(words)
-    )
+    enriched = _c_enrich_fix(fixations, frame_fingerprint(fixations))
     assign_derived(enriched, "enrich_fix", (fixations, words))
     return enriched
 
@@ -10151,7 +10129,7 @@ def _render_trials_with_open_button(
     )
 
 
-def _apply_min_readers(host, df, min_readers, *, key):
+def _apply_min_readers(host, df, min_readers):
     """Drop under-supported word rows and caption the count."""
     if df is None or df.empty or "enough" not in df.columns or min_readers <= 1:
         return df
@@ -10172,7 +10150,7 @@ def _apply_min_readers(host, df, min_readers, *, key):
 _RATE_NAMES = {"skip_rate": "skip rate", "regression_in_rate": "regression-in rate"}
 
 
-def _apply_rate_min_readers(host, df, min_readers, *, key):
+def _apply_rate_min_readers(host, df, min_readers):
     """The min-readers guard for the per-word rates, one series at a time.
 
     Each rate has its own readers (`aggregation.word_rate_profile`): a word can
@@ -11100,11 +11078,8 @@ def _render_corpus_analysis_body(
         return
     common = dict(
         canvas_width=canvas_width,
-        canvas_height=canvas_height,
         base_font_size=base_font_size,
         font_family=font_family,
-        line_spacing=line_spacing,
-        scale_text_to_boxes=scale_text_to_boxes,
     )
     has_text = corpus_text_column(words_filtered) is not None and carries_mapped_text(
         words_filtered
@@ -11129,7 +11104,6 @@ def _render_corpus_analysis_body(
         measure_host = figure_controls.container(width=245)
     viz_settings = corpus_style_controls(
         fixations_filtered,
-        base_font_size,
         words=words_filtered,
         host=figure_controls,
         raw_gaze=raw_gaze,
@@ -11163,7 +11137,13 @@ def _render_corpus_analysis_body(
             )
         elif section == "Per text":
             render_per_text_tab(
-                words_filtered, fixations_filtered, viz_settings=viz_settings, **common
+                words_filtered,
+                fixations_filtered,
+                viz_settings=viz_settings,
+                canvas_height=canvas_height,
+                line_spacing=line_spacing,
+                scale_text_to_boxes=scale_text_to_boxes,
+                **common,
             )
         elif section == "Per participant":
             render_per_reader_tab(
@@ -11549,7 +11529,7 @@ def render_per_text_tab(
         rate = _c_word_rate(
             words_filtered, text_col, text_id, min_readers, fkey, screen_id
         )
-        rate = _apply_rate_min_readers(st, rate, min_readers, key="ptext6_min_note")
+        rate = _apply_rate_min_readers(st, rate, min_readers)
         _chart(make_word_rate_figure(rate, **fw))
         _download_tidy(
             st,
@@ -11714,7 +11694,7 @@ def render_per_text_tab(
             fkey,
             screen_id,
         )
-        supported = _apply_min_readers(st, prof, min_readers, key="ptext3_min_note")
+        supported = _apply_min_readers(st, prof, min_readers)
         if not supported.empty:
             supported = supported[supported["enough"]]
         if supported.empty:
@@ -12105,11 +12085,8 @@ def render_per_reader_tab(
     *,
     viz_settings: dict,
     canvas_width: int,
-    canvas_height: int,
     base_font_size: int,
     font_family: str,
-    line_spacing: float = DEFAULT_LINE_SPACING,
-    scale_text_to_boxes: bool = True,
 ) -> None:
     """*What does this participant look like?* — one participant, many
     trials."""
@@ -12417,21 +12394,15 @@ def render_groups_tab(
     *,
     viz_settings: dict,
     canvas_width: int,
-    canvas_height: int,
     base_font_size: int,
     font_family: str,
-    line_spacing: float = DEFAULT_LINE_SPACING,
-    scale_text_to_boxes: bool = True,
 ) -> None:
     """Compare two groups or turn the comparison off to profile the first group."""
     toolbar = st.container(horizontal=True, vertical_alignment="bottom")
     common = dict(
         canvas_width=canvas_width,
-        canvas_height=canvas_height,
         base_font_size=base_font_size,
         font_family=font_family,
-        line_spacing=line_spacing,
-        scale_text_to_boxes=scale_text_to_boxes,
         toolbar=toolbar,
     )
     if _groups_compare_toggle(toolbar):
@@ -12468,11 +12439,8 @@ def render_per_group_tab(
     *,
     viz_settings: dict,
     canvas_width: int,
-    canvas_height: int,
     base_font_size: int,
     font_family: str,
-    line_spacing: float = DEFAULT_LINE_SPACING,
-    scale_text_to_boxes: bool = True,
     toolbar=None,
 ) -> None:
     """*What does this group look like?* — a cohort by the active filter.
@@ -12606,7 +12574,7 @@ def render_per_group_tab(
                 f"**{grp_screens[0]}**. Word ids restart on each screen, so a "
                 "profile across screens would mix different words."
             )
-        supported = _apply_min_readers(st, prof, min_readers, key="pgrp15_note")
+        supported = _apply_min_readers(st, prof, min_readers)
         _chart(
             make_word_profile_figure(
                 {label: prof},
@@ -12781,11 +12749,8 @@ def render_group_comparison_tab(
     *,
     viz_settings: dict,
     canvas_width: int,
-    canvas_height: int,
     base_font_size: int,
     font_family: str,
-    line_spacing: float = DEFAULT_LINE_SPACING,
-    scale_text_to_boxes: bool = True,
     toolbar=None,
 ) -> None:
     """*How do two groups differ?* — two cohorts side by side."""
@@ -12955,7 +12920,7 @@ def render_group_comparison_tab(
             st.warning(
                 "The groups use different word text at one or more word IDs. The CSV includes both labels for those positions."
             )
-        diff = _apply_min_readers(st, diff, min_readers, key="cmp19_note")
+        diff = _apply_min_readers(st, diff, min_readers)
         _chart(
             make_difference_profile_figure(
                 diff,
@@ -13349,8 +13314,6 @@ def render_alignment_comparison_tab(
     viz_settings: dict,
     line_spacing: float,
     scale_text_to_boxes: bool,
-    selected_participant,
-    selected_trial,
 ) -> None:
     """Side-by-side grid comparing the vertical drift-correction algorithms.
 
@@ -16300,7 +16263,7 @@ def box_edges_note(stored: dict) -> str | None:
 
 
 def _render_remap_fields(
-    name: str, stored: dict, problems: dict, composite: list, added: dict | None = None
+    name: str, stored: dict, composite: list, added: dict | None = None
 ) -> dict:
     """The stored dataset's mapping, laid out the way add-dataset lays it out.
 
@@ -16986,7 +16949,6 @@ def _render_remap_editor(
     # The same wide option lists the add-dataset screen gets — this is
     # the same mapping, in the same shape.
     st.markdown(mapping_menu_css(), unsafe_allow_html=True)
-    problems = st.session_state.get("_remap_problems") or {}
     composite = list(stored.get("composite_trial_columns") or [])
     # Before the grid, because Streamlit's creation order is screen order and
     # a table's fields cannot render above the file they map. It gets a slot of
@@ -16996,7 +16958,7 @@ def _render_remap_editor(
     added = _render_missing_table_uploads(
         name, stored, host=uploads_host if uploads_host is not None else st
     )
-    pending: dict = _render_remap_fields(name, stored, problems, composite, added)
+    pending: dict = _render_remap_fields(name, stored, composite, added)
     st.session_state["_remap_pending_schemas"] = pending
     _render_pending_change_preview(name, stored, pending)
 
@@ -17852,7 +17814,7 @@ def _c_derived_tables(
 
     measured_words = compute_word_metrics(_words, _fixations)
     analysis_fixations = (
-        enrich_fixations(assign_fixations_to_words(_fixations, _words), _words)
+        enrich_fixations(assign_fixations_to_words(_fixations, _words))
         if not _fixations.empty and not _words.empty
         else _fixations
     )

@@ -487,7 +487,11 @@ class TestCli:
         assert "raw_gaze" not in capsys.readouterr().out
 
     @pytest.mark.parametrize(
-        "flags", [["--animate"], ["--compare-with", "p_other:t_other"]]
+        "flags",
+        [
+            ["--animate"],
+            ["--compare-participant", "p_other", "--compare-trial", "t_other"],
+        ],
     )
     def test_the_fixation_modes_say_why_not(self, tmp_path, flags, gaze_file):
         with pytest.raises(SystemExit, match="does not turn into fixations"):

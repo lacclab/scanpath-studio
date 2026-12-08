@@ -67,7 +67,7 @@ def _late_mount_app():
         # A stored non-default value, as a deep link or restored config leaves it.
         st.session_state.setdefault("global_saccade_style", "Dotted")
 
-    _seed_viz_state(pd.DataFrame(st.session_state["_fix"]), 14, None)
+    _seed_viz_state(pd.DataFrame(st.session_state["_fix"]), None)
 
     if run != 2:
         st.segmented_control(
@@ -384,22 +384,22 @@ def test_seeded_highlight_column_follows_the_dataset(monkeypatch):
     monkeypatch.setattr(streamlit, "session_state", {})
     ss = streamlit.session_state
     ss["data_source_choice"] = DEMO_CHOICE
-    controls._seed_viz_state(fixations, 16, demo)
+    controls._seed_viz_state(fixations, demo)
     assert ss["global_highlight_column"] == "is_in_aspan"
     ss["data_source_choice"] = "Dataset 1"
-    controls._seed_viz_state(fixations, 16, onestop)
+    controls._seed_viz_state(fixations, onestop)
     assert ss.get("global_highlight_column") is None
-    controls._seed_viz_state(fixations, 16, demo)  # its own is_in_aspan
+    controls._seed_viz_state(fixations, demo)  # its own is_in_aspan
     assert ss.get("global_highlight_column") is None
     ss["data_source_choice"] = DEMO_CHOICE
-    controls._seed_viz_state(fixations, 16, demo)
+    controls._seed_viz_state(fixations, demo)
     assert ss["global_highlight_column"] == "is_in_aspan"
 
     ss["global_highlight_column"] = "IA_REGRESSION_IN"
     ss["data_source_choice"] = "Dataset 1"
-    controls._seed_viz_state(fixations, 16, onestop)
+    controls._seed_viz_state(fixations, onestop)
     ss["data_source_choice"] = DEMO_CHOICE
-    controls._seed_viz_state(fixations, 16, demo)
+    controls._seed_viz_state(fixations, demo)
     assert ss["global_highlight_column"] == "IA_REGRESSION_IN"
 
 

@@ -239,18 +239,23 @@ def profile(
     )
 
     word_schema = profiler.run(
-        "infer_word_schema",
+        "propose_word_schema",
         [],
-        lambda: data_module.infer_word_schema(words_raw),
+        lambda: data_module.propose_word_schema(words_raw),
         rows_in=len(words_raw),
     )
     fix_schema = profiler.run(
-        "infer_fix_schema",
+        "propose_fix_schema",
         [],
-        lambda: data_module.infer_fix_schema(fixations_raw),
+        lambda: data_module.propose_fix_schema(fixations_raw),
         rows_in=len(fixations_raw),
     )
-    if not word_schema or not fix_schema:
+    if (
+        not word_schema
+        or not fix_schema
+        or data_module.validate_word_schema(word_schema)
+        or data_module.validate_fix_schema(fix_schema)
+    ):
         raise SystemExit("schema inference failed on these tables")
 
     words = profiler.run(
@@ -323,7 +328,7 @@ def profile(
     enriched = profiler.run(
         "enrich_fixations",
         ["assign.progression", "fix.saccade_amplitude", "fix.angles"],
-        lambda: measures.enrich_fixations(fixations, words),
+        lambda: measures.enrich_fixations(fixations),
         rows_in=len(fixations),
     )
     if enriched is not None:

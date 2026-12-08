@@ -97,7 +97,6 @@ def test_the_full_app_survives_a_one_row_trial_table():
     md.mark_restored(at.session_state, "trial", table)
     at.run()
     assert not at.exception, [e.message for e in at.exception]
-    assert md.trial_bounds_for(table, "difficulty_score") is None
 
 
 def test_the_full_app_can_leave_out_trials_the_table_does_not_describe():

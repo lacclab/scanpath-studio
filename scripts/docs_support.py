@@ -471,11 +471,6 @@ _FLAG_TOPICS = {
     "--font-family": "Stimulus",
     "--sample-raw-gaze": "Raw gaze",
     "--raw-gaze-schema": "Raw gaze",
-    # Hidden from --help: each sets both color bars.
-    "--colorbars": "Fixations",
-    "--colorbar-orientation": "Fixations",
-    "--colorbar-tickangle": "Fixations",
-    "--colorbar-tickfont-size": "Fixations",
     "--title": "Title & labels",
     "--caption": "Title & labels",
     "--playback-speed": "Animate",

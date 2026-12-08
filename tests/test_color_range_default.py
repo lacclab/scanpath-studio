@@ -110,7 +110,7 @@ def _rail_app():
         (fixations["participant_id"] == pid) & (fixations["trial_id"] == tid)
     ]
     st.session_state["_viz"] = controls.render_plot_controls(
-        fixations, 16, words=words, fix_range_fixations=trial_fix
+        fixations, words=words, fix_range_fixations=trial_fix
     )
     st.session_state["_share_selection"] = {"participant_id": pid, "trial_id": tid}
     query, _caveats = _build_share_query(DEMO_CHOICE)

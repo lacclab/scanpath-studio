@@ -13,6 +13,7 @@ import copy
 import functools
 import io
 import json
+import math
 import zipfile
 from urllib.parse import parse_qsl
 
@@ -131,11 +132,17 @@ def test_plot_history_round_trips_the_last_thirty_edits(values):
 
 
 @given(st.lists(_ID_TEXT, min_size=1, max_size=5))
+@example(["a\\", "_b"])
+@example(["a\\_", ""])
+@example(["", "", "x"])
 def test_composite_id_round_trips(parts):
     """``split_composite_id`` reads back exactly the parts ``compose_id``
     joined — the property that makes two different readings never share an
-    id."""
-    assert data.split_composite_id(data.compose_id(parts)) == parts
+    id — and ``legacy_composite_id`` gives the plain ``_`` join an older
+    version saved, so a stored id still finds its trial."""
+    composed = data.compose_id(parts)
+    assert data.split_composite_id(composed) == parts
+    assert data.legacy_composite_id(composed) == "_".join(parts)
 
 
 @given(st.lists(_ID_TEXT, max_size=3), _ID_TEXT, _ID_TEXT)
@@ -716,7 +723,7 @@ def test_a_category_keeps_its_colour_in_every_figure_of_its_dataset(vocabulary, 
     assert figure[stranger] not in colors
     if len(vocabulary) <= len(plots._CATEGORY_PALETTE):
         labs = [plots._color_lab(color) for color in colors]
-        assert all(plots._delta_e(a, b) >= 23 for a, b in combinations(labs, 2))
+        assert all(math.dist(a, b) >= 23 for a, b in combinations(labs, 2))
 
 
 @given(
@@ -1529,6 +1536,9 @@ def test_a_script_link_opens_its_dataset_reading_and_settings(
     from scanpath_studio.code_snippet import _comparable
     from scanpath_studio.constants import DATASET_ALIASES_KEY
 
+    # A name the app ships or downloads itself (the bundled demo, a public
+    # corpus) links to that source instead, as Share writes it.
+    assume(script_link.builtin_source_params(name) is None)
     values = _linkable_values()
     chosen = data.draw(st.sets(st.sampled_from(sorted(values)), max_size=12))
     options = {key: data.draw(st.sampled_from(values[key])) for key in chosen}
@@ -1771,7 +1781,7 @@ def test_tables_built_from_shared_steps_match_tables_built_afresh(readings):
 
     words, fixations = readings
     enriched = measures.enrich_fixations(
-        measures.assign_fixations_to_words(fixations, words), words
+        measures.assign_fixations_to_words(fixations, words)
     )
     pd.testing.assert_frame_equal(
         sentence_measures(words, enriched, runs_numbered=True),

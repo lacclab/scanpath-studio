@@ -84,11 +84,26 @@ def _spell_color(argv: list[str]) -> list[str]:
     return out
 
 
+#: Flags the CLI no longer takes, with what replaces each, so an old script is
+#: told the replacement instead of the nearest spelling.
+_REMOVED_FLAGS = {
+    "--compare-with": "use --compare-participant ID --compare-trial ID",
+    "--colorbars": "the colour bars show without it",
+    **{
+        f"--colorbar-{setting}": (
+            f"use --fixation-colorbar-{setting} and --heatmap-colorbar-{setting}"
+        )
+        for setting in ("orientation", "tickangle", "tickfont-size")
+    },
+}
+
+
 class _ShortErrorParser(argparse.ArgumentParser):
-    """A parser whose error is three lines at most — the error, a
-    "did you mean" for a misspelled flag, and where every option is listed —
-    instead of the usage block (``render``'s alone runs to ~125 lines). The
-    "did you mean" is our own difflib pass, so it works on 3.11–3.13 too."""
+    """A parser whose error is a few lines — the error, what replaces each
+    removed flag, a "did you mean" for a misspelled one, and where every option
+    is listed — instead of the usage block (``render``'s alone runs to ~125
+    lines). The "did you mean" is our own difflib pass, so it works on
+    3.11–3.13 too."""
 
     def parse_known_args(self, args=None, namespace=None):
         args = sys.argv[1:] if args is None else list(args)
@@ -106,14 +121,15 @@ class _ShortErrorParser(argparse.ArgumentParser):
             for flag in action.option_strings
             if flag.startswith("--")
         ]
-        hints = []
+        hints, replaced = [], []
         for token in match.group(1).split():
-            if not token.startswith("--"):
-                continue
-            close = difflib.get_close_matches(token.split("=")[0], known, n=1)
-            if close:
-                hints.append(close[0])
-        return f"Did you mean {', '.join(hints)}?" if hints else ""
+            flag = token.split("=")[0]
+            if flag in _REMOVED_FLAGS:
+                replaced.append(f"{flag} is gone; {_REMOVED_FLAGS[flag]}.")
+            elif flag.startswith("--"):
+                hints.extend(difflib.get_close_matches(flag, known, n=1))
+        did_you_mean = [f"Did you mean {', '.join(hints)}?"] if hints else []
+        return "\n".join([*replaced, *did_you_mean])
 
     def error(self, message: str):
         lines = [f"{self.prog}: error: {message}"]
@@ -964,7 +980,7 @@ def _render_parser() -> argparse.ArgumentParser:
         metavar="START:END",
         help="Draw only fixations START to END, counting from 1, both "
         "included, e.g. --fix-index-range 1:40. --animate then replays only "
-        "that range. With --compare-with it applies to both scanpaths, unless "
+        "that range. In a comparison it applies to both scanpaths, unless "
         "--compare-fix-index-range sets B's.",
     )
     viz.add_argument(
@@ -1521,29 +1537,6 @@ def _render_parser() -> argparse.ArgumentParser:
         help="Heatmap color bar: length as a share of the plot's side, 0.1–1.0 "
         "(default: a third of its height upright, 0.6 of its width lying down).",
     )
-    # The shared colour-bar flags, kept so an older script still runs but not
-    # listed: `--colorbars` asks for the default, and each
-    # `--colorbar-*` sets both bars unless the bar's own flag is given too
-    # (`_apply_shared_colorbar_flags`).
-    viz.add_argument(
-        "--colorbars",
-        dest="shared_colorbars",
-        action="store_true",
-        help=argparse.SUPPRESS,
-    )
-    viz.add_argument(
-        "--colorbar-orientation",
-        dest="shared_colorbar_orientation",
-        choices=["vertical", "horizontal"],
-        help=argparse.SUPPRESS,
-    )
-    for setting in ("tickangle", "tickfont_size"):
-        viz.add_argument(
-            f"--colorbar-{setting.replace('_', '-')}",
-            dest=f"shared_colorbar_{setting}",
-            type=int,
-            help=argparse.SUPPRESS,
-        )
     viz.add_argument(
         "--raw-gaze",
         metavar="PATH",
@@ -1551,7 +1544,7 @@ def _render_parser() -> argparse.ArgumentParser:
         help="The Raw gaze table to draw under the fixations, in the formats "
         "--fixations reads and auto-detected the same way. Several paths, or a "
         "quoted glob, are stacked into one table. Drawn on static figures and "
-        "--compare-with comparisons, where each scanpath's samples take its "
+        "comparisons, where each scanpath's samples take its "
         "color, but not with --animate. As the only input it is the dataset: "
         "its trials are listed and drawn as recorded, and no fixations are "
         "detected from the samples.",
@@ -1816,7 +1809,8 @@ def _render_parser() -> argparse.ArgumentParser:
     )
 
     # Compare mode's CLI surface. B comes either from the dataset
-    # already loaded (--compare-with alone) or from a second pair of tables.
+    # already loaded (--compare-participant / --compare-trial alone) or from a
+    # second pair of tables.
     # Deliberately files-only for the second dataset: twinning every source flag
     # (--compare-potec, --compare-onestop + its regime/part/variant, …) would
     # roughly double this parser for a narrow case, and `api.compare_scanpaths`
@@ -1825,18 +1819,11 @@ def _render_parser() -> argparse.ArgumentParser:
         "comparison (draw a second scanpath beside or over the first)"
     )
     cmp_group.add_argument(
-        "--compare-with",
-        metavar="PARTICIPANT:TRIAL",
-        help="The second scanpath, B, as PARTICIPANT:TRIAL. The last colon "
-        "separates the IDs. Use --compare-participant and --compare-trial "
-        "when the trial ID contains a colon. B comes from the "
-        "loaded dataset unless --compare-words / --compare-fixations load a "
-        "second one.",
-    )
-    cmp_group.add_argument(
         "--compare-participant",
         metavar="ID",
-        help="B's participant ID, paired with --compare-trial.",
+        help="The second scanpath, B: its participant ID, paired with "
+        "--compare-trial. B comes from the loaded dataset unless "
+        "--compare-words / --compare-fixations load a second one.",
     )
     cmp_group.add_argument(
         "--compare-trial",
@@ -1875,8 +1862,8 @@ def _render_parser() -> argparse.ArgumentParser:
         "--label-a",
         metavar="TEXT",
         help=(
-            "Name of scanpath A in the legend and tooltips. Requires --compare-with "
-            "and --label-b."
+            "Name of scanpath A in the legend and tooltips. Requires a comparison "
+            "(--compare-participant/--compare-trial) and --label-b."
         ),
     )
     cmp_group.add_argument(
@@ -2189,30 +2176,10 @@ def _compare_labels(args) -> tuple[str, str] | None:
     return (str(args.label_a), str(args.label_b))
 
 
-def _parse_compare_with(value: str) -> tuple[str, str]:
-    """Read the legacy PARTICIPANT:TRIAL form using its last colon."""
-    text = str(value or "")
-    participant, sep, trial = text.rpartition(":")
-    if not sep or not participant.strip() or not trial.strip():
-        raise SystemExit(
-            f"--compare-with expects PARTICIPANT:TRIAL, got {value!r}. "
-            "Use --list-trials to see the available pairs."
-        )
-    return participant.strip(), trial.strip()
-
-
 def _comparison_ids(args: argparse.Namespace) -> tuple[str, str] | None:
     """Resolve B once for rendering, diagnostics, and printed reproductions."""
     if args.compare_participant is None and args.compare_trial is None:
-        return (
-            None
-            if args.compare_with is None
-            else _parse_compare_with(args.compare_with)
-        )
-    if args.compare_with is not None:
-        raise SystemExit(
-            "Choose --compare-with or the separate --compare-participant and --compare-trial options."
-        )
+        return None
     if not args.compare_participant or not args.compare_trial:
         raise SystemExit("--compare-participant and --compare-trial require both IDs.")
     return args.compare_participant, args.compare_trial
@@ -2376,7 +2343,7 @@ def _compare_animation_frames(api, args, words, fixations, canvas) -> dict:
     from .data import respell_reading, trial_keys
     from .utils import extract_trial
 
-    participant_b, trial_b = args.compare_with
+    participant_b, trial_b = args.compare_ids
     words_b, fixations_b, cross_dataset = _compare_second_dataset(
         api, args, words, fixations
     )
@@ -2756,12 +2723,12 @@ def _print_reproduction_code(
         "animation"
         if args.animate
         else "comparison"
-        if args.compare_with is not None
+        if args.compare_ids is not None
         else "static"
     )
     settings = {
         **api.figure_options(kind),
-        **api._expand_palette(overrides, comparing=args.compare_with is not None),
+        **api._expand_palette(overrides, comparing=args.compare_ids is not None),
     }
     # `plot_scanpath` turns the raw-gaze layer on for the frame it is handed,
     # so `overrides` holds the layer only when it is off (`--no-raw-gaze`, or
@@ -2783,16 +2750,16 @@ def _print_reproduction_code(
         settings.update(_animation_only(args))
         # The co-animation's B-side keywords ride `anim_kwargs`, not
         # `overrides`, for the same reason — without this a printed recipe for
-        # `--animate --compare-with … --label-a …` would lose its labels and
+        # `--animate --compare-participant … --label-a …` would lose its labels and
         # stimulus.
-        if args.compare_with is not None:
+        if args.compare_ids is not None:
             settings["compare_stimulus"] = args.compare_stimulus
             labels = _compare_labels(args)
             if labels is not None:
                 settings["label_a"], settings["label_b"] = labels
     compare = None
-    if args.compare_with is not None:
-        compare_participant, compare_trial = args.compare_with
+    if args.compare_ids is not None:
+        compare_participant, compare_trial = args.compare_ids
         second = bool(args.compare_words or args.compare_fixations)
         compare = cs.CompareTarget(
             participant=compare_participant,
@@ -2982,20 +2949,6 @@ def _load_eyelink_render(
         kept.words, kept.fixations, names="canonical"
     )
     return words, fixations, display
-
-
-def _apply_shared_colorbar_flags(args: argparse.Namespace) -> None:
-    """Hand the shared ``--colorbar-*`` values to each bar that was not
-    given its own; a bar's own flag wins, wherever it sits on the line.
-    ``--colorbars`` needs nothing: both bars are shown unless a ``--no-*``
-    leaves one out, which it still does beside ``--colorbars``."""
-    for setting in ("orientation", "tickangle", "tickfont_size"):
-        shared = getattr(args, f"shared_colorbar_{setting}")
-        if shared is None:
-            continue
-        for bar in ("fixation", "heatmap"):
-            if getattr(args, f"{bar}_colorbar_{setting}") is None:
-                setattr(args, f"{bar}_colorbar_{setting}", shared)
 
 
 def _save_kwargs(args) -> dict:
@@ -3198,11 +3151,11 @@ def _figure_overrides(args: argparse.Namespace) -> dict:
 def render(argv: list[str]) -> None:
     parser = _render_parser()
     args = parser.parse_args(argv)
-    args.compare_with = _comparison_ids(args)
+    args.compare_ids = _comparison_ids(args)
     if args.proof_width_mm is not None:
         if not 1 <= args.proof_width_mm <= 2000:
             parser.error("--proof-width-mm must be between 1 and 2000 mm.")
-        if not args.compare_with or args.compare_layout == "overlay" or args.animate:
+        if not args.compare_ids or args.compare_layout == "overlay" or args.animate:
             parser.error(
                 "--proof-width-mm requires a static side-by-side or stacked comparison."
             )
@@ -3220,7 +3173,6 @@ def render(argv: list[str]) -> None:
             parser.error(
                 "--proof-width-mm sets both panel dimensions. Omit other image sizing and layer options."
             )
-    _apply_shared_colorbar_flags(args)
     # Reject unsupported output sizes before loading the dataset.
     printed = args.width_mm is not None or args.width_in is not None
     publication_output = (
@@ -3304,10 +3256,10 @@ def render(argv: list[str]) -> None:
             "table was given; ignoring it.",
             file=sys.stderr,
         )
-    if args.compare_raw_gaze and args.compare_with is None:
+    if args.compare_raw_gaze and args.compare_ids is None:
         raise SystemExit(
-            "--compare-raw-gaze is scanpath B's raw gaze; pass --compare-with "
-            "PARTICIPANT:TRIAL too."
+            "--compare-raw-gaze is scanpath B's raw gaze; pass "
+            "--compare-participant and --compare-trial too."
         )
     second_dataset_flags = [
         flag
@@ -3321,10 +3273,10 @@ def render(argv: list[str]) -> None:
         )
         if given
     ]
-    if second_dataset_flags and args.compare_with is None:
+    if second_dataset_flags and args.compare_ids is None:
         raise SystemExit(
             f"{', '.join(second_dataset_flags)} load scanpath B's dataset; pass "
-            "--compare-with PARTICIPANT:TRIAL too."
+            "--compare-participant and --compare-trial too."
         )
     if args.raw_gaze_schema is not None and not args.raw_gaze:
         raise SystemExit(
@@ -3360,10 +3312,10 @@ def render(argv: list[str]) -> None:
         )
         if given
     ]
-    if compare_only and args.compare_with is None:
+    if compare_only and args.compare_ids is None:
         raise SystemExit(
             f"{', '.join(compare_only)} style a comparison of two scanpaths; "
-            "pass --compare-with PARTICIPANT:TRIAL too."
+            "pass --compare-participant and --compare-trial too."
         )
     # A comparison is one figure of two readings; --all-screens writes one figure
     # per child screen of a multipart trial. There is no defined pairing between
@@ -3377,9 +3329,9 @@ def render(argv: list[str]) -> None:
                 "--screen renders one screen and --screens several; pass one of them."
             )
         args.all_screens = True
-    if args.compare_with is not None and args.all_screens:
+    if args.compare_ids is not None and args.all_screens:
         raise SystemExit(
-            "--compare-with cannot be combined with --all-screens or --screens: a comparison "
+            "A comparison cannot be combined with --all-screens or --screens: it "
             "is a single figure of two trials. Render one screen at a time with "
             "--screen SCREEN_ID."
         )
@@ -3396,7 +3348,7 @@ def render(argv: list[str]) -> None:
     # drawing both.
     reading_chart = (args.x_field or "x", args.y_field or "y") != ("x", "y")
     if (
-        args.compare_with is not None
+        args.compare_ids is not None
         and not args.animate
         and (args.compare_layout != "overlay" or reading_chart)
         and args.compare_stimulus != "both"
@@ -3412,10 +3364,11 @@ def render(argv: list[str]) -> None:
             + "Ignoring it.",
             file=sys.stderr,
         )
-    if args.label_a is not None and args.compare_with is None:
+    if args.label_a is not None and args.compare_ids is None:
         raise SystemExit(
             "--label-a/--label-b label the two scanpaths of a comparison or of "
-            "an --animate co-animation; both need --compare-with."
+            "an --animate co-animation; both need --compare-participant and "
+            "--compare-trial."
         )
     canvas = _parse_canvas(args.canvas)
     if args.coordinate_grid_spacing is not None and args.coordinate_grid_spacing <= 0:
@@ -3648,19 +3601,23 @@ def render(argv: list[str]) -> None:
         # Say it in the command's own terms before the API says it in
         # Python's. Both modes are made of fixations, and none are detected
         # from the samples. Decided for this trial, not the dataset.
-        for flag, given in (
-            ("--animate", args.animate),
-            ("--compare-with", args.compare_with is not None),
+        for flag, draws, given in (
+            ("--animate", "draws", args.animate),
+            (
+                "--compare-participant and --compare-trial",
+                "draw",
+                args.compare_ids is not None,
+            ),
         ):
             if given:
                 raise SystemExit(
-                    f"{flag} draws fixations, and this trial has none — only "
+                    f"{flag} {draws} fixations, and this trial has none — only "
                     "raw gaze samples, which Scanpath Studio does not turn into "
                     f"fixations. Drop {flag} to draw the samples."
                 )
     against = (
-        f", compared with participant={args.compare_with[0]!r} trial={args.compare_with[1]!r}"
-        if args.compare_with
+        f", compared with participant={args.compare_ids[0]!r} trial={args.compare_ids[1]!r}"
+        if args.compare_ids
         else ""
     )
     print(
@@ -3700,7 +3657,7 @@ def render(argv: list[str]) -> None:
             "--show-stimulus-image to draw it.",
             file=sys.stderr,
         )
-    if args.compare_with is not None:
+    if args.compare_ids is not None:
         if args.show_legend is not None:
             overrides["show_legend"] = args.show_legend
         for side in ("a", "b"):
@@ -3812,11 +3769,11 @@ def render(argv: list[str]) -> None:
                     f"{', '.join(_flags_for(ignored, overrides))}",
                     file=sys.stderr,
                 )
-            # `--animate --compare-with` is the *dual* co-animation
+            # `--animate` with a comparison is the *dual* co-animation
             # the app renders when both modes are on — both readings on one clock.
             # That is an overlay, so it needs one coordinate space, and it is gated
             # on the same `setups_comparable` predicate the static overlay uses.
-            if args.compare_with is not None:
+            if args.compare_ids is not None:
                 anim_kwargs.update(
                     _compare_animation_frames(api, args, words, fixations, canvas)
                 )
@@ -3881,17 +3838,14 @@ def render(argv: list[str]) -> None:
                         "--compare-layout side-by-side (or stacked) to compare "
                         "them in separate panels." + _inferred_screen_hint(args, canvas)
                     ) from None
-        elif args.compare_with is not None:
-            # `is not None`, not truthiness: `--compare-with ""` is a malformed
-            # request, and falling through here would silently render an ordinary
-            # single-trial figure for someone who asked for a comparison.
+        elif args.compare_ids is not None:
             # Compare owns the whole figure, so it is a peer of the
             # animate/static branches rather than an option on one of them: the
             # comparison builder takes neither `--animate`'s playback settings
             # nor the static path's per-layer extras.
             from .experimental_setup import IncomparableScreensError
 
-            compare_participant, compare_trial = args.compare_with
+            compare_participant, compare_trial = args.compare_ids
             loaded_b, loaded_fix_b, cross_dataset = _compare_second_dataset(
                 api, args, words, fixations
             )
@@ -4844,8 +4798,13 @@ def _open_when_ready(url: str, port: int, wait_s: float = 120.0) -> None:
 def open_link(argv: list[str]) -> None:
     """Open the app on a dataset, a reading and a figure (`api.app_link`)."""
     parser = _open_parser()
-    render_only = set(parser.get_default("_render_only"))
     given = [word.split("=")[0] for word in argv if word.startswith("-")]
+    if "--compare-with" in given:
+        parser.error(
+            "--compare-with is gone, and a link has no scanpath B; render names "
+            "B with --compare-participant ID --compare-trial ID."
+        )
+    render_only = parser.get_default("_render_only")
     refused = [flag for flag in given if flag in render_only]
     if refused:
         parser.error(
@@ -4854,7 +4813,6 @@ def open_link(argv: list[str]) -> None:
             "file, and no image."
         )
     args = parser.parse_args(argv)
-    _apply_shared_colorbar_flags(args)
 
     from . import api
 

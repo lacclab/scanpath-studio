@@ -17,12 +17,27 @@ import pytest
 import scanpath_studio as sps
 from scanpath_studio import data as data_module
 from scanpath_studio.data import (
+    StimulusJoin,
     StimulusJoinError,
     normalize_fixations,
     normalize_words,
-    plan_stimulus_join,
 )
 from scanpath_studio.utils import extract_trial
+
+
+def plan_stimulus_join(
+    words: pd.DataFrame, fixations: pd.DataFrame
+) -> StimulusJoin | None:
+    """The join `broadcast_stimulus_words` makes for ``words``, or ``None`` when
+    there is nothing to join: the words carry a Participant ID (so they are not
+    stimulus-level), or either frame is empty."""
+    if (
+        data_module.STIMULUS_WORDS_FLAG not in words.columns
+        or words.empty
+        or fixations.empty
+    ):
+        return None
+    return data_module._plan_stimulus_join(words, fixations)[0]
 
 
 def _text_words() -> pd.DataFrame:
@@ -596,7 +611,6 @@ class TestZeroPadding:
             {**_EDGE_SCHEMA, "trial": "trial"},
             fixations,
             _FIX_SCHEMA,
-            ("zero-padding", 1),
         )
         assert join.matched == join.readings == 1
         assert _boxes(w, "p1", "007") == ["seven"]

@@ -776,7 +776,7 @@ class TestMissingIsNotFalse:
                 self.captions.append(text)
 
         host = Host()
-        shown = tabs._apply_rate_min_readers(host, out, 2, key="k")
+        shown = tabs._apply_rate_min_readers(host, out, 2)
         assert shown["word_id"].tolist() == [1, 2]
         assert shown["skip_rate"].tolist() == [0.0, 0.5]
         assert shown["regression_in_rate"].isna().tolist() == [False, True]
@@ -1071,7 +1071,7 @@ class TestReaderViews:
 class TestEnsureFixationEnrichment:
     def test_derives_regression_and_amplitude(self):
         fx = _tidy_fixations().drop(columns=["is_regression", "saccade_amplitude"])
-        out = ensure_fixation_enrichment(fx, _tidy_words())
+        out = ensure_fixation_enrichment(fx)
         # p1 goes word 0 → 1 → 0: the third fixation is behind the running max.
         assert list(out["is_regression"]) == [False, False, True, False, False]
         # Amplitude = |Δx| along a flat line; the first fixation of a trial has none.
@@ -1081,11 +1081,11 @@ class TestEnsureFixationEnrichment:
 
     def test_passthrough_when_already_enriched_or_unassignable(self):
         already = _tidy_fixations()
-        assert ensure_fixation_enrichment(already, _tidy_words()) is already
+        assert ensure_fixation_enrichment(already) is already
         no_words = _tidy_fixations().drop(columns=["is_regression", "word_id"])
-        assert ensure_fixation_enrichment(no_words, _tidy_words()) is no_words
+        assert ensure_fixation_enrichment(no_words) is no_words
         empty = pd.DataFrame()
-        assert ensure_fixation_enrichment(empty, _tidy_words()) is empty
+        assert ensure_fixation_enrichment(empty) is empty
 
 
 class TestLandingPositions:
@@ -1604,7 +1604,6 @@ def _aoi_only_groups_app():
         fixations.iloc[:0],
         viz_settings={},
         canvas_width=2560,
-        canvas_height=1440,
         base_font_size=16,
         font_family="Arial",
     )

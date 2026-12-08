@@ -1657,7 +1657,7 @@ def preprocess_data(
     fixations, fix_names = _named_in(fixations, "fixations", optional=True)
 
     assigned = (
-        enrich_fixations(assign_fixations_to_words(fixations, words), words)
+        enrich_fixations(assign_fixations_to_words(fixations, words))
         if not fixations.empty
         else fixations
     )
@@ -1714,7 +1714,7 @@ def analysis_tables(
         raw_gaze, _gaze_names = _named_in(raw_gaze, "raw_gaze")
     enriched = not fixations.empty and not words.empty
     analysis_fixations = (
-        enrich_fixations(assign_fixations_to_words(fixations, words), words)
+        enrich_fixations(assign_fixations_to_words(fixations, words))
         if enriched
         else fixations
     )
@@ -3074,7 +3074,7 @@ def animate_scanpath(
     with ``dataset_b`` (or give its ``setup_b``), and the pair is checked the way
     [`compare_scanpaths`][scanpath_studio.api.compare_scanpaths] checks an overlay. B's
     frames passed without either are taken to be from A's dataset, as ``render`` passes
-    them for ``--compare-with`` alone, and are not checked: two readings of one corpus
+    them for ``--compare-participant`` / ``--compare-trial`` alone, and are not checked: two readings of one corpus
     can span different extents, and inferring a canvas from each would refuse pairs that
     shared a screen.
 

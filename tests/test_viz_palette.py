@@ -17,7 +17,6 @@ from scanpath_studio.constants import (
     FIXATION_GLYPH_SYMBOLS,
     FIXATION_SYMBOLS,
     PALETTES,
-    SACCADE_COLOR_MODES,
     UNIFORM_COLOR_FIELD,
     palette_settings,
 )
@@ -333,7 +332,7 @@ class TestTheSelectorStopsClaimingAPalette:
 
         def settings():
             return viz_settings_from_state(
-                normalized_fixations_df, 12, words=normalized_words_df
+                normalized_fixations_df, words=normalized_words_df
             )
 
         apply_palette("Print / grayscale")
@@ -498,9 +497,6 @@ class TestAPaletteSurvivesAClosedPopover:
 
 class TestSaccadeDirectionMode:
     """Forward vs. regression, between Uniform and the five-way split."""
-
-    def test_mode_sits_between_the_other_two(self):
-        assert SACCADE_COLOR_MODES == ("One color", "Forward / regression", "By type")
 
     def _saccade_legend(self, fig):
         return {

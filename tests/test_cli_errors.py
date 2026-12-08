@@ -73,7 +73,6 @@ def test_mapping_errors_name_the_file_and_recovery(tmp_path):
     [
         ["--compare-participant", "A"],
         ["--compare-trial", "t"],
-        ["--compare-with", "B:t", "--compare-participant", "A", "--compare-trial", "r"],
     ],
 )
 def test_comparison_requires_one_complete_selection(ids):
@@ -185,3 +184,33 @@ def test_list_trials_says_trials_and_shows_the_text_id(capsys, monkeypatch):
     assert "combo" not in captured.err + captured.out
     header = captured.out.splitlines()[0].split()
     assert header == ["participant_id", "unique_trial_id", "unique_paragraph_id"]
+
+
+@pytest.mark.parametrize(
+    ("argv", "advice"),
+    [
+        (
+            ["--compare-with", "p1:t1"],
+            "use --compare-participant ID --compare-trial ID",
+        ),
+        (["--colorbars"], "the colour bars show without it"),
+        (
+            ["--colorbar-tickangle", "30"],
+            "use --fixation-colorbar-tickangle and --heatmap-colorbar-tickangle",
+        ),
+    ],
+)
+def test_a_removed_flag_names_its_replacement(argv, advice, capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["render", "--sample", "-o", "x.png", *argv])
+    err = capsys.readouterr().err
+    assert f"{argv[0]} is gone; {advice}." in err
+    assert "Did you mean" not in err
+
+
+def test_open_says_compare_with_is_gone_and_a_link_has_no_scanpath_b(capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["open", "D", "--compare-with", "p1:t1", "--print"])
+    err = capsys.readouterr().err
+    assert "--compare-with is gone, and a link has no scanpath B" in err
+    assert "render names B with --compare-participant" in err

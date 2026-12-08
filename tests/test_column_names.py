@@ -198,10 +198,7 @@ def test_every_column_the_measures_add_is_known_as_computed(
     from scanpath_studio import measures
 
     fixations = measures.enrich_fixations(
-        measures.assign_fixations_to_words(
-            normalized_fixations_df, normalized_words_df
-        ),
-        normalized_words_df,
+        measures.assign_fixations_to_words(normalized_fixations_df, normalized_words_df)
     )
     added = set(fixations.columns) - set(normalized_fixations_df.columns)
     words = measures.compute_per_word_measures(

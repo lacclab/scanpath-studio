@@ -565,67 +565,6 @@ def character_grid(words: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def duration_mass_table(
-    words: pd.DataFrame,
-    fixations: pd.DataFrame,
-    *,
-    sigma_chars: float = 1.0,
-) -> pd.DataFrame:
-    """Distribute fixation duration over nearby character centres.
-
-    Each fixation contributes a Gaussian kernel whose weights sum to its
-    duration. The returned character table is therefore a reproducible support
-    surface and preserves total included dwell time.
-    """
-    chars = character_grid(words)
-    if chars.empty:
-        return chars.assign(duration_mass_ms=pd.Series(dtype=float))
-    out = chars.copy()
-    out["duration_mass_ms"] = 0.0
-    analysis = fixations
-    keys = grouping_columns(fixations)
-    if keys != grouping_columns(out):
-        raise ValueError(
-            "Screen ID is set in only one of the word and fixation tables; set "
-            "it in both or neither."
-        )
-    groups = (
-        analysis.groupby(keys, sort=False, dropna=False) if keys else [((), analysis)]
-    )
-    for identity, chunk in groups:
-        identity = identity if isinstance(identity, tuple) else (identity,)
-        support = out
-        for key, value in zip(keys, identity):
-            support = support[support[key] == value]
-        if support.empty:
-            continue
-        widths = pd.to_numeric(support["width"], errors="coerce").dropna()
-        sigma_px = max(float(widths.median()) * float(sigma_chars), 1e-6)
-        sx = support["center_x"].to_numpy(dtype=float)
-        sy = support["center_y"].to_numpy(dtype=float)
-        for fixation in chunk.itertuples():
-            x = pd.to_numeric(getattr(fixation, "x", np.nan), errors="coerce")
-            y = pd.to_numeric(getattr(fixation, "y", np.nan), errors="coerce")
-            duration = pd.to_numeric(
-                getattr(fixation, "duration_ms", np.nan), errors="coerce"
-            )
-            if pd.isna(x) or pd.isna(y) or pd.isna(duration) or duration <= 0:
-                continue
-            kernel = np.exp(
-                -((sx - float(x)) ** 2 + (sy - float(y)) ** 2) / (2 * sigma_px**2)
-            )
-            total = float(kernel.sum())
-            if total <= 0:
-                kernel[int(np.argmin((sx - float(x)) ** 2 + (sy - float(y)) ** 2))] = (
-                    1.0
-                )
-                total = 1.0
-            out.loc[support.index, "duration_mass_ms"] += (
-                kernel / total * float(duration)
-            )
-    return out
-
-
 def _word_letter_geometry(
     words: pd.DataFrame | None, keys: Sequence[str]
 ) -> dict[tuple, tuple[float, float, float, bool]]:

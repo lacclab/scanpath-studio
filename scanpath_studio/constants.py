@@ -352,7 +352,7 @@ def comparison_palette_style(name: str, idx: int) -> dict:
 #: Each comparison scanpath's default marker alpha, shared the same way: the
 #: rail seeds ``cmp{idx}_opacity`` from it (``controls._seed_compare_styles``)
 #: and the builder falls back to it (``plots._comparison_scanpath_style``), so
-#: a headless ``compare_scanpaths`` / ``render --compare-with`` draws the app's
+#: a headless ``compare_scanpaths`` / ``render --compare-participant …`` draws the app's
 #: default. 0.7 matches the single-trial default, so overlaps show through.
 COMPARE_FIXATION_OPACITY = 0.7
 
@@ -1010,13 +1010,12 @@ DATA_EDITOR_OFFSCREEN_KEY = "data_dataset_editor_offscreen"
 # The two keys the Data page's outer container is built with — visible when
 # that view is active, off-screen otherwise.
 #
-# The setup widgets (the loaders' directory input and ⬇ Download button, the
-# source options) *drive* the load on every rerun, and Streamlit drops the key
-# of a widget that did not render. A
-# page body would only execute while its view is selected, so the page is
-# rendered every run either way and simply hidden — `styles.py` gives the
-# off-screen key `display: none` — rather than splitting every loader into a
-# render/resolve pair.
+# The setup widgets (the loaders' directory input and ⬇ Download button)
+# *drive* the load on every rerun, and Streamlit drops the key of a widget that
+# did not render. A page body would only execute while its view is selected,
+# so the page is rendered every run either way and simply hidden — `styles.py`
+# gives the off-screen key `display: none` — rather than splitting every loader
+# into a render/resolve pair.
 DATA_PAGE_KEY = "data_setup_page"
 DATA_PAGE_OFFSCREEN_KEY = "data_setup_page_offscreen"
 

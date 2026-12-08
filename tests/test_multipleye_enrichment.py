@@ -742,61 +742,156 @@ def test_side_data_is_scoped_to_the_narrowed_load(full_tree):
     }
 
 
-# --- Known gaps in the loader (documented, not yet fixed) --------------------
-# These pin the behaviour the enrichment *should* have. They xfail today; when
-# the guard lands in datasets.py they xpass — delete the marker at that point.
+# --- Repeated or unreadable side data -----------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=False,
-    reason="_multipleye_words_per_reader merges the reading measures with no "
-    "uniqueness guard, so two reading_measures files whose id-stripped stimulus "
-    "resolves to the same stimulus (a repeated reading, or a PRACTICE trial of a "
-    "stimulus also read for real) duplicate that reader's word boxes. Fix: "
-    "de-duplicate the RM frame on (participant_id, stimulus, page, word_idx).",
-)
 def test_duplicate_reading_measures_files_do_not_multiply_word_rows(tmp_path):
+    """Several files for one reader + stimulus keep one: real before practice,
+    then the most fixated words, then the most rows, then the lowest trial
+    number."""
     root = build_multipleye_tree(tmp_path)
-    # A second file for the SAME stimulus — the file-name id strip maps
-    # "Lit_Demo" to Lit_Demo_1 for both.
+    # More files for the SAME stimulus: the file-name id strip maps "Lit_Demo" to
+    # Lit_Demo_1 for each of them, as it does for reader A's trial_1 file.
     session_dir = root / "reading_measures" / READER_A
-    pd.DataFrame(dict(_READING_MEASURES[READER_A], FFD=[999] * 4)).to_csv(
-        session_dir / f"{READER_A}_trial_7_Lit_Demo_reading_measures.csv", index=False
-    )
+    # Each fixates the same words as the trial_1 file, so only the practice
+    # flag and the trial number tell them apart.
+    fixated = [bool(v) for v in _READING_MEASURES[READER_A]["FFD"]]
+    for name, ffd in (("trial_7", 999), ("PRACTICE_trial_1", 555)):
+        ffds = [ffd if hit else 0 for hit in fixated]
+        pd.DataFrame(dict(_READING_MEASURES[READER_A], FFD=ffds)).to_csv(
+            session_dir / f"{READER_A}_{name}_Lit_Demo_reading_measures.csv",
+            index=False,
+        )
     words, fixations = datasets.load_multipleye(root, names="canonical")
 
-    assert len(words) == 9  # 13 today: reader A's 4 Lit boxes are doubled
+    assert len(words) == 9
     _assert_canonical_intact(words, fixations)
+    # The non-practice trial_1 file wins over both the practice and the later run.
+    assert _word_row(words, READER_A, LIT_P1, 0)["first_fixation_ms"] == 210
+    assert _word_row(words, READER_A, LIT_P2, 0)["first_fixation_ms"] == 240
+    # Reader B's single file is untouched by reader A's extras.
+    assert _word_row(words, READER_B, LIT_P1, 0)["first_fixation_ms"] == 111
 
 
-@pytest.mark.xfail(
-    strict=False,
-    reason="_multipleye_participant_meta calls pd.read_csv unguarded, so an "
-    "empty / truncated participant_data.csv raises EmptyDataError out of "
-    "multipleye_raw_frames instead of skipping an optional enrichment. Fix: "
-    "catch (pd.errors.ParserError, pd.errors.EmptyDataError, OSError, "
-    "UnicodeDecodeError) and return None.",
+@pytest.mark.parametrize(
+    "first_attempt",
+    [
+        "",  # an export cut off at 0 bytes
+        "page,word_idx,FFD\n",  # headers and no rows
+        "page,word_idx,FFD,TFC\npage_1,0,999,1\n",  # aborted after one word
+        # Aborted after one word, with a row for every word, as an export has.
+        "page,word_idx,FFD,TFC\npage_1,0,999,1\npage_1,1,0,0\n"
+        "page_2,0,0,0\npage_2,1,0,0\n",
+        # The same, with EyeLink's "." for the words it never reached.
+        "page,word_idx,FFD,TFC,TRC_in\npage_1,0,999,1,0\npage_1,1,.,.,.\n"
+        "page_2,0,.,.,.\npage_2,1,.,.,.\n",
+        # As many words fixated as the full run, in fewer rows.
+        "page,word_idx,FFD,TFC\npage_1,0,999,2\npage_1,1,999,1\npage_2,0,999,1\n",
+        'page,word_idx\npage_1,0\n\x00\x00,"\n',  # cut off mid-record
+        "page,word_idx,FFD\npage_1,0,\xe9\n".encode("latin-1"),  # not UTF-8
+    ],
 )
-def test_unreadable_participant_data_degrades_to_no_metadata(tmp_path):
+def test_an_empty_or_partial_first_attempt_never_beats_the_full_run(
+    tmp_path, caplog, first_attempt
+):
+    """A restarted trial recorded under a later number keeps its full measures,
+    whatever the aborted attempt under the lower number holds."""
+    root = build_multipleye_tree(tmp_path)
+    session_dir = root / "reading_measures" / READER_A
+    full = session_dir / f"{READER_A}_trial_1_Lit_Demo_reading_measures.csv"
+    full.rename(session_dir / f"{READER_A}_trial_9_Lit_Demo_reading_measures.csv")
+    if isinstance(first_attempt, bytes):
+        full.write_bytes(first_attempt)
+    else:
+        full.write_text(first_attempt)
+    words, fixations = datasets.load_multipleye(root, names="canonical")
+
+    _assert_canonical_intact(words, fixations)
+    assert _word_row(words, READER_A, LIT_P1, 0)["first_fixation_ms"] == 210
+    assert _word_row(words, READER_A, LIT_P2, 0)["first_fixation_ms"] == 240
+    assert f"using {READER_A}_trial_9_Lit_Demo" in caplog.text
+    assert f"skipping {READER_A}_trial_1_Lit_Demo" in caplog.text
+
+
+def test_a_real_run_beats_a_practice_run_with_more_rows(tmp_path):
+    root = build_multipleye_tree(tmp_path)
+    session_dir = root / "reading_measures" / READER_A
+    longer = dict(_READING_MEASURES[READER_A])
+    longer = {k: [*v, v[-1]] for k, v in longer.items()}
+    longer["word_idx"][-1] = 2
+    longer["FFD"] = [555] * 5
+    longer["TFC"] = [1] * 5
+    pd.DataFrame(longer).to_csv(
+        session_dir / f"{READER_A}_PRACTICE_trial_1_Lit_Demo_reading_measures.csv",
+        index=False,
+    )
+    words, _fixations = datasets.load_multipleye(root, names="canonical")
+
+    assert _word_row(words, READER_A, LIT_P1, 0)["first_fixation_ms"] == 210
+
+
+def test_a_practice_run_with_measures_beats_a_real_run_with_none(tmp_path):
+    """A real attempt stopped before its first fixation records no fixated word,
+    so the practice run of the same stimulus keeps the reading's measures."""
+    root = build_multipleye_tree(tmp_path)
+    session_dir = root / "reading_measures" / READER_A
+    real = session_dir / f"{READER_A}_trial_1_Lit_Demo_reading_measures.csv"
+    real.rename(
+        session_dir / f"{READER_A}_PRACTICE_trial_1_Lit_Demo_reading_measures.csv"
+    )
+    zeros = {
+        k: [0] * 4 if k not in ("page", "word_idx") else v
+        for k, v in _READING_MEASURES[READER_A].items()
+    }
+    pd.DataFrame(zeros).to_csv(real, index=False)
+    words, _fixations = datasets.load_multipleye(root, names="canonical")
+
+    assert _word_row(words, READER_A, LIT_P1, 0)["first_fixation_ms"] == 210
+
+
+def test_a_non_numeric_measure_reads_as_missing(tmp_path):
+    root = build_multipleye_tree(tmp_path)
+    path = (
+        root
+        / "reading_measures"
+        / READER_A
+        / f"{READER_A}_trial_1_Lit_Demo_reading_measures.csv"
+    )
+    rows = pd.DataFrame(_READING_MEASURES[READER_A]).astype(object)
+    rows.loc[1, ["FFD", "TRC_in"]] = "."
+    rows.to_csv(path, index=False)
+    words, fixations = datasets.load_multipleye(root, names="canonical")
+
+    _assert_canonical_intact(words, fixations)
+    assert pd.isna(_word_row(words, READER_A, LIT_P1, 1)["first_fixation_ms"])
+    assert _word_row(words, READER_A, LIT_P1, 0)["first_fixation_ms"] == 210
+
+
+def test_a_reader_with_no_usable_measures_file_is_named(tmp_path, caplog):
+    root = build_multipleye_tree(tmp_path)
+    session_dir = root / "reading_measures" / READER_A
+    (session_dir / f"{READER_A}_trial_1_Lit_Demo_reading_measures.csv").write_text("")
+    words, fixations = datasets.load_multipleye(root, names="canonical")
+
+    _assert_canonical_intact(words, fixations)
+    assert f"no reading measures in {READER_A}_trial_1_Lit_Demo" in caplog.text
+
+
+def test_unreadable_participant_data_degrades_to_no_metadata(tmp_path, caplog):
     root = build_multipleye_tree(tmp_path)
     (root / "participant_data.csv").write_text("")  # truncated export
     words, fixations = datasets.load_multipleye(root, names="canonical")
 
     assert not [c for c in fixations.columns if c.startswith("pp_")]
     _assert_canonical_intact(words, fixations)
+    assert "participant_data.csv" in caplog.text
 
 
-@pytest.mark.xfail(
-    strict=False,
-    reason="_multipleye_questions_by_stimulus catches only ImportError around "
-    "pd.read_excel, so an unreadable workbook raises ValueError out of "
-    "multipleye_raw_frames and kills the whole load. Fix: widen the except to "
-    "(ImportError, ValueError, OSError).",
-)
-def test_corrupt_questions_workbook_degrades_to_no_questions(tmp_path):
+def test_corrupt_questions_workbook_degrades_to_no_questions(tmp_path, caplog):
     root = build_multipleye_tree(tmp_path)
     (root / "stimuli_Demo" / _QUESTIONS_NAME).write_bytes(b"not a workbook")
     words, fixations = datasets.load_multipleye(root, names="canonical")
 
     assert "comprehension_questions" not in words.columns
     _assert_canonical_intact(words, fixations)
+    assert _QUESTIONS_NAME in caplog.text

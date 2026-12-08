@@ -24,6 +24,7 @@
 - Corpus Analysis → Per participant's views no longer go through every participant's rows on every click: Fixation duration over time, Saccade vs fixation duration, Per-trial trend, and, with `SCANPATH_EXPERIMENTAL=1`, Reading summary, Progressive vs regressive and Landing-position curve (Reading summary saves about 0.7 s a click on the demo).
 - Importing an annotations file in a newer format now shows a notice in the app or a warning in a script and reads the fields this version recognizes.
 - The Python API and render command reject figure options outside their documented ranges. Share links report and skip those values while applying the other settings.
+- Share links and links from Python and the CLI now use the figure option names for fixation windows, replay styling and axes. Existing links still open.
 
 ### Removed
 

@@ -94,6 +94,7 @@ def capture_cache(out: Path) -> None:
             shutil.copytree(target, copy)
             reads.append(g.read_cache(copy))
     assert reads[0]["annotations"], "the cache restored no annotations"
+    assert len(reads[0]["metadata"]) == 3, "the cache restored no metadata tables"
     for field in ("column_names", "setup", "schemas"):
         assert f"{g.CACHE_DATASET}/{field}" in reads[0]["datasets"], (
             f"the cache restored no {field}"

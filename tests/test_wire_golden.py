@@ -114,6 +114,10 @@ def test_a_recovery_cache_restores_as_captured(release, tmp_path):
     assert restored["annotations"] == expected["annotations"], (
         f"The {release.name} recovery cache restores different annotations"
     )
+    # Captures older than the metadata tables in `cache_session` hold none.
+    assert restored["metadata"] == expected.get("metadata", {}), (
+        f"The {release.name} recovery cache restores different metadata tables"
+    )
     assert restored["frames"] == expected["frames"], (
         f"The {release.name} recovery cache restores different data"
     )

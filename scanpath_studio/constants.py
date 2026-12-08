@@ -1031,12 +1031,6 @@ DATA_EDITOR_OFFSCREEN_KEY = "data_dataset_editor_offscreen"
 DATA_PAGE_KEY = "data_setup_page"
 DATA_PAGE_OFFSCREEN_KEY = "data_setup_page_offscreen"
 
-#: The view the user tried to reach while the add-dataset wizard was
-#: open. `app.main` holds them on the 🗂️ Data page and the wizard asks whether to
-#: discard the setup; this remembers where they were headed so *Discard and
-#: leave* can finish the trip. Session state only, never a wire format.
-WIZARD_LEAVE_KEY = "_wizard_leave_requested"
-
 #: The view the user answered *Keep setting up* for. The prompt is
 #: suppressed while the nav sits on exactly that view, so choosing to stay does
 #: not re-ask on every rerun; clicking a *different* view asks again. Session
@@ -1139,19 +1133,6 @@ SELECTOR_ROW_WRAP_REM = (
 #: the full census instead. UI-only — it is deliberately not wire format, so it
 #: travels in neither a share link nor a saved config.
 TRIAL_IDENTITY_FULL_KEY = "_trial_identity_full_scan"
-
-#: The trial-identity check's verdict is about a decision made only twice:
-#: when a dataset is added, and when its mapping is edited. Both moments set
-#: this flag, and ``app.main`` pops it once the (already computed) report for
-#: the newly derived frames exists — raising the verdict as a modal exactly
-#: where the Trial ID mapping was just chosen, rather than as a page-wide
-#: banner on every run. The value says which flow asked, so the modal's "go
-#: back" button can name the right screen: ``"add"`` or ``"edit"``.
-TRIAL_IDENTITY_CHECK_KEY = "_trial_identity_check_after"
-
-#: The name of the dataset ✅ Add dataset just stored, popped by
-#: ``app.main`` once its frames are loaded to confirm what arrived.
-DATASET_ADDED_KEY = "_dataset_added_name"
 
 
 # --- The icon vocabulary -------------------------------------------------------

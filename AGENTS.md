@@ -60,6 +60,7 @@ scanpath_studio/
 │  ├─ loading.py         loading cards (revealed by a timer thread) with Cancel
 │  ├─ progress.py        a Streamlit-free progress + cancel hook for loaders and builders
 │  ├─ reruns.py          `rerun` / `switch_page`, the app's `st.rerun` / `st.switch_page`: keep held writes
+│  ├─ dialogs.py         the one armed dialog (`OpenDialog`): `arm` / `armed` / `close`; a displaced post-load check waits for `start_run`
 │  ├─ constants.py       palette, defaults, `ICONS`, citation metadata, experimental-feature gates
 │  ├─ styles.py          injected CSS
 │  ├─ html_embed.py      same-origin HTML iframes; plotly.js served from the app's own server

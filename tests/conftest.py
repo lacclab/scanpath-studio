@@ -446,6 +446,15 @@ def picker_trial_id(option: str) -> str:
     return "_".join(shown.split(" · "))
 
 
+def armed_dialog(at):
+    """The dialog ``at``'s session has armed (``dialogs.OPEN_DIALOG_KEY``), or
+    ``None``. A membership test first: AppTest's state proxy has no ``.get``."""
+    from scanpath_studio import dialogs
+
+    key = dialogs.OPEN_DIALOG_KEY
+    return at.session_state[key] if key in at.session_state else None
+
+
 def arm_debug_dialog(at) -> None:
     """Ask for the Debug drawer on the *next* full run.
 
@@ -455,9 +464,9 @@ def arm_debug_dialog(at) -> None:
     in a browser, and re-arming it there would hide an app that lets the drawer
     close.
     """
-    from scanpath_studio import debug_log
+    from scanpath_studio import dialogs
 
-    at.session_state[debug_log._DEBUG_DIALOG_KEY] = True
+    at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.Debug()
 
 
 def open_data_view(at, timeout: int = 60):

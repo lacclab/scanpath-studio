@@ -273,8 +273,7 @@ class TestTheVerdictIsRaisedWhereTheMappingIsChosen:
     def test_adding_a_dataset_asks_for_the_check(self):
         import streamlit as st
 
-        from scanpath_studio import wizard
-        from scanpath_studio.constants import TRIAL_IDENTITY_CHECK_KEY
+        from scanpath_studio import dialogs, wizard
 
         st.session_state.clear()
         st.session_state["_wizard_finalize_payload"] = {
@@ -285,17 +284,17 @@ class TestTheVerdictIsRaisedWhereTheMappingIsChosen:
         st.session_state["wizard_dataset_name"] = "My corpus"
         wizard._finalize_wizard_dataset()
 
-        assert st.session_state[TRIAL_IDENTITY_CHECK_KEY] == "add"
+        assert dialogs.armed() == dialogs.DatasetAdded("My corpus")
         st.session_state.clear()
 
     @pytest.mark.timeout(240)
     def test_main_raises_the_modal_and_no_longer_writes_a_banner(self):
         """Asked for, the verdict is drawn in the modal and nowhere else; on
         the next run, with nothing asked, it is not drawn at all."""
-        from scanpath_studio.constants import TRIAL_IDENTITY_CHECK_KEY
+        from scanpath_studio import dialogs
 
         at = demo_dataset_app(["article_id", "article_batch"])
-        at.session_state[TRIAL_IDENTITY_CHECK_KEY] = "edit"
+        at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.MappingSaved("Lab")
         at.run()
         assert not at.exception, at.exception
         assert _verdicts(at) == ["dialog"]

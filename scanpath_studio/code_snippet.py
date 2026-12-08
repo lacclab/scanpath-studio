@@ -1072,14 +1072,15 @@ def _drop_inherited_filters(style, settings: dict):
     if not isinstance(style, dict):
         return style
     style = dict(style)
-    if "fixation_flags" in style and _same_flags(
-        style["fixation_flags"], settings.get("fixation_flags")
+    for name, normalized in (
+        ("fixation_flags", _active_flags),
+        ("saccade_classes", _visible_classes),
     ):
-        style.pop("fixation_flags")
-    if "saccade_classes" in style and _visible_classes(
-        style["saccade_classes"]
-    ) == _visible_classes(settings.get("saccade_classes")):
-        style.pop("saccade_classes")
+        if name in style and (
+            style[name] is None
+            or normalized(style[name]) == normalized(settings.get(name))
+        ):
+            del style[name]
     return style
 
 
@@ -1940,12 +1941,13 @@ def _cli_comparison_filters(settings: dict) -> dict:
         ("saccade_classes", SACCADE_CLASS_ORDER),
         ("fixation_flags", {}),
     ):
-        if name in a:
+        if (value := a.pop(name, None)) is not None:
             # Resolve B's old inheritance before promoting A's own filter.
-            previous = b.get(name, settings.get(name))
+            previous = b.get(name)
+            if previous is None:
+                previous = settings.get(name)
             b[name] = unfiltered if previous is None else previous
-            value = a.pop(name)
-            result[name] = unfiltered if value is None else value
+            result[name] = value
     return result
 
 

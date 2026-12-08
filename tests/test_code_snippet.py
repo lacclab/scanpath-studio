@@ -2866,8 +2866,7 @@ def test_cli_emits_as_own_empty_filter_and_bs_inherited_or_explicit_filter(
     options = {"style_a": {"saccade_classes": iter([])}}
     if shared is not None:
         options["saccade_classes"] = shared
-    if b is not None:
-        options["style_b"] = {"saccade_classes": iter(b)}
+    options["style_b"] = {"saccade_classes": iter(b) if b is not None else None}
     command = api.figure_code(
         kind="comparison",
         participant="l37_273",
@@ -2890,3 +2889,20 @@ def test_cli_emits_as_own_empty_filter_and_bs_inherited_or_explicit_filter(
     assert set(seen["style_b"]["saccade_classes"]) == set(
         b or shared or SACCADE_CLASS_ORDER
     )
+
+
+def test_null_side_filters_keep_the_shared_fixation_and_saccade_filters():
+    command = api.figure_code(
+        kind="comparison",
+        compare=("p", "t"),
+        flavor="cli",
+        saccade_classes=["regression"],
+        fixation_flags={"short": {"mode": "Hide", "threshold_ms": 500}},
+        style_a={"saccade_classes": None, "fixation_flags": None},
+        style_b={"saccade_classes": None, "fixation_flags": None},
+    )
+    assert "--saccade-classes regression" in command
+    assert "short=hide,threshold_ms=500" in command
+    assert "--compare-saccade-classes" not in command
+    assert "--compare-fixation-flag" not in command
+    assert "--fixation-flags-b" not in command

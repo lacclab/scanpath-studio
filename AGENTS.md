@@ -77,6 +77,8 @@ scanpath_studio/
 │  └─ easter_egg.py      the About heading's triple-click easter egg
 ├─ Data
 │  ├─ data.py            schema inference, normalization, filtering, the stimulus join, fingerprints
+│  ├─ data_fields.py     `TableKind`, and each column-mapping field and reading measure described once:
+│  │                     its label, auto-detection candidates, help, what blocks a mapping without it
 │  ├─ column_names.py    the dataset's own column names behind the canonical ones
 │  ├─ multipart.py       trials recorded over several screens
 │  ├─ metadata.py        participant / trial / text metadata tables (never broadcast onto frames)
@@ -105,7 +107,7 @@ scanpath_studio/
 │                        maintainer scripts: regenerate the bundled demo; shard full OneStop
 ├─ Measures & analysis
 │  ├─ measures.py        reading measures, fixation→word assignment, word-box geometry accessors
-│  ├─ aggregation.py     pure corpus-level aggregation for Corpus Analysis (`MEASURES` registry)
+│  ├─ aggregation.py     pure corpus-level aggregation for Corpus Analysis
 │  ├─ analysis_recipe.py the JSON recipe downloaded beside each Corpus Analysis table
 │  ├─ computations.py    the register of every computation shown to users (formula, units, precedence)
 │  ├─ preprocessing.py   soft exclusion / merge pipeline and derived tables (experimental)
@@ -216,7 +218,7 @@ ones. Fixations are enriched with `saccade_amplitude`, `progression`,
 `is_regression`, incoming/outgoing angles, and run/pass columns.
 
 **Corpus Analysis shows only the measures the dataset brought**, mapped as
-optional Words-table fields (`data.READING_MEASURE_FIELDS`, schema keys
+optional Words-table fields (`data_fields.BROUGHT_MEASURES`, schema keys
 `measure_*`, auto-detected from EyeLink `IA_*` names). Without one it shows a
 notice and greys its sections. The measures the app computes itself are off by
 default — see *Experimental features*.
@@ -432,11 +434,13 @@ badge are published with the docs site for each release tag.
 
 ## Adding a new column convention
 
-Update the candidate lists in `data.py` (e.g. `WORD_X_CANDIDATES`,
-`FIX_DURATION_CANDIDATES`). `pick_column` walks the list and picks the first
-existing column. Optional passthrough columns (e.g. `saccade_amplitude`, IA
-measures) go through the `WORD_OPTIONAL_FIELDS` / `FIX_OPTIONAL_FIELDS` tuple
-tables instead, applied by `_apply_optional_fields` during normalization.
+Add the name to the field's `candidates` in `data_fields.py` (the `Field`
+entries of `FIELDS`, or a shared list such as `TRIAL_CANDIDATES`).
+`pick_column` walks the list and picks the first existing column; the mapping
+form, the API's error messages and `propose_schema` all read the same entry.
+Optional passthrough columns (e.g. `saccade_amplitude`, IA measures) go through
+the `WORD_OPTIONAL_FIELDS` / `FIX_OPTIONAL_FIELDS` tuple tables instead,
+applied by `_apply_optional_fields` during normalization.
 
 ## Adding a new reading measure
 
@@ -447,8 +451,11 @@ tables instead, applied by `_apply_optional_fields` during normalization.
    missing behaviour and precedence. A `MEASURES` entry with no register row
    fails `tests/test_computations.py`.
 4. Surface it in `controls.color_field_options` (if useful for coloring) and
-   register it in `aggregation.MEASURES` (surfaced via
-   `aggregation.available_measures`, which feeds the measure pickers).
+   register it in `data_fields.MEASURES` (surfaced via
+   `aggregation.available_measures`, which feeds the measure pickers). A
+   per-word measure a dataset can bring also goes in `BROUGHT_MEASURES`, with
+   its `short` label, `name` and auto-detection `candidates`: that makes it an
+   optional Words-table field on every surface.
 5. Add a test under `tests/test_measures.py`.
 
 A measure the app computes itself is experimental: without

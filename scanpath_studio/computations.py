@@ -10,7 +10,7 @@ even when no arithmetic happens.
 This module is data, not behaviour. It exists so that
 
 * ``tests/test_computations.py`` can assert the catalogue has not drifted from
-  the code — every ``aggregation.MEASURES`` entry, every drift-correction
+  the code — every ``data_fields.MEASURES`` entry, every drift-correction
   algorithm and every similarity metric must map to an entry here, and every
   entry must point at a function that exists;
 * the methodology page can be generated from one source rather than
@@ -999,7 +999,7 @@ REGISTER: tuple[Computation, ...] = (
         category=CATEGORY_AGGREGATION,
         summary="Pull one registered measure's values out of a frame.",
         formula=(
-            "The `aggregation.MEASURES` entry names the frame (words or "
+            "The `data_fields.MEASURES` entry names the frame (words or "
             "fixations), the column and the unit; values are coerced numeric and "
             "NaNs dropped."
         ),

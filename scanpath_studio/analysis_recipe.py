@@ -115,7 +115,7 @@ def analysis_choices(
 ) -> dict:
     """The choices that made one table, with what does not apply left out.
 
-    ``measure`` is an ``aggregation.Measure`` (anything with ``key`` / ``label``
+    ``measure`` is a ``data_fields.Measure`` (anything with ``key`` / ``label``
     / ``is_rate``). ``normalize`` is recorded as it was *applied*: the
     aggregation helpers never z-score a 0–1 rate, so a rate reads ``none``
     whatever the toggle says.

@@ -33,6 +33,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from .data_fields import UNFIXATED_BLANK_MEASURES
 from .multipart import grouping_columns
 
 
@@ -1015,12 +1016,7 @@ def compute_per_word_measures(
     # Total time stays 0 on purpose: the word was read past and got no time.
     if "n_fixations" in out.columns:
         unfixated = pd.to_numeric(out["n_fixations"], errors="coerce").eq(0)
-        for col in (
-            "first_fixation_ms",
-            "first_pass_gaze_duration_ms",
-            "regression_path_duration_ms",
-            "single_fixation_duration_ms",
-        ):
+        for col in UNFIXATED_BLANK_MEASURES:
             if col in out.columns and unfixated.any():
                 out[col] = pd.to_numeric(out[col], errors="coerce").mask(unfixated)
         # The mirror image for second pass, whose rule is "fewer than two runs

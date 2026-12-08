@@ -81,6 +81,7 @@ from .figure_fields import default as field_default
 from .figure_fields import help_text as field_help
 from .figure_fields import parse as parse_field
 from .figure_fields import parse_text as parse_field_text
+from .figure_mode import Mode
 from .figure_output import (
     FigureOutput,
     Interactive,
@@ -2461,7 +2462,15 @@ def _snippet_data_source(args) -> SnippetSource:
 
 
 def _print_reproduction_code(
-    api, args, overrides: dict, canvas, participant, trial, *, raw_gaze: bool = False
+    api,
+    args,
+    mode: Mode,
+    overrides: dict,
+    canvas,
+    participant,
+    trial,
+    *,
+    raw_gaze: bool = False,
 ):
     """Print the snippet that rebuilds the figure this invocation renders.
 
@@ -2473,41 +2482,34 @@ def _print_reproduction_code(
     """
     from . import code_snippet as cs
 
-    kind = (
-        "animation"
-        if args.animate
-        else "comparison"
-        if args.compare_ids is not None
-        else "static"
-    )
     settings = {
-        **api.figure_options(kind),
-        **api._expand_palette(overrides, comparing=args.compare_ids is not None),
+        **api.figure_options(mode.builder),
+        **api._expand_palette(overrides, comparing=mode.compares),
     }
     # `plot_scanpath` turns the raw-gaze layer on for the frame it is handed,
     # so `overrides` holds the layer only when it is off (`--no-raw-gaze`, or
     # `--illustration` over fixations). So does `compare_scanpaths` — whose
     # samples may all be B's.
-    draws_b = kind == "comparison" and bool(args.compare_raw_gaze)
-    if (raw_gaze or draws_b) and kind in {"static", "comparison"}:
+    draws_b = mode is Mode.COMPARISON and bool(args.compare_raw_gaze)
+    if (raw_gaze or draws_b) and not mode.animates:
         settings["show_raw_gaze"] = overrides.get("show_raw_gaze") is not False
     # The replay-only options are passed to `animate_scanpath` beside the
     # overrides rather than through them, so they never reach `settings` on
     # their own — without this, a silent drop of real
     # `figure_options("animation")` keys.
-    if kind == "animation":
+    if mode.animates:
         settings.update(_animation_only(args))
         # The co-animation's B-side keywords ride `anim_kwargs`, not
         # `overrides`, for the same reason — without this a printed recipe for
         # `--animate --compare-participant … --label-a …` would lose its labels and
         # stimulus.
-        if args.compare_ids is not None:
+        if mode.compares:
             settings["compare_stimulus"] = args.compare_stimulus
             labels = _compare_labels(args)
             if labels is not None:
                 settings["label_a"], settings["label_b"] = labels
     compare = None
-    if args.compare_ids is not None:
+    if mode.compares:
         compare_participant, compare_trial = args.compare_ids
         second = bool(args.compare_words or args.compare_fixations)
         compare = cs.CompareTarget(
@@ -2539,7 +2541,7 @@ def _print_reproduction_code(
             schemas=_compare_schemas(args) if second else {},
         )
     state = cs.FigureState(
-        kind=kind,
+        mode=mode,
         settings=settings,
         participant=str(participant),
         trial=str(trial),
@@ -2721,7 +2723,7 @@ def _save_kwargs(args) -> dict:
 
 
 def _render_output(
-    parser: argparse.ArgumentParser, args: argparse.Namespace
+    parser: argparse.ArgumentParser, args: argparse.Namespace, mode: Mode
 ) -> FigureOutput | None:
     """The file `render -o` writes, once the size flags agree with it; ``None``
     when only listing."""
@@ -2736,7 +2738,7 @@ def _render_output(
     except ValueError as exc:
         parser.error(str(exc))
     if isinstance(output, PanelProof) and (
-        not args.compare_ids or args.compare_layout == "overlay" or args.animate
+        mode is not Mode.COMPARISON or args.compare_layout == "overlay"
     ):
         parser.error(
             "--proof-width-mm requires a static side-by-side or stacked comparison."
@@ -2891,8 +2893,9 @@ def render(argv: list[str]) -> None:
     parser = _render_parser()
     args = parser.parse_args(argv)
     args.compare_ids = _comparison_ids(args)
+    mode = Mode.from_flags(animate=args.animate, compare=args.compare_ids is not None)
     # Reject an output the flags can't size before loading the dataset.
-    output = _render_output(parser, args)
+    output = _render_output(parser, args, mode)
     # Validate everything derivable from argv before the (possibly minutes-long
     # on full corpora) data load.
     corpus_inputs = [
@@ -2951,7 +2954,7 @@ def render(argv: list[str]) -> None:
             "table was given; ignoring it.",
             file=sys.stderr,
         )
-    if args.compare_raw_gaze and args.compare_ids is None:
+    if args.compare_raw_gaze and not mode.compares:
         raise SystemExit(
             "--compare-raw-gaze is scanpath B's raw gaze; pass "
             "--compare-participant and --compare-trial too."
@@ -2968,7 +2971,7 @@ def render(argv: list[str]) -> None:
         )
         if given
     ]
-    if second_dataset_flags and args.compare_ids is None:
+    if second_dataset_flags and not mode.compares:
         raise SystemExit(
             f"{', '.join(second_dataset_flags)} load scanpath B's dataset; pass "
             "--compare-participant and --compare-trial too."
@@ -3007,7 +3010,7 @@ def render(argv: list[str]) -> None:
         )
         if given
     ]
-    if compare_only and args.compare_ids is None:
+    if compare_only and not mode.compares:
         raise SystemExit(
             f"{', '.join(compare_only)} style a comparison of two scanpaths; "
             "pass --compare-participant and --compare-trial too."
@@ -3024,7 +3027,7 @@ def render(argv: list[str]) -> None:
                 "--screen renders one screen and --screens several; pass one of them."
             )
         args.all_screens = True
-    if args.compare_ids is not None and args.all_screens:
+    if mode.compares and args.all_screens:
         raise SystemExit(
             "A comparison cannot be combined with --all-screens or --screens: it "
             "is a single figure of two trials. Render one screen at a time with "
@@ -3043,8 +3046,8 @@ def render(argv: list[str]) -> None:
     # drawing both.
     reading_chart = (args.x_field or "x", args.y_field or "y") != ("x", "y")
     if (
-        args.compare_ids is not None
-        and not args.animate
+        mode.compares
+        and not mode.animates
         and (args.compare_layout != "overlay" or reading_chart)
         and args.compare_stimulus != "both"
     ):
@@ -3059,7 +3062,7 @@ def render(argv: list[str]) -> None:
             + "Ignoring it.",
             file=sys.stderr,
         )
-    if args.label_a is not None and args.compare_ids is None:
+    if args.label_a is not None and not mode.compares:
         raise SystemExit(
             "--label-a/--label-b label the two scanpaths of a comparison or of "
             "an --animate co-animation; both need --compare-participant and "
@@ -3070,16 +3073,16 @@ def render(argv: list[str]) -> None:
         raise SystemExit("--coordinate-grid-spacing must be a positive number.")
     if args.crop_margin is not None and args.crop_margin < 0:
         raise SystemExit("--crop-margin must be zero or more pixels.")
-    if args.animate and not (
+    if mode.animates and not (
         output is None or isinstance(output, Interactive | Video | Publication)
     ):
         raise SystemExit(
             "--animate writes an interactive .html page, a .gif or .mp4, or a "
             ".publication.json / .publication.html project."
         )
-    if isinstance(output, Video) and not args.animate:
+    if isinstance(output, Video) and not mode.animates:
         raise SystemExit("A .gif or .mp4 is a replay: add --animate.")
-    if args.animate and args.show_fixations is False and args.show_saccades is False:
+    if mode.animates and args.show_fixations is False and args.show_saccades is False:
         raise SystemExit(
             "--animate with --no-fixations and --no-saccades leaves nothing to "
             "replay: the replay draws the fixations and the saccades between "
@@ -3296,11 +3299,11 @@ def render(argv: list[str]) -> None:
         # Python's. Both modes are made of fixations, and none are detected
         # from the samples. Decided for this trial, not the dataset.
         for flag, draws, given in (
-            ("--animate", "draws", args.animate),
+            ("--animate", "draws", mode.animates),
             (
                 "--compare-participant and --compare-trial",
                 "draw",
-                args.compare_ids is not None,
+                mode.compares,
             ),
         ):
             if given:
@@ -3323,7 +3326,7 @@ def render(argv: list[str]) -> None:
     if (
         args.illustration
         and args.show_raw_gaze is None
-        and not args.animate
+        and not mode.animates
         and not api.illustration_shows_raw_gaze(fixations)
     ):
         overrides["show_raw_gaze"] = False
@@ -3351,7 +3354,7 @@ def render(argv: list[str]) -> None:
             "--show-stimulus-image to draw it.",
             file=sys.stderr,
         )
-    if args.compare_ids is not None:
+    if mode.compares:
         if args.show_legend is not None:
             overrides["show_legend"] = args.show_legend
         for side in ("a", "b"):
@@ -3372,7 +3375,7 @@ def render(argv: list[str]) -> None:
             if args.compare_saccade_classes
             else None
         )
-        if args.animate:
+        if mode.animates:
             if b_classes is not None:
                 raise SystemExit(
                     "--compare-saccade-classes filters a comparison figure; the "
@@ -3416,6 +3419,7 @@ def render(argv: list[str]) -> None:
         _print_reproduction_code(
             api,
             args,
+            mode,
             overrides,
             canvas,
             participant,
@@ -3423,7 +3427,7 @@ def render(argv: list[str]) -> None:
             raw_gaze=raw_gaze is not None,
         )
     try:
-        if args.animate:
+        if mode.animates:
             # Which options the replay takes is `figure_options("animation")` —
             # the set `animate_scanpath` validates against and the snippet
             # serializer diffs against — never a hand-kept list here, which
@@ -3467,7 +3471,7 @@ def render(argv: list[str]) -> None:
             # the app renders when both modes are on — both readings on one clock.
             # That is an overlay, so it needs one coordinate space, and it is gated
             # on the same `setups_comparable` predicate the static overlay uses.
-            if args.compare_ids is not None:
+            if mode.compares:
                 anim_kwargs.update(
                     _compare_animation_frames(api, args, words, fixations, canvas)
                 )
@@ -3530,7 +3534,7 @@ def render(argv: list[str]) -> None:
                         "--compare-layout side-by-side (or stacked) to compare "
                         "them in separate panels." + _inferred_screen_hint(args, canvas)
                     ) from None
-        elif args.compare_ids is not None:
+        elif mode.compares:
             # Compare owns the whole figure, so it is a peer of the
             # animate/static branches rather than an option on one of them: the
             # comparison builder takes neither `--animate`'s playback settings
@@ -3676,7 +3680,7 @@ def render(argv: list[str]) -> None:
         layer_paths = None
         if args.separable_layers:
             suffix = os.path.splitext(args.output)[1].lower().lstrip(".")
-            if args.animate or suffix not in ("svg", "pdf", "png"):
+            if mode.animates or suffix not in ("svg", "pdf", "png"):
                 print(
                     "Warning: --separable-layers needs a static image output "
                     "(.svg/.pdf/.png) and no --animate; skipping the layer split.",

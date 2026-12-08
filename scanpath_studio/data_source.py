@@ -1,26 +1,14 @@
-"""The *second* dataset a comparison can draw scanpath B from.
+"""The datasets a scanpath can open, their loaders, and comparison readiness.
 
-Compare mode picks B out of the same loaded corpus as A by default. This module
-is what lets it reach a different one — a PoTeC reader beside a OneStop reader,
-or the same text read under two corpora.
-
-**The one hard constraint: nothing here may render.** The app's public-corpus
-loaders (`app._load_public_dataset`) draw directory inputs, *Expected files*
-layouts and ⬇ Download buttons; none of that can appear inside the compare
-picker, which is a selectbox in the middle of the plot column. So this module
-reads the *location state those loaders already wrote* (`<prefix>_dir`) and goes
-straight to the widget-free `datasets.load_*` functions. A corpus whose location
-has never been set is offered **disabled** with a reason, never loaded blind.
-
-`app` is imported lazily inside the functions, not at module scope: `app`
-imports `tabs`, `tabs` imports this, so a module-level import would close the
-cycle (the same reason `wizard.py` is imported lazily by `app`).
+The main view can configure locations, download a corpus or edit a mapping.
+Compare reads the same dataset without drawing controls or starting a download.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 import streamlit as st
@@ -28,15 +16,23 @@ import streamlit as st
 from . import progress
 from .column_names import ColumnNames
 from .constants import (
+    AUTHOR_CHOICE,
     DEMO_CHOICE,
-    ONESTOP_PUBLIC_DEFAULT_DIR,
-    POTEC_DEFAULT_DIR,
+    MANUAL_SAMPLE_CHOICE,
+    ONESTOP_CHOICE,
+    PUBLIC_DATASETS_CHOICE,
     SYNTHETIC_CHOICE,
+    UPLOAD_CHOICE,
     onestop_regime_for_choice,
 )
 from .data import (
+    STIMULUS_WORDS_FLAG,
     adopt_source,
+    frame_fingerprint,
+    load_onestop_server_bundle,
+    load_sample_data,
     normalized_sample_raw_gaze,
+    repair_stranded_stimulus_words,
     stamp_source,
     vouch_for_frames,
 )
@@ -46,6 +42,150 @@ from .session_keys import (
     COMPARE_SOURCE_STATE_KEY,
     SAME_DATASET,
 )
+
+if TYPE_CHECKING:
+    from .wizard import _UploadResult
+
+Frames = tuple[pd.DataFrame, pd.DataFrame]
+
+
+@dataclass(frozen=True)
+class Demo:
+    def load(self) -> Frames:
+        return load_sample_data()
+
+
+@dataclass(frozen=True)
+class Synthetic:
+    def load(self) -> Frames:
+        from .synthetic import load_synthetic_data
+
+        return load_synthetic_data()
+
+
+@dataclass(frozen=True)
+class Public:
+    label: str
+
+    def location(self) -> str:
+        from .app import public_dataset_registry
+
+        folder = (public_dataset_registry().get(self.label) or {}).get("folder")
+        return folder() if folder else ""
+
+    def load(self, root: str) -> Frames:
+        """Read the corpus without rendering or downloading."""
+        from . import datasets
+
+        if regime := onestop_regime_for_choice(self.label):
+            return datasets.onestop_raw_frames(
+                root,
+                regime=regime,
+                parts=datasets.onestop_regime_parts(regime),
+                variant="public",
+            )
+        return datasets.potec_raw_frames(root)
+
+
+@st.cache_data(show_spinner=False)
+def editable_public_frames(source: Public, root: str) -> Frames:
+    """Raw tables for the main view's mapping editor. Compare caches its normalized tables."""
+    return stamp_source(source.load(root))
+
+
+@dataclass(frozen=True)
+class ServerBundle:
+    def load(self, participant: str | None) -> Frames:
+        return load_onestop_server_bundle(participant=participant)
+
+
+@dataclass(frozen=True)
+class ManualSample:
+    def load(self) -> Frames:
+        from .app import _manual_sample_frames
+
+        return _manual_sample_frames()
+
+
+@dataclass(frozen=True)
+class Authored:
+    def load(self) -> Frames:
+        from .app import _render_authoring_source
+
+        return _render_authoring_source()
+
+
+@dataclass(frozen=True)
+class Upload:
+    def load(self, *, active: bool) -> _UploadResult:
+        from .wizard import _render_data_setup
+
+        return _render_data_setup(active=active)
+
+
+@dataclass(frozen=True)
+class Stored:
+    name: str
+
+    def load(self) -> dict[str, Any]:
+        """Open saved tables, repairing an old placeholder reader once per revision."""
+        store = st.session_state["_datasets"]
+        entry = store[self.name]
+        words = entry["words"]
+        if isinstance(words, pd.DataFrame) and STIMULUS_WORDS_FLAG in words.columns:
+            failed = st.session_state.setdefault("_data39_repair_failed", {})
+            version = frame_fingerprint(words)
+            if failed.get(self.name) != version:
+                repaired = repair_stranded_stimulus_words(words, entry["fixations"])
+                if repaired is None:
+                    failed[self.name] = version
+                else:
+                    entry = store[self.name] = {
+                        **entry,
+                        "words": repaired[0],
+                        "fixations": repaired[1],
+                    }
+                    failed.pop(self.name, None)
+        vouch_for_frames((entry["words"], entry["fixations"], entry.get("raw_gaze")))
+        return entry
+
+
+DataSource = (
+    Demo | Synthetic | Public | Stored | Authored | ManualSample | ServerBundle | Upload
+)
+
+
+_BUILTINS: dict[str, DataSource] = {
+    DEMO_CHOICE: Demo(),
+    SYNTHETIC_CHOICE: Synthetic(),
+    ONESTOP_CHOICE: ServerBundle(),
+}
+
+
+def source_for(token: str, *, authoring: bool = False) -> DataSource | None:
+    """Resolve a picker's wire token, including the legacy public-corpus category."""
+    if authoring or token == AUTHOR_CHOICE:
+        return Authored()
+    if token == UPLOAD_CHOICE:
+        return Upload()
+    if token == MANUAL_SAMPLE_CHOICE:
+        return ManualSample()
+    if token in (st.session_state.get("_datasets") or {}):
+        return Stored(token)
+    if token in _BUILTINS:
+        return _BUILTINS[token]
+    from .app import public_dataset_registry
+
+    registry = public_dataset_registry()
+    if token == PUBLIC_DATASETS_CHOICE:
+        choice = st.session_state.get("public_dataset_choice")
+        token = (
+            choice
+            if isinstance(choice, str) and choice in registry
+            else next(iter(registry), "")
+        )
+    return Public(token) if token in registry else None
+
 
 #: The picker's "stay in this dataset" entry — B out of A's own pool, the
 #: default.
@@ -111,45 +251,6 @@ class SecondaryDataset:
     column_names: Mapping[str, ColumnNames] = field(default_factory=dict)
 
 
-def _resolved_dir(key: str, default_dir: str) -> str:
-    """The directory a public-corpus loader would read, without rendering it.
-
-    Mirrors `app._dataset_dir_input`'s return value: the session key the text
-    input wrote, else the loader's default, resolved against the project root.
-    """
-    from scanpath_studio import app
-
-    raw = str(st.session_state.get(key) or "").strip() or default_dir
-    if app.data_root() and not app.local_filesystem_enabled():
-        # On a shared deployment the path box isn't rendered at all and the
-        # location comes from the server's environment — the same rule the
-        # loader itself follows.
-        return str(app.data_root())
-    return app._resolve_data_dir(raw)
-
-
-def _public_location(label: str) -> tuple[str, dict]:
-    """``(root, loader kwargs)`` for a `PUBLIC_DATASET_REGISTRY` label.
-
-    The kwargs are the source's options: OneStop's variant / regime / parts
-    (from the label).
-    """
-    from scanpath_studio import app, datasets
-
-    if regime := onestop_regime_for_choice(label):
-        # One dataset per regime, every part, from the public release. The
-        # default is the path box's own — under the Download folder.
-        default = app._download_target(ONESTOP_PUBLIC_DEFAULT_DIR)
-        return _resolved_dir("onestop_public_dir", default), {
-            "variant": "public",
-            "regime": regime,
-            "parts": tuple(datasets.onestop_regime_parts(regime)),
-        }
-    if _POTEC_LABEL_HINT in label:
-        return _resolved_dir("potec_dir", app._download_target(POTEC_DEFAULT_DIR)), {}
-    return "", {}
-
-
 def public_dataset_readiness(label: str, *, refresh: bool = False) -> tuple[bool, str]:
     """Whether a public corpus can be loaded *silently*, and why not if it can't.
 
@@ -163,8 +264,7 @@ def public_dataset_readiness(label: str, *, refresh: bool = False) -> tuple[bool
     key. Opening a new link rechecks the files, which may have been added or
     removed since the picker last listed them.
     """
-    root, kwargs = _public_location(label)
-    args = (label, root, tuple(sorted(kwargs.items())), _short_name(label))
+    args = (label, Public(label).location(), _short_name(label))
     if refresh:
         _public_ready_cached.clear(*args)
     return _public_ready_cached(*args)
@@ -185,25 +285,21 @@ def _short_name(label: str) -> str:
 
 
 @st.cache_data(show_spinner=False)
-def _public_ready_cached(
-    label: str, root: str, options: tuple, short: str = ""
-) -> tuple[bool, str]:
+def _public_ready_cached(label: str, root: str, short: str) -> tuple[bool, str]:
     from scanpath_studio import datasets
 
-    kwargs = dict(options)
-    short = short or label.split(" — ")[0]
     if not root:
         return False, (
             f"{short} has no data folder yet. Open it as the main dataset once first."
         )
     hint = f"Open {short} as the main dataset once to download or locate it."
     try:
-        if onestop_regime_for_choice(label):
+        if regime := onestop_regime_for_choice(label):
             present = datasets.onestop_present(
                 root,
-                regime=kwargs["regime"],
-                parts=list(kwargs["parts"]),
-                variant=kwargs["variant"],
+                regime=regime,
+                parts=datasets.onestop_regime_parts(regime),
+                variant="public",
             )
         elif _POTEC_LABEL_HINT in label:
             present = datasets.potec_present(root)
@@ -255,66 +351,28 @@ def secondary_dataset_options(
     return [option for option in options if option[0] != exclude]
 
 
-@st.cache_data(show_spinner=False)  # B's dataset card covers this.
-def _load_public_frames(
-    label: str, root: str, options: tuple
+@st.cache_data(show_spinner=False)
+def _comparison_frames(
+    source: Demo | Synthetic | Public, root: str = ""
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
-    """Normalized frames for a public corpus, keyed on its location + options,
-    and its column-name map per table, as payloads.
-
-    Goes through the `datasets.load_*` entry points (which normalize internally
-    via `api.load_scanpath_data`), never `app.prepare_data` — that one takes a
-    ``mapping_host`` and renders the column-mapping panels.
-    """
-    from scanpath_studio import datasets
-
-    kwargs = dict(options)
-    # The app works in the internal names; the corpus' own names come back
-    # beside the frames (`ScanpathData.column_names`), for B's labels.
-    if onestop_regime_for_choice(label):
-        data = datasets.load_onestop(
-            root,
-            regime=kwargs["regime"],
-            parts=list(kwargs["parts"]),
-            variant=kwargs["variant"],
-            names="canonical",
-        )
-    else:
-        data = datasets.load_potec(root, names="canonical")
-    # B's corpus is copied out of this cache on every rerun; the label
-    # lets `load_secondary_dataset` key it without hashing it each time.
-    words, fixations = stamp_source((data[0], data[1]))
-    payloads = {
-        table: names.to_payload()
-        for table, names in getattr(data, "column_names", {}).items()
-    }
-    return words, fixations, payloads
-
-
-@st.cache_data(show_spinner=False)  # B's dataset card covers this.
-def _load_builtin_frames(
-    name: str,
-) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, dict]]:
-    """Normalized frames for the bundled demo / synthetic trial, and their own
-    column names as payloads — what that load read each column from, with
-    the columns it rewrote marked.
-
-    Both are small and packaged, so caching the *normalized* result here is the
-    whole cost — the raw loaders they call are already cached themselves.
-    Normalizing reports nothing on this path, so it reports once, first thing:
-    only a miss gets here, and B's gated card waits for a report.
-    """
-    from scanpath_studio import api
-    from scanpath_studio.data import load_sample_data
-    from scanpath_studio.synthetic import load_synthetic_data
+    """Normalize a comparison's tables once per source and location."""
+    from . import api, datasets
 
     progress.report()
-    raw = load_sample_data() if name == DEMO_CHOICE else load_synthetic_data()
-    loaded = api.load_scanpath_data(raw[0], raw[1], names="canonical")
-    payloads = {
-        table: names.to_payload() for table, names in loaded.column_names.items()
-    }
-    return loaded.words, loaded.fixations, payloads
+    if isinstance(source, Public):
+        words, fixations = source.load(root)
+        if not onestop_regime_for_choice(source.label):
+            loaded = datasets._normalize_potec(words, fixations, names="canonical")
+        else:
+            loaded = api.load_scanpath_data(words, fixations, names="canonical")
+    else:
+        loaded = api.load_scanpath_data(*source.load(), names="canonical")
+    words, fixations = stamp_source((loaded.words, loaded.fixations))
+    return (
+        words,
+        fixations,
+        {table: names.to_payload() for table, names in loaded.column_names.items()},
+    )
 
 
 def snapshot_for(
@@ -367,49 +425,32 @@ def load_secondary_dataset(name: str | None) -> SecondaryDataset | None:
 
     if not name or name == THIS_DATASET:
         return None
-    stored = (st.session_state.get("_datasets") or {}).get(name)
+    source = source_for(name)
     raw_gaze = None
-    column_names: dict[str, ColumnNames] = {}
-    if isinstance(stored, dict):
-        words, fixations = stored["words"], stored["fixations"]
-        composite = tuple(stored.get("composite_trial_columns") or ())
-        raw_gaze = stored.get("raw_gaze")
-        column_names = {
-            table: ColumnNames.from_payload(payload)
-            for table, payload in (stored.get("column_names") or {}).items()
-        }
-        vouch_for_frames((words, fixations, raw_gaze))
-    else:
-        from scanpath_studio import app
-
-        if name in app.public_dataset_registry():
-            # Re-check readiness directly rather than rebuilding the whole option
-            # list: that would re-sweep *every* corpus' filesystem a second time
-            # on the very rerun a cross-dataset pick already costs the most.
-            if not public_dataset_readiness(name)[0]:
+    composite = ()
+    if isinstance(source, Stored):
+        entry = source.load()
+        words, fixations = entry["words"], entry["fixations"]
+        composite = tuple(entry.get("composite_trial_columns") or ())
+        raw_gaze = entry.get("raw_gaze")
+        payloads = entry.get("column_names") or {}
+    elif isinstance(source, (Demo, Synthetic, Public)):
+        root = ""
+        if isinstance(source, Public):
+            if not public_dataset_readiness(source.label)[0]:
                 return None
-            root, options = _public_location(name)
-            words, fixations, payloads = _load_public_frames(
-                name, root, tuple(sorted(options.items()))
-            )
-            adopt_source(words, fixations)
-            column_names = {
-                table: ColumnNames.from_payload(payload)
-                for table, payload in payloads.items()
-            }
-        elif name in (DEMO_CHOICE, SYNTHETIC_CHOICE):
-            words, fixations, payloads = _load_builtin_frames(name)
-            column_names = {
-                table: ColumnNames.from_payload(payload)
-                for table, payload in payloads.items()
-            }
-            if name == DEMO_CHOICE:
-                raw_gaze, schema, raw_gaze_names = normalized_sample_raw_gaze()
-                if schema and raw_gaze_names is not None:
-                    column_names["raw_gaze"] = raw_gaze_names
-        else:
-            return None
-        composite = ()
+            root = source.location()
+        words, fixations, payloads = _comparison_frames(source, root)
+        adopt_source(words, fixations)
+    else:
+        return None
+    column_names = {
+        table: ColumnNames.from_payload(payload) for table, payload in payloads.items()
+    }
+    if isinstance(source, Demo):
+        raw_gaze, schema, names = normalized_sample_raw_gaze()
+        if schema and names is not None:
+            column_names["raw_gaze"] = names
     if fixations is None or fixations.empty:
         return None
     from scanpath_studio import app

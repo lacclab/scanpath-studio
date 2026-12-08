@@ -55,7 +55,7 @@ def test_the_scanpath_view_draws_at_true_scale(mode, kind, monkeypatch):
     assert not at.exception, at.exception
     assert drawn, "the view drew no figure at true scale"
     # The figure of that mode drew, B's scanpath included in Compare.
-    assert at.session_state[SNIPPET_STATE_KEY].kind == kind
+    assert at.session_state[SNIPPET_STATE_KEY].mode.builder == kind
     assert not at.get("plotly_chart"), (
         "the Scanpath view drew a figure through st.plotly_chart, which "
         "mis-scales its word labels; use tabs._render_true_scale_chart"

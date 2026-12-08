@@ -1,6 +1,6 @@
 ---
 paths:
-  - "scanpath_studio/compare_source.py"
+  - "scanpath_studio/data_source.py"
   - "scanpath_studio/utils.py"
   - "scanpath_studio/similarity.py"
   - "scanpath_studio/controls.py"

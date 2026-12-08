@@ -2697,7 +2697,7 @@ def test_categorize_columns_splits_mapped_detected_unclaimed():
 def _secondary_options_app():
     import streamlit as st
 
-    from scanpath_studio.compare_source import (
+    from scanpath_studio.data_source import (
         load_secondary_dataset,
         secondary_dataset_options,
     )
@@ -2732,7 +2732,7 @@ def test_a_missing_public_corpus_is_offered_but_disabled_never_loaded():
 
 
 def test_this_dataset_and_unknown_names_load_to_none():
-    from scanpath_studio.compare_source import THIS_DATASET, load_secondary_dataset
+    from scanpath_studio.data_source import THIS_DATASET, load_secondary_dataset
 
     assert load_secondary_dataset(None) is None
     assert load_secondary_dataset(THIS_DATASET) is None
@@ -2742,7 +2742,7 @@ def _secondary_load_app():
     """Load the bundled demo as a comparison source and inspect what came back."""
     import streamlit as st
 
-    from scanpath_studio.compare_source import load_secondary_dataset
+    from scanpath_studio.data_source import load_secondary_dataset
 
     source = load_secondary_dataset("Bundled demo")
     st.session_state["_name"] = source.name
@@ -2773,8 +2773,8 @@ def _secondary_stored_upload_app():
     import streamlit as st
 
     from scanpath_studio import api
-    from scanpath_studio.compare_source import load_secondary_dataset
     from scanpath_studio.data import load_sample_data
+    from scanpath_studio.data_source import load_secondary_dataset
     from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
 
     words, fixations = api.load_scanpath_data(*load_sample_data(), names="canonical")

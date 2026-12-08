@@ -15,9 +15,12 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import MISSING, dataclass, field, fields, replace
 from decimal import Decimal, InvalidOperation
 from types import MappingProxyType
-from typing import Any, Literal, SupportsFloat, assert_never
+from typing import Any, SupportsFloat, assert_never
 
 from .constants import (
+    CAPTION_FONT_SIZE_BOUNDS,
+    COLORBAR_LENGTH_BOUNDS,
+    COLORBAR_THICKNESS_BOUNDS,
     DEFAULT_CAPTION_COLOR,
     DEFAULT_CAPTION_FONT_SIZE,
     DEFAULT_COLORBAR_THICKNESS,
@@ -45,15 +48,20 @@ from .constants import (
     DEFAULT_SACCADE_WIDTH,
     DEFAULT_SNAP_POSITION,
     DEFAULT_TITLE_FONT_SIZE,
+    FIXATION_OUTLINE_WIDTH_BOUNDS,
     FIXATION_SYMBOLS,
     FONT_FAMILY,
+    GRID_FONT_SIZE_BOUNDS,
+    HEATMAP_OPACITY_BOUNDS,
     HIGHLIGHTED_TEXT_COLOR,
     MARKER_SIZE_SCALES,
     ORDER_LABEL_POSITIONS,
+    SACCADE_ARROW_SIZE_BOUNDS,
     SACCADE_COLOR,
     SACCADE_COLOR_MODES,
     SACCADE_DASH_OPTIONS,
     SACCADE_WIDTH_BOUNDS,
+    TITLE_FONT_SIZE_BOUNDS,
     UNIFORM_COLOR_FIELD,
     WORD_BOX_COLOR,
     WORD_BOX_FILL_COLOR,
@@ -61,6 +69,7 @@ from .constants import (
     WORD_BOX_LINE_OPACITY,
     WORD_LABEL_COLOR,
 )
+from .figure_mode import Builder, Mode
 
 
 @dataclass(frozen=True)
@@ -346,29 +355,24 @@ class FigureSettings:
         return defaults
 
 
-#: A figure's views: one scanpath drawn still or replayed, two compared still
-#: or replayed together.
-View = Literal["static", "comparison", "replay", "co_replay"]
-#: The three builders: `make_scanpath_figure`, `make_comparison_figure` and
-#: `make_scanpath_animation` (which draws both replays).
-Builder = Literal["static", "comparison", "animation"]
-
-EVERYWHERE: frozenset[View] = frozenset({"static", "comparison", "replay", "co_replay"})
+EVERYWHERE: frozenset[Mode] = frozenset(Mode)
 #: The still figures; the replay draws no heatmap, raw gaze or chart axes.
-STILL: frozenset[View] = frozenset({"static", "comparison"})
-STATIC_ONLY: frozenset[View] = frozenset({"static"})
-REPLAY: frozenset[View] = frozenset({"replay", "co_replay"})
+STILL: frozenset[Mode] = frozenset({Mode.STATIC, Mode.COMPARISON})
+STATIC_ONLY: frozenset[Mode] = frozenset({Mode.STATIC})
+REPLAY: frozenset[Mode] = frozenset({Mode.REPLAY, Mode.CO_REPLAY})
 #: One scanpath's styles, which each scanpath's own style replaces in a
 #: comparison and a co-replay (`STYLE_KEYS_FOR_TWO_SCANPATHS`).
-ONE_SCANPATH: frozenset[View] = frozenset({"static", "replay"})
+ONE_SCANPATH: frozenset[Mode] = frozenset({Mode.STATIC, Mode.REPLAY})
 #: The word boxes' outline colour, which a still comparison draws in each
 #: scanpath's own style instead.
-NOT_STILL_COMPARISON: frozenset[View] = frozenset({"static", "replay", "co_replay"})
-COMPARISON_ONLY: frozenset[View] = frozenset({"comparison"})
-TWO_SCANPATHS: frozenset[View] = frozenset({"comparison", "co_replay"})
-CO_REPLAY: frozenset[View] = frozenset({"co_replay"})
+NOT_STILL_COMPARISON: frozenset[Mode] = frozenset(
+    {Mode.STATIC, Mode.REPLAY, Mode.CO_REPLAY}
+)
+COMPARISON_ONLY: frozenset[Mode] = frozenset({Mode.COMPARISON})
+TWO_SCANPATHS: frozenset[Mode] = frozenset({Mode.COMPARISON, Mode.CO_REPLAY})
+CO_REPLAY: frozenset[Mode] = frozenset({Mode.CO_REPLAY})
 #: Set by the caller from the data and accepted by no builder as a keyword.
-NOWHERE: frozenset[View] = frozenset()
+NOWHERE: frozenset[Mode] = frozenset()
 
 _NO_ALIASES: Mapping[str, str] = MappingProxyType({})
 
@@ -376,7 +380,7 @@ _NO_ALIASES: Mapping[str, str] = MappingProxyType({})
 @dataclass(frozen=True, kw_only=True)
 class _Field:
     name: str = field(kw_only=False)
-    views: frozenset[View] = EVERYWHERE
+    views: frozenset[Mode] = EVERYWHERE
     #: What the option does: the help of the flag `cli` generates from this
     #: entry (argparse's, so a literal ``%`` is ``%%``), and
     #: `api.figure_options`' description of an option no ``render`` flag
@@ -459,7 +463,7 @@ _GROW_START = (0.05, 1.0)
 _COLORBAR_ORIENTATIONS = ("Vertical", "Horizontal")
 
 
-def _colorbar_style(bar: str, views: frozenset[View]) -> tuple[Field, ...]:
+def _colorbar_style(bar: str, views: frozenset[Mode]) -> tuple[Field, ...]:
     """The fixations' (``bar="fixation"``) or the heatmap's colour bar style."""
     title = f"{bar.capitalize()} color bar:"
     return (
@@ -471,6 +475,7 @@ def _colorbar_style(bar: str, views: frozenset[View]) -> tuple[Field, ...]:
         ),
         Number(
             f"{bar}_colorbar_tickangle",
+            bounds=(-90, 90),
             integer=True,
             views=views,
             help=f"{title} tick-label angle, -90–90 (default: 0).",
@@ -485,6 +490,7 @@ def _colorbar_style(bar: str, views: frozenset[View]) -> tuple[Field, ...]:
         ),
         Number(
             f"{bar}_colorbar_thickness",
+            bounds=COLORBAR_THICKNESS_BOUNDS,
             integer=True,
             views=views,
             help=f"{title} thickness, 4–40 px (default: 14).",
@@ -492,6 +498,7 @@ def _colorbar_style(bar: str, views: frozenset[View]) -> tuple[Field, ...]:
         ),
         Number(
             f"{bar}_colorbar_length",
+            bounds=COLORBAR_LENGTH_BOUNDS,
             views=views,
             help=f"{title} length as a share of the plot's side, 0.1–1.0 "
             "(default: a third of its height upright, 0.6 of its width lying down).",
@@ -583,7 +590,7 @@ FIELDS: tuple[Field, ...] = (
     ),
     Number(
         "heatmap_opacity",
-        bounds=_OPACITY,
+        bounds=HEATMAP_OPACITY_BOUNDS,
         views=STILL,
         help="Heatmap opacity, 0.05–1.0 (default: 0.5 for word-boxes, or 0.35 for "
         "a trial with no word boxes; 0.45 for smoothed).",
@@ -678,13 +685,14 @@ FIELDS: tuple[Field, ...] = (
     ),
     Number(
         "raw_gaze_marker_size",
+        bounds=(1.0, 12.0),
         views=STILL,
         help="Raw gaze sample size, 1–12 px (default: 4).",
         metavar="PX",
     ),
     Number(
         "raw_gaze_opacity",
-        bounds=_OPACITY,
+        bounds=(0.1, 1.0),
         views=STILL,
         help="Raw gaze sample opacity, 0.1–1.0 (default: 0.6).",
         metavar="O",
@@ -716,6 +724,7 @@ FIELDS: tuple[Field, ...] = (
     ),
     Number(
         "saccade_width",
+        bounds=SACCADE_WIDTH_BOUNDS,
         views=ONE_SCANPATH,
         help="Saccade line width in px, "
         f"{SACCADE_WIDTH_BOUNDS[0]:g}–{SACCADE_WIDTH_BOUNDS[1]:g} "
@@ -731,6 +740,7 @@ FIELDS: tuple[Field, ...] = (
     ),
     Number(
         "saccade_arrow_size",
+        bounds=SACCADE_ARROW_SIZE_BOUNDS,
         help="Size of the --saccade-arrows arrowheads, 4–40 px (default: 12).",
         metavar="PX",
     ),
@@ -776,6 +786,7 @@ FIELDS: tuple[Field, ...] = (
     ),
     Number(
         "fixation_outline_width",
+        bounds=FIXATION_OUTLINE_WIDTH_BOUNDS,
         help="Outline width around each filled fixation marker, 0–5 px; 0 draws "
         "none (default: 0.5).",
         metavar="PX",
@@ -846,7 +857,7 @@ FIELDS: tuple[Field, ...] = (
     Text("background_image"),
     Pair("background_image_size"),
     Pair("background_image_origin"),
-    Number("background_image_opacity", bounds=_OPACITY),
+    Number("background_image_opacity", bounds=(0.1, 1.0)),
     Switch(
         "show_stimulus_image",
         help="Draw each trial's stimulus image under the scanpath, from the "
@@ -877,6 +888,7 @@ FIELDS: tuple[Field, ...] = (
     ),
     Number(
         "coordinate_grid_font_size",
+        bounds=GRID_FONT_SIZE_BOUNDS,
         integer=True,
         help="Size of the coordinate grid's labels, 6–36 px (default: 18).",
         metavar="PX",
@@ -920,8 +932,8 @@ FIELDS: tuple[Field, ...] = (
         help='The Illustration label\'s text (default: "Illustration · <reasons>").',
         metavar="TEXT",
     ),
-    Number("title_font_size", integer=True),
-    Number("caption_font_size", integer=True),
+    Number("title_font_size", integer=True, bounds=TITLE_FONT_SIZE_BOUNDS),
+    Number("caption_font_size", integer=True, bounds=CAPTION_FONT_SIZE_BOUNDS),
     Color(
         "caption_color",
         help="Color of the --caption text (default: #555555).",
@@ -998,7 +1010,7 @@ FIELDS: tuple[Field, ...] = (
 BY_NAME: Mapping[str, Field] = MappingProxyType({f.name: f for f in FIELDS})
 
 #: A replay of two scanpaths takes the second one's tables as keywords too.
-_SECOND_SCANPATH_DATA: Mapping[str, frozenset[View]] = MappingProxyType(
+_SECOND_SCANPATH_DATA: Mapping[str, frozenset[Mode]] = MappingProxyType(
     {"words_b": TWO_SCANPATHS, "fixations_b": TWO_SCANPATHS}
 )
 _SECOND_SCANPATH_HELP: Mapping[str, str] = MappingProxyType(
@@ -1083,7 +1095,7 @@ def choice(name: str) -> Choice:
             raise TypeError(f"{name} is a {type(other).__name__}, not a Choice")
 
 
-def _builder_views(builder: Builder) -> frozenset[View]:
+def _builder_views(builder: Builder) -> frozenset[Mode]:
     match builder:
         case "static":
             return STATIC_ONLY
@@ -1103,12 +1115,12 @@ def accepted(builder: Builder) -> tuple[str, ...]:
     return tuple(f.name for f in FIELDS if f.views & views)
 
 
-def _views(name: str) -> frozenset[View]:
+def _views(name: str) -> frozenset[Mode]:
     field = BY_NAME.get(name)
     return field.views if field else _SECOND_SCANPATH_DATA.get(name, EVERYWHERE)
 
 
-def drawn_in(names: Iterable[str], view: View) -> set[str]:
+def drawn_in(names: Iterable[str], view: Mode) -> set[str]:
     """The ``names`` — fields, or the second scanpath's tables — that change a
     figure in ``view``."""
     return {name for name in names if view in _views(name)}
@@ -1117,7 +1129,7 @@ def drawn_in(names: Iterable[str], view: View) -> set[str]:
 def second_scanpath_only(name: str) -> bool:
     """Whether ``name`` changes a replay only when it has a second scanpath."""
     views = _views(name)
-    return "co_replay" in views and "replay" not in views
+    return Mode.CO_REPLAY in views and Mode.REPLAY not in views
 
 
 def choices(name: str) -> tuple[str, ...] | None:
@@ -1205,7 +1217,7 @@ def _parse_choice(option: Choice, label: str, value: object) -> str:
     )
 
 
-def fixation_window(value: object) -> tuple[int, int]:
+def fixation_window(value: object, *, order_bounds: bool = False) -> tuple[int, int]:
     """Two inclusive, one-based fixation indices in the parent reading."""
     if isinstance(value, (str, bytes)) or not isinstance(value, Iterable):
         raise ValueError(f"fix_index_range must be a (start, end) pair, got {value!r}.")
@@ -1233,6 +1245,8 @@ def fixation_window(value: object) -> tuple[int, int]:
             f"fix_index_range needs 1 <= start <= end (1-based), got {value!r}."
         )
     if lo > hi:
+        if order_bounds:
+            return hi, lo
         raise ValueError(
             f"fix_index_range={value!r} is empty: start {lo} is after end {hi}."
         )
@@ -1260,8 +1274,9 @@ def _parse_as(name: str, label: str, value: object) -> object:
     match BY_NAME.get(name):
         case Choice() as option:
             return _parse_choice(option, label, value)
-        case Number(bounds=(lo, hi)) if value is not None:
-            return _in_bounds(label, lo, hi, _as_float(value), value)
+        case Number(integer=whole, bounds=(lo, hi)) if value is not None:
+            number = _in_bounds(label, lo, hi, _as_float(value), value)
+            return int(number) if whole and number % 1 == 0 else number
         case _:
             return value
 

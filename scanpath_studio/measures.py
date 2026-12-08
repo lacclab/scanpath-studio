@@ -632,11 +632,11 @@ def cluster_word_lines(words: pd.DataFrame, tol_frac: float = 0.5) -> pd.Series:
     typical_h = float(heights.median()) if heights.notna().any() else 1.0
     typical_h = typical_h if typical_h > 0 else 1.0
     y_center = pd.to_numeric(words["y"], errors="coerce") + heights.fillna(0) / 2.0
-    order = y_center.sort_values(kind="stable")
+    order = y_center.reset_index(drop=True).sort_values(kind="stable")
     line_of_sorted = (
         (order.diff().fillna(0) > typical_h * tol_frac).cumsum().astype(int)
     )
-    return line_of_sorted.reindex(words.index)
+    return line_of_sorted.sort_index().set_axis(words.index)
 
 
 def _groupwise(fixations: pd.DataFrame, words: pd.DataFrame, fn) -> pd.Series:
@@ -646,23 +646,20 @@ def _groupwise(fixations: pd.DataFrame, words: pd.DataFrame, fn) -> pd.Series:
     Falls back to a single group when the id columns are absent (e.g. the
     figure builders pass already-sliced single-trial frames)."""
     keys = grouping_columns(fixations)
-    # object dtype so a chunk fn may return bools (in-text) or floats (line ids)
-    # without triggering a dtype-incompatibility cast; callers coerce the result.
-    out = pd.Series(np.nan, index=fixations.index, dtype=object)
-    has_groups = bool(keys) and keys == grouping_columns(words)
-    if not has_groups:
-        out.loc[:] = fn(fixations, words)
-        return out
+    if not keys or keys != grouping_columns(words):
+        return pd.Series(fn(fixations, words), index=fixations.index)
+    # The result can be boolean or numeric. Fill by row position so repeated
+    # labels in the same reading or on other screens never expand a selection.
+    result = np.full(len(fixations), np.nan, dtype=object)
     word_groups = words.groupby(keys, sort=False)
-    for key, fix_chunk in fixations.groupby(keys, sort=False):
+    positional = fixations.set_axis(pd.RangeIndex(len(fixations)))
+    for key, chunk in positional.groupby(keys, sort=False):
         try:
             word_chunk = word_groups.get_group(key)
         except KeyError:
             continue
-        if word_chunk.empty:
-            continue
-        out.loc[fix_chunk.index] = fn(fix_chunk, word_chunk)
-    return out
+        result[chunk.index] = fn(chunk, word_chunk)
+    return pd.Series(result, index=fixations.index)
 
 
 def fixation_in_text_mask(fixations: pd.DataFrame, words: pd.DataFrame) -> pd.Series:

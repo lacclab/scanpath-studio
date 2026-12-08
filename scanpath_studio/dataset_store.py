@@ -33,7 +33,7 @@ PENDING_DATASET = "\x00pending"
 #: (``tabs._COMPARE_FILTER_PREFIX``) — not imported: `tabs` imports the
 #: modules that import this one.
 COMPARE_PREFIX = "cmp"
-#: The Compare picker's "same dataset" answer (``compare_source.THIS_DATASET``).
+#: The Compare picker's "same dataset" answer (``data_source.THIS_DATASET``).
 COMPARE_SAME_DATASET = SAME_DATASET
 
 

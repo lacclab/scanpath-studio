@@ -28,6 +28,7 @@ from scanpath_studio.figure_fields import (
     STYLE_KEYS_FOR_TWO_SCANPATHS,
     drawn_in,
 )
+from scanpath_studio.figure_mode import Mode
 
 ROOT = Path(__file__).resolve().parent.parent
 REPO_URL = "https://github.com/lacclab/scanpath-studio"
@@ -511,10 +512,10 @@ def _figure_views(kinds) -> dict[str, set[str]]:
     # so a still comparison draws them though its builder takes neither.
     routed = {"label_a", "label_b", "fixation_flags_b"}
     return {
-        "Single plot": drawn_in(kinds["plot"], "static"),
-        "Single replay": drawn_in(animation, "replay"),
-        "Compare": drawn_in(compare, "comparison") | routed,
-        "Compare + Animate": drawn_in(animation, "co_replay"),
+        "Single plot": drawn_in(kinds["plot"], Mode.STATIC),
+        "Single replay": drawn_in(animation, Mode.REPLAY),
+        "Compare": drawn_in(compare, Mode.COMPARISON) | routed,
+        "Compare + Animate": drawn_in(animation, Mode.CO_REPLAY),
     }
 
 

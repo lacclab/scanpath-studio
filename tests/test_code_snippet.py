@@ -17,6 +17,7 @@ import pytest
 
 from scanpath_studio import api, cli, url_state
 from scanpath_studio import code_snippet as cs
+from scanpath_studio.figure_mode import Mode
 from scanpath_studio.plots import palette_slug
 from tests.conftest import (
     APP_SCRIPT,
@@ -30,7 +31,12 @@ def _state(kind: str = "static", **overrides) -> cs.FigureState:
     """A FigureState whose settings are the defaults plus ``figure=`` changes."""
     figure = overrides.pop("figure", {})
     return cs.FigureState(
-        kind=kind,
+        mode=Mode.from_builder(
+            kind,
+            second_reading=bool(
+                overrides.get("compare") and overrides["compare"].trial
+            ),
+        ),
         settings={**api.figure_options(kind), **figure},
         participant="p1",
         trial="t1",
@@ -76,7 +82,7 @@ def test_generated_command_compares_the_intended_reading(
         kind=cs.SOURCE_FILES, options={"fixations": [lab_fixations]}
     )
     state = cs.FigureState(
-        kind=kind,
+        mode=Mode.from_builder(kind, second_reading=True),
         settings=api.figure_options(kind),
         participant="A",
         trial="1",
@@ -100,7 +106,7 @@ def test_generated_hover_command_preserves_order_values_and_empty_selection(
         kind=cs.SOURCE_FILES, options={"fixations": [lab_fixations]}
     )
     state = cs.FigureState(
-        kind="static",
+        mode=Mode.STATIC,
         settings={**api.figure_options(), "fixation_hover_fields": fields},
         participant="A",
         trial="1",
@@ -123,7 +129,7 @@ def test_untouched_settings_emit_no_figure_kwargs():
 
 
 def figure_kwargs_of(state: cs.FigureState, **kwargs) -> dict:
-    return cs.figure_kwargs(state.settings, state.kind, **kwargs)
+    return cs.figure_kwargs(state.settings, state.mode, **kwargs)
 
 
 def test_only_the_changed_options_are_written():
@@ -294,6 +300,7 @@ def test_the_replay_takes_the_fixation_index_window_too():
     """`animate_scanpath` has the same parameter, so the flag is not static-only."""
     code = cs.reproduction_code(DEMO, _state(kind="animation", fix_index_range=(3, 9)))
     assert "--animate" in code.cli
+    assert "fix_index_range=(3, 9)" in code.python
     assert "--fix-index-range 3:9" in code.cli
 
 
@@ -643,7 +650,7 @@ def demo_trial():
 def test_the_python_snippet_rebuilds_the_same_figure(demo_trial):
     words, fixations, participant, trial = demo_trial
     state = cs.FigureState(
-        kind="static",
+        mode=Mode.STATIC,
         settings={**api.figure_options("static"), **CHANGED},
         participant=participant,
         trial=trial,
@@ -669,7 +676,7 @@ def test_the_python_snippet_rebuilds_the_same_figure(demo_trial):
 def test_the_cli_snippet_parses_and_runs(tmp_path, demo_trial):
     _words, _fixations, participant, trial = demo_trial
     state = cs.FigureState(
-        kind="static",
+        mode=Mode.STATIC,
         settings={**api.figure_options("static"), **CHANGED},
         participant=participant,
         trial=trial,
@@ -698,7 +705,7 @@ def test_an_animation_cli_snippet_replays_the_same_figure(
         "marker_size_range": (4, 12),
     }
     state = cs.FigureState(
-        kind="animation",
+        mode=Mode.REPLAY,
         settings={**api.figure_options("animation"), **changed},
         participant=participant,
         trial=trial,
@@ -811,6 +818,80 @@ def test_figure_code_keeps_b_fixation_window(kind):
     # Without a B there is no window of B's to write.
     alone = api.figure_code(kind=kind, fix_index_range_b=(5, 30), flavor="both")
     assert "fix_index_range_b" not in alone and "compare-fix-index" not in alone
+
+
+def test_co_replay_code_keeps_numeric_zero_id_labels_and_stimulus():
+    code = api.figure_code(
+        kind="animation",
+        compare=("b", 0),
+        compare_screen="page",
+        compare_labels=("Left", "Right"),
+        compare_stimulus="b",
+        flavor="both",
+    )
+    for option in (
+        "trial_b=('b', '0')",
+        "screen_b='page'",
+        "label_a='Left'",
+        "label_b='Right'",
+        "compare_stimulus='b'",
+        "--compare-trial 0",
+        "--compare-screen page",
+        "--label-a Left",
+        "--label-b Right",
+        "--compare-stimulus b",
+    ):
+        assert option in code
+
+
+def test_empty_replay_target_drops_b_window_from_both_forms():
+    code = api.figure_code(
+        kind="animation", compare=("b", ""), fix_index_range_b=(1, 2), flavor="both"
+    )
+    for option in (
+        "trial_b=",
+        "fix_index_range_b=",
+        "--compare-trial",
+        "--compare-fix-index-range",
+    ):
+        assert option not in code
+
+
+@pytest.mark.parametrize(
+    ("kind", "target", "ids"),
+    [
+        ("comparison", None, ("PARTICIPANT_B", "TRIAL_B")),
+        ("animation", ("", "t"), ("PARTICIPANT_B", "t")),
+    ],
+)
+def test_comparison_templates_identify_missing_ids(kind, target, ids):
+    both = api.figure_code(kind=kind, compare=target, flavor="both")
+    assert repr(ids) in both
+    assert f"--compare-participant {ids[0]}" in both
+    assert f"--compare-trial {ids[1]}" in both
+    assert "Fill in the missing participant or trial ID" in both
+
+
+def test_comparison_template_keeps_settings_for_the_missing_reading():
+    both = api.figure_code(
+        kind="comparison",
+        compare_layout="stacked",
+        compare_labels=("Left", "Right"),
+        compare_dataset="Pilot B",
+        compare_screen="second",
+        compare_source_options={"words": "bwords.csv", "fixations": "bfix.csv"},
+        flavor="both",
+    )
+    for argument in (
+        "layout='stacked'",
+        "labels=('Left', 'Right')",
+        "screen_b='second'",
+        "--compare-layout stacked",
+        "--label-b Right",
+        "--compare-screen second",
+        "--compare-words bwords.csv",
+    ):
+        assert argument in both
 
 
 def test_figure_code_flavours():
@@ -1033,7 +1114,7 @@ def test_the_panel_says_what_to_do_before_a_figure_exists():
 
 def test_the_panel_writes_the_snippet_for_the_published_state():
     state = cs.FigureState(
-        kind="static",
+        mode=Mode.STATIC,
         settings={**api.figure_options("static"), "show_heatmap": True},
         participant="l7_101",
         trial="1_Adv_1",
@@ -1076,7 +1157,7 @@ def test_replay_code_follows_the_selected_export_settings(fmt, frames, limit, ca
 
 def test_the_panel_switches_flavour():
     state = cs.FigureState(
-        kind="static",
+        mode=Mode.STATIC,
         settings=api.figure_options("static"),
         participant="p1",
         trial="t1",
@@ -1102,7 +1183,7 @@ def test_the_panel_names_what_the_cli_cannot_say(monkeypatch):
     # Every option has a flag; the caption is for a future one without.
     monkeypatch.delitem(cs._CLI_EMITTERS, "fixation_color_range")
     state = cs.FigureState(
-        kind="static",
+        mode=Mode.STATIC,
         settings={
             **api.figure_options("static"),
             "fixation_color_range": (1.0, 5.0),
@@ -1136,7 +1217,7 @@ def test_the_running_app_publishes_the_figure_it_drew():
 
     state = at.session_state[cs.SNIPPET_STATE_KEY]
     assert isinstance(state, cs.FigureState)
-    assert state.kind == "static"
+    assert state.mode.builder == "static"
     assert state.participant and state.trial
     assert state.canvas and state.canvas[0] > 0
     # The published settings are the builder's own vocabulary, not the rail's.
@@ -1185,7 +1266,7 @@ def test_the_published_title_is_the_one_the_figure_actually_carries():
     at.run(timeout=200)
     assert not at.exception, at.exception
     static = at.session_state[cs.SNIPPET_STATE_KEY]
-    assert static.kind == "static"
+    assert static.mode.builder == "static"
     resolved = static.title.rpartition("|")[2]
     assert resolved, "the demo's combo row should resolve {trial_index}"
 
@@ -1195,7 +1276,7 @@ def test_the_published_title_is_the_one_the_figure_actually_carries():
     at.run(timeout=200)
     assert not at.exception, at.exception
     state = at.session_state[cs.SNIPPET_STATE_KEY]
-    assert state.kind == "animation"
+    assert state.mode.builder == "animation"
     assert state.title.rpartition("|")[2] != resolved, (
         f"published title still carries the static branch's context: {state.title!r}"
     )
@@ -1259,9 +1340,9 @@ def test_the_app_publishes_every_option_its_builder_accepts(label, session):
     assert not at.exception, at.exception
 
     state = at.session_state[cs.SNIPPET_STATE_KEY]
-    assert state.kind == label
+    assert state.mode.builder == label
     missing = (
-        set(api.figure_options(state.kind))
+        set(api.figure_options(state.mode.builder))
         - set(state.settings)
         - cs._DERIVED_SETTINGS
         - _UNPUBLISHABLE
@@ -1433,7 +1514,7 @@ def test_each_scanpaths_screen_is_named_in_both_forms(kind):
 
 def test_render_parses_option_like_ids_for_both_readings_and_screens():
     state = cs.FigureState(
-        kind="comparison",
+        mode=Mode.COMPARISON,
         participant="-reader",
         trial="--animate",
         screen="-page",
@@ -1597,7 +1678,7 @@ def test_both_halves_of_a_second_datasets_snippet_draw_one_figure(
     other = combos[combos["trial_id"] != trial].iloc[0]
     b_words, b_fixations = second_dataset_tables
     state = cs.FigureState(
-        kind=kind,
+        mode=Mode.from_builder(kind, second_reading=True),
         settings=api.figure_options(kind),
         participant=participant,
         trial=trial,
@@ -1709,7 +1790,7 @@ def test_a_hand_mapped_second_dataset_reproduces_from_both_halves(
     other = combos[combos["trial_id"] != trial].iloc[0]
     reader_b = (str(other["participant_id"]), str(other["trial_id"]))
     state = cs.FigureState(
-        kind=kind,
+        mode=Mode.from_builder(kind, second_reading=True),
         settings=api.figure_options(kind),
         participant=participant,
         trial=trial,
@@ -1926,7 +2007,7 @@ def test_the_app_publishes_an_uploaded_bs_mapping():
     at.run()
     assert not at.exception, at.exception
     state = at.session_state[cs.SNIPPET_STATE_KEY]
-    assert state.kind == "comparison" and state.compare.dataset == "Pilot"
+    assert state.mode.builder == "comparison" and state.compare.dataset == "Pilot"
     assert state.compare.schemas == {
         "word_schema": schemas["words"],
         "fix_schema": schemas["fixations"],
@@ -2111,7 +2192,7 @@ def test_a_dual_animation_snippet_rebuilds_the_two_reading_replay(demo_trial):
     other = combos[combos["trial_id"] != trial].iloc[0]
     trial_b = (str(other["participant_id"]), str(other["trial_id"]))
     state = cs.FigureState(
-        kind="animation",
+        mode=Mode.CO_REPLAY,
         settings=api.figure_options("animation"),
         participant=participant,
         trial=trial,
@@ -2421,11 +2502,12 @@ def _amended(
 import streamlit as st
 import scanpath_studio.api as api
 from scanpath_studio.code_snippet import SNIPPET_STATE_KEY, FigureState
+from scanpath_studio.figure_mode import Mode
 from scanpath_studio.plots import FigureSettings
 from scanpath_studio.tabs import _amend_snippet_settings
 
 st.session_state[SNIPPET_STATE_KEY] = FigureState(
-    kind={kind!r},
+    mode=Mode.from_builder({kind!r}),
     settings={{}} if {bare!r} else dict(api.figure_options({kind!r})),
     participant="p1", trial="t1",
 )
@@ -2433,7 +2515,6 @@ st.session_state[SNIPPET_STATE_KEY].settings.update({(figure or {})!r})
 _amend_snippet_settings(
     FigureSettings(canvas_width=1024, canvas_height=768, base_font_size=16)
     .with_overrides(**{built_overrides!r}),
-    {kind!r},
 )
 """
     at = AppTest.from_string(script)
@@ -2500,7 +2581,7 @@ def test_the_running_app_publishes_the_labels_the_comparison_drew():
     at.run(timeout=250)
     assert not at.exception, at.exception
     state = at.session_state[cs.SNIPPET_STATE_KEY]
-    assert state.kind == "comparison"
+    assert state.mode.builder == "comparison"
     assert state.compare is not None and state.compare.labels, (
         "a comparison publishes the labels its figure was built with"
     )
@@ -2602,7 +2683,7 @@ def _manual_store(**overrides) -> dict:
 
 def _manual_state() -> cs.FigureState:
     return cs.FigureState(
-        kind="static",
+        mode=Mode.STATIC,
         settings=api.figure_options("static"),
         participant="p",
         trial="t",

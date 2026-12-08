@@ -26,7 +26,7 @@ paths:
   - "scanpath_studio/url_state.py"
   - "scanpath_studio/controls.py"
   - "scanpath_studio/wizard.py"
-  - "scanpath_studio/compare_source.py"
+  - "scanpath_studio/data_source.py"
 ---
 
 # Data

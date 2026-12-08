@@ -1,6 +1,6 @@
 """A hand-edited share link must never crash the app.
 
-Every URL param that feeds a min/max-bounded widget is clamped on the way in
+Figure options outside their hard limits are skipped. Other bounded widgets clamp values on the way in
 (`url_state._URL_BOUNDED`), every colour param is read as ``#rrggbb`` or
 dropped with the "Ignored the link's invalid …" notice (`_parse_hex_color`), and
 every param whose control offers a closed set of options is checked against
@@ -48,7 +48,7 @@ def test_every_bounded_param_is_a_known_widget_bound():
 
 
 @pytest.mark.parametrize("side", ["above", "below"])
-def test_out_of_range_values_are_clamped_not_crashed_on(side):
+def test_the_link_rejects_invalid_figure_options_and_clamps_other_controls(side):
     params = _bounded_params()
     query = {}
     for url_key, (_state, (lo, hi)) in params.items():
@@ -62,7 +62,15 @@ def test_out_of_range_values_are_clamped_not_crashed_on(side):
     at = _boot(query)
 
     assert not at.exception, [e.message for e in at.exception]
+    warnings = [w.value for w in at.warning]
+    defaults = _boot({"source": "demo"})
     for url_key, (state_key, (lo, hi)) in params.items():
+        if f"Ignored the link's invalid {url_key}={query[url_key]}." in warnings:
+            if state_key in defaults.session_state:
+                assert at.session_state[state_key] == defaults.session_state[state_key]
+            else:
+                assert state_key not in at.session_state
+            continue
         got = at.session_state[state_key]
         want = hi if side == "above" else lo
         assert tuple(got) == (want, want) if isinstance(got, tuple) else got == want, (

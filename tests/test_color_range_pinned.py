@@ -14,6 +14,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import plots, tabs
+from scanpath_studio.figure_mode import Mode
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
 
@@ -357,7 +358,7 @@ class TestASmoothedHeatmapOffersNoRange:
         )
         smoothed = {**settings, "heatmap_style": "Smoothed"}
         assert "heatmap_range" not in figure_kwargs(smoothed)
-        assert "heatmap_range" in figure_kwargs(smoothed, "comparison")
+        assert "heatmap_range" in figure_kwargs(smoothed, Mode.COMPARISON)
 
 
 class TestHeatmapBoundsOnlyWhenShown:

@@ -457,3 +457,60 @@ def test_a_setup_file_can_explicitly_keep_no_extra_fields():
     at.run()
     assert not at.exception
     assert at.session_state[key] == []
+
+
+@pytest.mark.parametrize("empty_regex", [False, True])
+def test_reopening_a_collapsed_legacy_filename_rule(monkeypatch, empty_regex):
+    import json
+
+    _named_tables(monkeypatch)
+    committed = {
+        "table": "Fixations",
+        "column": "source_file",
+        "mode": "Extract with a regex",
+        "delimiter": None,
+        "pattern": "(?P<reader>p[0-9]+)_",
+        "lower": True,
+    }
+    # The released writer asked for the controls after closing their parent.
+    # A null means the control was absent; a saved empty field was actually cleared.
+    widgets = dict.fromkeys(
+        (
+            "wizard_filename_table",
+            "wizard_filename_column",
+            "wizard_filename_mode",
+            "wizard_filename_delim",
+            "wizard_filename_regex",
+            "wizard_filename_regex_lower",
+        )
+    )
+    widgets["wizard_filename_split"] = False
+    if empty_regex:
+        widgets.update(wizard_filename_regex="", wizard_filename_regex_lower=False)
+    at = _wizard()
+    at.session_state["wizard_start_from"] = "A setup file"
+    _run(at)
+    config = {"filename_derive": {"widgets": widgets, "applied": [committed]}}
+    at.file_uploader(key="wizard_config_restore").upload(
+        "setup.json", json.dumps(config).encode()
+    )
+    _run(at)
+    toggle = at.toggle(key=editor_key(at, "wizard_filename_split"))
+    assert toggle.value is False
+    toggle.set_value(True)
+    _run(at)
+    assert (
+        at.selectbox(key=editor_key(at, "wizard_filename_mode")).value
+        == committed["mode"]
+    )
+    assert at.text_input(key=editor_key(at, "wizard_filename_regex")).value == (
+        "" if empty_regex else committed["pattern"]
+    )
+    assert at.toggle(key=editor_key(at, "wizard_filename_regex_lower")).value == (
+        not empty_regex
+    )
+    if empty_regex:
+        assert at.button(key="wizard_filename_apply").disabled
+    else:
+        _apply(at)
+        assert at.session_state["wizard_filename_applied"] == [committed]

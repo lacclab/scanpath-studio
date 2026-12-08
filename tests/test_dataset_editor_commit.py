@@ -927,3 +927,40 @@ def test_metadata_saved_from_the_submitted_files_and_choices(action, save_first)
         assert saved.source_name == "new.csv"
         assert saved.names == ("condition",)
         assert saved.frame["trial_id"].tolist() == ["002"]
+
+
+@pytest.mark.parametrize("replacing", [False, True])
+@pytest.mark.parametrize("save_first", [False, True])
+def test_a_multipart_metadata_upload_saves_the_same_reader_ids_as_its_preview(
+    replacing, save_first
+):
+    from streamlit.proto.WidgetStates_pb2 import WidgetStates
+
+    from scanpath_studio import metadata as md
+
+    at = AppTest.from_function(_metadata_upload_app, args=(False, "participant")).run()
+    if replacing:
+        at.file_uploader[0].upload(
+            "old.csv", b"participant_id,note\np,previous\n"
+        ).run()
+    files = (
+        at.file_uploader[0]
+        .set_value(
+            [
+                ("first.csv", b"panelist,genre\n001,A\n", "text/csv"),
+                ("second.csv", b"genre,panelist\nB,002\n", "text/csv"),
+            ]
+        )
+        ._widget_state
+    )
+    save = at.button[0].click()._widget_state
+    at._run(WidgetStates(widgets=[save, files] if save_first else [files, save]))
+    assert not at.exception
+    saved = at.session_state[md.Grain.PARTICIPANT.session_key]
+    assert saved.id_column == "panelist"
+    assert saved.frame["participant_id"].tolist() == ["001", "002"]
+    at.run()
+    assert at.session_state[md.Grain.PARTICIPANT.raw_key]["panelist"].tolist() == [
+        "001",
+        "002",
+    ]

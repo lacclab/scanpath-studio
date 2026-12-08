@@ -102,15 +102,23 @@ def _read_metadata_uploads(
     handle — combined when the rows agree, dropped and reported when not.
     """
     grain = md.Grain(grain)
-    frames = []
+    headers = []
     for upload in uploads:
         try:
-            header = read_table_columns(upload)
-            plan = grain.read_plan(mapping)(header)
-            if grain is md.Grain.PARTICIPANT and not mapping and not plan.identity:
-                # The single-column picker selects the first column by default.
-                plan = grain.read_plan(header[0] if header else None)(header)
-            frame = read_table(upload, plan=plan)
+            headers.append(read_table_columns(upload))
+        except Exception as exc:
+            raise _MetadataReadError(upload.name, exc) from exc
+    # The picker sees the stacked table: protect its chosen ID in every file,
+    # even when the files put their columns in a different order.
+    columns = list(dict.fromkeys(column for header in headers for column in header))
+    identity = grain.read_plan(mapping)(columns).identity
+    if grain is md.Grain.PARTICIPANT and not identity:
+        identity = tuple(columns[:1])
+    plan_for = grain.read_plan(identity)
+    frames = []
+    for upload, header in zip(uploads, headers, strict=True):
+        try:
+            frame = read_table(upload, plan=plan_for(header))
         except Exception as exc:  # unreadable file — the caller names it
             raise _MetadataReadError(upload.name, exc) from exc
         if frame.empty and len(frame.columns):
@@ -118,9 +126,13 @@ def _read_metadata_uploads(
             error = header_only_error(upload.name)
             raise _MetadataReadError(upload.name, error) from error
         frames.append(frame)
-    if len(frames) == 1:
-        return frames[0]
-    return pd.concat(frames, ignore_index=True, sort=False)
+    raw = (
+        frames[0]
+        if len(frames) == 1
+        else pd.concat(frames, ignore_index=True, sort=False)
+    )
+    raw.attrs["metadata_id_mapping"] = identity
+    return raw
 
 
 def _uploaded_metadata_frame(
@@ -147,7 +159,6 @@ def _uploaded_metadata_frame(
             _clear_metadata(grain)
             exc.say()
             return None
-        raw.attrs["metadata_id_mapping"] = mapping
         st.session_state[grain.raw_key] = raw
     if new_files:
         # Mapping can stop until the user picks an ID in the new table.

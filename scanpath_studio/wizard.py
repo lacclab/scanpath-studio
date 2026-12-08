@@ -2191,8 +2191,9 @@ def _restored_derive_widgets(derive: dict) -> dict:
         if type(saved_count) is int
         else max(1, len(lines))
     )
+    enabled = saved.get("wizard_filename_split")
     draft = {
-        "wizard_filename_split": saved.get("wizard_filename_split", bool(lines)),
+        "wizard_filename_split": bool(lines) if enabled is None else enabled,
         _FILENAME_DERIVE_LINE_COUNT_KEY: count,
     }
     fields = ("table", "column", "mode", "delimiter", "pattern", "lower")
@@ -2203,7 +2204,8 @@ def _restored_derive_widgets(derive: dict) -> dict:
             else {}
         )
         for key, field in zip(_derive_line_keys(index), fields, strict=True):
-            draft[key] = saved.get(key, line.get(field))
+            value = saved.get(key)
+            draft[key] = line.get(field) if value is None else value
     return draft
 
 

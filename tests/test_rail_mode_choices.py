@@ -11,6 +11,7 @@ from __future__ import annotations
 import pytest
 
 from scanpath_studio import plots, tabs
+from scanpath_studio.figure_mode import Mode
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
 
@@ -566,7 +567,7 @@ def test_the_api_cli_and_snippet_colour_by_a_retained_column(tmp_path, monkeypat
         options={"words": [words_csv], "fixations": [fixations_csv]},
     )
     state = cs.FigureState(
-        kind="static",
+        mode=Mode.STATIC,
         settings={**api.figure_options("static"), "color_by": "pupil_size"},
         participant="p",
         trial="t",

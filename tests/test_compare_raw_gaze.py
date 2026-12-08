@@ -8,6 +8,7 @@ import pytest
 import scanpath_studio.api as sps
 from scanpath_studio import cli
 from scanpath_studio.constants import compare_palette_color
+from scanpath_studio.figure_mode import Mode
 from scanpath_studio.tabs import _raw_gaze_missing_note
 
 PID = "l37_273"
@@ -208,7 +209,7 @@ def test_a_snippet_whose_samples_are_all_bs_loads_none_for_a():
     from scanpath_studio import code_snippet as cs
 
     state = cs.FigureState(
-        kind="comparison",
+        mode=Mode.COMPARISON,
         settings={**sps.figure_options("comparison"), "show_raw_gaze": True},
         participant="p1",
         trial="t1",

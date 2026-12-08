@@ -15,6 +15,7 @@ import scanpath_studio as sps
 from scanpath_studio import api, cli, export, tabs, url_state
 from scanpath_studio import code_snippet as cs
 from scanpath_studio.animation_export import chrome_available
+from scanpath_studio.figure_mode import Mode
 
 
 def test_a_print_width_is_its_pixel_width():
@@ -101,7 +102,10 @@ def test_render_takes_the_print_size_and_prints_it(monkeypatch, capsys, tmp_path
 
 def test_the_snippet_cli_reparses():
     state = cs.FigureState(
-        kind="static", settings=api.figure_options("static"), participant="p", trial="t"
+        mode=Mode.STATIC,
+        settings=api.figure_options("static"),
+        participant="p",
+        trial="t",
     )
     command, _ = cs.cli_snippet(
         cs.SnippetSource(kind=cs.SOURCE_DEMO),

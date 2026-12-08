@@ -16,6 +16,7 @@ import pytest
 import scanpath_studio.api as sps
 from scanpath_studio import cli, code_snippet, persistence, script_link, url_state
 from scanpath_studio.code_snippet import _comparable
+from scanpath_studio.figure_mode import Mode
 from tests.conftest import APP_SCRIPT
 from tests.test_render_every_option import NON_DEFAULT
 
@@ -275,7 +276,7 @@ def _render_flags(options: dict) -> list[str]:
     """The `render` flags the Share → Code snippet writes for ``options``."""
     defaults = sps.figure_options("static")
     state = code_snippet.FigureState(
-        kind="static",
+        mode=Mode.STATIC,
         settings={**defaults, **options},
         participant="p",
         trial="t",

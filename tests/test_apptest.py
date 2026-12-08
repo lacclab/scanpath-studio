@@ -4041,25 +4041,20 @@ class TestGenericFilenamePowers:
         assert len(stored["words"]) == 4
 
     @pytest.mark.parametrize("with_fixations", [False, True])
-    def test_merging_to_no_word_keeps_the_words_table(
+    def test_merging_characters_with_blank_blocks_keeps_the_words(
         self, monkeypatch, with_fixations
     ):
-        # A Block column empty on every row leaves merging with no word. The
-        # Words table is still the one uploaded and mapped: it is normalized
-        # with its mapping, beside the fixations or alone, and Add dataset
-        # reads as for any finished setup.
         import numpy as np
         import pandas as pd
 
         from scanpath_studio import app
-        from scanpath_studio.data import TEXT_ID_MAPPED
 
         frames = {
             "col_map_words": pd.DataFrame(
                 {
                     "trial_id": ["t"] * 4,
                     "block": [np.nan] * 4,
-                    "word_idx": [0, 0, 1, 1],
+                    "word_idx": [101, 101, 202, 202],
                     "word": ["AA", "AA", "BB", "BB"],
                     "top_left_x": [80, 100, 140, 160],
                     "top_left_y": [50] * 4,
@@ -4072,7 +4067,7 @@ class TestGenericFilenamePowers:
             frames["col_map_fix"] = pd.DataFrame(
                 {
                     "trial_id": ["t"] * 3,
-                    "word_idx": [0, 1, 1],
+                    "word_idx": [101, 202, 202],
                     "x": [90.0, 150.0, 155.0],
                     "y": [60.0] * 3,
                     "duration": [200, 220, 180],
@@ -4098,10 +4093,13 @@ class TestGenericFilenamePowers:
         assert not finalize.disabled
         assert finalize.help == "Store this dataset and switch to it."
         payload = at.session_state["_wizard_finalize_payload"]
-        assert payload["words"].empty
-        # The marker normalization writes from the Words mapping: the table
-        # was not stood in for by an empty frame.
-        assert TEXT_ID_MAPPED in payload["words"].columns
+        words = payload["words"]
+        assert words["word_id"].tolist() == [101, 202]
+        if with_fixations:
+            assert payload["fixations"]["word_id"].tolist() == [101, 202, 202]
+        assert words["text"].tolist() == ["AA", "BB"]
+        assert words["x"].tolist() == [80, 140]
+        assert words["width"].tolist() == [40, 40]
         assert len(payload["fixations"]) == (3 if with_fixations else 0)
         assert payload["schemas"]["words"]["block"] == "block"
 

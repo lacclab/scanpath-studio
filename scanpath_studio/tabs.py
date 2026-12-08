@@ -109,8 +109,6 @@ from scanpath_studio.cite_button import render_cite_button
 from scanpath_studio.code_snippet import (
     SNIPPET_STATE_KEY,
     UNPUBLISHED_SETTINGS,
-    CompareTarget,
-    FigureState,
 )
 from scanpath_studio.column_names import EMPTY as EMPTY_NAMES
 from scanpath_studio.column_names import (
@@ -470,6 +468,7 @@ from scanpath_studio.utils import (
     trial_sort_is_set,
     trial_sort_keys,
 )
+from scanpath_studio.view_request import CompareTarget, ViewRequest
 
 if TYPE_CHECKING:
     import plotly.graph_objects as go
@@ -2314,7 +2313,7 @@ def _publish_snippet_state(
     window = viz_settings.get("fix_index_range")
     if window and full_fix_range and tuple(window) == tuple(full_fix_range):
         window = None
-    st.session_state[SNIPPET_STATE_KEY] = FigureState(
+    st.session_state[SNIPPET_STATE_KEY] = ViewRequest(
         mode=mode,
         settings=_snippet_settings_at_api_defaults(figure_settings),
         participant=str(participant),

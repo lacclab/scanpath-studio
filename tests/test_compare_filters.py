@@ -255,12 +255,12 @@ class TestTheShareLink:
         at = streamlit_testing.AppTest.from_function(_share_app)
         at.session_state["_user_set"] = False
         at.run(timeout=30)
-        assert "cmp_b_fix_range" not in parse_qs(at.session_state["_query"])
+        assert "fix_index_range_b" not in parse_qs(at.session_state["_query"])
 
         at = streamlit_testing.AppTest.from_function(_share_app)
         at.session_state["_user_set"] = True
         at.run(timeout=30)
-        assert parse_qs(at.session_state["_query"])["cmp_b_fix_range"] == ["2,5"]
+        assert parse_qs(at.session_state["_query"])["fix_index_range_b"] == ["2,5"]
 
 
 def _share_app():

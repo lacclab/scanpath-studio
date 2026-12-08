@@ -1070,7 +1070,7 @@ def test_render_lists_the_screens_of_multipart_samples(
 def test_the_layer_switched_off_is_written_out(raw_gaze, tmp_path, gaze_file):
     """`plot_scanpath` turns the layer on for the frame it is handed, so on a
     samples-only source *off* must be written, in both flavours."""
-    state = cs.FigureState(
+    state = cs.ViewRequest(
         mode=Mode.STATIC,
         settings={**api.figure_options("static"), "show_raw_gaze": False},
         participant=_key(raw_gaze)[0],

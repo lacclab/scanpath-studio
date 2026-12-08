@@ -409,7 +409,7 @@ COMPARE_B_FILTER_STATE_KEYS = frozenset(
 COMPARE_STYLE_SIDES = (("a", 0), ("b", 1))
 
 
-def _compare_style_params(*fields: str) -> dict[str, str]:
+def compare_style_params(*fields: str) -> dict[str, str]:
     """``{"cmp_a_<field>": "cmp0_<field>", "cmp_b_<field>": "cmp1_<field>"}``."""
     return {
         f"cmp_{side}_{name}": f"cmp{idx}_{name}"
@@ -647,7 +647,7 @@ SHARE_TOGGLE_PARAMS: Mapping[str, str] = MappingProxyType(
         "show_compare_legend": GLOBAL_SHOW_COMPARE_LEGEND,
         # Recording setup, then the per-scanpath compare styles.
         "use_stimulus_font_pt": GLOBAL_USE_STIMULUS_FONT_PT,
-        **_compare_style_params("hollow"),
+        **compare_style_params("hollow"),
         # The trial chips above the plot.
         "show_chips": SINGLE_SHOW_CHIPS,
         # The fixation window's scope. Optional on the wire (see
@@ -726,7 +726,7 @@ SHARE_VALUE_PARAMS: Mapping[str, str] = MappingProxyType(
         "fixclass_blink_symbol": GLOBAL_FIXCLASS_BLINK_SYMBOL,
         "fixclass_blink_color": GLOBAL_FIXCLASS_BLINK_COLOR,
         # Per-scanpath compare styles.
-        **_compare_style_params(
+        **compare_style_params(
             "fix_color",
             "saccade_color",
             "saccade_style",
@@ -800,7 +800,7 @@ SHARE_FLOAT_PARAMS: Mapping[str, str] = MappingProxyType(
         "viewing_distance_mm": GLOBAL_VIEWING_DISTANCE_MM,
         "display_dpi": GLOBAL_DISPLAY_DPI,
         "stimulus_font_pt": GLOBAL_STIMULUS_FONT_PT,
-        **_compare_style_params(
+        **compare_style_params(
             "saccade_width", "opacity", "box_line_opacity", "box_fill_opacity"
         ),
     }
@@ -817,7 +817,7 @@ SHARE_INT_RANGE_PARAMS: Mapping[str, str] = MappingProxyType(
         # onto every link.
         FIX_RANGE_PARAM: SINGLE_FIX_RANGE,
         # Per-scanpath compare styles.
-        **_compare_style_params("marker_size_range"),
+        **compare_style_params("marker_size_range"),
         # B's window; optional on the same terms as A's.
         COMPARE_FIX_RANGE_PARAM: SINGLE_COMPARE_FIX_RANGE,
     }
@@ -936,7 +936,7 @@ EXPORT_PARAMS: Mapping[str, str] = MappingProxyType(
 )
 COMPARE_STYLE_PARAMS: Mapping[str, str] = MappingProxyType(
     {
-        **_compare_style_params(
+        **compare_style_params(
             "fix_color",
             "saccade_color",
             "saccade_style",

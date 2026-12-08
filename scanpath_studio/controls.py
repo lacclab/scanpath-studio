@@ -177,6 +177,7 @@ from .session_keys import (
 )
 from .session_keys import DESIGN_PRESETS as _DESIGN_PRESETS_WIRE_KEY
 from .ui_mode import advanced_only, render_more_popover, simple_only
+from .view_request import LINK_ALIASES
 from .viz_history import Design, PlotHistory
 
 if TYPE_CHECKING:
@@ -1516,6 +1517,9 @@ def _forget_raw_gaze_default(ss) -> None:
     ss.pop(RAW_GAZE_LINK_FOR_KEY, None)
 
 
+_PLOT_LINK_PARAMS = URL_PRESET_PARAMS | set(LEGEND_PARAMS) | set(LINK_ALIASES.values())
+
+
 def _drop_linked_view_params() -> None:
     """Take a deep link's view params off the URL once a design is chosen.
 
@@ -1526,10 +1530,8 @@ def _drop_linked_view_params() -> None:
     showing the link's range. Selection/source params are not in
     ``URL_PRESET_PARAMS`` and stay.
     """
-    from . import session_keys as _sk
-
-    for param in (*_sk.URL_PRESET_PARAMS, *_sk.LEGEND_PARAMS):
-        st.query_params.pop(param, None)
+    for param in st.query_params.keys() & _PLOT_LINK_PARAMS:
+        del st.query_params[param]
 
 
 def _apply_view_preset(
@@ -4262,6 +4264,8 @@ def forget_color_range(state_key: str) -> None:
     param = _COLOR_RANGE_URL_PARAMS.get(state_key)
     if param is not None:
         st.query_params.pop(param, None)
+        if param in LINK_ALIASES:
+            st.query_params.pop(LINK_ALIASES[param], None)
 
 
 def pin_word_heatmap_range(bounds: tuple[float, float]) -> None:
@@ -6833,7 +6837,7 @@ def _record_plot_edit() -> PlotHistory:
     # Presets and Reset remove their incoming URL options. Record only those
     # plot parameters so undoing a change leaves the address's reading intact.
     for param in st.query_params:
-        if param in URL_PRESET_PARAMS or param in LEGEND_PARAMS:
+        if param in _PLOT_LINK_PARAMS:
             settings[f"?{param}"] = st.query_params[param]
     selected = ss.get(_QUICK_VIEW_SELECTION_KEY)
     design = Design(
@@ -9458,8 +9462,7 @@ def reset_viz_settings() -> None:
     forget_set_aside_values()
     # And the raw-gaze layer's dataset default, the same way.
     _forget_raw_gaze_default(st.session_state)
-    for param in (*_sk.URL_PRESET_PARAMS, *_sk.LEGEND_PARAMS):
-        st.query_params.pop(param, None)
+    _drop_linked_view_params()
 
 
 def clear_trial_filter(

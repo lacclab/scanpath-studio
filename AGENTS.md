@@ -122,6 +122,7 @@ scanpath_studio/
 │  └─ illustration.py    which views must carry the automatic *Illustration* label
 ├─ Figures & export
 │  ├─ figure_mode.py     the four modes for drawing or replaying one or two readings
+│  ├─ view_request.py    the reading, mode and figure settings shared by the app, API and CLI
 │  ├─ figure_fields.py   `FigureSettings` (the render contract) and each field described once: its kind,
 │  │                     bounds or choices, the views it changes, its flag; `parse` reads a value
 │  ├─ plots.py           the Scanpath view's Plotly builders + layer split

@@ -139,6 +139,8 @@ def test_seed_mode_replaces_a_junk_session_value():
 
 def test_ui_param_alone_is_not_a_link():
     assert not ui_mode.has_link_params({"ui": "essentials"})
+    assert not ui_mode.has_link_params({"ui": "essentials", "v": "2"})
+    assert not ui_mode.has_link_params({"v": "2"})
     assert ui_mode.has_link_params({"ui": "essentials", "trial": "3"})
     assert not ui_mode.has_link_params({})
 

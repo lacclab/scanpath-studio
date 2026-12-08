@@ -63,14 +63,20 @@ def test_a_demo_link_naming_no_screen_opens_the_paragraph_on_the_same_fixations(
 READER_B, TRIAL_B = "l7_183", "l7_183_2_2_2_Adv"
 
 
-def test_a_demo_compare_link_naming_no_screens_opens_both_paragraphs():
+@pytest.mark.parametrize(
+    "windows",
+    [
+        {"fix_range": "3,10", "cmp_b_fix_range": "3,10"},
+        {"v": "2", "fix_index_range": "3,10", "fix_index_range_b": "3,10"},
+    ],
+)
+def test_a_demo_compare_link_naming_no_screens_opens_both_paragraphs(windows):
     at = _open(
         source="demo",
         participant=READER,
         trial_id=TRIAL,
-        fix_range="3,10",
         compare=f"{READER_B}:{TRIAL_B}",
-        cmp_b_fix_range="3,10",
+        **windows,
     )
     assert at.session_state["single_screen_id"] == "Paragraph"
     assert tuple(at.session_state["single_fix_range"]) == (10, 17)
@@ -289,8 +295,8 @@ def test_share_code_names_a_font_that_differs_from_the_declared_one():
     from scanpath_studio.constants import ONESTOP_FONT_FAMILY
 
     def names_font(font, declared):
-        state = cs.FigureState(font_family=font, declared_font_family=declared)
-        return "font_family" in dict(cs._call_kwargs(state, explicit=False))
+        state = cs.ViewRequest(font_family=font, declared_font_family=declared)
+        return "font_family" in dict(state.call_arguments(explicit=False))
 
     assert names_font("monospace", ONESTOP_FONT_FAMILY)
     assert not names_font(ONESTOP_FONT_FAMILY, ONESTOP_FONT_FAMILY)
@@ -302,5 +308,5 @@ def test_a_font_named_by_the_caller_is_always_written():
     name a choice, which the recipe must keep on a font-declaring dataset."""
     from scanpath_studio import code_snippet as cs
 
-    state = cs.FigureState(font_family="monospace", font_named=True)
-    assert "font_family" in dict(cs._call_kwargs(state, explicit=False))
+    state = cs.ViewRequest(font_family="monospace", font_named=True)
+    assert "font_family" in dict(state.call_arguments(explicit=False))

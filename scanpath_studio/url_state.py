@@ -14,7 +14,6 @@ import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from functools import partial
-from urllib.parse import urlencode
 
 import pandas as pd
 import streamlit as st
@@ -44,7 +43,6 @@ from .code_snippet import (
     SOURCE_SYNTHETIC,
     SOURCE_UNKNOWN,
     UNKNOWN_SOURCE_NOTE,
-    FigureState,
     SnippetSource,
     cite_comment,
     reproduction_code,
@@ -160,6 +158,7 @@ from .session_keys import (
     COMPARE_STIMULUS_PARAM,
     COMPARE_STYLE_PARAMS,
     DATA_SOURCE_CHOICE,
+    DESIGN_COLOR_PARAMS,
     EXPORT_PARAMS,
     FIX_RANGE_ALL_TRIALS_PARAM,
     FIX_RANGE_PARAM,
@@ -187,12 +186,19 @@ from .session_keys import (
     SETUP_PARAMS,
     SETUP_PROVENANCE_PARAM,
     SETUP_PROVENANCE_STATE_KEY,
+    SHARE_FLOAT_PARAMS,
+    SHARE_FLOAT_RANGE_PARAMS,
+    SHARE_INT_PARAMS,
+    SHARE_INT_RANGE_PARAMS,
+    SHARE_TOGGLE_PARAMS,
+    SHARE_VALUE_PARAMS,
     SINGLE_ANIMATE,
     SINGLE_COMPARE_FIX_RANGE,
     SINGLE_COMPARE_SCREEN_ID,
     SINGLE_COMPARE_TOGGLE,
     SINGLE_FIX_RANGE,
     SINGLE_FIX_RANGE_ALL_TRIALS,
+    compare_style_params,
 )
 from .utils import (
     combo_reading_keys,
@@ -201,6 +207,7 @@ from .utils import (
     resolve_reading,
     split_reading_key,
 )
+from .view_request import LINK_ALIASES, ViewRequest, encode_link, link_params
 
 # URL query-param → session_state key map for the deep-link API. Used by
 # `_apply_url_preset()` to preset widgets when the page is opened from an
@@ -522,17 +529,6 @@ def _parse_align_algorithm(v) -> str:
 #
 # The per-scanpath styles are spelled per side: `cmp_a_<field>` is the first
 # scanpath's `cmp0_<field>`, `cmp_b_<field>` the second's `cmp1_<field>`.
-_CMP_STYLE_SIDES = (("a", 0), ("b", 1))
-
-
-def _cmp_style_params(*fields: str) -> dict[str, str]:
-    return {
-        f"cmp_{side}_{name}": f"cmp{idx}_{name}"
-        for side, idx in _CMP_STYLE_SIDES
-        for name in fields
-    }
-
-
 # The finer design choices — link param → (session key, bounds). The param
 # is the key without `global_`; the settings file's `design`
 # section keeps them under the same names. Bounds `None` is a switch, "color" a
@@ -571,200 +567,10 @@ _DESIGN_PARAMS = {
 }
 
 
-def _design_params(kind: str) -> dict[str, str]:
-    """The `_DESIGN_PARAMS` of one share group: "toggle", "color", "int" or
-    "float" — param → session key."""
-
-    def kind_of(bounds) -> str:
-        if bounds is None:
-            return "toggle"
-        if bounds == "color":
-            return "color"
-        return "int" if all(isinstance(b, int) for b in bounds) else "float"
-
-    return {
-        param: key
-        for param, (key, bounds) in _DESIGN_PARAMS.items()
-        if kind_of(bounds) == kind
-    }
-
-
-_SHARE_TOGGLE_PARAMS = {  # bool → "1"/"0"
-    **_design_params("toggle"),
-    "preproc_enabled": "global_preproc_enabled",
-    "preproc_blink_adjacent": "global_preproc_blink_adjacent",
-    "show_words": "global_show_words",
-    "show_labels": "global_show_labels",
-    "redact_text": "global_redact_text",
-    # The 📄 Stimulus section's master switch (default on, so always
-    # emitted — a link/config without it restores as "on").
-    "show_stimulus": "global_show_stimulus",
-    "show_fixations": "global_show_fix",
-    "show_order": "global_show_order",
-    "show_saccades": "global_show_saccades",
-    "show_saccade_arrows": "global_show_saccade_arrows",
-    # The saccade-type colour key (default on, so always emitted).
-    "saccade_type_legend": "global_saccade_type_legend",
-    "show_color_legend": "global_show_color_legend",
-    "show_highlight_legend": "global_show_highlight_legend",
-    # The fixed duration scale's size key (off by default; seeded, so always
-    # emitted).
-    "duration_size_legend": "global_duration_size_legend",
-    # Snap to line (its *Position* is a float below). The param has the name
-    # the older "snap above the word" had, so an older link that snapped still
-    # snaps.
-    "snap_fixations": "global_fixation_snap_to_line",
-    # The drift-correction connector layer. Its algorithm rides
-    # in `_SHARE_VALUE_PARAMS` below — both, or a shared corrected view reopens
-    # uncorrected.
-    "align_connectors": "global_align_connectors",
-    # Autoplay the animated replay on load (default on, so always emitted).
-    "anim_autoplay": "global_anim_autoplay",
-    # The replay's growing current fixation and fading earlier ones.
-    "anim_grow_fixations": "global_anim_grow_fixations",
-    "anim_fade_fixations": "global_anim_fade_fixations",
-    "show_heatmap": "global_show_heatmap",
-    "show_raw_gaze": "global_show_raw_gaze",
-    # Each colour scale's bar has its own switch; the one they shared before,
-    # `show_colorbars`, is read below as both (with the old style params).
-    "show_fixation_colorbar": "global_show_fixation_colorbar",
-    "show_heatmap_colorbar": "global_show_heatmap_colorbar",
-    "heatmap_sigma_auto": "global_heatmap_sigma_auto",
-    "coordinate_grid": "global_show_coordinate_grid",
-    "coordinate_grid_auto": "global_coordinate_grid_auto",
-    # Run a chart axis the other way.
-    "reverse_x": "global_reverse_x_axis",
-    "reverse_y": "global_reverse_y_axis",
-    # Crop to data's margin — automatic, or the px below.
-    "crop_margin_auto": "global_crop_margin_auto",
-    "hollow_fixations": "global_hollow_fixations",
-    "scale_text_to_boxes": "global_scale_text_to_boxes",
-    # Title and caption on the figure — each off by default. The one
-    # switch they shared before, `show_title_caption`, is read below.
-    "show_title": "global_show_title",
-    "show_caption": "global_show_caption",
-    # Three switches that change the figure: the stimulus-image layer, Show
-    # full monitor, and Compare's A/B legend.
-    "show_stimulus_image": "global_show_stimulus_image",
-    "fit_to_monitor": "global_fit_to_monitor",
-    "show_compare_legend": "global_show_compare_legend",
-    # The point-size font switch, and the per-scanpath hollow markers (no
-    # widget, but a saved config still sets them).
-    "use_stimulus_font_pt": "global_use_stimulus_font_pt",
-    **_cmp_style_params("hollow"),
-    # The chips above the plot, shown or hidden. Not part of the figure, so
-    # the settings file leaves it out — only the link carries it.
-    "show_chips": "single_show_chips",
-    # *Keep this range across trials*, written only while it is on; see the
-    # `FIX_RANGE_PARAM` block in `_build_share_query`.
-    FIX_RANGE_ALL_TRIALS_PARAM: SINGLE_FIX_RANGE_ALL_TRIALS,
-}
-_SHARE_VALUE_PARAMS = {  # string / choice / color → str (emitted only when set)
-    **_design_params("color"),
-    # Export → Current figure's print size (only while a width is set).
-    "export_width_unit": "export_figure_width_unit",
-    "preproc_short_policy": "global_preproc_short_policy",
-    "color_by": "global_color_by",
-    "heatmap_style": "global_heatmap_style",
-    "heatmap_norm": "global_heatmap_norm",
-    "heatmap_metric": "global_heatmap_metric",
-    "critical_span_style": "global_critical_span_style",
-    "highlight_column": "global_highlight_column",
-    "x_field": "global_x_field",
-    "y_field": "global_y_field",
-    "saccade_style": "global_saccade_style",
-    "saccade_render_mode": "global_saccade_render_mode",
-    # The duration scale: always emitted (it is seeded). A link carrying layer
-    # toggles but no scale opens on the relative one — see `_apply_url_preset`.
-    "marker_size_scale": "global_marker_size_scale",
-    "order_font_color": "global_order_font_color",
-    "order_label_position": "global_order_label_position",
-    "illustration_label": "global_illustration_label",
-    "illustration_text": "global_illustration_text",
-    # Vertical drift correction ("Off" or a Carr et al. (2021) algorithm). It
-    # applies on all three render paths, so a link without it would reopen a
-    # visibly different figure.
-    "align_algorithm": "global_align_algorithm",
-    # Marker shape · uniform fixation colour · palette. The palette is a
-    # *preset* — the colours it implies ride in the individual params
-    # below — so it's expanded first and any explicit colour in the same link
-    # wins (see `_apply_url_palette`).
-    "fixation_symbol": "global_fixation_symbol",
-    "fixation_color": "global_fixation_color",
-    "palette": "global_palette",
-    "fixation_colorscale": "global_fixation_colorscale",
-    "heatmap_colorscale": "global_heatmap_colorscale",
-    "saccade_color": "global_saccade_color",
-    # Raw gaze's own style.
-    "raw_gaze_color": "global_raw_gaze_color",
-    # ⬚ Word boxes' outline and fill colours (the fill's opacity is a float).
-    "word_box_color": "global_word_box_color",
-    "word_box_fill_color": "global_word_box_fill_color",
-    # Colour-by-reading-type mode + the five class colours.
-    "saccade_color_mode": "global_saccade_color_mode",
-    "saccade_color_forward": "global_saccade_class_color_forward",
-    "saccade_color_skip": "global_saccade_class_color_skip",
-    "saccade_color_refixation": "global_saccade_class_color_refixation",
-    "saccade_color_return_sweep": "global_saccade_class_color_return_sweep",
-    "saccade_color_regression": "global_saccade_class_color_regression",
-    # The reading-class *filter* (which classes are drawn at all), as a
-    # comma-separated list — the generic writer below already joins a list value,
-    # and `_URL_PRESETS` overrides the read side with a validating parser.
-    "saccade_classes": "global_saccade_classes",
-    "text_color": "global_text_color",
-    "highlight_text_color": "global_highlight_text_color",
-    "bg_choice": "global_bg_choice",
-    "bg_custom": "global_bg_custom",
-    "font_family": "global_font_family",
-    "word_hover_measure": "global_word_hover_measure",
-    "word_hover_fields": "global_word_hover_fields",
-    "fixation_hover_fields": "global_fixation_hover_fields",
-    # The pattern strings themselves — meaningless while their switch
-    # (`show_title` / `show_caption`) is off, but carried unconditionally like
-    # every other value param (the reader only applies them once it is on).
-    "title_pattern": "global_title_pattern",
-    "caption_pattern": "global_caption_pattern",
-    # Compare mode's own two settings — without them a shared comparison
-    # would always reopen as Overlay. Both read sides are overridden in
-    # `_URL_PRESETS` with validating parsers, since each is a closed
-    # vocabulary.
-    "cmp_layout": "single_compare_layout",
-    "cmp_stimulus": "single_compare_stimulus",
-    # Colour-bar orientation, the span's border colour, and the fixation
-    # flags. *Hide* changes which fixations are drawn at all, so a link
-    # without it would show the recipient a different scanpath — and without
-    # the Illustration label the sender's figure carried.
-    "fixation_colorbar_orientation": "global_fixation_colorbar_orientation",
-    "heatmap_colorbar_orientation": "global_heatmap_colorbar_orientation",
-    "span_border_color": "global_span_border_color",
-    **{
-        f"fixclass_{cat}_{part}": f"global_fixclass_{cat}_{part}"
-        for cat in FIXATION_FLAG_CATEGORIES
-        for part in ("mode", "symbol", "color")
-    },
-    # Compare's per-scanpath colours, line style and legend label.
-    **_cmp_style_params(
-        "fix_color",
-        "saccade_color",
-        "saccade_style",
-        "label_pattern",
-        "box_color",
-        "box_fill_color",
-        "raw_gaze_color",
-        "heatmap_colorscale",
-    ),
-    # Scanpath B's own filters — which classes it draws, and each fixation
-    # flag's mode. A's are the ordinary `saccade_classes` / `fixclass_*` above.
-    "cmp_b_saccade_classes": "cmp1_saccade_classes",
-    **{
-        f"cmp_b_fixclass_{cat}_mode": f"cmp1_fixclass_{cat}_mode"
-        for cat in FIXATION_FLAG_CATEGORIES
-    },
-}
-#: The `_SHARE_VALUE_PARAMS` that carry a colour — read through
+#: The `SHARE_VALUE_PARAMS` that carry a colour — read through
 #: `_parse_hex_color` rather than `str`.
 _SHARE_COLOR_PARAMS = (
-    *_design_params("color"),
+    *DESIGN_COLOR_PARAMS,
     "fixation_color",
     "saccade_color",
     "raw_gaze_color",
@@ -784,97 +590,10 @@ _SHARE_COLOR_PARAMS = (
     "fixclass_long_color",
     "fixclass_oob_color",
     "fixclass_blink_color",
-    *_cmp_style_params(
+    *compare_style_params(
         "fix_color", "saccade_color", "box_color", "box_fill_color", "raw_gaze_color"
     ),
 )
-_SHARE_INT_PARAMS = {
-    **_design_params("int"),
-    "export_dpi": "export_figure_dpi",
-    "order_font_size": "global_order_font_size",
-    # The animation frame grid. Worth sharing — a link that
-    # says "look at this replay" should reproduce the same smoothness.
-    "anim_grid_step_ms": "global_anim_grid_step_ms",
-    "anim_max_frames": "global_anim_max_frames",
-    # Colour-bar tick styling and the two fixation-flag thresholds.
-    "fixation_colorbar_tickangle": "global_fixation_colorbar_tickangle",
-    "fixation_colorbar_tickfont_size": "global_fixation_colorbar_tickfont_size",
-    "heatmap_colorbar_tickangle": "global_heatmap_colorbar_tickangle",
-    "heatmap_colorbar_tickfont_size": "global_heatmap_colorbar_tickfont_size",
-    "fixclass_short_threshold_ms": "global_fixclass_short_threshold_ms",
-    "fixclass_long_threshold_ms": "global_fixclass_long_threshold_ms",
-    # The pixel canvas and the base font — the recording setup's half
-    # that every figure is drawn at.
-    "canvas_width": "global_canvas_width",
-    "canvas_height": "global_canvas_height",
-    "base_font_size": "global_base_font_size",
-    # B's two fixation-flag thresholds.
-    "cmp_b_fixclass_short_threshold_ms": "cmp1_fixclass_short_threshold_ms",
-    "cmp_b_fixclass_long_threshold_ms": "cmp1_fixclass_long_threshold_ms",
-}
-_SHARE_FLOAT_PARAMS = {
-    **_design_params("float"),
-    "export_width": "export_figure_width",
-    "preproc_short_threshold_ms": "global_preproc_short_threshold_ms",
-    "preproc_merge_distance_chars": "global_preproc_merge_distance_chars",
-    "line_spacing": "global_line_spacing",
-    "saccade_width": "global_saccade_width",
-    # The saccade lines' and arrows' opacity.
-    "saccade_opacity": "global_saccade_opacity",
-    "fixation_opacity": "global_fixation_opacity",
-    # Where on its line a snapped fixation sits, in line heights.
-    "snap_position": "global_fixation_snap_position",
-    # The Smoothed heatmap's fixed blur σ (px); its Auto switch is a toggle.
-    "heatmap_sigma_px": "global_heatmap_sigma_px",
-    # Image-stimulus opacity (applies to dataset images too, so worth
-    # sharing; the uploaded image itself can't ride a link).
-    "stimulus_image_opacity": "global_stimulus_image_opacity",
-    # Manual image alignment — origin nudge + size scale (apply to dataset
-    # images, so they round-trip; an uploaded image is re-uploaded on the far end).
-    "stimulus_image_offset_x": "global_stimulus_image_offset_x",
-    "stimulus_image_offset_y": "global_stimulus_image_offset_y",
-    "stimulus_image_scale": "global_stimulus_image_scale",
-    "coordinate_grid_spacing": "global_coordinate_grid_spacing",
-    "crop_margin": "global_crop_margin_px",
-    # Raw gaze's own style.
-    "raw_gaze_marker_size": "global_raw_gaze_marker_size",
-    "raw_gaze_opacity": "global_raw_gaze_opacity",
-    "word_box_line_opacity": "global_word_box_line_opacity",
-    "word_box_fill_opacity": "global_word_box_fill_opacity",
-    # The replay speed. A non-1× speed stamps an Illustration label, so a
-    # link without it would reopen a figure that disclosed something else.
-    "playback_speed": "single_playback_speed",
-    # The physical half of the recording setup (px/degree, and the
-    # point-to-pixel conversion of a font given in points), plus Compare's
-    # per-scanpath line width and marker opacity.
-    "monitor_width_mm": "global_monitor_width_mm",
-    "viewing_distance_mm": "global_viewing_distance_mm",
-    "display_dpi": "global_display_dpi",
-    "stimulus_font_pt": "global_stimulus_font_pt",
-    **_cmp_style_params(
-        "saccade_width", "opacity", "box_line_opacity", "box_fill_opacity"
-    ),
-}
-_SHARE_INT_RANGE_PARAMS = {
-    "marker_size_range": "global_marker_size_range",
-    "marker_duration_range": "global_marker_duration_range",
-    # The fixation-index window. Read like any other "lo,hi" range —
-    # `controls`' slider treats a value present before it first renders as
-    # explicit and clamps it to the recipient's own trial. The **write** side
-    # is not generic, though: see the `FIX_RANGE_PARAM` block in
-    # `_build_share_query`.
-    FIX_RANGE_PARAM: "single_fix_range",
-    # Per-scanpath compare styles.
-    **_cmp_style_params("marker_size_range"),
-    # B's own window. Written on A's terms: see the
-    # `COMPARE_FIX_RANGE_PARAM` block in `_build_share_query`.
-    COMPARE_FIX_RANGE_PARAM: "single_compare_fix_range",
-}
-_SHARE_FLOAT_RANGE_PARAMS = {
-    "fixation_color_range": "global_fixation_color_range",
-    "heatmap_color_range": "global_heatmap_color_range",
-}
-
 #: URL params that belong to a gated feature. Each maps to the predicate
 #: that says whether it is exposed; while it isn't, the param is neither read nor
 #: emitted. Kept *in* the contract (`session_keys.py` still pins it, the parser
@@ -909,21 +628,21 @@ def _link_number(key: str, fallback):
 
 
 _URL_PRESETS = {
-    # Booleans (read side of _SHARE_TOGGLE_PARAMS) + the legacy aliases.
+    # Booleans (read side of SHARE_TOGGLE_PARAMS) + the legacy aliases.
     "hide_fixation_numbers": ("global_show_order", lambda v: not _coerce_bool(v)),
-    **{k: (s, _coerce_bool) for k, s in _SHARE_TOGGLE_PARAMS.items()},
+    **{k: (s, _coerce_bool) for k, s in SHARE_TOGGLE_PARAMS.items()},
     # Strings / choices / colors.
-    **{k: (s, str) for k, s in _SHARE_VALUE_PARAMS.items()},
+    **{k: (s, str) for k, s in SHARE_VALUE_PARAMS.items()},
     # Numbers + ranges.
-    **{k: (s, _link_number(s, _parse_int)) for k, s in _SHARE_INT_PARAMS.items()},
+    **{k: (s, _link_number(s, _parse_int)) for k, s in SHARE_INT_PARAMS.items()},
     **{
         k: (s, _link_number(s, _parse_finite_float))
-        for k, s in _SHARE_FLOAT_PARAMS.items()
+        for k, s in SHARE_FLOAT_PARAMS.items()
     },
-    **{k: (s, _parse_int_range) for k, s in _SHARE_INT_RANGE_PARAMS.items()},
+    **{k: (s, _parse_int_range) for k, s in SHARE_INT_RANGE_PARAMS.items()},
     FIX_RANGE_PARAM: (SINGLE_FIX_RANGE, _parse_fixation_window),
     COMPARE_FIX_RANGE_PARAM: (SINGLE_COMPARE_FIX_RANGE, _parse_fixation_window),
-    **{k: (s, _parse_float_range) for k, s in _SHARE_FLOAT_RANGE_PARAMS.items()},
+    **{k: (s, _parse_float_range) for k, s in SHARE_FLOAT_RANGE_PARAMS.items()},
     # Validated choice (must come after the generic `str` sweep above, which
     # covers the same param): the drift-correction picker rejects any value
     # outside its options, so the link's spelling is checked here.
@@ -951,7 +670,7 @@ _URL_PRESETS = {
         ),
     ),
     # And for every colour, which Plotly rejects outright.
-    **{k: (_SHARE_VALUE_PARAMS[k], _parse_hex_color) for k in _SHARE_COLOR_PARAMS},
+    **{k: (SHARE_VALUE_PARAMS[k], _parse_hex_color) for k in _SHARE_COLOR_PARAMS},
     # Figure text from a link is text, never markup.
     "title_pattern": ("global_title_pattern", _parse_figure_text),
     "caption_pattern": ("global_caption_pattern", _parse_figure_text),
@@ -962,7 +681,7 @@ _URL_PRESETS = {
     # Compare's per-scanpath heatmap colour scale: an app colour scale only.
     **{
         param: (key, _parse_colorscale)
-        for param, key in _cmp_style_params("heatmap_colorscale").items()
+        for param, key in compare_style_params("heatmap_colorscale").items()
     },
     # The replay speed, colour-bar orientations and fixation flags — each a
     # closed vocabulary.
@@ -994,11 +713,11 @@ _URL_PRESETS = {
     # and the legend label is figure text from someone else.
     **{
         param: (state_key, _parse_saccade_style_label)
-        for param, state_key in _cmp_style_params("saccade_style").items()
+        for param, state_key in compare_style_params("saccade_style").items()
     },
     **{
         param: (state_key, _parse_figure_text)
-        for param, state_key in _cmp_style_params("label_pattern").items()
+        for param, state_key in compare_style_params("label_pattern").items()
     },
 }
 
@@ -1115,19 +834,34 @@ def _shown_link_value(raw) -> str:
     return text
 
 
+def _current_link_params() -> Mapping[str, str]:
+    """Read Streamlit's query once, including the last value for repeated keys."""
+    query = st.query_params
+    return link_params(query.to_dict() if hasattr(query, "to_dict") else query)
+
+
+def _incoming_param(param: str) -> str:
+    """The spelling the reader saw in the URL, for its notices."""
+    current = LINK_ALIASES.get(param)
+    if current and st.query_params.get("v") == "2" and current in st.query_params:
+        return current
+    return param
+
+
 def _warn_invalid_link_param(param: str, raw) -> None:
-    """The reader's notice for a link param that was ignored."""
-    st.warning(f"Ignored the link's invalid {param}={_shown_link_value(raw)}.")
+    st.warning(
+        f"Ignored the link's invalid {_incoming_param(param)}={_shown_link_value(raw)}."
+    )
 
 
 def _link_replay_draws_fixations(qp) -> bool:
     """Whether a link that opens a replay with ``show_fixations=0`` draws them.
 
-    Only a ``replay_fixations`` the link carries hides them: one shared while a
-    replay always drew fixations has none, and opens as it was drawn."""
+    Released links without a replay switch always drew fixations. Version 2
+    honors the fixation switch in either mode."""
     raw = qp.get(REPLAY_FIXATIONS_PARAM)
     if raw is None:
-        return True
+        return qp.get("v") != "2"
     try:
         return _coerce_bool(raw)
     except (ValueError, TypeError):
@@ -1384,7 +1118,7 @@ def _apply_url_preset() -> str | None:
     External tools can deep-link into this app via the URL schema above to
     land on a specific trial with the reviewer's preferred viz settings.
     """
-    qp = st.query_params
+    qp = _current_link_params()
     if not qp:
         return None
 
@@ -1453,7 +1187,7 @@ def _apply_url_preset() -> str | None:
                 else str(clamped)
             )
             st.warning(
-                f"The link's {url_key}={_shown_link_value(raw)} is outside the "
+                f"The link's {_incoming_param(url_key)}={_shown_link_value(raw)} is outside the "
                 f"control's range; used {shown}."
             )
         value = clamped
@@ -1468,10 +1202,15 @@ def _apply_url_preset() -> str | None:
     # scale. So are the chips and the window's scope, which are no part of the
     # figure. A hand-written `?trial_id=` link carries no toggle and gets the
     # current default.
-    if "marker_size_scale" not in qp and any(
-        k in qp
-        for k in _SHARE_TOGGLE_PARAMS
-        if k not in ("duration_size_legend", "show_chips", FIX_RANGE_ALL_TRIALS_PARAM)
+    if (
+        qp.get("v") != "2"
+        and "marker_size_scale" not in qp
+        and any(
+            k in qp
+            for k in SHARE_TOGGLE_PARAMS
+            if k
+            not in ("duration_size_legend", "show_chips", FIX_RANGE_ALL_TRIALS_PARAM)
+        )
     ):
         st.session_state.setdefault(
             "global_marker_size_scale", LEGACY_MARKER_SIZE_SCALE
@@ -1666,11 +1405,11 @@ def link_sets(state_key: str) -> bool:
     exactly while `_apply_url_preset` keeps re-seeding them; choosing a design
     takes them off (`controls._drop_linked_view_params`)."""
     try:
-        params = st.query_params
+        params = _current_link_params()
     except Exception:
         return False
     return any(
-        url_key in params and target == state_key
+        target == state_key and url_key in params
         for url_key, (target, _coerce) in _URL_PRESETS.items()
     )
 
@@ -1962,11 +1701,11 @@ _PLOT_CONFIG_LAYER_KEYS = {
 # `#rrggbb` colour check, and the closed vocabularies whose widgets raise on
 # anything else.
 #: Every session key that holds a colour — all of them on the link.
-_COLOR_STATE_KEYS = frozenset(_SHARE_VALUE_PARAMS[p] for p in _SHARE_COLOR_PARAMS)
+_COLOR_STATE_KEYS = frozenset(SHARE_VALUE_PARAMS[p] for p in _SHARE_COLOR_PARAMS)
 #: Keys whose widget is a toggle or checkbox: a stored non-bool is not a setting.
 _BOOL_STATE_KEYS = frozenset(
     {
-        *_SHARE_TOGGLE_PARAMS.values(),
+        *SHARE_TOGGLE_PARAMS.values(),
         *_PLOT_CONFIG_LAYER_KEYS.values(),
         "global_use_stimulus_font_pt",
         "global_show_compare_legend",
@@ -2093,7 +1832,7 @@ _CHOICE_STATE_PARSERS = {
         f"global_{option.name}": _closed_choice(option.values)
         for option in FIELDS
         if isinstance(option, Choice)
-        and f"global_{option.name}" in _SHARE_VALUE_PARAMS.values()
+        and f"global_{option.name}" in SHARE_VALUE_PARAMS.values()
         and option.name not in {"heatmap_style", "saccade_style"}
     },
     "global_heatmap_style": _parse_heatmap_style,
@@ -2547,8 +2286,7 @@ def _with_demo_screen(selection: dict, *, demo: bool | None = None) -> tuple[dic
     return moved, shift
 
 
-def _shift_linked_window(shift: int, param: str, key: str) -> None:
-    raw = st.query_params.get(param)
+def _shift_linked_window(shift: int, raw: str | None, key: str) -> None:
     if not shift or raw is None:
         return
     try:
@@ -2559,7 +2297,7 @@ def _shift_linked_window(shift: int, param: str, key: str) -> None:
         st.session_state[key] = (linked[0] + shift, linked[1] + shift)
 
 
-def _seed_demo_compare_screen() -> None:
+def _seed_demo_compare_screen(qp: Mapping[str, str]) -> None:
     """Open a linked scanpath B in the bundled demo on its paragraph when the
     link names no screen for it, shifting B's window as `_with_demo_screen`
     shifts A's.
@@ -2568,7 +2306,6 @@ def _seed_demo_compare_screen() -> None:
     in the demo when the link names the demo as B's source, or names none and
     the open dataset is the demo. A B the link places in a public corpus or a
     local dataset is never the demo."""
-    qp = st.query_params
     compare_ids = parse_compare_value(qp.get(COMPARE_PARAM))
     if (
         compare_ids is None
@@ -2586,7 +2323,9 @@ def _seed_demo_compare_screen() -> None:
     if selection.get("screen_id") in (None, ""):
         return
     st.session_state.setdefault(SINGLE_COMPARE_SCREEN_ID, selection["screen_id"])
-    _shift_linked_window(shift, COMPARE_FIX_RANGE_PARAM, SINGLE_COMPARE_FIX_RANGE)
+    _shift_linked_window(
+        shift, qp.get(COMPARE_FIX_RANGE_PARAM), SINGLE_COMPARE_FIX_RANGE
+    )
 
 
 def _demo_compare_selection(compare: dict) -> dict:
@@ -2660,7 +2399,8 @@ def _apply_url_trial_selection(combos: pd.DataFrame) -> str | None:
     """
     if st.session_state.get("_url_trial_applied"):
         return None
-    trial_id = st.query_params.get("trial_id")
+    qp = _current_link_params()
+    trial_id = qp.get("trial_id")
     if not trial_id:
         return None
     if combos is None or combos.empty:
@@ -2668,16 +2408,16 @@ def _apply_url_trial_selection(combos: pd.DataFrame) -> str | None:
     st.session_state["_url_trial_applied"] = True
     selection, shift = _with_demo_screen(
         {
-            "participant_id": st.query_params.get("participant"),
+            "participant_id": qp.get("participant"),
             "trial_id": trial_id,
-            "screen_id": st.query_params.get("screen"),
+            "screen_id": qp.get("screen"),
         }
     )
     _row, reason = _match_selection(selection, combos)
     if reason:
         return f"The link's trial couldn't be opened: {reason}."
-    _shift_linked_window(shift, FIX_RANGE_PARAM, SINGLE_FIX_RANGE)
-    _seed_demo_compare_screen()
+    _shift_linked_window(shift, qp.get(FIX_RANGE_PARAM), SINGLE_FIX_RANGE)
+    _seed_demo_compare_screen(qp)
     for prefix in _SELECTION_PREFIXES:
         _restore_selection(selection, combos, key_prefix=prefix)
     return None
@@ -4038,13 +3778,13 @@ def settings_params(state: Mapping) -> dict[str, str]:
     params: dict[str, str] = {}
     # Visualization toggles — emit an explicit 0/1 so a layer the user turned
     # *off* is shared as off (the URL coercion reads "0" as False).
-    for url_key, state_key in _SHARE_TOGGLE_PARAMS.items():
+    for url_key, state_key in SHARE_TOGGLE_PARAMS.items():
         if url_key in _GATED_URL_PARAMS and not _GATED_URL_PARAMS[url_key]():
             continue  # gated off
         if state_key in state:
             params[url_key] = "1" if state[state_key] else "0"
     # Strings / choices / colours / numbers — emit only when set.
-    for url_key, state_key in {**_SHARE_VALUE_PARAMS, **_SHARE_INT_PARAMS}.items():
+    for url_key, state_key in {**SHARE_VALUE_PARAMS, **SHARE_INT_PARAMS}.items():
         if url_key in _GATED_URL_PARAMS and not _GATED_URL_PARAMS[url_key]():
             continue  # don't put a gated setting on a link
         value = state.get(state_key)
@@ -4060,14 +3800,14 @@ def settings_params(state: Mapping) -> dict[str, str]:
                 if isinstance(value, (list, tuple))
                 else str(value)
             )
-    for url_key, state_key in _SHARE_FLOAT_PARAMS.items():
+    for url_key, state_key in SHARE_FLOAT_PARAMS.items():
         value = state.get(state_key)
         if value is not None:
             params[url_key] = str(value)
     # Two-element ranges → "lo,hi".
     for url_key, state_key in {
-        **_SHARE_INT_RANGE_PARAMS,
-        **_SHARE_FLOAT_RANGE_PARAMS,
+        **SHARE_INT_RANGE_PARAMS,
+        **SHARE_FLOAT_RANGE_PARAMS,
     }.items():
         value = state.get(state_key)
         if isinstance(value, (list, tuple)) and len(value) == 2:
@@ -4358,12 +4098,10 @@ def _build_share_query(
             params.pop(url_key, None)
     if st.session_state.get("single_animate"):
         params["tab"] = "animation"
-        # A linked replay draws fixations unless `replay_fixations` hides
-        # them (see `REPLAY_FIXATIONS_PARAM`). Fixations the replay turned on
-        # for itself travel as the static figure's off, which the reader
-        # turns on for the replay alone, as here.
+        # Preserve both layers when replay turned fixations on temporarily.
         if st.session_state.get(_AUTO_REPLAY_FIXATIONS):
             params["show_fixations"] = "0"
+            params[REPLAY_FIXATIONS_PARAM] = "1"
         elif params.get("show_fixations") == "0":
             params[REPLAY_FIXATIONS_PARAM] = "0"
 
@@ -4405,7 +4143,7 @@ def _build_share_query(
         params[PARAM_MATCH] = str(st.session_state[MATCH_SHARE_STATE_KEY])
         if st.session_state.get(MULTI_VIEW) == MULTI_VIEW_OVERLAY:
             params[PARAM_MATCH_VIEW] = "overlay"
-    return urlencode(params), caveats
+    return encode_link(params), caveats
 
 
 def _restore_compare_b_filters(entry: dict, put) -> None:
@@ -4838,7 +4576,7 @@ def _render_code_snippet_body(data_choice: str) -> None:
     has been drawn this session (the Corpus view can reach this panel).
     """
     state = st.session_state.get(SNIPPET_STATE_KEY)
-    if not isinstance(state, FigureState):
+    if not isinstance(state, ViewRequest):
         st.caption(
             f"Open a trial on the {ICONS['view_scanpath']} Scanpath View to see "
             "the code that rebuilds its figure."

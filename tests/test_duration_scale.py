@@ -519,6 +519,11 @@ def test_a_link_that_predates_the_scale_reopens_relative():
     assert seen["global_marker_size_scale"] == "relative"
 
 
+def test_a_v2_link_can_leave_the_current_scale_at_its_default():
+    seen = _open_link({"v": "2", "show_word_labels": "0"})
+    assert seen["global_marker_size_scale"] is None
+
+
 def test_a_link_with_the_scale_reopens_on_it():
     seen = _open_link(
         {

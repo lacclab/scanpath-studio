@@ -235,7 +235,7 @@ def test_deep_link_and_share_round_trip_grid():
     shared = AppTest.from_function(_share_grid_app).run(timeout=30)
     assert not shared.exception, shared.exception
     params = parse_qs(shared.session_state["_query"])
-    assert params["coordinate_grid"] == ["1"]
+    assert params["show_coordinate_grid"] == ["1"]
     assert params["coordinate_grid_auto"] == ["0"]
     assert params["coordinate_grid_spacing"] == ["250.0"]
 

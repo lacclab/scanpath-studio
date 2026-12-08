@@ -188,13 +188,14 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     from scanpath_studio import session_keys as sk
+    from scanpath_studio.view_request import LINK_ALIASES, link_params
 
     known = (
         sk.URL_PRESET_PARAMS
         | sk.URL_SELECTION_PARAMS
         | sk.URL_OPTIONAL_PARAMS
         | sk.URL_LEGACY_PARAMS
-        | {sk.PARAM_UI}
+        | {sk.PARAM_UI, "v", *LINK_ALIASES.values()}
     )
     query: dict[str, str] = {}
     options: dict[str, str] = {}
@@ -209,11 +210,22 @@ def main(argv: list[str] | None = None) -> int:
                 parser.error(f"Two different values were supplied for {key!r}.")
             query[key] = value
             if flag == "--check-option":
-                if args.skip_app or key not in sk.URL_PRESET_PARAMS:
+                if args.skip_app or key not in sk.URL_PRESET_PARAMS | set(
+                    LINK_ALIASES.values()
+                ):
                     parser.error(
                         "--check-option needs the app check and a figure-setting parameter."
                     )
                 options[key] = value
+    if options:
+        # Check the same vocabulary the app will use to read these URL parameters.
+        options = {
+            k: v
+            for k, v in link_params({**options, "v": query.get("v", "")}).items()
+            if k != "v"
+        }
+        if options.keys() - sk.URL_PRESET_PARAMS:
+            parser.error("Use --query v=2 when checking current figure option names.")
     out_dir = args.out_dir or Path(tempfile.mkdtemp(prefix="sps-verify-"))
     out_dir.mkdir(parents=True, exist_ok=True)
     _isolate_state(out_dir / "state")

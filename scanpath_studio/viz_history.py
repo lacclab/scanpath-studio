@@ -10,11 +10,12 @@ from .session_keys import (
     SINGLE_COMPARE_FIX_RANGE,
     SINGLE_FIX_RANGE,
 )
+from .view_request import LINK_ALIASES
 
 _LIMIT = 30
 _WINDOW_QUERY = {
-    SINGLE_FIX_RANGE: f"?{FIX_RANGE_PARAM}",
-    SINGLE_COMPARE_FIX_RANGE: f"?{COMPARE_FIX_RANGE_PARAM}",
+    SINGLE_FIX_RANGE: FIX_RANGE_PARAM,
+    SINGLE_COMPARE_FIX_RANGE: COMPARE_FIX_RANGE_PARAM,
 }
 
 
@@ -130,7 +131,9 @@ class PlotHistory:
                             ):
                                 if window != SINGLE_FIX_RANGE or not all_trials:
                                     side.pop(window, None)
-                                    side.pop(_WINDOW_QUERY[window], None)
+                                    param = _WINDOW_QUERY[window]
+                                    side.pop(f"?{param}", None)
+                                    side.pop(f"?{LINK_ALIASES[param]}", None)
                             edit.designs = tuple(
                                 d.without_window(window) for d in edit.designs
                             )

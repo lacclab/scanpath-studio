@@ -896,7 +896,7 @@ def test_a_mapping_written_into_a_command_reads_back(schema):
     from scanpath_studio import api, cli
     from scanpath_studio import code_snippet as cs
 
-    state = cs.FigureState(
+    state = cs.ViewRequest(
         mode=Mode.COMPARISON,
         settings=api.figure_options("comparison"),
         participant="p1",

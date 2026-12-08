@@ -21,6 +21,8 @@ tables, so a change in how a table is *consumed* is caught too.
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from urllib.parse import parse_qs
 
 import pytest
@@ -126,24 +128,11 @@ def test_share_param_groups_match_frozen_mappings(group):
     param → session-key mapping is compared as a whole (a rewiring that keeps
     both names alive would round-trip the wrong value).
     """
-    from scanpath_studio import url_state
-
-    live = dict(getattr(url_state, f"_{group}"))
-    frozen = dict(getattr(sk, group))
-    _assert_frozen(
-        set(live),
-        frozenset(frozen),
-        what=f"share params in {group}",
-        where=f"url_state._{group}",
-    )
-    rewired = {k: (frozen[k], live[k]) for k in frozen if live.get(k) != frozen[k]}
-    assert not rewired, (
-        f"share param → session key rewired in url_state._{group}: "
-        f"{ {k: f'{was} -> {now}' for k, (was, now) in rewired.items()} }\n"
-        "A link written by an older build carries the old value under this "
-        "param name; pointing it at a different widget silently applies the "
-        "wrong setting."
-    )
+    released = Path(__file__).with_name("fixtures") / "released_link_fields.json"
+    fields = json.loads(released.read_text())[
+        group.removeprefix("SHARE_").removesuffix("_PARAMS")
+    ]
+    assert dict(getattr(sk, group)) == fields
 
 
 def test_url_bounded_state_keys_frozen():
@@ -436,6 +425,33 @@ def _share_query_app():
     st.session_state["_caveats"] = caveats
 
 
+def test_v2_writes_the_published_figure_names():
+    from scanpath_studio.view_request import encode_link
+
+    names = {
+        "snap_fixations": "fixation_snap_to_line",
+        "snap_position": "fixation_snap_position",
+        "coordinate_grid": "show_coordinate_grid",
+        "reverse_x": "reverse_x_axis",
+        "reverse_y": "reverse_y_axis",
+        "show_labels": "show_word_labels",
+        "anim_autoplay": "autoplay",
+        "anim_grow_fixations": "grow_fixations",
+        "anim_fade_fixations": "fade_fixations",
+        "anim_grow_start": "grow_start",
+        "anim_fade_opacity": "fade_opacity",
+        "stimulus_image_opacity": "background_image_opacity",
+        "heatmap_color_range": "heatmap_range",
+        "fix_range": "fix_index_range",
+        "cmp_b_fix_range": "fix_index_range_b",
+    }
+    written = parse_qs(encode_link({name: str(i) for i, name in enumerate(names)}))
+    assert written == {
+        "v": ["2"],
+        **{name: [str(i)] for i, name in enumerate(names.values())},
+    }
+
+
 def test_share_link_emits_frozen_params():
     """The Share button emits exactly the pinned params — the write side.
 
@@ -448,7 +464,11 @@ def test_share_link_emits_frozen_params():
     assert not at.exception, at.exception
     assert at.session_state["_caveats"] == []
 
-    emitted = set(parse_qs(at.session_state["_query"]))
+    from scanpath_studio.view_request import link_params
+
+    query = {k: v[0] for k, v in parse_qs(at.session_state["_query"]).items()}
+    assert query["v"] == "2"
+    emitted = set(link_params(query)) - {"v"}
     # `URL_OPTIONAL_PARAMS` are emitted only when there is something to say —
     # `setup_prov` is absent for a shareable source that declares no monitor
     # (Authoring, Synthetic) — so they are compared separately from the set every

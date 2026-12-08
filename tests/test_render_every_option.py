@@ -189,9 +189,9 @@ _NOT_OPTIONS = (cs._DERIVED_SETTINGS - {"show_raw_gaze"}) | {"words_b", "fixatio
 DEMO = cs.SnippetSource(kind=cs.SOURCE_DEMO, label="Bundled demo")
 
 
-def _maximal_state(kind: str) -> cs.FigureState:
+def _maximal_state(kind: str) -> cs.ViewRequest:
     options = api.figure_options(kind)
-    return cs.FigureState(
+    return cs.ViewRequest(
         mode=Mode.from_builder(kind, second_reading=True),
         settings={
             **options,
@@ -253,7 +253,7 @@ def test_a_palette_is_named_only_when_the_figure_wears_it():
     # *Print / grayscale*'s text colour, and nothing else of it: naming it would
     # turn the fixations, saccades and colour scales grey.
     command, _ = cs.cli_snippet(
-        DEMO, cs.FigureState(mode=Mode.STATIC, settings=settings)
+        DEMO, cs.ViewRequest(mode=Mode.STATIC, settings=settings)
     )
     assert "--palette" not in command
     assert "--text-color '#333333'" in command
@@ -269,7 +269,7 @@ def test_a_palette_is_named_only_when_the_figure_wears_it():
         "fixation_color": api.figure_options("static")["fixation_color"],
     }
     command, _ = cs.cli_snippet(
-        DEMO, cs.FigureState(mode=Mode.STATIC, settings=settings)
+        DEMO, cs.ViewRequest(mode=Mode.STATIC, settings=settings)
     )
     # A palette one of whose colours the figure does not wear is not named —
     # its colours are spelt out instead.
@@ -277,7 +277,7 @@ def test_a_palette_is_named_only_when_the_figure_wears_it():
     assert "--text-color" in command
     settings["fixation_color"] = greyscale["fixation_color"]
     command, _ = cs.cli_snippet(
-        DEMO, cs.FigureState(mode=Mode.STATIC, settings=settings)
+        DEMO, cs.ViewRequest(mode=Mode.STATIC, settings=settings)
     )
     assert "--palette print" in command
     assert "--fixation-color" not in command and "--text-color" not in command
@@ -979,7 +979,7 @@ def test_a_palette_with_one_class_colour_changed_round_trips(monkeypatch):
         "saccade_color_mode": "By type",
         "saccade_class_colors": classes,
     }
-    state = cs.FigureState(
+    state = cs.ViewRequest(
         mode=Mode.STATIC,
         settings=settings,
         participant=TRIAL[0],

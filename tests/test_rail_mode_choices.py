@@ -566,7 +566,7 @@ def test_the_api_cli_and_snippet_colour_by_a_retained_column(tmp_path, monkeypat
         kind=cs.SOURCE_FILES,
         options={"words": [words_csv], "fixations": [fixations_csv]},
     )
-    state = cs.FigureState(
+    state = cs.ViewRequest(
         mode=Mode.STATIC,
         settings={**api.figure_options("static"), "color_by": "pupil_size"},
         participant="p",

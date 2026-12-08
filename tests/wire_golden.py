@@ -18,6 +18,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from scanpath_studio import session_keys as sk
+
 GOLDEN = Path(__file__).resolve().parent / "fixtures" / "golden"
 #: A reading of the bundled demo, and a second one for comparisons.
 TRIAL = ("l37_273", "l37_273_2_2_2_Adv")
@@ -123,14 +125,14 @@ def maximal_link_state() -> dict[str, Any]:
     from scanpath_studio import controls, url_state
 
     state = dict(controls._VIZ_WIDGET_DEFAULTS)
-    for key in url_state._SHARE_TOGGLE_PARAMS.values():
+    for key in sk.SHARE_TOGGLE_PARAMS.values():
         state[key] = not bool(state.get(key, False))
     for key, bounds in url_state._URL_BOUNDED.items():
         if key in state and isinstance(state[key], (int, float)) and len(bounds) == 2:
             state[key] = _off_default(state[key], bounds)
     for key in (
-        *url_state._SHARE_INT_RANGE_PARAMS.values(),
-        *url_state._SHARE_FLOAT_RANGE_PARAMS.values(),
+        *sk.SHARE_INT_RANGE_PARAMS.values(),
+        *sk.SHARE_FLOAT_RANGE_PARAMS.values(),
     ):
         current = state.get(key)
         if isinstance(current, (list, tuple)) and len(current) == 2:

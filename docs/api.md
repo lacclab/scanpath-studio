@@ -93,6 +93,8 @@ print(words[columns].head(3))
 
 ## Plot
 
+::: scanpath_studio.api.figure_from_settings
+
 ::: scanpath_studio.api.plot_scanpath
 
 ::: scanpath_studio.api.animate_scanpath

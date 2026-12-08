@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from typing import Any
 
 from .constants import LEGACY_MARKER_SIZE_SCALE
 from .documents import Document, DocumentFormat, decode, version_of
@@ -111,6 +112,11 @@ _SECTIONS = {
         "", layout="layout", stimulus="compare_stimulus", legend="show_legend"
     ),
 }
+
+PORTABLE_FIELDS = frozenset(
+    name for names in _SECTIONS.values() for name in names.values()
+)
+
 
 # These design controls retain the number in the editor even when the figure
 # uses an automatic length. Both values can occur in a released file.
@@ -435,3 +441,56 @@ def uses_released_sections(payload: Document) -> bool:
 def read_document(payload: object, notes: list[str] | None = None) -> Document:
     """Read the portable request, migrating released files before use."""
     return decode(SETTINGS_FILE, payload, notes)
+
+
+DEMO_UNNAMED_SCREEN = "Paragraph"
+
+
+def _demo_fixations_before_paragraph(selection: dict[str, Any]) -> int:
+    """How many fixations the demo reading ``selection`` names has on the
+    screens before its paragraph — the shift from a window counted on the
+    paragraph alone to one counted over the whole trial."""
+    from .data import load_sample_data
+
+    _words, fixations = load_sample_data()
+    needed = {"participant_id", "unique_trial_id", "part", "screen_index"}
+    if fixations.empty or not needed <= set(fixations.columns):
+        return 0
+    reading = fixations["unique_trial_id"].astype(str).eq(str(selection["trial_id"]))
+    if selection.get("participant_id") not in (None, ""):
+        reading &= (
+            fixations["participant_id"].astype(str).eq(str(selection["participant_id"]))
+        )
+    screens = fixations.loc[reading, ["part", "screen_index"]]
+    paragraph = screens.loc[screens["part"].eq(DEMO_UNNAMED_SCREEN), "screen_index"]
+    if paragraph.empty:
+        return 0
+    return int(screens["screen_index"].lt(paragraph.iloc[0]).sum())
+
+
+def with_demo_screen(
+    selection: dict[str, Any], *, demo: bool
+) -> tuple[dict[str, Any], int]:
+    """``selection``, opening the paragraph when it is a bundled-demo selection
+    that names no screen, and the shift its fixation window takes there.
+
+    Such a selection counts its window on the paragraph alone, and a
+    multi-screen trial counts every screen's fixations in one sequence, so the
+    window moves by the fixations on the screens before the paragraph. ``demo``
+    says whether the selection is in the bundled demo. Any other selection is returned unchanged with no shift."""
+    if (
+        not demo
+        or selection.get("screen_id") not in (None, "")
+        or selection.get("trial_id") in (None, "")
+    ):
+        return selection, 0
+    shift = _demo_fixations_before_paragraph(selection)
+    moved = {**selection, "screen_id": DEMO_UNNAMED_SCREEN}
+    window = selection.get("fixation_window")
+    if (
+        isinstance(window, list)
+        and len(window) == 2
+        and all(type(bound) is int for bound in window)
+    ):
+        moved["fixation_window"] = [window[0] + shift, window[1] + shift]
+    return moved, shift

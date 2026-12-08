@@ -2023,58 +2023,12 @@ def _match_selection(
 #: Share names the screen of every multi-screen trial, so one without a screen
 #: was saved on a single-screen demo trial, whose screen this is; a link made
 #: without `screen=` (`api.app_link`) opens it too.
-DEMO_UNNAMED_SCREEN = "Paragraph"
-
-
-def _demo_fixations_before_paragraph(selection: dict) -> int:
-    """How many fixations the demo reading ``selection`` names has on the
-    screens before its paragraph — the shift from a window counted on the
-    paragraph alone to one counted over the whole trial."""
-    from .data import load_sample_data
-
-    _words, fixations = load_sample_data()
-    needed = {"participant_id", "unique_trial_id", "part", "screen_index"}
-    if fixations.empty or not needed <= set(fixations.columns):
-        return 0
-    reading = fixations["unique_trial_id"].astype(str).eq(str(selection["trial_id"]))
-    if selection.get("participant_id") not in (None, ""):
-        reading &= (
-            fixations["participant_id"].astype(str).eq(str(selection["participant_id"]))
-        )
-    screens = fixations.loc[reading, ["part", "screen_index"]]
-    paragraph = screens.loc[screens["part"].eq(DEMO_UNNAMED_SCREEN), "screen_index"]
-    if paragraph.empty:
-        return 0
-    return int(screens["screen_index"].lt(paragraph.iloc[0]).sum())
-
-
 def _with_demo_screen(selection: dict, *, demo: bool | None = None) -> tuple[dict, int]:
-    """``selection``, opening the paragraph when it is a bundled-demo selection
-    that names no screen, and the shift its fixation window takes there.
+    from .settings_document import with_demo_screen
 
-    Such a selection counts its window on the paragraph alone, and a
-    multi-screen trial counts every screen's fixations in one sequence, so the
-    window moves by the fixations on the screens before the paragraph. ``demo``
-    says whether the selection is in the bundled demo; left out, it is when the
-    open dataset is. Any other selection is returned unchanged with no shift."""
     if demo is None:
         demo = st.session_state.get(DATA_SOURCE_CHOICE) == DEMO_CHOICE
-    if (
-        not demo
-        or selection.get("screen_id") not in (None, "")
-        or selection.get("trial_id") in (None, "")
-    ):
-        return selection, 0
-    shift = _demo_fixations_before_paragraph(selection)
-    moved = {**selection, "screen_id": DEMO_UNNAMED_SCREEN}
-    window = selection.get("fixation_window")
-    if (
-        isinstance(window, list)
-        and len(window) == 2
-        and all(type(bound) is int for bound in window)
-    ):
-        moved["fixation_window"] = [window[0] + shift, window[1] + shift]
-    return moved, shift
+    return with_demo_screen(selection, demo=demo)
 
 
 def _shift_linked_window(shift: int, raw: str | None, key: str) -> None:

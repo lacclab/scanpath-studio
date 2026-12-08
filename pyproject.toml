@@ -369,7 +369,6 @@ ignore = [
 "scanpath_studio/study_checks.py" = ["ANN", "C901", "PLR0912"]
 "scanpath_studio/styles.py" = ["ANN"]
 "scanpath_studio/tabs.py" = ["ANN", "ARG001", "C901", "FBT001", "FBT002", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
-"scanpath_studio/tour.py" = ["ANN", "FBT001", "PLR0911"]
 "scanpath_studio/ui_mode.py" = ["FBT001"]
 "scanpath_studio/update_sample_data.py" = ["ANN", "C901", "PLR0912"]
 "scanpath_studio/updates.py" = ["ANN"]
@@ -525,7 +524,6 @@ include = [
     "scanpath_studio/study_checks.py",
     "scanpath_studio/synthetic.py",
     "scanpath_studio/tabs.py",
-    "scanpath_studio/tour.py",
     "scanpath_studio/ui_mode.py",
     "scanpath_studio/update_sample_data.py",
     "scanpath_studio/updates.py",

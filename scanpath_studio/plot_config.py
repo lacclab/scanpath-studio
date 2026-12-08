@@ -32,8 +32,9 @@ from .constants import (
     WORD_LABEL_COLOR,
     drift_correction_enabled,
 )
+from .figure_fields import COLORBAR_DEFAULTS
 from .figure_fields import default as field_default
-from .plots import COLORBAR_DEFAULTS, FigureSettings, normalize_legend_layout
+from .plots import FigureSettings, normalize_legend_layout
 from .session_keys import (
     DESIGN_COLOR_PARAMS,
     DESIGN_FLOAT_PARAMS,

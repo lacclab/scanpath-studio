@@ -350,6 +350,8 @@ from scanpath_studio.fields import (
     switch,
 )
 from scanpath_studio.figure_fields import (
+    BY_NAME,
+    COLORBAR_DEFAULTS,
     INDEX_LABEL_OPTIONS,
     STATIC_COMPARISON_LAYER_STYLES,
     accepted,
@@ -369,9 +371,7 @@ from scanpath_studio.multipart import (
 )
 from scanpath_studio.plot_navigation import detail_section
 from scanpath_studio.plots import (
-    COLORBAR_DEFAULTS,
     COMPARE_FILTER_STYLE_KEYS,
-    DESIGN_CHOICE_FIELDS,
     TEXT_STYLE_FIELDS,
     FigureSettings,
     _discard_flagged_fixations,
@@ -413,6 +413,10 @@ from scanpath_studio.plots import (
 from scanpath_studio.session_keys import (
     COMPARE_IDENTITY_STATE_KEY,
     CORPUS_MEASURE,
+    DESIGN_COLOR_PARAMS,
+    DESIGN_FLOAT_PARAMS,
+    DESIGN_INT_PARAMS,
+    DESIGN_TOGGLE_PARAMS,
     EXPORT_FIGURE_DPI,
     EXPORT_FIGURE_WIDTH,
     EXPORT_FIGURE_WIDTH_UNIT,
@@ -2142,6 +2146,21 @@ def _drift_corrected(
     return corrected
 
 
+#: The rail's design choices that set a figure field of the same name,
+#: outside the colour bars' (`COLORBAR_DEFAULTS`).
+_DESIGN_CHOICE_FIELDS = tuple(
+    param
+    for group in (
+        DESIGN_TOGGLE_PARAMS,
+        DESIGN_COLOR_PARAMS,
+        DESIGN_INT_PARAMS,
+        DESIGN_FLOAT_PARAMS,
+    )
+    for param in group
+    if param in BY_NAME and param not in COLORBAR_DEFAULTS
+)
+
+
 def _build_figure_settings(viz_settings: dict, effective_show_raw_gaze: bool) -> dict:
     """Convert viz_settings to figure-compatible settings dict."""
     return dict(
@@ -2248,7 +2267,7 @@ def _build_figure_settings(viz_settings: dict, effective_show_raw_gaze: bool) ->
         # Optional design choices: unset, each is the builder's own default.
         **{
             key: viz_settings[key]
-            for key in DESIGN_CHOICE_FIELDS
+            for key in _DESIGN_CHOICE_FIELDS
             if key in viz_settings
         },
     )

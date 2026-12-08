@@ -716,6 +716,15 @@ STYLE_KEY_FIELDS: Mapping[str, str] = MappingProxyType(
 INDEX_LABEL_OPTIONS = ("order_font_size", "order_font_color", "order_label_position")
 #: The fixation markers' and the saccades' opacity.
 MARK_OPACITIES = ("fixation_opacity", "saccade_opacity")
+#: The two colour bars' settings (fixations', heatmap's) and their defaults —
+#: the one list the app's settings dicts and saved config copy them by.
+COLORBAR_DEFAULTS: Mapping[str, Any] = MappingProxyType(
+    FigureSettings.defaults(
+        option.name
+        for option in FIELDS
+        if option.name.endswith("_colorbar") or "_colorbar_" in option.name
+    )
+)
 
 
 def default(name: str) -> object:

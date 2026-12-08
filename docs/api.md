@@ -118,7 +118,8 @@ other values raise a `ValueError`. A `--no-…` flag turns off an option that is
 on by default.
 
 `figure_options()` returns the keywords a builder accepts and their defaults.
-`figure_options(choices=True)` also lists the accepted values.
+`figure_options(choices=True)` also gives each option's accepted values, kind of
+value, bounds, `render` flags and description.
 
 ::: scanpath_studio.api.figure_options
 

@@ -79,10 +79,8 @@ def test_plot_scanpath_draws_the_cli_spelling_and_refuses_a_misspelling(sample):
 
 def test_figure_options_lists_the_accepted_values():
     options = sps.figure_options(choices=True)
-    assert options["heatmap_norm"] == {
-        "default": "Linear",
-        "choices": ("Linear", "Log"),
-    }
+    assert options["heatmap_norm"]["default"] == "Linear"
+    assert options["heatmap_norm"]["choices"] == ("Linear", "Log")
     assert options["color_by"]["choices"] is None
     comparison = sps.figure_options("comparison", choices=True)
     every = set(options) | set(comparison)
@@ -110,3 +108,42 @@ def test_palettes_take_their_short_names(spelling, name):
 def test_an_unknown_palette_lists_the_short_names():
     with pytest.raises(ValueError, match="choose one of default, print, high-contrast"):
         plots.normalize_palette("sepia")
+
+
+@pytest.mark.parametrize("kind", ["static", "animation", "comparison"])
+def test_figure_options_describes_each_option_as_the_registry_does(kind):
+    defaults = sps.figure_options(kind)
+    for name, option in sps.figure_options(kind, choices=True).items():
+        assert option["default"] == defaults[name]
+        assert option["description"], name
+        assert "(default:" not in option["description"], name
+        field = figure_fields.BY_NAME.get(name)
+        match field:
+            case None:  # the second scanpath's tables
+                assert option["type"] == "table"
+            case figure_fields.Number(bounds=bounds, integer=integer):
+                assert option["type"] == ("integer" if integer else "number")
+                assert option["bounds"] == bounds
+            case figure_fields.Choice(values=values):
+                assert (option["type"], option["choices"]) == ("choice", values)
+            case _:
+                assert option["type"] == figure_fields._VALUE_TYPES[type(field)]
+                assert option["bounds"] is None
+
+
+def test_an_option_is_described_by_the_flag_that_changes_its_default():
+    options = sps.figure_options(choices=True)
+    # Off by default: described by the flag that turns it on.
+    assert options["show_heatmap"]["default"] is False
+    assert "--heatmap" in options["show_heatmap"]["flags"]
+    assert options["show_heatmap"]["description"] == "Draw the heatmap."
+    # No flag sets it: its registry entry's own words.
+    assert options["connector_y"]["flags"] == ()
+    assert options["connector_y"]["description"] == figure_fields.help_text(
+        "connector_y"
+    )
+
+
+def test_every_kind_of_field_has_a_type_name():
+    kinds = {type(field) for field in figure_fields.FIELDS}
+    assert kinds <= set(figure_fields._VALUE_TYPES)

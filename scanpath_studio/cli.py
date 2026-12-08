@@ -14,6 +14,7 @@ an error.
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import os
 import re
@@ -34,6 +35,7 @@ from .code_snippet import (
     SOURCE_ONESTOP,
     SOURCE_POTEC,
     SnippetSource,
+    option_flags,
     source_canvas,
 )
 from .constants import (
@@ -67,6 +69,7 @@ from .figure_fields import BY_NAME as FIELDS_BY_NAME
 from .figure_fields import INDEX_LABEL_OPTIONS, MARK_OPACITIES, STYLE_KEY_FIELDS
 from .figure_fields import bounds as field_bounds
 from .figure_fields import choices as field_choices
+from .figure_fields import help_text as field_help
 from .figure_fields import parse as parse_field
 from .figure_fields import parse_text as parse_field_text
 from .figure_output import (
@@ -229,6 +232,44 @@ def _add_field_flag(group: argparse._ArgumentGroup, name: str) -> None:
         choices=field_choices(name),
         help=option.help,
     )
+
+
+#: A help string's "(default: …)": a figure option's default is given on its
+#: own, so its description leaves it out.
+_DEFAULT_NOTE = re.compile(r"\s*\(default: [^()]*\)")
+
+
+@functools.cache
+def _render_flag_help() -> dict[str, str]:
+    """Each ``render`` flag's help as ``--help`` prints it, on one line and
+    without its "(default: …)"."""
+    parser = _render_parser()
+    formatter = parser._get_formatter()
+    return {
+        flag: " ".join(_DEFAULT_NOTE.sub("", formatter._expand_help(action)).split())
+        for action in parser._actions
+        if action.help and action.help != argparse.SUPPRESS
+        for flag in action.option_strings
+    }
+
+
+def _describing_flag(flags: tuple[str, ...], default: object) -> str | None:
+    """The flag whose help describes the option: the one that changes its
+    default (``--heatmap`` for an option that is off, ``--no-heatmap`` for
+    one that is on)."""
+    if len(flags) > 1 and isinstance(default, bool):
+        preferred = [flag for flag in flags if flag.startswith("--no-") == default]
+        if preferred:
+            return preferred[0]
+    return flags[0] if flags else None
+
+
+def option_description(name: str, default: object) -> str:
+    """What the figure option ``name`` does: the help of the ``render`` flag
+    that changes its ``default``, or its `figure_fields` entry's own words
+    for an option no flag sets."""
+    flag = _describing_flag(option_flags(name), default)
+    return _render_flag_help()[flag] if flag else field_help(name)
 
 
 def _json_hover_fields(value: str) -> list[str]:

@@ -89,8 +89,10 @@ from .figure_fields import (  # noqa: E402
     FIELDS,
     Context,
     accepted,
+    limits,
     parse,
     parse_all,
+    value_type,
 )
 from .figure_fields import choices as option_choices  # noqa: E402
 from .figure_output import (  # noqa: E402
@@ -2562,15 +2564,29 @@ def figure_options(kind: str = "static", *, choices: bool = False) -> dict:
             [`animate_scanpath`][scanpath_studio.api.animate_scanpath] (which takes a
             subset), or ``"comparison"`` for
             [`compare_scanpaths`][scanpath_studio.api.compare_scanpaths].
-        choices: Map each name to ``{"default": …, "choices": …}`` instead. ``choices``
-            is the tuple of values an enumerated option takes (``heatmap_norm``:
-            ``("Linear", "Log")``), or ``None`` for a free one. An enumerated option
-            takes any spelling of a choice, ignoring case, spaces, ``-`` and ``_``, so
-            the CLI's ``"log"`` and ``"mark-border"`` work, and raises ``ValueError``
-            listing them for anything else.
+        choices: Map each name to a dict describing it instead:
+
+            - ``"default"``: the default value.
+            - ``"choices"``: the tuple of values an enumerated option takes
+              (``heatmap_norm``: ``("Linear", "Log")``), or ``None`` for a free one.
+              An enumerated option takes any spelling of a choice, ignoring case,
+              spaces, ``-`` and ``_``, so the CLI's ``"log"`` and ``"mark-border"``
+              work, and raises ``ValueError`` listing them for anything else.
+            - ``"type"``: the kind of value: ``"switch"``, ``"number"``,
+              ``"integer"``, ``"color"``, ``"choice"``, ``"column"`` (a column's
+              name), ``"text"``, ``"pair"`` (two numbers), ``"names"`` (a list of
+              names), ``"mapping"``, ``"table"`` or ``"context"`` (one the
+              function works out itself; the description says how).
+            - ``"bounds"``: ``(low, high)`` for a number held to a range (an
+              opacity's ``(0.0, 1.0)``), else ``None``. A value outside raises
+              ``ValueError``.
+            - ``"flags"``: the ``render`` flags that set it; empty for none.
+            - ``"description"``: what it does, in the words of the flag that
+              changes its default.
 
     Returns:
-        ``{name: default}``, sorted by name.
+        ``{name: default}``, or ``{name: details}`` with ``choices``, sorted by
+        name.
 
     Raises:
         ValueError: An unknown ``kind``.
@@ -2610,10 +2626,24 @@ def figure_options(kind: str = "static", *, choices: bool = False) -> dict:
             options[name] = None
     if choices:
         return {
-            name: {"default": default, "choices": option_choices(name)}
-            for name, default in options.items()
+            name: _option_details(name, default) for name, default in options.items()
         }
     return options
+
+
+def _option_details(name: str, default: object) -> dict:
+    """``figure_options(choices=True)``'s entry for the option ``name``."""
+    from .cli import option_description
+    from .code_snippet import option_flags
+
+    return {
+        "default": default,
+        "choices": option_choices(name),
+        "type": value_type(name),
+        "bounds": limits(name),
+        "flags": option_flags(name),
+        "description": option_description(name, default),
+    }
 
 
 def _animation_defaults() -> dict:

@@ -33,8 +33,9 @@ from __future__ import annotations
 
 import json
 import shlex
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field, replace
+from types import CodeType
 from typing import Any
 
 from .column_names import encode_field_list
@@ -1691,6 +1692,42 @@ _CLI_EMITTERS: dict[str, Any] = {
     "background_image_size_b": _pair("--stimulus-image-size-b", "x"),
     "background_image_origin_b": _pair("--stimulus-image-origin-b", ","),
 }
+
+#: Options a snippet never writes as a flag but `render` still sets: the
+#: raw-gaze layer follows the table `--raw-gaze` loads.
+_UNEMITTED_FLAGS: Mapping[str, tuple[str, ...]] = {
+    "show_raw_gaze": ("--raw-gaze", "--no-raw-gaze")
+}
+
+
+def _flag_constants(code: CodeType) -> Iterator[str]:
+    """The ``--flag`` strings a function's code (and the code nested in it)
+    spells."""
+    for constant in code.co_consts:
+        if isinstance(constant, str) and constant.startswith("--"):
+            yield constant
+        elif isinstance(constant, CodeType):
+            yield from _flag_constants(constant)
+
+
+def option_flags(name: str) -> tuple[str, ...]:
+    """The ``render`` flags that set the figure option ``name``, in the order
+    the snippet's emitter names them; empty for an option no flag sets.
+
+    Most emitters are closures over their flags (``_valued("--x")``); the
+    rest spell theirs in their code or as a default argument. Read from the
+    compiled function, so it needs no source file."""
+    emitter = _CLI_EMITTERS.get(name)
+    if emitter is None:
+        return _UNEMITTED_FLAGS.get(name, ())
+    held = [
+        *(cell.cell_contents for cell in emitter.__closure__ or ()),
+        *(emitter.__defaults__ or ()),
+    ]
+    flags = [v for v in held if isinstance(v, str) and v.startswith("--")]
+    if not flags:
+        flags = list(_flag_constants(emitter.__code__))
+    return tuple(dict.fromkeys(flags))
 
 
 # ---------------------------------------------------------------------------

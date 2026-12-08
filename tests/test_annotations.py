@@ -7,6 +7,7 @@ import json
 import pytest
 
 import scanpath_studio.annotations as annotations_mod
+from scanpath_studio import annotations_ui
 from scanpath_studio.annotations import (
     deserialize,
     is_empty_entry,
@@ -247,8 +248,8 @@ class TestPerDatasetStore:
         from A's values and write them into B's store."""
         session: dict = {}
         annotations_mod.activate_dataset(session, "A")
-        session["annotrial_star_" + annotations_mod.widget_slug("p1", "t1")] = True
-        session["annotrial_note_" + annotations_mod.widget_slug("p1", "t1")] = (
+        session["annotrial_star_" + annotations_ui.widget_slug("p1", "t1")] = True
+        session["annotrial_note_" + annotations_ui.widget_slug("p1", "t1")] = (
             "A's note."
         )
         annotations_mod.activate_dataset(session, "B")
@@ -357,11 +358,11 @@ class TestPerDatasetStore:
         assert "A tag" in annotations_mod.known_tags("cmp")
 
     def test_compare_constants_match_their_owners(self):
-        """Not imported (both owners import this module), so pinned here."""
-        from scanpath_studio import compare_source, tabs
+        """Not imported (both owners import the store), so pinned here."""
+        from scanpath_studio import compare_source, dataset_store, tabs
 
-        assert annotations_mod._COMPARE_SAME_DATASET == compare_source.THIS_DATASET
-        assert annotations_mod._COMPARE_PREFIX == tabs._COMPARE_FILTER_PREFIX
+        assert dataset_store.COMPARE_SAME_DATASET == compare_source.THIS_DATASET
+        assert dataset_store.COMPARE_PREFIX == tabs._COMPARE_FILTER_PREFIX
 
     def test_rename_refuses_to_overwrite_another_datasets_store(self):
         session: dict = {}
@@ -395,16 +396,16 @@ class TestPerDatasetStore:
         from types import SimpleNamespace
 
         session: dict = {}
-        monkeypatch.setattr(
-            annotations_mod, "st", SimpleNamespace(session_state=session)
-        )
+        fake_st = SimpleNamespace(session_state=session)
+        monkeypatch.setattr(annotations_mod, "st", fake_st)
+        monkeypatch.setattr(annotations_ui, "st", fake_st)
         annotations_mod.activate_dataset(session, "A")
         keys = ("annotrial_star_s", "annotrial_tags_s", "annotrial_note_s")
         session.update({keys[0]: False, keys[1]: ["Review"], keys[2]: "Typed."})
-        annotations_mod._save_entry_callback("p1", "t1", None, *keys)
+        annotations_ui._save_entry_callback(("p1", "t1", None), keys)
         session["annotrial_newtag_s"] = "Mine"
-        annotations_mod._add_tag_callback(
-            keys[1], "annotrial_newtag_s", ("p1", "t1", None, *keys)
+        annotations_ui._add_tag_callback(
+            keys[1], "annotrial_newtag_s", (("p1", "t1", None), keys)
         )
         annotations_mod.activate_dataset(session, "B")
         assert annotations_mod.store_for(session, "A") == {
@@ -684,6 +685,7 @@ def _bad_import_app():
     import streamlit as st
 
     import scanpath_studio.annotations as ann
+    import scanpath_studio.annotations_ui as ann_ui
 
     class _Upload:
         def getvalue(self) -> bytes:
@@ -694,7 +696,7 @@ def _bad_import_app():
         {("p", "t"): {"star": True, "tags": ["keep"], "note": ""}},
     )
     st.session_state["_upload"] = _Upload()
-    ann._import_dataset_annotations("_upload", frozenset({("p", "t")}), "test")
+    ann_ui._import_dataset_annotations("_upload", frozenset({("p", "t")}), "test")
 
 
 def _review_import_app():
@@ -703,6 +705,7 @@ def _review_import_app():
     import streamlit as st
 
     import scanpath_studio.annotations as ann
+    import scanpath_studio.annotations_ui as ann_ui
 
     trials = frozenset({("01", "trial"), ("01", "new")})
     ann.activate_dataset(st.session_state, "uploaded-id")
@@ -711,13 +714,13 @@ def _review_import_app():
             "01", "trial", screen_id="page1", star=False, tags=[], note="Original"
         )
         st.session_state["uploaded"] = io.BytesIO(st.session_state["_incoming"])
-        ann._import_dataset_annotations("uploaded", trials, "Pilot")
+        ann_ui._import_dataset_annotations("uploaded", trials, "Pilot")
         st.session_state["_initialized"] = True
     if st.button("Choose another file"):
         st.session_state["uploaded"] = io.BytesIO(st.session_state["_incoming"])
-        ann._import_dataset_annotations("uploaded", trials, "Pilot")
-    ann._review_import("Pilot", trials)
-    ann.render_disputed_note(st, "01", "trial", "page1")
+        ann_ui._import_dataset_annotations("uploaded", trials, "Pilot")
+    ann_ui._review_import("Pilot", trials)
+    ann_ui.render_disputed_note(st, "01", "trial", "page1")
 
 
 def test_review_conflicting_import_preserves_local_note_until_explicit_acceptance():
@@ -780,18 +783,20 @@ def test_importing_a_malformed_file_reports_it_and_keeps_the_store(payload):
 
 
 def _parent_screen_app():
-    import scanpath_studio.annotations as ann
+    import scanpath_studio.annotations_ui as ann_ui
 
-    ann.render_trial_annotations("p", "t", screen_id="parent", bare=True)
+    ann_ui.render_trial_annotations("p", "t", screen_id="parent", bare=True)
 
 
 def _colliding_ids_app():
     import streamlit as st
 
-    import scanpath_studio.annotations as ann
+    import scanpath_studio.annotations_ui as ann_ui
 
     pick = st.selectbox("Reading", ["one", "two"])
-    ann.render_trial_annotations(*(("a__b", "c") if pick == "one" else ("a", "b__c")))
+    ann_ui.render_trial_annotations(
+        *(("a__b", "c") if pick == "one" else ("a", "b__c"))
+    )
 
 
 class TestEditorKeysAreTheStoreKeys:
@@ -827,7 +832,7 @@ class TestEditorKeysAreTheStoreKeys:
         ]
 
     def test_the_slug_keeps_every_id_whole(self):
-        slug = annotations_mod.widget_slug
+        slug = annotations_ui.widget_slug
         assert slug("a__b", "c") != slug("a", "b__c")
         assert slug("p", "t") != slug("p", "t", "parent")
 
@@ -836,10 +841,11 @@ def _two_readings_app():
     import streamlit as st
 
     import scanpath_studio.annotations as ann
+    import scanpath_studio.annotations_ui as ann_ui
 
     ann.activate_dataset(st.session_state, "Pilot")
     pick = st.selectbox("Reading", ["one", "two"])
-    ann.render_trial_annotations("P1", "T1" if pick == "one" else "T2", bare=True)
+    ann_ui.render_trial_annotations("P1", "T1" if pick == "one" else "T2", bare=True)
 
 
 class TestTheEditReceipt:
@@ -872,9 +878,9 @@ class TestTheEditReceipt:
     def test_a_dataset_switch_drops_it(self):
         session: dict = {}
         annotations_mod.activate_dataset(session, "A")
-        session[annotations_mod._RECEIPT_KEY] = ("A", ("P1", "T1", None), "done")
+        session[annotations_mod.RECEIPT_KEY] = ("A", ("P1", "T1", None), "done")
         annotations_mod.activate_dataset(session, "B")
-        assert annotations_mod._RECEIPT_KEY not in session
+        assert annotations_mod.RECEIPT_KEY not in session
 
 
 class TestTrialFiltersAreTrialLevel:
@@ -923,7 +929,7 @@ def _open_row_app():
     """Click row ``_row`` of the Annotations table's **Open** column."""
     import streamlit as st
 
-    import scanpath_studio.annotations as ann
+    import scanpath_studio.annotations_ui as ann_ui
 
     records = [
         {"participant_id": "p", "trial_id": "t", "screen_id": "s2"},
@@ -931,7 +937,7 @@ def _open_row_app():
         {"participant_id": "p", "trial_id": "gone"},
     ]
     st.session_state["_click"] = {"row": st.session_state["_row"]}
-    ann._open_annotation(
+    ann_ui._open_annotation(
         "_click",
         records,
         frozenset({("p", "t"), ("p", "hidden")}),

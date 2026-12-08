@@ -78,6 +78,8 @@ scanpath_studio/
 │  ├─ multipart.py       trials recorded over several screens
 │  ├─ metadata.py        participant / trial / text metadata tables (never broadcast onto frames)
 │  ├─ annotations.py     favorites / tags / notes, one store per dataset
+│  ├─ annotations_ui.py  the per-trial annotation editor and Data → Annotations
+│  ├─ dataset_store.py   the per-dataset swap the metadata tables and the annotations share
 │  ├─ datasets.py        public-corpus loaders: PoTeC, OneStop; the experimental MultiplEYE reader
 │  ├─ eyelink.py         the experimental EyeLink EDF import: the `edf2asc` wrapper (found, never
 │  │                     bundled), ASC reading, trials / screens from `.vcl` draw lists and `.ias`
@@ -248,11 +250,14 @@ Optional **separate** tables — one row per participant, per trial, or per text
 and siblings, `render --participant-metadata`). Their columns behave like fields
 in the data: trial filters (`filter_meta_*`, `filter_trialmeta_*`,
 `filter_textmeta_*` keys), chips, sorting, Data Inspection, and `metadata/*` in
-the export bundle.
+the export bundle. One implementation serves all three: a
+`metadata.MetadataTable` carries its `metadata.Grain`, and everything that
+differs by grain (its id candidates, session keys, loaded keys, join) hangs off
+the grain, so a caller loops over `Grain` instead of keeping three copies.
 
 **Never broadcast a metadata table onto the word/fixation frames.** A
 participant-grain constraint becomes a set of reader ids for the existing
-participant filter (`metadata.participants_matching`), and the only join is
+participant filter (`metadata.matching`), and the only join is
 `metadata.project` onto the small per-trial `combos` frame in `app.main`.
 Duplicate rows that *disagree* are dropped and reported, never resolved by
 taking the first. The tables belong to a dataset: the session keys hold the
@@ -263,11 +268,14 @@ selection changes.
 
 `annotations.py` keeps favorites / tags / notes keyed by
 `(participant_id, trial_id)` (or with `screen_id`), **one store per dataset**,
-swapped by `annotations.activate_dataset` like the metadata tables. Import it as
+swapped by `annotations.activate_dataset` through the same
+`dataset_store.DatasetStore` as the metadata tables. Import it as
 `import scanpath_studio.annotations as …` — `from scanpath_studio import
 annotations` can bind the package's `from __future__ import annotations`
-feature instead. Export / import is on 🗂️ Data → Annotations, and the Export
-bundle can carry the same `annotations.json`.
+feature instead. Its widgets — the per-trial editor and 🗂️ Data → Annotations
+(export, import review, delete) — are in `annotations_ui.py`, which reads and
+writes the store only through `annotations.py`. The Export bundle can
+carry the same `annotations.json`.
 
 `controls.render_trial_filters` (read back via `controls.read_trial_filters`)
 and `data.filter_trials` / `data.filter_to_keys` narrow the trial pool by

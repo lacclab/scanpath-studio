@@ -24,15 +24,15 @@ ROWS = [
 def _build(grain: str, rows: list[dict]):
     frame = pd.DataFrame(rows)
     if grain == "participant":
-        return md.build_participant_metadata(frame, "id", participants=["a", "b"])
+        return md.Grain.PARTICIPANT.build(frame, "id", keys=["a", "b"])
     if grain == "trial":
-        return md.build_trial_metadata(frame, "id", keys={("p1", "a"), ("p1", "b")})
+        return md.Grain.TRIAL.build(frame, "id", keys={("p1", "a"), ("p1", "b")})
     if grain == "trial_by_reader":
         frame = frame.assign(reader="p1")
-        return md.build_trial_metadata(
+        return md.Grain.TRIAL.build(
             frame, "id", "reader", keys={("p1", "a"), ("p1", "b")}
         )
-    return md.build_text_metadata(frame, "id", keys=["a", "b"])
+    return md.Grain.TEXT.build(frame, "id", keys=["a", "b"])
 
 
 def _row(table, grain: str) -> dict:
@@ -78,13 +78,13 @@ def test_the_count_survives_a_rejoin():
     table = _build("participant", ROWS)
     assert md.rejoin(table, ["a", "b", "c"]).report.combined_rows == 2
     trials = _build("trial", ROWS)
-    assert md.rejoin_trials(trials, {("p1", "a")}).report.combined_rows == 2
+    assert md.rejoin(trials, {("p1", "a")}).report.combined_rows == 2
 
 
 def test_a_repeated_index_label_does_not_spread_a_value():
     """A user's frame may carry repeated index labels (a concatenation)."""
     frame = pd.DataFrame(ROWS, index=[0, 0, 0])
-    table = md.build_participant_metadata(frame, "id", participants=["a", "b"])
+    table = md.Grain.PARTICIPANT.build(frame, "id", keys=["a", "b"])
     assert table.values_for("b") == {"language": "Hebrew", "age": 30}
     assert table.values_for("a") == {"language": "English", "age": 20}
 

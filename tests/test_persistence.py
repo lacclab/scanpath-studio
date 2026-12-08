@@ -1588,7 +1588,7 @@ class TestMetadataTablesInTheRecoveryCache:
 
         return {
             md.OWNER_KEY: "study",
-            md.SESSION_KEY: md.build_participant_metadata(
+            md.SESSION_KEY: md.Grain.PARTICIPANT.build(
                 pd.DataFrame(
                     {
                         "participant_id": ["p1", "p2"],
@@ -1599,12 +1599,12 @@ class TestMetadataTablesInTheRecoveryCache:
                 "participant_id",
                 source_name="readers.csv",
             ),
-            md.TRIAL_SESSION_KEY: md.build_trial_metadata(
+            md.TRIAL_SESSION_KEY: md.Grain.TRIAL.build(
                 pd.DataFrame({"trial_id": ["t1", "t2"], "condition": ["easy", "hard"]}),
                 "trial_id",
                 source_name="trials.csv",
             ),
-            md.TEXT_SESSION_KEY: md.build_text_metadata(
+            md.TEXT_SESSION_KEY: md.Grain.TEXT.build(
                 pd.DataFrame({"text_id": ["x1"], "genre": ["news"]}),
                 "text_id",
                 source_name="texts.csv",
@@ -1654,7 +1654,7 @@ class TestMetadataTablesInTheRecoveryCache:
         from scanpath_studio import metadata as md
 
         save_state(self._attached(), tmp_path)
-        own = md.build_participant_metadata(
+        own = md.Grain.PARTICIPANT.build(
             pd.DataFrame({"participant_id": ["p9"], "hand": ["left"]}),
             "participant_id",
             source_name="mine.csv",
@@ -1675,12 +1675,12 @@ class TestMetadataTablesInTheRecoveryCache:
         assert save_state(session, tmp_path)
         # Rebuilt from the same rows — what the Data page does on every render,
         # and the participant re-join on every run — is *not* a change …
-        session[md.SESSION_KEY] = md.build_participant_metadata(
+        session[md.SESSION_KEY] = md.Grain.PARTICIPANT.build(
             session[md.SESSION_KEY].frame, "participant_id", source_name="readers.csv"
         )
         assert not save_state(session, tmp_path)
         # … but a different row is.
-        session[md.TEXT_SESSION_KEY] = md.build_text_metadata(
+        session[md.TEXT_SESSION_KEY] = md.Grain.TEXT.build(
             pd.DataFrame({"text_id": ["x1"], "genre": ["fiction"]}),
             "text_id",
             source_name="texts.csv",
@@ -1745,7 +1745,7 @@ class TestMetadataTablesInTheRecoveryCache:
         session = self._attached()
         save_state(session, tmp_path)
         frame = session[md.TRIAL_SESSION_KEY].frame.iloc[::-1]
-        session[md.TRIAL_SESSION_KEY] = md.build_trial_metadata(
+        session[md.TRIAL_SESSION_KEY] = md.Grain.TRIAL.build(
             frame.reset_index(drop=True), "trial_id", source_name="trials.csv"
         )
         assert save_state(session, tmp_path)
@@ -2219,7 +2219,7 @@ class TestASaveIsAllOrNothing:
             "_datasets": {"A": dataset("A"), "B": dataset("B")},
             "global_show_heatmap": heatmap,
             md.OWNER_KEY: "A",
-            md.SESSION_KEY: md.build_participant_metadata(
+            md.SESSION_KEY: md.Grain.PARTICIPANT.build(
                 pd.DataFrame({"participant_id": ["p"], "age": [age]}), "participant_id"
             ),
         }

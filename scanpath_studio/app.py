@@ -76,11 +76,8 @@ from scanpath_studio import (
 )
 from scanpath_studio import metadata as metadata_mod
 from scanpath_studio import updates as update_check
-from scanpath_studio.annotations import (
-    ANNOTATIONS_STATE_KEY,
-    filter_keys,
-    render_dataset_annotations,
-)
+from scanpath_studio.annotations import ANNOTATIONS_STATE_KEY, filter_keys
+from scanpath_studio.annotations_ui import render_dataset_annotations
 from scanpath_studio.build_info import (
     DEV_APP_URL,
     STABLE_APP_URL,
@@ -297,11 +294,7 @@ from scanpath_studio.menu import (
     render_top_menu,
     view_label,
 )
-from scanpath_studio.metadata_editor import (
-    render_participant_metadata_section,
-    render_text_metadata_section,
-    render_trial_metadata_section,
-)
+from scanpath_studio.metadata_editor import render_metadata_section
 from scanpath_studio.multipart import screen_rows
 from scanpath_studio.persistence import (
     PERSIST_ENV_VAR,
@@ -6338,10 +6331,9 @@ _EDITOR_SNAPSHOT_KEY = "_dataset_editor_snapshot"
 _EDITOR_RESTORE_KEY = "_dataset_editor_restore"
 
 
-def _metadata_grain_state(grain: str) -> dict:
+def _metadata_grain_state(grain: metadata_mod.Grain) -> dict:
     """One metadata grain's attached table and the read behind it."""
-    key, raw, file = metadata_mod.grain_keys(grain)
-    table = st.session_state.get(key)
+    table = st.session_state.get(grain.session_key)
     frame = getattr(table, "frame", None)
     # Its content, not its identity: the sections rebuild the table every run.
     # Small (one row per reader, trial or text), so hashing it is cheap.
@@ -6354,17 +6346,18 @@ def _metadata_grain_state(grain: str) -> dict:
         digest = (tuple(map(str, frame.columns)), hashlib.sha256(cells).hexdigest())
     return {
         "table": table,
-        "raw": st.session_state.get(raw),
-        "file": st.session_state.get(file),
-        "name": st.session_state.get(f"_{grain}_metadata_name"),
+        "raw": st.session_state.get(grain.raw_key),
+        "file": st.session_state.get(grain.file_key),
+        "name": st.session_state.get(grain.name_key),
         "content": digest,
     }
 
 
-def _metadata_grains_changed(snapshot: dict) -> list[str]:
+def _metadata_grains_changed(snapshot: dict) -> list[metadata_mod.Grain]:
     """The grains whose attached table differs from the editor's snapshot."""
     changed = []
-    for grain, before in (snapshot.get("grains") or {}).items():
+    for name, before in (snapshot.get("grains") or {}).items():
+        grain = metadata_mod.Grain(name)
         now = _metadata_grain_state(grain)
         if (
             (now["table"] is None) != (before["table"] is None)
@@ -6384,10 +6377,7 @@ def hold_editor_staging(token: str) -> None:
     st.session_state[_EDITOR_SNAPSHOT_KEY] = {
         "token": token,
         "owner": st.session_state.get(metadata_mod.OWNER_KEY),
-        "grains": {
-            grain: _metadata_grain_state(grain)
-            for grain in (metadata_mod.GRAIN_PARTICIPANT, "trial", "text")
-        },
+        "grains": {grain: _metadata_grain_state(grain) for grain in metadata_mod.Grain},
     }
 
 
@@ -6471,19 +6461,12 @@ def apply_editor_restore() -> None:
         metadata_mod.reset_uploads(st.session_state)
     for grain in changed:
         before = snapshot["grains"][grain]
-        key, raw, file = metadata_mod.grain_keys(grain)
-        for name in (
-            f"{grain}_metadata_id_column",
-            f"{grain}_metadata_keep_fields",
-        ):
-            st.session_state.pop(name, None)
+        metadata_mod.forget_grain(st.session_state, grain)
         if before["table"] is None:
-            for name in (key, raw, file, f"_{grain}_metadata_name"):
-                st.session_state.pop(name, None)
             continue
-        metadata_mod.mark_restored(st.session_state, grain, before["table"])
+        metadata_mod.mark_restored(st.session_state, before["table"])
         if before["name"] is not None:
-            st.session_state[f"_{grain}_metadata_name"] = before["name"]
+            st.session_state[grain.name_key] = before["name"]
 
 
 def _close_dataset_editor() -> None:
@@ -10237,8 +10220,8 @@ def _run_app() -> None:
     metadata_keys = None
     if (
         data_view
-        or metadata_mod.active() is not None
-        or metadata_mod.active_texts() is not None
+        or metadata_mod.active(metadata_mod.Grain.PARTICIPANT) is not None
+        or metadata_mod.active(metadata_mod.Grain.TEXT) is not None
     ):
         metadata_keys = metadata_readings(words_all, fixations_all, raw_gaze_all)
         _refresh_participant_metadata(metadata_mod.participant_ids(metadata_keys))
@@ -10542,13 +10525,13 @@ def _run_app() -> None:
         combos, _, _ = build_combo_options(
             combo_source(fixations_filtered, words_filtered, raw_gaze_filtered)
         )
-    # The *one* place the participant table is joined onto anything.
+    # The *one* place the metadata tables are joined onto anything.
     # `combos` is one row per trial (tens to thousands), so this is a cheap
     # projection rather than a broadcast across every fixation
     # — and it is enough: trial sorting, the trial labels and everything else
     # downstream discovers its columns from this frame, with no allowlist to
     # extend per surface.
-    if metadata_mod.active_texts() is not None:
+    if metadata_mod.active(metadata_mod.Grain.TEXT) is not None:
         # Use the same recorded identity that the table's join report used.
         by_reading = ["participant_id", "trial_id"]
         combos = combos.drop(columns="text_id", errors="ignore").merge(
@@ -10556,16 +10539,10 @@ def _run_app() -> None:
         )
         if "unique_text_id" in combos:
             combos["unique_text_id"] = combos["text_id"]
-    combos = metadata_mod.project(metadata_mod.active(), combos)
-    # And the one place the *trial* table is joined, onto the same
-    # small frame. Everything downstream (the chip picker, trial sorting, Data
-    # Inspection, export) discovers its columns from `combos`, so this single
-    # left-join is what makes a trial field behave like a field in the data —
-    # again without broadcasting the table onto words or fixations.
-    combos = metadata_mod.project_trials(metadata_mod.active_trials(), combos)
-    # And the text table, the third grain, onto the same small frame — same
-    # reasoning again.
-    combos = metadata_mod.project_texts(metadata_mod.active_texts(), combos)
+    # One left-join per grain is what makes a metadata field behave like a
+    # field in the data, without broadcasting a table onto words or fixations.
+    for grain in metadata_mod.Grain:
+        combos = metadata_mod.project(metadata_mod.active(grain), combos)
 
     # Land a shared/deep link on its exact `?trial_id=` (once) now that combos
     # exist — see _apply_url_trial_selection. Runs before the rail/tab widgets
@@ -10792,27 +10769,15 @@ def _run_app() -> None:
                     "labels, sorting, inspection and export.",
                     emphasis=True,
                 )
-                for slug, renderer, ids in (
-                    (
-                        "participant",
-                        render_participant_metadata_section,
-                        metadata_mod.participant_ids(metadata_keys),
-                    ),
-                    # Same reasoning one grain down, and the text table one more.
-                    ("trial", render_trial_metadata_section, metadata_keys),
-                    (
-                        "text",
-                        render_text_metadata_section,
-                        metadata_mod.text_keys(metadata_keys),
-                    ),
-                ):
-                    block = st.container(key=f"wiz_map_block_meta_{slug}_edit")
+                for grain in metadata_mod.Grain:
+                    block = st.container(key=f"wiz_map_block_meta_{grain}_edit")
                     row = block.columns(_META_ROW_W, gap="small")
-                    renderer(
-                        ids,
+                    render_metadata_section(
+                        grain,
+                        metadata_keys,
                         host=row[1],
                         upload_host=row[0].container(
-                            key=f"wiz_map_upload_meta_{slug}_edit"
+                            key=f"wiz_map_upload_meta_{grain}_edit"
                         ),
                     )
                     st.markdown(

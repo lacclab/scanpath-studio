@@ -2309,83 +2309,56 @@ def _report_render_metadata(args, words, fixations, raw_gaze, column_names) -> N
     from . import api
     from . import metadata as _metadata
 
+    Grain = _metadata.Grain
     readings = _metadata.recording_keys(fixations, words, raw_gaze)
-    if args.participant_metadata:
-        try:
-            attached = api.load_participant_metadata(
-                args.participant_metadata, participants=readings
-            )
-        except (ValueError, FileNotFoundError, OSError) as exc:
-            raise SystemExit(str(exc))
-        report = attached.report
-        print(
-            f"Participant metadata: {_count(len(attached.fields), 'field')} "
-            f"({', '.join(attached.names)}) for "
-            f"{_count(len(report.matched), 'participant')}.",
-            file=sys.stderr,
-        )
-        _print_join_details(report)
-
-    attached_trials = None
-    if args.trial_metadata:
-        try:
-            attached_trials = api.load_trial_metadata(
-                args.trial_metadata,
-                participant_column=args.trial_metadata_reader_column,
-                trials=readings,
-            )
-        except (ValueError, FileNotFoundError, OSError) as exc:
-            raise SystemExit(str(exc))
-        report = attached_trials.report
-        keyed = (
-            "participant + trial"
-            if attached_trials.keyed_by_participant
-            else "trial id"
-        )
-        print(
-            f"Trial metadata: {_count(len(attached_trials.fields), 'field')} "
-            f"({', '.join(attached_trials.names)}) for "
-            f"{_count(len(report.matched), 'trial')}, keyed by {keyed}.",
-            file=sys.stderr,
-        )
-        _print_join_details(report, limit=20)
-    elif args.trial_metadata_reader_column:
+    reader_column = args.trial_metadata_reader_column
+    if reader_column and not args.trial_metadata:
         raise SystemExit(
             "--trial-metadata-participant-column needs --trial-metadata: it names a "
             "column in that table."
         )
-
-    attached_texts = None
-    if args.text_metadata:
+    loaders = {
+        Grain.PARTICIPANT: lambda path: api.load_participant_metadata(
+            path, participants=readings
+        ),
+        Grain.TRIAL: lambda path: api.load_trial_metadata(
+            path, participant_column=reader_column, trials=readings
+        ),
+        Grain.TEXT: lambda path: api.load_text_metadata(path, texts=readings),
+    }
+    attached = {}
+    for grain, load in loaders.items():
+        path = getattr(args, f"{grain}_metadata")
+        if not path:
+            continue
         try:
-            attached_texts = api.load_text_metadata(
-                args.text_metadata,
-                texts=readings,
-            )
+            table = attached[grain] = load(path)
         except (ValueError, FileNotFoundError, OSError) as exc:
             raise SystemExit(str(exc))
-        report = attached_texts.report
+        report = table.report
+        keyed = ""
+        if grain is Grain.TRIAL:
+            by = "participant + trial" if table.keyed_by_participant else "trial id"
+            keyed = f", keyed by {by}"
         print(
-            f"Text metadata: {_count(len(attached_texts.fields), 'field')} "
-            f"({', '.join(attached_texts.names)}) for "
-            f"{_count(len(report.matched), 'text')}.",
+            f"{grain.capitalize()} metadata: {_count(len(table.fields), 'field')} "
+            f"({', '.join(table.names)}) for "
+            f"{_count(len(report.matched), str(grain))}{keyed}.",
             file=sys.stderr,
         )
-        _print_join_details(report)
+        _print_join_details(report, limit=20 if grain is Grain.TRIAL else None)
 
     if not args.list_trials:
         return
 
     identity = ["participant_id", "trial_id"]
     combos = _metadata.unambiguous_readings(readings).sort_values(identity)
-    if args.participant_metadata:
-        combos = _metadata.project(attached, combos)
-    if attached_trials is not None:
-        combos = _metadata.project_trials(attached_trials, combos)
-    # Keep the listing's column order: reader/trial fields, then text ID and fields.
-    combos["text_id"] = combos.pop("text_id")
-    if attached_texts is not None:
-        combos = _metadata.project_texts(attached_texts, combos)
+    for grain in Grain:
+        if grain is Grain.TEXT:
+            # Keep the listing's column order: reader/trial fields, then text ID
+            # and fields.
+            combos["text_id"] = combos.pop("text_id")
+        combos = _metadata.project(attached.get(grain), combos)
     if sys.stderr.isatty():
         print(
             f"{len(combos)} trial{'' if len(combos) == 1 else 's'}. Pass the "

@@ -156,29 +156,27 @@ def _picker_app():
     from scanpath_studio import metadata as md
     from scanpath_studio.export import (
         _render_metadata_field_picker,
-        _render_text_metadata_field_picker,
-        _render_trial_metadata_field_picker,
     )
 
     if "_table" not in st.session_state:
         st.session_state["_table"] = "first"
     column = "age" if st.session_state["_table"] == "first" else "height"
-    st.session_state[md.SESSION_KEY] = md.build_participant_metadata(
+    st.session_state[md.SESSION_KEY] = md.Grain.PARTICIPANT.build(
         pd.DataFrame({"participant_id": ["p1", "p2"], column: [20, 50]}),
         "participant_id",
     )
-    st.session_state[md.TRIAL_SESSION_KEY] = md.build_trial_metadata(
+    st.session_state[md.TRIAL_SESSION_KEY] = md.Grain.TRIAL.build(
         pd.DataFrame({"trial_id": ["t1", "t2"], "block": ["A", "B"]}),
         "trial_id",
     )
-    st.session_state[md.TEXT_SESSION_KEY] = md.build_text_metadata(
+    st.session_state[md.TEXT_SESSION_KEY] = md.Grain.TEXT.build(
         pd.DataFrame({"text_id": ["x1", "x2"], "genre": ["news", "opinion"]}),
         "text_id",
     )
     st.session_state["choices"] = [
-        _render_metadata_field_picker("probe"),
-        _render_trial_metadata_field_picker("probe"),
-        _render_text_metadata_field_picker("probe"),
+        _render_metadata_field_picker("probe", "participant"),
+        _render_metadata_field_picker("probe", "trial"),
+        _render_metadata_field_picker("probe", "text"),
     ]
 
 

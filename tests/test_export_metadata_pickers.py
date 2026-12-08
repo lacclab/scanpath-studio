@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from functools import partial
+
 import pandas as pd
 import pytest
 
@@ -19,17 +21,17 @@ def session():
 
 
 def _participants():
-    return md.build_participant_metadata(
+    return md.Grain.PARTICIPANT.build(
         pd.DataFrame(
             {"participant_id": ["p1", "p2"], "age": [21, 44], "cohort": ["A", "B"]}
         ),
         "participant_id",
-        participants=["p1", "p2"],
+        keys=["p1", "p2"],
     )
 
 
 def _trials():
-    return md.build_trial_metadata(
+    return md.Grain.TRIAL.build(
         pd.DataFrame(
             {"trial_id": ["t1", "t2"], "position": [1, 2], "block": ["x", "y"]}
         ),
@@ -39,7 +41,7 @@ def _trials():
 
 
 def _texts():
-    return md.build_text_metadata(
+    return md.Grain.TEXT.build(
         pd.DataFrame({"text_id": ["x1", "x2"], "genre": ["news", "opinion"]}),
         "text_id",
         keys={"x1", "x2"},
@@ -49,21 +51,21 @@ def _texts():
 #: (picker, session key for the attached table, its fields, the widget's key suffix)
 _GRAINS = [
     pytest.param(
-        export._render_metadata_field_picker,
+        partial(export._render_metadata_field_picker, grain="participant"),
         md.SESSION_KEY,
         _participants,
         "_meta_fields",
         id="participant",
     ),
     pytest.param(
-        export._render_trial_metadata_field_picker,
+        partial(export._render_metadata_field_picker, grain="trial"),
         md.TRIAL_SESSION_KEY,
         _trials,
         "_trial_meta_fields",
         id="trial",
     ),
     pytest.param(
-        export._render_text_metadata_field_picker,
+        partial(export._render_metadata_field_picker, grain="text"),
         md.TEXT_SESSION_KEY,
         _texts,
         "_text_meta_fields",
@@ -136,24 +138,24 @@ def _publication_picker_app():
     combos = pd.DataFrame(
         {"participant_id": ["p1"], "trial_id": ["t1"], "text_id": ["x1"]}
     )
-    st.session_state[md.SESSION_KEY] = md.build_participant_metadata(
+    st.session_state[md.SESSION_KEY] = md.Grain.PARTICIPANT.build(
         pd.DataFrame({"participant_id": ["p1"], **fields}),
         "participant_id",
-        participants=["p1"],
+        keys=["p1"],
     )
-    st.session_state[md.TRIAL_SESSION_KEY] = md.build_trial_metadata(
+    st.session_state[md.TRIAL_SESSION_KEY] = md.Grain.TRIAL.build(
         pd.DataFrame({"trial_id": ["t1"], **fields}), "trial_id", keys={("p1", "t1")}
     )
-    st.session_state[md.TEXT_SESSION_KEY] = md.build_text_metadata(
+    st.session_state[md.TEXT_SESSION_KEY] = md.Grain.TEXT.build(
         pd.DataFrame({"text_id": ["x1"], **fields}), "text_id", keys={"x1"}
     )
     options = export.ExportOptions(
         include_png=False,
         include_svg=False,
         include_plot_config=False,
-        metadata_fields=export._render_metadata_field_picker("bulk"),
-        trial_metadata_fields=export._render_trial_metadata_field_picker("bulk"),
-        text_metadata_fields=export._render_text_metadata_field_picker("bulk"),
+        metadata_fields=export._render_metadata_field_picker("bulk", "participant"),
+        trial_metadata_fields=export._render_metadata_field_picker("bulk", "trial"),
+        text_metadata_fields=export._render_metadata_field_picker("bulk", "text"),
     )
     if st.button("Build"):
         st.session_state["zip"], _ = export.bulk_export(
@@ -167,9 +169,9 @@ def _publication_picker_app():
             x_field="x",
             y_field="y",
             settings={
-                "participant_metadata": md.active().frame,
-                "trial_metadata": md.active_trials().frame,
-                "text_metadata": md.active_texts().frame,
+                "participant_metadata": md.active(md.Grain.PARTICIPANT).frame,
+                "trial_metadata": md.active(md.Grain.TRIAL).frame,
+                "text_metadata": md.active(md.Grain.TEXT).frame,
             },
             options=options,
         )

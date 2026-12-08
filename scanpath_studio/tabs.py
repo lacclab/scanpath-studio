@@ -21,7 +21,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from dataclasses import fields as dataclass_fields
 from functools import partial
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, assert_never
 
 import numpy as np
 import pandas as pd
@@ -101,10 +101,8 @@ from scanpath_studio.animation_export import (
     export_animation,
     mime_for,
 )
-from scanpath_studio.annotations import (
-    filter_keys,
-    render_trial_annotations,
-)
+from scanpath_studio.annotations import filter_keys
+from scanpath_studio.annotations_ui import render_trial_annotations
 from scanpath_studio.cite_button import render_cite_button
 from scanpath_studio.code_snippet import (
     SNIPPET_STATE_KEY,
@@ -6103,7 +6101,7 @@ def _render_export_panel(
     )
     # No `pixels_per_degree`: the export's saccade table gives amplitudes in px
     # only, with no visual-angle conversion.
-    # Ship the participant table with the bundle, as its own file.
+    # Ship each attached metadata table with the bundle, as its own file.
     #
     # The **fingerprint** goes in the settings dict, not the frame. `sig` below
     # hashes `figure_settings` through `json.dumps(..., default=str)`, and
@@ -6111,38 +6109,19 @@ def _render_export_panel(
     # truncates past 60 rows — so re-uploading a corrected table of the same
     # shape would produce an identical signature and serve the *stale* cached
     # zip, with the pre-edit `metadata/participants.csv` inside it. The frame itself
-    # rides on a private key the exporter reads and the signature ignores.
-    _attached = _metadata_mod.active()
-    if _attached is not None and not _attached.frame.empty:
-        bulk_settings["participant_metadata_fingerprint"] = frame_fingerprint(
-            _attached.frame
-        )
-        st.session_state["_export_participant_metadata"] = _attached.frame
-    else:
-        st.session_state.pop("_export_participant_metadata", None)
-    # The trial table travels the same way, on its own key and its own
-    # fingerprint — two tables can be attached, replaced or cleared
-    # independently, so one shared signature would serve a stale zip whenever
-    # only the other one changed.
-    from scanpath_studio import metadata as _md
-
-    _attached_trials = _md.active_trials()
-    if _attached_trials is not None and not _attached_trials.frame.empty:
-        bulk_settings["trial_metadata_fingerprint"] = frame_fingerprint(
-            _attached_trials.frame
-        )
-        st.session_state["_export_trial_metadata"] = _attached_trials.frame
-    else:
-        st.session_state.pop("_export_trial_metadata", None)
-    # And the text table, the third grain — same reasoning again.
-    _attached_texts = _md.active_texts()
-    if _attached_texts is not None and not _attached_texts.frame.empty:
-        bulk_settings["text_metadata_fingerprint"] = frame_fingerprint(
-            _attached_texts.frame
-        )
-        st.session_state["_export_text_metadata"] = _attached_texts.frame
-    else:
-        st.session_state.pop("_export_text_metadata", None)
+    # rides on a private key the exporter reads and the signature ignores. Each
+    # grain has its own key and its own fingerprint: the tables can be
+    # attached, replaced or cleared independently, so one shared signature
+    # would serve a stale zip whenever only one of them changed.
+    for grain in _metadata_mod.Grain:
+        attached = _metadata_mod.active(grain)
+        if attached is not None and not attached.frame.empty:
+            bulk_settings[f"{grain}_metadata_fingerprint"] = frame_fingerprint(
+                attached.frame
+            )
+            st.session_state[f"_export_{grain}_metadata"] = attached.frame
+        else:
+            st.session_state.pop(f"_export_{grain}_metadata", None)
     with bundle:
         _render_bulk_export(
             combos,
@@ -6195,39 +6174,37 @@ def _chip_value_and_uniqueness(
             # why.
             continue
         return (non_null.iloc[0], int(series.nunique(dropna=True)) <= 1)
-    # Not a recorded column — try the attached participant table. A
-    # reader attribute is trivially constant within a trial, so it never earns
-    # the ⚠️ "varies within this trial" flag. Checked *after* the frames, so a
-    # real column of the same name always wins.
-    attached = _metadata_mod.active()
-    if attached is not None and participant is not None:
-        value = attached.values_for(participant).get(col)
+    # Not a recorded column — try the attached metadata tables, on the frames'
+    # own identity: the trial id and the text id come off this trial's rows,
+    # the text id by the same recording identity the join report used. A
+    # reader's, trial's or text's attribute is constant within a trial by
+    # construction, so it never earns the ⚠️ "varies within this trial" flag.
+    # Checked *after* the frames, so a real column of the same name always wins.
+    for grain in _metadata_mod.Grain:
+        attached = _metadata_mod.active(grain)
+        if attached is None or col not in attached.names:
+            continue
+        match grain:
+            case _metadata_mod.Grain.PARTICIPANT:
+                ids = (participant,)
+            case _metadata_mod.Grain.TRIAL:
+                trial = _first_value(
+                    "trial_id", trial_words, trial_fixations, trial_raw_gaze
+                )
+                ids = (participant, trial)
+            case _metadata_mod.Grain.TEXT:
+                ids = (
+                    _metadata_mod.trial_text_id(
+                        trial_fixations, trial_words, trial_raw_gaze
+                    ),
+                )
+            case _:
+                assert_never(grain)
+        if ids[-1] is None:
+            continue
+        value = attached.values_for(*ids).get(col)
         if value is not None and not pd.isna(value):
             return (value, True)
-    # Then the attached *trial* table, on the same terms. A trial
-    # attribute is constant within its trial by definition, so it never earns
-    # the warning either. The trial id comes off the frames rather than from an
-    # argument: every caller already passes this trial's own rows, and the id is
-    # on both of them.
-    attached_trials = _metadata_mod.active_trials()
-    if attached_trials is not None:
-        trial_id = _first_value(
-            "trial_id", trial_words, trial_fixations, trial_raw_gaze
-        )
-        if trial_id is not None:
-            value = attached_trials.values_for(participant, trial_id).get(col)
-            if value is not None and not pd.isna(value):
-                return (value, True)
-    # Resolve text fields by the same recording identity used by the join report.
-    attached_texts = _metadata_mod.active_texts()
-    if attached_texts is not None and col in attached_texts.names:
-        text_id = _metadata_mod.trial_text_id(
-            trial_fixations, trial_words, trial_raw_gaze
-        )
-        if text_id is not None:
-            value = attached_texts.values_for(text_id).get(col)
-            if value is not None and not pd.isna(value):
-                return (value, True)
     return (None, True)
 
 
@@ -6889,7 +6866,7 @@ def render_single_trial_tab(
         plot_notes_slot.warning(screen_error)
         return
     selected_screen = _render_screen_navigator(screens, host=screen_slot)
-    from .annotations import render_disputed_note
+    from .annotations_ui import render_disputed_note
 
     render_disputed_note(
         plot_notes_slot, selected_participant, selected_trial, selected_screen
@@ -9007,11 +8984,7 @@ def _render_bulk_export(
         # also name a field the table declares.
         metadata_fields = tuple(
             None if table is None else table.names
-            for table in (
-                _metadata_mod.active(),
-                _metadata_mod.active_trials(),
-                _metadata_mod.active_texts(),
-            )
+            for table in map(_metadata_mod.active, _metadata_mod.Grain)
         )
         contents = _c_bundle_contents(
             active_combos,
@@ -9790,7 +9763,7 @@ def _pretty_col(col: str) -> str:
 
         grain, name = meta
         # `metadata.field_label`, not the attached table's own `field.label`:
-        # a `format_func` can be called when `md.active()` is out of reach (no
+        # a `format_func` can be called when `md.active` is out of reach (no
         # script run — Streamlit's own widget-state bookkeeping does this), and
         # a label that changes with the caller's context is a label that flickers.
         return f"{_META_GRAIN_MARKS[grain]} {md.field_label(name)}"
@@ -10232,28 +10205,18 @@ _FILTER_SET_FIELDS = (
 #: existing ``pgrp_field`` / ``cmp_field`` selectbox holds, and each grain's
 #: own prefix mirrors its trial-filter key (``filter_meta_`` / ``filter_trialmeta_`` /
 #: ``filter_textmeta_``), so a column name shared by two tables stays two options.
-_META_FIELD_PREFIX = "meta:"
-_TRIAL_META_FIELD_PREFIX = "trialmeta:"
-_TEXT_META_FIELD_PREFIX = "textmeta:"
 _META_PREFIXES = (
-    (_metadata_mod.GRAIN_PARTICIPANT, _META_FIELD_PREFIX),
-    (_metadata_mod.GRAIN_TRIAL, _TRIAL_META_FIELD_PREFIX),
-    (_metadata_mod.GRAIN_TEXT, _TEXT_META_FIELD_PREFIX),
+    (_metadata_mod.Grain.PARTICIPANT, "meta:"),
+    (_metadata_mod.Grain.TRIAL, "trialmeta:"),
+    (_metadata_mod.Grain.TEXT, "textmeta:"),
 )
 #: The mark `_pretty_col` puts before a metadata field — the `constants.ICONS`
 #: concept each table already has (`participant` / `trial_metadata` /
 #: `text_metadata`), as the emoji a `format_func`'s plain-text label can carry.
 _META_GRAIN_MARKS = {
-    _metadata_mod.GRAIN_PARTICIPANT: "👤",
-    _metadata_mod.GRAIN_TRIAL: "📋",
-    _metadata_mod.GRAIN_TEXT: "📄",
-}
-#: Each grain's accessor and value lister in `metadata`, looked up **by name**
-#: at call time so the attached table is always the live one.
-_META_GRAIN_API = {
-    _metadata_mod.GRAIN_PARTICIPANT: ("active", "options_for"),
-    _metadata_mod.GRAIN_TRIAL: ("active_trials", "trial_options_for"),
-    _metadata_mod.GRAIN_TEXT: ("active_texts", "text_options_for"),
+    _metadata_mod.Grain.PARTICIPANT: "👤",
+    _metadata_mod.Grain.TRIAL: "📋",
+    _metadata_mod.Grain.TEXT: "📄",
 }
 #: The spec key a trial-grain cohort resolves to: one reading is a reader *and*
 #: a trial, which two independent column constraints cannot say (see
@@ -10261,7 +10224,7 @@ _META_GRAIN_API = {
 _TRIAL_KEY_COLUMNS = ("participant_id", "trial_id")
 
 
-def _meta_field(option) -> tuple[str, str] | None:
+def _meta_field(option) -> tuple[_metadata_mod.Grain, str] | None:
     """``(grain, field)`` behind a metadata picker option, ``None`` for a column."""
     if not isinstance(option, str):
         return None
@@ -10271,14 +10234,9 @@ def _meta_field(option) -> tuple[str, str] | None:
     return None
 
 
-def _meta_table(grain: str):
-    """The attached table of ``grain``, or ``None``."""
-    return getattr(_metadata_mod, _META_GRAIN_API[grain][0])()
-
-
-def _meta_options(grain: str, name: str) -> list[str]:
+def _meta_options(grain: _metadata_mod.Grain, name: str) -> list[str]:
     """Distinct values of one attached field, over the *loaded* rows only."""
-    return getattr(_metadata_mod, _META_GRAIN_API[grain][1])(_meta_table(grain), name)
+    return _metadata_mod.options_for(_metadata_mod.active(grain), name)
 
 
 def _metadata_group_fields() -> list[str]:
@@ -10292,7 +10250,7 @@ def _metadata_group_fields() -> list[str]:
     """
     out = []
     for grain, prefix in _META_PREFIXES:
-        table = _meta_table(grain)
+        table = _metadata_mod.active(grain)
         if table is None or table.frame.empty:
             continue
         for field in table.fields:
@@ -10349,10 +10307,10 @@ def _group_spec(col: str, values, words=None, fixations=None) -> dict:
 
     The same rule applies one and two grains over, the way the Scanpath
     trial filters do: a **trial** field resolves through
-    `metadata.trials_matching` to the ``(participant_id, trial_id)`` readings it
+    `metadata.matching` to the ``(participant_id, trial_id)`` readings it
     describes (a composite spec key — a trial-id-keyed table expands to every
     reading of that trial, which is why the loaded keys come from ``words`` /
-    ``fixations``), and a **text** field through `metadata.texts_matching` to
+    ``fixations``), and a **text** field through `metadata.matching` to
     text ids on the *By text* filter's column. Every resolution is an ordinary
     spec entry, so it ANDs with reader-level fields and frame columns alike.
 
@@ -10367,21 +10325,22 @@ def _group_spec(col: str, values, words=None, fixations=None) -> dict:
     if meta is None:
         return {col: values}
     grain, name = meta
-    table = _meta_table(grain)
-    selection = {name: list(values)}
-    if grain == _metadata_mod.GRAIN_TRIAL:
-        column = _TRIAL_KEY_COLUMNS
-        loaded = set()
-        for frame in (words, fixations):
-            if frame is not None and not frame.empty:
-                loaded |= _c_trial_keys(frame, frame_fingerprint(frame))
-        ids = _metadata_mod.trials_matching(table, selection, keys=loaded)
-    elif grain == _metadata_mod.GRAIN_TEXT:
-        column = _group_text_column(words, fixations)
-        ids = _metadata_mod.texts_matching(table, selection)
-    else:
-        column = "participant_id"
-        ids = _metadata_mod.participants_matching(table, selection)
+    loaded = None
+    match grain:
+        case _metadata_mod.Grain.TRIAL:
+            column = _TRIAL_KEY_COLUMNS
+            loaded = set()
+            for frame in (words, fixations):
+                if frame is not None and not frame.empty:
+                    loaded |= _c_trial_keys(frame, frame_fingerprint(frame))
+        case _metadata_mod.Grain.TEXT:
+            column = _group_text_column(words, fixations)
+        case _metadata_mod.Grain.PARTICIPANT:
+            column = "participant_id"
+        case _:
+            assert_never(grain)
+    table = _metadata_mod.active(grain)
+    ids = _metadata_mod.matching(table, {name: list(values)}, keys=loaded)
     if ids is None:
         # No table (detached mid-run), so the field this group was defined on no
         # longer exists. Fail *closed*: silently widening a cohort to everyone is
@@ -15346,11 +15305,7 @@ def render_data_tables(
                 continue
             st.caption(description)
             _render_raw_table(frame, table=key)
-    attachments = (
-        _metadata_mod.active(),
-        _metadata_mod.active_trials(),
-        _metadata_mod.active_texts(),
-    )
+    attachments = map(_metadata_mod.active, _metadata_mod.Grain)
     for (key, (label, _)), attached in zip(
         _ENTITY_TABLES.items(), attachments, strict=True
     ):

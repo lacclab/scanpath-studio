@@ -563,7 +563,7 @@ class TestNameDescriptionAndMetadataWaitForSave:
         from scanpath_studio import metadata as md
 
         raw = pd.DataFrame({"participant_id": ids, "age": [30] * len(ids)})
-        return raw, md.build_participant_metadata(raw, "participant_id")
+        return raw, md.Grain.PARTICIPANT.build(raw, "participant_id")
 
     def _attach(self, state, ids, file_sig):
         from scanpath_studio import metadata as md
@@ -768,12 +768,7 @@ def _metadata_upload_app(live, grain="trial"):
     readings = pd.DataFrame(
         {"participant_id": ["p"], "trial_id": ["t"], "text_id": ["a"]}
     )
-    renderer, ids = {
-        "participant": (editor.render_participant_metadata_section, ["p"]),
-        "trial": (editor.render_trial_metadata_section, readings),
-        "text": (editor.render_text_metadata_section, {"a"}),
-    }[grain]
-    renderer(ids if live else None, live_join=live)
+    editor.render_metadata_section(grain, readings if live else None, live_join=live)
     st.button(
         "Save", on_click=editor.commit_deferred_metadata, args=({"words": readings},)
     )
@@ -786,7 +781,7 @@ def test_removing_a_wizard_upload_excludes_it_from_the_saved_dataset(grain):
     at = AppTest.from_function(_metadata_upload_app, args=(False, grain)).run()
     contents = f"{grain}_id,genre\nt,fiction\n".encode()
     at.file_uploader[0].upload("metadata.csv", contents).run()
-    attached, raw, _ = md.grain_keys(grain)
+    attached, raw = md.Grain(grain).session_key, md.Grain(grain).raw_key
     assert raw in at.session_state
     assert at.get("popover")[0].proto.popover.label == "Preview the first rows"
     at.file_uploader[0].clear().run()

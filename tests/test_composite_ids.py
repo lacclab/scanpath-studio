@@ -104,7 +104,7 @@ def test_trial_metadata_joins_the_composed_ids():
     table = pd.DataFrame(
         {"session": ["block_A", "block"], "item": ["B", "A_B"], "level": [1, 2]}
     )
-    built = md.build_trial_metadata(table, ["session", "item"], keys=keys)
+    built = md.Grain.TRIAL.build(table, ["session", "item"], keys=keys)
     assert len(built.report.matched) == 2
     assert not built.report.only_in_data
 
@@ -126,9 +126,9 @@ def test_a_restored_dataset_joins_a_table_composed_today():
     to them composes the escaped spelling and still matches."""
     keys = {("r1", "lab_A_7")}  # stored unescaped
     table = pd.DataFrame({"lab": ["lab_A"], "n": ["7"], "level": [3]})
-    built = md.build_trial_metadata(table, ["lab", "n"], keys=keys)
+    built = md.Grain.TRIAL.build(table, ["lab", "n"], keys=keys)
     assert built.report.matched == ("lab_A_7",)
-    texts = md.build_text_metadata(
+    texts = md.Grain.TEXT.build(
         table.rename(columns={"level": "genre"}), ["lab", "n"], keys={"lab_A_7"}
     )
     assert texts.report.matched == ("lab_A_7",)

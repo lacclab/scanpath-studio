@@ -4405,7 +4405,7 @@ class TestOpenTrialFromCorpusTable:
         tables = [d.value for d in at.dataframe if "Note" in d.value.columns]
         assert tables and "Open" in tables[0].columns
 
-        # What the row's callback parks (`annotations._open_annotation`).
+        # What the row's callback parks (`annotations_ui._open_annotation`).
         at.session_state[PENDING_TRIAL_KEY] = {
             "participant_id": "synthetic",
             "trial_id": "multipart_demo",
@@ -4818,7 +4818,7 @@ class TestMetadataBelongsToItsDataset:
 
         at = _make_apptest(synthetic=True)
         at.run(timeout=60)
-        at.session_state[md.SESSION_KEY] = md.build_participant_metadata(
+        at.session_state[md.SESSION_KEY] = md.Grain.PARTICIPANT.build(
             pd.DataFrame({"participant_id": ["p1"], "age": [30]}),
             "participant_id",
             source_name="synthetic-readers.csv",

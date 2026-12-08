@@ -147,7 +147,13 @@ from .plots import (  # noqa: E402
 from .updates import UpdateCheck  # noqa: E402
 
 if TYPE_CHECKING:
-    from .metadata import ParticipantMetadata, TextMetadata, TrialMetadata
+    from .metadata import (
+        Grain,
+        MetadataTable,
+        ParticipantMetadata,
+        TextMetadata,
+        TrialMetadata,
+    )
 
 
 def build_authored_scanpath(
@@ -1119,28 +1125,10 @@ def load_participant_metadata(
         meta.names  # ('native_language', 'age')
         ```
     """
-    from scanpath_studio import metadata as _metadata
+    from .metadata import Grain
 
-    frame = _as_dataframe(
-        table,
-        "participant metadata",
-        plan_for=_metadata.id_read_plan(
-            id_column, _metadata.infer_participant_id_column
-        ),
-    )
-    resolved = id_column or _metadata.infer_participant_id_column(frame)
-    if not resolved or resolved not in frame.columns:
-        raise ValueError(
-            "Could not find the participant-id column in the metadata table. "
-            f"Columns: {_column_preview(frame)}. Pass id_column= explicitly."
-        )
-    if isinstance(participants, pd.DataFrame):
-        participants = _metadata.participant_ids(_cn.to_canonical_frame(participants))
-    return _metadata.build_participant_metadata(
-        frame,
-        resolved,
-        source_name=getattr(table, "name", None) or "participant metadata",
-        participants=participants,
+    return _load_metadata(
+        Grain.PARTICIPANT, table, id_column=id_column, against=participants
     )
 
 
@@ -1184,37 +1172,14 @@ def load_trial_metadata(
         meta.names  # ('list_name', 'comprehension_score')
         ```
     """
-    from scanpath_studio import metadata as _metadata
+    from .metadata import Grain
 
-    frame = _as_dataframe(
+    return _load_metadata(
+        Grain.TRIAL,
         table,
-        "trial metadata",
-        plan_for=_metadata.id_read_plan(
-            id_column, _metadata.infer_trial_id_column, participant_column
-        ),
-    )
-    resolved = id_column or _metadata.infer_trial_id_column(frame)
-    if not resolved or resolved not in frame.columns:
-        raise ValueError(
-            "Could not find the trial-id column in the metadata table. "
-            f"Columns: {_column_preview(frame)}. Pass id_column= explicitly."
-        )
-    if participant_column and participant_column not in frame.columns:
-        raise ValueError(
-            f"participant_column={participant_column!r} is not in the metadata "
-            f"table. Columns: {_column_preview(frame)}."
-        )
-    keys = (
-        _metadata.trial_keys(_cn.to_canonical_frame(trials))
-        if trials is not None
-        else None
-    )
-    return _metadata.build_trial_metadata(
-        frame,
-        resolved,
-        participant_column,
-        source_name=getattr(table, "name", None) or "trial metadata",
-        keys=keys,
+        id_column=id_column,
+        against=trials,
+        participant_column=participant_column,
     )
 
 
@@ -1250,28 +1215,53 @@ def load_text_metadata(
         meta.names  # ('genre', 'difficulty')
         ```
     """
-    from scanpath_studio import metadata as _metadata
+    from .metadata import Grain
+
+    return _load_metadata(Grain.TEXT, table, id_column=id_column, against=texts)
+
+
+def _load_metadata(
+    grain: Grain,
+    table: TablesLike,
+    *,
+    id_column: str | list[str] | None,
+    against: pd.DataFrame | Iterable | None,
+    participant_column: str | None = None,
+) -> MetadataTable:
+    """Read and validate one metadata table at ``grain``: the body of
+    `load_participant_metadata` and its siblings.
+
+    ``against`` is the data to validate the join against — a normalized frame,
+    whose ``grain`` ids are read off it, or the ids themselves.
+    """
+    from . import metadata as _metadata
 
     frame = _as_dataframe(
         table,
-        "text metadata",
-        plan_for=_metadata.id_read_plan(id_column, _metadata.infer_text_id_column),
+        f"{grain} metadata",
+        plan_for=grain.read_plan(id_column, participant_column),
     )
-    resolved = id_column or _metadata.infer_text_id_column(frame)
+    resolved = id_column or grain.infer_id_column(frame)
     if not resolved or any(
         c not in frame.columns for c in _metadata.trial_mapping_columns(resolved)
     ):
         raise ValueError(
-            "Could not find the text-id column in the metadata table. "
+            f"Could not find the {grain}-id column in the metadata table. "
             f"Columns: {_column_preview(frame)}. Pass id_column= explicitly."
         )
-    if isinstance(texts, pd.DataFrame):
-        texts = _metadata.text_keys(_cn.to_canonical_frame(texts))
-    return _metadata.build_text_metadata(
+    if participant_column and participant_column not in frame.columns:
+        raise ValueError(
+            f"participant_column={participant_column!r} is not in the metadata "
+            f"table. Columns: {_column_preview(frame)}."
+        )
+    if isinstance(against, pd.DataFrame):
+        against = grain.loaded_keys(_cn.to_canonical_frame(against))
+    return grain.build(
         frame,
         resolved,
-        source_name=getattr(table, "name", None) or "text metadata",
-        keys=texts,
+        participant_column,
+        source_name=getattr(table, "name", None) or f"{grain} metadata",
+        keys=against,
     )
 
 
@@ -5036,15 +5026,22 @@ def _trial_metadata_payload(trial_metadata) -> dict | None:
         trial_metadata = load_trial_metadata(
             trial_metadata, id_column="trial_id", participant_column="participant_id"
         )
-    if not isinstance(trial_metadata, _metadata.TrialMetadata):
-        raise TypeError(
-            "trial_metadata must be a TrialMetadata or a DataFrame, got "
-            f"{type(trial_metadata).__name__}."
+    if (
+        not isinstance(trial_metadata, _metadata.MetadataTable)
+        or trial_metadata.grain is not _metadata.Grain.TRIAL
+    ):
+        got = (
+            f"a {trial_metadata.grain} table"
+            if isinstance(trial_metadata, _metadata.MetadataTable)
+            else type(trial_metadata).__name__
         )
-    payload = _metadata.trial_to_payload(trial_metadata)
+        raise TypeError(
+            f"trial_metadata must be a TrialMetadata or a DataFrame, got {got}."
+        )
+    payload = _metadata.to_payload(trial_metadata)
     if payload is None:
         raise ValueError("The trial metadata table has no rows.")
-    return {**payload, "columns": list(trial_metadata.frame.columns)}
+    return payload
 
 
 def add_eyelink_dataset(

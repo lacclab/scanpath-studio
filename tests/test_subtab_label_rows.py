@@ -17,7 +17,7 @@ from __future__ import annotations
 import pytest
 from streamlit.proto.LabelVisibility_pb2 import LabelVisibility
 
-from scanpath_studio.annotations import widget_slug
+from scanpath_studio.annotations_ui import widget_slug
 from scanpath_studio.constants import ICONS
 
 _SLUG = widget_slug("p1", "t1")
@@ -76,7 +76,7 @@ class TestConvertedFields:
         """The keys are the annotation store's own; the labels are AppTest's."""
 
         def app():
-            from scanpath_studio.annotations import render_trial_annotations
+            from scanpath_studio.annotations_ui import render_trial_annotations
 
             render_trial_annotations("p1", "t1", bare=True)
 
@@ -109,7 +109,7 @@ class TestConvertedFields:
         """
 
         def app():
-            from scanpath_studio.annotations import render_trial_annotations
+            from scanpath_studio.annotations_ui import render_trial_annotations
 
             render_trial_annotations("p1", "t1", bare=True)
 
@@ -128,7 +128,7 @@ class TestConvertedFields:
         def app():
             import streamlit as st
 
-            from scanpath_studio.annotations import render_trial_annotations
+            from scanpath_studio.annotations_ui import render_trial_annotations
             from scanpath_studio.utils import annotation_markers
 
             st.selectbox(

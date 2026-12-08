@@ -220,7 +220,7 @@ def test_saving_a_drawing_takes_its_annotations_and_metadata_along(monkeypatch):
         ("p1", "t1"): {"star": True, "tags": [], "note": ""}
     }
     metadata.activate_dataset(session, AUTHOR_CHOICE)
-    session[metadata.SESSION_KEY] = metadata.build_participant_metadata(
+    session[metadata.SESSION_KEY] = metadata.Grain.PARTICIPANT.build(
         pd.DataFrame({"participant_id": ["p1"], "age": [31]}),
         "participant_id",
         source_name="readers.csv",

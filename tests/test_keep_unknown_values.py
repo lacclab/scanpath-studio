@@ -153,7 +153,7 @@ LOADED = {("p1", "t1"), ("p2", "t1"), ("p3", "t1"), ("p4", "t1")}
 
 def _paired_trials():
     """Four readers: p1 10, p2 90, p3 missing, p4 no row."""
-    return md.build_trial_metadata(
+    return md.Grain.TRIAL.build(
         pd.DataFrame(
             {
                 "reader": ["p1", "p2", "p3"],
@@ -171,63 +171,61 @@ class TestMetadataRanges:
     def test_a_reader_keyed_trial_table(self):
         built = _paired_trials()
         ranges = {"score": (0.0, 20.0)}
-        assert md.trials_matching(built, ranges=ranges, keys=LOADED) == {
+        assert md.matching(built, ranges=ranges, keys=LOADED) == {
             ("p1", "t1"),
             ("p3", "t1"),
             ("p4", "t1"),
         }
-        assert md.trials_matching(
+        assert md.matching(
             built, ranges=ranges, keys=LOADED, keep_unknown={"score": False}
         ) == {("p1", "t1")}
         assert md.unknown_count(built, "score", LOADED) == 2
 
     def test_a_trial_id_keyed_table_counts_readings(self):
-        built = md.build_trial_metadata(
+        built = md.Grain.TRIAL.build(
             pd.DataFrame({"trial": ["t1", "t2"], "score": [10, None]}),
             "trial",
             keys={("p1", "t1"), ("p2", "t1"), ("p1", "t2"), ("p1", "t3")},
         )
         loaded = {("p1", "t1"), ("p2", "t1"), ("p1", "t2"), ("p1", "t3")}
-        assert md.trials_matching(
+        assert md.matching(
             built, ranges={"score": (0, 50)}, keys=loaded, keep_unknown={"score": False}
         ) == {("p1", "t1"), ("p2", "t1")}
         assert md.unknown_count(built, "score", loaded) == 2
 
     def test_the_participant_table(self):
-        built = md.build_participant_metadata(
+        built = md.Grain.PARTICIPANT.build(
             pd.DataFrame({"reader": ["p1", "p2", "p3"], "age": [20, 40, None]}),
             "reader",
-            participants=["p1", "p2", "p3", "p4"],
+            keys=["p1", "p2", "p3", "p4"],
         )
         ranges = {"age": (0.0, 30.0)}
-        assert md.participants_matching(built, ranges=ranges) == {"p1", "p3", "p4"}
-        assert md.participants_matching(
-            built, ranges=ranges, keep_unknown={"age": False}
-        ) == {"p1"}
+        assert md.matching(built, ranges=ranges) == {"p1", "p3", "p4"}
+        assert md.matching(built, ranges=ranges, keep_unknown={"age": False}) == {"p1"}
         assert md.unknown_count(built, "age") == 2
 
     def test_the_text_table(self):
-        built = md.build_text_metadata(
+        built = md.Grain.TEXT.build(
             pd.DataFrame({"text": ["a", "b", "c"], "length": [100, 300, None]}),
             "text",
             keys=["a", "b", "c", "d"],
         )
         ranges = {"length": (0.0, 200.0)}
-        assert md.texts_matching(built, ranges=ranges) == {"a", "c", "d"}
-        assert md.texts_matching(
-            built, ranges=ranges, keep_unknown={"length": False}
-        ) == {"a"}
+        assert md.matching(built, ranges=ranges) == {"a", "c", "d"}
+        assert md.matching(built, ranges=ranges, keep_unknown={"length": False}) == {
+            "a"
+        }
         assert md.unknown_count(built, "length") == 2
 
     def test_one_field_leaving_out_unknowns_leaves_out_the_unlisted(self):
         """A reader with no row is unknown for every field, so one range that
         leaves unknowns out is enough to leave them out."""
-        built = md.build_participant_metadata(
+        built = md.Grain.PARTICIPANT.build(
             pd.DataFrame({"reader": ["p1", "p2"], "age": [20, 40], "iq": [None, 1]}),
             "reader",
-            participants=["p1", "p2", "p3"],
+            keys=["p1", "p2", "p3"],
         )
-        assert md.participants_matching(
+        assert md.matching(
             built,
             ranges={"age": (0, 50), "iq": (0, 5)},
             keep_unknown={"age": False},
@@ -251,18 +249,18 @@ def _metadata_panel_app() -> None:
     keys = {("p1", "t1"), ("p2", "t2"), ("p3", "t3")}
     grain = st.query_params.get("grain", "trial")
     if grain == "trial":
-        table = md.build_trial_metadata(
+        table = md.Grain.TRIAL.build(
             pd.DataFrame({"trial": ["t1", "t2"], "level": [20, None]}),
             "trial",
             keys=keys,
         )
     else:
-        table = md.build_participant_metadata(
+        table = md.Grain.PARTICIPANT.build(
             pd.DataFrame({"reader": ["p1", "p2"], "level": [20, None]}),
             "reader",
-            participants=["p1", "p2", "p3"],
+            keys=["p1", "p2", "p3"],
         )
-    st.session_state[md.grain_keys(grain)[0]] = table
+    st.session_state[md.Grain(grain).session_key] = table
     st.session_state["wizard_filter_fields"] = []
     render_trial_filters(frame, frame, host=st)
 

@@ -16,7 +16,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio.constants import DATASET_NAME_MAX_CHARS, md_literal
-from tests.conftest import APP_SCRIPT, pin_data_view
+from tests.conftest import APP_SCRIPT, editor_key, pin_data_view
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -154,5 +154,5 @@ def test_the_name_fields_stop_at_the_limit():
     at.session_state[app.DATASET_EDITOR_OPEN_KEY] = True
     at.run()
     assert not at.exception, at.exception
-    name = at.text_input(key=app.EDITOR_NAME_FIELD_KEY)
+    name = at.text_input(key=editor_key(at, app.EDITOR_NAME_FIELD_KEY))
     assert name.proto.max_chars == DATASET_NAME_MAX_CHARS

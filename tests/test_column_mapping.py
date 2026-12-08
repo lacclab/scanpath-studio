@@ -9,6 +9,7 @@ from __future__ import annotations
 import pytest
 
 from scanpath_studio.data_fields import TableKind
+from tests.conftest import editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -50,19 +51,21 @@ class TestTrialMappingMultiselect:
         at.run(timeout=15)
         assert not at.exception
         keys = [m.key for m in at.multiselect]
-        assert "col_map_fix_trial" in keys
+        assert editor_key(at, "col_map_fix_trial") in keys
 
     def test_single_selection_returns_plain_string(self):
         at = AppTest.from_function(_mapping_app)
         at.run(timeout=15)
-        at.multiselect(key="col_map_fix_trial").set_value(["paragraph"]).run(timeout=15)
+        at.multiselect(key=editor_key(at, "col_map_fix_trial")).set_value(
+            ["paragraph"]
+        ).run(timeout=15)
         mapping = at.session_state["_result_mapping"]
         assert mapping["trial"] == "paragraph"
 
     def test_multi_selection_returns_column_list(self):
         at = AppTest.from_function(_mapping_app)
         at.run(timeout=15)
-        at.multiselect(key="col_map_fix_trial").set_value(
+        at.multiselect(key=editor_key(at, "col_map_fix_trial")).set_value(
             ["participant_id", "paragraph", "repeated"]
         ).run(timeout=15)
         mapping = at.session_state["_result_mapping"]
@@ -73,7 +76,9 @@ class TestTrialMappingMultiselect:
 
         at = AppTest.from_function(_mapping_app)
         at.run(timeout=15)
-        at.multiselect(key="col_map_fix_trial").set_value([]).run(timeout=15)
+        at.multiselect(key=editor_key(at, "col_map_fix_trial")).set_value([]).run(
+            timeout=15
+        )
         mapping = at.session_state["_result_mapping"]
         assert mapping["trial"] is None
         assert any("Trial" in p for p in validate_fix_schema(mapping))
@@ -87,7 +92,7 @@ class TestTrialMappingMultiselect:
 
         at = AppTest.from_function(_mapping_app)
         at.run(timeout=15)
-        at.multiselect(key="col_map_fix_trial").set_value(
+        at.multiselect(key=editor_key(at, "col_map_fix_trial")).set_value(
             ["participant_id", "paragraph", "repeated"]
         ).run(timeout=15)
         mapping = at.session_state["_result_mapping"]
@@ -238,7 +243,9 @@ class TestSwitchingToAnotherTable:
         and must not reset the steps already filled in."""
         at = AppTest.from_function(self._switch_app)
         at.run(timeout=30)
-        at.selectbox(key="col_map_fix_participant").select("trial").run(timeout=30)
+        at.selectbox(key=editor_key(at, "col_map_fix_participant")).select("trial").run(
+            timeout=30
+        )
         assert at.session_state["_mapping"]["participant"] == "trial"
 
         at.session_state["_multipart"] = True
@@ -258,7 +265,9 @@ class TestSwitchingToAnotherTable:
         at.run(timeout=30)
         assert at.session_state["_mapping"]["screen_id"] == "page"
 
-        at.selectbox(key="col_map_fix_screen_id").set_value(None).run(timeout=30)
+        at.selectbox(key=editor_key(at, "col_map_fix_screen_id")).set_value(None).run(
+            timeout=30
+        )
         assert at.session_state["_mapping"]["screen_id"] is None
         at.run(timeout=30)
         assert at.session_state["_mapping"]["screen_id"] is None

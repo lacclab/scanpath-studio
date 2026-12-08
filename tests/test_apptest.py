@@ -37,6 +37,7 @@ from tests.conftest import (
     picked_trial_id,
     pin_data_view,
     pin_view,
+    rendered_keys,
 )
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -1098,14 +1099,16 @@ class TestDatasetTable:
 
         at = self._at()
         self._click(at, self._edit(self.NAME))
-        field = next(t for t in at.text_input if t.key == EDITOR_NAME_FIELD_KEY)
+        field = next(
+            t for t in at.text_input if t.key == editor_key(at, EDITOR_NAME_FIELD_KEY)
+        )
         assert field.value == self.NAME
         field.input("Pilot study")
         pin_data_view(at)
         at.run(timeout=90)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         assert self.NAME in at.session_state["_datasets"]  # not yet
-        assert at.session_state["_remap_pending_name"] == "Pilot study"
+        assert at.session_state[EDITOR_NAME_FIELD_KEY] == "Pilot study"
         assert at.session_state["_remap_dirty"] is True
         # ✅ Save changes applying it is `tests/test_remap.py`'s — this
         # fixture's upload has no saved mapping for Save to validate.
@@ -1122,10 +1125,14 @@ class TestDatasetTable:
         pin_data_view(at)
         at.run(timeout=90)
         self._click(at, "data_edit_current")
-        field = next(t for t in at.text_input if t.key == EDITOR_NAME_FIELD_KEY)
+        field = next(
+            t for t in at.text_input if t.key == editor_key(at, EDITOR_NAME_FIELD_KEY)
+        )
         field.input("Demo, renamed")
         text = next(
-            t for t in at.text_area if t.key == _description_field_key(DEMO_CHOICE)
+            t
+            for t in at.text_area
+            if t.key == editor_key(at, _description_field_key(DEMO_CHOICE))
         )
         text.input("My own words.")
         pin_data_view(at)
@@ -1165,7 +1172,11 @@ class TestDatasetTable:
         # The description is edited on this screen.
         from scanpath_studio.app import _description_field_key
 
-        assert [t for t in at.text_area if t.key == _description_field_key(self.NAME)]
+        assert [
+            t
+            for t in at.text_area
+            if t.key == editor_key(at, _description_field_key(self.NAME))
+        ]
 
     def test_edit_on_another_row_opens_that_dataset_and_its_editor(self):
         from scanpath_studio.app import DATASET_EDITOR_OPEN_KEY, FOCUS_MAPPING_KEY
@@ -1186,9 +1197,9 @@ class TestDatasetTable:
 
         at = self._at()
         self._click(at, self._edit(self.NAME))
-        next(t for t in at.text_input if t.key == EDITOR_NAME_FIELD_KEY).input(
-            "Pilot study"
-        )
+        next(
+            t for t in at.text_input if t.key == editor_key(at, EDITOR_NAME_FIELD_KEY)
+        ).input("Pilot study")
         pin_data_view(at)
         at.run(timeout=90)
         pin_data_view(at, section="Dataset library")
@@ -1223,7 +1234,9 @@ class TestDatasetTable:
         at = self._at()
         self._click(at, self._edit(self.NAME))
         field = next(
-            t for t in at.text_area if t.key == _description_field_key(self.NAME)
+            t
+            for t in at.text_area
+            if t.key == editor_key(at, _description_field_key(self.NAME))
         )
         field.input("Twelve readers, two texts. A pilot.")
         pin_data_view(at)
@@ -1275,7 +1288,7 @@ class TestDatasetTable:
         from scanpath_studio.data import load_sample_data
 
         at = self._at()
-        assert at.text_input(key=_DATASET_SEARCH_KEY)
+        assert at.text_input(key=editor_key(at, _DATASET_SEARCH_KEY))
 
         words, fixations = api.load_scanpath_data(
             *load_sample_data(), names="canonical"
@@ -1297,7 +1310,9 @@ class TestDatasetTable:
         pin_data_view(at, section="Dataset library")
         at.run(timeout=90)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
-        assert [t for t in at.text_input if t.key == _DATASET_SEARCH_KEY]
+        assert [
+            t for t in at.text_input if t.key == editor_key(at, _DATASET_SEARCH_KEY)
+        ]
         shown = {b.key for b in at.button if str(b.key).startswith("dataset_open_")}
         assert shown == {f"dataset_open_{self._slug('Study 3')}"}
 
@@ -1787,7 +1802,7 @@ class TestBuiltInEditorSavesItsMapping:
         return at
 
     def _edit_timestamp(self, at) -> str:
-        box = at.selectbox(key=self.KEY)
+        box = at.selectbox(key=editor_key(at, self.KEY))
         before = box.value
         other = "CURRENT_FIX_END"
         assert other in box.options and other != before
@@ -2354,8 +2369,8 @@ class TestGroupedUploadMapping:
         # Each table gets its own Participant picker (a multiselect);
         # raw gaze keeps its own participant mapping (a selectbox). All three
         # present tables get mapped.
-        sel_keys = {s.key for s in at.selectbox}
-        multi_keys = {m.key for m in at.multiselect}
+        sel_keys = rendered_keys(at, at.selectbox)
+        multi_keys = rendered_keys(at, at.multiselect)
         assert "col_map_fix_participant" in multi_keys
         assert "col_map_raw_gaze_participant" in sel_keys
         # The shared pick is mirrored into each present table's per-table key.
@@ -2389,8 +2404,8 @@ class TestGroupedUploadMapping:
 
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         assert at.error == [], f"st.error: {[e.value for e in at.error]}"
-        sel_keys = {s.key for s in at.selectbox}
-        multi_keys = {m.key for m in at.multiselect}
+        sel_keys = rendered_keys(at, at.selectbox)
+        multi_keys = rendered_keys(at, at.multiselect)
         # The Words table mapping renders (its Participant multiselect + the word
         # column mapping); the (un-uploaded) Fixations table gets no mapping, and
         # the app got past mapping (no unmapped-view warning).
@@ -2426,7 +2441,7 @@ class TestGroupedUploadMapping:
 
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         assert at.error == [], f"st.error: {[e.value for e in at.error]}"
-        keys = {s.key for s in at.selectbox}
+        keys = rendered_keys(at, at.selectbox)
         # Raw-gaze mapping rendered; words/fixations did not; and the app neither
         # halted on "no data" nor fell back to the demo.
         assert "col_map_raw_gaze_participant" in keys
@@ -2476,7 +2491,9 @@ class TestColumnMappingBoxWidget:
         at = AppTest.from_function(_box_mapping_script).run(timeout=30)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
 
-        box_radios = [r for r in at.radio if r.key == "col_map_words_box_format"]
+        box_radios = [
+            r for r in at.radio if r.key == editor_key(at, "col_map_words_box_format")
+        ]
         assert box_radios, "box-format radio not rendered"
         assert box_radios[0].value == BOX_FORMAT_EDGES
 
@@ -2492,7 +2509,9 @@ class TestColumnMappingBoxWidget:
         from scanpath_studio.controls import BOX_FORMAT_ORIGIN
 
         at = AppTest.from_function(_box_mapping_script).run(timeout=30)
-        box_radio = next(r for r in at.radio if r.key == "col_map_words_box_format")
+        box_radio = next(
+            r for r in at.radio if r.key == editor_key(at, "col_map_words_box_format")
+        )
         box_radio.set_value(BOX_FORMAT_ORIGIN)
         at.run(timeout=30)
 
@@ -2762,7 +2781,7 @@ class TestSetupWizard:
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         # Wizard is active: the finalize button is shown and tabs are not yet up.
         assert any(b.key == "wizard_finalize" for b in at.button)
-        assert "single_trial_id" not in {s.key for s in at.selectbox}
+        assert "single_trial_id" not in rendered_keys(at, at.selectbox)
 
         # Finalizing reveals the visualization (collapsed Data & mapping panel +
         # the trial picker), and the kept columns are pruned.
@@ -2817,7 +2836,7 @@ class TestSetupWizard:
 
         # Remap the word text to a surviving (kept) column and apply.
         text_key = f"remap_{name}_words_text"
-        text_box = [s for s in at.selectbox if s.key == text_key]
+        text_box = [s for s in at.selectbox if s.key == editor_key(at, text_key)]
         assert text_box, "word-text remap selectbox not rendered"
         text_box[0].set_value("difficulty_level")
         pin_data_view(at)
@@ -2920,7 +2939,7 @@ class TestSetupWizard:
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         # One trial multiselect per present table, and no mode toggle guarding
         # them: naming the column in each table is one pick either way.
-        ms_keys = {m.key for m in at.multiselect}
+        ms_keys = rendered_keys(at, at.multiselect)
         assert "col_map_fix_trial" in ms_keys
         assert "col_map_words_trial" in ms_keys
         assert "col_map_trial_unified" not in ms_keys
@@ -2942,7 +2961,7 @@ class TestSetupWizard:
         at.session_state["wizard_trial_per_table"] = True
         at.run(timeout=60)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
-        ms_keys = {m.key for m in at.multiselect}
+        ms_keys = rendered_keys(at, at.multiselect)
         assert "col_map_fix_trial" in ms_keys
         assert "col_map_words_trial" in ms_keys
 
@@ -3215,8 +3234,12 @@ class TestSetupWizard:
         # The mapping: the fixations keyed by their own per-reader
         # trial id and reader, the Words table by its text alone. (Auto-detection
         # proposes the one column both tables share for both.)
-        at.multiselect(key="col_map_fix_trial").set_value(["unique_trial_id"])
-        at.multiselect(key="col_map_fix_participant").set_value(["participant_id"])
+        at.multiselect(key=editor_key(at, "col_map_fix_trial")).set_value(
+            ["unique_trial_id"]
+        )
+        at.multiselect(key=editor_key(at, "col_map_fix_participant")).set_value(
+            ["participant_id"]
+        )
         at.run(timeout=60)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         return at
@@ -3473,7 +3496,7 @@ class TestCorpusAnalysisTab:
         at.run(timeout=60)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         assert any("No reading measures" in i.value for i in at.info)
-        assert "ptext_measure" not in {s.key for s in at.selectbox}
+        assert "ptext_measure" not in rendered_keys(at, at.selectbox)
 
     def test_only_the_open_subtab_runs(self, monkeypatch):
         """Only the open subtab runs: the hidden Per sentence table must not
@@ -3500,7 +3523,7 @@ class TestCorpusAnalysisTab:
         at.run(timeout=60)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         assert calls, "Per sentence never ran once opened"
-        assert "sentence_measure" in {s.key for s in at.selectbox}
+        assert "sentence_measure" in rendered_keys(at, at.selectbox)
 
     @pytest.mark.parametrize(
         ("view_key", "view"),
@@ -3602,7 +3625,7 @@ class TestCorpusAnalysisTab:
         at.session_state["cmp_view"] = "Group means & difference"
         at.run(timeout=60)
         assert not at.exception, at.exception
-        assert "cmp21_test" not in {s.key for s in at.selectbox}
+        assert "cmp21_test" not in rendered_keys(at, at.selectbox)
         captions = " ".join(c.value for c in at.caption)
         assert "in both" in captions
         assert "standardized difference is not shown" in captions
@@ -3800,7 +3823,9 @@ class TestGenericFilenamePowers:
 
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         # The regex-extracted columns are offered to map as ids…
-        trial_pick = [m for m in at.multiselect if m.key == "col_map_fix_trial"]
+        trial_pick = [
+            m for m in at.multiselect if m.key == editor_key(at, "col_map_fix_trial")
+        ]
         assert trial_pick, "trial id multiselect not rendered"
         assert "trial" in trial_pick[0].options
         # …and the character-AOI aggregation toggle renders for the words table.
@@ -3895,12 +3920,18 @@ class TestGenericFilenamePowers:
         next(b for b in at.button if b.key == "wizard_filename_apply").click()
         at.run(timeout=60)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
-        trial = next(m for m in at.multiselect if m.key == "col_map_raw_gaze_trial")
+        trial = next(
+            m
+            for m in at.multiselect
+            if m.key == editor_key(at, "col_map_raw_gaze_trial")
+        )
         assert "item" in trial.options
         trial.set_value(["item"])
-        at.selectbox(key="col_map_raw_gaze_participant").set_value("reader")
-        at.selectbox(key="col_map_raw_gaze_x").set_value("gx")
-        at.selectbox(key="col_map_raw_gaze_y").set_value("gy")
+        at.selectbox(key=editor_key(at, "col_map_raw_gaze_participant")).set_value(
+            "reader"
+        )
+        at.selectbox(key=editor_key(at, "col_map_raw_gaze_x")).set_value("gx")
+        at.selectbox(key=editor_key(at, "col_map_raw_gaze_y")).set_value("gy")
         at.run(timeout=60)
         next(b for b in at.button if b.key == "wizard_finalize").click()
         at.run(timeout=60)
@@ -3958,7 +3989,11 @@ class TestGenericFilenamePowers:
         at.run(timeout=60)
         at.run(timeout=60)
         assert len(calls) == 1, "a rerun derived the columns again"
-        trial = next(m for m in at.multiselect if m.key == "col_map_raw_gaze_trial")
+        trial = next(
+            m
+            for m in at.multiselect
+            if m.key == editor_key(at, "col_map_raw_gaze_trial")
+        )
         assert "item" in trial.options
         # New settings derive afresh.
         at.session_state["wizard_filename_regex"] = r"(?P<reader>p\d+)_.*"
@@ -4048,7 +4083,9 @@ class TestGenericFilenamePowers:
         at.run(timeout=60)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         # The block field renders only while the aggregate toggle is on.
-        block_pick = [s for s in at.selectbox if s.key == "col_map_words_block"]
+        block_pick = [
+            s for s in at.selectbox if s.key == editor_key(at, "col_map_words_block")
+        ]
         assert block_pick, "AOI block field not rendered"
         block_pick[0].select("block").run(timeout=60)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
@@ -4108,7 +4145,9 @@ class TestGenericFilenamePowers:
         at.session_state["setup_complete"] = False
         at.session_state["wizard_aggregate_char_boxes"] = True
         at.run(timeout=60)
-        block_pick = next(s for s in at.selectbox if s.key == "col_map_words_block")
+        block_pick = next(
+            s for s in at.selectbox if s.key == editor_key(at, "col_map_words_block")
+        )
         block_pick.select("block").run(timeout=60)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
 

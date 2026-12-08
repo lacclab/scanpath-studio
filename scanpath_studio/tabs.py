@@ -474,6 +474,7 @@ from scanpath_studio.view_request import CompareTarget, ViewRequest
 from scanpath_studio.widget_model import (
     ModelMenu,
     dataset_owner,
+    discard_editor_value,
     edit_model,
 )
 
@@ -16106,7 +16107,7 @@ def _apply_remap() -> None:
     from scanpath_studio.app import commit_editor_staging
 
     commit_editor_staging(name)
-    requested = str(st.session_state.get(EDITOR_PENDING_NAME_KEY) or "").strip()
+    requested = str(st.session_state.get(EDITOR_NAME_FIELD_KEY) or "").strip()
     if requested:
         from scanpath_studio.wizard import rename_dataset
 
@@ -16130,7 +16131,7 @@ def _apply_remap() -> None:
         if key != "_remap_applied":
             st.session_state.pop(key, None)
     discard_editor_widgets()
-    st.session_state.pop(EDITOR_NAME_FIELD_KEY, None)
+    discard_editor_value(EDITOR_NAME_FIELD_KEY)
     # And the "use the current estimate" choice, which belongs to it.
     for key in [k for k in st.session_state if str(k).endswith("_setup_reestimate")]:
         st.session_state.pop(key, None)
@@ -17075,7 +17076,7 @@ def discard_editor_widgets() -> None:
             or (k.startswith("edit_") and "_setup_" in k)
         )
     ]:
-        del session[key]
+        discard_editor_value(key)
     touched = session.get(TOUCHED_FIELDS_KEY)
     if touched:
         session[TOUCHED_FIELDS_KEY] = {
@@ -17192,7 +17193,7 @@ def _render_remap_editor(
     baseline = st.session_state.get(_REMAP_BASELINE_KEY)
     if baseline is None:
         st.session_state[_REMAP_BASELINE_KEY] = baseline = signature
-    renamed = str(st.session_state.get(EDITOR_PENDING_NAME_KEY) or "").strip()
+    renamed = str(st.session_state.get(EDITOR_NAME_FIELD_KEY) or "").strip()
     st.session_state[_REMAP_DIRTY_KEY] = (
         bool(added)
         or signature != baseline
@@ -17233,8 +17234,6 @@ _REMAP_DIRTY_KEY = "_remap_dirty"
 #: ✏️ Edit dataset's **Name** field, swept with the rest of the edit on
 #: Cancel and on ✅ Save changes.
 EDITOR_NAME_FIELD_KEY = "dataset_editor_name"
-#: …and the name it holds for an upload, until ✅ Save changes applies it.
-EDITOR_PENDING_NAME_KEY = "_remap_pending_name"
 
 
 def _editor_signature(pending: dict, setup_payload: dict) -> str:

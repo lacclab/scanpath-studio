@@ -148,7 +148,7 @@ def get_app_css() -> str:
         background: linear-gradient(105deg, var(--sps-accent-soft), transparent 75%);
     }
     .st-key-data_identity h3 { overflow-wrap: anywhere; }
-    .st-key-data_inspection_panel { margin-block: 0.65rem 0.35rem; }
+    [class*="st-key-_data_inspection_panel_"] { margin-block: 0.65rem 0.35rem; }
     .st-key-data_totals { margin-top: 0.35rem; }
     .st-key-data_averages, .st-key-data_recording_tables {
         margin-block-start: 0.9rem;
@@ -193,7 +193,7 @@ def get_app_css() -> str:
     .sps-ds-mobile-status { display: none; }
     @media (max-width: 640px) {
         .sps-ds-mobile-status { display: block; font-size: 0.8rem; }
-        .st-key-data_inspection_panel button { padding-inline: 0.45rem; }
+        [class*="st-key-_data_inspection_panel_"] button { padding-inline: 0.45rem; }
         .st-key-data_workspace [role="tablist"] { gap: 0; }
         .st-key-data_workspace [role="tab"] { padding-inline: 0.4rem; }
         .st-key-data_totals [data-testid="stMetric"] { padding: 0.65rem; }

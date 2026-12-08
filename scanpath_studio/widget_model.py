@@ -6,7 +6,8 @@ from collections.abc import Callable, Generator, Hashable, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import TypeVar, cast
+from itertools import count
+from typing import Literal, TypeVar, cast
 
 import streamlit as st
 from streamlit.runtime.scriptrunner import get_script_run_ctx
@@ -14,6 +15,7 @@ from streamlit.runtime.scriptrunner import get_script_run_ctx
 from .session_keys import DATA_SOURCE_CHOICE, PUBLIC_DATASET_CHOICE
 
 _MISSING = object()
+_SCOPED_WIDGET_IDS = count()
 _T = TypeVar("_T")
 _ENDPOINTS = {"__num_lo": 0, "__num_hi": 1}
 
@@ -25,6 +27,7 @@ class _Slot:
     identity: tuple[object, ...]
     generation: int = 0
     edited: bool = False
+    deferred: bool = False
     read_owner: Callable[[], tuple[object, ...]] | None = None
 
 
@@ -64,11 +67,17 @@ def widget_render(*reading_controls: str) -> Generator[None]:
     """Publish this page's editors together once the render completes."""
     # A new reading can have the same bounds as the previous one. Accept its
     # range edits only after its slider and endpoint boxes register together.
+    # A Save or Cancel callback can run before other callbacks from its packet.
+    # Reject their edits immediately, and release their native metadata here
+    # after Streamlit has finished dispatching the packet.
+    for retired in st.session_state.pop("_discarded_editor_widgets", ()):
+        _release_widget(retired)
     previous = {
         slot.key
         for menu in st.session_state.get("_active_model_widgets", {}).values()
         for slot in menu.values()
     }
+    commit_deferred_edits()
     begin_widget_render(*reading_controls)
     drawn: _Drawn = {}
     token = _rendering.set(drawn)
@@ -112,11 +121,12 @@ def edit_model(
     label: str,
     *,
     key: str,
-    on_change: Callable[[], None] | None = None,
+    on_change: Callable[[], None] | Literal["ignore"] | None = None,
     **options: object,
 ) -> _T:
     """Edit a setting shared by several controls, links, files and history."""
-    return ModelMenu().draw(widget, label, key=key, on_change=on_change, **options)
+    editor = ModelMenu(owner=() if on_change == "ignore" else None)
+    return editor.draw(widget, label, key=key, on_change=on_change, **options)
 
 
 def _multiselect_display(
@@ -165,12 +175,25 @@ def _native_default(
         "color_picker",
         "toggle",
         "text_input",
+        "text_area",
         "select_slider",
     ) or ("min_value" in options and options.get("value", _MISSING) is not None):
         # An explicit None keeps a number box clearable (e.g. Auto legend size).
         options["value"] = displayed
         return True
     return False
+
+
+def discard_editor_value(key: str) -> None:
+    """Dispose of a finished draft and its standalone editors."""
+    state = st.session_state
+    state.pop(key, None)
+    active = state.get("_active_model_widgets", {}).get(None, {})
+    drawn = (_rendering.get() or {}).get(None, {})
+    for view, slot in state.get("_model_widget_slots", {}).pop(key, {}).items():
+        active.pop((key, view), None)
+        drawn.pop((key, view), None)
+        state.setdefault("_discarded_editor_widgets", set()).add(slot.key)
 
 
 def retire_model_editor(key: str) -> None:
@@ -222,7 +245,7 @@ class ModelMenu:
         *,
         key: str | tuple[str, str],
         vocabulary: Hashable = (),
-        on_change: Callable[[], None] | None = None,
+        on_change: Callable[[], None] | Literal["ignore"] | None = None,
         **options: object,
     ) -> _T:
         ss = st.session_state
@@ -234,6 +257,8 @@ class ModelMenu:
         vocab = hash(vocabulary)
         stem = f"_{key}{view}_{vocab:x}"
         slots = ss.setdefault("_model_widget_slots", {}).setdefault(key, {})
+        deferred = on_change == "ignore"
+        _commit_deferred(self.key, control, self.active.get(control))
         model = ss.get(key, _MISSING)
         value = _snapshot(model)
         displayed = _display_value(model, view)
@@ -266,7 +291,12 @@ class ModelMenu:
             )
         )
         if slot is None:
-            slot = slots[view] = _Slot(stem + "_0", value, identity)
+            first_key = (
+                f"{stem}_mount_{next(_SCOPED_WIDGET_IDS)}"
+                if self.owner is not None
+                else stem + "_0"
+            )
+            slot = slots[view] = _Slot(first_key, value, identity)
         elif changed:
             # Streamlit also replaces a slider when its limits change, even
             # when the next trial can keep the same selected window.
@@ -278,8 +308,7 @@ class ModelMenu:
             _release_widget(slot.key)
             kind = getattr(widget, "__name__", None)
             if self.owner is not None:
-                slot.generation += 1
-                slot.key = f"{stem}_{slot.generation}"
+                slot.key = f"{stem}_mount_{next(_SCOPED_WIDGET_IDS)}"
             elif kind in (
                 "toggle",
                 "checkbox",
@@ -289,6 +318,7 @@ class ModelMenu:
                 "segmented_control",
                 "pills",
                 "text_input",
+                "text_area",
                 "multiselect",
             ):
                 # A widget that received an edit can still send that edit
@@ -309,6 +339,7 @@ class ModelMenu:
             slot.value = value
             slot.identity = identity
         slot.read_owner = self.read_owner
+        slot.deferred = deferred
         self.active[control] = slot
         if self.drawn is not None:
             self.drawn[control] = slot
@@ -318,13 +349,15 @@ class ModelMenu:
             and (send_selection or changed or ss.get(slot.key, _MISSING) != displayed)
         ):
             ss[slot.key] = displayed
-        result = widget(
-            label,
-            key=slot.key,
-            on_change=None if options.get("disabled") else _commit,
-            args=(self.key, control, slot.key, on_change, hidden),
-            **options,
+        callback = (
+            {"on_change": "ignore"}
+            if deferred
+            else {
+                "on_change": None if options.get("disabled") else _commit,
+                "args": (self.key, control, slot.key, on_change, hidden),
+            }
         )
+        result = widget(label, key=slot.key, **callback, **options)
         if displayed is _MISSING:
             ss[key] = result
             slot.value = _snapshot(result)
@@ -348,6 +381,26 @@ def commit_pending_choice(key: str) -> None:
     slot = _live_slot(key)
     if slot is not None and st.session_state.get(slot.key, _MISSING) != slot.value:
         _commit(None, control, slot.key, None)
+
+
+def _commit_deferred(
+    menu_key: str | None, control: tuple[str, str], slot: _Slot | None
+) -> None:
+    if (
+        slot is not None
+        and slot.deferred
+        and st.session_state.get(slot.key, _MISSING) != slot.value
+    ):
+        _commit(menu_key, control, slot.key, None)
+
+
+def commit_deferred_edits(*also_submitted: str) -> None:
+    """Collect text submitted with the next action while typing caused no rerun."""
+    for key in also_submitted:
+        commit_pending_choice(key)
+    for menu_key, controls in st.session_state.get("_active_model_widgets", {}).items():
+        for control, slot in controls.items():
+            _commit_deferred(menu_key, control, slot)
 
 
 def _commit(

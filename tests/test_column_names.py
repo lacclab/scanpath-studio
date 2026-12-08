@@ -688,7 +688,7 @@ def test_the_edit_screen_offers_columns_by_their_users_names():
     """✏️ Edit dataset offers the stored frame's canonical columns; a person sees
     the names they uploaded (`CURRENT_FIX_DURATION`, not `duration_ms`)."""
     from scanpath_studio.constants import DATASET_EDITOR_OPEN_KEY
-    from tests.conftest import APP_SCRIPT, pin_data_view
+    from tests.conftest import APP_SCRIPT, editor_key, pin_data_view
 
     at = streamlit_testing.AppTest.from_file(APP_SCRIPT, default_timeout=180)
     at.session_state["_datasets"] = {"study": _stored_upload()}
@@ -697,7 +697,7 @@ def test_the_edit_screen_offers_columns_by_their_users_names():
     pin_data_view(at)
     at.run(timeout=180)
     assert not at.exception, at.exception
-    duration = at.selectbox(key="remap_study_fixations_duration")
+    duration = at.selectbox(key=editor_key(at, "remap_study_fixations_duration"))
     assert "CURRENT_FIX_DURATION" in duration.options, duration.options
     assert "duration_ms" not in duration.options
     assert duration.value == "duration_ms"  # the value is still canonical

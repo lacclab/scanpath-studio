@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from scanpath_studio.constants import md_literal
-from tests.conftest import APP_SCRIPT, pin_data_view, pin_view
+from tests.conftest import APP_SCRIPT, editor_key, pin_data_view, pin_view
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 
@@ -154,7 +154,9 @@ def test_empty_trial_filters_leave_the_dataset_open_for_inspection():
     assert not at.exception, at.exception
     assert _captions(at, "0 of 24 trials")
     assert {m.label: m.value for m in at.metric}["Trials"] == "0"
-    at.segmented_control(key="data_inspection_panel").set_value("Data checks")
+    at.segmented_control(key=editor_key(at, "data_inspection_panel")).set_value(
+        "Data checks"
+    )
     pin_data_view(at)
     at.run(timeout=90)
     assert not at.exception, at.exception

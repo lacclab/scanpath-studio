@@ -12,7 +12,12 @@ from __future__ import annotations
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from tests.conftest import APP_SCRIPT, edit_builtin_mapping, open_dataset_editor
+from tests.conftest import (
+    APP_SCRIPT,
+    edit_builtin_mapping,
+    editor_owners,
+    open_dataset_editor,
+)
 
 pytestmark = pytest.mark.timeout(240)
 
@@ -133,11 +138,12 @@ def _boot() -> AppTest:
 
 
 def _mapping_widgets(at) -> list[str]:
+    owners = editor_owners(at)
     return [
-        w.key
+        key
         for group in (at.selectbox, at.multiselect, at.radio)
         for w in group
-        if str(w.key).startswith(("col_map_words_", "col_map_fix_"))
+        if (key := owners.get(w.key, "")).startswith(("col_map_words_", "col_map_fix_"))
     ]
 
 

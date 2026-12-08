@@ -16,6 +16,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from scanpath_studio.constants import DATASET_STIMULUS_IMAGES_KEY
+from tests.conftest import editor_key, editor_owners
 
 
 @pytest.fixture
@@ -388,12 +389,12 @@ class TestThePart:
         assert len(parts) == 4 and "Stimulus images" in parts[3]
         assert '<span class="sps-wiz-part-n">4</span>' in parts[3]
         (tmp_path / "t1.png").write_bytes(b"")
-        next(
-            t for t in at.text_input if t.key == wizard.WIZARD_IMAGES_FOLDER_KEY
-        ).input(str(tmp_path))
-        next(
-            t for t in at.text_input if t.key == wizard.WIZARD_IMAGES_PATTERN_KEY
-        ).input("{trial_id}.png")
+        at.text_input(key=editor_key(at, wizard.WIZARD_IMAGES_FOLDER_KEY)).input(
+            str(tmp_path)
+        )
+        at.text_input(key=editor_key(at, wizard.WIZARD_IMAGES_PATTERN_KEY)).input(
+            "{trial_id}.png"
+        )
         at.run(timeout=120)
         assert not at.exception, at.exception
         captions = " ".join(str(c.value) for c in at.caption)
@@ -407,7 +408,7 @@ class TestThePart:
         parts = self._parts(at)
         assert len(parts) == 3
         assert not any("Stimulus images" in part for part in parts)
-        assert wizard.WIZARD_IMAGES_FOLDER_KEY not in {t.key for t in at.text_input}
+        assert wizard.WIZARD_IMAGES_FOLDER_KEY not in editor_owners(at).values()
 
 
 @pytest.mark.timeout(300)
@@ -427,7 +428,8 @@ def test_the_editor_saves_the_folder_with_its_dataset(tmp_path):
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
 
     def field_keys(at):
-        return {t.key for t in at.text_input}
+        owners = editor_owners(at)
+        return {owners.get(t.key, t.key) for t in at.text_input}
 
     at = AppTest.from_file(APP_SCRIPT)
     at.session_state["data_source_choice"] = DEMO_CHOICE
@@ -437,12 +439,14 @@ def test_the_editor_saves_the_folder_with_its_dataset(tmp_path):
     at.button(key="data_edit_current").click()
     run(at)
     assert {folder_key, pattern_key} <= field_keys(at)
-    at.text_input(key=folder_key).input(str(tmp_path))
-    run(at)
-    assert DATASET_STIMULUS_IMAGES_KEY not in at.session_state  # a draft
+    from streamlit.proto.WidgetStates_pb2 import WidgetStates
 
-    at.button(key="builtin_mapping_save").click()
-    run(at)
+    folder = at.text_input(key=editor_key(at, folder_key)).input(str(tmp_path))
+    save = at.button(key="builtin_mapping_save").click()
+    # A single click can blur the field and request Save before its own callback.
+    pin_data_view(at)
+    at._run(WidgetStates(widgets=[save._widget_state, folder._widget_state]))
+    assert not at.exception, at.exception
     assert at.session_state[DATASET_STIMULUS_IMAGES_KEY][DEMO_CHOICE] == {
         "folder": str(tmp_path),
         "pattern": "{text_id}.png",
@@ -456,7 +460,7 @@ def test_the_editor_saves_the_folder_with_its_dataset(tmp_path):
     at.button(key=f"dataset_row_edit_{app._dataset_row_slug(SYNTHETIC_CHOICE)}").click()
     run(at)
     other_folder, _ = app._stimulus_field_keys(SYNTHETIC_CHOICE)
-    assert at.text_input(key=other_folder).value == ""
+    assert at.text_input(key=editor_key(at, other_folder)).value == ""
 
 
 def test_compares_b_draws_its_own_datasets_images(session, tmp_path):

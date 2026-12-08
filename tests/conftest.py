@@ -318,11 +318,19 @@ VIEW_DATA = _VIEW_DATA
 
 def editor_owners(at) -> dict[str, str]:
     """Map live editor widget keys to the settings changed by those widgets."""
+    if "_active_model_widgets" not in at.session_state:
+        return {}
     return {
         slot.key: model_key
         for menu in at.session_state["_active_model_widgets"].values()
         for (model_key, _view), slot in menu.items()
     }
+
+
+def rendered_keys(at, widgets) -> set[str]:
+    """Model and native control names present in one group of rendered widgets."""
+    owners = editor_owners(at)
+    return {owners.get(widget.key, widget.key) for widget in widgets if widget.key}
 
 
 def editor_key(at, model_key: str, view: str = "") -> str:
@@ -397,10 +405,12 @@ def page_nodes(node, around: tuple = ()):
 
 def find_keyed(at, key: str):
     """The one node keyed ``key`` on the page, with the blocks around it."""
+    owners = editor_owners(at)
     found = [
         (node, around)
         for node, around in page_nodes(at._tree)
-        if getattr(node, "key", None) == key
+        if (physical := getattr(node, "key", None)) == key
+        or owners.get(physical) == key
     ]
     assert len(found) == 1, f"{key!r} is drawn {len(found)} times"
     return found[0]
@@ -523,12 +533,13 @@ def edit_builtin_mapping(at, picks: dict, timeout: int = 60):
     dataset keeps its mapping."""
     open_dataset_editor(at, timeout=timeout)
     for key, value in picks.items():
+        physical = editor_key(at, key)
         widget = next(
             (
                 w
                 for group in (at.selectbox, at.multiselect, at.radio)
                 for w in group
-                if w.key == key
+                if w.key == physical
             ),
             None,
         )

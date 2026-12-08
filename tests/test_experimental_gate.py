@@ -713,7 +713,7 @@ class TestDataChecksGate:
         pin_data_view(at)
         at.run()
         assert not at.exception, at.exception
-        panels = at.segmented_control(key="data_inspection_panel")
+        panels = at.segmented_control(key=editor_key(at, "data_inspection_panel"))
         assert "Data checks" not in panels.options
         assert panels.value == "Overview"
         assert "Recording quality checks" not in [h.value for h in at.subheader]

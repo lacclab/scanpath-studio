@@ -21,6 +21,7 @@ from .data import (
 )
 from .fields import row_label
 from .upload_ui import say_read_error
+from .widget_model import ModelMenu
 
 if TYPE_CHECKING:
     from streamlit.delta_generator import DeltaGenerator
@@ -328,13 +329,22 @@ def _id_column_picker(
     columns = [str(column) for column in raw.columns]
     inferred = grain.infer_id_column(raw)
     key = grain.id_column_key
+    editor = ModelMenu(
+        owner=lambda: (
+            st.session_state.get(grain.file_key),
+            st.session_state.get("data_source_choice"),
+        )
+    )
     if grain is md.Grain.PARTICIPANT:
-        return host.selectbox(
+        if key in st.session_state and st.session_state[key] not in columns:
+            st.session_state.pop(key)
+        return editor.draw(
+            host.selectbox,
             "Participant ID column *",
-            columns,
+            options=columns,
+            vocabulary=tuple(columns),
             index=columns.index(inferred) if inferred in columns else 0,
             key=key,
-            persist_state="session",
             help="The column holding the participant id, used to join this table "
             "to your data. Required.",
         )
@@ -354,12 +364,13 @@ def _id_column_picker(
         f"combined as in the data's {grain.capitalize()} ID mapping.{applies} "
         "Required to join the table to the data.",
     )
-    return host.multiselect(
+    return editor.draw(
+        host.multiselect,
         label,
-        columns,
+        options=columns,
+        vocabulary=tuple(columns),
         key=key,
         select_all=False,  # an id is a few columns, never all
-        persist_state="session",
         label_visibility="collapsed",
     )
 

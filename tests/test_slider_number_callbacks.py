@@ -146,3 +146,29 @@ def test_range_callback_ignores_a_partly_drawn_pair() -> None:
     del st.session_state["_active_model_widgets"][key][(key, "__num_hi")]
     callbacks[low]()
     assert st.session_state[key] == (1.0, 9.0)
+
+
+def test_previous_readings_endpoint_is_retired_before_the_new_slider_draws():
+    from scanpath_studio.widget_model import widget_render
+
+    key = "single_fix_range"
+    st.session_state[key] = (1, 9)
+    with widget_render(key):
+        previous = _render(
+            controls._range_slider, key, min_value=1, max_value=9, owner=("A",)
+        )
+    _, high = previous
+    with widget_render(key):
+        # B has the same extent. An interrupted render can receive A's edit
+        # before B's own endpoint boxes have registered.
+        st.session_state[high] = 3
+        previous[high]()
+        assert st.session_state[key] == (1, 9)
+        current = _render(
+            controls._range_slider, key, min_value=1, max_value=9, owner=("B",)
+        )
+    low, high = current
+    st.session_state[low] = 1
+    st.session_state[high] = 5
+    current[high]()
+    assert st.session_state[key] == (1, 5)

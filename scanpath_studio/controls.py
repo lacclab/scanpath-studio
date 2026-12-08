@@ -588,7 +588,7 @@ def _numeric_slider(
 
         slider_change, apply_num = _from(key), _from(num_key)
     else:
-        editor = editor or ModelMenu(key)
+        editor = editor or ModelMenu(key, paired=True)
         slider_change = apply_num = on_change
     shown = {} if value is None else {"value": value}
     slider_col, num_col = _slider_columns(host, _SLIDER_W)
@@ -668,7 +668,7 @@ def _range_slider(
     """
     disabled, help = _form().grey(disabled, help)  # greyed while the layer is off
     lo_key, hi_key = f"{key}__num_lo", f"{key}__num_hi"
-    editor = ModelMenu(key, owner=owner) if value is None else None
+    editor = ModelMenu(key, owner=owner, paired=True) if value is None else None
     slider_change = on_change
     defaults: dict = {key: {}, lo_key: {}, hi_key: {}}
     if value is not None:

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Hashable, KeysView, Mapping, Sequence
+from collections.abc import Callable, Generator, Hashable, KeysView, Mapping, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import TypeVar, cast
 
@@ -20,6 +22,29 @@ class _Slot:
     identity: tuple[object, ...]
     generation: int = 0
     edited: bool = False
+
+
+# Widgets can send input while a new page is drawing. Keep the callbacks of the
+# last visible page until a full render has replaced it.
+_Drawn = dict[str | None, dict[tuple[str, str], _Slot]]
+_rendering: ContextVar[_Drawn | None] = ContextVar(
+    "drawing_model_widgets", default=None
+)
+
+
+@contextmanager
+def widget_render(*reading_controls: str) -> Generator[None]:
+    """Publish this page's editors together once the render completes."""
+    # A new reading can have the same bounds as the previous one. Accept its
+    # range edits only after its slider and endpoint boxes register together.
+    begin_widget_render(*reading_controls)
+    drawn: _Drawn = {}
+    token = _rendering.set(drawn)
+    try:
+        yield
+        st.session_state["_active_model_widgets"] = drawn
+    finally:
+        _rendering.reset(token)
 
 
 def _snapshot(value: object) -> object:
@@ -90,29 +115,38 @@ def retire_model_editor(key: str) -> None:
 
 
 def begin_widget_render(*menus: str) -> None:
-    """Retire the previous render's callback registrations after its final input arrives."""
-    if menus:
-        active = st.session_state.get("_active_model_widgets", {})
-        for menu in menus:
-            active.pop(menu, None)
-    else:
-        st.session_state.pop("_active_model_widgets", None)
+    """Retire menus drawn in isolation. A whole page publishes its menus on completion."""
+    if _rendering.get() is not None:
+        return
+    active = st.session_state.get("_active_model_widgets", {})
+    for menu in menus:
+        active.pop(menu, None)
 
 
 class ModelMenu:
     """Draw the open menu's widgets as editors of plain session values."""
 
     def __init__(
-        self, menu_key: str | None = None, *, owner: tuple[object, ...] | None = None
+        self,
+        menu_key: str | None = None,
+        *,
+        owner: tuple[object, ...] | None = None,
+        paired: bool = False,
     ) -> None:
         self.key = menu_key
         self.owner = owner
         active = st.session_state.setdefault("_active_model_widgets", {})
         # Standalone controls share one callback registry for the render. A
         # named menu registers its own currently visible fields and endpoints.
-        if menu_key is not None:
+        drawing = _rendering.get()
+        # A numeric editor registers its slider and boxes together. A partially
+        # drawn pair must never combine a new lower box with a retired upper box.
+        if menu_key is not None and (paired or drawing is None):
             active[menu_key] = {}
         self.active = active.setdefault(menu_key, {})
+        self.drawn = drawing.setdefault(menu_key, {}) if drawing is not None else None
+        if paired and self.drawn is not None:
+            self.drawn.clear()
 
     def draw(
         self,
@@ -193,6 +227,8 @@ class ModelMenu:
             slot.value = value
             slot.identity = identity
         self.active[control] = slot
+        if self.drawn is not None:
+            self.drawn[control] = slot
         if (
             displayed is not _MISSING
             and not native_default

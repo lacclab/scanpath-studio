@@ -909,20 +909,24 @@ def test_fixation_window_scope_param_is_pinned():
 
 def test_corpus_bookmark_keys_and_sections_frozen():
     # Existing links and tutorial steps still use the published section names.
-    from scanpath_studio import tabs
-
     assert sk.URL_BOUND_WIDGET_KEYS == {
         "corpus_subtab",
         "corpus_group_by",
         "corpus_measure",
     }
-    assert tabs.CORPUS_SUBTABS == (
+    assert tuple(sk.CorpusSection) == (
         "Overview",
         "Per text",
         "Per sentence",
         "Per participant",
         "Groups",
     )
+
+
+def test_every_corpus_section_has_a_view():
+    from scanpath_studio import tabs
+
+    assert set(tabs._SECTION_VIEWS) == set(sk.CorpusSection)
 
 
 def _groups_definition_app():

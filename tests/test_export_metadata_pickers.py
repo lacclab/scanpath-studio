@@ -9,6 +9,7 @@ import pytest
 
 from scanpath_studio import export
 from scanpath_studio import metadata as md
+from tests.conftest import editor_key
 
 
 @pytest.fixture
@@ -135,6 +136,8 @@ def _publication_picker_app():
         if replacement
         else {"group": ["C"], "condition": ["A"]}
     )
+    if replacement and st.session_state.get("same_columns"):
+        fields = {"group": ["new"], "condition": ["private"]}
     combos = pd.DataFrame(
         {"participant_id": ["p1"], "trial_id": ["t1"], "text_id": ["x1"]}
     )
@@ -149,6 +152,8 @@ def _publication_picker_app():
     st.session_state[md.TEXT_SESSION_KEY] = md.Grain.TEXT.build(
         pd.DataFrame({"text_id": ["x1"], **fields}), "text_id", keys={"x1"}
     )
+    if st.session_state.get("pause_after_attachment"):
+        st.stop()
     options = export.ExportOptions(
         include_png=False,
         include_svg=False,
@@ -199,9 +204,13 @@ def test_replacing_metadata_cannot_widen_an_explicit_publication_choice():
 
     # Leave text untouched. Explicitly select one participant field and all
     # trial fields, then verify the ZIP, including the next table's headers.
-    at.multiselect(key="bulk_meta_fields").set_value(["group"])
-    at.multiselect(key="bulk_trial_meta_fields").set_value(["group"]).run()
-    at.multiselect(key="bulk_trial_meta_fields").set_value(["group", "condition"]).run()
+    at.multiselect(key=editor_key(at, "bulk_meta_fields")).set_value(["group"])
+    at.multiselect(key=editor_key(at, "bulk_trial_meta_fields")).set_value(
+        ["group"]
+    ).run()
+    at.multiselect(key=editor_key(at, "bulk_trial_meta_fields")).set_value(
+        ["group", "condition"]
+    ).run()
     assert headers() == {
         "participants": ["participant_id", "group"],
         "trials": ["trial_id", "group", "condition"],
@@ -213,9 +222,36 @@ def test_replacing_metadata_cannot_widen_an_explicit_publication_choice():
         sum("none of your selected fields" in caption.value for caption in at.caption)
         == 2
     )
-    at.multiselect(key="bulk_meta_fields").set_value(["age"])
-    at.multiselect(key="bulk_trial_meta_fields").set_value(["age"])
-    at.multiselect(key="bulk_text_meta_fields").set_value(["age"]).run()
+    at.multiselect(key=editor_key(at, "bulk_meta_fields")).set_value(["age"])
+    at.multiselect(key=editor_key(at, "bulk_trial_meta_fields")).set_value(["age"])
+    at.multiselect(key=editor_key(at, "bulk_text_meta_fields")).set_value(["age"]).run()
     assert headers() == {grain: [key, "age"] for grain, key in paths.items()}
     at.toggle[0].set_value(False).run()
     assert headers() == {}
+
+
+@pytest.mark.parametrize("interrupted", [False, True])
+def test_late_metadata_edit_cannot_add_a_replacement_tables_private_column(interrupted):
+    import io
+    import zipfile
+
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_function(_publication_picker_app)
+    at.session_state["same_columns"] = True
+    at.run()
+    picker = "bulk_meta_fields"
+    at.multiselect(key=editor_key(at, picker)).set_value(["group"]).run()
+    stale = at.multiselect(key=editor_key(at, picker))._widget_state
+    stale.string_array_value.data[:] = ["group", "condition"]
+    at.session_state["pause_after_attachment"] = interrupted
+    at.toggle[0].set_value(True).run()
+    at.session_state["pause_after_attachment"] = False
+    states = at._tree.get_widget_states()
+    states.widgets.extend([stale])
+    at._run(states)
+    at.button[0].click().run()
+    assert not at.exception
+    with zipfile.ZipFile(io.BytesIO(at.session_state["zip"])) as archive:
+        exported = pd.read_csv(archive.open("metadata/participants.csv"))
+    assert exported.to_dict("records") == [{"participant_id": "p1", "group": "new"}]

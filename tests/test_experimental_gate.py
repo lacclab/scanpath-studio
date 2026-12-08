@@ -530,7 +530,7 @@ class TestComputedMeasuresGate:
         at.session_state[SUBTAB_KEY] = tabs.SUBTAB_EXPORT
         at.run()
         assert not at.exception, at.exception
-        offered = at.pills(key="bulk_export_tabular").options
+        offered = at.pills(key=editor_key(at, "bulk_export_tabular")).options
         assert "Word measures" in offered
         assert ("Computed measures" in offered) is enabled
 

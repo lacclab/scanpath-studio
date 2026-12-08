@@ -185,6 +185,7 @@ def labeled(
     label_width: float = NARROW_LABEL_W,
     align: Align = "center",
     editor: ModelMenu | None = None,
+    model_key: str | None = None,
     **kwargs,
 ):
     """Render one control as a ``label | field`` row; return the widget's value.
@@ -215,6 +216,11 @@ def labeled(
         kwargs.setdefault("wrap", True)
     # The collapsed label is only the accessible name, which a
     # screen reader reads verbatim — so no icon shortcode or `**` in it.
+    if model_key is not None:
+        from .widget_model import ModelMenu
+
+        editor = editor or ModelMenu()
+        kwargs["key"] = model_key
     widget = getattr(field_col, kind)
     draw = partial(editor.draw, widget) if editor else widget
     return draw(

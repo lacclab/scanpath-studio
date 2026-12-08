@@ -114,7 +114,7 @@ def _multiselect_display(
 ) -> tuple[object, tuple[object, ...], bool]:
     """Project a selection onto the available chips and remember its hidden fields."""
     if (
-        getattr(widget, "__name__", "") != "multiselect"
+        getattr(widget, "__name__", "") not in ("multiselect", "pills")
         or not vocabulary
         or not isinstance(displayed, (list, tuple))
     ):
@@ -139,7 +139,7 @@ def _native_default(
         if displayed in choices:
             options["index"] = choices.index(displayed)
             return True
-    elif kind in ("multiselect", "segmented_control"):
+    elif kind in ("multiselect", "pills", "segmented_control"):
         # A popover can first mount in the browser several reruns after the
         # server drew it. Its initial chips or segment must match the model.
         options["default"] = displayed
@@ -271,6 +271,7 @@ class ModelMenu:
                 "selectbox",
                 "select_slider",
                 "segmented_control",
+                "pills",
                 "text_input",
                 "multiselect",
             ):

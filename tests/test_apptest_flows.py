@@ -472,13 +472,13 @@ class TestBulkExportFlow:
         monkeypatch.setattr(tabs, "build_download", capturing)
 
         at = _boot(subtab=SUBTAB_EXPORT)
-        tabular = at.pills(key="bulk_export_tabular")
+        tabular = at.pills(key=editor_key(at, "bulk_export_tabular"))
         assert "Mega-table" not in tabular.options
         at.multiselect(key=editor_key(at, "filter_participants")).set_value(["l7_183"])
-        at.pills(key="bulk_export_figfmts").set_value([])
+        at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value([])
         tabular.set_value(["Fixations"])
         at.run(timeout=60)
-        at.toggle(key="bulk_export_combine").set_value(True)
+        at.toggle(key=editor_key(at, "bulk_export_combine")).set_value(True)
         at.run(timeout=60)
         _clean(at, "after combining the tables:")
         next(b for b in at.button if b.label == "Build export").click()
@@ -508,12 +508,18 @@ class TestBulkExportFlow:
         monkeypatch.setattr(tabs, "build_download", capturing)
 
         at = _boot(subtab=SUBTAB_EXPORT)
-        at.radio(key="bulk_export_scope").set_value("All trials of one participant")
-        at.pills(key="bulk_export_figfmts").set_value([])
-        at.pills(key="bulk_export_tabular").set_value(["Fixations", "Word measures"])
-        at.multiselect(key="bulk_export_screens").set_value(["Paragraph"])
+        at.radio(key=editor_key(at, "bulk_export_scope")).set_value(
+            "All trials of one participant"
+        )
+        at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value([])
+        at.pills(key=editor_key(at, "bulk_export_tabular")).set_value(
+            ["Fixations", "Word measures"]
+        )
+        at.multiselect(key=editor_key(at, "bulk_export_screens")).set_value(
+            ["Paragraph"]
+        )
         at.run(timeout=60)
-        at.selectbox(key="bulk_export_scope_pid").set_value("l7_183")
+        at.selectbox(key=editor_key(at, "bulk_export_scope_pid")).set_value("l7_183")
         at.run(timeout=60)
         _clean(at, "after picking the tables:")
         next(b for b in at.button if b.label == "Build export").click()
@@ -567,9 +573,11 @@ class TestBulkExportFlow:
 
         # Figures off (PDF is the default and needs Kaleido/Chrome); one table;
         # one screen of each trial, so each trial is one unit of the build.
-        at.pills(key="bulk_export_figfmts").set_value([])
-        at.pills(key="bulk_export_tabular").set_value(["Fixations"])
-        at.multiselect(key="bulk_export_screens").set_value(["Paragraph"])
+        at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value([])
+        at.pills(key=editor_key(at, "bulk_export_tabular")).set_value(["Fixations"])
+        at.multiselect(key=editor_key(at, "bulk_export_screens")).set_value(
+            ["Paragraph"]
+        )
         # Word boxes on, so the figure settings threaded into the export are
         # demonstrably the live ones rather than a default snapshot. (Their own
         # rail section's switch, not 📄 Stimulus.)
@@ -660,7 +668,7 @@ class TestBulkExportFlow:
 
         # Scope "All" ignores the participant filter: the other reader's trials
         # come back, while the picker stays narrowed.
-        at.radio(key="bulk_export_scope").set_value("All")
+        at.radio(key=editor_key(at, "bulk_export_scope")).set_value("All")
         at.run(timeout=60)
         _clean(at, "after switching the export scope:")
         assert _trial_ids(at) == pool, "the scope radio must not change the pool"
@@ -698,9 +706,9 @@ class TestBulkExportFlow:
 
         monkeypatch.setattr(export, "_figure_renderer", unavailable)
         at = _boot(subtab=SUBTAB_EXPORT)
-        at.radio(key="bulk_export_scope").set_value("This trial")
-        at.pills(key="bulk_export_figfmts").set_value(["HTML"])
-        at.toggle(key="bulk_export_layers").set_value(True)
+        at.radio(key=editor_key(at, "bulk_export_scope")).set_value("This trial")
+        at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value(["HTML"])
+        at.toggle(key=editor_key(at, "bulk_export_layers")).set_value(True)
         at.run(timeout=60)
         next(b for b in at.button if b.label == "Build export").click().run(timeout=60)
         _clean(at, "after the layer failures:")
@@ -736,9 +744,11 @@ class TestBulkExportFlow:
 
         monkeypatch.setattr(tabs, "bulk_export", stopped_at_once)
         at = _boot(subtab=SUBTAB_EXPORT)
-        at.radio(key="bulk_export_scope").set_value("This trial")
-        at.pills(key="bulk_export_figfmts").set_value(["HTML", "SVG"])
-        at.multiselect(key="bulk_export_screens").set_value(["Paragraph"])
+        at.radio(key=editor_key(at, "bulk_export_scope")).set_value("This trial")
+        at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value(["HTML", "SVG"])
+        at.multiselect(key=editor_key(at, "bulk_export_screens")).set_value(
+            ["Paragraph"]
+        )
         at.run(timeout=60)
         _clean(at, "after picking HTML + SVG:")
         captions = " ".join(str(c.value) for c in at.caption)
@@ -754,8 +764,11 @@ class TestBulkExportFlow:
         assert "Export stopped" in warnings
         assert "⬇ Download bundle (zip)" not in self._download_labels(at)
         # The session is as it was: the choices that led to the build stand.
-        assert at.radio(key="bulk_export_scope").value == "This trial"
-        assert list(at.pills(key="bulk_export_figfmts").value) == ["HTML", "SVG"]
+        assert at.radio(key=editor_key(at, "bulk_export_scope")).value == "This trial"
+        assert list(at.pills(key=editor_key(at, "bulk_export_figfmts")).value) == [
+            "HTML",
+            "SVG",
+        ]
 
     def test_smaller_png_files_rebuilds_figures_and_layers(self, monkeypatch):
         from contextlib import contextmanager
@@ -777,11 +790,11 @@ class TestBulkExportFlow:
 
         monkeypatch.setattr(export, "_figure_renderer", renderer)
         at = _boot(subtab=SUBTAB_EXPORT)
-        at.radio(key="bulk_export_scope").set_value("This trial")
-        at.pills(key="bulk_export_figfmts").set_value(["PNG", "SVG"])
-        at.toggle(key="bulk_export_layers").set_value(True)
+        at.radio(key=editor_key(at, "bulk_export_scope")).set_value("This trial")
+        at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value(["PNG", "SVG"])
+        at.toggle(key=editor_key(at, "bulk_export_layers")).set_value(True)
         at.run(timeout=60)
-        assert at.toggle(key="bulk_export_compact_pngs").value is False
+        assert at.toggle(key=editor_key(at, "bulk_export_compact_pngs")).value is False
 
         def build():
             next(b for b in at.button if b.label == "Build export").click().run(
@@ -796,7 +809,9 @@ class TestBulkExportFlow:
                 }
 
         fast = build()
-        at.toggle(key="bulk_export_compact_pngs").set_value(True).run(timeout=60)
+        at.toggle(key=editor_key(at, "bulk_export_compact_pngs")).set_value(True).run(
+            timeout=60
+        )
         assert "⬇ Download bundle (zip)" not in self._download_labels(at)
         smaller = build()
         assert smaller.keys() == fast.keys()
@@ -819,10 +834,10 @@ class TestBulkExportFlow:
 
         monkeypatch.setattr(tabs, "bulk_export", capturing)
         at = _boot(subtab=SUBTAB_EXPORT)
-        at.radio(key="bulk_export_scope").set_value("This trial")
-        at.pills(key="bulk_export_figfmts").set_value(["HTML"])
+        at.radio(key=editor_key(at, "bulk_export_scope")).set_value("This trial")
+        at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value(["HTML"])
         at.run(timeout=60)
-        choice = at.checkbox(key="bulk_export_html_self_contained")
+        choice = at.checkbox(key=editor_key(at, "bulk_export_html_self_contained"))
         assert choice.value is False
         choice.set_value(True)
         at.run(timeout=60)
@@ -854,9 +869,11 @@ class TestBulkExportFlow:
         monkeypatch.setattr(export_mod, "_figure_renderer", no_browser)
 
         at = _boot(subtab=SUBTAB_EXPORT)
-        at.radio(key="bulk_export_scope").set_value("This trial")
-        at.pills(key="bulk_export_figfmts").set_value(["PNG", "HTML"])
-        at.multiselect(key="bulk_export_screens").set_value(["Paragraph"])
+        at.radio(key=editor_key(at, "bulk_export_scope")).set_value("This trial")
+        at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value(["PNG", "HTML"])
+        at.multiselect(key=editor_key(at, "bulk_export_screens")).set_value(
+            ["Paragraph"]
+        )
         at.run(timeout=60)
         _clean(at, "after picking PNG + HTML:")
         warnings = " ".join(str(w.value) for w in at.warning)
@@ -871,7 +888,7 @@ class TestBulkExportFlow:
         assert errors.proto.expanded is False
         assert "⬇ Download bundle (zip)" in self._download_labels(at)
 
-        at.pills(key="bulk_export_figfmts").set_value(["PNG"])
+        at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value(["PNG"])
         at.run(timeout=60)
         next(b for b in at.button if b.label == "Build export").click()
         at.run(timeout=120)

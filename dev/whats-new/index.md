@@ -69,6 +69,7 @@
 - Restarting the app preserves the fixation marker scale of an imported design that uses the default scale.
 - When a fixation window leaves the second reading empty, replay shows the first reading’s styling controls and keeps the second window available to adjust.
 - Following a table link in Data Management keeps that table in view even while the page is still laying out the previous selection.
+- Settings in an export bundle now preserve the word-hover measure, explicit empty hover lists and stimulus image opacity when the figure is reopened. An explicit empty saccade-type filter now hides the lines and arrows for that reading in the app and in comparisons.
 
 ## Release v0.50.0
 

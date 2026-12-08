@@ -140,22 +140,17 @@ from scanpath_studio.constants import (
     DATA_INSPECTION_KEY,
     DATA_RUN_SHEETS_KEY,
     DATASET_EDITOR_OPEN_KEY,
-    DEFAULT_DURATION_SIZE_LEGEND,
     DEFAULT_FADE_OPACITY,
     DEFAULT_FIXATION_COLOR,
-    DEFAULT_FIXATION_OPACITY,
-    DEFAULT_FIXATION_SYMBOL,
     DEFAULT_GROW_START,
     DEFAULT_HEATMAP_COLORSCALE,
     DEFAULT_LINE_SPACING,
     DEFAULT_MARKER_DURATION_RANGE,
     DEFAULT_MARKER_SIZE_RANGE,
-    DEFAULT_MARKER_SIZE_SCALE,
     DEFAULT_SACCADE_WIDTH,
     DEFAULT_SNAP_POSITION,
     FIXATION_GLYPH_SYMBOLS,
     FOCUS_MAPPING_KEY,
-    HIGHLIGHTED_TEXT_COLOR,
     ICONS,
     MANUAL_SAMPLE_CHOICE,
     PLOTLY_CONFIG,
@@ -177,10 +172,6 @@ from scanpath_studio.constants import (
     TRIAL_IDENTITY_FULL_KEY,
     UNIFORM_COLOR_FIELD,
     UPLOAD_FILE_TYPES,
-    WORD_BOX_COLOR,
-    WORD_BOX_FILL_COLOR,
-    WORD_BOX_FILL_OPACITY,
-    WORD_BOX_LINE_OPACITY,
     WORD_KEY,
     WORD_LABEL_COLOR,
     compare_palette_color,
@@ -2158,116 +2149,97 @@ _DESIGN_CHOICE_FIELDS = tuple(
 )
 
 
+#: Figure fields the rail's settings hold under the field's own name and
+#: spelling: each is read as it is, or the builders' default when absent.
+_VIZ_FIELDS = (
+    "show_words",
+    "show_order",
+    "show_saccades",
+    "show_saccade_arrows",
+    "show_heatmap",
+    "heatmap_style",
+    "heatmap_norm",
+    "heatmap_sigma_px",
+    "crop_margin",
+    "show_coordinate_grid",
+    "coordinate_grid_spacing",
+    "raw_gaze_color",
+    "raw_gaze_marker_size",
+    "raw_gaze_opacity",
+    "word_box_color",
+    "word_box_line_opacity",
+    "word_box_fill_color",
+    "word_box_fill_opacity",
+    "color_by",
+    "marker_size_range",
+    "marker_size_scale",
+    "duration_size_legend",
+    "legend_layout",
+    *INDEX_LABEL_OPTIONS,
+    *COLORBAR_DEFAULTS,
+    "fixation_color_range",
+    "heatmap_range",
+    "fixation_colorscale",
+    "heatmap_colorscale",
+    "critical_span_style",
+    "highlight_column",
+    "saccade_color",
+    "saccade_width",
+    "saccade_opacity",
+    "saccade_color_mode",
+    "saccade_class_colors",
+    "saccade_type_legend",
+    "show_color_legend",
+    "show_highlight_legend",
+    "saccade_classes",
+    "saccade_render_mode",
+    "fixation_snap_to_line",
+    "fixation_snap_position",
+    "hollow_fixations",
+    "fixation_opacity",
+    "fixation_color",
+    "fixation_symbol",
+    "text_color",
+    "highlight_text_color",
+    "redact_text",
+    "color_by_line",
+    "fixation_flags",
+    "span_border_color",
+    "background_color",
+    "word_hover_measure",
+    "word_hover_fields",
+    "fixation_hover_fields",
+)
+
+
 def _build_figure_settings(viz_settings: dict, effective_show_raw_gaze: bool) -> dict:
-    """Convert viz_settings to figure-compatible settings dict."""
-    return dict(
-        show_words=viz_settings["show_words"],
-        show_word_labels=viz_settings["show_labels"],
-        show_fixations=viz_settings["show_fix"],
-        show_order=viz_settings["show_order"],
-        show_saccades=viz_settings["show_saccades"],
-        show_saccade_arrows=viz_settings.get("show_saccade_arrows", False),
-        show_heatmap=viz_settings["show_heatmap"],
-        heatmap_style=viz_settings.get("heatmap_style", "Word boxes"),
-        heatmap_norm=viz_settings.get("heatmap_norm", "Linear"),
-        heatmap_sigma_px=viz_settings.get("heatmap_sigma_px"),
-        fit_to_monitor=viz_settings.get("fit_to_monitor", True),
-        crop_margin=viz_settings.get("crop_margin"),
-        show_coordinate_grid=viz_settings.get("show_coordinate_grid", False),
-        coordinate_grid_spacing=viz_settings.get("coordinate_grid_spacing"),
-        show_raw_gaze=effective_show_raw_gaze,
-        # Raw gaze's own style, from the rail; without these every figure would
-        # draw the builder's defaults.
-        raw_gaze_color=viz_settings.get("raw_gaze_color", "#888888"),
-        raw_gaze_marker_size=viz_settings.get("raw_gaze_marker_size", 4.0),
-        raw_gaze_opacity=viz_settings.get("raw_gaze_opacity", 0.6),
-        illustration_text=str(viz_settings.get("illustration_text", "")),
-        word_box_color=viz_settings.get("word_box_color", WORD_BOX_COLOR),
-        word_box_line_opacity=viz_settings.get(
-            "word_box_line_opacity", WORD_BOX_LINE_OPACITY
-        ),
-        word_box_fill_color=viz_settings.get(
-            "word_box_fill_color", WORD_BOX_FILL_COLOR
-        ),
-        word_box_fill_opacity=viz_settings.get(
-            "word_box_fill_opacity", WORD_BOX_FILL_OPACITY
-        ),
-        color_by=viz_settings["color_by"],
-        heatmap_metric=(
-            viz_settings["heatmap_metric"]
-            if viz_settings["heatmap_metric"] != "counts"
-            else None
-        ),
-        marker_size_range=viz_settings["marker_size_range"],
-        marker_size_scale=viz_settings.get(
-            "marker_size_scale", DEFAULT_MARKER_SIZE_SCALE
-        ),
-        marker_duration_range=tuple(
-            viz_settings.get("marker_duration_range", DEFAULT_MARKER_DURATION_RANGE)
-        ),
-        duration_size_legend=viz_settings.get(
-            "duration_size_legend", DEFAULT_DURATION_SIZE_LEGEND
-        ),
-        legend_layout=viz_settings.get("legend_layout"),
-        **{
-            name: viz_settings.get(name, field_default(name))
-            for name in INDEX_LABEL_OPTIONS
-        },
-        **{
-            key: viz_settings.get(key, default)
-            for key, default in COLORBAR_DEFAULTS.items()
-        },
-        fixation_color_range=viz_settings["fixation_color_range"],
-        heatmap_range=viz_settings["heatmap_range"],
-        fixation_colorscale=viz_settings["fixation_colorscale"],
-        heatmap_colorscale=viz_settings["heatmap_colorscale"],
-        critical_span_style=viz_settings.get("critical_span_style", "Mark text"),
-        highlight_column=viz_settings.get("highlight_column"),
-        saccade_color=viz_settings.get("saccade_color", SACCADE_COLOR),
-        saccade_style=SACCADE_DASH_OPTIONS.get(
+    """The figure keywords for the rail's ``viz_settings``."""
+    metric = viz_settings.get("heatmap_metric")
+    return {
+        **{name: viz_settings.get(name, field_default(name)) for name in _VIZ_FIELDS},
+        # Under the rail's own names or spellings.
+        "show_word_labels": viz_settings["show_labels"],
+        "show_fixations": viz_settings["show_fix"],
+        "show_raw_gaze": effective_show_raw_gaze,
+        "heatmap_metric": None if metric == "counts" else metric,
+        "saccade_style": SACCADE_DASH_OPTIONS.get(
             viz_settings.get("saccade_style", "Solid"), "solid"
         ),
-        saccade_width=viz_settings.get("saccade_width", DEFAULT_SACCADE_WIDTH),
-        saccade_opacity=viz_settings.get("saccade_opacity", 1.0),
-        saccade_color_mode=viz_settings.get("saccade_color_mode", "One color"),
-        saccade_class_colors=viz_settings.get("saccade_class_colors"),
-        saccade_type_legend=viz_settings.get("saccade_type_legend", True),
-        show_color_legend=viz_settings.get("show_color_legend", True),
-        show_highlight_legend=viz_settings.get("show_highlight_legend", True),
-        # The reading-class filter (None / a full list = draw them all).
-        saccade_classes=viz_settings.get("saccade_classes"),
-        saccade_render_mode=viz_settings.get("saccade_render_mode", "Straight"),
-        fixation_snap_to_line=viz_settings.get("fixation_snap_to_line", False),
-        fixation_snap_position=viz_settings.get(
-            "fixation_snap_position", DEFAULT_SNAP_POSITION
+        "marker_duration_range": tuple(
+            viz_settings.get("marker_duration_range", DEFAULT_MARKER_DURATION_RANGE)
         ),
-        hollow_fixations=viz_settings.get("hollow_fixations", False),
-        fixation_opacity=viz_settings.get("fixation_opacity", DEFAULT_FIXATION_OPACITY),
-        fixation_color=viz_settings.get("fixation_color", DEFAULT_FIXATION_COLOR),
-        fixation_symbol=viz_settings.get("fixation_symbol", DEFAULT_FIXATION_SYMBOL),
-        text_color=viz_settings.get("text_color", WORD_LABEL_COLOR),
-        highlight_text_color=viz_settings.get(
-            "highlight_text_color", HIGHLIGHTED_TEXT_COLOR
-        ),
-        redact_text=viz_settings.get("redact_text", False),
-        color_by_line=viz_settings.get("color_by_line", False),
-        fixation_flags=viz_settings.get("fixation_flags"),
-        span_border_color=viz_settings.get("span_border_color", "#000000"),
-        background_color=viz_settings.get("background_color"),
-        word_hover_measure=viz_settings.get(
-            "word_hover_measure", "total_fixation_duration_ms"
-        ),
-        word_hover_fields=viz_settings.get("word_hover_fields"),
-        fixation_hover_fields=viz_settings.get("fixation_hover_fields"),
-        reverse_x_axis=bool(viz_settings.get("reverse_x_axis", False)),
-        reverse_y_axis=bool(viz_settings.get("reverse_y_axis", False)),
+        "illustration_text": str(viz_settings.get("illustration_text", "")),
+        "reverse_x_axis": bool(viz_settings.get("reverse_x_axis", False)),
+        "reverse_y_axis": bool(viz_settings.get("reverse_y_axis", False)),
+        # The app opens on the full monitor; the builders crop to the data.
+        "fit_to_monitor": viz_settings.get("fit_to_monitor", True),
         # Optional design choices: unset, each is the builder's own default.
         **{
             key: viz_settings[key]
             for key in _DESIGN_CHOICE_FIELDS
             if key in viz_settings
         },
-    )
+    }
 
 
 def _snippet_settings_at_api_defaults(settings: dict) -> dict:

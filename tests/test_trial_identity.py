@@ -294,7 +294,7 @@ class TestTheVerdictIsRaisedWhereTheMappingIsChosen:
         from scanpath_studio import dialogs
 
         at = demo_dataset_app(["article_id", "article_batch"])
-        at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.MappingSaved()
+        at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.MappingSaved("Lab")
         at.run()
         assert not at.exception, at.exception
         assert _verdicts(at) == ["dialog"]

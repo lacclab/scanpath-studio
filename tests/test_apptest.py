@@ -4210,13 +4210,16 @@ class TestResetSettings:
         at = reset[0].click().run(timeout=30)
         assert _open_dialog_titles(at) == ["Reset visualization?"]
 
-    @pytest.mark.parametrize("button", ["reset_viz_settings_btn", "design_save"])
+    @pytest.mark.parametrize(
+        "button", ["reset_viz_settings_btn", "design_save", "design_delete_Mine"]
+    )
     def test_a_rail_dialog_and_a_waiting_check_never_share_a_run(self, button):
         """A post-load check another dialog displaced waits for a run that
-        starts with nothing armed. ♻️ Reset and 💾 arm in their click's
-        callback, so their click's run starts armed: their dialog opens alone,
-        and the check follows once it closes."""
+        starts with nothing armed. ♻️ Reset, 💾 and a preset's 🗑 arm in their
+        click's callback, so their click's run starts armed: their dialog opens
+        alone, and the check follows once it closes."""
         at = _make_apptest(synthetic=True)
+        at.session_state[controls.DESIGN_PRESETS_KEY] = {"Mine": {}}
         at.run(timeout=30)
         at.session_state[dialogs.WAITING_DIALOG_KEY] = dialogs.DatasetAdded(
             at.session_state["data_source_choice"]

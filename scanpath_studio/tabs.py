@@ -15911,7 +15911,7 @@ def _apply_remap() -> None:
     # trial-identity check's verdict on the frames this just re-derived.
     # `app.main` computes the report on the next run anyway; this only asks
     # it to be *said* — see `app._show_loaded_dialog`.
-    dialogs.arm(dialogs.MappingSaved())
+    dialogs.arm(dialogs.MappingSaved(name))
     # Saving is the end of the edit, so it returns to 📂 Available
     # datasets the way ✅ Add dataset returns from the add screen. The success
     # line travels with it (`_remap_applied`, read above the dataset table);

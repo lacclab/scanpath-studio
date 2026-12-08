@@ -6131,7 +6131,6 @@ def dataset_added_message(
 
 def _show_loaded_dialog(
     dialog: dialogs.LoadedDialog,
-    open_dataset: str,
     warning: str | None,
     words: pd.DataFrame,
     fixations: pd.DataFrame,
@@ -6140,16 +6139,11 @@ def _show_loaded_dialog(
     loaded: the Trial ID verdict, when it has something to say, and after an
     add, what came in with the next step — a dialog with Open in Scanpath View
     / Add another. The verdict takes the run's one dialog; the counts then go
-    to a toast, and **Open in Scanpath View** above the list is the way on.
-
-    An add's check that waited while another dataset was opened says nothing:
-    ``words``, ``fixations`` and ``warning`` are that other dataset's."""
+    to a toast, and **Open in Scanpath View** above the list is the way on."""
     match dialog:
         case dialogs.MappingSaved():
             if warning:
                 _trial_identity_alert_dialog("edit", warning)
-        case dialogs.DatasetAdded(token=token) if token != open_dataset:
-            pass
         case dialogs.DatasetAdded(token=token):
             message = dataset_added_message(
                 _dataset_display_name(token), words, fixations
@@ -9545,7 +9539,13 @@ def _run_app() -> None:
     add_dataset_slot = None
     if workspace_open:
         requested_section = st.session_state.pop(DATA_WORKSPACE_REQUEST, None)
-        if isinstance(dialogs.armed(), dialogs.DatasetAdded):
+        if isinstance(added := dialogs.armed(), dialogs.DatasetAdded) and (
+            added.token
+            == (
+                st.session_state.get("_pending_source_choice")
+                or st.session_state.get("data_source_choice")
+            )
+        ):
             requested_section = DATA_CURRENT
             st.session_state[DATA_INSPECTION_KEY] = "Overview"
         if requested_section is not None:
@@ -10223,15 +10223,16 @@ def _run_app() -> None:
     # standing above every view for as long as the dataset is loaded. Both flows
     # arm a `dialogs.LoadedDialog`; the report they are asking about is the one
     # just computed above, on the frames those buttons produced.
+    # A check whose dataset is no longer the open one says nothing: the frames
+    # and the verdict here are the open dataset's.
     if isinstance(asked := dialogs.armed(), dialogs.LoadedDialog):
         dialogs.close()
-        _show_loaded_dialog(
-            asked, data_choice, identity_warning, words_all, fixations_all
-        )
+        if asked.token == data_choice:
+            _show_loaded_dialog(asked, identity_warning, words_all, fixations_all)
         # The wizard leaves the page scrolled to wherever its footer was —
         # the bottom of the overview. Bring the list of datasets, the new one
         # now Current in it, back to the top.
-        if isinstance(asked, dialogs.DatasetAdded) and data_view:
+        if asked == dialogs.DatasetAdded(data_choice) and data_view:
             with page_scroll_slot:
                 embed_html_iframe(
                     _scroll_to_section_script(DATA_OVERVIEW_KEY), height=0

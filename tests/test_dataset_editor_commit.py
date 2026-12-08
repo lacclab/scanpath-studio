@@ -115,7 +115,7 @@ def test_saving_a_changed_mapping_requests_a_trial_identity_check():
     assert armed_dialog(at) is None
     next(button for button in at.button if button.label == "Save").click().run()
     assert not at.exception
-    assert armed_dialog(at) == dialogs.MappingSaved()
+    assert armed_dialog(at) == dialogs.MappingSaved("Probe")
 
 
 class TestCancelledMappingDoesNotReturn:

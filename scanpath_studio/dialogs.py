@@ -93,6 +93,8 @@ class DatasetAdded:
 class MappingSaved:
     """✏️ Edit dataset → ✅ Save changes: check the Trial ID it now uses."""
 
+    token: str
+
 
 @dataclass(frozen=True)
 class RemoveDataset:

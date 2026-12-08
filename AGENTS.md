@@ -55,7 +55,8 @@ scanpath_studio/
 │  ├─ wizard_shell.py    the wizard's part registry (`STEPS`) and ✏️ Edit dataset's (`EDITOR_STEPS`)
 │  ├─ dataset_table.py   the pure row model behind 📂 Available datasets
 │  ├─ url_state.py       deep links, 🔗 Share (Link · Code · File), settings-file save/restore + migrations
-│  ├─ script_link.py     the link a script writes (`api.app_link`, `open`): figure keywords → link params
+│  ├─ link_fields.py     link parameter names, encodings and corresponding editor controls
+│  ├─ view_links.py      the view request a script links to (`api.app_link`, `open`): figure keywords → link params
 │  ├─ session_keys.py    the session keys / URL params that are a wire format, as constants
 │  ├─ plot_config.py     the settings-file serializer shared by Share and the export bundle
 │  ├─ tour.py            sample invitation, task guides and the optional import walkthrough

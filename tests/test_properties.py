@@ -1956,7 +1956,7 @@ def test_an_app_export_imported_by_a_script_restores_in_the_app(raw):
 
 def _linkable_values() -> dict[str, list]:
     """Each option a link carries, at its API default and at another value."""
-    from scanpath_studio import api, script_link
+    from scanpath_studio import api, view_links
     from tests.test_render_every_option import NON_DEFAULT
 
     # The player's and the window's, which are no figure options.
@@ -1981,7 +1981,7 @@ def _linkable_values() -> dict[str, list]:
     }
     return {
         name: [defaults.get(name, other[name]), other[name]]
-        for name in sorted(script_link.LINKED_OPTIONS)
+        for name in sorted(view_links.LINKED_OPTIONS)
     }
 
 
@@ -2004,13 +2004,13 @@ def test_a_script_link_opens_its_dataset_reading_and_settings(
     session keys the rail draws from."""
     from urllib.parse import urlsplit
 
-    from scanpath_studio import api, script_link
+    from scanpath_studio import api, view_links
     from scanpath_studio.code_snippet import _comparable
     from scanpath_studio.constants import DATASET_ALIASES_KEY
 
     # A name the app ships or downloads itself (the bundled demo, a public
     # corpus) links to that source instead, as Share writes it.
-    assume(script_link.builtin_source_params(name) is None)
+    assume(view_links.builtin_source_params(name) is None)
     values = _linkable_values()
     chosen = data.draw(st.sets(st.sampled_from(sorted(values)), max_size=12))
     options = {key: data.draw(st.sampled_from(values[key])) for key in chosen}
@@ -2041,7 +2041,7 @@ def test_a_script_link_opens_its_dataset_reading_and_settings(
     assert query.get("screen") == screen
     if participant is not None:
         assert recipient["single_participant"] == participant
-    expected = script_link.options_state(
+    expected = view_links.options_state(
         {**options, "palette": api.resolve_palette(options["palette"])}
         if "palette" in options
         else options

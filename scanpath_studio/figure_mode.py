@@ -6,8 +6,6 @@ from collections.abc import Mapping
 from enum import StrEnum
 from typing import Literal
 
-from .session_keys import SINGLE_ANIMATE, SINGLE_COMPARE_TOGGLE
-
 Builder = Literal["static", "animation", "comparison"]
 
 
@@ -55,6 +53,8 @@ class Mode(StrEnum):
     @classmethod
     def requested(cls, state: Mapping[str, object]) -> Mode:
         """The mode the two switches request, before resolving either reading."""
+        from .session_keys import SINGLE_ANIMATE, SINGLE_COMPARE_TOGGLE
+
         return cls.from_flags(
             animate=bool(state.get(SINGLE_ANIMATE)),
             compare=bool(state.get(SINGLE_COMPARE_TOGGLE)),

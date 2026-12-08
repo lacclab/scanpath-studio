@@ -100,8 +100,8 @@ def test_share_link_carries_the_correction():
     assert not at.exception, at.exception
 
     params = parse_qs(at.session_state["_query"])
-    assert params["align_algorithm"] == ["Regress"]
-    assert params["align_connectors"] == ["1"]
+    assert params["drift_correction"] == ["Regress"]
+    assert params["drift_connectors"] == ["1"]
 
 
 def _config_roundtrip_app():

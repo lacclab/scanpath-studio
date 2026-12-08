@@ -592,8 +592,8 @@ class TestCompareParamsOnlyTravelWithAComparison:
         """The control case: without this, the assertion below is vacuous."""
         params = self._params(with_comparison=True)
         assert params.get("compare") == ["p2:t2"]
-        assert params.get("cmp_layout") == ["Stacked"]
-        assert params.get("cmp_stimulus") == ["B"]
+        assert params.get("layout") == ["Stacked"]
+        assert params.get("compare_stimulus") == ["B"]
 
     def test_no_comparison_means_no_compare_params(self):
         at = AppTest.from_function(_orphan_compare_params_app)
@@ -601,8 +601,8 @@ class TestCompareParamsOnlyTravelWithAComparison:
         assert not at.exception, at.exception
         params = at.session_state["_params"]
         assert "compare" not in params
-        assert "cmp_layout" not in params
-        assert "cmp_stimulus" not in params
+        assert "layout" not in params
+        assert "compare_stimulus" not in params
         # The rest of the settings half of the link is unaffected.
         assert params
 

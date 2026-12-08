@@ -17,17 +17,21 @@ holds that every session key a link carries is the one the reader seeds.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
+from typing import Any
 
 from .constants import (
     BACKGROUND_PRESETS,
+    DEFAULT_MARKER_SIZE_SCALE,
     FIXATION_FLAG_CATEGORIES,
     SACCADE_CLASS_COLORS,
     SACCADE_CLASS_EDITABLE,
     SACCADE_CLASS_ORDER,
     SACCADE_DASH_OPTIONS,
 )
-from .figure_fields import INDEX_LABEL_OPTIONS, MARK_OPACITIES
+from .figure_fields import BY_NAME, Context
+from .link_fields import LINK_FIELDS
 from .session_keys import (
     PARAM_DATASET,
     PARAM_DATASET_DIGEST,
@@ -36,103 +40,12 @@ from .session_keys import (
     PARAM_MATCH_VIEW,
     REPLAY_FIXATIONS_PARAM,
 )
-from .view_request import LINK_ALIASES, encode_link
+from .view_request import LINK_ALIASES, ViewRequest, encode_link
 
 #: The host a link names: the app on this computer.
 LOCAL_HOST = "localhost"
 #: Streamlit's own port, and `scanpath-studio run`'s.
 DEFAULT_PORT = 8501
-
-#: Keywords whose value is the session key's, under another name.
-_SAME_VALUE = {
-    "show_words": "global_show_words",
-    "show_fixations": "global_show_fix",
-    "show_order": "global_show_order",
-    "show_saccades": "global_show_saccades",
-    "show_saccade_arrows": "global_show_saccade_arrows",
-    "show_heatmap": "global_show_heatmap",
-    "show_raw_gaze": "global_show_raw_gaze",
-    "show_coordinate_grid": "global_show_coordinate_grid",
-    "reverse_x_axis": "global_reverse_x_axis",
-    "reverse_y_axis": "global_reverse_y_axis",
-    "heatmap_style": "global_heatmap_style",
-    "heatmap_norm": "global_heatmap_norm",
-    "heatmap_colorscale": "global_heatmap_colorscale",
-    "fixation_colorscale": "global_fixation_colorscale",
-    "fixation_color_range": "global_fixation_color_range",
-    "heatmap_range": "global_heatmap_color_range",
-    "x_field": "global_x_field",
-    "y_field": "global_y_field",
-    "fixation_color": "global_fixation_color",
-    "fixation_symbol": "global_fixation_symbol",
-    "hollow_fixations": "global_hollow_fixations",
-    "redact_text": "global_redact_text",
-    "marker_size_range": "global_marker_size_range",
-    "marker_size_scale": "global_marker_size_scale",
-    "marker_duration_range": "global_marker_duration_range",
-    "duration_size_legend": "global_duration_size_legend",
-    "fixation_snap_to_line": "global_fixation_snap_to_line",
-    "fixation_snap_position": "global_fixation_snap_position",
-    "fixation_hover_fields": "global_fixation_hover_fields",
-    "word_hover_fields": "global_word_hover_fields",
-    "word_hover_measure": "global_word_hover_measure",
-    "saccade_color": "global_saccade_color",
-    "saccade_width": "global_saccade_width",
-    "saccade_color_mode": "global_saccade_color_mode",
-    "saccade_type_legend": "global_saccade_type_legend",
-    "show_color_legend": "global_show_color_legend",
-    "show_highlight_legend": "global_show_highlight_legend",
-    "saccade_render_mode": "global_saccade_render_mode",
-    "fit_to_monitor": "global_fit_to_monitor",
-    "critical_span_style": "global_critical_span_style",
-    "highlight_column": "global_highlight_column",
-    "span_border_color": "global_span_border_color",
-    "text_color": "global_text_color",
-    "highlight_text_color": "global_highlight_text_color",
-    "line_spacing": "global_line_spacing",
-    "scale_text_to_boxes": "global_scale_text_to_boxes",
-    "raw_gaze_color": "global_raw_gaze_color",
-    "raw_gaze_marker_size": "global_raw_gaze_marker_size",
-    "raw_gaze_opacity": "global_raw_gaze_opacity",
-    "word_box_color": "global_word_box_color",
-    "word_box_line_opacity": "global_word_box_line_opacity",
-    "word_box_fill_color": "global_word_box_fill_color",
-    "word_box_fill_opacity": "global_word_box_fill_opacity",
-    "illustration_text": "global_illustration_text",
-    "title_font_size": "global_title_font_size",
-    "caption_font_size": "global_caption_font_size",
-    "caption_color": "global_caption_color",
-    "show_credit": "global_show_credit",
-    "show_plot_frame": "global_show_plot_frame",
-    "plot_frame_color": "global_plot_frame_color",
-    "coordinate_grid_font_size": "global_coordinate_grid_font_size",
-    "saccade_arrow_size": "global_saccade_arrow_size",
-    "fixation_outline_width": "global_fixation_outline_width",
-    "fixation_outline_color": "global_fixation_outline_color",
-    # The stimulus page's opacity: the API names it after the background
-    # image it draws, the rail after the stimulus.
-    "background_image_opacity": "global_stimulus_image_opacity",
-    "anim_grid_step_ms": "global_anim_grid_step_ms",
-    "anim_max_frames": "global_anim_max_frames",
-    "palette": "global_palette",
-    # The replay's player.
-    "playback_speed": "single_playback_speed",
-    "autoplay": "global_anim_autoplay",
-    "grow_fixations": "global_anim_grow_fixations",
-    "fade_fixations": "global_anim_fade_fixations",
-    "grow_start": "global_anim_grow_start",
-    "fade_opacity": "global_anim_fade_opacity",
-    **{name: f"global_{name}" for name in (*INDEX_LABEL_OPTIONS, *MARK_OPACITIES)},
-    **{
-        f"{bar}_colorbar_{part}": f"global_{bar}_colorbar_{part}"
-        for bar in ("fixation", "heatmap")
-        for part in ("orientation", "tickangle", "tickfont_size", "thickness")
-    },
-    **{
-        f"show_{bar}_colorbar": f"global_show_{bar}_colorbar"
-        for bar in ("fixation", "heatmap")
-    },
-}
 
 #: Keywords whose ``None`` is the rail's *Auto* box: ``None`` ticks it, a
 #: value unticks it and sets the value. Keyword → (Auto key, value key).
@@ -156,7 +69,7 @@ _AUTO_VALUE = {
 _LINE_STYLE_LABELS = {dash: label for label, dash in SACCADE_DASH_OPTIONS.items()}
 
 
-def _saccade_style(value) -> dict:
+def _saccade_style(value: object) -> dict[str, Any]:
     """The API's Plotly dash name (``"dash"``), or the rail's label (``"Dashed"``)."""
     text = str(value)
     if text in SACCADE_DASH_OPTIONS:
@@ -169,12 +82,12 @@ def _saccade_style(value) -> dict:
     )
 
 
-def _heatmap_metric(value) -> dict:
+def _heatmap_metric(value: object) -> dict[str, Any]:
     # The API's ``None`` is the rail's *Fixation count*.
     return {"global_heatmap_metric": "counts" if value is None else value}
 
 
-def _background_color(value) -> dict:
+def _background_color(value: object) -> dict[str, Any]:
     from .controls import BG_CUSTOM_CHOICE
 
     color = str(value)
@@ -187,7 +100,7 @@ def _background_color(value) -> dict:
     return {"global_bg_choice": BG_CUSTOM_CHOICE, "global_bg_custom": color}
 
 
-def _fixation_flags(value) -> dict:
+def _fixation_flags(value: Mapping[str, Mapping[str, Any]] | None) -> dict[str, Any]:
     """The API's flags name only the categories that are on; the rest are off."""
     flags = dict(value or {})
     unknown = set(flags) - set(FIXATION_FLAG_CATEGORIES)
@@ -214,7 +127,7 @@ def _fixation_flags(value) -> dict:
     return state
 
 
-def _saccade_class_colors(value) -> dict:
+def _saccade_class_colors(value: Mapping[str, str] | None) -> dict[str, Any]:
     colors = {**SACCADE_CLASS_COLORS, **dict(value or {})}
     unknown = set(colors) - set(SACCADE_CLASS_COLORS)
     if unknown:
@@ -240,7 +153,7 @@ def _saccade_class_colors(value) -> dict:
     }
 
 
-def _saccade_classes(value) -> dict:
+def _saccade_classes(value: Iterable[str]) -> dict[str, Any]:
     """In the rail's order; an unknown class is left for the reader's check
     to name."""
     classes = [str(cls) for cls in value]
@@ -256,7 +169,7 @@ def _saccade_classes(value) -> dict:
     }
 
 
-def _illustration_label(value) -> dict:
+def _illustration_label(value: object) -> dict[str, Any]:
     labels = {"auto": "Auto", "show": "Show", "hide": "Hide"}
     key = str(value).lower()
     if key not in labels:
@@ -266,14 +179,14 @@ def _illustration_label(value) -> dict:
     return {"global_illustration_label": labels[key]}
 
 
-def _fix_index_range(value) -> dict:
+def _fix_index_range(value: object) -> dict[str, Any]:
     """The fixation-index slider's window: 1-based, both ends inclusive."""
     from .figure_fields import fixation_window
 
     return {"single_fix_range": list(fixation_window(value))}
 
 
-def _legend_layout(value) -> dict:
+def _legend_layout(value: Mapping[str, Any] | None) -> dict[str, Any]:
     """The legends moved off *Auto*; a link says nothing of the others, as
     Share writes it."""
     from .plots import _legend_is_moved, normalize_legend_layout
@@ -287,7 +200,7 @@ def _legend_layout(value) -> dict:
 
 
 #: Keywords that become more than one session key, or a key in another form.
-_CONVERTED: dict[str, Callable[[object], dict]] = {
+_CONVERTED: dict[str, Callable[[Any], dict[str, Any]]] = {
     "saccade_style": _saccade_style,
     "heatmap_metric": _heatmap_metric,
     "background_color": _background_color,
@@ -309,6 +222,19 @@ _CONVERTED: dict[str, Callable[[object], dict]] = {
     },
 }
 
+# A scalar figure option uses its registered widget unless its value needs
+# translating. Recording setup is supplied separately.
+_SAME_VALUE = {
+    field.name: field.state_key
+    for field in LINK_FIELDS
+    if (
+        field.name in BY_NAME
+        and not isinstance(BY_NAME[field.name], Context)
+        and field.name not in {"show_legend", "compare_stimulus", "layout"}
+        or field.name in {"palette", "playback_speed"}
+    )
+    and field.name not in (_CONVERTED.keys() | _AUTO_VALUE.keys() | {"color_by"})
+}
 #: Every figure keyword a link carries.
 LINKED_OPTIONS = frozenset(
     {*_SAME_VALUE, *_AUTO_VALUE, *_CONVERTED, "color_by", "color_by_line"}
@@ -361,18 +287,7 @@ _NONE_KEEPS = frozenset(
 )
 
 
-def options_state(options: Mapping) -> dict:
-    """The session keys the rail holds for these figure keywords.
-
-    ``None`` for a keyword leaves the app's own value, as a keyword left out
-    does, except where ``None`` is the API's own choice the rail can show: the
-    fixation-count heatmap, no fixation flags, the stock saccade colours,
-    every legend on *Auto*, and each *Auto* box.
-
-    Raises:
-        TypeError: A keyword that is no figure option a link carries.
-        ValueError: A value that has no rail equivalent.
-    """
+def _validate_options(options: Mapping[str, Any]) -> None:
     unknown = sorted(set(options) - LINKED_OPTIONS)
     if unknown:
         reasons = [
@@ -390,7 +305,22 @@ def options_state(options: Mapping) -> dict:
                 "(api.figure_options() lists them)"
             )
         raise TypeError("app_link: " + ", and ".join(parts) + ".")
-    state: dict = {}
+
+
+def options_state(options: Mapping[str, Any]) -> dict[str, Any]:
+    """The session keys the rail holds for these figure keywords.
+
+    ``None`` for a keyword leaves the app's own value, as a keyword left out
+    does, except where ``None`` is the API's own choice the rail can show: the
+    fixation-count heatmap, no fixation flags, the stock saccade colours,
+    every legend on *Auto*, and each *Auto* box.
+
+    Raises:
+        TypeError: A keyword that is no figure option a link carries.
+        ValueError: A value that has no rail equivalent.
+    """
+    _validate_options(options)
+    state: dict[str, Any] = {}
     for name, value in options.items():
         if name in _SAME_VALUE:
             # A link writes no empty value (`settings_params`): ``None`` and
@@ -443,18 +373,60 @@ def _check_link_values(params: Mapping[str, str]) -> None:
             raise ValueError(f"{name}={raw} is outside the app's range {lo}–{hi}.")
 
 
+@dataclass(frozen=True)
+class LinkSource:
+    """The local dataset name and its portable identity when one is available."""
+
+    name: str
+    share_id: str | None = None
+    digest: str | None = None
+
+    def params(self, aliases: Mapping[str, str] | None) -> dict[str, str]:
+        name = str(self.name or "").strip()
+        if not name:
+            raise ValueError("Name the dataset the link opens.")
+        builtin = (
+            None
+            if self.share_id or self.digest
+            else builtin_source_params(name, aliases)
+        )
+        params = builtin or {PARAM_DATASET: name}
+        if self.share_id:
+            params[PARAM_DATASET_ID] = str(self.share_id)
+        if self.digest:
+            params[PARAM_DATASET_DIGEST] = str(self.digest)
+        return params
+
+
+def _match_params(match: str | None, match_view: str | None) -> dict[str, str]:
+    params: dict[str, str] = {}
+    if match is not None:
+        if not isinstance(match, str):
+            raise TypeError(f"match is a field name, not {type(match).__name__}.")
+        if not match.strip():
+            raise ValueError("Name the field match= matches on, or leave it out.")
+        params[PARAM_MATCH] = match
+    if match_view is not None:
+        from .session_keys import MATCH_VIEW_LINK_VALUES
+
+        if match is None:
+            raise ValueError("match_view= is the view of a match=: pass match= too.")
+        match_kind = str(match_view).strip().lower()
+        if match_kind not in MATCH_VIEW_LINK_VALUES:
+            raise ValueError(
+                f"match_view is one of {', '.join(MATCH_VIEW_LINK_VALUES)}; "
+                f"got {match_view!r}."
+            )
+        params[PARAM_MATCH_VIEW] = match_kind
+    return params
+
+
 def link_query(
-    dataset: str,
-    participant: str | None = None,
-    trial: str | None = None,
+    view: ViewRequest,
+    source: LinkSource,
     *,
-    screen: str | None = None,
-    animate: bool = False,
     match: str | None = None,
     match_view: str | None = None,
-    options: Mapping | None = None,
-    share_id: str | None = None,
-    digest: str | None = None,
     aliases: Mapping[str, str] | None = None,
 ) -> str:
     """The query string of a link to ``dataset``'s reading, URL-encoded, no ``?``.
@@ -467,51 +439,26 @@ def link_query(
     """
     from .url_state import settings_params
 
-    name = str(dataset or "").strip()
-    if not name:
-        raise ValueError("Name the dataset the link opens.")
-    builtin = None if share_id or digest else builtin_source_params(name, aliases)
-    params = builtin or {PARAM_DATASET: name}
-    if share_id:
-        params[PARAM_DATASET_ID] = str(share_id)
-    if digest:
-        params[PARAM_DATASET_DIGEST] = str(digest)
-    if participant not in (None, ""):
-        params["participant"] = _id_text(participant)
-    if trial not in (None, ""):
-        params["trial_id"] = _id_text(trial)
-    if screen not in (None, ""):
-        if trial in (None, ""):
+    params = source.params(aliases)
+    if view.participant:
+        params["participant"] = view.participant
+    if view.trial:
+        params["trial_id"] = view.trial
+    if view.screen:
+        if not view.trial:
             raise ValueError("A screen belongs to a trial: pass trial= with screen=.")
-        params["screen"] = _id_text(screen)
-    if match is not None:
-        if not isinstance(match, str):
-            raise TypeError(f"match is a field name, not {type(match).__name__}.")
-        if not match.strip():
-            raise ValueError("Name the field match= matches on, or leave it out.")
-        params[PARAM_MATCH] = match
-    if match_view is not None:
-        from .session_keys import MATCH_VIEW_LINK_VALUES
-
-        if match is None:
-            raise ValueError("match_view= is the view of a match=: pass match= too.")
-        view = str(match_view).strip().lower()
-        if view not in MATCH_VIEW_LINK_VALUES:
-            raise ValueError(
-                f"match_view is one of {', '.join(MATCH_VIEW_LINK_VALUES)}; "
-                f"got {match_view!r}."
-            )
-        params[PARAM_MATCH_VIEW] = view
-    state = options_state(options or {})
+        params["screen"] = view.screen
+    params.update(_match_params(match, match_view))
+    state = options_state(view.settings)
     if state:
         # A link with layer switches and no duration scale is read as one
         # written before the fixed scale existed (`_apply_url_preset`), so the
         # scale always travels beside them, as Share writes it.
-        state.setdefault("global_marker_size_scale", _default_marker_size_scale())
+        state.setdefault("global_marker_size_scale", DEFAULT_MARKER_SIZE_SCALE)
     settings = settings_params(state)
     _check_link_values(settings)
     params.update(settings)
-    if animate:
+    if view.mode.animates:
         params["tab"] = "animation"
         # A linked replay draws fixations unless it says not to, as Share
         # writes it (`_build_share_query`).
@@ -542,11 +489,14 @@ def builtin_source_params(
     )
 
     registry = public_dataset_registry()
-    aliases = aliases or {}
     wanted = name.casefold()
 
     def named(choice: str) -> bool:
-        shown = (choice, picker_name_for(choice, registry), aliases.get(choice))
+        shown = (
+            choice,
+            picker_name_for(choice, registry),
+            aliases.get(choice) if aliases else None,
+        )
         return any(str(n).casefold() == wanted for n in shown if n)
 
     for choice, token in _SHAREABLE_SOURCES.items():
@@ -558,19 +508,13 @@ def builtin_source_params(
     return None
 
 
-def _id_text(value) -> str:
+def reading_id(value: object) -> str:
     """An ID as the app spells it (`data.stable_id`): ``101.0`` is ``"101"``."""
     import pandas as pd
 
     from .data import stable_id
 
-    return str(stable_id(pd.Series([value])).iloc[0])
-
-
-def _default_marker_size_scale() -> str:
-    from .constants import DEFAULT_MARKER_SIZE_SCALE
-
-    return DEFAULT_MARKER_SIZE_SCALE
+    return "" if value in (None, "") else str(stable_id(pd.Series([value])).iloc[0])
 
 
 def local_url(query: str, port: int = DEFAULT_PORT) -> str:

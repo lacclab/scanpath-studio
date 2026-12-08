@@ -169,7 +169,7 @@ def reading(
     prefix = [
         *spec["idx_trails"],
         spec["idx_order"],
-        *(o["idx"] for o in spec["flag_overlays"]),
+        *spec["idx_flags"],
     ]
     run = {
         "label": spec["label"] if comparing else "",
@@ -194,7 +194,7 @@ def reading(
     if grow or fade:
         run["trails"] = [
             slots[idx]
-            for idx in [*spec["idx_trails"], *(o["idx"] for o in spec["flag_overlays"])]
+            for idx in [*spec["idx_trails"], *spec["idx_flags"]]
             if slots.get(idx) is not None
         ]
         run["grow"] = bool(grow)

@@ -2248,31 +2248,28 @@ def _multipleye_read_reading_measures(
     A reader can have several files for one stimulus (a practice run of a
     stimulus also read for real, a restarted trial), while the fixations of all
     of them form the one reading ``<session>_<stimulus>``. Merging every file
-    would repeat each of that reader's word boxes once per file, so one is kept:
-    of the files with measures in them, the non-practice one first, then the one
-    with the most fixated words (an export lists every word, read or not, so an
-    aborted attempt has as many rows as the full run), then the most rows, then
-    the lowest trial number. The others are named in a warning. Files of stimuli
-    outside this load are left out."""
+    would repeat each of that reader's word boxes once per file, so one is kept,
+    as `_rm_rank` orders them; the others are named in a warning. Files of
+    stimuli outside this load are left out."""
     frames = []
     for (session, stimulus), files in _multipleye_rm_files(
         root / "reading_measures", sessions, stim_namemap
     ).items():
         read = [
-            (practice, -_fixated_words(df), -len(df), trial, path.name, df)
+            (_rm_rank(df, practice=practice, trial=trial, name=path.name), path, df)
             for practice, trial, path in files
             if (df := _multipleye_rm_frame(path)) is not None
         ]
         if not read:
             _LOGGER.warning(
-                "MultiplEYE: no reading measures in %s for reader %s and %s.",
+                "MultiplEYE: no reading measures in %s for reader %s, stimulus %s.",
                 ", ".join(sorted(path.name for _p, _t, path in files)),
                 session,
                 stimulus,
             )
             continue
-        read.sort(key=lambda candidate: candidate[:5])
-        *_rank, used, df = read[0]
+        _rank, kept, df = min(read, key=lambda candidate: candidate[0])
+        used = kept.name
         if len(files) > 1:
             skipped = sorted(path.name for _p, _t, path in files if path.name != used)
             _LOGGER.warning(
@@ -2299,13 +2296,17 @@ _FIXATION_MEASURES = (
 )
 
 
-def _fixated_words(rm: pd.DataFrame) -> int:
-    """How many words a reading-measures file records as fixated."""
+def _rm_rank(
+    rm: pd.DataFrame, *, practice: bool, trial: int, name: str
+) -> tuple[bool, bool, int, int, int, str]:
+    """Sorts first the reading-measures file to keep of a reader's several for
+    one stimulus: one that records a fixated word, then not a practice run, then
+    the most fixated words (an export lists every word, read or not, so an
+    aborted attempt has as many rows as the full run), then the most rows, then
+    the lowest trial number."""
     cols = [c for c in _FIXATION_MEASURES if c in rm.columns]
-    if not cols:
-        return 0
-    values = rm[cols].apply(pd.to_numeric, errors="coerce").fillna(0)
-    return int((values > 0).any(axis=1).sum())
+    fixated = int((rm[cols].fillna(0) > 0).any(axis=1).sum()) if cols else 0
+    return (fixated == 0, practice, -fixated, -len(rm), trial, name)
 
 
 def _multipleye_rm_frame(path: Path) -> pd.DataFrame | None:
@@ -2321,8 +2322,12 @@ def _multipleye_rm_frame(path: Path) -> pd.DataFrame | None:
         return None
     if df.empty or "page" not in df.columns or "word_idx" not in df.columns:
         return None
-    cols = ["page", "word_idx"] + [c for c in MULTIPLEYE_RM_MAP if c in df.columns]
-    df = df[cols].rename(columns=MULTIPLEYE_RM_MAP)
+    measures = [c for c in MULTIPLEYE_RM_MAP if c in df.columns]
+    df = df[["page", "word_idx", *measures]].rename(columns=MULTIPLEYE_RM_MAP)
+    # A measure is a number: a missing-value marker such as EyeLink's "." reads
+    # as missing rather than failing the comparisons below.
+    renamed = [MULTIPLEYE_RM_MAP[c] for c in measures]
+    df[renamed] = df[renamed].apply(pd.to_numeric, errors="coerce")
     if "IA_REGRESSION_IN_COUNT" in df.columns:
         df["IA_REGRESSION_IN"] = (df["IA_REGRESSION_IN_COUNT"] > 0).astype(int)
     if "IA_REGRESSION_OUT_COUNT" in df.columns:

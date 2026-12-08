@@ -4798,9 +4798,13 @@ def _open_when_ready(url: str, port: int, wait_s: float = 120.0) -> None:
 def open_link(argv: list[str]) -> None:
     """Open the app on a dataset, a reading and a figure (`api.app_link`)."""
     parser = _open_parser()
-    # `--compare-with` is gone from render too; open never took scanpath B.
-    render_only = {*parser.get_default("_render_only"), "--compare-with"}
     given = [word.split("=")[0] for word in argv if word.startswith("-")]
+    if "--compare-with" in given:
+        parser.error(
+            "--compare-with is gone, and a link has no scanpath B; render names "
+            "B with --compare-participant ID --compare-trial ID."
+        )
+    render_only = parser.get_default("_render_only")
     refused = [flag for flag in given if flag in render_only]
     if refused:
         parser.error(

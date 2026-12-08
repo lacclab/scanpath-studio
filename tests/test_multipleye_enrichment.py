@@ -782,7 +782,13 @@ def test_duplicate_reading_measures_files_do_not_multiply_word_rows(tmp_path):
         # Aborted after one word, with a row for every word, as an export has.
         "page,word_idx,FFD,TFC\npage_1,0,999,1\npage_1,1,0,0\n"
         "page_2,0,0,0\npage_2,1,0,0\n",
+        # The same, with EyeLink's "." for the words it never reached.
+        "page,word_idx,FFD,TFC,TRC_in\npage_1,0,999,1,0\npage_1,1,.,.,.\n"
+        "page_2,0,.,.,.\npage_2,1,.,.,.\n",
+        # As many words fixated as the full run, in fewer rows.
+        "page,word_idx,FFD,TFC\npage_1,0,999,2\npage_1,1,999,1\npage_2,0,999,1\n",
         'page,word_idx\npage_1,0\n\x00\x00,"\n',  # cut off mid-record
+        "page,word_idx,FFD\npage_1,0,\xe9\n".encode("latin-1"),  # not UTF-8
     ],
 )
 def test_an_empty_or_partial_first_attempt_never_beats_the_full_run(
@@ -794,7 +800,10 @@ def test_an_empty_or_partial_first_attempt_never_beats_the_full_run(
     session_dir = root / "reading_measures" / READER_A
     full = session_dir / f"{READER_A}_trial_1_Lit_Demo_reading_measures.csv"
     full.rename(session_dir / f"{READER_A}_trial_9_Lit_Demo_reading_measures.csv")
-    full.write_text(first_attempt)
+    if isinstance(first_attempt, bytes):
+        full.write_bytes(first_attempt)
+    else:
+        full.write_text(first_attempt)
     words, fixations = datasets.load_multipleye(root, names="canonical")
 
     _assert_canonical_intact(words, fixations)
@@ -818,6 +827,43 @@ def test_a_real_run_beats_a_practice_run_with_more_rows(tmp_path):
     )
     words, _fixations = datasets.load_multipleye(root, names="canonical")
 
+    assert _word_row(words, READER_A, LIT_P1, 0)["first_fixation_ms"] == 210
+
+
+def test_a_practice_run_with_measures_beats_a_real_run_with_none(tmp_path):
+    """A real attempt stopped before its first fixation records no fixated word,
+    so the practice run of the same stimulus keeps the reading's measures."""
+    root = build_multipleye_tree(tmp_path)
+    session_dir = root / "reading_measures" / READER_A
+    real = session_dir / f"{READER_A}_trial_1_Lit_Demo_reading_measures.csv"
+    real.rename(
+        session_dir / f"{READER_A}_PRACTICE_trial_1_Lit_Demo_reading_measures.csv"
+    )
+    zeros = {
+        k: [0] * 4 if k not in ("page", "word_idx") else v
+        for k, v in _READING_MEASURES[READER_A].items()
+    }
+    pd.DataFrame(zeros).to_csv(real, index=False)
+    words, _fixations = datasets.load_multipleye(root, names="canonical")
+
+    assert _word_row(words, READER_A, LIT_P1, 0)["first_fixation_ms"] == 210
+
+
+def test_a_non_numeric_measure_reads_as_missing(tmp_path):
+    root = build_multipleye_tree(tmp_path)
+    path = (
+        root
+        / "reading_measures"
+        / READER_A
+        / f"{READER_A}_trial_1_Lit_Demo_reading_measures.csv"
+    )
+    rows = pd.DataFrame(_READING_MEASURES[READER_A]).astype(object)
+    rows.loc[1, ["FFD", "TRC_in"]] = "."
+    rows.to_csv(path, index=False)
+    words, fixations = datasets.load_multipleye(root, names="canonical")
+
+    _assert_canonical_intact(words, fixations)
+    assert pd.isna(_word_row(words, READER_A, LIT_P1, 1)["first_fixation_ms"])
     assert _word_row(words, READER_A, LIT_P1, 0)["first_fixation_ms"] == 210
 
 

@@ -208,9 +208,9 @@ def test_a_removed_flag_names_its_replacement(argv, advice, capsys):
     assert "Did you mean" not in err
 
 
-def test_open_says_compare_with_is_render_s(capsys):
+def test_open_says_compare_with_is_gone_and_a_link_has_no_scanpath_b(capsys):
     with pytest.raises(SystemExit):
         cli.main(["open", "D", "--compare-with", "p1:t1", "--print"])
     err = capsys.readouterr().err
-    assert "--compare-with: render's, not open's" in err
-    assert "--compare-participant" not in err
+    assert "--compare-with is gone, and a link has no scanpath B" in err
+    assert "render names B with --compare-participant" in err

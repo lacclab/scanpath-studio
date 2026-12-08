@@ -22,6 +22,7 @@
 - A saved file whose format version is not a plain whole number (null, true, 2.5, "abc", " 10", "+10") is refused as not that kind of file rather than read as a guessed format, and a settings, designs or saved-work file nested too deeply to read is refused instead of stopping the app; a version written as "2" or 2.0 reads as 2 in every saved file.
 - A draft file, analysis recipe, cohort snapshot, saved work or EyeLink study folder from a newer version of Scanpath Studio now says it comes from a newer version, names both format versions and says to update, in place of the message each one gave before.
 - Corpus Analysis → Per participant's views no longer go through every participant's rows on every click: Fixation duration over time, Saccade vs fixation duration, Per-trial trend, and, with `SCANPATH_EXPERIMENTAL=1`, Reading summary, Progressive vs regressive and Landing-position curve (Reading summary saves about 0.7 s a click on the demo).
+- Importing an annotations file in a newer format now shows a notice in the app or a warning in a script and reads the fields this version recognizes.
 - The Python API and render command reject figure options outside their documented ranges. Share links report and skip those values while applying the other settings.
 
 ### Removed

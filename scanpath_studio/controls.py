@@ -10677,8 +10677,11 @@ def _render_metadata_filters(
 
 
 def _metadata_narrowing(
-    grain: str, prefix: str, recipe: dict, keys: Callable[[], frozenset] | None = None
-) -> tuple:
+    grain: str,
+    prefix: str,
+    recipe: dict[str, Any],
+    keys: Callable[[], frozenset[tuple[str, str]]] | None = None,
+) -> tuple[set[Any] | None, tuple[str, ...]]:
     """``(ids | None, widget keys)`` for ``grain``'s active metadata filters.
 
     The ids are reader ids, text ids, or ``(participant_id, trial_id)`` keys —
@@ -10699,7 +10702,7 @@ def _metadata_narrowing(
     selections: dict[str, list] = {}
     ranges: dict[str, tuple] = {}
     keep_unknown: dict[str, bool] = {}
-    widget_keys: list = []
+    widget_keys: list[str] = []
     for field in attached.fields:
         key = metadata_filter_key(field.name, prefix, grain)
         chosen = st.session_state.get(key)

@@ -17,6 +17,7 @@ import weakref
 import zipfile
 from collections import OrderedDict
 from collections.abc import Callable, Hashable, Iterable, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field, replace
 from importlib import resources
 from pathlib import Path
@@ -8227,7 +8228,9 @@ def text_ids(*frames: pd.DataFrame | None) -> set[str]:
     return found
 
 
-def filter_frame_to_keys(frame: pd.DataFrame, keys: set | frozenset) -> pd.DataFrame:
+def filter_frame_to_keys(
+    frame: pd.DataFrame, keys: AbstractSet[tuple[str, ...]]
+) -> pd.DataFrame:
     """Keep only rows whose ``(participant_id, trial_id)`` is in ``keys``.
 
     Single-frame counterpart of :func:`filter_to_keys`. The raw-gaze
@@ -8258,7 +8261,7 @@ def dataset_part_catalog(
 def filter_to_keys(
     words: pd.DataFrame,
     fixations: pd.DataFrame,
-    keys: set | frozenset,
+    keys: AbstractSet[tuple[str, ...]],
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Keep only rows whose (participant_id, trial_id) is in ``keys``.
 

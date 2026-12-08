@@ -12,7 +12,7 @@ import plotly.graph_objects as go
 import pytest
 
 from scanpath_studio import animation_export, export
-from scanpath_studio.export import HTML_SELF_CONTAINED_KEY, ExportOptions
+from scanpath_studio.export import ExportOptions
 from scanpath_studio.export_status import (
     ExportStage,
     ExportStatus,
@@ -423,8 +423,12 @@ def test_self_contained_html_is_asked_only_for_html(monkeypatch, fmt, shown):
     at = _static_export_run(fmt)
 
     assert not at.exception, at.exception
-    keys = [checkbox.key for checkbox in at.checkbox]
-    assert (HTML_SELF_CONTAINED_KEY in keys) is shown
+    choices = [
+        widget
+        for widget in at.checkbox
+        if widget.label.startswith("Self-contained HTML")
+    ]
+    assert bool(choices) is shown
 
 
 def test_the_browser_image_button_mounts():

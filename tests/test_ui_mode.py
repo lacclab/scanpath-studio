@@ -932,7 +932,7 @@ def test_simple_export_has_no_bundle():
     headings = [str(m.value) for m in at.markdown]
     assert any("Current figure" in h for h in headings)
     assert not any(e.label == "Export bundle" for e in at.expander)
-    assert not [r for r in at.radio if r.key == "bulk_export_scope"]
+    assert not [r for r in at.radio if r.label == "Trials to include"]
 
 
 def test_advanced_export_keeps_the_bundle():
@@ -1261,9 +1261,10 @@ def _move_off_current_value(widget, kind: str) -> bool:
 def test_a_trip_through_essentials_keeps_every_export_choice():
     """The bulk-export panel's choices survive Full → Essentials → Full.
 
-    Essentials draws no bulk-export panel, so a control there without
-    `persist_state` loses its value on the trip. Every keyed control the panel
-    draws, and every one those choices reveal, is moved off its value first."""
+    Change each available control, including those revealed by other choices,
+    before leaving the panel."""
+    from tests.conftest import editor_owners
+
     prefix = "bulk_export"
     at = _boot(mode="full")
     at.session_state["single_subtab"] = tabs.SUBTAB_EXPORT
@@ -1274,9 +1275,10 @@ def test_a_trip_through_essentials_keeps_every_export_choice():
     # moving whatever is newly drawn until nothing new appears.
     for _ in range(4):
         fresh = []
+        owners = editor_owners(at)
         for kind in _PANEL_WIDGETS:
             for widget in getattr(at, kind):
-                key = getattr(widget, "key", None) or ""
+                key = owners.get(widget.key, "")
                 if (
                     key.startswith(prefix)
                     and key not in moved

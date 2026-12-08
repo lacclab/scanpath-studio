@@ -20,6 +20,7 @@ from scanpath_studio.export import (
     render_pattern,
     resolve_export_path,
 )
+from tests.conftest import editor_key
 
 
 @pytest.fixture
@@ -325,7 +326,9 @@ def test_the_example_shows_the_name_a_clashing_pattern_gets():
         return next(c.value for c in at.caption if c.value.startswith("Example:"))
 
     assert example() == "Example: `per_trial/p1__t1/figure.pdf`"
-    at.text_input(key="bulk_path_pattern").set_value("README.md").run(timeout=30)
+    at.text_input(key=editor_key(at, "bulk_path_pattern")).set_value("README.md").run(
+        timeout=30
+    )
     assert not at.exception, at.exception
     assert not at.error, [e.value for e in at.error]
     assert example().startswith("Example: `README-2.md` (`README.md` is taken")
@@ -462,29 +465,29 @@ def test_invalid_pattern_disables_build_and_preview_matches_real_html_and_table_
         ):
             assert expected in archive.namelist()
 
-    at.pills(key="bulk_export_figfmts").set_value(["HTML"]).run()
+    at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value(["HTML"]).run()
     assert_example("per_trial/p1__t1/figure.html")
-    at.text_input(key="bulk_export_path_pattern").set_value(
+    at.text_input(key=editor_key(at, "bulk_export_path_pattern")).set_value(
         "{missing}/{artifact}.{ext}"
     ).run()
     assert build().disabled
     assert (
-        at.text_input(key="bulk_export_path_pattern").value
+        at.text_input(key=editor_key(at, "bulk_export_path_pattern")).value
         == "{missing}/{artifact}.{ext}"
     )
     assert any("{missing}" in err.value for err in at.error)
     assert not any(c.value.startswith("Example:") for c in at.caption)
-    at.text_input(key="bulk_export_path_pattern").set_value("README.md")
-    at.pills(key="bulk_export_figfmts").set_value([])
-    at.toggle(key="bulk_export_cfg").set_value(False)
-    at.pills(key="bulk_export_tabular").set_value(["Fixations"])
-    at.radio(key="bulk_export_scope").set_value("This trial").run()
+    at.text_input(key=editor_key(at, "bulk_export_path_pattern")).set_value("README.md")
+    at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value([])
+    at.toggle(key=editor_key(at, "bulk_export_cfg")).set_value(False)
+    at.pills(key=editor_key(at, "bulk_export_tabular")).set_value(["Fixations"])
+    at.radio(key=editor_key(at, "bulk_export_scope")).set_value("This trial").run()
     assert_example("README-2.md")
-    at.text_input(key="bulk_export_path_pattern").set_value(
+    at.text_input(key=editor_key(at, "bulk_export_path_pattern")).set_value(
         "{participant_id}/{n_fixations}-{artifact}.{ext}"
     ).run()
     assert_example("p2/1-fixations.csv")
-    at.toggle(key="bulk_export_combine").set_value(True).run()
+    at.toggle(key=editor_key(at, "bulk_export_combine")).set_value(True).run()
     assert_example("aggregate/all_fixations.csv")
 
 
@@ -512,7 +515,9 @@ def test_the_contents_preview_is_planned_once_per_choice(monkeypatch):
     at.run()
     assert len(planned) == 1 and at.dataframe[0].value.equals(rows)
     pattern = "{participant_id}/{artifact}.{ext}"
-    at.text_input(key="bulk_export_path_pattern").set_value(pattern).run()
+    at.text_input(key=editor_key(at, "bulk_export_path_pattern")).set_value(
+        pattern
+    ).run()
     assert planned == [planned[0], pattern]
     assert "p1/plot_config.json" in set(at.dataframe[0].value["Path"])
     at.run()
@@ -541,7 +546,7 @@ def test_a_replaced_disk_bundle_stays_downloadable_for_a_grace_period(monkeypatc
     monkeypatch.setattr(export_archive, "_SMALL_ZIP", 0)
     monkeypatch.setattr(export_archive, "Timer", Timer)
     at = AppTest.from_function(_real_bundle_panel).run()
-    at.pills(key="bulk_export_figfmts").set_value(["HTML"]).run()
+    at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value(["HTML"]).run()
 
     def build():
         next(b for b in at.button if b.label == "Build export").click().run()
@@ -551,7 +556,7 @@ def test_a_replaced_disk_bundle_stays_downloadable_for_a_grace_period(monkeypatc
     first = build()
     # Any change of setting retires the bundle; its pieces stay for the
     # download that may still be reading them.
-    at.toggle(key="bulk_export_cfg").set_value(False).run()
+    at.toggle(key=editor_key(at, "bulk_export_cfg")).set_value(False).run()
     gc.collect()
     assert "_bulk_export_cache" not in at.session_state
     assert (first / "0.part").is_file()
@@ -559,7 +564,7 @@ def test_a_replaced_disk_bundle_stays_downloadable_for_a_grace_period(monkeypatc
     # A session keeps one retired bundle: the next one deletes the earlier.
     second = build()
     assert (first / "0.part").is_file()
-    at.toggle(key="bulk_export_cfg").set_value(True).run()
+    at.toggle(key=editor_key(at, "bulk_export_cfg")).set_value(True).run()
     assert not first.exists() and timers[0].cancelled
     assert (second / "0.part").is_file()
     timers[1].function()

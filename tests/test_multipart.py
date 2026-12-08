@@ -37,7 +37,7 @@ from scanpath_studio.tabs import (
     _c_derived_tables,
     _part_catalog_for_display,
 )
-from tests.conftest import plan_export
+from tests.conftest import editor_key, plan_export
 
 
 def _multipart_navigator_app():
@@ -865,7 +865,7 @@ def test_export_panel_offers_a_screens_picker():
     from streamlit.testing.v1 import AppTest
 
     at = AppTest.from_function(_export_options_app).run()
-    picker = at.multiselect(key="export_screens")
+    picker = at.multiselect(key=editor_key(at, "export_screens"))
     assert picker.options == ["intro", "question"]
     assert any("screens=None" in md.value for md in at.markdown)
     picker.set_value(["question"]).run()

@@ -268,7 +268,7 @@ class TestAppLaunches:
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         assert at.error == [], f"st.error calls: {[e.value for e in at.error]}"
         # The rasterized branch really rendered: its options and Render button.
-        assert [s for s in at.select_slider if s.key == "anim_export_scale"]
+        assert [s for s in at.select_slider if s.label == "Resolution"]
         assert [b for b in at.button if b.key == "anim_export_generate"]
 
     def test_single_trial_picker_degrades_without_slider(self):
@@ -430,7 +430,7 @@ class TestAppLaunches:
         at.session_state[SUBTAB_KEY] = SUBTAB_EXPORT  # open it to load it
         at.run(timeout=30)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
-        scope_radios = [r for r in at.radio if r.key == "bulk_export_scope"]
+        scope_radios = [r for r in at.radio if r.label == "Trials to include"]
         assert scope_radios, "bulk-export scope radio missing"
         assert scope_radios[0].options[:3] == [
             "This trial",
@@ -574,12 +574,12 @@ class TestLazySubtabs:
     def test_opening_a_subtab_loads_it(self):
         at = _make_apptest(synthetic=True)
         at.run(timeout=60)
-        assert not [r for r in at.radio if r.key == "bulk_export_scope"]
+        assert not [r for r in at.radio if r.label == "Trials to include"]
 
         at.session_state[SUBTAB_KEY] = SUBTAB_EXPORT
         at.run(timeout=60)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
-        assert [r for r in at.radio if r.key == "bulk_export_scope"], (
+        assert [r for r in at.radio if r.label == "Trials to include"], (
             "opening the Export subtab did not load its body"
         )
 
@@ -4597,7 +4597,7 @@ class TestLazySubtabBodiesStillRender:
         at.session_state[SUBTAB_KEY] = SUBTAB_EXPORT
         at.run(timeout=120)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
-        assert [r for r in at.radio if r.key == "bulk_export_scope"]
+        assert [r for r in at.radio if r.label == "Trials to include"]
 
         pin_data_view(at)
         at.run(timeout=120)
@@ -4638,7 +4638,7 @@ class TestAnimationExportRasterBranch:
         warnings = " ".join(w.value for w in at.warning)
         assert "GIF export can't run here" in warnings
         # …and it still offers the controls, so the warning is advice, not a wall.
-        assert [s for s in at.select_slider if s.key == "anim_export_scale"]
+        assert [s for s in at.select_slider if s.label == "Resolution"]
 
     def test_a_render_failure_is_reported_rather_than_raised(self, monkeypatch):
         """A Kaleido failure must surface as an app message, not a traceback."""

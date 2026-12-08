@@ -1593,7 +1593,8 @@ def _render_print_size(fig_width: int, fig_height: int) -> None:
     )
     row_label(label_col, "Width", width_help)
     width_col, unit_col = field_col.columns([3, 2], vertical_alignment="center")
-    width_col.number_input(
+    edit_model(
+        width_col.number_input,
         "Width",
         value=None,
         min_value=1.0,
@@ -1603,14 +1604,13 @@ def _render_print_size(fig_width: int, fig_height: int) -> None:
         key=EXPORT_FIGURE_WIDTH,
         help=width_help,
         label_visibility="collapsed",
-        persist_state="session",
     )
-    unit_col.segmented_control(
+    edit_model(
+        unit_col.segmented_control,
         "Width unit",
         options=["mm", "in"],
         key=EXPORT_FIGURE_WIDTH_UNIT,
         label_visibility="collapsed",
-        persist_state="session",
     )
     if not ss.get(EXPORT_FIGURE_WIDTH_UNIT):
         ss[EXPORT_FIGURE_WIDTH_UNIT] = "mm"  # a deselected segment
@@ -1621,10 +1621,9 @@ def _render_print_size(fig_width: int, fig_height: int) -> None:
         min_value=50,
         max_value=2400,
         step=50,
-        key=EXPORT_FIGURE_DPI,
+        model_key=EXPORT_FIGURE_DPI,
         disabled=not ss.get(EXPORT_FIGURE_WIDTH),
         help="Pixels per inch of the print width; written into the PNG.",
-        persist_state="session",
     )
     scale = _png_scale(fig_width)
     st.caption(f"{round(fig_width * scale):,} × {round(fig_height * scale):,} px")
@@ -1667,7 +1666,7 @@ def _render_save_plot_button(
         options=["PNG", "SVG", "PDF", "HTML"],
         index=0,
         horizontal=True,
-        key=f"{key_prefix}_save_format",
+        model_key=f"{key_prefix}_save_format",
         help="PNG and SVG are saved by your browser from the figure on screen. "
         "PDF is drawn with Chrome, Chromium or Edge. HTML is interactive and "
         "doesn't need Chrome.",
@@ -1757,8 +1756,7 @@ def _render_html_files_choice() -> None:
         "Self-contained HTML (opens offline, larger file)",
         display="Self-contained HTML",
         value=False,
-        key=HTML_SELF_CONTAINED_KEY,
-        persist_state="session",
+        model_key=HTML_SELF_CONTAINED_KEY,
         help=(
             "Include the plotting library so this HTML file opens offline (adds about"
             " 4.8 MB). Otherwise, an internet connection is needed when you open the "
@@ -1855,8 +1853,7 @@ def _render_animation_export(replay: _ReplayView, *, file_stem: str) -> None:
         options=["HTML", "GIF", "MP4"],
         index=0,
         horizontal=True,
-        key="anim_export_format",
-        persist_state="session",
+        model_key="anim_export_format",
         help=(
             "HTML opens in your browser with interactive playback controls. GIF and "
             "MP4 are clips for slides and talks; creating them requires Chrome, "
@@ -1908,8 +1905,7 @@ def _render_animation_export(replay: _ReplayView, *, file_stem: str) -> None:
         options=[0.5, 0.75, 1.0, 1.5, 2.0],
         value=1.0,
         format_func=lambda s: f"{s:g}×",
-        key="anim_export_scale",
-        persist_state="session",
+        model_key="anim_export_scale",
         help=(
             "At 1×, the export matches the on-screen size. Lower values make smaller "
             "files and export faster; higher values make sharper images and larger "
@@ -1926,8 +1922,7 @@ def _render_animation_export(replay: _ReplayView, *, file_stem: str) -> None:
         f"Limit to {EXPORT_FRAME_CAP} frames for a faster render",
         display="Frame cap",
         value=True,
-        key="anim_export_limit",
-        persist_state="session",
+        model_key="anim_export_limit",
         help=f"Render at most {EXPORT_FRAME_CAP} frames, so the export is quicker. "
         "The clip lasts as long as before; each kept frame is held a little "
         "longer.",

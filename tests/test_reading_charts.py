@@ -505,11 +505,11 @@ def test_mode_round_trip_keeps_export_scope_and_artifacts():
     at = AppTest.from_file(APP_SCRIPT, default_timeout=60).run()
     at.session_state["single_subtab"] = SUBTAB_EXPORT
     at.run()
-    at.radio(key="bulk_export_scope").set_value("This trial")
-    at.pills(key="bulk_export_figfmts").set_value(["HTML"])
-    at.pills(key="bulk_export_tabular").set_value(["Fixations"])
+    at.radio(key=editor_key(at, "bulk_export_scope")).set_value("This trial")
+    at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value(["HTML"])
+    at.pills(key=editor_key(at, "bulk_export_tabular")).set_value(["Fixations"])
     at.run()
-    at.toggle(key="bulk_export_combine").set_value(True).run()
+    at.toggle(key=editor_key(at, "bulk_export_combine")).set_value(True).run()
     for mode in ("essentials", "full"):
         at.segmented_control(key="ui_mode_switch").set_value(mode).run()
         assert not at.exception

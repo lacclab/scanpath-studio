@@ -19,6 +19,7 @@ from streamlit.proto.LabelVisibility_pb2 import LabelVisibility
 
 from scanpath_studio.annotations_ui import widget_slug
 from scanpath_studio.constants import ICONS
+from tests.conftest import editor_key
 
 _SLUG = widget_slug("p1", "t1")
 
@@ -163,7 +164,7 @@ class TestConvertedFields:
         at = AppTest.from_function(app).run(timeout=30)
         assert not at.exception, at.exception
 
-        scope = at.radio(key="bulk_scope")
+        scope = at.radio(key=editor_key(at, "bulk_scope"))
         assert scope.label == "Trials to include"
         assert scope.proto.label_visibility.value == COLLAPSED
 

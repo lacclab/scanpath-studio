@@ -70,7 +70,13 @@ from .constants import (
     UNIFORM_COLOR_FIELD,
     computed_measures_enabled,
 )
-from .data import brought_reading_measures, shareable_frame, with_onset_provenance
+from .data import (
+    brought_reading_measures,
+    frame_fingerprint,
+    shareable_frame,
+    vouch_for_frames,
+    with_onset_provenance,
+)
 from .export_dictionary import R_IMPORT, CsvDictionary
 from .export_png import MAX_RGBA_PIXELS, compact_png
 from .export_status import ExportStage, StatusCallback, emit_status
@@ -106,6 +112,7 @@ from .preprocessing import (
     sentence_measures,
 )
 from .progress import report as report_progress
+from .session_keys import DATA_SOURCE_CHOICE, PUBLIC_DATASET_CHOICE
 from .utils import extract_trial
 
 if TYPE_CHECKING:
@@ -1515,6 +1522,50 @@ _SCOPE_CHOICES = (
 )
 
 
+def _bundle_editor(st, grain: Grain | None = None, participant_key: str | None = None):
+    """Retire a dataset's export controls when their source or parent changes."""
+    from .widget_model import ModelMenu
+
+    def owner() -> tuple:
+        state = st.session_state
+        source = (
+            state.get(DATA_SOURCE_CHOICE),
+            state.get(PUBLIC_DATASET_CHOICE),
+            state.get("_filters_for"),
+        )
+        if grain is not None:
+            attached = state.get(grain.session_key)
+            if attached is not None:
+                # Joining or replacing a stored table creates a new frame.
+                vouch_for_frames(attached.frame)
+                return (
+                    *source,
+                    attached.source_name,
+                    frame_fingerprint(attached.frame),
+                    attached.id_columns,
+                    attached.participant_column,
+                )
+        if participant_key is not None:
+            return (*source, state.get(participant_key))
+        return source
+
+    return ModelMenu(owner=owner)
+
+
+def _bundle_field(
+    st,
+    kind: str,
+    label: str,
+    *,
+    grain: Grain | None = None,
+    participant_key: str | None = None,
+    **options,
+):
+    return panel_field(
+        st, kind, label, editor=_bundle_editor(st, grain, participant_key), **options
+    )
+
+
 def _render_scope_picker(
     st,
     combos: pd.DataFrame,
@@ -1530,13 +1581,13 @@ def _render_scope_picker(
     separate checkbox; both "All" choices are always offered, since they
     coincide only when no filter is active.
     """
-    label = st.radio(
+    label = _bundle_editor(st).draw(
+        st.radio,
         "Trials to include",
         options=list(_SCOPE_CHOICES),
         # Default to the filtered subset (respect what the user narrowed to).
         index=2,
         key=f"{key_prefix}_scope",
-        persist_state="session",  # The stored value stays "All"; only what the radio shows says more.
         format_func=lambda label: (
             "All trials, ignoring filters" if label == "All" else label
         ),
@@ -1576,9 +1627,19 @@ def _pick_scope(
     return _pick_text(st, active, key_prefix)
 
 
-def _scope_select(st, name: str, options: list[str], key: str) -> str | None:
-    return panel_field(
-        st, "selectbox", name, options=options, key=key, persist_state="session"
+def _scope_select(
+    st, name: str, options: list[str], key: str, *, participant_key: str | None = None
+) -> str | None:
+    if key in st.session_state and st.session_state[key] not in options:
+        st.session_state[key] = options[0] if options else None
+    return _bundle_field(
+        st,
+        "selectbox",
+        name,
+        options=options,
+        key=key,
+        vocabulary=tuple(options),
+        participant_key=participant_key,
     )
 
 
@@ -1606,7 +1667,11 @@ def _pick_trial(
     return OneTrial(
         pid,
         _scope_select(
-            st, "Trial", sorted(trials.unique()), f"{key_prefix}_scope_trial"
+            st,
+            "Trial",
+            sorted(trials.unique()),
+            f"{key_prefix}_scope_trial",
+            participant_key=f"{key_prefix}_scope_pid",
         ),
     )
 
@@ -1984,21 +2049,21 @@ def _metadata_fields(attached, key: str, grain: str) -> tuple[str, ...] | None:
     selection = state[selection_key]
     allowed = set(names if selection is None else selection)
     current = [name for name in names if name in allowed]
-    if stored is not None and list(stored) != current:
+    if stored is None or list(stored) != current:
         state[key] = current
 
     def remember_selection() -> None:
         state[selection_key] = tuple(state[key])
 
-    panel_field(
+    _bundle_field(
         st,
         "multiselect",
         f"{grain.title()} fields to include",
         options=names,
-        **({"default": current} if key not in state else {}),
         format_func=labels.__getitem__,
         key=key,
-        persist_state="session",
+        vocabulary=tuple(labels.items()),
+        grain=Grain(grain),
         on_change=remember_selection,
         help=f"The {grain} ID is included with the fields you choose.",
     )
@@ -2042,13 +2107,12 @@ def _render_naming_options(
         "Placeholders", help="The `{…}` fields the path pattern can use."
     ):
         st.markdown(available)
-    path_pattern = panel_field(
+    path_pattern = _bundle_field(
         st,
         "text_input",
         "File path pattern",
         value=DEFAULT_PATH_PATTERN,
         key=f"{key_prefix}_path_pattern",
-        persist_state="session",
         help="Path inside the ZIP. Use `/` for folders and `{…}` placeholders.",
     )
     error = path_structure_error(path_pattern) or pattern_error(path_pattern, fields)
@@ -2170,7 +2234,7 @@ def render_export_options(
         # multi-select of formats (pills) rather than a column of checkboxes.
         st.markdown("### Figure formats")
         fig_formats = (
-            panel_field(
+            _bundle_field(
                 st,
                 "pills",
                 "Formats",
@@ -2178,7 +2242,6 @@ def render_export_options(
                 selection_mode="multi",
                 default=["PDF"],
                 key=f"{key_prefix}_figfmts",
-                persist_state="session",
                 help=(
                     "PDF and SVG are vector images, PNG and TIFF are pixel images, and HTML is "
                     "interactive. Creating PDF, SVG, PNG or TIFF files requires Chrome, Chromium or"
@@ -2193,14 +2256,13 @@ def render_export_options(
         include_html = "HTML" in fig_formats
         # Asked only while HTML is picked, as for the current figure above.
         html_self_contained = include_html and bool(
-            panel_field(
+            _bundle_field(
                 st,
                 "checkbox",
                 "Self-contained HTML (opens offline, larger file)",
                 display="Self-contained HTML",
                 value=False,
                 key=f"{key_prefix}_html_self_contained",
-                persist_state="session",
                 help=(
                     "Include the plotting library so the bundle's HTML figures open offline "
                     "(adds about 4.8 MB per figure). Otherwise, an internet connection is "
@@ -2222,7 +2284,7 @@ def render_export_options(
         width_mm = None
         dpi = DEFAULT_PRINT_DPI
         if any(f in fig_formats for f in ("PDF", "SVG", "PNG", "TIFF")):
-            width_mm = panel_field(
+            width_mm = _bundle_field(
                 st,
                 "number_input",
                 "Print width (mm)",
@@ -2230,11 +2292,10 @@ def render_export_options(
                 max_value=1000.0,
                 value=None,
                 key=f"{key_prefix}_print_width",
-                persist_state="session",
                 help="Leave empty to keep each figure’s own size.",
             )
         if width_mm and (include_png or include_tiff):
-            dpi = panel_field(
+            dpi = _bundle_field(
                 st,
                 "number_input",
                 "Print resolution (dpi)",
@@ -2242,10 +2303,9 @@ def render_export_options(
                 max_value=1200,
                 value=DEFAULT_PRINT_DPI,
                 key=f"{key_prefix}_print_dpi",
-                persist_state="session",
             )
         if (include_png or include_tiff) and not width_mm:
-            png_scale = panel_field(
+            png_scale = _bundle_field(
                 st,
                 "number_input",
                 "Image scale" if include_tiff else "PNG scale",
@@ -2254,29 +2314,26 @@ def render_export_options(
                 value=2,
                 width=140,
                 key=f"{key_prefix}_scale",
-                persist_state="session",
                 help="Higher values give sharper images and larger files.",
             )
         else:
             png_scale = int(st.session_state.get(f"{key_prefix}_scale", 2))
-        compact_pngs = include_png and panel_field(
+        compact_pngs = include_png and _bundle_field(
             st,
             "toggle",
             "Smaller PNG files",
             key=f"{key_prefix}_compact_pngs",
-            persist_state="session",
             help="Uses lossless compression to reduce file size. Building the ZIP takes longer.",
         )
 
         st.markdown("### Also include")
         # Per-layer figure breakdown for publication editing.
-        separable_layers = panel_field(
+        separable_layers = _bundle_field(
             st,
             "toggle",
             "Layers as separate files",
             value=False,
             key=f"{key_prefix}_layers",
-            persist_state="session",
             help="Export each visual layer as a separate file.",
         )
         # Layers are static vectors/rasters — HTML can't be split. When no
@@ -2290,43 +2347,37 @@ def render_export_options(
                 "export as **SVG**, which needs Chrome, Chromium or Edge. Pick SVG, "
                 "PDF, TIFF or PNG above to choose the layer format."
             )
-        include_plot_config = panel_field(
+        include_plot_config = _bundle_field(
             st,
             "toggle",
             "Settings file (JSON)",
             value=True,
             key=f"{key_prefix}_cfg",
-            persist_state="session",
             help="Include the figure's settings file.",
         )
-        include_annotations = panel_field(
+        include_annotations = _bundle_field(
             st,
             "toggle",
             "Annotations (JSON)",
             value=False,
             key=f"{key_prefix}_annotations",
-            persist_state="session",
             help="Include the exported trials' favorites, tags and notes as "
             "annotations.json. You can import it on "
             f"{ICONS['view_data']} Data Management → Annotations.",
         )
+        table_choices = ["Fixations", "Raw gaze", "Word measures"]
+        if computed_measures_enabled():
+            table_choices.append("Computed measures")
         tabular = (
-            panel_field(
+            _bundle_field(
                 st,
                 "pills",
                 "Tabular data",
-                # The measure family is computed by the app, so it is offered
-                # only while the computed measures are enabled.
-                options=[
-                    "Fixations",
-                    "Raw gaze",
-                    "Word measures",
-                    *(["Computed measures"] if computed_measures_enabled() else []),
-                ],
+                options=table_choices,
+                vocabulary=tuple(table_choices),
                 selection_mode="multi",
                 default=[],
                 key=f"{key_prefix}_tabular",
-                persist_state="session",
                 help=(
                     "Choose the data tables to include. Word measures are the reading "
                     "measures provided in your dataset; the app does not compute them."
@@ -2341,7 +2392,7 @@ def render_export_options(
         any_table = bool(tabular)
         if any_table:
             table_format = (
-                panel_field(
+                _bundle_field(
                     st,
                     "segmented_control",
                     "Table format",
@@ -2353,17 +2404,15 @@ def render_export_options(
                     }[value],
                     default="csv",
                     key=f"{key_prefix}_fmt",
-                    persist_state="session",
                 )
                 or "csv"
             )
-            combine_trials = panel_field(
+            combine_trials = _bundle_field(
                 st,
                 "toggle",
                 "Combine all trials into one file per table",
                 value=False,
                 key=f"{key_prefix}_combine",
-                persist_state="session",
                 help="Write each table once under aggregate/, with all exported "
                 "trials in it, instead of one file per trial.",
             )
@@ -2446,13 +2495,13 @@ def _render_screen_picker(
         if kept != list(held):
             st.session_state[key] = kept
     picked = (
-        panel_field(
+        _bundle_field(
             st,
             "multiselect",
             "Screens",
             options=screen_options,
             key=key,
-            persist_state="session",
+            vocabulary=tuple(screen_options),
             placeholder="All screens",
             help="Export only these screens of each trial. Leave empty for all "
             "screens. Trials that show none of the picked screens are left out.",

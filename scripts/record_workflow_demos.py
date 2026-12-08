@@ -570,7 +570,9 @@ def export_figure(d: Demo) -> None:
         "Print size",
     )
     d.type_into(
-        page.locator(".st-key-export_figure_width input"), "180", "180 mm at 300 dpi"
+        page.get_by_role("spinbutton", name="Width", exact=True),
+        "180",
+        "180 mm at 300 dpi",
     )
     d.pause(0.6)
     d.download(_button(page, "Download PNG"), "Download")
@@ -588,10 +590,12 @@ def export_bundle(d: Demo) -> None:
     d.click(bundle, "Export bundle")
     d.pause(0.6)
     d.click(
-        page.locator(".st-key-bulk_export_figfmts button").filter(has_text="PNG"),
+        page.locator('[class*="st-key-_bulk_export_figfmts_"] button').filter(
+            has_text="PNG"
+        ),
         "PNG too",
     )
-    tabular = page.locator(".st-key-bulk_export_tabular button")
+    tabular = page.locator('[class*="st-key-_bulk_export_tabular_"] button')
     d.click(tabular.filter(has_text="Fixations"), "fixations table")
     d.click(tabular.filter(has_text="Word measures"), "word measures")
     build = _button(page, "Build export")

@@ -3,39 +3,23 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import fields
+from typing import Any
 
-import pandas as pd
-
+from .analysis_recipe import jsonable
 from .constants import (
     DEFAULT_CROP_MARGIN_PX,
-    DEFAULT_DURATION_SIZE_LEGEND,
-    DEFAULT_FIXATION_COLOR,
-    DEFAULT_FIXATION_OPACITY,
-    DEFAULT_FIXATION_SYMBOL,
     DEFAULT_HEATMAP_SIGMA_PX,
-    DEFAULT_LINE_SPACING,
-    DEFAULT_MARKER_DURATION_RANGE,
-    DEFAULT_MARKER_SIZE_SCALE,
     DEFAULT_ORDER_FONT_SIZE,
     DEFAULT_PALETTE,
-    DEFAULT_SACCADE_WIDTH,
-    DEFAULT_SNAP_POSITION,
-    HIGHLIGHTED_TEXT_COLOR,
     SACCADE_CLASS_ORDER,
-    SACCADE_COLOR,
     SACCADE_DASH_OPTIONS,
-    WORD_BOX_COLOR,
-    WORD_BOX_FILL_COLOR,
-    WORD_BOX_FILL_OPACITY,
-    WORD_BOX_LINE_OPACITY,
-    WORD_LABEL_COLOR,
     drift_correction_enabled,
 )
 from .figure_fields import COLORBAR_DEFAULTS
-from .figure_fields import default as field_default
 from .figure_mode import Mode
+from .link_fields import LINK_ALIASES
 from .plots import FigureSettings, normalize_legend_layout
+from .preprocessing import DEFAULT_PREPROCESSING
 from .session_keys import (
     DESIGN_COLOR_PARAMS,
     DESIGN_FLOAT_PARAMS,
@@ -45,11 +29,10 @@ from .session_keys import (
     SINGLE_COMPARE_FIX_RANGE,
     SINGLE_COMPARE_LAYOUT,
     SINGLE_COMPARE_STIMULUS,
-    SINGLE_COMPARE_TOGGLE,
     SINGLE_FIX_RANGE,
-    SINGLE_PLAYBACK_SPEED,
 )
-from .view_request import LINK_ALIASES
+from .settings_document import PORTABLE_FIELDS
+from .view_request import ViewRequest
 
 
 def _saved_window(state: Mapping, key: str, full_key: str) -> list[int] | None:
@@ -70,19 +53,137 @@ def _saved_window(state: Mapping, key: str, full_key: str) -> list[int] | None:
     )
 
 
+# Save only portable options. Local image paths, row-level arrays and other
+# context used by the renderer belong to the selected dataset.
+_DESIGN_STATE = {
+    LINK_ALIASES.get(name, name): key
+    for group in (
+        DESIGN_TOGGLE_PARAMS,
+        DESIGN_COLOR_PARAMS,
+        DESIGN_INT_PARAMS,
+        DESIGN_FLOAT_PARAMS,
+    )
+    for name, key in group.items()
+    if name not in COLORBAR_DEFAULTS
+}
+_FIGURE_DEFAULTS = FigureSettings.defaults(
+    sorted(PORTABLE_FIELDS - _DESIGN_STATE.keys())
+)
+
+
+# Editor-only fields without a FigureSettings default.
+_EDITOR_DEFAULTS = {
+    "palette": DEFAULT_PALETTE,
+    "title_pattern": "",
+    "caption_pattern": "",
+    "stimulus_image_offset_x": 0.0,
+    "stimulus_image_offset_y": 0.0,
+    "stimulus_image_scale": 1.0,
+}
+
+
+_BUNDLE_DESIGN_DEFAULTS = {
+    key: value
+    for key, value in FigureSettings.defaults(_DESIGN_STATE).items()
+    if value is not None
+}
+_COLORBAR_STATE = {
+    k: v
+    for group in (DESIGN_FLOAT_PARAMS, DESIGN_INT_PARAMS)
+    for k, v in group.items()
+    if k in COLORBAR_DEFAULTS
+}
+
+
+def _editor_choices(viz: Mapping, state: Mapping) -> dict[str, Any]:
+    """Retain the actual switches and manual numbers behind automatic or hidden layers."""
+    return {
+        "show_raw_gaze": bool(viz.get("show_raw_gaze", False)),
+        "show_stimulus_image": bool(viz.get("show_stimulus_image", False)),
+        "show_stimulus": bool(state.get("global_show_stimulus", True)),
+        "show_title": bool(state.get("global_show_title", False)),
+        "show_caption": bool(state.get("global_show_caption", False)),
+        "reverse_x_axis": bool(state.get("global_reverse_x_axis", False)),
+        "reverse_y_axis": bool(state.get("global_reverse_y_axis", False)),
+        "coordinate_grid_auto": bool(viz.get("coordinate_grid_auto", True)),
+        "coordinate_grid_spacing": float(
+            state.get("global_coordinate_grid_spacing", 100.0)
+        ),
+        "crop_margin_auto": bool(state.get("global_crop_margin_auto", True)),
+        "crop_margin": float(
+            state.get("global_crop_margin_px", DEFAULT_CROP_MARGIN_PX)
+        ),
+        "heatmap_sigma_auto": bool(state.get("global_heatmap_sigma_auto", True)),
+        "heatmap_sigma_px": float(
+            state.get("global_heatmap_sigma_px", DEFAULT_HEATMAP_SIGMA_PX)
+        ),
+        "heatmap_metric": viz.get("heatmap_metric", "counts"),
+        "grow_fixations": bool(viz.get("anim_grow_fixations", False)),
+        "fade_fixations": bool(viz.get("anim_fade_fixations", False)),
+        "saccade_style": viz.get("saccade_style", "Solid"),
+        "background_image_opacity": float(viz.get("stimulus_image_opacity", 1.0)),
+        "layout": state.get(SINGLE_COMPARE_LAYOUT, "Overlay"),
+        "compare_stimulus": state.get(SINGLE_COMPARE_STIMULUS, "Both"),
+        "show_legend": bool(viz.get("show_compare_legend", True)),
+        **{
+            name: state[key]
+            for name, key in _DESIGN_STATE.items()
+            if state.get(key) is not None
+        },
+    }
+
+
+def _portable_options(view: ViewRequest, choices: Mapping) -> dict[str, Any]:
+    """Project the view onto the file schema, then apply its editor choices."""
+    values = {
+        name: view.settings.get(name, default)
+        for name, default in _FIGURE_DEFAULTS.items()
+    }
+    values.update(
+        base_font_size=view.base_font_size,
+        font_family=view.font_family,
+        autoplay=view.autoplay,
+        playback_speed=view.playback_speed,
+        illustration_label=view.illustration_label,
+        drift_correction=view.drift_correction or "Off",
+        drift_connectors=view.drift_connectors,
+        legend_layout=normalize_legend_layout(view.settings.get("legend_layout")),
+    )
+    for name, default in _EDITOR_DEFAULTS.items():
+        values[name] = view.settings.get(name, default)
+    values.update(choices)
+    values["saccade_classes"] = list(
+        SACCADE_CLASS_ORDER
+        if values["saccade_classes"] is None
+        else values["saccade_classes"]
+    )
+    values["saccade_class_colors"] = dict(values["saccade_class_colors"] or {})
+    values["illustration_reasons"] = list(values["illustration_reasons"] or [])
+    values["anim_grid_step_ms"] = int(values["anim_grid_step_ms"] or 100)
+    values["anim_max_frames"] = int(values["anim_max_frames"] or 360)
+    if values["color_by_line"]:
+        values["color_by"] = "line"
+    values["order_font_size"] = int(
+        values["order_font_size"] or DEFAULT_ORDER_FONT_SIZE
+    )
+    for name in (
+        "marker_size_range",
+        "marker_duration_range",
+        "fixation_color_range",
+        "heatmap_range",
+        "word_hover_fields",
+        "fixation_hover_fields",
+    ):
+        if values[name] is not None:
+            values[name] = list(values[name])
+    return values
+
+
 def build_plot_config(
+    view: ViewRequest,
     *,
-    selected_participant: str,
-    selected_trial: str,
-    canvas_width: int,
-    canvas_height: int,
-    x_field: str,
-    y_field: str,
-    figure_settings: dict,
-    viz_settings: dict,
-    base_font_size: int,
-    trial_raw_gaze: pd.DataFrame,
-    font_family: str,
+    viz_settings: Mapping,
+    gaze_points: int,
     data_source: str | None,
     app_version: str,
     exported_at: str,
@@ -102,335 +203,116 @@ def build_plot_config(
     edited — 🗂️ Data → Annotations → *Export*, ✏️ Edit dataset → *Download setup
     file*, and the tables you attached. (Files older than schema 4 carried
     them too; the reader ignores them.)"""
-    # Schema 6: the *requested* mode (the switches), as a link records it.
-    mode = Mode.requested(state)
-    published = (state.get("_share_selection") or {}).get("compare")
-    compare_b = (
+    config = _view_document(
+        view,
+        _editor_choices(viz_settings, state),
+        data_source=data_source,
+        app_version=app_version,
+        gaze_points=gaze_points,
+        comparison=(state.get("_share_selection") or {}).get("compare"),
+        window=_saved_window(state, SINGLE_FIX_RANGE, "full_fix_range"),
+        window_b=_saved_window(
+            state, SINGLE_COMPARE_FIX_RANGE, "compare_full_fix_range"
+        ),
+        all_trials=bool(state.get("single_fix_range_all_trials")),
+        compare_styles=compare_styles,
+    )
+    return jsonable(
         {
-            "participant_id": str(published["participant_id"]),
-            "fixation_window": _saved_window(
-                state, SINGLE_COMPARE_FIX_RANGE, "compare_full_fix_range"
-            ),
-            "trial_id": str(published["trial_id"]),
-            "source": published.get("source_name") or published.get("source") or None,
+            **config,
+            "exported_at": exported_at,
             **(
-                {"source_id": published["source_id"]}
-                if published.get("source_id")
+                {"replay_only_fixations": True}
+                if view.mode.animates and state.get("_auto_replay_fixations")
                 else {}
             ),
-            **(
-                {"canvas_px": published["canvas_px"]}
-                if published.get("canvas_px")
-                else {}
-            ),
-            "screen_id": (
-                str(published["screen_id"])
-                if published.get("screen_id") not in (None, "")
-                else None
-            ),
+            "experimental_setup": {
+                "monitor_width_mm": float(state.get("global_monitor_width_mm", 597.0)),
+                "viewing_distance_mm": float(
+                    state.get("global_viewing_distance_mm", 800.0)
+                ),
+                "display_dpi": float(state.get("global_display_dpi", 96.0)),
+                "stimulus_font_pt": float(state.get("global_stimulus_font_pt", 12.0)),
+                "use_stimulus_font_pt": bool(
+                    state.get("global_use_stimulus_font_pt", False)
+                ),
+                # How each group came to be known. Additive, so it needs no
+                # migration and PLOT_CONFIG_SCHEMA stays put. Absent when the active
+                # source never declared a setup — an omitted key reads as
+                # "unknown", which is true; writing "assumed" there would invent a
+                # claim.
+                **(setup_provenance or {}),
+            },
+            "preprocessing": {
+                name: state.get(
+                    f"global_preproc_{name.removeprefix('discard_')}", default
+                )
+                for name, default in DEFAULT_PREPROCESSING.items()
+            },
+            "export": (print_size or {}),
+            "editor_values": {
+                name: state[key]
+                for name, key in _COLORBAR_STATE.items()
+                if state.get(key) is not None
+            },
         }
-        if mode.compares
-        and isinstance(published, dict)
-        and published.get("trial_id") not in (None, "")
-        else None
     )
 
+
+def _view_document(
+    view: ViewRequest,
+    choices: Mapping,
+    *,
+    data_source: str | None,
+    app_version: str,
+    comparison: Mapping | None,
+    compare_styles: list | None,
+    gaze_points: int = 0,
+    window: list[int] | None = None,
+    window_b: list[int] | None = None,
+    all_trials: bool = False,
+) -> dict[str, Any]:
+    """Encode the selected readings and portable figure options for either writer."""
+    selection: dict[str, Any] = {
+        "participant_id": view.participant,
+        "trial_id": view.trial,
+        "fixation_window": window,
+        "window_all_trials": all_trials,
+    }
+    if view.screen:
+        selection["screen_id"] = view.screen
+    if (
+        view.mode.compares
+        and isinstance(comparison, Mapping)
+        and comparison.get("trial_id") not in (None, "")
+    ):
+        screen = comparison.get("screen_id")
+        selection["compare"] = {
+            "participant_id": str(comparison["participant_id"]),
+            "trial_id": str(comparison["trial_id"]),
+            "source": comparison.get("source_name") or comparison.get("source") or None,
+            "screen_id": str(screen) if screen not in (None, "") else None,
+            "fixation_window": window_b,
+            **{
+                key: comparison[key]
+                for key in ("source_id", "canvas_px")
+                if comparison.get(key)
+            },
+        }
     return {
         "schema": PLOT_CONFIG_SCHEMA_VERSION,
         "app": {"name": "Scanpath Studio", "version": app_version},
-        "exported_at": exported_at,
         "data_source": data_source,
-        "selection": {
-            "participant_id": selected_participant,
-            "fixation_window": _saved_window(state, SINGLE_FIX_RANGE, "full_fix_range"),
-            "window_all_trials": bool(state.get("single_fix_range_all_trials")),
-            "trial_id": selected_trial,
-            **(
-                {"screen_id": str(state["single_screen_id"])}
-                if state.get("single_screen_id") not in (None, "")
-                else {}
-            ),
-            # Schema 6: scanpath B by identity — reader, trial, dataset (None
-            # = A's) and screen — as the figure last published it for Share.
-            **({"compare": compare_b} if compare_b else {}),
-        },
-        "mode": mode.value,
+        "selection": selection,
+        "mode": view.mode.value,
         **(
-            {"replay_only_fixations": True}
-            if mode.animates and state.get("_auto_replay_fixations")
+            {"canvas_px": {"width": view.canvas[0], "height": view.canvas[1]}}
+            if view.canvas
             else {}
         ),
-        "canvas_px": {"width": int(canvas_width), "height": int(canvas_height)},
-        "experimental_setup": {
-            "monitor_width_mm": float(state.get("global_monitor_width_mm", 597.0)),
-            "viewing_distance_mm": float(
-                state.get("global_viewing_distance_mm", 800.0)
-            ),
-            "display_dpi": float(state.get("global_display_dpi", 96.0)),
-            "stimulus_font_pt": float(state.get("global_stimulus_font_pt", 12.0)),
-            "use_stimulus_font_pt": bool(
-                state.get("global_use_stimulus_font_pt", False)
-            ),
-            # How each group came to be known. Additive, so it needs no
-            # migration and PLOT_CONFIG_SCHEMA stays put. Absent when the active
-            # source never declared a setup — an omitted key reads as
-            # "unknown", which is true; writing "assumed" there would invent a
-            # claim.
-            **(setup_provenance or {}),
-        },
-        "preprocessing": {
-            "enabled": bool(state.get("global_preproc_enabled", False)),
-            "short_policy": state.get("global_preproc_short_policy", "Off"),
-            "short_threshold_ms": float(
-                state.get("global_preproc_short_threshold_ms", 80.0)
-            ),
-            "merge_distance_chars": float(
-                state.get("global_preproc_merge_distance_chars", 1.0)
-            ),
-            "discard_blink_adjacent": bool(
-                state.get("global_preproc_blink_adjacent", True)
-            ),
-        },
-        "export": (print_size or {}),
-        "editor_values": {
-            name: state[key]
-            for group in (DESIGN_FLOAT_PARAMS, DESIGN_INT_PARAMS)
-            for name, key in group.items()
-            if name in COLORBAR_DEFAULTS and state.get(key) is not None
-        },
-        "raw_gaze": {
-            "available": not trial_raw_gaze.empty,
-            "points": len(trial_raw_gaze),
-        },
         "compare": compare_styles,
-        "settings": {
-            "x_field": x_field,
-            "y_field": y_field,
-            "reverse_x_axis": bool(state.get("global_reverse_x_axis", False)),
-            "reverse_y_axis": bool(state.get("global_reverse_y_axis", False)),
-            "show_coordinate_grid": bool(
-                figure_settings.get("show_coordinate_grid", False)
-            ),
-            "coordinate_grid_auto": bool(
-                viz_settings.get("coordinate_grid_auto", True)
-            ),
-            "coordinate_grid_spacing": float(
-                state.get("global_coordinate_grid_spacing", 100.0)
-            ),
-            # Crop to data's margin (applies while cropping).
-            "crop_margin_auto": bool(state.get("global_crop_margin_auto", True)),
-            "crop_margin": float(
-                state.get("global_crop_margin_px", DEFAULT_CROP_MARGIN_PX)
-            ),
-            "show_words": figure_settings["show_words"],
-            "show_word_labels": figure_settings["show_word_labels"],
-            # The 📄 Stimulus master switch — like the other section
-            # switches (fixations/saccades/heatmap/raw_gaze) this is the raw
-            # widget value, not something `_collect_viz_settings` gates.
-            "show_stimulus": bool(state.get("global_show_stimulus", True)),
-            "show_fixations": figure_settings["show_fixations"],
-            "show_order": figure_settings["show_order"],
-            "show_saccades": figure_settings["show_saccades"],
-            "show_saccade_arrows": figure_settings.get("show_saccade_arrows", False),
-            "show_heatmap": figure_settings["show_heatmap"],
-            # The switch, not the figure's *effective* raw gaze (switch AND
-            # this trial has samples), so saving on a trial without raw gaze
-            # still records the layer as on.
-            "show_raw_gaze": bool(viz_settings.get("show_raw_gaze", False)),
-            "show_stimulus_image": viz_settings.get("show_stimulus_image", False),
-            "fit_to_monitor": figure_settings.get("fit_to_monitor", True),
-            # Autoplay the animated replay on load.
-            "autoplay": bool(viz_settings.get("anim_autoplay", True)),
-            "grow_fixations": bool(viz_settings.get("anim_grow_fixations", False)),
-            "fade_fixations": bool(viz_settings.get("anim_fade_fixations", False)),
-            "illustration_label": viz_settings.get("illustration_label", "Auto"),
-            "illustration_text": str(viz_settings.get("illustration_text", "")),
-            "illustration_reasons": list(
-                viz_settings.get("illustration_reasons") or []
-            ),
-            "anim_grid_step_ms": int(viz_settings.get("anim_grid_step_ms", 100) or 100),
-            "anim_max_frames": int(viz_settings.get("anim_max_frames", 360) or 360),
-            # The replay speed — a non-1× speed is an Illustration.
-            "playback_speed": float(state.get(SINGLE_PLAYBACK_SPEED, 1.0) or 1.0),
-            "color_by": "line"
-            if figure_settings.get("color_by_line")
-            else figure_settings["color_by"],
-            "color_by_line": bool(figure_settings.get("color_by_line")),
-            "heatmap_metric": viz_settings["heatmap_metric"],
-            "heatmap_style": figure_settings.get("heatmap_style", "Word boxes"),
-            # The Smoothed blur: Auto, and the fixed σ kept for when it is off.
-            "heatmap_sigma_auto": bool(state.get("global_heatmap_sigma_auto", True)),
-            "heatmap_sigma_px": float(
-                state.get("global_heatmap_sigma_px", DEFAULT_HEATMAP_SIGMA_PX)
-            ),
-            "heatmap_norm": figure_settings.get("heatmap_norm", "Linear"),
-            **{
-                key: bool(figure_settings.get(key, default))
-                for key, default in COLORBAR_DEFAULTS.items()
-                if key.startswith("show_")
-            },
-            "fixation_color_range": (
-                list(figure_settings["fixation_color_range"])
-                if figure_settings["fixation_color_range"]
-                else None
-            ),
-            "heatmap_range": (
-                list(figure_settings["heatmap_range"])
-                if figure_settings["heatmap_range"]
-                else None
-            ),
-            "fixation_colorscale": figure_settings["fixation_colorscale"],
-            "heatmap_colorscale": figure_settings["heatmap_colorscale"],
-            "saccade_color": figure_settings.get("saccade_color", SACCADE_COLOR),
-            "saccade_style": viz_settings.get("saccade_style", "Solid"),
-            "saccade_width": float(
-                viz_settings.get("saccade_width", DEFAULT_SACCADE_WIDTH)
-            ),
-            "saccade_opacity": float(viz_settings.get("saccade_opacity", 1.0)),
-            # Colour-by-reading-type mode + per-class palette + legend.
-            "saccade_color_mode": viz_settings.get("saccade_color_mode", "One color"),
-            "saccade_type_legend": bool(viz_settings.get("saccade_type_legend", True)),
-            "show_color_legend": bool(viz_settings.get("show_color_legend", True)),
-            "show_highlight_legend": bool(
-                viz_settings.get("show_highlight_legend", True)
-            ),
-            "saccade_class_colors": dict(
-                viz_settings.get("saccade_class_colors") or {}
-            ),
-            # The reading-class filter (which classes are drawn at all).
-            "saccade_classes": list(
-                viz_settings.get("saccade_classes") or SACCADE_CLASS_ORDER
-            ),
-            # Linear-reading mode (arced saccades + snap to line).
-            "saccade_render_mode": viz_settings.get("saccade_render_mode", "Straight"),
-            "fixation_snap_to_line": bool(
-                viz_settings.get("fixation_snap_to_line", False)
-            ),
-            "fixation_snap_position": float(
-                viz_settings.get("fixation_snap_position", DEFAULT_SNAP_POSITION)
-            ),
-            # Drift correction: saved as the picker's own spelling ("Off" or
-            # a title-cased algorithm) so it restores 1:1.
-            "drift_correction": str(viz_settings.get("align_algorithm", "Off")),
-            "drift_connectors": bool(viz_settings.get("align_connectors", False)),
-            "hollow_fixations": bool(viz_settings.get("hollow_fixations", False)),
-            "fixation_opacity": float(
-                viz_settings.get("fixation_opacity", DEFAULT_FIXATION_OPACITY)
-            ),
-            # Uniform fixation colour · marker shape · palette (the palette's
-            # colours are already in the individual keys; the name rides along
-            # so the picker restores onto the right entry).
-            "fixation_color": viz_settings.get(
-                "fixation_color", DEFAULT_FIXATION_COLOR
-            ),
-            "fixation_symbol": viz_settings.get(
-                "fixation_symbol", DEFAULT_FIXATION_SYMBOL
-            ),
-            "palette": viz_settings.get("palette", DEFAULT_PALETTE),
-            # Image-stimulus opacity + manual alignment (dataset + uploads).
-            "background_image_opacity": float(
-                viz_settings.get("stimulus_image_opacity", 1.0)
-            ),
-            "stimulus_image_offset_x": float(
-                viz_settings.get("stimulus_image_offset_x", 0.0)
-            ),
-            "stimulus_image_offset_y": float(
-                viz_settings.get("stimulus_image_offset_y", 0.0)
-            ),
-            "stimulus_image_scale": float(
-                viz_settings.get("stimulus_image_scale", 1.0)
-            ),
-            **{
-                key: figure_settings.get(key, default)
-                for key, default in COLORBAR_DEFAULTS.items()
-                if not key.startswith("show_")
-            },
-            "marker_size_range": [int(s) for s in figure_settings["marker_size_range"]],
-            "marker_size_scale": str(
-                figure_settings.get("marker_size_scale", DEFAULT_MARKER_SIZE_SCALE)
-            ),
-            "marker_duration_range": [
-                int(s)
-                for s in figure_settings.get(
-                    "marker_duration_range", DEFAULT_MARKER_DURATION_RANGE
-                )
-            ],
-            "duration_size_legend": bool(
-                figure_settings.get(
-                    "duration_size_legend", DEFAULT_DURATION_SIZE_LEGEND
-                )
-            ),
-            "order_font_size": int(
-                figure_settings.get("order_font_size") or DEFAULT_ORDER_FONT_SIZE
-            ),
-            **{
-                name: figure_settings.get(name, field_default(name))
-                for name in ("order_font_color", "order_label_position")
-            },
-            "base_font_size": int(base_font_size),
-            "legend_layout": normalize_legend_layout(
-                figure_settings.get("legend_layout")
-            ),
-            "scale_text_to_boxes": bool(
-                figure_settings.get("scale_text_to_boxes", True)
-            ),
-            "line_spacing": float(
-                figure_settings.get("line_spacing", DEFAULT_LINE_SPACING)
-            ),
-            "font_family": font_family,
-            "text_color": figure_settings.get("text_color", WORD_LABEL_COLOR),
-            "redact_text": bool(figure_settings.get("redact_text", False)),
-            "word_hover_fields": list(viz_settings.get("word_hover_fields") or []),
-            "fixation_hover_fields": list(
-                viz_settings.get("fixation_hover_fields") or []
-            ),
-            "show_title": bool(state.get("global_show_title", False)),
-            "show_caption": bool(state.get("global_show_caption", False)),
-            "title_pattern": viz_settings.get("title_pattern", ""),
-            "caption_pattern": viz_settings.get("caption_pattern", ""),
-            "critical_span_style": figure_settings.get(
-                "critical_span_style", "Mark text"
-            ),
-            "highlight_column": figure_settings.get("highlight_column"),
-            # Fixation classification: short/long/outside-the-text highlight or
-            # discard, saved verbatim so it restores 1:1.
-            "fixation_flags": figure_settings.get("fixation_flags"),
-            "highlight_text_color": figure_settings.get(
-                "highlight_text_color", HIGHLIGHTED_TEXT_COLOR
-            ),
-            "background_color": figure_settings.get("background_color"),
-            "span_border_color": figure_settings.get("span_border_color", "#000000"),
-            **{
-                LINK_ALIASES.get(param, param): state[key]
-                for group in (
-                    DESIGN_TOGGLE_PARAMS,
-                    DESIGN_COLOR_PARAMS,
-                    DESIGN_INT_PARAMS,
-                    DESIGN_FLOAT_PARAMS,
-                )
-                for param, key in group.items()
-                if state.get(key) is not None and param not in COLORBAR_DEFAULTS
-            },
-            "raw_gaze_color": viz_settings.get("raw_gaze_color", "#888888"),
-            "raw_gaze_marker_size": float(
-                viz_settings.get("raw_gaze_marker_size", 4.0)
-            ),
-            "raw_gaze_opacity": float(viz_settings.get("raw_gaze_opacity", 0.6)),
-            "word_box_color": viz_settings.get("word_box_color", WORD_BOX_COLOR),
-            "word_box_line_opacity": float(
-                viz_settings.get("word_box_line_opacity", WORD_BOX_LINE_OPACITY)
-            ),
-            "word_box_fill_color": viz_settings.get(
-                "word_box_fill_color", WORD_BOX_FILL_COLOR
-            ),
-            "word_box_fill_opacity": float(
-                viz_settings.get("word_box_fill_opacity", WORD_BOX_FILL_OPACITY)
-            ),
-            "layout": state.get(SINGLE_COMPARE_LAYOUT, "Overlay"),
-            "compare_stimulus": state.get(SINGLE_COMPARE_STIMULUS, "Both"),
-            # The A/B legend, the one compare setting that is a switch.
-            "show_legend": bool(viz_settings.get("show_compare_legend", True)),
-        },
+        "raw_gaze": {"available": gaze_points > 0, "points": gaze_points},
+        "settings": _portable_options(view, choices),
     }
 
 
@@ -452,104 +334,96 @@ def render_plot_config(
     """Serialize an exported figure in Share's format, including a selected B."""
     from .build_info import build_info
 
-    names = {f.name for f in fields(FigureSettings)}
-    figure = FigureSettings.from_mapping(
-        {k: v for k, v in settings.items() if k in names},
-        canvas_width=canvas_width,
-        canvas_height=canvas_height,
+    view = ViewRequest(
+        mode=Mode.COMPARISON if comparison is not None else Mode.STATIC,
+        participant=participant,
+        trial=trial,
+        screen=screen_id,
+        canvas=(canvas_width, canvas_height),
         base_font_size=base_font_size,
         font_family=font_family,
-        x_field=x_field,
-        y_field=y_field,
+        settings={**settings, "x_field": x_field, "y_field": y_field},
+        illustration_label=settings.get("illustration_label", "Auto"),
+        drift_correction=settings.get("align_algorithm"),
+        drift_connectors=bool(settings.get("align_connectors")),
+        autoplay=settings.get("autoplay", True),
+        playback_speed=settings.get("playback_speed", 1.0),
     )
-    values = figure.for_builder(names)
-    viz = {
-        **values,
-        "heatmap_metric": figure.heatmap_metric or "counts",
+    auto = {
+        "coordinate_grid_spacing": ("coordinate_grid_auto", 100.0),
+        "heatmap_sigma_px": ("heatmap_sigma_auto", DEFAULT_HEATMAP_SIGMA_PX),
+        "crop_margin": ("crop_margin_auto", DEFAULT_CROP_MARGIN_PX),
+    }
+    choices = {
+        **_BUNDLE_DESIGN_DEFAULTS,
+        **{
+            name: settings[name]
+            for name in _DESIGN_STATE
+            if settings.get(name) is not None
+        },
+        "show_stimulus": True,
+        "show_stimulus_image": bool(
+            settings.get("show_stimulus_image") or settings.get("background_image")
+        ),
+        "show_title": bool(settings.get("title_pattern")),
+        "show_caption": bool(settings.get("caption_pattern")),
+        "heatmap_metric": settings.get("heatmap_metric") or "counts",
+        "heatmap_opacity_auto": settings.get("heatmap_opacity") is None,
         "saccade_style": next(
             (
                 label
                 for label, dash in SACCADE_DASH_OPTIONS.items()
-                if dash == figure.saccade_style
+                if dash == settings.get("saccade_style")
             ),
             "Solid",
         ),
-        "illustration_label": settings.get("illustration_label", "Auto"),
-        "align_algorithm": settings.get("align_algorithm", "Off"),
-        "align_connectors": bool(settings.get("align_connectors")),
-        "show_stimulus_image": bool(figure.background_image),
-        "coordinate_grid_auto": figure.coordinate_grid_spacing is None,
+        "background_image_opacity": settings.get(
+            "stimulus_image_opacity", settings.get("background_image_opacity", 1.0)
+        ),
+        "layout": str(
+            settings.get("layout") or settings.get("compare_layout") or "overlay"
+        )
+        .replace("_", " ")
+        .replace("-", " ")
+        .capitalize(),
+        "compare_stimulus": str(settings.get("compare_stimulus", "both")).capitalize(),
+        "show_legend": settings.get("show_legend", True),
         **{
-            k: settings[k]
-            for k in (
-                "stimulus_image_opacity",
-                "stimulus_image_offset_x",
-                "stimulus_image_offset_y",
-                "stimulus_image_scale",
-                "title_pattern",
-                "caption_pattern",
-            )
-            if k in settings
+            f"{bar}_colorbar_length_auto": settings.get(f"{bar}_colorbar_length")
+            is None
+            for bar in ("fixation", "heatmap")
         },
     }
-    state = {f"global_{k}": v for k, v in values.items() if v is not None}
-    state.update(
-        {
-            "single_screen_id": screen_id,
-            "global_show_title": bool(settings.get("title_pattern")),
-            "global_show_caption": bool(settings.get("caption_pattern")),
-            "global_crop_margin_auto": figure.crop_margin is None,
-            "global_crop_margin_px": (
-                DEFAULT_CROP_MARGIN_PX
-                if figure.crop_margin is None
-                else figure.crop_margin
-            ),
-            "global_heatmap_sigma_auto": figure.heatmap_sigma_px is None,
-            "global_heatmap_sigma_px": figure.heatmap_sigma_px
-            or DEFAULT_HEATMAP_SIGMA_PX,
-            "global_heatmap_opacity_auto": figure.heatmap_opacity is None,
-        }
-    )
-    if comparison is not None:
-        state[SINGLE_COMPARE_TOGGLE] = True
-        state["_share_selection"] = {"compare": comparison}
-        layout = settings.get("layout") or settings.get("compare_layout") or "overlay"
-        state[SINGLE_COMPARE_LAYOUT] = (
-            layout.replace("_", " ").replace("-", " ").capitalize()
-        )
-        state[SINGLE_COMPARE_STIMULUS] = figure.compare_stimulus.capitalize()
-    for bar in ("fixation", "heatmap"):
-        length = getattr(figure, f"{bar}_colorbar_length")
-        state[f"global_{bar}_colorbar_length_auto"] = length is None
-    for name, value in (settings.get("preprocessing") or {}).items():
-        key = "blink_adjacent" if name == "discard_blink_adjacent" else name
-        state[f"global_preproc_{key}"] = value
-    config = build_plot_config(
-        selected_participant=participant,
-        selected_trial=trial,
-        canvas_width=canvas_width,
-        canvas_height=canvas_height,
-        x_field=x_field,
-        y_field=y_field,
-        figure_settings=values,
-        viz_settings=viz,
-        base_font_size=base_font_size,
-        font_family=font_family,
-        trial_raw_gaze=pd.DataFrame(),
+    for name, (flag, manual) in auto.items():
+        choices[flag] = settings.get(name) is None
+        choices[name] = manual if choices[flag] else settings[name]
+    config = _view_document(
+        view,
+        choices,
         data_source=settings.get("data_source_label", settings.get("data_source")),
         app_version=build_info().version,
-        exported_at="",
+        comparison=comparison,
         compare_styles=settings.get("compare_styles")
         if comparison is not None
         else None,
-        state=state,
     )
-    config.pop("exported_at")
     if not drift_correction_enabled():
-        config["settings"].pop("drift_correction", None)
-        config["settings"].pop("drift_connectors", None)
-    if setup is None:
-        config.pop("experimental_setup")
-    else:
-        config["experimental_setup"] = setup
-    return config
+        config["settings"].pop("drift_correction")
+        config["settings"].pop("drift_connectors")
+    preprocessing = settings.get("preprocessing") or {}
+    return jsonable(
+        {
+            **config,
+            **({"experimental_setup": setup} if setup is not None else {}),
+            "preprocessing": {
+                name: preprocessing.get(name, default)
+                for name, default in DEFAULT_PREPROCESSING.items()
+            },
+            "export": {},
+            "editor_values": {
+                name: config["settings"][name]
+                for name in _COLORBAR_STATE
+                if config["settings"].get(name) is not None
+            },
+        }
+    )

@@ -2848,3 +2848,45 @@ def test_render_args_hand_their_schemas_to_the_snippet_source():
     assert source.kind == cs.SOURCE_FILES
     assert source.options["word_schema"] == {"trial": "TRIAL"}
     assert "fix_schema" not in source.options
+
+
+@pytest.mark.parametrize(
+    "shared,b", [(None, None), (["regression"], None), (["forward"], ["skip"])]
+)
+def test_cli_emits_as_own_empty_filter_and_bs_inherited_or_explicit_filter(
+    shared, b, tmp_path, monkeypatch
+):
+    import shlex
+
+    import plotly.graph_objects as go
+
+    from scanpath_studio import cli
+    from scanpath_studio.constants import SACCADE_CLASS_ORDER
+
+    options = {"style_a": {"saccade_classes": iter([])}}
+    if shared is not None:
+        options["saccade_classes"] = shared
+    if b is not None:
+        options["style_b"] = {"saccade_classes": iter(b)}
+    command = api.figure_code(
+        kind="comparison",
+        participant="l37_273",
+        trial="l37_273_2_1_1_Ele",
+        compare=("l37_273", "l37_273_2_2_2_Adv"),
+        source="demo",
+        flavor="cli",
+        output=str(tmp_path / "compare.html"),
+        **options,
+    )
+    seen = {}
+
+    def draw(*args, **kwargs):
+        seen.update(kwargs)
+        return go.Figure()
+
+    monkeypatch.setattr(api, "compare_scanpaths", draw)
+    cli.main(shlex.split(command.replace("\\\n", " "))[1:])
+    assert seen["saccade_classes"] == []
+    assert set(seen["style_b"]["saccade_classes"]) == set(
+        b or shared or SACCADE_CLASS_ORDER
+    )

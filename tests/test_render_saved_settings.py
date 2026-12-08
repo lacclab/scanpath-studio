@@ -296,3 +296,130 @@ def test_changing_appearance_preserves_both_readings_filters(overrides):
     view = read_view(config)
     options = view.figure_options(overrides, view.mode)
     assert {key: options["style_b"][key] for key in filters} == filters
+
+
+@pytest.mark.parametrize(
+    ("measure", "word_fields", "expected_fields"),
+    [
+        (
+            "first_fixation_ms",
+            None,
+            ["text", "word_id", "line_idx", "first_fixation_ms"],
+        ),
+        (None, None, ["text", "word_id", "line_idx"]),
+        ("first_fixation_ms", [], []),
+    ],
+)
+def test_bundle_tooltips_reopen_in_python_and_the_app(
+    sample, tmp_path, measure, word_fields, expected_fields
+):
+    from zipfile import ZipFile
+
+    from scanpath_studio.export import ExportOptions, OneTrial
+    from tests.test_plot_config_restore import _restore_app, _run
+
+    reader, trial = "l37_273", "l37_273_2_2_2_Adv"
+    file = api.export_bundle(
+        *sample,
+        tmp_path / "trial.zip",
+        options=ExportOptions(
+            scope=OneTrial(reader, trial),
+            screens=("Paragraph",),
+            include_png=False,
+            include_svg=False,
+            include_html=True,
+        ),
+        word_hover_measure=measure,
+        word_hover_fields=word_fields,
+        fixation_hover_fields=[],
+    )
+    with ZipFile(file) as archive:
+        config = json.loads(
+            archive.read(
+                next(
+                    path
+                    for path in archive.namelist()
+                    if path.endswith("plot_config.json")
+                )
+            )
+        )
+    expected = api.plot_scanpath(
+        *sample,
+        reader,
+        trial,
+        screen="Paragraph",
+        word_hover_measure=measure,
+        word_hover_fields=word_fields,
+        fixation_hover_fields=[],
+    )
+    restored = api.figure_from_settings(*sample, config)
+
+    def word_trace(fig):
+        return next(
+            trace
+            for trace in fig.data
+            if trace.mode == "text" and trace.name == "words"
+        )
+
+    wanted, got = word_trace(expected), word_trace(restored)
+    assert got.hovertemplate == wanted.hovertemplate
+    from plotly.utils import PlotlyJSONEncoder
+
+    assert json.dumps(got.customdata, cls=PlotlyJSONEncoder) == json.dumps(
+        wanted.customdata, cls=PlotlyJSONEncoder
+    )
+    assert config["settings"]["word_hover_fields"] == word_fields
+    at = _run(
+        _restore_app,
+        _config=config,
+        global_word_hover_fields=["previous"],
+        global_word_hover_measure="previous",
+    )
+    assert at.session_state["global_word_hover_measure"] == measure
+    assert at.session_state["global_word_hover_fields"] == expected_fields
+    assert at.session_state["global_fixation_hover_fields"] == []
+
+
+def test_bundle_converts_numpy_values_to_json_scalars(sample, tmp_path):
+    from zipfile import ZipFile
+
+    import numpy as np
+
+    from scanpath_studio.export import ExportOptions, OneTrial
+
+    file = api.export_bundle(
+        *sample,
+        tmp_path / "numbers.zip",
+        options=ExportOptions(
+            scope=OneTrial("l37_273", "l37_273_2_2_2_Adv"),
+            screens=("Paragraph",),
+            include_png=False,
+            include_svg=False,
+        ),
+        marker_size_range=(np.int64(11), np.int64(24)),
+        marker_duration_range=(np.int32(90), np.int32(320)),
+        line_spacing=np.float32(1.25),
+        hollow_fixations=np.bool_(True),
+        saccade_classes=iter(["forward"]),
+    )
+    with ZipFile(file) as archive:
+        config = json.loads(
+            archive.read(
+                next(p for p in archive.namelist() if p.endswith("plot_config.json"))
+            )
+        )
+    assert config["settings"]["saccade_classes"] == ["forward"]
+    assert {
+        key: config["settings"][key]
+        for key in (
+            "marker_size_range",
+            "marker_duration_range",
+            "line_spacing",
+            "hollow_fixations",
+        )
+    } == {
+        "marker_size_range": [11, 24],
+        "marker_duration_range": [90, 320],
+        "line_spacing": 1.25,
+        "hollow_fixations": True,
+    }

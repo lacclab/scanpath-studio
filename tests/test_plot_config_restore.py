@@ -1133,3 +1133,57 @@ def test_restoring_annotations_leaves_the_view_settings_alone():
     assert {key: ss[key] for key in seeded} == seeded
     assert ss["_applied"] == 0
     assert "trial_annotations" not in ss
+
+
+@pytest.mark.parametrize("value", [None, "bad", []])
+def test_malformed_released_text_section_preserves_hover_choices(value):
+    at = _run(
+        _restore_app,
+        _config={"schema": 10, "layers": {"words": True}, "text": value},
+        global_word_hover_fields=["pupil"],
+        global_fixation_hover_fields=["eye"],
+    )
+    assert at.session_state["global_word_hover_fields"] == ["pupil"]
+    assert at.session_state["global_fixation_hover_fields"] == ["eye"]
+
+
+def test_sparse_file_can_reset_both_tooltip_field_lists():
+    at = _run(
+        _restore_app,
+        _config={
+            "schema": 11,
+            "settings": {"word_hover_fields": None, "fixation_hover_fields": None},
+        },
+        global_word_hover_fields=["pupil"],
+        global_fixation_hover_fields=["eye"],
+    )
+    assert at.session_state["global_word_hover_fields"] == [
+        "text",
+        "word_id",
+        "line_idx",
+        "total_fixation_duration_ms",
+    ]
+    assert at.session_state["global_fixation_hover_fields"] == [
+        "order_in_trial",
+        "duration_ms",
+        "word_id",
+    ]
+
+
+def test_restore_empty_class_filters_on_each_reading():
+    cfg = {
+        "schema": 11,
+        "settings": {"saccade_classes": []},
+        "compare": [{}, {"saccade_classes": ["regression"]}],
+    }
+    at = _run(_restore_app, _config=cfg)
+    assert at.session_state["global_saccade_classes"] == ["none"]
+    assert at.session_state["cmp1_saccade_classes"] == ["regression"]
+    cfg["settings"]["saccade_classes"], cfg["compare"][1]["saccade_classes"] = (
+        ["forward"],
+        [],
+    )
+    at.session_state["_config"] = cfg
+    at.run()
+    assert at.session_state["global_saccade_classes"] == ["forward"]
+    assert at.session_state["cmp1_saccade_classes"] == ["none"]

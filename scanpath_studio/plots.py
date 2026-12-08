@@ -4217,16 +4217,12 @@ def _add_background_image(
         fig.add_layout_image(spec, row=cell.row, col=cell.col)
 
 
-def _drawn_saccade_classes(settings: FigureSettings) -> set[str] | None:
-    """The reading classes whose saccades the static figure draws, ``None``
-    meaning all. Read literally: an **empty** ``saccade_classes`` draws none.
-    (The rail never sends one — ``controls._collect_viz_settings`` reads a
-    cleared multiselect as "no filter", since hiding the layer outright is what
-    its toggle is for.)"""
-    classes = settings.saccade_classes
-    if classes is None or set(classes) >= set(SACCADE_CLASS_ORDER):
+def _visible_saccade_classes(classes: Iterable[str] | None) -> set[str] | None:
+    """The types a reading draws. None includes every type, and an empty filter hides all."""
+    if classes is None:
         return None
-    return set(classes)
+    chosen = set(classes)
+    return None if chosen.issuperset(SACCADE_CLASS_ORDER) else chosen
 
 
 def _add_saccade_layer(
@@ -4238,7 +4234,7 @@ def _add_saccade_layer(
     (``view.drawn``). The reading classes come from the recorded positions —
     a ``saccade_class`` column the pipeline added, else
     ``measures.classify_saccades`` — whenever the colour mode or the class
-    filter (:func:`_drawn_saccade_classes`) needs them. "By type" and
+    filter (:func:`_visible_saccade_classes`) needs them. "By type" and
     "Forward / regression" draw a sub-trace per class
     (:func:`_add_class_saccades`); otherwise one trace in ``saccade_color``.
     The filter drops the hidden classes' segments before the two-way fold, so
@@ -4254,7 +4250,7 @@ def _add_saccade_layer(
     if not (view.spatial and settings.show_saccades and len(view.fixations) > 1):
         return False
     by_class = settings.saccade_color_mode in ("By type", "Forward / regression")
-    keep = _drawn_saccade_classes(settings)
+    keep = _visible_saccade_classes(settings.saccade_classes)
     classes = None
     if by_class or keep is not None:
         classes = view.fixations.get("saccade_class")
@@ -8029,14 +8025,6 @@ def _active_flags(style: SideStyle) -> dict[str, dict]:
         for cat, spec in (style.fixation_flags or {}).items()
         if isinstance(spec, dict) and str(spec.get("mode") or "Off") != "Off"
     }
-
-
-def _visible_saccade_classes(classes: Iterable[str] | None) -> set[str] | None:
-    """The saccade classes to draw, ``None`` meaning all (an empty or complete
-    list is no filter)."""
-    if not classes or set(classes) >= set(SACCADE_CLASS_ORDER):
-        return None
-    return set(classes)
 
 
 def _arrow_class_mask(

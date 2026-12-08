@@ -25,6 +25,7 @@ from .constants import (
     BACKGROUND_PRESETS,
     DEFAULT_MARKER_SIZE_SCALE,
     FIXATION_FLAG_CATEGORIES,
+    NO_SACCADE_TYPES,
     SACCADE_CLASS_COLORS,
     SACCADE_CLASS_EDITABLE,
     SACCADE_CLASS_ORDER,
@@ -158,10 +159,7 @@ def _saccade_classes(value: Iterable[str]) -> dict[str, Any]:
     to name."""
     classes = [str(cls) for cls in value]
     if not classes:
-        raise ValueError(
-            "saccade_classes=[] draws no saccades, which a link can't say: the "
-            "app reads no class as every class. Pass show_saccades=False."
-        )
+        return {"global_saccade_classes": [NO_SACCADE_TYPES]}
     known = [cls for cls in SACCADE_CLASS_ORDER if cls in classes]
     return {
         "global_saccade_classes": known

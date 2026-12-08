@@ -81,6 +81,7 @@ from .constants import (
     LEGEND_POSITION_LABELS,
     MARKER_DURATION_BOUNDS,
     MARKER_SIZE_SCALES,
+    NO_SACCADE_TYPES,
     ORDER_FONT_SIZE_BOUNDS,
     OUT_OF_TEXT_COLOR,
     PALETTES,
@@ -1306,6 +1307,8 @@ def _saccade_filter_badge(key: str = "global_saccade_classes") -> str:
     a data problem. Empty (or a full selection) means no filter, so no badge.
     """
     selected = st.session_state.get(key)
+    if selected == [NO_SACCADE_TYPES]:
+        return " · no types"
     if not selected:
         return ""
     hidden = [cls for cls in SACCADE_CLASS_ORDER if cls not in set(selected)]
@@ -5604,6 +5607,29 @@ def _collect_compare_styles() -> tuple[dict, dict]:
     return styles[0], styles[1]
 
 
+def _remove_empty_saccade_filter(key: str) -> None:
+    selected = st.session_state[key]
+    if NO_SACCADE_TYPES in selected and len(selected) > 1:
+        st.session_state[key] = [cls for cls in selected if cls != NO_SACCADE_TYPES]
+
+
+def _saccade_picker(key: str) -> dict:
+    """A saved figure can hide every type on one side of a comparison."""
+    if NO_SACCADE_TYPES in (st.session_state.get(key) or ()):
+        return dict(
+            key=key,
+            options=[*SACCADE_CLASS_ORDER, NO_SACCADE_TYPES],
+            format_func=lambda cls: SACCADE_CLASS_LABELS.get(cls, "No types"),
+            on_change=_remove_empty_saccade_filter,
+            args=(key,),
+        )
+    return dict(
+        key=key,
+        options=SACCADE_CLASS_ORDER,
+        format_func=SACCADE_CLASS_LABELS.__getitem__,
+    )
+
+
 def _ordered_saccade_classes(key: str) -> list[str]:
     """A saccade-class multiselect's value in ``SACCADE_CLASS_ORDER`` —
     a cleared one reads as every class, i.e. no filter."""
@@ -5688,9 +5714,7 @@ def render_compare_filters(
                 "multiselect",
                 "Show saccade types · B",
                 display="Types",
-                options=SACCADE_CLASS_ORDER,
-                format_func=lambda cls: SACCADE_CLASS_LABELS[cls],
-                key="cmp1_saccade_classes",
+                **_saccade_picker("cmp1_saccade_classes"),
                 persist_state="session",
                 disabled=_cls_dis or chart or not lines,
                 help=_gated_help(
@@ -6469,18 +6493,7 @@ def _collect_viz_settings(
             )
             for cls_name in SACCADE_CLASS_EDITABLE
         },
-        # The reading-class filter. Ordered by SACCADE_CLASS_ORDER (not by
-        # click order) so the same selection always produces the same figure key,
-        # and unknown names are dropped — a stale link must not smuggle a class
-        # the build no longer classifies into the builder. An *empty* selection
-        # reads as "no filter", not "draw nothing": hiding the layer entirely is
-        # what the Saccades toggle above the filter is for, and a cleared
-        # multiselect that blanks the figure reads as a bug.
-        saccade_classes=[
-            cls_name
-            for cls_name in SACCADE_CLASS_ORDER
-            if cls_name in set(ss.get("global_saccade_classes") or SACCADE_CLASS_ORDER)
-        ],
+        saccade_classes=_ordered_saccade_classes("global_saccade_classes"),
         # Linear-reading mode (arced saccades + snap to line).
         saccade_render_mode=ss.get("global_saccade_render_mode") or "Straight",
         fixation_snap_to_line=bool(ss.get("global_fixation_snap_to_line")),
@@ -7951,9 +7964,7 @@ def render_plot_controls(
             "multiselect",
             "Show saccade types",
             display="Types",
-            options=SACCADE_CLASS_ORDER,
-            format_func=lambda cls: SACCADE_CLASS_LABELS[cls],
-            key="global_saccade_classes",
+            **_saccade_picker("global_saccade_classes"),
             persist_state="session",
             disabled=_cls_dis,
             help=_gated_help(

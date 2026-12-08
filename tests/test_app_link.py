@@ -163,8 +163,6 @@ def test_an_option_a_link_cannot_carry_is_named():
     with pytest.raises(TypeError, match="title .*pattern"):
         sps.app_link("D", title="Pilot")
     # Values the app would read otherwise than `plot_scanpath` draws them.
-    with pytest.raises(ValueError, match="draws no saccades"):
-        sps.app_link("D", saccade_classes=[])
     with pytest.raises(ValueError, match="whole number"):
         sps.app_link(
             "D", fixation_flags={"short": {"mode": "Hide", "threshold_ms": 80.5}}
@@ -545,3 +543,10 @@ def test_every_figure_option_is_linked_or_named_unlinkable(kind):
         - set(view_links.UNLINKABLE_OPTIONS)
     )
     assert not missing, sorted(missing)
+
+
+def test_link_can_hide_every_saccade_type(monkeypatch):
+    figure, _, _ = _rail_figure(
+        _query(sps.app_link("D", saccade_classes=[])), monkeypatch
+    )
+    assert list(figure["saccade_classes"]) == []

@@ -86,6 +86,7 @@ from .constants import (
     MANUAL_SAMPLE_CHOICE,
     MARKER_DURATION_BOUNDS,
     MARKER_SIZE_SCALES,
+    NO_SACCADE_TYPES,
     ONESTOP_CHOICE,
     ONESTOP_PART_LABELS,
     ONESTOP_REGIME_CHOICES,
@@ -303,6 +304,8 @@ def _parse_saccade_classes(v) -> list[str]:
     ``SACCADE_CLASS_ORDER`` to match what the multiselect writes.
     """
     names = [part.strip() for part in str(v).split(",") if part.strip()]
+    if names == [NO_SACCADE_TYPES]:
+        return names
     unknown = [n for n in names if n not in SACCADE_CLASS_ORDER]
     if unknown:
         raise ValueError(f"unknown saccade class: {', '.join(unknown)}")
@@ -2684,8 +2687,8 @@ def _restore_plot_config(
     saccade_classes = coloring.get("saccade_classes")
     if isinstance(saccade_classes, list):
         kept = [cls for cls in SACCADE_CLASS_ORDER if cls in saccade_classes]
-        if kept:
-            put("global_saccade_classes", kept)
+        if kept or not saccade_classes:
+            put("global_saccade_classes", kept or [NO_SACCADE_TYPES])
     # Marker shape · uniform fixation colour.
     symbol = coloring.get("fixation_symbol")
     if symbol is not None:
@@ -3025,22 +3028,31 @@ def _restore_plot_config(
         put("global_redact_text", bool(text["redact_text"]))
     elif use_legacy_defaults:
         put("global_redact_text", False)
-    word_hover_fields = text.get(
-        "word_hover_fields",
-        ["text", "word_id", "line_idx", "total_fixation_duration_ms"]
-        if not current_fields and isinstance(config.get("text"), dict)
-        else None,
+    measure = text.get("word_hover_measure", "total_fixation_duration_ms")
+    has_measure = "word_hover_measure" in text and (
+        measure is None or isinstance(measure, str)
     )
+    if has_measure:
+        put("global_word_hover_measure", measure)
+    word_hover_fields = text.get("word_hover_fields")
+    if word_hover_fields is None and (
+        has_measure
+        or "word_hover_fields" in text
+        or (use_legacy_defaults and isinstance(config.get("text"), dict))
+    ):
+        word_hover_fields = ["text", "word_id", "line_idx"]
+        if isinstance(measure, str) and measure:
+            word_hover_fields.append(measure)
     if isinstance(word_hover_fields, list) and all(
         isinstance(field, str) for field in word_hover_fields
     ):
         put("global_word_hover_fields", word_hover_fields)
-    fixation_hover_fields = text.get(
-        "fixation_hover_fields",
-        ["order_in_trial", "duration_ms", "word_id"]
-        if not current_fields and isinstance(config.get("text"), dict)
-        else None,
-    )
+    fixation_hover_fields = text.get("fixation_hover_fields")
+    if fixation_hover_fields is None and (
+        "fixation_hover_fields" in text
+        or (use_legacy_defaults and isinstance(config.get("text"), dict))
+    ):
+        fixation_hover_fields = ["order_in_trial", "duration_ms", "word_id"]
     if isinstance(fixation_hover_fields, list) and all(
         isinstance(field, str) for field in fixation_hover_fields
     ):
@@ -3885,8 +3897,8 @@ def _restore_compare_b_filters(entry: dict, put) -> None:
     classes = entry.get("saccade_classes")
     if isinstance(classes, list):
         kept = [cls for cls in SACCADE_CLASS_ORDER if cls in classes]
-        if kept:
-            put("cmp1_saccade_classes", kept)
+        if kept or not classes:
+            put("cmp1_saccade_classes", kept or [NO_SACCADE_TYPES])
 
 
 def _link_defaults(data_choice: str) -> dict:

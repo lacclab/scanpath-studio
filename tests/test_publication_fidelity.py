@@ -422,19 +422,22 @@ def test_capped_gif_paints_no_future_marker_before_ending_on_the_whole_scanpath(
 
 
 def _config(state, **settings):
+    from scanpath_studio.figure_mode import Mode
+    from scanpath_studio.view_request import ViewRequest
+
     base = asdict(plots.FigureSettings(800, 600, 16))
     return plot_config.build_plot_config(
-        selected_participant=PARTICIPANT,
-        selected_trial=TRIAL,
-        canvas_width=800,
-        canvas_height=600,
-        x_field="x",
-        y_field="y",
-        figure_settings=base,
+        ViewRequest(
+            mode=Mode.requested(state),
+            participant=PARTICIPANT,
+            trial=TRIAL,
+            canvas=(800, 600),
+            base_font_size=16,
+            font_family="Arial",
+            settings={**base, **settings},
+        ),
         viz_settings={**base, "heatmap_metric": "counts", **settings},
-        base_font_size=16,
-        font_family="Arial",
-        trial_raw_gaze=pd.DataFrame(),
+        gaze_points=0,
         data_source="Pilot",
         app_version="test",
         exported_at="now",

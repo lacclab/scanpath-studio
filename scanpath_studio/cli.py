@@ -50,6 +50,7 @@ from .constants import (
     FIXATION_FLAG_MARKERS,
     FIXATION_FLAG_MODES,
     FONT_FAMILY,
+    NO_SACCADE_TYPES,
     SACCADE_CLASS_COLORS,
     SACCADE_CLASS_EDITABLE,
     SACCADE_CLASS_ORDER,
@@ -1141,7 +1142,7 @@ def _render_parser() -> argparse.ArgumentParser:
         help="Draw only these saccade types, comma-separated, e.g. "
         "--saccade-classes regression,return_sweep. Types: forward, skip, "
         "refixation, return_sweep, regression, other (off the text). A hidden "
-        "type loses its line and its arrow. Default: all.",
+        "type loses its line and its arrow. Use none to hide every type. Default: all.",
     )
     _add_field_flag(viz, "saccade_render_mode")
     viz.add_argument(
@@ -2208,6 +2209,8 @@ def _require_image(path: str, flag: str) -> None:
 def _parse_saccade_classes_arg(value: str, flag: str) -> list[str]:
     """A ``--saccade-classes``-style list → the classes in canonical order."""
     names = [p.strip() for p in value.split(",") if p.strip()]
+    if names == [NO_SACCADE_TYPES]:
+        return []
     unknown = [n for n in names if n not in SACCADE_CLASS_ORDER]
     if unknown or not names:
         raise SystemExit(

@@ -241,7 +241,7 @@ def _loader_columns() -> frozenset:
     )
 
 
-def _kept_columns(settings: dict) -> list[str]:
+def kept_columns(settings: dict) -> list[str]:
     """The dataset's own columns a figure names (a retained pupil size as
     ``color_by``, say), which the loader has to be told to keep."""
     named: list[str] = []
@@ -258,7 +258,7 @@ def _with_kept_columns(source: SnippetSource, state: ViewRequest) -> SnippetSour
     loader would otherwise drop them."""
     if source.kind not in _KEEPING_SOURCES:
         return source
-    keep = _kept_columns(state.settings)
+    keep = kept_columns(state.settings)
     if not keep:
         return source
     return replace(source, options={**source.options, "keep_columns": keep})
@@ -1853,7 +1853,7 @@ def python_snippet(
     if _draws_primary_raw_gaze(state) and source.kind != SOURCE_RAW_GAZE:
         lines.append(_raw_gaze_python(source))
     if other is not None:
-        lines += _second_dataset_python(other, _kept_columns(state.settings))
+        lines += _second_dataset_python(other, kept_columns(state.settings))
     raw_gaze_b = _second_raw_gaze(state)
     if raw_gaze_b is not None:
         # Only a second dataset brings B's own samples, so `other` is set.
@@ -1885,7 +1885,17 @@ def python_snippet(
         lines += ["participant, trial = trials.iloc[0]", ""]
         participant, trial = "participant", "trial"
     args = ["words", "fixations"]
-    if state.mode is Mode.COMPARISON:
+    if settings_file := source.options.get("settings_file"):
+        func = "figure_from_settings"
+        args += [
+            _py(settings_file),
+            f"participant={participant}",
+            f"trial={trial}",
+            f"mode={_py(state.mode.value)}",
+        ]
+        if state.mode.compares:
+            args.append(f"trial_b={_py(state.second_ids)}")
+    elif state.mode is Mode.COMPARISON:
         args.append(f"({participant}, {trial})")
         args.append(_py(state.second_ids))
     else:
@@ -1974,12 +1984,14 @@ def cli_snippet(
     source = _with_kept_columns(source, state)
     other = second_dataset(state)
     argv: list[str] = ["scanpath-studio", "render"]
+    if settings_file := source.options.get("settings_file"):
+        argv += ["--settings", str(settings_file)]
     if source_cli is None:
         argv += _unknown_cli(source)
     else:
         argv += source_cli(source)
     if other is not None and "--keep-columns" not in argv:
-        keep = _kept_columns(state.settings)
+        keep = kept_columns(state.settings)
         if keep:
             argv += ["--keep-columns", *keep]
     if _writes_image_folder(source, state):

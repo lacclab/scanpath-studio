@@ -23,6 +23,7 @@ __all__ = [
     "compare_scanpaths",
     "export_bundle",
     "figure_code",
+    "figure_from_settings",
     "figure_options",
     "list_parts",
     "list_trials",

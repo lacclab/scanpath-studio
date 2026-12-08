@@ -29,7 +29,7 @@ import json
 import logging
 import warnings
 import zipfile
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from functools import partial
@@ -162,6 +162,7 @@ if TYPE_CHECKING:
         TextMetadata,
         TrialMetadata,
     )
+    from .saved_view import SavedView
 
 
 def build_authored_scanpath(
@@ -2709,6 +2710,136 @@ def _declared_font_family(words: pd.DataFrame | None, font_family: str | None) -
     return declared_font_family(words) or FONT_FAMILY
 
 
+def figure_from_settings(
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    settings: str | Path | Mapping[str, object],
+    *,
+    raw_gaze: pd.DataFrame | None = None,
+    words_b: pd.DataFrame | None = None,
+    fixations_b: pd.DataFrame | None = None,
+    raw_gaze_b: pd.DataFrame | None = None,
+    setup_b: SetupSnapshot | None = None,
+    **overrides: Any,
+) -> go.Figure:
+    """Draw the reading saved by Share → Settings file or an export bundle.
+
+    Pass the dataset's tables and either a settings filename or its decoded JSON
+    object. The file supplies the reading, screen, fixation windows, view mode
+    and figure options. Keyword overrides take precedence over saved values.
+    For a comparison with another dataset, pass its tables as `words_b` and
+    `fixations_b`. A split comparison can also draw that dataset's raw gaze.
+
+    Examples:
+        ```python
+        words, fixations = sps.load_sample_data()
+        fig = sps.figure_from_settings(words, fixations, "scanpath_studio_settings.json")
+        ```
+    """
+    from dataclasses import replace
+
+    from .saved_view import read_view
+
+    requested_mode = overrides.pop("mode", None)
+    view = read_view(
+        settings,
+        mode=Mode(requested_mode) if requested_mode is not None else None,
+        trial_b=overrides.pop("trial_b", None),
+    )
+    selection = {
+        key: overrides.pop(key)
+        for key in ("participant", "trial", "screen")
+        if key in overrides
+    }
+    view = replace(
+        view,
+        **{
+            key: str(value) if value is not None else None if key == "screen" else ""
+            for key, value in selection.items()
+        },
+    )
+    fixations, report = view.prepare_fixations(words, fixations)
+    view = view.resolve(words, fixations, raw_gaze)
+    fig = _draw_saved_view(
+        view,
+        words,
+        fixations,
+        raw_gaze=raw_gaze,
+        words_b=words_b,
+        fixations_b=fixations_b,
+        raw_gaze_b=raw_gaze_b,
+        setup_b=setup_b,
+        overrides=overrides,
+    )
+    if not report.empty:
+        from .preprocessing import annotate_report, report_row
+
+        pid, tid = _resolve_trial(
+            words,
+            fixations,
+            view.participant or None,
+            view.trial or None,
+            raw_gaze=raw_gaze,
+        )
+        annotate_report(fig, report_row(report, pid, tid))
+    return fig
+
+
+def _draw_saved_view(
+    view: SavedView,
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    *,
+    raw_gaze: pd.DataFrame | None,
+    words_b: pd.DataFrame | None,
+    fixations_b: pd.DataFrame | None,
+    raw_gaze_b: pd.DataFrame | None,
+    setup_b: SetupSnapshot | None,
+    overrides: dict[str, Any],
+) -> go.Figure:
+    options = {
+        **dict(view.call_arguments(explicit=False)),
+        **view.figure_options(overrides, view.mode),
+    }
+    if "illustration_label" in overrides:
+        options.pop("illustration_reasons", None)
+    other = view.compare
+    reading = (view.participant or None, view.trial or None)
+    if other is not None:
+        if other.dataset and words_b is None and fixations_b is None:
+            raise ValueError(
+                f"Pass the tables for scanpath B's dataset {other.dataset!r} as words_b and fixations_b."
+            )
+        options.setdefault("compare_stimulus", other.compare_stimulus)
+        if other.dataset:
+            options.setdefault("dataset_b", other.dataset)
+        options.setdefault(
+            "setup_b", setup_b or SetupSnapshot.from_canvas(other.canvas)
+        )
+        if words_b is not None or fixations_b is not None:
+            options.update(words_b=words_b, fixations_b=fixations_b)
+        target = (other.participant, other.trial)
+        if view.mode is Mode.COMPARISON:
+            options.setdefault("layout", other.layout)
+            options.setdefault("labels", other.labels)
+            return compare_scanpaths(
+                words,
+                fixations,
+                _resolve_trial(words, fixations, *reading, raw_gaze=raw_gaze),
+                target,
+                raw_gaze=raw_gaze,
+                raw_gaze_b=raw_gaze_b,
+                **options,
+            )
+        options["trial_b"] = target
+        if other.labels:
+            options.setdefault("label_a", other.labels[0])
+            options.setdefault("label_b", other.labels[1])
+    if view.mode.animates:
+        return animate_scanpath(words, fixations, *reading, **options)
+    return plot_scanpath(words, fixations, *reading, raw_gaze=raw_gaze, **options)
+
+
 def plot_scanpath(
     words: pd.DataFrame | None = None,
     fixations: pd.DataFrame | None = None,
@@ -3513,6 +3644,30 @@ def render_parent_trial(
         ValueError: A screen ID the trial does not have, or ``screens`` for a trial with
             no screens to choose from.
     """
+    return _render_parent_trial(
+        words,
+        fixations,
+        participant,
+        trial,
+        animate=animate,
+        transition_mode=transition_mode,
+        screens=screens,
+        options=options,
+    )
+
+
+def _render_parent_trial(
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    participant: str | None,
+    trial: str | None,
+    *,
+    animate: bool,
+    transition_mode: str,
+    screens: Sequence[str] | None,
+    options: dict[str, Any],
+    screen_options: Callable[[str | None], dict[str, Any]] | None = None,
+) -> dict[str, go.Figure]:
     if transition_mode not in {"instant", "recorded"}:
         raise ValueError("transition_mode must be 'instant' or 'recorded'.")
     raw_gaze = options.get("raw_gaze")
@@ -3535,7 +3690,15 @@ def render_parent_trial(
                 f"Trial {tid!r} of participant {pid!r} has no screens to choose from."
             )
         renderer = animate_scanpath if animate else plot_scanpath
-        return {"screen-1": renderer(words, fixations, pid, tid, **options)}
+        return {
+            "screen-1": renderer(
+                words,
+                fixations,
+                pid,
+                tid,
+                **(options | (screen_options(None) if screen_options else {})),
+            )
+        }
 
     screen_indices = dict(zip(catalog[SCREEN_ID].astype(str), catalog[SCREEN_INDEX]))
     screen_ids = list(screen_indices)
@@ -3556,7 +3719,14 @@ def render_parent_trial(
     rendered: dict[str, go.Figure] = {}
     for position, screen_id in enumerate(drawn):
         renderer = animate_scanpath if animate else plot_scanpath
-        fig = renderer(words, fixations, pid, tid, screen=screen_id, **options)
+        fig = renderer(
+            words,
+            fixations,
+            pid,
+            tid,
+            screen=screen_id,
+            **(options | (screen_options(screen_id) if screen_options else {})),
+        )
         delay = 0.0
         if animate and transition_mode == "recorded" and position < len(drawn) - 1:
             current = extract_part(canonical_fixations, pid, tid, screen_id)

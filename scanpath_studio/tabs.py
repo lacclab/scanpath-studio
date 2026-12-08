@@ -361,6 +361,7 @@ from scanpath_studio.figure_fields import (
 )
 from scanpath_studio.figure_fields import bounds as field_bounds
 from scanpath_studio.figure_fields import default as field_default
+from scanpath_studio.figure_fields import parse as parse_field
 from scanpath_studio.figure_mode import Mode
 from scanpath_studio.file_citation import png_text_chunks, stamp_html, svg_metadata
 from scanpath_studio.html_embed import embed_html_iframe, plotlyjs_script
@@ -401,6 +402,7 @@ from scanpath_studio.plots import (
     set_replay_clock,
     stimulus_image_settings,
 )
+from scanpath_studio.preprocessing import annotate_report, report_row
 from scanpath_studio.session_keys import (
     COMPARE_IDENTITY_STATE_KEY,
     CORPUS_MEASURE,
@@ -498,12 +500,12 @@ def _demo_opening_screen(*, compare: bool = False) -> str | None:
 
     The demo keeps every screen a reader saw, from the article's title to the
     answer feedback; it opens on the paragraph, the screen the reading is about
-    and the one a link naming no screen opens (`url_state.DEMO_UNNAMED_SCREEN`).
+    and the one a link naming no screen opens (`settings_document.DEMO_UNNAMED_SCREEN`).
     ``compare`` asks about scanpath B, whose dataset is A's unless the
     comparison picker names another."""
     from scanpath_studio.constants import DEMO_CHOICE
     from scanpath_studio.session_keys import DATA_SOURCE_CHOICE
-    from scanpath_studio.url_state import DEMO_UNNAMED_SCREEN
+    from scanpath_studio.settings_document import DEMO_UNNAMED_SCREEN
 
     source = st.session_state.get(DATA_SOURCE_CHOICE)
     if compare:
@@ -4672,15 +4674,8 @@ def _current_figure_config(
         }
         for idx in range(2)
     ]
-    # B's own filters ride its entry (A's are the ordinary ones). Modes
-    # and thresholds only — B draws a Highlight with A's marker and colour.
-    b_filters = compare_b_filters()
-    compare_styles[1]["fixation_flags"] = {
-        cat: {k: v for k, v in spec.items() if k in ("mode", "threshold_ms")}
-        for cat, spec in b_filters["fixation_flags"].items()
-    }
-    compare_styles[1]["saccade_classes"] = b_filters["saccade_classes"]
-    return _build_studio_config(
+    compare_styles[1].update(compare_b_filters())
+    config = _build_studio_config(
         selected_participant=selected_participant,
         selected_trial=selected_trial,
         canvas_width=canvas_width,
@@ -4697,6 +4692,43 @@ def _current_figure_config(
         exported_at=datetime.now().isoformat(timespec="seconds"),
         compare_styles=compare_styles,
     )
+
+    # A requested overlay may draw two panels, or only A if B has no
+    # visible fixations. Keep what the user saw alongside the editor switches.
+    view = st.session_state.get(SNIPPET_STATE_KEY)
+    if isinstance(view, ViewRequest) and (
+        view.participant,
+        view.trial,
+        view.screen,
+    ) == (
+        str(selected_participant),
+        str(selected_trial),
+        config["selection"].get("screen_id"),
+    ):
+        config["figure_text"] = {
+            "title": view.title,
+            "caption": view.caption,
+            **(
+                {"labels": list(view.compare.labels)}
+                if view.compare and view.compare.labels
+                else {}
+            ),
+        }
+        actual: dict[str, str] = {}
+        if view.mode.value != config["mode"]:
+            actual["mode"] = view.mode.value
+        if other := view.compare:
+            if other.layout != parse_field(
+                "layout", config["settings"].get("layout", "overlay")
+            ):
+                actual["layout"] = other.layout
+            if other.compare_stimulus != config["settings"].get(
+                "compare_stimulus", "both"
+            ):
+                actual["compare_stimulus"] = other.compare_stimulus
+        if actual:
+            config["rendered_view"] = actual
+    return config
 
 
 def render_settings_file(
@@ -5142,47 +5174,12 @@ def _replay_span_text(parts: dict[str, dict]) -> str:
 
 def _apply_preprocessing_caption(fig, participant, trial) -> None:
     """Put the cleaning provenance on-screen, in exports, and in metadata."""
-    _annotate_preprocessing(fig, _preprocessing_report_row(participant, trial))
+    annotate_report(fig, _preprocessing_report_row(participant, trial))
 
 
 def _preprocessing_report_row(participant, trial) -> dict | None:
     """This trial's preprocessing report, or ``None`` when there is none."""
-    report = st.session_state.get("_preprocessing_report")
-    if not isinstance(report, pd.DataFrame) or report.empty:
-        return None
-    row = report[
-        (report["participant_id"].astype(str) == str(participant))
-        & (report["trial_id"].astype(str) == str(trial))
-    ]
-    return None if row.empty else row.iloc[0].to_dict()
-
-
-def _annotate_preprocessing(fig, item: dict | None) -> None:
-    """Stamp one trial's cleaning report (`_preprocessing_report_row`) on ``fig``."""
-    if item is None:
-        return
-    text = (
-        f"Preprocessing · {int(item.get('n_excluded', 0))}/"
-        f"{int(item.get('n_fixations_before', 0))} excluded "
-        f"({float(item.get('excluded_pct', 0)):.1%}) · "
-        f"{int(item.get('n_merged', 0))} merged"
-    )
-    fig.add_annotation(
-        x=0,
-        y=0,
-        xref="paper",
-        yref="paper",
-        xanchor="left",
-        yanchor="bottom",
-        text=text,
-        showarrow=False,
-        font=dict(size=10, color="#5f6368"),
-        bgcolor="rgba(255,255,255,0.82)",
-        borderpad=3,
-    )
-    metadata = dict(fig.layout.meta or {})
-    metadata["preprocessing"] = dict(item)
-    fig.update_layout(meta=metadata)
+    return report_row(st.session_state.get("_preprocessing_report"), participant, trial)
 
 
 def _combo_row(combos: pd.DataFrame, participant: str, trial: str) -> dict | None:
@@ -5821,7 +5818,7 @@ def _build_and_render_animation(
                 trial_fixations,
                 anim_inputs["fixations_b"],
             )
-        _annotate_preprocessing(fig, preprocessing)
+        annotate_report(fig, preprocessing)
         if title or caption or viz_settings.get("show_credit"):
             annotate_figure(
                 fig, title=title, caption=caption, **figure_text_style(viz_settings)
@@ -7630,6 +7627,11 @@ def render_single_trial_tab(
                 "participant_id": compare_meta["raw_participant"],
                 "trial_id": compare_meta["trial"],
                 "source": source,
+                **(
+                    {"canvas_px": {"width": int(canvas[0]), "height": int(canvas[1])}}
+                    if source and (canvas := compare_meta.get("canvas"))
+                    else {}
+                ),
                 **(
                     {"source_id": source_id, "source_name": _dataset_label(source)}
                     if source_id

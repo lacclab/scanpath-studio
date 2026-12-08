@@ -1778,7 +1778,7 @@ def test_tables_built_from_shared_steps_match_tables_built_afresh(readings):
 
     words, fixations = readings
     enriched = measures.enrich_fixations(
-        measures.assign_fixations_to_words(fixations, words), words
+        measures.assign_fixations_to_words(fixations, words)
     )
     pd.testing.assert_frame_equal(
         sentence_measures(words, enriched, runs_numbered=True),

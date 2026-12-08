@@ -149,6 +149,8 @@ from .url_state import PLOT_CONFIG_SCHEMA, _seed_column_mapping
 if TYPE_CHECKING:
     from streamlit.delta_generator import DeltaGenerator
 
+    from .datasets import MultiplEYEScreen
+
 
 class _UploadResult(NamedTuple):
     """Result of the grouped-upload flow.
@@ -3600,7 +3602,7 @@ def _c_multipleye_uploads(
     )
 
 
-def _multipleye_screen_from_uploads(files) -> object:
+def _multipleye_screen_from_uploads(files) -> MultiplEYEScreen:
     """The `datasets.MultiplEYEScreen` the uploaded config files describe."""
     from scanpath_studio.datasets import multipleye_screen_from_texts
 
@@ -3663,41 +3665,60 @@ def _multipleye_folder_field(host, active: bool) -> str:
     return resolved
 
 
-def _multipleye_from_folder(host, active: bool):
-    """The folder field, and what it reads: ``(words, fixations, screen,
-    recipe, problem)``. The loader reads ``scanpaths/``, where each fixation is
-    mapped to its word, falling back to ``fixations/``; question screens come
-    along whenever the session set has what they need."""
+@dataclass(frozen=True)
+class _SessionSet:
+    """What part 2 read for a MultiplEYE session set."""
+
+    words: pd.DataFrame
+    fixations: pd.DataFrame
+    #: What the session set's config files say about the screen.
+    screen: MultiplEYEScreen
+    #: Where it came from, for ``source_recipe["multipleye"]``.
+    recipe: dict
+    #: Why it cannot be added yet, or ``None``.
+    problem: str | None = None
+
+    @classmethod
+    def unread(
+        cls, screen: MultiplEYEScreen, recipe: dict, problem: str
+    ) -> _SessionSet:
+        """A session set with no tables, and why."""
+        return cls(pd.DataFrame(), pd.DataFrame(), screen, recipe, problem)
+
+
+def _multipleye_from_folder(host: DeltaGenerator, *, active: bool) -> _SessionSet:
+    """The folder field, and what it reads. The loader reads ``scanpaths/``,
+    where each fixation is mapped to its word, falling back to
+    ``fixations/``; question screens come along whenever the session set has
+    what they need."""
     from scanpath_studio.datasets import MultiplEYEScreen
 
     root = _multipleye_folder_field(host, active)
     recipe = {"root": root}
-    empty = (pd.DataFrame(), pd.DataFrame(), MultiplEYEScreen(), recipe)
+    unread = partial(_SessionSet.unread, MultiplEYEScreen(), recipe)
     if not root:
-        return (*empty, _MULTIPLEYE_FOLDER_PROMPT)
+        return unread(_MULTIPLEYE_FOLDER_PROMPT)
     if not Path(root).is_dir():
-        return (*empty, f"There is no folder at `{root}`.")
+        return unread(f"There is no folder at `{root}`.")
     try:
         words, fixations, screen = _c_multipleye_folder(
             root, _multipleye_folder_signature(root)
         )
     except (OSError, ValueError, KeyError) as exc:
-        return (*empty, f"Couldn't read a MultiplEYE session set from `{root}`: {exc}")
+        return unread(f"Couldn't read a MultiplEYE session set from `{root}`: {exc}")
     # The loader's own ID for these tables, so normalization is keyed on the
     # read they came from rather than hashing them on every rerun.
     adopt_source(words, fixations)
     if fixations.empty:
-        return (
-            *empty,
+        return unread(
             f"No MultiplEYE trial files under `{root}`. Open *Expected files* "
-            "for the layout it looks for.",
+            "for the layout it looks for."
         )
-    return words, fixations, screen, recipe, None
+    return _SessionSet(words, fixations, screen, recipe)
 
 
-def _multipleye_from_uploads(host, active: bool):
-    """The upload boxes, and what they read: ``(words, fixations, screen,
-    recipe, problem)``."""
+def _multipleye_from_uploads(host: DeltaGenerator, *, active: bool) -> _SessionSet:
+    """The upload boxes, and what they read."""
 
     fix_df = app._read_uploaded_frame(
         uploader_label="Scanpath or fixation CSVs",
@@ -3746,9 +3767,11 @@ def _multipleye_from_uploads(host, active: bool):
         "them the coordinates stay relative to the stimulus image.",
     )
     screen = _multipleye_screen_from_uploads(configs)
-    empty = (pd.DataFrame(), pd.DataFrame(), screen)
+    # Uploads have no folder for a script to read them back from.
+    recipe = {"root": None}
+    unread = partial(_SessionSet.unread, screen, recipe)
     if fix_df.empty:
-        return (*empty, {"root": None}, _MULTIPLEYE_UPLOAD_PROMPT)
+        return unread(_MULTIPLEYE_UPLOAD_PROMPT)
 
     def optional(frame):
         return frame if not frame.empty else None
@@ -3766,18 +3789,15 @@ def _multipleye_from_uploads(host, active: bool):
             screen,
         )
     except (ValueError, KeyError, TypeError) as exc:
-        return (*empty, {"root": None}, f"Couldn't read these MultiplEYE files: {exc}")
+        return unread(f"Couldn't read these MultiplEYE files: {exc}")
     adopt_source(words, fixations)
-    recipe = {"root": None}
     if fixations.empty:
-        return (
-            *empty,
-            recipe,
+        return unread(
             "No MultiplEYE file names recognized. Each should read "
             "`<session>_trial_<n>_<stimulus>_<scanpath|fixation>.csv`, e.g. "
-            "`001_ZH_CH_1_ET1_trial_1_Lit_Alchemist_4_scanpath.csv`.",
+            "`001_ZH_CH_1_ET1_trial_1_Lit_Alchemist_4_scanpath.csv`."
         )
-    return words, fixations, screen, recipe, None
+    return _SessionSet(words, fixations, screen, recipe)
 
 
 def _apply_multipleye_screen(screen) -> None:
@@ -3871,14 +3891,11 @@ def _render_multipleye_setup(body, s1, active: bool, part) -> _UploadResult:
             help=files_help,
             label_visibility="collapsed",
         )
-    if st.session_state.get(MULTIPLEYE_FROM_KEY) == MULTIPLEYE_FROM_FOLDER:
-        words_raw, fix_raw, screen, recipe, problem = _multipleye_from_folder(
-            s1, active
-        )
-    else:
-        words_raw, fix_raw, screen, recipe, problem = _multipleye_from_uploads(
-            s1, active
-        )
+    from_folder = st.session_state.get(MULTIPLEYE_FROM_KEY) == MULTIPLEYE_FROM_FOLDER
+    reader = _multipleye_from_folder if from_folder else _multipleye_from_uploads
+    read = reader(s1, active=active)
+    words_raw, fix_raw, screen = read.words, read.fixations, read.screen
+    problem = read.problem
 
     words_norm, fixations_norm = empty_words_frame(), empty_fixations_frame()
     has_words = not words_raw.empty
@@ -4030,7 +4047,7 @@ def _render_multipleye_setup(body, s1, active: bool, part) -> _UploadResult:
             "schemas": schemas,
             # Share → Code reads the session set's folder from here, and loads
             # it with `load_multipleye` (`code_snippet.multipleye_source`).
-            "source_recipe": {"schemas": {}, "steps": [], "multipleye": recipe},
+            "source_recipe": {"schemas": {}, "steps": [], "multipleye": read.recipe},
             # The loader-built frames' names: MultiplEYE's own files carry no
             # identity columns.
             "column_names": for_tables(

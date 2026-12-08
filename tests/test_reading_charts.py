@@ -18,7 +18,7 @@ from scanpath_studio.controls import (
     _default_box_format,
     numeric_field_options,
 )
-from scanpath_studio.export import ExportOptions, bulk_export
+from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
 from scanpath_studio.plots import make_scanpath_figure, split_scanpath_layers
 from scanpath_studio.synthetic import (
     example_import_tables,
@@ -403,17 +403,19 @@ def test_chart_layer_exports_share_extents_and_keep_chart_fields_out_of_csv():
         screens=("question",),
     )
     payload, _ = bulk_export(
-        api.list_trials(w, f),
-        w,
-        f,
-        canvas_width=800,
-        canvas_height=600,
-        base_font_size=16,
-        font_family="Arial",
-        x_field=chart_axes.ELAPSED,
-        y_field="y",
-        settings={},
-        options=options,
+        ExportRequest(
+            api.list_trials(w, f),
+            w,
+            f,
+            canvas_width=800,
+            canvas_height=600,
+            base_font_size=16,
+            font_family="Arial",
+            x_field=chart_axes.ELAPSED,
+            y_field="y",
+            settings={},
+        ),
+        options,
     )
     with zipfile.ZipFile(io.BytesIO(payload)) as bundle:
         csv = next(path for path in bundle.namelist() if path.endswith("fixations.csv"))

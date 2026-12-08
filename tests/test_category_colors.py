@@ -19,7 +19,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import api, export, plots, tabs
-from scanpath_studio.export import ExportOptions, bulk_export
+from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
 from tests.conftest import APP_SCRIPT
 
 _KEYS = ["participant_id", "trial_id", "word_id"]
@@ -240,15 +240,15 @@ def test_the_bulk_export_colours_over_the_whole_datasets_labels(demo, monkeypatc
         x_field="x",
         y_field="y",
         settings=settings,
-        options=options,
     )
     # Read off the frames it is given…
-    bulk_export(combos, words, fixations, **common)
+    bulk_export(ExportRequest(combos, words, fixations, **common), options)
     assert built == [vocabulary] * 2
     # …or, as the app passes it, the whole dataset's for a narrowed pool.
     built.clear()
     zip_bytes, progress = bulk_export(
-        combos, words, scoped, color_categories=vocabulary, **common
+        ExportRequest(combos, words, scoped, color_categories=vocabulary, **common),
+        options,
     )
     assert progress.errors == []
     assert built == [vocabulary] * 2

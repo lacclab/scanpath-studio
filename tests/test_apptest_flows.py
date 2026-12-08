@@ -464,7 +464,7 @@ class TestBulkExportFlow:
 
         def capturing(*args, **kwargs):
             result = real_build_download(*args, **kwargs)
-            calls.append((kwargs, result[0]))
+            calls.append((args, result[0]))
             return result
 
         monkeypatch.setattr(tabs, "build_download", capturing)
@@ -483,11 +483,55 @@ class TestBulkExportFlow:
         at.run(timeout=120)
         _clean(at, "after building the combined export:")
 
-        kwargs, zip_bytes = calls[-1]
-        assert kwargs["options"].combine_trials is True
+        (_, _, options), zip_bytes = calls[-1]
+        assert options.combine_trials is True
         names = self._zip_names(zip_bytes)
         assert "aggregate/all_fixations.csv" in names
         assert not any(n.endswith("/fixations.csv") for n in names)
+
+    def test_a_script_writes_the_bundle_the_app_builds(self, monkeypatch, tmp_path):
+        """`api.export_bundle` with the choices the panel collected writes the
+        app's files and the same tables: one writer, two surfaces."""
+        import scanpath_studio as sps
+        from scanpath_studio import tabs
+
+        calls: list = []
+        real_build_download = tabs.build_download
+
+        def capturing(*args, **kwargs):
+            result = real_build_download(*args, **kwargs)
+            calls.append((args, result[0]))
+            return result
+
+        monkeypatch.setattr(tabs, "build_download", capturing)
+
+        at = _boot(subtab=SUBTAB_EXPORT)
+        at.radio(key="bulk_export_scope").set_value("All trials of one participant")
+        at.pills(key="bulk_export_figfmts").set_value([])
+        at.pills(key="bulk_export_tabular").set_value(["Fixations", "Word measures"])
+        at.multiselect(key="bulk_export_screens").set_value(["Paragraph"])
+        at.run(timeout=60)
+        at.selectbox(key="bulk_export_scope_pid").set_value("l7_183")
+        at.run(timeout=60)
+        _clean(at, "after picking the tables:")
+        next(b for b in at.button if b.label == "Build export").click()
+        at.run(timeout=120)
+        _clean(at, "after building the bundle:")
+
+        (_, _, options), app_zip = calls[-1]
+        words, fixations = sps.load_sample_data()
+        script_zip = sps.export_bundle(
+            words, fixations, tmp_path / "bundle.zip", options=options
+        ).read_bytes()
+        with (
+            zipfile.ZipFile(io.BytesIO(app_zip)) as app,
+            zipfile.ZipFile(io.BytesIO(script_zip)) as script,
+        ):
+            assert script.namelist() == app.namelist()
+            tables = [n for n in app.namelist() if n.endswith(".csv")]
+            assert any(n.endswith("/measures.csv") for n in tables)
+            for name in [*tables, "read_csv.R"]:
+                assert script.read(name) == app.read(name), name
 
     def test_build_export_zips_the_filtered_pool_and_honours_the_scope(
         self, monkeypatch
@@ -499,7 +543,7 @@ class TestBulkExportFlow:
 
         def capturing(*args, **kwargs):
             result = real_build_download(*args, **kwargs)
-            calls.append((kwargs, result[0], result[1]))
+            calls.append((args, result[0], result[1]))
             return result
 
         monkeypatch.setattr(tabs, "build_download", capturing)
@@ -538,11 +582,10 @@ class TestBulkExportFlow:
         _clean(at, "after building the export:")
 
         assert len(calls) == 1, "Build export should run exactly one export"
-        kwargs, zip_bytes, progress = calls[-1]
+        (_, request, options), zip_bytes, progress = calls[-1]
         assert progress.errors == []
         assert progress.finished_trials == len(pool)
-        assert kwargs["settings"]["show_words"] is True
-        options = kwargs["options"]
+        assert request.settings["show_words"] is True
         assert options.figure_formats() == []
         assert options.include_fixations is True
         assert options.export_unfiltered is False
@@ -624,8 +667,8 @@ class TestBulkExportFlow:
         _clean(at, "after building the whole-dataset export:")
 
         assert len(calls) == 2
-        kwargs_all, zip_all, progress_all = calls[-1]
-        assert kwargs_all["options"].export_unfiltered is True
+        (_, _, options_all), zip_all, progress_all = calls[-1]
+        assert options_all.export_unfiltered is True
         assert progress_all.errors == []
         assert progress_all.finished_trials == DEMO_TRIALS_IN_PICKER
         names_all = self._zip_names(zip_all)
@@ -768,9 +811,9 @@ class TestBulkExportFlow:
         calls: list = []
         real_bulk_export = tabs.bulk_export
 
-        def capturing(*args, **kwargs):
-            calls.append(kwargs["options"])
-            return real_bulk_export(*args, **kwargs)
+        def capturing(request, options, **kwargs):
+            calls.append(options)
+            return real_bulk_export(request, options, **kwargs)
 
         monkeypatch.setattr(tabs, "bulk_export", capturing)
         at = _boot(subtab=SUBTAB_EXPORT)

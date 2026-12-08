@@ -176,6 +176,45 @@ sps.save_publication(recipe, "figure-2.svg")
 
 ::: scanpath_studio.api.save_figure_layers
 
+### Export bundles
+
+`export_bundle` writes many trials' figures and tables into one ZIP: the
+bundle the app's :material/file_export: **Export** → **Export bundle** builds.
+An `ExportOptions` holds the panel's choices, and its `scope` the trials, as
+`AllTrials`, `OneTrial`, `OneParticipant` or `OneText`. Its `dataset_name`,
+spelled as the app's dataset list spells a public corpus, puts that corpus'
+citation in the bundle's `README.md` and `CITATION.bib`.
+
+```python
+words, fixations = sps.load_sample_data()
+sps.export_bundle(
+    words,
+    fixations,
+    "bundle.zip",
+    options=sps.ExportOptions(
+        include_png=False,
+        include_html=True,
+        include_fixations=True,
+        scope=sps.OneParticipant("l7_183"),
+        dataset_name="Bundled demo",
+    ),
+)
+```
+
+::: scanpath_studio.api.export_bundle
+
+::: scanpath_studio.export.ExportOptions
+    options:
+      members: false
+
+::: scanpath_studio.export.AllTrials
+
+::: scanpath_studio.export.OneTrial
+
+::: scanpath_studio.export.OneParticipant
+
+::: scanpath_studio.export.OneText
+
 ## Recovery cache
 
 A local app keeps the datasets you add, so they are there the next time it

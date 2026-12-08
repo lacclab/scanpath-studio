@@ -103,17 +103,19 @@ def test_source_cells_stay_out_of_saved_redacted_figures_and_bundle(tmp_path):
             assert token not in target.read_text()
     settings = {"redact_text": True}
     archive, _ = export.bulk_export(
-        fixations[["participant_id", "trial_id"]].drop_duplicates(),
-        words,
-        fixations,
-        canvas_width=800,
-        canvas_height=600,
-        base_font_size=16,
-        font_family="Arial",
-        x_field="x",
-        y_field="y",
-        settings=settings,
-        options=export.ExportOptions(
+        export.ExportRequest(
+            fixations[["participant_id", "trial_id"]].drop_duplicates(),
+            words,
+            fixations,
+            canvas_width=800,
+            canvas_height=600,
+            base_font_size=16,
+            font_family="Arial",
+            x_field="x",
+            y_field="y",
+            settings=settings,
+        ),
+        export.ExportOptions(
             include_html=True,
             include_svg=False,
             include_png=False,

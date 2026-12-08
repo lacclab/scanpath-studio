@@ -38,11 +38,12 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager, nullcontext, suppress
 from contextvars import copy_context
-from dataclasses import dataclass, field
+from dataclasses import KW_ONLY, dataclass, field
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path, PurePosixPath
 from time import localtime, perf_counter
+from typing import TYPE_CHECKING, assert_never
 
 import pandas as pd
 
@@ -55,6 +56,7 @@ from .column_names import (
     as_written,
     columns_manifest,
     dictionary_lines,
+    table_figure_labels,
     written_columns,
 )
 from .constants import (
@@ -78,6 +80,7 @@ from .file_citation import stamp as stamp_citation
 from .file_citation import stamp_html
 from .illustration import illustration_reasons, resolve_label_reasons
 from .measures import assign_fixations_to_words, enrich_fixations
+from .metadata import Grain
 from .multipart import (
     SCREEN_ID,
     SCREEN_INDEX,
@@ -104,6 +107,11 @@ from .preprocessing import (
 )
 from .progress import report as report_progress
 from .utils import extract_trial
+
+if TYPE_CHECKING:
+    from .experimental_setup import SetupSnapshot
+    from .export_archive import DiskBundle
+    from .export_retry import RetryPlan
 
 
 def _local_stamp() -> str:
@@ -213,95 +221,198 @@ DEFAULT_TITLE_PATTERN = "{participant_id} · {trial_id}"
 DEFAULT_CAPTION_PATTERN = "{text_id} · {n_fixations} fixations · {settings}"
 
 
+@dataclass(frozen=True)
+class AllTrials:
+    """Every trial the bundle is given.
+
+    Attributes:
+        ignore_filters: In the app, the whole dataset rather than the trials
+            the filters keep; the README says which.
+    """
+
+    ignore_filters: bool = False
+
+
+@dataclass(frozen=True)
+class OneTrial:
+    """One participant's reading of one trial.
+
+    Attributes:
+        participant: The participant id. ``None`` (nothing picked) matches no
+            trial, as in every scope.
+        trial: The trial id.
+    """
+
+    participant: str | None
+    trial: str | None
+
+
+@dataclass(frozen=True)
+class OneParticipant:
+    """Every trial one participant read.
+
+    Attributes:
+        participant: The participant id.
+    """
+
+    participant: str | None
+
+
+@dataclass(frozen=True)
+class OneText:
+    """Every reading of one text.
+
+    Attributes:
+        text: The text id: its ``unique_text_id`` where the trials carry one,
+            else its ``text_id``.
+    """
+
+    text: str | None
+
+
+#: Which trials of the given frames a bundle covers.
+Scope = AllTrials | OneTrial | OneParticipant | OneText
+
+
+def scoped_trials(combos: pd.DataFrame, scope: Scope) -> pd.DataFrame:
+    """The rows of ``combos`` (one per trial) that ``scope`` covers. Ids compare
+    as text; a scope naming nothing covers nothing."""
+    match scope:
+        case AllTrials():
+            return combos
+        case OneTrial(participant=participant, trial=trial):
+            required = {"participant_id": participant, "trial_id": trial}
+        case OneParticipant(participant=participant):
+            required = {"participant_id": participant}
+        case OneText(text=text):
+            text_col = "unique_text_id" if "unique_text_id" in combos else "text_id"
+            required = {text_col: text}
+        case _:
+            assert_never(scope)
+    for column, value in required.items():
+        if column not in combos or value is None or value == "":
+            return combos.iloc[0:0]
+        combos = combos[
+            combos[column].notna() & combos[column].astype(str).eq(str(value))
+        ]
+    return combos
+
+
 @dataclass
 class ExportOptions:
-    """User-chosen export artifacts.
+    """What an export bundle holds: the choices of the app's **Export bundle**.
 
-    Defaults: figures on (PNG + SVG), tabular data off. The scope fields
-    narrow the set of trials when not "all".
+    By default a bundle holds a PNG and an SVG of every trial's figure and its
+    settings file, and no tables.
+
+    Attributes:
+        include_png: A PNG of each figure.
+        include_svg: An SVG of each figure.
+        include_pdf: A PDF of each figure.
+        include_html: An interactive HTML page of each figure. It needs no
+            browser to build; PNG, SVG, PDF and TIFF need Chrome, Chromium or
+            Edge.
+        include_plot_config: Each figure's settings file, ``plot_config.json``,
+            which reopens the figure in the app.
+        include_annotations: The exported trials' favorites, tags and notes as
+            one ``annotations.json``, the file 🗂️ Data → Annotations imports.
+            Off by default, since notes can be personal.
+        include_fixations: Each trial's fixations table.
+        include_raw_gaze: Each trial's raw gaze samples, as recorded.
+        include_measures: Each trial's words table with the reading measures
+            the dataset brought. The bundle computes none.
+        include_analysis_family: The app's computed measures, where they are
+            enabled.
+        combine_trials: Write each table once, every exported trial in it, as
+            ``aggregate/all_<table>``, instead of one file per trial.
+        separable_layers: Also write each layer of a figure (word boxes,
+            fixations, saccades, heatmap, labels, stimulus image) as its own
+            file under ``layers/``, in the chosen formats other than HTML, or
+            SVG when there are none.
+        table_format: ``"csv"``, ``"parquet"`` or ``"both"``.
+        png_scale: The PNG and TIFF scale factor, 1 to 4, when no print width
+            is set.
+        path_pattern: Where each file goes in the ZIP. ``{artifact}`` and
+            ``{ext}`` name the file; every other placeholder is a trial's field,
+            such as ``{participant_id}``, or a metadata field, such as
+            ``{trials.condition}``.
+        title_pattern: A title drawn on each figure, with the same
+            placeholders. Empty for none.
+        caption_pattern: A caption, likewise.
+        dataset_name: What ``{dataset_name}`` stands for, and the dataset the
+            README names. The name the app's dataset list gives a public
+            corpus, such as ``"Bundled demo"``, also cites that corpus.
+        metadata_fields: The participant metadata fields written to
+            ``metadata/participants.*``: ``None`` for every field, a tuple for
+            those (beside the participant id), an empty tuple to leave the table
+            out. Reader attributes can identify a person, so each field can be
+            left out.
+        trial_metadata_fields: The same for the trial metadata table.
+        text_metadata_fields: The same for the text metadata table.
+        html_self_contained: HTML figures embed the plotting library, so they
+            open offline, about 4.8 MB larger each, instead of loading it from
+            cdn.plot.ly.
+        scope: The trials the bundle covers:
+            [`AllTrials`][scanpath_studio.export.AllTrials],
+            [`OneTrial`][scanpath_studio.export.OneTrial],
+            [`OneParticipant`][scanpath_studio.export.OneParticipant] or
+            [`OneText`][scanpath_studio.export.OneText].
+        screens: Which screens of a multipart trial go in, by screen id, one
+            id across trials (OneStop's ``"Paragraph"``). ``None`` for every
+            screen; a trial showing none of them is left out.
+        compact_pngs: Compress PNG figures and layers losslessly: the same
+            pixels in a smaller file, for a slower build.
+        print_width_mm: Size each PNG, TIFF, SVG and PDF figure to this print
+            width in mm. ``None`` keeps each figure's own size.
+        print_dpi: The PNG and TIFF resolution at ``print_width_mm``.
+        include_tiff: A TIFF of each figure.
     """
 
     include_png: bool = True
     include_svg: bool = True
     include_pdf: bool = False
-    # HTML is a browser-free figure format (fig.to_html — no Kaleido/Chrome) and
-    # stays interactive; handled specially in the export loop.
     include_html: bool = False
     include_plot_config: bool = True
-    # The exported trials' annotations (favorites, tags, notes) as one
-    # `annotations.json` at the bundle root — the file 🗂️ Data → Annotations
-    # exports and imports. Off by default: notes can be personal.
     include_annotations: bool = False
     include_fixations: bool = False
-    # Each trial's raw (sample-level) gaze as its own table, written as
-    # recorded — for a raw-gaze-only dataset it is the only recording there is.
     include_raw_gaze: bool = False
-    # The word table with the reading measures the dataset *brought*. Export
-    # computes none, as the Corpus Analysis page doesn't.
     include_measures: bool = False
     include_analysis_family: bool = False
-    # Write each chosen table once, every exported trial stacked, as
-    # `aggregate/all_<table>` — instead of one file per trial.
     combine_trials: bool = False
-    # Also drop a per-layer breakdown of the figure (word boxes / fixations
-    # / saccades / heatmap / labels / stimulus image) into `layers/` so each can be
-    # restyled independently in Illustrator / Inkscape. Uses the selected vector /
-    # raster formats (SVG when none was picked — the publication default).
     separable_layers: bool = False
-    table_format: str = "csv"  # "csv" | "parquet" | "both"
+    table_format: str = "csv"
     png_scale: int = 2
-    # Where each artifact lands inside the zip. `{artifact}` / `{ext}` name the
-    # file (figure / fixations / measures / plot_config / layer names); every
-    # other placeholder comes from the trial.
     path_pattern: str = DEFAULT_PATH_PATTERN
-    # An optional title + caption rendered into the exported image and
-    # recorded in the per-trial manifest. Empty = off.
     title_pattern: str = ""
     caption_pattern: str = ""
-    # What `{dataset_name}` substitutes to. The app fills it from the
-    # dataset picker's label; a headless caller that says nothing gets "", so
-    # the placeholder renders empty rather than erroring on a surface nobody is
-    # watching.
     dataset_name: str = ""
-    # Which columns of the attached participant table go into
-    # `metadata/participants.*`. `None` is every field (the default, and what a
-    # headless caller that knows nothing about this gets); a tuple is exactly
-    # those, always alongside the reader id; an **empty** tuple leaves the table
-    # out of the bundle. Reader attributes are the most re-identifying thing an
-    # export can carry, so the opt-out has to be per field rather than
-    # all-or-nothing.
     metadata_fields: tuple[str, ...] | None = None
-    # The same per-field opt-out for the attached *trial* table, written to
-    # `metadata/trials.*`. Kept as its own field rather than folded into
-    # `metadata_fields` because the two tables are attached and cleared
-    # independently, and because what is safe to ship differs by grain: a
-    # reader attribute re-identifies a person, a trial attribute usually
-    # describes the material.
     trial_metadata_fields: tuple[str, ...] | None = None
-    # And the same opt-out for the attached *text* table, written to
-    # `metadata/texts.*` — the third grain, same reasoning again.
     text_metadata_fields: tuple[str, ...] | None = None
-    # HTML figures embed the Plotly library (opens offline, ~4.8 MB more per
-    # file) instead of loading it from cdn.plot.ly when opened. Off by default:
-    # the bundle's *Self-contained HTML* choice, shown while HTML is picked.
     html_self_contained: bool = False
-    # When True, export operates on the whole loaded dataset, ignoring the
-    # trial-filter funnel; the caller supplies the unfiltered frames.
-    export_unfiltered: bool = False
-    scope: str = "all"  # "all" | "trial" | "participant" | "text"
-    scope_participant: str | None = None
-    scope_trial: str | None = None
-    scope_text: str | None = None
-    # Which screens of a multipart trial go in, by `screen_id` — one id across
-    # trials (OneStop's `Paragraph`, MultiplEYE's `page_1`). `None` is every
-    # screen; a trial showing none of the chosen screens is left out.
+    scope: Scope = AllTrials()
     screens: tuple[str, ...] | None = None
-    # Spend extra encoding time on lossless compression of PNG figures and layers.
     compact_pngs: bool = False
-
     print_width_mm: float | None = None
     print_dpi: int = DEFAULT_PRINT_DPI
     include_tiff: bool = False
+
+    def metadata_fields_for(self, grain: Grain) -> tuple[str, ...] | None:
+        """The fields of the attached ``grain`` table the bundle carries."""
+        match grain:
+            case Grain.PARTICIPANT:
+                return self.metadata_fields
+            case Grain.TRIAL:
+                return self.trial_metadata_fields
+            case Grain.TEXT:
+                return self.text_metadata_fields
+            case _:
+                assert_never(grain)
+
+    @property
+    def export_unfiltered(self) -> bool:
+        """Whether the bundle covers the whole dataset, ignoring the trial filters."""
+        return isinstance(self.scope, AllTrials) and self.scope.ignore_filters
 
     def image_scale(self, fmt: str, width: int) -> float:
         if fmt in {"png", "tiff"}:
@@ -1348,6 +1459,7 @@ def _plot_config_dict(
     drift_applied: bool = False,
     base_font_size: int = 16,
     font_family: str = "monospace",
+    setup: dict | None = None,
 ) -> dict:
     """The same restorable settings file as Share, for one exported figure."""
     return render_plot_config(
@@ -1364,24 +1476,19 @@ def _plot_config_dict(
         x_field=x_field,
         y_field=y_field,
         screen_id=screen_id,
-        setup=_setup_section(),
+        setup=setup,
     )
 
 
-def _setup_section() -> dict | None:
-    """The active source's `SetupSnapshot` as a dict, or ``None``.
-
-    Imported lazily and defensively: `bulk_export` also runs headlessly (the CLI
-    and `api.py`), where there is no session to read a snapshot from, and an
-    export must never fail because it could not describe its own geometry.
-    """
-    try:
-        from scanpath_studio.app import active_setup_snapshot
-
-        snapshot = active_setup_snapshot()
-    except Exception:  # pragma: no cover - headless / no session
-        return None
-    return snapshot.to_dict() if snapshot is not None else None
+#: The *Trials to include* radio's choices, in order. *All* is the whole dataset,
+#: ignoring the trial filters; *All filtered trials* the current selection.
+_SCOPE_CHOICES = (
+    "This trial",
+    "All",
+    "All filtered trials",
+    "All trials of one participant",
+    "All trials of one text",
+)
 
 
 def _render_scope_picker(
@@ -1391,31 +1498,19 @@ def _render_scope_picker(
     combos_all: pd.DataFrame | None = None,
     selected_participant: str | None = None,
     selected_trial: str | None = None,
-) -> tuple[str, str | None, str | None, str | None, bool]:
-    """Render the scope radio + dependent selectors.
+) -> Scope:
+    """Render the scope radio + dependent selectors, and return the scope.
 
-    Returns ``(scope, pid, trial, text, export_unfiltered)``. The whole-dataset
-    choice lives inside the "Trials to include" radio (an extra "All" option that
-    ignores the trial filters) rather than as a separate checkbox.
+    The whole-dataset choice lives inside the "Trials to include" radio (an
+    extra "All" option that ignores the trial filters) rather than as a
+    separate checkbox; both "All" choices are always offered, since they
+    coincide only when no filter is active.
     """
-    # Build the ordered radio: label -> (scope, export_unfiltered). Both "All"
-    # (the whole dataset, ignoring the trial filters) and "All filtered trials"
-    # (the current filter selection) are always offered — they coincide only
-    # when no filter is active.
-    options_map: dict[str, tuple[str, bool]] = {
-        "This trial": ("trial", False),
-        "All": ("all", True),
-        "All filtered trials": ("all", False),
-    }
-    options_map["All trials of one participant"] = ("participant", False)
-    options_map["All trials of one text"] = ("text", False)
-
-    # Default to the filtered subset (respect what the user narrowed to).
-    default_index = 2
-    scope_label = st.radio(
+    label = st.radio(
         "Trials to include",
-        options=list(options_map),
-        index=default_index,
+        options=list(_SCOPE_CHOICES),
+        # Default to the filtered subset (respect what the user narrowed to).
+        index=2,
         key=f"{key_prefix}_scope",
         persist_state="session",  # The stored value stays "All"; only what the radio shows says more.
         format_func=lambda label: (
@@ -1426,82 +1521,84 @@ def _render_scope_picker(
         "includes trials the trial filters hide.",
         label_visibility="collapsed",
     )
-    scope, export_unfiltered = options_map[scope_label]
-    active = combos_all if (export_unfiltered and combos_all is not None) else combos
-
-    scope_participant: str | None = None
-    scope_trial: str | None = None
-    scope_text: str | None = None
-    text_col = (
-        "unique_text_id"
-        if "unique_text_id" in active.columns
-        else ("text_id" if "text_id" in active.columns else None)
+    active = combos_all if label == "All" and combos_all is not None else combos
+    scope = _pick_scope(
+        st, label, active, key_prefix, selected_participant, selected_trial
     )
-
-    if scope == "trial" and not active.empty:
-        if selected_participant is not None and selected_trial is not None:
-            scope_participant = str(selected_participant)
-            scope_trial = str(selected_trial)
-        else:
-            participants = sorted(
-                active["participant_id"].dropna().astype(str).unique()
-            )
-            scope_participant = panel_field(
-                st,
-                "selectbox",
-                "Participant",
-                options=participants,
-                key=f"{key_prefix}_scope_pid",
-                persist_state="session",
-            )
-            trials_for_pid = (
-                active.loc[
-                    active["participant_id"].astype(str) == str(scope_participant),
-                    "trial_id",
-                ]
-                .astype(str)
-                .unique()
-            )
-            scope_trial = panel_field(
-                st,
-                "selectbox",
-                "Trial",
-                options=sorted(trials_for_pid),
-                key=f"{key_prefix}_scope_trial",
-                persist_state="session",
-            )
-    elif scope == "participant" and not active.empty:
-        participants = sorted(active["participant_id"].dropna().astype(str).unique())
-        scope_participant = panel_field(
-            st,
-            "selectbox",
-            "Participant",
-            options=participants,
-            key=f"{key_prefix}_scope_pid",
-            persist_state="session",
-        )
-    elif scope == "text" and not active.empty:
-        if text_col is None:
-            st.info("This dataset has no text ids, so it can't be exported by text.")
-        else:
-            texts = sorted(active[text_col].dropna().astype(str).unique())
-            scope_text = panel_field(
-                st,
-                "selectbox",
-                "Text",
-                options=texts,
-                key=f"{key_prefix}_scope_text",
-                persist_state="session",
-            )
-
     # Close the Scope section with a live count of what will be exported.
-    n_export = len(
-        _scope_frame(active, scope, scope_participant, scope_trial, scope_text)
-    )
+    n_export = len(scoped_trials(active, scope))
     n_total = len(combos_all) if combos_all is not None else len(combos)
     st.caption(f"**{n_export:,}** of **{n_total:,}** trials will be exported.")
+    return scope
 
-    return scope, scope_participant, scope_trial, scope_text, export_unfiltered
+
+def _pick_scope(
+    st,
+    label: str,
+    active: pd.DataFrame,
+    key_prefix: str,
+    selected_participant: str | None,
+    selected_trial: str | None,
+) -> Scope:
+    """The scope radio choice ``label`` names, with the selectors it needs."""
+    if label in ("All", "All filtered trials"):
+        return AllTrials(ignore_filters=label == "All")
+    if label == "This trial":
+        return _pick_trial(st, active, key_prefix, selected_participant, selected_trial)
+    if label == "All trials of one participant":
+        return OneParticipant(
+            None if active.empty else _pick_participant(st, active, key_prefix)
+        )
+    return _pick_text(st, active, key_prefix)
+
+
+def _scope_select(st, name: str, options: list[str], key: str) -> str | None:
+    return panel_field(
+        st, "selectbox", name, options=options, key=key, persist_state="session"
+    )
+
+
+def _pick_participant(st, active: pd.DataFrame, key_prefix: str) -> str | None:
+    ids = sorted(active["participant_id"].dropna().astype(str).unique())
+    return _scope_select(st, "Participant", ids, f"{key_prefix}_scope_pid")
+
+
+def _pick_trial(
+    st,
+    active: pd.DataFrame,
+    key_prefix: str,
+    selected_participant: str | None,
+    selected_trial: str | None,
+) -> OneTrial:
+    """*This trial*: the one on screen, else a participant's trial picked here."""
+    if active.empty:
+        return OneTrial(None, None)
+    if selected_participant is not None and selected_trial is not None:
+        return OneTrial(str(selected_participant), str(selected_trial))
+    pid = _pick_participant(st, active, key_prefix)
+    trials = active.loc[
+        active["participant_id"].astype(str) == str(pid), "trial_id"
+    ].astype(str)
+    return OneTrial(
+        pid,
+        _scope_select(
+            st, "Trial", sorted(trials.unique()), f"{key_prefix}_scope_trial"
+        ),
+    )
+
+
+def _pick_text(st, active: pd.DataFrame, key_prefix: str) -> OneText:
+    """*All trials of one text*, by the trials' text id."""
+    text_col = next(
+        (c for c in ("unique_text_id", "text_id") if c in active.columns), None
+    )
+    if active.empty:
+        return OneText(None)
+    if text_col is None:
+        st.info("This dataset has no text ids, so it can't be exported by text.")
+        return OneText(None)
+    texts = sorted(active[text_col].dropna().astype(str).unique())
+    return OneText(_scope_select(st, "Text", texts, f"{key_prefix}_scope_text"))
 
 
 @dataclass(frozen=True)
@@ -2035,13 +2132,7 @@ def render_export_options(
     with st.container():
         st.markdown("### Trials to include")
         # The whole-dataset choice lives inside the scope radio.
-        (
-            scope,
-            scope_pid,
-            scope_trial,
-            scope_text,
-            export_unfiltered,
-        ) = _render_scope_picker(
+        scope = _render_scope_picker(
             st,
             combos,
             key_prefix,
@@ -2297,17 +2388,15 @@ def render_export_options(
         metadata_fields=metadata_fields,
         trial_metadata_fields=trial_metadata_fields,
         text_metadata_fields=text_metadata_fields,
-        export_unfiltered=export_unfiltered,
         scope=scope,
-        scope_participant=scope_pid,
-        scope_trial=scope_trial,
-        scope_text=scope_text,
         screens=screens,
     )
-    pool = combos_all if export_unfiltered and combos_all is not None else combos
+    pool = (
+        combos_all if options.export_unfiltered and combos_all is not None else combos
+    )
     with naming_slot:
         try:
-            example = example_for(options, _apply_scope(pool, options))
+            example = example_for(options, scoped_trials(pool, scope))
         except ValueError as error:
             st.error(str(error))
             options.path_pattern = ""
@@ -2349,93 +2438,25 @@ def _render_screen_picker(
     return tuple(picked) if picked else None
 
 
-def _scope_frame(
-    combos: pd.DataFrame,
-    scope: str,
-    scope_participant: str | None,
-    scope_trial: str | None,
-    scope_text: str | None,
-) -> pd.DataFrame:
-    """Filter combos to the chosen scope (pure helper, no ExportOptions needed)."""
-    if scope == "all":
-        return combos
-    if scope == "trial":
-        required = {"participant_id": scope_participant, "trial_id": scope_trial}
-    elif scope == "participant":
-        required = {"participant_id": scope_participant}
-    elif scope == "text":
-        text_col = "unique_text_id" if "unique_text_id" in combos else "text_id"
-        required = {text_col: scope_text}
-    else:
-        raise ValueError(
-            f"Unknown export scope {scope!r}. Choose all, trial, participant or text."
-        )
-    for column, value in required.items():
-        if column not in combos or value is None or value == "":
-            return combos.iloc[0:0]
-        combos = combos[
-            combos[column].notna() & combos[column].astype(str).eq(str(value))
-        ]
-    return combos
-
-
-def _apply_scope(combos: pd.DataFrame, options: ExportOptions) -> pd.DataFrame:
-    """Filter combos according to options.scope."""
-    return _scope_frame(
-        combos,
-        options.scope,
-        options.scope_participant,
-        options.scope_trial,
-        options.scope_text,
-    )
-
-
-def _selected_metadata_columns(frame, fields: tuple[str, ...] | None):
-    """``frame`` narrowed to ``fields`` (+ the reader id), or ``None`` to drop it.
+def _selected_metadata(
+    frame: pd.DataFrame | None, fields: tuple[str, ...] | None, grain: Grain
+) -> pd.DataFrame | None:
+    """``frame`` narrowed to ``fields`` and its key, or ``None`` to drop it.
 
     ``fields is None`` keeps every column — the default, so nothing changes for
     a caller that never heard of the opt-out. An **empty** tuple means the user
     cleared the picker: the table is left out of the bundle entirely, rather
-    than shipped as a bare list of reader ids.
+    than shipped as a bare list of ids. The key is the grain's id, and for a
+    trial table whichever of ``participant_id`` / ``trial_id`` it was attached
+    with, since a table shipped without its key cannot be joined back to
+    anything.
     """
     if frame is None or fields is None:
         return frame
     if not fields:
         return None
-    keep = ["participant_id"] if "participant_id" in frame.columns else []
-    keep += [name for name in fields if name in frame.columns and name not in keep]
-    return frame[keep] if keep else None
-
-
-def _selected_trial_metadata_columns(frame, fields: tuple[str, ...] | None):
-    """``frame`` narrowed to ``fields`` (+ the trial key), or ``None`` to drop it.
-
-    The trial twin of :func:`_selected_metadata_columns`. The key it always
-    keeps is whichever the table was attached with — ``trial_id`` alone, or
-    ``participant_id`` beside it — because a trial table shipped without its
-    key cannot be joined back to anything.
-    """
-    if frame is None or fields is None:
-        return frame
-    if not fields:
-        return None
-    keep = [name for name in ("participant_id", "trial_id") if name in frame.columns]
-    keep += [name for name in fields if name in frame.columns and name not in keep]
-    return frame[keep] if keep else None
-
-
-def _selected_text_metadata_columns(frame, fields: tuple[str, ...] | None):
-    """``frame`` narrowed to ``fields`` (+ the text key), or ``None`` to drop it.
-
-    The text twin of :func:`_selected_metadata_columns`/
-    :func:`_selected_trial_metadata_columns` — a text table shipped without
-    its key cannot be joined back to anything.
-    """
-    if frame is None or fields is None:
-        return frame
-    if not fields:
-        return None
-    keep = ["text_id"] if "text_id" in frame.columns else []
+    keys = ("participant_id", "trial_id") if grain is Grain.TRIAL else (grain.key,)
+    keep = [name for name in keys if name in frame.columns]
     keep += [name for name in fields if name in frame.columns and name not in keep]
     return frame[keep] if keep else None
 
@@ -2499,50 +2520,6 @@ def _unit_text_ids(combo_row: dict, *frames: pd.DataFrame) -> set[str]:
         return recorded if len(recorded) == 1 else set()
     value = combo_row.get("text_id")
     return {str(value)} if pd.notna(value) else set()
-
-
-def _session_text_metadata():
-    """The attached text table, when running inside the app.
-
-    Handed over on a private session key for the same reason its two
-    siblings are: the frame must not reach the bulk-export cache signature.
-    """
-    try:
-        import streamlit as st
-
-        return st.session_state.get("_export_text_metadata")
-    except Exception:  # no script run context (API, CLI)
-        return None
-
-
-def _session_trial_metadata():
-    """The attached trial table, when running inside the app.
-
-    Handed over on a private session key for the same reason its participant
-    twin is: the frame must not reach the bulk-export cache signature.
-    """
-    try:
-        import streamlit as st
-
-        return st.session_state.get("_export_trial_metadata")
-    except Exception:  # no script run context (API, CLI)
-        return None
-
-
-def _session_participant_metadata():
-    """The attached participant table, when running inside the app.
-
-    Handed over through session state rather than through ``settings`` so the
-    frame never reaches the bulk-export cache signature, which stringifies the
-    settings dict and would truncate a long table into a colliding key. Returns
-    ``None`` headlessly, where callers pass the frame in ``settings`` instead.
-    """
-    try:
-        import streamlit as st
-
-        return st.session_state.get("_export_participant_metadata")
-    except Exception:  # no script run context (API, CLI)
-        return None
 
 
 #: `index.csv`'s columns, in order.
@@ -2667,11 +2644,6 @@ class ExportPlan:
     layer_files: int
 
 
-def apply_export_scope(combos: pd.DataFrame, options: ExportOptions) -> pd.DataFrame:
-    """``combos`` narrowed to ``options``' scope, as :func:`bulk_export` does."""
-    return _apply_scope(combos, options)
-
-
 def count_export_units(
     combos: pd.DataFrame,
     words: pd.DataFrame,
@@ -2779,19 +2751,19 @@ def _scope_lines(
     options: ExportOptions, combos: pd.DataFrame, units: pd.DataFrame
 ) -> list[str]:
     """The README's *Scope* section: which trials the bundle was built from."""
-    if options.scope == "trial":
-        chosen = (
-            f"one trial (participant {options.scope_participant}, "
-            f"trial {options.scope_trial})"
-        )
-    elif options.scope == "participant":
-        chosen = f"one participant ({options.scope_participant})"
-    elif options.scope == "text":
-        chosen = f"one text ({options.scope_text})"
-    elif options.export_unfiltered:
-        chosen = "the whole dataset, ignoring the trial filters"
-    else:
-        chosen = "the trials passing the trial filters"
+    match options.scope:
+        case OneTrial(participant=participant, trial=trial):
+            chosen = f"one trial (participant {participant}, trial {trial})"
+        case OneParticipant(participant=participant):
+            chosen = f"one participant ({participant})"
+        case OneText(text=text):
+            chosen = f"one text ({text})"
+        case AllTrials(ignore_filters=True):
+            chosen = "the whole dataset, ignoring the trial filters"
+        case AllTrials():
+            chosen = "the trials passing the trial filters"
+        case _:
+            assert_never(options.scope)
     lines = []
     if options.dataset_name:
         lines.append(f"- Dataset: {options.dataset_name}")
@@ -2805,6 +2777,85 @@ def _scope_lines(
     return lines
 
 
+@dataclass(frozen=True, eq=False)
+class ExportRequest:
+    """What a bundle is built from, beside the :class:`ExportOptions` that pick
+    its files: the trials and their tables, how each figure is drawn, and what
+    travels with them.
+
+    ``combos`` has one row per trial (``participant_id``, ``trial_id`` and the
+    trial's other columns, ``text_id`` among them); the options' scope narrows
+    it. ``canvas_*``, ``base_font_size``, ``font_family`` and ``x_field`` /
+    ``y_field`` draw a figure that has no recorded screen of its own, and
+    ``settings`` are the figure's options and the run's context (the data
+    source, its references, the preprocessing).
+
+    ``column_names`` is the dataset's map per table
+    (``{"fixations": …, "words": …, "raw_gaze": …}``): each table is written
+    with the columns its file named under those names, the README's data
+    dictionary says where every column came from, and a ``columns.json``
+    records the map; patterns accept either name. Without it the tables keep
+    the internal names.
+
+    ``metadata`` holds the attached metadata table of each grain, written to
+    ``metadata/<grain>s.*`` narrowed to the readers, trials and texts exported
+    and to the options' picked fields. ``metadata_rows_for(participant, trial,
+    text_id)`` returns a trial's metadata-table rows for ``{table.field}``
+    patterns (``metadata.pattern_rows`` in the app).
+
+    ``annotation_records`` are the annotations written as ``annotations.json``
+    when ``options.include_annotations`` is set, in
+    ``annotations.current_records()``'s shape; only those on the exported
+    trials go in, and a screen selection keeps each selected screen's notes and
+    its parent trial's note. ``annotation_dataset`` is the dataset they were
+    made on, which the file names.
+
+    ``stimulus_image_resolver(words, fixations)`` finds a reading's stimulus
+    page when the settings draw one (`plots.reading_stimulus_image` without
+    it). ``color_categories`` is every label of a categorical ``color_by`` in
+    the dataset (`plots.category_vocabulary`), which each figure assigns its
+    category colours over, so the files match the figure on screen; without
+    it they are read off ``fixations``. ``setup`` is the dataset's recorded
+    setup (its monitor and where each part of it came from), which each
+    settings file states.
+    """
+
+    combos: pd.DataFrame
+    words: pd.DataFrame
+    fixations: pd.DataFrame
+    _: KW_ONLY
+    canvas_width: int
+    canvas_height: int
+    base_font_size: int
+    font_family: str
+    x_field: str
+    y_field: str
+    settings: dict
+    raw_gaze: pd.DataFrame | None = None
+    column_names: Mapping[str, ColumnNames] | None = None
+    metadata: Mapping[Grain, pd.DataFrame | None] = field(default_factory=dict)
+    metadata_rows_for: Callable[..., dict] | None = None
+    annotation_records: Sequence[dict] | None = None
+    annotation_dataset: str | None = None
+    stimulus_image_resolver: Callable | None = None
+    color_categories: Sequence[str] | None = None
+    setup: SetupSnapshot | None = None
+
+    @property
+    def axes(self) -> tuple[str, str]:
+        return self.x_field, self.y_field
+
+
+@dataclass(frozen=True)
+class PreviousBundle:
+    """A bundle built earlier from the same request and options, to repair
+    rather than rebuild: its ZIP (bytes, or the session's copy on disk) and
+    what building it produced."""
+
+    data: bytes | DiskBundle
+    progress: ExportProgress
+
+
 @dataclass
 class BundleContents:
     """File paths, data columns and release notes shown before a bundle is built."""
@@ -2813,30 +2864,19 @@ class BundleContents:
     notes: list[str] = field(default_factory=list)
 
 
-def bundle_contents(
-    combos,
-    words,
-    fixations,
-    raw_gaze,
-    *,
-    options,
-    settings,
-    axes=("x", "y"),
-    column_names=None,
-    metadata_rows_for=None,
-    annotation_records=None,
-) -> BundleContents:
+def bundle_contents(request: ExportRequest, options: ExportOptions) -> BundleContents:
     """Plan known files and columns without rendering a figure or creating a ZIP."""
-    scope = _apply_scope(combos, options)
+    words, fixations, raw_gaze = request.words, request.fixations, request.raw_gaze
+    settings = request.settings
     units = export_units(
-        scope,
+        scoped_trials(request.combos, options.scope),
         words,
         fixations,
         raw_gaze,
         options.screens,
         include_unassigned=options.any_table(),
     )
-    maps = column_names or {}
+    maps = request.column_names or {}
     members = ArchiveNames(bundle_member_names(options))
     contents = BundleContents()
     pairs = set()
@@ -2844,9 +2884,8 @@ def bundle_contents(
     combined = {}
     wrote_table = False
     includes_word_text = False
-    text_metadata = _selected_text_metadata_columns(
-        settings.get("text_metadata"), options.text_metadata_fields
-    )
+    metadata = _picked_metadata(request, options)
+    text_metadata = metadata[Grain.TEXT]
     hidden = {
         table: names.redundant_aliases(frame)
         for table, frame in (
@@ -2883,9 +2922,9 @@ def bundle_contents(
         raw_gaze,
         options,
         settings,
-        axes,
+        request.axes,
         across_tables(maps),
-        metadata_rows_for,
+        request.metadata_rows_for,
         members,
     ):
         if layout is None:
@@ -2912,42 +2951,18 @@ def bundle_contents(
     for artifact, columns in combined.items():
         for fmt in options.table_formats():
             add(f"aggregate/all_{artifact}.{fmt}", artifact, columns=columns)
-    for grain, source, selected, restrict in (
-        (
-            "participant",
-            "participants",
-            options.metadata_fields,
-            _selected_metadata_columns,
-        ),
-        (
-            "trial",
-            "trials",
-            options.trial_metadata_fields,
-            _selected_trial_metadata_columns,
-        ),
-        (
-            "text",
-            "texts",
-            options.text_metadata_fields,
-            _selected_text_metadata_columns,
-        ),
-    ):
-        frame = _rows_in_scope(
-            restrict(settings.get(f"{grain}_metadata"), selected),
-            pairs=pairs,
-            texts=texts,
-            grain=grain,
-        )
+    for grain in Grain:
+        frame = _rows_in_scope(metadata[grain], pairs=pairs, texts=texts, grain=grain)
         if frame is not None:
             for fmt in options.table_formats():
                 add(
-                    f"metadata/{source}.{fmt}",
+                    f"metadata/{grain.plural}.{fmt}",
                     f"{grain.title()} metadata · {_plural(len(frame), 'row')}",
                     columns=frame.columns,
                 )
             wrote_table = True
     notes = (
-        _annotations_in_scope(units, options.screens, annotation_records)
+        _annotations_in_scope(units, options.screens, request.annotation_records)
         if options.include_annotations
         else []
     )
@@ -2980,6 +2995,18 @@ def bundle_contents(
     return contents
 
 
+def _picked_metadata(
+    request: ExportRequest, options: ExportOptions
+) -> dict[Grain, pd.DataFrame | None]:
+    """Each grain's attached table, narrowed to the fields the options pick."""
+    return {
+        grain: _selected_metadata(
+            request.metadata.get(grain), options.metadata_fields_for(grain), grain
+        )
+        for grain in Grain
+    }
+
+
 def _annotations_in_scope(units, screens, annotation_records) -> list[dict]:
     annotations_kept: list[dict] = []
     if annotation_records and not units.empty:
@@ -3004,73 +3031,84 @@ def _annotations_in_scope(units, screens, annotation_records) -> list[dict]:
 
 
 def bulk_export(
-    combos: pd.DataFrame,
-    words: pd.DataFrame,
-    fixations: pd.DataFrame,
-    *,
-    canvas_width: int,
-    canvas_height: int,
-    base_font_size: int,
-    font_family: str,
-    x_field: str,
-    y_field: str,
-    settings: dict,
+    request: ExportRequest,
     options: ExportOptions,
-    raw_gaze: pd.DataFrame | None = None,
-    progress_callback=None,
+    *,
+    sink: zipfile.ZipFile | None = None,
+    resume: PreviousBundle | None = None,
+    progress_callback: Callable[[ExportProgress], None] | None = None,
     status_callback: StatusCallback | None = None,
-    metadata_rows_for=None,
-    annotation_records: list[dict] | None = None,
-    annotation_dataset: str | None = None,
-    column_names: Mapping[str, ColumnNames] | None = None,
-    stimulus_image_resolver: Callable | None = None,
-    color_categories: Sequence[str] | None = None,
-    _retry=None,
-    _archive: zipfile.ZipFile | None = None,
-) -> tuple[bytes | None, ExportProgress]:
-    """Build a zip archive of selected artifacts and return its bytes.
+) -> tuple[bytes | DiskBundle | None, ExportProgress]:
+    """Build a zip archive of the selected artifacts and return its bytes.
 
-    The app passes an open ZIP in ``_archive`` to keep a large bundle
-    on temporary disk. In that case the first return value is ``None``.
+    ``sink`` is an open ZIP to write into instead — the app's, on temporary
+    disk (`export_archive.build_download`); the first return value is then
+    ``None``.
 
-    ``column_names`` is the dataset's map per table
-    (``{"fixations": …, "words": …, "raw_gaze": …}``): each table is written
-    with the columns its file named under those names, the README's data
-    dictionary says where every column came from, and a ``columns.json``
-    records the map; patterns accept either name. Without it the tables keep
-    the internal names.
+    ``resume`` is a bundle built earlier from this same request and options:
+    only its failed figure and layer files are drawn again, under the names it
+    gave them, and every other file is copied from it. With none failed it is
+    handed back as it is. A reading it holds that the request no longer has
+    raises ``ValueError``.
 
-    ``metadata_rows_for(participant, trial, text_id)`` returns a
-    trial's metadata-table rows for ``{table.field}`` patterns — the app passes
-    ``metadata.pattern_rows``; headless callers have no attached tables.
-
-    ``annotation_records`` are the annotations to write as
-    ``annotations.json`` when ``options.include_annotations`` is set, in
-    ``annotations.current_records()``'s shape; only those on the exported
-    trials go in. A screen selection includes each selected screen's notes and
-    its parent trial's note. The app passes the session's; headless callers have none.
-    ``annotation_dataset`` is the dataset they were made on, which the file
-    names (annotations file schema 3).
-
-    ``color_categories`` is every label of a categorical ``color_by`` in the
-    dataset (`plots.category_vocabulary`), which each figure assigns its
-    category colours over; the app passes the whole dataset's, so the files
-    match the figure on screen. Without it they are read off ``fixations``.
-
-    progress_callback (if given) is invoked with an ExportProgress after every
-    trial so the UI can update a progress bar.
+    ``status_callback`` is invoked with each stage of the build, and with
+    each reading drawn; ``progress_callback`` with an ExportProgress after
+    every trial of a new bundle.
 
     Raises ``ValueError`` before any work when ``options.path_pattern`` is not
     a path that stays inside the ZIP (:func:`path_structure_error`).
     """
+    if resume is None:
+        return write_bundle(
+            request,
+            options,
+            sink=sink,
+            progress_callback=progress_callback,
+            status_callback=status_callback,
+        )
+    from .export_retry import retry_failed_figures
+
+    return retry_failed_figures(
+        request, options, resume, sink=sink, status_callback=status_callback
+    )
+
+
+def write_bundle(
+    request: ExportRequest,
+    options: ExportOptions,
+    *,
+    sink: zipfile.ZipFile | None = None,
+    retry: RetryPlan | None = None,
+    progress_callback: Callable[[ExportProgress], None] | None = None,
+    status_callback: StatusCallback | None = None,
+) -> tuple[bytes | None, ExportProgress]:
+    """:func:`bulk_export`'s writer. ``retry`` narrows it to the failed files
+    of an earlier bundle, which :mod:`export_retry` then merges back in."""
+    words, fixations, raw_gaze = request.words, request.fixations, request.raw_gaze
+    settings, x_field, y_field = request.settings, request.x_field, request.y_field
+    base_font_size, font_family = request.base_font_size, request.font_family
+    setup = request.setup.to_dict() if request.setup is not None else None
     pattern_problem = path_structure_error(options.path_pattern)
     if pattern_problem:
         raise ValueError(pattern_problem)
-    if color_categories is None:
-        color_categories = category_vocabulary(settings.get("color_by"), fixations)
-    else:
-        color_categories = tuple(color_categories)
-    combos = _apply_scope(combos, options)
+    color_categories = (
+        category_vocabulary(settings.get("color_by"), fixations)
+        if request.color_categories is None
+        else tuple(request.color_categories)
+    )
+    column_labels = table_figure_labels(
+        request.column_names or {},
+        {
+            table: frame.columns
+            for table, frame in (
+                ("words", words),
+                ("fixations", fixations),
+                ("raw_gaze", raw_gaze),
+            )
+            if frame is not None
+        },
+    )
+    combos = scoped_trials(request.combos, options.scope)
     units = export_units(
         combos,
         words,
@@ -3083,18 +3121,18 @@ def bulk_export(
         # Only the trials that show a chosen screen are exported — for the
         # annotations, the README and every per-trial table alike.
         combos = _keep_unit_trials(combos, units)
-    if _retry is not None:
-        units = _retry.select_units(units)
+    if retry is not None:
+        units = retry.select_units(units)
     # The annotations, cut to the exported trials once: the README says the
     # file is there exactly when the writer below writes it.
     annotations_kept = (
-        _annotations_in_scope(units, options.screens, annotation_records)
+        _annotations_in_scope(units, options.screens, request.annotation_records)
         if options.include_annotations
         else []
     )
     maps = {
         table: names
-        for table, names in (column_names or {}).items()
+        for table, names in (request.column_names or {}).items()
         if names is not None and names.entries
     }
     every_table = across_tables(maps)
@@ -3130,10 +3168,10 @@ def bulk_export(
         "Preparing trials and export manifest…",
         started_at=started,
     )
-    buf = io.BytesIO() if _archive is None else None
+    buf = io.BytesIO() if sink is None else None
     zf = (
-        _archive
-        if _archive is not None
+        sink
+        if sink is not None
         else zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED)
     )
     # Every member's name comes from one registry, with the bundle's own files
@@ -3142,8 +3180,8 @@ def bulk_export(
     # which would hide the README behind a plot config, and leave the inventory
     # pointing at whichever one a reader happened to open.
     reserved = set(bundle_member_names(options))
-    if _retry is not None:
-        reserved.update(_retry.reserved)
+    if retry is not None:
+        reserved.update(retry.reserved)
     members = ArchiveNames(reserved)
     # The bundle's inventory, written last as `index.csv`: every file in it at
     # its actual path, and every requested file that failed, with the reading
@@ -3342,15 +3380,9 @@ def bulk_export(
     # metadata tables are narrowed to at the end.
     exported_pairs: set[tuple[str, str]] = set()
     exported_texts: set[str] = set()
-    text_metadata = (settings or {}).get("text_metadata")
-    if text_metadata is None:
-        text_metadata = _session_text_metadata()
-    text_metadata = _selected_text_metadata_columns(
-        text_metadata, options.text_metadata_fields
-    )
-    needs_kaleido = (
-        options.needs_kaleido() if _retry is None else _retry.needs_kaleido()
-    )
+    metadata = _picked_metadata(request, options)
+    text_metadata = metadata[Grain.TEXT]
+    needs_kaleido = options.needs_kaleido() if retry is None else retry.needs_kaleido()
     emit_status(
         status_callback,
         (
@@ -3366,7 +3398,7 @@ def bulk_export(
         started_at=started,
     )
     axes = (x_field, y_field)
-    if (options.separable_layers or options.include_analysis_family) and _retry is None:
+    if (options.separable_layers or options.include_analysis_family) and retry is None:
         readings = [
             (row, plan)
             for row, plan, _frames in _readings_with_files(
@@ -3378,7 +3410,7 @@ def bulk_export(
                 settings,
                 axes,
                 every_table,
-                metadata_rows_for,
+                request.metadata_rows_for,
                 members,
             )
         ]
@@ -3416,7 +3448,12 @@ def bulk_export(
             frames = trial_words, trial_fix, trial_raw_gaze
             if all(frame.empty for frame in frames):
                 yield _ExportReading(
-                    combo, layout, frames, canvas_width, canvas_height, settings
+                    combo,
+                    layout,
+                    frames,
+                    request.canvas_width,
+                    request.canvas_height,
+                    settings,
                 )
                 continue
             # A screen's own canvas, for its figure and its plot config alike.
@@ -3425,12 +3462,15 @@ def bulk_export(
                 or screen_canvas_size(trial_fix)
                 or screen_canvas_size(trial_raw_gaze)
             )
-            unit_width = int(unit_canvas[0] if unit_canvas else canvas_width)
-            unit_height = int(unit_canvas[1] if unit_canvas else canvas_height)
+            unit_width = int(unit_canvas[0] if unit_canvas else request.canvas_width)
+            unit_height = int(unit_canvas[1] if unit_canvas else request.canvas_height)
 
             unit_settings = dict(settings)
-            if "show_stimulus_image" in settings:
-                resolver = stimulus_image_resolver or reading_stimulus_image
+            if "show_stimulus_image" in settings and (
+                request.stimulus_image_resolver is not None
+                or not settings.get("background_image")
+            ):
+                resolver = request.stimulus_image_resolver or reading_stimulus_image
                 page = (
                     resolver(trial_words, trial_fix)
                     if settings.get("show_stimulus_image")
@@ -3447,16 +3487,17 @@ def bulk_export(
                 # The resolver has already allowed or refused this page.
                 # Never retry an app-refused server path in the builder.
                 unit_settings["show_stimulus_image"] = False
-            reasons = illustration_reasons(
-                {**unit_settings, "x_field": x_field, "y_field": y_field},
-                data_source=settings.get("data_source"),
-                synthetic=bool(settings.get("synthetic_source")),
-                static=True,
-            )
-            unit_settings["illustration_reasons"] = resolve_label_reasons(
-                str(settings.get("illustration_label", "Auto")).title(),
-                reasons,
-            )
+            if "illustration_reasons" not in settings:
+                reasons = illustration_reasons(
+                    {**unit_settings, "x_field": x_field, "y_field": y_field},
+                    data_source=settings.get("data_source"),
+                    synthetic=bool(settings.get("synthetic_source")),
+                    static=True,
+                )
+                unit_settings["illustration_reasons"] = resolve_label_reasons(
+                    str(settings.get("illustration_label", "Auto")).title(),
+                    reasons,
+                )
 
             yield _ExportReading(
                 combo, layout, frames, unit_width, unit_height, unit_settings
@@ -3495,6 +3536,7 @@ def bulk_export(
             color_by_line=bool(settings.get("color_by_line", False))
             or fig_fix is not trial_fix,
             color_categories=color_categories,
+            column_labels=column_labels,
         )
         # The trial's own samples, as the live figure
         # gets them (the layer self-gates on `show_raw_gaze`).
@@ -3560,8 +3602,8 @@ def bulk_export(
                 )
 
             retry_unit = (
-                _retry.units[(str(participant), str(trial), unit_ids["screen_id"])]
-                if _retry is not None
+                retry.units[(str(participant), str(trial), unit_ids["screen_id"])]
+                if retry is not None
                 else None
             )
             figure_formats = [
@@ -3584,7 +3626,7 @@ def bulk_export(
                     settings,
                     axes,
                     every_table,
-                    metadata_rows_for,
+                    request.metadata_rows_for,
                     members,
                     paths=retry_unit.paths if retry_unit is not None else None,
                 )
@@ -3772,6 +3814,7 @@ def bulk_export(
                     drift_applied=drift_applied,
                     base_font_size=base_font_size,
                     font_family=font_family,
+                    setup=setup,
                 )
                 # The title/caption are part of how the figure looked, so
                 # the manifest records them verbatim alongside the settings.
@@ -3896,86 +3939,29 @@ def bulk_export(
                 table=_ARTIFACT_TABLE.get(artifact, "derived"),
             )
             _inventory(path, artifact, "written")
-    # The participant table travels as its own per-grain table rather
-    # than as columns smeared across the trial files — which is what keeps a
-    # reader attribute distinguishable from a per-fixation measurement on the
-    # way out, exactly as it is on the way in. Whenever one is attached, narrowed
-    # to `options.metadata_fields` (the per-field opt-out; `None` is every
-    # field). The frame is handed over out-of-band (the settings dict carries
-    # only its fingerprint, so the bulk-export cache signature stays honest —
-    # see the note in `tabs._render_export_panel`). API/CLI callers can pass
-    # the frame in `settings` directly.
-    participant_metadata = (settings or {}).get("participant_metadata")
-    if participant_metadata is None:
-        participant_metadata = _session_participant_metadata()
-    participant_metadata = _rows_in_scope(
-        _selected_metadata_columns(participant_metadata, options.metadata_fields),
-        pairs=exported_pairs,
-        texts=exported_texts,
-        grain="participant",
-    )
-    if participant_metadata is not None and not participant_metadata.empty:
+    # Each attached metadata table travels as its own per-grain file rather
+    # than as columns smeared across the trial files — which keeps a reader's,
+    # a reading's or a text's attributes distinguishable from the per-fixation
+    # measurements on the way out, exactly as on the way in.
+    for grain in Grain:
+        frame = _rows_in_scope(
+            metadata[grain], pairs=exported_pairs, texts=exported_texts, grain=grain
+        )
+        if frame is None:
+            continue
         for fmt in options.table_formats():
-            path = members.own(f"metadata/participants.{fmt}")
+            path = members.own(f"metadata/{grain.plural}.{fmt}")
             progress.bytes_written += _write_table(
-                zf,
-                path,
-                participant_metadata,
-                fmt,
-                dictionary=csv_dictionary,
-                table="metadata",
+                zf, path, frame, fmt, dictionary=csv_dictionary, table="metadata"
             )
-            _inventory(path, "participant_metadata", "written")
-    # And the trial table beside it, on the same terms — its own
-    # per-grain file, keyed as it was attached, so a reading's attributes stay
-    # distinguishable from the per-fixation measurements of that reading.
-    trial_metadata = (settings or {}).get("trial_metadata")
-    if trial_metadata is None:
-        trial_metadata = _session_trial_metadata()
-    trial_metadata = _rows_in_scope(
-        _selected_trial_metadata_columns(trial_metadata, options.trial_metadata_fields),
-        pairs=exported_pairs,
-        texts=exported_texts,
-        grain="trial",
-    )
-    if trial_metadata is not None and not trial_metadata.empty:
-        for fmt in options.table_formats():
-            path = members.own(f"metadata/trials.{fmt}")
-            progress.bytes_written += _write_table(
-                zf,
-                path,
-                trial_metadata,
-                fmt,
-                dictionary=csv_dictionary,
-                table="metadata",
-            )
-            _inventory(path, "trial_metadata", "written")
-    # And the text table, the third grain — same reasoning again.
-    text_metadata = _rows_in_scope(
-        text_metadata,
-        pairs=exported_pairs,
-        texts=exported_texts,
-        grain="text",
-    )
-    if text_metadata is not None and not text_metadata.empty:
-        for fmt in options.table_formats():
-            path = members.own(f"metadata/texts.{fmt}")
-            progress.bytes_written += _write_table(
-                zf,
-                path,
-                text_metadata,
-                fmt,
-                dictionary=csv_dictionary,
-                table="metadata",
-            )
-            _inventory(path, "text_metadata", "written")
+            _inventory(path, f"{grain}_metadata", "written")
     # The exported trials' annotations, in the Data → Annotations file
     # format, so the bundle's notes can be imported back into the app.
     if annotations_kept:
         from .annotations import records_to_store, serialize
 
         data = serialize(
-            records_to_store(annotations_kept), dataset=annotation_dataset
+            records_to_store(annotations_kept), dataset=request.annotation_dataset
         ).encode("utf-8")
         path = members.own("annotations.json")
         zf.writestr(path, data)

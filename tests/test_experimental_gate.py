@@ -477,6 +477,22 @@ class TestComputedMeasuresGate:
         with pytest.raises(ValueError, match=constants.EXPERIMENTAL_ENV_VAR):
             getattr(api, name)(normalized_words_df, normalized_fixations_df)
 
+    def test_the_api_bundle_refuses_the_computed_measures(self, tmp_path):
+        words, fixations = api.load_sample_data()
+        options = api.ExportOptions(include_analysis_family=True)
+        with pytest.raises(ValueError, match=constants.EXPERIMENTAL_ENV_VAR):
+            api.export_bundle(words, fixations, tmp_path / "b.zip", options=options)
+        assert list(tmp_path.iterdir()) == []
+
+    def test_the_cli_bundle_does_not_offer_the_computed_measures(self, tmp_path):
+        from scanpath_studio import cli
+
+        with pytest.raises(SystemExit, match="unknown computed-measures"):
+            cli.main(
+                ["export", "--sample", "-o", str(tmp_path / "b.zip")]
+                + ["--tables", "computed-measures"]
+            )
+
     def test_the_flag_brings_the_api_back(
         self, monkeypatch, normalized_words_df, normalized_fixations_df
     ):

@@ -32,6 +32,7 @@ from scanpath_studio import (
     data,
     dialogs,
     documents,
+    export,
     eyelink,
     figure_fields,
     measures,
@@ -115,9 +116,9 @@ def test_smaller_pngs_preserve_every_channel_and_embedded_metadata(mode, pixels,
 def test_disk_bundle_reads_members_across_part_boundaries(members, part_size):
     from scanpath_studio import export_archive
 
-    def write(*, _archive):
+    def write(*, sink):
         for i, value in enumerate(members):
-            _archive.writestr(str(i), value)
+            sink.writestr(str(i), value)
         return None, None
 
     with pytest.MonkeyPatch.context() as patch:
@@ -2366,3 +2367,58 @@ def test_a_brought_measure_keeps_its_values_under_its_own_column(pick):
                 assert out[measure.column].dtype == "boolean", measure.key
         else:
             assert measure.column not in out.columns, measure.key
+
+
+# ---------------------------------------------------------------------------
+# An export bundle's scope only ever narrows its trials
+# ---------------------------------------------------------------------------
+_SCOPE_IDS = st.sampled_from(["p1", "p2", "1", "01", "t1", "t2", ""])
+
+
+@st.composite
+def _bundle_trials(draw):
+    """A bundle's trial list: one row per reading, some ids digits that
+    differ only by a leading zero, the text column sometimes missing a value."""
+    rows = draw(
+        st.lists(
+            st.tuples(_SCOPE_IDS, _SCOPE_IDS, st.one_of(st.none(), _SCOPE_IDS)),
+            max_size=8,
+            unique_by=lambda row: row[:2],
+        )
+    )
+    return pd.DataFrame(rows, columns=["participant_id", "trial_id", "text_id"])
+
+
+_SCOPES = st.one_of(
+    st.builds(export.AllTrials, st.booleans()),
+    st.builds(export.OneTrial, st.none() | _SCOPE_IDS, st.none() | _SCOPE_IDS),
+    st.builds(export.OneParticipant, st.none() | _SCOPE_IDS),
+    st.builds(export.OneText, st.none() | _SCOPE_IDS),
+)
+
+
+@given(combos=_bundle_trials(), scope=_SCOPES)
+def test_a_bundle_scope_keeps_only_trials_it_names(combos, scope):
+    """`export.scoped_trials` returns rows of the trials it is given, in their
+    order, each one the scope names; every trial for `AllTrials`."""
+    kept = export.scoped_trials(combos, scope)
+    assert list(kept.columns) == list(combos.columns)
+    assert kept.index.isin(combos.index).all()
+    assert list(kept.index) == [i for i in combos.index if i in set(kept.index)]
+    named = {
+        export.OneTrial: ("participant_id", "trial_id"),
+        export.OneParticipant: ("participant_id",),
+        export.OneText: ("text_id",),
+    }.get(type(scope), ())
+    wanted = [getattr(scope, name) for name in vars(scope)]
+    if isinstance(scope, export.AllTrials):
+        assert kept.equals(combos)
+    elif any(value in (None, "") for value in wanted):
+        assert kept.empty
+    else:
+        for column, value in zip(named, wanted, strict=True):
+            assert (kept[column].astype(str) == value).all()
+        assert len(kept) == sum(
+            all(str(row[c]) == v for c, v in zip(named, wanted, strict=True))
+            for _, row in combos.iterrows()
+        )

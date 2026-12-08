@@ -159,21 +159,20 @@ def _publication_picker_app():
     )
     if st.button("Build"):
         st.session_state["zip"], _ = export.bulk_export(
-            combos,
-            pd.DataFrame(),
-            combos,
-            canvas_width=800,
-            canvas_height=600,
-            base_font_size=12,
-            font_family="Arial",
-            x_field="x",
-            y_field="y",
-            settings={
-                "participant_metadata": md.active(md.Grain.PARTICIPANT).frame,
-                "trial_metadata": md.active(md.Grain.TRIAL).frame,
-                "text_metadata": md.active(md.Grain.TEXT).frame,
-            },
-            options=options,
+            export.ExportRequest(
+                combos,
+                pd.DataFrame(),
+                combos,
+                canvas_width=800,
+                canvas_height=600,
+                base_font_size=12,
+                font_family="Arial",
+                x_field="x",
+                y_field="y",
+                settings={},
+                metadata={grain: md.active(grain).frame for grain in md.Grain},
+            ),
+            options,
         )
 
 

@@ -26,7 +26,7 @@ import pytest
 
 import scanpath_studio
 from scanpath_studio import aggregation, api, cli, plots
-from scanpath_studio.export import ExportOptions, bulk_export
+from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
 from scanpath_studio.synthetic import make_multipart_synthetic_data
 
 SAMPLE = Path(scanpath_studio.__file__).parent / "sample_data"
@@ -347,18 +347,20 @@ def _export(shape: Shape, tmp_path: Path) -> None:
     words, fixations, raw_gaze = shape.load()
     combos = api.list_trials(words, fixations, raw_gaze=raw_gaze)
     payload, progress = bulk_export(
-        combos,
-        words if words is not None else pd.DataFrame(),
-        fixations if fixations is not None else pd.DataFrame(),
-        raw_gaze=raw_gaze,
-        canvas_width=1200,
-        canvas_height=800,
-        base_font_size=16,
-        font_family="Arial",
-        x_field="x",
-        y_field="y",
-        settings={},
-        options=ExportOptions(
+        ExportRequest(
+            combos,
+            words if words is not None else pd.DataFrame(),
+            fixations if fixations is not None else pd.DataFrame(),
+            raw_gaze=raw_gaze,
+            canvas_width=1200,
+            canvas_height=800,
+            base_font_size=16,
+            font_family="Arial",
+            x_field="x",
+            y_field="y",
+            settings={},
+        ),
+        ExportOptions(
             include_png=False,
             include_svg=False,
             include_html=True,

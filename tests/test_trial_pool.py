@@ -19,7 +19,7 @@ import pytest
 
 from scanpath_studio import api, cli
 from scanpath_studio.data import names_readings, trial_pool
-from scanpath_studio.export import ExportOptions, bulk_export
+from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
 from scanpath_studio.utils import build_combo_options_for, combo_source
 from tests.conftest import APP_SCRIPT, picked_trial_id, picker_trial_id
 
@@ -127,17 +127,19 @@ class TestEverySurfaceListsTheSameTrials:
         words, fixations = mixed
         combos, _, _ = build_combo_options_for(combo_source(fixations, words))
         payload, progress = bulk_export(
-            combos,
-            words,
-            fixations,
-            canvas_width=800,
-            canvas_height=400,
-            base_font_size=14,
-            font_family="monospace",
-            x_field="x",
-            y_field="y",
-            settings={"show_words": True, "show_fixations": True},
-            options=ExportOptions(
+            ExportRequest(
+                combos,
+                words,
+                fixations,
+                canvas_width=800,
+                canvas_height=400,
+                base_font_size=14,
+                font_family="monospace",
+                x_field="x",
+                y_field="y",
+                settings={"show_words": True, "show_fixations": True},
+            ),
+            ExportOptions(
                 include_png=False,
                 include_svg=False,
                 include_html=True,

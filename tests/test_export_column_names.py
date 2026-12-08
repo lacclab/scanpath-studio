@@ -15,6 +15,7 @@ from scanpath_studio import column_names as cn
 from scanpath_studio.column_names import ColumnNames, SourceName
 from scanpath_studio.export import (
     ExportOptions,
+    ExportRequest,
     bulk_export,
     pattern_fields,
     render_pattern,
@@ -84,24 +85,26 @@ def frames():
 def _export(frames, **kwargs):
     combos, words, fixations = frames
     zip_bytes, _ = bulk_export(
-        combos,
-        words,
-        fixations,
-        canvas_width=800,
-        canvas_height=400,
-        base_font_size=14,
-        font_family="monospace",
-        x_field="x",
-        y_field="y",
-        settings={},
-        options=ExportOptions(
+        ExportRequest(
+            combos,
+            words,
+            fixations,
+            canvas_width=800,
+            canvas_height=400,
+            base_font_size=14,
+            font_family="monospace",
+            x_field="x",
+            y_field="y",
+            settings={},
+            **kwargs,
+        ),
+        ExportOptions(
             include_png=False,
             include_svg=False,
             include_fixations=True,
             include_measures=True,
             table_format="csv",
         ),
-        **kwargs,
     )
     return zipfile.ZipFile(io.BytesIO(zip_bytes))
 
@@ -336,24 +339,26 @@ def test_csv_dictionary_uses_the_written_types_units_and_missing_convention(tmp_
         }
     )
     payload, _ = bulk_export(
-        fixations[["participant_id", "trial_id"]],
-        pd.DataFrame(),
-        fixations,
-        options=ExportOptions(
+        ExportRequest(
+            fixations[["participant_id", "trial_id"]],
+            pd.DataFrame(),
+            fixations,
+            settings={},
+            canvas_width=100,
+            canvas_height=100,
+            x_field="x",
+            y_field="y",
+            base_font_size=12,
+            font_family="Arial",
+            column_names=MAPS,
+        ),
+        ExportOptions(
             include_png=False,
             include_svg=False,
             include_plot_config=False,
             include_fixations=True,
             combine_trials=True,
         ),
-        settings={},
-        canvas_width=100,
-        canvas_height=100,
-        x_field="x",
-        y_field="y",
-        base_font_size=12,
-        font_family="Arial",
-        column_names=MAPS,
     )
     with zipfile.ZipFile(io.BytesIO(payload)) as archive:
         archive.extractall(tmp_path)

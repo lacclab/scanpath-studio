@@ -1,24 +1,42 @@
-"""Retry failed figure files in a matching, in-session export bundle."""
+"""Repair a bundle's failed figure files: draw only those again, copy the rest."""
 
 from __future__ import annotations
 
 import csv
 import io
 import zipfile
+from collections.abc import Iterable
 from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from tempfile import TemporaryFile
 from time import perf_counter
+from typing import TYPE_CHECKING
 
 import pandas as pd
 
-from .export import _write_inventory, bulk_export, bundle_member_names
+from .export import (
+    ExportOptions,
+    ExportProgress,
+    ExportRequest,
+    PreviousBundle,
+    _write_inventory,
+    bundle_member_names,
+    write_bundle,
+)
 from .export_archive import open_bundle
-from .export_status import ExportStage, emit_status
+from .export_status import ExportStage, ExportStatus, StatusCallback, emit_status
 from .progress import report
 
+if TYPE_CHECKING:
+    from .export_archive import DiskBundle
 
-def _index(archive):
+#: One row of a bundle's ``index.csv``.
+Row = dict[str, str]
+#: A reading's screen: ``(participant_id, trial_id, screen_id)``, as text.
+UnitKey = tuple[str, str, str]
+
+
+def _index(archive: zipfile.ZipFile) -> list[Row]:
     with (
         archive.open("index.csv") as member,
         io.TextIOWrapper(member, encoding="utf-8", newline="") as text,
@@ -26,19 +44,24 @@ def _index(archive):
         return list(csv.DictReader(text))
 
 
-def _unit_key(row):
+def _unit_key(row: Row) -> UnitKey:
     return row["participant_id"], row["trial_id"], row["screen_id"]
 
 
-def _figure_row(row):
+def _figure_row(row: Row) -> bool:
     artifact = row["artifact"]
     return artifact in ("figure", "layers") or artifact.startswith("layer:")
 
 
-class _UnitRetry:
-    """Which named files to retry, and which layers are still undiscovered."""
+def _failed_figure(row: Row) -> bool:
+    return row["status"] == "failed" and _figure_row(row)
 
-    def __init__(self, rows):
+
+class UnitRetry:
+    """Which named files of one screen to retry, and which layers are still
+    undiscovered."""
+
+    def __init__(self, rows: Iterable[Row]) -> None:
         self.rows = {(r["artifact"], r["format"]): r for r in rows}
         self.paths = {
             (artifact.replace("layer:", "layers/", 1), fmt): row["path"]
@@ -52,14 +75,14 @@ class _UnitRetry:
         ]
 
     @property
-    def layer_names(self):
+    def layer_names(self) -> set[str] | None:
         if ("layers", "") in self.rows:
             return None
         return {
             artifact.removeprefix("layer:") for artifact, _, _ in self.layer_failures
         }
 
-    def wants(self, artifact, fmt):
+    def wants(self, artifact: str, fmt: str) -> bool:
         row = self.rows.get((artifact, fmt))
         if row is not None:
             return row["status"] == "failed"
@@ -68,19 +91,22 @@ class _UnitRetry:
         return artifact.startswith("layer:") and ("layers", "") in self.rows
 
 
-@dataclass
-class _RetryPlan:
-    units: dict[tuple[str, str, str], _UnitRetry]
+@dataclass(frozen=True)
+class RetryPlan:
+    """The screens with failed figure files, and every name the bundle has
+    given out already, which the repaired files must not take."""
+
+    units: dict[UnitKey, UnitRetry]
     reserved: set[str]
 
-    def needs_kaleido(self):
+    def needs_kaleido(self) -> bool:
         return any(
             row["status"] == "failed" and row["format"] != "html"
             for unit in self.units.values()
             for row in unit.rows.values()
         )
 
-    def select_units(self, units):
+    def select_units(self, units: pd.DataFrame) -> pd.DataFrame:
         keys = [
             (str(p), str(t), str(s) if pd.notna(s) else "")
             for p, t, s in units.reindex(
@@ -91,10 +117,12 @@ class _RetryPlan:
             raise ValueError(
                 "A reading or screen from the failed export is missing. Build a new bundle."
             )
-        return units.loc[[key in self.units for key in keys]]
+        return units.take([row for row, key in enumerate(keys) if key in self.units])
 
 
-def _copy_member(source, destination, info):
+def _copy_member(
+    source: zipfile.ZipFile, destination: zipfile.ZipFile, info: zipfile.ZipInfo
+) -> None:
     # A fresh header, not a copy of the source's: its extra field holds the
     # source's own Zip64 sizes and offset, which zipfile would write beside the
     # field it adds, leaving a local header extractors reject. The known size
@@ -109,135 +137,155 @@ def _copy_member(source, destination, info):
             dest.write(chunk)
 
 
-def retry_failed_figures(
-    cache,
-    signature,
-    combos,
-    words,
-    fixations,
-    *,
-    options,
-    status_callback=None,
-    _archive=None,
-    **kwargs,
-):
-    """Retain existing files and regenerate only failed figures or figure layers."""
-    if cache["sig"] != signature:
-        raise ValueError("The data or export settings changed. Build a new bundle.")
-    started = perf_counter()
+def _plan(
+    options: ExportOptions, previous: zipfile.ZipFile, inventory: list[Row]
+) -> RetryPlan | None:
+    """The retry of ``inventory``'s failed figure files, or ``None`` when none
+    failed."""
+    rows_by_unit: dict[UnitKey, list[Row]] = {
+        _unit_key(row): [] for row in inventory if _failed_figure(row)
+    }
+    if not rows_by_unit:
+        return None
+    for row in inventory:
+        if _figure_row(row) and _unit_key(row) in rows_by_unit:
+            rows_by_unit[_unit_key(row)].append(row)
+    return RetryPlan(
+        {key: UnitRetry(rows) for key, rows in rows_by_unit.items()},
+        set(bundle_member_names(options))
+        | set(previous.namelist())
+        | {row["path"] for row in inventory if row["path"]},
+    )
 
-    def on_render_status(status):
+
+def _redraw(
+    request: ExportRequest,
+    options: ExportOptions,
+    plan: RetryPlan,
+    repair_archive: zipfile.ZipFile,
+    status_callback: StatusCallback | None,
+) -> ExportProgress:
+    """Draw the failed files again into ``repair_archive``, with only the
+    figure files on: the tables, configs and metadata are already in the
+    bundle. One renderer draws every selected screen and format, and the naming
+    and title patterns stay the user's, so an earlier split that could not name
+    its layers names them as the bundle would have."""
+
+    def on_render_status(status: ExportStatus) -> None:
         if status_callback and status.stage != ExportStage.READY:
             status_callback(status)
 
+    renderer_options = replace(
+        options,
+        include_plot_config=False,
+        include_annotations=False,
+        include_fixations=False,
+        include_measures=False,
+        include_raw_gaze=False,
+        include_analysis_family=False,
+        metadata_fields=(),
+        trial_metadata_fields=(),
+        text_metadata_fields=(),
+    )
+    readings = {(p, t) for p, t, _ in plan.units}
+    combos = request.combos
+    selected = [
+        (str(p), str(t)) in readings
+        for p, t in combos[["participant_id", "trial_id"]].itertuples(
+            index=False, name=None
+        )
+    ]
+    _, rerun = write_bundle(
+        replace(request, combos=combos.loc[selected]),
+        renderer_options,
+        sink=repair_archive,
+        retry=plan,
+        status_callback=on_render_status,
+    )
+    return rerun
+
+
+def _merge(
+    previous: zipfile.ZipFile,
+    rebuilt: zipfile.ZipFile,
+    archive: zipfile.ZipFile,
+    inventory: list[Row],
+) -> tuple[list[Row], int]:
+    """Copy ``previous`` and ``rebuilt``'s new files into ``archive``; return
+    its inventory and how many of the old failures this run did not reach.
+
+    Each failed reading's old rows give way to the actual named outcomes. A
+    previously named layer stays failed if a later split cannot find it, so its
+    absence cannot count as a successful retry."""
+    for info in previous.infolist():
+        if info.filename != "index.csv":
+            _copy_member(previous, archive, info)
+    new_rows = [row for row in _index(rebuilt) if _figure_row(row)]
+
+    def file_key(row: Row) -> tuple[UnitKey, str, str]:
+        return _unit_key(row), row["artifact"], row["format"]
+
+    updated = {file_key(row) for row in new_rows}
+    inventory = [
+        row
+        for row in inventory
+        if not _failed_figure(row)
+        or (row["artifact"] != "layers" and file_key(row) not in updated)
+    ]
+    still_failed = sum(map(_failed_figure, inventory))
+    for row in new_rows:
+        if row["status"] == "written":
+            _copy_member(rebuilt, archive, rebuilt.getinfo(row["path"]))
+    inventory.extend(new_rows)
+    report()
+    _write_inventory(archive, inventory)
+    return inventory, still_failed
+
+
+def retry_failed_figures(
+    request: ExportRequest,
+    options: ExportOptions,
+    previous: PreviousBundle,
+    *,
+    sink: zipfile.ZipFile | None = None,
+    status_callback: StatusCallback | None = None,
+) -> tuple[bytes | DiskBundle | None, ExportProgress]:
+    """Keep ``previous``'s files and draw only its failed figures and figure
+    layers again: :func:`export.bulk_export` with ``resume``."""
+    started = perf_counter()
     with (
-        open_bundle(cache["data"]) as original,
-        zipfile.ZipFile(original) as previous,
+        open_bundle(previous.data) as original,
+        zipfile.ZipFile(original) as bundle,
         TemporaryFile() as repaired,
     ):
-        inventory = _index(previous)
-        failed = {
-            _unit_key(row)
-            for row in inventory
-            if _figure_row(row) and row["status"] == "failed"
-        }
-        if not failed:
-            return cache["data"], cache["progress"]
-        rows_by_unit = {key: [] for key in failed}
-        for row in inventory:
-            key = _unit_key(row)
-            if key in failed and _figure_row(row):
-                rows_by_unit[key].append(row)
-        plan = _RetryPlan(
-            {key: _UnitRetry(rows) for key, rows in rows_by_unit.items()},
-            set(bundle_member_names(options))
-            | set(previous.namelist())
-            | {row["path"] for row in inventory if row["path"]},
-        )
-        # All selected screens and formats share one renderer. Keep the user's
-        # naming and title patterns when an earlier split could not name its layers.
-        renderer_options = replace(
-            options,
-            include_plot_config=False,
-            include_annotations=False,
-            include_fixations=False,
-            include_measures=False,
-            include_raw_gaze=False,
-            include_analysis_family=False,
-            metadata_fields=(),
-            trial_metadata_fields=(),
-            text_metadata_fields=(),
-        )
-        readings = {(p, t) for p, t, _ in failed}
-        selected = [
-            (str(p), str(t)) in readings
-            for p, t in combos[["participant_id", "trial_id"]].itertuples(
-                index=False, name=None
-            )
-        ]
+        inventory = _index(bundle)
+        plan = _plan(options, bundle, inventory)
+        if plan is None:
+            return previous.data, previous.progress
         with zipfile.ZipFile(repaired, "w", zipfile.ZIP_DEFLATED) as repair_archive:
-            _, rerun = bulk_export(
-                combos.loc[selected],
-                words,
-                fixations,
-                options=renderer_options,
-                _retry=plan,
-                _archive=repair_archive,
-                status_callback=on_render_status,
-                **kwargs,
-            )
+            rerun = _redraw(request, options, plan, repair_archive, status_callback)
         emit_status(
             status_callback,
             ExportStage.FINALIZING,
             "Combining the repaired figures with the original files…",
             started_at=started,
         )
-        output = io.BytesIO() if _archive is None else None
+        output = io.BytesIO()
         with (
             zipfile.ZipFile(repaired) as rebuilt,
-            nullcontext(_archive)
-            if _archive is not None
+            nullcontext(sink)
+            if sink is not None
             else zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive,
         ):
-            for info in previous.infolist():
-                if info.filename != "index.csv":
-                    _copy_member(previous, archive, info)
-            # Replace each failed reading's old placeholder with the actual named
-            # outcomes. A previously named layer stays failed if a later split
-            # cannot find it, so its absence cannot count as a successful retry.
-            new_rows = [row for row in _index(rebuilt) if _figure_row(row)]
-
-            def file_key(row):
-                return _unit_key(row), row["artifact"], row["format"]
-
-            updated = {file_key(row) for row in new_rows}
-            inventory = [
-                row
-                for row in inventory
-                if row["status"] != "failed"
-                or not _figure_row(row)
-                or (row["artifact"] != "layers" and file_key(row) not in updated)
-            ]
-            still_failed = sum(
-                row["status"] == "failed" and _figure_row(row) for row in inventory
-            )
-            for row in new_rows:
-                if row["status"] == "written":
-                    _copy_member(rebuilt, archive, rebuilt.getinfo(row["path"]))
-            inventory.extend(new_rows)
-            report()
-            _write_inventory(archive, inventory)
-            failed_count = sum(
-                row["status"] == "failed" and _figure_row(row) for row in inventory
-            )
+            inventory, still_failed = _merge(bundle, rebuilt, archive, inventory)
             progress = replace(
-                cache["progress"],
+                previous.progress,
                 files_written=len(archive.namelist()),
                 bytes_written=sum(info.file_size for info in archive.infolist()),
                 figures_written=sum(
                     row["status"] == "written" and _figure_row(row) for row in inventory
                 ),
-                figures_failed=failed_count,
+                figures_failed=sum(map(_failed_figure, inventory)),
                 # A file this run failed on counts when the failure can pass on
                 # another try; one it did not reach again counts as before.
                 retryable_figures=rerun.retryable_figures + still_failed,
@@ -255,4 +303,4 @@ def retry_failed_figures(
         completed=progress.finished_trials,
         total=progress.total_trials,
     )
-    return output.getvalue() if output is not None else None, progress
+    return output.getvalue() if sink is None else None, progress

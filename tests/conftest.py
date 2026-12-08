@@ -25,9 +25,9 @@ from scanpath_studio.data import (
 from scanpath_studio.export import (
     ExportOptions,
     ExportPlan,
-    apply_export_scope,
     count_export,
     plan_from_counts,
+    scoped_trials,
 )
 from tests.synthetic_data import make_synthetic_fixations, make_synthetic_words
 
@@ -290,7 +290,7 @@ def plan_export(
 ) -> ExportPlan:
     """The trials, screens and files the line above Build export promises for
     ``options``, from the steps the export panel takes: scope, count, plan."""
-    scoped = apply_export_scope(combos, options)
+    scoped = scoped_trials(combos, options.scope)
     trials, units = count_export(scoped, words, fixations, raw_gaze, options.screens)
     return plan_from_counts(trials, units, options)
 

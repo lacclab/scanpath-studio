@@ -11,6 +11,7 @@ and manage saved work without opening the app:
 | --- | --- |
 | [`scanpath-studio`](#launch-the-app), `run` | Launch the app |
 | [`render`](#render) | Write one trial's scanpath, heatmap or replay to a file |
+| [`export`](#export) | Write many trials' figures and tables to one ZIP, as the app's Export bundle |
 | [`publication`](#publication) | Export a saved figure recipe or open it as an offline editor |
 | [`corpus`](#corpus) | Render a corpus figure from a tidy CSV you already have |
 | [`recipe`](#recipe) | Recreate a cohort profile CSV from its saved recipe |
@@ -253,9 +254,8 @@ scanpath-studio render --raw-gaze gaze_samples.csv -t t3 -o samples.png
 
 ### Multipart trials and many trials
 
-`render` writes one trial per run. For many figures, use the
-[Python batch recipe](guides/exporting/index.md#batch-pattern) or the
-**Export bundle** on the app's :material/file_export: **Export** tab.
+`render` writes one trial per run. For many figures, use [`export`](#export),
+which writes the app's :material/file_export: **Export** → **Export bundle**.
 
 A multipart trial is the exception. `--all-screens` writes one
 `__screen-001-<id>` file per screen of the selected trial, and
@@ -304,6 +304,34 @@ and help that `--help` prints. The figure flags are grouped like the
 from docs_support import cli_reference
 
 print(cli_reference("render", heading="###"))
+```
+
+## export
+
+`export` writes many trials' figures and tables into one ZIP: the bundle the
+app's :material/file_export: **Export** → **Export bundle** builds from the same
+choices, with an `index.csv` of every file, a `README.md` and the citation. In
+Python, use [`export_bundle`][scanpath_studio.api.export_bundle].
+
+```bash
+scanpath-studio export --sample -o bundle.zip --formats html \
+  --tables fixations,word-measures --combine-trials -p l7_183 --screens Paragraph
+scanpath-studio export --words ia.csv --fixations fix.csv -o bundle.zip \
+  --trial-metadata trials.csv --path-pattern '{trials.condition}/{trial_id}/{artifact}.{ext}' \
+  --heatmap
+```
+
+Every trial goes in unless `-p` (one participant's trials), `-p` with `-t`
+(one trial) or `--text` (one text's readings) narrows it. The figures take the
+figure flags [`render`](#render-flags) takes, spelled the same. HTML figures
+need nothing else; PNG, SVG, PDF and TIFF need Chrome, Chromium or Edge. A
+figure that fails is listed in `index.csv`, the rest of the bundle is written,
+and the command exits with an error that names it.
+
+```python exec="true"
+from docs_support import cli_reference
+
+print(cli_reference("export"))
 ```
 
 ## corpus

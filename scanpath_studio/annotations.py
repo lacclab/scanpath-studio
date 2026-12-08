@@ -32,9 +32,9 @@ import streamlit as st
 
 from .constants import ICONS, md_literal, upload_limit_mb
 from .data import respell_reading
+from .dataset_store import PENDING_DATASET, DatasetStore
 from .fields import PANEL_LABEL_W, panel_field, row_label
 from .reruns import rerun
-from .session_keys import COMPARE_SOURCE_STATE_KEY, SAME_DATASET
 
 ANNOTATIONS_STATE_KEY = "trial_annotations"
 #: The annotations file (🗂️ Data → Annotations, an Export bundle's
@@ -592,14 +592,10 @@ def _store() -> dict[Key, Entry]:
 #
 # `ANNOTATIONS_STATE_KEY` holds the selected dataset's store; every other
 # dataset's waits in `DATASET_STORE_KEY`, and `activate_dataset` swaps them in
-# and out when the selection changes — the metadata tables' design, so the two
-# follow one selection by one set of rules. A dataset component in every key
-# would make each of the store's readers (the editor, the pickers' markers,
-# the filters, the Data page, the Export bundle) pass a dataset, where the
-# swap leaves them all reading the one store they already read.
-#
-# These functions take the session mapping explicitly, like `metadata`'s, so
-# the swap is testable on a plain dict.
+# and out when the selection changes — the metadata tables' swap
+# (`dataset_store.DatasetStore`), so the two follow one selection by one set of
+# rules. These functions take the session mapping explicitly, so the swap is
+# testable on a plain dict.
 # ---------------------------------------------------------------------------
 
 #: Every dataset's annotations but the selected one's: ``{dataset: {key:
@@ -615,24 +611,10 @@ OWNER_KEY = "_annotations_owner"
 #: of it is cached and they would be lost with it.
 UNASSIGNED_KEY = "_annotations_unassigned"
 #: Bumped on every change to the stored (not live) stores — the recovery
-#: cache's cheap "did it change" test (:func:`store_signature`), the pattern
-#: of ``metadata.STORE_REVISION_KEY``: serializing every dataset's annotations
-#: on every rerun is not cheap once there are several thousand.
+#: cache's cheap "did it change" test (:func:`store_signature`): serializing
+#: every dataset's annotations on every rerun is not cheap once there are
+#: several thousand.
 STORE_REVISION_KEY = "_annotations_store_revision"
-#: The add-dataset wizard's dataset, before it has a name. The same token as
-#: ``metadata.PENDING_DATASET`` (pinned by a test; not imported, since
-#: `metadata` pulls in the data layer). Never cached.
-PENDING_DATASET = "\x00pending"
-#: The key prefix for Compare's scanpath B filters (``tabs._COMPARE_FILTER_PREFIX``)
-#: and the picker's "same dataset" answer (``compare_source.THIS_DATASET``).
-#: Pinned equal by a test; not imported, since both modules import this one.
-_COMPARE_PREFIX = "cmp"
-_COMPARE_SAME_DATASET = SAME_DATASET
-
-
-def _stored(session) -> dict[str, dict[Key, Entry]]:
-    store = session.get(DATASET_STORE_KEY)
-    return dict(store) if isinstance(store, dict) else {}
 
 
 def _live(session) -> dict[Key, Entry]:
@@ -650,10 +632,6 @@ def _set_unassigned(session, pool: dict) -> None:
         session[UNASSIGNED_KEY] = pool
     else:
         session.pop(UNASSIGNED_KEY, None)
-
-
-def _bump(session) -> None:
-    session[STORE_REVISION_KEY] = int(session.get(STORE_REVISION_KEY) or 0) + 1
 
 
 def _reseed_editors_in(session) -> None:
@@ -675,41 +653,53 @@ def _reseed_editors_in(session) -> None:
     session.pop(_RECEIPT_KEY, None)
 
 
+def _clear_live(session) -> None:
+    session[ANNOTATIONS_STATE_KEY] = {}
+    _reseed_editors_in(session)
+
+
+def _put_live(session, entries: dict[Key, Entry] | None) -> None:
+    session[ANNOTATIONS_STATE_KEY] = dict(entries or {})
+    _reseed_editors_in(session)
+
+
+def _pool_unowned(session) -> None:
+    """A store no dataset owns yet (entries put there before the first run)
+    joins the :data:`UNASSIGNED_KEY` pool, which :func:`adopt_unassigned`
+    hands on."""
+    _set_unassigned(session, {**_live(session), **_unassigned(session)})
+
+
+#: The annotations' per-dataset store; the selected dataset's is the live
+#: :data:`ANNOTATIONS_STATE_KEY` store.
+STORE: DatasetStore[dict[Key, Entry]] = DatasetStore(
+    store_key=DATASET_STORE_KEY,
+    owner_key=OWNER_KEY,
+    revision_key=STORE_REVISION_KEY,
+    take=_live,
+    clear=_clear_live,
+    put=_put_live,
+    unowned=_pool_unowned,
+)
+begin_pending_dataset = STORE.begin_pending
+adopt_pending_dataset = STORE.adopt_pending
+forget_dataset = STORE.forget
+rename_dataset = STORE.rename
+
+
 def activate_dataset(session, dataset: str, *, adopt: bool = True) -> bool:
     """Make ``dataset``'s annotations the session store; whether it changed.
 
-    Called by ``app.main`` on every run with the dataset on screen. When that
-    changed, the outgoing dataset's store is filed away and the incoming one's
-    comes back. A store with no owner yet (entries put there before the first
-    run) joins the :data:`UNASSIGNED_KEY` pool, which :func:`adopt_unassigned`
-    hands on. ``app.main`` passes ``adopt=False`` and adopts only
-    once the load has said which dataset is really shown (a missing corpus is
-    shown as the demo); the default adopts here, for callers with no load.
+    Called by ``app.main`` on every run with the dataset on screen
+    (:meth:`DatasetStore.activate`). ``app.main`` passes ``adopt=False`` and
+    adopts the :data:`UNASSIGNED_KEY` pool only once the load has said which
+    dataset is really shown (a missing corpus is shown as the demo); the
+    default adopts here, for callers with no load.
     """
-    dataset = str(dataset)
-    owner = session.get(OWNER_KEY)
-    if owner == dataset:
-        if adopt:
-            adopt_unassigned(session)
-        return False
-    store = _stored(session)
-    live = _live(session)
-    unassigned = _unassigned(session)
-    if owner is None:
-        unassigned = {**live, **unassigned}
-    elif live:
-        store[str(owner)] = live
-    else:
-        store.pop(str(owner), None)
-    session[ANNOTATIONS_STATE_KEY] = store.pop(dataset, None) or {}
-    session[DATASET_STORE_KEY] = store
-    _set_unassigned(session, unassigned)
-    session[OWNER_KEY] = dataset
-    _bump(session)
-    _reseed_editors_in(session)
+    changed = STORE.activate(session, dataset)
     if adopt:
         adopt_unassigned(session)
-    return True
+    return changed
 
 
 def adopt_unassigned(session) -> int:
@@ -731,49 +721,9 @@ def adopt_unassigned(session) -> int:
         return 0
     session[ANNOTATIONS_STATE_KEY] = {**pool, **_live(session)}
     session.pop(UNASSIGNED_KEY, None)
-    _bump(session)
+    STORE.bump(session)
     _reseed_editors_in(session)
     return len(pool)
-
-
-def begin_pending_dataset(session) -> None:
-    """Start the add-dataset wizard's dataset with no annotations of its own."""
-    store = _stored(session)
-    if store.pop(PENDING_DATASET, None) is not None:
-        session[DATASET_STORE_KEY] = store
-        _bump(session)
-
-
-def adopt_pending_dataset(session, dataset: str) -> None:
-    """✅ Add dataset: the wizard's store becomes ``dataset``'s.
-
-    Only while the wizard's dataset is the selected one — relabelling another
-    dataset's store as the new one's would move its annotations — and the new
-    dataset starts clean: a stale store left under its name is dropped, not
-    merged (``wizard._safe_dataset_name`` keeps such names from being chosen).
-    """
-    begin_pending_dataset(session)
-    if session.get(OWNER_KEY) != PENDING_DATASET:
-        return
-    dataset = str(dataset)
-    store = _stored(session)
-    if store.pop(dataset, None) is not None:
-        session[DATASET_STORE_KEY] = store
-    session[OWNER_KEY] = dataset
-    _bump(session)
-
-
-def forget_dataset(session, dataset: str) -> None:
-    """A removed dataset's annotations go with it."""
-    dataset = str(dataset)
-    store = _stored(session)
-    if store.pop(dataset, None) is not None:
-        session[DATASET_STORE_KEY] = store
-    if session.get(OWNER_KEY) == dataset:
-        session[ANNOTATIONS_STATE_KEY] = {}
-        session.pop(OWNER_KEY, None)
-        _reseed_editors_in(session)
-    _bump(session)
 
 
 def current_dataset(session) -> str | None:
@@ -785,7 +735,7 @@ def current_dataset(session) -> str | None:
 
 def dataset_names(session) -> set[str]:
     """Every dataset name that holds (or owns) an annotation store."""
-    names = {str(name) for name, entries in _stored(session).items() if entries}
+    names = {str(name) for name, entries in STORE.stored(session).items() if entries}
     owner = session.get(OWNER_KEY)
     if owner is not None:
         names.add(str(owner))
@@ -793,38 +743,9 @@ def dataset_names(session) -> set[str]:
     return names
 
 
-def rename_dataset(session, old: str, new: str) -> bool:
-    """Move ``old``'s annotations to ``new``; whether they moved.
-
-    Saving a drawn scanpath moves the draft's notes to the dataset it becomes
-    (``app._save_authored_dataset``). Refuses — changing nothing — when ``new``
-    already holds a store of its own, which the move would otherwise
-    overwrite; the saved dataset's key comes from ``wizard._new_dataset_token``,
-    which takes a fresh ``upload-…`` key over any key :func:`dataset_names`
-    holds, so it never does.
-    """
-    old, new = str(old), str(new)
-    if old == new:
-        return True
-    store = _stored(session)
-    if new in store or session.get(OWNER_KEY) == new:
-        return False
-    if old in store:
-        session[DATASET_STORE_KEY] = {
-            (new if key == old else key): value for key, value in store.items()
-        }
-    if session.get(OWNER_KEY) == old:
-        session[OWNER_KEY] = new
-    _bump(session)
-    return True
-
-
 def store_for(session, dataset: str) -> dict[Key, Entry]:
     """``dataset``'s annotation store — the live one while it is selected."""
-    dataset = str(dataset)
-    if session.get(OWNER_KEY) == dataset:
-        return _live(session)
-    return dict(_stored(session).get(dataset) or {})
+    return dict(STORE.value_for(session, dataset) or {})
 
 
 def store_for_prefix(prefix: str = "") -> dict[Key, Entry]:
@@ -833,19 +754,16 @@ def store_for_prefix(prefix: str = "") -> dict[Key, Entry]:
     The main pool's filters read the selected dataset's. Compare mode's
     scanpath B (the ``cmp`` prefix) can come from another dataset, and then its
     ⭐ / tag filters, its tag list and its picker's markers are *that*
-    dataset's — the rule ``metadata.active`` follows for its tables.
-    Outside a script run (API, CLI) there is no store: ``{}``.
+    dataset's (:meth:`DatasetStore.compare_dataset`) — the rule
+    ``metadata.active`` follows for its tables. Outside a script run (API,
+    CLI) there is no store: ``{}``.
     """
     try:
         session = st.session_state
-        if prefix != _COMPARE_PREFIX:
-            return _live(session)
-        other = session.get(COMPARE_SOURCE_STATE_KEY)
+        other = STORE.compare_dataset(session, prefix)
+        return _live(session) if other is None else store_for(session, other)
     except Exception:  # no script run context
         return {}
-    if not other or other == _COMPARE_SAME_DATASET:
-        return _live(session)
-    return store_for(session, str(other))
 
 
 def upload_trials(entry) -> frozenset[tuple[str, str]]:
@@ -874,15 +792,9 @@ def dataset_records(session) -> dict[str, list[dict]]:
     What the recovery cache writes. The wizard's unnamed dataset is left out,
     and so are entries no dataset owns yet — :func:`unassigned_records`.
     """
-    stores = _stored(session)
-    owner = session.get(OWNER_KEY)
-    if owner is not None:
-        stores[str(owner)] = _live(session)
-    stores.pop(PENDING_DATASET, None)
     return {
         name: store_to_records(entries)
-        for name, entries in sorted(stores.items())
-        if entries
+        for name, entries in sorted(STORE.by_dataset(session).items())
     }
 
 
@@ -911,8 +823,8 @@ def store_signature(session) -> list:
     """A cheap fingerprint of every dataset's annotations, for the cache.
 
     The live store by content (the editor writes it directly), the rest by
-    :data:`STORE_REVISION_KEY` — ``metadata.store_signature``'s pattern — so a
-    rerun does not serialize every stored dataset's annotations.
+    :data:`STORE_REVISION_KEY`, so a rerun does not serialize every stored
+    dataset's annotations.
     """
     return [
         int(session.get(STORE_REVISION_KEY) or 0),
@@ -958,8 +870,8 @@ def restore_payload(session, payload) -> int:
     else:
         datasets, unassigned = {}, []
     live = _live(session)
-    owner = session.get(OWNER_KEY)
-    store = _stored(session)
+    owner = STORE.owner(session)
+    store = STORE.stored(session)
     restored = 0
 
     def file_under(name: str, entries: dict) -> None:
@@ -994,8 +906,9 @@ def restore_payload(session, payload) -> int:
         restored += len(legacy)
     session[ANNOTATIONS_STATE_KEY] = live
     if store:
-        session[DATASET_STORE_KEY] = store
-    _bump(session)
+        STORE.write(session, store)
+    else:
+        STORE.bump(session)
     return restored
 
 

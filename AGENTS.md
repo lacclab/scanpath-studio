@@ -79,6 +79,7 @@ scanpath_studio/
 │  ├─ multipart.py       trials recorded over several screens
 │  ├─ metadata.py        participant / trial / text metadata tables (never broadcast onto frames)
 │  ├─ annotations.py     favorites / tags / notes, one store per dataset
+│  ├─ dataset_store.py   the per-dataset swap the metadata tables and the annotations share
 │  ├─ datasets.py        public-corpus loaders: PoTeC, OneStop; the experimental MultiplEYE reader
 │  ├─ eyelink.py         the experimental EyeLink EDF import: the `edf2asc` wrapper (found, never
 │  │                     bundled), ASC reading, trials / screens from `.vcl` draw lists and `.ias`
@@ -265,7 +266,8 @@ selection changes.
 
 `annotations.py` keeps favorites / tags / notes keyed by
 `(participant_id, trial_id)` (or with `screen_id`), **one store per dataset**,
-swapped by `annotations.activate_dataset` like the metadata tables. Import it as
+swapped by `annotations.activate_dataset` through the same
+`dataset_store.DatasetStore` as the metadata tables. Import it as
 `import scanpath_studio.annotations as …` — `from scanpath_studio import
 annotations` can bind the package's `from __future__ import annotations`
 feature instead. Export / import is on 🗂️ Data → Annotations, and the Export

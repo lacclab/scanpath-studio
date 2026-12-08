@@ -56,7 +56,7 @@ from .data import (
     trial_mapping_columns,
     zero_padding_map,
 )
-from .session_keys import COMPARE_SOURCE_STATE_KEY, SAME_DATASET
+from .dataset_store import PENDING_DATASET, DatasetStore
 
 Session = MutableMapping[Any, Any]
 
@@ -1017,10 +1017,10 @@ def from_payload(grain: Grain, payload: object) -> MetadataTable | None:
 #
 # Each grain's session key holds the *selected* dataset's table only — the one
 # every consumer (filters, chips, sort, inspection, export) reads through
-# `active`. Every other dataset's tables wait in a per-dataset store, and
-# `activate_dataset` swaps them in and out when the selection changes, so a
-# dataset never opens with another's tables, and attaching or detaching a table
-# touches only its own dataset. The cache writes the store, keyed by dataset.
+# `active`. Every other dataset's tables wait in the per-dataset store
+# (`dataset_store.DatasetStore`, shared with the annotations), which swaps them
+# in and out when the selection changes. The cache writes the store, keyed by
+# dataset.
 # -----------------------------------------------------------------------------
 
 #: What a grain's file key holds when its table came back from the recovery
@@ -1040,15 +1040,9 @@ OWNER_KEY = "_metadata_owner"
 #: Bumped on every change to the store — the cache's cheap "did it change" test,
 #: since hashing every stored table on every rerun would not be cheap.
 STORE_REVISION_KEY = "_metadata_store_revision"
-#: The add-dataset wizard's dataset, before it has a name. Never cached.
-PENDING_DATASET = "\x00pending"
 #: Bumped by :func:`reset_uploads`; part of every metadata uploader's key.
 UPLOAD_GENERATION_KEY = "_metadata_upload_generation"
-#: The key prefix for Compare's scanpath B filters, and the picker's "same dataset"
-#: answer (``compare_source.THIS_DATASET`` — not imported: `compare_source`
-#: imports `app`, which imports this).
-_COMPARE_PREFIX = "cmp"
-_COMPARE_SAME_DATASET = SAME_DATASET
+#: Compare's scanpath B tables built from the store, by store revision.
 _BUILT_KEY = "_metadata_built_for_compare"
 
 
@@ -1080,19 +1074,15 @@ def active(grain: Grain, prefix: str = "") -> MetadataTable | None:
         live = session.get(grain.session_key)
     except Exception:  # no script run context
         return None
-    other = session.get(COMPARE_SOURCE_STATE_KEY) if prefix == _COMPARE_PREFIX else None
-    if (
-        not other
-        or other == _COMPARE_SAME_DATASET
-        or str(other) == session.get(OWNER_KEY)
-    ):
+    other = STORE.compare_dataset(session, prefix)
+    if other is None:
         return live
-    payload = (_store(session).get(str(other)) or {}).get(grain)
+    payload = (STORE.stored(session).get(other) or {}).get(grain)
     if not isinstance(payload, dict):
         return None
     revision = session.get(STORE_REVISION_KEY)
     built = session.get(_BUILT_KEY)
-    cache_key = (str(other), grain, revision)
+    cache_key = (other, grain, revision)
     if not isinstance(built, dict) or cache_key not in built:
         try:
             table = from_payload(grain, payload)
@@ -1234,54 +1224,24 @@ def clear_active(session: Session) -> None:
     reset_uploads(session)
 
 
-def _store(session: Session) -> dict:
-    store = session.get(DATASET_STORE_KEY)
-    return dict(store) if isinstance(store, dict) else {}
-
-
-def _set_store(session: Session, store: dict) -> None:
-    session[DATASET_STORE_KEY] = store
-    session[STORE_REVISION_KEY] = int(session.get(STORE_REVISION_KEY) or 0) + 1
-
-
-def stash_active(session: Session) -> None:
-    """File the session keys' tables under the dataset they belong to."""
-    owner = session.get(OWNER_KEY)
-    if owner is None:
-        return
-    store = _store(session)
-    payloads = session_payloads(session)
-    if payloads:
-        if store.get(owner) == payloads:
-            return  # unchanged since it was restored — nothing for the cache to do
-        store[owner] = payloads
-    elif owner not in store:
-        return
-    else:
-        store.pop(owner)
-    _set_store(session, store)
-
-
-def activate_dataset(session: Session, dataset: str) -> bool:
-    """Make ``dataset``'s tables the attached ones; whether anything moved.
-
-    Called by ``app.main`` on every run with the selected dataset. When the
-    selection changed, the outgoing dataset's tables are filed away, the session
-    keys are cleared — section picks included, see :func:`forget_grain` — and
-    the incoming dataset's are restored (marked restored, since no uploader
-    holds their file). A session whose tables have no owner yet (its first run)
-    adopts whatever is attached for ``dataset`` rather than clearing it.
-    """
-    dataset = str(dataset)
-    owner = session.get(OWNER_KEY)
-    if owner == dataset:
-        return False
-    if owner is not None:
-        stash_active(session)
-        clear_active(session)
-    session[OWNER_KEY] = dataset
-    restore_payloads(session, _store(session).get(dataset))
-    return True
+#: The tables' per-dataset store: the selected dataset's are the session keys'
+#: tables (:func:`session_payloads`), cleared with :func:`clear_active` and
+#: re-attached, marked restored, by :func:`restore_payloads`. A session whose
+#: tables have no owner yet (its first run) keeps whatever is attached.
+STORE: DatasetStore[dict[str, dict]] = DatasetStore(
+    store_key=DATASET_STORE_KEY,
+    owner_key=OWNER_KEY,
+    revision_key=STORE_REVISION_KEY,
+    take=session_payloads,
+    clear=clear_active,
+    put=restore_payloads,
+)
+activate_dataset = STORE.activate
+begin_pending_dataset = STORE.begin_pending
+adopt_pending_dataset = STORE.adopt_pending
+forget_dataset = STORE.forget
+rename_dataset = STORE.rename
+dataset_payloads = STORE.by_dataset
 
 
 def pattern_rows(
@@ -1311,66 +1271,6 @@ def pattern_rows(
     return rows
 
 
-def begin_pending_dataset(session: Session) -> None:
-    """Start the add-dataset wizard's dataset with no tables of its own."""
-    store = _store(session)
-    if PENDING_DATASET in store:
-        store.pop(PENDING_DATASET)
-        _set_store(session, store)
-
-
-def adopt_pending_dataset(session: Session, dataset: str) -> None:
-    """✅ Add dataset: the wizard's tables become ``dataset``'s.
-
-    The session keys already hold them (the deferred join has just attached
-    them), so this only renames who owns them — the next run's
-    :func:`activate_dataset` then sees nothing to swap.
-    """
-    begin_pending_dataset(session)
-    session[OWNER_KEY] = str(dataset)
-
-
-def forget_dataset(session: Session, dataset: str) -> None:
-    """A removed dataset's tables go with it."""
-    dataset = str(dataset)
-    store = _store(session)
-    if dataset in store:
-        store.pop(dataset)
-        _set_store(session, store)
-    if session.get(OWNER_KEY) == dataset:
-        clear_active(session)
-        session.pop(OWNER_KEY, None)
-
-
-def rename_dataset(session: Session, old: str, new: str) -> None:
-    """Move ``old``'s tables to ``new``: a drawn scanpath's draft tables go to
-    the dataset it is saved as (``app._save_authored_dataset``)."""
-    old, new = str(old), str(new)
-    store = _store(session)
-    if old in store:
-        _set_store(session, {(new if k == old else k): v for k, v in store.items()})
-    if session.get(OWNER_KEY) == old:
-        session[OWNER_KEY] = new
-
-
-def dataset_payloads(session: Session) -> dict[str, dict]:
-    """Every dataset's tables, the selected one's live: ``{dataset: {grain: …}}``.
-
-    What the recovery cache writes. The add-dataset wizard's unnamed dataset is
-    left out — it is not a dataset yet, and a restart discards the wizard.
-    """
-    store = _store(session)
-    owner = session.get(OWNER_KEY)
-    if owner is not None:
-        live = session_payloads(session)
-        if live:
-            store[owner] = live
-        else:
-            store.pop(owner, None)
-    store.pop(PENDING_DATASET, None)
-    return {name: payloads for name, payloads in store.items() if payloads}
-
-
 def store_signature(session: Session) -> list:
     """A cheap fingerprint of every dataset's tables, for the cache.
 
@@ -1381,11 +1281,10 @@ def store_signature(session: Session) -> list:
     live = session_signature(session)
     # Deliberately not `dataset_payloads`, which serializes the live tables: this
     # runs on every rerun, and the live half is already covered by `live`.
-    owner = session.get(OWNER_KEY)
     stored = any(
         tables
-        for name, tables in _store(session).items()
-        if name not in (owner, PENDING_DATASET)
+        for name, tables in STORE.stored(session).items()
+        if name != PENDING_DATASET
     )
     if not live and not stored:
         return []
@@ -1407,22 +1306,22 @@ def restore_dataset_payloads(session: Session, payloads: object) -> int:
     datasets = payloads.get("datasets") if isinstance(payloads, dict) else None
     if not isinstance(datasets, dict):
         return 0
-    store = _store(session)
-    owner = session.get(OWNER_KEY)
+    store = STORE.stored(session)
+    owner = STORE.owner(session)
     restored = 0
     changed = False
     for name, tables in datasets.items():
         name = str(name)
         if not isinstance(tables, dict) or name == PENDING_DATASET or name in store:
             continue
-        store[name] = tables
-        changed = True
         if name == owner:
             restored += restore_payloads(session, tables)
-        else:
-            restored += sum(
-                1 for grain in Grain if isinstance(tables.get(str(grain)), dict)
-            )
+            continue
+        store[name] = tables
+        changed = True
+        restored += sum(
+            1 for grain in Grain if isinstance(tables.get(str(grain)), dict)
+        )
     if changed:
-        _set_store(session, store)
+        STORE.write(session, store)
     return restored

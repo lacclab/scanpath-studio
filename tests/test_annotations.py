@@ -357,11 +357,11 @@ class TestPerDatasetStore:
         assert "A tag" in annotations_mod.known_tags("cmp")
 
     def test_compare_constants_match_their_owners(self):
-        """Not imported (both owners import this module), so pinned here."""
-        from scanpath_studio import compare_source, tabs
+        """Not imported (both owners import the store), so pinned here."""
+        from scanpath_studio import compare_source, dataset_store, tabs
 
-        assert annotations_mod._COMPARE_SAME_DATASET == compare_source.THIS_DATASET
-        assert annotations_mod._COMPARE_PREFIX == tabs._COMPARE_FILTER_PREFIX
+        assert dataset_store.COMPARE_SAME_DATASET == compare_source.THIS_DATASET
+        assert dataset_store.COMPARE_PREFIX == tabs._COMPARE_FILTER_PREFIX
 
     def test_rename_refuses_to_overwrite_another_datasets_store(self):
         session: dict = {}

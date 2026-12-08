@@ -279,7 +279,7 @@ def test_compare_upload_link_recovers_display_name_and_reading(
 
 @given(st.from_regex(r"[A-Za-z][A-Za-z0-9_-]{0,25}", fullmatch=True))
 def test_shared_public_b_survives_a_catalogue_label_change(short):
-    from scanpath_studio import app, compare_source
+    from scanpath_studio import app, data_source
     from scanpath_studio.constants import DEMO_CHOICE
 
     state = {
@@ -299,7 +299,7 @@ def test_shared_public_b_survives_a_catalogue_label_change(short):
             app, "public_dataset_registry", lambda: {"New label": {"short": short}}
         )
         patch.setattr(
-            compare_source,
+            data_source,
             "public_dataset_readiness",
             lambda label, *, refresh: (True, ""),
         )
@@ -2197,6 +2197,9 @@ def _generated_flag_value(name: str) -> st.SearchStrategy:
     if isinstance(option, figure_fields.Choice):
         return st.sampled_from(option.values)
     if isinstance(option, figure_fields.Number) and option.bounds is not None:
+        if option.integer:
+            lo, hi = option.bounds
+            return st.integers(int(lo), int(hi))
         return st.floats(*option.bounds)
     whole = getattr(option, "integer", False)
     number = st.integers(-500, 500) if whole else st.floats(0, 1e4)

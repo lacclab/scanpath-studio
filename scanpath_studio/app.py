@@ -64,6 +64,7 @@ if __package__ is None or __package__ == "":
         sys.path.insert(0, str(root))
 
 from scanpath_studio import (
+    data_source,
     dataset_credit,
     dataset_table,
     dialogs,
@@ -185,7 +186,6 @@ from scanpath_studio.data import (
     FIX_OPTIONAL_FIELDS,
     IDENTITY_SCHEMA_FIELDS,
     PLACEHOLDER_PARTICIPANTS,
-    STIMULUS_WORDS_FLAG,
     TRIAL_IDENTITY_SAMPLE,
     WORD_OPTIONAL_FIELDS,
     NormalizedPair,
@@ -212,7 +212,6 @@ from scanpath_studio.data import (
     harmonize_pair,
     hashable_key,
     header_only_error,
-    load_onestop_server_bundle,
     load_sample_data,
     match_stimulus_images,
     normalize,
@@ -231,7 +230,6 @@ from scanpath_studio.data import (
     read_table_columns,
     read_table_sample,
     read_tables,
-    repair_stranded_stimulus_words,
     reset_fingerprint_memo,
     select_trials_cached,
     set_digest,
@@ -2416,20 +2414,6 @@ def _dataset_access_status(
     return False
 
 
-# The dataset card lists this step.
-@st.cache_data(show_spinner=False)
-def _cached_potec_raw_frames(root: str) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Cached raw PoTeC frames (pre-normalization) — the full corpus.
-
-    Returns the same shape as an upload: raw frames the normal
-    auto-detect → normalize → harmonize pipeline then handles. Cached on the
-    directory so re-runs (toggling viz controls) don't re-read the files. Loads
-    every reader × text (75 × 12); narrow the trial pool with **Narrow by**."""
-    from scanpath_studio.datasets import potec_raw_frames
-
-    return stamp_source(potec_raw_frames(root))
-
-
 def _load_potec_source(location_host=None) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Location controls + loader for the PoTeC corpus data source.
 
@@ -2466,31 +2450,15 @@ def _load_potec_source(location_host=None) -> tuple[pd.DataFrame, pd.DataFrame]:
     if not ready:
         return load_sample_data()
     try:
-        return _cached_potec_raw_frames(root)
+        return data_source.editable_public_frames(
+            data_source.Public(POTEC_CHOICE), root
+        )
     except (FileNotFoundError, ValueError, OSError) as exc:
         loc.error(
             f"Couldn't load PoTeC from `{root}`: {exc}. Check it holds the "
             "**Expected files**."
         )
         return pd.DataFrame(), pd.DataFrame()
-
-
-# The dataset card lists this step.
-@st.cache_data(show_spinner=False)
-def _cached_onestop_raw_frames(
-    root: str, regime: str, parts: tuple[str, ...], variant: str
-) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Cached raw OneStop frames (pre-normalization) for a regime + parts + variant.
-
-    Cached on (root, regime, parts, variant) so toggling viz controls doesn't
-    re-read the reports. The reports are present by the time this runs (the
-    loader's Download button fetched them, or the lacclab export is local), so
-    it never touches the network."""
-    from scanpath_studio.datasets import onestop_raw_frames
-
-    return stamp_source(
-        onestop_raw_frames(root, regime=regime, parts=list(parts), variant=variant)
-    )
 
 
 def _load_onestop_regime_source(
@@ -2537,7 +2505,9 @@ def _load_onestop_regime_source(
     if not ready:
         return load_sample_data()
     try:
-        return _cached_onestop_raw_frames(root, regime, tuple(parts), "public")
+        return data_source.editable_public_frames(
+            data_source.Public(ONESTOP_REGIME_CHOICES[regime]), root
+        )
     except (FileNotFoundError, ValueError, OSError) as exc:
         loc.error(
             f"Couldn't load OneStop from `{root}`: {exc}. Check it holds the "
@@ -2864,7 +2834,7 @@ def public_dataset_registry() -> dict:
 
 
 def _load_public_dataset(
-    description_host=None, location_host=None
+    chosen: str, description_host=None, location_host=None
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Dispatch for a "Public datasets" source.
 
@@ -2874,12 +2844,7 @@ def _load_public_dataset(
     description; the loader's data-location controls render into
     ``location_host``. Returns raw, pre-normalization frames.
     """
-    registry = public_dataset_registry()
-    chosen = st.session_state.get("public_dataset_choice")
-    if chosen not in registry:
-        chosen = next(iter(registry))
-        st.session_state["public_dataset_choice"] = chosen
-    spec = registry[chosen]
+    spec = public_dataset_registry()[chosen]
     desc = description_host if description_host is not None else st.container()
     facts = " · ".join(f for f in (spec.get("language"), spec.get("size")) if f)
     if facts:
@@ -3178,46 +3143,20 @@ def _cached_trial_identity_report(
 
 
 def load_words_and_fixations(
-    data_choice: str,
+    source: data_source.Demo
+    | data_source.Synthetic
+    | data_source.Public
+    | data_source.ServerBundle,
     participant: str | None = None,
     *,
     description_host=None,
     location_host=None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Load raw word + fixation frames for the **non-upload** data sources.
-
-    The Upload source is handled separately by the setup wizard
-    (``_render_data_setup``), which groups each table's upload box with its
-    mapping; this covers the bundled demo, synthetic trial, public datasets, and
-    the OneStop local export.
-
-    ``description_host`` / ``location_host`` are the sub-slots a public
-    dataset's caption / data-location controls render into (ignored by the
-    other sources).
-
-    Args:
-        data_choice: ``DEMO_CHOICE`` ("Bundled demo") / ``SYNTHETIC_CHOICE`` /
-            ``PUBLIC_DATASETS_CHOICE`` / ``ONESTOP_CHOICE``. The Upload source
-            and stored uploaded datasets are handled by ``main`` directly, not
-            here.
-        participant: Lowercased participant_id from the URL deep link. When set
-            AND `data_choice` is ``ONESTOP_CHOICE``, the loader fast-paths to
-            just that pid's shard — sub-second instead of loading the whole
-            corpus. Ignored for the other sources.
-
-    Returns:
-        Tuple of (words_df, fixations_df) as raw DataFrames before normalization.
-    """
-    if data_choice == SYNTHETIC_CHOICE:
-        from scanpath_studio.synthetic import load_synthetic_data
-
-        return load_synthetic_data()
-    if data_choice == PUBLIC_DATASETS_CHOICE:
-        return _load_public_dataset(description_host, location_host)
-    # The Upload source is handled separately by the setup wizard
-    # (`_render_data_setup`), which renders each table's upload + mapping; see main().
-    if data_choice == ONESTOP_CHOICE:
-        words, fixations = load_onestop_server_bundle(participant=participant)
+    """Load a built-in source, drawing the main view's location controls and notices."""
+    if isinstance(source, data_source.Public):
+        return _load_public_dataset(source.label, description_host, location_host)
+    if isinstance(source, data_source.ServerBundle):
+        words, fixations = source.load(participant)
         if words.empty or fixations.empty:
             _note_dataset_unavailable(
                 label=ONESTOP_CHOICE,
@@ -3233,7 +3172,7 @@ def load_words_and_fixations(
             )
             return load_sample_data()
         return words, fixations
-    return load_sample_data()
+    return source.load()
 
 
 def _schema_key(schema: dict | None) -> tuple | None:
@@ -7232,7 +7171,7 @@ def resolve_source_monitor(
     # A public corpus reached by its own registry *label* rather than through the
     # `Public datasets` picker still declares a monitor — `_public_dataset_monitor`
     # only answers for `PUBLIC_DATASETS_CHOICE`, but `data_source_choice` holds the
-    # label (the flat picker) and `compare_source` names B by label too.
+    # label (the flat picker) and `data_source` names B by label too.
     # `active_setup_snapshot` compensates the same way; without this fallback a
     # public corpus would fall through to `compute_canvas_size` and report its
     # rounded data extents as an ESTIMATED canvas — which `setups_comparable`,
@@ -7532,7 +7471,7 @@ def source_setup_snapshot(
     ✏️ Edit dataset's *Reset to the corpus's setup* returns to.
 
     A corpus that declares its monitor reports it as measured; one that does
-    not gets the extent of its data, estimated, as `compare_source.snapshot_for`
+    not gets the extent of its data, estimated, as `data_source.snapshot_for`
     does.
     """
     declared = _declared_setup_snapshot(data_choice)
@@ -9846,18 +9785,21 @@ def _run_app() -> None:
     # Start each load with a clean column-mapping stash; each branch below
     # records the schema it used for the Data page's mapping section.
     _reset_active_mapping()
-    if data_choice == UPLOAD_CHOICE:
+    source = (
+        data_source.source_for(
+            data_choice, authoring=_authoring_editor_open(data_choice)
+        )
+        or data_source.Demo()
+    )
+    if isinstance(source, data_source.Upload):
         # The add-dataset wizard is the **Data page's add-a-dataset mode** —
         # adding a dataset *is* setup. It owns the page while active: there is
         # nothing for the other views to draw until it finishes, so `main`
         # returns here. `_enter_add_data_wizard` requests the Data view when
         # the ➕ button is clicked, so the user is already here.
         wizard_active = not st.session_state.get("setup_complete", False)
-        # Imported lazily (not at module top) to avoid the app⇄wizard import cycle.
-        from scanpath_studio.wizard import _render_data_setup
-
         with setup_wizard_slot:
-            setup = _render_data_setup(active=wizard_active)
+            setup = source.load(active=wizard_active)
         words_df, fixations_df = setup.words, setup.fixations
         raw_gaze_df = setup.raw_gaze
         raw_words_df, raw_fixations_df = setup.raw_words, setup.raw_fixations
@@ -9867,17 +9809,15 @@ def _run_app() -> None:
             _finish_page(tutorial_context)
             _end_loading(showing_dataset=False)
             return
-    elif data_choice == MANUAL_SAMPLE_CHOICE and not _authoring_editor_open(
-        data_choice
-    ):
+    elif isinstance(source, data_source.ManualSample):
         # The example is shown like any stored dataset; ✏️ Edit opens its editor.
-        words_df, fixations_df = _manual_sample_frames()
+        words_df, fixations_df = source.load()
         raw_words_df, raw_fixations_df = words_df, fixations_df
         raw_gaze_df = pd.DataFrame()
         mapping_problems = []
-    elif _authoring_editor_open(data_choice):
+    elif isinstance(source, data_source.Authored):
         with view_notices:
-            words_df, fixations_df = _render_authoring_source()
+            words_df, fixations_df = source.load()
         if active_view == _VIEW_SCANPATH:
             # The authoring canvas is this screen's visualization.
             _finish_page(tutorial_context)
@@ -9886,36 +9826,10 @@ def _run_app() -> None:
         raw_words_df, raw_fixations_df = words_df, fixations_df
         raw_gaze_df = pd.DataFrame()
         mapping_problems = []
-    elif data_choice in st.session_state.get("_datasets", {}):
-        # A dataset the user uploaded earlier and named — its frames were
-        # normalized once by the wizard and stored in session, so switching back
-        # to it is instant (no re-upload, no re-mapping). See _render_data_setup's
-        # finalize and resolve_data_source.
-        stored = st.session_state["_datasets"][data_choice]
-        # A dataset saved by an older ✏️ Edit dataset can have its Words table
-        # stranded on the placeholder reader, so every scanpath would draw
-        # without its boxes and text. Repair it once, in the store itself, so
-        # the recovery cache writes the repaired frames and it stays fixed.
-        # A repair that cannot be made is not retried while the frames are the
-        # same: the diagnosis is only "the flag is still set", so a failed
-        # attempt would otherwise redo the whole harmonize on every rerun.
-        failed = st.session_state.setdefault("_data39_repair_failed", {})
-        attempt = frame_fingerprint(stored["words"])
-        if failed.get(data_choice) != attempt:
-            repaired = repair_stranded_stimulus_words(
-                stored["words"], stored["fixations"]
-            )
-            if repaired is not None:
-                stored = {**stored, "words": repaired[0], "fixations": repaired[1]}
-                st.session_state["_datasets"][data_choice] = stored
-                failed.pop(data_choice, None)
-            elif STIMULUS_WORDS_FLAG in stored["words"].columns:
-                failed[data_choice] = attempt
+    elif isinstance(source, data_source.Stored):
+        stored = source.load()
         words_df, fixations_df = stored["words"], stored["fixations"]
         raw_gaze_df = stored["raw_gaze"]
-        # Held run after run and never written into, so each is hashed
-        # once — not on every rerun — even when it was read back from disk.
-        vouch_for_frames((words_df, fixations_df, raw_gaze_df))
         raw_words_df, raw_fixations_df = words_df, fixations_df
         mapping_problems = []
         # Re-publish this dataset's chosen filter fields so the trial-filter
@@ -9961,7 +9875,7 @@ def _run_app() -> None:
             st.session_state["_colmap_seeded_for"] = source_key
         restore_builtin_mapping(source_key)
         raw_words_df, raw_fixations_df = load_words_and_fixations(
-            data_choice,
+            source,
             participant=deep_link_pid,
             # A public dataset renders its caption / data-location controls
             # into these reserved sub-slots.

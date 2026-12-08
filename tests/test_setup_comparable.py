@@ -49,7 +49,7 @@ def test_same_screen_measured_on_both_sides_is_comparable_and_silent():
 def test_measured_against_estimated_is_comparable():
     """A corpus whose canvas is inferred from data extents still *knows* a screen.
 
-    `compare_source.snapshot_for` reports ESTIMATED for exactly that case, so
+    `data_source.snapshot_for` reports ESTIMATED for exactly that case, so
     refusing it would block most built-in pairs for no gain.
     """
     ok, reason = setups_comparable(
@@ -153,7 +153,7 @@ def test_a_public_corpus_reports_its_declared_monitor_not_its_data_extents():
 
     `app.resolve_source_monitor` must recognise a public corpus by its registry
     *label*, not only via `PUBLIC_DATASETS_CHOICE`: `data_source_choice` holds
-    the label (the flat picker) and `compare_source` names B by label too.
+    the label (the flat picker) and `data_source` names B by label too.
     Otherwise a public corpus falls through to `compute_canvas_size` and reports
     its rounded data extents as an ESTIMATED canvas — and `setups_comparable`
     gates the overlay on the canvas.

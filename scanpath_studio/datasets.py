@@ -43,9 +43,14 @@ import zipfile
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pandas as pd
 import truststore
+
+if TYPE_CHECKING:
+    from .api import ScanpathData
+
 
 from . import progress
 
@@ -554,6 +559,12 @@ def load_potec(
         root, readers=readers, texts=texts, download=download
     )
 
+    return _normalize_potec(words_raw, fixations_raw, names=names)
+
+
+def _normalize_potec(
+    words_raw: pd.DataFrame, fixations_raw: pd.DataFrame, *, names: str
+) -> ScanpathData:
     from . import api
 
     return api.load_scanpath_data(

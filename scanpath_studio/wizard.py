@@ -734,12 +734,12 @@ def _remove_dataset(name: str) -> None:
     _metadata.forget_dataset(st.session_state, name)
     # Its filters, Loaded status, remembered readings, design baseline and
     # place as scanpath B.
-    from scanpath_studio import compare_source, controls, utils
+    from scanpath_studio import controls, data_source, utils
 
     app.forget_source_state(st.session_state, name)
     utils.forget_trial_memory(st.session_state, name)
     controls.forget_quick_view_dataset(st.session_state, name)
-    compare_source.forget_compare_dataset(st.session_state, name)
+    data_source.forget_compare_dataset(st.session_state, name)
     if st.session_state.get("data_source_choice") == name:
         # ✏️ Edit dataset, open on it, closes with it, drafts unsaved: left
         # open it would sit on the next dataset holding this one's name and

@@ -165,6 +165,47 @@ def test_a_flag_outside_the_fields_bounds_is_refused_quoting_what_was_typed(caps
     )
 
 
+@pytest.mark.parametrize(
+    ("field", "limits"),
+    [
+        ("title_font_size", (8, 48)),
+        ("caption_font_size", (6, 36)),
+        ("background_image_opacity", (0.1, 1.0)),
+        ("raw_gaze_marker_size", (1, 12)),
+        ("raw_gaze_opacity", (0.1, 1)),
+        ("heatmap_opacity", (0.05, 1)),
+        ("saccade_arrow_size", (4, 40)),
+        ("saccade_width", (0.5, 10)),
+        ("fixation_outline_width", (0, 5)),
+        ("coordinate_grid_font_size", (6, 36)),
+        *(
+            (f"{bar}_colorbar_{name}", limits)
+            for bar in ("heatmap", "fixation")
+            for name, limits in (
+                ("tickangle", (-90, 90)),
+                ("thickness", (4, 40)),
+                ("length", (0.1, 1)),
+            )
+        ),
+    ],
+)
+def test_scripts_and_links_enforce_the_published_ranges(field, limits):
+    from scanpath_studio.url_state import _URL_PRESETS
+
+    lo, hi = limits
+    link_key = (
+        "stimulus_image_opacity" if field == "background_image_opacity" else field
+    )
+    _, read_link = _URL_PRESETS[link_key]
+    for value in (lo, hi):
+        assert parse_all({field: value})[field] == read_link(str(value)) == value
+    for outside in (lo - 1, hi + 1):
+        with pytest.raises(ValueError, match=field):
+            parse_all({field: outside})
+        with pytest.raises(ValueError, match=field):
+            read_link(str(outside))
+
+
 def test_the_still_comparison_draws_no_raw_gaze_style_and_a_replay_no_heatmap():
     assert "raw_gaze_color" not in drawn_in(["raw_gaze_color"], "comparison")
     assert not drawn_in(["show_heatmap", "show_raw_gaze"], "replay")

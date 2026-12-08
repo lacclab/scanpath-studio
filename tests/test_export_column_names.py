@@ -330,10 +330,9 @@ class TestRewrites:
         }
 
     def test_the_demo_preserves_the_recorded_word_id_header(self):
-        from scanpath_studio.compare_source import _load_builtin_frames
-        from scanpath_studio.constants import DEMO_CHOICE
+        from scanpath_studio.data_source import Demo, _comparison_frames
 
-        *_frames, payloads = _load_builtin_frames(DEMO_CHOICE)
+        *_frames, payloads = _comparison_frames(Demo())
         payload = payloads["fixations"]
         names = ColumnNames.from_payload(payload)
         assert names.kind_of("word_id") == cn.MAPPED

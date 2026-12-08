@@ -1595,9 +1595,9 @@ class TestEditorEstimateUsesPendingMapping:
         at.selectbox(key=editor_key(at, "remap_Lab_fixations_x")).set_value(
             "alt_x"
         ).run()
-        at.segmented_control(key="edit_Lab_setup_screen_mode").set_value(
-            "Estimate from my data"
-        ).run()
+        at.segmented_control(
+            key=editor_key(at, "edit_Lab_setup_screen_mode")
+        ).set_value("Estimate from my data").run()
         assert not at.exception, at.exception
         # The old X reaches 100 and the boxes 130; the new X reaches 444.
         assert at.session_state["_remap_pending_setup"]["canvas_width"] == 500

@@ -405,13 +405,15 @@ def page_nodes(node, around: tuple = ()):
 
 def find_keyed(at, key: str):
     """The one node keyed ``key`` on the page, with the blocks around it."""
-    owners = editor_owners(at)
-    found = [
-        (node, around)
-        for node, around in page_nodes(at._tree)
-        if (physical := getattr(node, "key", None)) == key
-        or owners.get(physical) == key
-    ]
+
+    def matches(physical):
+        return [
+            (node, around)
+            for node, around in page_nodes(at._tree)
+            if getattr(node, "key", None) == physical
+        ]
+
+    found = matches(key) or matches(editor_key(at, key))
     assert len(found) == 1, f"{key!r} is drawn {len(found)} times"
     return found[0]
 

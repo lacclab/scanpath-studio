@@ -580,17 +580,18 @@ def render_switch(host: DeltaGenerator, *, visible: bool = True) -> None:
     import streamlit as st
 
     from scanpath_studio.html_embed import embed_html_iframe
+    from scanpath_studio.widget_model import edit_model
 
     st.session_state[SWITCH_KEY] = current_mode()
     box = host.container(key=SWITCH_BOX_KEY)
     box.html(switch_css(visible))
-    box.segmented_control(
+    edit_model(
+        box.container(key=SWITCH_KEY).segmented_control,
         "Interface",
         options=list(MODES),
         format_func=_LABELS.__getitem__,
         key=SWITCH_KEY,
         label_visibility="collapsed",
-        persist_state="session",
         on_change=_on_switch,
     )
     # Drawn every run, so the switch's box holds the same elements whether or

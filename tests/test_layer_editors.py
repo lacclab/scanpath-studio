@@ -149,7 +149,7 @@ def test_saccade_style_previews_keep_the_same_choices_for_both_readings():
     assert previews == ["━━━━ Solid", "━ ━ ━ Dashed", "······ Dotted", "━·━·━ Dash-dot"]
     style.set_value("Dotted").run()
     assert app.session_state["global_saccade_style"] == "Dotted"
-    app.toggle(key="single_compare_toggle").set_value(True).run()
+    app.toggle(key=editor_key(app, "single_compare_toggle")).set_value(True).run()
     for idx in (0, 1):
         assert (
             app.selectbox(key=editor_key(app, f"cmp{idx}_saccade_style")).options
@@ -187,7 +187,7 @@ def test_only_active_color_scales_show_their_plotly_stops():
 def test_compare_heatmap_scales_inherit_the_palette_until_a_reading_gets_its_own():
     app = _app("demo", menus=("heatmap",))
     app.button(key="viz_view_heatmap").click().run()
-    app.toggle(key="single_compare_toggle").set_value(True).run()
+    app.toggle(key=editor_key(app, "single_compare_toggle")).set_value(True).run()
     assert app.button(key="viz_view_heatmap").proto.type == "primary"
     assert "cmp0_heatmap_colorscale" not in app.session_state
     assert "cmp1_heatmap_colorscale" not in app.session_state

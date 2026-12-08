@@ -7,6 +7,7 @@ import re
 import pytest
 
 from scanpath_studio import dialogs
+from tests.conftest import editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -1346,7 +1347,9 @@ class TestTutorialsFromSimple:
         assert not at.exception, at.exception
         assert at.session_state["tutorial_active"] == "filter_annotate"
         assert at.session_state["ui_mode"] == "full"
-        at.segmented_control(key="ui_mode_switch").set_value("essentials").run()
+        at.segmented_control(key=editor_key(at, "ui_mode_switch")).set_value(
+            "essentials"
+        ).run()
         assert not at.exception, at.exception
         assert not at.session_state["tutorial_active"]
         assert at.session_state["ui_mode"] == "essentials"
@@ -1360,7 +1363,7 @@ class TestTutorialsFromSimple:
         at.session_state["ui_mode"] = "full"
         at.run()
         assert at.session_state["tutorial_active"] == "filter_annotate"
-        at.segmented_control(key="ui_mode_switch").set_value(None).run()
+        at.segmented_control(key=editor_key(at, "ui_mode_switch")).set_value(None).run()
         assert not at.exception, at.exception
         assert at.session_state["ui_mode"] == "full"
         assert at.session_state["tutorial_active"] == "filter_annotate"

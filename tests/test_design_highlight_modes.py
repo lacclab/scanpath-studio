@@ -51,7 +51,7 @@ def test_a_mode_does_not_move_the_highlight(mode):
     at = _app()
     assert _highlight(at) == "scanpath"
     for enabled in (True, False):
-        at.toggle(key=mode).set_value(enabled).run()
+        at.toggle(key=editor_key(at, mode)).set_value(enabled).run()
         assert _highlight(at) == "scanpath"
 
 

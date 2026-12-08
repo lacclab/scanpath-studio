@@ -3734,7 +3734,7 @@ def _build_share_query(
 
     params.update(settings_params(st.session_state))
     # The two compare-view params describe a comparison, so they only travel
-    # when one does. Both widgets carry `persist_state="session"`, so the
+    # when one does. Their settings survive closing Compare, so the
     # generic value sweep above would otherwise stamp `cmp_layout`/`cmp_stimulus`
     # onto every later link — including ones where `compare=` was withheld
     # (`include_trial=False` / `include_participant=False`) or dropped because

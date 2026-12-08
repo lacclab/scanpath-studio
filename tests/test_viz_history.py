@@ -106,7 +106,7 @@ def test_undo_names_the_restored_value_after_navigating_to_another_trial():
     at.run()
     at.checkbox(key=editor_key(at, "global_show_order")).check().run()
     _click(at, "single_next_trial")
-    held = at.selectbox(key="single_trial_id").value
+    held = at.selectbox(key=editor_key(at, "single_trial_id")).value
     undo = at.button(key="viz_undo")
     assert "Undo fixation index labels change, restore off" in undo.label
     assert "restore off" in undo.proto.help
@@ -115,7 +115,7 @@ def test_undo_names_the_restored_value_after_navigating_to_another_trial():
         "Redo fixation index labels change, restore on"
         in at.button(key="viz_redo").label
     )
-    assert held == at.selectbox(key="single_trial_id").value
+    assert held == at.selectbox(key=editor_key(at, "single_trial_id")).value
 
 
 def test_presets_reset_and_edits_round_trip_on_the_current_trial():
@@ -123,7 +123,7 @@ def test_presets_reset_and_edits_round_trip_on_the_current_trial():
     at.session_state["plot_menu_fix"] = True
     at.run()
     assert at.button(key="viz_undo").disabled and at.button(key="viz_redo").disabled
-    initial_trial = at.selectbox(key="single_trial_id").value
+    initial_trial = at.selectbox(key=editor_key(at, "single_trial_id")).value
     preset = next(s for s in at.selectbox if s.label == "Axis layout")
     preset.set_value("Elapsed time by fixation index").run()
     custom = ("order_in_trial", "@elapsed_seconds")
@@ -141,15 +141,15 @@ def test_presets_reset_and_edits_round_trip_on_the_current_trial():
         and at.checkbox(key=editor_key(at, "global_show_order")).value
     )
     for mode in ("essentials", "full"):
-        at.segmented_control(key="ui_mode_switch").set_value(mode).run()
+        at.segmented_control(key=editor_key(at, "ui_mode_switch")).set_value(mode).run()
     _click(at, "single_next_trial")
-    other = at.selectbox(key="single_trial_id").value
+    other = at.selectbox(key=editor_key(at, "single_trial_id")).value
     assert other != initial_trial
     _click(at, "viz_redo")
     assert at.button(key="viz_view_heatmap").proto.type == "primary"
     _click(at, "viz_redo")
     assert at.button(key="viz_view_scanpath").proto.type == "primary"
-    assert at.selectbox(key="single_trial_id").value == other
+    assert at.selectbox(key=editor_key(at, "single_trial_id")).value == other
     assert at.button(key="viz_redo").disabled
 
     _click(at, "viz_undo")
@@ -192,15 +192,15 @@ def test_compare_and_animate_accept_an_edit_immediately_after_undo():
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
     at.session_state["plot_menu_fix"] = True
     at.run()
-    at.toggle(key="single_compare_toggle").set_value(True).run()
+    at.toggle(key=editor_key(at, "single_compare_toggle")).set_value(True).run()
     at.checkbox(key=editor_key(at, "global_show_order")).check().run()
     _click(at, "viz_undo")
-    assert at.toggle(key="single_compare_toggle").value
+    assert at.toggle(key=editor_key(at, "single_compare_toggle")).value
     assert not at.checkbox(key=editor_key(at, "global_show_order")).value
     _click(at, "viz_undo")
-    at.toggle(key="single_animate").set_value(True).run()
+    at.toggle(key=editor_key(at, "single_animate")).set_value(True).run()
     _click(at, "viz_undo")
-    at.toggle(key="single_animate").set_value(True).run()
+    at.toggle(key=editor_key(at, "single_animate")).set_value(True).run()
     assert at.session_state["single_animate"] and at.button(key="viz_redo").disabled
 
 
@@ -263,19 +263,19 @@ def test_redo_then_custom_cannot_bring_a_local_window_to_another_reading():
 
 def test_switching_comparison_readers_discards_bs_old_window():
     at = AppTest.from_file(APP_SCRIPT, default_timeout=60).run()
-    at.toggle(key="single_compare_toggle").set_value(True).run()
+    at.toggle(key=editor_key(at, "single_compare_toggle")).set_value(True).run()
     next(s for s in at.slider if s.label == "B fixation index range").set_range(
         3, 8
     ).run()
-    picker = at.selectbox(key="single_compare_trial")
+    picker = at.selectbox(key=editor_key(at, "single_compare_trial"))
     previous = picker.value
     picker.select_index((picker.index + 1) % len(picker.options)).run()
-    other = at.selectbox(key="single_compare_trial").value
+    other = at.selectbox(key=editor_key(at, "single_compare_trial")).value
     assert previous != other
     _click(at, "viz_undo")
-    assert not at.toggle(key="single_compare_toggle").value
+    assert not at.toggle(key=editor_key(at, "single_compare_toggle")).value
     _click(at, "viz_redo")
-    assert at.selectbox(key="single_compare_trial").value == other
+    assert at.selectbox(key=editor_key(at, "single_compare_trial")).value == other
     assert not at.session_state["single_compare_fix_range_user_set"]
 
 

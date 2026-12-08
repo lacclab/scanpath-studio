@@ -164,7 +164,7 @@ def test_fixations_say_why_they_grey_on_axes_they_lack():
     """Fixations carry no pupil area: the switch greys with the reason, and its
     menu gives the same one rather than asking to turn the layer on."""
     at = AppTest.from_file(APP_SCRIPT, default_timeout=60).run()
-    at.toggle(key="single_animate").set_value(False).run()
+    at.toggle(key=editor_key(at, "single_animate")).set_value(False).run()
     at.selectbox(key="_plot_axis_preset").set_value(
         "Pupil area over recorded time"
     ).run()
@@ -185,7 +185,7 @@ def test_fixation_index_by_word_number_preset():
     from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
 
     at = AppTest.from_file(APP_SCRIPT, default_timeout=60).run()
-    at.toggle(key="single_animate").set_value(False).run()
+    at.toggle(key=editor_key(at, "single_animate")).set_value(False).run()
     at.selectbox(key="_plot_axis_preset").set_value(
         "Fixation index by word number"
     ).run()
@@ -223,8 +223,8 @@ def test_gaze_over_time_keeps_its_small_onset_markers_in_compare():
         ]
 
     at = AppTest.from_file(APP_SCRIPT, default_timeout=60).run()
-    at.toggle(key="single_animate").set_value(False).run()
-    at.toggle(key="single_compare_toggle").set_value(True).run()
+    at.toggle(key=editor_key(at, "single_animate")).set_value(False).run()
+    at.toggle(key=editor_key(at, "single_compare_toggle")).set_value(True).run()
     at.button(key="viz_view_gaze_over_time").click().run()
     assert not at.exception
     assert sizes() == [(4, 4), (4, 4)]
@@ -511,7 +511,7 @@ def test_mode_round_trip_keeps_export_scope_and_artifacts():
     at.run()
     at.toggle(key=editor_key(at, "bulk_export_combine")).set_value(True).run()
     for mode in ("essentials", "full"):
-        at.segmented_control(key="ui_mode_switch").set_value(mode).run()
+        at.segmented_control(key=editor_key(at, "ui_mode_switch")).set_value(mode).run()
         assert not at.exception
         assert at.session_state["bulk_export_scope"] == "This trial"
         assert at.session_state["bulk_export_figfmts"] == ["HTML"]
@@ -531,8 +531,8 @@ def test_time_view_replay_and_custom_restore():
     assert tuple(at.session_state["global_marker_size_range"]) == (4, 4)
     at.button(key="viz_palette_high_contrast").click().run()
     for mode, animate in (("essentials", True), ("full", False)):
-        at.segmented_control(key="ui_mode_switch").set_value(mode).run()
-        at.toggle(key="single_animate").set_value(animate).run()
+        at.segmented_control(key=editor_key(at, "ui_mode_switch")).set_value(mode).run()
+        at.toggle(key=editor_key(at, "single_animate")).set_value(animate).run()
         assert not at.exception
         assert at.button(key="viz_view_gaze_over_time").proto.type == "primary"
         assert (
@@ -582,12 +582,12 @@ def test_time_view_falls_back_to_screen_axes_on_a_dataset_without_onsets():
 def test_choosing_scanpath_in_compare_replaces_the_underlying_time_chart():
     at = AppTest.from_file(APP_SCRIPT, default_timeout=60).run()
     at.button(key="viz_view_gaze_over_time").click().run()
-    at.toggle(key="single_compare_toggle").set_value(True).run()
+    at.toggle(key=editor_key(at, "single_compare_toggle")).set_value(True).run()
     assert not at.button(key="viz_view_gaze_over_time").disabled
     assert at.button(key="viz_view_gaze_over_time").proto.type == "primary"
     at.button(key="viz_view_scanpath").click().run()
-    assert at.toggle(key="single_compare_toggle").value
-    at.toggle(key="single_compare_toggle").set_value(False).run()
+    assert at.toggle(key=editor_key(at, "single_compare_toggle")).value
+    at.toggle(key=editor_key(at, "single_compare_toggle")).set_value(False).run()
     assert at.button(key="viz_view_scanpath").proto.type == "primary"
     assert (at.session_state["global_x_field"], at.session_state["global_y_field"]) == (
         "x",
@@ -618,14 +618,14 @@ def test_time_shortcuts_follow_the_clock_of_the_selected_reading():
     at.session_state["data_source_choice"] = "Mixed"
     at.run()
     at.button(key="viz_view_gaze_over_time").click().run()
-    at.selectbox(key="single_trial_id").set_value("untimed").run()
+    at.selectbox(key=editor_key(at, "single_trial_id")).set_value("untimed").run()
     assert not at.exception
     assert at.button(key="viz_view_gaze_over_time").disabled
     assert (
         "Horizontal position over time"
         not in at.selectbox(key="_plot_axis_preset").options
     )
-    at.selectbox(key="single_trial_id").set_value("recorded").run()
+    at.selectbox(key=editor_key(at, "single_trial_id")).set_value("recorded").run()
     assert at.button(key="viz_view_gaze_over_time").proto.type == "primary"
     assert (
         at.selectbox(key="_plot_axis_preset").value == "Horizontal position over time"
@@ -641,19 +641,23 @@ def test_axis_preset_and_compare_survive_mode_switch_until_a_tile_is_selected():
         chart_axes.ELAPSED,
         "y",
     )
-    at.toggle(key="single_animate").set_value(True).run()
+    at.toggle(key=editor_key(at, "single_animate")).set_value(True).run()
     assert at.session_state["single_animate"]
-    at.toggle(key="single_animate").set_value(False).run()
+    at.toggle(key=editor_key(at, "single_animate")).set_value(False).run()
     assert not at.session_state["single_animate"]
     assert at.session_state["global_x_field"] == chart_axes.ELAPSED
-    at.segmented_control(key="ui_mode_switch").set_value("essentials").run()
+    at.segmented_control(key=editor_key(at, "ui_mode_switch")).set_value(
+        "essentials"
+    ).run()
     assert any(chart_axes.ELAPSED_LABEL in c.value for c in at.caption)
     at.button(key="hidden_note_to_advanced").click().run()
-    at.toggle(key="single_compare_toggle").set_value(True).run()
-    at.segmented_control(key="ui_mode_switch").set_value("essentials").run()
+    at.toggle(key=editor_key(at, "single_compare_toggle")).set_value(True).run()
+    at.segmented_control(key=editor_key(at, "ui_mode_switch")).set_value(
+        "essentials"
+    ).run()
     assert at.session_state["single_compare_toggle"]
     assert at.button(key="viz_view_custom").proto.type == "primary"
-    at.toggle(key="single_compare_toggle").set_value(False).run()
+    at.toggle(key=editor_key(at, "single_compare_toggle")).set_value(False).run()
     assert at.session_state["global_x_field"] == chart_axes.ELAPSED
     at.button(key="viz_view_scanpath").click().run()
     assert not at.exception
@@ -699,11 +703,13 @@ def test_saved_reading_design_after_trial_mode_changes_and_reset(all_trials):
         assert at.checkbox(key=editor_key(at, "global_show_order")).value
 
     check_clock()
-    trial = at.selectbox(key="single_trial_id").value
-    at.segmented_control(key="ui_mode_switch").set_value("essentials").run()
+    trial = at.selectbox(key=editor_key(at, "single_trial_id")).value
+    at.segmented_control(key=editor_key(at, "ui_mode_switch")).set_value(
+        "essentials"
+    ).run()
     assert tuple(at.session_state["single_fix_range"]) == picked
     at.button(key="single_next_trial").click().run()
-    other_trial = at.selectbox(key="single_trial_id").value
+    other_trial = at.selectbox(key=editor_key(at, "single_trial_id")).value
     assert other_trial != trial
     check_clock()
     other_window = next(s for s in at.slider if s.label == "Fixation index range")
@@ -726,7 +732,7 @@ def test_saved_reading_design_after_trial_mode_changes_and_reset(all_trials):
     at.button(key="reset_viz_settings_btn").click().run()
     at.button(key="reset_viz_confirm").click().run()
     assert not at.exception
-    assert at.selectbox(key="single_trial_id").value == other_trial
+    assert at.selectbox(key=editor_key(at, "single_trial_id")).value == other_trial
     assert at.selectbox(key=editor_key(at, "global_x_field")).value == "x"
     assert at.selectbox(key=editor_key(at, "global_y_field")).value == "y"
     assert not at.checkbox(key=editor_key(at, "global_show_order")).value

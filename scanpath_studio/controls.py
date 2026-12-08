@@ -8015,7 +8015,6 @@ def render_plot_controls(
                         )
                 # A selectbox rather than a radio: long options do not fit one line
                 # beside a title, and a wrapped radio reads as two settings.
-                # `persist_state` shows the seeded style on first open.
                 has_positions = charts.drawable_fixations(("x", "y"), primary_fix)
                 style_text = _gated_help(
                     "Word boxes: color each word box by its fixations. Smoothed: "

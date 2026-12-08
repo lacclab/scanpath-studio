@@ -227,7 +227,7 @@ class TestAppLaunches:
         assert at.error == [], f"st.error calls: {[e.value for e in at.error]}"
         # The Columns slider is the Comparisons panel's own, and keeps the
         # restored width rather than resetting to its default of 2.
-        columns = [s for s in at.slider if s.key == "multi_n_cols"]
+        columns = [s for s in at.slider if s.key == editor_key(at, "multi_n_cols")]
         assert columns, "the Comparisons panel did not render"
         assert columns[0].value == 3
         # The grid of matches drew, with its count line, rather than the
@@ -281,8 +281,8 @@ class TestAppLaunches:
         at = _make_apptest(synthetic=True)
         at.run(timeout=30)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
-        slider_keys = [s.key for s in at.select_slider]
-        assert "single_trial_pos" not in slider_keys, (
+        slider_keys = rendered_keys(at, at.select_slider)
+        assert "single_trial_id" not in slider_keys, (
             "single-option select_slider rendered — this crashes the browser"
         )
         # The lone synthetic trial still resolves (its id surfaces in a picker /
@@ -301,7 +301,7 @@ class TestAppLaunches:
         at = _make_apptest()
         at.run(timeout=30)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
-        assert "single_trial_pos" in [s.key for s in at.select_slider]
+        assert "single_trial_id" in rendered_keys(at, at.select_slider)
         btn_keys = {b.key for b in at.button if b.key}
         assert {"single_prev_trial", "single_next_trial"} <= btn_keys, (
             "trial ◀ ▶ step buttons missing"
@@ -314,7 +314,7 @@ class TestAppLaunches:
             loading.TRIAL_STEP_KEYS
         )
         assert "single_trial_id" in loading.TRIAL_PICKER_KEYS
-        assert "single_trial_id" in [s.key for s in at.selectbox]
+        assert "single_trial_id" in rendered_keys(at, at.selectbox)
         assert loading.TRIAL_SLIDER_KEYS == ("single_trial_pos",)
 
     def test_new_viz_toggles_build_without_error(self):
@@ -466,7 +466,9 @@ class TestAppLaunches:
         )
 
         def _trial_option_count(app):
-            box = [s for s in app.selectbox if s.key == "single_trial_id"]
+            box = [
+                s for s in app.selectbox if s.key == editor_key(app, "single_trial_id")
+            ]
             return len(box[0].options) if box else 0
 
         total = _trial_option_count(at)
@@ -493,14 +495,18 @@ class TestAppLaunches:
             m for m in at.multiselect if m.key == editor_key(at, "filter_text_id")
         ]
         assert text_ms, "Narrow-by text multiselect missing"
-        trial_box = next(s for s in at.selectbox if s.key == "single_trial_id")
+        trial_box = next(
+            s for s in at.selectbox if s.key == editor_key(at, "single_trial_id")
+        )
         total = len(trial_box.options)
         text_ms[0].set_value([text_ms[0].options[0]])
         at.run(timeout=30)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         assert at.error == [], f"st.error calls: {[e.value for e in at.error]}"
         narrowed = len(
-            next(s for s in at.selectbox if s.key == "single_trial_id").options
+            next(
+                s for s in at.selectbox if s.key == editor_key(at, "single_trial_id")
+            ).options
         )
         assert 0 < narrowed < total, (
             f"text narrowing didn't shrink pool ({narrowed}/{total})"
@@ -1716,7 +1722,10 @@ class TestBuiltInRecordingSetupOverride:
         self._open(at)
         # The upload's form, not a read-only summary.
         assert (
-            at.segmented_control(key=f"{self.PREFIX}_geometry_mode").value != _GEOM_KNOW
+            at.segmented_control(
+                key=editor_key(at, f"{self.PREFIX}_geometry_mode")
+            ).value
+            != _GEOM_KNOW
         )
         # An untouched Save saves no setup of the user's.
         at.button(key="builtin_mapping_save").click()
@@ -1725,25 +1734,34 @@ class TestBuiltInRecordingSetupOverride:
 
         # A change that is cancelled is gone, and gone from the next edit too.
         self._open(at)
-        at.segmented_control(key=f"{self.PREFIX}_geometry_mode").set_value(_GEOM_KNOW)
+        at.segmented_control(
+            key=editor_key(at, f"{self.PREFIX}_geometry_mode")
+        ).set_value(_GEOM_KNOW)
         self._run(at)
         assert at.session_state["_remap_builtin_setup_dirty"] is True
-        for key in [k for k in at.session_state if str(k).startswith("_remap_")]:
-            del at.session_state[key]  # what ✕ Cancel's close does
-        del at.session_state["_dataset_editor_open"]
+        at.button(key="dataset_editor_close").click()
+        self._run(at)
+        at.button(key="dataset_editor_leave_confirm").click()
         self._run(at)
         self._open(at)
         assert (
-            at.segmented_control(key=f"{self.PREFIX}_geometry_mode").value != _GEOM_KNOW
+            at.segmented_control(
+                key=editor_key(at, f"{self.PREFIX}_geometry_mode")
+            ).value
+            != _GEOM_KNOW
         )
         assert DEMO_CHOICE not in self._overrides(at)
 
         # A saved change is this dataset's own setup, on the figure at once.
-        at.segmented_control(key=f"{self.PREFIX}_geometry_mode").set_value(_GEOM_KNOW)
+        at.segmented_control(
+            key=editor_key(at, f"{self.PREFIX}_geometry_mode")
+        ).set_value(_GEOM_KNOW)
         self._run(at)
-        at.number_input(key=f"{self.PREFIX}_monitor_mm").set_value(400.0)
+        at.number_input(key=editor_key(at, f"{self.PREFIX}_monitor_mm")).set_value(
+            400.0
+        )
         self._run(at)
-        at.number_input(key=f"{self.PREFIX}_screen_w").set_value(1920)
+        at.number_input(key=editor_key(at, f"{self.PREFIX}_screen_w")).set_value(1920)
         self._run(at)
         at.button(key="builtin_mapping_save").click()
         self._run(at)
@@ -1770,7 +1788,10 @@ class TestBuiltInRecordingSetupOverride:
         at.button(key="edit_src_Bundled demo_reset").click()
         self._run(at)
         assert (
-            at.segmented_control(key=f"{self.PREFIX}_geometry_mode").value != _GEOM_KNOW
+            at.segmented_control(
+                key=editor_key(at, f"{self.PREFIX}_geometry_mode")
+            ).value
+            != _GEOM_KNOW
         )
         at.button(key="builtin_mapping_save").click()
         self._run(at)
@@ -2565,7 +2586,9 @@ class TestSampleReading:
         if start == "heatmap":
             at.button(key="viz_view_heatmap").click().run(timeout=45)
         else:
-            at.toggle(key="single_animate").set_value(True).run(timeout=45)
+            at.toggle(key=editor_key(at, "single_animate")).set_value(True).run(
+                timeout=45
+            )
             at.toggle(key=editor_key(at, "global_show_fix")).set_value(False).run(
                 timeout=45
             )
@@ -2650,7 +2673,7 @@ class TestSampleReading:
         edit_builtin_mapping(at, {"col_map_fix_participant": "difficulty_level"})
         pin_view(at, _VIEW_SCANPATH)
         at.run(timeout=45)
-        picker = at.selectbox(key="single_trial_id")
+        picker = at.selectbox(key=editor_key(at, "single_trial_id"))
         replayable = next(
             i
             for i, label in enumerate(picker.options)
@@ -2659,7 +2682,9 @@ class TestSampleReading:
         picker.select_index(replayable).run(timeout=45)
         _replay_tour(at)
         assert at.button(key="tour_sp_next")
-        at.selectbox(key="single_trial_id").set_value(original).run(timeout=45)
+        at.selectbox(key=editor_key(at, "single_trial_id")).set_value(original).run(
+            timeout=45
+        )
         assert not at.exception, at.exception
         assert at.session_state["single_trial_id"] == original
         assert not at.session_state["_tutorial_context"]["selected_has_fixations"]
@@ -2945,7 +2970,8 @@ class TestSetupWizard:
         # The recording setup starts on the answers that invent
         # nothing — the screen estimated from the data, visual angle off, the
         # text fitted to the word boxes — each one a row of buttons.
-        modes = {c.key: c.value for c in at.segmented_control}
+        owners = editor_owners(at)
+        modes = {owners.get(c.key, c.key): c.value for c in at.segmented_control}
         assert modes[_SETUP_MODE_KEYS["screen"]] == "Estimate from my data"
         assert modes[_SETUP_MODE_KEYS["geometry"]] == (
             "Skip — I don't need visual-angle units"
@@ -3401,7 +3427,7 @@ class TestSetupWizard:
             "participant_id",
             "paragraph_id",
         }
-        keys = {w.key for w in at2.selectbox if w.key}
+        keys = rendered_keys(at2, at2.selectbox)
         assert "single_trial_id" in keys, keys
         assert not any(k.startswith("single_composite_") for k in keys), keys
 
@@ -3417,12 +3443,16 @@ class TestSetupWizard:
         at.run(timeout=60)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         # On the estimate there is nothing to type, and nothing is written.
-        assert not [n for n in at.number_input if n.key == "wizard_setup_screen_w"]
+        assert "wizard_setup_screen_w" not in rendered_keys(at, at.number_input)
         assert at.session_state["global_canvas_width"] == 1234
 
         at.session_state[_SETUP_MODE_KEYS["screen"]] = _SCREEN_KNOW
         at.run(timeout=60)
-        width = [n for n in at.number_input if n.key == "wizard_setup_screen_w"]
+        width = [
+            n
+            for n in at.number_input
+            if n.key == editor_key(at, "wizard_setup_screen_w")
+        ]
         assert width, "'I know the resolution' did not reveal the width input"
         width[0].set_value(1999)
         at.run(timeout=60)
@@ -3710,7 +3740,7 @@ class TestNavRegressions:
         at = _make_apptest()  # bundled 2-reader demo
         at.run(timeout=60)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
-        picker = [s for s in at.selectbox if s.key == "single_trial_id"]
+        picker = [s for s in at.selectbox if s.key == editor_key(at, "single_trial_id")]
         assert picker, "trial picker (single_trial_id) not found"
         n_before = len(picker[0].options)
         fp = [
@@ -3721,7 +3751,9 @@ class TestNavRegressions:
         # Interact (fires on_change) — not a bare session_state set.
         fp[0].set_value([fp[0].options[0]]).run(timeout=60)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
-        picker2 = [s for s in at.selectbox if s.key == "single_trial_id"]
+        picker2 = [
+            s for s in at.selectbox if s.key == editor_key(at, "single_trial_id")
+        ]
         assert picker2, "trial picker missing after filtering"
         n_after = len(picker2[0].options)
         assert n_after < n_before, (
@@ -4626,7 +4658,7 @@ class TestLazySubtabBodiesStillRender:
         at.run(timeout=300)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
 
-        picker = [s for s in at.selectbox if s.key == "multi_gen_col"]
+        picker = [s for s in at.selectbox if s.key == editor_key(at, "multi_gen_col")]
         assert picker, "the comparison-column picker should render"
         text = " ".join(m.value for m in at.markdown)
         assert "Matching trials" in text
@@ -5059,7 +5091,7 @@ class TestAnnotationsBelongToTheirDataset:
         return [
             str(option)
             for s in at.selectbox
-            if s.key == "single_trial_id"
+            if s.key == editor_key(at, "single_trial_id")
             for option in s.options
         ]
 

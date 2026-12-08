@@ -762,7 +762,7 @@ def test_external_b_participant_filter_survives_reruns_and_can_be_cleared():
         picker = at.multiselect(key=editor_key(at, "cmpfilter_participants"))
         assert picker.options == readers
         assert picker.value == [readers[0]]
-        trials = at.selectbox(key="single_compare_trial").options
+        trials = at.selectbox(key=editor_key(at, "single_compare_trial")).options
         assert trials and all(readers[0] in trial for trial in trials)
         at.run()
     at.multiselect(key=editor_key(at, "cmpfilter_participants")).unselect(
@@ -770,7 +770,7 @@ def test_external_b_participant_filter_survives_reruns_and_can_be_cleared():
     ).run()
     assert any(
         readers[1] in trial
-        for trial in at.selectbox(key="single_compare_trial").options
+        for trial in at.selectbox(key=editor_key(at, "single_compare_trial")).options
     )
 
 

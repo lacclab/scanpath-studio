@@ -16,7 +16,7 @@ def _smoothness(at: AppTest):
 
 def test_comparison_highlight_can_be_styled_when_only_reading_b_uses_it():
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90).run()
-    at.toggle(key="single_compare_toggle").set_value(True).run()
+    at.toggle(key=editor_key(at, "single_compare_toggle")).set_value(True).run()
     tabs = {tab.label: tab for tab in at.tabs}
     a, b = tabs["Reading A"], tabs["Reading B"]
     assert a.selectbox(key=editor_key(at, "global_fixclass_short_mode")).options == [
@@ -58,7 +58,7 @@ def test_comparison_labels_preview_and_title_split_panels_with_the_legend_hidden
 
     monkeypatch.setattr(tabs, "_render_true_scale_chart", capture_chart)
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90).run()
-    at.toggle(key="single_compare_toggle").set_value(True).run()
+    at.toggle(key=editor_key(at, "single_compare_toggle")).set_value(True).run()
     at.session_state["plot_menu_legends"] = True
     at.run()
     at.segmented_control(key=editor_key(at, "single_compare_layout")).set_value(layout)
@@ -85,7 +85,7 @@ def test_comparison_labels_preview_and_title_split_panels_with_the_legend_hidden
 
 def test_replay_smoothness_and_frame_timing_edit_the_same_settings():
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90).run()
-    at.toggle(key="single_animate").set_value(True).run()
+    at.toggle(key=editor_key(at, "single_animate")).set_value(True).run()
     _smoothness(at).set_value("Fine").run()
     assert at.slider(key=editor_key(at, "global_anim_grid_step_ms")).value == 40
     assert (
@@ -96,9 +96,9 @@ def test_replay_smoothness_and_frame_timing_edit_the_same_settings():
         80
     ).run()
     assert _smoothness(at).value == "Custom"
-    at.toggle(key="single_animate").set_value(False).run()
+    at.toggle(key=editor_key(at, "single_animate")).set_value(False).run()
     assert _smoothness(at).disabled
-    at.toggle(key="single_animate").set_value(True).run()
+    at.toggle(key=editor_key(at, "single_animate")).set_value(True).run()
     assert not at.exception
     assert at.slider(key=editor_key(at, "global_anim_grid_step_ms")).value == 80
     assert _smoothness(at).value == "Custom"
@@ -110,7 +110,7 @@ def test_an_undone_smoothness_holds_against_the_closed_menus_echo():
     control moves to a fresh key, so that value has nowhere to land and
     cannot apply its preset over the Undo."""
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90).run()
-    at.toggle(key="single_animate").set_value(True).run()
+    at.toggle(key=editor_key(at, "single_animate")).set_value(True).run()
 
     def grid() -> tuple:
         ss = at.session_state

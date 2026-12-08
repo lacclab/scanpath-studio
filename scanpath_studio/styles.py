@@ -1006,6 +1006,12 @@ def get_app_css() -> str:
         overflow: hidden;
         text-overflow: ellipsis;
     }
+    /* The mode switch and reading pickers each have a keyed block around
+       one widget. The outer block already takes the usual 0.25rem margin. */
+    :is(.st-key-ui_mode_switch, .st-key-single_trial_id, .st-key-single_trial_pos,
+        .st-key-cmp_dataset, .st-key-single_compare_trial, .st-key-single_compare_pos,
+        .st-key-single_screen_id, .st-key-single_compare_screen_id)
+        > [data-testid="stElementContainer"]:only-child { margin-bottom: 0 !important; }
     /* The picker and rail-switch names are bold here, not as `**`
        in the label string: Streamlit reads a label verbatim as the widget's
        accessible name, so the markdown would be announced. */
@@ -1345,7 +1351,7 @@ def get_app_css() -> str:
     [class*="_screen_cell"] {
         flex-wrap: nowrap !important;
     }
-    [class*="_screen_cell"] > [data-testid="stElementContainer"] {
+    [class*="_screen_cell"] > [data-testid="stLayoutWrapper"]:has(> [class*="_screen_id"]) {
         flex: 1 1 0 !important;
         width: auto !important;
         min-width: 0 !important;
@@ -1368,7 +1374,7 @@ def get_app_css() -> str:
         [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]
             > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
             > [class*="_row_tail"]) {
-            column-gap: 0.5rem !important;
+            column-gap: 0.25rem !important;
             justify-content: flex-end;
         }
         [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:has(
@@ -1382,7 +1388,7 @@ def get_app_css() -> str:
             min-width: 0 !important;
             max-width: 100%;
         }
-        [class*="_screen_cell"] > [class*="st-key-"][class*="_screen_id"] {
+        [class*="_screen_cell"] > [data-testid="stLayoutWrapper"]:has(> [class*="_screen_id"]) {
             display: none !important;
         }
         /* Without its dropdown the cell is only as wide as what it holds,

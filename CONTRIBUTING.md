@@ -97,7 +97,9 @@ reference comes from the `api.py` docstrings, so keep those current.
 - **Reviewing a change:** [REVIEW.md](REVIEW.md) — what to check, by what the
   diff touches.
 - **Which figure settings reach which view** (static, Animate, Compare):
-  [RENDER_PATHS.md](RENDER_PATHS.md).
+  each field's `views` in `scanpath_studio/figure_fields.py`, published as the
+  docs' figure options reference; the builders and how each setting reaches
+  them are in [RENDER_PATHS.md](RENDER_PATHS.md).
 
 By contributing, you agree your contributions are licensed under the
 [MIT License](LICENSE).

@@ -651,6 +651,42 @@ def figure_options_reference(*, heading: str = "##") -> str:
     return "\n".join(out)
 
 
+def option_views_reference(*, heading: str = "##") -> str:
+    """The options that change fewer than all four views, grouped by the views
+    they change: each field's views in `figure_fields.FIELDS`, as the option
+    tables name them row by row."""
+    from scanpath_studio.constants import drift_correction_enabled
+
+    views = _figure_views(_figure_kinds())
+    view_order = list(views)
+    unpublished = (
+        set() if drift_correction_enabled() else set(OPTION_TOPICS["Drift correction"])
+    )
+    groups: dict[tuple[str, ...], list[str]] = {}
+    for names in OPTION_TOPICS.values():
+        for name in names:
+            active = tuple(view for view, options in views.items() if name in options)
+            if name not in unpublished and len(active) < len(views):
+                groups.setdefault(active, []).append(name)
+    out = [
+        _reference_heading(heading, "Options for fewer than four views"),
+        "",
+        "Every option not listed here changes all four views.",
+        "",
+        '<div class="sps-reference-table" markdown>',
+        "",
+        "| Views | Options |",
+        "| --- | --- |",
+    ]
+    for active in sorted(
+        groups, key=lambda a: (-len(a), [view_order.index(v) for v in a])
+    ):
+        options = ", ".join(f"`{name}`" for name in groups[active])
+        out.append(f"| {', '.join(active)} | {options} |")
+    out += ["", "</div>", ""]
+    return "\n".join(out)
+
+
 # ---------------------------------------------------------------------------
 # Figures
 # ---------------------------------------------------------------------------

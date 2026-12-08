@@ -511,10 +511,13 @@ when it is broken.
 ## Which viz settings apply in which render path
 
 The rail is one control set feeding three builders (static, Animate and
-Compare; the co-animation is the Animate builder given a second reading). Which setting each one honours — and so which controls
-`controls._mode_gate` greys out — is the table in
-[`RENDER_PATHS.md`](RENDER_PATHS.md). Read it before adding or changing a figure
-option, and update it in the same PR.
+Compare; the co-animation is the Animate builder given a second reading). Which
+of the four views each figure option changes — and so which controls
+`controls._mode_gate` greys out — is its field's `views` in
+`figure_fields.FIELDS`; the docs build generates the reference's view tables
+from it. [`RENDER_PATHS.md`](RENDER_PATHS.md) maps the builders and notes how
+each setting reaches them. Read it before adding or changing a figure option,
+and update its notes in the same PR.
 
 ## Releasing
 

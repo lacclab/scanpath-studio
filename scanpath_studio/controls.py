@@ -773,8 +773,8 @@ _ALIGN_OPTIONS = ["Off", *(a.title() for a in ALIGN_ALGORITHMS)]
 # do not exist in every mode. Each affected control therefore declares which
 # render paths consume it. Unsupported controls stay visible but disabled so the
 # reason is discoverable, and their stored values survive mode switches, deep
-# links, and restored configs. Keep the authoritative setting → render-path
-# table in `RENDER_PATHS.md` in sync with these gates.
+# links, and restored configs. Keep these gates in step with each field's
+# views in `figure_fields.FIELDS`.
 
 
 def _mode_gate(
@@ -7776,8 +7776,8 @@ def render_plot_controls(
     # ignores a different slice of these controls. Read both flags and gate every
     # affected widget through `_mode_gate` — greyed with a reason, never silently
     # ignored, and never with its stored value rewritten. What is gated below is
-    # the genuinely builder-less set (see the setting → render-path table in
-    # RENDER_PATHS.md). Standalone rail callers can seed the requested modes directly.
+    # the genuinely builder-less set (see each field's views in
+    # `figure_fields.FIELDS`). Standalone rail callers can seed the requested modes directly.
     comparing = bool(
         st.session_state.get(
             "_resolved_comparing", st.session_state.get("single_compare_toggle")

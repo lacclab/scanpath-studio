@@ -1716,6 +1716,62 @@ def test_a_bounded_number_is_kept_inside_its_range_and_refused_outside(data):
 
 
 @functools.cache
+def _render_parser():
+    from scanpath_studio import cli
+
+    return cli._render_parser()
+
+
+def _generated_flag_value(name: str) -> st.SearchStrategy:
+    """A value of the option ``name``, one of those whose flag is generated."""
+    option = figure_fields.BY_NAME[name]
+    if name.endswith("_colorscale"):
+        return st.sampled_from(["Viridis", "Greens", "Blues_r"])
+    if isinstance(option, figure_fields.Choice):
+        return st.sampled_from(option.values)
+    if isinstance(option, figure_fields.Number) and option.bounds is not None:
+        return st.floats(*option.bounds)
+    whole = getattr(option, "integer", False)
+    number = st.integers(-500, 500) if whole else st.floats(0, 1e4)
+    return {
+        figure_fields.Switch: st.booleans(),
+        figure_fields.Number: number,
+        figure_fields.Pair: st.tuples(number, number),
+        figure_fields.Color: st.from_regex(r"#[0-9a-f]{6}", fullmatch=True),
+    }.get(
+        type(option),
+        st.from_regex(r"[A-Za-z_][A-Za-z0-9_ ·]{0,15}", fullmatch=True),
+    )
+
+
+@given(st.data())
+def test_a_generated_flag_hands_the_builder_the_value_its_command_was_written_from(
+    data,
+):
+    """For each option whose `render` flag and 🔗 Share → Code emitter are
+    generated from `figure_fields`: the flags the emitter writes for a value,
+    parsed by `render` and handed on, are that value. A switch at its default
+    writes nothing and hands nothing."""
+    from scanpath_studio import cli
+    from scanpath_studio import code_snippet as cs
+
+    name = data.draw(st.sampled_from(cs.FIELD_FLAGS))
+    value = data.draw(_generated_flag_value(name))
+    argv = cs._CLI_EMITTERS[name](value)
+    args = _render_parser().parse_args(argv)
+    replay_only = figure_fields.BY_NAME[name].views <= figure_fields.REPLAY
+    handed = cli._field_flag_values(args, replay_only=replay_only)
+    if argv:
+        assert handed == {name: value}
+        got = handed[name]
+        pairs = zip(got, value) if isinstance(value, tuple) else [(got, value)]
+        assert all(type(a) is type(b) for a, b in pairs), (got, value)
+    else:
+        assert handed == {}
+        assert value == figure_fields.default(name)
+
+
+@functools.cache
 def _demo_tables() -> tuple[pd.DataFrame, pd.DataFrame]:
     from scanpath_studio import api
 

@@ -1,0 +1,1 @@
+The `render` command now takes any spelling of a choice flag's value (`--heatmap-style word_boxes`, `--saccade-style dashed`) and a whole number written as `12.0`, and refuses `nan` or `inf` for a number flag, and a `--grow-start` or `--fade-opacity` outside its range, as soon as it reads them.

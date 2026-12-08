@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from scanpath_studio import api, cli
+from scanpath_studio.code_snippet import FIELD_FLAGS, field_flag
 from scanpath_studio.figure_fields import (
     BY_NAME,
     FIELDS,
@@ -20,6 +21,7 @@ from scanpath_studio.figure_fields import (
     Number,
     accepted,
     bounds,
+    cli_choice,
     default,
     drawn_in,
     parse_all,
@@ -38,15 +40,70 @@ def test_every_listed_option_is_a_field_its_builder_accepts():
         assert set(api.figure_options(builder)) - tables <= set(accepted(builder))
 
 
-@pytest.mark.parametrize("name", [*INDEX_LABEL_OPTIONS, *MARK_OPACITIES])
-def test_a_generated_render_flag_takes_the_fields_values(name):
+@pytest.fixture(scope="module")
+def render_parser():
+    return cli._render_parser()
+
+
+@pytest.mark.parametrize("name", FIELD_FLAGS)
+def test_a_generated_render_flag_takes_the_fields_values(name, render_parser):
     option = BY_NAME[name]
-    parser = cli._render_parser()
-    flag = "--" + name.replace("_", "-")
-    action = next(a for a in parser._actions if flag in a.option_strings)
+    action = next(
+        a for a in render_parser._actions if field_flag(name) in a.option_strings
+    )
+    assert action.help == option.help
+    assert option.help
     if isinstance(option, Choice):
-        assert tuple(action.choices) == option.values
-    assert parser.parse_args([]).__dict__[name] is None
+        assert tuple(action.choices) == tuple(map(cli_choice, option.values))
+    assert render_parser.parse_args([]).__dict__[name] is None
+
+
+def test_a_blank_generated_flag_leaves_the_default_or_asks_for_none(render_parser):
+    """A blank colour or colouring column is no request; a blank heatmap
+    column or title is the option's own ``None``."""
+    args = render_parser.parse_args(
+        [
+            *("--color-by", "", "--fixation-color", "", "--saccade-color", ""),
+            *("--word-heatmap-col", "", "--word-heatmap-title", ""),
+        ]
+    )
+    assert cli._field_flag_values(args, replay_only=False) == {
+        "word_heatmap_col": None,
+        "word_heatmap_title": None,
+    }
+
+
+@pytest.mark.parametrize(
+    ("argv", "expected"),
+    [
+        (["--marker-size-range", "8.0", "24"], (8, 24)),
+        (["--fixation-color-range", "-5", "2.5"], (-5.0, 2.5)),
+    ],
+)
+def test_a_pair_flag_reads_its_two_numbers(argv, expected, render_parser):
+    name = argv[0][2:].replace("-", "_")
+    values = cli._field_flag_values(render_parser.parse_args(argv), replay_only=False)
+    assert values == {name: expected}
+    assert [type(v) for v in values[name]] == [type(v) for v in expected]
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--marker-size-range", "8.5", "24"],
+        ["--marker-duration-range", "nan", "600"],
+        ["--heatmap-range", "0", "inf"],
+    ],
+)
+def test_a_pair_flag_refuses_what_a_number_flag_refuses(argv, render_parser, capsys):
+    with pytest.raises(SystemExit):
+        render_parser.parse_args(argv)
+    assert argv[0][2:].replace("-", "_") in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("name", [*INDEX_LABEL_OPTIONS, *MARK_OPACITIES])
+def test_a_style_flags_help_names_the_fields_default(name):
+    option = BY_NAME[name]
     value = default(name)
     shown = f"{value:g}" if isinstance(value, float) else str(value)
     assert f"(default: {shown})" in option.help

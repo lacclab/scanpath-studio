@@ -106,9 +106,9 @@ def test_smaller_pngs_preserve_every_channel_and_embedded_metadata(mode, pixels,
 def test_disk_bundle_reads_members_across_part_boundaries(members, part_size):
     from scanpath_studio import export_archive
 
-    def write(*, _archive):
+    def write(*, sink):
         for i, value in enumerate(members):
-            _archive.writestr(str(i), value)
+            sink.writestr(str(i), value)
         return None, None
 
     with pytest.MonkeyPatch.context() as patch:

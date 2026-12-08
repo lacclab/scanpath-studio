@@ -504,23 +504,25 @@ def test_raw_only_export_caption_tracks_the_visible_samples(enabled, usable, exp
         caption_pattern="{settings}",
     )
     blob, _ = export.bulk_export(
-        raw[["participant_id", "trial_id"]].drop_duplicates(),
-        data.empty_words_frame(),
-        data.empty_fixations_frame(),
-        canvas_width=800,
-        canvas_height=600,
-        x_field="x",
-        y_field="y",
-        base_font_size=16,
-        font_family="Arial",
-        settings=settings,
-        options=export.ExportOptions(
+        export.ExportRequest(
+            raw[["participant_id", "trial_id"]].drop_duplicates(),
+            data.empty_words_frame(),
+            data.empty_fixations_frame(),
+            canvas_width=800,
+            canvas_height=600,
+            x_field="x",
+            y_field="y",
+            base_font_size=16,
+            font_family="Arial",
+            settings=settings,
+            raw_gaze=raw,
+        ),
+        export.ExportOptions(
             include_html=True,
             include_svg=False,
             include_png=False,
             caption_pattern="{settings}",
         ),
-        raw_gaze=raw,
     )
     with zipfile.ZipFile(io.BytesIO(blob)) as archive:
         cfg = json.loads(

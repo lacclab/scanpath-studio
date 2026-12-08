@@ -318,8 +318,10 @@ from scanpath_studio.export import (
     HTML_SELF_CONTAINED_KEY,
     BundleContents,
     ExportOptions,
+    ExportRequest,
+    PreviousBundle,
+    Scope,
     annotate_figure,
-    apply_export_scope,
     bulk_export,
     bundle_contents,
     count_export,
@@ -333,6 +335,7 @@ from scanpath_studio.export import (
     render_export_options,
     render_pattern,
     render_static_figure_bytes,
+    scoped_trials,
     screen_choices,
     strip_local_paths,
     summarize_export,
@@ -6080,19 +6083,18 @@ def _render_export_panel(
     # truncates past 60 rows — so re-uploading a corrected table of the same
     # shape would produce an identical signature and serve the *stale* cached
     # zip, with the pre-edit `metadata/participants.csv` inside it. The frame itself
-    # rides on a private key the exporter reads and the signature ignores. Each
-    # grain has its own key and its own fingerprint: the tables can be
-    # attached, replaced or cleared independently, so one shared signature
-    # would serve a stale zip whenever only one of them changed.
+    # goes to the bundle beside the settings, unhashed. Each grain has its own
+    # fingerprint: the tables can be attached, replaced or cleared
+    # independently, so one shared signature would serve a stale zip whenever
+    # only one of them changed.
+    metadata = {}
     for grain in _metadata_mod.Grain:
         attached = _metadata_mod.active(grain)
         if attached is not None and not attached.frame.empty:
             bulk_settings[f"{grain}_metadata_fingerprint"] = frame_fingerprint(
                 attached.frame
             )
-            st.session_state[f"_export_{grain}_metadata"] = attached.frame
-        else:
-            st.session_state.pop(f"_export_{grain}_metadata", None)
+            metadata[grain] = attached.frame
     with bundle:
         _render_bulk_export(
             combos,
@@ -6110,6 +6112,7 @@ def _render_export_panel(
             x_field=viz_settings["x_field"],
             y_field=viz_settings["y_field"],
             figure_settings=bulk_settings,
+            metadata=metadata,
             selected_participant=selected_participant,
             selected_trial=selected_trial,
         )
@@ -8700,25 +8703,17 @@ def _c_export_unit_count(
     _fixations: pd.DataFrame,
     _raw_gaze: pd.DataFrame | None,
     frame_keys: tuple,
-    scope: tuple,
+    scope: Scope,
+    screens: tuple[str, ...] | None,
 ) -> tuple[int, int] | None:
     """``(trials, screen units)`` the bundle will export, for the plan line
     above Build export. Cached on the four frames' fingerprints
-    (``frame_keys``) and the scope choice, since it walks every trial.
+    (``frame_keys``), the scope and the screens, since it walks every trial.
 
     ``None`` when screens contradict each other (Build export reports it) —
     returned, not raised, so that answer is cached too rather than re-walked
     on every rerun."""
-    scope_name, participant, trial, text, screens = scope
-    scoped = apply_export_scope(
-        _combos,
-        ExportOptions(
-            scope=scope_name,
-            scope_participant=participant,
-            scope_trial=trial,
-            scope_text=text,
-        ),
-    )
+    scoped = scoped_trials(_combos, scope)
     try:
         return count_export(scoped, _words, _fixations, _raw_gaze, screens)
     except ValueError:
@@ -8727,14 +8722,8 @@ def _c_export_unit_count(
 
 @st.cache_data(show_spinner=False, max_entries=4)
 def _c_bundle_contents(
-    _combos: pd.DataFrame,
-    _words: pd.DataFrame,
-    _fixations: pd.DataFrame,
-    _raw_gaze: pd.DataFrame | None,
+    _request: ExportRequest,
     _options: ExportOptions,
-    _settings: dict,
-    _column_names: dict,
-    _annotation_records: list | None,
     axes: tuple[str, str],
     frame_keys: tuple,
     key: tuple,
@@ -8747,18 +8736,7 @@ def _c_bundle_contents(
 
     An invalid plan's message is returned, not raised, so it is cached too."""
     try:
-        return bundle_contents(
-            _combos,
-            _words,
-            _fixations,
-            _raw_gaze,
-            options=_options,
-            settings=_settings,
-            axes=axes,
-            column_names=_column_names,
-            metadata_rows_for=_metadata_mod.pattern_rows,
-            annotation_records=_annotation_records,
-        )
+        return bundle_contents(_request, _options)
     except ValueError as error:
         return str(error)
 
@@ -8793,8 +8771,12 @@ def _render_bulk_export(
     selected_participant: str,
     selected_trial: str,
     raw_gaze_all: pd.DataFrame | None = None,
+    metadata: dict | None = None,
 ) -> None:
-    """Render configurable bulk-export UI (artifact picker + run + download)."""
+    """Render configurable bulk-export UI (artifact picker + run + download).
+
+    ``metadata`` holds the attached metadata table of each grain, which the
+    bundle writes beside the trials' files."""
     # The whole dataset's screens, so the picker does not change with the scope.
     every_raw_gaze = raw_gaze_all if raw_gaze_all is not None else raw_gaze
     screen_options = _c_export_screen_choices(
@@ -8866,13 +8848,8 @@ def _render_bulk_export(
             active_fix,
             active_raw_gaze,
             frame_keys,
-            (
-                options.scope,
-                options.scope_participant,
-                options.scope_trial,
-                options.scope_text,
-                options.screens,
-            ),
+            options.scope,
+            options.screens,
         )
     run_col, info_col = st.columns([1, 3])
     with run_col:
@@ -8941,17 +8918,32 @@ def _render_bulk_export(
     names_key = json.dumps(
         {t: n.to_payload() for t, n in table_names.items()}, sort_keys=True
     )
+    request = ExportRequest(
+        active_combos,
+        active_words,
+        active_fix,
+        canvas_width=canvas_width,
+        canvas_height=canvas_height,
+        base_font_size=base_font_size,
+        font_family=font_family,
+        x_field=x_field,
+        y_field=y_field,
+        settings=figure_settings,
+        raw_gaze=active_raw_gaze,
+        # The tables go out under the dataset's own names.
+        column_names=table_names,
+        metadata=metadata or {},
+        # Each trial's metadata rows, for `{table.field}`.
+        metadata_rows_for=_metadata_mod.pattern_rows,
+        annotation_records=annotation_records,
+        annotation_dataset=annotation_dataset,
+        stimulus_image_resolver=_reading_stimulus_image,
+        color_categories=color_categories,
+    )
     preview = st.expander(
         "Preview bundle contents", key="bulk_export_contents", on_change="rerun"
     )
     if preview.open and options.path_pattern:
-        preview_settings = {
-            **figure_settings,
-            **{
-                f"{grain}_metadata": st.session_state.get(f"_export_{grain}_metadata")
-                for grain in ("participant", "trial", "text")
-            },
-        }
         # The settings carry the attached tables' fingerprints; a pattern can
         # also name a field the table declares.
         metadata_fields = tuple(
@@ -8959,14 +8951,8 @@ def _render_bulk_export(
             for table in map(_metadata_mod.active, _metadata_mod.Grain)
         )
         contents = _c_bundle_contents(
-            active_combos,
-            active_words,
-            active_fix,
-            active_raw_gaze,
+            request,
             options,
-            preview_settings,
-            table_names,
-            annotation_records,
             (x_field, y_field),
             frame_keys,
             (repr(options), settings_key, metadata_fields, names_key, annotations_key),
@@ -9044,34 +9030,15 @@ def _render_bulk_export(
         )
         try:
             with progress.task(task_key, title="Building the export bundle"):
-                build = bulk_export
-                if retry:
-                    from scanpath_studio.export_retry import retry_failed_figures
-
-                    build = functools.partial(retry_failed_figures, cache, sig)
+                # A retry repairs the bundle this same signature built.
                 bundle, built_progress = build_download(
-                    build,
-                    active_combos,
-                    active_words,
-                    active_fix,
-                    # Each trial's metadata rows, for `{table.field}`.
-                    metadata_rows_for=_metadata_mod.pattern_rows,
-                    annotation_records=annotation_records,
-                    annotation_dataset=annotation_dataset,
-                    canvas_width=canvas_width,
-                    canvas_height=canvas_height,
-                    base_font_size=base_font_size,
-                    font_family=font_family,
-                    x_field=x_field,
-                    y_field=y_field,
-                    settings=figure_settings,
-                    options=options,
-                    raw_gaze=active_raw_gaze,
-                    stimulus_image_resolver=_reading_stimulus_image,
+                    bulk_export,
+                    request,
+                    options,
+                    resume=PreviousBundle(cache["data"], cache["progress"])
+                    if retry
+                    else None,
                     status_callback=on_status,
-                    # The tables go out under the dataset's own names.
-                    column_names=_dataset_table_names(),
-                    color_categories=color_categories,
                 )
         except Exception as exc:
             stop_slot.empty()

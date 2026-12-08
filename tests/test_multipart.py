@@ -14,6 +14,7 @@ from scanpath_studio.annotations import deserialize, serialize
 from scanpath_studio.data import frame_fingerprint
 from scanpath_studio.export import (
     ExportOptions,
+    ExportRequest,
     bulk_export,
     screen_choices,
 )
@@ -274,17 +275,19 @@ def test_bulk_export_writes_deterministic_per_screen_folders():
     words, fixations = make_multipart_synthetic_data()
     combos = api.list_trials(words, fixations)
     payload, progress = bulk_export(
-        combos,
-        words,
-        fixations,
-        canvas_width=1200,
-        canvas_height=800,
-        base_font_size=16,
-        font_family="Arial",
-        x_field="x",
-        y_field="y",
-        settings={},
-        options=ExportOptions(
+        ExportRequest(
+            combos,
+            words,
+            fixations,
+            canvas_width=1200,
+            canvas_height=800,
+            base_font_size=16,
+            font_family="Arial",
+            x_field="x",
+            y_field="y",
+            settings={},
+        ),
+        ExportOptions(
             include_png=False,
             include_svg=False,
             include_plot_config=False,
@@ -312,17 +315,19 @@ def test_bulk_export_keeps_only_the_chosen_screens():
     plan = plan_export(combos, words, fixations, options)
     assert (plan.trials, plan.units) == (1, 1)
     payload, progress = bulk_export(
-        combos,
-        words,
-        fixations,
-        canvas_width=1200,
-        canvas_height=800,
-        base_font_size=16,
-        font_family="Arial",
-        x_field="x",
-        y_field="y",
-        settings={},
-        options=options,
+        ExportRequest(
+            combos,
+            words,
+            fixations,
+            canvas_width=1200,
+            canvas_height=800,
+            base_font_size=16,
+            font_family="Arial",
+            x_field="x",
+            y_field="y",
+            settings={},
+        ),
+        options,
     )
     assert progress.total_trials == 1
     with zipfile.ZipFile(io.BytesIO(payload)) as archive:
@@ -368,17 +373,19 @@ def test_each_screens_plot_config_records_its_own_canvas(with_figure):
     dataset's — with or without the figure."""
     words, fixations = make_multipart_synthetic_data()
     payload, _ = bulk_export(
-        api.list_trials(words, fixations),
-        words,
-        fixations,
-        canvas_width=2560,
-        canvas_height=1440,
-        base_font_size=16,
-        font_family="Arial",
-        x_field="x",
-        y_field="y",
-        settings={},
-        options=ExportOptions(
+        ExportRequest(
+            api.list_trials(words, fixations),
+            words,
+            fixations,
+            canvas_width=2560,
+            canvas_height=1440,
+            base_font_size=16,
+            font_family="Arial",
+            x_field="x",
+            y_field="y",
+            settings={},
+        ),
+        ExportOptions(
             include_png=False,
             include_svg=False,
             include_html=with_figure,

@@ -481,7 +481,7 @@ class TestBulkExportFlow:
 
         def capturing(*args, **kwargs):
             result = real_build_download(*args, **kwargs)
-            calls.append((kwargs, result[0]))
+            calls.append((args, result[0]))
             return result
 
         monkeypatch.setattr(tabs, "build_download", capturing)
@@ -500,8 +500,8 @@ class TestBulkExportFlow:
         at.run(timeout=120)
         _clean(at, "after building the combined export:")
 
-        kwargs, zip_bytes = calls[-1]
-        assert kwargs["options"].combine_trials is True
+        (_, _, options), zip_bytes = calls[-1]
+        assert options.combine_trials is True
         names = self._zip_names(zip_bytes)
         assert "aggregate/all_fixations.csv" in names
         assert not any(n.endswith("/fixations.csv") for n in names)
@@ -516,7 +516,7 @@ class TestBulkExportFlow:
 
         def capturing(*args, **kwargs):
             result = real_build_download(*args, **kwargs)
-            calls.append((kwargs, result[0], result[1]))
+            calls.append((args, result[0], result[1]))
             return result
 
         monkeypatch.setattr(tabs, "build_download", capturing)
@@ -555,11 +555,10 @@ class TestBulkExportFlow:
         _clean(at, "after building the export:")
 
         assert len(calls) == 1, "Build export should run exactly one export"
-        kwargs, zip_bytes, progress = calls[-1]
+        (_, request, options), zip_bytes, progress = calls[-1]
         assert progress.errors == []
         assert progress.finished_trials == len(pool)
-        assert kwargs["settings"]["show_words"] is True
-        options = kwargs["options"]
+        assert request.settings["show_words"] is True
         assert options.figure_formats() == []
         assert options.include_fixations is True
         assert options.export_unfiltered is False
@@ -641,8 +640,8 @@ class TestBulkExportFlow:
         _clean(at, "after building the whole-dataset export:")
 
         assert len(calls) == 2
-        kwargs_all, zip_all, progress_all = calls[-1]
-        assert kwargs_all["options"].export_unfiltered is True
+        (_, _, options_all), zip_all, progress_all = calls[-1]
+        assert options_all.export_unfiltered is True
         assert progress_all.errors == []
         assert progress_all.finished_trials == DEMO_TRIALS_IN_PICKER
         names_all = self._zip_names(zip_all)
@@ -785,9 +784,9 @@ class TestBulkExportFlow:
         calls: list = []
         real_bulk_export = tabs.bulk_export
 
-        def capturing(*args, **kwargs):
-            calls.append(kwargs["options"])
-            return real_bulk_export(*args, **kwargs)
+        def capturing(request, options, **kwargs):
+            calls.append(options)
+            return real_bulk_export(request, options, **kwargs)
 
         monkeypatch.setattr(tabs, "bulk_export", capturing)
         at = _boot(subtab=SUBTAB_EXPORT)

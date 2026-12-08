@@ -311,17 +311,19 @@ def test_bulk_status_includes_invisible_zip_finalization():
     )
     seen: list[ExportStatus] = []
     data, progress = export.bulk_export(
-        combos,
-        words,
-        fixations,
-        canvas_width=800,
-        canvas_height=600,
-        base_font_size=14,
-        font_family="Arial",
-        x_field="x",
-        y_field="y",
-        settings={},
-        options=options,
+        export.ExportRequest(
+            combos,
+            words,
+            fixations,
+            canvas_width=800,
+            canvas_height=600,
+            base_font_size=14,
+            font_family="Arial",
+            x_field="x",
+            y_field="y",
+            settings={},
+        ),
+        options,
         status_callback=seen.append,
     )
     assert data.startswith(b"PK")

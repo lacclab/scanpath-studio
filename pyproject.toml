@@ -340,7 +340,6 @@ ignore = [
 "scanpath_studio/export.py" = ["ANN", "C901", "FBT001", "PLR0912", "PLR0913", "PLR0915"]
 "scanpath_studio/export_archive.py" = ["ANN", "PLW0603"]
 "scanpath_studio/export_dictionary.py" = ["ANN"]
-"scanpath_studio/export_retry.py" = ["ANN", "C901", "PLR0913"]
 "scanpath_studio/export_status.py" = ["PLR0913"]
 "scanpath_studio/eyelink.py" = ["ANN", "ARG002", "C901", "FBT001", "PLR0912", "PLR0913", "PLR0915"]
 "scanpath_studio/fields.py" = ["ANN", "PLR0913"]
@@ -494,7 +493,6 @@ include = [
     "scanpath_studio/export.py",
     "scanpath_studio/export_archive.py",
     "scanpath_studio/export_dictionary.py",
-    "scanpath_studio/export_retry.py",
     "scanpath_studio/export_status.py",
     "scanpath_studio/eyelink.py",
     "scanpath_studio/feedback.py",

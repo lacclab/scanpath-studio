@@ -34,22 +34,24 @@ def _bundle(monkeypatch, words, fixations, settings, **kwargs):
 
     monkeypatch.setattr(export, "make_scanpath_figure", capture)
     data, progress = export.bulk_export(
-        pd.DataFrame({"participant_id": ["p"], "trial_id": ["t"]}),
-        words,
-        fixations,
-        canvas_width=1200,
-        canvas_height=800,
-        base_font_size=18,
-        font_family="Arial",
-        x_field="x",
-        y_field="y",
-        settings=settings,
-        options=export.ExportOptions(
+        export.ExportRequest(
+            pd.DataFrame({"participant_id": ["p"], "trial_id": ["t"]}),
+            words,
+            fixations,
+            canvas_width=1200,
+            canvas_height=800,
+            base_font_size=18,
+            font_family="Arial",
+            x_field="x",
+            y_field="y",
+            settings=settings,
+            **kwargs,
+        ),
+        export.ExportOptions(
             include_png=False,
             include_svg=False,
             include_html=True,
         ),
-        **kwargs,
     )
     assert not progress.errors
     with zipfile.ZipFile(io.BytesIO(data)) as z:

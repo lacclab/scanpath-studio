@@ -293,17 +293,19 @@ def test_bulk_export_figures_share_the_scale(sample, contrasting_trials, monkeyp
         include_png=False, include_svg=False, include_html=True
     )
     zip_bytes, progress = export_mod.bulk_export(
-        combos,
-        words,
-        fixations,
-        canvas_width=2560,
-        canvas_height=1440,
-        base_font_size=24,
-        font_family="monospace",
-        x_field="x",
-        y_field="y",
-        settings=settings,
-        options=options,
+        export_mod.ExportRequest(
+            combos,
+            words,
+            fixations,
+            canvas_width=2560,
+            canvas_height=1440,
+            base_font_size=24,
+            font_family="monospace",
+            x_field="x",
+            y_field="y",
+            settings=settings,
+        ),
+        options,
     )
     assert progress.errors == []
     assert len(built) == 2

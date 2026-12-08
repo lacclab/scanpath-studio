@@ -886,29 +886,33 @@ class TestTheExportOptOut:
         )
 
     def test_none_ships_every_field(self):
-        from scanpath_studio.export import _selected_metadata_columns
+        from scanpath_studio.export import _selected_metadata
 
         frame = self._frame()
-        assert _selected_metadata_columns(frame, None) is frame
+        assert _selected_metadata(frame, None, md.Grain.PARTICIPANT) is frame
 
     def test_a_selection_keeps_the_id_and_those_fields_only(self):
-        from scanpath_studio.export import _selected_metadata_columns
+        from scanpath_studio.export import _selected_metadata
 
-        out = _selected_metadata_columns(self._frame(), ("native_language",))
+        out = _selected_metadata(
+            self._frame(), ("native_language",), md.Grain.PARTICIPANT
+        )
         assert list(out.columns) == ["participant_id", "native_language"]
 
     def test_clearing_every_field_leaves_the_table_out(self):
         """Not "ship a bare list of reader ids" — that is the one thing an
         opt-out must not do."""
-        from scanpath_studio.export import _selected_metadata_columns
+        from scanpath_studio.export import _selected_metadata
 
-        assert _selected_metadata_columns(self._frame(), ()) is None
+        assert _selected_metadata(self._frame(), (), md.Grain.PARTICIPANT) is None
 
     def test_an_unknown_field_name_is_ignored_not_an_error(self):
         """A saved selection can outlive the table it named."""
-        from scanpath_studio.export import _selected_metadata_columns
+        from scanpath_studio.export import _selected_metadata
 
-        out = _selected_metadata_columns(self._frame(), ("age", "shoe_size"))
+        out = _selected_metadata(
+            self._frame(), ("age", "shoe_size"), md.Grain.PARTICIPANT
+        )
         assert list(out.columns) == ["participant_id", "age"]
 
     def test_the_choice_reaches_the_zip(self, tmp_path):
@@ -916,7 +920,7 @@ class TestTheExportOptOut:
         import zipfile
 
         from scanpath_studio import api
-        from scanpath_studio.export import ExportOptions, bulk_export
+        from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
 
         words, fixations = api.load_sample_data(names="canonical")[:2]
         combos = (
@@ -934,29 +938,30 @@ class TestTheExportOptOut:
 
         def _names(fields):
             data, _progress = bulk_export(
-                combos,
-                words,
-                fixations,
-                canvas_width=1200,
-                canvas_height=800,
-                base_font_size=12,
-                font_family="monospace",
-                x_field="x",
-                y_field="y",
-                options=ExportOptions(
+                ExportRequest(
+                    combos,
+                    words,
+                    fixations,
+                    canvas_width=1200,
+                    canvas_height=800,
+                    base_font_size=12,
+                    font_family="monospace",
+                    x_field="x",
+                    y_field="y",
+                    settings={},
+                    metadata={
+                        md.Grain.PARTICIPANT: self._frame().assign(
+                            participant_id=[str(keep.participant_id), "elsewhere"]
+                        )
+                    },
+                ),
+                ExportOptions(
                     include_png=False,
                     include_svg=False,
                     include_plot_config=False,
                     include_fixations=True,
                     metadata_fields=fields,
                 ),
-                # The exported reader's row, beside one the bundle must not
-                # carry: metadata is scoped to the readers exported.
-                settings={
-                    "participant_metadata": self._frame().assign(
-                        participant_id=[str(keep.participant_id), "elsewhere"]
-                    )
-                },
             )
             with zipfile.ZipFile(io.BytesIO(data)) as zf:
                 members = zf.namelist()

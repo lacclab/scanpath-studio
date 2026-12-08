@@ -9,7 +9,7 @@ import zipfile
 import pandas as pd
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio.export import ExportOptions, bulk_export
+from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
 from scanpath_studio.tabs import _raw_gaze_missing_note
 from scanpath_studio.utils import reading_key
 from tests.conftest import APP_SCRIPT
@@ -50,18 +50,20 @@ def test_the_bundle_plot_config_records_the_samples():
     )
     combos = pd.DataFrame({"participant_id": ["p1"], "trial_id": ["t1"]})
     zip_bytes, progress = bulk_export(
-        combos,
-        words,
-        pd.DataFrame(),
-        canvas_width=800,
-        canvas_height=400,
-        base_font_size=14,
-        font_family="monospace",
-        x_field="x",
-        y_field="y",
-        settings={"show_raw_gaze": True},
-        options=ExportOptions(include_png=False, include_svg=False, include_pdf=False),
-        raw_gaze=raw,
+        ExportRequest(
+            combos,
+            words,
+            pd.DataFrame(),
+            canvas_width=800,
+            canvas_height=400,
+            base_font_size=14,
+            font_family="monospace",
+            x_field="x",
+            y_field="y",
+            settings={"show_raw_gaze": True},
+            raw_gaze=raw,
+        ),
+        ExportOptions(include_png=False, include_svg=False, include_pdf=False),
     )
     assert progress.errors == []
     with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:

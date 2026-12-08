@@ -37,6 +37,7 @@ class _FakeColumn:
         pass
 
     def number_input(self, *args, **kwargs) -> None:
+        st.session_state.setdefault(kwargs["key"], kwargs["value"])
         self._callbacks[kwargs["key"]] = partial(
             kwargs["on_change"], *kwargs.get("args", ())
         )

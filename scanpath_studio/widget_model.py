@@ -114,10 +114,13 @@ class ModelMenu:
             slot.value = value
             slot.identity = identity
         self.active[control] = slot
-        if displayed is not _MISSING and (
-            changed or ss.get(slot.key, _MISSING) != displayed
-        ):
-            ss[slot.key] = displayed
+        if displayed is not _MISSING:
+            if "min_value" in options:
+                # A closed popover mounts its numeric fields with their native
+                # default. A session-only seed can echo the minimum on first open.
+                options["value"] = displayed
+            elif changed or ss.get(slot.key, _MISSING) != displayed:
+                ss[slot.key] = displayed
         result = widget(
             label,
             key=slot.key,

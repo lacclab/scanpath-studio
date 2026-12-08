@@ -92,6 +92,11 @@ class TestIntFormatOnFloatValues:
         assert not at.warning, [w.value for w in at.warning]
         assert at.number_input[0].value == 100.0
 
+    def test_reopening_uses_each_endpoints_displayed_value(self):
+        at = AppTest.from_function(_float_range_with_int_format_app).run()
+        at.run()
+        assert [field.proto.default for field in at.number_input] == [100.0, 1058.0]
+
     def test_scalar_box_does_not_warn(self):
         at = AppTest.from_function(_float_scalar_with_int_format_app)
         at.run()

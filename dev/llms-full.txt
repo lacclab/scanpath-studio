@@ -5071,6 +5071,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - Share links, saved figures and local recovery now share their figure-field definitions.
 - The Scanpath view builds each layer’s settings when its menu opens, reducing the work done while browsing readings.
 - Layer switches, axis choices, playback settings and comparison layouts now follow changes from Undo, saved designs and settings files even while their menus are closed.
+- Applying a design, palette, or settings file updates the figure directly, including settings in closed menus.
 
 ### Removed
 

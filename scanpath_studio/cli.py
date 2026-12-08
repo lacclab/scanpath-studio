@@ -91,6 +91,7 @@ from .figure_output import (
     Video,
     figure_output,
 )
+from .multipart import DatasetCanvas
 
 if TYPE_CHECKING:
     from .export import ExportOptions
@@ -2146,7 +2147,9 @@ def _compare_setup_snapshot(canvas: tuple | None):
     """
     from .experimental_setup import SetupSnapshot
 
-    return SetupSnapshot.from_canvas(canvas)
+    return (
+        None if isinstance(canvas, DatasetCanvas) else SetupSnapshot.from_canvas(canvas)
+    )
 
 
 def _print_join_details(report, *, limit: int | None = None) -> None:
@@ -2511,7 +2514,7 @@ def _print_reproduction_code(
         participant=str(participant),
         trial=str(trial),
         screen=args.screen,
-        canvas=canvas,
+        canvas=None if isinstance(canvas, DatasetCanvas) else canvas,
         base_font_size=args.font_size,
         font_family=args.font_family or "",
         # A font named on the command line is a choice: written even when it
@@ -2833,7 +2836,7 @@ def _saved_render_args(
     if args.settings is None:
         return args, None
     try:
-        view = read_view(args.settings)
+        view = read_view(args.settings, animate=args.animate)
     except (OSError, TypeError, ValueError) as exc:
         parser.error(f"--settings: {exc}")
     defaults = dict(
@@ -2869,8 +2872,6 @@ def _saved_render_args(
         and args.show_raw_gaze is not False
     ):
         defaults["sample_raw_gaze"] = True
-    if view.canvas:
-        defaults["canvas"] = f"{view.canvas[0]}x{view.canvas[1]}"
     for name, window in (
         ("fix_index_range", view.fix_index_range),
         ("compare_fix_index_range", view.fix_index_range_b),
@@ -2885,15 +2886,19 @@ def _saved_render_args(
             compare_layout=cli_choice(other.layout),
             compare_stimulus=other.compare_stimulus,
         )
-        if other.labels and view.mode is Mode.COMPARISON and not args.animate:
+        if other.labels and view.mode is Mode.COMPARISON:
             defaults.update(label_a=other.labels[0], label_b=other.labels[1])
-        if other.canvas:
+        if other.canvas and (
+            args.compare_participant or other.participant,
+            args.compare_trial or other.trial,
+            args.compare_screen or other.screen,
+        ) == (other.participant, other.trial, other.screen):
             defaults["compare_canvas"] = f"{other.canvas[0]}x{other.canvas[1]}"
         if other.dataset:
             if not (
                 args.compare_words
                 or args.compare_fixations
-                or ((view.mode.animates or args.animate) and args.compare_raw_gaze)
+                or (view.mode.animates and args.compare_raw_gaze)
             ):
                 parser.error(
                     f"--settings: supply the tables for scanpath B's dataset {other.dataset!r}."
@@ -3376,6 +3381,8 @@ def render(argv: list[str]) -> None:
             fixations, reports = saved_view.prepare_fixations(words, fixations)
             if not args.all_screens:
                 saved_view = saved_view.resolve(words, fixations, raw_gaze)
+                if args.canvas is None and saved_view.canvas:
+                    canvas = saved_view.canvas
         except (ValueError, TypeError, KeyError) as exc:
             parser.error(f"--settings: {exc}")
         report = report_row(reports, participant, trial)
@@ -3481,6 +3488,14 @@ def render(argv: list[str]) -> None:
         column_names=column_names or None,
     )
 
+    if (
+        mode.compares
+        and saved_view
+        and saved_view.editor_canvas
+        and not (args.compare_words or args.compare_fixations or args.compare_raw_gaze)
+    ):
+        common["canvas_size"] = saved_view.editor_canvas
+
     def render_screens(options: dict) -> dict:
         from dataclasses import replace
 
@@ -3496,6 +3511,8 @@ def render(argv: list[str]) -> None:
                 and key not in saved_view.settings
                 and not args.stimulus_image
             }
+            if args.canvas is None and resolved.canvas:
+                changes["canvas_size"] = resolved.canvas
             if args.title == saved_view.title:
                 changes["title"] = resolved.title
             if args.caption == saved_view.caption:
@@ -3571,6 +3588,8 @@ def render(argv: list[str]) -> None:
                 anim_kwargs.update(
                     _compare_animation_frames(api, args, words, fixations, canvas)
                 )
+                if isinstance(common["canvas_size"], DatasetCanvas):
+                    anim_kwargs.setdefault("setup", _compare_setup_snapshot(canvas))
                 anim_kwargs["compare_stimulus"] = args.compare_stimulus
                 # `animate_scanpath` names the co-animation's two trace labels
                 # `label_a` / `label_b` where `compare_scanpaths` takes one

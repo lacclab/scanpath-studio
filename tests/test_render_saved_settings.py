@@ -203,6 +203,44 @@ def test_printed_saved_replay_overrides_only_the_named_label(
         ] == [["Scanpath A", "Recorded B"]] * 2
 
 
+def test_copied_overlay_keeps_both_stimuli_over_saved_panel_settings(
+    tmp_path, monkeypatch, capsys
+):
+    import runpy
+
+    import scanpath_studio as sps
+
+    config = _file("comparison")
+    config["data_source"] = "Bundled demo"
+    config["selection"]["compare"] = config["selection"].copy()
+    config["rendered_view"] = {"layout": "side_by_side", "compare_stimulus": "b"}
+    path = tmp_path / "panels.json"
+    path.write_text(json.dumps(config))
+    figures = []
+    monkeypatch.setattr(api, "save_figure", lambda fig, *a, **kw: figures.append(fig))
+    monkeypatch.setattr(sps, "save_figure", lambda fig, *a, **kw: figures.append(fig))
+    cli.render(
+        [
+            "--settings",
+            str(path),
+            "--compare-layout",
+            "overlay",
+            "--compare-stimulus",
+            "both",
+            "--print-code",
+            "python",
+            "-o",
+            str(tmp_path / "overlay.html"),
+        ]
+    )
+    script = tmp_path / "overlay.py"
+    script.write_text(capsys.readouterr().out)
+    runpy.run_path(str(script))
+    direct, copied = figures
+    assert "xaxis2" not in direct.layout
+    assert copied.to_json() == direct.to_json()
+
+
 def test_a_saved_replay_with_no_b_fixations_on_the_selected_screen_draws_a(sample):
     words, fixations = sample
     config = _file("co_replay")

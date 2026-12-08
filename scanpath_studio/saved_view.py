@@ -26,6 +26,7 @@ from .figure_fields import (
     parse_text,
 )
 from .figure_mode import Mode
+from .multipart import DatasetCanvas
 from .settings_document import PORTABLE_FIELDS, read_document, with_demo_screen
 from .view_request import CompareTarget, ViewRequest
 
@@ -72,6 +73,7 @@ class SavedView(ViewRequest):
     patterns: dict[str, str] = field(default_factory=dict)
     replay_labels: tuple[ReplayLabel, ...] = ()
     original_reading: tuple[str, str, str | None] = ("", "", None)
+    editor_canvas: DatasetCanvas | None = None
     resolved_text: frozenset[str] = frozenset()
     image_alignment: dict[str, float] = field(default_factory=dict)
 
@@ -127,13 +129,18 @@ class SavedView(ViewRequest):
             self.trial,
             self.screen,
         ) == self.original_reading
+        view = (
+            self
+            if same_reading or self.editor_canvas is None
+            else replace(self, canvas=self.editor_canvas)
+        )
         patterns = {
             name: pattern
             for name, pattern in self.patterns.items()
             if not (same_reading and name in self.resolved_text)
         }
         if not any(patterns.values()) and not self.image_alignment:
-            return self
+            return view
         from . import api, column_names
         from .export import pattern_fields, render_pattern
 
@@ -170,7 +177,7 @@ class SavedView(ViewRequest):
         options = self.settings.copy()
         if self.image_alignment and options.get("show_stimulus_image"):
             self._place_pages(options, page_words, page_fix, word_rows, fix_rows)
-        return replace(self, settings=options, **text)
+        return replace(view, settings=options, **text)
 
     def _place_pages(
         self,
@@ -391,6 +398,7 @@ def read_view(
     *,
     mode: Mode | None = None,
     trial_b: tuple[str, str] | None = None,
+    animate: bool = False,
 ) -> SavedView:
     """Decode an app or bundle settings file without opening any referenced data."""
     payload = (
@@ -410,6 +418,8 @@ def read_view(
     selection, _ = with_demo_screen(selection, demo=source == DEMO_CHOICE)
     rendered = _object(document.get("rendered_view"), "rendered_view")
     mode = mode or Mode(str(rendered.get("mode", document.get("mode", "static"))))
+    if animate:
+        mode = Mode.from_flags(animate=True, compare=mode.compares)
     original_b = (
         _object(selection.get("compare"), "selection.compare") if mode.compares else {}
     )
@@ -417,7 +427,14 @@ def read_view(
         selection = {
             **selection,
             "compare": {
-                **_object(selection.get("compare"), "selection.compare"),
+                **original_b,
+                "canvas_px": original_b.get("canvas_px")
+                if trial_b
+                == (
+                    str(original_b.get("participant_id")),
+                    str(original_b.get("trial_id")),
+                )
+                else None,
                 "participant_id": trial_b[0],
                 "trial_id": trial_b[1],
             },
@@ -445,6 +462,13 @@ def read_view(
     screen_id = selection.get("screen_id")
     screen = str(screen_id) if screen_id not in (None, "") else None
     styles = document.get("compare")
+    size = _saved_canvas(document.get("canvas_px"))
+    rendered_canvas = _saved_canvas(rendered.get("canvas_px"))
+    editor_canvas = (
+        DatasetCanvas(*size)
+        if size and (rendered_canvas or document.get("app"))
+        else None
+    )
     return SavedView(
         replay_labels=_replay_labels(selection, original_b, source, styles, other)
         if mode.compares
@@ -477,7 +501,8 @@ def read_view(
         participant=str(selection.get("participant_id", "")),
         trial=str(selection.get("trial_id", "")),
         screen=screen,
-        canvas=_saved_canvas(document.get("canvas_px")),
+        editor_canvas=editor_canvas,
+        canvas=rendered_canvas or editor_canvas or size,
         base_font_size=_font_size(options),
         font_family=str(options.get("font_family") or ""),
         font_named=bool(options.get("font_family")),

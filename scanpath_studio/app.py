@@ -179,7 +179,6 @@ from scanpath_studio.controls import (
     shadow_widget_key,
     unique_field_labels,
     viz_settings_from_state,
-    write_through,
 )
 from scanpath_studio.crash_report import guarded
 from scanpath_studio.data import (
@@ -7841,7 +7840,7 @@ def _apply_font_choice(widget_key: str) -> None:
     choice = st.session_state[widget_key]
     st.session_state[_FONT_OTHER_OPEN_KEY] = choice == OTHER_FONT
     if choice != OTHER_FONT:
-        write_through("global_font_family", font_choice_css(choice))
+        st.session_state["global_font_family"] = font_choice_css(choice)
 
 
 def _apply_font_other(widget_key: str) -> None:
@@ -7849,7 +7848,9 @@ def _apply_font_other(widget_key: str) -> None:
     or a whole CSS font stack."""
     if _shadow_key_missing(widget_key):
         return
-    write_through("global_font_family", stimulus_font_css(st.session_state[widget_key]))
+    st.session_state["global_font_family"] = stimulus_font_css(
+        st.session_state[widget_key]
+    )
 
 
 def _font_rows(choice_host, other_host, *, disabled: bool, **kwargs) -> str:

@@ -973,7 +973,7 @@ def test_chart_controls_survive_navigation_presets_and_reset(app_url, browser):
         _settle(page)
         editor.get_by_role("tab", name="Layers", exact=True).click()
         click("plot_menu_fix")
-        page.locator(".st-key-global_show_order label").click()
+        page.locator('[class*="st-key-_global_show_order_"] label').click()
         _settle(page)
         page.keyboard.press("Escape")
         first = chart()
@@ -982,7 +982,7 @@ def test_chart_controls_survive_navigation_presets_and_reset(app_url, browser):
         click("viz_undo")
         assert chart()["mode"] == "markers"
         click("plot_menu_fix")
-        page.locator(".st-key-global_show_order label").click()
+        page.locator('[class*="st-key-_global_show_order_"] label').click()
         _settle(page)
         page.keyboard.press("Escape")
         assert chart() == first

@@ -419,7 +419,9 @@ class TestAppLaunches:
         at.run(timeout=30)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         assert at.error == [], f"st.error calls: {[e.value for e in at.error]}"
-        assert "single_playback_speed" in [s.key for s in at.select_slider]
+        assert editor_key(at, "single_playback_speed") in [
+            s.key for s in at.select_slider
+        ]
 
     def test_bulk_export_whole_dataset_option(self):
         # The bundle scope includes the current trial, the whole dataset, and
@@ -2536,18 +2538,24 @@ class TestSampleReading:
             at.button(key="viz_view_heatmap").click().run(timeout=45)
         else:
             at.toggle(key="single_animate").set_value(True).run(timeout=45)
-            at.toggle(key="global_show_fix").set_value(False).run(timeout=45)
-        assert not at.toggle(key="global_show_fix").value
-        assert at.toggle(key="global_show_saccades").value == (start == "saccades_only")
+            at.toggle(key=editor_key(at, "global_show_fix")).set_value(False).run(
+                timeout=45
+            )
+        assert not at.toggle(key=editor_key(at, "global_show_fix")).value
+        assert at.toggle(key=editor_key(at, "global_show_saccades")).value == (
+            start == "saccades_only"
+        )
 
         _replay_tour(at)
         assert not at.exception, at.exception
         assert at.session_state["single_animate"]
-        assert at.toggle(key="global_show_fix").value
+        assert at.toggle(key=editor_key(at, "global_show_fix")).value
         at.button(key="tour_sp_close").click().run(timeout=45)
         assert not at.exception, at.exception
-        assert not at.toggle(key="global_show_fix").value
-        assert at.toggle(key="global_show_saccades").value == (start == "saccades_only")
+        assert not at.toggle(key=editor_key(at, "global_show_fix")).value
+        assert at.toggle(key=editor_key(at, "global_show_saccades")).value == (
+            start == "saccades_only"
+        )
         assert at.session_state["single_animate"] == (start == "saccades_only")
 
     def test_switching_datasets_ends_the_sample_guide(self):
@@ -4137,7 +4145,7 @@ class TestFigureAndCanvasSubGroups:
         assert "global_canvas_width" not in keys
         assert {
             editor_key(at, "global_bg_choice"),
-            "global_x_field",
+            editor_key(at, "global_x_field"),
         } <= keys
         assert any(
             w.label == "Distance between grid lines (px)" for w in at.number_input
@@ -4161,8 +4169,8 @@ class TestFigureAndCanvasSubGroups:
         )
         layers, axes, figure = editor.tabs
         assert [tab.label for tab in editor.tabs] == ["Layers", "Axes", "Figure"]
-        assert axes.selectbox(key="global_x_field").value == "x"
-        assert axes.selectbox(key="global_y_field").value == "y"
+        assert axes.selectbox(key=editor_key(at, "global_x_field")).value == "x"
+        assert axes.selectbox(key=editor_key(at, "global_y_field")).value == "y"
         (grid,) = axes.get("popover")
         assert grid.proto.popover.label == "Coordinate grid"
         assert any(w.label == "Show coordinate grid" for w in grid.checkbox)
@@ -4175,7 +4183,7 @@ class TestFigureAndCanvasSubGroups:
         ]
         assert menus["Screen & framing"].checkbox(key="_rail_crop_to_data") is not None
         assert any(w.label == "Show title" for w in menus["Title & labels"].checkbox)
-        assert layers.checkbox(key="global_show_labels") is not None
+        assert layers.checkbox(key=editor_key(at, "global_show_labels")) is not None
 
     def test_text_can_be_switched_off_without_crashing_the_figure_controls(self):
         """Typography controls have a host even when the text is hidden."""

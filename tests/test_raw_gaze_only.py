@@ -43,7 +43,7 @@ from scanpath_studio.data_fields import TableKind
 from scanpath_studio.figure_mode import Mode
 from scanpath_studio.illustration import illustration_reasons
 from scanpath_studio.utils import combo_source, reading_key
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_key
 
 LAYER = "global_show_raw_gaze"
 
@@ -939,11 +939,11 @@ class TestScanpathView:
         assert "Raw gaze only" in captions
         assert "does not detect fixations" in captions
         # The fixation layers grey with the reason, keeping their values.
-        assert at.toggle(key="global_show_fix").disabled
-        assert at.toggle(key="global_show_saccades").disabled
+        assert at.toggle(key=editor_key(at, "global_show_fix")).disabled
+        assert at.toggle(key=editor_key(at, "global_show_saccades")).disabled
 
         # The user's own choice wins: off stays off across reruns…
-        at.toggle(key=LAYER).set_value(False).run()
+        at.toggle(key=editor_key(at, LAYER)).set_value(False).run()
         at.run()
         assert at.session_state[LAYER] is False
         # …and leaving for the demo puts back the demo's own value.
@@ -958,8 +958,8 @@ class TestScanpathView:
         assert not at.exception, at.exception
         assert at.session_state[tabs.SNIPPET_STATE_KEY].mode.animates
         assert (
-            not at.toggle(key="global_show_fix").value
-            or at.toggle(key="global_show_fix").disabled
+            not at.toggle(key=editor_key(at, "global_show_fix")).value
+            or at.toggle(key=editor_key(at, "global_show_fix")).disabled
         )
         assert any("Playback" in c.value and "Trial" in c.value for c in at.caption)
 
@@ -970,7 +970,7 @@ class TestScanpathView:
         at.toggle(key="single_animate").set_value(True).run()
         assert not at.exception, at.exception
         assert at.session_state[tabs.SNIPPET_STATE_KEY].mode.animates
-        assert not at.selectbox(key="global_gaze_history").disabled
+        assert not at.selectbox(key=editor_key(at, "global_gaze_history")).disabled
         assert any("Playback" in c.value and "Trial" in c.value for c in at.caption)
 
     def test_raw_only_secondary_reading_follows_the_gaze_switch(self, raw_gaze):
@@ -1004,7 +1004,7 @@ class TestScanpathView:
         at.run()
         assert not at.exception, at.exception
         assert at.session_state[tabs.SNIPPET_STATE_KEY].mode is Mode.REPLAY
-        gaze_switch = at.toggle(key=LAYER)
+        gaze_switch = at.toggle(key=editor_key(at, LAYER))
         assert not gaze_switch.value and not gaze_switch.disabled
 
         gaze_switch.set_value(True).run()
@@ -1012,7 +1012,7 @@ class TestScanpathView:
         state = at.session_state[tabs.SNIPPET_STATE_KEY]
         assert state.mode is Mode.CO_REPLAY
         assert state.compare.dataset == "B"
-        at.toggle(key=LAYER).set_value(False).run()
+        at.toggle(key=editor_key(at, LAYER)).set_value(False).run()
         assert not at.exception, at.exception
         assert at.session_state[tabs.SNIPPET_STATE_KEY].mode is Mode.REPLAY
         assert at.selectbox(key=COMPARE_SOURCE_KEY).value == "B"
@@ -1023,15 +1023,15 @@ class TestScanpathView:
         at = self._open(raw_gaze, demo_first=False)
         at.toggle(key="single_animate").set_value(True).run()
         history = "global_gaze_history"
-        assert at.selectbox(key=history).value == "current"
-        assert not at.checkbox(key="global_gaze_hold").value
-        assert at.checkbox(key="global_anim_grow_fixations").disabled
-        at.checkbox(key="global_gaze_hold").set_value(True).run()
-        at.selectbox(key=history).set_value("trail").run()
-        assert at.number_input(key="global_gaze_trail_ms").value == 250
-        at.number_input(key="global_gaze_trail_ms").set_value(500).run()
-        at.checkbox(key="global_gaze_fade").set_value(True).run()
-        at.selectbox(key=history).set_value("all").run()
+        assert at.selectbox(key=editor_key(at, history)).value == "current"
+        assert not at.checkbox(key=editor_key(at, "global_gaze_hold")).value
+        assert at.checkbox(key=editor_key(at, "global_anim_grow_fixations")).disabled
+        at.checkbox(key=editor_key(at, "global_gaze_hold")).set_value(True).run()
+        at.selectbox(key=editor_key(at, history)).set_value("trail").run()
+        assert at.number_input(key=editor_key(at, "global_gaze_trail_ms")).value == 250
+        at.number_input(key=editor_key(at, "global_gaze_trail_ms")).set_value(500).run()
+        at.checkbox(key=editor_key(at, "global_gaze_fade")).set_value(True).run()
+        at.selectbox(key=editor_key(at, history)).set_value("all").run()
         query = dict(parse_qsl(at.session_state["_share_query_current"][0]))
         assert {
             k: query[k]
@@ -1044,9 +1044,9 @@ class TestScanpathView:
         }
         at.toggle(key="single_animate").set_value(False).run()
         at.toggle(key="single_animate").set_value(True).run()
-        assert at.selectbox(key=history).value == "all"
-        at.selectbox(key=history).set_value("current").run()
-        assert at.checkbox(key="global_gaze_hold").value
+        assert at.selectbox(key=editor_key(at, history)).value == "all"
+        at.selectbox(key=editor_key(at, history)).set_value("current").run()
+        assert at.checkbox(key=editor_key(at, "global_gaze_hold")).value
         assert not at.exception, at.exception
 
     def test_every_samples_only_trial_is_pickable(self, two_trial_raw_gaze):
@@ -1079,7 +1079,7 @@ class TestScanpathView:
         from streamlit.testing.v1 import AppTest
 
         at = self._open(raw_gaze, demo_first=False)
-        at.toggle(key=LAYER).set_value(False).run()
+        at.toggle(key=editor_key(at, LAYER)).set_value(False).run()
         query, _ = at.session_state["_share_query_current"]
         params = dict(parse_qsl(query))
         pid, tid = _key(raw_gaze)
@@ -1114,7 +1114,7 @@ class TestScanpathView:
         """No fixations and no words: nothing for the heatmap to draw. Words
         alone keep it live — it draws from the word boxes' own measures."""
         at = self._open(raw_gaze, demo_first=False)
-        assert at.toggle(key="global_show_heatmap").disabled
+        assert at.toggle(key=editor_key(at, "global_show_heatmap")).disabled
         words, _ = api.load_scanpath_data(
             *sps.load_sample_data(names="canonical"), names="canonical"
         )
@@ -1123,8 +1123,8 @@ class TestScanpathView:
             (words["participant_id"] == pid) & (words["trial_id"] == tid)
         ]
         at = self._open(raw_gaze, words=trial_words, demo_first=False)
-        assert not at.toggle(key="global_show_heatmap").disabled
-        assert at.toggle(key="global_show_fix").disabled
+        assert not at.toggle(key=editor_key(at, "global_show_heatmap")).disabled
+        assert at.toggle(key=editor_key(at, "global_show_fix")).disabled
 
 
 # -----------------------------------------------------------------------------

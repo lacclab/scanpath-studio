@@ -30,7 +30,7 @@ from scanpath_studio.constants import (
     DEMO_CHOICE,
 )
 from scanpath_studio.utils import reading_key
-from tests.conftest import APP_SCRIPT, pin_data_view, pin_view
+from tests.conftest import APP_SCRIPT, editor_key, pin_data_view, pin_view
 
 #: Distinctive, so no default name or label in the app matches it by chance.
 TOKEN = "Pilot study 7"
@@ -277,6 +277,7 @@ def test_a_trip_to_another_dataset_keeps_choices_it_cannot_show():
     control falls back there, and the choice is back on returning."""
     at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
     at.session_state["_datasets"] = {"Other": _other_study()}
+    at.session_state["plot_menu_fix"] = True
     for key, value in _DEMO_ONLY_CHOICES.items():
         at.session_state[key] = value
     pin_view(at, _VIEW_SCANPATH)
@@ -285,7 +286,13 @@ def test_a_trip_to_another_dataset_keeps_choices_it_cannot_show():
     assert not at.exception, at.exception
     _switch(at, "Other")
     assert at.session_state["global_color_by"] != "next_saccade_amplitude_deg"
+    old_picker = at.selectbox(key=editor_key(at, "global_color_by"))._widget_state
     _switch(at, "Bundled demo")
+    assert at.selectbox(key=editor_key(at, "global_color_by")).id != old_picker.id
+    states = at._tree.get_widget_states()
+    states.widgets.extend([old_picker])
+    at._run(states)
+    assert not at.exception, at.exception
     for key, value in _DEMO_ONLY_CHOICES.items():
         assert at.session_state[key] == value, key
 
@@ -355,20 +362,6 @@ def test_a_choice_made_away_wins_over_a_fallback_of_nothing(rail):
     rail.seed("other")
     rail.seed("demo")
     assert rail.state.get("global_highlight_column") != held
-
-
-def test_a_held_choice_comes_back_written_through(rail):
-    """The controls sit in popovers, so the restore is held against a browser
-    still echoing the fallback (`write_through`)."""
-    from scanpath_studio import controls
-
-    rail.seed("demo")
-    rail.state["global_color_by"] = "next_saccade_amplitude_deg"
-    rail.seed("other")
-    rail.seed("demo")
-    assert rail.state["global_color_by"] == "next_saccade_amplitude_deg"
-    assert "global_color_by" in rail.state.get(controls._PENDING_WRITES_KEY, {})
-    assert not rail.state.get(controls._SET_ASIDE_KEY)
 
 
 @pytest.mark.parametrize("applied", ["reset", "design"])

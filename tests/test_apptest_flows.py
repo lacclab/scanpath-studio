@@ -41,6 +41,7 @@ from tests.conftest import (
     SUBTAB_KEY,
     VIEW_DATA,
     edit_builtin_mapping,
+    editor_key,
     infer_raw_gaze_schema,
     open_dataset_editor,
     pin_view,
@@ -572,7 +573,7 @@ class TestBulkExportFlow:
         # Word boxes on, so the figure settings threaded into the export are
         # demonstrably the live ones rather than a default snapshot. (Their own
         # rail section's switch, not 📄 Stimulus.)
-        at.toggle(key="global_show_words").set_value(True)
+        at.toggle(key=editor_key(at, "global_show_words")).set_value(True)
         at.run(timeout=60)
         _clean(at, "after choosing export artifacts:")
 
@@ -1606,19 +1607,19 @@ def test_raw_gaze_switch_left_on_can_be_turned_off_on_a_trial_without_samples():
     at.session_state["global_show_raw_gaze"] = True
     at.toggle(key="single_animate").set_value(True).run(timeout=60)
     _clean(at, "with Raw gaze on, animating:")
-    assert not at.toggle(key="global_show_raw_gaze").disabled
+    assert not at.toggle(key=editor_key(at, "global_show_raw_gaze")).disabled
     assert any("No raw-gaze samples" in w.value for w in at.warning)
 
     at.toggle(key="single_animate").set_value(False).run(timeout=60)
     _clean(at, "with Raw gaze on:")
-    switch = at.toggle(key="global_show_raw_gaze")
+    switch = at.toggle(key=editor_key(at, "global_show_raw_gaze"))
     assert switch.value is True
     assert not switch.disabled
     assert any("No raw-gaze samples" in w.value for w in at.warning)
 
     switch.set_value(False).run(timeout=60)
     _clean(at, "after switching Raw gaze off:")
-    switch = at.toggle(key="global_show_raw_gaze")
+    switch = at.toggle(key=editor_key(at, "global_show_raw_gaze"))
     assert switch.value is False
     # Still live: the other reader's samples can be switched on from here.
     assert not switch.disabled
@@ -1628,7 +1629,7 @@ def test_raw_gaze_switch_left_on_can_be_turned_off_on_a_trial_without_samples():
     at.session_state["global_x_field"] = "@elapsed_seconds"
     switch.set_value(True).run(timeout=60)
     _clean(at, "with Raw gaze on, on time axes:")
-    switch = at.toggle(key="global_show_raw_gaze")
+    switch = at.toggle(key=editor_key(at, "global_show_raw_gaze"))
     assert switch.value is True
     assert not switch.disabled
 
@@ -1642,7 +1643,7 @@ def test_raw_gaze_switch_greys_in_a_dataset_without_samples():
     at.session_state["global_show_raw_gaze"] = True
     at.toggle(key="single_animate").set_value(False).run(timeout=60)
     _clean(at, "with Raw gaze on:")
-    switch = at.toggle(key="global_show_raw_gaze")
+    switch = at.toggle(key=editor_key(at, "global_show_raw_gaze"))
     assert switch.disabled
     assert switch.help == "No raw gaze samples in the trials shown."
     assert not any("No raw-gaze samples" in w.value for w in at.warning)

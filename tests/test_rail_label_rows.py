@@ -327,8 +327,8 @@ class TestTheRealRail:
         # One converted control per widget kind that the Fixations section opens
         # with: a selectbox, a range slider and a multiselect.
         for key in (
-            "global_color_by",
-            "global_align_algorithm",
+            editor_key(at, "global_color_by"),
+            editor_key(at, "global_align_algorithm"),
             editor_key(at, "global_marker_size_range"),
         ):
             assert key in keys, f"{key} is gone from the rail"

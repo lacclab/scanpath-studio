@@ -11,7 +11,7 @@ import pytest
 
 import scanpath_studio as sps
 from scanpath_studio.constants import ORDER_LABEL_POSITIONS
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_key
 
 
 @pytest.fixture(scope="module")
@@ -148,11 +148,15 @@ class TestTheRail:
         at.session_state["plot_menu_fix"] = True
         at.query_params["ui"] = "full"
         at.run()
-        control = at.segmented_control(key="global_order_label_position")
+        control = at.segmented_control(
+            key=editor_key(at, "global_order_label_position")
+        )
         assert control.value == "above"
         assert control.disabled  # the numbers are off by default
-        at.checkbox(key="global_show_order").check().run()
-        control = at.segmented_control(key="global_order_label_position")
+        at.checkbox(key=editor_key(at, "global_show_order")).check().run()
+        control = at.segmented_control(
+            key=editor_key(at, "global_order_label_position")
+        )
         assert not control.disabled
         control.set_value("inside").run()
         assert not at.exception

@@ -19,6 +19,7 @@ class _Slot:
     value: object
     identity: tuple[object, ...]
     generation: int = 0
+    edited: bool = False
 
 
 def _snapshot(value: object) -> object:
@@ -63,9 +64,18 @@ def _native_default(
         if displayed in choices:
             options["index"] = choices.index(displayed)
             return True
-    elif kind in ("checkbox", "color_picker", "toggle") or (
-        "min_value" in options and options.get("value", _MISSING) is not None
-    ):
+    elif kind in ("multiselect", "segmented_control"):
+        # A popover can first mount in the browser several reruns after the
+        # server drew it. Its initial chips or segment must match the model.
+        options["default"] = displayed
+        return True
+    elif kind in (
+        "checkbox",
+        "color_picker",
+        "toggle",
+        "text_input",
+        "select_slider",
+    ) or ("min_value" in options and options.get("value", _MISSING) is not None):
         # An explicit None keeps a number box clearable (e.g. Auto legend size).
         options["value"] = displayed
         return True
@@ -152,9 +162,34 @@ class ModelMenu:
             # when the next trial can keep the same selected window.
             # A typed value can arrive several slider drags later. Retiring
             # that number box permanently keeps its old packet out of the model.
-            # Column pickers keep bounded slots for each option vocabulary.
-            slot.generation = 1 - slot.generation if vocabulary else slot.generation + 1
-            slot.key = f"{stem}_{slot.generation}"
+            # Switches and option pickers reuse identities for the same
+            # displayed choice. Applying a preset repeatedly must not grow
+            # Streamlit's widget metadata on every round trip.
+            kind = getattr(widget, "__name__", None)
+            if kind in (
+                "toggle",
+                "checkbox",
+                "radio",
+                "selectbox",
+                "select_slider",
+                "segmented_control",
+                "text_input",
+            ) or (kind == "multiselect" and not vocabulary):
+                # A widget that received an edit can still send that edit
+                # after Undo returns to the same choice. Its old ID cannot
+                # be used again, even when the displayed choice matches.
+                if slot.edited:
+                    slot.generation += 1
+                    slot.edited = False
+                choice_key = f"{stem}_{slot.generation}_choice_{hash(value):x}"
+                slot.key = (
+                    choice_key + "_sync" if slot.key == choice_key else choice_key
+                )
+            else:
+                slot.generation = (
+                    1 - slot.generation if vocabulary else slot.generation + 1
+                )
+                slot.key = f"{stem}_{slot.generation}"
             slot.value = value
             slot.identity = identity
         self.active[control] = slot
@@ -205,6 +240,8 @@ def _commit(
         if low is None or high is None:
             return
         picked = (min(low, high), max(low, high))
+    if _snapshot(picked) != slot.value:
+        slot.edited = True
     ss[model_key] = picked
     # A crossed endpoint moves to the opposite end. Retire its old display
     # even when the other box's callback is the one that committed both edits.

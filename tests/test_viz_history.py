@@ -17,7 +17,10 @@ def _click(at, key):
 
 
 def _axis_pair(at):
-    return tuple(at.selectbox(key=f"global_{axis}_field").value for axis in ("x", "y"))
+    return tuple(
+        at.selectbox(key=editor_key(at, f"global_{axis}_field")).value
+        for axis in ("x", "y")
+    )
 
 
 @pytest.mark.parametrize(
@@ -101,7 +104,7 @@ def test_undo_names_the_restored_value_after_navigating_to_another_trial():
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
     at.session_state["plot_menu_fix"] = True
     at.run()
-    at.checkbox(key="global_show_order").check().run()
+    at.checkbox(key=editor_key(at, "global_show_order")).check().run()
     _click(at, "single_next_trial")
     held = at.selectbox(key="single_trial_id").value
     undo = at.button(key="viz_undo")
@@ -125,7 +128,7 @@ def test_presets_reset_and_edits_round_trip_on_the_current_trial():
     preset.set_value("Elapsed time by fixation index").run()
     custom = ("order_in_trial", "@elapsed_seconds")
     assert _axis_pair(at) == custom
-    at.checkbox(key="global_show_order").check().run()
+    at.checkbox(key=editor_key(at, "global_show_order")).check().run()
     _click(at, "viz_view_heatmap")
     _click(at, "reset_viz_settings_btn")
     _click(at, "reset_viz_confirm")
@@ -133,7 +136,10 @@ def test_presets_reset_and_edits_round_trip_on_the_current_trial():
     _click(at, "viz_undo")
     assert at.button(key="viz_view_heatmap").proto.type == "primary"
     _click(at, "viz_undo")
-    assert _axis_pair(at) == custom and at.checkbox(key="global_show_order").value
+    assert (
+        _axis_pair(at) == custom
+        and at.checkbox(key=editor_key(at, "global_show_order")).value
+    )
     for mode in ("essentials", "full"):
         at.segmented_control(key="ui_mode_switch").set_value(mode).run()
     _click(at, "single_next_trial")
@@ -152,7 +158,10 @@ def test_presets_reset_and_edits_round_trip_on_the_current_trial():
     _click(at, "viz_undo")
     _click(at, "viz_undo")
     _click(at, "viz_undo")
-    assert not at.checkbox(key="global_show_order").value and _axis_pair(at) == custom
+    assert (
+        not at.checkbox(key=editor_key(at, "global_show_order")).value
+        and _axis_pair(at) == custom
+    )
     _click(at, "viz_undo")
     assert at.button(key="viz_undo").disabled and _axis_pair(at) == ("x", "y")
 
@@ -164,7 +173,7 @@ def test_navigating_trials_drops_only_the_local_fixation_window_edit():
     # fixations are numbered after the earlier screens' in the reading.
     at.query_params["screen"] = "Paragraph"
     at.run()
-    at.checkbox(key="global_show_order").check().run()
+    at.checkbox(key=editor_key(at, "global_show_order")).check().run()
     window = next(s for s in at.slider if s.label == "Fixation index range")
     picked = (window.min + 4, window.min + 11)
     window.set_range(*picked).run()
@@ -174,7 +183,7 @@ def test_navigating_trials_drops_only_the_local_fixation_window_edit():
     assert tuple(at.session_state["single_fix_range"]) == picked
     _click(at, "single_next_trial")
     _click(at, "viz_undo")
-    assert not at.checkbox(key="global_show_order").value
+    assert not at.checkbox(key=editor_key(at, "global_show_order")).value
     assert not at.session_state["single_fix_range_user_set"]
     assert at.button(key="viz_undo").disabled
 
@@ -184,10 +193,10 @@ def test_compare_and_animate_accept_an_edit_immediately_after_undo():
     at.session_state["plot_menu_fix"] = True
     at.run()
     at.toggle(key="single_compare_toggle").set_value(True).run()
-    at.checkbox(key="global_show_order").check().run()
+    at.checkbox(key=editor_key(at, "global_show_order")).check().run()
     _click(at, "viz_undo")
     assert at.toggle(key="single_compare_toggle").value
-    assert not at.checkbox(key="global_show_order").value
+    assert not at.checkbox(key=editor_key(at, "global_show_order")).value
     _click(at, "viz_undo")
     at.toggle(key="single_animate").set_value(True).run()
     _click(at, "viz_undo")
@@ -208,7 +217,7 @@ def test_linked_axes_and_window_survive_undo_and_a_reset_round_trip():
     )
     at.run()
     link = dict(at.query_params)
-    at.checkbox(key="global_show_order").check().run()
+    at.checkbox(key=editor_key(at, "global_show_order")).check().run()
     _click(at, "viz_undo")
     assert dict(at.query_params) == link
     _click(at, "reset_viz_settings_btn")
@@ -240,7 +249,7 @@ def test_redo_then_custom_cannot_bring_a_local_window_to_another_reading():
     at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
     at.session_state["plot_menu_fix"] = True
     at.run()
-    at.checkbox(key="global_show_order").check().run()
+    at.checkbox(key=editor_key(at, "global_show_order")).check().run()
     next(s for s in at.slider if s.label == "Fixation index range").set_range(
         5, 12
     ).run()
@@ -319,9 +328,38 @@ def test_enabling_all_trials_does_not_make_past_local_edits_global():
 
     window().set_range(5, 12).run()
     window().set_range(1, window().max).run()
-    at.checkbox(key="single_fix_range_all_trials").check().run()
+    at.checkbox(key=editor_key(at, "single_fix_range_all_trials")).check().run()
     _click(at, "single_next_trial")
     _click(at, "viz_undo")
-    assert not at.checkbox(key="single_fix_range_all_trials").value
+    assert not at.checkbox(key=editor_key(at, "single_fix_range_all_trials")).value
     assert tuple(at.session_state["single_fix_range"]) != (5, 12)
     assert at.button(key="viz_undo").disabled
+
+
+def test_delayed_layer_edit_cannot_replace_a_second_undo():
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
+    at.session_state["data_source_choice"] = "Synthetic test trial"
+    at.session_state["plot_menu_fix"] = True
+    at.run()
+    key = "global_show_order"
+
+    def number_fixations():
+        return at.checkbox(key=editor_key(at, key))
+
+    number_fixations().check().run()
+    at.button(key="viz_undo").click().run()
+    assert not number_fixations().value
+    number_fixations().check().run()
+    old = number_fixations()._widget_state
+    for action in ("viz_undo", "viz_redo", "viz_undo"):
+        at.button(key=action).click().run()
+    assert not number_fixations().value
+    assert number_fixations().id != old.id
+    states = at._tree.get_widget_states()
+    states.widgets.extend([old])
+    at._run(states)
+    assert not at.exception
+    assert not number_fixations().value
+    assert not at.button(key="viz_redo").disabled

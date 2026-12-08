@@ -171,7 +171,9 @@ def profile_interactions(
             if interaction == "switch_trial":
                 study.button(key="single_next_trial").click()
             elif interaction == "change_marker_color":
-                study.selectbox(key="global_color_by").set_value("line")
+                next(
+                    box for box in study.selectbox if box.label == "Color fixations by"
+                ).set_value("line")
             elif interaction == "filter_participants":
                 # The current reader and a sixth of the others: the reading
                 # stays, the pool every picker and filter reads shrinks.

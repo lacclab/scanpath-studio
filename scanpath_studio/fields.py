@@ -23,10 +23,13 @@ from __future__ import annotations
 import html
 import re
 from collections.abc import Sequence
+from functools import partial
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
     from streamlit.delta_generator import DeltaGenerator
+
+    from .widget_model import ModelMenu
 
 #: A row's ``vertical_alignment``.
 Align = Literal["top", "center", "bottom"]
@@ -181,6 +184,7 @@ def labeled(
     help: str | None = None,
     label_width: float = NARROW_LABEL_W,
     align: Align = "center",
+    editor: ModelMenu | None = None,
     **kwargs,
 ):
     """Render one control as a ``label | field`` row; return the widget's value.
@@ -211,7 +215,9 @@ def labeled(
         kwargs.setdefault("wrap", True)
     # The collapsed label is only the accessible name, which a
     # screen reader reads verbatim — so no icon shortcode or `**` in it.
-    return getattr(field_col, kind)(
+    widget = getattr(field_col, kind)
+    draw = partial(editor.draw, widget) if editor else widget
+    return draw(
         accessible_name(label), help=help, label_visibility="collapsed", **kwargs
     )
 

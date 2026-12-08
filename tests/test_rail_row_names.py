@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from streamlit.testing.v1 import AppTest
 
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_key
 
 
 def test_layers_pair_named_menus_with_their_own_visibility_switches():
@@ -20,7 +20,7 @@ def test_layers_pair_named_menus_with_their_own_visibility_switches():
         ("heatmap", "global_show_heatmap", "Heatmap"),
         ("rawgaze", "global_show_raw_gaze", "Raw gaze"),
     ):
-        switch = layers.toggle(key=key)
+        switch = layers.toggle(key=editor_key(at, key))
         assert menus[f"plot_menu_{slug}"] == label
         assert switch.label == label
     assert menus["plot_menu_filter"] == "Filters & highlights"

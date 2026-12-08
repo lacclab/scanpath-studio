@@ -170,7 +170,7 @@ def test_fixations_say_why_they_grey_on_axes_they_lack():
     ).run()
     assert not at.exception
     reason = "Both axes must be fields available in the fixations."
-    switch = at.toggle(key="global_show_fix")
+    switch = at.toggle(key=editor_key(at, "global_show_fix"))
     assert switch.disabled
     assert switch.help == reason
     menu = next(p for p in at.get("popover") if p.key == "plot_menu_fix")
@@ -525,7 +525,7 @@ def test_time_view_replay_and_custom_restore():
     at.run()
     at.button(key="viz_view_custom").click().run()
     assert at.button(key="viz_view_custom").proto.type == "primary"
-    at.checkbox(key="global_show_order").check().run()
+    at.checkbox(key=editor_key(at, "global_show_order")).check().run()
     initial_palette = at.session_state["global_palette"]
     at.button(key="viz_view_gaze_over_time").click().run()
     assert tuple(at.session_state["global_marker_size_range"]) == (4, 4)
@@ -540,7 +540,7 @@ def test_time_view_replay_and_custom_restore():
             at.session_state["global_y_field"],
         ) == chart_axes.GAZE_OVER_TIME
     at.button(key="viz_view_custom").click().run()
-    assert at.checkbox(key="global_show_order").value
+    assert at.checkbox(key=editor_key(at, "global_show_order")).value
     assert at.session_state["global_palette"] == initial_palette
     assert at.session_state["global_x_field"] == "x"
     assert at.session_state["global_y_field"] == "y"
@@ -675,9 +675,9 @@ def test_saved_reading_design_after_trial_mode_changes_and_reset(all_trials):
     next(box for box in at.selectbox if box.label == "Axis layout").set_value(
         "Elapsed time by fixation index"
     ).run()
-    at.checkbox(key="global_show_order").check().run()
+    at.checkbox(key=editor_key(at, "global_show_order")).check().run()
     if all_trials:
-        at.checkbox(key="single_fix_range_all_trials").check().run()
+        at.checkbox(key=editor_key(at, "single_fix_range_all_trials")).check().run()
     window = next(
         slider for slider in at.slider if slider.label == "Fixation index range"
     )
@@ -689,9 +689,14 @@ def test_saved_reading_design_after_trial_mode_changes_and_reset(all_trials):
 
     def check_clock():
         assert not at.exception
-        assert at.selectbox(key="global_x_field").value == "order_in_trial"
-        assert at.selectbox(key="global_y_field").value == chart_axes.ELAPSED
-        assert at.checkbox(key="global_show_order").value
+        assert (
+            at.selectbox(key=editor_key(at, "global_x_field")).value == "order_in_trial"
+        )
+        assert (
+            at.selectbox(key=editor_key(at, "global_y_field")).value
+            == chart_axes.ELAPSED
+        )
+        assert at.checkbox(key=editor_key(at, "global_show_order")).value
 
     check_clock()
     trial = at.selectbox(key="single_trial_id").value
@@ -708,8 +713,8 @@ def test_saved_reading_design_after_trial_mode_changes_and_reset(all_trials):
     )
     at.button(key="hidden_note_to_advanced").click().run()
     at.button(key="viz_view_illustration").click().run()
-    assert at.selectbox(key="global_x_field").value == "x"
-    assert at.checkbox(key="global_fixation_snap_to_line").value
+    assert at.selectbox(key=editor_key(at, "global_x_field")).value == "x"
+    assert at.checkbox(key=editor_key(at, "global_fixation_snap_to_line")).value
     at.button(key="design_apply_Reading clock").click().run()
     check_clock()
     assert tuple(at.session_state["single_fix_range"]) == picked
@@ -722,10 +727,10 @@ def test_saved_reading_design_after_trial_mode_changes_and_reset(all_trials):
     at.button(key="reset_viz_confirm").click().run()
     assert not at.exception
     assert at.selectbox(key="single_trial_id").value == other_trial
-    assert at.selectbox(key="global_x_field").value == "x"
-    assert at.selectbox(key="global_y_field").value == "y"
-    assert not at.checkbox(key="global_show_order").value
-    assert not at.checkbox(key="single_fix_range_all_trials").value
+    assert at.selectbox(key=editor_key(at, "global_x_field")).value == "x"
+    assert at.selectbox(key=editor_key(at, "global_y_field")).value == "y"
+    assert not at.checkbox(key=editor_key(at, "global_show_order")).value
+    assert not at.checkbox(key=editor_key(at, "single_fix_range_all_trials")).value
     assert tuple(at.session_state["single_fix_range"]) == full_window
     at.button(key="design_apply_Reading clock").click().run()
     check_clock()

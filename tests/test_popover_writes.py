@@ -236,8 +236,8 @@ def test_a_write_to_a_popover_widget_holds_against_its_echo():
     through `write_through`."""
     popover = _popover_keys()
     # A broken walk would find no keys and pass everything below.
-    assert "global_show_saccade_arrows" in popover
-    assert any(key.startswith("cmp0_") for key in popover)
+    assert any(key.startswith("_global_show_saccade_arrows_") for key in popover)
+    assert any(key.startswith("_cmp0_") for key in popover)
     assert any(key.startswith("_anim_quality__w") for key in popover)
 
     writes = _direct_writes(popover)

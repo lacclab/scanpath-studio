@@ -175,8 +175,11 @@ class TestTheUiSurfacesAreAbsent:
 
     def test_there_is_no_drift_correction_control(self):
         at = AppTest.from_file(APP_SCRIPT)
+        at.session_state["plot_menu_fix"] = True
         at.run(timeout=90)
-        assert not [s for s in at.selectbox if s.key == "global_align_algorithm"]
+        assert not at.exception, at.exception
+        assert any(s.label == "Color fixations by" for s in at.selectbox)
+        assert not [s for s in at.selectbox if s.label == "Drift correction"]
 
     def test_the_comparisons_panel_keeps_the_grid_but_drops_the_scoring(self):
         at = AppTest.from_file(APP_SCRIPT)

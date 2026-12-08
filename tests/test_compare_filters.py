@@ -249,7 +249,7 @@ class TestTheRail:
         keys = {w.key for w in at.selectbox} | {w.key for w in at.multiselect}
         assert {
             editor_key(at, "cmp1_fixclass_short_mode"),
-            "cmp1_saccade_classes",
+            editor_key(at, "cmp1_saccade_classes"),
         } <= keys
         assert (
             widget_named(at.slider, "B fixation index range").value
@@ -259,12 +259,16 @@ class TestTheRail:
         assert not at.selectbox(
             key=editor_key(at, "global_fixclass_short_mode")
         ).disabled
-        assert not at.multiselect(key="global_saccade_classes").disabled
+        types = at.multiselect(key=editor_key(at, "global_saccade_classes"))
+        assert not types.disabled
+        assert list(types.proto.default) == list(range(len(types.options)))
 
     def test_bs_filters_reach_bs_style(self):
         at = _boot_compare()
         at.selectbox(key=editor_key(at, "cmp1_fixclass_short_mode")).set_value("Hide")
-        at.multiselect(key="cmp1_saccade_classes").set_value(["regression"])
+        at.multiselect(key=editor_key(at, "cmp1_saccade_classes")).set_value(
+            ["regression"]
+        )
         at.run(timeout=90)
         assert not at.exception, at.exception
         assert at.session_state["cmp1_fixclass_short_mode"] == "Hide"

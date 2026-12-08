@@ -61,7 +61,7 @@ def test_uploaded_stimulus_survives_closing_the_menu_until_removed():
     key = "global_stimulus_image_upload"
     image = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jFOQAAAAASUVORK5CYII="
     app.file_uploader(key=key).upload("page.png", b64decode(image), "image/png").run()
-    app.checkbox(key="global_show_stimulus_image").check().run()
+    app.checkbox(key=editor_key(app, "global_show_stimulus_image")).check().run()
     for opened in (False, True):
         app.session_state["plot_menu_stim"] = opened
         app.run()
@@ -163,8 +163,8 @@ def test_saccade_style_previews_keep_the_same_choices_for_both_readings():
 def test_only_active_color_scales_show_their_plotly_stops():
     app = _app("demo", menus=("fix", "heatmap"))
     assert _previews(app, "fix") == _previews(app, "heatmap") == []
-    app.selectbox(key="global_color_by").set_value("duration_ms").run()
-    app.toggle(key="global_show_heatmap").set_value(True).run()
+    app.selectbox(key=editor_key(app, "global_color_by")).set_value("duration_ms").run()
+    app.toggle(key=editor_key(app, "global_show_heatmap")).set_value(True).run()
     next(s for s in _menu(app, "fix").selectbox if s.label == "Colorscale").set_value(
         "Viridis"
     ).run()
@@ -179,7 +179,7 @@ def test_only_active_color_scales_show_their_plotly_stops():
         == "Viridis"
     )
 
-    app.selectbox(key="global_color_by").set_value("line").run()
+    app.selectbox(key=editor_key(app, "global_color_by")).set_value("line").run()
     assert _previews(app, "fix") == []
     assert not app.exception
 

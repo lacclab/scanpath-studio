@@ -484,8 +484,8 @@ class Demo:
         self.settle(quiet=1.0)
 
     def drag_slider(self, key: str, fraction: float, step: str) -> None:
-        """Drag the slider keyed ``key`` to ``fraction`` of its track (one click)."""
-        slider = self.page.locator(f".st-key-{key} [data-testid=stSlider]")
+        """Drag the slider editing a setting to a fraction of its track."""
+        slider = self.page.locator(f'[class*="st-key-_{key}_"] [data-testid=stSlider]')
         # The thumb is a div around the slider's (visually hidden) range input.
         thumb = slider.locator("div:has(> input[type=range])")
         track = self._box(slider.locator("[data-orientation=horizontal]").last)
@@ -660,14 +660,18 @@ def plot_controls(d: Demo) -> None:
     d.click(_option(page, "Forward / regression"), "forward / regression", hold=0.6)
     d.close_popover()
     d.pause(0.8)
-    d.click(_toggle(page, "global_show_words"), "word boxes", hold=1.0)
+    d.click(_toggle(page, "plot_layer_boxes"), "word boxes", hold=1.0)
     d.click(
         page.locator(".st-key-plot_menu_fix button"),
         "Fixations",
         wait=False,
         hold=0.5,
     )
-    d.click(page.locator(".st-key-global_show_order label"), "fixation order", hold=0.4)
+    d.click(
+        page.locator('[class*="st-key-_global_show_order_"] label'),
+        "fixation order",
+        hold=0.4,
+    )
     d.close_popover()
     d.pause(1.4)
     d.click(
@@ -718,7 +722,7 @@ def design_presets(d: Demo) -> None:
         ("viz_view_scanpath", "Scanpath", 1.2),
     ):
         d.click(page.locator(f".st-key-{key} button"), label, hold=hold)
-    d.click(_toggle(page, "global_show_heatmap"), "heatmap on top", hold=1.8)
+    d.click(_toggle(page, "plot_layer_heatmap"), "heatmap on top", hold=1.8)
     d.finish("One click per design")
 
 
@@ -881,14 +885,14 @@ def compare(d: Demo) -> None:
         hold=0.4,
     )
     d.click(
-        page.locator(".st-key-single_compare_layout button").filter(
+        page.locator("[class*='st-key-_single_compare_layout_'] button").filter(
             has_text="Side by side"
         ),
         "side by side",
         hold=0.6,
     )
     d.click(
-        page.locator(".st-key-single_compare_step_linked label"),
+        page.locator("[class*='st-key-_single_compare_step_linked_'] label"),
         "A and B together",
         hold=0.4,
     )

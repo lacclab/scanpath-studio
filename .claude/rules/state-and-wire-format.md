@@ -5,6 +5,7 @@ paths:
   - "scanpath_studio/url_state.py"
   - "scanpath_studio/session_keys.py"
   - "scanpath_studio/plot_config.py"
+  - "scanpath_studio/settings_document.py"
   - "scanpath_studio/script_link.py"
   - "scanpath_studio/tabs.py"
   - "scanpath_studio/ui_mode.py"
@@ -38,7 +39,7 @@ paths:
   presets are applied before widgets render (`app.py`); renaming one breaks
   links and files already in users' hands (`tests/test_session_key_contract.py`).
   A settings-file shape change bumps `session_keys.PLOT_CONFIG_SCHEMA_VERSION`
-  and registers a migration in `url_state._PLOT_CONFIG_MIGRATIONS`.
+  and registers a migration in `settings_document.MIGRATIONS`.
 - **`persist_state="session"` on every persisted widget**, or a control that
   renders only sometimes remounts at its default
   (`tests/test_widget_value_sync.py`).

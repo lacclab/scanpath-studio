@@ -1347,7 +1347,7 @@ def test_live_comparison_exports_a_physical_svg_and_reopenable_panel_settings(
         config = json.loads(download.value.path().read_text())
         assert config["selection"]["participant_id"] == "synthetic"
         assert config["selection"]["compare"]["participant_id"] == "synthetic"
-        assert config["mode"] == {"animate": False, "compare": True}
+        assert config["mode"] == "comparison"
         page.get_by_role("button", name="Prepare manuscript SVG", exact=True).click()
         with page.expect_download(timeout=60000) as download:
             page.get_by_role(
@@ -1380,6 +1380,10 @@ def test_upload_blocker_focuses_duration_then_shows_two_conversions(app_url, bro
         blocker.focus()
         blocker.press("Enter")
         sync_api.expect(field).to_be_focused()
+        # The blocker moves focus to the combobox. Open its menu with the
+        # keyboard before filtering, just as a reader following the link can.
+        field.press("ArrowDown")
+        sync_api.expect(field).to_have_attribute("aria-expanded", "true")
         field.fill("looking")
         page.get_by_role("option", name="looking [s]", exact=True).click()
         page.get_by_text("0.12 → 120 ms, 0.245 → 245 ms", exact=False).wait_for()

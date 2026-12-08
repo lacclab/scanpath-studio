@@ -171,7 +171,8 @@ def test_plot_config_layer_keys_frozen():
 
 def test_plot_config_schema_version_pinned():
     """The config schema version is pinned, and the migration chain is complete."""
-    from scanpath_studio.url_state import _PLOT_CONFIG_MIGRATIONS, PLOT_CONFIG_SCHEMA
+    from scanpath_studio.settings_document import MIGRATIONS
+    from scanpath_studio.url_state import PLOT_CONFIG_SCHEMA
 
     assert PLOT_CONFIG_SCHEMA == sk.PLOT_CONFIG_SCHEMA_VERSION, (
         f"PLOT_CONFIG_SCHEMA moved to {PLOT_CONFIG_SCHEMA} but session_keys still "
@@ -180,7 +181,7 @@ def test_plot_config_schema_version_pinned():
         "_PLOT_CONFIG_MIGRATIONS, update PLOT_CONFIG_SCHEMA_VERSION here, and "
         "re-check the frozen key sets below."
     )
-    gaps = [v for v in range(1, PLOT_CONFIG_SCHEMA) if v not in _PLOT_CONFIG_MIGRATIONS]
+    gaps = [v for v in range(1, PLOT_CONFIG_SCHEMA) if v not in MIGRATIONS]
     assert not gaps, (
         f"no migration registered from config schema {gaps} — a config saved by "
         "an older build can't be walked forward and loses its settings."
@@ -699,6 +700,27 @@ def _restore_config_app():
         },
         "annotations": [],
     }
+    if config["schema"] == 11:
+        from scanpath_studio.settings_document import pack_settings
+
+        config["experimental_setup"] = {
+            "monitor_width_mm": 597,
+            "viewing_distance_mm": 800,
+            "display_dpi": 96,
+            "stimulus_font_pt": 12,
+            "use_stimulus_font_pt": False,
+        }
+        config["illustration"] = {"label_mode": "Auto", "text": ""}
+        config["preprocessing"] = {
+            "enabled": False,
+            "discard_blink_adjacent": True,
+            "short_policy": "Off",
+            "short_threshold_ms": 80,
+            "merge_distance_chars": 1.0,
+        }
+        config["text"].update(word_hover_fields=[], fixation_hover_fields=[])
+        config["coloring"].update(heatmap_sigma_auto=True, heatmap_sigma_px=20)
+        config = pack_settings(config)
     before = set(st.session_state.keys())
     applied, skipped = _restore_plot_config(config, combos, fixations)
     # With the Preprocessing panel shown its keys are staged for the next run,
@@ -711,7 +733,8 @@ def _restore_config_app():
     st.session_state["_skipped"] = skipped
 
 
-def test_saved_config_restore_writes_frozen_state_keys():
+@pytest.mark.parametrize("schema", [10, sk.PLOT_CONFIG_SCHEMA_VERSION])
+def test_saved_config_restore_writes_frozen_state_keys(schema):
     """A complete saved config restores exactly the pinned session keys.
 
     Drives the reader with every field the writer emits, all valid, so nothing
@@ -719,7 +742,7 @@ def test_saved_config_restore_writes_frozen_state_keys():
     """
     at = AppTest.from_function(_restore_config_app)
     at.session_state["_fix"] = _FIX_COLUMNS
-    at.session_state["_schema"] = sk.PLOT_CONFIG_SCHEMA_VERSION
+    at.session_state["_schema"] = schema
     at.run(timeout=30)
     assert not at.exception, at.exception
     assert at.session_state["_skipped"] == [], (

@@ -39,6 +39,7 @@ from scanpath_studio import (
     persistence,
     plots,
     presets,
+    settings_document,
     url_state,
 )
 from scanpath_studio import metadata as md
@@ -500,7 +501,10 @@ def test_a_replay_saved_while_it_always_drew_fixations_draws_them(config):
         else:
             assert migrated["layers"] == layers
     if turned_on:
-        assert migrated["mode"] == {**mode, url_state._REPLAY_ONLY_FIXATIONS: True}
+        assert migrated["mode"] == {
+            **mode,
+            settings_document.REPLAY_ONLY_FIXATIONS: True,
+        }
     else:
         assert ("mode" in migrated) == ("mode" in config)
         assert migrated.get("mode") == mode
@@ -514,16 +518,16 @@ def test_a_replay_saved_while_it_always_drew_fixations_draws_them(config):
 def test_annotations_only_file_gains_no_plot_section(config):
     """A file with no plot section is not turned into a plot config by the
     migrations — restoring notes must not reset the figure to defaults."""
-    for name in url_state._PLOT_SECTIONS:
+    for name in settings_document.PLOT_SECTIONS:
         config.pop(name, None)
     migrated, _ = url_state._migrate_plot_config(config)
-    assert not url_state._has_plot_section(migrated)
+    assert not settings_document.has_plot_section(migrated)
 
 
 # Every versioned JSON file a user holds, as `documents.decode` reads it.
 _DOCUMENT_FORMATS = st.sampled_from(
     [
-        url_state.SETTINGS_FILE,
+        settings_document.SETTINGS_FILE,
         presets.DESIGNS_FILE,
         authoring.AUTHORING_FILE,
         analysis_recipe.ANALYSIS_RECIPE,

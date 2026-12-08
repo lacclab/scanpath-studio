@@ -49,6 +49,7 @@ from .session_keys import (
     SINGLE_FIX_RANGE,
     SINGLE_PLAYBACK_SPEED,
 )
+from .view_request import LINK_ALIASES
 
 
 def _saved_window(state: Mapping, key: str, full_key: str) -> list[int] | None:
@@ -130,12 +131,8 @@ def build_plot_config(
     )
 
     return {
-        # Schema 4 and later = the figure only; older files still restore
-        # through the same reader, which ignores what they carry beyond it.
         "schema": PLOT_CONFIG_SCHEMA_VERSION,
         "app": {"name": "Scanpath Studio", "version": app_version},
-        # When this config was saved (ISO 8601, local time) — provenance only,
-        # surfaced when restoring (Share → Settings file + the upload wizard's restore step).
         "exported_at": exported_at,
         "data_source": data_source,
         "selection": {
@@ -152,9 +149,12 @@ def build_plot_config(
             # = A's) and screen — as the figure last published it for Share.
             **({"compare": compare_b} if compare_b else {}),
         },
-        # Schema 6: the mode the figure was saved in. Written both ways, so a
-        # static file restores as static rather than leaving a replay running.
-        "mode": {"animate": mode.animates, "compare": mode.compares},
+        "mode": mode.value,
+        **(
+            {"replay_only_fixations": True}
+            if mode.animates and state.get("_auto_replay_fixations")
+            else {}
+        ),
         "canvas_px": {"width": int(canvas_width), "height": int(canvas_height)},
         "experimental_setup": {
             "monitor_width_mm": float(state.get("global_monitor_width_mm", 597.0)),
@@ -173,52 +173,6 @@ def build_plot_config(
             # claim.
             **(setup_provenance or {}),
         },
-        "axes": {
-            "x_field": x_field,
-            "y_field": y_field,
-            "reverse_x": bool(state.get("global_reverse_x_axis", False)),
-            "reverse_y": bool(state.get("global_reverse_y_axis", False)),
-            "coordinate_grid": bool(figure_settings.get("show_coordinate_grid", False)),
-            "coordinate_grid_auto": bool(
-                viz_settings.get("coordinate_grid_auto", True)
-            ),
-            "coordinate_grid_spacing": float(
-                state.get("global_coordinate_grid_spacing", 100.0)
-            ),
-            # Crop to data's margin (applies while cropping).
-            "crop_margin_auto": bool(state.get("global_crop_margin_auto", True)),
-            "crop_margin_px": float(
-                state.get("global_crop_margin_px", DEFAULT_CROP_MARGIN_PX)
-            ),
-        },
-        "layers": {
-            "words": figure_settings["show_words"],
-            "word_labels": figure_settings["show_word_labels"],
-            # The 📄 Stimulus master switch — like the other section
-            # switches (fixations/saccades/heatmap/raw_gaze) this is the raw
-            # widget value, not something `_collect_viz_settings` gates.
-            "stimulus": bool(state.get("global_show_stimulus", True)),
-            "fixations": figure_settings["show_fixations"],
-            "order_labels": figure_settings["show_order"],
-            "saccades": figure_settings["show_saccades"],
-            "saccade_arrows": figure_settings.get("show_saccade_arrows", False),
-            "heatmap": figure_settings["show_heatmap"],
-            # The switch, not the figure's *effective* raw gaze (switch AND
-            # this trial has samples), so saving on a trial without raw gaze
-            # still records the layer as on.
-            "raw_gaze": bool(viz_settings.get("show_raw_gaze", False)),
-            "stimulus_image": viz_settings.get("show_stimulus_image", False),
-            "full_monitor": figure_settings.get("fit_to_monitor", True),
-            # Autoplay the animated replay on load.
-            "autoplay": bool(viz_settings.get("anim_autoplay", True)),
-            "grow_fixations": bool(viz_settings.get("anim_grow_fixations", False)),
-            "fade_fixations": bool(viz_settings.get("anim_fade_fixations", False)),
-        },
-        "illustration": {
-            "label_mode": viz_settings.get("illustration_label", "Auto"),
-            "text": str(viz_settings.get("illustration_text", "")),
-            "reasons": list(viz_settings.get("illustration_reasons") or []),
-        },
         "preprocessing": {
             "enabled": bool(state.get("global_preproc_enabled", False)),
             "short_policy": state.get("global_preproc_short_policy", "Off"),
@@ -232,18 +186,67 @@ def build_plot_config(
                 state.get("global_preproc_blink_adjacent", True)
             ),
         },
-        # The animation frame grid, so a restored config reproduces the same
-        # smoothness / export size.
-        "animation": {
-            "grid_step_ms": int(viz_settings.get("anim_grid_step_ms", 100) or 100),
-            "max_frames": int(viz_settings.get("anim_max_frames", 360) or 360),
+        "export": (print_size or {}),
+        "editor_values": {
+            name: state[key]
+            for group in (DESIGN_FLOAT_PARAMS, DESIGN_INT_PARAMS)
+            for name, key in group.items()
+            if name in COLORBAR_DEFAULTS and state.get(key) is not None
+        },
+        "raw_gaze": {
+            "available": not trial_raw_gaze.empty,
+            "points": len(trial_raw_gaze),
+        },
+        "compare": compare_styles,
+        "settings": {
+            "x_field": x_field,
+            "y_field": y_field,
+            "reverse_x_axis": bool(state.get("global_reverse_x_axis", False)),
+            "reverse_y_axis": bool(state.get("global_reverse_y_axis", False)),
+            "show_coordinate_grid": bool(
+                figure_settings.get("show_coordinate_grid", False)
+            ),
+            "coordinate_grid_auto": bool(
+                viz_settings.get("coordinate_grid_auto", True)
+            ),
+            "coordinate_grid_spacing": float(
+                state.get("global_coordinate_grid_spacing", 100.0)
+            ),
+            # Crop to data's margin (applies while cropping).
+            "crop_margin_auto": bool(state.get("global_crop_margin_auto", True)),
+            "crop_margin": float(
+                state.get("global_crop_margin_px", DEFAULT_CROP_MARGIN_PX)
+            ),
+            "show_words": figure_settings["show_words"],
+            "show_word_labels": figure_settings["show_word_labels"],
+            # The 📄 Stimulus master switch — like the other section
+            # switches (fixations/saccades/heatmap/raw_gaze) this is the raw
+            # widget value, not something `_collect_viz_settings` gates.
+            "show_stimulus": bool(state.get("global_show_stimulus", True)),
+            "show_fixations": figure_settings["show_fixations"],
+            "show_order": figure_settings["show_order"],
+            "show_saccades": figure_settings["show_saccades"],
+            "show_saccade_arrows": figure_settings.get("show_saccade_arrows", False),
+            "show_heatmap": figure_settings["show_heatmap"],
+            # The switch, not the figure's *effective* raw gaze (switch AND
+            # this trial has samples), so saving on a trial without raw gaze
+            # still records the layer as on.
+            "show_raw_gaze": bool(viz_settings.get("show_raw_gaze", False)),
+            "show_stimulus_image": viz_settings.get("show_stimulus_image", False),
+            "fit_to_monitor": figure_settings.get("fit_to_monitor", True),
+            # Autoplay the animated replay on load.
+            "autoplay": bool(viz_settings.get("anim_autoplay", True)),
+            "grow_fixations": bool(viz_settings.get("anim_grow_fixations", False)),
+            "fade_fixations": bool(viz_settings.get("anim_fade_fixations", False)),
+            "illustration_label": viz_settings.get("illustration_label", "Auto"),
+            "illustration_text": str(viz_settings.get("illustration_text", "")),
+            "illustration_reasons": list(
+                viz_settings.get("illustration_reasons") or []
+            ),
+            "anim_grid_step_ms": int(viz_settings.get("anim_grid_step_ms", 100) or 100),
+            "anim_max_frames": int(viz_settings.get("anim_max_frames", 360) or 360),
             # The replay speed — a non-1× speed is an Illustration.
             "playback_speed": float(state.get(SINGLE_PLAYBACK_SPEED, 1.0) or 1.0),
-        },
-        # Export → Current figure's print size (a blank width is the
-        # screen-size PNG).
-        "export": (print_size or {}),
-        "coloring": {
             "color_by": "line"
             if figure_settings.get("color_by_line")
             else figure_settings["color_by"],
@@ -261,7 +264,7 @@ def build_plot_config(
                 for key, default in COLORBAR_DEFAULTS.items()
                 if key.startswith("show_")
             },
-            "fixation_range": (
+            "fixation_color_range": (
                 list(figure_settings["fixation_color_range"])
                 if figure_settings["fixation_color_range"]
                 else None
@@ -320,7 +323,7 @@ def build_plot_config(
             ),
             "palette": viz_settings.get("palette", DEFAULT_PALETTE),
             # Image-stimulus opacity + manual alignment (dataset + uploads).
-            "stimulus_image_opacity": float(
+            "background_image_opacity": float(
                 viz_settings.get("stimulus_image_opacity", 1.0)
             ),
             "stimulus_image_offset_x": float(
@@ -337,8 +340,6 @@ def build_plot_config(
                 for key, default in COLORBAR_DEFAULTS.items()
                 if not key.startswith("show_")
             },
-        },
-        "sizing": {
             "marker_size_range": [int(s) for s in figure_settings["marker_size_range"]],
             "marker_size_scale": str(
                 figure_settings.get("marker_size_scale", DEFAULT_MARKER_SIZE_SCALE)
@@ -362,12 +363,9 @@ def build_plot_config(
                 for name in ("order_font_color", "order_label_position")
             },
             "base_font_size": int(base_font_size),
-        },
-        # Figure → Legends: every legend, Auto included, so a file
-        # restores the placement it was saved with rather than leaving a
-        # moved legend where the receiving session had it.
-        "legends": normalize_legend_layout(figure_settings.get("legend_layout")),
-        "text": {
+            "legend_layout": normalize_legend_layout(
+                figure_settings.get("legend_layout")
+            ),
             "scale_text_to_boxes": bool(
                 figure_settings.get("scale_text_to_boxes", True)
             ),
@@ -381,15 +379,10 @@ def build_plot_config(
             "fixation_hover_fields": list(
                 viz_settings.get("fixation_hover_fields") or []
             ),
-        },
-        # The figure's title and caption: switches and patterns.
-        "labels": {
             "show_title": bool(state.get("global_show_title", False)),
             "show_caption": bool(state.get("global_show_caption", False)),
             "title_pattern": viz_settings.get("title_pattern", ""),
             "caption_pattern": viz_settings.get("caption_pattern", ""),
-        },
-        "highlighting": {
             "critical_span_style": figure_settings.get(
                 "critical_span_style", "Mark text"
             ),
@@ -402,52 +395,36 @@ def build_plot_config(
             ),
             "background_color": figure_settings.get("background_color"),
             "span_border_color": figure_settings.get("span_border_color", "#000000"),
-        },
-        # The rail's finer design choices (`DESIGN_*_PARAMS`: outlines, arrow
-        # size, colour-bar size, title/caption fonts …), as the rail holds them
-        # (an Auto box stays ticked, its number kept) so they restore 1:1.
-        "design": {
-            param: state[key]
-            for group in (
-                DESIGN_TOGGLE_PARAMS,
-                DESIGN_COLOR_PARAMS,
-                DESIGN_INT_PARAMS,
-                DESIGN_FLOAT_PARAMS,
-            )
-            for param, key in group.items()
-            if state.get(key) is not None
-        },
-        "raw_gaze": {
-            "available": not trial_raw_gaze.empty,
-            "points": len(trial_raw_gaze) if not trial_raw_gaze.empty else 0,
-            # The layer's own style — the keys above describe the trial the
-            # config was saved on and are not read back.
-            "color": viz_settings.get("raw_gaze_color", "#888888"),
-            "marker_size": float(viz_settings.get("raw_gaze_marker_size", 4.0)),
-            "opacity": float(viz_settings.get("raw_gaze_opacity", 0.6)),
-        },
-        # The ⬚ Word boxes section's style (its switch is `layers.words`).
-        "word_boxes": {
-            "color": viz_settings.get("word_box_color", WORD_BOX_COLOR),
-            "line_opacity": float(
+            **{
+                LINK_ALIASES.get(param, param): state[key]
+                for group in (
+                    DESIGN_TOGGLE_PARAMS,
+                    DESIGN_COLOR_PARAMS,
+                    DESIGN_INT_PARAMS,
+                    DESIGN_FLOAT_PARAMS,
+                )
+                for param, key in group.items()
+                if state.get(key) is not None and param not in COLORBAR_DEFAULTS
+            },
+            "raw_gaze_color": viz_settings.get("raw_gaze_color", "#888888"),
+            "raw_gaze_marker_size": float(
+                viz_settings.get("raw_gaze_marker_size", 4.0)
+            ),
+            "raw_gaze_opacity": float(viz_settings.get("raw_gaze_opacity", 0.6)),
+            "word_box_color": viz_settings.get("word_box_color", WORD_BOX_COLOR),
+            "word_box_line_opacity": float(
                 viz_settings.get("word_box_line_opacity", WORD_BOX_LINE_OPACITY)
             ),
-            "fill_color": viz_settings.get("word_box_fill_color", WORD_BOX_FILL_COLOR),
-            "fill_opacity": float(
+            "word_box_fill_color": viz_settings.get(
+                "word_box_fill_color", WORD_BOX_FILL_COLOR
+            ),
+            "word_box_fill_opacity": float(
                 viz_settings.get("word_box_fill_opacity", WORD_BOX_FILL_OPACITY)
             ),
-        },
-        # Per-scanpath styling for the two-trial comparison (None when the caller
-        # didn't collect it). Each entry holds raw widget values so it restores 1:1.
-        "compare": compare_styles,
-        # How the two scanpaths are arranged, and whose stimulus an
-        # overlay draws. Separate from `compare` above, which is a two-entry list
-        # of per-scanpath *styling*; these describe the view itself.
-        "compare_view": {
             "layout": state.get(SINGLE_COMPARE_LAYOUT, "Overlay"),
-            "stimulus": state.get(SINGLE_COMPARE_STIMULUS, "Both"),
+            "compare_stimulus": state.get(SINGLE_COMPARE_STIMULUS, "Both"),
             # The A/B legend, the one compare setting that is a switch.
-            "legend": bool(viz_settings.get("show_compare_legend", True)),
+            "show_legend": bool(viz_settings.get("show_compare_legend", True)),
         },
     }
 
@@ -564,8 +541,8 @@ def render_plot_config(
     )
     config.pop("exported_at")
     if not drift_correction_enabled():
-        config["coloring"].pop("drift_correction", None)
-        config["coloring"].pop("drift_connectors", None)
+        config["settings"].pop("drift_correction", None)
+        config["settings"].pop("drift_connectors", None)
     if setup is None:
         config.pop("experimental_setup")
     else:

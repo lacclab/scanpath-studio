@@ -250,17 +250,18 @@ def test_bulk_manifest_records_grid_settings():
         "y",
         {"show_coordinate_grid": True, "coordinate_grid_spacing": 250.0},
     )
-    assert config["axes"] == {
+    expected = {
         "x_field": "x",
         "y_field": "y",
-        "reverse_x": False,
-        "reverse_y": False,
-        "coordinate_grid": True,
+        "reverse_x_axis": False,
+        "reverse_y_axis": False,
+        "show_coordinate_grid": True,
         "coordinate_grid_auto": False,
         "coordinate_grid_spacing": 250.0,
         "crop_margin_auto": True,
-        "crop_margin_px": DEFAULT_CROP_MARGIN_PX,
+        "crop_margin": DEFAULT_CROP_MARGIN_PX,
     }
+    assert {name: config["settings"][name] for name in expected} == expected
 
 
 def _saved_grid_app():
@@ -311,7 +312,7 @@ def _saved_grid_app():
         app_version="0.0.0",
         exported_at="2026-08-11T00:00:00",
     )
-    st.session_state["_saved_axes"] = config["axes"]
+    st.session_state["_saved_settings"] = config["settings"]
     combos = pd.DataFrame({"participant_id": ["p1"], "trial_id": ["t1"]})
     fixations = pd.DataFrame(
         {
@@ -334,15 +335,16 @@ def test_saved_config_round_trips_grid():
     AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
     at = AppTest.from_function(_saved_grid_app).run(timeout=30)
     assert not at.exception, at.exception
-    assert at.session_state["_saved_axes"] == {
+    expected = {
         "x_field": "x",
         "y_field": "y",
-        "reverse_x": False,
-        "reverse_y": False,
-        "coordinate_grid": True,
+        "reverse_x_axis": False,
+        "reverse_y_axis": False,
+        "show_coordinate_grid": True,
         "coordinate_grid_auto": False,
         "coordinate_grid_spacing": 250.0,
         "crop_margin_auto": True,
-        "crop_margin_px": 50.0,
+        "crop_margin": 50.0,
     }
+    assert {k: at.session_state["_saved_settings"][k] for k in expected} == expected
     assert at.session_state["_restored_grid"] == (True, False, 250.0)

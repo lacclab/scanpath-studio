@@ -154,8 +154,8 @@ def _config_roundtrip_app():
         exported_at="2026-08-02T00:00:00",
     )
     st.session_state["_saved"] = {
-        "drift_correction": config["coloring"]["drift_correction"],
-        "drift_connectors": config["coloring"]["drift_connectors"],
+        "drift_correction": config["settings"]["drift_correction"],
+        "drift_connectors": config["settings"]["drift_connectors"],
     }
 
     fixations = pd.DataFrame(st.session_state["_fix"])

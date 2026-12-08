@@ -624,34 +624,34 @@ def test_build_studio_config_includes_provenance_and_round_trips():
         "fixation_window": None,
         "window_all_trials": False,
     }
-    assert cfg["coloring"]["color_by"] == "line"
-    assert cfg["coloring"]["heatmap_norm"] == "Log"
-    assert cfg["coloring"]["saccade_style"] == "Dotted"
-    assert cfg["coloring"]["saccade_width"] == 6.0
-    assert cfg["coloring"]["saccade_color_mode"] == "By type"
-    assert cfg["coloring"]["saccade_class_colors"]["regression"] == "#010203"
-    assert cfg["coloring"]["saccade_render_mode"] == "Arc"
-    assert cfg["coloring"]["fixation_snap_to_line"] is True
-    assert cfg["coloring"]["fixation_snap_position"] == 0.25
-    assert cfg["coloring"]["hollow_fixations"] is True
-    assert cfg["text"]["font_family"] == "Courier New"
-    assert cfg["text"]["text_color"] == "#010203"
-    assert cfg["highlighting"]["highlight_text_color"] == "#fedcba"
-    assert cfg["highlighting"]["background_color"] == "#222222"
+    assert cfg["settings"]["color_by"] == "line"
+    assert cfg["settings"]["heatmap_norm"] == "Log"
+    assert cfg["settings"]["saccade_style"] == "Dotted"
+    assert cfg["settings"]["saccade_width"] == 6.0
+    assert cfg["settings"]["saccade_color_mode"] == "By type"
+    assert cfg["settings"]["saccade_class_colors"]["regression"] == "#010203"
+    assert cfg["settings"]["saccade_render_mode"] == "Arc"
+    assert cfg["settings"]["fixation_snap_to_line"] is True
+    assert cfg["settings"]["fixation_snap_position"] == 0.25
+    assert cfg["settings"]["hollow_fixations"] is True
+    assert cfg["settings"]["font_family"] == "Courier New"
+    assert cfg["settings"]["text_color"] == "#010203"
+    assert cfg["settings"]["highlight_text_color"] == "#fedcba"
+    assert cfg["settings"]["background_color"] == "#222222"
     # Colorbar / symbol / span-border settings + per-scanpath comparison
     # styling must be captured too.
-    assert cfg["coloring"]["fixation_colorbar_orientation"] == "Horizontal"
-    assert cfg["coloring"]["fixation_colorbar_tickangle"] == 30
-    assert cfg["coloring"]["fixation_colorbar_tickfont_size"] == 14
-    assert cfg["coloring"]["show_fixation_colorbar"] is False
-    assert cfg["coloring"]["show_heatmap_colorbar"] is True
-    assert cfg["coloring"]["heatmap_colorbar_tickangle"] == -45
-    assert cfg["highlighting"]["fixation_flags"]["oob"] == {
+    assert cfg["settings"]["fixation_colorbar_orientation"] == "Horizontal"
+    assert cfg["settings"]["fixation_colorbar_tickangle"] == 30
+    assert cfg["settings"]["fixation_colorbar_tickfont_size"] == 14
+    assert cfg["settings"]["show_fixation_colorbar"] is False
+    assert cfg["settings"]["show_heatmap_colorbar"] is True
+    assert cfg["settings"]["heatmap_colorbar_tickangle"] == -45
+    assert cfg["settings"]["fixation_flags"]["oob"] == {
         "mode": "Highlight",
         "symbol": "star",
         "color": "#d62728",
     }
-    assert cfg["highlighting"]["span_border_color"] == "#0a0b0c"
+    assert cfg["settings"]["span_border_color"] == "#0a0b0c"
     assert cfg["compare"][0]["fix_color"] == "#111111"
     assert cfg["compare"][0]["hollow"] is True
     assert cfg["compare"][1]["saccade_style"] == "Solid"
@@ -703,6 +703,77 @@ def test_collect_column_mapping_excludes_uploader_widgets():
         "col_map_words_box_format": "edges",
     }
     json.dumps(mapping)  # must be JSON-serializable
+
+
+def test_sparse_current_file_preserves_unmentioned_edits_and_uses_its_active_colorbar():
+    at = _run(
+        _restore_app,
+        _config={
+            "schema": 11,
+            "settings": {
+                "reverse_x_axis": True,
+                "fixation_colorbar_length_auto": False,
+                "fixation_colorbar_length": 0.4,
+                "fixation_colorbar_thickness": 24,
+                "saccade_style": [],
+                "raw_gaze_color": "#d01020",
+            },
+            "editor_values": {
+                "fixation_colorbar_length": 0.8,
+                "fixation_colorbar_thickness": 11,
+            },
+        },
+        global_illustration_label="Show",
+        global_title_pattern="Saved title",
+    )
+    state = at.session_state
+    assert state["global_reverse_x_axis"] is True
+    assert state["global_illustration_label"] == "Show"
+    assert state["global_title_pattern"] == "Saved title"
+    assert state["global_fixation_colorbar_length"] == 0.4
+    assert state["global_fixation_colorbar_thickness"] == 24
+    assert state["global_raw_gaze_color"] == "#d01020"
+    assert "saccade line style" in state["_skipped"]
+
+
+def test_serializing_a_migration_preserves_the_active_legacy_colorbar():
+    from scanpath_studio.settings_document import read_document
+
+    old = {
+        "schema": 10,
+        "coloring": {"fixation_colorbar_length": 0.4},
+        "design": {
+            "fixation_colorbar_length_auto": False,
+            "fixation_colorbar_length": 0.8,
+        },
+    }
+    restored = _run(_restore_app, _config=old)
+    migrated = _run(_restore_app, _config=read_document(old))
+    assert restored.session_state["global_fixation_colorbar_length"] == 0.8
+    assert migrated.session_state["global_fixation_colorbar_length"] == 0.8
+
+
+def test_current_canvas_only_changes_the_requested_dimension():
+    at = _run(
+        _restore_app,
+        _config={"schema": 11, "canvas_px": {"width": 600}},
+        global_illustration_label="Show",
+        global_monitor_width_mm=500.0,
+    )
+    assert at.session_state["global_canvas_width"] == 600
+    assert at.session_state["global_illustration_label"] == "Show"
+    assert at.session_state["global_monitor_width_mm"] == 500.0
+
+
+def test_a_released_file_cannot_opt_into_current_keys_by_accident():
+    at = _run(
+        _restore_app,
+        _config={"schema": 10, "mode": "replay", "settings": {"show_fixations": False}},
+        single_animate=False,
+        global_show_fix=True,
+    )
+    assert at.session_state["single_animate"] is False
+    assert at.session_state["global_show_fix"] is True
 
 
 class TestConfigMigration:
@@ -936,7 +1007,7 @@ class TestSavedStateCoverage:
             _viz_settings={"heatmap_metric": "duration_ms", "show_raw_gaze": True},
             _clear=[SINGLE_PLAYBACK_SPEED],
         )
-        assert at.session_state["_config"]["layers"]["raw_gaze"] is True
+        assert at.session_state["_config"]["settings"]["show_raw_gaze"] is True
         assert at.session_state["global_show_raw_gaze"] is True
 
     def test_the_file_holds_what_share_file_says_it_does(self):
@@ -956,11 +1027,25 @@ class TestSavedStateCoverage:
             col_map_words_participant="participant_from_a_mapping",
         )
         config = at.session_state["_config"]
-        assert {"selection", "experimental_setup", "layers", "coloring"} <= set(config)
+        assert {"selection", "experimental_setup", "settings"} <= set(config)
+        assert {"show_words", "color_by"} <= config["settings"].keys()
         text = json.dumps(config, default=str)
         assert "reader_in_a_filter" not in text
         assert "participant_from_a_mapping" not in text
         assert not {"filters", "annotations", "column_mapping", "groups"} & set(config)
+
+    def test_current_file_keeps_replay_only_fixations_temporary(self):
+        at = _run(
+            _build_config_app,
+            _figure_settings=_minimal_figure_settings(show_fixations=True),
+            _viz_settings={"heatmap_metric": "duration_ms"},
+            _clear=["_auto_replay_fixations"],
+            single_animate=True,
+            _auto_replay_fixations=True,
+        )
+        assert at.session_state["_config"]["mode"] == "replay"
+        assert at.session_state["_config"]["replay_only_fixations"] is True
+        assert at.session_state["_auto_replay_fixations"] is True
 
     def test_speed_legend_and_blink_flags_round_trip(self):
         from scanpath_studio.session_keys import SINGLE_PLAYBACK_SPEED
@@ -979,8 +1064,8 @@ class TestSavedStateCoverage:
         ss = at.session_state
         # Restored onto an empty frame, so only the data-dependent fields skip.
         assert "playback speed" not in ss["_skipped"]
-        assert ss["_config"]["animation"]["playback_speed"] == 4.0
-        assert ss["_config"]["compare_view"]["legend"] is True
+        assert ss["_config"]["settings"]["playback_speed"] == 4.0
+        assert ss["_config"]["settings"]["show_legend"] is True
         assert ss[SINGLE_PLAYBACK_SPEED] == 4.0
         assert ss["global_show_compare_legend"] is True
         assert ss["global_fixclass_blink_mode"] == "Hide"

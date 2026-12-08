@@ -154,7 +154,7 @@ def _config_roundtrip_app():
         app_version="0.0.0",
         exported_at="2026-09-23T00:00:00",
     )
-    st.session_state["_saved"] = dict(config["raw_gaze"])
+    st.session_state["_saved"] = config["settings"]
     _restore_plot_config(config, pd.DataFrame(), pd.DataFrame())
     st.session_state["_restored"] = {
         key: st.session_state.get(f"global_{key}")
@@ -167,7 +167,11 @@ def test_the_saved_config_round_trips_them():
     at.run(timeout=30)
     assert not at.exception, at.exception
     saved = at.session_state["_saved"]
-    assert (saved["color"], saved["marker_size"], saved["opacity"]) == (
+    assert (
+        saved["raw_gaze_color"],
+        saved["raw_gaze_marker_size"],
+        saved["raw_gaze_opacity"],
+    ) == (
         "#FF00FF",
         7.5,
         0.25,

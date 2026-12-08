@@ -50,6 +50,14 @@ def test_compatible_panels_keep_print_labels_and_common_limits_in_a_restorable_r
         is None
     )
     assert config["coloring"] == {}
+    current = {"schema": 11, "settings": {}, "compare": config["compare"]}
+    pinned = panel_proof.settings(current, proof, keep_limits=True)
+    assert pinned["settings"]["fixation_color_range"] == [20, 300]
+    assert pinned["settings"]["heatmap_range"] == pytest.approx([0, 500])
+    cleared = panel_proof.settings(pinned, proof, keep_limits=False)
+    assert cleared["settings"] == {"heatmap_range": None, "fixation_color_range": None}
+    assert not current["settings"]
+
     monkeypatch.setattr(
         export,
         "render_static_figure_bytes",

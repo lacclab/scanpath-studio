@@ -318,7 +318,7 @@ def test_bulk_export_figures_share_the_scale(sample, contrasting_trials, monkeyp
         configs = [n for n in zf.namelist() if n.endswith("plot_config.json")]
         assert configs
         for name in configs:
-            sizing = json.loads(zf.read(name))["sizing"]
+            sizing = json.loads(zf.read(name))["settings"]
             assert sizing["marker_size_scale"] == "sqrt"
             assert sizing["marker_duration_range"] == [50, 600]
             assert sizing["duration_size_legend"] is True

@@ -72,10 +72,11 @@ def test_the_bundle_plot_config_records_the_samples():
     assert config["raw_gaze"] == {
         "available": True,
         "points": 2,
-        "color": "#888888",
-        "marker_size": 4.0,
-        "opacity": 0.6,
     }
+    settings = config["settings"]
+    assert settings["raw_gaze_color"] == "#888888"
+    assert settings["raw_gaze_marker_size"] == 4.0
+    assert settings["raw_gaze_opacity"] == 0.6
 
 
 def _demo(trial: str) -> AppTest:

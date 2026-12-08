@@ -515,9 +515,10 @@ class TestStoredValues:
             "y",
             {"legend_layout": {"saccades": {"position": "right"}}},
         )
-        assert set(record["legends"]) == set(plots.LEGEND_KINDS)
-        assert record["legends"]["saccades"]["position"] == "right-outside"
-        assert record["legends"]["compare"]["position"] == "auto"
+        legends = record["settings"]["legend_layout"]
+        assert set(legends) == set(plots.LEGEND_KINDS)
+        assert legends["saccades"]["position"] == "right-outside"
+        assert legends["compare"]["position"] == "auto"
 
 
 def test_a_linked_legend_counts_as_a_departure_from_the_design(monkeypatch):

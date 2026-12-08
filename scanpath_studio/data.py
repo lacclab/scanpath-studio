@@ -20,7 +20,7 @@ from collections.abc import Callable, Hashable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from importlib import resources
 from pathlib import Path
-from typing import Any
+from typing import Any, assert_never
 
 import numpy as np
 import pandas as pd
@@ -1309,7 +1309,9 @@ def _preserve_composite_columns(
     return df
 
 
-_BOX_EDGES = ("left", "right", "top", "bottom")
+_WORD_BOX = ALTERNATIVES[TableKind.WORDS]
+_BOX_ORIGIN = _WORD_BOX.groups["origin"]
+_BOX_EDGES = _WORD_BOX.groups["edges"]
 
 
 def _pick_box_edge_set(words: pd.DataFrame) -> dict[str, str] | None:
@@ -1456,7 +1458,7 @@ def propose_word_schema(words: pd.DataFrame) -> dict[str, str | None]:
     return schema
 
 
-_BOX_FIELDS = ("x", "y", "width", "height", *_BOX_EDGES)
+_BOX_FIELDS = (*_BOX_ORIGIN, *_BOX_EDGES)
 
 
 def _holds_no_number(values: pd.Series) -> bool:
@@ -1520,13 +1522,12 @@ def mapping_blockers(table: str, schema: dict) -> list[MappingBlocker]:
     issues = [
         MappingBlocker(f"missing {f.required}", (f.key,))
         for f in FIELDS[TableKind(table)]
-        if f.required and not schema.get(f.key)
+        if f.required is not None and not schema.get(f.key)
     ]
     either = ALTERNATIVES.get(TableKind(table))
-    if either is not None and not any(
-        all(schema.get(key) for key in group) for group in either.groups
-    ):
-        missing = tuple(k for g in either.groups for k in g if not schema.get(k))
+    if either is not None and not either.met_by(schema):
+        groups = either.groups.values()
+        missing = tuple(k for g in groups for k in g if not schema.get(k))
         issues.append(MappingBlocker(either.missing, missing))
     return issues
 
@@ -1775,8 +1776,8 @@ def aggregate_char_boxes(
     if block_col not in group_cols:  # mapped, but not actually on this frame
         block_col = None
 
-    has_xywh = all(schema.get(k) for k in ("x", "y", "width", "height"))
-    has_edges = all(schema.get(k) for k in ("left", "right", "top", "bottom"))
+    has_xywh = all(schema.get(k) for k in _BOX_ORIGIN)
+    has_edges = all(schema.get(k) for k in _BOX_EDGES)
     if not has_xywh and not has_edges:
         return df
 
@@ -2550,39 +2551,48 @@ def mapping_value_preview(
     head = df.head(_PREVIEW_ROWS)[columns].dropna(how="all")
     if head.empty:
         return "No values in the first rows"
-
-    def number(value: float) -> str:
-        return f"{value:,.6g}"
-
-    kind = VALUES.get(field_key)
-    if len(columns) > 1 or kind in (Value.LABEL, Value.NUMBERED):
-        ids = trial_id_series(head, column).drop_duplicates().head(limit)
-        shown = []
-        for index, value in ids.items():
-            source = " + ".join(str(head.at[index, c]) for c in columns)
-            shown.append(value if source == value else f"{source} → {value}")
-        return "Read as IDs: " + ", ".join(shown)
+    # Several columns are always joined into one ID; a key no table has is text.
+    kind = Value.LABEL if len(columns) > 1 else VALUES.get(field_key, Value.TEXT)
     values = head[columns[0]].dropna().head(limit)
-    if kind in (Value.TIME, Value.PIXELS, Value.COUNT, Value.MEASURE):
-        parsed = _to_number(values)
-        if parsed.isna().all():
-            return "Not numbers: " + ", ".join(str(v) for v in values)
-        factor = 1.0
-        unit = ""
-        if kind is Value.TIME:
-            factor, unit = time_unit_ms(columns[0]), " ms"
-        elif kind is Value.PIXELS:
-            unit = " px"
-        shown = []
-        for source, value in zip(values, parsed):
-            if pd.isna(value):
-                shown.append(f"{source} (not a number)")
-            elif factor != 1.0 or (show_time_input and kind is Value.TIME):
-                shown.append(f"{source} → {number(value * factor)}{unit}")
-            else:
-                shown.append(f"{number(value)}{unit}")
-        return ", ".join(shown)
-    return ", ".join(f"“{value}”" for value in values.astype(str))
+    match kind:
+        case Value.LABEL | Value.NUMBERED:
+            ids = trial_id_series(head, column).drop_duplicates().head(limit)
+            shown = []
+            for index, value in ids.items():
+                source = " + ".join(str(head.at[index, c]) for c in columns)
+                shown.append(value if source == value else f"{source} → {value}")
+            return "Read as IDs: " + ", ".join(shown)
+        case Value.TIME:
+            factor = time_unit_ms(columns[0])
+            converted = show_time_input or factor != 1.0
+            return _number_preview(values, " ms", factor, converted=converted)
+        case Value.PIXELS:
+            return _number_preview(values, " px")
+        case Value.COUNT | Value.MEASURE:
+            return _number_preview(values, "")
+        case Value.AMOUNT | Value.TEXT:
+            return ", ".join(f"“{value}”" for value in values.astype(str))
+        case _:
+            assert_never(kind)
+
+
+def _number_preview(
+    values: pd.Series, unit: str, factor: float = 1.0, *, converted: bool = False
+) -> str:
+    """:func:`mapping_value_preview` of numbers, in ``unit`` after ``factor``;
+    ``converted`` shows each value as written beside what it reads as."""
+    parsed = _to_number(values)
+    if parsed.isna().all():
+        return "Not numbers: " + ", ".join(str(v) for v in values)
+    shown = []
+    for source, value in zip(values, parsed):
+        if pd.isna(value):
+            shown.append(f"{source} (not a number)")
+        elif converted:
+            shown.append(f"{source} → {value * factor:,.6g}{unit}")
+        else:
+            shown.append(f"{value:,.6g}{unit}")
+    return ", ".join(shown)
 
 
 #: What becomes of a fixation or word whose mapped numeric cell is unreadable —
@@ -4087,10 +4097,7 @@ def table_kind_of_columns(columns: Iterable[str]) -> str | None:
     EyeLink Fixation Report and Interest Area Report land on opposite sides.
     """
     frame = pd.DataFrame(columns=list(dict.fromkeys(map(str, columns))))
-    words = propose_word_schema(frame)
-    has_box = all(words.get(k) for k in ("x", "y", "width", "height")) or all(
-        words.get(k) for k in _BOX_EDGES
-    )
+    has_box = _WORD_BOX.met_by(propose_word_schema(frame))
     has_duration = bool(propose_fix_schema(frame).get("duration"))
     if has_duration and not has_box:
         return "fixations"

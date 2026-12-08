@@ -3159,10 +3159,9 @@ def _on_palette_change(name: str | None = None) -> None:
 BOX_FORMAT_EDGES = "Edges"
 BOX_FORMAT_ORIGIN = "Origin + size"
 _WORD_BOX = ALTERNATIVES[TableKind.WORDS]
-_BOX_ORIGIN, _BOX_EDGES = _WORD_BOX.groups
 _BOX_SUBFIELDS: dict[str, list[tuple]] = {
-    fmt: [(key, FIELD[TableKind.WORDS, key].label) for key in group]
-    for fmt, group in ((BOX_FORMAT_EDGES, _BOX_EDGES), (BOX_FORMAT_ORIGIN, _BOX_ORIGIN))
+    fmt: [(key, FIELD[TableKind.WORDS, key].label) for key in _WORD_BOX.groups[group]]
+    for fmt, group in ((BOX_FORMAT_EDGES, "edges"), (BOX_FORMAT_ORIGIN, "origin"))
 }
 _ALL_BOX_KEYS = [key for fields in _BOX_SUBFIELDS.values() for key, _ in fields]
 
@@ -3205,7 +3204,7 @@ def _form_spec(table: TableKind, key: str) -> dict:
     spec = {
         "key": key,
         "label": entry.label,
-        "required": bool(entry.required),
+        "required": entry.required is not None,
         "help": entry.help,
     }
     return {**spec, "multi": True} if entry.multi else spec

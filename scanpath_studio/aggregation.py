@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from .data_fields import MEASURES, Measure
+from .data_fields import MEASURES, Measure, TableKind
 from .measures import classify_saccades
 from .multipart import SCREEN_ID, SCREEN_INDEX, grouping_columns, has_screen_identity
 
@@ -100,7 +100,7 @@ def available_measures(
     for m in MEASURES.values():
         if per_word_only and not m.per_word:
             continue
-        frame = words if m.frame == "words" else fixations
+        frame = words if m.frame == TableKind.WORDS else fixations
         if frame is not None and m.column in getattr(frame, "columns", []):
             out.append(m)
     return out
@@ -1807,7 +1807,7 @@ def paired_group_summary(
     rows = []
     for m in measures:
         src = (
-            (words if m.frame == "words" else fixations)
+            (words if m.frame == TableKind.WORDS else fixations)
             if (words is not None or fixations is not None)
             else frame
         )

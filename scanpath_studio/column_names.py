@@ -21,7 +21,12 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 
 from .constants import SAMPLE_INDEX, WORD_KEY
-from .data_fields import BROUGHT_MEASURES, READING_MEASURE_COLUMNS, TableKind
+from .data_fields import (
+    ALTERNATIVES,
+    BROUGHT_MEASURES,
+    READING_MEASURE_COLUMNS,
+    TableKind,
+)
 
 
 def split_field_list(value: str) -> list[str]:
@@ -785,10 +790,11 @@ def from_schema(
         out["word_id"] = _mapped_or(schema, "word_id", GENERATED, "the row order")
         out["text"] = _mapped_or(schema, "text", GENERATED, "w0, w1 … from the word id")
         out["line_idx"] = _mapped_or(schema, "line", GENERATED, "1, a single line")
-        if all(schema.get(k) for k in ("x", "y", "width", "height")):
-            for key in ("x", "y", "width", "height"):
+        box = ALTERNATIVES[TableKind.WORDS].groups
+        if all(schema.get(k) for k in box["origin"]):
+            for key in box["origin"]:
                 out[key] = SourceName((str(schema[key]),))
-        elif all(schema.get(k) for k in ("left", "right", "top", "bottom")):
+        elif all(schema.get(k) for k in box["edges"]):
             left, right = str(schema["left"]), str(schema["right"])
             top, bottom = str(schema["top"]), str(schema["bottom"])
             out["x"], out["y"] = SourceName((left,)), SourceName((top,))

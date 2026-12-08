@@ -320,7 +320,7 @@ from scanpath_studio.data import (
     verbatim_text_plan,
     with_onset_provenance,
 )
-from scanpath_studio.data_fields import BROUGHT_MEASURES
+from scanpath_studio.data_fields import ALTERNATIVES, BROUGHT_MEASURES, FIELD, TableKind
 from scanpath_studio.debug_log import timed
 from scanpath_studio.export import (
     DEFAULT_PRINT_DPI,
@@ -15387,15 +15387,18 @@ _WORD_MAPPING_LABELS = {
     "height": "Box height",
 }
 _FIX_MAPPING_LABELS = {
-    "participant": "Participant ID",
-    "trial": "Trial ID",
-    "x": "X coordinate",
-    "y": "Y coordinate",
-    "duration": "Duration (ms)",
-    "timestamp": "Timestamp (ms)",
-    "fixation_id": "Fixation ID",
-    "text_id": "Text ID",
-    "word_id": "Word ID",
+    key: FIELD[TableKind.FIXATIONS, key].label
+    for key in (
+        "participant",
+        "trial",
+        "x",
+        "y",
+        "duration",
+        "timestamp",
+        "fixation_id",
+        "text_id",
+        "word_id",
+    )
 }
 _RAW_GAZE_MAPPING_LABELS = {spec["key"]: spec["label"] for spec in RAW_GAZE_FIELD_SPECS}
 _MAPPING_TABLES = [
@@ -17242,8 +17245,8 @@ _SETUP_TABLE_NAMES = {
     "fixations": "Fixations table",
     "raw_gaze": "Raw gaze table",
 }
-_BOX_EDGE_KEYS = ("left", "right", "top", "bottom")
-_BOX_ORIGIN_KEYS = ("x", "y", "width", "height")
+_BOX_EDGE_KEYS = ALTERNATIVES[TableKind.WORDS].groups["edges"]
+_BOX_ORIGIN_KEYS = ALTERNATIVES[TableKind.WORDS].groups["origin"]
 
 
 def _setup_file_mapping(

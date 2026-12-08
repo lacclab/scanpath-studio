@@ -16,9 +16,10 @@ number checks, and the measure pickers. Pure: no Streamlit, no pandas.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import KW_ONLY, dataclass
 from enum import StrEnum
 from types import MappingProxyType
+from typing import Literal
 
 
 class TableKind(StrEnum):
@@ -27,11 +28,6 @@ class TableKind(StrEnum):
     WORDS = "words"
     FIXATIONS = "fixations"
     RAW_GAZE = "raw_gaze"
-
-
-WORDS = TableKind.WORDS
-FIXATIONS = TableKind.FIXATIONS
-RAW_GAZE = TableKind.RAW_GAZE
 
 
 class Value(StrEnum):
@@ -74,8 +70,6 @@ class Place(StrEnum):
     #: The reading measures' own group, so thirteen optional fields never
     #: stretch the required ones apart.
     MEASURE = "measure"
-    #: One edge of the word box, drawn in the box's row (:data:`ALTERNATIVES`).
-    BOX = "box"
     #: Resolved from auto-detection, never drawn: per-screen bookkeeping only a
     #: multipart export carries, under the canonical names detection finds.
     RESOLVED = "resolved"
@@ -97,9 +91,10 @@ class Field:
     candidates: tuple[str, ...] = ()
     value: Value = Value.TEXT
     help: str = ""
+    _: KW_ONLY
     #: What "missing …" calls the field when a mapping cannot do without it;
-    #: ``""`` for an optional field.
-    required: str = ""
+    #: ``None`` for an optional field.
+    required: str | None = None
     #: Several columns can be picked and joined into one id.
     multi: bool = False
     #: What the column mapped to it should hold, said when most of its values
@@ -116,11 +111,16 @@ class Alternatives:
     """A requirement that any one complete group of fields satisfies."""
 
     label: str
-    groups: tuple[tuple[str, ...], ...]
+    #: Each group by name.
+    groups: Mapping[str, tuple[str, ...]]
     #: The blocker's message when no group is complete.
     missing: str
     #: The mapping form's tooltip, where the requirement is one row.
     help: str = ""
+
+    def met_by(self, schema: Mapping[str, object]) -> bool:
+        """Whether ``schema`` maps every field of some group."""
+        return any(all(schema.get(key) for key in g) for g in self.groups.values())
 
 
 @dataclass(frozen=True)
@@ -131,16 +131,18 @@ class Measure:
     ``word_id``, or a per-fixation measure. ``is_rate`` marks a 0/1 flag
     aggregated as a rate (skip, regression). A per-word measure a dataset can
     bring also has the optional Words-table field's ``short`` label, its full
-    ``name`` and the column names auto-detection tries for it, EyeLink Data
-    Viewer's interest-area report name (``IA_*``) first.
+    ``name`` and the column names auto-detection tries for it, first the one its
+    help names: EyeLink Data Viewer's interest-area report name (``IA_*``) where
+    the report has the measure.
     """
 
     key: str
     label: str
-    frame: TableKind
+    frame: Literal[TableKind.WORDS, TableKind.FIXATIONS]
     column: str
     #: The axis label's unit: "ms", "px", "letters", or "" (a count or rate).
     unit: str
+    _: KW_ONLY
     is_rate: bool = False
     short: str = ""
     name: str = ""
@@ -151,7 +153,7 @@ class Measure:
     @property
     def per_word(self) -> bool:
         """Whether it supports the per-word profile views."""
-        return self.frame is TableKind.WORDS
+        return self.frame == TableKind.WORDS
 
     @property
     def schema_key(self) -> str:
@@ -177,7 +179,7 @@ MEASURES: Mapping[str, Measure] = MappingProxyType(
             Measure(
                 "tfd",
                 "Total fixation duration — TFD",
-                WORDS,
+                TableKind.WORDS,
                 "total_fixation_duration_ms",
                 "ms",
                 short="TFD",
@@ -192,7 +194,7 @@ MEASURES: Mapping[str, Measure] = MappingProxyType(
             Measure(
                 "ffd",
                 "First fixation duration — FFD",
-                WORDS,
+                TableKind.WORDS,
                 "first_fixation_ms",
                 "ms",
                 short="FFD",
@@ -207,7 +209,7 @@ MEASURES: Mapping[str, Measure] = MappingProxyType(
             Measure(
                 "fprt",
                 "First-pass reading time — FPRT",
-                WORDS,
+                TableKind.WORDS,
                 "first_pass_gaze_duration_ms",
                 "ms",
                 short="FPRT",
@@ -223,7 +225,7 @@ MEASURES: Mapping[str, Measure] = MappingProxyType(
             Measure(
                 "rpd",
                 "Regression-path duration — RPD",
-                WORDS,
+                TableKind.WORDS,
                 "regression_path_duration_ms",
                 "ms",
                 short="RPD",
@@ -239,7 +241,7 @@ MEASURES: Mapping[str, Measure] = MappingProxyType(
             Measure(
                 "nfix",
                 "Fixations per word",
-                WORDS,
+                TableKind.WORDS,
                 "n_fixations",
                 "",
                 short="Fixation count",
@@ -249,7 +251,7 @@ MEASURES: Mapping[str, Measure] = MappingProxyType(
             Measure(
                 "skip",
                 "Skip rate",
-                WORDS,
+                TableKind.WORDS,
                 "skip_flag",
                 "",
                 is_rate=True,
@@ -260,7 +262,7 @@ MEASURES: Mapping[str, Measure] = MappingProxyType(
             Measure(
                 "reg_in",
                 "Regression-in rate",
-                WORDS,
+                TableKind.WORDS,
                 "regression_in_flag",
                 "",
                 is_rate=True,
@@ -271,7 +273,7 @@ MEASURES: Mapping[str, Measure] = MappingProxyType(
             Measure(
                 "reg_out",
                 "Regression-out rate",
-                WORDS,
+                TableKind.WORDS,
                 "regression_out_flag",
                 "",
                 is_rate=True,
@@ -282,7 +284,7 @@ MEASURES: Mapping[str, Measure] = MappingProxyType(
             Measure(
                 "landing_position",
                 "Initial landing position",
-                WORDS,
+                TableKind.WORDS,
                 "initial_landing_position",
                 "letters",
                 short="Landing position",
@@ -295,7 +297,7 @@ MEASURES: Mapping[str, Measure] = MappingProxyType(
             Measure(
                 "landing_distance",
                 "Centered landing distance",
-                WORDS,
+                TableKind.WORDS,
                 "initial_landing_distance",
                 "letters",
                 short="Landing distance",
@@ -305,7 +307,7 @@ MEASURES: Mapping[str, Measure] = MappingProxyType(
             Measure(
                 "reg_in_count",
                 "Regressions into word",
-                WORDS,
+                TableKind.WORDS,
                 "number_of_regressions_in",
                 "",
                 short="Regressions in (n)",
@@ -319,7 +321,7 @@ MEASURES: Mapping[str, Measure] = MappingProxyType(
             Measure(
                 "second_pass",
                 "Second-pass duration",
-                WORDS,
+                TableKind.WORDS,
                 "second_pass_duration_ms",
                 "ms",
                 short="Second pass",
@@ -329,7 +331,7 @@ MEASURES: Mapping[str, Measure] = MappingProxyType(
             Measure(
                 "single_fix",
                 "Single-fixation duration",
-                WORDS,
+                TableKind.WORDS,
                 "single_fixation_duration_ms",
                 "ms",
                 short="Single fixation",
@@ -341,13 +343,19 @@ MEASURES: Mapping[str, Measure] = MappingProxyType(
                 ),
                 unfixated_blank=True,
             ),
-            Measure("fix_dur", "Fixation duration", FIXATIONS, "duration_ms", "ms"),
+            Measure(
+                "fix_dur", "Fixation duration", TableKind.FIXATIONS, "duration_ms", "ms"
+            ),
             # "px" is right: `saccade_amplitude` is always the pixel distance
             # between consecutive fixations. EyeLink's degree-valued amplitudes
             # normalize to `next_/prev_saccade_amplitude_deg` and never reach this
             # measure, so the axis label can't disagree with the data.
             Measure(
-                "sacc_amp", "Saccade amplitude", FIXATIONS, "saccade_amplitude", "px"
+                "sacc_amp",
+                "Saccade amplitude",
+                TableKind.FIXATIONS,
+                "saccade_amplitude",
+                "px",
             ),
         )
     }
@@ -456,12 +464,6 @@ _TRIAL_HELP = (
     "(e.g. participant + text + repeated reading); their values are joined "
     "into one ID. Pick the same columns in every table so trials line up."
 )
-_CANVAS_WIDTH_HELP = (
-    "Recorded canvas width in pixels; must be constant within a screen."
-)
-_CANVAS_HEIGHT_HELP = (
-    "Recorded canvas height in pixels; must be constant within a screen."
-)
 
 
 def _shared(table: TableKind) -> tuple[Field, ...]:
@@ -474,12 +476,12 @@ def _shared(table: TableKind) -> tuple[Field, ...]:
             PARTICIPANT_CANDIDATES,
             Value.LABEL,
             {
-                WORDS: "Which participant produced this row. Omit for word boxes "
-                "shared by all participants.",
-                FIXATIONS: "Which participant produced this fixation. Leave empty "
-                "for a single participant.",
-                RAW_GAZE: "Which participant produced this gaze sample. Leave empty "
-                "for a single participant.",
+                TableKind.WORDS: "Which participant produced this row. Omit for "
+                "word boxes shared by all participants.",
+                TableKind.FIXATIONS: "Which participant produced this fixation. "
+                "Leave empty for a single participant.",
+                TableKind.RAW_GAZE: "Which participant produced this gaze sample. "
+                "Leave empty for a single participant.",
             }[table],
         ),
         Field(
@@ -499,18 +501,19 @@ def _shared(table: TableKind) -> tuple[Field, ...]:
             SCREEN_ID_CANDIDATES,
             Value.LABEL,
             {
-                WORDS: "Which screen of a multi-screen trial this word is on. Leave "
-                "empty for one-screen trials.",
-                FIXATIONS: "Which screen of a multi-screen trial this fixation is "
-                "on. Map it in the Words table too.",
-                RAW_GAZE: "Which screen of a multi-screen trial this sample is on.",
+                TableKind.WORDS: "Which screen of a multi-screen trial this word is "
+                "on. Leave empty for one-screen trials.",
+                TableKind.FIXATIONS: "Which screen of a multi-screen trial this "
+                "fixation is on. Map it in the Words table too.",
+                TableKind.RAW_GAZE: "Which screen of a multi-screen trial this "
+                "sample is on.",
             }[table],
             place=Place.ADVANCED,
         ),
     )
 
 
-def _canvas(table: TableKind, *, holds: bool) -> tuple[Field, ...]:
+def _canvas(table: TableKind) -> tuple[Field, ...]:
     """The two per-screen canvas fields."""
     return (
         Field(
@@ -519,8 +522,8 @@ def _canvas(table: TableKind, *, holds: bool) -> tuple[Field, ...]:
             "Screen canvas width",
             CANVAS_WIDTH_CANDIDATES,
             Value.PIXELS,
-            _CANVAS_WIDTH_HELP,
-            holds="screen widths in pixels" if holds else "",
+            "Recorded canvas width in pixels; must be constant within a screen.",
+            holds="screen widths in pixels",
             place=Place.RESOLVED,
         ),
         Field(
@@ -529,31 +532,57 @@ def _canvas(table: TableKind, *, holds: bool) -> tuple[Field, ...]:
             "Screen canvas height",
             CANVAS_HEIGHT_CANDIDATES,
             Value.PIXELS,
-            _CANVAS_HEIGHT_HELP,
-            holds="screen heights in pixels" if holds else "",
+            "Recorded canvas height in pixels; must be constant within a screen.",
+            holds="screen heights in pixels",
             place=Place.RESOLVED,
         ),
     )
 
 
 def _box_edge(key: str, label: str, candidates: tuple[str, ...], holds: str) -> Field:
+    return Field(TableKind.WORDS, key, label, candidates, Value.PIXELS, holds=holds)
+
+
+def _measure_field(m: Measure) -> Field:
+    """A measure a dataset brings, as an optional Words-table field.
+
+    Its label is the short one, as the measures share two lines; the full name
+    and the column it is detected from are the hover. The app's own canonical
+    name is a candidate too, right after the first, so a table the app itself
+    wrote (an exported words.csv, a normalized frame handed to the API) keeps
+    its measures instead of having the key proposed empty — which
+    `data._apply_reading_measures` reads as "absent"."""
+    first, *rest = m.candidates
+    source = f"EyeLink's `{first}`" if first.startswith("IA_") else f"`{first}`"
     return Field(
-        WORDS, key, label, candidates, Value.PIXELS, holds=holds, place=Place.BOX
+        TableKind.WORDS,
+        m.schema_key,
+        m.short,
+        (first, m.column, *rest),
+        Value.MEASURE,
+        f"{m.name}. Detected from {source} or a similarly named column. Leave "
+        "empty if your report doesn't have it.",
+        place=Place.MEASURE,
     )
 
 
 _WORD_FIELDS = (
-    *_shared(WORDS),
+    *_shared(TableKind.WORDS),
+    # `screen_index` is not on the form, and the form does not carry it from the
+    # proposal into the schema it returns. The *column* is still load-bearing:
+    # `multipart.normalize_screen_identity` derives it from first appearance,
+    # and the public corpora in `datasets.py` stamp it straight onto the frames
+    # — neither goes through a mapping.
     Field(
-        WORDS,
+        TableKind.WORDS,
         "screen_index",
         candidates=SCREEN_INDEX_CANDIDATES,
         value=Value.COUNT,
         place=Place.OFF,
     ),
-    *_canvas(WORDS, holds=True),
+    *_canvas(TableKind.WORDS),
     Field(
-        WORDS,
+        TableKind.WORDS,
         "text_id",
         "Text ID",
         TEXT_ID_CANDIDATES,
@@ -562,7 +591,7 @@ _WORD_FIELDS = (
         "empty, the trial ID is used.",
     ),
     Field(
-        WORDS,
+        TableKind.WORDS,
         "word_id",
         "Word ID",
         # `word_idx` / `char_idx` are MultiplEYE's word- and character-level
@@ -577,14 +606,14 @@ _WORD_FIELDS = (
         word_key=True,
     ),
     Field(
-        WORDS,
+        TableKind.WORDS,
         "text",
         "Word text",
         TEXT_CANDIDATES,
         help="The word's text; drawn on the stimulus and shown in tooltips.",
     ),
     Field(
-        WORDS,
+        TableKind.WORDS,
         "line",
         "Line index",
         ("line_idx", "line", "line_index", "IA_LINE_ID"),
@@ -639,7 +668,7 @@ _WORD_FIELDS = (
     # answer blocks). Without it, two blocks' word 0 would aggregate into one
     # merged box.
     Field(
-        WORDS,
+        TableKind.WORDS,
         "block",
         "AOI block",
         value=Value.LABEL,
@@ -648,25 +677,7 @@ _WORD_FIELDS = (
         "screens. Used only when merging character boxes into word boxes.",
         place=Place.ADVANCED,
     ),
-    # A measure the dataset brings, one optional field each. Short labels, as
-    # they share two lines; the full name and the EyeLink column are the hover.
-    # The app's own canonical name is a candidate too, right after EyeLink's,
-    # so a table the app itself wrote (an exported words.csv, a normalized frame
-    # handed to the API) keeps its measures instead of having the key proposed
-    # empty — which `data._apply_reading_measures` reads as "absent".
-    *(
-        Field(
-            WORDS,
-            m.schema_key,
-            m.short,
-            (m.candidates[0], m.column, *m.candidates[1:]),
-            Value.MEASURE,
-            f"{m.name}. Detected from EyeLink's `{m.candidates[0]}` or a similarly "
-            "named column. Leave empty if your report doesn't have it.",
-            place=Place.MEASURE,
-        )
-        for m in BROUGHT_MEASURES
-    ),
+    *(_measure_field(m) for m in BROUGHT_MEASURES),
 )
 
 # `location_x` / `location_y` are MultiplEYE's fixation pixel coordinates.
@@ -677,9 +688,10 @@ _WORD_FIELDS = (
 # reported as fractions by `data.screen_fraction_issues`, which is as far as the
 # load can go without knowing the screen size.
 _FIX_FIELDS = (
-    *_shared(FIXATIONS),
+    *_shared(TableKind.FIXATIONS),
+    # Off the form, as in the Words table.
     Field(
-        FIXATIONS,
+        TableKind.FIXATIONS,
         "screen_index",
         candidates=SCREEN_INDEX_CANDIDATES,
         value=Value.COUNT,
@@ -689,7 +701,7 @@ _FIX_FIELDS = (
     # same fixations, and the parent-trial timestamp already orders every screen.
     # Detection still carries it for the corpora that ship one.
     Field(
-        FIXATIONS,
+        TableKind.FIXATIONS,
         "screen_timestamp",
         candidates=(
             "screen_timestamp_ms",
@@ -701,7 +713,7 @@ _FIX_FIELDS = (
         place=Place.OFF,
     ),
     Field(
-        FIXATIONS,
+        TableKind.FIXATIONS,
         "screen_fixation_id",
         "Screen-local fixation ID",
         (
@@ -715,9 +727,9 @@ _FIX_FIELDS = (
         "fixation ID is kept as well.",
         place=Place.RESOLVED,
     ),
-    *_canvas(FIXATIONS, holds=True),
+    *_canvas(TableKind.FIXATIONS),
     Field(
-        FIXATIONS,
+        TableKind.FIXATIONS,
         "text_id",
         "Text ID",
         TEXT_ID_CANDIDATES,
@@ -726,7 +738,7 @@ _FIX_FIELDS = (
         "selection.",
     ),
     Field(
-        FIXATIONS,
+        TableKind.FIXATIONS,
         "fixation_id",
         "Fixation ID",
         (
@@ -743,7 +755,7 @@ _FIX_FIELDS = (
         holds="fixation numbers",
     ),
     Field(
-        FIXATIONS,
+        TableKind.FIXATIONS,
         "timestamp",
         "Timestamp (ms)",
         (
@@ -765,7 +777,7 @@ _FIX_FIELDS = (
         holds="fixation start times",
     ),
     Field(
-        FIXATIONS,
+        TableKind.FIXATIONS,
         "duration",
         "Duration (ms)",
         (
@@ -785,7 +797,7 @@ _FIX_FIELDS = (
         holds="fixation durations",
     ),
     Field(
-        FIXATIONS,
+        TableKind.FIXATIONS,
         "x",
         "X coordinate",
         (
@@ -805,7 +817,7 @@ _FIX_FIELDS = (
         holds="horizontal gaze positions in pixels",
     ),
     Field(
-        FIXATIONS,
+        TableKind.FIXATIONS,
         "y",
         "Y coordinate",
         (
@@ -825,7 +837,7 @@ _FIX_FIELDS = (
         holds="vertical gaze positions in pixels",
     ),
     Field(
-        FIXATIONS,
+        TableKind.FIXATIONS,
         "word_id",
         "Word ID",
         FIX_WORD_ID_CANDIDATES,
@@ -837,27 +849,29 @@ _FIX_FIELDS = (
         holds="the ID of the word fixated",
         word_key=True,
     ),
+    # There is deliberately no noise-flag field: it would silently drop fixations
+    # with no UI to undo it.
 )
 
 # Tobii Pro Lab `Gaze point X [DACS px]`, Tobii Studio `GazePointX`, Pupil Labs
 # Neon `gaze x [px]`, SMI raw IDF `L POR X [px]` (left eye first; the right eye
 # is the fallback when only it was recorded).
 _RAW_GAZE_FIELDS = (
-    *_shared(RAW_GAZE),
+    *_shared(TableKind.RAW_GAZE),
     Field(
-        RAW_GAZE,
+        TableKind.RAW_GAZE,
         "screen_index",
         "Screen number",
         SCREEN_INDEX_CANDIDATES,
         Value.COUNT,
         "The order in which the screens appeared in this trial, starting at 1.",
     ),
-    *_canvas(RAW_GAZE, holds=False),
+    *_canvas(TableKind.RAW_GAZE),
     # Text ID and Word ID round out the row to the identity fields the other
     # tables map. Both optional: a raw-gaze-only dataset with no such column
     # works without them (see `data.normalize_raw_gaze`).
     Field(
-        RAW_GAZE,
+        TableKind.RAW_GAZE,
         "text_id",
         "Text ID",
         TEXT_ID_CANDIDATES,
@@ -866,7 +880,7 @@ _RAW_GAZE_FIELDS = (
         "trial ID is used.",
     ),
     Field(
-        RAW_GAZE,
+        TableKind.RAW_GAZE,
         "word_id",
         "Word ID",
         FIX_WORD_ID_CANDIDATES,
@@ -875,14 +889,14 @@ _RAW_GAZE_FIELDS = (
         "does not assign gaze samples to words.",
     ),
     Field(
-        RAW_GAZE,
+        TableKind.RAW_GAZE,
         "text",
         "Word text",
         TEXT_CANDIDATES,
         help="Optional word/label associated with the sample.",
     ),
     Field(
-        RAW_GAZE,
+        TableKind.RAW_GAZE,
         "x",
         "X coordinate",
         ("x", "FPOGX", "gaze_x", "gaze_point_x", "l_por_x", "r_por_x"),
@@ -891,7 +905,7 @@ _RAW_GAZE_FIELDS = (
         required="X",
     ),
     Field(
-        RAW_GAZE,
+        TableKind.RAW_GAZE,
         "y",
         "Y coordinate",
         ("y", "FPOGY", "gaze_y", "gaze_point_y", "l_por_y", "r_por_y"),
@@ -900,7 +914,7 @@ _RAW_GAZE_FIELDS = (
         required="Y",
     ),
     Field(
-        RAW_GAZE,
+        TableKind.RAW_GAZE,
         "timestamp",
         "Timestamp (ms)",
         (
@@ -916,14 +930,14 @@ _RAW_GAZE_FIELDS = (
         "order and are numbered 1, 2, … per trial, with no time.",
     ),
     Field(
-        RAW_GAZE,
+        TableKind.RAW_GAZE,
         "eye",
         "Tracked eye",
         ("eye", "EYE_TRACKED", "EYE_USED"),
         help="The eye that produced each sample.",
     ),
     Field(
-        RAW_GAZE,
+        TableKind.RAW_GAZE,
         "pupil_area",
         "Pupil area",
         ("pupil_area",),
@@ -931,7 +945,7 @@ _RAW_GAZE_FIELDS = (
         "Pupil area in the units reported by the tracker.",
     ),
     Field(
-        RAW_GAZE,
+        TableKind.RAW_GAZE,
         "pupil_diameter",
         "Pupil diameter",
         ("pupil_diameter",),
@@ -942,7 +956,11 @@ _RAW_GAZE_FIELDS = (
 
 #: Every table's fields, in the order auto-detection reports them.
 FIELDS: Mapping[TableKind, tuple[Field, ...]] = MappingProxyType(
-    {WORDS: _WORD_FIELDS, FIXATIONS: _FIX_FIELDS, RAW_GAZE: _RAW_GAZE_FIELDS}
+    {
+        TableKind.WORDS: _WORD_FIELDS,
+        TableKind.FIXATIONS: _FIX_FIELDS,
+        TableKind.RAW_GAZE: _RAW_GAZE_FIELDS,
+    }
 )
 FIELD: Mapping[tuple[TableKind, str], Field] = MappingProxyType(
     {(f.table, f.key): f for table in FIELDS.values() for f in table}
@@ -958,16 +976,19 @@ NUMERIC_SCHEMA_FIELDS = frozenset(key for key, value in VALUES.items() if value.
 #: The requirement a table meets with any one complete group of fields.
 ALTERNATIVES: Mapping[TableKind, Alternatives] = MappingProxyType(
     {
-        WORDS: Alternatives(
+        TableKind.WORDS: Alternatives(
             "Word box",
-            (("x", "y", "width", "height"), ("left", "right", "top", "bottom")),
+            {
+                "origin": ("x", "y", "width", "height"),
+                "edges": ("left", "right", "top", "bottom"),
+            },
             "missing Word box (its edges, or x/y with width and height)",
             "Bounding box of each word/AOI. Edges: left/right/top/bottom (EyeLink "
             "IA_*). Origin + size: x/y/width/height.",
         ),
-        FIXATIONS: Alternatives(
+        TableKind.FIXATIONS: Alternatives(
             "Fixation location",
-            (("x", "y"), ("word_id",)),
+            {"position": ("x", "y"), "word": ("word_id",)},
             "missing X and Y, or a Word ID to place each fixation at its word's center",
         ),
     }
@@ -978,7 +999,7 @@ BOX_ROW = "box"
 #: Each table's rows on the mapping form, in order.
 FORM_ORDER: Mapping[TableKind, tuple[str, ...]] = MappingProxyType(
     {
-        WORDS: (
+        TableKind.WORDS: (
             "participant",
             "trial",
             "screen_id",
@@ -992,7 +1013,7 @@ FORM_ORDER: Mapping[TableKind, tuple[str, ...]] = MappingProxyType(
             BOX_ROW,
             *READING_MEASURE_KEYS,
         ),
-        FIXATIONS: (
+        TableKind.FIXATIONS: (
             "participant",
             "trial",
             "screen_id",
@@ -1007,7 +1028,7 @@ FORM_ORDER: Mapping[TableKind, tuple[str, ...]] = MappingProxyType(
             "canvas_width",
             "canvas_height",
         ),
-        RAW_GAZE: tuple(f.key for f in _RAW_GAZE_FIELDS),
+        TableKind.RAW_GAZE: tuple(f.key for f in _RAW_GAZE_FIELDS),
     }
 )
 

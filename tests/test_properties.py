@@ -1916,5 +1916,7 @@ def test_a_brought_measure_keeps_its_values_under_its_own_column(pick):
         if measure.column in wrote:
             read = out[measure.column].astype(float).tolist()
             assert read == [float(v) for v in wrote[measure.column]], measure.key
+            if measure.is_rate:
+                assert out[measure.column].dtype == "boolean", measure.key
         else:
             assert measure.column not in out.columns, measure.key

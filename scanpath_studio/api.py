@@ -327,7 +327,7 @@ def _required_fields(kind: str) -> list[DataField]:
 def _alternative_groups(kind: str) -> tuple[tuple[str, ...], ...]:
     """The groups of which one must be complete (the word box's two encodings)."""
     either = ALTERNATIVES.get(TableKind(kind))
-    return either.groups if either else ()
+    return tuple(either.groups.values()) if either else ()
 
 
 def _column_preview(frame: pd.DataFrame, limit: int = 40) -> str:
@@ -366,7 +366,8 @@ def _schema_skeleton_mapping(kind: str, schema: dict) -> dict:
     not just the ones that failed."""
     keys = [f.key for f in _required_fields(kind)]
     if groups := _alternative_groups(kind):
-        # Suggest whichever coordinate convention is closest to complete.
+        # Suggest whichever coordinate convention is closest to complete; a tie
+        # goes to the first (the word box's origin + size).
         best = min(
             groups,
             key=lambda group: sum(1 for key in group if not schema.get(key)),

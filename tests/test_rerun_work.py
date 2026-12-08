@@ -59,6 +59,8 @@ DATA_WORK = [
     (measures, "enrich_fixations"),
     (measures, "assign_fixations_to_words"),
     (aggregation, "corpus_overview"),
+    # Per participant's Reading summary, one reader's headline numbers.
+    (aggregation, "reader_summary"),
     # The Comparisons subtab's options and matches, each a pass over the pool.
     (tabs, "_generation_column_options"),
     (tabs, "_collect_generations"),
@@ -142,6 +144,10 @@ VIEWS = {
         f"corpus · {name}": (_VIEW_CORPUS, {CORPUS_SUBTAB: name})
         for name in ("Overview", "Per text", "Per participant", "Groups")
     },
+    "corpus · Per participant · Reading summary": (
+        _VIEW_CORPUS,
+        {CORPUS_SUBTAB: "Per participant", "prdr_view": "Reading summary"},
+    ),
     **{
         f"data · {name}": (_VIEW_DATA, {DATA_INSPECTION_KEY: name})
         for name in ("Overview", "Tables", "Data checks", "Annotations")

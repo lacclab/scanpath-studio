@@ -9676,6 +9676,11 @@ def _c_cohort_summary(_words, _fix, fwkey, ffkey):
     return reader_summary_table(_words, _fix)
 
 
+@st.cache_data(show_spinner=False, max_entries=32)
+def _c_reader_summary(_words, _fix, fwkey, ffkey, pid):
+    return reader_summary(_words, _fix, pid)
+
+
 @st.cache_data(show_spinner=False)
 def _c_trial_summary(_words, _fix, fwkey, ffkey):
     return trial_summary_table(_words, _fix)
@@ -12195,10 +12200,9 @@ def _render_reader_comparison(r: _ReaderScope) -> None:
 def _render_reading_summary(r: _ReaderScope) -> None:
     """Reading summary: this participant's headline numbers, ranked among the others."""
     words, fix_e, pid = r.ctx.words, r.fixations, r.pid
-    summary = reader_summary(words, fix_e, pid)
-    cohort = _c_cohort_summary(
-        words, fix_e, frame_fingerprint(words), frame_fingerprint(fix_e)
-    )
+    keys = frame_fingerprint(words), frame_fingerprint(fix_e)
+    summary = _c_reader_summary(words, fix_e, *keys, pid)
+    cohort = _c_cohort_summary(words, fix_e, *keys)
     speed_estimated = summary.get("reading_time_source") == READING_TIME_ESTIMATED
     if speed_estimated:
         st.caption(

@@ -548,10 +548,10 @@ def _measure_field(m: Measure) -> Field:
 
     Its label is the short one, as the measures share two lines; the full name
     and the column it is detected from are the hover. The app's own canonical
-    name is a candidate too, right after the first, so a table the app itself
-    wrote (an exported words.csv, a normalized frame handed to the API) keeps
-    its measures instead of having the key proposed empty — which
-    `data._apply_reading_measures` reads as "absent"."""
+    name is a candidate too, right after the first unless it is the first, so
+    a table the app itself wrote (an exported words.csv, a normalized frame
+    handed to the API) keeps its measures instead of having the key proposed
+    empty — which `data._apply_reading_measures` reads as "absent"."""
     first, *rest = m.candidates
     source = f"EyeLink's `{first}`" if first.startswith("IA_") else f"`{first}`"
     return Field(

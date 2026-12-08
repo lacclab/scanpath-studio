@@ -15548,7 +15548,7 @@ def _remap_proposed(schema: dict | None, frame_columns, canon: dict) -> dict:
     for key, canonical in canon.items():
         if canonical not in cols:
             proposed[key] = None
-        elif is_word_box and key in ("x", "y", "width", "height"):
+        elif is_word_box and key in _BOX_ORIGIN_KEYS:
             proposed[key] = canonical
         elif key in READING_MEASURE_KEYS:
             # A stored measure column is what the dataset brought, even in a
@@ -16230,10 +16230,8 @@ def box_edges_note(stored: dict) -> str | None:
     when the box was read as x/y/width/height to begin with.
     """
     names = ColumnNames.from_payload((stored.get("column_names") or {}).get("words"))
-    restated, _unresolved = source_schema(
-        {"x": "x", "y": "y", "width": "width", "height": "height"}, names
-    )
-    edges = [(restated or {}).get(side) for side in ("left", "right", "top", "bottom")]
+    restated, _unresolved = source_schema({key: key for key in _BOX_ORIGIN_KEYS}, names)
+    edges = [(restated or {}).get(side) for side in _BOX_EDGE_KEYS]
     if not all(isinstance(edge, str) for edge in edges):
         return None
     left, right, top, bottom = edges

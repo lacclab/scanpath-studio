@@ -78,6 +78,29 @@ def test_a_demo_compare_link_naming_no_screens_opens_both_paragraphs():
     assert tuple(at.session_state["single_compare_fix_range"]) == (14, 21)
 
 
+def test_an_invalid_legacy_window_keeps_each_existing_window():
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
+    at.query_params.update(
+        ui="full",
+        source="demo",
+        participant=READER,
+        trial_id=TRIAL,
+        fix_range="0,3",
+        compare=f"{READER_B}:{TRIAL_B}",
+        cmp_b_fix_range="1.5,2",
+    )
+    for key, window in (
+        ("single_fix_range", (10, 17)),
+        ("single_compare_fix_range", (14, 21)),
+    ):
+        at.session_state[key] = window
+        at.session_state[f"{key}_user_set"] = True
+    at.run().run()
+    assert not at.exception, at.exception
+    assert tuple(at.session_state["single_fix_range"]) == (10, 17)
+    assert tuple(at.session_state["single_compare_fix_range"]) == (14, 21)
+
+
 def test_a_compare_link_naming_no_dataset_opens_b_like_a():
     """With no `source`, the link opens the demo, B in A's dataset with it."""
     at = _open(participant=READER, trial_id=TRIAL, compare=f"{READER_B}:{TRIAL_B}")

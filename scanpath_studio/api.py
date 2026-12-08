@@ -101,6 +101,7 @@ from .figure_fields import (  # noqa: E402
     FIELDS,
     Context,
     accepted,
+    fixation_window,
     limits,
     parse,
     parse_all,
@@ -2194,8 +2195,15 @@ def _select_part(
     )
 
 
+def _requested_window(value: object) -> tuple[int, int] | None:
+    return fixation_window(value) if value is not None else None
+
+
 def _apply_fix_index_range(
-    trial_fixations: pd.DataFrame, fix_index_range, pid: str, tid: str
+    trial_fixations: pd.DataFrame,
+    fix_index_range: tuple[int, int] | None,
+    pid: str,
+    tid: str,
 ) -> pd.DataFrame:
     """Window the trial to fixations ``start..end`` of ``order_in_trial``.
 
@@ -2204,21 +2212,7 @@ def _apply_fix_index_range(
     than silently drawing an empty scanpath when the window misses the trial."""
     if fix_index_range is None:
         return trial_fixations
-    if not isinstance(fix_index_range, (tuple, list)) or len(fix_index_range) != 2:
-        raise ValueError(
-            f"fix_index_range must be a (start, end) pair of 1-based fixation "
-            f"indices, got {fix_index_range!r}."
-        )
-    try:
-        lo, hi = int(fix_index_range[0]), int(fix_index_range[1])
-    except (TypeError, ValueError) as exc:
-        raise ValueError(
-            f"fix_index_range bounds must be integers, got {fix_index_range!r}."
-        ) from exc
-    if lo > hi:
-        raise ValueError(
-            f"fix_index_range={fix_index_range!r} is empty: start {lo} is after end {hi}."
-        )
+    lo, hi = fix_index_range
     if trial_fixations.empty:
         return trial_fixations
     if "order_in_trial" not in trial_fixations.columns:
@@ -2887,6 +2881,7 @@ def plot_scanpath(
     # Window first, correct second — the app's order (tabs._slice_fix_range runs
     # before alignment.correct), so a windowed correction sees only the kept
     # fixations.
+    fix_index_range = _requested_window(fix_index_range)
     trial_fixations = _apply_fix_index_range(trial_fixations, fix_index_range, pid, tid)
     settings = _figure_kwargs(figure_overrides)
     label_mode = str(illustration_label).capitalize()
@@ -3153,6 +3148,7 @@ def animate_scanpath(
         ).dropna()
         if not full_order.empty:
             full_fix_range = (int(full_order.min()), int(full_order.max()))
+    fix_index_range = _requested_window(fix_index_range)
     trial_fixations = _apply_fix_index_range(trial_fixations, fix_index_range, pid, tid)
     # A's screen: a stated `setup`, else `canvas_size`, else read off the data —
     # the order `compare_scanpaths` resolves it in, and what the screen gate
@@ -3212,6 +3208,9 @@ def animate_scanpath(
         order_b = pd.to_numeric(fixations_b["order_in_trial"], errors="coerce").dropna()
         if not order_b.empty:
             full_fix_range_b = (int(order_b.min()), int(order_b.max()))
+    fix_index_range_b = (
+        _requested_window(fix_index_range_b) if fixations_b is not None else None
+    )
     if fix_index_range_b is not None and fixations_b is not None:
         pid_b, tid_b = (str(v) for v in (trial_b or ("B", "B")))
         fixations_b = _apply_fix_index_range(
@@ -3960,6 +3959,8 @@ def compare_scanpaths(
             if not trial_fix_b.empty
             else pid_b
         )
+    fix_index_range = _requested_window(fix_index_range)
+    fix_index_range_b = _requested_window(fix_index_range_b)
     trial_fix_a = _apply_fix_index_range(trial_fix_a, fix_index_range, pid_a, tid_a)
     trial_fix_b = _apply_fix_index_range(
         trial_fix_b,
@@ -5042,8 +5043,10 @@ def figure_code(
         font_named=font_family is not None,
         title=title,
         caption=caption,
-        fix_index_range=fix_index_range,
-        fix_index_range_b=fix_index_range_b,
+        fix_index_range=_requested_window(fix_index_range),
+        fix_index_range_b=_requested_window(fix_index_range_b)
+        if compare is not None
+        else None,
         illustration_label=illustration_label,
         drift_correction=drift_correction,
         drift_connectors=drift_connectors,

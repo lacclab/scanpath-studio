@@ -88,6 +88,7 @@
 - Opening a saved comparison with a fixation range on reading A keeps reading B complete when its range was left at the full reading.
 - Co-replays of two gaze-sample recordings now play when a fixation color field is selected and neither reading contains fixations.
 - Share reopens on the last selected section. The Per sentence summary remembers its measure and aggregation when you return to it.
+- Saving a hand-drawn scanpath keeps text, reading direction and fixation edits submitted with Save.
 
 ## Release v0.50.0
 

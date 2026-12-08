@@ -426,6 +426,21 @@ class TestCli:
             == (persistence.stored_annotations("Pilot")[1])
         )
 
+    def test_newer_file_warns_and_imports_known_fields(self, pilot, tmp_path):
+        path = tmp_path / "newer.json"
+        participant, trial = pilot[0]
+        record = {"participant_id": participant, "trial_id": trial, "note": "Check"}
+        path.write_text(
+            json.dumps({"schema": ann.SCHEMA_VERSION + 1, "annotations": [record]})
+        )
+        with pytest.warns(UserWarning, match="newer format") as caught:
+            cli.main(["annotations", "import", "Pilot", str(path)])
+        assert len(caught) == 1
+        assert (
+            persistence.stored_annotations("Pilot")[1][(participant, trial)]["note"]
+            == "Check"
+        )
+
     def test_errors_exit_with_the_reason(self, pilot, tmp_path):
         with pytest.raises(SystemExit, match="No dataset named 'Nope'"):
             cli.main(["annotations", "export", "Nope", "-o", str(tmp_path / "a.csv")])

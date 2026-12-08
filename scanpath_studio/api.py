@@ -5562,9 +5562,9 @@ def _annotation_entries(annotations: Any) -> dict:
             )
             return _annotations.frame_entries(table)
         document = _annotations._json_document(path.read_bytes())
-        return _annotations.record_entries(_annotations.document_records(document))
+        return _annotations.record_entries(document)
     if isinstance(annotations, dict):
-        return _annotations.record_entries(_annotations.document_records(annotations))
+        return _annotations.record_entries(annotations)
     if isinstance(annotations, (list, tuple)):
         return _annotations.record_entries(list(annotations))
     raise TypeError(

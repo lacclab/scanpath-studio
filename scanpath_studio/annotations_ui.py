@@ -342,7 +342,8 @@ def _import_dataset_annotations(
         return
     try:
         text = upload.getvalue()
-        records = store_to_records(deserialize(text))
+        notes: list[str] = []
+        records = store_to_records(deserialize(text, notes=notes))
         incoming = {}
         _, skipped = merge_records(incoming, records, trials)
     except (UnicodeDecodeError, ValueError) as exc:
@@ -362,6 +363,7 @@ def _import_dataset_annotations(
         incoming,
         skipped,
         file_dataset(text),
+        *notes,
     )
 
 
@@ -404,12 +406,14 @@ def _review_import(dataset_name: str, open_trials: frozenset[tuple[str, str]]) -
     preview = st.session_state.get("_annotation_import_preview")
     if not preview or preview[0] != st.session_state.get(OWNER_KEY, dataset_name):
         return
-    _, incoming, skipped, source = preview
+    _, incoming, skipped, source, *notes = preview
     current = live_store()
     disagreements = [k for k in incoming if k in current and current[k] != incoming[k]]
     new = sum(k not in current for k in incoming)
     same = len(incoming) - len(disagreements) - new
     st.markdown("**Review annotation import**")
+    for note in notes:
+        st.warning(note, icon=ICONS["warning"])
     if source:
         st.caption(f"File exported from **{md_literal(source)}**.")
     st.caption(

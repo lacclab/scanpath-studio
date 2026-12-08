@@ -189,6 +189,28 @@ def _case_hints(at: AppTest) -> list[str]:
     return [w.value for w in at.warning if "only when case is ignored" in w.value]
 
 
+def test_hidden_filename_fields_and_all_lines_survive_a_setup_round_trip(monkeypatch):
+    from scanpath_studio import wizard
+
+    _named_tables(monkeypatch, stimulus="alpha")
+    at = _run(_wizard())
+    mode = "wizard_filename_mode_1"
+    at.selectbox(key=editor_key(at, mode)).set_value("Split on a delimiter").run()
+    at.text_input(key=editor_key(at, "wizard_filename_delim_1")).set_value("-").run()
+    at.selectbox(key=editor_key(at, mode)).set_value("Extract with a regex").run()
+    _apply(at)
+    with monkeypatch.context() as patch:
+        patch.setattr(wizard.st, "session_state", at.session_state)
+        saved = wizard._filename_derive_section()
+        clean = wizard._clean_setup_config({"filename_derive": saved})
+    values = clean["filename_derive"]["widgets"]
+    assert values["wizard_filename_line_count"] == 2
+    assert values[mode] == "Extract with a regex"
+    assert values["wizard_filename_delim_1"] == "-"
+    at.selectbox(key=editor_key(at, mode)).set_value("Split on a delimiter").run()
+    assert at.text_input(key=editor_key(at, "wizard_filename_delim_1")).value == "-"
+
+
 class TestApplyMapsDerivedIds:
     def test_apply_fills_the_empty_id_fields_it_can_name(self, monkeypatch):
         _named_tables(monkeypatch, stimulus="alpha")
@@ -379,3 +401,59 @@ class TestEveryWriterRecordsTheMerge:
         assert not any(
             "Merge character boxes" in n for n in out["column_mapping_notes"]
         )
+
+
+def test_a_released_multiline_setup_can_be_applied_again_without_losing_a_line(
+    monkeypatch,
+):
+    import json
+
+    _named_tables(monkeypatch, stimulus="alpha")
+    original = _apply(_run(_wizard()))
+    applied = original.session_state["wizard_filename_applied"]
+    # The released editor wrote only its first line's controls, including any
+    # changes made there since Apply. Both committed lines are in the recipe.
+    edited_pattern = "(?i)" + applied[0]["pattern"]
+    first_line = {
+        "wizard_filename_split": True,
+        "wizard_filename_table": "Fixations",
+        "wizard_filename_mode": "Extract with a regex",
+        "wizard_filename_regex": edited_pattern,
+    }
+    config = {"filename_derive": {"widgets": first_line, "applied": applied}}
+    restored = _wizard()
+    for key in _DERIVE_LINES:
+        del restored.session_state[key]
+    restored.session_state["wizard_start_from"] = "A setup file"
+    _run(restored)
+    restored.file_uploader(key="wizard_config_restore").upload(
+        "setup.json", json.dumps(config).encode()
+    )
+    _run(restored)
+    assert (
+        restored.text_input(key=editor_key(restored, "wizard_filename_regex")).value
+        == edited_pattern
+    )
+    assert (
+        restored.text_input(key=editor_key(restored, "wizard_filename_regex_1")).value
+        == applied[1]["pattern"]
+    )
+    _apply(restored)
+    assert restored.session_state["wizard_filename_applied"] == [
+        {**applied[0], "pattern": edited_pattern},
+        applied[1],
+    ]
+
+
+def test_a_setup_file_can_explicitly_keep_no_extra_fields():
+    key = "wizard_keep_col_map_fix"
+    at = AppTest.from_function(_setup_file_app)
+    at.session_state[key] = []
+    at.run()
+    saved = at.session_state["_saved"]
+    assert saved["keep_and_filter"]["wizard_keep_by_table"] == {"col_map_fix": []}
+    at.session_state[key] = ["difficulty_level"]
+    at.session_state["_config"] = saved
+    at.run()
+    assert not at.exception
+    assert at.session_state[key] == []

@@ -21,7 +21,7 @@ from .data import (
 )
 from .fields import row_label
 from .upload_ui import say_read_error
-from .widget_model import ModelMenu
+from .widget_model import ModelMenu, commit_pending_choice
 
 if TYPE_CHECKING:
     from streamlit.delta_generator import DeltaGenerator
@@ -123,6 +123,47 @@ def _read_metadata_uploads(
     return pd.concat(frames, ignore_index=True, sort=False)
 
 
+def _uploaded_metadata_frame(
+    grain: md.Grain, uploads: list[UploadedFile]
+) -> pd.DataFrame | None:
+    """Read the submitted files with the current ID mapping before a preview or Save."""
+    signature = _metadata_upload_signature(uploads)
+    previous = st.session_state.get(grain.file_key)
+    new_files = previous != signature
+    mapping = (
+        tuple(trial_mapping_columns(st.session_state.get(grain.id_column_key) or ()))
+        if not new_files
+        else ()
+    )
+    raw = st.session_state.get(grain.raw_key)
+    if (
+        new_files
+        or not isinstance(raw, pd.DataFrame)
+        or raw.attrs.get("metadata_id_mapping") != mapping
+    ):
+        try:
+            raw = _read_metadata_uploads(uploads, grain, mapping)
+        except _MetadataReadError as exc:
+            _clear_metadata(grain)
+            exc.say()
+            return None
+        raw.attrs["metadata_id_mapping"] = mapping
+        st.session_state[grain.raw_key] = raw
+    if new_files:
+        # Mapping can stop until the user picks an ID in the new table.
+        # No field from the preceding attachment should remain active then.
+        st.session_state.pop(grain.session_key, None)
+        if not isinstance(previous, tuple) or not set(previous).intersection(signature):
+            st.session_state.pop(grain.keep_fields_key, None)
+        st.session_state[grain.file_key] = signature
+        st.session_state[grain.name_key] = _metadata_upload_name(uploads)
+        st.session_state.pop(grain.id_column_key, None)
+        if grain is md.Grain.TRIAL:
+            st.session_state.pop("trial_metadata_participant_column", None)
+
+    return raw
+
+
 def _metadata_upload(
     grain: md.Grain, help_text: str, upload_host: DeltaGenerator | None
 ) -> pd.DataFrame | None:
@@ -153,38 +194,8 @@ def _metadata_upload(
             _attached_metadata_note(host, attached, grain=grain)
         return None
 
-    signature = _metadata_upload_signature(uploads)
-    previous = st.session_state.get(grain.file_key)
-    new_files = previous != signature
-    mapping = (
-        tuple(trial_mapping_columns(st.session_state.get(grain.id_column_key) or ()))
-        if not new_files
-        else ()
-    )
-    raw = st.session_state.get(grain.raw_key)
-    if new_files or raw is None or raw.attrs.get("metadata_id_mapping") != mapping:
-        try:
-            raw = _read_metadata_uploads(uploads, grain, mapping)
-        except _MetadataReadError as exc:
-            _clear_metadata(grain)
-            exc.say()
-            return None
-        raw.attrs["metadata_id_mapping"] = mapping
-        st.session_state[grain.raw_key] = raw
-    if new_files:
-        # Mapping can stop until the user picks an ID in the new table.
-        # No field from the preceding attachment should remain active then.
-        st.session_state.pop(grain.session_key, None)
-        if not isinstance(previous, tuple) or not set(previous).intersection(signature):
-            st.session_state.pop(grain.keep_fields_key, None)
-        st.session_state[grain.file_key] = signature
-        st.session_state[grain.name_key] = _metadata_upload_name(uploads)
-        st.session_state.pop(grain.id_column_key, None)
-        if grain is md.Grain.TRIAL:
-            st.session_state.pop("trial_metadata_participant_column", None)
-
-    raw = st.session_state.get(grain.raw_key)
-    if not isinstance(raw, pd.DataFrame) or raw.empty:
+    raw = _uploaded_metadata_frame(grain, uploads)
+    if raw is None or raw.empty:
         return None
     stats = host.container(key=f"wiz_upload_stats_{grain}_metadata")
     preview = stats.popover(
@@ -278,9 +289,7 @@ def _metadata_body(
     # Which non-id columns actually become fields — right under the id
     # picker. How many are selected is in that picker's own label (see
     # `_metadata_keep_picker`).
-    kept = _metadata_keep_picker(
-        key_host, raw, id_columns, prefix=f"{grain}_metadata", noun=str(grain)
-    )
+    kept = _metadata_keep_picker(key_host, raw, id_columns, grain=grain)
     if not live_join:
         # The wizard doesn't have a finished dataset to join against yet,
         # and a join report against a *provisional* reader pool (still
@@ -318,6 +327,37 @@ def _metadata_body(
             _render_key_mismatch(attached, report, grain)
 
 
+def _metadata_editor(grain: md.Grain) -> ModelMenu:
+    return ModelMenu(
+        owner=lambda: (
+            _metadata_upload_signature(
+                st.session_state.get(md.upload_key(grain)) or ()
+            ),
+            st.session_state.get("data_source_choice"),
+        )
+    )
+
+
+def _selected_id_columns(
+    grain: md.Grain, raw: pd.DataFrame, columns: list[str]
+) -> str | list[str]:
+    """Keep valid choices, or use the same ID defaults when a new file arrives with Save."""
+    selected = st.session_state.get(grain.id_column_key)
+    inferred = grain.infer_id_column(raw)
+    if grain is md.Grain.PARTICIPANT:
+        return (
+            selected
+            if isinstance(selected, str) and selected in columns
+            else inferred or columns[0]
+        )
+    valid: list[str] = (
+        [c for c in selected if isinstance(c, str) and c in columns]
+        if isinstance(selected, list)
+        else []
+    )
+    return valid or ([inferred] if inferred in columns else [])
+
+
 def _id_column_picker(
     host: DeltaGenerator, raw: pd.DataFrame, grain: md.Grain
 ) -> str | list[str] | None:
@@ -327,30 +367,19 @@ def _id_column_picker(
     data's own Trial ID mapping, for a trial or text table.
     """
     columns = [str(column) for column in raw.columns]
-    inferred = grain.infer_id_column(raw)
     key = grain.id_column_key
-    editor = ModelMenu(
-        owner=lambda: (
-            st.session_state.get(grain.file_key),
-            st.session_state.get("data_source_choice"),
-        )
-    )
+    st.session_state[key] = _selected_id_columns(grain, raw, columns)
+    editor = _metadata_editor(grain)
     if grain is md.Grain.PARTICIPANT:
-        if key in st.session_state and st.session_state[key] not in columns:
-            st.session_state.pop(key)
         return editor.draw(
             host.selectbox,
             "Participant ID column *",
             options=columns,
             vocabulary=tuple(columns),
-            index=columns.index(inferred) if inferred in columns else 0,
             key=key,
             help="The column holding the participant id, used to join this table "
             "to your data. Required.",
         )
-    stored = st.session_state.get(key)
-    valid = [c for c in stored if c in columns] if isinstance(stored, list) else []
-    st.session_state[key] = valid or ([inferred] if inferred in columns else [])
     applies = (
         " Each row applies to every participant's trial with that id."
         if grain is md.Grain.TRIAL
@@ -466,13 +495,24 @@ def _metadata_id_count(
     return int(trial_id_series(raw, mapping).nunique())
 
 
+def _extra_fields(
+    grain: md.Grain, raw: pd.DataFrame, id_columns: str | Sequence[str]
+) -> tuple[list[str], list[str]]:
+    ids = set(trial_mapping_columns(id_columns))
+    options = [str(column) for column in raw if str(column) not in ids]
+    selected = st.session_state.get(grain.keep_fields_key)
+    if not isinstance(selected, list):
+        return options, list(options)
+    available = set(options)
+    return options, [column for column in selected if column in available]
+
+
 def _metadata_keep_picker(
     host: DeltaGenerator,
     raw: pd.DataFrame,
     id_columns: str | Sequence[str],
     *,
-    prefix: str,
-    noun: str,
+    grain: md.Grain,
 ) -> list[str]:
     """Which of a metadata table's non-id columns to register as fields —
     the metadata-table sibling of the wizard's own per-table "Extra fields to
@@ -480,29 +520,15 @@ def _metadata_keep_picker(
     filterable, not sortable, not a color-by option, not an info chip.
     Defaults to every non-id column, so ignoring this control keeps them all.
     """
-    id_cols = (
-        {str(c) for c in trial_mapping_columns(id_columns)} if id_columns else set()
-    )
-    options = [str(c) for c in raw.columns if str(c) not in id_cols]
+    options, kept = _extra_fields(grain, raw, id_columns)
     if not options:
         return []
-    key = f"{prefix}_keep_fields"
-    if key not in st.session_state:
-        st.session_state[key] = list(options)
-    else:
-        stored = st.session_state[key]
-        if isinstance(stored, list):
-            opt_set = set(options)
-            cleaned = [c for c in stored if c in opt_set]
-            if len(cleaned) != len(stored):
-                st.session_state[key] = cleaned
-
-    # The selected-count is in this label, right where the count changes, so
-    # it costs no vertical space of its own.
-    n_selected = len(st.session_state.get(key, options))
+    key = grain.keep_fields_key
+    st.session_state[key] = kept
+    n_selected = len(kept)
     row_label(
         host,
-        f"Extra fields to keep — {noun} · {n_selected} selected",
+        f"Extra fields to keep — {grain} · {n_selected} selected",
         "Columns besides the id. Keep the ones you want to filter, sort or "
         "color trials by, or show in the trial summary. Columns left out are not "
         "added.",
@@ -512,8 +538,10 @@ def _metadata_keep_picker(
     # pair of buttons would only copy the widget's own controls.
     # `wrap=True`, as on the wizard's pickers — in a column the chips
     # otherwise stay on one row that scrolls sideways.
-    return host.multiselect(
-        f"Extra fields to keep — {noun}",
+    return _metadata_editor(grain).draw(
+        host.multiselect,
+        f"Extra fields to keep — {grain}",
+        vocabulary=tuple(options),
         options=options,
         key=key,
         label_visibility="collapsed",
@@ -524,17 +552,32 @@ def _metadata_keep_picker(
 def commit_deferred_metadata(payload: Mapping[str, object]) -> None:
     """Attach the wizard's pending uploads to the finalized dataset before its first run."""
     state = st.session_state
-    if all(state.get(grain.raw_key) is None for grain in md.Grain):
+    pending = {}
+    for grain in md.Grain:
+        uploads = state.get(md.upload_key(grain))
+        if uploads == [] and grain.file_key in state:
+            _clear_metadata(grain)
+            continue
+        commit_pending_choice(grain.id_column_key)
+        commit_pending_choice(grain.keep_fields_key)
+        raw = (
+            _uploaded_metadata_frame(grain, uploads)
+            if uploads
+            else state.get(grain.raw_key)
+        )
+        if raw is not None and not raw.empty:
+            pending[grain] = raw
+    if not pending:
         return
     frames = (payload.get(name) for name in ("fixations", "words", "raw_gaze"))
     readings = md.recording_keys(
         *(frame if isinstance(frame, pd.DataFrame) else None for frame in frames)
     )
-    for grain in md.Grain:
-        raw = state.get(grain.raw_key)
-        id_columns = state.get(grain.id_column_key) or []
-        kept = state.get(grain.keep_fields_key) or []
-        if raw is None or raw.empty or not id_columns or not kept:
+    for grain, raw in pending.items():
+        id_columns = _selected_id_columns(grain, raw, list(raw.columns))
+        _, kept = _extra_fields(grain, raw, id_columns)
+        if not id_columns or not kept:
+            state.pop(grain.session_key, None)
             continue
         state[grain.session_key] = grain.build(
             raw[[*trial_mapping_columns(id_columns), *kept]],

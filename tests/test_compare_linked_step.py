@@ -291,7 +291,9 @@ class TestTheLinkedStepEndToEnd:
         """The order A walks by default, so both step along one track —
         the same list as choosing ⇅ *Data order* by hand."""
         at = self._boot_compare()
-        at.selectbox(key="single_compare_order").set_value(utils.TRIAL_SORT_DATA_ORDER)
+        at.selectbox(key=editor_key(at, "single_compare_order")).set_value(
+            utils.TRIAL_SORT_DATA_ORDER
+        )
         at.run(timeout=90)
         chosen = [
             row[2] for row in at.session_state[utils.COMPARE_OPTIONS_SNAPSHOT_KEY]

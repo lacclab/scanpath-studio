@@ -3033,13 +3033,15 @@ class TestSetupWizard:
         assert any(t.key == "wizard_dataset_name" for t in at.text_input)
         name_field = at.text_input(key="wizard_dataset_name")
         assert name_field.proto.max_chars == DATASET_NAME_MAX_CHARS
-        ms_keys = {m.key for m in at.multiselect if m.key}
+        ms_keys = rendered_keys(at, at.multiselect)
         # One per-table keep picker, no cross-table Filter/Keep pair.
         assert "wizard_keep_col_map_words" in ms_keys
         assert "col_map_fix_optional" not in ms_keys
         assert "col_map_words_optional" not in ms_keys
         keep_ms = next(
-            m for m in at.multiselect if m.key == "wizard_keep_col_map_words"
+            m
+            for m in at.multiselect
+            if m.key == editor_key(at, "wizard_keep_col_map_words")
         )
         assert any("difficulty_level" in o for o in keep_ms.options)
         assert any("junk_col" in o for o in keep_ms.options)
@@ -3108,7 +3110,7 @@ class TestSetupWizard:
         at2.run(timeout=60)
         assert not at2.exception, f"Streamlit exceptions: {at2.exception}"
         assert not any(b.key == "wizard_finalize" for b in at2.button)
-        keys = {w.key for w in list(at2.selectbox) + list(at2.radio) if w.key}
+        keys = rendered_keys(at2, [*at2.selectbox, *at2.radio])
         assert any(k.startswith("single") for k in keys), keys
 
     def test_differing_trial_counts_are_emphasized(self, monkeypatch):
@@ -3905,7 +3907,7 @@ class TestGenericFilenamePowers:
             i for i, key in enumerate(keys) if key.startswith("col_map_fix_")
         ]
         assert fixation_rows, "the Fixations row rendered no field pickers"
-        assert keys.index("wizard_filename_split") < fixation_rows[0]
+        assert keys.index(editor_key(at, "wizard_filename_split")) < fixation_rows[0]
 
     def test_raw_gaze_columns_can_be_derived_from_its_filename(self, monkeypatch):
         """The derive step runs once every upload has, raw gaze included, so its
@@ -3947,7 +3949,9 @@ class TestGenericFilenamePowers:
         at.session_state[_SETUP_MODE_KEYS["text"]] = "Use a default (16 px)"
         at.run(timeout=60)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
-        table = next(s for s in at.selectbox if s.key == "wizard_filename_table")
+        table = next(
+            s for s in at.selectbox if s.key == editor_key(at, "wizard_filename_table")
+        )
         assert table.options == ["Raw gaze"]
         next(b for b in at.button if b.key == "wizard_filename_apply").click()
         at.run(timeout=60)

@@ -69,6 +69,7 @@ from .controls import (
     mapping_editor,
     mark_cells,
     multi_field_flag,
+    upload_file_ids,
     value_preview_tip,
 )
 from .crash_report import guarded
@@ -147,7 +148,14 @@ from .tour import (
     render_wizard_guide_button,
 )
 from .url_state import PLOT_CONFIG_SCHEMA, _seed_column_mapping
-from .widget_model import ModelMenu, commit_deferred_edits, dataset_owner, edit_model
+from .widget_model import (
+    ModelMenu,
+    commit_deferred_edits,
+    dataset_owner,
+    discard_editor_value,
+    edit_model,
+    submitted_choice,
+)
 
 if TYPE_CHECKING:
     from streamlit.delta_generator import DeltaGenerator
@@ -417,9 +425,11 @@ def _reset_wizard_widgets() -> None:
         # names as a *suffix*, not a prefix — sweep "wizard_keep_" too, or a
         # new dataset would inherit the previous one's keep choices.
         if isinstance(k, str)
-        and k.startswith(("col_map_", "wizard_keep_", "wizard_credit_"))
+        and k.startswith(
+            ("col_map_", "wizard_keep_", "wizard_credit_", "wizard_filename_")
+        )
     ]:
-        del st.session_state[key]
+        discard_editor_value(key)
     for key in (
         "wizard_dataset_name",
         "wizard_dataset_description",
@@ -444,11 +454,8 @@ def _reset_wizard_widgets() -> None:
         "wizard_multipleye_from",
         "wizard_multipleye_dir",
         "_wizard_multipleye_setup_applied",
-        "wizard_filename_split",
-        "wizard_filename_mode",
-        "wizard_filename_regex",
-        "wizard_filename_regex_lower",
-        _FILENAME_DERIVE_LINE_COUNT_KEY,
+        _FILENAME_DERIVE_MEMO_KEY,
+        "_wizard_filename_sources",
         _DERIVED_ID_PROPOSALS_KEY,
         _DERIVED_IDS_FILLED_KEY,
         "wizard_aggregate_char_boxes",
@@ -1286,10 +1293,7 @@ def _render_identity_field(
 _FILENAME_DERIVE_APPLIED_KEY = "wizard_filename_applied"
 
 #: How many derivation lines are drawn (➕ Another increments it).
-#: Session-only: a restored setup replays the *committed* `applied` list
-#: regardless of this count, so a saved multi-line derivation still takes
-#: effect even though re-opening the control to edit it starts back at one
-#: line (see `_filename_derive_section`).
+# Templates store the count alongside the fields for each visible line.
 _FILENAME_DERIVE_LINE_COUNT_KEY = "wizard_filename_line_count"
 
 #: A worked example rather than a blank box — shown as the regex field's own
@@ -1360,6 +1364,29 @@ def _memo_derive(slot: tuple, key: tuple, compute):
     return result
 
 
+def _derive_line_keys(index: int) -> tuple[str, ...]:
+    suffix = f"_{index}" if index else ""
+    return tuple(
+        f"wizard_filename_{name}{suffix}"
+        for name in ("table", "column", "mode", "delim", "regex", "regex_lower")
+    )
+
+
+def _derive_widget_keys(count: int) -> list[str]:
+    return [
+        "wizard_filename_split",
+        _FILENAME_DERIVE_LINE_COUNT_KEY,
+        *(key for i in range(count) for key in _derive_line_keys(i)),
+    ]
+
+
+def _derivation_owner(table_key: str) -> tuple:
+    table = submitted_choice(table_key, "")
+    sources = st.session_state.get("_wizard_filename_sources", {})
+    prefix, fingerprint = sources.get(table, ("", None))
+    return (*dataset_owner(), table, fingerprint, upload_file_ids(prefix))
+
+
 def _wizard_filename_derive(body: DeltaGenerator, draft: WizardDraft) -> WizardDraft:
     """Optional step: derive columns from an uploaded column's own text — the
     captured ``source_file`` by default, or any other column — so identity
@@ -1387,11 +1414,13 @@ def _wizard_filename_derive(body: DeltaGenerator, draft: WizardDraft) -> WizardD
     toggle_col, controls_col = body.columns(
         [0.26, 0.74], gap="small", vertical_alignment="center"
     )
+    editor = ModelMenu(owner=dataset_owner)
     enabled = switch(
         toggle_col,
         "toggle",
         "Derive columns from text",
         key="wizard_filename_split",
+        editor=editor,
         help=(
             "Extract IDs from filenames or another text column. Choose a table "
             "and column, then split the values using a delimiter or a regular "
@@ -1408,6 +1437,11 @@ def _wizard_filename_derive(body: DeltaGenerator, draft: WizardDraft) -> WizardD
     # saved config named a table that has since lost its upload still has a
     # defined (if inert) frame to look up below, no special-casing needed.
     frames = {_TABLES[kind].title: draft[kind].raw for kind in _SCREEN_ORDER}
+    st.session_state["_wizard_filename_sources"] = {
+        _TABLES[kind].title: (_TABLES[kind].prefix, frame_fingerprint(draft[kind].raw))
+        for kind in _SCREEN_ORDER
+        if not draft[kind].raw.empty
+    }
     table_options = [label for label, fr in frames.items() if not fr.empty] or [
         "Fixations"
     ]
@@ -1423,13 +1457,9 @@ def _wizard_filename_derive(body: DeltaGenerator, draft: WizardDraft) -> WizardD
     another_col = apply_col = None
     drafts: list[dict] = []
     for idx in range(line_count):
-        suffix = "" if idx == 0 else f"_{idx}"
-        table_key = f"wizard_filename_table{suffix}"
-        column_key = f"wizard_filename_column{suffix}"
-        mode_key = f"wizard_filename_mode{suffix}"
-        delim_key = f"wizard_filename_delim{suffix}"
-        regex_key = f"wizard_filename_regex{suffix}"
-        lower_key = f"wizard_filename_regex_lower{suffix}"
+        table_key, column_key, mode_key, delim_key, regex_key, lower_key = (
+            _derive_line_keys(idx)
+        )
 
         if st.session_state.get(table_key) not in table_options:
             st.session_state[table_key] = table_options[0]
@@ -1445,14 +1475,16 @@ def _wizard_filename_derive(body: DeltaGenerator, draft: WizardDraft) -> WizardD
         ) = controls_col.columns(
             _DERIVE_LINE_W, gap="small", vertical_alignment="bottom"
         )
-        selected_table = table_col.selectbox(
+        selected_table = editor.draw(
+            table_col.selectbox,
             "Table",
-            table_options,
+            options=table_options,
+            vocabulary=tuple(table_options),
             key=table_key,
             label_visibility="collapsed",
             help="Choose the table containing the text you want to extract from.",
         )
-        table_frame = frames[selected_table]
+        table_frame = frames[selected_table or table_options[0]]
         table_columns = (
             list(table_frame.columns) if not table_frame.empty else [SOURCE_FILE_COLUMN]
         )
@@ -1464,17 +1496,21 @@ def _wizard_filename_derive(body: DeltaGenerator, draft: WizardDraft) -> WizardD
         if st.session_state.get(column_key) not in table_columns:
             st.session_state[column_key] = default_column
 
-        source_column = col_col.selectbox(
+        line_editor = ModelMenu(owner=lambda key=table_key: _derivation_owner(key))
+        source_column = line_editor.draw(
+            col_col.selectbox,
             "Column",
-            table_columns,
+            options=table_columns,
+            vocabulary=tuple(table_columns),
             key=column_key,
             label_visibility="collapsed",
             help="Choose the column containing the IDs. The default, "
             "source_file, contains the uploaded filename.",
         )
-        mode = mode_col.selectbox(
+        mode = line_editor.draw(
+            mode_col.selectbox,
             "How",
-            ["Split on a delimiter", "Extract with a regex"],
+            options=["Split on a delimiter", "Extract with a regex"],
             key=mode_key,
             label_visibility="collapsed",
             help="Choose how to extract values from the text.",
@@ -1484,7 +1520,8 @@ def _wizard_filename_derive(body: DeltaGenerator, draft: WizardDraft) -> WizardD
         delimiter = "_"
         if mode == "Split on a delimiter":
             delimiter = (
-                input_col.text_input(
+                line_editor.draw(
+                    input_col.text_input,
                     "Delimiter",
                     value="_",
                     key=delim_key,
@@ -1496,7 +1533,8 @@ def _wizard_filename_derive(body: DeltaGenerator, draft: WizardDraft) -> WizardD
                 or "_"
             )
         else:
-            pattern = input_col.text_input(
+            pattern = line_editor.draw(
+                input_col.text_input,
                 "Regex (named groups)",
                 value=_FILENAME_REGEX_EXAMPLE,
                 key=regex_key,
@@ -1509,6 +1547,7 @@ def _wizard_filename_derive(body: DeltaGenerator, draft: WizardDraft) -> WizardD
                 "toggle",
                 "Lowercase",
                 key=lower_key,
+                editor=line_editor,
                 help="Lowercase the extracted values so they match across tables "
                 "(e.g. CamelCase scanpath names vs lowercase AOI names).",
             )
@@ -2025,7 +2064,8 @@ def _wizard_table_keep_picker(
     key = f"wizard_keep_{prefix}"
     if key not in st.session_state:
         st.session_state[key] = list(default)
-    _clean_multiselect_state(key, opts)
+    # A currently mapped field can become an extra again when its mapping is cleared.
+    _clean_multiselect_state(key, list(source.columns))
 
     row_label(
         host,
@@ -2040,8 +2080,10 @@ def _wizard_table_keep_picker(
     # `wrap=True` — directly in a column, Streamlit keeps the chips on one row
     # that scrolls sideways, which hides most of a long default.
     chosen = set(
-        host.multiselect(
+        mapping_editor(prefix).draw(
+            host.multiselect,
             f"Extra fields to keep — {spec.label}",
+            vocabulary=tuple(opts),
             options=opts,
             format_func=lambda s: labels.get(s, s),
             key=key,
@@ -2136,6 +2178,35 @@ _SETUP_CONFIG_SECTIONS = (
 )
 
 
+def _restored_derive_widgets(derive: dict) -> dict:
+    """Rebuild the editable lines. Older files saved only the first line's controls."""
+    saved = derive.get("widgets") or {}
+    applied = derive.get("applied")
+    if isinstance(applied, dict):
+        applied = [applied]
+    lines = applied if isinstance(applied, list) else []
+    saved_count = saved.get(_FILENAME_DERIVE_LINE_COUNT_KEY)
+    count = (
+        max(1, min(saved_count, max(len(saved), len(lines))))
+        if type(saved_count) is int
+        else max(1, len(lines))
+    )
+    draft = {
+        "wizard_filename_split": saved.get("wizard_filename_split", bool(lines)),
+        _FILENAME_DERIVE_LINE_COUNT_KEY: count,
+    }
+    fields = ("table", "column", "mode", "delimiter", "pattern", "lower")
+    for index in range(count):
+        line = (
+            lines[index]
+            if index < len(lines) and isinstance(lines[index], dict)
+            else {}
+        )
+        for key, field in zip(_derive_line_keys(index), fields, strict=True):
+            draft[key] = saved.get(key, line.get(field))
+    return draft
+
+
 def _clean_setup_config(config: dict) -> dict:
     """``config`` with every section that is not a table of values dropped, so
     a hand-edited or foreign file's bad section is skipped, not a crash."""
@@ -2152,6 +2223,12 @@ def _clean_setup_config(config: dict) -> dict:
         part = clean.get(section)
         if isinstance(part, dict) and not isinstance(part.get(field), dict | None):
             clean[section] = {k: v for k, v in part.items() if k != field}
+    derive = clean.get("filename_derive") or {}
+    if "widgets" in derive or derive.get("applied"):
+        clean["filename_derive"] = {
+            **derive,
+            "widgets": _restored_derive_widgets(derive),
+        }
     return clean
 
 
@@ -2252,6 +2329,7 @@ def _apply_setup_config(config: dict, *, source: str, kind: str) -> None:
         widgets = fd.get("widgets")
         if isinstance(widgets, dict):
             for key, value in widgets.items():
+                discard_editor_value(key)
                 if value is not None:
                     st.session_state[key] = value
     if isinstance(config.get("keep_and_filter"), dict):
@@ -2496,29 +2574,19 @@ def _filename_derive_section() -> dict | None:
     widget values needed to redisplay the control on restore. ``None`` when
     nothing has been applied — an absent section is the honest "not used".
 
-    ``applied`` is a *list* (one dict per derivation line), but
-    only line 0's widgets are captured for redisplay — a restored setup with
-    several lines still re-derives every one of them (the committed list
-    replays in full), it just starts back at one visible line if the control
-    is reopened to edit it, the same as a freshly opened wizard would.
+    Keep every line alongside the applied recipe so the restored editor can show it.
     """
     applied = st.session_state.get(_FILENAME_DERIVE_APPLIED_KEY)
     if not applied:
         return None
-    return {
-        "applied": applied,
-        "widgets": {
-            "wizard_filename_split": st.session_state.get("wizard_filename_split"),
-            "wizard_filename_table": st.session_state.get("wizard_filename_table"),
-            "wizard_filename_column": st.session_state.get("wizard_filename_column"),
-            "wizard_filename_mode": st.session_state.get("wizard_filename_mode"),
-            "wizard_filename_delim": st.session_state.get("wizard_filename_delim"),
-            "wizard_filename_regex": st.session_state.get("wizard_filename_regex"),
-            "wizard_filename_regex_lower": st.session_state.get(
-                "wizard_filename_regex_lower"
-            ),
-        },
+    count = st.session_state.get(_FILENAME_DERIVE_LINE_COUNT_KEY, 1)
+    widgets = {
+        key: st.session_state[key]
+        for key in _derive_widget_keys(count)
+        if key in st.session_state
     }
+    widgets[_FILENAME_DERIVE_LINE_COUNT_KEY] = count
+    return {"applied": applied, "widgets": widgets}
 
 
 def _keep_and_filter_section() -> dict | None:
@@ -2537,7 +2605,6 @@ def _keep_and_filter_section() -> dict | None:
         prefix: list(st.session_state[key])
         for prefix in _WIZARD_MAPPING_PREFIXES
         if (key := f"wizard_keep_{prefix}") in st.session_state
-        and st.session_state[key]
     }
     filter_fields = st.session_state.get("wizard_filter_fields")
     if not by_table and not filter_fields:

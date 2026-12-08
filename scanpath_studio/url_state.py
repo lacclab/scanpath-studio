@@ -4319,14 +4319,16 @@ def _render_code_snippet_body(data_choice: str) -> None:
         "terminal to rebuild this plot without the app."
     )
     flavor_col, explicit_col = st.columns([2, 3], vertical_alignment="center")
-    flavor = flavor_col.segmented_control(
+    flavor = edit_model(
+        flavor_col.segmented_control,
         "Code language",
         options=_SNIPPET_FLAVORS,
         default=_SNIPPET_FLAVORS[0],
         key=SNIPPET_FLAVOR_KEY,
         label_visibility="collapsed",
     )
-    explicit = explicit_col.checkbox(
+    explicit = edit_model(
+        explicit_col.checkbox,
         "Show every option",
         key=SNIPPET_EXPLICIT_KEY,
         help="The compact code lists changes that apply to this view. "

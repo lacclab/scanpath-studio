@@ -805,6 +805,30 @@ def pattern_fields(
     return fields
 
 
+def reading_label(
+    pattern: str,
+    participant: str | None,
+    trial: str | None,
+    words: pd.DataFrame | None,
+    fixations: pd.DataFrame | None,
+    *,
+    dataset_name: str,
+) -> str:
+    """The legend label for one reading, using its displayed rows and dataset."""
+    default = f"{participant} · {trial}"
+    if not pattern or not participant or not trial:
+        return default
+    fields = pattern_fields(
+        participant,
+        trial,
+        words if words is not None else pd.DataFrame(),
+        fixations if fixations is not None else pd.DataFrame(),
+        {},
+        dataset_name=dataset_name,
+    )
+    return render_pattern(pattern, fields) or default
+
+
 def pattern_error(pattern: str, fields: dict) -> str | None:
     """A human message naming any unknown placeholder, or ``None`` if valid.
 

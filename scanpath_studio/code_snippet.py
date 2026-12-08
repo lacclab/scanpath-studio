@@ -853,6 +853,15 @@ def _snippet_options(settings, mode: Mode, compare, *, explicit):
     )
 
 
+def _file_label_overrides(source: SnippetSource, state: ViewRequest) -> dict:
+    """An explicit label overrides a file even if it spells the builder's default."""
+    if source.options.get("settings_file") and state.mode is Mode.CO_REPLAY:
+        return {
+            k: state.settings[k] for k in ("label_a", "label_b") if k in state.settings
+        }
+    return {}
+
+
 def figure_kwargs(
     settings: dict,
     mode: Mode = Mode.STATIC,
@@ -1890,9 +1899,11 @@ def python_snippet(
             call.append(f"    labels={_py(tuple(compare.labels))},")
     for name, value in state.call_arguments(explicit=explicit):
         call.append(f"    {name}={_py(value)},")
-    for name, value in figure_kwargs(
+    kwargs = figure_kwargs(
         state.settings, state.mode, explicit=explicit, compare=state.compare
-    ).items():
+    )
+    kwargs.update(_file_label_overrides(source, state))
+    for name, value in kwargs.items():
         if name == "critical_span_style" and value == "None":
             value = None  # no marking is Python's None, not 'None'
         call.append(f"    {name}={_py(value)},")
@@ -2091,6 +2102,7 @@ def cli_snippet(
         else _matching_palette(settings, defaults)
     )
     kwargs = _figure_kwargs(settings, state.mode, defaults, explicit=explicit)
+    kwargs.update(_file_label_overrides(source, state))
     if palette:
         from .plots import palette_slug
 

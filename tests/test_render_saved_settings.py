@@ -52,6 +52,8 @@ def test_reproduce_both_windows_and_modes(sample, tmp_path, mode):
     kwargs.pop("illustration_reasons")
     if compares:
         kwargs.update(screen_b="Paragraph", fix_index_range_b=(26, 28))
+    if mode == "co_replay":
+        kwargs.update(label_a=" · ".join(reading), label_b=" · ".join(reading))
     if mode in {"replay", "co_replay"}:
         expected = api.animate_scanpath(
             *sample, *reading, trial_b=reading if compares else None, **kwargs
@@ -67,6 +69,162 @@ def test_reproduce_both_windows_and_modes(sample, tmp_path, mode):
     else:
         expected = api.plot_scanpath(*sample, *reading, **kwargs)
     assert actual.to_json() == expected.to_json()
+
+
+def test_saved_replay_labels_use_each_window_and_respect_literal_overrides(sample):
+    config = _file("co_replay")
+    config["data_source"] = "First dataset"
+    config["selection"]["compare"] = {
+        **config["selection"],
+        "source": "Second dataset",
+        "fixation_window": [26, 28],
+        "canvas_px": config["canvas_px"],
+    }
+    config["compare"] = [{"label_pattern": "{dataset_name}: {n_fixations}"}] * 2
+
+    def labels(**overrides):
+        fig = api.figure_from_settings(
+            *sample, config, words_b=sample[0], fixations_b=sample[1], **overrides
+        )
+        return [t.name for t in fig.data if "markers" in (t.mode or "") and t.name]
+
+    assert labels() == ["First dataset: 4", "Second dataset: 3"]
+    config["figure_text"] = {"labels": ["First dataset: 4", "Second dataset: 3"]}
+    assert labels(fix_index_range_b=(26, 26)) == [
+        "First dataset: 4",
+        "Second dataset: 1",
+    ]
+    config["figure_text"] = {"labels": ["First <reader>", "{literal}"]}
+    assert labels(label_b="Explicit B") == ["First &lt;reader&gt;", "Explicit B"]
+
+
+def test_render_command_recovers_legacy_replay_label_patterns(tmp_path, monkeypatch):
+    config = _file("co_replay")
+    config["data_source"] = "Bundled demo"
+    config["compare"] = [{"label_pattern": "{participant_id} ({n_fixations})"}] * 2
+    config["selection"]["compare"] = {
+        **config["selection"],
+        "fixation_window": [25, 25],
+    }
+    path = tmp_path / "reading.json"
+    path.write_text(json.dumps(config))
+    figures = []
+    monkeypatch.setattr(
+        api, "save_figure", lambda fig, *args, **kwargs: figures.append(fig)
+    )
+    cli.render(["--settings", str(path), "-o", str(tmp_path / "reading.html")])
+    names = [t.name for t in figures[0].data if "markers" in (t.mode or "") and t.name]
+    assert names == ["l37_273 (4)", "l37_273 (1)"]
+    config["figure_text"] = {"labels": names}
+    path.write_text(json.dumps(config))
+    cli.render(
+        [
+            "--settings",
+            str(path),
+            "--compare-participant",
+            "l7_183",
+            "--compare-trial",
+            "l7_183_2_2_2_Adv",
+            "--compare-fix-index-range",
+            "26:28",
+            "-o",
+            str(tmp_path / "other.html"),
+        ]
+    )
+    names = [t.name for t in figures[-1].data if "markers" in (t.mode or "") and t.name]
+    assert names == ["l37_273 (4)", "l7_183 (3)"]
+    config["mode"] = "comparison"
+    path.write_text(json.dumps(config))
+    cli.render(
+        [
+            "--settings",
+            str(path),
+            "--animate",
+            "--fix-index-range",
+            "25:26",
+            "--label-b",
+            "Explicit B",
+            "-o",
+            str(tmp_path / "labels.html"),
+        ]
+    )
+    names = [t.name for t in figures[-1].data if "markers" in (t.mode or "") and t.name]
+    assert names == ["l37_273 (2)", "Explicit B"]
+
+
+@pytest.mark.parametrize("explicit", [False, True])
+def test_printed_saved_replay_overrides_only_the_named_label(
+    explicit, tmp_path, monkeypatch, capsys
+):
+    import runpy
+    import shlex
+
+    import scanpath_studio as sps
+
+    config = _file("co_replay")
+    config["data_source"] = "Bundled demo"
+    config["selection"]["compare"] = config["selection"].copy()
+    config["figure_text"] = {"labels": ["Recorded A", "Recorded B"]}
+    path = tmp_path / "labels.json"
+    path.write_text(json.dumps(config))
+    figures = []
+
+    def capture(fig, *args, **kwargs):
+        figures.append(fig)
+
+    monkeypatch.setattr(api, "save_figure", capture)
+    monkeypatch.setattr(sps, "save_figure", capture)
+    for language in ("python", "cli"):
+        cli.render(
+            [
+                "--settings",
+                str(path),
+                "--label-a",
+                "Scanpath A",
+                "--print-code",
+                language,
+                *(["--print-code-explicit"] if explicit else []),
+                "-o",
+                str(tmp_path / "reading.html"),
+            ]
+        )
+        recipe = capsys.readouterr().out
+        if language == "python":
+            script = tmp_path / "recipe.py"
+            script.write_text(recipe)
+            runpy.run_path(str(script))
+        else:
+            cli.render(
+                shlex.split(recipe.replace(chr(92) + chr(10), " "), comments=True)[2:]
+            )
+        assert [
+            [t.name for t in f.data if "markers" in (t.mode or "") and t.name]
+            for f in figures[-2:]
+        ] == [["Scanpath A", "Recorded B"]] * 2
+
+
+def test_a_saved_replay_with_no_b_fixations_on_the_selected_screen_draws_a(sample):
+    words, fixations = sample
+    config = _file("co_replay")
+    config["selection"]["compare"] = {
+        "participant_id": "l7_183",
+        "trial_id": "l7_183_2_2_2_Adv",
+        "screen_id": "Paragraph",
+    }
+    fixations = fixations.loc[
+        ~(
+            (fixations["trial_id"] == "l7_183_2_2_2_Adv")
+            & (fixations["screen_id"] == "Paragraph")
+        )
+    ]
+    figure = api.figure_from_settings(words, fixations, config)
+    assert len(figure.frames) > 0
+    trails = [
+        (t.name, len(t.x))
+        for t in figure.data
+        if "markers" in (t.mode or "") and t.name
+    ]
+    assert trails == [("l37_273 · l37_273_2_2_2_Adv", 4)]
 
 
 def test_palette_override_and_illustration(sample):

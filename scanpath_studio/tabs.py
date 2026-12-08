@@ -328,6 +328,7 @@ from scanpath_studio.export import (
     pattern_fields,
     plan_from_counts,
     print_width_px,
+    reading_label,
     render_export_options,
     render_pattern,
     render_static_figure_bytes,
@@ -4721,14 +4722,13 @@ def _current_figure_config(
         str(selected_trial),
         config["selection"].get("screen_id"),
     ):
+        labels = view.compare.labels if view.compare else None
+        if view.mode is Mode.CO_REPLAY and view.compare:
+            labels = (view.settings["label_a"], view.settings["label_b"])
         config["figure_text"] = {
             "title": view.title,
             "caption": view.caption,
-            **(
-                {"labels": list(view.compare.labels)}
-                if view.compare and view.compare.labels
-                else {}
-            ),
+            **({"labels": list(labels)} if labels else {}),
         }
         actual: dict[str, str] = {}
         if view.mode.value != config["mode"]:
@@ -5375,23 +5375,15 @@ def _resolve_compare_label(
     An explicit ``cmp{idx}_label_pattern`` (⚙️ Compare options popover,
     export-style pattern + preview) overrides the plain ``participant · trial``
     default; empty (the common case) falls through to it unchanged."""
-    default = f"{participant} · {trial}"
     pattern = st.session_state.get(f"cmp{idx}_label_pattern") or ""
-    if not pattern or not participant or not trial:
-        return default
-    fields = pattern_fields(
+    return reading_label(
+        pattern,
         participant,
         trial,
-        trial_words if trial_words is not None else pd.DataFrame(),
-        trial_fixations if trial_fixations is not None else pd.DataFrame(),
-        {},
-        # Side B can be a different corpus entirely, so the
-        # label resolves `{dataset_name}` against *its own* side rather than
-        # the picker's — an A/B legend that named the same dataset twice would
-        # be worse than no name at all.
-        dataset_name=dataset_name or _shown_dataset_name(),
+        trial_words,
+        trial_fixations,
+        dataset_name=dataset_name or (_shown_dataset_name() if pattern else ""),
     )
-    return render_pattern(pattern, fields) or default
 
 
 def _render_compare_reading_labels(

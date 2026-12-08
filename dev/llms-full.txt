@@ -4695,6 +4695,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - The panel proof's settings-file help names the Share tab's Settings file view by its current label.
 - A legend or key stacked at an inside spot no longer runs off the figure's edge after an earlier one at that spot made room for a legend elsewhere.
 - The experimental MultiplEYE session-set format (with SCANPATH_EXPERIMENTAL=1) loads a set whose participant_data.csv, comprehension-question workbook or a reading-measures file cannot be read without that data instead of failing; a non-numeric measure reads as missing; and a reader with several reading-measures files for one stimulus gets each word box once, with the measures from the file that holds them.
+- While a layer is off, every greyed row in its settings menu now says so in its tooltip, including rows such as the heatmap's color Range, the stimulus image's File, Opacity, Offset and Scale, and the per-scanpath rows in Compare.
 
 ## Release v0.50.0
 

@@ -398,6 +398,9 @@ SNAP_POSITION_BOUNDS = (-2.0, 2.0)
 # saccades that can't be classified (an endpoint fell outside every word box); it
 # isn't user-editable, so the palette UI exposes only the five reading classes.
 # Order controls the legend order.
+# An explicit empty filter in a settings file or script. Clearing the app's
+# multiselect still means all types; this spelling carries the other choice.
+NO_SACCADE_TYPES = "none"
 SACCADE_CLASS_ORDER = [
     "forward",
     "skip",

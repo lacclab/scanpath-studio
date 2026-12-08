@@ -1058,7 +1058,7 @@ def _same_flags(a, b) -> bool:
 def _visible_classes(classes) -> frozenset | None:
     from .constants import SACCADE_CLASS_ORDER
 
-    if not classes or set(classes) >= set(SACCADE_CLASS_ORDER):
+    if classes is None or set(classes) >= set(SACCADE_CLASS_ORDER):
         return None
     return frozenset(classes)
 
@@ -1072,14 +1072,15 @@ def _drop_inherited_filters(style, settings: dict):
     if not isinstance(style, dict):
         return style
     style = dict(style)
-    if "fixation_flags" in style and _same_flags(
-        style["fixation_flags"], settings.get("fixation_flags")
+    for name, normalized in (
+        ("fixation_flags", _active_flags),
+        ("saccade_classes", _visible_classes),
     ):
-        style.pop("fixation_flags")
-    if "saccade_classes" in style and _visible_classes(
-        style["saccade_classes"]
-    ) == _visible_classes(settings.get("saccade_classes")):
-        style.pop("saccade_classes")
+        if name in style and (
+            style[name] is None
+            or normalized(style[name]) == normalized(settings.get(name))
+        ):
+            del style[name]
     return style
 
 
@@ -1160,11 +1161,11 @@ def _choice(flag: str) -> _Emit:
     return emit
 
 
-def _comma_list(flag: str) -> Any:
+def _saccade_class_list(flag: str) -> Any:
+    from .constants import NO_SACCADE_TYPES
+
     def emit(value):
-        if not value:
-            return []
-        return [flag, ",".join(str(item) for item in value)]
+        return [] if value is None else [flag, ",".join(value) or NO_SACCADE_TYPES]
 
     return emit
 
@@ -1404,7 +1405,7 @@ def _style_spec(flag: str) -> Any:
             if "fixation_flags" in value:
                 filters += _compare_fixation_flags(value["fixation_flags"])
             if "saccade_classes" in value:
-                filters += _comma_list("--compare-saccade-classes")(
+                filters += _saccade_class_list("--compare-saccade-classes")(
                     value["saccade_classes"]
                 )
         parts = []
@@ -1456,7 +1457,7 @@ _EMITTERS_BY_HAND: dict[str, Any] = {
     "title_font_size": _int_valued("--title-font-size"),
     "caption_font_size": _int_valued("--caption-font-size"),
     "saccade_class_colors": _saccade_class_colors,
-    "saccade_classes": _comma_list("--saccade-classes"),
+    "saccade_classes": _saccade_class_list("--saccade-classes"),
     "fixation_snap_position": _valued("--fixation-snap-position"),
     "background_image": _valued("--background-image"),
     "background_image_size": _pair("--background-image-size", "x"),
@@ -1923,6 +1924,33 @@ def _id_argument(flag: str, value: str) -> list[str]:
     return [f"{flag}={value}"] if value.startswith("-") else [flag, value]
 
 
+def _cli_comparison_filters(settings: dict) -> dict:
+    """The CLI sets A's filters on the figure and overrides them for B."""
+    from .constants import SACCADE_CLASS_ORDER
+
+    style_a = settings.get("style_a")
+    if not isinstance(style_a, dict) or not {
+        "saccade_classes",
+        "fixation_flags",
+    }.intersection(style_a):
+        return settings
+    a = style_a.copy()
+    b = dict(settings.get("style_b") or {})
+    result = {**settings, "style_a": a, "style_b": b}
+    for name, unfiltered in (
+        ("saccade_classes", SACCADE_CLASS_ORDER),
+        ("fixation_flags", {}),
+    ):
+        if (value := a.pop(name, None)) is not None:
+            # Resolve B's old inheritance before promoting A's own filter.
+            previous = b.get(name)
+            if previous is None:
+                previous = settings.get(name)
+            b[name] = unfiltered if previous is None else previous
+            result[name] = value
+    return result
+
+
 def cli_snippet(
     source: SnippetSource,
     state: ViewRequest,
@@ -2048,7 +2076,12 @@ def cli_snippet(
             argv += ["--label-a", str(label_a), "--label-b", str(label_b)]
 
     settings, defaults = _snippet_options(
-        state.settings, state.mode, state.compare, explicit=explicit
+        _cli_comparison_filters(state.settings)
+        if state.mode is Mode.COMPARISON
+        else state.settings,
+        state.mode,
+        state.compare,
+        explicit=explicit,
     )
     # A two-reading palette changes the individual markers and lines too.
     # Spell those styles out so an explicit override survives copying the command.

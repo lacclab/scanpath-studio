@@ -4591,17 +4591,33 @@ def _build_studio_config(
 
     snapshot = active_setup_snapshot()
     return build_plot_config(
-        selected_participant=selected_participant,
-        selected_trial=selected_trial,
-        canvas_width=canvas_width,
-        canvas_height=canvas_height,
-        x_field=x_field,
-        y_field=y_field,
-        figure_settings=figure_settings,
+        ViewRequest(
+            mode=Mode.requested(st.session_state),
+            participant=selected_participant,
+            trial=selected_trial,
+            screen=str(st.session_state["single_screen_id"])
+            if st.session_state.get("single_screen_id") not in (None, "")
+            else None,
+            canvas=(canvas_width, canvas_height),
+            base_font_size=base_font_size,
+            font_family=font_family,
+            settings={
+                **viz_settings,
+                "fit_to_monitor": True,
+                **figure_settings,
+                "x_field": x_field,
+                "y_field": y_field,
+            },
+            autoplay=bool(viz_settings.get("anim_autoplay", True)),
+            playback_speed=float(
+                st.session_state.get("single_playback_speed", 1.0) or 1.0
+            ),
+            illustration_label=viz_settings.get("illustration_label", "Auto"),
+            drift_correction=viz_settings.get("align_algorithm"),
+            drift_connectors=bool(viz_settings.get("align_connectors")),
+        ),
         viz_settings=viz_settings,
-        base_font_size=base_font_size,
-        trial_raw_gaze=trial_raw_gaze,
-        font_family=font_family,
+        gaze_points=len(trial_raw_gaze),
         data_source=_dataset_label(data_source) if data_source else None,
         app_version=app_version,
         exported_at=exported_at,

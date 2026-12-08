@@ -119,6 +119,26 @@ class TestTheBuilder:
         assert _saccade_points(fig, "A") == 6
         assert _saccade_points(fig, "B") == 2
 
+    @pytest.mark.parametrize("layout", ["overlay", "side_by_side", "stacked"])
+    @pytest.mark.parametrize("hidden", ["A", "B"])
+    def test_an_empty_class_filter_hides_only_one_readings_lines_and_arrows(
+        self, layout, hidden
+    ):
+        visible = "B" if hidden == "A" else "A"
+        fig = _figure(
+            layout=layout,
+            saccade_classes=[] if hidden == "A" else ["regression"],
+            style_b={"saccade_classes": [] if hidden == "B" else ["regression"]},
+            show_saccade_arrows=True,
+        )
+        saccades = [t for t in fig.data if t.meta == "saccades"]
+        assert {(t.legendgroup, t.mode) for t in saccades} == {
+            (visible, "lines"),
+            (visible, "markers"),
+        }
+        assert _saccade_points(fig, visible) == 2
+        assert len(next(t for t in saccades if t.mode == "markers").x) == 1
+
     def test_highlight_overlays_the_flagged_fixation(self):
         fig = _figure(
             style_b={

@@ -20,6 +20,7 @@ Pure — no Streamlit; ``tabs._download_tidy`` assembles the inputs.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -66,6 +67,10 @@ def jsonable(value: Any) -> Any:
 
     Sets are sorted (by their text) so the same analysis writes the same file.
     """
+    if value is None or type(value) in (str, int, bool):
+        return value
+    if type(value) is float:
+        return None if math.isnan(value) else value
     if isinstance(value, Mapping):
         return {str(k): jsonable(v) for k, v in value.items()}
     if isinstance(value, (set, frozenset)):

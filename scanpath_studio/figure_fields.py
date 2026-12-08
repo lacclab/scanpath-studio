@@ -11,7 +11,7 @@ their spellings (`parse`).
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import MISSING, dataclass, field, fields, replace
 from decimal import Decimal, InvalidOperation
 from types import MappingProxyType
@@ -1302,6 +1302,9 @@ def _in_bounds(label: str, lo: float, hi: float, number: float, given: object) -
 
 def _parse_as(name: str, label: str, value: object) -> object:
     match BY_NAME.get(name):
+        case Many() if isinstance(value, Iterator):
+            # An export and its reproduction both need to read these names.
+            return list(value)
         case Choice() as option:
             return _parse_choice(option, label, value)
         case Number(integer=whole, bounds=(lo, hi)) if value is not None:

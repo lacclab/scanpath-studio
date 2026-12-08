@@ -1,1 +1,1 @@
-Corpus Analysis → Per participant → Reading summary no longer recomputes the participant's numbers on every click (about 0.7 s on the demo), with the same output.
+Corpus Analysis → Per participant's views no longer recompute the participant's numbers on every click: Fixation duration over time, Saccade vs fixation duration, and, with `SCANPATH_EXPERIMENTAL=1`, Reading summary, Progressive vs regressive and Landing-position curve (Reading summary saved about 0.7 s a click on the demo).

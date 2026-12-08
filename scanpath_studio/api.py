@@ -321,7 +321,7 @@ _SCHEMA_SPECS: dict[TableKind, _SchemaSpec] = {
 
 def _required_fields(kind: str) -> list[DataField]:
     """The fields whose absence makes ``data.validate_*_schema`` fail."""
-    return [f for f in DATA_FIELDS[TableKind(kind)] if f.required]
+    return [f for f in DATA_FIELDS[TableKind(kind)] if f.required is not None]
 
 
 def _alternative_groups(kind: str) -> tuple[tuple[str, ...], ...]:

@@ -15370,23 +15370,27 @@ def _dataset_statistics(
     }
 
 
-# Friendly field labels for the column-mapping summary, per source table. Box
-# fields are spelled out so the words table reads clearly (e.g. "Box left").
+# Field labels for the column-mapping summary, per source table, in its row
+# order. The summary names the box's x/y plainly; the form adds "(top-left)"
+# to tell them apart from the Edges.
 _WORD_MAPPING_LABELS = {
-    "participant": "Participant ID",
-    "trial": "Trial ID",
-    "word_id": "Word ID",
-    "text": "Word text",
-    "text_id": "Text ID",
-    "line": "Line index",
-    "left": "Box left",
-    "right": "Box right",
-    "top": "Box top",
-    "bottom": "Box bottom",
-    "x": "Box x",
-    "y": "Box y",
-    "width": "Box width",
-    "height": "Box height",
+    key: {"x": "Box x", "y": "Box y"}.get(key, FIELD[TableKind.WORDS, key].label)
+    for key in (
+        "participant",
+        "trial",
+        "word_id",
+        "text",
+        "text_id",
+        "line",
+        "left",
+        "right",
+        "top",
+        "bottom",
+        "x",
+        "y",
+        "width",
+        "height",
+    )
 }
 _FIX_MAPPING_LABELS = {
     key: FIELD[TableKind.FIXATIONS, key].label

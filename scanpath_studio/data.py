@@ -2614,8 +2614,7 @@ _WORD_ID_TEXT_RULE = (
 )
 #: The same for the Words table, where x/y are a box's corner, not a gaze.
 _UNPARSED_WORD_CONSEQUENCE = dict.fromkeys(
-    ("x", "y", "width", "height", "left", "right", "top", "bottom"),
-    "those word boxes have no position",
+    _BOX_FIELDS, "those word boxes have no position"
 )
 
 #: More than this share of a column's values unreadable reads as the wrong
@@ -2919,7 +2918,7 @@ def value_range_issues(
     if fixations:
         keys = ("duration", "x", "y")
     else:
-        keys = ("x", "y", "width", "height", "left", "right", "top", "bottom")
+        keys = _BOX_FIELDS
     issues: list[str] = []
     for key in keys:
         column = schema.get(key)
@@ -7125,7 +7124,7 @@ def normalize_words(
     else:
         df["line_idx"] = 1
 
-    if all(schema.get(k) for k in ["x", "y", "width", "height"]):
+    if all(schema.get(k) for k in _BOX_ORIGIN):
         df["x"] = _to_number(words[schema["x"]])
         df["y"] = _to_number(words[schema["y"]])
         df["width"] = _to_number(words[schema["width"]])

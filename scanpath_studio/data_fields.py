@@ -558,7 +558,7 @@ def _measure_field(m: Measure) -> Field:
         TableKind.WORDS,
         m.schema_key,
         m.short,
-        (first, m.column, *rest),
+        tuple(dict.fromkeys((first, m.column, *rest))),
         Value.MEASURE,
         f"{m.name}. Detected from {source} or a similarly named column. Leave "
         "empty if your report doesn't have it.",
@@ -978,17 +978,19 @@ ALTERNATIVES: Mapping[TableKind, Alternatives] = MappingProxyType(
     {
         TableKind.WORDS: Alternatives(
             "Word box",
-            {
-                "origin": ("x", "y", "width", "height"),
-                "edges": ("left", "right", "top", "bottom"),
-            },
+            MappingProxyType(
+                {
+                    "origin": ("x", "y", "width", "height"),
+                    "edges": ("left", "right", "top", "bottom"),
+                }
+            ),
             "missing Word box (its edges, or x/y with width and height)",
             "Bounding box of each word/AOI. Edges: left/right/top/bottom (EyeLink "
             "IA_*). Origin + size: x/y/width/height.",
         ),
         TableKind.FIXATIONS: Alternatives(
             "Fixation location",
-            {"position": ("x", "y"), "word": ("word_id",)},
+            MappingProxyType({"position": ("x", "y"), "word": ("word_id",)}),
             "missing X and Y, or a Word ID to place each fixation at its word's center",
         ),
     }

@@ -4119,6 +4119,8 @@ class TestFigureAndCanvasSubGroups:
         at = _make_apptest(synthetic=True)
         at.run(timeout=30)
         # Open the four conditional bodies at once.
+        at.session_state["plot_menu_labels"] = True
+        at.session_state["plot_menu_grid"] = True
         at.session_state["global_show_title"] = True
         at.session_state["global_title_pattern"] = "{participant_id}"
         at.session_state["global_show_coordinate_grid"] = True
@@ -4133,11 +4135,13 @@ class TestFigureAndCanvasSubGroups:
         # The monitor's size is the Data page's (not drawn in the rail).
         assert "global_canvas_width" not in keys
         assert {
-            "global_coordinate_grid_spacing",
             "global_bg_choice",
-            "global_illustration_label",
             "global_x_field",
         } <= keys
+        assert any(
+            w.label == "Distance between grid lines (px)" for w in at.number_input
+        )
+        assert any(w.label == "When to show the label" for w in at.selectbox)
         assert at.session_state["global_title_pattern"] == "{participant_id}"
         assert at.session_state["global_fixation_colorbar_orientation"] in (
             "Vertical",
@@ -4145,7 +4149,10 @@ class TestFigureAndCanvasSubGroups:
         )
 
     def test_axes_and_figure_put_each_setting_in_its_own_panel(self):
-        at = _make_apptest(synthetic=True).run(timeout=30)
+        at = _make_apptest(synthetic=True)
+        at.session_state["plot_menu_labels"] = True
+        at.session_state["plot_menu_grid"] = True
+        at.run(timeout=30)
         assert not at.exception
         editor = next(
             bar for bar in at.get("tab_container") if bar.key == "plot_editor_tabs"
@@ -4156,7 +4163,7 @@ class TestFigureAndCanvasSubGroups:
         assert axes.selectbox(key="global_y_field").value == "y"
         (grid,) = axes.get("popover")
         assert grid.proto.popover.label == "Coordinate grid"
-        assert grid.checkbox(key="global_show_coordinate_grid") is not None
+        assert any(w.label == "Show coordinate grid" for w in grid.checkbox)
         menus = {menu.proto.popover.label: menu for menu in figure.get("popover")}
         assert list(menus) == [
             "Screen & framing",
@@ -4165,7 +4172,7 @@ class TestFigureAndCanvasSubGroups:
             "Legends",
         ]
         assert menus["Screen & framing"].checkbox(key="_rail_crop_to_data") is not None
-        assert menus["Title & labels"].checkbox(key="global_show_title") is not None
+        assert any(w.label == "Show title" for w in menus["Title & labels"].checkbox)
         assert layers.checkbox(key="global_show_labels") is not None
 
     def test_text_can_be_switched_off_without_crashing_the_figure_controls(self):

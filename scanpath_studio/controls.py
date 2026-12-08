@@ -180,6 +180,7 @@ from .session_keys import DESIGN_PRESETS as _DESIGN_PRESETS_WIRE_KEY
 from .ui_mode import advanced_only, render_more_popover, simple_only
 from .view_request import LINK_ALIASES
 from .viz_history import Design, PlotHistory
+from .widget_model import ModelMenu, begin_widget_render
 
 if TYPE_CHECKING:
     from streamlit.delta_generator import DeltaGenerator
@@ -549,6 +550,7 @@ def _numeric_slider(
     persist_state: Literal["session"] | None = None,
     label_visibility: Literal["visible", "collapsed"] = "collapsed",
     value=None,
+    editor: ModelMenu | None = None,
 ) -> None:
     """A single-value slider plus a number box bound to the same setting.
 
@@ -585,6 +587,8 @@ def _numeric_slider(
             return call
 
         slider_change, apply_num = _from(key), _from(num_key)
+    elif editor is not None:
+        slider_change = apply_num = on_change
     else:
         if key in st.session_state:
             st.session_state[num_key] = st.session_state[key]
@@ -599,7 +603,13 @@ def _numeric_slider(
         slider_change = on_change
     shown = {} if value is None else {"value": value}
     slider_col, num_col = _slider_columns(host, _SLIDER_W)
-    slider_col.slider(
+    slider = partial(editor.draw, slider_col.slider) if editor else slider_col.slider
+    number = (
+        partial(editor.draw, num_col.number_input, key=(key, "__num"))
+        if editor
+        else partial(num_col.number_input, key=num_key)
+    )
+    slider(
         label,
         min_value=min_value,
         max_value=max_value,
@@ -613,7 +623,7 @@ def _numeric_slider(
         label_visibility=label_visibility,
         **shown,
     )
-    num_col.number_input(
+    number(
         label,
         min_value=min_value,
         max_value=max_value,
@@ -624,9 +634,8 @@ def _numeric_slider(
             min_value,
             max_value,
             step,
-            st.session_state.get(num_key),
+            st.session_state.get(key if editor else num_key),
         ),
-        key=num_key,
         on_change=apply_num,
         label_visibility="collapsed",
         disabled=disabled,
@@ -1674,6 +1683,30 @@ def _reassert_in_callback() -> None:
 _UNDRAWN_VIEW_KEYS = frozenset(
     {
         "global_palette",
+        "global_show_coordinate_grid",
+        "global_coordinate_grid_auto",
+        "global_coordinate_grid_spacing",
+        "global_coordinate_grid_font_size",
+        "global_show_title",
+        "global_show_caption",
+        "global_title_pattern",
+        "global_caption_pattern",
+        "global_show_credit",
+        "global_title_font_size",
+        "global_caption_font_size",
+        "global_caption_color",
+        "global_illustration_label",
+        "global_illustration_text",
+        "global_show_compare_legend",
+        "global_saccade_type_legend",
+        "global_show_color_legend",
+        "global_duration_size_legend",
+        "global_show_highlight_legend",
+        *(
+            f"global_legend_{kind}_{field}"
+            for kind in LEGEND_KINDS
+            for field in ("position", "arrangement", "size")
+        ),
         "global_fixation_hover_fields",
         "global_word_hover_fields",
         "global_critical_span_style",
@@ -4733,6 +4766,7 @@ def render_pattern_input(
     help: str | None = None,
     placeholder: str | None = None,
     label_left: bool = False,
+    editor: ModelMenu | None = None,
     disabled: bool = False,
     label_visibility: str = "visible",
     preview: bool = True,
@@ -4772,6 +4806,16 @@ def render_pattern_input(
             help=help,
             placeholder=placeholder,
             disabled=disabled,
+        )
+    elif editor is not None:
+        editor.draw(
+            host.text_input,
+            label,
+            key=key,
+            help=help,
+            placeholder=placeholder,
+            disabled=disabled,
+            label_visibility=label_visibility,
         )
     else:
         host.text_input(
@@ -6224,30 +6268,8 @@ def shadow_widget_key(name: str, value, *, seed: bool = True) -> str:
     return widget_key
 
 
-@dataclass
-class _HoverPickerState:
-    """The last widget and selection shown for one column vocabulary."""
-
-    key: str
-    selection: tuple[str, ...]
-
-
-def _commit_hover_fields(model_key: str, widget_key: str, displayed: list[str]) -> None:
-    """Ignore a delayed event from a menu or dataset the user has left."""
-    ss = st.session_state
-    current = ss.get("_active_hover_pickers", {}).get(model_key)
-    if (
-        ss.get("plot_menu_hover")
-        and current is not None
-        and current.key == widget_key
-        and ss.get(model_key) == displayed
-        and widget_key in ss
-    ):
-        ss[model_key] = ss[widget_key]
-        current.selection = tuple(ss[model_key])
-
-
 def _hover_fields_picker(
+    editor: ModelMenu,
     label: str,
     model_key: str,
     options: list[str],
@@ -6255,35 +6277,15 @@ def _hover_fields_picker(
     *,
     disabled: bool,
 ) -> None:
-    ss = st.session_state
-    displayed = ss[model_key]
     options = names.sort_options(options)
     labels = names.option_labels(options, roles=True)
-    # Streamlit sends the displayed labels back. A dataset can offer the same
-    # column under a different label, or reuse a label for another column.
-    # A change made outside the menu must retire the ID the browser last saw.
-    # Two slots per vocabulary bound the option tables Streamlit keeps. An
-    # ordinary edit or reopening the same selection keeps its current slot.
-    stem = f"_{model_key}_{hash(tuple(labels.items())):x}"
-    selection = tuple(displayed)
-    vocabularies = ss.setdefault("_hover_vocabularies", {})
-    current = vocabularies.get(stem)
-    if current is None:
-        current = vocabularies[stem] = _HoverPickerState(stem + "_a", selection)
-    elif current.selection != selection:
-        current.key = stem + ("_b" if current.key.endswith("_a") else "_a")
-        current.selection = selection
-    ss.setdefault("_active_hover_pickers", {})[model_key] = current
-    widget_key = current.key
-    if ss.get(widget_key) != displayed:
-        ss[widget_key] = displayed
-    st.multiselect(
+    editor.draw(
+        st.multiselect,
         f"Fields on a {label}",
+        key=model_key,
         options=options,
         format_func=labels.__getitem__,
-        key=widget_key,
-        on_change=_commit_hover_fields,
-        args=(model_key, widget_key, displayed),
+        vocabulary=tuple(labels.items()),
         disabled=disabled,
         help=f"Choose the fields to show when someone points to a {label}. They appear in the order you select them.",
     )
@@ -7093,6 +7095,7 @@ def render_plot_controls(
     animation settings. ``animating`` follows the figure drawn for this trial.
     """
     # Seed every widget's default before any widget renders (see `_pin`).
+    begin_widget_render()
     color_fields, numeric_fields, highlight_options = _seed_viz_state(
         trial_fixations, words, raw_gaze
     )
@@ -8624,11 +8627,15 @@ def render_plot_controls(
     screen_group = _plot_menu(
         figure, "Screen & framing", icon=ICONS["screen"], slug="screen"
     )
-    labels = _plot_menu(figure, "Title & labels", icon=ICONS["labels"], slug="labels")
+    labels = _plot_menu(
+        figure, "Title & labels", icon=ICONS["labels"], slug="labels", lazy=True
+    )
     hover = _plot_menu(
         figure, "Hover fields", icon=ICONS["hover"], slug="hover", lazy=True
     )
-    legends = _plot_menu(figure, "Legends", icon=ICONS["legend"], slug="legends")
+    legends = _plot_menu(
+        figure, "Legends", icon=ICONS["legend"], slug="legends", lazy=True
+    )
     # The static figure takes any X / Y field, but only screen x / y is a
     # screen. On other axes it draws a plain chart of the fixations, so the
     # framing and the grid have nothing to act on: they grey, saying why.
@@ -8862,52 +8869,60 @@ def render_plot_controls(
                 "Both axes show fixation order. Choose Duration or Word ID on one axis to see how it changes over the reading."
             )
 
-    grid = _plot_menu(axes, "Coordinate grid", icon=ICONS["axes"], slug="grid")
+    grid = _plot_menu(
+        axes, "Coordinate grid", icon=ICONS["axes"], slug="grid", lazy=True
+    )
+    # Keep the native disclosures mounted between visits so they remember
+    # expansion locally. Only open menus need their field widgets.
     with grid, _popover_rows("grid"):
-        if chart_axes:
-            st.caption(
-                "The coordinate grid marks screen pixels. Choose **Screen X and Y** under **Axes** to show it."
-            )
-        show_coordinate_grid = st.checkbox(
-            "Show coordinate grid",
-            key="global_show_coordinate_grid",
-            persist_state="session",
-            disabled=chart_axes,
-            help=_gated_help(
-                "Mark horizontal and vertical positions in screen pixels.",
-                chart_reason,
-            ),
-        )
-        grid_off = chart_axes or not show_coordinate_grid
+        primary = st.container()
         grid_details = detail_section(
             "Grid spacing and labels", key="plot_detail_grid_spacing"
         )
-        automatic_grid = grid_details.checkbox(
-            "Set spacing automatically",
-            key="global_coordinate_grid_auto",
-            persist_state="session",
-            disabled=grid_off,
-        )
-        grid_details.number_input(
-            "Distance between grid lines (px)",
-            min_value=10.0,
-            max_value=5000.0,
-            step=10.0,
-            key="global_coordinate_grid_spacing",
-            persist_state="session",
-            disabled=grid_off or automatic_grid,
-        )
-        # Stacked, its label above it like the box's above: no title column.
-        _numeric_slider(
-            grid_details.columns(_SLIDER_W, vertical_alignment="bottom"),
-            "Grid label size (px)",
-            key="global_coordinate_grid_font_size",
-            persist_state="session",
-            min_value=GRID_FONT_SIZE_BOUNDS[0],
-            max_value=GRID_FONT_SIZE_BOUNDS[1],
-            disabled=grid_off,
-            label_visibility="visible",
-        )
+        if grid.open:
+            with primary:
+                editor = ModelMenu("plot_menu_grid")
+                if chart_axes:
+                    st.caption(
+                        "The coordinate grid marks screen pixels. Choose **Screen X and Y** under **Axes** to show it."
+                    )
+                show_coordinate_grid = editor.draw(
+                    st.checkbox,
+                    "Show coordinate grid",
+                    key="global_show_coordinate_grid",
+                    disabled=chart_axes,
+                    help=_gated_help(
+                        "Mark horizontal and vertical positions in screen pixels.",
+                        chart_reason,
+                    ),
+                )
+                grid_off = chart_axes or not show_coordinate_grid
+                automatic_grid = editor.draw(
+                    grid_details.checkbox,
+                    "Set spacing automatically",
+                    key="global_coordinate_grid_auto",
+                    disabled=grid_off,
+                )
+                editor.draw(
+                    grid_details.number_input,
+                    "Distance between grid lines (px)",
+                    min_value=10.0,
+                    max_value=5000.0,
+                    step=10.0,
+                    key="global_coordinate_grid_spacing",
+                    disabled=grid_off or automatic_grid,
+                )
+                # Stacked, its label above it like the box's above: no title column.
+                _numeric_slider(
+                    grid_details.columns(_SLIDER_W, vertical_alignment="bottom"),
+                    "Grid label size (px)",
+                    key="global_coordinate_grid_font_size",
+                    editor=editor,
+                    min_value=GRID_FONT_SIZE_BOUNDS[0],
+                    max_value=GRID_FONT_SIZE_BOUNDS[1],
+                    disabled=grid_off,
+                    label_visibility="visible",
+                )
 
     # Title/caption on the figure — set here, so it's visible live rather than
     # a setting a user has to remember to go find under Export. This is the
@@ -8924,133 +8939,142 @@ def render_plot_controls(
             st.session_state[pattern_key] = default
 
     with labels, _popover_rows("labels"):
-        # The *selected* trial's frames, not the corpus the rail was
-        # handed — its tables name the `{table.field}` fields the boxes validate
-        # against and the list shows, and "one value per trial" has to be read
-        # off one trial.
-        _sel_fix = (
-            fix_range_fixations if fix_range_fixations is not None else pd.DataFrame()
-        )
-        # Read only while one is shown: with both off, the greyed boxes ask
-        # nothing of the fields (`preview=False`), so the default rerun does no
-        # title/caption work at all.
-        #
-        # The fields are the ones the figure itself renders with — the selected
-        # trial, its `combos` row and the live settings, from `title_fields` — so
-        # the list, the validation and the preview agree with the figure. A
-        # stand-in trial without its row would show made-up ids in the preview
-        # and refuse fields the figure accepts (`{TRIAL_INDEX}`, a composite id's
-        # parts, a reader table's columns) as unknown.
-        _title_caption_fields = {}
-        if st.session_state.get("global_show_title") or st.session_state.get(
-            "global_show_caption"
-        ):
-            if title_fields is not None:
-                _title_caption_fields = title_fields(_title_settings_state())
-            else:
-                _ids = [
-                    str(_sel_fix[column].iloc[0])
-                    if column in _sel_fix.columns and not _sel_fix.empty
-                    else ""
-                    for column in ("participant_id", "trial_id")
-                ]
-                _title_caption_fields = pattern_fields(
-                    *_ids,
-                    _trial_rows(words, _sel_fix),
-                    _sel_fix,
-                    {},
-                    dataset_name=current_dataset_name(),
-                    metadata_rows=_selected_metadata_rows(_sel_fix),
-                    # The field list offers the dataset's own names too.
-                    column_names=_rail_names(),
-                )
-        for name, show_key, pattern_key, default, help_text in (
-            (
-                "Title",
-                "global_show_title",
-                "global_title_pattern",
-                DEFAULT_TITLE_PATTERN,
-                "Place a title above the plot. Use {participant_id} or another trial field to fill it in for each reading.",
-            ),
-            (
-                "Caption",
-                "global_show_caption",
-                "global_caption_pattern",
-                DEFAULT_CAPTION_PATTERN,
-                "Place a caption below the plot. It can include values from the current reading.",
-            ),
-        ):
-            shown = st.checkbox(
-                f"Show {name.lower()}",
-                key=show_key,
-                persist_state="session",
-                on_change=_prefill,
-                args=(show_key, pattern_key, default),
-                help=help_text,
-            )
-            render_pattern_input(
-                st,
-                name,
-                pattern_key,
-                _title_caption_fields,
-                disabled=not shown,
-                label_visibility="collapsed",
-                preview=shown,
-            )
-        if _title_caption_fields:
-            render_pattern_help(st, _title_caption_fields)
-        st.checkbox(
-            "Add “Made with Scanpath Studio” below the plot",
-            key="global_show_credit",
-            persist_state="session",
-        )
+        primary = st.container()
         text_style = detail_section("Text size and color", key="plot_detail_text_style")
-        for name, bounds in (
-            ("title", TITLE_FONT_SIZE_BOUNDS),
-            ("caption", CAPTION_FONT_SIZE_BOUNDS),
-        ):
-            text_style.number_input(
-                f"{name.capitalize()} size (px)",
-                min_value=bounds[0],
-                max_value=bounds[1],
-                step=1,
-                key=f"global_{name}_font_size",
-                persist_state="session",
-                disabled=not st.session_state[f"global_show_{name}"],
-            )
-        text_style.color_picker(
-            "Caption color",
-            key="global_caption_color",
-            persist_state="session",
-            disabled=not st.session_state["global_show_caption"],
-        )
         illustration_note = detail_section(
-            "Illustration label", key="plot_detail_illustration_label"
+            "Illustration label",
+            key="plot_detail_illustration_label",
         )
-        label_mode = illustration_note.selectbox(
-            "When to show the label",
-            options=["Auto", "Show", "Hide"],
-            format_func={
-                "Auto": "Automatically",
-                "Show": "Always",
-                "Hide": "Never",
-            }.__getitem__,
-            key="global_illustration_label",
-            persist_state="session",
-            help="Automatically labels a figure when a setting changes its data or geometry, such as moving fixations onto a line.",
-        )
-        illustration_note.text_input(
-            "Label text",
-            key="global_illustration_text",
-            persist_state="session",
-            placeholder="Use the automatic explanation",
-            disabled=label_mode == "Hide",
-            help="Leave this empty to show “Illustration” and the reason for the label.",
-        )
+        if labels.open:
+            with primary:
+                editor = ModelMenu("plot_menu_labels")
+                # The *selected* trial's frames, not the corpus the rail was
+                # handed — its tables name the `{table.field}` fields the boxes validate
+                # against and the list shows, and "one value per trial" has to be read
+                # off one trial.
+                _sel_fix = (
+                    fix_range_fixations
+                    if fix_range_fixations is not None
+                    else pd.DataFrame()
+                )
+                # Read only while one is shown: with both off, the greyed boxes ask
+                # nothing of the fields (`preview=False`), so the default rerun does no
+                # title/caption work at all.
+                #
+                # The fields are the ones the figure itself renders with — the selected
+                # trial, its `combos` row and the live settings, from `title_fields` — so
+                # the list, the validation and the preview agree with the figure. A
+                # stand-in trial without its row would show made-up ids in the preview
+                # and refuse fields the figure accepts (`{TRIAL_INDEX}`, a composite id's
+                # parts, a reader table's columns) as unknown.
+                _title_caption_fields = {}
+                if st.session_state.get("global_show_title") or st.session_state.get(
+                    "global_show_caption"
+                ):
+                    if title_fields is not None:
+                        _title_caption_fields = title_fields(_title_settings_state())
+                    else:
+                        _ids = [
+                            str(_sel_fix[column].iloc[0])
+                            if column in _sel_fix.columns and not _sel_fix.empty
+                            else ""
+                            for column in ("participant_id", "trial_id")
+                        ]
+                        _title_caption_fields = pattern_fields(
+                            *_ids,
+                            _trial_rows(words, _sel_fix),
+                            _sel_fix,
+                            {},
+                            dataset_name=current_dataset_name(),
+                            metadata_rows=_selected_metadata_rows(_sel_fix),
+                            # The field list offers the dataset's own names too.
+                            column_names=_rail_names(),
+                        )
+                for name, show_key, pattern_key, default, help_text in (
+                    (
+                        "Title",
+                        "global_show_title",
+                        "global_title_pattern",
+                        DEFAULT_TITLE_PATTERN,
+                        "Place a title above the plot. Use {participant_id} or another trial field to fill it in for each reading.",
+                    ),
+                    (
+                        "Caption",
+                        "global_show_caption",
+                        "global_caption_pattern",
+                        DEFAULT_CAPTION_PATTERN,
+                        "Place a caption below the plot. It can include values from the current reading.",
+                    ),
+                ):
+                    shown = editor.draw(
+                        st.checkbox,
+                        f"Show {name.lower()}",
+                        key=show_key,
+                        on_change=partial(_prefill, show_key, pattern_key, default),
+                        help=help_text,
+                    )
+                    render_pattern_input(
+                        st,
+                        name,
+                        pattern_key,
+                        _title_caption_fields,
+                        disabled=not shown,
+                        label_visibility="collapsed",
+                        preview=shown,
+                        editor=editor,
+                    )
+                if _title_caption_fields:
+                    render_pattern_help(st, _title_caption_fields)
+                editor.draw(
+                    st.checkbox,
+                    "Add “Made with Scanpath Studio” below the plot",
+                    key="global_show_credit",
+                )
+                for name, bounds in (
+                    ("title", TITLE_FONT_SIZE_BOUNDS),
+                    ("caption", CAPTION_FONT_SIZE_BOUNDS),
+                ):
+                    editor.draw(
+                        text_style.number_input,
+                        f"{name.capitalize()} size (px)",
+                        min_value=bounds[0],
+                        max_value=bounds[1],
+                        step=1,
+                        key=f"global_{name}_font_size",
+                        disabled=not st.session_state[f"global_show_{name}"],
+                    )
+                editor.draw(
+                    text_style.color_picker,
+                    "Caption color",
+                    key="global_caption_color",
+                    disabled=not st.session_state["global_show_caption"],
+                )
+                label_mode = editor.draw(
+                    illustration_note.selectbox,
+                    "When to show the label",
+                    options=["Auto", "Show", "Hide"],
+                    format_func={
+                        "Auto": "Automatically",
+                        "Show": "Always",
+                        "Hide": "Never",
+                    }.__getitem__,
+                    key="global_illustration_label",
+                    help="Automatically labels a figure when a setting changes its data or geometry, such as moving fixations onto a line.",
+                )
+                editor.draw(
+                    illustration_note.text_input,
+                    "Label text",
+                    key="global_illustration_text",
+                    placeholder="Use the automatic explanation",
+                    disabled=label_mode == "Hide",
+                    help="Leave this empty to show “Illustration” and the reason for the label.",
+                )
 
     if hover.open:
         with hover, _popover_rows("hover"):
+            editor = ModelMenu("plot_menu_hover")
             _hover_fields_picker(
+                editor,
                 "fixation",
                 "global_fixation_hover_fields",
                 hover_field_options(trial_fixations),
@@ -9058,6 +9082,7 @@ def render_plot_controls(
                 disabled=not (show_fix and has_markers),
             )
             _hover_fields_picker(
+                editor,
                 "word",
                 "global_word_hover_fields",
                 hover_field_options(words, words=True),
@@ -9081,82 +9106,99 @@ def render_plot_controls(
     # Offer each legend while this figure can draw it, including when its
     # own visibility switch is off.
     with legends, _popover_rows("legends"):
-        drawn = _legends_drawn(
-            show_fix=show_fix and has_markers,
-            show_saccades=show_saccades,
-            mode=mode,
-            numeric_fields=numeric_fields,
-            chart_axes=chart_axes,
-            raw_available=has_raw_gaze and not raw_axis_off,
-        )
-        if drawn:
-            st.markdown("**Show on the figure**")
+        primary = st.container()
+        if legends.open:
+            drawn = _legends_drawn(
+                show_fix=show_fix and has_markers,
+                show_saccades=show_saccades,
+                mode=mode,
+                numeric_fields=numeric_fields,
+                chart_axes=chart_axes,
+                raw_available=has_raw_gaze and not raw_axis_off,
+            )
         else:
-            st.caption(
-                "The current layers have no legend. You can add one by coloring "
-                "fixations by a category or choosing a fixed marker-size scale."
+            drawn = []
+        layout = (
+            detail_section(
+                "Legend position and style",
+                key="plot_detail_legend_layout",
             )
-        size_mismatch = mode.compares and tuple(
-            st.session_state.get("cmp0_marker_size_range", DEFAULT_MARKER_SIZE_RANGE)
-        ) != tuple(
-            st.session_state.get("cmp1_marker_size_range", DEFAULT_MARKER_SIZE_RANGE)
+            if drawn or not legends.open
+            else None
         )
-        for kind in drawn:
-            st.checkbox(
-                LEGEND_KIND_LABELS[kind],
-                key=_LEGEND_SHOW_KEYS[kind],
-                disabled=kind == "size_key" and size_mismatch,
-                help="Both readings need the same marker size range for one size key."
-                if kind == "size_key" and size_mismatch
-                else _LEGEND_ROW_HELP[kind],
-                persist_state="session",
-            )
-        if drawn:
-            layout = detail_section(
-                "Legend position and style", key="plot_detail_legend_layout"
-            )
-            for kind in drawn:
-                label = LEGEND_KIND_LABELS[kind]
-                shown = st.session_state[_LEGEND_SHOW_KEYS[kind]] and not (
-                    kind == "size_key" and size_mismatch
-                )
-                # Older links and files spelled some positions without a side.
-                pos_key = f"global_legend_{kind}_position"
-                stored = st.session_state.get(pos_key)
-                if stored is not None and stored not in LEGEND_POSITION_LABELS:
-                    st.session_state[pos_key] = (
-                        canonical_legend_position(stored) or "auto"
+        if legends.open:
+            with primary:
+                editor = ModelMenu("plot_menu_legends")
+                if drawn:
+                    st.markdown("**Show on the figure**")
+                else:
+                    st.caption(
+                        "The current layers have no legend. You can add one by coloring "
+                        "fixations by a category or choosing a fixed marker-size scale."
                     )
-                layout.selectbox(
-                    f"{label} legend position",
-                    disabled=not shown,
-                    options=list(LEGEND_POSITION_LABELS),
-                    format_func=LEGEND_POSITION_LABELS.__getitem__,
-                    key=pos_key,
-                    persist_state="session",
-                    help="An outside position makes room at the edge. An inside position places the legend over the plot.",
+                size_mismatch = mode.compares and tuple(
+                    st.session_state.get(
+                        "cmp0_marker_size_range", DEFAULT_MARKER_SIZE_RANGE
+                    )
+                ) != tuple(
+                    st.session_state.get(
+                        "cmp1_marker_size_range", DEFAULT_MARKER_SIZE_RANGE
+                    )
                 )
-                layout.selectbox(
-                    f"{label} legend arrangement",
-                    disabled=not shown or kind == "highlight",
-                    options=list(LEGEND_ARRANGEMENT_LABELS),
-                    format_func=LEGEND_ARRANGEMENT_LABELS.__getitem__,
-                    key=f"global_legend_{kind}_arrangement",
-                    persist_state="session",
-                    help="The text highlight has a single entry."
-                    if kind == "highlight"
-                    else None,
-                )
-                layout.number_input(
-                    f"{label} legend text size (px)",
-                    disabled=not shown,
-                    min_value=6,
-                    max_value=72,
-                    step=1,
-                    key=f"global_legend_{kind}_size",
-                    persist_state="session",
-                    placeholder="Use figure text size",
-                )
+                for kind in drawn:
+                    editor.draw(
+                        st.checkbox,
+                        LEGEND_KIND_LABELS[kind],
+                        key=_LEGEND_SHOW_KEYS[kind],
+                        disabled=kind == "size_key" and size_mismatch,
+                        help="Both readings need the same marker size range for one size key."
+                        if kind == "size_key" and size_mismatch
+                        else _LEGEND_ROW_HELP[kind],
+                    )
+                if layout is not None:
+                    for kind in drawn:
+                        label = LEGEND_KIND_LABELS[kind]
+                        shown = st.session_state[_LEGEND_SHOW_KEYS[kind]] and not (
+                            kind == "size_key" and size_mismatch
+                        )
+                        # Older links and files spelled some positions without a side.
+                        pos_key = f"global_legend_{kind}_position"
+                        stored = st.session_state.get(pos_key)
+                        if stored is not None and stored not in LEGEND_POSITION_LABELS:
+                            st.session_state[pos_key] = (
+                                canonical_legend_position(stored) or "auto"
+                            )
+                        editor.draw(
+                            layout.selectbox,
+                            f"{label} legend position",
+                            disabled=not shown,
+                            options=list(LEGEND_POSITION_LABELS),
+                            format_func=LEGEND_POSITION_LABELS.__getitem__,
+                            key=pos_key,
+                            help="An outside position makes room at the edge. An inside position places the legend over the plot.",
+                        )
+                        editor.draw(
+                            layout.selectbox,
+                            f"{label} legend arrangement",
+                            disabled=not shown or kind == "highlight",
+                            options=list(LEGEND_ARRANGEMENT_LABELS),
+                            format_func=LEGEND_ARRANGEMENT_LABELS.__getitem__,
+                            key=f"global_legend_{kind}_arrangement",
+                            help="The text highlight has a single entry."
+                            if kind == "highlight"
+                            else None,
+                        )
+                        editor.draw(
+                            layout.number_input,
+                            f"{label} legend text size (px)",
+                            disabled=not shown,
+                            min_value=6,
+                            max_value=72,
+                            step=1,
+                            key=f"global_legend_{kind}_size",
+                            value=None,
+                            placeholder="Use figure text size",
+                        )
 
     # Build the dict from session_state so it matches viz_settings_from_state
     # exactly; then fill in the per-scanpath comparison styling, shown only when

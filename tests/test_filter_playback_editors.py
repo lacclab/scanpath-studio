@@ -6,7 +6,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from scanpath_studio import tabs
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, widget_named
 
 
 def _smoothness(at: AppTest):
@@ -51,8 +51,10 @@ def test_comparison_labels_preview_and_title_split_panels_with_the_legend_hidden
     monkeypatch.setattr(tabs, "_render_true_scale_chart", capture_chart)
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90).run()
     at.toggle(key="single_compare_toggle").set_value(True).run()
+    at.session_state["plot_menu_legends"] = True
+    at.run()
     at.segmented_control(key="single_compare_layout").set_value(layout)
-    at.checkbox(key="global_show_compare_legend").uncheck().run()
+    widget_named(at.checkbox, "Compare (A/B)").uncheck().run()
     at.session_state["plot_detail_compare_labels"] = True
     for idx in (0, 1):
         label = at.text_input(key=f"cmp{idx}_label_pattern")

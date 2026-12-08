@@ -153,8 +153,15 @@ def _saved_widgets():
                 else getattr(func, "id", None)
             )
             kwargs = {kw.arg: kw.value for kw in node.keywords if kw.arg}
+            # Model editors receive a setting name and allocate their own
+            # temporary widget keys. Only direct bindings need persist_state.
             key = kwargs.get("key")
-            if key is None or name in _NOT_VALUE_HOLDERS:
+            if (
+                key is None
+                or name in _NOT_VALUE_HOLDERS
+                or "editor" in kwargs
+                or ast.unparse(func) == "editor.draw"
+            ):
                 continue
             if isinstance(key, ast.Constant):
                 keys = {key.value} & saved

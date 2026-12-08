@@ -29,20 +29,29 @@ _EVERY_LAYER = (
 def _ranges(**state) -> dict[str, tuple[float, float]]:
     """Each drawn slider and number box on a clamped key, by key: its range."""
     at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
+    for menu in ("labels", "legends", "grid"):
+        at.session_state[f"plot_menu_{menu}"] = True
     for key in _EVERY_LAYER:
         at.session_state[key] = True
     for key, value in state.items():
         at.session_state[key] = value
     at.run()
     assert not at.exception, at.exception
+    owners = {
+        slot.key: model_key
+        for menu in at.session_state["_active_model_widgets"].values()
+        for (model_key, _kind), slot in menu.items()
+    }
     ranges = {}
     for kind in ("slider", "number_input"):
         for element in at.get(kind):
             # A typed box beside a slider is a stand-in (`<key>__num`) that
             # writes the key itself, so it holds the key's range too.
             key = str(getattr(element, "key", None) or "").removesuffix("__num")
+            key = owners.get(key, key)
             if key in url_state._URL_BOUNDED:
-                ranges[key] = (float(element.proto.min), float(element.proto.max))
+                bounds = (float(element.proto.min), float(element.proto.max))
+                assert ranges.setdefault(key, bounds) == bounds
     return ranges
 
 

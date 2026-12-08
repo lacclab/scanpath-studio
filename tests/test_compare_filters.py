@@ -289,6 +289,7 @@ def test_replay_styles_follow_bs_window_while_the_window_stays_editable():
             "raw_gaze": pd.DataFrame(),
         }
     }
+    at.session_state["plot_menu_legends"] = True
     at.session_state["data_source_choice"] = "Sparse"
     at.session_state["single_compare_toggle"] = True
     at.session_state["single_animate"] = True
@@ -318,10 +319,7 @@ def test_replay_styles_follow_bs_window_while_the_window_stays_editable():
         sliders = {s.key for s in at.slider}
         assert ("cmp1_marker_size_range" in sliders) == expected.compares
         assert ("global_marker_size_range" in sliders) != expected.compares
-        assert (
-            any(w.key == "global_show_compare_legend" for w in at.checkbox)
-            == expected.compares
-        )
+        assert any(w.label == "Compare (A/B)" for w in at.checkbox) == expected.compares
 
 
 class TestTheShareLink:

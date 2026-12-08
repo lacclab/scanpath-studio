@@ -6,7 +6,7 @@ from streamlit.testing.v1 import AppTest
 
 from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
 from scanpath_studio.constants import _VIEW_CORPUS
-from tests.conftest import APP_SCRIPT, pin_view
+from tests.conftest import APP_SCRIPT, pin_view, widget_named
 
 
 def _details(at, label):
@@ -14,46 +14,73 @@ def _details(at, label):
 
 
 def test_choose_axis_fields_and_restore_grid_spacing():
-    at = AppTest.from_file(APP_SCRIPT, default_timeout=60).run()
-    at.checkbox(key="global_show_coordinate_grid").check().run()
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
+    at.session_state["plot_menu_grid"] = True
+    at.run()
+    widget_named(at.checkbox, "Show coordinate grid").check().run()
     grid = _details(at, "Grid spacing and labels")
-    grid.checkbox(key="global_coordinate_grid_auto").uncheck().run()
-    at.number_input(key="global_coordinate_grid_spacing").set_value(180.0).run()
+    widget_named(grid.checkbox, "Set spacing automatically").uncheck().run()
+    widget_named(at.number_input, "Distance between grid lines (px)").set_value(
+        180.0
+    ).run()
+
+    widget_named(at.slider, "Grid label size (px)").set_value(24).run()
+    assert widget_named(at.number_input, "Grid label size (px)").value == 24
+    widget_named(at.number_input, "Grid label size (px)").set_value(18).run()
+    assert widget_named(at.slider, "Grid label size (px)").value == 18
+    widget_named(at.slider, "Grid label size (px)").set_value(21)
+    widget_named(at.number_input, "Grid label size (px)").set_value(31).run()
+    assert (
+        at.session_state[SNIPPET_STATE_KEY].settings["coordinate_grid_font_size"] == 31
+    )
 
     fields = _details(at, "Choose axis fields")
     fields.selectbox(key="global_x_field").set_value("duration_ms").run()
     assert not at.exception
     assert at.selectbox(key="_plot_axis_preset").value is None
     assert at.session_state[SNIPPET_STATE_KEY].settings["x_field"] == "duration_ms"
-    assert at.number_input(key="global_coordinate_grid_spacing").disabled
+    assert widget_named(at.number_input, "Distance between grid lines (px)").disabled
 
     at.selectbox(key="_plot_axis_preset").set_value("Screen X and Y").run()
-    spacing = at.number_input(key="global_coordinate_grid_spacing")
+    spacing = widget_named(at.number_input, "Distance between grid lines (px)")
     assert not spacing.disabled and spacing.value == 180.0
 
 
 def test_title_and_legend_keep_their_styles_while_hidden():
-    at = AppTest.from_file(APP_SCRIPT, default_timeout=60).run()
-    at.checkbox(key="global_show_title").check().run()
-    at.text_input(key="global_title_pattern").set_value("Reading {trial_id}").run()
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
+    at.session_state["plot_menu_labels"] = True
+    at.run()
+    widget_named(at.checkbox, "Show title").check().run()
+    widget_named(at.text_input, "Title").set_value("Reading {trial_id}").run()
     appearance = _details(at, "Text size and color")
-    appearance.number_input(key="global_title_font_size").set_value(32).run()
+    widget_named(appearance.number_input, "Title size (px)").set_value(32).run()
     assert at.session_state[SNIPPET_STATE_KEY].title.startswith("Reading ")
     assert at.session_state[SNIPPET_STATE_KEY].settings["title_font_size"] == 32
-    at.checkbox(key="global_show_title").uncheck().run()
-    assert at.number_input(key="global_title_font_size").disabled
-    assert at.text_input(key="global_title_pattern").value == "Reading {trial_id}"
+    widget_named(at.checkbox, "Show title").uncheck().run()
+    assert widget_named(at.number_input, "Title size (px)").disabled
+    assert widget_named(at.text_input, "Title").value == "Reading {trial_id}"
 
-    at.checkbox(key="global_duration_size_legend").check().run()
+    at.session_state["plot_menu_labels"] = False
+    at.session_state["plot_menu_legends"] = True
+    at.run()
+    widget_named(at.checkbox, "Fixation sizes").check().run()
     placement = _details(at, "Legend position and style")
-    position_key = "global_legend_size_key_position"
-    placement.selectbox(key=position_key).set_value("bottom-left-inside").run()
-    at.checkbox(key="global_duration_size_legend").uncheck().run()
-    assert at.selectbox(key=position_key).disabled
+    position_label = "Fixation sizes legend position"
+    widget_named(placement.selectbox, position_label).set_value(
+        "bottom-left-inside"
+    ).run()
+    widget_named(at.checkbox, "Fixation sizes").uncheck().run()
+    assert widget_named(at.selectbox, position_label).disabled
     at.button(key="viz_undo").click().run()
     assert not at.exception
-    position = at.selectbox(key=position_key)
+    position = widget_named(at.selectbox, position_label)
     assert not position.disabled and position.value == "bottom-left-inside"
+    size_label = "Fixation sizes legend text size (px)"
+    widget_named(at.number_input, size_label).set_value(29).run()
+    widget_named(at.number_input, size_label).set_value(None).run()
+    assert widget_named(at.number_input, size_label).value is None
+    legend = at.session_state[SNIPPET_STATE_KEY].settings["legend_layout"]["size_key"]
+    assert legend["size"] is None
 
 
 def test_screen_background_is_available_without_stimulus_text():
@@ -70,3 +97,15 @@ def test_screen_background_is_available_without_stimulus_text():
     at.run()
     assert not at.exception
     assert at.selectbox(key="global_bg_choice").value == "Black"
+
+
+def test_a_title_committed_as_its_menu_closes_reaches_the_figure():
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
+    at.session_state["plot_menu_labels"] = True
+    at.session_state["global_show_title"] = True
+    at.run()
+    field = widget_named(at.text_input, "Title").set_value("Last edit")
+    at.session_state["plot_menu_labels"] = False
+    field.run()
+    assert at.session_state[SNIPPET_STATE_KEY].title == "Last edit"
+    assert at.session_state["global_title_pattern"] == "Last edit"

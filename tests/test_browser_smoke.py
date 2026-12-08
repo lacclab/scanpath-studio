@@ -517,6 +517,51 @@ def test_shared_controls_keep_their_positions_and_selection(app_url, browser):
         page.context.close()
 
 
+def test_grid_box_layout_and_undo(app_url, browser):
+    page = _open(browser, f"{app_url}/?source=synthetic&ui=full")
+    try:
+        editor = page.locator(".st-key-plot_editor_tabs")
+        editor.get_by_role("tab", name="Axes", exact=True).click()
+        grid = editor.get_by_role("button", name="Coordinate grid")
+        grid.click()
+        menu = page.get_by_role("dialog", name="Coordinate grid")
+        enabled = menu.get_by_role("checkbox", name="Show coordinate grid")
+        if not enabled.is_checked():
+            menu.get_by_text("Show coordinate grid", exact=True).click()
+            _settle(page)
+        menu.get_by_text("Grid spacing and labels", exact=True).click()
+        number = menu.get_by_role("spinbutton", name="Grid label size (px)", exact=True)
+        sync_api.expect(number).to_be_visible()
+        box = menu.get_by_test_id("stNumberInput").filter(has=number)
+        assert number.evaluate("el => getComputedStyle(el).textAlign") == "right"
+        for name in ("stNumberInputStepUp", "stNumberInputStepDown"):
+            sync_api.expect(box.get_by_test_id(name)).to_be_hidden()
+        old = number.input_value()
+        number.fill("22")
+        number.press("Enter")
+        _settle(page)
+        sync_api.expect(number).to_have_value("22")
+        page.keyboard.press("Escape")
+        _settle(page)
+        page.locator(".st-key-viz_undo button:visible").first.click()
+        _settle(page)
+        grid.click()
+        _settle(page)
+        sync_api.expect(number).to_be_visible()
+        sync_api.expect(number).to_have_value(old)
+        detail = menu.get_by_text("Grid spacing and labels", exact=True)
+        detail.click()
+        _settle(page)
+        page.keyboard.press("Escape")
+        _settle(page)
+        grid.click()
+        sync_api.expect(detail).to_be_visible()
+        sync_api.expect(number).to_be_hidden()
+        assert page.errors == []
+    finally:
+        page.context.close()
+
+
 def test_finding_a_setting_opens_its_editor_and_keeps_the_chart(app_url, browser):
     page = _open(browser, f"{app_url}/?ui=full&source=demo")
     try:
@@ -642,7 +687,11 @@ def test_figure_and_filter_menus_stay_editable_after_undo(app_url, browser):
         editor.get_by_role("tab", name="Figure", exact=True).click()
         labels = editor.get_by_role("button", name="Title & labels")
         labels.click()
-        title = page.locator(".st-key-global_show_title")
+        title = (
+            page.get_by_role("dialog", name="Title & labels")
+            .get_by_test_id("stCheckbox")
+            .filter(has_text="Show title")
+        )
         title.locator("label").click()
         _settle(page)
         page.keyboard.press("Escape")

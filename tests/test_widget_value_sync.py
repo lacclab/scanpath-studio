@@ -97,6 +97,7 @@ def test_a_value_survives_a_run_whose_widget_did_not_render():
 #: Every other call with a saved key is a widget or a wrapper that forwards
 #: ``persist_state`` to one (``_numeric_slider``, ``Form.check``, ``panel_field``…).
 _NOT_VALUE_HOLDERS = {
+    "edit_corpus_option": "Its widget edits a plain dataset setting.",
     "edit_model": "The native control edits a plain setting through its own widget key.",
     "_numeric_slider": "The slider and number box edit a plain model value.",
     "_range_slider": "The slider and both endpoint boxes edit one model range.",

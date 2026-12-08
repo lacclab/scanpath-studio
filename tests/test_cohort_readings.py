@@ -218,11 +218,14 @@ def test_groups_opens_on_named_means_with_the_editor_and_chart_options_collapsed
 ):
     at = _bookmarked_groups().run()
     assert not at.exception
-    assert at.toggle(key="groups_compare").value is True
+    assert at.toggle(key=editor_key(at, "groups_compare")).value is True
     assert (
         at.selectbox(key=editor_key(at, "cmp_view")).value == "Group means & difference"
     )
-    assert at.selectbox(key="cmp_measure").value == "Total fixation duration — TFD"
+    assert (
+        at.selectbox(key=editor_key(at, "cmp_measure")).value
+        == "Total fixation duration — TFD"
+    )
     popovers = {p.proto.popover.label: p for p in at.get("popover")}
     assert popovers["Edit groups"].multiselect(key=editor_key(at, "cmp_a")).value == [
         "Adv"
@@ -237,7 +240,7 @@ def test_groups_opens_on_named_means_with_the_editor_and_chart_options_collapsed
     assert any("Adv" in name for name in means) and any("Ele" in name for name in means)
     assert len(means) == 2 and all(value.endswith(" ms") for value in means.values())
     assert at.metric[-1].label == "Difference (A − B)"
-    at.toggle(key="groups_compare").set_value(False).run()
+    at.toggle(key=editor_key(at, "groups_compare")).set_value(False).run()
     assert not at.exception
     assert at.selectbox(key=editor_key(at, "pgrp_view")).value == "Distributions"
     assert at.multiselect(key=editor_key(at, "pgrp_g")).value == ["Adv"]
@@ -318,13 +321,15 @@ def test_a_participants_cohort_distribution_is_reused_until_the_choice_changes(
     at.session_state["prdr_view"] = "Distribution vs cohort"
     at.run()
     assert not at.exception
-    first = at.selectbox(key="prdr_pid").value
+    first = at.selectbox(key=editor_key(at, "prdr_pid")).value
     assert calls == [(first, False)]
     at.run()
     assert calls == [(first, False)]
-    at.toggle(key="prdr7_norm").set_value(True).run()
-    other = next(p for p in at.selectbox(key="prdr_pid").options if p != first)
-    at.selectbox(key="prdr_pid").select(other).run()
+    at.toggle(key=editor_key(at, "prdr7_norm")).set_value(True).run()
+    other = next(
+        p for p in at.selectbox(key=editor_key(at, "prdr_pid")).options if p != first
+    )
+    at.selectbox(key=editor_key(at, "prdr_pid")).select(other).run()
     assert not at.exception
     assert calls == [(first, False), (first, True), (other, True)]
 
@@ -356,7 +361,7 @@ def test_profile_becomes_group_a_and_an_unfinished_split_has_no_result(
     at.session_state["groups_compare"] = False
     at.run()
     at.multiselect(key=editor_key(at, "pgrp_g")).set_value(["Ele"]).run()
-    at.toggle(key="groups_compare").set_value(True).run()
+    at.toggle(key=editor_key(at, "groups_compare")).set_value(True).run()
     assert at.multiselect(key=editor_key(at, "cmp_a")).value == ["Ele"]
     assert at.multiselect(key=editor_key(at, "cmp_b")).value == ["Adv"]
     at.selectbox(key=editor_key(at, "cmp_view")).select(
@@ -377,7 +382,7 @@ def test_profile_becomes_group_a_and_an_unfinished_split_has_no_result(
 
     at.multiselect(key=editor_key(at, "cmp_b")).set_value(["Ele"]).run()
     assert downloads <= {button.key for button in at.download_button}
-    at.toggle(key="groups_compare").set_value(False).run()
+    at.toggle(key=editor_key(at, "groups_compare")).set_value(False).run()
     assert at.multiselect(key=editor_key(at, "pgrp_g")).value == ["Adv"]
 
 
@@ -394,7 +399,7 @@ def test_independent_filters_keep_the_named_group_and_allow_the_whole_pool(
     at.multiselect(key=editor_key(at, "pgrp_set0_difficulty_level")).set_value(
         ["Ele"]
     ).run()
-    at.toggle(key="groups_compare").set_value(True).run()
+    at.toggle(key=editor_key(at, "groups_compare")).set_value(True).run()
     assert at.radio(key=editor_key(at, "cmp_mode")).value == "Independent filter sets"
     assert at.multiselect(key=editor_key(at, "cmp_setA_difficulty_level")).value == [
         "Ele"
@@ -437,7 +442,7 @@ def test_pool_without_a_split_field_shows_how_to_continue(experimental_off):
     at.run()
     assert any("No field is available to split" in info.value for info in at.info)
     assert not at.get("plotly_chart")
-    at.toggle(key="groups_compare").set_value(True).run()
+    at.toggle(key=editor_key(at, "groups_compare")).set_value(True).run()
     at.selectbox(key=editor_key(at, "cmp_view")).select(
         "Group means & difference"
     ).run()

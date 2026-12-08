@@ -442,7 +442,7 @@ class TestPerSentenceGate:
         at.session_state["corpus_subtab"] = "Per sentence"
         at.run()
         assert not at.exception, at.exception
-        destination = at.segmented_control(key="corpus_destination")
+        destination = at.segmented_control(key=editor_key(at, "corpus_destination"))
         assert destination.options == ["Texts", "Participants", "Groups"]
         assert destination.value == "Texts"
         assert calls == []
@@ -583,7 +583,7 @@ class TestComputedMeasuresGate:
         at.session_state["prdr_view"] = "Fixation duration over time"
         at.run(timeout=60)
         assert not at.exception, at.exception
-        picker = at.selectbox(key="prdr9_measure")
+        picker = at.selectbox(key=editor_key(at, "prdr9_measure"))
         assert all(
             "fixation" in o.lower() or "saccade" in o.lower() for o in picker.options
         )

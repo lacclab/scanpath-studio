@@ -112,7 +112,6 @@ from .preprocessing import (
     sentence_measures,
 )
 from .progress import report as report_progress
-from .session_keys import DATA_SOURCE_CHOICE, PUBLIC_DATASET_CHOICE
 from .utils import extract_trial
 
 if TYPE_CHECKING:
@@ -1524,15 +1523,11 @@ _SCOPE_CHOICES = (
 
 def _bundle_editor(st, grain: Grain | None = None, participant_key: str | None = None):
     """Retire a dataset's export controls when their source or parent changes."""
-    from .widget_model import ModelMenu
+    from .widget_model import ModelMenu, dataset_owner
 
     def owner() -> tuple:
         state = st.session_state
-        source = (
-            state.get(DATA_SOURCE_CHOICE),
-            state.get(PUBLIC_DATASET_CHOICE),
-            state.get("_filters_for"),
-        )
+        source = dataset_owner()
         if grain is not None:
             attached = state.get(grain.session_key)
             if attached is not None:

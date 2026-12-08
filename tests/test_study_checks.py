@@ -43,12 +43,14 @@ def test_distribution_chart_labels_follow_normalization(section, compare, normal
         )
         assert {s.key for s in settings.selectbox} == {
             editor_key(at, "prdr_view"),
-            "prdr7_kind",
+            editor_key(at, "prdr7_kind"),
         }
-        assert {s.key for s in at.selectbox} >= {"prdr_pid", "prdr_measure"}
+        assert {s.key for s in at.selectbox} >= {
+            editor_key(at, key) for key in ("prdr_pid", "prdr_measure")
+        }
     for normalized in (False, True):
         if normalized:
-            at.toggle(key=normalize).set_value(True).run(timeout=60)
+            at.toggle(key=editor_key(at, normalize)).set_value(True).run(timeout=60)
         assert not at.exception
         (chart,) = at.get("plotly_chart")
         layout = json.loads(chart.proto.spec)["layout"]

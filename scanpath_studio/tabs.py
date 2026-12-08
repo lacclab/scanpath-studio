@@ -471,7 +471,11 @@ from scanpath_studio.utils import (
     trial_sort_keys,
 )
 from scanpath_studio.view_request import CompareTarget, ViewRequest
-from scanpath_studio.widget_model import ModelMenu, edit_model
+from scanpath_studio.widget_model import (
+    ModelMenu,
+    dataset_owner,
+    edit_model,
+)
 
 if TYPE_CHECKING:
     import plotly.graph_objects as go
@@ -9932,12 +9936,12 @@ def _measure_picker(
     about = f"{measure_description(measure.column)} Unit: {unit}."
     if measure.column in UNFIXATED_BLANK_MEASURES:
         about += " Words the reader never fixated have no value."
-    chosen = host.selectbox(
+    chosen = corpus_navigation.edit_corpus_option(
+        host.selectbox,
         label,
         options=options,
         index=index,
         key=key,
-        persist_state="session",
         help=about,
     )
     return MEASURES[labels[chosen]]
@@ -9950,23 +9954,23 @@ def _chart_settings(host):
 
 def _plot_kind_select(host: Any, *, key: str) -> str:
     """A distribution view's choice of violin or box."""
-    return host.selectbox(
+    return corpus_navigation.edit_corpus_option(
+        host.selectbox,
         "Plot",
-        ["violin", "box"],
+        options=["violin", "box"],
         key=key,
         format_func=str.capitalize,
-        persist_state="session",
     )
 
 
 def _aggregate_select(host: Any, *, key: str, help_text: str) -> str:
     """An Aggregate choice; ``help_text`` says which values it combines."""
-    return host.selectbox(
+    return corpus_navigation.edit_corpus_option(
+        host.selectbox,
         "Aggregate",
-        _AGG_OPTIONS,
+        options=_AGG_OPTIONS,
         format_func=str.capitalize,
         key=key,
-        persist_state="session",
         help=help_text,
     )
 
@@ -10086,11 +10090,11 @@ def _spread_note(host, spread: str, agg: str | None = None) -> None:
 
 def _normalize_toggle(host, *, key, disabled=False):
     """Z-score-per-participant toggle."""
-    enabled = host.toggle(
+    enabled = corpus_navigation.edit_corpus_option(
+        host.toggle,
         "Z-score per participant",
         key=key,
         disabled=disabled,
-        persist_state="session",
         help="Each participant's values minus their mean, divided by their "
         "SD. Compares participants' patterns with their overall level removed.",
     )
@@ -10100,14 +10104,14 @@ def _normalize_toggle(host, *, key, disabled=False):
 def _min_readers_input(host, *, key, label="Min participants per word", default=1):
     """Min-observations guard."""
     return int(
-        host.number_input(
+        corpus_navigation.edit_corpus_option(
+            host.number_input,
             label,
             min_value=1,
             max_value=999,
             value=default,
             step=1,
             key=key,
-            persist_state="session",
             help="Hide words that fewer participants than this have a value for.",
         )
     )
@@ -11548,7 +11552,13 @@ def _text_picker(
             if wanted is not None:
                 st.session_state[key] = wanted
         _drop_stale(key, list(labels))
-        chosen = host.selectbox(label, list(labels), key=key, persist_state="session")
+        chosen = corpus_navigation.edit_corpus_option(
+            host.selectbox,
+            label,
+            options=list(labels),
+            key=key,
+            owner=corpus_navigation.section_owner,
+        )
         text_id = labels[chosen]
     else:
         vals = sorted(words[text_col].dropna().astype(str).unique()) if text_col else []
@@ -11557,7 +11567,14 @@ def _text_picker(
                 "These word rows have no text IDs. Map a Text ID or choose another dataset."
             )
             return None, None
-        text_id = host.selectbox(label, vals, key=key, persist_state="session")
+        _drop_stale(key, vals)
+        text_id = corpus_navigation.edit_corpus_option(
+            host.selectbox,
+            label,
+            options=vals,
+            key=key,
+            owner=corpus_navigation.section_owner,
+        )
     if TEXT_ID_MAPPED in words and not words[TEXT_ID_MAPPED].fillna(False).all():
         readings = words.loc[
             words[text_col].eq(text_id),
@@ -11575,7 +11592,7 @@ def _text_picker(
     return text_col, text_id
 
 
-def _screen_picker(words, text_col, text_id, *, key: str, host=None):
+def _screen_picker(words, text_col, text_id, *, key: str, text_key: str, host=None):
     """Pick which screen of a multipart text the per-text views describe.
 
     Returns the chosen ``screen_id``, or ``None`` when the text is a single
@@ -11590,9 +11607,13 @@ def _screen_picker(words, text_col, text_id, *, key: str, host=None):
     if len(options) < 2:
         return options[0] if options else None
     host = host or st
-    return host.selectbox(
+    _drop_stale(key, options)
+    editor = ModelMenu(owner=partial(dataset_owner, text_key))
+    return editor.draw(
+        host.selectbox,
         "Screen",
-        options,
+        options=options,
+        vocabulary=tuple(options),
         key=key,
         help="This text spans several screens. Word ids restart on each one, so "
         "these views describe one screen at a time.",
@@ -11605,7 +11626,13 @@ def _participant_picker(words, fixations, *, key, host=None, label="Participant"
     if not options:
         return None
     _drop_stale(key, options)
-    return host.selectbox(label, options, key=key, persist_state="session")
+    return corpus_navigation.edit_corpus_option(
+        host.selectbox,
+        label,
+        options=options,
+        key=key,
+        owner=corpus_navigation.section_owner,
+    )
 
 
 def _percentile_among_others(
@@ -11833,8 +11860,11 @@ def _render_text_profiles(t: _TextScope) -> None:
     m = _text_measure(t, per_reader=True)
     if m is None:
         return
-    overlay = t.options.checkbox(
-        f"Cohort {m.agg}", value=True, key="ptext1_overlay", persist_state="session"
+    overlay = corpus_navigation.edit_corpus_option(
+        t.options.checkbox,
+        f"Cohort {m.agg}",
+        value=True,
+        key="ptext1_overlay",
     )
     per = t.per_reader_word(m)
     cohort = None
@@ -11892,11 +11922,11 @@ def _render_text_cohort_profile(t: _TextScope) -> None:
     if m is None:
         return
     measure = m.measure
-    spread = t.options.selectbox(
+    spread = corpus_navigation.edit_corpus_option(
+        t.options.selectbox,
         "Spread",
-        _SPREAD_OPTIONS,
+        options=_SPREAD_OPTIONS,
         key="ptext3_spread",
-        persist_state="session",
         help="The band drawn around each word's value across participants: "
         "SD, SEM, IQR or a 95% bootstrap confidence interval.",
     )
@@ -12044,15 +12074,15 @@ def _render_text_stimulus(t: _TextScope) -> None:
         )
         # A version chosen for another text or screen names no option here.
         _drop_stale("ptext_stimulus_revision", list(revisions))
-        chosen = st.selectbox(
+        chosen = corpus_navigation.edit_corpus_option(
+            st.selectbox,
             "Stimulus version, by representative reading",
-            list(revisions),
+            options=list(revisions),
             index=None,
             format_func=lambda k: (
                 f"{' / '.join(map(str, k))} · {len(revisions[k])} reading(s)"
             ),
             key="ptext_stimulus_revision",
-            persist_state="session",
         )
         if chosen is None:
             return
@@ -12217,7 +12247,14 @@ def render_per_text_tab(ctx: CorpusContext) -> None:
     if text_id is None:
         return
     screen_id = (
-        _screen_picker(words, text_col, text_id, key="ptext_screen", host=top[2])
+        _screen_picker(
+            words,
+            text_col,
+            text_id,
+            key="ptext_screen",
+            text_key="ptext_text",
+            host=top[2],
+        )
         if multipart
         else None
     )
@@ -12416,11 +12453,11 @@ def _render_duration_over_time(r: _ReaderScope) -> None:
     if st.session_state.get("prdr9_x") not in (None, *x_options):
         del st.session_state["prdr9_x"]
     names = active_all(st.session_state)
-    by = r.settings.selectbox(
+    by = corpus_navigation.edit_corpus_option(
+        r.settings.selectbox,
         "X axis",
-        x_options,
+        options=x_options,
         key="prdr9_x",
-        persist_state="session",
         format_func=names.field_label,
     )
     st.caption(
@@ -12565,11 +12602,12 @@ def render_groups_tab(ctx: CorpusContext) -> None:
 
 def _groups_compare_toggle(host=None) -> bool:
     """Keep the chosen group workflow when visiting another destination."""
-    return (host or st).toggle(
+    return corpus_navigation.edit_corpus_option(
+        (host or st).toggle,
         "Compare two groups",
         value=True,
         key="groups_compare",
-        persist_state="session",
+        owner=corpus_navigation.section_owner,
         on_change=corpus_overview.keep_first_group,
         help="Turn off to explore the first group on its own.",
     )
@@ -12645,8 +12683,11 @@ def _render_group_word_profile(g: _GroupScope) -> None:
         key="pgrp15_agg",
         help_text="How each word's value is combined across the group's participants.",
     )
-    spread = settings.selectbox(
-        "Spread", _SPREAD_OPTIONS, key="pgrp15_spread", persist_state="session"
+    spread = corpus_navigation.edit_corpus_option(
+        settings.selectbox,
+        "Spread",
+        options=_SPREAD_OPTIONS,
+        key="pgrp15_spread",
     )
     st.caption(
         f"Each point shows the {agg} for one word across the group’s participants."
@@ -12736,11 +12777,11 @@ def _render_group_trend(g: _GroupScope) -> None:
     if measure is None:
         return
     agg = _aggregate_select(g.settings, key="pgrp17_agg", help_text=_TREND_AGG_HELP)
-    show_readers = g.settings.checkbox(
+    show_readers = corpus_navigation.edit_corpus_option(
+        g.settings.checkbox,
         "Show each participant",
         value=False,
         key="pgrp17_readers",
-        persist_state="session",
     )
     st.caption(
         f"Each trial gets the {agg} over its "
@@ -12946,7 +12987,9 @@ def _two_group_text(g: _GroupsScope) -> _GroupsText | None:
     if text_id is None:
         return None
     # One screen for both groups, chosen before they are split.
-    screen_id = _screen_picker(words, text_col, text_id, key="cmp_screen")
+    screen_id = _screen_picker(
+        words, text_col, text_id, key="cmp_screen", text_key="cmp_text"
+    )
     measure = _measure_picker(
         words,
         g.ctx.fixations,
@@ -13689,7 +13732,7 @@ _GEN_COL_EXCLUDE = {
 #: columns. The pager reaches the rest.
 _GEN_PAGE_SIZE = 12
 #: The pager above the grid and the one below it; either moves both.
-_GEN_PAGE_KEYS = ("multi_gen_page", "multi_gen_page_end")
+_GEN_PAGE_KEY = "multi_gen_page"
 #: The match set the page number belongs to — another trial or field starts
 #: again at page 1.
 _GEN_PAGE_FOR_KEY = "_multi_gen_page_for"
@@ -14029,14 +14072,6 @@ def _all_read_the_selected_text(trial_fixations, frames, text_col) -> bool:
     )
 
 
-def _sync_gen_pages(source: str) -> None:
-    """``on_change`` for either pager: the grid has one page, so both show it."""
-    page = st.session_state.get(source)
-    for key in _GEN_PAGE_KEYS:
-        if key != source:
-            st.session_state[key] = page
-
-
 def _gen_page_caption(first: int, last: int, total: int) -> str:
     """What the grid shows, and how to see the rest."""
     if total <= _GEN_PAGE_SIZE:
@@ -14051,17 +14086,19 @@ def _render_gen_pager(
     """The Comparisons grid's page of ``ranked``, and its pager.
 
     ``top`` draws the count line with a pager beside it and returns the page's
-    readings; the second call, under the grid, draws only a pager. Each pager
-    moves the other (`_sync_gen_pages`). A new ``match_set`` — another trial,
+    readings; the second call, under the grid, edits the same page. A new
+    ``match_set`` — another trial,
     field or screen — starts again at page 1. One page needs no pager.
     """
     n_pages = max(1, -(-len(ranked) // _GEN_PAGE_SIZE))
     if top:
-        match_set = tuple(str(part) for part in match_set)
+        match_set = (*dataset_owner(), *(str(part) for part in match_set))
         if st.session_state.get(_GEN_PAGE_FOR_KEY) != match_set:
             st.session_state[_GEN_PAGE_FOR_KEY] = match_set
-            for key in _GEN_PAGE_KEYS:
-                st.session_state.pop(key, None)
+            st.session_state[_GEN_PAGE_KEY] = 1
+        st.session_state[_GEN_PAGE_KEY] = min(
+            st.session_state.get(_GEN_PAGE_KEY, 1), n_pages
+        )
         count_col, pager_host = st.columns([3, 2], vertical_alignment="center")
     elif n_pages == 1:
         return ranked
@@ -14069,15 +14106,13 @@ def _render_gen_pager(
         pager_host = st
     page = 1
     if n_pages > 1:
-        key = _GEN_PAGE_KEYS[0 if top else 1]
-        page = pager_host.container(
-            horizontal=True, horizontal_alignment="right"
-        ).pagination(
+        bar = pager_host.container(horizontal=True, horizontal_alignment="right")
+        editor = ModelMenu(owner=partial(dataset_owner, _GEN_PAGE_FOR_KEY))
+        page = editor.draw(
+            bar.pagination,
             n_pages,
-            key=key,
-            on_change=_sync_gen_pages,
-            args=(key,),
-            persist_state="session",
+            key=(_GEN_PAGE_KEY, "__top" if top else "__bottom"),
+            vocabulary=n_pages,
         )
     first = (page - 1) * _GEN_PAGE_SIZE
     shown = ranked[first : first + _GEN_PAGE_SIZE]
@@ -14498,7 +14533,15 @@ def render_multiple_comparison_tab(
         grid_names = _render_gen_pager(
             ranked,
             top=True,
-            match_set=(selected_participant, selected_trial, gen_col, differ_col),
+            match_set=(
+                selected_participant,
+                selected_trial,
+                trial_fixations[SCREEN_ID].iloc[0]
+                if SCREEN_ID in trial_fixations and not trial_fixations.empty
+                else None,
+                gen_col,
+                differ_col,
+            ),
             note=(
                 f" The first {_GEN_MAX_SCORE} are ranked by NLD; the rest follow."
                 if scoring and len(candidates) > _GEN_MAX_SCORE

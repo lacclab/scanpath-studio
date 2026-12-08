@@ -92,16 +92,18 @@ def test_an_empty_cohort_profile_explains_the_cause_and_keeps_individual_reading
     assert options.selectbox(key=editor_key(at, "ptext_view")).value == "Cohort profile"
     assert {s.key for s in options.selectbox} == {
         editor_key(at, "ptext_view"),
-        "ptext_agg",
-        "ptext3_spread",
+        editor_key(at, "ptext_agg"),
+        editor_key(at, "ptext3_spread"),
     }
-    assert {s.key for s in at.selectbox} >= {"ptext_text", "ptext_measure"}
-    at.number_input(key="ptext3_min").set_value(2).run()
+    assert {s.key for s in at.selectbox} >= {
+        editor_key(at, key) for key in ("ptext_text", "ptext_measure")
+    }
+    at.number_input(key=editor_key(at, "ptext3_min")).set_value(2).run()
     assert not at.exception
     assert not at.get("plotly_chart")
     assert any("Lower it in **Chart settings**" in note.value for note in at.info)
     assert at.dataframe[0].value["source_value"].tolist() == [200.0]
-    at.number_input(key="ptext3_min").set_value(1).run()
+    at.number_input(key=editor_key(at, "ptext3_min")).set_value(1).run()
     assert not at.exception and at.get("plotly_chart")
 
 
@@ -170,7 +172,9 @@ def test_group_word_views_need_a_common_text_only_among_the_selected_readings(
     )
     at.run()
     assert not at.exception and at.get("plotly_chart")
-    assert at.selectbox(key=f"{prefix}_text").options == ["1  (2 participants)"]
+    assert at.selectbox(key=editor_key(at, f"{prefix}_text")).options == [
+        "1  (2 participants)"
+    ]
     assert download in {button.key for button in at.download_button}
 
     # One fallback reading is unambiguous, even if both groups include it.
@@ -178,7 +182,9 @@ def test_group_word_views_need_a_common_text_only_among_the_selected_readings(
     key = "cmp_setB_participant_id" if comparison else "pgrp_set0_participant_id"
     at.multiselect(key=editor_key(at, key)).set_value(["a"]).run()
     assert not at.exception and at.get("plotly_chart")
-    assert at.selectbox(key=f"{prefix}_text").options == ["1  (1 participant)"]
+    assert at.selectbox(key=editor_key(at, f"{prefix}_text")).options == [
+        "1  (1 participant)"
+    ]
 
 
 def test_missing_demo_measures_can_be_remapped_from_corpus_analysis():
@@ -203,7 +209,7 @@ def test_missing_demo_measures_can_be_remapped_from_corpus_analysis():
     pin_view(at, "Corpus Analysis")
     at.run(timeout=90)
     assert not at.exception
-    assert at.selectbox(key="corpus_measure").value == "tfd"
+    assert at.selectbox(key=editor_key(at, "corpus_measure")).value == "tfd"
 
 
 def test_a_fixations_only_upload_can_open_its_words_table_uploader(

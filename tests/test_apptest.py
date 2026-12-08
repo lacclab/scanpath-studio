@@ -31,6 +31,7 @@ from tests.conftest import (
     answer_setup_step,
     armed_dialog,
     editor_key,
+    editor_owners,
     open_data_view,
     open_dataset_editor,
     picked_trial_id,
@@ -3432,10 +3433,9 @@ class TestCorpusAnalysisTab:
         at.run(timeout=60)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         assert at.error == [], f"st.error calls: {[e.value for e in at.error]}"
-        keys = {s.key for s in at.selectbox}
-        assert (
-            view_key if subtab == "Overview" else editor_key(at, view_key)
-        ) in keys, f"{view_key} view selector not found"
+        owners = editor_owners(at)
+        keys = {owners.get(s.key, s.key) for s in at.selectbox}
+        assert view_key in keys, f"{view_key} view selector not found"
         # The Screen picker is offered only by a multipart corpus, and only
         # in Per text. The demo keeps every screen of each reading.
         assert ("ptext_screen" in keys) == (subtab == "Per text")
@@ -3462,7 +3462,7 @@ class TestCorpusAnalysisTab:
         at.session_state["single_trial_id"] = trial
         at.run(timeout=60)
         assert not at.exception, at.exception
-        picked = at.selectbox(key="ptext_text").value
+        picked = at.selectbox(key=editor_key(at, "ptext_text")).value
         assert picked.startswith(f"{last} "), picked
 
     def test_data_without_ia_columns_says_it_has_no_measures(self):
@@ -3586,7 +3586,7 @@ class TestCorpusAnalysisTab:
         assert any("no fixation timestamps" in c.value for c in at.caption)
 
         at = opened("Fixation duration over time", prdr_measure="Fixation duration")
-        x_axis = [s for s in at.selectbox if s.key == "prdr9_x"]
+        x_axis = [s for s in at.selectbox if s.label == "X axis"]
         # Only the fixation order is offered; no `timestamp_ms` axis.
         assert x_axis and len(x_axis[0].options) == 1
         assert "order" in x_axis[0].options[0].lower()
@@ -3622,7 +3622,7 @@ class TestCorpusAnalysisTab:
         at.run(timeout=60)
         assert not at.exception, at.exception
         captions = [c.value for c in at.caption]
-        note = at.selectbox(key="ptext_measure").proto.help
+        note = at.selectbox(key=editor_key(at, "ptext_measure")).proto.help
         assert "All time spent on a word" in note and "Unit: ms." in note
         assert any(
             "Each word's value is the mean across its participants." in c

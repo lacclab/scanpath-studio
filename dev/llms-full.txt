@@ -5044,6 +5044,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - Share links use the Python option names for comparison layouts, legends and drift correction. Existing links still open with their original settings.
 - The render command and Share → Code use Python figure option names for CLI flags. Both positions of a switch can override saved settings, and existing commands still work.
 - The Hover fields menu loads its field lists when opened and keeps the selected order through Undo and dataset changes.
+- Title, caption, legend, and coordinate grid controls load when their menus open and show settings restored by Undo, saved designs, or files.
 
 ### Removed
 

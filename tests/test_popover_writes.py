@@ -93,11 +93,6 @@ ALLOWED = {
         "the same derivation, as the rail draws the pt box; the px box is not "
         "drawn in that branch",
     ),
-    "controls._apply_view_preset_state": (
-        {"cmp0_marker_size_range", "cmp1_marker_size_range"},
-        "its only caller, `_apply_view_preset`, holds every value it changed "
-        "through `_hold_view_writes`, which calls `write_through`",
-    ),
     "controls.render_trial_filters": (
         {"filter_favorites", "cmpfilter_favorites"},
         "seeds the favorites switch only while its key is absent, so the "

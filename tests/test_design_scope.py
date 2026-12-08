@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio import controls
+from scanpath_studio import controls, presets
 from scanpath_studio import session_keys as sk
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
@@ -25,7 +25,7 @@ AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
 #: What a design does not record, and why.
 NOT_A_DESIGN_SETTING = {
     # An uploaded file is not a setting, and Streamlit refuses to assign a value
-    # to an uploader's key (see `controls._is_restorable_global`).
+    # to an uploader's key (see `presets.is_global_setting`).
     "global_stimulus_image_upload",
     # The replay can be switched on and off with any saved design.
     sk.SINGLE_ANIMATE,
@@ -242,7 +242,7 @@ class TestEveryPlotControlIsAccountedFor:
             if not key.startswith("_")
             and not key.endswith("__num")
             and not key.endswith(("__num_lo", "__num_hi"))
-            and not controls._is_design_key(key)
+            and not presets.is_design_key(key)
             and key not in NOT_A_DESIGN_SETTING
             # Buttons, not settings: the view tiles and the
             # rail's ＋ More list's switch to Full.
@@ -260,7 +260,7 @@ class TestEveryPlotControlIsAccountedFor:
         assert forgotten == [], (
             "These session keys are set by the rail but a saved design would "
             "neither record nor restore them. Add them to "
-            "`controls._DESIGN_EXTRA_KEYS`, or to NOT_A_DESIGN_SETTING here with "
+            "`presets.DESIGN_EXTRA_KEYS`, or to NOT_A_DESIGN_SETTING here with "
             f"the reason: {forgotten}"
         )
 
@@ -281,6 +281,6 @@ class TestEveryPlotControlIsAccountedFor:
         missing = {
             key
             for key in source
-            if not controls._is_design_key(key) and key not in NOT_A_DESIGN_SETTING
+            if not presets.is_design_key(key) and key not in NOT_A_DESIGN_SETTING
         }
         assert missing == set()

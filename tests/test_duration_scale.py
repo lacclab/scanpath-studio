@@ -428,11 +428,11 @@ def test_the_migration_leaves_current_and_annotation_only_files_alone():
 
 
 def test_a_design_file_from_before_the_scale_keeps_the_relative_scale():
-    from scanpath_studio import controls
+    from scanpath_studio import presets
 
     old = json.dumps(
         {
-            "kind": controls.DESIGNS_FILE_KIND,
+            "kind": presets.DESIGNS_FILE_KIND,
             "schema": 1,
             "designs": {
                 "Paper": {"global_show_fix": True},
@@ -440,13 +440,27 @@ def test_a_design_file_from_before_the_scale_keeps_the_relative_scale():
             },
         }
     )
-    designs = controls.designs_from_json(old)
+    designs = presets.designs_from_json(old)
     assert designs["Paper"]["global_marker_size_scale"] == "relative"
     assert designs["Chosen"]["global_marker_size_scale"] == "log"
     # A current file is read as written: a design saved now carries the key.
-    current = controls.designs_to_json({"New": {"global_show_fix": True}})
-    assert json.loads(current)["schema"] == controls.DESIGNS_FILE_SCHEMA == 2
-    assert controls.designs_from_json(current) == {"New": {"global_show_fix": True}}
+    current = presets.designs_to_json({"New": {"global_show_fix": True}})
+    assert json.loads(current)["schema"] == presets.DESIGNS_FILE_SCHEMA == 2
+    assert presets.designs_from_json(current) == {"New": {"global_show_fix": True}}
+
+
+def test_a_current_sparse_design_keeps_its_scale_through_recovery(tmp_path):
+    from scanpath_studio import persistence, presets
+    from scanpath_studio.session_keys import DESIGN_PRESETS
+
+    library = {"Sparse": {"global_fixation_color": "#123456"}}
+    session = {
+        DESIGN_PRESETS: presets.designs_from_json(presets.designs_to_json(library))
+    }
+    assert persistence.save_state(session, tmp_path)
+    restored = {}
+    persistence.restore_state(restored, tmp_path)
+    assert restored[DESIGN_PRESETS] == library
 
 
 def test_a_cached_session_from_before_the_scale_keeps_the_relative_scale():

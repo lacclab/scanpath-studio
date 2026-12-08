@@ -38,6 +38,7 @@ from scanpath_studio import (
     measures,
     persistence,
     plots,
+    presets,
     url_state,
 )
 from scanpath_studio import metadata as md
@@ -523,7 +524,7 @@ def test_annotations_only_file_gains_no_plot_section(config):
 _DOCUMENT_FORMATS = st.sampled_from(
     [
         url_state.SETTINGS_FILE,
-        controls.DESIGNS_FILE,
+        presets.DESIGNS_FILE,
         authoring.AUTHORING_FILE,
         analysis_recipe.ANALYSIS_RECIPE,
         cohort_audit.COHORT_SNAPSHOT,

@@ -45,6 +45,7 @@ scanpath_studio/
 │  ├─ corpus_overview.py the Texts and Participants summary charts, selection and profile drill-down
 │  ├─ corpus_navigation.py the Corpus Analysis destinations and published summary/profile bookmarks
 │  ├─ controls.py        the Scanpath rail, the column-mapping UI and the trial filters
+│  ├─ presets.py         stock views, palettes and the saved-design file used by the rail and recovery
 │  ├─ trial_filters.py   the trial filters a pool is narrowed by (`TrialFilters`): one `Filter` per
 │  │                     constraint, carrying the widget keys that set it
 │  ├─ metadata_editor.py the participant, trial and text metadata controls shared by the wizard and Data Management

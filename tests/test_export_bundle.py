@@ -134,6 +134,7 @@ def test_export_bundle_carries_metadata_and_annotations(tmp_path):
     options = replace(
         _HTML_AND_FIXATIONS,
         include_fixations=False,
+        include_annotations=True,
         path_pattern="{participants.group}/{trial_id}/{artifact}.{ext}",
     )
     path = sps.export_bundle(
@@ -155,6 +156,88 @@ def test_export_bundle_carries_metadata_and_annotations(tmp_path):
     assert [(r["participant_id"], r["trial_id"]) for r in kept["annotations"]] == [
         (_READER, trial)
     ]
+
+
+@pytest.mark.parametrize("explicit", [False, True])
+def test_bundle_matches_the_standalone_image_and_illustration_label(
+    tmp_path, monkeypatch, explicit
+):
+    from PIL import Image
+
+    image = tmp_path / "stimulus.png"
+    Image.new("RGB", (16, 12)).save(image)
+    data = sps.load_sample_data(names="canonical")
+    words, fixations = data
+    words = words.assign(image_path=str(image), image_x=17, image_y=23)
+    options = replace(
+        _HTML_AND_FIXATIONS, scope=sps.OneTrial(_READER, "l7_183_2_1_1_Ele")
+    )
+    settings = {
+        "show_stimulus_image": True,
+        "background_image_opacity": 0.4,
+        "illustration_reasons": ["custom"] if explicit else [],
+    }
+    if explicit:
+        settings.update(
+            background_image=str(image),
+            background_image_size=(44, 55),
+            background_image_origin=(7, 8),
+        )
+    expected = sps.plot_scanpath(
+        words,
+        fixations,
+        participant=_READER,
+        trial=options.scope.trial,
+        screen="Paragraph",
+        column_names=data.column_names,
+        **settings,
+    )
+    built = []
+    build = export.make_scanpath_figure
+
+    def capture(*args, **kwargs):
+        fig = build(*args, **kwargs)
+        built.append(fig)
+        return fig
+
+    monkeypatch.setattr(export, "make_scanpath_figure", capture)
+    sps.export_bundle(
+        words,
+        fixations,
+        tmp_path / "bundle.zip",
+        options=options,
+        column_names=data.column_names,
+        **settings,
+    )
+    (actual,) = built
+    assert len(actual.layout.images) == 1
+    assert actual.layout.images == expected.layout.images
+    assert actual.layout.images[0].opacity == 0.4
+    assert [a.text for a in actual.layout.annotations if "Illustration" in a.text] == [
+        a.text for a in expected.layout.annotations if "Illustration" in a.text
+    ]
+
+
+def test_bundle_skips_excluded_annotations_without_reading_them(tmp_path):
+    words, fixations = sps.load_sample_data()
+    options = replace(_HTML_AND_FIXATIONS, include_html=False)
+    path = sps.export_bundle(
+        words,
+        fixations,
+        tmp_path / "bundle.zip",
+        options=options,
+        annotations=tmp_path / "unread.json",
+    )
+    assert "annotations.json" not in _members(path.read_bytes())
+
+
+@pytest.mark.parametrize(
+    "override", [{"show_connectors": True}, {"connector_y": [33, 65]}]
+)
+def test_bundle_names_per_reading_connector_options(tmp_path, override):
+    words, fixations = sps.load_sample_data()
+    with pytest.raises(ValueError, match="show_connectors and connector_y"):
+        sps.export_bundle(words, fixations, tmp_path / "bundle.zip", **override)
 
 
 def test_the_settings_file_states_the_setup_the_request_carries():

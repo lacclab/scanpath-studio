@@ -4511,7 +4511,9 @@ def export_bundle(
             be named in the file and title patterns, as ``{trials.condition}``.
         annotations: Favorites, tags and notes to write as ``annotations.json``,
             in any form [`write_annotations`][scanpath_studio.api.write_annotations]
-            takes. Only the exported trials' are kept.
+            takes. Passing annotations includes them when ``options`` is omitted.
+            With explicit options, set ``include_annotations=True`` to write
+            the exported trials' annotations.
         column_names: The column map for frames loaded with
             ``names="canonical"``, as in
             [`plot_scanpath`][scanpath_studio.api.plot_scanpath]. The tables
@@ -4522,7 +4524,8 @@ def export_bundle(
             [`plot_scanpath`][scanpath_studio.api.plot_scanpath].
         **figure_overrides: Any [figure option](#figure-options), as
             [`plot_scanpath`][scanpath_studio.api.plot_scanpath] takes it, for
-            every figure in the bundle.
+            every figure in the bundle, except ``connector_y`` and
+            ``show_connectors``, which describe one reading's fixations.
 
     Returns:
         The path written.
@@ -4574,11 +4577,16 @@ def export_bundle(
     _reject_unknown_options(
         figure_overrides, _STATIC_FIGURE_PARAMS | {"palette"}, "export_bundle"
     )
+    if {"show_connectors", "connector_y"} & figure_overrides.keys():
+        raise ValueError(
+            "show_connectors and connector_y describe one reading's fixations. "
+            "Use plot_scanpath for a figure with explicit drift connectors."
+        )
     _check_canvas_size(canvas_size)
     label_mode = str(illustration_label).capitalize()
     if label_mode not in {"Auto", "Show", "Hide"}:
         raise ValueError("illustration_label must be 'auto', 'show', or 'hide'.")
-    records = _bundle_annotations(annotations)
+    records = _bundle_annotations(annotations) if options.include_annotations else None
     words, word_names = _named_in(words, "words", optional=True)
     fixations, fix_names = _named_in(fixations, "fixations", optional=True)
     gaze_names = None
@@ -4604,9 +4612,12 @@ def export_bundle(
     )
     _check_column_options(figure_overrides, words=words, fixations=fixations)
     settings = _figure_kwargs(figure_overrides)
+    if "illustration_reasons" not in figure_overrides:
+        settings.pop("illustration_reasons", None)
     # What the app's settings file records beside the figure options.
     settings.update(
         illustration_label=label_mode,
+        stimulus_image_opacity=settings["background_image_opacity"],
         synthetic_source=is_authored(words, fixations),
         title_pattern=options.title_pattern,
         caption_pattern=options.caption_pattern,
@@ -4676,7 +4687,8 @@ def _bundle_options(
     """``options`` checked as the app's panel bounds them, with the annotations
     on when given and a script's every trial stated as the whole dataset (it
     has no trial filters)."""
-    options = ExportOptions() if options is None else options
+    if options is None:
+        options = ExportOptions(include_annotations=annotations is not None)
     if not isinstance(options.scope, _export.Scope):
         raise TypeError(
             "options.scope is AllTrials(), OneTrial(participant, trial), "
@@ -4705,9 +4717,7 @@ def _bundle_options(
     ):
         if value is not None and not low <= value <= high:
             raise ValueError(f"options.{name} is {low} to {high}; got {value}.")
-    if annotations is not None:
-        options = replace(options, include_annotations=True)
-    elif options.include_annotations:
+    if options.include_annotations and annotations is None:
         raise ValueError(
             "options.include_annotations writes annotations.json: pass "
             "annotations= too."

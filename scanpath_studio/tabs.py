@@ -8926,7 +8926,10 @@ def _render_bulk_export(
         font_family=font_family,
         x_field=x_field,
         y_field=y_field,
-        settings=figure_settings,
+        # Each exported reading determines its own Illustration label.
+        settings={
+            k: v for k, v in figure_settings.items() if k != "illustration_reasons"
+        },
         raw_gaze=active_raw_gaze,
         # The tables go out under the dataset's own names.
         column_names=table_names,

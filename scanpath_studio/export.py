@@ -56,6 +56,7 @@ from .column_names import (
     as_written,
     columns_manifest,
     dictionary_lines,
+    table_figure_labels,
     written_columns,
 )
 from .constants import (
@@ -3095,6 +3096,18 @@ def write_bundle(
         if request.color_categories is None
         else tuple(request.color_categories)
     )
+    column_labels = table_figure_labels(
+        request.column_names or {},
+        {
+            table: frame.columns
+            for table, frame in (
+                ("words", words),
+                ("fixations", fixations),
+                ("raw_gaze", raw_gaze),
+            )
+            if frame is not None
+        },
+    )
     combos = scoped_trials(request.combos, options.scope)
     units = export_units(
         combos,
@@ -3453,7 +3466,10 @@ def write_bundle(
             unit_height = int(unit_canvas[1] if unit_canvas else request.canvas_height)
 
             unit_settings = dict(settings)
-            if "show_stimulus_image" in settings:
+            if "show_stimulus_image" in settings and (
+                request.stimulus_image_resolver is not None
+                or not settings.get("background_image")
+            ):
                 resolver = request.stimulus_image_resolver or reading_stimulus_image
                 page = (
                     resolver(trial_words, trial_fix)
@@ -3471,16 +3487,17 @@ def write_bundle(
                 # The resolver has already allowed or refused this page.
                 # Never retry an app-refused server path in the builder.
                 unit_settings["show_stimulus_image"] = False
-            reasons = illustration_reasons(
-                {**unit_settings, "x_field": x_field, "y_field": y_field},
-                data_source=settings.get("data_source"),
-                synthetic=bool(settings.get("synthetic_source")),
-                static=True,
-            )
-            unit_settings["illustration_reasons"] = resolve_label_reasons(
-                str(settings.get("illustration_label", "Auto")).title(),
-                reasons,
-            )
+            if "illustration_reasons" not in settings:
+                reasons = illustration_reasons(
+                    {**unit_settings, "x_field": x_field, "y_field": y_field},
+                    data_source=settings.get("data_source"),
+                    synthetic=bool(settings.get("synthetic_source")),
+                    static=True,
+                )
+                unit_settings["illustration_reasons"] = resolve_label_reasons(
+                    str(settings.get("illustration_label", "Auto")).title(),
+                    reasons,
+                )
 
             yield _ExportReading(
                 combo, layout, frames, unit_width, unit_height, unit_settings
@@ -3519,6 +3536,7 @@ def write_bundle(
             color_by_line=bool(settings.get("color_by_line", False))
             or fig_fix is not trial_fix,
             color_categories=color_categories,
+            column_labels=column_labels,
         )
         # The trial's own samples, as the live figure
         # gets them (the layer self-gates on `show_raw_gaze`).

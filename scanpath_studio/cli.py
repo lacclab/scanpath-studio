@@ -4913,6 +4913,7 @@ def _export_options(args: argparse.Namespace) -> ExportOptions:
     return ExportOptions(
         **_export_choices(args.formats, _EXPORT_FORMATS, "--formats"),
         **_export_choices(args.tables or "", _export_tables(), "--tables"),
+        include_annotations=args.annotations is not None,
         include_plot_config=args.include_plot_config,
         combine_trials=args.combine_trials,
         separable_layers=args.separable_layers,

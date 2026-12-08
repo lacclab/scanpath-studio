@@ -13,6 +13,7 @@ from streamlit.testing.v1 import AppTest
 
 from scanpath_studio import api, export
 from scanpath_studio import code_snippet as cs
+from scanpath_studio.figure_mode import Mode
 from scanpath_studio.url_state import PLOT_CONFIG_SCHEMA
 
 
@@ -228,7 +229,7 @@ def test_share_code_keeps_custom_word_highlight_and_hover(tmp_path):
         },
     )
     state = cs.FigureState(
-        kind="static",
+        mode=Mode.STATIC,
         participant="p",
         trial="t",
         settings={

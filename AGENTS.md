@@ -120,6 +120,7 @@ scanpath_studio/
 │  ├─ model_scanpaths.py synthetic scanpaths over a text; `_ordered_word_rows` is used by alignment
 │  └─ illustration.py    which views must carry the automatic *Illustration* label
 ├─ Figures & export
+│  ├─ figure_mode.py     the four modes for drawing or replaying one or two readings
 │  ├─ figure_fields.py   `FigureSettings` (the render contract) and each field described once: its kind,
 │  │                     bounds or choices, the views it changes, its flag; `parse` reads a value
 │  ├─ plots.py           the Scanpath view's Plotly builders + layer split

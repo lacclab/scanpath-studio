@@ -60,6 +60,7 @@ from scanpath_studio.data_fields import (
     Place,
     TableKind,
 )
+from scanpath_studio.figure_mode import Mode
 from scanpath_studio.trial_filters import (
     Filter,
     Membership,
@@ -895,7 +896,7 @@ def test_a_mapping_written_into_a_command_reads_back(schema):
     from scanpath_studio import code_snippet as cs
 
     state = cs.FigureState(
-        kind="comparison",
+        mode=Mode.COMPARISON,
         settings=api.figure_options("comparison"),
         participant="p1",
         trial="t1",

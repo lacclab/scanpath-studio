@@ -4849,9 +4849,9 @@ def _render_code_snippet_body(data_choice: str) -> None:
         help="The compact code lists changes that apply to this view. "
         "Select this to include the other figure options at their current values.",
     )
-    output = DEFAULT_OUTPUT[state.kind]
+    output = DEFAULT_OUTPUT[state.mode.builder]
     save_kwargs = _snippet_save_kwargs() if output.endswith(".png") else None
-    if state.kind == "animation":
+    if state.mode.animates:
         from .animation_export import EXPORT_FRAME_CAP, VIDEO_FORMATS
 
         fmt = str(st.session_state.get("anim_export_format", "HTML")).lower()

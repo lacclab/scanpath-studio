@@ -1445,6 +1445,7 @@ Every function on this page is importable from `scanpath_studio`. The figure bui
 | list_parts                                    | List the ordered screens of multipart data, optionally for one trial.                 |
 | run_analysis_recipe                           | Recreate a corpus overview, per-word cohort profile or two-group difference profile.  |
 | **Plot**                                      |                                                                                       |
+| figure_from_settings                          | Draw the reading saved by Share → Settings file or an export bundle.                  |
 | plot_scanpath                                 | Build one trial's scanpath figure, by default in the app's Scanpath design.           |
 | animate_scanpath                              | Build the animated replay of one trial's scanpath, or of two on one clock.            |
 | compare_scanpaths                             | Build a figure comparing two scanpaths: the app's **Compare** mode.                   |
@@ -2018,6 +2019,34 @@ Raises:
 - `ValueError` – Unsupported recipe, missing filter fields or mismatched result.
 
 ## Plot
+
+### figure_from_settings
+
+```
+figure_from_settings(
+    words,
+    fixations,
+    settings,
+    *,
+    raw_gaze=None,
+    words_b=None,
+    fixations_b=None,
+    raw_gaze_b=None,
+    setup_b=None,
+    **overrides,
+)
+```
+
+Draw the reading saved by Share → Settings file or an export bundle.
+
+Pass the dataset's tables and either a settings filename or its decoded JSON object. The file supplies the reading, screen, fixation windows, view mode and figure options. Keyword overrides take precedence over saved values. For a comparison with another dataset, pass its tables as `words_b` and `fixations_b`. A split comparison can also draw that dataset's raw gaze.
+
+Examples:
+
+```
+words, fixations = sps.load_sample_data()
+fig = sps.figure_from_settings(words, fixations, "scanpath_studio_settings.json")
+```
 
 ### plot_scanpath
 
@@ -3512,6 +3541,15 @@ Served on a network, the app turns off the controls that read or write the serve
 
 `render` writes one trial to a file without opening the app. The file extension sets the format: `.html` opens as an interactive figure in your browser, while `.png`, `.svg` and `.pdf` need Chrome, Chromium or Edge (or run `plotly_get_chrome -y` once; see the [FAQ](https://lacclab.github.io/scanpath-studio/dev/faq/#export-fails)). The figure is the app's Scanpath design unless a flag changes it, and every [figure option](https://lacclab.github.io/scanpath-studio/dev/api/#figure-options) has a flag.
 
+To draw the reading saved with **Share → Settings file**, supply the settings file and the dataset it describes. The same command reads a bundle’s `plot_config.json`. Explicit flags override saved choices.
+
+```
+scanpath-studio render --sample --settings scanpath_studio_settings.json -o reading.html
+scanpath-studio render --words words.csv --fixations fixations.csv --settings plot_config.json -o reading.svg
+```
+
+A file saved from the bundled demo can also be rendered with just `--settings` and `-o`. The CLI loads the demo’s raw gaze when the saved view shows it. For a comparison across datasets, give B’s tables with `--compare-words` and `--compare-fixations`. Add `--raw-gaze samples.csv` for recorded samples or `--sample-raw-gaze` for the demo.
+
 ```
 # List the trials to pick from
 scanpath-studio render --sample --list-trials
@@ -3689,6 +3727,7 @@ Every `render` flag, generated from the command's parser, with the defaults and 
 
 | Option                | Value                 | Default   | Description                                                                                                                                            |
 | --------------------- | --------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--settings`          | `FILE`                | —         | Draw the view saved by Share → Settings file or plot_config.json in an export bundle. Explicit flags override the saved view.                          |
 | `-p` `--participant`  | `PARTICIPANT`         | —         | Participant ID (default: the first).                                                                                                                   |
 | `-t` `--trial`        | `TRIAL`               | —         | Trial ID (default: the participant's first).                                                                                                           |
 | `--screen`            | `SCREEN`              | —         | Screen ID within a multipart trial (default: the first screen).                                                                                        |
@@ -4969,6 +5008,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - `figure_options(choices=True)` also gives each option's kind of value, its bounds, the `render` flags that set it and a description of what it does.
 - `save_figure` and the CLI's `render --animate` write a replay as GIF or MP4, with the app's Resolution (`scale` / `--scale`) and Frame cap (`frame_cap` / `--frame-cap`).
 - Export bundles can be written from Python with `export_bundle` and from the command line with `scanpath-studio export`, giving the same ZIP the app builds from the same choices.
+- Render a figure saved by Share → Settings file or an export bundle with the render command’s --settings option or the Python function figure_from_settings.
 
 ### Changed
 

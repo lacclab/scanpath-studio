@@ -42,6 +42,7 @@ Every function on this page is importable from `scanpath_studio`. The figure bui
 | list_parts                                    | List the ordered screens of multipart data, optionally for one trial.                 |
 | run_analysis_recipe                           | Recreate a corpus overview, per-word cohort profile or two-group difference profile.  |
 | **Plot**                                      |                                                                                       |
+| figure_from_settings                          | Draw the reading saved by Share → Settings file or an export bundle.                  |
 | plot_scanpath                                 | Build one trial's scanpath figure, by default in the app's Scanpath design.           |
 | animate_scanpath                              | Build the animated replay of one trial's scanpath, or of two on one clock.            |
 | compare_scanpaths                             | Build a figure comparing two scanpaths: the app's **Compare** mode.                   |
@@ -615,6 +616,34 @@ Raises:
 - `ValueError` – Unsupported recipe, missing filter fields or mismatched result.
 
 ## Plot
+
+### figure_from_settings
+
+```
+figure_from_settings(
+    words,
+    fixations,
+    settings,
+    *,
+    raw_gaze=None,
+    words_b=None,
+    fixations_b=None,
+    raw_gaze_b=None,
+    setup_b=None,
+    **overrides,
+)
+```
+
+Draw the reading saved by Share → Settings file or an export bundle.
+
+Pass the dataset's tables and either a settings filename or its decoded JSON object. The file supplies the reading, screen, fixation windows, view mode and figure options. Keyword overrides take precedence over saved values. For a comparison with another dataset, pass its tables as `words_b` and `fixations_b`. A split comparison can also draw that dataset's raw gaze.
+
+Examples:
+
+```
+words, fixations = sps.load_sample_data()
+fig = sps.figure_from_settings(words, fixations, "scanpath_studio_settings.json")
+```
 
 ### plot_scanpath
 

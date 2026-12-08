@@ -55,6 +55,15 @@ Served on a network, the app turns off the controls that read or write the serve
 
 `render` writes one trial to a file without opening the app. The file extension sets the format: `.html` opens as an interactive figure in your browser, while `.png`, `.svg` and `.pdf` need Chrome, Chromium or Edge (or run `plotly_get_chrome -y` once; see the [FAQ](https://lacclab.github.io/scanpath-studio/dev/faq/#export-fails)). The figure is the app's Scanpath design unless a flag changes it, and every [figure option](https://lacclab.github.io/scanpath-studio/dev/api/#figure-options) has a flag.
 
+To draw the reading saved with **Share → Settings file**, supply the settings file and the dataset it describes. The same command reads a bundle’s `plot_config.json`. Explicit flags override saved choices.
+
+```
+scanpath-studio render --sample --settings scanpath_studio_settings.json -o reading.html
+scanpath-studio render --words words.csv --fixations fixations.csv --settings plot_config.json -o reading.svg
+```
+
+A file saved from the bundled demo can also be rendered with just `--settings` and `-o`. The CLI loads the demo’s raw gaze when the saved view shows it. For a comparison across datasets, give B’s tables with `--compare-words` and `--compare-fixations`. Add `--raw-gaze samples.csv` for recorded samples or `--sample-raw-gaze` for the demo.
+
 ```
 # List the trials to pick from
 scanpath-studio render --sample --list-trials
@@ -232,6 +241,7 @@ Every `render` flag, generated from the command's parser, with the defaults and 
 
 | Option                | Value                 | Default   | Description                                                                                                                                            |
 | --------------------- | --------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--settings`          | `FILE`                | —         | Draw the view saved by Share → Settings file or plot_config.json in an export bundle. Explicit flags override the saved view.                          |
 | `-p` `--participant`  | `PARTICIPANT`         | —         | Participant ID (default: the first).                                                                                                                   |
 | `-t` `--trial`        | `TRIAL`               | —         | Trial ID (default: the participant's first).                                                                                                           |
 | `--screen`            | `SCREEN`              | —         | Screen ID within a multipart trial (default: the first screen).                                                                                        |

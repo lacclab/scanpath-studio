@@ -2537,6 +2537,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#scanpath_studio.api.figure_from_settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;figure_from_settings
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#scanpath_studio.api.plot_scanpath" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3591,6 +3602,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#scanpath_studio.api.figure_from_settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;figure_from_settings
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#scanpath_studio.api.plot_scanpath" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4391,6 +4413,10 @@ builders also take the <a href="#figure-options">figure options</a> as keywords.
 <tr>
 <td><strong>Plot</strong></td>
 <td></td>
+</tr>
+<tr>
+<td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;figure_from_settings&lt;/span&gt;" href="#scanpath_studio.api.figure_from_settings"><code>figure_from_settings</code></a></td>
+<td>Draw the reading saved by Share → Settings file or an export bundle.</td>
 </tr>
 <tr>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;plot_scanpath&lt;/span&gt;" href="#scanpath_studio.api.plot_scanpath"><code>plot_scanpath</code></a></td>
@@ -6192,6 +6218,48 @@ the tracker recorded samples and no fixations.</p>
 
 </div><h2 id="plot">Plot<a class="headerlink" href="#plot" title="Permanent link">&para;</a></h2>
 
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="scanpath_studio.api.figure_from_settings" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <span class="doc doc-object-name doc-function-name">figure_from_settings</span>
+
+
+<a href="#scanpath_studio.api.figure_from_settings" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">figure_from_settings</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">words</span><span class="p">,</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">fixations</span><span class="p">,</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">settings</span><span class="p">,</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="o">*</span><span class="p">,</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">raw_gaze</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">words_b</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">fixations_b</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">raw_gaze_b</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">setup_b</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="o">**</span><span class="n">overrides</span><span class="p">,</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents first">
+
+        <p>Draw the reading saved by Share → Settings file or an export bundle.</p>
+<p>Pass the dataset's tables and either a settings filename or its decoded JSON
+object. The file supplies the reading, screen, fixation windows, view mode
+and figure options. Keyword overrides take precedence over saved values.
+For a comparison with another dataset, pass its tables as <code>words_b</code> and
+<code>fixations_b</code>. A split comparison can also draw that dataset's raw gaze.</p>
+
+
+<p><span class="doc-section-title">Examples:</span></p>
+    <div class="highlight"><pre><span></span><code><a id="scanpath_studio.api.figure_from_settings--__codelineno-0-1" name="scanpath_studio.api.figure_from_settings--__codelineno-0-1" href="#scanpath_studio.api.figure_from_settings--__codelineno-0-1"></a><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">load_sample_data</span><span class="p">()</span>
+<a id="scanpath_studio.api.figure_from_settings--__codelineno-0-2" name="scanpath_studio.api.figure_from_settings--__codelineno-0-2" href="#scanpath_studio.api.figure_from_settings--__codelineno-0-2"></a><span class="n">fig</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">figure_from_settings</span><span class="p">(</span><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span><span class="p">,</span> <span class="s2">"scanpath_studio_settings.json"</span><span class="p">)</span>
+</code></pre></div>
+
+
+    </div>
+
+</div>
 
 <div class="doc doc-object doc-function">
 

@@ -31,6 +31,38 @@ from .view_request import CompareTarget, ViewRequest
 
 
 @dataclass(frozen=True)
+class ReplayLabel:
+    """A saved legend label and the reading for which its text was rendered."""
+
+    pattern: str
+    text: str | None
+    reading: tuple[str, str]
+    screen: str | None
+    window: tuple[int, int] | None
+    dataset: str
+
+    def render(
+        self,
+        ids: tuple[str, str],
+        tables: tuple[pd.DataFrame | None, pd.DataFrame | None],
+        *,
+        screen: str | None,
+        window: tuple[int, int] | None,
+        dataset: str,
+    ) -> str:
+        from .export import reading_label
+
+        if self.text is not None and (ids, screen, window, dataset) == (
+            self.reading,
+            self.screen,
+            self.window,
+            self.dataset,
+        ):
+            return self.text
+        return reading_label(self.pattern, *ids, *tables, dataset_name=dataset)
+
+
+@dataclass(frozen=True)
 class SavedView(ViewRequest):
     """A view plus the editor choices that need the reading's data to resolve."""
 
@@ -38,6 +70,7 @@ class SavedView(ViewRequest):
     preprocessing: dict[str, Any] = field(default_factory=dict)
     dataset_name: str = ""
     patterns: dict[str, str] = field(default_factory=dict)
+    replay_labels: tuple[ReplayLabel, ...] = ()
     original_reading: tuple[str, str, str | None] = ("", "", None)
     resolved_text: frozenset[str] = frozenset()
     image_alignment: dict[str, float] = field(default_factory=dict)
@@ -239,6 +272,34 @@ def _saved_target(
     ), _window(other)
 
 
+def _replay_labels(
+    selection: dict[str, Any],
+    second: dict[str, Any],
+    source: object,
+    styles: object,
+    other: CompareTarget | None,
+) -> tuple[ReplayLabel, ...]:
+    second, _ = with_demo_screen(
+        second, demo=(second.get("source") or source) == DEMO_CHOICE
+    )
+    return tuple(
+        ReplayLabel(
+            pattern=str(_object(styles[i], "compare style").get("label_pattern") or "")
+            if isinstance(styles, list) and i < len(styles)
+            else "",
+            text=other.labels[i] if other and other.labels else None,
+            reading=(
+                str(side.get("participant_id", "")),
+                str(side.get("trial_id", "")),
+            ),
+            screen=side.get("screen_id") or None,
+            window=_window(side),
+            dataset=str(side.get("source") or source or ""),
+        )
+        for i, side in enumerate((selection, second))
+    )
+
+
 def _saved_styles(styles: object, mode: Mode, flags: object) -> dict[str, object]:
     from .plots import SideStyle
 
@@ -349,6 +410,9 @@ def read_view(
     selection, _ = with_demo_screen(selection, demo=source == DEMO_CHOICE)
     rendered = _object(document.get("rendered_view"), "rendered_view")
     mode = mode or Mode(str(rendered.get("mode", document.get("mode", "static"))))
+    original_b = (
+        _object(selection.get("compare"), "selection.compare") if mode.compares else {}
+    )
     if trial_b is not None:
         selection = {
             **selection,
@@ -380,7 +444,11 @@ def read_view(
     algorithm = options.get("drift_correction", "off")
     screen_id = selection.get("screen_id")
     screen = str(screen_id) if screen_id not in (None, "") else None
+    styles = document.get("compare")
     return SavedView(
+        replay_labels=_replay_labels(selection, original_b, source, styles, other)
+        if mode.compares
+        else (),
         requested_comparison=Mode(str(document.get("mode", "static"))).compares,
         preprocessing=_object(document.get("preprocessing"), "preprocessing"),
         dataset_name=str(source or ""),
@@ -405,7 +473,7 @@ def read_view(
             if key in options and options[key] != default
         },
         mode=mode,
-        settings=_saved_options(options, mode, document.get("compare")),
+        settings=_saved_options(options, mode, styles),
         participant=str(selection.get("participant_id", "")),
         trial=str(selection.get("trial_id", "")),
         screen=screen,

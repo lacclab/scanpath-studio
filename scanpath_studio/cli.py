@@ -1904,9 +1904,17 @@ def _compare_labels(args) -> tuple[str, str] | None:
     Validated both-or-neither in `render`'s argument checks, so by the time
     this runs, one flag being set means both are.
     """
-    if args.label_a is None:
+    if args.label_a is None or args.label_b is None:
         return None
-    return (str(args.label_a), str(args.label_b))
+    return str(args.label_a), str(args.label_b)
+
+
+def _replay_label_overrides(args) -> dict[str, str]:
+    return {
+        key: value
+        for key in ("label_a", "label_b")
+        if (value := getattr(args, key)) is not None
+    }
 
 
 def _comparison_ids(args: argparse.Namespace) -> tuple[str, str] | None:
@@ -2454,9 +2462,11 @@ def _print_reproduction_code(
         # stimulus.
         if mode.compares:
             settings["compare_stimulus"] = args.compare_stimulus
-            labels = _compare_labels(args)
-            if labels is not None:
-                settings["label_a"], settings["label_b"] = labels
+            if args.settings:
+                # The file resolves an unnamed side from the reading it draws.
+                settings.pop("label_a", None)
+                settings.pop("label_b", None)
+            settings.update(_replay_label_overrides(args))
     compare = None
     if mode.compares:
         compare_participant, compare_trial = args.compare_ids
@@ -2875,7 +2885,7 @@ def _saved_render_args(
             compare_layout=cli_choice(other.layout),
             compare_stimulus=other.compare_stimulus,
         )
-        if other.labels:
+        if other.labels and view.mode is Mode.COMPARISON and not args.animate:
             defaults.update(label_a=other.labels[0], label_b=other.labels[1])
         if other.canvas:
             defaults["compare_canvas"] = f"{other.canvas[0]}x{other.canvas[1]}"
@@ -2883,7 +2893,7 @@ def _saved_render_args(
             if not (
                 args.compare_words
                 or args.compare_fixations
-                or (view.mode.animates and args.compare_raw_gaze)
+                or ((view.mode.animates or args.animate) and args.compare_raw_gaze)
             ):
                 parser.error(
                     f"--settings: supply the tables for scanpath B's dataset {other.dataset!r}."
@@ -3069,7 +3079,9 @@ def render(argv: list[str]) -> None:
     # `compare_scanpaths` takes `labels` as a pair or not at all — there is no
     # way to name one side and leave the builder to compose the other — so a
     # lone flag is refused rather than silently dropped.
-    if (args.label_a is None) != (args.label_b is None):
+    if (args.label_a is None) != (args.label_b is None) and not (
+        mode is Mode.CO_REPLAY and saved_view and saved_view.replay_labels
+    ):
         raise SystemExit(
             "--label-a and --label-b go together: name both scanpaths, or neither."
         )
@@ -3564,9 +3576,7 @@ def render(argv: list[str]) -> None:
                 # `label_a` / `label_b` where `compare_scanpaths` takes one
                 # `labels=` pair, but to the user they are the same thing, so
                 # one flag pair serves both.
-                labels = _compare_labels(args)
-                if labels is not None:
-                    anim_kwargs["label_a"], anim_kwargs["label_b"] = labels
+                anim_kwargs.update(_replay_label_overrides(args))
                 # B's own window.
                 if args.compare_fix_index_range:
                     anim_kwargs["fix_index_range_b"] = _parse_fix_index_range(
@@ -3582,6 +3592,11 @@ def render(argv: list[str]) -> None:
                 **(anim_kwargs | _animation_only(args)),
                 **common,
             )
+            if saved_view is not None and mode.compares:
+                for key, label in zip(
+                    ("label_a", "label_b"), saved_view.replay_labels, strict=False
+                ):
+                    animation_options.setdefault(key, label)
             if args.all_screens:
                 figures = render_screens(animation_options)
                 fig = next(iter(figures.values()))

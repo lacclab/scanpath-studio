@@ -263,3 +263,32 @@ def test_a_settings_file_restores_with_the_preprocessing_panel_shown(monkeypatch
     assert at.session_state["global_preproc_enabled"] is True
     assert at.session_state["global_preproc_short_policy"] == "Merge"
     assert not any("Couldn't apply" in t.value for t in at.toast)
+
+
+def test_share_file_keeps_the_labels_displayed_in_a_co_replay(monkeypatch):
+    from scanpath_studio import url_state
+    from tests import wire_golden
+
+    at = wire_golden._app(
+        "v=2&source=demo&participant=l37_273&trial_id=l37_273_2_2_2_Adv&screen=Paragraph"
+    )
+    at.toggle(key=SINGLE_COMPARE_TOGGLE).set_value(True).run()
+    at.toggle(key=SINGLE_ANIMATE).set_value(True).run()
+    at.session_state["cmp0_label_pattern"] = "Reader {participant_id}"
+    written = []
+    real = tabs._current_figure_config
+
+    def capture(*args, **kwargs):
+        config = real(*args, **kwargs)
+        written.append(config)
+        return config
+
+    monkeypatch.setattr(tabs, "_current_figure_config", capture)
+    at.session_state[SUBTAB_KEY] = SUBTAB_SHARE
+    at.session_state[SHARE_SECTION_KEY] = url_state.SHARE_FILE
+    at.run()
+    assert not at.exception, at.exception
+    assert written[-1]["figure_text"]["labels"] == [
+        "Reader l37_273",
+        "l7_183 · l7_183_2_2_2_Adv",
+    ]

@@ -2838,9 +2838,8 @@ def _draw_saved_view(
                 **options,
             )
         options["trial_b"] = target
-        if other.labels:
-            options.setdefault("label_a", other.labels[0])
-            options.setdefault("label_b", other.labels[1])
+        for key, label in zip(("label_a", "label_b"), view.replay_labels, strict=False):
+            options.setdefault(key, label)
     if view.mode.animates:
         return animate_scanpath(
             words,
@@ -3413,6 +3412,28 @@ def animate_scanpath(
         raise ValueError(
             "show_fixations=False and show_saccades=False leave nothing to replay without timestamped raw gaze."
         )
+    if trial_b is not None:
+        from .saved_view import ReplayLabel
+
+        for key, ids, tables, page, window in (
+            (
+                "label_a",
+                (pid, tid),
+                (trial_words, trial_fixations),
+                screen,
+                fix_index_range,
+            ),
+            ("label_b", trial_b, (words_b, fixations_b), screen_b, fix_index_range_b),
+        ):
+            label = animation_overrides.get(key)
+            if isinstance(label, ReplayLabel):
+                animation_overrides[key] = label.render(
+                    ids,
+                    tables,
+                    screen=page,
+                    window=window,
+                    dataset=(dataset_b if key == "label_b" else None) or label.dataset,
+                )
     if dataset_b is not None:
         # As `compare_scanpaths` and the app do: B's readers carry their
         # dataset's name, so a hover says whose reader it is.

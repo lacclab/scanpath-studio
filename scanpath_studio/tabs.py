@@ -7003,7 +7003,7 @@ def render_single_trial_tab(
     if comparing:
         full_b = prepare_fix_range(
             compare_fix,
-            key="single_compare_fix_range",
+            window_key="single_compare_fix_range",
             trial_state_key="_compare_fix_range_trial",
             all_trials_key=None,
         )

@@ -5978,7 +5978,7 @@ def render_compare_filters(
         ):
             with _layer_off("Fixation index range", off=not window_active):
                 windowed = _draw_fix_range_slider(
-                    bounds, key="single_compare_fix_range", all_trials_key=None
+                    bounds, window_key="single_compare_fix_range", all_trials_key=None
                 )
             _mark_active_plot_filters(status, windowed, "cmp1")
             _render_fixation_cleaning(
@@ -6065,7 +6065,7 @@ def _fix_range_trial_key(fixations: pd.DataFrame | None) -> tuple | None:
 def prepare_fix_range(
     fixations: pd.DataFrame | None,
     *,
-    key: str = "single_fix_range",
+    window_key: str = "single_fix_range",
     trial_state_key: str = "_fix_range_trial",
     all_trials_key: str | None = "single_fix_range_all_trials",
 ) -> tuple[int, int] | None:
@@ -6118,7 +6118,7 @@ def prepare_fix_range(
         return None
     # The same slider serves scanpath B under its own keys; B's window is
     # always per-trial because B's trial moves with its own picker.
-    user_key = f"{key}_user_set"
+    user_key = f"{window_key}_user_set"
     min_fix, max_fix = _fix_range_bounds(fixations)
     if max_fix < 1 or min_fix >= max_fix:
         # Nothing meaningful to window — clear any stale stored range so the
@@ -6126,8 +6126,8 @@ def prepare_fix_range(
         # `min_fix >= max_fix` half is the single-fixation frame: a one-value
         # range slider throws in the browser, and on a multipart screen that
         # frame's lone index is 509, not 1.
-        if st.session_state.get(key) is not None:
-            st.session_state[key] = None
+        if st.session_state.get(window_key) is not None:
+            st.session_state[window_key] = None
         st.session_state[user_key] = False
         return (min_fix, max_fix) if max_fix >= 1 else None
     # Notice a trial change *before* resolving the stored window: in per-trial
@@ -6140,11 +6140,11 @@ def prepare_fix_range(
         st.session_state[trial_state_key] = trial_key
         if previous is not None and previous != trial_key and not all_trials:
             st.session_state[user_key] = False
-    stored = st.session_state.get(key)
+    stored = st.session_state.get(window_key)
     user_set = st.session_state.get(user_key)
 
     def _reset_to_full() -> None:
-        st.session_state[key] = (min_fix, max_fix)
+        st.session_state[window_key] = (min_fix, max_fix)
 
     if stored is None:
         _reset_to_full()
@@ -6161,7 +6161,7 @@ def prepare_fix_range(
         st.session_state.setdefault(user_key, True)
         lo = max(min_fix, min(int(stored[0]), max_fix))
         hi = max(lo, min(int(stored[1]), max_fix))
-        st.session_state[key] = (lo, hi)
+        st.session_state[window_key] = (lo, hi)
     else:
         _reset_to_full()
         st.session_state[user_key] = False
@@ -6172,56 +6172,58 @@ def prepare_fix_range(
 def _render_fix_range_slider(
     fixations: pd.DataFrame | None,
     *,
-    key: str = "single_fix_range",
+    window_key: str = "single_fix_range",
     trial_state_key: str = "_fix_range_trial",
     all_trials_key: str | None = "single_fix_range_all_trials",
 ) -> bool:
     bounds = prepare_fix_range(
         fixations,
-        key=key,
+        window_key=window_key,
         trial_state_key=trial_state_key,
         all_trials_key=all_trials_key,
     )
-    return _draw_fix_range_slider(bounds, key=key, all_trials_key=all_trials_key)
+    return _draw_fix_range_slider(
+        bounds, window_key=window_key, all_trials_key=all_trials_key
+    )
 
 
 def _draw_fix_range_slider(
-    bounds: tuple[int, int] | None, *, key: str, all_trials_key: str | None
+    bounds: tuple[int, int] | None, *, window_key: str, all_trials_key: str | None
 ) -> bool:
     if bounds is None or bounds[0] >= bounds[1]:
         return False
     min_fix, max_fix = bounds
-    user_key = f"{key}_user_set"
+    user_key = f"{window_key}_user_set"
     # The slider sits in the Filters & highlights popover. Once that has been
     # open, the browser sends the window it last showed back on every rerun, so
     # a window this run changed by itself — a new trial's full range, a clamp, a
     # reset, a link — would be undone on the next rerun, clamped to the new trial,
-    # silently hiding most of its fixations. So `key` holds the window and the
+    # silently hiding most of its fixations. The model holds the window and the
     # widgets draw it under a key of their own, which moves to a new generation
     # whenever the window changed without them: a fresh widget has nothing old
     # to send back.
-    gen_key = f"_{key}_widget_gen"
+    gen_key = f"_{window_key}_widget_gen"
     generation = int(st.session_state.get(gen_key) or 0)
-    widget_key = f"_{key}__w{generation}"
-    window = tuple(st.session_state[key])
+    widget_key = f"_{window_key}__w{generation}"
+    window = tuple(st.session_state[window_key])
     shown = st.session_state.get(widget_key)
     if shown is None or tuple(shown) != window:
         for stale in (widget_key, f"{widget_key}__num_lo", f"{widget_key}__num_hi"):
             st.session_state.pop(stale, None)
         generation += 1
         st.session_state[gen_key] = generation
-        widget_key = f"_{key}__w{generation}"
+        widget_key = f"_{window_key}__w{generation}"
         st.session_state[widget_key] = window
 
     def _mark_fix_range_user_set() -> None:
-        st.session_state[key] = tuple(st.session_state[widget_key])
+        st.session_state[window_key] = tuple(st.session_state[widget_key])
         st.session_state[user_key] = True
 
     help_text = "Choose the first and last fixation to draw from this reading."
     _range_slider(
         _form().row("Index range", help_text, split=_RANGE_W),
         "Fixation index range"
-        if key == "single_fix_range"
+        if window_key == "single_fix_range"
         else "B fixation index range",
         key=widget_key,
         persist_state="session",

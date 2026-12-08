@@ -4258,7 +4258,7 @@ builders also take the <a href="#figure-options">figure options</a> as keywords.
 </tr>
 <tr>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;save_figure&lt;/span&gt;" href="#scanpath_studio.api.save_figure"><code>save_figure</code></a></td>
-<td>Save a figure as HTML, PNG, SVG or PDF.</td>
+<td>Save a figure as HTML, PNG, SVG or PDF, or a replay as GIF or MP4.</td>
 </tr>
 <tr>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;publication_figure&lt;/span&gt;" href="#scanpath_studio.api.publication_figure"><code>publication_figure</code></a></td>
@@ -6330,9 +6330,9 @@ PNG). The figure draws none.</p>
     <div class="doc doc-contents first">
 
         <p>Build the animated replay of one trial's scanpath, or of two on one clock.</p>
-<p>Save it as interactive HTML with <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;save_figure&lt;/span&gt;" href="#scanpath_studio.api.save_figure"><code>save_figure</code></a>,
-whose page keeps the replay's timing, or render it to GIF or MP4 with
-<code>animation_export.export_animation</code>, which keeps the same timing. <code>fig.show()</code>
+<p>Save it with <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;save_figure&lt;/span&gt;" href="#scanpath_studio.api.save_figure"><code>save_figure</code></a>: as
+interactive HTML, whose page keeps the replay's timing, or as a GIF or MP4,
+which keep the same timing. <code>fig.show()</code>
 plays it on Plotly's frame queue, which runs slower than the reading did.</p>
 <p>The replay takes a subset of <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;plot_scanpath&lt;/span&gt;" href="#scanpath_studio.api.plot_scanpath"><code>plot_scanpath</code></a>'s
 options (<code>figure_options("animation")</code>), and the ones they share default alike, so
@@ -8786,7 +8786,7 @@ from the defaults.</p>
           –
           <div class="doc-md-description">
             <p>The file the snippet saves. Defaults to <code>scanpath.html</code> for an
-animation (<code>render --animate</code> writes only HTML) and to a PNG otherwise.</p>
+animation and to a PNG otherwise.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -8866,7 +8866,7 @@ not take.</p>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">fig</span><span class="p">,</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">path</span><span class="p">,</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="o">*</span><span class="p">,</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">scale</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">scale</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">width</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">height</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">width_mm</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
@@ -8874,16 +8874,18 @@ not take.</p>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">dpi</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">proof_width_mm</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">compact_png</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="p">)</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">frame_cap</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents first">
 
-        <p>Save a figure as HTML, PNG, SVG or PDF.</p>
+        <p>Save a figure as HTML, PNG, SVG or PDF, or a replay as GIF or MP4.</p>
 <p>The file carries the citation of Scanpath Studio in its metadata — PNG text
 chunks, an SVG <code>&lt;metadata&gt;</code> element, the PDF's document properties, the
-HTML page's <code>&lt;head&gt;</code> — so a figure found later on its own still says how to
-cite it (<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;cite&lt;/span&gt;" href="#scanpath_studio.api.cite"><code>cite</code></a> prints it). Nothing is drawn.</p>
+HTML page's <code>&lt;head&gt;</code>, the GIF's comment and the MP4's tags — so a figure
+found later on its own still says how to cite it
+(<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;cite&lt;/span&gt;" href="#scanpath_studio.api.cite"><code>cite</code></a> prints it). Nothing is drawn.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -8901,22 +8903,24 @@ cite it (<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-s
               (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a> | <a class="autorefs autorefs-external" title="&lt;code&gt;pathlib.Path&lt;/code&gt;" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path">Path</a></code>)
           –
           <div class="doc-md-description">
-            <p>The file to write: <code>.html</code> (interactive), or <code>.png</code>, <code>.svg</code> or
-<code>.pdf</code> (static, through Kaleido; see the <a href="../faq/#export-fails">export
-FAQ</a> for its
-setup).
+            <p>The file to write: <code>.html</code> (interactive), <code>.png</code>, <code>.svg</code> or
+<code>.pdf</code> (static), or <code>.gif</code> or <code>.mp4</code> for a replay from
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;animate_scanpath&lt;/span&gt;" href="#scanpath_studio.api.animate_scanpath"><code>animate_scanpath</code></a>. All but
+HTML render through Kaleido; see the <a href="../faq/#export-fails">export
+FAQ</a> for its setup.
 Use <code>.publication.json</code> for an editable recipe or <code>.publication.html</code>
 for the offline figure editor.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
             <b><code>scale</code></b>
-              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/functions.html#float">float</a></code>, default:
-                  <code>2</code>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/functions.html#float">float</a> | None</code>, default:
+                  <code>None</code>
 )
           –
           <div class="doc-md-description">
-            <p>The static image's scale factor.</p>
+            <p>The render's scale factor: 2 for a static image and 1 (the
+on-screen size) for a GIF or MP4 unless given.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -8927,7 +8931,7 @@ for the offline figure editor.</p>
           –
           <div class="doc-md-description">
             <p>The image width in px, overriding the figure's own. Ignored for
-<code>.html</code>.</p>
+<code>.html</code>; a GIF or MP4 refuses it, keeping the replay's own size.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -8949,7 +8953,8 @@ for the offline figure editor.</p>
           <div class="doc-md-description">
             <p>A PNG's print width in mm, as the app's Export → <em>Current figure</em> sets
 it: 180 mm at 600 dpi is a 4,252 px wide PNG, its height following the
-figure's aspect, with the dpi written into the file. It replaces <code>scale</code>.</p>
+figure's aspect, with the dpi written into the file. It replaces <code>scale</code>,
+which is refused beside it.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -8993,6 +8998,17 @@ figure's aspect, with the dpi written into the file. It replaces <code>scale</co
             <p>Compress the PNG losslessly, as the app's Export bundle does
 under <em>Smaller PNG files</em>: the same pixels and metadata in a smaller file,
 for a little more time. Only for <code>.png</code>.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>frame_cap</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/functions.html#int">int</a> | None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>Render a GIF or MP4 from at most this many images, as the
+app's Export → Current figure <em>Frame cap</em> does; the clip lasts as long.</p>
           </div>
         </li>
     </ul>
@@ -9102,7 +9118,7 @@ shared scales, legends and relative size of the stimulus come from <code>compare
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">directory</span><span class="p">,</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="o">*</span><span class="p">,</span>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">fmt</span><span class="o">=</span><span class="s2">"svg"</span><span class="p">,</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">scale</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">scale</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">width</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">height</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">width_mm</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
@@ -9148,15 +9164,14 @@ previous exported layers. An inventory in the directory identifies the owned fil
 )
           –
           <div class="doc-md-description">
-            <p>Any <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;save_figure&lt;/span&gt;" href="#scanpath_studio.api.save_figure"><code>save_figure</code></a> extension without the
-dot. <code>svg</code> and <code>pdf</code> are vector and the best to edit; <code>png</code> and
-<code>html</code> work too.</p>
+            <p><code>svg</code>, <code>pdf</code>, <code>png</code> or <code>html</code>. <code>svg</code> and <code>pdf</code> are vector
+and the best to edit.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
             <b><code>scale</code></b>
-              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/functions.html#float">float</a></code>, default:
-                  <code>2</code>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/functions.html#float">float</a> | None</code>, default:
+                  <code>None</code>
 )
           –
           <div class="doc-md-description">

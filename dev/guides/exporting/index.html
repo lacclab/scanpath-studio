@@ -2738,21 +2738,23 @@ assigned word when available. The time slider scrubs through the whole reading.
 Each frame of a GIF or MP4 shows the state reached at that frame’s start, and the
 last frame shows the complete scanpath. With a low frame cap, a fixation that
 begins between two frames first shows in the later one.</p>
-<p>The CLI’s <code>render --animate</code> saves interactive HTML. For a GIF or MP4 in Python:</p>
+<p>From Python, <code>save_figure</code> writes a replay to a <code>.gif</code> or <code>.mp4</code> path; from the
+CLI, <code>render --animate -o replay.mp4</code> does. Both take the app's <strong>Resolution</strong>
+as <code>scale</code> / <code>--scale</code> (1, the on-screen size, by default) and its <strong>Frame cap</strong>
+as <code>frame_cap</code> / <code>--frame-cap</code>. The app caps a replay longer than 250 frames
+at 250 unless you untick it; Python and the CLI render every frame unless given a
+cap, so pass <code>frame_cap=250</code> for the app's file.</p>
 <details class="example">
 <summary>Python: save a GIF or MP4</summary>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">scanpath_studio</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sps</span>
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="kn">import</span><span class="w"> </span><span class="nn">scanpath_studio</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sps</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">scanpath_studio.animation_export</span><span class="w"> </span><span class="kn">import</span> <span class="n">export_animation</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">load_sample_data</span><span class="p">()</span>
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="n">replay</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">animate_scanpath</span><span class="p">(</span>
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>    <span class="n">words</span><span class="p">,</span> <span class="n">fixations</span><span class="p">,</span> <span class="s2">"l37_273"</span><span class="p">,</span> <span class="s2">"l37_273_2_1_1_Ele"</span><span class="p">,</span> <span class="n">screen</span><span class="o">=</span><span class="s2">"Paragraph"</span>
-<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="p">)</span>
-<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="n">Path</span><span class="p">(</span><span class="s2">"replay.mp4"</span><span class="p">)</span><span class="o">.</span><span class="n">write_bytes</span><span class="p">(</span><span class="n">export_animation</span><span class="p">(</span><span class="n">replay</span><span class="p">,</span> <span class="n">fmt</span><span class="o">=</span><span class="s2">"mp4"</span><span class="p">))</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">load_sample_data</span><span class="p">()</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="n">replay</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">animate_scanpath</span><span class="p">(</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>    <span class="n">words</span><span class="p">,</span> <span class="n">fixations</span><span class="p">,</span> <span class="s2">"l37_273"</span><span class="p">,</span> <span class="s2">"l37_273_2_1_1_Ele"</span><span class="p">,</span> <span class="n">screen</span><span class="o">=</span><span class="s2">"Paragraph"</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="p">)</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="n">sps</span><span class="o">.</span><span class="n">save_figure</span><span class="p">(</span><span class="n">replay</span><span class="p">,</span> <span class="s2">"replay.mp4"</span><span class="p">)</span>
 </code></pre></div>
-<p>Use <code>fmt="gif"</code> and a <code>.gif</code> filename for GIF output.</p>
+<p>Use a <code>.gif</code> filename for GIF output.</p>
 </details>
 <p><a href="../../faq/#export-fails">Export setup and troubleshooting</a> ·
 <a href="../../api/#save">Python save options</a> · <a href="../../cli/#common-tasks">CLI options</a></p>

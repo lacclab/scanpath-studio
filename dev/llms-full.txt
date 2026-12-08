@@ -665,24 +665,21 @@ Use the [data loaders](https://lacclab.github.io/scanpath-studio/dev/guides/load
 
 With **Animation** selected, **Export** → **Current figure** saves the replay as HTML, GIF or MP4. In a saved HTML replay, **Previous fixation** and **Next fixation** move to individual onsets and show the fixation’s duration and assigned word when available. The time slider scrubs through the whole reading. Each frame of a GIF or MP4 shows the state reached at that frame’s start, and the last frame shows the complete scanpath. With a low frame cap, a fixation that begins between two frames first shows in the later one.
 
-The CLI’s `render --animate` saves interactive HTML. For a GIF or MP4 in Python:
+From Python, `save_figure` writes a replay to a `.gif` or `.mp4` path; from the CLI, `render --animate -o replay.mp4` does. Both take the app's **Resolution** as `scale` / `--scale` (1, the on-screen size, by default) and its **Frame cap** as `frame_cap` / `--frame-cap`. The app caps a replay longer than 250 frames at 250 unless you untick it; Python and the CLI render every frame unless given a cap, so pass `frame_cap=250` for the app's file.
 
 Python: save a GIF or MP4
 
 ```
-from pathlib import Path
-
 import scanpath_studio as sps
-from scanpath_studio.animation_export import export_animation
 
 words, fixations = sps.load_sample_data()
 replay = sps.animate_scanpath(
     words, fixations, "l37_273", "l37_273_2_1_1_Ele", screen="Paragraph"
 )
-Path("replay.mp4").write_bytes(export_animation(replay, fmt="mp4"))
+sps.save_figure(replay, "replay.mp4")
 ```
 
-Use `fmt="gif"` and a `.gif` filename for GIF output.
+Use a `.gif` filename for GIF output.
 
 [Export setup and troubleshooting](https://lacclab.github.io/scanpath-studio/dev/faq/#export-fails) · [Python save options](https://lacclab.github.io/scanpath-studio/dev/api/#save) · [CLI options](https://lacclab.github.io/scanpath-studio/dev/cli/#common-tasks)
 
@@ -1458,7 +1455,7 @@ Every function on this page is importable from `scanpath_studio`. The figure bui
 | **Reproduce a figure in code**                |                                                                                       |
 | figure_code                                   | Write the API or CLI code that reproduces a figure.                                   |
 | **Save**                                      |                                                                                       |
-| save_figure                                   | Save a figure as HTML, PNG, SVG or PDF.                                               |
+| save_figure                                   | Save a figure as HTML, PNG, SVG or PDF, or a replay as GIF or MP4.                    |
 | publication_figure                            | Prepare one Plotly figure to edit and export.                                         |
 | save_publication                              | Save an editable publication project or its physical-size SVG, PDF, PNG, TIFF or MP4. |
 | save_panel_proof                              | Save a split comparison as an SVG with its manuscript width in millimetres.           |
@@ -2112,7 +2109,7 @@ animate_scanpath(
 
 Build the animated replay of one trial's scanpath, or of two on one clock.
 
-Save it as interactive HTML with save_figure, whose page keeps the replay's timing, or render it to GIF or MP4 with `animation_export.export_animation`, which keeps the same timing. `fig.show()` plays it on Plotly's frame queue, which runs slower than the reading did.
+Save it with save_figure: as interactive HTML, whose page keeps the replay's timing, or as a GIF or MP4, which keep the same timing. `fig.show()` plays it on Plotly's frame queue, which runs slower than the reading did.
 
 The replay takes a subset of plot_scanpath's options (`figure_options("animation")`), and the ones they share default alike, so the replay matches the static figure. Set `show_fixations=False` to replay the saccades alone. The replay uses fixation times and positions and has no raw-gaze layer.
 
@@ -2676,7 +2673,7 @@ Parameters:
 - **`autoplay`** (`bool`, default: `True` ) – As animate_scanpath takes it.
 - **`flavor`** (`str`, default: `'python'` ) – "python", "cli", or "both" (separated by a blank line).
 - **`explicit`** (`bool`, default: `False` ) – Write every option at its current value, not only the ones that differ from the defaults.
-- **`output`** (`str | None`, default: `None` ) – The file the snippet saves. Defaults to scanpath.html for an animation (render --animate writes only HTML) and to a PNG otherwise.
+- **`output`** (`str | None`, default: `None` ) – The file the snippet saves. Defaults to scanpath.html for an animation and to a PNG otherwise.
 - **`**figure_overrides`** (`Any`, default: `{}` ) – The figure options, as the builder takes them.
 
 Returns:
@@ -2710,7 +2707,7 @@ save_figure(
     fig,
     path,
     *,
-    scale=2,
+    scale=None,
     width=None,
     height=None,
     width_mm=None,
@@ -2718,25 +2715,27 @@ save_figure(
     dpi=None,
     proof_width_mm=None,
     compact_png=False,
+    frame_cap=None,
 )
 ```
 
-Save a figure as HTML, PNG, SVG or PDF.
+Save a figure as HTML, PNG, SVG or PDF, or a replay as GIF or MP4.
 
-The file carries the citation of Scanpath Studio in its metadata — PNG text chunks, an SVG `<metadata>` element, the PDF's document properties, the HTML page's `<head>` — so a figure found later on its own still says how to cite it (cite prints it). Nothing is drawn.
+The file carries the citation of Scanpath Studio in its metadata — PNG text chunks, an SVG `<metadata>` element, the PDF's document properties, the HTML page's `<head>`, the GIF's comment and the MP4's tags — so a figure found later on its own still says how to cite it (cite prints it). Nothing is drawn.
 
 Parameters:
 
 - **`fig`** (`Figure`) – The figure.
-- **`path`** (`str | Path`) – The file to write: .html (interactive), or .png, .svg or .pdf (static, through Kaleido; see the export FAQ for its setup). Use .publication.json for an editable recipe or .publication.html for the offline figure editor.
-- **`scale`** (`float`, default: `2` ) – The static image's scale factor.
-- **`width`** (`int | None`, default: `None` ) – The image width in px, overriding the figure's own. Ignored for .html.
+- **`path`** (`str | Path`) – The file to write: .html (interactive), .png, .svg or .pdf (static), or .gif or .mp4 for a replay from animate_scanpath. All but HTML render through Kaleido; see the export FAQ for its setup. Use .publication.json for an editable recipe or .publication.html for the offline figure editor.
+- **`scale`** (`float | None`, default: `None` ) – The render's scale factor: 2 for a static image and 1 (the on-screen size) for a GIF or MP4 unless given.
+- **`width`** (`int | None`, default: `None` ) – The image width in px, overriding the figure's own. Ignored for .html; a GIF or MP4 refuses it, keeping the replay's own size.
 - **`height`** (`int | None`, default: `None` ) – The image height in px, likewise.
-- **`width_mm`** (`float | None`, default: `None` ) – A PNG's print width in mm, as the app's Export → Current figure sets it: 180 mm at 600 dpi is a 4,252 px wide PNG, its height following the figure's aspect, with the dpi written into the file. It replaces scale.
+- **`width_mm`** (`float | None`, default: `None` ) – A PNG's print width in mm, as the app's Export → Current figure sets it: 180 mm at 600 dpi is a 4,252 px wide PNG, its height following the figure's aspect, with the dpi written into the file. It replaces scale, which is refused beside it.
 - **`width_in`** (`float | None`, default: `None` ) – The same in inches.
 - **`dpi`** (`int | None`, default: `None` ) – The resolution for width_mm / width_in. Default 300.
 - **`proof_width_mm`** (`float | None`, default: `None` ) – Total manuscript width of a split comparison SVG, as in save_panel_proof.
 - **`compact_png`** (`bool`, default: `False` ) – Compress the PNG losslessly, as the app's Export bundle does under Smaller PNG files: the same pixels and metadata in a smaller file, for a little more time. Only for .png.
+- **`frame_cap`** (`int | None`, default: `None` ) – Render a GIF or MP4 from at most this many images, as the app's Export → Current figure Frame cap does; the clip lasts as long.
 
 Returns:
 
@@ -2793,7 +2792,7 @@ save_figure_layers(
     directory,
     *,
     fmt="svg",
-    scale=2,
+    scale=None,
     width=None,
     height=None,
     width_mm=None,
@@ -2811,8 +2810,8 @@ Parameters:
 
 - **`fig`** (`Figure`) – A scanpath figure.
 - **`directory`** (`str | Path`) – The folder to write <layer>.<fmt> into.
-- **`fmt`** (`str`, default: `'svg'` ) – Any save_figure extension without the dot. svg and pdf are vector and the best to edit; png and html work too.
-- **`scale`** (`float`, default: `2` ) – Passed to save_figure.
+- **`fmt`** (`str`, default: `'svg'` ) – svg, pdf, png or html. svg and pdf are vector and the best to edit.
+- **`scale`** (`float | None`, default: `None` ) – Passed to save_figure.
 - **`width`** (`int | None`, default: `None` ) – Passed to save_figure.
 - **`height`** (`int | None`, default: `None` ) – Passed to save_figure.
 - **`width_mm`** (`float | None`, default: `None` ) – PNG print width in millimetres.
@@ -3305,7 +3304,7 @@ The Python API loads the same datasets with load_potec and load_onestop.
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | add a layer                      | `--word-boxes`, `--fixation-index`, `--heatmap`                                                                                                                                                                                                       |
 | hide a layer                     | `--no-text`, `--no-fixations`, `--no-saccades`                                                                                                                                                                                                        |
-| animate                          | `--animate`, optionally `--playback-speed X`. The replay uses every styling flag it can draw and names the rest in a warning                                                                                                                          |
+| animate                          | `--animate`, optionally `--playback-speed X`; `-o` a `.html`, `.gif` or `.mp4`. The replay uses every styling flag it can draw and names the rest in a warning                                                                                        |
 | set the screen size              | `--canvas WIDTHxHEIGHT`. `--crop-to-data` frames the data instead of the whole screen, with `--crop-margin PX` around it (default: 5% of the data's extent, at least 20 px)                                                                           |
 | color fixations                  | `--color-by FIELD`, including a column of your own once `--keep-columns COLUMN…` carries it through loading                                                                                                                                           |
 | size fixations by duration       | `--marker-size-scale sqrt\|linear\|log\|relative` (default `sqrt`), `--marker-duration-range LO HI` (ms, default `50 600`), `--marker-size-range MIN MAX` (px), `--duration-size-legend` (show the optional size key)                                 |
@@ -3367,7 +3366,7 @@ scanpath-studio render --words ia.csv --fixations fix.csv -p p1 -t t1 \
 | take B from another dataset                                | `--compare-words PATH… --compare-fixations PATH…`, plus `--compare-raw-gaze PATH…` and `--compare-dataset-name NAME`                     |
 | map B's columns yourself                                   | `--compare-word-schema JSON`, `--compare-fix-schema JSON`, `--compare-raw-gaze-schema JSON`, as `--word-schema` and its siblings map A's |
 | set the two screen sizes                                   | `--canvas WxH`, `--compare-canvas WxH`                                                                                                   |
-| replay both on one clock                                   | add `--animate` (HTML output)                                                                                                            |
+| replay both on one clock                                   | add `--animate` (an `.html`, `.gif` or `.mp4` output)                                                                                    |
 
 `--label-a` / `--label-b` and `--style-a` / `--style-b` apply to the `--animate` replay too.
 
@@ -3461,8 +3460,8 @@ Every `render` flag, generated from the command's parser, with the defaults and 
 | `--all-screens`       | switch                | —         | Render every screen of the selected trial, one file each. The screen ID goes before the output's extension.                                            |
 | `--screens`           | `ID[,ID...]`          | —         | Like `--all-screens`, for only these screens: comma-separated screen IDs, e.g. Title,Paragraph. See `--list-parts`.                                    |
 | `--screen-transition` | `instant`, `recorded` | `instant` | With `--all-screens` `--animate`: record no delay between screens (instant) or the recorded one (recorded) in each file's metadata (default: instant). |
-| `-o` `--output`       | `PATH`                | —         | Output file. Its extension sets the format: .html, .png, .svg or .pdf.                                                                                 |
-| `--animate`           | switch                | —         | Create a replay as interactive HTML or an editable publication project.                                                                                |
+| `-o` `--output`       | `PATH`                | —         | Output file. Its extension sets the format: .html, .png, .svg or .pdf, or .gif or .mp4 for an `--animate` replay.                                      |
+| `--animate`           | switch                | —         | Create a replay: interactive HTML, a GIF or MP4, or an editable publication project.                                                                   |
 
 ### Input
 
@@ -3687,12 +3686,13 @@ Every `render` flag, generated from the command's parser, with the defaults and 
 | ----------------------- | ----------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--width`               | `PX`                    | —       | Image width in px for PNG, SVG and PDF (default: the figure's size). Use with `--height` for fixed-size thumbnails.                                                                                                                                               |
 | `--height`              | `PX`                    | —       | Image height in px for PNG, SVG and PDF (default: the figure's size).                                                                                                                                                                                             |
-| `--scale`               | `X`                     | `2.0`   | Pixel-density multiplier for PNG, SVG and PDF (default: 2.0).                                                                                                                                                                                                     |
+| `--scale`               | `X`                     | —       | Render scale: the pixel-density multiplier for PNG, SVG and PDF (default: 2), and the size of a GIF or MP4 against the screen (default: 1).                                                                                                                       |
 | `--width-mm`            | `MM`                    | —       | Width in mm for a PNG or a publication project.                                                                                                                                                                                                                   |
 | `--width-in`            | `IN`                    | —       | Width in inches for a PNG or a publication project.                                                                                                                                                                                                               |
 | `--proof-width-mm`      | `MM`                    | —       | Total manuscript width of a side-by-side or stacked comparison SVG in mm.                                                                                                                                                                                         |
 | `--dpi`                 | `N`                     | —       | Resolution of `--width-mm` / `--width-in` (default: 300).                                                                                                                                                                                                         |
 | `--compact-png`         | switch                  | —       | Compress a .png output, and its `--separable-layers`, losslessly: the same pixels and metadata in a smaller file, for a little more time.                                                                                                                         |
+| `--frame-cap`           | `N`                     | —       | Render a .gif or .mp4 replay from at most N images, for a faster render; the clip lasts as long.                                                                                                                                                                  |
 | `--separable-layers`    | switch                  | —       | Also write one file per layer (word boxes, fixations, saccades, heatmap, labels, stimulus image) to a `&lt;output&gt;_layers/` folder, to restyle each in Illustrator or Inkscape. The layers line up when stacked. Static image output only: .svg, .pdf or .png. |
 | `--print-code`          | `python`, `cli`, `both` | —       | Print the Python or CLI code that reproduces this figure (python, cli or both), then render as usual. The code sets only the options that differ from the defaults.                                                                                               |
 | `--print-code-explicit` | switch                  | —       | With `--print-code`: write every figure option, including the ones at their defaults.                                                                                                                                                                             |
@@ -3745,7 +3745,7 @@ scanpath-studio corpus --input overview.csv --kind overview --series-col reader 
 | ------------------- | --------------------------------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--input`           | `PATH`                                              | required  | The CSV. profile reads word_id and the value column, plus optional lo and hi; distribution reads the value column; difference reads word_id and diff. Overview reads the group column (`--series-col`), the mean (`--value-col`), lo and hi. |
 | `--kind`            | `overview`, `profile`, `distribution`, `difference` | required  | A corpus overview, per-word profile, distribution or difference profile.                                                                                                                                                                     |
-| `-o` `--output`     | `PATH`                                              | required  | Output file; any extension save_figure writes (.html, .png, .svg, .pdf).                                                                                                                                                                     |
+| `-o` `--output`     | `PATH`                                              | required  | Output file: .html, .png, .svg or .pdf.                                                                                                                                                                                                      |
 | `--measure-label`   | `MEASURE_LABEL`                                     | `Value`   | Axis and legend label for the value (default: Value).                                                                                                                                                                                        |
 | `--series-col`      | `SERIES_COL`                                        | `series`  | Group ID for an overview, or column naming the overlaid series (default: series).                                                                                                                                                            |
 | `--value-col`       | `VALUE_COL`                                         | `value`   | The value column (default: value).                                                                                                                                                                                                           |
@@ -4646,6 +4646,10 @@ Developed with AI assistance. Cross-check results before publishing.
 
 ## In development
 
+### Added
+
+- `save_figure` and the CLI's `render --animate` write a replay as GIF or MP4, with the app's Resolution (`scale` / `--scale`) and Frame cap (`frame_cap` / `--frame-cap`).
+
 ### Changed
 
 - The API and the render command now refuse an opacity outside 0–1 for every layer (word boxes, heatmap, raw gaze, stimulus image), not only for fixations and saccades.
@@ -4654,6 +4658,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - scanpath-studio analyze and api.analysis_tables run about a quarter faster, and the app's Participant summary no longer recomputes every trial's summary, with the same output.
 - Replays build about four times faster through animate_scanpath, render --animate and GIF/MP4 export, with the same output.
 - The Scanpath view reruns a little faster: a trial's screens are listed once, not on every rerun.
+- `save_figure` and `render` refuse a size option that doesn't fit the output file in the same words, each naming the option as it spells it; `scale=2` given with a publication or panel-proof output, which passed as the default before, is now refused like any other scale, and so is a scale given beside a PNG's print width, which it used to ignore.
 
 ### Removed
 

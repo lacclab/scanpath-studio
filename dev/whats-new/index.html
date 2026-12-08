@@ -2301,6 +2301,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#exec-17--added" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#exec-17--changed" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2351,7 +2362,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#exec-17--added" class="md-nav__link">
+  <a href="#exec-17--added_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         Added
@@ -2462,6 +2473,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#exec-17--added" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#exec-17--changed" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2512,7 +2534,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#exec-17--added" class="md-nav__link">
+  <a href="#exec-17--added_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         Added
@@ -2579,6 +2601,10 @@
 
 <h1 id="whats-new">What's new<a class="headerlink" href="#whats-new" title="Permanent link">&para;</a></h1>
 <p><h2 id="exec-17--in-development">In development<a class="headerlink" href="#exec-17--in-development" title="Permanent link">&para;</a></h2>
+<h3 id="exec-17--added">Added<a class="headerlink" href="#exec-17--added" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>save_figure</code> and the CLI's <code>render --animate</code> write a replay as GIF or MP4, with the app's Resolution (<code>scale</code> / <code>--scale</code>) and Frame cap (<code>frame_cap</code> / <code>--frame-cap</code>).</li>
+</ul>
 <h3 id="exec-17--changed">Changed<a class="headerlink" href="#exec-17--changed" title="Permanent link">&para;</a></h3>
 <ul>
 <li>The API and the render command now refuse an opacity outside 0–1 for every layer (word boxes, heatmap, raw gaze, stimulus image), not only for fixations and saccades.</li>
@@ -2587,6 +2613,7 @@
 <li>scanpath-studio analyze and api.analysis_tables run about a quarter faster, and the app's Participant summary no longer recomputes every trial's summary, with the same output.</li>
 <li>Replays build about four times faster through animate_scanpath, render --animate and GIF/MP4 export, with the same output.</li>
 <li>The Scanpath view reruns a little faster: a trial's screens are listed once, not on every rerun.</li>
+<li><code>save_figure</code> and <code>render</code> refuse a size option that doesn't fit the output file in the same words, each naming the option as it spells it; <code>scale=2</code> given with a publication or panel-proof output, which passed as the default before, is now refused like any other scale, and so is a scale given beside a PNG's print width, which it used to ignore.</li>
 </ul>
 <h3 id="exec-17--removed">Removed<a class="headerlink" href="#exec-17--removed" title="Permanent link">&para;</a></h3>
 <ul>
@@ -2608,7 +2635,7 @@
 <li>The experimental MultiplEYE session-set format (with SCANPATH_EXPERIMENTAL=1) loads a set whose participant_data.csv, comprehension-question workbook or a reading-measures file cannot be read without that data instead of failing; a non-numeric measure reads as missing; and a reader with several reading-measures files for one stimulus gets each word box once, with the measures from the file that holds them.</li>
 </ul>
 <h2 id="exec-17--release-v0500">Release v0.50.0<a class="headerlink" href="#exec-17--release-v0500" title="Permanent link">&para;</a></h2>
-<h3 id="exec-17--added">Added<a class="headerlink" href="#exec-17--added" title="Permanent link">&para;</a></h3>
+<h3 id="exec-17--added_1">Added<a class="headerlink" href="#exec-17--added_1" title="Permanent link">&para;</a></h3>
 <ul>
 <li>A table button beside the dataset picker opens the Data Management page on the dataset's Tables, and the Annotations subtab's pointer opens its Annotations panel.</li>
 <li>The Axis layout menu offers <em>Fixation index by word number</em>: each fixation's place in the reading against the word it landed on.</li>

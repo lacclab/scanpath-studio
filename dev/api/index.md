@@ -52,7 +52,7 @@ Every function on this page is importable from `scanpath_studio`. The figure bui
 | **Reproduce a figure in code**                |                                                                                       |
 | figure_code                                   | Write the API or CLI code that reproduces a figure.                                   |
 | **Save**                                      |                                                                                       |
-| save_figure                                   | Save a figure as HTML, PNG, SVG or PDF.                                               |
+| save_figure                                   | Save a figure as HTML, PNG, SVG or PDF, or a replay as GIF or MP4.                    |
 | publication_figure                            | Prepare one Plotly figure to edit and export.                                         |
 | save_publication                              | Save an editable publication project or its physical-size SVG, PDF, PNG, TIFF or MP4. |
 | save_panel_proof                              | Save a split comparison as an SVG with its manuscript width in millimetres.           |
@@ -706,7 +706,7 @@ animate_scanpath(
 
 Build the animated replay of one trial's scanpath, or of two on one clock.
 
-Save it as interactive HTML with save_figure, whose page keeps the replay's timing, or render it to GIF or MP4 with `animation_export.export_animation`, which keeps the same timing. `fig.show()` plays it on Plotly's frame queue, which runs slower than the reading did.
+Save it with save_figure: as interactive HTML, whose page keeps the replay's timing, or as a GIF or MP4, which keep the same timing. `fig.show()` plays it on Plotly's frame queue, which runs slower than the reading did.
 
 The replay takes a subset of plot_scanpath's options (`figure_options("animation")`), and the ones they share default alike, so the replay matches the static figure. Set `show_fixations=False` to replay the saccades alone. The replay uses fixation times and positions and has no raw-gaze layer.
 
@@ -1270,7 +1270,7 @@ Parameters:
 - **`autoplay`** (`bool`, default: `True` ) – As animate_scanpath takes it.
 - **`flavor`** (`str`, default: `'python'` ) – "python", "cli", or "both" (separated by a blank line).
 - **`explicit`** (`bool`, default: `False` ) – Write every option at its current value, not only the ones that differ from the defaults.
-- **`output`** (`str | None`, default: `None` ) – The file the snippet saves. Defaults to scanpath.html for an animation (render --animate writes only HTML) and to a PNG otherwise.
+- **`output`** (`str | None`, default: `None` ) – The file the snippet saves. Defaults to scanpath.html for an animation and to a PNG otherwise.
 - **`**figure_overrides`** (`Any`, default: `{}` ) – The figure options, as the builder takes them.
 
 Returns:
@@ -1304,7 +1304,7 @@ save_figure(
     fig,
     path,
     *,
-    scale=2,
+    scale=None,
     width=None,
     height=None,
     width_mm=None,
@@ -1312,25 +1312,27 @@ save_figure(
     dpi=None,
     proof_width_mm=None,
     compact_png=False,
+    frame_cap=None,
 )
 ```
 
-Save a figure as HTML, PNG, SVG or PDF.
+Save a figure as HTML, PNG, SVG or PDF, or a replay as GIF or MP4.
 
-The file carries the citation of Scanpath Studio in its metadata — PNG text chunks, an SVG `<metadata>` element, the PDF's document properties, the HTML page's `<head>` — so a figure found later on its own still says how to cite it (cite prints it). Nothing is drawn.
+The file carries the citation of Scanpath Studio in its metadata — PNG text chunks, an SVG `<metadata>` element, the PDF's document properties, the HTML page's `<head>`, the GIF's comment and the MP4's tags — so a figure found later on its own still says how to cite it (cite prints it). Nothing is drawn.
 
 Parameters:
 
 - **`fig`** (`Figure`) – The figure.
-- **`path`** (`str | Path`) – The file to write: .html (interactive), or .png, .svg or .pdf (static, through Kaleido; see the export FAQ for its setup). Use .publication.json for an editable recipe or .publication.html for the offline figure editor.
-- **`scale`** (`float`, default: `2` ) – The static image's scale factor.
-- **`width`** (`int | None`, default: `None` ) – The image width in px, overriding the figure's own. Ignored for .html.
+- **`path`** (`str | Path`) – The file to write: .html (interactive), .png, .svg or .pdf (static), or .gif or .mp4 for a replay from animate_scanpath. All but HTML render through Kaleido; see the export FAQ for its setup. Use .publication.json for an editable recipe or .publication.html for the offline figure editor.
+- **`scale`** (`float | None`, default: `None` ) – The render's scale factor: 2 for a static image and 1 (the on-screen size) for a GIF or MP4 unless given.
+- **`width`** (`int | None`, default: `None` ) – The image width in px, overriding the figure's own. Ignored for .html; a GIF or MP4 refuses it, keeping the replay's own size.
 - **`height`** (`int | None`, default: `None` ) – The image height in px, likewise.
-- **`width_mm`** (`float | None`, default: `None` ) – A PNG's print width in mm, as the app's Export → Current figure sets it: 180 mm at 600 dpi is a 4,252 px wide PNG, its height following the figure's aspect, with the dpi written into the file. It replaces scale.
+- **`width_mm`** (`float | None`, default: `None` ) – A PNG's print width in mm, as the app's Export → Current figure sets it: 180 mm at 600 dpi is a 4,252 px wide PNG, its height following the figure's aspect, with the dpi written into the file. It replaces scale, which is refused beside it.
 - **`width_in`** (`float | None`, default: `None` ) – The same in inches.
 - **`dpi`** (`int | None`, default: `None` ) – The resolution for width_mm / width_in. Default 300.
 - **`proof_width_mm`** (`float | None`, default: `None` ) – Total manuscript width of a split comparison SVG, as in save_panel_proof.
 - **`compact_png`** (`bool`, default: `False` ) – Compress the PNG losslessly, as the app's Export bundle does under Smaller PNG files: the same pixels and metadata in a smaller file, for a little more time. Only for .png.
+- **`frame_cap`** (`int | None`, default: `None` ) – Render a GIF or MP4 from at most this many images, as the app's Export → Current figure Frame cap does; the clip lasts as long.
 
 Returns:
 
@@ -1387,7 +1389,7 @@ save_figure_layers(
     directory,
     *,
     fmt="svg",
-    scale=2,
+    scale=None,
     width=None,
     height=None,
     width_mm=None,
@@ -1405,8 +1407,8 @@ Parameters:
 
 - **`fig`** (`Figure`) – A scanpath figure.
 - **`directory`** (`str | Path`) – The folder to write <layer>.<fmt> into.
-- **`fmt`** (`str`, default: `'svg'` ) – Any save_figure extension without the dot. svg and pdf are vector and the best to edit; png and html work too.
-- **`scale`** (`float`, default: `2` ) – Passed to save_figure.
+- **`fmt`** (`str`, default: `'svg'` ) – svg, pdf, png or html. svg and pdf are vector and the best to edit.
+- **`scale`** (`float | None`, default: `None` ) – Passed to save_figure.
 - **`width`** (`int | None`, default: `None` ) – Passed to save_figure.
 - **`height`** (`int | None`, default: `None` ) – Passed to save_figure.
 - **`width_mm`** (`float | None`, default: `None` ) – PNG print width in millimetres.

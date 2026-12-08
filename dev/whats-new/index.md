@@ -2,6 +2,10 @@
 
 ## In development
 
+### Added
+
+- `save_figure` and the CLI's `render --animate` write a replay as GIF or MP4, with the app's Resolution (`scale` / `--scale`) and Frame cap (`frame_cap` / `--frame-cap`).
+
 ### Changed
 
 - The API and the render command now refuse an opacity outside 0–1 for every layer (word boxes, heatmap, raw gaze, stimulus image), not only for fixations and saccades.
@@ -10,6 +14,7 @@
 - scanpath-studio analyze and api.analysis_tables run about a quarter faster, and the app's Participant summary no longer recomputes every trial's summary, with the same output.
 - Replays build about four times faster through animate_scanpath, render --animate and GIF/MP4 export, with the same output.
 - The Scanpath view reruns a little faster: a trial's screens are listed once, not on every rerun.
+- `save_figure` and `render` refuse a size option that doesn't fit the output file in the same words, each naming the option as it spells it; `scale=2` given with a publication or panel-proof output, which passed as the default before, is now refused like any other scale, and so is a scale given beside a PNG's print width, which it used to ignore.
 
 ### Removed
 

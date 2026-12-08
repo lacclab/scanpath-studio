@@ -194,7 +194,7 @@ def test_saved_work_from_another_version_is_never_written_over(cache_dir, sample
     cache_dir.mkdir(parents=True)
     other = {"schema": persistence.SCHEMA_VERSION + 1, "datasets": {}}
     (cache_dir / "manifest.json").write_text(json.dumps(other), encoding="utf-8")
-    with pytest.raises(ValueError, match="another version"):
+    with pytest.raises(ValueError, match="newer version"):
         sps.add_dataset("Pilot", *sample)
     assert _manifest(cache_dir) == other
 

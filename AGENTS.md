@@ -98,6 +98,8 @@ scanpath_studio/
 │  ├─ experimental_setup.py
 │  │                     display-geometry conversions + `SetupSnapshot` with per-group provenance
 │  ├─ persistence.py     the on-device recovery cache (loopback / desktop only)
+│  ├─ documents.py       the versioned JSON files read back (settings, designs, drafts, recipes,
+│  │                     snapshots, the cache and study manifests): `DocumentFormat`, `decode`
 │  ├─ data_health.py     the Data page's *Data checks* (experimental)
 │  ├─ synthetic.py       the hand-built ground-truth trial and the example import pair
 │  └─ update_sample_data.py, onestop_shard.py

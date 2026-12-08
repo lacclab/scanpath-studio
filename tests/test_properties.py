@@ -23,7 +23,20 @@ import pytest
 from hypothesis import HealthCheck, assume, example, given, settings
 from hypothesis import strategies as st
 
-from scanpath_studio import controls, data, figure_fields, measures, plots, url_state
+from scanpath_studio import (
+    analysis_recipe,
+    authoring,
+    cohort_audit,
+    controls,
+    data,
+    documents,
+    eyelink,
+    figure_fields,
+    measures,
+    persistence,
+    plots,
+    url_state,
+)
 from scanpath_studio.column_names import encode_field_list
 from scanpath_studio.constants import (
     LEGEND_ARRANGEMENTS,
@@ -478,6 +491,85 @@ def test_annotations_only_file_gains_no_plot_section(config):
         config.pop(name, None)
     migrated, _ = url_state._migrate_plot_config(config)
     assert not url_state._has_plot_section(migrated)
+
+
+# Every versioned JSON file a user holds, as `documents.decode` reads it.
+_DOCUMENT_FORMATS = st.sampled_from(
+    [
+        url_state.SETTINGS_FILE,
+        controls.DESIGNS_FILE,
+        authoring.AUTHORING_FILE,
+        analysis_recipe.ANALYSIS_RECIPE,
+        cohort_audit.COHORT_SNAPSHOT,
+        persistence.RECOVERY_CACHE,
+        eyelink.STUDY_MANIFEST,
+    ]
+)
+_JSON_VALUE = st.recursive(
+    _JSON_LEAF,
+    lambda inner: (
+        st.lists(inner, max_size=3)
+        | st.dictionaries(st.text(max_size=6), inner, max_size=3)
+    ),
+    max_leaves=8,
+)
+# A document's body: keys the migrations read, so they are exercised, and any
+# other — never the envelope's own.
+_DOCUMENT_BODY = st.dictionaries(
+    st.one_of(
+        st.sampled_from(["designs", "layout", "layers", "sizing", "axes", "mode"]),
+        st.text(max_size=8),
+    ).filter(lambda key: key not in {"kind", "schema", "version", "app"}),
+    _JSON_VALUE,
+    max_size=4,
+)
+
+
+@given(_DOCUMENT_FORMATS, _DOCUMENT_BODY, st.one_of(st.none(), st.text(max_size=6)))
+def test_a_written_document_reads_back_as_written(fmt, body, app):
+    """What a writer stamps with `envelope` reads back unchanged: a current
+    document goes through no migration."""
+    written = documents.envelope(fmt, body, app=app)
+    assert documents.decode(fmt, json.loads(json.dumps(written))) == written
+
+
+@given(
+    _DOCUMENT_FORMATS,
+    _DOCUMENT_BODY,
+    st.one_of(st.integers(min_value=-2, max_value=12), _JSON_LEAF),
+)
+def test_reading_a_document_never_edits_it_and_a_second_read_changes_nothing(
+    fmt, body, version
+):
+    """Whatever version a document says, reading it leaves the caller's copy
+    as it was, and reading what came out again changes nothing — so a file
+    saved after it was opened restores what it held."""
+    payload = {**body, **documents.envelope(fmt, {}), fmt.version_key: version}
+    before = copy.deepcopy(payload)
+    try:
+        once = documents.decode(fmt, payload)
+    except documents.DocumentError:
+        return
+    assert payload == before
+    assert documents.decode(fmt, once) == once
+
+
+@given(_DOCUMENT_FORMATS, _DOCUMENT_BODY, st.integers(min_value=1, max_value=10**6))
+def test_a_document_from_a_newer_version_is_refused_or_flagged(fmt, body, ahead):
+    """A newer version's document is never read silently: it is refused, or
+    read for what this version knows of it with the format's note."""
+    payload = {
+        **body,
+        **documents.envelope(fmt, {}),
+        fmt.version_key: fmt.version + ahead,
+    }
+    notes: list[str] = []
+    if fmt.newer_note is None:
+        with pytest.raises(documents.DocumentError, match="newer version"):
+            documents.decode(fmt, payload, notes)
+    else:
+        assert documents.decode(fmt, payload, notes) == payload
+        assert notes == [fmt.newer_note]
 
 
 # --- Invariants ------------------------------------------------------------

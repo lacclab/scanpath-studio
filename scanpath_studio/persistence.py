@@ -76,6 +76,7 @@ from .constants import (
     SETUP_OVERRIDE_SESSION_KEYS,
 )
 from .dataset_identity import DATASET_IDS_KEY, dataset_share_id, forget_dataset_identity
+from .documents import DocumentError, DocumentFormat, decode, envelope
 from .file_lock import file_lock
 from .session_keys import (
     COLUMN_MAPPING_PREFIX,
@@ -104,6 +105,11 @@ from .session_keys import (
 )
 
 SCHEMA_VERSION = 1
+RECOVERY_CACHE = DocumentFormat(
+    name="saved session",
+    version=SCHEMA_VERSION,
+    not_this="The saved session's manifest.json is not one Scanpath Studio wrote.",
+)
 
 #: The default cache folder's name. Versioned by :data:`SCHEMA_VERSION` rather
 #: than by the app's version, and derived from it so the two cannot drift: the
@@ -611,12 +617,8 @@ def _manifest_for(
     if values.get(COMPARE_SOURCE_STATE_KEY) == "This dataset":
         # A literal upload ID. Older manifests used this text for A's source.
         values[COMPARE_SOURCE_STATE_KEY] = {"dataset": "This dataset"}
-    return {
-        "schema": SCHEMA_VERSION,
-        "datasets": datasets,
-        "session": values,
-        "annotations": annotations,
-    }
+    body = {"datasets": datasets, "session": values, "annotations": annotations}
+    return envelope(RECOVERY_CACHE, body)
 
 
 def _save_metadata(
@@ -1066,13 +1068,9 @@ def restore_state(
             path = root / "manifest.json"
             if not path.exists():
                 return False
-            manifest = _as_mapping(json.loads(path.read_text(encoding="utf-8")))
-            schema = int(manifest.get("schema", 0))
-            if schema != SCHEMA_VERSION:
-                raise ValueError(
-                    f"it was saved by another version (format {schema}; this one "
-                    f"reads {SCHEMA_VERSION})"
-                )
+            manifest = decode(
+                RECOVERY_CACHE, json.loads(path.read_text(encoding="utf-8"))
+            )
             stored_datasets = _as_mapping(manifest.get("datasets", {}))
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
             # An empty session must never overwrite data it could not open.
@@ -1201,6 +1199,8 @@ def _failure_reason(exc: BaseException) -> str:
     if isinstance(exc, json.JSONDecodeError):
         return "its index file (manifest.json) is damaged"
     message = str(exc).strip()
+    if isinstance(exc, DocumentError):
+        return message.removesuffix(".")
     if isinstance(exc, ValueError) and message.startswith("it "):
         return message
     # The class and message are for a bug report, not for the warning.
@@ -1662,28 +1662,21 @@ def _read_manifest_for_update(root: Path) -> dict:
     """
     path = root / "manifest.json"
     if not path.exists():
-        return {
-            "schema": SCHEMA_VERSION,
-            "datasets": {},
-            "session": {},
-            "annotations": {"datasets": {}},
-        }
+        body = {"datasets": {}, "session": {}, "annotations": {"datasets": {}}}
+        return envelope(RECOVERY_CACHE, body)
     try:
-        manifest = _as_mapping(json.loads(path.read_text(encoding="utf-8")))
-        schema = int(manifest.get("schema", 0))
-    except (OSError, ValueError, TypeError, AttributeError) as exc:
+        text = path.read_text(encoding="utf-8")
+        manifest = decode(RECOVERY_CACHE, json.loads(text))
+    except DocumentError as exc:
+        raise ValueError(
+            f"{exc} Nothing was added to the saved work at {root}."
+        ) from exc
+    except (OSError, ValueError) as exc:
         raise ValueError(
             f"The saved work at {root} can't be read ({_failure_reason(exc)}), "
             "so nothing was added to it. Open the app to see what it says, or "
             "clear it with `scanpath-studio cache --clear`."
         ) from exc
-    if schema != SCHEMA_VERSION:
-        raise ValueError(
-            f"The saved work at {root} was written by another version of Scanpath "
-            f"Studio (format {schema}; this one writes {SCHEMA_VERSION}), so "
-            "nothing was added to it."
-        )
-    manifest = dict(manifest)
     manifest["datasets"] = dict(_as_mapping(manifest.get("datasets", {})))
     manifest["session"] = dict(_as_mapping(manifest.get("session", {})))
     return manifest

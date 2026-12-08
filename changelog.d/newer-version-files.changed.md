@@ -1,0 +1,1 @@
+A draft file, analysis recipe, cohort snapshot, saved session or EyeLink study folder written by a newer version of Scanpath Studio is refused in the same words, which name the file and both format versions and say to update, instead of calling it the wrong kind of file.

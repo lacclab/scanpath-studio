@@ -26,10 +26,19 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from .documents import DocumentFormat, decode, envelope
+
 #: What a recipe is, so a script can tell it from the figure settings file.
 RECIPE_KIND = "scanpath-studio/analysis-recipe"
 #: Bumped when a field changes meaning; adding a field does not bump it.
 RECIPE_VERSION = 1
+ANALYSIS_RECIPE = DocumentFormat(
+    name="analysis recipe",
+    version=RECIPE_VERSION,
+    not_this="Unsupported analysis recipe kind or version.",
+    version_key="version",
+    kind=RECIPE_KIND,
+)
 
 OVERVIEW_VIEW = "Mean and range"
 REPLAYABLE_VIEWS = (
@@ -196,9 +205,7 @@ def build_analysis_recipe(
     counts against the dataset's.
     """
     recipe = {
-        "kind": RECIPE_KIND,
-        "version": RECIPE_VERSION,
-        "app": {"name": "Scanpath Studio", "version": str(app_version)},
+        **envelope(ANALYSIS_RECIPE, {}, app=str(app_version)),
         "exported_at": exported_at,
         "dataset": jsonable(dict(dataset)),
         "trial_filters": [
@@ -525,13 +532,7 @@ def analysis_recipe_table(
     """Apply the saved selection and reproduce one published analysis table."""
     from .aggregation import MEASURES, corpus_overview
 
-    recipe = _object(recipe, "recipe")
-    if (
-        recipe.get("kind") != RECIPE_KIND
-        or type(recipe.get("version")) is not int
-        or recipe["version"] != RECIPE_VERSION
-    ):
-        raise ValueError("Unsupported analysis recipe kind or version.")
+    recipe = decode(ANALYSIS_RECIPE, recipe)
     a = _object(recipe.get("analysis"), "analysis")
     view = (a.get("section"), a.get("view"))
     if view not in REPLAYABLE_VIEWS:

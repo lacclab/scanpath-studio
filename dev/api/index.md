@@ -939,11 +939,11 @@ Raises:
 
 ## Figure options
 
-Set layers, colors, sizes and legends with keyword arguments to `plot_scanpath`, `animate_scanpath` or `compare_scanpaths`. The tables below list each option's default and matching CLI `render` flag, under the section names of the app's **Plot controls**. If an option applies to fewer than four views, its row names them. **Single plot** and **Single replay** show one scanpath. **Compare** shows two scanpaths together or in separate panels, and **Compare + Animate** replays two scanpaths.
+Set layers, colors, sizes and legends with keyword arguments to `plot_scanpath`, `animate_scanpath` or `compare_scanpaths`. The tables below list each option's default and matching CLI `render` flag, under the section names of the app's **Plot controls**. If an option applies to fewer than four views, its row names them, and the first table gathers those options by view. **Single plot** and **Single replay** show one scanpath. **Compare** shows two scanpaths together or in separate panels, and **Compare + Animate** replays two scanpaths.
 
 For options with a fixed set of values, case, spaces, `-` and `_` are ignored; other values raise a `ValueError`. A `--no-…` flag turns off an option that is on by default.
 
-`figure_options()` returns the keywords a builder accepts and their defaults. `figure_options(choices=True)` also lists the accepted values.
+`figure_options()` returns the keywords a builder accepts and their defaults. `figure_options(choices=True)` also gives each option's accepted values, kind of value, bounds, `render` flags and description.
 
 ### figure_options
 
@@ -958,11 +958,12 @@ The defaults follow the app's Scanpath design. Some accepted keywords affect onl
 Parameters:
 
 - **`kind`** (`str`, default: `'static'` ) – "static" for plot_scanpath, "animation" for animate_scanpath (which takes a subset), or "comparison" for compare_scanpaths.
-- **`choices`** (`bool`, default: `False` ) – Map each name to {"default": …, "choices": …} instead. choices is the tuple of values an enumerated option takes (heatmap_norm: ("Linear", "Log")), or None for a free one. An enumerated option takes any spelling of a choice, ignoring case, spaces, - and \_, so the CLI's "log" and "mark-border" work, and raises ValueError listing them for anything else.
+- **`choices`** (`bool`, default: `False` ) – Map each name to a dict describing it instead: "default": the default value. "choices": the tuple of values an enumerated option takes (heatmap_norm: ("Linear", "Log")), or None for a free one. An enumerated option takes any spelling of a choice, ignoring case, spaces, - and \_, so the CLI's "log" and "mark-border" work, and raises ValueError listing them for anything else. "type": the kind of value: "switch", "number", "integer", "color", "choice", "column" (a column's name), "text", "pair" (two numbers), "names" (a list of names), "mapping", "table" or "context" (one the function works out itself; the description says how). "bounds": (low, high) for a number held to a range (an opacity's (0.0, 1.0)), else None. A value outside raises ValueError. "flags": the render flags that set it; empty for none. "description": what it does, in the words of the flag that changes its default, or in the registry's own for an option no flag sets.
 
 Returns:
 
-- `dict` – {name: default}, sorted by name.
+- `dict` – {name: default}, or {name: details} with choices, sorted by
+- `dict` – name.
 
 Raises:
 
@@ -973,6 +974,20 @@ Examples:
 ```
 {k: v for k, v in sps.figure_options().items() if k.startswith("show_")}
 ```
+
+### Options for fewer than four views
+
+Every option not listed here changes all four views.
+
+| Views                                         | Options                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Single plot, Single replay, Compare + Animate | `word_box_color`                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Single plot, Single replay                    | `fixation_color`, `fixation_opacity`, `hollow_fixations`, `order_font_color`, `saccade_color`, `saccade_style`, `saccade_width`                                                                                                                                                                                                                                                                                                                                |
+| Single plot, Compare                          | `show_heatmap`, `heatmap_metric`, `heatmap_colorscale`, `heatmap_norm`, `heatmap_range`, `heatmap_opacity`, `show_heatmap_colorbar`, `heatmap_colorbar_orientation`, `heatmap_colorbar_length`, `heatmap_colorbar_thickness`, `heatmap_colorbar_tickangle`, `heatmap_colorbar_tickfont_size`, `show_raw_gaze`, `raw_gaze_marker_size`, `raw_gaze_opacity`, `saccade_classes`, `x_field`, `y_field`, `reverse_x_axis`, `reverse_y_axis`, `illustration_reasons` |
+| Single replay, Compare + Animate              | `anim_grid_step_ms`, `anim_max_frames`, `grow_fixations`, `fade_fixations`, `grow_start`, `fade_opacity`                                                                                                                                                                                                                                                                                                                                                       |
+| Compare, Compare + Animate                    | `label_a`, `label_b`, `style_a`, `style_b`, `show_legend`, `compare_stimulus`, `words_b`, `fixations_b`, `fixation_flags_b`                                                                                                                                                                                                                                                                                                                                    |
+| Single plot                                   | `fixation_snap_to_line`, `fixation_snap_position`, `saccade_render_mode`, `saccade_color_mode`, `saccade_class_colors`, `heatmap_style`, `heatmap_sigma_px`, `word_heatmap_col`, `word_heatmap_title`, `raw_gaze_color`, `saccade_type_legend`                                                                                                                                                                                                                 |
+| Compare                                       | `background_image_b`, `background_image_size_b`, `background_image_origin_b`                                                                                                                                                                                                                                                                                                                                                                                   |
 
 ### Fixations
 

@@ -2603,6 +2603,7 @@
 <p><h2 id="exec-17--in-development">In development<a class="headerlink" href="#exec-17--in-development" title="Permanent link">&para;</a></h2>
 <h3 id="exec-17--added">Added<a class="headerlink" href="#exec-17--added" title="Permanent link">&para;</a></h3>
 <ul>
+<li><code>figure_options(choices=True)</code> also gives each option's kind of value, its bounds, the <code>render</code> flags that set it and a description of what it does.</li>
 <li><code>save_figure</code> and the CLI's <code>render --animate</code> write a replay as GIF or MP4, with the app's Resolution (<code>scale</code> / <code>--scale</code>) and Frame cap (<code>frame_cap</code> / <code>--frame-cap</code>).</li>
 </ul>
 <h3 id="exec-17--changed">Changed<a class="headerlink" href="#exec-17--changed" title="Permanent link">&para;</a></h3>
@@ -2614,6 +2615,7 @@
 <li>Replays build about four times faster through animate_scanpath, render --animate and GIF/MP4 export, with the same output.</li>
 <li>The Scanpath view reruns a little faster: a trial's screens are listed once, not on every rerun.</li>
 <li><code>save_figure</code> and <code>render</code> refuse a size option that doesn't fit the output file in the same words, each naming the option as it spells it; <code>scale=2</code> given with a publication or panel-proof output, which passed as the default before, is now refused like any other scale, and so is a scale given beside a PNG's print width, which it used to ignore.</li>
+<li><code>api.CANONICAL_FIGURE_DEFAULTS</code> now holds every figure option, the replay's included, so passing it whole to <code>compare_scanpaths</code> raises <code>TypeError</code>; pass <code>figure_options("comparison")</code> (or <code>"static"</code>, <code>"animation"</code>) for the builder you call.</li>
 </ul>
 <h3 id="exec-17--removed">Removed<a class="headerlink" href="#exec-17--removed" title="Permanent link">&para;</a></h3>
 <ul>

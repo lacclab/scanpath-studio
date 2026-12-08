@@ -2620,6 +2620,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#options-for-fewer-than-four-views" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Options for fewer than four views
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#fixations" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3579,6 +3590,17 @@
     <span class="md-ellipsis">
       
         <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;figure_options
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#options-for-fewer-than-four-views" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Options for fewer than four views
       
     </span>
   </a>
@@ -7478,14 +7500,16 @@ and the columns present), or <code>kind</code> is unknown.</p>
 <code>animate_scanpath</code> or <code>compare_scanpaths</code>. The tables below list each option's
 default and matching CLI <code>render</code> flag, under the section names of the app's
 <span class="sps-icon" data-icon="tune" aria-hidden="true"></span> <strong>Plot controls</strong>. If an option applies to fewer than four views,
-its row names them. <strong>Single plot</strong> and <strong>Single replay</strong> show one scanpath.
+its row names them, and the first table gathers those options by view.
+<strong>Single plot</strong> and <strong>Single replay</strong> show one scanpath.
 <strong>Compare</strong> shows two scanpaths together or in separate panels, and
 <strong>Compare + Animate</strong> replays two scanpaths.</p>
 <p>For options with a fixed set of values, case, spaces, <code>-</code> and <code>_</code> are ignored;
 other values raise a <code>ValueError</code>. A <code>--no-…</code> flag turns off an option that is
 on by default.</p>
 <p><code>figure_options()</code> returns the keywords a builder accepts and their defaults.
-<code>figure_options(choices=True)</code> also lists the accepted values.</p>
+<code>figure_options(choices=True)</code> also gives each option's accepted values, kind of
+value, bounds, <code>render</code> flags and description.</p>
 
 
 <div class="doc doc-object doc-function">
@@ -7532,12 +7556,27 @@ subset), or <code>"comparison"</code> for
 )
           –
           <div class="doc-md-description">
-            <p>Map each name to <code>{"default": …, "choices": …}</code> instead. <code>choices</code>
-is the tuple of values an enumerated option takes (<code>heatmap_norm</code>:
-<code>("Linear", "Log")</code>), or <code>None</code> for a free one. An enumerated option
-takes any spelling of a choice, ignoring case, spaces, <code>-</code> and <code>_</code>, so
-the CLI's <code>"log"</code> and <code>"mark-border"</code> work, and raises <code>ValueError</code>
-listing them for anything else.</p>
+            <p>Map each name to a dict describing it instead:</p>
+<ul>
+<li><code>"default"</code>: the default value.</li>
+<li><code>"choices"</code>: the tuple of values an enumerated option takes
+  (<code>heatmap_norm</code>: <code>("Linear", "Log")</code>), or <code>None</code> for a free one.
+  An enumerated option takes any spelling of a choice, ignoring case,
+  spaces, <code>-</code> and <code>_</code>, so the CLI's <code>"log"</code> and <code>"mark-border"</code>
+  work, and raises <code>ValueError</code> listing them for anything else.</li>
+<li><code>"type"</code>: the kind of value: <code>"switch"</code>, <code>"number"</code>,
+  <code>"integer"</code>, <code>"color"</code>, <code>"choice"</code>, <code>"column"</code> (a column's
+  name), <code>"text"</code>, <code>"pair"</code> (two numbers), <code>"names"</code> (a list of
+  names), <code>"mapping"</code>, <code>"table"</code> or <code>"context"</code> (one the
+  function works out itself; the description says how).</li>
+<li><code>"bounds"</code>: <code>(low, high)</code> for a number held to a range (an
+  opacity's <code>(0.0, 1.0)</code>), else <code>None</code>. A value outside raises
+  <code>ValueError</code>.</li>
+<li><code>"flags"</code>: the <code>render</code> flags that set it; empty for none.</li>
+<li><code>"description"</code>: what it does, in the words of the flag that
+  changes its default, or in the registry's own for an option no
+  flag sets.</li>
+</ul>
           </div>
         </li>
     </ul>
@@ -7549,7 +7588,14 @@ listing them for anything else.</p>
               <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#dict">dict</a></code>
           –
           <div class="doc-md-description">
-            <p><code>{name: default}</code>, sorted by name.</p>
+            <p><code>{name: default}</code>, or <code>{name: details}</code> with <code>choices</code>, sorted by</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+              <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#dict">dict</a></code>
+          –
+          <div class="doc-md-description">
+            <p>name.</p>
           </div>
         </li>
     </ul>
@@ -7574,7 +7620,49 @@ listing them for anything else.</p>
 
     </div>
 
-</div><p><h3 id="fixations">Fixations<a class="headerlink" href="#fixations" title="Permanent link">&para;</a></h3>
+</div><p><h3 id="options-for-fewer-than-four-views">Options for fewer than four views<a class="headerlink" href="#options-for-fewer-than-four-views" title="Permanent link">&para;</a></h3>
+<p>Every option not listed here changes all four views.</p>
+<div class="sps-reference-table">
+<table>
+<thead>
+<tr>
+<th>Views</th>
+<th>Options</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Single plot, Single replay, Compare + Animate</td>
+<td><code>word_box_color</code></td>
+</tr>
+<tr>
+<td>Single plot, Single replay</td>
+<td><code>fixation_color</code>, <code>fixation_opacity</code>, <code>hollow_fixations</code>, <code>order_font_color</code>, <code>saccade_color</code>, <code>saccade_style</code>, <code>saccade_width</code></td>
+</tr>
+<tr>
+<td>Single plot, Compare</td>
+<td><code>show_heatmap</code>, <code>heatmap_metric</code>, <code>heatmap_colorscale</code>, <code>heatmap_norm</code>, <code>heatmap_range</code>, <code>heatmap_opacity</code>, <code>show_heatmap_colorbar</code>, <code>heatmap_colorbar_orientation</code>, <code>heatmap_colorbar_length</code>, <code>heatmap_colorbar_thickness</code>, <code>heatmap_colorbar_tickangle</code>, <code>heatmap_colorbar_tickfont_size</code>, <code>show_raw_gaze</code>, <code>raw_gaze_marker_size</code>, <code>raw_gaze_opacity</code>, <code>saccade_classes</code>, <code>x_field</code>, <code>y_field</code>, <code>reverse_x_axis</code>, <code>reverse_y_axis</code>, <code>illustration_reasons</code></td>
+</tr>
+<tr>
+<td>Single replay, Compare + Animate</td>
+<td><code>anim_grid_step_ms</code>, <code>anim_max_frames</code>, <code>grow_fixations</code>, <code>fade_fixations</code>, <code>grow_start</code>, <code>fade_opacity</code></td>
+</tr>
+<tr>
+<td>Compare, Compare + Animate</td>
+<td><code>label_a</code>, <code>label_b</code>, <code>style_a</code>, <code>style_b</code>, <code>show_legend</code>, <code>compare_stimulus</code>, <code>words_b</code>, <code>fixations_b</code>, <code>fixation_flags_b</code></td>
+</tr>
+<tr>
+<td>Single plot</td>
+<td><code>fixation_snap_to_line</code>, <code>fixation_snap_position</code>, <code>saccade_render_mode</code>, <code>saccade_color_mode</code>, <code>saccade_class_colors</code>, <code>heatmap_style</code>, <code>heatmap_sigma_px</code>, <code>word_heatmap_col</code>, <code>word_heatmap_title</code>, <code>raw_gaze_color</code>, <code>saccade_type_legend</code></td>
+</tr>
+<tr>
+<td>Compare</td>
+<td><code>background_image_b</code>, <code>background_image_size_b</code>, <code>background_image_origin_b</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3 id="fixations">Fixations<a class="headerlink" href="#fixations" title="Permanent link">&para;</a></h3>
 <div class="sps-reference-table sps-option-table">
 <table>
 <thead>

@@ -4,6 +4,7 @@
 
 ### Added
 
+- `figure_options(choices=True)` also gives each option's kind of value, its bounds, the `render` flags that set it and a description of what it does.
 - `save_figure` and the CLI's `render --animate` write a replay as GIF or MP4, with the app's Resolution (`scale` / `--scale`) and Frame cap (`frame_cap` / `--frame-cap`).
 
 ### Changed
@@ -15,6 +16,7 @@
 - Replays build about four times faster through animate_scanpath, render --animate and GIF/MP4 export, with the same output.
 - The Scanpath view reruns a little faster: a trial's screens are listed once, not on every rerun.
 - `save_figure` and `render` refuse a size option that doesn't fit the output file in the same words, each naming the option as it spells it; `scale=2` given with a publication or panel-proof output, which passed as the default before, is now refused like any other scale, and so is a scale given beside a PNG's print width, which it used to ignore.
+- `api.CANONICAL_FIGURE_DEFAULTS` now holds every figure option, the replay's included, so passing it whole to `compare_scanpaths` raises `TypeError`; pass `figure_options("comparison")` (or `"static"`, `"animation"`) for the builder you call.
 
 ### Removed
 

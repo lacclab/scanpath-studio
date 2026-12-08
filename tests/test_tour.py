@@ -211,6 +211,32 @@ class TestWizardGuideSpotlight:
         assert not at.progress
 
 
+@pytest.mark.parametrize(
+    ("app", "prefix"),
+    [(_wizard_guide_app, "wizard_sp_"), (_welcome_tour_app, "tour_sp_")],
+)
+def test_last_step_replaces_the_dismiss_listener_when_done_appears(app, prefix):
+    at = AppTest.from_function(app).run()
+
+    def listener():
+        (src,) = [
+            frame.proto.srcdoc
+            for frame in at.get("iframe")
+            if "tourHideWired" in frame.proto.srcdoc
+        ]
+        return src
+
+    previous = listener()
+    while any(button.key == prefix + "next" for button in at.button):
+        at.button(key=prefix + "next").click().run()
+        assert not at.exception, at.exception
+        current = listener()
+        assert current != previous
+        previous = current
+    assert at.button(key=prefix + "done")
+    assert f".st-key-{prefix}done button" in previous
+
+
 def _surface_open_probe_app():
     """Verdicts of ``_surface_is_open`` from each of the three views.
 

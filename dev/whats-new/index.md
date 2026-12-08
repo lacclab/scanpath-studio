@@ -58,6 +58,7 @@
 - Compare now restores word boxes and text when an older saved dataset still has its words assigned to a placeholder participant.
 - Python replay code now includes the selected fixation window. Code for replaying two readings also preserves their labels and the selected stimulus.
 - Scanpaths built from tables with repeated row labels now show the correct fixation hover and text line for each reading.
+- Fixation windows in scripts and links require positive whole indices for both readings.
 
 ## Release v0.50.0
 

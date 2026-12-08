@@ -2289,6 +2289,7 @@ def cli_snippet(
         "width_in",
         "dpi",
         "proof_width_mm",
+        "frame_cap",
     ):
         value = (save_kwargs or {}).get(name)
         if value is not None:

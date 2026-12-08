@@ -20,7 +20,7 @@ import re
 import shlex
 import sys
 from collections.abc import Callable, Mapping
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from importlib import resources
 from pathlib import Path
 
@@ -70,6 +70,15 @@ from .figure_fields import INDEX_LABEL_OPTIONS, MARK_OPACITIES, STYLE_KEY_FIELDS
 from .figure_fields import choices as field_choices
 from .figure_fields import parse as parse_field
 from .figure_fields import parse_text as parse_field_text
+from .figure_output import (
+    FigureOutput,
+    Interactive,
+    PanelProof,
+    Publication,
+    Sizes,
+    Video,
+    figure_output,
+)
 
 
 def _spell_color(argv: list[str]) -> list[str]:
@@ -570,8 +579,8 @@ def _render_parser() -> argparse.ArgumentParser:
         prog="scanpath-studio render",
         description=(
             "Write one trial's scanpath to a file without opening the app. "
-            "HTML output needs nothing else. PNG, SVG and PDF need Chrome, "
-            "Chromium or Edge, or run `plotly_get_chrome -y` once."
+            "HTML output needs nothing else. PNG, SVG, PDF, GIF and MP4 need "
+            "Chrome, Chromium or Edge, or run `plotly_get_chrome -y` once."
         ),
     )
     src = parser.add_argument_group(
@@ -798,12 +807,14 @@ def _render_parser() -> argparse.ArgumentParser:
         "-o",
         "--output",
         metavar="PATH",
-        help="Output file. Its extension sets the format: .html, .png, .svg or .pdf.",
+        help="Output file. Its extension sets the format: .html, .png, .svg or "
+        ".pdf, or .gif or .mp4 for an --animate replay.",
     )
     parser.add_argument(
         "--animate",
         action="store_true",
-        help="Create a replay as interactive HTML or an editable publication project.",
+        help="Create a replay: interactive HTML, a GIF or MP4, or an editable "
+        "publication project.",
     )
 
     viz = parser.add_argument_group(
@@ -1631,9 +1642,10 @@ def _render_parser() -> argparse.ArgumentParser:
     viz.add_argument(
         "--scale",
         type=float,
-        default=2.0,
         metavar="X",
-        help="Pixel-density multiplier for PNG, SVG and PDF (default: 2.0).",
+        help="Render scale: the pixel-density multiplier for PNG, SVG and PDF "
+        "(default: 2), and the size of a GIF or MP4 against the screen "
+        "(default: 1).",
     )
     # The app's Export → Current figure Width + DPI.
     print_width = viz.add_mutually_exclusive_group()
@@ -1667,6 +1679,14 @@ def _render_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Compress a .png output, and its --separable-layers, losslessly: the "
         "same pixels and metadata in a smaller file, for a little more time.",
+    )
+    # The app's Export → Current figure → Frame cap.
+    viz.add_argument(
+        "--frame-cap",
+        type=int,
+        metavar="N",
+        help="Render a .gif or .mp4 replay from at most N images, for a faster "
+        "render; the clip lasts as long.",
     )
     viz.add_argument(
         "--font-size",
@@ -2821,9 +2841,7 @@ def _print_reproduction_code(
     # `save_figure`'s own defaults, so a plain invocation writes a plain save
     # line and only a deliberate `--width` / `--scale` shows up.
     save_kwargs = {
-        name: value
-        for name, value in _save_kwargs(args).items()
-        if value is not None and not (name == "scale" and value == 2.0)
+        name: value for name, value in _save_kwargs(args).items() if value is not None
     }
     if "width_mm" in save_kwargs or "width_in" in save_kwargs:
         save_kwargs.pop("scale", None)  # the print width replaces it
@@ -2953,10 +2971,10 @@ def _load_eyelink_render(
 
 def _save_kwargs(args) -> dict:
     """`api.save_figure`'s size keywords from the render flags; the print
-    width only when one was given."""
-    if args.proof_width_mm is not None:
-        return {"proof_width_mm": args.proof_width_mm}
+    width and proof width only when one was given."""
     kwargs = {"scale": args.scale, "width": args.width, "height": args.height}
+    if args.proof_width_mm is not None:
+        kwargs["proof_width_mm"] = args.proof_width_mm
     if args.width_mm is not None:
         kwargs["width_mm"] = args.width_mm
     if args.width_in is not None:
@@ -2965,7 +2983,37 @@ def _save_kwargs(args) -> dict:
         kwargs["dpi"] = args.dpi
     if args.compact_png:
         kwargs["compact_png"] = True
+    if args.frame_cap is not None:
+        kwargs["frame_cap"] = args.frame_cap
     return kwargs
+
+
+def _render_output(
+    parser: argparse.ArgumentParser, args: argparse.Namespace
+) -> FigureOutput | None:
+    """The file `render -o` writes, once the size flags agree with it; ``None``
+    when only listing."""
+    if not args.output:
+        return None
+    try:
+        output = figure_output(
+            args.output,
+            Sizes(**_save_kwargs(args)),
+            spell=lambda name: "--" + name.replace("_", "-"),
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
+    if isinstance(output, PanelProof) and (
+        not args.compare_ids or args.compare_layout == "overlay" or args.animate
+    ):
+        parser.error(
+            "--proof-width-mm requires a static side-by-side or stacked comparison."
+        )
+    if isinstance(output, PanelProof) and args.separable_layers:
+        parser.error(
+            "--proof-width-mm sets both panel dimensions; omit --separable-layers."
+        )
+    return output
 
 
 def _parse_screen_list(value: str | None) -> tuple[str, ...] | None:
@@ -3152,52 +3200,8 @@ def render(argv: list[str]) -> None:
     parser = _render_parser()
     args = parser.parse_args(argv)
     args.compare_ids = _comparison_ids(args)
-    if args.proof_width_mm is not None:
-        if not 1 <= args.proof_width_mm <= 2000:
-            parser.error("--proof-width-mm must be between 1 and 2000 mm.")
-        if not args.compare_ids or args.compare_layout == "overlay" or args.animate:
-            parser.error(
-                "--proof-width-mm requires a static side-by-side or stacked comparison."
-            )
-        if not str(args.output).lower().endswith(".svg"):
-            parser.error(
-                "--proof-width-mm writes a comparison SVG. Choose an .svg output."
-            )
-        if (
-            args.separable_layers
-            or args.width
-            or args.height
-            or args.dpi
-            or args.scale != 2
-        ):
-            parser.error(
-                "--proof-width-mm sets both panel dimensions. Omit other image sizing and layer options."
-            )
-    # Reject unsupported output sizes before loading the dataset.
-    printed = args.width_mm is not None or args.width_in is not None
-    publication_output = (
-        str(args.output).lower().endswith((".publication.json", ".publication.html"))
-    )
-    if args.dpi is not None and not (printed or publication_output):
-        parser.error(
-            "Use --dpi with --width-mm or --width-in to set the PNG print resolution."
-        )
-    if (
-        printed
-        and args.output
-        and not publication_output
-        and not str(args.output).lower().endswith(".png")
-    ):
-        parser.error(
-            "Print width applies to PNG files and publication projects. Use .png, .publication.json or .publication.html "
-            "with --width-mm or --width-in."
-        )
-    if (
-        args.compact_png
-        and args.output
-        and not str(args.output).lower().endswith(".png")
-    ):
-        parser.error("--compact-png compresses a PNG. Choose a .png output.")
+    # Reject an output the flags can't size before loading the dataset.
+    output = _render_output(parser, args)
     # Validate everything derivable from argv before the (possibly minutes-long
     # on full corpora) data load.
     corpus_inputs = [
@@ -3375,16 +3379,15 @@ def render(argv: list[str]) -> None:
         raise SystemExit("--coordinate-grid-spacing must be a positive number.")
     if args.crop_margin is not None and args.crop_margin < 0:
         raise SystemExit("--crop-margin must be zero or more pixels.")
-    if (
-        args.animate
-        and args.output
-        and not args.output.lower().endswith((".html", ".publication.json"))
+    if args.animate and not (
+        output is None or isinstance(output, Interactive | Video | Publication)
     ):
         raise SystemExit(
-            "--animate writes interactive .html files or a .publication.json recipe. For GIF or "
-            "MP4, use the app's Export, or "
-            "scanpath_studio.animation_export.export_animation in Python."
+            "--animate writes an interactive .html page, a .gif or .mp4, or a "
+            ".publication.json / .publication.html project."
         )
+    if isinstance(output, Video) and not args.animate:
+        raise SystemExit("A .gif or .mp4 is a replay: add --animate.")
     if args.animate and args.show_fixations is False and args.show_saccades is False:
         raise SystemExit(
             "--animate with --no-fixations and --no-saccades leaves nothing to "
@@ -3952,7 +3955,7 @@ def render(argv: list[str]) -> None:
         if args.all_screens:
             target = Path(args.output)
             stem, suffix = target.stem, target.suffix
-            if publication_output:
+            if isinstance(output, Publication):
                 stem, marker = stem.rsplit(".", 1)
                 suffix = f".{marker}{suffix}"
             written = []
@@ -4282,7 +4285,7 @@ def _corpus_parser() -> argparse.ArgumentParser:
         "--output",
         required=True,
         metavar="PATH",
-        help="Output file; any extension save_figure writes (.html, .png, .svg, .pdf).",
+        help="Output file: .html, .png, .svg or .pdf.",
     )
     parser.add_argument(
         "--measure-label",
@@ -4672,6 +4675,7 @@ _OPEN_SKIPPED_FLAGS = frozenset(
         "font_family",
         "font_size",
         "height",
+        "frame_cap",
         "print_code",
         "print_code_explicit",
         "proof_width_mm",
@@ -5394,10 +5398,97 @@ def check(argv: list[str]) -> None:
     print(_health_report(findings, counts))
 
 
-_HELP = f"""scanpath-studio {__version__} — visualize eye-tracking-while-reading scanpaths
+def _publication(argv: list[str]) -> None:
+    """``scanpath-studio publication RECIPE -o OUT``: render a figure project
+    saved in Prepare figure."""
+    from .api import save_publication
 
-usage:
-  scanpath-studio                  launch the interactive app (Streamlit)
+    parser = argparse.ArgumentParser(
+        prog="scanpath-studio publication",
+        description="Render a figure project saved in Prepare figure.",
+    )
+    parser.add_argument("recipe", type=Path)
+    parser.add_argument("-o", "--output", required=True, type=Path)
+    args = parser.parse_args(argv)
+    try:
+        save_publication(
+            json.loads(args.recipe.read_text(encoding="utf-8")), args.output
+        )
+    except (ValueError, RuntimeError, OSError) as exc:
+        parser.error(str(exc))
+
+
+def _analyze_command(argv: list[str]) -> None:
+    from .constants import EXPERIMENTAL_ENV_VAR
+
+    if not _computed_measures_on():
+        raise SystemExit(
+            "scanpath-studio: `analyze` is experimental and off by default: the "
+            "tables it writes are computed by Scanpath Studio and have not "
+            f"been validated yet. Set {EXPERIMENTAL_ENV_VAR}=1 to use it anyway."
+        )
+    analyze(argv)
+
+
+def _check_command(argv: list[str]) -> None:
+    from .constants import EXPERIMENTAL_ENV_VAR
+
+    if not _data_checks_on():
+        raise SystemExit(
+            "scanpath-studio: `check` is experimental and off by default. "
+            f"Set {EXPERIMENTAL_ENV_VAR}=1 to use it anyway."
+        )
+    check(argv)
+
+
+def _import_eyelink_command(argv: list[str]) -> None:
+    from . import eyelink
+
+    try:
+        eyelink._require_enabled("`import-eyelink`")
+    except ValueError as exc:
+        print(f"scanpath-studio: {exc}", file=sys.stderr)
+        raise SystemExit(2) from None
+    import_eyelink(argv)
+
+
+def _always() -> bool:
+    return True
+
+
+def _computed_measures_on() -> bool:
+    # Looked up on each call, so a test that switches the gate is seen.
+    from .constants import computed_measures_enabled
+
+    return computed_measures_enabled()
+
+
+def _data_checks_on() -> bool:
+    from .constants import data_checks_enabled
+
+    return data_checks_enabled()
+
+
+@dataclass(frozen=True, kw_only=True)
+class _Command:
+    """One subcommand: the word, what runs it, its lines in ``--help``, and
+    whether this build offers it (the experimental ones are listed and
+    suggested only when they are on)."""
+
+    name: str
+    run: Callable[[list[str]], None]
+    usage: str
+    offered: Callable[[], bool] = _always
+
+
+#: Every subcommand, in ``--help`` order. `main` dispatches from it, ``--help``
+#: is written from it, and a mistyped word is matched against it. Each ``run``
+#: looks its function up when called, so a test that replaces one is obeyed.
+_COMMANDS: tuple[_Command, ...] = (
+    _Command(
+        name="run",
+        run=lambda argv: launch_app(argv),
+        usage="""\
   scanpath-studio run [args…]      same, forwarding args to `streamlit run`
                                    (its --help lists Streamlit's options only)
   scanpath-studio [run] --no-persist
@@ -5405,27 +5496,124 @@ usage:
                                    (this run only; see `cache` below)
   scanpath-studio [run] --download-dir DIR
                                    where Download saves public datasets when
-                                   the Data Management page's Download folder is blank
-  scanpath-studio render …         render one trial to .html/.png/.svg/.pdf
-                                   (see `scanpath-studio render --help`)
-  scanpath-studio corpus …         render a corpus figure from a tidy CSV
-  scanpath-studio recipe …         reproduce a cohort or difference profile CSV from its recipe
-  scanpath-studio publication …    render a publication figure recipe
-  scanpath-studio add NAME …       add your tables to the app's dataset list
-  scanpath-studio remove NAME      remove a dataset you added from that list
+                                   the Data Management page's Download folder is blank""",
+    ),
+    _Command(
+        name="render",
+        run=lambda argv: render(argv),
+        usage="""\
+  scanpath-studio render …         render one trial to .html/.png/.svg/.pdf,
+                                   or its replay to .gif/.mp4
+                                   (see `scanpath-studio render --help`)""",
+    ),
+    _Command(
+        name="analyze",
+        run=_analyze_command,
+        usage="  scanpath-studio analyze …        export preprocessing + the full "
+        "measure family",
+        offered=_computed_measures_on,
+    ),
+    _Command(
+        name="corpus",
+        run=lambda argv: corpus(argv),
+        usage="  scanpath-studio corpus …         render a corpus figure from a tidy CSV",
+    ),
+    _Command(
+        name="recipe",
+        run=lambda argv: recipe(argv),
+        usage="  scanpath-studio recipe …         reproduce a cohort or difference "
+        "profile CSV from its recipe",
+    ),
+    _Command(
+        name="publication",
+        run=_publication,
+        usage="  scanpath-studio publication …    render a publication figure recipe",
+    ),
+    _Command(
+        name="check",
+        run=_check_command,
+        usage="  scanpath-studio check …          run the Data checks on your tables",
+        offered=_data_checks_on,
+    ),
+    _Command(
+        name="add",
+        run=lambda argv: add(argv),
+        usage="  scanpath-studio add NAME …       add your tables to the app's dataset list",
+    ),
+    _Command(
+        name="import-eyelink",
+        run=_import_eyelink_command,
+        usage="""\
+  scanpath-studio import-eyelink PATH… --study-dir DIR
+                                   read EyeLink recordings into a study folder""",
+        offered=lambda: eyelink_import_enabled(),
+    ),
+    _Command(
+        name="remove",
+        run=lambda argv: remove(argv),
+        usage="  scanpath-studio remove NAME      remove a dataset you added from that list",
+    ),
+    _Command(
+        name="annotations",
+        run=lambda argv: annotations(argv),
+        usage="""\
   scanpath-studio annotations export|import NAME …
                                    read or write a dataset's favorites, tags
-                                   and notes
+                                   and notes""",
+    ),
+    _Command(
+        name="open",
+        run=lambda argv: open_link(argv),
+        usage="""\
   scanpath-studio open NAME …      open the app on one of them, at a reading,
-                                   with render's figure flags (--print: the link)
-  scanpath-studio cache …          show / clear the on-device recovery cache
+                                   with render's figure flags (--print: the link)""",
+    ),
+    _Command(
+        name="cache",
+        run=lambda argv: cache(argv),
+        usage="  scanpath-studio cache …          show / clear the on-device recovery cache",
+    ),
+    _Command(
+        name="version",
+        run=lambda argv: version(argv),
+        usage="""\
   scanpath-studio version [--check]
                                    show this build and how it was installed;
                                    --check asks GitHub whether a newer
-                                   release is out
+                                   release is out""",
+    ),
+    _Command(
+        name="cite",
+        run=lambda argv: cite(argv),
+        usage="""\
   scanpath-studio cite [--format F] [--corpus C]
                                    print how to cite Scanpath Studio (BibTeX,
-                                   APA, RIS, CSL-JSON or a figure credit)
+                                   APA, RIS, CSL-JSON or a figure credit)""",
+    ),
+)
+
+
+_COMMANDS_BY_NAME: Mapping[str, _Command] = {
+    command.name: command for command in _COMMANDS
+}
+
+
+def _offered() -> dict[str, _Command]:
+    """The commands this build offers, by name."""
+    return {command.name: command for command in _COMMANDS if command.offered()}
+
+
+def _commands() -> tuple[str, ...]:
+    return tuple(_offered())
+
+
+def _help_text() -> str:
+    lines = "\n".join(command.usage for command in _offered().values())
+    return f"""scanpath-studio {__version__} — visualize eye-tracking-while-reading scanpaths
+
+usage:
+  scanpath-studio                  launch the interactive app (Streamlit)
+{lines}
   scanpath-studio --version        print the version
 
 Other flags are passed to `streamlit run` (e.g.
@@ -5433,67 +5621,6 @@ Other flags are passed to `streamlit run` (e.g.
 The app listens on this computer only. `--server.address 0.0.0.0` serves it
 on your network, with no login, and turns local folder access off unless
 SCANPATH_LOCAL_FS=1."""
-
-
-#: The subcommands `main` dispatches, for the did-you-mean below.
-_COMMANDS = (
-    "run",
-    "render",
-    "analyze",
-    "corpus",
-    "recipe",
-    "publication",
-    "check",
-    "add",
-    "import-eyelink",
-    "remove",
-    "annotations",
-    "open",
-    "cache",
-    "version",
-    "cite",
-)
-
-
-def _commands() -> tuple[str, ...]:
-    """The commands this build offers: `analyze` is experimental, like the other
-    computed measures (`constants.computed_measures_enabled`), and so are
-    `check` (`constants.data_checks_enabled`) and `import-eyelink`."""
-    from .constants import computed_measures_enabled, data_checks_enabled
-
-    return tuple(
-        c
-        for c in _COMMANDS
-        if (c != "analyze" or computed_measures_enabled())
-        and (c != "check" or data_checks_enabled())
-        and (c != "import-eyelink" or eyelink_import_enabled())
-    )
-
-
-def _help_text() -> str:
-    from .constants import computed_measures_enabled, data_checks_enabled
-
-    text = _HELP
-    if data_checks_enabled():
-        text = text.replace(
-            "  scanpath-studio add NAME …",
-            "  scanpath-studio check …          run the Data checks on your tables\n"
-            "  scanpath-studio add NAME …",
-        )
-    if computed_measures_enabled():
-        text = text.replace(
-            "  scanpath-studio corpus …",
-            "  scanpath-studio analyze …        export preprocessing + the full "
-            "measure family\n  scanpath-studio corpus …",
-        )
-    if eyelink_import_enabled():
-        text = text.replace(
-            "  scanpath-studio remove NAME",
-            "  scanpath-studio import-eyelink PATH… --study-dir DIR\n"
-            "                                   read EyeLink recordings into a study "
-            "folder\n  scanpath-studio remove NAME",
-        )
-    return text
 
 
 def _refuse_unknown_command(word: str) -> None:
@@ -5560,76 +5687,12 @@ def main(argv: list[str] | None = None) -> None:
         )
     ):
         _refuse_misplaced_options(argv)
+    # An experimental command that is off still runs, to say so.
+    command = _COMMANDS_BY_NAME.get(argv[0]) if argv else None
     if not argv:
         launch_app([])
-    elif argv[0] == "run":
-        launch_app(argv[1:])
-    elif argv[0] == "render":
-        render(argv[1:])
-    elif argv[0] == "analyze":
-        from .constants import EXPERIMENTAL_ENV_VAR, computed_measures_enabled
-
-        if not computed_measures_enabled():
-            raise SystemExit(
-                "scanpath-studio: `analyze` is experimental and off by default: the "
-                "tables it writes are computed by Scanpath Studio and have not "
-                f"been validated yet. Set {EXPERIMENTAL_ENV_VAR}=1 to use it anyway."
-            )
-        analyze(argv[1:])
-    elif argv[0] == "publication":
-        import json
-
-        from .api import save_publication
-
-        parser = argparse.ArgumentParser(
-            prog="scanpath-studio publication",
-            description="Render a figure project saved in Prepare figure.",
-        )
-        parser.add_argument("recipe", type=Path)
-        parser.add_argument("-o", "--output", required=True, type=Path)
-        args = parser.parse_args(argv[1:])
-        try:
-            save_publication(
-                json.loads(args.recipe.read_text(encoding="utf-8")), args.output
-            )
-        except (ValueError, RuntimeError, OSError) as exc:
-            parser.error(str(exc))
-    elif argv[0] == "recipe":
-        recipe(argv[1:])
-    elif argv[0] == "corpus":
-        corpus(argv[1:])
-    elif argv[0] == "check":
-        from .constants import EXPERIMENTAL_ENV_VAR, data_checks_enabled
-
-        if not data_checks_enabled():
-            raise SystemExit(
-                "scanpath-studio: `check` is experimental and off by default. "
-                f"Set {EXPERIMENTAL_ENV_VAR}=1 to use it anyway."
-            )
-        check(argv[1:])
-    elif argv[0] == "add":
-        add(argv[1:])
-    elif argv[0] == "import-eyelink":
-        from . import eyelink
-
-        try:
-            eyelink._require_enabled("`import-eyelink`")
-        except ValueError as exc:
-            print(f"scanpath-studio: {exc}", file=sys.stderr)
-            raise SystemExit(2) from None
-        import_eyelink(argv[1:])
-    elif argv[0] == "remove":
-        remove(argv[1:])
-    elif argv[0] == "annotations":
-        annotations(argv[1:])
-    elif argv[0] == "open":
-        open_link(argv[1:])
-    elif argv[0] == "cache":
-        cache(argv[1:])
-    elif argv[0] == "version":
-        version(argv[1:])
-    elif argv[0] == "cite":
-        cite(argv[1:])
+    elif command is not None:
+        command.run(argv[1:])
     elif argv[0] in ("-h", "--help"):
         print(_help_text())
     elif argv[0] in ("-V", "--version"):

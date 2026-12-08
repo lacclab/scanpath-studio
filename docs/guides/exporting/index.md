@@ -147,24 +147,26 @@ Each frame of a GIF or MP4 shows the state reached at that frame’s start, and 
 last frame shows the complete scanpath. With a low frame cap, a fixation that
 begins between two frames first shows in the later one.
 
-The CLI’s `render --animate` saves interactive HTML. For a GIF or MP4 in Python:
+From Python, `save_figure` writes a replay to a `.gif` or `.mp4` path; from the
+CLI, `render --animate -o replay.mp4` does. Both take the app's **Resolution**
+as `scale` / `--scale` (1, the on-screen size, by default) and its **Frame cap**
+as `frame_cap` / `--frame-cap`. The app caps a replay longer than 250 frames
+at 250 unless you untick it; Python and the CLI render every frame unless given a
+cap, so pass `frame_cap=250` for the app's file.
 
 ??? example "Python: save a GIF or MP4"
 
     ```python
-    from pathlib import Path
-
     import scanpath_studio as sps
-    from scanpath_studio.animation_export import export_animation
 
     words, fixations = sps.load_sample_data()
     replay = sps.animate_scanpath(
         words, fixations, "l37_273", "l37_273_2_1_1_Ele", screen="Paragraph"
     )
-    Path("replay.mp4").write_bytes(export_animation(replay, fmt="mp4"))
+    sps.save_figure(replay, "replay.mp4")
     ```
 
-    Use `fmt="gif"` and a `.gif` filename for GIF output.
+    Use a `.gif` filename for GIF output.
 
 [Export setup and troubleshooting](../../faq.md#export-fails) ·
 [Python save options](../../api.md#save) · [CLI options](../../cli.md#common-tasks)

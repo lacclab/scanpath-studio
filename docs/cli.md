@@ -106,7 +106,7 @@ The Python API loads the same datasets with
 | --- | --- |
 | add a layer | `--word-boxes`, `--fixation-index`, `--heatmap` |
 | hide a layer | `--no-text`, `--no-fixations`, `--no-saccades` |
-| animate | `--animate`, optionally `--playback-speed X`. The replay uses every styling flag it can draw and names the rest in a warning |
+| animate | `--animate`, optionally `--playback-speed X`; `-o` a `.html`, `.gif` or `.mp4`. The replay uses every styling flag it can draw and names the rest in a warning |
 | set the screen size | `--canvas WIDTHxHEIGHT`. `--crop-to-data` frames the data instead of the whole screen, with `--crop-margin PX` around it (default: 5% of the data's extent, at least 20 px) |
 | color fixations | `--color-by FIELD`, including a column of your own once `--keep-columns COLUMN…` carries it through loading |
 | size fixations by duration | `--marker-size-scale sqrt\|linear\|log\|relative` (default `sqrt`), `--marker-duration-range LO HI` (ms, default `50 600`), `--marker-size-range MIN MAX` (px), `--duration-size-legend` (show the optional size key) |
@@ -174,7 +174,7 @@ scanpath-studio render --words ia.csv --fixations fix.csv -p p1 -t t1 \
 | take B from another dataset | `--compare-words PATH… --compare-fixations PATH…`, plus `--compare-raw-gaze PATH…` and `--compare-dataset-name NAME` |
 | map B's columns yourself | `--compare-word-schema JSON`, `--compare-fix-schema JSON`, `--compare-raw-gaze-schema JSON`, as `--word-schema` and its siblings map A's |
 | set the two screen sizes | `--canvas WxH`, `--compare-canvas WxH` |
-| replay both on one clock | add `--animate` (HTML output) |
+| replay both on one clock | add `--animate` (an `.html`, `.gif` or `.mp4` output) |
 
 `--label-a` / `--label-b` and `--style-a` / `--style-b` apply to the
 `--animate` replay too.

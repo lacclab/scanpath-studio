@@ -114,6 +114,7 @@ scanpath_studio/
 │  │                     bounds or choices, the views it changes, its flag; `parse` reads a value
 │  ├─ plots.py           every Plotly builder + layer split
 │  ├─ code_snippet.py    the Python / CLI code that reproduces the figure on screen
+│  ├─ figure_output.py   what a figure file accepts: the output a path and its size options name
 │  ├─ export.py          bulk export (figures + tables, per trial or combined)
 │  ├─ bulk_renderer.py   Kaleido page reuse and browser recycling for bulk figures
 │  ├─ animation_export.py GIF / MP4 from the replay (warm Kaleido + Pillow / imageio-ffmpeg)

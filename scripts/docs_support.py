@@ -484,6 +484,7 @@ _FLAG_TOPICS = {
     "--dpi": "Size and export",
     "--separable-layers": "Size and export",
     "--compact-png": "Size and export",
+    "--frame-cap": "Size and export",
     "--print-code": "Size and export",
     "--print-code-explicit": "Size and export",
     # Only with SCANPATH_EXPERIMENTAL=1, which the published site is built

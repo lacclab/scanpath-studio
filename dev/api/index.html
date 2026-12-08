@@ -6345,7 +6345,7 @@ overlay, and a trial from another dataset has to share A's screen. Name that dat
 with <code>dataset_b</code> (or give its <code>setup_b</code>), and the pair is checked the way
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;compare_scanpaths&lt;/span&gt;" href="#scanpath_studio.api.compare_scanpaths"><code>compare_scanpaths</code></a> checks an overlay. B's
 frames passed without either are taken to be from A's dataset, as <code>render</code> passes
-them for <code>--compare-with</code> alone, and are not checked: two readings of one corpus
+them for <code>--compare-participant</code> / <code>--compare-trial</code> alone, and are not checked: two readings of one corpus
 can span different extents, and inferring a canvas from each would refuse pairs that
 shared a screen.</p>
 
@@ -8013,7 +8013,7 @@ listing them for anything else.</p>
 <tr>
 <td><code>show_raw_gaze</code><br><code>--raw-gaze</code><br><code>--no-raw-gaze</code></td>
 <td><code>False</code></td>
-<td>The Raw gaze table to draw under the fixations, in the formats <code>--fixations</code> reads and auto-detected the same way. Several paths, or a quoted glob, are stacked into one table. Drawn on static figures and <code>--compare-with</code> comparisons, where each scanpath's samples take its color, but not with <code>--animate</code>. As the only input it is the dataset: its trials are listed and drawn as recorded, and no fixations are detected from the samples.<br><em>Single plot, Compare.</em></td>
+<td>The Raw gaze table to draw under the fixations, in the formats <code>--fixations</code> reads and auto-detected the same way. Several paths, or a quoted glob, are stacked into one table. Drawn on static figures and comparisons, where each scanpath's samples take its color, but not with <code>--animate</code>. As the only input it is the dataset: its trials are listed and drawn as recorded, and no fixations are detected from the samples.<br><em>Single plot, Compare.</em></td>
 </tr>
 <tr>
 <td><code>raw_gaze_color</code><br><code>--raw-gaze-color</code></td>
@@ -8315,7 +8315,7 @@ listing them for anything else.</p>
 <tr>
 <td><code>label_a</code><br><code>--label-a</code></td>
 <td><code>'Scanpath A'</code></td>
-<td>Name of scanpath A in the legend and tooltips. Requires <code>--compare-with</code> and <code>--label-b</code>. In Python, pass <code>labels=(a, b)</code> to <code>compare_scanpaths</code>.<br><em>Compare, Compare + Animate.</em></td>
+<td>Name of scanpath A in the legend and tooltips. Requires a comparison (<code>--compare-participant</code>/<code>--compare-trial</code>) and <code>--label-b</code>. In Python, pass <code>labels=(a, b)</code> to <code>compare_scanpaths</code>.<br><em>Compare, Compare + Animate.</em></td>
 </tr>
 <tr>
 <td><code>label_b</code><br><code>--label-b</code></td>

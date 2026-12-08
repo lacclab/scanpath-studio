@@ -11,6 +11,12 @@
 - Replays build about four times faster through animate_scanpath, render --animate and GIF/MP4 export, with the same output.
 - The Scanpath view reruns a little faster: a trial's screens are listed once, not on every rerun.
 
+### Removed
+
+- `render --compare-with PARTICIPANT:TRIAL` is removed: name scanpath B with `--compare-participant ID --compare-trial ID`. The hidden `--colorbars` and `--colorbar-*` spellings are removed from `render` and `open` too; use each bar's own `--fixation-colorbar-*` / `--heatmap-colorbar-*` flags. Each removed flag now says what replaces it.
+- The metadata field registry that the participant, trial and text metadata loaders return no longer carries `n_unique`, which nothing read; count a column's distinct values from the table, `meta.frame[column].nunique()`.
+- Settings files and the exported plot_config.json no longer carry raw_gaze.synthesized, which was always false. Files that have it still load.
+
 ### Fixed
 
 - The dataset library and the current dataset's Overview show Unknown under Participants for a dataset with no participant column, instead of counting its placeholder reader as 1.
@@ -22,6 +28,7 @@
 - On a shared server, such as the hosted demo, one person turning a layer off no longer greys that layer's settings in another person's Scanpath rail.
 - The panel proof's settings-file help names the Share tab's Settings file view by its current label.
 - A legend or key stacked at an inside spot no longer runs off the figure's edge after an earlier one at that spot made room for a legend elsewhere.
+- The experimental MultiplEYE session-set format (with SCANPATH_EXPERIMENTAL=1) loads a set whose participant_data.csv, comprehension-question workbook or a reading-measures file cannot be read without that data instead of failing; a non-numeric measure reads as missing; and a reader with several reading-measures files for one stimulus gets each word box once, with the measures from the file that holds them.
 
 ## Release v0.50.0
 

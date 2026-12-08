@@ -13,7 +13,7 @@ Two complete readings of a shorter text, labeled Participant A and Participant B
 ```
 scanpath-studio render --sample \
   -p l37_273 -t l37_273_2_2_4_Ele --screen Paragraph \
-  --compare-with l7_183:l7_183_2_2_4_Ele --compare-screen Paragraph \
+  --compare-participant l7_183 --compare-trial l7_183_2_2_4_Ele --compare-screen Paragraph \
   --compare-legend --label-a "Participant A" --label-b "Participant B" \
   --legend compare=top-center-outside,side-by-side,24 \
   --crop-to-data --crop-margin 50 \

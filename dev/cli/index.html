@@ -3482,7 +3482,7 @@ has a flag.</p>
 </tr>
 <tr>
 <td>draw only part of a trial</td>
-<td><code>--fix-index-range START:END</code> (1-based, both inclusive; <code>--animate</code> and <code>--compare-with</code> honor it too)</td>
+<td><code>--fix-index-range START:END</code> (1-based, both inclusive; <code>--animate</code> and comparisons honor it too)</td>
 </tr>
 <tr>
 <td>draw the stimulus</td>
@@ -3521,32 +3521,31 @@ Use <code>--fixation-hover-fields-json '[]'</code> to clear that selection. The 
 layer accepts <code>--word-hover-fields-json</code> in the same way.</p>
 <h3 id="compare-two-scanpaths">Compare two scanpaths<a class="headerlink" href="#compare-two-scanpaths" title="Permanent link">&para;</a></h3>
 <p><code>--compare-participant ID --compare-trial ID</code> selects the second reading, B.
-For example, <code>--compare-participant B --compare-trial 'round:2'</code> preserves the
-colon in the trial ID. The shorthand <code>--compare-with PARTICIPANT:TRIAL</code> splits
-at the last colon.</p>
+Each ID is its own flag, so a colon in a trial ID needs no escaping:
+<code>--compare-participant B --compare-trial 'round:2'</code>.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="c1"># Two participants on the same paragraph, overlaid</span>
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--sample<span class="w"> </span>-p<span class="w"> </span>l37_273<span class="w"> </span>-t<span class="w"> </span>l37_273_2_1_1_Ele<span class="w"> </span>--screen<span class="w"> </span>Paragraph<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">  </span>--compare-with<span class="w"> </span>l7_183:l7_183_2_1_1_Ele<span class="w"> </span>--compare-screen<span class="w"> </span>Paragraph<span class="w"> </span>-o<span class="w"> </span>compare.html
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">  </span>--compare-participant<span class="w"> </span>l7_183<span class="w"> </span>--compare-trial<span class="w"> </span>l7_183_2_1_1_Ele<span class="w"> </span>--compare-screen<span class="w"> </span>Paragraph<span class="w"> </span>-o<span class="w"> </span>compare.html
 <a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>
 <a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="c1"># The same overlay, drawing only B's word boxes and text</span>
 <a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--sample<span class="w"> </span>-p<span class="w"> </span>l37_273<span class="w"> </span>-t<span class="w"> </span>l37_273_2_1_1_Ele<span class="w"> </span>--screen<span class="w"> </span>Paragraph<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="w">  </span>--compare-with<span class="w"> </span>l7_183:l7_183_2_1_1_Ele<span class="w"> </span>--compare-screen<span class="w"> </span>Paragraph<span class="w"> </span>--compare-stimulus<span class="w"> </span>b<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="w">  </span>--compare-participant<span class="w"> </span>l7_183<span class="w"> </span>--compare-trial<span class="w"> </span>l7_183_2_1_1_Ele<span class="w"> </span>--compare-screen<span class="w"> </span>Paragraph<span class="w"> </span>--compare-stimulus<span class="w"> </span>b<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="w">  </span>-o<span class="w"> </span>compare_b.html
 <a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a>
 <a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="c1"># Side by side: each panel draws its trial's stimulus</span>
 <a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--sample<span class="w"> </span>-p<span class="w"> </span>l37_273<span class="w"> </span>-t<span class="w"> </span>l37_273_2_1_1_Ele<span class="w"> </span>--screen<span class="w"> </span>Paragraph<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="w">  </span>--compare-with<span class="w"> </span>l7_183:l7_183_2_1_1_Ele<span class="w"> </span>--compare-screen<span class="w"> </span>Paragraph<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="w">  </span>--compare-participant<span class="w"> </span>l7_183<span class="w"> </span>--compare-trial<span class="w"> </span>l7_183_2_1_1_Ele<span class="w"> </span>--compare-screen<span class="w"> </span>Paragraph<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="w">  </span>--compare-layout<span class="w"> </span>side-by-side<span class="w"> </span>-o<span class="w"> </span>compare.svg
 <a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a>
 <a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a><span class="c1"># A style for each scanpath</span>
 <a id="__codelineno-4-16" name="__codelineno-4-16" href="#__codelineno-4-16"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--sample<span class="w"> </span>-p<span class="w"> </span>l37_273<span class="w"> </span>-t<span class="w"> </span>l37_273_2_1_1_Ele<span class="w"> </span>--screen<span class="w"> </span>Paragraph<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-17" name="__codelineno-4-17" href="#__codelineno-4-17"></a><span class="w">  </span>--compare-with<span class="w"> </span>l7_183:l7_183_2_1_1_Ele<span class="w"> </span>--compare-screen<span class="w"> </span>Paragraph<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-17" name="__codelineno-4-17" href="#__codelineno-4-17"></a><span class="w">  </span>--compare-participant<span class="w"> </span>l7_183<span class="w"> </span>--compare-trial<span class="w"> </span>l7_183_2_1_1_Ele<span class="w"> </span>--compare-screen<span class="w"> </span>Paragraph<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-4-18" name="__codelineno-4-18" href="#__codelineno-4-18"></a><span class="w">  </span>--style-a<span class="w"> </span><span class="nv">fix_color</span><span class="o">=</span><span class="c1">#D55E00,opacity=0.5 --style-b saccade_style=dash \</span>
 <a id="__codelineno-4-19" name="__codelineno-4-19" href="#__codelineno-4-19"></a><span class="w">  </span>-o<span class="w"> </span>compare_styled.html
 <a id="__codelineno-4-20" name="__codelineno-4-20" href="#__codelineno-4-20"></a>
 <a id="__codelineno-4-21" name="__codelineno-4-21" href="#__codelineno-4-21"></a><span class="c1"># B from a second dataset</span>
 <a id="__codelineno-4-22" name="__codelineno-4-22" href="#__codelineno-4-22"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fix.csv<span class="w"> </span>-p<span class="w"> </span>p1<span class="w"> </span>-t<span class="w"> </span>t1<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-23" name="__codelineno-4-23" href="#__codelineno-4-23"></a><span class="w">  </span>--compare-with<span class="w"> </span>p1:t1<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-23" name="__codelineno-4-23" href="#__codelineno-4-23"></a><span class="w">  </span>--compare-participant<span class="w"> </span>p1<span class="w"> </span>--compare-trial<span class="w"> </span>t1<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-4-24" name="__codelineno-4-24" href="#__codelineno-4-24"></a><span class="w">  </span>--compare-words<span class="w"> </span>other/ia.csv<span class="w"> </span>--compare-fixations<span class="w"> </span>other/fix.csv<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-4-25" name="__codelineno-4-25" href="#__codelineno-4-25"></a><span class="w">  </span>--compare-dataset-name<span class="w"> </span><span class="s2">"Our lab"</span><span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-4-26" name="__codelineno-4-26" href="#__codelineno-4-26"></a><span class="w">  </span>--canvas<span class="w"> </span>1680x1050<span class="w"> </span>--compare-canvas<span class="w"> </span>1680x1050<span class="w"> </span><span class="se">\</span>
@@ -3692,8 +3691,8 @@ scanpath's default.</p>
 ignores the <code>box_*</code> keys and <code>raw_gaze_color</code>.</p>
 <h4 id="what-a-comparison-cant-combine">What a comparison can't combine<a class="headerlink" href="#what-a-comparison-cant-combine" title="Permanent link">&para;</a></h4>
 <ul>
-<li><code>--compare-with</code> cannot be combined with <code>--all-screens</code> or <code>--screens</code>. A
-  comparison is one figure of two trials, each drawn from one screen. B's
+<li>A comparison cannot be combined with <code>--all-screens</code> or <code>--screens</code>: it is
+  one figure of two trials, each drawn from one screen. B's
   <code>--compare-screen</code> is looked up in B's trial, so it can be a later screen,
   or a screen of the second dataset.</li>
 <li><strong>An overlay of two datasets needs matching canvases.</strong> On two different
@@ -3713,7 +3712,7 @@ ignores the <code>box_*</code> keys and <code>raw_gaze_color</code>.</p>
 <h3 id="raw-gaze">Raw gaze<a class="headerlink" href="#raw-gaze" title="Permanent link">&para;</a></h3>
 <p><code>--raw-gaze PATH…</code> reads a Raw gaze table, with its columns auto-detected like
 <code>--fixations</code>, and draws the plotted trial's samples under the fixations. With
-<code>--compare-with</code> it covers both scanpaths, each in its scanpath's color.
+a comparison it covers both scanpaths, each in its scanpath's color.
 <code>--compare-raw-gaze PATH…</code> gives B's samples when B comes from another
 dataset. With the bundled demo, <code>--sample-raw-gaze</code> draws the recorded samples
 for the selected reading. <code>--animate</code> ignores raw gaze with a warning.</p>
@@ -3724,7 +3723,7 @@ for the selected reading. <code>--animate</code> ignores raw gaze with a warning
 <code>--x-field timestamp_ms --y-field pupil_area</code> with <code>--sample-raw-gaze</code>.</p>
 <p>When <code>--raw-gaze</code> is the only input, it is the dataset. <code>--list-trials</code> lists
 its trials, and <code>render</code> draws the chosen trial's samples as recorded. No
-fixations are detected from them, so <code>--animate</code> and <code>--compare-with</code> exit
+fixations are detected from them, so <code>--animate</code> and comparisons exit
 with an error that says so.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--raw-gaze<span class="w"> </span>gaze_samples.csv<span class="w"> </span>--list-trials
 <a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--raw-gaze<span class="w"> </span>gaze_samples.csv<span class="w"> </span>-t<span class="w"> </span>t3<span class="w"> </span>-o<span class="w"> </span>samples.png
@@ -4529,7 +4528,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>--raw-gaze</code></td>
 <td><code>PATH [PATH ...]</code></td>
 <td>—</td>
-<td>The Raw gaze table to draw under the fixations, in the formats <code>--fixations</code> reads and auto-detected the same way. Several paths, or a quoted glob, are stacked into one table. Drawn on static figures and <code>--compare-with</code> comparisons, where each scanpath's samples take its color, but not with <code>--animate</code>. As the only input it is the dataset: its trials are listed and drawn as recorded, and no fixations are detected from the samples.</td>
+<td>The Raw gaze table to draw under the fixations, in the formats <code>--fixations</code> reads and auto-detected the same way. Several paths, or a quoted glob, are stacked into one table. Drawn on static figures and comparisons, where each scanpath's samples take its color, but not with <code>--animate</code>. As the only input it is the dataset: its trials are listed and drawn as recorded, and no fixations are detected from the samples.</td>
 </tr>
 <tr>
 <td><code>--no-raw-gaze</code></td>
@@ -4586,7 +4585,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>--fix-index-range</code></td>
 <td><code>START:END</code></td>
 <td>—</td>
-<td>Draw only fixations START to END, counting from 1, both included, e.g. <code>--fix-index-range</code> 1:40. <code>--animate</code> then replays only that range. With <code>--compare-with</code> it applies to both scanpaths, unless <code>--compare-fix-index-range</code> sets B's.</td>
+<td>Draw only fixations START to END, counting from 1, both included, e.g. <code>--fix-index-range</code> 1:40. <code>--animate</code> then replays only that range. In a comparison it applies to both scanpaths, unless <code>--compare-fix-index-range</code> sets B's.</td>
 </tr>
 <tr>
 <td><code>--fixation-flag</code></td>
@@ -5027,16 +5026,10 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 </thead>
 <tbody>
 <tr>
-<td><code>--compare-with</code></td>
-<td><code>PARTICIPANT:TRIAL</code></td>
-<td>—</td>
-<td>The second scanpath, B, as PARTICIPANT:TRIAL. The last colon separates the IDs. Use <code>--compare-participant</code> and <code>--compare-trial</code> when the trial ID contains a colon. B comes from the loaded dataset unless <code>--compare-words</code> / <code>--compare-fixations</code> load a second one.</td>
-</tr>
-<tr>
 <td><code>--compare-participant</code></td>
 <td><code>ID</code></td>
 <td>—</td>
-<td>B's participant ID, paired with <code>--compare-trial</code>.</td>
+<td>The second scanpath, B: its participant ID, paired with <code>--compare-trial</code>. B comes from the loaded dataset unless <code>--compare-words</code> / <code>--compare-fixations</code> load a second one.</td>
 </tr>
 <tr>
 <td><code>--compare-trial</code></td>
@@ -5066,7 +5059,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>--label-a</code></td>
 <td><code>TEXT</code></td>
 <td>—</td>
-<td>Name of scanpath A in the legend and tooltips. Requires <code>--compare-with</code> and <code>--label-b</code>.</td>
+<td>Name of scanpath A in the legend and tooltips. Requires a comparison (<code>--compare-participant</code>/<code>--compare-trial</code>) and <code>--label-b</code>.</td>
 </tr>
 <tr>
 <td><code>--label-b</code></td>

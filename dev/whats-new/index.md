@@ -74,6 +74,7 @@
 - Following a table link in Data Management keeps that table in view even while the page is still laying out the previous selection.
 - Settings in an export bundle now preserve the word-hover measure, explicit empty hover lists and stimulus image opacity when the figure is reopened. An explicit empty saccade-type filter now hides the lines and arrows for that reading in the app and in comparisons.
 - Sliders and their number boxes stay in sync after Undo and trial changes. If a drag and a typed value arrive together, the typed value wins.
+- Replaying two readings from a saved settings file keeps the legend labels shown in the app.
 
 ## Release v0.50.0
 

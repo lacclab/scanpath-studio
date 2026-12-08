@@ -236,6 +236,10 @@ class TestEveryPlotControlIsAccountedFor:
     def test_no_rail_key_is_forgotten(self, at):
         at.session_state["single_compare_toggle"] = True
         _run(at)
+        # Opening a menu changes which editors are visible. Saved designs
+        # carry the choices inside each menu.
+        menu_keys = {menu.key for menu in at.get("popover") if menu.key}
+        assert not any(presets.is_design_key(key) for key in menu_keys)
         forgotten = [
             key
             for key in at.session_state["_keys"]
@@ -244,6 +248,7 @@ class TestEveryPlotControlIsAccountedFor:
             and not key.endswith(("__num_lo", "__num_hi"))
             and not presets.is_design_key(key)
             and key not in NOT_A_DESIGN_SETTING
+            and key not in menu_keys
             # Buttons, not settings: the view tiles and the
             # rail's ＋ More list's switch to Full.
             and not key.startswith(

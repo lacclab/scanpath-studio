@@ -1,0 +1,428 @@
+"""Resolve a saved figure against the tables supplied to a script or the CLI."""
+
+from __future__ import annotations
+
+import json
+import warnings
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+from typing import Any, cast
+
+import pandas as pd
+
+from .constants import DEMO_CHOICE, preprocessing_enabled
+from .figure_fields import (
+    BY_NAME,
+    Color,
+    Column,
+    Many,
+    Number,
+    Pair,
+    Switch,
+    Text,
+    fixation_window,
+    parse,
+    parse_text,
+)
+from .figure_mode import Mode
+from .settings_document import PORTABLE_FIELDS, read_document, with_demo_screen
+from .view_request import CompareTarget, ViewRequest
+
+
+@dataclass(frozen=True)
+class SavedView(ViewRequest):
+    """A view plus the editor choices that need the reading's data to resolve."""
+
+    requested_comparison: bool = False
+    preprocessing: dict[str, Any] = field(default_factory=dict)
+    dataset_name: str = ""
+    patterns: dict[str, str] = field(default_factory=dict)
+    original_reading: tuple[str, str, str | None] = ("", "", None)
+    resolved_text: frozenset[str] = frozenset()
+    image_alignment: dict[str, float] = field(default_factory=dict)
+
+    def figure_options(self, overrides: dict[str, Any], mode: Mode) -> dict[str, Any]:
+        """Apply explicit settings over the saved view, including each side's own style."""
+        from . import api
+
+        expanded = api._expand_palette(overrides, comparing=mode.compares)
+        supported = api.figure_options(mode.builder).keys() | overrides.keys()
+        options = {
+            **self.settings,
+            **{key: value for key, value in expanded.items() if key in supported},
+        }
+        for side in ("style_a", "style_b"):
+            if isinstance(style := expanded.get(side), dict):
+                options[side] = {**(self.settings.get(side) or {}), **style}
+        return options
+
+    def prepare_fixations(
+        self, words: pd.DataFrame, fixations: pd.DataFrame
+    ) -> tuple[pd.DataFrame, pd.DataFrame]:
+        if not self.preprocessing.get("enabled"):
+            return fixations, pd.DataFrame()
+        if not preprocessing_enabled():
+            warnings.warn(
+                "This file requests experimental preprocessing. It is disabled. Set SCANPATH_EXPERIMENTAL=1 to apply it.",
+                UserWarning,
+                stacklevel=2,
+            )
+            return fixations, pd.DataFrame()
+        from . import column_names
+        from .data import preprocess_fixation_stage
+
+        prepared, report = preprocess_fixation_stage(
+            column_names.to_canonical_frame(words),
+            column_names.to_canonical_frame(fixations),
+            self.preprocessing,
+        )
+        names = column_names.frame_names(fixations)
+        if names:
+            prepared = cast(pd.DataFrame, column_names.attach(prepared, *names))
+        return prepared, report
+
+    def resolve(
+        self,
+        words: pd.DataFrame,
+        fixations: pd.DataFrame,
+        raw_gaze: pd.DataFrame | None = None,
+    ) -> SavedView:
+        """Render older text patterns and apply image nudges to a dataset-owned page."""
+        same_reading = (
+            self.participant,
+            self.trial,
+            self.screen,
+        ) == self.original_reading
+        patterns = {
+            name: pattern
+            for name, pattern in self.patterns.items()
+            if not (same_reading and name in self.resolved_text)
+        }
+        if not any(patterns.values()) and not self.image_alignment:
+            return self
+        from . import api, column_names
+        from .export import pattern_fields, render_pattern
+
+        word_rows = column_names.to_canonical_frame(words)
+        fix_rows = column_names.to_canonical_frame(fixations)
+        page_words, page_fix, pid, tid, _ = api._select_part(
+            word_rows,
+            fix_rows,
+            self.participant or None,
+            self.trial or None,
+            self.screen,
+            raw_gaze=column_names.to_canonical_frame(raw_gaze),
+            positions_needed=False,
+        )
+        b = self.compare
+        fields = pattern_fields(
+            pid,
+            tid,
+            page_words,
+            page_fix,
+            self.settings,
+            dataset_name=self.dataset_name,
+            compare_row={
+                "participant_id": b.participant,
+                "trial_id": b.trial,
+                "dataset_name": b.dataset or self.dataset_name,
+            }
+            if b
+            else None,
+        )
+        text = {
+            name: render_pattern(pattern, fields) for name, pattern in patterns.items()
+        }
+        options = self.settings.copy()
+        if self.image_alignment and options.get("show_stimulus_image"):
+            self._place_pages(options, page_words, page_fix, word_rows, fix_rows)
+        return replace(self, settings=options, **text)
+
+    def _place_pages(
+        self,
+        options: dict[str, Any],
+        page_words: pd.DataFrame,
+        page_fix: pd.DataFrame,
+        words: pd.DataFrame,
+        fixations: pd.DataFrame,
+    ) -> None:
+        from . import api
+        from .plots import reading_stimulus_image, stimulus_image_settings
+
+        second = self.compare
+        split = (
+            self.mode is Mode.COMPARISON
+            and second is not None
+            and second.layout != "overlay"
+        )
+        use_b = second is not None and not split and second.compare_stimulus == "b"
+        slots = {} if use_b else {"": (page_words, page_fix)}
+        if second and not second.dataset and (split or use_b):
+            b_words, b_fix, *_ = api._select_part(
+                words,
+                fixations,
+                second.participant,
+                second.trial,
+                second.screen,
+                positions_needed=False,
+            )
+            slots["_b" if split else ""] = (b_words, b_fix)
+        for suffix, rows in slots.items():
+            page = reading_stimulus_image(*rows)
+            if page:
+                placement = stimulus_image_settings(
+                    {"show_stimulus_image": True, **self.image_alignment}, page[1], page
+                )
+                options.update(
+                    {
+                        f"{key}{suffix}": placement[key]
+                        for key in (
+                            "background_image",
+                            "background_image_size",
+                            "background_image_origin",
+                        )
+                    }
+                )
+
+
+def _object(value: object, name: str) -> dict[str, Any]:
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise ValueError(f"The settings file's {name} must be an object.")
+    return value
+
+
+def _window(selection: Mapping[str, object]) -> tuple[int, int] | None:
+    window = selection.get("fixation_window")
+    return fixation_window(window) if window is not None else None
+
+
+def _font_size(options: Mapping[str, object]) -> int:
+    value = options.get("base_font_size", 16)
+    if type(value) is not int or value < 1:
+        raise ValueError("base_font_size needs a positive integer.")
+    return value
+
+
+def _saved_canvas(value: object) -> tuple[int, int] | None:
+    if value is None:
+        return None
+    size = _object(value, "canvas_px")
+    width, height = size.get("width"), size.get("height")
+    if type(width) is not int or type(height) is not int or min(width, height) < 1:
+        raise ValueError("The saved canvas needs a positive integer width and height.")
+    return width, height
+
+
+def _saved_target(
+    selection: dict[str, Any], source: object, text: dict[str, Any], mode: Mode
+) -> tuple[CompareTarget | None, tuple[int, int] | None]:
+    if not mode.compares:
+        return None, None
+    other = _object(selection.get("compare"), "selection.compare")
+    if any(other.get(key) in (None, "") for key in ("participant_id", "trial_id")):
+        raise ValueError(
+            "The saved comparison needs a participant and trial for scanpath B."
+        )
+    dataset = str(other.get("source") or "")
+    other, _ = with_demo_screen(other, demo=(dataset or source) == DEMO_CHOICE)
+    labels = text.get("labels")
+    return CompareTarget(
+        participant=str(other["participant_id"]),
+        trial=str(other["trial_id"]),
+        screen=other.get("screen_id"),
+        dataset=dataset,
+        labels=tuple(labels) if isinstance(labels, list) and len(labels) == 2 else None,
+        canvas=_saved_canvas(other.get("canvas_px")),
+    ), _window(other)
+
+
+def _saved_styles(styles: object, mode: Mode, flags: object) -> dict[str, object]:
+    from .plots import SideStyle
+
+    if not mode.compares or not isinstance(styles, list):
+        return {}
+    options: dict[str, object] = {}
+    for side, raw in zip(("style_a", "style_b"), styles, strict=False):
+        values = _object(raw, side)
+        style = {
+            k: v
+            for k, v in values.items()
+            if k in SideStyle.__dataclass_fields__ and v not in ("", None)
+        }
+        if "saccade_style" in style:
+            style["saccade_style"] = parse("saccade_style", style["saccade_style"])
+        if isinstance(flags, dict) and isinstance(style.get("fixation_flags"), dict):
+            # Released files saved the shared marker with A and only B's
+            # classification rules with B. Merge the appearance by category.
+            style["fixation_flags"] = {
+                name: {
+                    **{
+                        k: v
+                        for k, v in _object(flags.get(name), name).items()
+                        if k in ("symbol", "color")
+                    },
+                    **_object(rule, name),
+                }
+                for name, rule in style["fixation_flags"].items()
+            }
+        if mode.animates:
+            style.pop("saccade_classes", None)
+        if side == "style_b" and mode.animates and "fixation_flags" in style:
+            options["fixation_flags_b"] = style["fixation_flags"]
+        options[side] = style
+    return options
+
+
+def _saved_field(name: str, value: object) -> object:
+    """Validate JSON values before passing them to a figure builder."""
+    if value is None:
+        return None
+    match BY_NAME.get(name):
+        case Switch() if not isinstance(value, bool):
+            raise ValueError(f"{name} needs true or false.")
+        case Number():
+            return parse_text(name, str(value))
+        case Pair():
+            if not isinstance(value, list) or len(value) != 2:
+                raise ValueError(f"{name} needs a pair of numbers.")
+            return tuple(parse_text(name, str(bound)) for bound in value)
+        case Many() if not isinstance(value, list) or not all(
+            isinstance(item, str) for item in value
+        ):
+            raise ValueError(f"{name} needs a list of names.")
+        case Column() | Color() | Text() if not isinstance(value, str):
+            raise ValueError(f"{name} needs text.")
+    return parse(name, value)
+
+
+def _saved_options(
+    options: dict[str, Any], mode: Mode, styles: object
+) -> dict[str, Any]:
+    from .api import figure_options
+
+    allowed = figure_options(mode.builder).keys() & PORTABLE_FIELDS
+    result = {key: _saved_field(key, options[key]) for key in allowed if key in options}
+    if "legend_layout" in options:
+        result["legend_layout"] = options["legend_layout"]
+    # Auto editors keep the last manual number in a file. The builder takes
+    # None for Auto, including on a trial whose data has a different range.
+    for key, auto in (
+        ("heatmap_sigma_px", "heatmap_sigma_auto"),
+        ("heatmap_opacity", "heatmap_opacity_auto"),
+        ("coordinate_grid_spacing", "coordinate_grid_auto"),
+        ("crop_margin", "crop_margin_auto"),
+    ):
+        if key in allowed and options.get(auto) is True:
+            result[key] = None
+    if not options.get("show_stimulus", True):
+        result.update(show_word_labels=False, show_stimulus_image=False)
+    result.update(_saved_styles(styles, mode, options.get("fixation_flags")))
+    if not result.get("illustration_reasons"):
+        result.pop("illustration_reasons", None)
+    return result
+
+
+def read_view(
+    settings: str | Path | Mapping[str, object],
+    *,
+    mode: Mode | None = None,
+    trial_b: tuple[str, str] | None = None,
+) -> SavedView:
+    """Decode an app or bundle settings file without opening any referenced data."""
+    payload = (
+        json.loads(Path(settings).read_bytes())
+        if isinstance(settings, (str, Path))
+        else settings
+    )
+    notes: list[str] = []
+    document = read_document(payload, notes)
+    for note in notes:
+        warnings.warn(note, UserWarning, stacklevel=2)
+    options = _object(document.get("settings"), "settings")
+    selection = _object(document.get("selection"), "selection")
+    if not options and not selection:
+        raise ValueError("The file contains no figure settings or selected reading.")
+    source = document.get("data_source")
+    selection, _ = with_demo_screen(selection, demo=source == DEMO_CHOICE)
+    rendered = _object(document.get("rendered_view"), "rendered_view")
+    mode = mode or Mode(str(rendered.get("mode", document.get("mode", "static"))))
+    if trial_b is not None:
+        selection = {
+            **selection,
+            "compare": {
+                **_object(selection.get("compare"), "selection.compare"),
+                "participant_id": trial_b[0],
+                "trial_id": trial_b[1],
+            },
+        }
+    text = _object(document.get("figure_text"), "figure_text")
+    other, window_b = _saved_target(selection, source, text, mode)
+    if other is not None:
+        other = replace(
+            other,
+            layout=str(
+                parse(
+                    "layout", rendered.get("layout", options.get("layout", "overlay"))
+                )
+            ),
+            compare_stimulus=str(
+                parse(
+                    "compare_stimulus",
+                    rendered.get(
+                        "compare_stimulus", options.get("compare_stimulus", "both")
+                    ),
+                )
+            ),
+        )
+    algorithm = options.get("drift_correction", "off")
+    screen_id = selection.get("screen_id")
+    screen = str(screen_id) if screen_id not in (None, "") else None
+    return SavedView(
+        requested_comparison=Mode(str(document.get("mode", "static"))).compares,
+        preprocessing=_object(document.get("preprocessing"), "preprocessing"),
+        dataset_name=str(source or ""),
+        original_reading=(
+            str(selection.get("participant_id", "")),
+            str(selection.get("trial_id", "")),
+            screen,
+        ),
+        resolved_text=frozenset(text),
+        patterns={
+            name: str(options.get(f"{name}_pattern") or "")
+            for name in ("title", "caption")
+            if options.get(f"show_{name}", False)
+        },
+        image_alignment={
+            key: float(options[key])
+            for key, default in (
+                ("stimulus_image_scale", 1),
+                ("stimulus_image_offset_x", 0),
+                ("stimulus_image_offset_y", 0),
+            )
+            if key in options and options[key] != default
+        },
+        mode=mode,
+        settings=_saved_options(options, mode, document.get("compare")),
+        participant=str(selection.get("participant_id", "")),
+        trial=str(selection.get("trial_id", "")),
+        screen=screen,
+        canvas=_saved_canvas(document.get("canvas_px")),
+        base_font_size=_font_size(options),
+        font_family=str(options.get("font_family") or ""),
+        font_named=bool(options.get("font_family")),
+        illustration_label=str(options.get("illustration_label", "auto")).lower(),
+        title=str(text.get("title") or ""),
+        caption=str(text.get("caption") or ""),
+        fix_index_range=_window(selection),
+        fix_index_range_b=window_b,
+        compare=other,
+        drift_correction=None
+        if str(algorithm).lower() in {"off", "none"}
+        else str(algorithm),
+        drift_connectors=bool(options.get("drift_connectors")),
+        autoplay=bool(options.get("autoplay", True)),
+        playback_speed=float(options.get("playback_speed", 1.0)),
+    )

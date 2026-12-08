@@ -94,6 +94,7 @@ from .figure_output import (
 
 if TYPE_CHECKING:
     from .export import ExportOptions
+    from .saved_view import SavedView
 
 
 def _spell_color(argv: list[str]) -> list[str]:
@@ -716,6 +717,11 @@ def _render_parser() -> argparse.ArgumentParser:
             "HTML output needs nothing else. PNG, SVG, PDF, GIF and MP4 need "
             "Chrome, Chromium or Edge, or run `plotly_get_chrome -y` once."
         ),
+    )
+    parser.add_argument(
+        "--settings",
+        metavar="FILE",
+        help="Draw the view saved by Share → Settings file or plot_config.json in an export bundle. Explicit flags override the saved view.",
     )
     src = parser.add_argument_group(
         "input (the bundled demo, a public dataset, or your own tables)"
@@ -2179,15 +2185,9 @@ def _compare_setup_snapshot(canvas: tuple | None):
     would be a claim the caller never made. A stated canvas is a known screen:
     ``MEASURED``.
     """
-    from .experimental_setup import Provenance, SetupSnapshot
+    from .experimental_setup import SetupSnapshot
 
-    if canvas is None:
-        return None
-    return SetupSnapshot(
-        canvas_width=int(canvas[0]),
-        canvas_height=int(canvas[1]),
-        screen_provenance=Provenance.MEASURED,
-    )
+    return SetupSnapshot.from_canvas(canvas)
 
 
 def _print_join_details(report, *, limit: int | None = None) -> None:
@@ -2599,6 +2599,10 @@ def _print_reproduction_code(
             "snippet omits."
         )
     source = _snippet_source_from_args(args)
+    if args.settings:
+        source = replace(
+            source, options={**source.options, "settings_file": args.settings}
+        )
     if args.raw_gaze:
         # The raw-gaze table is part of the data half — the snippet's
         # loader reads it beside the corpus, under the same mapping.
@@ -2889,9 +2893,111 @@ def _figure_overrides(args: argparse.Namespace) -> dict:
     return overrides
 
 
+def _saved_render_args(
+    parser: argparse.ArgumentParser, argv: list[str]
+) -> tuple[argparse.Namespace, SavedView | None]:
+    from .code_snippet import kept_columns
+    from .saved_view import read_view
+
+    args = parser.parse_args(argv)
+    if args.settings is None:
+        return args, None
+    try:
+        view = read_view(args.settings)
+    except (OSError, TypeError, ValueError) as exc:
+        parser.error(f"--settings: {exc}")
+    defaults = dict(
+        participant=view.participant or None,
+        trial=view.trial or None,
+        screen=None if args.screens or args.all_screens else view.screen,
+        animate=view.mode.animates,
+        font_size=view.base_font_size,
+        font_family=view.font_family or None,
+        illustration_label=None,
+        playback_speed=view.playback_speed,
+        autoplay=view.autoplay,
+        drift_correction=view.drift_correction,
+        drift_connectors=view.drift_connectors,
+    )
+    if view.dataset_name == DEMO_CHOICE and not any(
+        (
+            args.words,
+            args.fixations,
+            args.raw_gaze,
+            args.authoring,
+            args.potec,
+            args.onestop,
+            args.multipleye,
+            args.eyelink_study,
+        )
+    ):
+        defaults["sample"] = True
+    if (
+        (args.sample or defaults.get("sample"))
+        and view.settings.get("show_raw_gaze")
+        and not args.raw_gaze
+        and args.show_raw_gaze is not False
+    ):
+        defaults["sample_raw_gaze"] = True
+    if view.canvas:
+        defaults["canvas"] = f"{view.canvas[0]}x{view.canvas[1]}"
+    for name, window in (
+        ("fix_index_range", view.fix_index_range),
+        ("compare_fix_index_range", view.fix_index_range_b),
+    ):
+        if window:
+            defaults[name] = f"{window[0]}:{window[1]}"
+    if other := view.compare:
+        defaults.update(
+            compare_participant=other.participant,
+            compare_trial=other.trial,
+            compare_screen=other.screen,
+            compare_layout=cli_choice(other.layout),
+            compare_stimulus=other.compare_stimulus,
+        )
+        if other.labels:
+            defaults.update(label_a=other.labels[0], label_b=other.labels[1])
+        if other.canvas:
+            defaults["compare_canvas"] = f"{other.canvas[0]}x{other.canvas[1]}"
+        if other.dataset:
+            if not (args.compare_words or args.compare_fixations):
+                parser.error(
+                    f"--settings: pass --compare-words or --compare-fixations for scanpath B's dataset {other.dataset!r}."
+                )
+            defaults["compare_dataset_name"] = other.dataset
+    parser.set_defaults(**defaults)
+    args = parser.parse_args(argv)
+    if args.illustration_label is None:
+        args.illustration_label = view.illustration_label
+    else:
+        from dataclasses import replace
+
+        view = replace(
+            view,
+            settings={
+                k: v for k, v in view.settings.items() if k != "illustration_reasons"
+            },
+        )
+    if (
+        view.requested_comparison
+        and not view.mode.compares
+        and _comparison_ids(args) is None
+    ):
+        # A hidden or empty B leaves an A-only replay. B's input can still
+        # accompany the saved settings, as it did in the app.
+        args.compare_words = args.compare_fixations = args.compare_raw_gaze = None
+        args.compare_word_schema = args.compare_fix_schema = (
+            args.compare_raw_gaze_schema
+        ) = None
+    args.keep_columns = list(
+        dict.fromkeys([*(args.keep_columns or ()), *kept_columns(view.settings)])
+    )
+    return args, view
+
+
 def render(argv: list[str]) -> None:
     parser = _render_parser()
-    args = parser.parse_args(argv)
+    args, saved_view = _saved_render_args(parser, argv)
     args.compare_ids = _comparison_ids(args)
     mode = Mode.from_flags(animate=args.animate, compare=args.compare_ids is not None)
     # Reject an output the flags can't size before loading the dataset.
@@ -3322,7 +3428,28 @@ def render(argv: list[str]) -> None:
         file=sys.stderr,
     )
 
-    overrides = _figure_overrides(args)
+    report = None
+    if saved_view is not None:
+        from dataclasses import replace
+
+        from .preprocessing import report_row
+
+        saved_view = replace(
+            saved_view, participant=participant, trial=trial, screen=args.screen
+        )
+        try:
+            fixations, reports = saved_view.prepare_fixations(words, fixations)
+            if not args.all_screens:
+                saved_view = saved_view.resolve(words, fixations, raw_gaze)
+        except (ValueError, TypeError, KeyError) as exc:
+            parser.error(f"--settings: {exc}")
+        report = report_row(reports, participant, trial)
+        if args.title is None:
+            args.title = saved_view.title
+        if args.caption is None:
+            args.caption = saved_view.caption
+    explicit = _figure_overrides(args)
+    overrides = saved_view.figure_options(explicit, mode) if saved_view else explicit
     if (
         args.illustration
         and args.show_raw_gaze is None
@@ -3360,7 +3487,10 @@ def render(argv: list[str]) -> None:
         for side in ("a", "b"):
             style = _parse_style_spec(getattr(args, f"style_{side}"), f"--style-{side}")
             if style:
-                overrides[f"style_{side}"] = style
+                overrides[f"style_{side}"] = {
+                    **overrides.get(f"style_{side}", {}),
+                    **style,
+                }
         # B's own filters. A comparison reads them off B's style; the
         # co-animation takes B's flags as a setting and draws every class.
         b_flags = (
@@ -3415,6 +3545,40 @@ def render(argv: list[str]) -> None:
         # names — the frames themselves stay canonical.
         column_names=column_names or None,
     )
+
+    def render_screens(options: dict) -> dict:
+        from dataclasses import replace
+
+        def screen_options(screen: str | None) -> dict:
+            assert saved_view is not None
+            resolved = replace(saved_view, screen=screen).resolve(
+                words, fixations, raw_gaze
+            )
+            changes = {
+                key: value
+                for key, value in resolved.settings.items()
+                if key.startswith("background_image")
+                and key not in saved_view.settings
+                and not args.stimulus_image
+            }
+            if args.title == saved_view.title:
+                changes["title"] = resolved.title
+            if args.caption == saved_view.caption:
+                changes["caption"] = resolved.caption
+            return changes
+
+        return api._render_parent_trial(
+            words,
+            fixations,
+            participant,
+            trial,
+            animate=mode.animates,
+            transition_mode=args.screen_transition,
+            screens=chosen_screens,
+            options=options,
+            screen_options=screen_options if saved_view is not None else None,
+        )
+
     if args.print_code:
         _print_reproduction_code(
             api,
@@ -3495,21 +3659,11 @@ def render(argv: list[str]) -> None:
                 # semantics.
                 fix_index_range=_parse_fix_index_range(args.fix_index_range),
                 illustration_label=args.illustration_label,
-                **_animation_only(args),
-                **anim_kwargs,
+                **(anim_kwargs | _animation_only(args)),
                 **common,
             )
             if args.all_screens:
-                figures = api.render_parent_trial(
-                    words,
-                    fixations,
-                    participant,
-                    trial,
-                    animate=True,
-                    transition_mode=args.screen_transition,
-                    screens=chosen_screens,
-                    **animation_options,
-                )
+                figures = render_screens(animation_options)
                 fig = next(iter(figures.values()))
             else:
                 from .experimental_setup import IncomparableScreensError
@@ -3627,14 +3781,7 @@ def render(argv: list[str]) -> None:
                 **common,
             )
             if args.all_screens:
-                figures = api.render_parent_trial(
-                    words,
-                    fixations,
-                    participant,
-                    trial,
-                    screens=chosen_screens,
-                    **static_options,
-                )
+                figures = render_screens(static_options)
                 fig = next(iter(figures.values()))
             else:
                 fig = api.plot_scanpath(
@@ -3645,6 +3792,11 @@ def render(argv: list[str]) -> None:
                     screen=args.screen,
                     **static_options,
                 )
+        if report is not None:
+            from .preprocessing import annotate_report
+
+            for target_figure in figures.values() if args.all_screens else (fig,):
+                annotate_report(target_figure, report)
         if args.all_screens:
             target = Path(args.output)
             stem, suffix = target.stem, target.suffix
@@ -3694,6 +3846,10 @@ def render(argv: list[str]) -> None:
                     fmt=suffix,
                     **_save_kwargs(args),
                 )
+    except (TypeError, KeyError) as exc:
+        if saved_view is not None:
+            parser.error(f"--settings: {exc}")
+        raise
     except (ValueError, RuntimeError, OSError) as exc:
         raise SystemExit(str(exc))
     print(f"Wrote {out}", file=sys.stderr)

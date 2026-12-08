@@ -118,6 +118,11 @@ def build_plot_config(
                 if published.get("source_id")
                 else {}
             ),
+            **(
+                {"canvas_px": published["canvas_px"]}
+                if published.get("canvas_px")
+                else {}
+            ),
             "screen_id": (
                 str(published["screen_id"])
                 if published.get("screen_id") not in (None, "")

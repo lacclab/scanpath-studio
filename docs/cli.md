@@ -75,6 +75,15 @@ once; see the [FAQ](faq.md#export-fails)). The figure is the app's Scanpath
 design unless a flag changes it, and every [figure option](api.md#figure-options)
 has a flag.
 
+To draw the reading saved with **Share → Settings file**, supply the settings file and the dataset it describes. The same command reads a bundle’s `plot_config.json`. Explicit flags override saved choices.
+
+```bash
+scanpath-studio render --sample --settings scanpath_studio_settings.json -o reading.html
+scanpath-studio render --words words.csv --fixations fixations.csv --settings plot_config.json -o reading.svg
+```
+
+A file saved from the bundled demo can also be rendered with just `--settings` and `-o`. The CLI loads the demo’s raw gaze when the saved view shows it. For a comparison across datasets, give B’s tables with `--compare-words` and `--compare-fixations`. Add `--raw-gaze samples.csv` for recorded samples or `--sample-raw-gaze` for the demo.
+
 ```bash
 # List the trials to pick from
 scanpath-studio render --sample --list-trials

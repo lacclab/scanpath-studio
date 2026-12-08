@@ -244,6 +244,17 @@ class SetupSnapshot:
 
     # -- derived ---------------------------------------------------------------
 
+    @classmethod
+    def from_canvas(cls, canvas: tuple[int, int] | None) -> SetupSnapshot | None:
+        """The screen the caller specified, with the other groups at their defaults."""
+        if canvas is None:
+            return None
+        return cls(
+            canvas_width=canvas[0],
+            canvas_height=canvas[1],
+            screen_provenance=Provenance.MEASURED,
+        )
+
     @property
     def provenance(self) -> dict[str, Provenance]:
         """Group -> provenance, in ``SETUP_GROUPS`` order."""

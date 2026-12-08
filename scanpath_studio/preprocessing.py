@@ -13,6 +13,7 @@ from collections.abc import Mapping, Sequence
 
 import numpy as np
 import pandas as pd
+import plotly.graph_objects as go
 
 from .measures import RUN_COLUMNS, materialize_runs
 from .multipart import SCREEN_ID, grouping_columns
@@ -872,3 +873,44 @@ def measure_sensitivity(
                 columns
             ].min(axis=1)
     return merged, correction_report
+
+
+def report_row(
+    report: pd.DataFrame | None, participant: str, trial: str
+) -> dict[str, object] | None:
+    """The selected reading’s pre-processing report."""
+    if not isinstance(report, pd.DataFrame) or report.empty:
+        return None
+    row = report[
+        (report["participant_id"].astype(str) == str(participant))
+        & (report["trial_id"].astype(str) == str(trial))
+    ]
+    return None if row.empty else row.iloc[0].to_dict()
+
+
+def annotate_report(fig: go.Figure, item: Mapping[str, object] | None) -> None:
+    """Stamp one trial's cleaning report on the figure and in its metadata on ``fig``."""
+    if item is None:
+        return
+    text = (
+        f"Preprocessing · {int(item.get('n_excluded', 0))}/"
+        f"{int(item.get('n_fixations_before', 0))} excluded "
+        f"({float(item.get('excluded_pct', 0)):.1%}) · "
+        f"{int(item.get('n_merged', 0))} merged"
+    )
+    fig.add_annotation(
+        x=0,
+        y=0,
+        xref="paper",
+        yref="paper",
+        xanchor="left",
+        yanchor="bottom",
+        text=text,
+        showarrow=False,
+        font=dict(size=10, color="#5f6368"),
+        bgcolor="rgba(255,255,255,0.82)",
+        borderpad=3,
+    )
+    metadata = dict(fig.layout.meta or {})
+    metadata["preprocessing"] = dict(item)
+    fig.update_layout(meta=metadata)

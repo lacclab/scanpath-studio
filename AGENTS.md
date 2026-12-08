@@ -123,6 +123,7 @@ scanpath_studio/
 │  └─ illustration.py    which views must carry the automatic *Illustration* label
 ├─ Figures & export
 │  ├─ figure_mode.py     the four modes for drawing or replaying one or two readings
+│  ├─ saved_view.py      draw a saved view against the dataset supplied to the CLI or Python
 │  ├─ settings_document.py the saved view settings and their released file spellings
 │  ├─ view_request.py    the reading, mode and figure settings shared by the app, API and CLI
 │  ├─ figure_fields.py   `FigureSettings` (the render contract) and each field described once: its kind,

@@ -4595,14 +4595,23 @@ def _chart_lines(
         )
 
 
+class _Cell(NamedTuple):
+    """A panel's place in a subplot grid, as ``fig.add_trace`` takes it;
+    ``None`` / ``None`` on a figure without subplots."""
+
+    row: int | None = None
+    col: int | None = None
+
+
+_FIGURE_CELL = _Cell()
+
+
 def _add_word_labels(
     fig: go.Figure,
     words: pd.DataFrame,
     settings: FigureSettings,
     scale: float,
-    *,
-    row: int | None = None,
-    col: int | None = None,
+    cell: _Cell = _FIGURE_CELL,
 ) -> None:
     """The reading text true to scale: ``scale`` screen px per data unit sizes
     the labels (:func:`_word_label_font_px`), styled by the figure's text,
@@ -4618,8 +4627,8 @@ def _add_word_labels(
             scale_text_to_boxes=settings.scale_text_to_boxes,
         ),
         settings.font_family or FONT_FAMILY,
-        row=row,
-        col=col,
+        row=cell.row,
+        col=cell.col,
         highlight_column=settings.highlight_column,
         text_color=settings.text_color,
         highlight_text_color=settings.highlight_text_color,
@@ -4638,7 +4647,7 @@ def _spatial_axes(
     rendered: tuple[float, float],
     *,
     anchor: str = "x",
-    **extra: Any,
+    **extra: object,
 ) -> tuple[dict, dict]:
     """The screen axes of a scanpath panel: no ticks or grid but the coordinate
     grid's (drawn ``rendered`` px wide and tall), each held to its domain, and
@@ -8038,6 +8047,11 @@ class TrackScales:
     color_range: tuple[float, float] | None
     colorbar: dict | None
 
+    def for_track(self, idx: int) -> TrackScales:
+        """The scales track ``idx`` draws with: only the first draws the one
+        colour bar."""
+        return self if idx == 0 else replace(self, colorbar=None)
+
 
 def _visible_saccade_classes(classes: Iterable[str] | None) -> set[str] | None:
     """The saccade classes to draw, ``None`` meaning all (an empty or complete
@@ -8146,12 +8160,7 @@ def _add_comparison_raw_gaze_trace(
 
 
 def _add_track_raw_gaze(
-    fig: go.Figure,
-    track: Track,
-    settings: FigureSettings,
-    *,
-    row: int | None = None,
-    col: int | None = None,
+    fig: go.Figure, track: Track, settings: FigureSettings, cell: _Cell = _FIGURE_CELL
 ) -> None:
     """:func:`_add_comparison_raw_gaze_trace` for one track."""
     _add_comparison_raw_gaze_trace(
@@ -8160,8 +8169,8 @@ def _add_track_raw_gaze(
         track.name,
         track.style.raw_gaze_color,
         settings,
-        row=row,
-        col=col,
+        row=cell.row,
+        col=cell.col,
     )
 
 
@@ -8170,10 +8179,7 @@ def _add_comparison_fixation_trace(
     track: Track,
     settings: FigureSettings,
     scales: TrackScales,
-    *,
-    first: bool,
-    row: int | None = None,
-    col: int | None = None,
+    cell: _Cell = _FIGURE_CELL,
 ) -> None:
     """Add one track's saccades and fixation markers.
 
@@ -8185,8 +8191,9 @@ def _add_comparison_fixation_trace(
 
     Fixation colour: by default the track's flat colour (the A/B cue). When
     ``color_by`` names a numeric column, the marker **fill** is coloured by
-    that metric on the scale every track shares (``scales.color_range``; the
-    ``first`` track draws the one colour bar) and the track's colour becomes
+    that metric on the scale every track shares (``scales.color_range``;
+    ``scales.colorbar``, when set, draws the one colour bar) and the track's
+    colour becomes
     the marker **outline**, so the readings stay distinguishable while still
     showing the metric. ``track.category_colors`` is the discrete counterpart,
     one literal colour per fixation from the figure's shared category→colour
@@ -8269,8 +8276,8 @@ def _add_comparison_fixation_trace(
                     showlegend=False,
                     hoverinfo="skip",
                 ),
-                row=row,
-                col=col,
+                row=cell.row,
+                col=cell.col,
             )
     if spatial and settings.show_saccade_arrows and len(trial_fix) > 1:
         amx, amy, aang, aseg = _saccade_arrow_rows(trial_fix, "x", "y", arch_frac)
@@ -8299,8 +8306,8 @@ def _add_comparison_fixation_trace(
                     showlegend=False,
                     hoverinfo="skip",
                 ),
-                row=row,
-                col=col,
+                row=cell.row,
+                col=cell.col,
             )
 
     if spatial and not show_fixations:
@@ -8330,7 +8337,7 @@ def _add_comparison_fixation_trace(
             fixation_color=fix_color,
         ):
             line.legendgroup = display_name
-            fig.add_trace(line, row=row, col=col)
+            fig.add_trace(line, row=cell.row, col=cell.col)
     if not show_fixations:
         return
     sizes = _compute_marker_sizes(
@@ -8348,7 +8355,7 @@ def _add_comparison_fixation_trace(
         and pd.api.types.is_numeric_dtype(trial_fix[color_by])
     )
     symbol = _marker_symbol(settings.fixation_symbol)
-    colorbar = scales.colorbar if first else None
+    colorbar = scales.colorbar
     if metric_color:
         color_range = scales.color_range
         marker = dict(
@@ -8490,7 +8497,7 @@ def _add_comparison_fixation_trace(
         )
     for trace in traces:
         if trace is not None:
-            fig.add_trace(trace, row=row, col=col)
+            fig.add_trace(trace, row=cell.row, col=cell.col)
     if not flags:
         return
     overlay = _fixation_flag_masks(trial_fix, words, flags, modes=("Highlight",))
@@ -8522,8 +8529,8 @@ def _add_comparison_fixation_trace(
                     f"{_plotly_literal(_chart_axis_title(fields[1]))}: %{{y:.2f}}<extra></extra>"
                 ),
             ),
-            row=row,
-            col=col,
+            row=cell.row,
+            col=cell.col,
         )
 
 
@@ -8532,16 +8539,11 @@ def _add_track(
     track: Track,
     settings: FigureSettings,
     scales: TrackScales,
-    *,
-    first: bool,
-    row: int | None = None,
-    col: int | None = None,
+    cell: _Cell = _FIGURE_CELL,
 ) -> None:
     """One track in its panel: its raw gaze, then its scanpath over it."""
-    _add_track_raw_gaze(fig, track, settings, row=row, col=col)
-    _add_comparison_fixation_trace(
-        fig, track, settings, scales, first=first, row=row, col=col
-    )
+    _add_track_raw_gaze(fig, track, settings, cell)
+    _add_comparison_fixation_trace(fig, track, settings, scales, cell)
 
 
 def _word_id_keys(values: pd.Series) -> pd.Series:
@@ -8935,15 +8937,21 @@ def _chart_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure:
     )
     fig.update_annotations(name=_PANEL_NAME)
     # Each panel's readings with nothing on these axes, keyed by panel.
-    empty: dict[tuple[int, int], list[str]] = {}
+    empty: dict[_Cell, list[str]] = {}
     for idx, track in enumerate(tracks):
-        row, col = (1, 1) if overlaid else (idx + 1, 1) if is_stacked else (1, idx + 1)
+        cell = (
+            _Cell(1, 1)
+            if overlaid
+            else _Cell(idx + 1, 1)
+            if is_stacked
+            else _Cell(1, idx + 1)
+        )
         first_trace = len(fig.data)
-        _add_track(fig, track, settings, cmp.scales, first=idx == 0, row=row, col=col)
+        _add_track(fig, track, settings, cmp.scales.for_track(idx), cell)
         drawn = any(_trace_has_points(t) for t in fig.data[first_trace:])
-        empty.setdefault((row, col), [])
+        empty.setdefault(cell, [])
         if not drawn:
-            empty[(row, col)].append(track.side)
+            empty[cell].append(track.side)
     for (row, col), sides in empty.items():
         if not sides:
             continue
@@ -9023,75 +9031,11 @@ def _split_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure:
     from plotly.subplots import make_subplots
 
     tracks, heatmap = cmp.tracks, cmp.heatmap
-    canvas_width, canvas_height = settings.canvas_width, settings.canvas_height
     is_stacked = settings.layout == "stacked"
-    # Per-panel canvas: B falls back to A's, which is every same-dataset
-    # comparison.
-    canvas_b = settings.canvas_b or (canvas_width, canvas_height)
-    panel_canvas = [(canvas_width, canvas_height), (int(canvas_b[0]), int(canvas_b[1]))]
-    # Each panel's share of its screen, for the preliminary fit that picks the
-    # figure's size. The word labels are *not* sized from it: they are sized
-    # from the subplot space each panel finally gets.
-    panel_widths = [w if is_stacked else w // 2 for w, _ in panel_canvas]
-    image_a = (
-        settings.background_image,
-        settings.background_image_size,
-        settings.background_image_origin,
+    panel_canvas, panel_ranges, (total_width, total_height) = _split_geometry(
+        tracks, settings
     )
-    # B's stimulus page. Inheriting A's is right for a same-dataset pair (two
-    # readings of the same text) and *wrong* across datasets — a PoTeC panel with
-    # a OneStop page under it is a picture of two different things. So when B has
-    # its own screen (`canvas_b`, i.e. a cross-dataset pair) B's panel draws only
-    # an image explicitly given for it, and otherwise draws none.
-    if settings.background_image_b is not None:
-        image_b = (
-            settings.background_image_b,
-            settings.background_image_size_b,
-            settings.background_image_origin_b,
-        )
-    elif settings.canvas_b is None:
-        image_b = image_a
-    else:
-        image_b = (None, None, None)
-    panel_images = [image_a, image_b]
-
-    # Each panel's own axis ranges, from its trial's words + fixations.
-    panel_ranges = []
-    for track, (panel_cw, panel_ch) in zip(tracks, panel_canvas):
-        x_range, y_range, *_ = _compute_axis_ranges(
-            panel_cw,
-            panel_ch,
-            (track.fixations, "x", "y"),
-            (track.raw_gaze, "x", "y"),
-            word_frames=[track.words] if not track.words.empty else [],
-            fit_to_monitor=settings.fit_to_monitor,
-            crop_margin=settings.crop_margin,
-        )
-        panel_ranges.append((x_range, y_range))
-    panel_fits = [
-        _fit_display_size(
-            panel_widths[idx], panel_canvas[idx][1], x_range, y_range, spatial_axes=True
-        )
-        for idx, (x_range, y_range) in enumerate(panel_ranges)
-    ]
-
-    # The figure's size, chosen before anything is sized against it. Two panels
-    # that share a screen reuse the last panel's fit. Two *different* screens
-    # can't be reconciled that way: the panels then get the widest / tallest fit
-    # of the pair, so neither is clipped. (Which is also why the caption in
-    # `tabs._render_comparison_figure` says sizes are not comparable across
-    # panels — each panel is true-to-scale on its own monitor.)
-    if settings.canvas_b is None:
-        panel_w, panel_h = panel_fits[-1]
-    else:
-        panel_w = max(fit[0] for fit in panel_fits)
-        panel_h = max(fit[1] for fit in panel_fits)
-    if is_stacked:
-        total_width = panel_w
-        total_height = panel_h * 2 + 40
-    else:  # side-by-side
-        total_width = panel_w * 2
-        total_height = panel_h
+    panel_images = _split_panel_images(settings)
     # A colour bar gets its own reserved band — below the panels when horizontal,
     # to their right when vertical — so the figure grows by it rather
     # than Plotly's automargin shrinking the panels under text already sized for
@@ -9120,7 +9064,7 @@ def _split_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure:
 
     all_shapes: list = []
     for idx, track in enumerate(tracks):
-        row, col = (idx + 1, 1) if is_stacked else (1, idx + 1)
+        cell = _Cell(idx + 1, 1) if is_stacked else _Cell(1, idx + 1)
         suffix = "" if idx == 0 else str(idx + 1)
         xref, yref = f"x{suffix}", f"y{suffix}"
         x_range, y_range = panel_ranges[idx]
@@ -9138,14 +9082,14 @@ def _split_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure:
         )
 
         # Stimulus-page background image, one per panel, UNDER every trace —
-        # `row`/`col` bind it to this panel's axes. B may carry its own; on a
+        # the cell binds it to this panel's axes. B may carry its own; on a
         # same-dataset pair it falls back to A's (see `panel_images` above).
         _add_background_image(
             fig,
             *panel_images[idx],
             settings.background_image_opacity,
-            row=row,
-            col=col,
+            row=cell.row,
+            col=cell.col,
         )
         if settings.show_heatmap:
             all_shapes.extend(
@@ -9172,9 +9116,9 @@ def _split_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure:
             all_shapes.append(
                 _plot_frame(x_range, y_range, settings, xref=xref, yref=yref)
             )
-        _add_track(fig, track, settings, cmp.scales, first=idx == 0, row=row, col=col)
+        _add_track(fig, track, settings, cmp.scales.for_track(idx), cell)
         if settings.show_word_labels:
-            _add_word_labels(fig, track.words, settings, panel_scale, row=row, col=col)
+            _add_word_labels(fig, track.words, settings, panel_scale, cell)
         xaxis, yaxis = _spatial_axes(
             x_range,
             y_range,
@@ -9218,13 +9162,6 @@ def _split_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure:
     names_row_px = _panel_names_px(fig)
     legend_px = _default_legend_height(fig)
     top_px = names_row_px + legend_px
-    heatmap_limits = None
-    if settings.show_heatmap:
-        heatmap_limits = (
-            [float(np.expm1(heatmap.z_min)), float(np.expm1(heatmap.z_max))]
-            if settings.heatmap_norm == "Log"
-            else [heatmap.z_min, heatmap.z_max]
-        )
     fig.update_layout(
         height=figure_height + top_px,
         margin_t=top_px,
@@ -9235,12 +9172,101 @@ def _split_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure:
                 "layout": settings.layout,
                 "canvases": panel_canvas,
                 "fixation_range": cmp.scales.color_range,
-                "heatmap_range": heatmap_limits,
+                "heatmap_range": _heatmap_limits(heatmap, settings),
                 "labels": titles,
             },
         },
     )
     return fig
+
+
+def _split_geometry(
+    tracks: Sequence[Track], settings: FigureSettings
+) -> tuple[list[tuple[int, int]], list[tuple], tuple[int, int]]:
+    """Each split panel's screen and axis ranges, and the panels' size together.
+
+    A panel's screen is its reading's: B's is ``canvas_b``, falling back to A's,
+    which is every same-dataset comparison. Its axis ranges come from its own
+    words and fixations.
+
+    The size is chosen before anything is sized against it, from each panel's
+    share of its screen. Two panels that share a screen reuse the last panel's
+    fit. Two *different* screens can't be reconciled that way: the panels then
+    get the widest / tallest fit of the pair, so neither is clipped. (Which is
+    also why the caption in `tabs._render_comparison_figure` says sizes are not
+    comparable across panels — each panel is true-to-scale on its own monitor.)
+    The word labels are *not* sized from this fit: they are sized from the
+    subplot space each panel finally gets."""
+    canvas_width, canvas_height = settings.canvas_width, settings.canvas_height
+    is_stacked = settings.layout == "stacked"
+    canvas_b = settings.canvas_b or (canvas_width, canvas_height)
+    panel_canvas = [(canvas_width, canvas_height), (int(canvas_b[0]), int(canvas_b[1]))]
+    panel_ranges = []
+    panel_fits = []
+    for track, (panel_cw, panel_ch) in zip(tracks, panel_canvas):
+        x_range, y_range, *_ = _compute_axis_ranges(
+            panel_cw,
+            panel_ch,
+            (track.fixations, "x", "y"),
+            (track.raw_gaze, "x", "y"),
+            word_frames=[track.words] if not track.words.empty else [],
+            fit_to_monitor=settings.fit_to_monitor,
+            crop_margin=settings.crop_margin,
+        )
+        panel_ranges.append((x_range, y_range))
+        panel_fits.append(
+            _fit_display_size(
+                panel_cw if is_stacked else panel_cw // 2,
+                panel_ch,
+                x_range,
+                y_range,
+                spatial_axes=True,
+            )
+        )
+    if settings.canvas_b is None:
+        panel_w, panel_h = panel_fits[-1]
+    else:
+        panel_w = max(fit[0] for fit in panel_fits)
+        panel_h = max(fit[1] for fit in panel_fits)
+    size = (panel_w, panel_h * 2 + 40) if is_stacked else (panel_w * 2, panel_h)
+    return panel_canvas, panel_ranges, size
+
+
+def _split_panel_images(settings: FigureSettings) -> list[tuple]:
+    """Each split panel's stimulus page as ``(image, size, origin)``, A's then B's.
+
+    Inheriting A's page is right for a same-dataset pair (two readings of the
+    same text) and *wrong* across datasets — a PoTeC panel with a OneStop page
+    under it is a picture of two different things. So when B has its own screen
+    (``canvas_b``, i.e. a cross-dataset pair) B's panel draws only an image
+    explicitly given for it, and otherwise draws none."""
+    image_a = (
+        settings.background_image,
+        settings.background_image_size,
+        settings.background_image_origin,
+    )
+    if settings.background_image_b is not None:
+        image_b = (
+            settings.background_image_b,
+            settings.background_image_size_b,
+            settings.background_image_origin_b,
+        )
+    elif settings.canvas_b is None:
+        image_b = image_a
+    else:
+        image_b = (None, None, None)
+    return [image_a, image_b]
+
+
+def _heatmap_limits(heatmap: WordHeatmap, settings: FigureSettings) -> list | None:
+    """The word heatmap's value range as the panels' metadata records it, in the
+    metric's own units (a log scale's limits back from log space), or ``None``
+    without a heatmap."""
+    if not settings.show_heatmap:
+        return None
+    if settings.heatmap_norm == "Log":
+        return [float(np.expm1(heatmap.z_min)), float(np.expm1(heatmap.z_max))]
+    return [heatmap.z_min, heatmap.z_max]
 
 
 def _compare_stimulus_sides(value: str | None) -> tuple[bool, bool]:
@@ -9258,10 +9284,43 @@ def _compare_stimulus_sides(value: str | None) -> tuple[bool, bool]:
     return True, True
 
 
+def _add_overlay_heatmap(
+    fig: go.Figure, cmp: _Comparison, settings: FigureSettings
+) -> list[dict]:
+    """The overlay's word heatmap: one set of boxes split in two, A tinting the
+    left half and B the right. Adds its colour bars to ``fig`` and returns the
+    boxes, for the layout's shapes."""
+    if not settings.show_heatmap:
+        return []
+    tracks, heatmap = cmp.tracks, cmp.heatmap
+    reference_words = next(
+        (track.words for track in tracks if not track.words.empty), pd.DataFrame()
+    )
+    shapes: list[dict] = []
+    for track, values, half in zip(tracks, heatmap.values, ("left", "right")):
+        shapes.extend(
+            _comparison_heatmap_shapes(
+                reference_words,
+                values,
+                heatmap_colorscale=track.style.heatmap_colorscale,
+                heatmap_norm=settings.heatmap_norm,
+                z_min=heatmap.z_min,
+                z_max=heatmap.z_max,
+                half=half,
+                opacity=settings.heatmap_opacity,
+            )
+        )
+    for trace in _comparison_heatmap_colorbar_traces(
+        tracks, heatmap, settings, overlay=True
+    ):
+        fig.add_trace(trace)
+    return shapes
+
+
 def _overlay_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure:
     """Both readings on one pair of screen axes, over the stimulus of the
     reading ``compare_stimulus`` names (both by default)."""
-    tracks, heatmap = cmp.tracks, cmp.heatmap
+    tracks = cmp.tracks
     fig = go.Figure()
     # Stimulus-page background image, UNDER both scanpaths.
     _add_background_image(
@@ -9273,30 +9332,7 @@ def _overlay_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure
     )
     # Every layout shape, in drawing order, set once at the end — as the static
     # figure does: each addition re-validates every shape already there.
-    layout_shapes: list = []
-    if settings.show_heatmap:
-        # One set of boxes split in two: A tints the left half, B the right.
-        reference_words = next(
-            (track.words for track in tracks if not track.words.empty),
-            pd.DataFrame(),
-        )
-        for track, values, half in zip(tracks, heatmap.values, ("left", "right")):
-            layout_shapes.extend(
-                _comparison_heatmap_shapes(
-                    reference_words,
-                    values,
-                    heatmap_colorscale=track.style.heatmap_colorscale,
-                    heatmap_norm=settings.heatmap_norm,
-                    z_min=heatmap.z_min,
-                    z_max=heatmap.z_max,
-                    half=half,
-                    opacity=settings.heatmap_opacity,
-                )
-            )
-        for trace in _comparison_heatmap_colorbar_traces(
-            tracks, heatmap, settings, overlay=True
-        ):
-            fig.add_trace(trace)
+    layout_shapes = _add_overlay_heatmap(fig, cmp, settings)
 
     x_range, y_range, *_ = _compute_axis_ranges(
         settings.canvas_width,
@@ -9324,7 +9360,7 @@ def _overlay_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure
     for track in tracks:
         _add_track_raw_gaze(fig, track, settings)
     for idx, (track, drawn) in enumerate(zip(tracks, draws_stimulus, strict=True)):
-        _add_comparison_fixation_trace(fig, track, settings, cmp.scales, first=idx == 0)
+        _add_comparison_fixation_trace(fig, track, settings, cmp.scales.for_track(idx))
         if settings.show_words and drawn:
             layout_shapes += track.word_boxes()
         if settings.show_word_labels and drawn:
@@ -9376,21 +9412,12 @@ def _overlay_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure
     return fig
 
 
-def _render_comparison_figure(
-    words: pd.DataFrame,
-    fixations: pd.DataFrame,
-    trial_a: tuple[str, str],
-    trial_b: tuple[str, str],
-    *,
-    settings: FigureSettings,
-    raw_gaze: pd.DataFrame | None = None,
-) -> go.Figure:
+def _render_comparison_figure(cmp: _Comparison, settings: FigureSettings) -> go.Figure:
     """Two scanpaths as tracks — overlaid on one pair of axes, or one panel each.
 
     The layouts differ only in where the tracks go: every track is drawn by the
     same functions, in its own `SideStyle`, on scales the two share.
     """
-    cmp = _comparison_tracks(words, fixations, (trial_a, trial_b), settings, raw_gaze)
     if (settings.x_field, settings.y_field) != ("x", "y"):
         return _chart_comparison(cmp, settings)
     if settings.layout in {"side_by_side", "stacked"}:
@@ -9797,7 +9824,7 @@ def make_readings_overlay_figure(
     with _labelled_columns(resolved.column_labels):
         for idx, track in enumerate(tracks):
             first_trace = len(fig.data)
-            _add_comparison_fixation_trace(fig, track, drawn, scales, first=idx == 0)
+            _add_comparison_fixation_trace(fig, track, drawn, scales.for_track(idx))
             # With its fixations hidden a reading still has its legend entry,
             # on its line.
             added = fig.data[first_trace:]
@@ -9871,14 +9898,10 @@ def make_comparison_figure(
     fixations = _finite_for_plotting(fixations)
     raw_gaze = _finite_for_plotting(raw_gaze)
     with _labelled_columns(resolved.column_labels):
-        fig = _render_comparison_figure(
-            words,
-            fixations,
-            trial_a,
-            trial_b,
-            settings=resolved,
-            raw_gaze=raw_gaze,
+        cmp = _comparison_tracks(
+            words, fixations, (trial_a, trial_b), resolved, raw_gaze
         )
+        fig = _render_comparison_figure(cmp, resolved)
     _arrange_colorbars(fig)
     apply_legend_layout(
         fig,

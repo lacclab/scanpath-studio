@@ -25,11 +25,17 @@ from hypothesis import HealthCheck, assume, example, given, settings
 from hypothesis import strategies as st
 
 from scanpath_studio import (
+    analysis_recipe,
+    authoring,
+    cohort_audit,
     controls,
     data,
     dialogs,
+    documents,
+    eyelink,
     figure_fields,
     measures,
+    persistence,
     plots,
     url_state,
 )
@@ -416,11 +422,11 @@ _SECTION = st.dictionaries(_CONFIG_KEYS, _JSON_LEAF, max_size=4)
 _CONFIG = st.fixed_dictionaries(
     {},
     optional={
-        "schema": st.one_of(
-            st.integers(min_value=0, max_value=url_state.PLOT_CONFIG_SCHEMA + 2),
-            st.text(max_size=3),
-            st.none(),
-        ),
+        # A schema this version reads, written each way a version may be; one
+        # that is not a whole number is refused (`documents.version_of`).
+        "schema": st.integers(
+            min_value=0, max_value=url_state.PLOT_CONFIG_SCHEMA + 2
+        ).flatmap(lambda n: st.sampled_from([n, str(n), float(n)])),
         "coloring": st.one_of(_SECTION, _JSON_LEAF),
         "labels": _SECTION,
         "sizing": st.one_of(_SECTION, _JSON_LEAF),
@@ -494,6 +500,97 @@ def test_annotations_only_file_gains_no_plot_section(config):
         config.pop(name, None)
     migrated, _ = url_state._migrate_plot_config(config)
     assert not url_state._has_plot_section(migrated)
+
+
+# Every versioned JSON file a user holds, as `documents.decode` reads it.
+_DOCUMENT_FORMATS = st.sampled_from(
+    [
+        url_state.SETTINGS_FILE,
+        controls.DESIGNS_FILE,
+        authoring.AUTHORING_FILE,
+        analysis_recipe.ANALYSIS_RECIPE,
+        cohort_audit.COHORT_SNAPSHOT,
+        persistence.RECOVERY_CACHE,
+        eyelink.STUDY_MANIFEST,
+    ]
+)
+_JSON_VALUE = st.recursive(
+    _JSON_LEAF,
+    lambda inner: (
+        st.lists(inner, max_size=3)
+        | st.dictionaries(st.text(max_size=6), inner, max_size=3)
+    ),
+    max_leaves=8,
+)
+# A document's body: keys the migrations read, so they are exercised, and any
+# other — never the envelope's own.
+_DOCUMENT_BODY = st.dictionaries(
+    st.one_of(
+        st.sampled_from(["designs", "layout", "layers", "sizing", "axes", "mode"]),
+        st.text(max_size=8),
+    ).filter(lambda key: key not in {"kind", "schema", "version", "app"}),
+    _JSON_VALUE,
+    max_size=4,
+)
+
+
+@given(_DOCUMENT_FORMATS, _DOCUMENT_BODY, st.one_of(st.none(), st.text(max_size=6)))
+def test_a_written_document_reads_back_as_written(fmt, body, app):
+    """What a writer stamps with `envelope` reads back unchanged: a current
+    document goes through no migration."""
+    written = documents.envelope(fmt, body, app=app)
+    assert documents.decode(fmt, json.loads(json.dumps(written))) == written
+
+
+@given(
+    _DOCUMENT_FORMATS,
+    _DOCUMENT_BODY,
+    st.one_of(
+        st.integers(min_value=-2, max_value=12),
+        _JSON_LEAF,
+        st.sampled_from([float("inf"), float("-inf"), float("nan"), "9" * 5000]),
+    ),
+)
+def test_reading_a_document_never_edits_it_and_a_second_read_changes_nothing(
+    fmt, body, version
+):
+    """Whatever version a document says, reading it leaves the caller's copy
+    as it was, and reading what came out again changes nothing — so a file
+    saved after it was opened restores what it held."""
+    payload = {**body, **documents.envelope(fmt, {}), fmt.version_key: version}
+    before = copy.deepcopy(payload)
+    try:
+        once = documents.decode(fmt, payload)
+    except documents.DocumentError:
+        return
+    assert payload == before
+    assert documents.decode(fmt, once) == once
+
+
+@given(_DOCUMENT_FORMATS, _DOCUMENT_BODY, st.integers(min_value=1, max_value=10**6))
+def test_a_document_from_a_newer_version_is_refused_or_flagged(fmt, body, ahead):
+    """A newer version's document is never read silently: it is refused, or
+    read for what this version knows of it with the format's note."""
+    payload = {
+        **body,
+        **documents.envelope(fmt, {}),
+        fmt.version_key: fmt.version + ahead,
+    }
+    notes: list[str] = []
+    if fmt.newer_note is None:
+        with pytest.raises(documents.DocumentError, match="newer version"):
+            documents.decode(fmt, payload, notes)
+    else:
+        assert documents.decode(fmt, payload, notes) == payload
+        assert notes == [fmt.newer_note]
+
+
+@given(_DOCUMENT_FORMATS, st.integers(min_value=0, max_value=2**53))
+def test_a_version_reads_as_the_same_number_however_it_is_written(fmt, version):
+    """A version written as a number, a string of digits or a whole float is
+    the same version, so a file whose writer quoted it reads as it says."""
+    for written in (version, str(version), float(version)):
+        assert documents.version_of(fmt, {fmt.version_key: written}) == version
 
 
 # --- Invariants ------------------------------------------------------------
@@ -1835,6 +1932,62 @@ def test_a_bounded_number_is_kept_inside_its_range_and_refused_outside(data):
     )
     with pytest.raises(ValueError, match=option.name):
         figure_fields.parse(option.name, outside)
+
+
+@functools.cache
+def _render_parser():
+    from scanpath_studio import cli
+
+    return cli._render_parser()
+
+
+def _generated_flag_value(name: str) -> st.SearchStrategy:
+    """A value of the option ``name``, one of those whose flag is generated."""
+    option = figure_fields.BY_NAME[name]
+    if name.endswith("_colorscale"):
+        return st.sampled_from(["Viridis", "Greens", "Blues_r"])
+    if isinstance(option, figure_fields.Choice):
+        return st.sampled_from(option.values)
+    if isinstance(option, figure_fields.Number) and option.bounds is not None:
+        return st.floats(*option.bounds)
+    whole = getattr(option, "integer", False)
+    number = st.integers(-500, 500) if whole else st.floats(0, 1e4)
+    return {
+        figure_fields.Switch: st.booleans(),
+        figure_fields.Number: number,
+        figure_fields.Pair: st.tuples(number, number),
+        figure_fields.Color: st.from_regex(r"#[0-9a-f]{6}", fullmatch=True),
+    }.get(
+        type(option),
+        st.from_regex(r"[A-Za-z_][A-Za-z0-9_ ·]{0,15}", fullmatch=True),
+    )
+
+
+@given(st.data())
+def test_a_generated_flag_hands_the_builder_the_value_its_command_was_written_from(
+    data,
+):
+    """For each option whose `render` flag and 🔗 Share → Code emitter are
+    generated from `figure_fields`: the flags the emitter writes for a value,
+    parsed by `render` and handed on, are that value. A switch at its default
+    writes nothing and hands nothing."""
+    from scanpath_studio import cli
+    from scanpath_studio import code_snippet as cs
+
+    name = data.draw(st.sampled_from(cs.FIELD_FLAGS))
+    value = data.draw(_generated_flag_value(name))
+    argv = cs._CLI_EMITTERS[name](value)
+    args = _render_parser().parse_args(argv)
+    replay_only = figure_fields.BY_NAME[name].views <= figure_fields.REPLAY
+    handed = cli._field_flag_values(args, replay_only=replay_only)
+    if argv:
+        assert handed == {name: value}
+        got = handed[name]
+        pairs = zip(got, value) if isinstance(value, tuple) else [(got, value)]
+        assert all(type(a) is type(b) for a, b in pairs), (got, value)
+    else:
+        assert handed == {}
+        assert value == figure_fields.default(name)
 
 
 @functools.cache

@@ -464,6 +464,12 @@ def test_render_stimulus_image_origin_and_size(tmp_path):
     assert out_file.is_file()
 
 
+@pytest.mark.parametrize("value", ["nan,0", "0,inf", "1e400,0", "1,2,3"])
+def test_a_stimulus_image_origin_is_two_finite_numbers(value):
+    with pytest.raises(SystemExit, match="X,Y"):
+        cli._parse_xy(value)
+
+
 def test_render_stimulus_image_bad_origin_exits(tmp_path):
     img = tmp_path / "stim.png"
     img.write_bytes(_PNG_1x1)

@@ -458,6 +458,12 @@ class TestApplyUploadedPlotConfig:
         ss = _run(_apply_app, _bytes=b"[1, 2, 3]").session_state
         assert "global_show_heatmap" not in ss
 
+    def test_a_schema_that_is_not_a_number_is_named_as_not_a_settings_file(self):
+        data = b'{"schema": "banana", "layers": {"heatmap": false}}'
+        at = _run(_apply_app, _bytes=data)
+        assert "global_show_heatmap" not in at.session_state
+        assert [t.value for t in at.toast] == ["That file isn't a settings file."]
+
     def test_a_same_size_replacement_and_a_reupload_both_apply(self):
         """Deduped by upload identity, not name + size: a revised file of the
         same length applies, an ordinary rerun keeps a manual edit, and
@@ -705,31 +711,49 @@ class TestConfigMigration:
     best-effort with a warning. These exercise the pure migration core directly
     (no Streamlit runtime) plus two end-to-end restores."""
 
-    def test_detect_schema_missing_key_is_v1(self):
-        from scanpath_studio.url_state import _detect_config_schema
+    @pytest.mark.parametrize("schema", [0, -3])
+    def test_a_file_without_a_schema_or_below_1_reads_as_schema_1(self, schema):
+        # Schema 1 predates the `schema` key, so a file without one, or with
+        # one below 1, reads as schema 1 and keeps its plot settings.
+        from scanpath_studio.url_state import _migrate_plot_config
 
-        assert _detect_config_schema({}) == 1  # schema 1 predates the `schema` key
+        plot = {"layers": {"words": False}}
+        assert _migrate_plot_config({"schema": schema, **plot}) == (
+            _migrate_plot_config(plot)
+        )
 
-    def test_detect_schema_explicit_value(self):
-        from scanpath_studio.url_state import _detect_config_schema
+    @pytest.mark.parametrize("write", [str, float])
+    def test_a_schema_written_as_digits_or_a_float_is_that_schema(self, write):
+        # A current file whose schema was written as digits or a float goes
+        # through no migration, so 5 -> 6 does not drop its mode section.
+        from scanpath_studio.url_state import PLOT_CONFIG_SCHEMA, _migrate_plot_config
 
-        assert _detect_config_schema({"schema": 2}) == 2
+        config = {"schema": write(PLOT_CONFIG_SCHEMA), "mode": {"animate": True}}
+        migrated, note = _migrate_plot_config(config)
+        assert note is None
+        assert migrated == {"schema": PLOT_CONFIG_SCHEMA, "mode": {"animate": True}}
 
-    def test_detect_schema_garbage_or_low_is_v1(self):
-        from scanpath_studio.url_state import _detect_config_schema
+    @pytest.mark.parametrize(
+        "schema",
+        [None, "banana", True, 2.5, float("inf"), float("-inf"), float("nan")],
+    )
+    def test_a_schema_that_is_not_a_whole_number_is_refused(self, schema):
+        # json.loads accepts the Infinity / NaN literals too.
+        from scanpath_studio.documents import DocumentError
+        from scanpath_studio.url_state import _migrate_plot_config
 
-        assert _detect_config_schema({"schema": "banana"}) == 1
-        assert _detect_config_schema({"schema": None}) == 1
-        assert _detect_config_schema({"schema": 0}) == 1  # clamped to >= 1
+        with pytest.raises(DocumentError, match="isn't a settings file"):
+            _migrate_plot_config({"schema": schema, "layers": {}})
 
-    def test_detect_schema_infinity_is_v1(self):
-        # json.loads accepts the non-standard Infinity/NaN literals; int(inf)
-        # raises OverflowError, which must degrade to v1, not abort the restore.
-        from scanpath_studio.url_state import _detect_config_schema
+    def test_an_explicit_schema_is_where_the_migrations_start(self):
+        # Schema 5 is past the steps that stamp the grid (2 -> 3) and the
+        # relative marker scale (4 -> 5), so neither is added.
+        from scanpath_studio.url_state import _migrate_plot_config
 
-        assert _detect_config_schema({"schema": float("inf")}) == 1
-        assert _detect_config_schema({"schema": float("-inf")}) == 1
-        assert _detect_config_schema({"schema": float("nan")}) == 1
+        migrated, note = _migrate_plot_config({"schema": 5, "layers": {}})
+        assert note is None
+        assert "axes" not in migrated
+        assert "sizing" not in migrated
 
     def test_migrate_deep_copies_nested_sections(self):
         # The migration contract is pure dict->dict: editing a nested section of
@@ -781,39 +805,6 @@ class TestConfigMigration:
         # A file that never snapped gains nothing.
         untouched, _ = _migrate_plot_config({"schema": 7, "coloring": {}})
         assert untouched["coloring"] == {}
-
-    def test_migration_chain_walks_each_step(self, monkeypatch):
-        # Prove the loop applies migrations in sequence, not just the first step.
-        from scanpath_studio import url_state
-
-        calls = []
-
-        def fake_1_to_2(cfg):
-            calls.append(1)
-            return dict(cfg, _via_1=True)
-
-        def fake_2_to_3(cfg):
-            calls.append(2)
-            return dict(cfg, _via_2=True)
-
-        monkeypatch.setattr(url_state, "PLOT_CONFIG_SCHEMA", 3)
-        monkeypatch.setattr(
-            url_state, "_PLOT_CONFIG_MIGRATIONS", {1: fake_1_to_2, 2: fake_2_to_3}
-        )
-        migrated, note = url_state._migrate_plot_config({})  # detected as v1
-        assert calls == [1, 2]
-        assert migrated["_via_1"] and migrated["_via_2"]
-        assert migrated["schema"] == 3
-        assert note is None
-
-    def test_missing_migration_step_warns(self, monkeypatch):
-        from scanpath_studio import url_state
-
-        monkeypatch.setattr(url_state, "PLOT_CONFIG_SCHEMA", 5)
-        monkeypatch.setattr(url_state, "_PLOT_CONFIG_MIGRATIONS", {})  # no 1->2 step
-        migrated, note = url_state._migrate_plot_config({"schema": 1})
-        assert note is not None
-        assert migrated["schema"] == 1  # couldn't advance past the gap
 
     def test_schema1_config_still_restores_end_to_end(self):
         # A schema-1 file (no `schema` key) applies its plot settings through the

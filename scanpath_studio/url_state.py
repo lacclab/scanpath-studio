@@ -8,7 +8,6 @@ focused module. ``app.py`` imports these; nothing here imports back from
 
 from __future__ import annotations
 
-import copy
 import json
 import math
 import re
@@ -136,6 +135,7 @@ from .dataset_identity import (
     dataset_share_id,
     resolve_dataset_reference,
 )
+from .documents import DocumentError, DocumentFormat, decode
 from .experimental_setup import format_provenance_param, parse_provenance_param
 from .export import PRINT_DPI_BOUNDS, PRINT_WIDTH_BOUNDS
 from .figure_fields import FIELDS, MARK_OPACITIES, STYLE_KEY_FIELDS, Choice
@@ -2212,35 +2212,6 @@ def sanitize_session_value(key: str, value):
 PLOT_CONFIG_SCHEMA = PLOT_CONFIG_SCHEMA_VERSION
 
 
-def _detect_config_schema(config: dict) -> int:
-    """Best-effort schema version of an uploaded config.
-
-    Schema 1 (the original plot-config-only format) predates the ``schema`` key,
-    so a missing or non-numeric value means version 1 rather than an error.
-    ``OverflowError`` is caught too: Python's ``json.loads`` accepts the
-    non-standard ``Infinity`` / ``NaN`` literals, and ``int(float("inf"))`` raises
-    it — a hand-edited config with such a ``schema`` should still degrade to v1
-    (and keep its valid plot settings) rather than abort the whole restore."""
-    raw = config.get("schema")
-    try:
-        return max(1, int(raw))
-    except (TypeError, ValueError, OverflowError):
-        return 1
-
-
-def _migrate_config_1_to_2(config: dict) -> dict:
-    """Upgrade a schema-1 config to schema 2.
-
-    Schema 1 held only plot settings — no annotations / provenance / text /
-    highlighting sections. Those were *added* in schema 2, and `_restore_plot_config`
-    already treats an absent section as "keep the default", so a schema-1 config
-    needs no key translation: this migration is intentionally an identity beyond
-    the version stamp applied by `_migrate_plot_config`. It stays registered so the
-    migration chain is exercised rather than special-casing "no migration
-    needed"."""
-    return config
-
-
 #: The sections that make a saved config a *plot* config, as opposed to a file
 #: that carries only annotations (or only a design library). Their presence is
 #: what licenses the reader — and the 2→3 migration — to fill in defaults for
@@ -2282,16 +2253,6 @@ def _migrate_config_2_to_3(config: dict) -> dict:
     axes.setdefault("coordinate_grid_spacing", 100.0)
     migrated["axes"] = axes
     return migrated
-
-
-def _migrate_config_3_to_4(config: dict) -> dict:
-    """Nothing to translate — schema 4 only *dropped* sections.
-
-    A v3 file's annotations, column mapping, metadata tables and designs are
-    not read (the reader ignores keys it does not know), so an old session
-    backup restores as the figure it described.
-    """
-    return config
 
 
 def _migrate_config_4_to_5(config: dict) -> dict:
@@ -2405,12 +2366,14 @@ def _migrate_config_9_to_10(config: dict) -> dict:
 _REPLAY_ONLY_FIXATIONS = "_replay_only_fixations"
 
 
-# version N -> callable that upgrades an N config to N+1. Keyed by the *source*
-# version so `_migrate_plot_config` can walk an old config forward step by step.
+# version N -> callable that upgrades an N config to N+1, keyed by the
+# *source* version; `SETTINGS_FILE` runs them in order.
 _PLOT_CONFIG_MIGRATIONS = {
-    1: _migrate_config_1_to_2,
+    # Schema 2 only added sections; the reader keeps the default of one absent.
+    1: dict,
     2: _migrate_config_2_to_3,
-    3: _migrate_config_3_to_4,
+    # Schema 4 only dropped sections; the reader ignores keys it does not know.
+    3: dict,
     4: _migrate_config_4_to_5,
     5: _migrate_config_5_to_6,
     6: _migrate_config_6_to_7,
@@ -2420,40 +2383,28 @@ _PLOT_CONFIG_MIGRATIONS = {
     9: _migrate_config_9_to_10,
 }
 
+#: Schema 1 predates the ``schema`` key, so a file without one, or with one
+#: below 1, is read as schema 1. A file from a newer version restores
+#: best-effort: the reader ignores the keys it does not know.
+SETTINGS_FILE = DocumentFormat(
+    name="settings file",
+    version=PLOT_CONFIG_SCHEMA,
+    not_this="That file isn't a settings file.",
+    migrations=tuple(_PLOT_CONFIG_MIGRATIONS[n] for n in range(1, PLOT_CONFIG_SCHEMA)),
+    missing=1,
+    newer_note=(
+        "This settings file was saved by a newer version of Scanpath Studio. "
+        "Settings this version doesn't recognize were ignored."
+    ),
+)
+
 
 def _migrate_plot_config(config: dict) -> tuple[dict, str | None]:
-    """Upgrade an uploaded plot-config dict to the current schema.
-
-    Returns ``(config, note)``. ``config`` is a **deep** copy stamped with the
-    resolved ``schema`` and walked through every registered migration between its
-    detected version and :data:`PLOT_CONFIG_SCHEMA`. The copy is deep (configs are
-    small) so a migration is genuinely ``dict -> dict`` pure: a future step that
-    translates a renamed key by editing a nested section in place can't leak back
-    into the caller's dict. ``note`` is a human-readable warning or ``None`` — set
-    when the config was saved by a *newer* build than this one understands (we
-    still restore best-effort: the reader simply ignores keys it doesn't
-    recognise), or when the chain is missing a step and can't reach the current
-    version."""
-    version = _detect_config_schema(config)
-    working = copy.deepcopy(config)
-    if version > PLOT_CONFIG_SCHEMA:
-        return working, (
-            "This settings file was saved by a newer version of Scanpath Studio. "
-            "Settings this version doesn't recognize were ignored."
-        )
-    while version < PLOT_CONFIG_SCHEMA:
-        migrate = _PLOT_CONFIG_MIGRATIONS.get(version)
-        if migrate is None:
-            note = (
-                "This settings file is from an older version and could only be "
-                "partly read. The settings that still fit were applied."
-            )
-            working["schema"] = version
-            return working, note
-        working = migrate(working)
-        version += 1
-    working["schema"] = version
-    return working, None
+    """``config`` as a current settings file, in a new dict
+    (`documents.decode`), and the warning a newer file gets (``None``
+    otherwise)."""
+    notes: list[str] = []
+    return decode(SETTINGS_FILE, config, notes), next(iter(notes), None)
 
 
 def _match_selection(
@@ -3984,7 +3935,7 @@ def _apply_uploaded_plot_config(
         config = json.loads(uploaded.getvalue())
         if not isinstance(config, dict):
             raise ValueError("expected a JSON object")
-    except (ValueError, UnicodeDecodeError):
+    except (ValueError, UnicodeDecodeError, RecursionError):
         st.toast("That file isn't a settings file.", icon=ICONS["warning"])
         return
     from . import publication, publication_ui
@@ -4005,7 +3956,12 @@ def _apply_uploaded_plot_config(
         applied, skipped = _restore_plot_config(config, combos, fixations, raw_gaze)
     except Exception as exc:  # backstop for an unexpectedly shaped config
         hold_script_writes(before)
-        st.toast(f"Couldn't apply that settings file: {exc}", icon=ICONS["warning"])
+        # A `DocumentError` says on its own what the file is not.
+        failed = f"Couldn't apply that settings file: {exc}"
+        st.toast(
+            str(exc) if isinstance(exc, DocumentError) else failed,
+            icon=ICONS["warning"],
+        )
         return
     st.session_state["_plot_config_skipped"] = skipped
     staged = st.session_state.get(PENDING_PREPROC_RESTORE_KEY) or {}

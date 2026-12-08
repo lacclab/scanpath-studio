@@ -140,6 +140,7 @@ from .data_fields import (
     TableKind,
     keys_placed,
 )
+from .documents import DocumentFormat, decode, envelope
 from .export import (
     DEFAULT_CAPTION_PATTERN,
     DEFAULT_TITLE_PATTERN,
@@ -1439,26 +1440,51 @@ def delete_design_preset(name: str) -> None:
 #: portable copy of the library, written by *Export* and read by *Import* in
 #: My presets.
 DESIGNS_FILE_KIND = "scanpath_studio_designs"
-#: 2 — the fixed duration scale. A schema-1 design predates it, so it keeps
-#: the relative marker scale it was drawn with (`keep_legacy_marker_scale`).
 DESIGNS_FILE_SCHEMA = 2
 _DESIGN_IMPORT_KEY = "design_import_upload"
 _DESIGN_IMPORT_NOTE_KEY = "_design_import_note"
+
+
+def _design_values(values: dict) -> dict:
+    """The keys of a saved design that a design can hold (`_is_design_key`)."""
+    return {str(key): value for key, value in values.items() if _is_design_key(key)}
+
+
+def _designs_1_to_2(document: dict) -> dict:
+    """Schema 2 brought the fixed duration scale; a schema-1 design keeps the
+    relative marker scale it was drawn with (`keep_legacy_marker_scale`)."""
+    designs = document.get("designs")
+    if isinstance(designs, dict):
+        document["designs"] = {
+            name: keep_legacy_marker_scale(_design_values(values))
+            if isinstance(values, dict)
+            else values
+            for name, values in designs.items()
+        }
+    return document
+
+
+#: A file from a newer version is read for the settings this version knows.
+DESIGNS_FILE = DocumentFormat(
+    name="designs file",
+    version=DESIGNS_FILE_SCHEMA,
+    not_this="not a Scanpath Studio designs file",
+    kind=DESIGNS_FILE_KIND,
+    migrations=(_designs_1_to_2,),
+    missing=1,
+    newer_note=(
+        "The file is from a newer version, so settings this version "
+        "doesn't know were skipped"
+    ),
+)
 
 
 def designs_to_json(designs: dict[str, dict]) -> str:
     """Serialize a design library to the Export file (pure — no Streamlit)."""
     from scanpath_studio import __version__
 
-    return json.dumps(
-        {
-            "kind": DESIGNS_FILE_KIND,
-            "schema": DESIGNS_FILE_SCHEMA,
-            "app": {"name": "Scanpath Studio", "version": __version__},
-            "designs": {name: dict(values) for name, values in designs.items()},
-        },
-        indent=2,
-    )
+    body = {"designs": {name: dict(values) for name, values in designs.items()}}
+    return json.dumps(envelope(DESIGNS_FILE, body, app=__version__), indent=2)
 
 
 def sanitize_design(values: dict) -> tuple[dict, list[str]]:
@@ -1496,22 +1522,10 @@ def designs_from_json(text: str, *, report: list[str] | None = None) -> dict[str
     file written by a newer version). Raises ``ValueError`` for anything that
     is not a designs file.
     """
-    data = json.loads(text)
-    if not isinstance(data, dict) or data.get("kind") != DESIGNS_FILE_KIND:
-        raise ValueError("not a Scanpath Studio designs file")
-    raw = data.get("designs")
+    notes = report if report is not None else []
+    raw = decode(DESIGNS_FILE, json.loads(text), notes).get("designs")
     if not isinstance(raw, dict):
         raise ValueError("the file contains no saved designs")
-    try:
-        schema = int(data.get("schema", 1))
-    except (TypeError, ValueError, OverflowError):
-        schema = 1
-    notes = report if report is not None else []
-    if schema > DESIGNS_FILE_SCHEMA:
-        notes.append(
-            "The file is from a newer version, so settings this version "
-            "doesn't know were skipped"
-        )
     designs: dict[str, dict] = {}
     for name, values in raw.items():
         clean = " ".join(str(name).split())[:60]
@@ -1519,13 +1533,8 @@ def designs_from_json(text: str, *, report: list[str] | None = None) -> dict[str
             if clean:
                 notes.append(f"{clean}: not a design, skipped")
             continue
-        design = {
-            str(key): value for key, value in values.items() if _is_design_key(key)
-        }
-        if schema < 2:
-            design = keep_legacy_marker_scale(design)
         # A design saved before a key was renamed holds the old name.
-        design, skipped = sanitize_design(rename_legacy_keys(design))
+        design, skipped = sanitize_design(rename_legacy_keys(_design_values(values)))
         designs[clean] = design
         if skipped:
             notes.append(
@@ -1547,7 +1556,7 @@ def _import_designs() -> None:
     report: list[str] = []
     try:
         incoming = designs_from_json(uploaded.getvalue().decode("utf-8"), report=report)
-    except (ValueError, UnicodeDecodeError):
+    except (ValueError, UnicodeDecodeError, RecursionError):
         st.session_state[_DESIGN_IMPORT_NOTE_KEY] = (
             "error:Choose a file saved with **My presets** → **Export**."
         )

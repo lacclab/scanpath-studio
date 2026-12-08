@@ -10,8 +10,15 @@ import pandas as pd
 
 from .aggregation import MEASURES
 from .analysis_recipe import jsonable
+from .documents import DocumentFormat, decode, envelope
 
-_KIND = "scanpath-studio/cohort-snapshot"
+COHORT_SNAPSHOT = DocumentFormat(
+    name="cohort snapshot",
+    version=1,
+    not_this="Choose a version 1 Scanpath Studio cohort snapshot.",
+    version_key="version",
+    kind="scanpath-studio/cohort-snapshot",
+)
 _KEYS = ("participant_id", "trial_id", "screen_id", "word_id")
 
 
@@ -34,26 +41,20 @@ def profile_snapshot(
     rows: pd.DataFrame, table: pd.DataFrame, csv: bytes, choices: dict
 ) -> dict:
     """A data-bearing snapshot, written separately from the portable analysis recipe."""
-    return {
-        "kind": _KIND,
-        "version": 1,
+    body = {
         "choices": jsonable(choices),
         "observations": _records(rows),
         "profile": _records(table),
         "csv_sha256": hashlib.sha256(csv).hexdigest(),
     }
+    return envelope(COHORT_SNAPSHOT, body)
 
 
 def compare_profiles(before: dict, after: dict) -> tuple[pd.DataFrame, str]:
     """Compare observations at their recorded grain, ignoring source row order."""
 
     def group(snapshot):
-        if (
-            not isinstance(snapshot, dict)
-            or snapshot.get("kind") != _KIND
-            or snapshot.get("version") != 1
-        ):
-            raise ValueError("Choose a version 1 Scanpath Studio cohort snapshot.")
+        snapshot = decode(COHORT_SNAPSHOT, snapshot)
         rows = snapshot.get("observations")
         if not isinstance(rows, list) or not isinstance(snapshot.get("profile"), list):
             raise ValueError(

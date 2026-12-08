@@ -146,14 +146,39 @@ def test_stale_targets_ignore_punctuation_and_case():
     assert unresolved_targets(stale, old, events) == {}
 
 
-def test_the_downloaded_file_round_trips(tmp_path):
+def test_save_uses_edits_submitted_with_the_button():
+    at = _custom_draft()
+    at.text_area(key=editor_key(at, "author_text")).set_value("Read it twice!")
+    at.checkbox(key=editor_key(at, "author_right_to_left")).check()
+    next(box for box in at.text_input if box.label == "Dataset name").set_value("RTL")
+    _button(at, "Save dataset").click().run()
+    assert not at.exception
+    saved = at.session_state["_datasets"]["RTL"]
+    document = parse_authoring_document(saved["authoring"])
+    assert document.text == "Read it twice!"
+    assert document.layout["right_to_left"] == 1
+    assert saved["words"].iloc[0]["x"] > saved["words"].iloc[-1]["x"]
+    assert saved["fixations"].iloc[0]["duration_ms"] == 987.0
+
+
+def test_the_downloaded_file_round_trips(tmp_path, monkeypatch):
+    from streamlit.delta_generator import DeltaGenerator
+
+    downloads = {}
+    real_download = DeltaGenerator.download_button
+
+    def capture(host, label, **kwargs):
+        downloads[label] = kwargs["data"]
+        return real_download(host, label, **kwargs)
+
+    monkeypatch.setattr(DeltaGenerator, "download_button", capture)
     at = _custom_draft()
     download = next(
         element
         for element in at.download_button
         if "Download draft (JSON)" in str(element.proto.label)
     )
-    payload = at.session_state["_author_save_payload"]["authoring"]
+    payload = downloads["Download draft (JSON)"]
     assert download.proto.label == "Download draft (JSON)"
     document = parse_authoring_document(payload)
     assert document.text == at.text_area(key=editor_key(at, "author_text")).value

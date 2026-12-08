@@ -1644,9 +1644,7 @@ class TestDatasetRename:
             "tags": [],
             "note": "",
         }
-        _session["_author_save_payload"] = {"words": None}
-        _session["author_save_name"] = "My reading"
-        app._save_authored_dataset("author_save_name")
+        app._save_authored_dataset("My reading", {"words": None})
         assert "My reading" in _session["_datasets"]
         assert _session[annotations_mod.OWNER_KEY] == "My reading"
         assert not annotations_mod.activate_dataset(_session, "My reading")

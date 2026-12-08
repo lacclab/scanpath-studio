@@ -56,12 +56,10 @@ class TestTheNoteIsOnEverySurface:
         from scanpath_studio.constants import CITATION
 
         def script():
-            import streamlit as st
+            from scanpath_studio import app, dialogs
 
-            from scanpath_studio import app, feedback
-
-            if st.session_state.get(feedback._REQUESTED_KEY):
-                feedback.maybe_show_feedback()
+            if dialogs.armed() == dialogs.Feedback():
+                app._show_page_dialog("")
             else:
                 app._about_dialog()
 

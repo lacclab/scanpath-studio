@@ -5852,13 +5852,9 @@ def prepare_fix_range(
     restored onto whatever trial is open, where a fixation window means even
     less than it does on a link.
 
-    ``single_fix_range_user_set`` itself is deliberately **not** wire format,
-    for the same reason as the checkbox above: it
-    records that *this* user moved *this* slider, which has no referent on the
-    other three surfaces, and a recipient re-derives it here anyway (the
-    ``setdefault`` in the explicit-value branch below). It is nonetheless
-    load-bearing for the ``fix_range`` emission, so if it is ever persisted into
-    a saved config it must be added to ``session_keys.PLOT_CONFIG_STATE_KEYS``.
+    The link and file writers use ``single_fix_range_user_set`` to distinguish
+    a chosen window from the trial's full range. Restoring a saved window also
+    restores that distinction.
     """
     if fixations is None:
         return None

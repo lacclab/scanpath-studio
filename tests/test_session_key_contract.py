@@ -143,9 +143,24 @@ def test_url_bounded_state_keys_frozen():
     """
     from scanpath_studio.url_state import _URL_BOUNDED
 
+    released = Path(__file__).with_name("fixtures") / "released_link_fields.json"
+    groups = json.loads(released.read_text())
+    numeric = {
+        key
+        for kind in ("INT", "FLOAT", "INT_RANGE", "FLOAT_RANGE")
+        for key in groups[kind].values()
+    }
+    # Data and the playback-speed choices supply these limits at runtime.
+    data_or_choice = {
+        "global_fixation_color_range",
+        "global_heatmap_color_range",
+        "single_compare_fix_range",
+        "single_fix_range",
+        "single_playback_speed",
+    }
     _assert_frozen(
         set(_URL_BOUNDED),
-        sk.URL_BOUNDED_STATE_KEYS,
+        frozenset(numeric - data_or_choice),
         what="URL-clamped session keys",
         where="url_state._URL_BOUNDED",
     )
@@ -153,20 +168,24 @@ def test_url_bounded_state_keys_frozen():
 
 def test_plot_config_layer_keys_frozen():
     """The saved config's ``layers`` block uses its own names — pin both sides."""
-    from scanpath_studio.url_state import _PLOT_CONFIG_LAYER_KEYS
+    from scanpath_studio.settings_document import LAYER_STATE_KEYS
 
-    live = dict(_PLOT_CONFIG_LAYER_KEYS)
-    frozen = dict(sk.PLOT_CONFIG_LAYER_KEYS)
-    _assert_frozen(
-        set(live),
-        frozenset(frozen),
-        what="saved-config `layers` keys",
-        where="url_state._PLOT_CONFIG_LAYER_KEYS",
-    )
-    assert live == frozen, (
-        "a saved-config layer name now points at a different session key: "
-        f"{ {k: (frozen[k], live[k]) for k in frozen if live.get(k) != frozen[k]} }"
-    )
+    assert LAYER_STATE_KEYS == {
+        "words": "global_show_words",
+        "word_labels": "global_show_labels",
+        "stimulus": "global_show_stimulus",
+        "fixations": "global_show_fix",
+        "order_labels": "global_show_order",
+        "saccades": "global_show_saccades",
+        "saccade_arrows": "global_show_saccade_arrows",
+        "heatmap": "global_show_heatmap",
+        "raw_gaze": "global_show_raw_gaze",
+        "stimulus_image": "global_show_stimulus_image",
+        "full_monitor": "global_fit_to_monitor",
+        "autoplay": "global_anim_autoplay",
+        "grow_fixations": "global_anim_grow_fixations",
+        "fade_fixations": "global_anim_fade_fixations",
+    }
 
 
 def test_plot_config_schema_version_pinned():
@@ -497,8 +516,8 @@ def _restore_config_app():
 
     from scanpath_studio.constants import SACCADE_CLASS_EDITABLE
     from scanpath_studio.controls import color_field_options, numeric_field_options
+    from scanpath_studio.settings_document import LAYER_STATE_KEYS
     from scanpath_studio.url_state import (
-        _PLOT_CONFIG_LAYER_KEYS,
         _restore_plot_config,
         apply_pending_preprocessing,
     )
@@ -528,7 +547,7 @@ def _restore_config_app():
     config = {
         "schema": st.session_state["_schema"],
         "column_mapping": {"col_map_fix_participant": "participant_id"},
-        "layers": {key: True for key in _PLOT_CONFIG_LAYER_KEYS},
+        "layers": {key: True for key in LAYER_STATE_KEYS},
         "coloring": {
             "palette": "Default (colorblind-safe)",
             "color_by": color_by,

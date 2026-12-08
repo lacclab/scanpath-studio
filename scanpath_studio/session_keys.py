@@ -43,38 +43,13 @@ from .link_fields import WireType, released_fields
 # Every one of these round-trips through BOTH the share link and the saved
 # config.
 # ---------------------------------------------------------------------------
-GLOBAL_SHOW_WORDS = "global_show_words"
-# The ⬚ Word boxes section's style: outline + its opacity, fill + its opacity.
-GLOBAL_WORD_BOX_COLOR = "global_word_box_color"
-GLOBAL_WORD_BOX_LINE_OPACITY = "global_word_box_line_opacity"
-GLOBAL_WORD_BOX_FILL_COLOR = "global_word_box_fill_color"
-GLOBAL_WORD_BOX_FILL_OPACITY = "global_word_box_fill_opacity"
-GLOBAL_SHOW_LABELS = "global_show_labels"
-# 📄 Stimulus → Text → Redact: a block over each word instead of the word.
-GLOBAL_REDACT_TEXT = "global_redact_text"
-# The 📄 Stimulus section's master switch.
-GLOBAL_SHOW_STIMULUS = "global_show_stimulus"
 GLOBAL_SHOW_FIX = "global_show_fix"
-GLOBAL_SHOW_ORDER = "global_show_order"
-GLOBAL_SHOW_SACCADES = "global_show_saccades"
-GLOBAL_SHOW_SACCADE_ARROWS = "global_show_saccade_arrows"
-GLOBAL_SACCADE_TYPE_LEGEND = "global_saccade_type_legend"
-GLOBAL_SHOW_COLOR_LEGEND = "global_show_color_legend"
-#: The note naming the highlighted words (Figure → Legends).
-GLOBAL_SHOW_HIGHLIGHT_LEGEND = "global_show_highlight_legend"
 # Snap to line and where on the line. The older "Snap above words" key,
 # `global_fixation_snap_to_word`, is still read — see `LEGACY_SESSION_KEYS`.
 GLOBAL_FIXATION_SNAP_TO_LINE = "global_fixation_snap_to_line"
-GLOBAL_FIXATION_SNAP_POSITION = "global_fixation_snap_position"
-GLOBAL_ANIM_AUTOPLAY = "global_anim_autoplay"
-# The replay's current fixation grows over its duration; earlier ones fade.
-GLOBAL_ANIM_GROW_FIXATIONS = "global_anim_grow_fixations"
-GLOBAL_ANIM_FADE_FIXATIONS = "global_anim_fade_fixations"
 # How small a growing fixation starts, and how faint a faded one is.
 GLOBAL_ANIM_GROW_START = "global_anim_grow_start"
 GLOBAL_ANIM_FADE_OPACITY = "global_anim_fade_opacity"
-GLOBAL_SHOW_HEATMAP = "global_show_heatmap"
-GLOBAL_SHOW_RAW_GAZE = "global_show_raw_gaze"
 # Raw gaze's own style.
 GLOBAL_RAW_GAZE_COLOR = "global_raw_gaze_color"
 GLOBAL_RAW_GAZE_MARKER_SIZE = "global_raw_gaze_marker_size"
@@ -83,82 +58,19 @@ GLOBAL_RAW_GAZE_OPACITY = "global_raw_gaze_opacity"
 # switch and style.
 GLOBAL_SHOW_FIXATION_COLORBAR = "global_show_fixation_colorbar"
 GLOBAL_SHOW_HEATMAP_COLORBAR = "global_show_heatmap_colorbar"
-GLOBAL_HOLLOW_FIXATIONS = "global_hollow_fixations"
-GLOBAL_SCALE_TEXT_TO_BOXES = "global_scale_text_to_boxes"
-GLOBAL_COLOR_BY = "global_color_by"
-GLOBAL_HEATMAP_STYLE = "global_heatmap_style"
-# The Smoothed heatmap's blur: automatic, or a fixed σ in px.
-GLOBAL_HEATMAP_SIGMA_AUTO = "global_heatmap_sigma_auto"
-GLOBAL_HEATMAP_SIGMA_PX = "global_heatmap_sigma_px"
-GLOBAL_HEATMAP_NORM = "global_heatmap_norm"
-GLOBAL_HEATMAP_METRIC = "global_heatmap_metric"
-GLOBAL_CRITICAL_SPAN_STYLE = "global_critical_span_style"
-GLOBAL_HIGHLIGHT_COLUMN = "global_highlight_column"
-GLOBAL_X_FIELD = "global_x_field"
-GLOBAL_Y_FIELD = "global_y_field"
-# Run a chart axis the other way (chart axes only).
-GLOBAL_REVERSE_X_AXIS = "global_reverse_x_axis"
-GLOBAL_REVERSE_Y_AXIS = "global_reverse_y_axis"
-GLOBAL_SACCADE_STYLE = "global_saccade_style"
-GLOBAL_SACCADE_RENDER_MODE = "global_saccade_render_mode"
-# Vertical drift correction.
-GLOBAL_ALIGN_ALGORITHM = "global_align_algorithm"
-GLOBAL_ALIGN_CONNECTORS = "global_align_connectors"
-GLOBAL_ILLUSTRATION_LABEL = "global_illustration_label"
-GLOBAL_ILLUSTRATION_TEXT = "global_illustration_text"
-GLOBAL_PREPROC_ENABLED = "global_preproc_enabled"
-GLOBAL_PREPROC_BLINK_ADJACENT = "global_preproc_blink_adjacent"
-GLOBAL_PREPROC_SHORT_POLICY = "global_preproc_short_policy"
-GLOBAL_PREPROC_SHORT_THRESHOLD_MS = "global_preproc_short_threshold_ms"
 GLOBAL_PREPROC_MERGE_DISTANCE_CHARS = "global_preproc_merge_distance_chars"
-GLOBAL_FIXATION_SYMBOL = "global_fixation_symbol"
-GLOBAL_FIXATION_COLOR = "global_fixation_color"
-GLOBAL_PALETTE = "global_palette"
-GLOBAL_FIXATION_COLORSCALE = "global_fixation_colorscale"
-GLOBAL_HEATMAP_COLORSCALE = "global_heatmap_colorscale"
-GLOBAL_SACCADE_COLOR = "global_saccade_color"
-GLOBAL_SACCADE_COLOR_MODE = "global_saccade_color_mode"
-GLOBAL_SACCADE_CLASS_COLOR_FORWARD = "global_saccade_class_color_forward"
-GLOBAL_SACCADE_CLASS_COLOR_SKIP = "global_saccade_class_color_skip"
-GLOBAL_SACCADE_CLASS_COLOR_REFIXATION = "global_saccade_class_color_refixation"
-GLOBAL_SACCADE_CLASS_COLOR_RETURN_SWEEP = "global_saccade_class_color_return_sweep"
-GLOBAL_SACCADE_CLASS_COLOR_REGRESSION = "global_saccade_class_color_regression"
-# The saccade reading-class *filter* (which classes are drawn at all),
-# a list of class names. Wire format because a "regressions only" figure is
-# exactly the kind of view a link or a saved config exists to reproduce.
-GLOBAL_SACCADE_CLASSES = "global_saccade_classes"
 GLOBAL_ORDER_FONT_COLOR = "global_order_font_color"
-GLOBAL_TEXT_COLOR = "global_text_color"
-GLOBAL_HIGHLIGHT_TEXT_COLOR = "global_highlight_text_color"
-GLOBAL_BG_CHOICE = "global_bg_choice"
-GLOBAL_BG_CUSTOM = "global_bg_custom"
-GLOBAL_FONT_FAMILY = "global_font_family"
 GLOBAL_WORD_HOVER_MEASURE = "global_word_hover_measure"
 GLOBAL_WORD_HOVER_FIELDS = "global_word_hover_fields"
 GLOBAL_FIXATION_HOVER_FIELDS = "global_fixation_hover_fields"
 GLOBAL_ORDER_FONT_SIZE = "global_order_font_size"
 # Where the fixation index sits on its marker: above, inside or below.
 GLOBAL_ORDER_LABEL_POSITION = "global_order_label_position"
-GLOBAL_GAZE_HISTORY = "global_gaze_history"
-GLOBAL_GAZE_TRAIL_MS = "global_gaze_trail_ms"
-GLOBAL_GAZE_HOLD = "global_gaze_hold"
-GLOBAL_GAZE_FADE = "global_gaze_fade"
-GLOBAL_ANIM_GRID_STEP_MS = "global_anim_grid_step_ms"
-GLOBAL_ANIM_MAX_FRAMES = "global_anim_max_frames"
-GLOBAL_LINE_SPACING = "global_line_spacing"
-GLOBAL_SACCADE_WIDTH = "global_saccade_width"
 # The saccade lines' and arrows' opacity.
 GLOBAL_SACCADE_OPACITY = "global_saccade_opacity"
 GLOBAL_FIXATION_OPACITY = "global_fixation_opacity"
-GLOBAL_STIMULUS_IMAGE_OPACITY = "global_stimulus_image_opacity"
-GLOBAL_STIMULUS_IMAGE_OFFSET_X = "global_stimulus_image_offset_x"
-GLOBAL_STIMULUS_IMAGE_OFFSET_Y = "global_stimulus_image_offset_y"
-GLOBAL_STIMULUS_IMAGE_SCALE = "global_stimulus_image_scale"
-GLOBAL_MARKER_SIZE_RANGE = "global_marker_size_range"
 # The fixed duration scale: curve (or "relative"), its ms bounds, and its key.
 GLOBAL_MARKER_SIZE_SCALE = "global_marker_size_scale"
-GLOBAL_MARKER_DURATION_RANGE = "global_marker_duration_range"
-GLOBAL_DURATION_SIZE_LEGEND = "global_duration_size_legend"
 # Figure → Legends: where each legend sits. One key per legend and
 # part, ``global_legend_<kind>_{position,arrangement,size}``, for the kinds in
 # `constants.LEGEND_KINDS` (spelled out here, as everything in this file is).
@@ -168,22 +80,9 @@ LEGEND_STATE_KEYS = frozenset(
     for kind in LEGEND_KIND_NAMES
     for part in ("position", "arrangement", "size")
 )
-GLOBAL_FIXATION_COLOR_RANGE = "global_fixation_color_range"
-GLOBAL_HEATMAP_COLOR_RANGE = "global_heatmap_color_range"
-GLOBAL_SHOW_STIMULUS_IMAGE = "global_show_stimulus_image"
-GLOBAL_FIT_TO_MONITOR = "global_fit_to_monitor"
-# Optional screen-coordinate grid and its automatic/manual interval.
-GLOBAL_SHOW_COORDINATE_GRID = "global_show_coordinate_grid"
-GLOBAL_COORDINATE_GRID_AUTO = "global_coordinate_grid_auto"
-GLOBAL_COORDINATE_GRID_SPACING = "global_coordinate_grid_spacing"
-# Crop to data's margin — automatic, or a number of screen px.
-GLOBAL_CROP_MARGIN_AUTO = "global_crop_margin_auto"
-GLOBAL_CROP_MARGIN_PX = "global_crop_margin_px"
 # Title/caption on the figure.
 GLOBAL_SHOW_TITLE = "global_show_title"
 GLOBAL_SHOW_CAPTION = "global_show_caption"
-GLOBAL_TITLE_PATTERN = "global_title_pattern"
-GLOBAL_CAPTION_PATTERN = "global_caption_pattern"
 # The "Made with Scanpath Studio" credit line under the plot.
 GLOBAL_SHOW_CREDIT = "global_show_credit"
 # Colour-bar styling, the span border colour, the fixation flags (one
@@ -195,7 +94,6 @@ GLOBAL_FIXATION_COLORBAR_TICKFONT_SIZE = "global_fixation_colorbar_tickfont_size
 GLOBAL_HEATMAP_COLORBAR_ORIENTATION = "global_heatmap_colorbar_orientation"
 GLOBAL_HEATMAP_COLORBAR_TICKANGLE = "global_heatmap_colorbar_tickangle"
 GLOBAL_HEATMAP_COLORBAR_TICKFONT_SIZE = "global_heatmap_colorbar_tickfont_size"
-GLOBAL_SPAN_BORDER_COLOR = "global_span_border_color"
 # The finer design choices. Each one's link param is its key without
 # `global_` (`DESIGN_*_PARAMS`), and the settings file keeps them by the same
 # names in its `design` section.
@@ -252,34 +150,8 @@ DESIGN_FLOAT_PARAMS: Mapping[str, str] = MappingProxyType(
         "heatmap_colorbar_length": GLOBAL_HEATMAP_COLORBAR_LENGTH,
     }
 )
-GLOBAL_FIXCLASS_SHORT_MODE = "global_fixclass_short_mode"
-GLOBAL_FIXCLASS_SHORT_THRESHOLD_MS = "global_fixclass_short_threshold_ms"
-GLOBAL_FIXCLASS_SHORT_SYMBOL = "global_fixclass_short_symbol"
-GLOBAL_FIXCLASS_SHORT_COLOR = "global_fixclass_short_color"
-GLOBAL_FIXCLASS_LONG_MODE = "global_fixclass_long_mode"
-GLOBAL_FIXCLASS_LONG_THRESHOLD_MS = "global_fixclass_long_threshold_ms"
-GLOBAL_FIXCLASS_LONG_SYMBOL = "global_fixclass_long_symbol"
-GLOBAL_FIXCLASS_LONG_COLOR = "global_fixclass_long_color"
-GLOBAL_FIXCLASS_OOB_MODE = "global_fixclass_oob_mode"
-GLOBAL_FIXCLASS_OOB_SYMBOL = "global_fixclass_oob_symbol"
-GLOBAL_FIXCLASS_OOB_COLOR = "global_fixclass_oob_color"
-GLOBAL_FIXCLASS_BLINK_MODE = "global_fixclass_blink_mode"
-GLOBAL_FIXCLASS_BLINK_SYMBOL = "global_fixclass_blink_symbol"
-GLOBAL_FIXCLASS_BLINK_COLOR = "global_fixclass_blink_color"
-GLOBAL_SHOW_COMPARE_LEGEND = "global_show_compare_legend"
 
 # --- The recording setup ----------------------------------------------------
-# On the link, each one is emitted only when it differs from what the
-# recipient's own session would resolve for the same source (see
-# `URL_OPTIONAL_PARAMS`).
-GLOBAL_BASE_FONT_SIZE = "global_base_font_size"
-GLOBAL_CANVAS_WIDTH = "global_canvas_width"
-GLOBAL_CANVAS_HEIGHT = "global_canvas_height"
-GLOBAL_MONITOR_WIDTH_MM = "global_monitor_width_mm"
-GLOBAL_VIEWING_DISTANCE_MM = "global_viewing_distance_mm"
-GLOBAL_DISPLAY_DPI = "global_display_dpi"
-GLOBAL_STIMULUS_FONT_PT = "global_stimulus_font_pt"
-GLOBAL_USE_STIMULUS_FONT_PT = "global_use_stimulus_font_pt"
 
 # --- Export → Current figure's print size -----------------------------------
 # Not `global_*`: the size a file is written at is not part of a design. On the
@@ -351,29 +223,6 @@ DESIGN_PRESETS = "_design_presets"
 # section (✏️ Edit dataset → Download setup file) and stored the same way in the
 # recovery cache; the prefix is the contract, the suffixes are data-dependent.
 COLUMN_MAPPING_PREFIX = "col_map_"
-
-# --- Per-scanpath comparison styling (config `compare` list) ----------------
-# Templates, not keys: the list index is substituted at read/write time.
-CMP_FIX_COLOR = "cmp{idx}_fix_color"
-CMP_SACCADE_COLOR = "cmp{idx}_saccade_color"
-CMP_SACCADE_STYLE = "cmp{idx}_saccade_style"
-CMP_SACCADE_WIDTH = "cmp{idx}_saccade_width"
-CMP_MARKER_SIZE_RANGE = "cmp{idx}_marker_size_range"
-CMP_HOLLOW = "cmp{idx}_hollow"
-CMP_OPACITY = "cmp{idx}_opacity"
-# The A/B legend label override ("" = the auto "participant · trial").
-CMP_LABEL_PATTERN = "cmp{idx}_label_pattern"
-# The word-box outline override ("" = the scanpath's own fixation colour).
-CMP_BOX_COLOR = "cmp{idx}_box_color"
-# The word-box fill override ("" = the figure's `global_word_box_fill_color`).
-CMP_BOX_FILL_COLOR = "cmp{idx}_box_fill_color"
-# The word-box outline's / fill's opacity (absent = the figure's).
-CMP_BOX_LINE_OPACITY = "cmp{idx}_box_line_opacity"
-CMP_BOX_FILL_OPACITY = "cmp{idx}_box_fill_opacity"
-# The raw-gaze sample colour override ("" = the scanpath's own fixation colour).
-CMP_RAW_GAZE_COLOR = "cmp{idx}_raw_gaze_color"
-# The heatmap colour-scale override ("" = the figure's `global_heatmap_colorscale`).
-CMP_HEATMAP_COLORSCALE = "cmp{idx}_heatmap_colorscale"
 
 # --- Scanpath B's own filters in Compare ------------------------------------
 # A's filters are the rail's ordinary ones (`global_fixclass_*`,
@@ -621,25 +470,6 @@ SHARE_INT_RANGE_PARAMS = released_fields(WireType.INT_RANGE)
 SHARE_FLOAT_RANGE_PARAMS = released_fields(WireType.FLOAT_RANGE)
 
 
-PLOT_CONFIG_LAYER_KEYS: Mapping[str, str] = MappingProxyType(
-    {
-        "words": GLOBAL_SHOW_WORDS,
-        "word_labels": GLOBAL_SHOW_LABELS,
-        "stimulus": GLOBAL_SHOW_STIMULUS,
-        "fixations": GLOBAL_SHOW_FIX,
-        "order_labels": GLOBAL_SHOW_ORDER,
-        "saccades": GLOBAL_SHOW_SACCADES,
-        "saccade_arrows": GLOBAL_SHOW_SACCADE_ARROWS,
-        "heatmap": GLOBAL_SHOW_HEATMAP,
-        "raw_gaze": GLOBAL_SHOW_RAW_GAZE,
-        "stimulus_image": GLOBAL_SHOW_STIMULUS_IMAGE,
-        "full_monitor": GLOBAL_FIT_TO_MONITOR,
-        "autoplay": GLOBAL_ANIM_AUTOPLAY,
-        "grow_fixations": GLOBAL_ANIM_GROW_FIXATIONS,
-        "fade_fixations": GLOBAL_ANIM_FADE_FIXATIONS,
-    }
-)
-
 # Every viz-setting param, in every encoding — the settings half of a link.
 SHARE_PARAMS: Mapping[str, str] = MappingProxyType(
     {
@@ -690,57 +520,34 @@ URL_SELECTION_PARAMS = frozenset(
 # styles only alongside a `compare=` — they restore nothing without one.
 SETUP_PARAMS: Mapping[str, str] = MappingProxyType(
     {
-        "canvas_width": GLOBAL_CANVAS_WIDTH,
-        "canvas_height": GLOBAL_CANVAS_HEIGHT,
-        "base_font_size": GLOBAL_BASE_FONT_SIZE,
-        "monitor_width_mm": GLOBAL_MONITOR_WIDTH_MM,
-        "viewing_distance_mm": GLOBAL_VIEWING_DISTANCE_MM,
-        "display_dpi": GLOBAL_DISPLAY_DPI,
-        "stimulus_font_pt": GLOBAL_STIMULUS_FONT_PT,
-        "use_stimulus_font_pt": GLOBAL_USE_STIMULUS_FONT_PT,
+        name: SHARE_PARAMS[name]
+        for name in (
+            "canvas_width",
+            "canvas_height",
+            "base_font_size",
+            "monitor_width_mm",
+            "viewing_distance_mm",
+            "display_dpi",
+            "stimulus_font_pt",
+            "use_stimulus_font_pt",
+        )
     }
 )
-#: B's filters travel on the terms of B's styles: only beside a
-#: `compare=`, and only when they differ from a fresh session's.
 COMPARE_B_FILTER_PARAMS: Mapping[str, str] = MappingProxyType(
     {
-        "cmp_b_saccade_classes": CMP_B_SACCADE_CLASSES,
-        "cmp_b_fixclass_short_mode": CMP_B_FIXCLASS_SHORT_MODE,
-        "cmp_b_fixclass_short_threshold_ms": CMP_B_FIXCLASS_SHORT_THRESHOLD_MS,
-        "cmp_b_fixclass_long_mode": CMP_B_FIXCLASS_LONG_MODE,
-        "cmp_b_fixclass_long_threshold_ms": CMP_B_FIXCLASS_LONG_THRESHOLD_MS,
-        "cmp_b_fixclass_oob_mode": CMP_B_FIXCLASS_OOB_MODE,
-        "cmp_b_fixclass_blink_mode": CMP_B_FIXCLASS_BLINK_MODE,
+        name: key
+        for name, key in SHARE_PARAMS.items()
+        if key in COMPARE_B_FILTER_STATE_KEYS
     }
 )
-#: Export → Current figure's print size. On the link only while a
-#: width is set: without one the PNG is drawn at the screen size, the default.
 EXPORT_PARAMS: Mapping[str, str] = MappingProxyType(
-    {
-        "export_width": EXPORT_FIGURE_WIDTH,
-        "export_width_unit": EXPORT_FIGURE_WIDTH_UNIT,
-        "export_dpi": EXPORT_FIGURE_DPI,
-    }
+    {name: key for name, key in SHARE_PARAMS.items() if key.startswith("export_")}
 )
 COMPARE_STYLE_PARAMS: Mapping[str, str] = MappingProxyType(
     {
-        **compare_style_params(
-            "fix_color",
-            "saccade_color",
-            "saccade_style",
-            "saccade_width",
-            "marker_size_range",
-            "hollow",
-            "opacity",
-            "label_pattern",
-            "box_color",
-            "box_fill_color",
-            "box_line_opacity",
-            "box_fill_opacity",
-            "raw_gaze_color",
-            "heatmap_colorscale",
-        ),
-        **COMPARE_B_FILTER_PARAMS,
+        name: key
+        for name, key in SHARE_PARAMS.items()
+        if key.startswith(("cmp0_", "cmp1_"))
     }
 )
 
@@ -824,69 +631,6 @@ SHARE_QUERY_PARAMS = (
     - URL_LEGACY_PARAMS
 )
 
-# Session keys `_URL_BOUNDED` clamps on the way in (a hand-crafted link with an
-# out-of-range value would otherwise crash the widget on render).
-URL_BOUNDED_STATE_KEYS = frozenset(
-    {
-        *DESIGN_INT_PARAMS.values(),
-        *DESIGN_FLOAT_PARAMS.values(),
-        GLOBAL_LINE_SPACING,
-        GLOBAL_SACCADE_WIDTH,
-        GLOBAL_SACCADE_OPACITY,
-        GLOBAL_ORDER_FONT_SIZE,
-        GLOBAL_GAZE_TRAIL_MS,
-        GLOBAL_ANIM_GRID_STEP_MS,
-        GLOBAL_ANIM_MAX_FRAMES,
-        GLOBAL_MARKER_SIZE_RANGE,
-        GLOBAL_MARKER_DURATION_RANGE,
-        GLOBAL_FIXATION_OPACITY,
-        GLOBAL_FIXATION_SNAP_POSITION,
-        GLOBAL_STIMULUS_IMAGE_OPACITY,
-        GLOBAL_STIMULUS_IMAGE_OFFSET_X,
-        GLOBAL_STIMULUS_IMAGE_OFFSET_Y,
-        GLOBAL_STIMULUS_IMAGE_SCALE,
-        GLOBAL_HEATMAP_SIGMA_PX,
-        GLOBAL_PREPROC_SHORT_THRESHOLD_MS,
-        GLOBAL_PREPROC_MERGE_DISTANCE_CHARS,
-        GLOBAL_COORDINATE_GRID_SPACING,
-        GLOBAL_CROP_MARGIN_PX,
-        GLOBAL_RAW_GAZE_MARKER_SIZE,
-        GLOBAL_RAW_GAZE_OPACITY,
-        GLOBAL_WORD_BOX_LINE_OPACITY,
-        GLOBAL_WORD_BOX_FILL_OPACITY,
-        GLOBAL_FIXATION_COLORBAR_TICKANGLE,
-        GLOBAL_FIXATION_COLORBAR_TICKFONT_SIZE,
-        GLOBAL_HEATMAP_COLORBAR_TICKANGLE,
-        GLOBAL_HEATMAP_COLORBAR_TICKFONT_SIZE,
-        GLOBAL_FIXCLASS_SHORT_THRESHOLD_MS,
-        GLOBAL_FIXCLASS_LONG_THRESHOLD_MS,
-        CMP_B_FIXCLASS_SHORT_THRESHOLD_MS,
-        CMP_B_FIXCLASS_LONG_THRESHOLD_MS,
-        # The recording setup's numeric keys.
-        GLOBAL_CANVAS_WIDTH,
-        GLOBAL_CANVAS_HEIGHT,
-        GLOBAL_BASE_FONT_SIZE,
-        GLOBAL_MONITOR_WIDTH_MM,
-        GLOBAL_VIEWING_DISTANCE_MM,
-        GLOBAL_DISPLAY_DPI,
-        GLOBAL_STIMULUS_FONT_PT,
-        # Export print size.
-        EXPORT_FIGURE_WIDTH,
-        EXPORT_FIGURE_DPI,
-        *(
-            template.format(idx=idx)
-            for template in (
-                CMP_SACCADE_WIDTH,
-                CMP_MARKER_SIZE_RANGE,
-                CMP_OPACITY,
-                CMP_BOX_LINE_OPACITY,
-                CMP_BOX_FILL_OPACITY,
-            )
-            for _side, idx in COMPARE_STYLE_SIDES
-        ),
-    }
-)
-
 # Session keys a deep link seeds beyond the viz settings: the trial picker, the
 # public-OneStop source options, and `_deeplink_participant`, the one-shot
 # capture the OneStop shard fast-path keys off.
@@ -921,187 +665,12 @@ URL_SEEDED_STATE_KEYS = frozenset(
 # this constant) is the failure the contract test catches.
 PLOT_CONFIG_SCHEMA_VERSION = 11
 
-# `cmp{idx}_*` templates the config's `compare` list restores, per entry.
-COMPARE_STATE_KEY_TEMPLATES = frozenset(
-    {
-        CMP_FIX_COLOR,
-        CMP_SACCADE_COLOR,
-        CMP_SACCADE_STYLE,
-        CMP_SACCADE_WIDTH,
-        CMP_MARKER_SIZE_RANGE,
-        CMP_HOLLOW,
-        CMP_OPACITY,
-        CMP_LABEL_PATTERN,
-        CMP_BOX_COLOR,
-        CMP_BOX_FILL_COLOR,
-        CMP_BOX_LINE_OPACITY,
-        CMP_BOX_FILL_OPACITY,
-        CMP_RAW_GAZE_COLOR,
-        CMP_HEATMAP_COLORSCALE,
-    }
-)
-
-# Every `global_*` session key `_restore_plot_config` writes from a complete,
-# fully-valid saved config. Anything missing here that the reader writes (or
-# vice versa) means the saved-config format moved.
-PLOT_CONFIG_STATE_KEYS = frozenset(
-    {
-        # The `design` section.
-        *DESIGN_TOGGLE_PARAMS.values(),
-        *DESIGN_COLOR_PARAMS.values(),
-        *DESIGN_INT_PARAMS.values(),
-        *DESIGN_FLOAT_PARAMS.values(),
-        # Figure → Legends.
-        *LEGEND_STATE_KEYS,
-        # layers
-        GLOBAL_SHOW_WORDS,
-        GLOBAL_SHOW_LABELS,
-        GLOBAL_SHOW_STIMULUS,
-        GLOBAL_SHOW_FIX,
-        GLOBAL_SHOW_ORDER,
-        GLOBAL_SHOW_SACCADES,
-        GLOBAL_SHOW_SACCADE_ARROWS,
-        GLOBAL_SHOW_HEATMAP,
-        GLOBAL_SHOW_RAW_GAZE,
-        GLOBAL_SHOW_STIMULUS_IMAGE,
-        GLOBAL_FIT_TO_MONITOR,
-        GLOBAL_SHOW_COORDINATE_GRID,
-        GLOBAL_COORDINATE_GRID_AUTO,
-        GLOBAL_COORDINATE_GRID_SPACING,
-        GLOBAL_CROP_MARGIN_AUTO,
-        GLOBAL_CROP_MARGIN_PX,
-        GLOBAL_ANIM_AUTOPLAY,
-        GLOBAL_ANIM_GROW_FIXATIONS,
-        GLOBAL_ANIM_FADE_FIXATIONS,
-        # coloring
-        GLOBAL_PALETTE,
-        GLOBAL_COLOR_BY,
-        GLOBAL_HEATMAP_STYLE,
-        GLOBAL_HEATMAP_SIGMA_PX,
-        GLOBAL_HEATMAP_SIGMA_AUTO,
-        GLOBAL_HEATMAP_NORM,
-        GLOBAL_HEATMAP_METRIC,
-        GLOBAL_SHOW_FIXATION_COLORBAR,
-        GLOBAL_SHOW_HEATMAP_COLORBAR,
-        GLOBAL_FIXATION_COLORSCALE,
-        GLOBAL_HEATMAP_COLORSCALE,
-        GLOBAL_FIXATION_COLOR_RANGE,
-        GLOBAL_HEATMAP_COLOR_RANGE,
-        GLOBAL_SACCADE_COLOR,
-        GLOBAL_SACCADE_STYLE,
-        GLOBAL_SACCADE_WIDTH,
-        GLOBAL_SACCADE_OPACITY,
-        GLOBAL_SACCADE_RENDER_MODE,
-        GLOBAL_SACCADE_COLOR_MODE,
-        GLOBAL_SACCADE_TYPE_LEGEND,
-        GLOBAL_SHOW_COLOR_LEGEND,
-        GLOBAL_SHOW_HIGHLIGHT_LEGEND,
-        GLOBAL_SACCADE_CLASS_COLOR_FORWARD,
-        GLOBAL_SACCADE_CLASS_COLOR_SKIP,
-        GLOBAL_SACCADE_CLASS_COLOR_REFIXATION,
-        GLOBAL_SACCADE_CLASS_COLOR_RETURN_SWEEP,
-        GLOBAL_SACCADE_CLASS_COLOR_REGRESSION,
-        GLOBAL_SACCADE_CLASSES,
-        GLOBAL_FIXATION_SNAP_TO_LINE,
-        GLOBAL_FIXATION_SNAP_POSITION,
-        GLOBAL_ALIGN_ALGORITHM,
-        GLOBAL_ALIGN_CONNECTORS,
-        GLOBAL_ILLUSTRATION_LABEL,
-        GLOBAL_ILLUSTRATION_TEXT,
-        GLOBAL_PREPROC_ENABLED,
-        GLOBAL_PREPROC_BLINK_ADJACENT,
-        GLOBAL_PREPROC_SHORT_POLICY,
-        GLOBAL_PREPROC_SHORT_THRESHOLD_MS,
-        GLOBAL_PREPROC_MERGE_DISTANCE_CHARS,
-        GLOBAL_FIXATION_SYMBOL,
-        GLOBAL_FIXATION_COLOR,
-        GLOBAL_HOLLOW_FIXATIONS,
-        GLOBAL_FIXATION_OPACITY,
-        GLOBAL_STIMULUS_IMAGE_OPACITY,
-        GLOBAL_STIMULUS_IMAGE_OFFSET_X,
-        GLOBAL_STIMULUS_IMAGE_OFFSET_Y,
-        GLOBAL_STIMULUS_IMAGE_SCALE,
-        GLOBAL_FIXATION_COLORBAR_ORIENTATION,
-        GLOBAL_FIXATION_COLORBAR_TICKANGLE,
-        GLOBAL_FIXATION_COLORBAR_TICKFONT_SIZE,
-        GLOBAL_HEATMAP_COLORBAR_ORIENTATION,
-        GLOBAL_HEATMAP_COLORBAR_TICKANGLE,
-        GLOBAL_HEATMAP_COLORBAR_TICKFONT_SIZE,
-        # sizing
-        GLOBAL_MARKER_SIZE_RANGE,
-        GLOBAL_MARKER_SIZE_SCALE,
-        GLOBAL_MARKER_DURATION_RANGE,
-        GLOBAL_DURATION_SIZE_LEGEND,
-        GLOBAL_ORDER_FONT_SIZE,
-        GLOBAL_ORDER_FONT_COLOR,
-        GLOBAL_ORDER_LABEL_POSITION,
-        GLOBAL_BASE_FONT_SIZE,
-        # animation
-        GLOBAL_GAZE_HISTORY,
-        GLOBAL_GAZE_TRAIL_MS,
-        GLOBAL_GAZE_HOLD,
-        GLOBAL_GAZE_FADE,
-        GLOBAL_ANIM_GRID_STEP_MS,
-        GLOBAL_ANIM_MAX_FRAMES,
-        # canvas_px + axes
-        GLOBAL_CANVAS_WIDTH,
-        GLOBAL_CANVAS_HEIGHT,
-        GLOBAL_MONITOR_WIDTH_MM,
-        GLOBAL_VIEWING_DISTANCE_MM,
-        GLOBAL_DISPLAY_DPI,
-        GLOBAL_STIMULUS_FONT_PT,
-        GLOBAL_USE_STIMULUS_FONT_PT,
-        GLOBAL_X_FIELD,
-        GLOBAL_Y_FIELD,
-        GLOBAL_REVERSE_X_AXIS,
-        GLOBAL_REVERSE_Y_AXIS,
-        # text
-        GLOBAL_SCALE_TEXT_TO_BOXES,
-        GLOBAL_LINE_SPACING,
-        GLOBAL_FONT_FAMILY,
-        GLOBAL_TEXT_COLOR,
-        GLOBAL_REDACT_TEXT,
-        GLOBAL_WORD_HOVER_FIELDS,
-        GLOBAL_FIXATION_HOVER_FIELDS,
-        # highlighting
-        GLOBAL_CRITICAL_SPAN_STYLE,
-        GLOBAL_HIGHLIGHT_COLUMN,
-        GLOBAL_HIGHLIGHT_TEXT_COLOR,
-        GLOBAL_BG_CHOICE,
-        GLOBAL_BG_CUSTOM,
-        GLOBAL_SPAN_BORDER_COLOR,
-        GLOBAL_FIXCLASS_SHORT_MODE,
-        GLOBAL_FIXCLASS_SHORT_THRESHOLD_MS,
-        GLOBAL_FIXCLASS_SHORT_SYMBOL,
-        GLOBAL_FIXCLASS_SHORT_COLOR,
-        GLOBAL_FIXCLASS_LONG_MODE,
-        GLOBAL_FIXCLASS_LONG_THRESHOLD_MS,
-        GLOBAL_FIXCLASS_LONG_SYMBOL,
-        GLOBAL_FIXCLASS_LONG_COLOR,
-        GLOBAL_FIXCLASS_OOB_MODE,
-        GLOBAL_FIXCLASS_OOB_SYMBOL,
-        GLOBAL_FIXCLASS_OOB_COLOR,
-        # The fourth category, blink.
-        GLOBAL_FIXCLASS_BLINK_MODE,
-        GLOBAL_FIXCLASS_BLINK_SYMBOL,
-        GLOBAL_FIXCLASS_BLINK_COLOR,
-        # compare_view — a `global_*` key, unlike the view's other two.
-        GLOBAL_SHOW_COMPARE_LEGEND,
-        # labels
-        GLOBAL_SHOW_TITLE,
-        GLOBAL_SHOW_CAPTION,
-        GLOBAL_TITLE_PATTERN,
-        GLOBAL_CAPTION_PATTERN,
-        # raw_gaze
-        GLOBAL_RAW_GAZE_COLOR,
-        GLOBAL_RAW_GAZE_MARKER_SIZE,
-        GLOBAL_RAW_GAZE_OPACITY,
-        # word_boxes
-        GLOBAL_WORD_BOX_COLOR,
-        GLOBAL_WORD_BOX_LINE_OPACITY,
-        GLOBAL_WORD_BOX_FILL_COLOR,
-        GLOBAL_WORD_BOX_FILL_OPACITY,
-    }
+# A released link's single hover measure migrates to the ordered field list.
+# Files save that list; legend placement uses three editor controls per legend.
+PLOT_CONFIG_STATE_KEYS = LEGEND_STATE_KEYS | frozenset(
+    key
+    for key in SHARE_PARAMS.values()
+    if key.startswith("global_") and key != GLOBAL_WORD_HOVER_MEASURE
 )
 
 # Non-`global_*` keys the same restore writes: the trial picker (`selection`)
@@ -1144,20 +713,15 @@ PLOT_CONFIG_OTHER_STATE_KEYS = frozenset(
 
 def compare_state_keys(index: int) -> frozenset:
     """The `cmp{index}_*` session keys one `compare` config entry restores."""
-    return frozenset(t.format(idx=index) for t in COMPARE_STATE_KEY_TEMPLATES)
+    return frozenset(
+        f"cmp{index}_{key.removeprefix('cmp0_')}"
+        for key in COMPARE_STYLE_PARAMS.values()
+        if key.startswith("cmp0_")
+    )
 
 
-#: Every setting a share link carries, as the session keys it writes. The reading
-#: and the one-shot handoffs a link also seeds (`URL_SEEDED_STATE_KEYS`) are its
-#: navigation, not settings.
-LINK_STATE_KEYS = (
-    frozenset(SHARE_PARAMS.values())
-    | frozenset(SETUP_PARAMS.values())
-    | frozenset(EXPORT_PARAMS.values())
-    | frozenset(COMPARE_B_FILTER_PARAMS.values())
-    | frozenset(COMPARE_STYLE_PARAMS.values())
-    | LEGEND_STATE_KEYS
-)
+#: The editor values in a link. Separate selection parameters identify the reading.
+LINK_STATE_KEYS = frozenset(SHARE_PARAMS.values()) | LEGEND_STATE_KEYS
 
 #: Every session key the 🔗 Share → Settings file restores.
 SETTINGS_FILE_STATE_KEYS = (

@@ -211,6 +211,21 @@ class TestWizardGuideSpotlight:
         assert not at.progress
 
 
+@pytest.mark.parametrize("name", ["SAMPLE_GUIDE", "SETUP_GUIDE"])
+def test_each_step_draws_its_own_instant_hide_carrier(name):
+    """Streamlit keeps a frame whose text did not change, so a button only a
+    later step draws (the setup guide's Done) is wired only if each step's
+    carrier differs from the one before."""
+    from scanpath_studio import tour
+
+    guide = getattr(tour, name)
+    hides = [
+        next(s for s in tour._card_scripts(guide, i, "") if "tourHideWired" in s)
+        for i in range(len(tour.steps_of(guide)))
+    ]
+    assert len(set(hides)) == len(hides)
+
+
 def _surface_open_probe_app():
     """Verdicts of ``_surface_is_open`` from each of the three views.
 

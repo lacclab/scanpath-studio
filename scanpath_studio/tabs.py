@@ -212,6 +212,7 @@ from scanpath_studio.controls import (
     on_animation_change,
     pin_word_heatmap_range,
     plot_popover_on_change,
+    prepare_fix_range,
     rail_section,
     read_trial_filters,
     render_compare_filters,
@@ -6993,10 +6994,26 @@ def render_single_trial_tab(
     compare_comparable, compare_setup_note = _compare_setups(
         compare_meta, trial_words, trial_fixations, canvas_width, canvas_height
     )
-    rail_comparing = comparing and (
-        not animate or (compare_comparable and not compare_meta["fixations"].empty)
+    compare_fix = compare_meta["fixations"] if compare_meta else pd.DataFrame()
+    can_filter_b = comparing and (
+        not animate or (compare_comparable and not compare_fix.empty)
     )
-    rail_mode = Mode.from_flags(animate=bool(animate), compare=rail_comparing)
+    full_b = window_b = None
+    fig_compare_fix = compare_fix
+    if comparing:
+        full_b = prepare_fix_range(
+            compare_fix,
+            window_key="single_compare_fix_range",
+            trial_state_key="_compare_fix_range_trial",
+            all_trials_key=None,
+        )
+        window_b = st.session_state.get("single_compare_fix_range")
+        if window_b is not None and tuple(window_b) != full_b:
+            fig_compare_fix = _slice_fix_range(compare_fix, window_b)
+    mode = Mode.from_flags(
+        animate=bool(animate),
+        compare=can_filter_b and (not animate or not fig_compare_fix.empty),
+    )
 
     # Render the rail (plot controls) before the figure so it sees the
     # resolved Animate / Compare / viz settings; its right-side position is fixed
@@ -7467,8 +7484,8 @@ def render_single_trial_tab(
             # B's fixation window is rendered into its tab after the rail.
             slots=rail_slots,
             has_raw_gaze=trial_has_raw_gaze
-            or (rail_comparing and not compare_meta["raw_gaze"].empty),
-            compare_meta=compare_meta if rail_comparing else None,
+            or (mode.compares and not compare_meta["raw_gaze"].empty),
+            compare_meta=compare_meta if can_filter_b else None,
             has_stimulus_image=has_stimulus_image,
             has_fixations=trial_has_fixations,
             has_words=chart_axes.has_word_boxes(trial_words),
@@ -7506,7 +7523,7 @@ def render_single_trial_tab(
                 combo_row=primary_combo_row,
             ),
             # A trial without fixations draws its static view.
-            mode=rail_mode,
+            mode=mode,
         )
         # The scoped reset closes the rail, below every control it
         # resets, rather than sharing the heading row. It is last in creation
@@ -7630,14 +7647,14 @@ def render_single_trial_tab(
         compare_meta["participant"] if compare_meta else compare_participant
     )
     cross_dataset = bool(compare_meta and compare_meta.get("dataset"))
-    compare_fix = compare_meta["fixations"] if compare_meta else pd.DataFrame()
     # B's picker and frames are now resolved, so its filter tab can show
     # the fixation range for the reading actually on screen.
-    if rail_comparing:
+    if can_filter_b:
         render_compare_filters(
             rail_slots.get("compare_filter"),
             compare_fix,
-            mode=rail_mode,
+            bounds=full_b,
+            mode=mode,
             status=rail_slots.get("compare_filter_status"),
             words=compare_meta["words"],
         )
@@ -7702,32 +7719,22 @@ def render_single_trial_tab(
     # B has a window of its own (`single_compare_fix_range`), bounded by
     # B's fixations and applied on exactly A's terms — its full range published
     # beside A's, so the Share link can tell a real window from the default.
-    fig_compare_fix = compare_fix
-    # What the snippet names as B's window: B's own when it has one — and B's
-    # full range when only A is windowed, because the API's `fix_index_range`
-    # windows *both* scanpaths where the app's A slider never cuts B.
     snippet_window_b = None
-    # What the Illustration disclosure is told about B's window.
-    window_b = full_b = None
-    if comparing and not compare_fix.empty and "order_in_trial" in compare_fix:
-        order_b = pd.to_numeric(compare_fix["order_in_trial"], errors="coerce").dropna()
-        full_b = (int(order_b.min()), int(order_b.max())) if not order_b.empty else None
+    if full_b is not None:
         selection = st.session_state.get("_share_selection")
-        if full_b is not None and isinstance(selection, dict):
+        if isinstance(selection, dict):
             selection["compare_full_fix_range"] = full_b
-        window_b = st.session_state.get("single_compare_fix_range")
-        if window_b is not None and (full_b is None or tuple(window_b) != full_b):
-            fig_compare_fix = _slice_fix_range(compare_fix, window_b)
+        if window_b is not None and tuple(window_b) != full_b:
             snippet_window_b = tuple(int(v) for v in window_b)
-        elif windowed and full_b is not None:
+        elif windowed:
             snippet_window_b = full_b
     # The dual animation takes B's flags as a setting (the static comparison
     # reads them off B's style); set only while comparing, so a single-trial
     # figure's cache key is unchanged.
-    if comparing:
+    if mode.compares:
         figure_settings["fixation_flags_b"] = compare_b_filters()["fixation_flags"]
     source_names = [st.session_state.get("data_source_choice")]
-    if comparing and data_source is not None:
+    if mode.compares and data_source is not None:
         source_names.append(data_source.name)
     detected_reasons = illustration_reasons(
         {
@@ -7750,8 +7757,8 @@ def render_single_trial_tab(
         full_fixation_range=full_fix_range,
         # B's own flags and window disclose as A's do.
         fixation_flags_b=figure_settings.get("fixation_flags_b"),
-        fix_index_range_b=window_b,
-        full_fixation_range_b=full_b,
+        fix_index_range_b=window_b if mode.compares else None,
+        full_fixation_range_b=full_b if mode.compares else None,
     )
     label_reasons = resolve_label_reasons(
         viz_settings.get("illustration_label", "Auto"), detected_reasons
@@ -7964,16 +7971,6 @@ def render_single_trial_tab(
     save_slug = f"{selected_participant}__{selected_trial}"
     anim_file_stem = None
     anim_view = None
-    # Use the windowed second scanpath: a window that empties B falls back to a
-    # single-trial animation (and info box). A co-animation is an overlay on one
-    # clock, so it needs one coordinate space — which is the same question the
-    # overlay layout asks, so it is gated on the same predicate.
-    mode = Mode.from_flags(
-        animate=bool(animate),
-        compare=comparing
-        and (not animate or (compare_comparable and not fig_compare_fix.empty)),
-    )
-
     # Publish the state the 🔗 Share subtab writes its reproduction
     # snippet from — the same `figure_settings` the builders below consume,
     # the same title/caption text `_apply_title_caption` will stamp on. Kept
@@ -8225,10 +8222,11 @@ def render_single_trial_tab(
                     f"screen. {compare_setup_note} Only scanpath A is replayed.",
                     icon=ICONS["warning"],
                 )
-            elif comparing and compare_fix.empty:
+            elif comparing and fig_compare_fix.empty:
                 st.warning(
-                    "Scanpath B has no fixations on its trial or screen, so only "
-                    "scanpath A is replayed."
+                    "Scanpath B has no fixations on its trial or screen, so only scanpath A is replayed."
+                    if compare_fix.empty
+                    else "Scanpath B’s index range contains no fixations. Only scanpath A is replayed."
                 )
             elif mode is Mode.CO_REPLAY:
                 # A co-replay is always one coordinate space (`requested_layout`

@@ -6158,12 +6158,23 @@ _SCROLL_TO_SECTION_TEMPLATE = """<script>
 (function () {
   const doc = window.parent.document;
   const win = doc.defaultView;
+  // Layout can keep moving after the first alignment. A new click, scroll or
+  // navigation belongs to the reader, including a link to a different table.
+  const controller = new win.AbortController();
+  const stop = () => controller.abort();
+  const events = {capture: true, passive: true, signal: controller.signal};
+  for (const type of ["pointerdown", "keydown", "wheel", "click", "hashchange"]) {
+    win.addEventListener(type, stop, events);
+  }
+  window.addEventListener("pagehide", stop, {once: true});
   let tries = 0, aligned = 0;
   (function attempt() {
+    if (controller.signal.aborted) return;
     const el = doc.querySelector(".st-key-__SECTION_KEY__");
     const r = el && el.getBoundingClientRect();
     if (!r || r.height === 0) {
       if (++tries < 20) setTimeout(attempt, 150);
+      else stop();
       return;
     }
     for (let box = el.parentElement; box; box = box.parentElement) {
@@ -6176,6 +6187,7 @@ _SCROLL_TO_SECTION_TEMPLATE = """<script>
       }
     }
     if (++aligned < 8) setTimeout(attempt, 150);
+    else stop();
   })();
 })();
 </script>"""

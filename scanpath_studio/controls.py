@@ -180,7 +180,12 @@ from .session_keys import DESIGN_PRESETS as _DESIGN_PRESETS_WIRE_KEY
 from .ui_mode import advanced_only, render_more_popover, simple_only
 from .view_request import LINK_ALIASES
 from .viz_history import Design, PlotHistory
-from .widget_model import ModelMenu, begin_widget_render
+from .widget_model import (
+    ModelMenu,
+    begin_widget_render,
+    model_keys,
+    retire_model_editor,
+)
 
 if TYPE_CHECKING:
     from streamlit.delta_generator import DeltaGenerator
@@ -467,13 +472,9 @@ def _rail_names() -> cn.ColumnNames:
 # 12, opacity 0.65, line width 1.5). These wrappers pair each slider with a
 # number box.
 #
-# The SLIDER owns the canonical session key — the `global_*` / `cmp*_*` /
-# `single_*` key that deep links, Share, saved configs and
-# `_collect_viz_settings` read. The box owns a shadow
-# `{key}__num*` key and writes the canonical one from its `on_change`; the
-# canonical value is mirrored back into the box *before* either widget renders,
-# so a slider drag, a deep link, a restored config and a Quick-view preset all
-# move the box too — one-way sync each direction, no feedback loop.
+# Each widget edits one plain setting. A scalar uses a slider and a number
+# box; a range adds a box for each endpoint. Each widget reads back the model
+# when a link, design, history action or sibling changes its value.
 #
 # In shadow mode (``value=``) neither is seeded: the slider and each box are
 # drawn under `shadow_widget_key` names of their own, and each moves to a fresh
@@ -547,7 +548,6 @@ def _numeric_slider(
     help: str | None = None,
     disabled: bool = False,
     on_change=None,
-    persist_state: Literal["session"] | None = None,
     label_visibility: Literal["visible", "collapsed"] = "collapsed",
     value=None,
     editor: ModelMenu | None = None,
@@ -587,20 +587,9 @@ def _numeric_slider(
             return call
 
         slider_change, apply_num = _from(key), _from(num_key)
-    elif editor is not None:
-        slider_change = apply_num = on_change
     else:
-        if key in st.session_state:
-            st.session_state[num_key] = st.session_state[key]
-
-        def apply_num() -> None:
-            if _shadow_key_missing(num_key):
-                return
-            st.session_state[key] = st.session_state[num_key]
-            if on_change is not None:
-                on_change()
-
-        slider_change = on_change
+        editor = editor or ModelMenu(key)
+        slider_change = apply_num = on_change
     shown = {} if value is None else {"value": value}
     slider_col, num_col = _slider_columns(host, _SLIDER_W)
     slider = partial(editor.draw, slider_col.slider) if editor else slider_col.slider
@@ -619,7 +608,6 @@ def _numeric_slider(
         help=help,
         disabled=disabled,
         on_change=slider_change,
-        persist_state=persist_state,
         label_visibility=label_visibility,
         **shown,
     )
@@ -655,9 +643,9 @@ def _range_slider(
     help: str | None = None,
     disabled: bool = False,
     on_change=None,
-    persist_state: Literal["session"] | None = None,
     number_bounds: tuple | None = None,
     value: tuple | None = None,
+    owner: tuple[object, ...] | None = None,
 ) -> None:
     """A two-handle range slider plus min/max number boxes, all on one line.
 
@@ -680,6 +668,7 @@ def _range_slider(
     """
     disabled, help = _form().grey(disabled, help)  # greyed while the layer is off
     lo_key, hi_key = f"{key}__num_lo", f"{key}__num_hi"
+    editor = ModelMenu(key, owner=owner) if value is None else None
     slider_change = on_change
     defaults: dict = {key: {}, lo_key: {}, hi_key: {}}
     if value is not None:
@@ -708,20 +697,11 @@ def _range_slider(
                 on_change((min(lo, hi), max(lo, hi)))
 
     else:
-        current = st.session_state.get(key)
-        if isinstance(current, (tuple, list)) and len(current) == 2:
-            st.session_state[lo_key], st.session_state[hi_key] = current
-
-        def _apply() -> None:
-            if _shadow_key_missing(lo_key, hi_key):
-                return
-            lo, hi = st.session_state[lo_key], st.session_state[hi_key]
-            st.session_state[key] = (min(lo, hi), max(lo, hi))
-            if on_change is not None:
-                on_change()
+        _apply = on_change
 
     slider_col, lo_col, hi_col = _slider_columns(host, _RANGE_W)
-    slider_col.slider(
+    slider = partial(editor.draw, slider_col.slider) if editor else slider_col.slider
+    slider(
         label,
         min_value=min_value,
         max_value=max_value,
@@ -731,7 +711,6 @@ def _range_slider(
         help=help,
         disabled=disabled,
         on_change=slider_change,
-        persist_state=persist_state,
         label_visibility="collapsed",
         **defaults[key],
     )
@@ -740,7 +719,16 @@ def _range_slider(
         number_bounds if number_bounds is not None else (min_value, max_value)
     )
     for col, num_key, side in ((lo_col, lo_key, "min"), (hi_col, hi_key, "max")):
-        col.number_input(
+        number = (
+            partial(
+                editor.draw,
+                col.number_input,
+                key=(key, f"__num_{'lo' if side == 'min' else 'hi'}"),
+            )
+            if editor
+            else partial(col.number_input, key=num_key)
+        )
+        number(
             f"{label} ({side})",
             min_value=num_min,
             max_value=num_max,
@@ -752,7 +740,6 @@ def _range_slider(
                 step,
                 st.session_state.get(num_key, defaults[num_key].get("value")),
             ),
-            key=num_key,
             on_change=_apply,
             label_visibility="collapsed",
             disabled=disabled,
@@ -1599,10 +1586,11 @@ def _hold_view_writes(
     browser has those widgets on screen, so it takes the plain write, and a
     hold would read the user flipping one back as that echo and undo it.
     """
+    plain = _UNDRAWN_VIEW_KEYS | _MOUNTED_VIEW_KEYS | model_keys()
     for key, old in before.items():
         # No widget draws these keys, so nothing echoes them; a hold would
         # only read a later pick equal to the old value as an echo and undo it.
-        if key in _UNDRAWN_VIEW_KEYS or key in _MOUNTED_VIEW_KEYS or key not in ss:
+        if key in plain or key not in ss:
             continue
         if key in _SEEDED_VIEW_KEYS and defaults_pending:
             continue  # a design callback has not re-seeded from the dataset yet
@@ -1635,8 +1623,9 @@ def hold_script_writes(before: dict) -> None:
     """
     ss = st.session_state
     pending = ss.get(_PENDING_WRITES_KEY) or {}
+    plain = _UNDRAWN_VIEW_KEYS | _MOUNTED_VIEW_KEYS | model_keys()
     for key, old in before.items():
-        if key in _UNDRAWN_VIEW_KEYS or key in _MOUNTED_VIEW_KEYS or key not in ss:
+        if key in plain or key not in ss:
             continue
         if _write_match_key(ss[key]) == _write_match_key(old):
             continue
@@ -2802,7 +2791,10 @@ def reassert_pending_writes() -> None:
     if not pending:
         return
     kept = {}
+    plain = model_keys()
     for key, write in pending.items():
+        if key in plain:
+            continue
         through_rerun, write.through_rerun = write.through_rerun, False
         if write.fresh:
             # The run the callback wrote in: the write itself is what reads
@@ -4650,7 +4642,6 @@ def _render_duration_scale_rows() -> None:
         form.sub("Durations", _DURATION_BOUNDS_HELP),
         "Durations (ms)",
         key="global_marker_duration_range",
-        persist_state="session",
         min_value=MARKER_DURATION_BOUNDS[0],
         max_value=MARKER_DURATION_BOUNDS[1],
         step=10,
@@ -5010,7 +5001,6 @@ def _compare_size_slider(idx: int, help: str) -> None:
         _form().sub("Size", help),
         f"{_COMPARE_SCANPATHS[idx][1]} — marker size range",
         key=f"cmp{idx}_marker_size_range",
-        persist_state="session",
         min_value=4,
         max_value=40,
         help=help,
@@ -5023,7 +5013,6 @@ def _compare_opacity_slider(idx: int) -> None:
         _form().sub("Opacity"),
         f"{_COMPARE_SCANPATHS[idx][1]} — opacity",
         key=f"cmp{idx}_opacity",
-        persist_state="session",
         min_value=field_bounds("fixation_opacity")[0],
         max_value=field_bounds("fixation_opacity")[1],
         step=0.05,
@@ -5084,7 +5073,6 @@ def _compare_saccade_line_rows(idx: int) -> None:
         form.sub("Width"),
         f"{name} — line width",
         key=f"cmp{idx}_saccade_width",
-        persist_state="session",
         min_value=SACCADE_WIDTH_BOUNDS[0],
         max_value=SACCADE_WIDTH_BOUNDS[1],
         step=0.5,
@@ -5216,7 +5204,6 @@ def _render_colorbar_rows(bar: str, *, disabled: bool, reason: str | None) -> No
         form.sub("Angle", angle_help),
         "Tick label angle",
         key=f"global_{bar}_colorbar_tickangle",
-        persist_state="session",
         min_value=-90,
         max_value=90,
         step=15,
@@ -5228,7 +5215,6 @@ def _render_colorbar_rows(bar: str, *, disabled: bool, reason: str | None) -> No
         form.sub("Size", size_help),
         "Tick label size",
         key=f"global_{bar}_colorbar_tickfont_size",
-        persist_state="session",
         min_value=6,
         max_value=20,
         disabled=idle,
@@ -5242,7 +5228,6 @@ def _render_colorbar_rows(bar: str, *, disabled: bool, reason: str | None) -> No
         form.sub("Thickness", thickness_help),
         "Color bar thickness",
         key=f"global_{bar}_colorbar_thickness",
-        persist_state="session",
         min_value=COLORBAR_THICKNESS_BOUNDS[0],
         max_value=COLORBAR_THICKNESS_BOUNDS[1],
         disabled=idle,
@@ -5322,7 +5307,6 @@ def _box_opacity(
     key: str,
     label: str,
     help: str,
-    persist_state: Literal["session"] | None = None,
 ) -> None:
     """One ⬚ Word boxes opacity (outline or fill), drawn beside its colour.
     ``key`` is ``global_<option>``, and the slider spans the option's whole
@@ -5332,7 +5316,6 @@ def _box_opacity(
         host,
         label,
         key=key,
-        persist_state=persist_state,
         min_value=lo,
         max_value=hi,
         step=0.01,
@@ -5357,12 +5340,7 @@ _FILL_PICK_NOTE = (
 
 
 def _show_picked_fill(key: str = "global_word_box_fill_opacity") -> None:
-    """A fill colour pick's callback: make the colour visible (see above).
-
-    ``key`` is the opacity the fill is drawn at — in Compare, the scanpath's
-    own ``cmp{idx}_box_fill_opacity``, which follows the figure's while unset.
-    Through `write_through`: the opacity slider sits in the same popover, and
-    a pick can be committed as that popover closes."""
+    """Make the fill visible when its previous opacity would hide the chosen color."""
     try:
         opacity = float(
             st.session_state.get(key)
@@ -5374,7 +5352,7 @@ def _show_picked_fill(key: str = "global_word_box_fill_opacity") -> None:
     except (TypeError, ValueError):
         opacity = WORD_BOX_FILL_OPACITY
     if opacity < _FILL_SHOWS_FROM:
-        write_through(key, _FILL_PICKED_OPACITY)
+        st.session_state[key] = _FILL_PICKED_OPACITY
 
 
 def _compare_follow_color_picker(
@@ -5742,7 +5720,14 @@ def render_compare_filters(
         ):
             with _layer_off("Fixation index range", off=not window_active):
                 windowed = _draw_fix_range_slider(
-                    bounds, window_key="single_compare_fix_range", all_trials_key=None
+                    bounds,
+                    window_key="single_compare_fix_range",
+                    all_trials_key=None,
+                    owner=(
+                        _plot_history_owner(ss),
+                        ss.get(COMPARE_SOURCE_STATE_KEY),
+                        ss.get("_compare_fix_range_trial"),
+                    ),
                 )
             _mark_active_plot_filters(status, windowed, "cmp1")
             _render_fixation_cleaning(
@@ -5945,40 +5930,31 @@ def _render_fix_range_slider(
         all_trials_key=all_trials_key,
     )
     return _draw_fix_range_slider(
-        bounds, window_key=window_key, all_trials_key=all_trials_key
+        bounds,
+        window_key=window_key,
+        all_trials_key=all_trials_key,
+        owner=(
+            _plot_history_owner(st.session_state),
+            st.session_state.get(trial_state_key),
+        ),
     )
 
 
 def _draw_fix_range_slider(
-    bounds: tuple[int, int] | None, *, window_key: str, all_trials_key: str | None
+    bounds: tuple[int, int] | None,
+    *,
+    window_key: str,
+    all_trials_key: str | None,
+    owner: tuple[object, ...],
 ) -> bool:
     if bounds is None or bounds[0] >= bounds[1]:
+        retire_model_editor(window_key)
         return False
     min_fix, max_fix = bounds
     user_key = f"{window_key}_user_set"
-    # The slider sits in the Filters & highlights popover. Once that has been
-    # open, the browser sends the window it last showed back on every rerun, so
-    # a window this run changed by itself — a new trial's full range, a clamp, a
-    # reset, a link — would be undone on the next rerun, clamped to the new trial,
-    # silently hiding most of its fixations. The model holds the window and the
-    # widgets draw it under a key of their own, which moves to a new generation
-    # whenever the window changed without them: a fresh widget has nothing old
-    # to send back.
-    gen_key = f"_{window_key}_widget_gen"
-    generation = int(st.session_state.get(gen_key) or 0)
-    widget_key = f"_{window_key}__w{generation}"
     window = tuple(st.session_state[window_key])
-    shown = st.session_state.get(widget_key)
-    if shown is None or tuple(shown) != window:
-        for stale in (widget_key, f"{widget_key}__num_lo", f"{widget_key}__num_hi"):
-            st.session_state.pop(stale, None)
-        generation += 1
-        st.session_state[gen_key] = generation
-        widget_key = f"_{window_key}__w{generation}"
-        st.session_state[widget_key] = window
 
     def _mark_fix_range_user_set() -> None:
-        st.session_state[window_key] = tuple(st.session_state[widget_key])
         st.session_state[user_key] = True
 
     help_text = "Choose the first and last fixation to draw from this reading."
@@ -5987,8 +5963,8 @@ def _draw_fix_range_slider(
         "Fixation index range"
         if window_key == "single_fix_range"
         else "B fixation index range",
-        key=widget_key,
-        persist_state="session",
+        key=window_key,
+        owner=owner,
         min_value=min_fix,
         max_value=max_fix,
         on_change=_mark_fix_range_user_set,
@@ -7105,7 +7081,9 @@ def render_plot_controls(
     animation settings. ``mode`` follows the figure drawn for this trial.
     """
     # Seed every widget's default before any widget renders (see `_pin`).
-    begin_widget_render()
+    begin_widget_render(
+        "plot_menu_grid", "plot_menu_labels", "plot_menu_legends", "plot_menu_hover"
+    )
     color_fields, numeric_fields, highlight_options = _seed_viz_state(
         trial_fixations, words, raw_gaze
     )
@@ -7519,7 +7497,6 @@ def render_plot_controls(
                 form.sub("Size", size_help),
                 "Size",
                 key="global_marker_size_range",
-                persist_state="session",
                 min_value=4,
                 max_value=40,
                 disabled=_dis,
@@ -7537,7 +7514,6 @@ def render_plot_controls(
                 form.sub("Opacity", opac_help),
                 "Opacity",
                 key=GLOBAL_FIXATION_OPACITY,
-                persist_state="session",
                 min_value=field_bounds("fixation_opacity")[0],
                 max_value=field_bounds("fixation_opacity")[1],
                 step=0.05,
@@ -7733,7 +7709,6 @@ def render_plot_controls(
                 form.sub("Position", position_help),
                 "Snap position",
                 key="global_fixation_snap_position",
-                persist_state="session",
                 min_value=SNAP_POSITION_BOUNDS[0],
                 max_value=SNAP_POSITION_BOUNDS[1],
                 step=0.05,
@@ -7932,7 +7907,6 @@ def render_plot_controls(
                 form.sub("Width", width_help),
                 "Saccade line width",
                 key="global_saccade_width",
-                persist_state="session",
                 min_value=SACCADE_WIDTH_BOUNDS[0],
                 max_value=SACCADE_WIDTH_BOUNDS[1],
                 step=0.5,
@@ -7989,7 +7963,6 @@ def render_plot_controls(
                 form.sub("Opacity", opacity_text),
                 "Saccade opacity",
                 key=GLOBAL_SACCADE_OPACITY,
-                persist_state="session",
                 min_value=field_bounds("saccade_opacity")[0],
                 max_value=field_bounds("saccade_opacity")[1],
                 step=0.05,
@@ -8026,7 +7999,6 @@ def render_plot_controls(
                 form.sub("Arrow size", arrow_help),
                 "Arrowhead size",
                 key="global_saccade_arrow_size",
-                persist_state="session",
                 min_value=SACCADE_ARROW_SIZE_BOUNDS[0],
                 max_value=SACCADE_ARROW_SIZE_BOUNDS[1],
                 step=1.0,
@@ -8254,7 +8226,6 @@ def render_plot_controls(
                     form.sub("Opacity", opacity_help),
                     "Image opacity",
                     key="global_stimulus_image_opacity",
-                    persist_state="session",
                     min_value=0.1,
                     max_value=1.0,
                     step=0.05,
@@ -8298,7 +8269,6 @@ def render_plot_controls(
                     form.sub("Scale", scale_help),
                     "Image scale",
                     key="global_stimulus_image_scale",
-                    persist_state="session",
                     min_value=0.25,
                     max_value=3.0,
                     step=0.05,
@@ -8526,7 +8496,6 @@ def render_plot_controls(
             form.row("Dot size", size_help)[0],
             "Marker size",
             key="global_raw_gaze_marker_size",
-            persist_state="session",
             min_value=1.0,
             max_value=12.0,
             step=0.5,
@@ -8538,7 +8507,6 @@ def render_plot_controls(
             form.row("Opacity", opacity_help)[0],
             "Opacity",
             key="global_raw_gaze_opacity",
-            persist_state="session",
             min_value=0.1,
             max_value=1.0,
             step=0.05,
@@ -8626,7 +8594,6 @@ def render_plot_controls(
             _box_opacity(
                 opacity_col,
                 key="global_word_box_line_opacity",
-                persist_state="session",
                 label="Line opacity",
                 help=_LINE_OPACITY_HELP,
             )
@@ -8647,7 +8614,6 @@ def render_plot_controls(
             _box_opacity(
                 opacity_col,
                 key="global_word_box_fill_opacity",
-                persist_state="session",
                 label="Fill opacity",
                 help=_FILL_OPACITY_HELP,
             )

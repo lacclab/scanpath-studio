@@ -709,6 +709,10 @@ def test_figure_and_filter_menus_stay_editable_after_undo(app_url, browser):
         filters = row.get_by_role("button", name="Filters & highlights")
         button_height = filters.bounding_box()["height"]
         filters.click()
+        maximum = page.get_by_role(
+            "spinbutton", name="Fixation index range (max)", exact=True
+        )
+        sync_api.expect(maximum).to_have_value("9")
         short = page.locator(".st-key-global_fixclass_short_mode").get_by_role(
             "combobox"
         )
@@ -720,6 +724,7 @@ def test_figure_and_filter_menus_stay_editable_after_undo(app_url, browser):
             assert row.get_by_text("Active", exact=True).is_visible() == (
                 mode == "Hide"
             )
+            sync_api.expect(maximum).to_have_value("9")
             assert filters.bounding_box()["height"] == button_height
         assert page.errors == []
     finally:

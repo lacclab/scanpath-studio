@@ -13,6 +13,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import plots
+from tests.conftest import editor_key
 from tests.test_rail_mode_choices import _frames, _rail, _static
 
 SACCADE_TRACES = ("saccades", "saccade direction")
@@ -104,11 +105,15 @@ def test_both_scanpaths_of_a_comparison_share_it(layout):
 
 def test_the_rail_row_drives_the_figure():
     at = _rail(global_saccade_opacity=0.4, global_show_saccade_arrows=True)
-    assert at.slider(key="global_saccade_opacity").value == pytest.approx(0.4)
+    assert at.slider(
+        key=editor_key(at, "global_saccade_opacity")
+    ).value == pytest.approx(0.4)
     assert at.session_state["_viz"]["saccade_opacity"] == pytest.approx(0.4)
     assert set(_saccade_opacities(_static(at)).values()) == {0.4}
     # The typed box writes the same key.
-    at.number_input(key="global_saccade_opacity__num").set_value(0.25).run(timeout=60)
+    at.number_input(key=editor_key(at, "global_saccade_opacity", "__num")).set_value(
+        0.25
+    ).run(timeout=60)
     assert at.session_state["global_saccade_opacity"] == pytest.approx(0.25)
 
 
@@ -130,7 +135,7 @@ def test_api_cli_rail_and_saved_file_support_the_same_opacity_interval(opacity):
         key = f"global_{name}"
         assert getattr(args, name) == state[key] == opacity
         assert _URL_BOUNDED[key] == (0.0, 1.0)
-        assert rail.slider(key=key).value == opacity
+        assert rail.slider(key=editor_key(rail, key)).value == opacity
     figure = api.plot_scanpath(*_frames(), **both)
     assert set(_saccade_opacities(figure).values()) == {opacity}
     assert (

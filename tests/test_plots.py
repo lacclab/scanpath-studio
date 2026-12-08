@@ -2218,7 +2218,7 @@ class TestAnimationPlaybackTiming:
         assert play_ms == _ANIM_MIN_FRAME_MS
 
     def test_fake_index_timestamps_fall_back_to_durations(self, normalized_words_df):
-        # data.normalize_fixations synthesizes timestamp_ms = 0,1,2,... when the
+        # data.normalize synthesizes timestamp_ms = 0,1,2,... when the
         # source has no timestamp column. Those row indices must NOT be read as
         # milliseconds; the clock falls back to fixation durations laid out
         # back-to-back, so reading time ~ sum(durations), not a couple of ms.
@@ -2388,6 +2388,41 @@ class TestMakeComparisonFigure:
         # The opacity is always set explicitly, so a fully-opaque scanpath is 1.0
         # (overriding Plotly's ~0.7 variable-size-marker default).
         assert marker_traces[1].marker.opacity == 1.0
+
+    @pytest.mark.parametrize("layout", ["overlay", "side_by_side", "stacked"])
+    def test_comparison_opacity_is_read_only_for_markers(
+        self, normalized_words_df, normalized_fixations_df, layout
+    ):
+        """A style opacity that is not a number fails only a figure that draws
+        that scanpath's markers."""
+        pair = {
+            frame_name: pd.concat(
+                frame.assign(participant_id=p, trial_id="t1") for p in ("p1", "p2")
+            )
+            for frame_name, frame in (
+                ("words", normalized_words_df),
+                ("fixations", normalized_fixations_df),
+            )
+        }
+
+        def build(*, show_fixations: bool) -> go.Figure:
+            return make_comparison_figure(
+                pair["words"],
+                pair["fixations"],
+                trial_a=("p1", "t1"),
+                trial_b=("p2", "t1"),
+                canvas_width=800,
+                canvas_height=600,
+                base_font_size=12,
+                layout=layout,
+                style_a={"opacity": "abc"},
+                show_fixations=show_fixations,
+            )
+
+        fig = build(show_fixations=False)
+        assert [t for t in fig.data if t.meta == "saccades"]
+        with pytest.raises(ValueError, match="abc"):
+            build(show_fixations=True)
 
     @pytest.mark.parametrize("layout", ["overlay", "side_by_side", "stacked"])
     def test_comparison_word_heatmap_uses_shared_scale(

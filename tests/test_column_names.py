@@ -462,6 +462,40 @@ def test_a_mapped_text_id_names_unique_text_id_too():
     assert names.display("unique_text_id") == "art"
 
 
+@pytest.mark.parametrize("text", ["new", None])
+def test_remapping_a_stored_text_alias_records_the_column_it_copies(text):
+    raw = pd.DataFrame(
+        {
+            "t": ["trial-A", "trial-B"],
+            "old": ["story1", "story2"],
+            "new": ["item1", "item2"],
+            "unique_text_id": ["legacyA", "legacyB"],
+            "px": [2, 4],
+            "py": [8, 10],
+        }
+    )
+    schema = {"trial": "t", "text_id": "old", "x": "px", "y": "py"}
+    stored, original_names = data.normalize(
+        TableKind.RAW_GAZE, raw, schema, keep_columns=set(raw)
+    )
+    mapping = {
+        "trial": "unique_text_id" if text else "trial_id",
+        "text_id": text,
+        "x": "x",
+        "y": "y",
+    }
+    frame, names = data.remap_normalized_frame(
+        stored, mapping, kind="raw_gaze", stored_schema=schema
+    )
+    resolved = names.through(original_names)
+    assert frame["unique_text_id"].tolist() == frame["text_id"].tolist()
+    assert resolved.source("unique_text_id") == resolved.source("text_id")
+    assert resolved.source("text_id") == (
+        SourceName(("new",)) if text else SourceName((), cn.GENERATED, "the trial ID")
+    )
+    assert ("unique_text_id" in resolved.redundant_aliases(frame)) == (text is not None)
+
+
 def test_restricted_to_drops_columns_a_frame_does_not_have():
     names = ColumnNames({"a": SourceName(("A",)), "gone": SourceName(("G",))})
     assert names.restricted_to(["a", "b"]) == ColumnNames({"a": SourceName(("A",))})

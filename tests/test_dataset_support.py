@@ -2424,7 +2424,7 @@ def test_extract_columns_skips_existing_columns():
 
 
 def test_aggregate_char_boxes_feeds_normalize_words():
-    # The aggregation output must be consumable by normalize_words (same schema).
+    # The aggregation output must be consumable by `data.normalize` (same schema).
     chars = pd.DataFrame(
         {
             "trial_id": ["t"] * 4,

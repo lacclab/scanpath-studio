@@ -6648,7 +6648,7 @@ def dropped_columns(
     *,
     keep: set | None = None,
     schema: dict | None = None,
-) -> list:
+) -> list[str]:
     """Original source columns discarded during normalization (sorted).
 
     Pass ``keep`` (the set handed to :func:`normalize` for words or fixations,
@@ -6988,35 +6988,50 @@ def _text_ids(
     source: pd.DataFrame, schema: dict, unsuffixed: pd.Series, *, paragraph: bool
 ) -> tuple[pd.Series, dict[str, SourceName]]:
     """The canonical ``text_id`` and what it, and ``unique_text_id``, were read
-    from: the mapped Text ID, else a literal ``unique_paragraph_id``
-    (``paragraph``: words and fixations), else the trial id before any repeat
-    suffix — the text a stimulus-level Words table knows it by.
+    from (:func:`_text_id_names`): the mapped Text ID, else a literal
+    ``unique_paragraph_id`` (``paragraph``: words and fixations), else the trial
+    id before any repeat suffix — the text a stimulus-level Words table knows
+    it by.
 
     The mapped column, always — the Trial ID's rule, applied to the Text ID.
     If a literal ``unique_paragraph_id`` column won over whatever the mapping
     named, a Text ID picked by hand would be silently replaced on any table
     that carried one, and a stimulus-level Words table would join to its
     fixations on the wrong text. Auto-detection proposes
-    ``unique_paragraph_id`` first, so it is the text id by default.
+    ``unique_paragraph_id`` first, so it is the text id by default."""
+    text = schema.get("text_id")
+    if text:
+        # str or list (a composite text id, joined like the trial id).
+        values = trial_id_series(source, text)
+    elif paragraph:
+        values = stable_id(source["unique_paragraph_id"])
+    else:
+        values = unsuffixed
+    return values, _text_id_names(schema, source.columns, paragraph=paragraph)
+
+
+def _text_id_names(
+    schema: dict, columns: Iterable[Hashable], *, paragraph: bool
+) -> dict[str, SourceName]:
+    """What ``text_id`` and ``unique_text_id`` were read from, in a table of
+    ``columns`` (:func:`_text_ids`).
 
     ``unique_text_id`` is named after the mapped Text ID even where the table
     has no such column: a remap fills it from the mapped Text ID when the stored
     frame held one (`remap_normalized_frame`), and an entry for an absent column
-    names nothing. A ``unique_text_id`` the file itself has is the user's own
+    names nothing. A ``unique_text_id`` the table itself has is the user's own
     column, under its own name."""
     text = schema.get("text_id")
     if text:
-        # str or list (a composite text id, joined like the trial id).
-        values, name = trial_id_series(source, text), _id_name(text)
+        name = _id_name(text)
     elif paragraph:
-        values = stable_id(source["unique_paragraph_id"])
         name = SourceName(("unique_paragraph_id",))
     else:
-        values, name = unsuffixed, SourceName((), GENERATED, "the trial ID")
+        name = SourceName((), GENERATED, "the trial ID")
     names = {"text_id": name}
-    if paragraph or (text and "unique_text_id" not in source.columns):
+    if paragraph or (text and "unique_text_id" not in set(columns)):
         names["unique_text_id"] = name
-    return values, names
+    return names
 
 
 def _text_id_mapped_flag(
@@ -7824,6 +7839,7 @@ def remap_normalized_frame(
             and plain in result
         ):
             result[unique] = result[plain]
+            names = ColumnNames({**names.entries, unique: names.entries[plain]})
     return Normalized(result, names)
 
 

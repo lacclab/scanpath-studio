@@ -188,6 +188,6 @@ def test_the_section_scroll_targets_the_key_it_is_given():
 def test_the_setup_guide_no_longer_promises_to_open_the_dataset():
     from scanpath_studio import tour
 
-    text = " ".join(str(step.get("body", "")) for step in tour._WIZARD_GUIDE_STEPS)
+    text = " ".join(step.body for step in tour.SETUP_GUIDE.steps)
     assert "saves the dataset and opens it" not in text
     assert "Open in Scanpath View" in text

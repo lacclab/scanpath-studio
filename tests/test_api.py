@@ -783,6 +783,16 @@ def _app_figure_defaults(words, fixations, monkeypatch):
     return settings
 
 
+def test_the_rail_carries_every_figure_field_it_hands_on(sample, monkeypatch):
+    """`_build_figure_settings` draws the builders' default for a field the
+    rail's settings lack, so the rail has to carry each of them."""
+    words, fixations = sample
+    monkeypatch.setattr(streamlit, "session_state", {})
+    controls._seed_viz_state(fixations, words)
+    viz = controls._collect_viz_settings(fixations, words)
+    assert set(tabs._VIZ_FIELDS) <= set(viz)
+
+
 def test_headless_defaults_match_the_app_for_every_non_layer_option(
     sample, monkeypatch
 ):

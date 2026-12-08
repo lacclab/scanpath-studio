@@ -643,7 +643,7 @@ class TestNormalizeWords:
 
 
 class TestNormalizeFixations:
-    """Tests for normalize_fixations function."""
+    """Tests for normalizing a fixations table."""
 
     def test_normalize_fixations_basic(self):
         df = pd.DataFrame(
@@ -1340,7 +1340,7 @@ class TestZeroPaddedIds:
 
 
 class TestNormalizeRawGaze:
-    """Tests for normalize_raw_gaze function."""
+    """Tests for normalizing a raw gaze table."""
 
     def test_normalize_raw_gaze_basic(self):
         df = pd.DataFrame(

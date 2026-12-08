@@ -7984,7 +7984,10 @@ class Track:
         if self.category_colors is not None:
             # Category colours follow the original row positions through Hide.
             fixations = fixations.assign(_category_color=self.category_colors)
-        return _shown_fixations(fixations, self.words, self.style)
+        flags = _active_flags(self.style)
+        if not flags or fixations.empty:
+            return fixations
+        return _discard_flagged_fixations(fixations, self.words, flags)
 
     def word_boxes(self) -> list[dict]:
         """This reading's word boxes, outlined and filled in its style."""
@@ -8026,17 +8029,6 @@ def _active_flags(style: SideStyle) -> dict[str, dict]:
         for cat, spec in (style.fixation_flags or {}).items()
         if isinstance(spec, dict) and str(spec.get("mode") or "Off") != "Off"
     }
-
-
-def _shown_fixations(
-    fixations: pd.DataFrame, words: pd.DataFrame, style: SideStyle
-) -> pd.DataFrame:
-    """A track's ``fixations`` without those its style's *Hide* flags drop,
-    each classified against the track's ``words``."""
-    flags = _active_flags(style)
-    if not flags or fixations.empty:
-        return fixations
-    return _discard_flagged_fixations(fixations, words, flags)
 
 
 def _visible_saccade_classes(classes: Iterable[str] | None) -> set[str] | None:

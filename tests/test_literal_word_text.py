@@ -206,6 +206,17 @@ def test_compare_labels_are_drawn_as_written(layout):
         assert set(LABELS_LITERAL) <= titles
 
 
+def test_overlaid_reading_names_are_drawn_as_written():
+    words, fixations = _frames()
+    fig = plots.make_readings_overlay_figure(
+        words, [(LABELS[0], fixations), (LABELS[1], fixations)], settings=_settings()
+    )
+    assert set(LABELS_LITERAL) <= {t.name for t in fig.data}
+    templates = [t.hovertemplate or "" for t in fig.data]
+    assert not any(label in template for label in LABELS for template in templates)
+    assert any(LABELS_LITERAL[1] in template for template in templates)
+
+
 def test_replay_labels_are_drawn_as_written():
     words, fixations = _frames()
     fig = plots.make_scanpath_animation(

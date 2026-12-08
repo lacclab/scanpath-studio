@@ -1,0 +1,1 @@
+Comparisons → Overlay of several readings: the colour bar now follows the colour-bar switch and its style controls, and appears when the first reading has no fixations; relative marker sizes now span every fixation drawn, including those the Hide options would drop elsewhere.

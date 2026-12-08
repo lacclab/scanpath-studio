@@ -141,6 +141,75 @@ def test_a_comparison_separates_its_bars(layout, orientation):
         assert fig.layout.margin.r >= _COLORBAR_RESERVE_PX
 
 
+def _comparison(fixations, layout: str, **options):
+    words_a, fix_a = _frames("p")
+    words_b, fix_b = _frames("q")
+    return plots.make_comparison_figure(
+        pd.concat([words_a, words_b], ignore_index=True),
+        fixations(fix_a, fix_b),
+        ("p", "t"),
+        ("q", "t"),
+        layout=layout,
+        **{**_options("Vertical", heatmap=False), "color_by": "duration_ms", **options},
+    )
+
+
+LAYOUTS = ["overlay", "side_by_side", "stacked"]
+
+
+#: Hides every fixation: each is longer than 1 ms.
+_HIDE_ALL = {"fixation_flags": {"long": {"mode": "Hide", "threshold_ms": 1}}}
+
+
+@pytest.mark.parametrize("layout", LAYOUTS)
+@pytest.mark.parametrize(
+    "a_hidden", [False, True], ids=["A has no fixations", "A hides them all"]
+)
+def test_b_draws_the_bar_when_a_draws_no_fixations(layout, a_hidden):
+    def fixations(fix_a, fix_b):
+        return pd.concat([fix_a, fix_b], ignore_index=True) if a_hidden else fix_b
+
+    fig = _comparison(fixations, layout, **({"style_a": _HIDE_ALL} if a_hidden else {}))
+    assert len(_bars(fig)) == 1
+    if layout != "overlay":
+        # The overlay hangs a vertical bar off its right edge.
+        assert fig.layout.margin.r >= _COLORBAR_RESERVE_PX
+
+
+@pytest.mark.parametrize("layout", LAYOUTS)
+@pytest.mark.parametrize("orientation", ["Vertical", "Horizontal"])
+def test_a_comparison_without_fixations_keeps_no_room_for_their_bar(
+    layout, orientation
+):
+    def both(fix_a, fix_b):
+        return pd.concat([fix_a, fix_b], ignore_index=True)
+
+    def size(fig):
+        m = fig.layout.margin
+        return fig.layout.width, fig.layout.height, m.r, m.b
+
+    options = {"show_fixations": False, "fixation_colorbar_orientation": orientation}
+    coloured = _comparison(both, layout, **options)
+    plain = _comparison(both, layout, **options, color_by=None)
+    assert _bars(coloured) == []
+    assert size(coloured) == size(plain)
+
+
+def test_the_readings_overlay_bar_comes_from_the_first_reading_that_draws():
+    words, fixations = _frames()
+    options = {**_options("Vertical", heatmap=False), "color_by": "duration_ms"}
+    fig = plots.make_readings_overlay_figure(
+        words, [("A", fixations.iloc[:0]), ("B", fixations)], **options
+    )
+    assert len(_bars(fig)) == 1
+    off = plots.make_readings_overlay_figure(
+        words,
+        [("A", fixations), ("B", fixations)],
+        **{**options, "show_fixation_colorbar": False},
+    )
+    assert _bars(off) == []
+
+
 def test_the_word_heatmap_bar_names_dwell_not_fixation_duration():
     words, fixations = _frames()
     options = {

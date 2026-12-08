@@ -34,6 +34,7 @@
 - Title, caption, legend, and coordinate grid controls load when their menus open and show settings restored by Undo, saved designs, or files.
 - Layer colors, line styles and fixation filters follow the current plot settings when you reopen their controls after Undo or loading a saved design.
 - Share links, saved figures and local recovery now share their figure-field definitions.
+- The Scanpath view builds each layer’s settings when its menu opens, reducing the work done while browsing readings.
 
 ### Removed
 

@@ -248,6 +248,62 @@ class TestTheRail:
         assert at.session_state["global_fixclass_short_mode"] == "Off"
 
 
+def test_replay_styles_follow_bs_window_while_the_window_stays_editable():
+    from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
+    from scanpath_studio.figure_mode import Mode
+    from scanpath_studio.synthetic import make_synthetic_fixations, make_synthetic_words
+
+    words = make_synthetic_words().assign(participant_id="A", trial_id="a")
+    fix = make_synthetic_fixations().assign(participant_id="A", trial_id="a")
+    other = fix.assign(
+        participant_id="B", trial_id="b", order_in_trial=10 * fix.order_in_trial
+    )
+    at = streamlit_testing.AppTest.from_file(APP_SCRIPT, default_timeout=90)
+    at.session_state["_datasets"] = {
+        "Sparse": {
+            "words": pd.concat(
+                [words, words.assign(participant_id="B", trial_id="b")],
+                ignore_index=True,
+            ),
+            "fixations": pd.concat([fix, other], ignore_index=True),
+            "raw_gaze": pd.DataFrame(),
+        }
+    }
+    at.session_state["data_source_choice"] = "Sparse"
+    at.session_state["single_compare_toggle"] = True
+    at.session_state["single_animate"] = True
+    at.run()
+    assert at.session_state[SNIPPET_STATE_KEY].mode is Mode.CO_REPLAY
+
+    for lo, hi, expected in ((12, 15, Mode.REPLAY), (10, 20, Mode.CO_REPLAY)):
+        window = next(
+            s
+            for s in at.slider
+            if str(s.key).startswith("_single_compare_fix_range__w")
+        )
+        window.set_range(lo, hi).run()
+        assert not at.exception, at.exception
+        request = at.session_state[SNIPPET_STATE_KEY]
+        assert request.mode is expected
+        assert (
+            "fixation subset" in (request.settings.get("illustration_reasons") or [])
+        ) == expected.compares
+        assert (
+            any(
+                "index range contains no fixations" in note.value for note in at.warning
+            )
+            != expected.compares
+        )
+        assert at.session_state["single_compare_toggle"]
+        sliders = {s.key for s in at.slider}
+        assert ("cmp1_marker_size_range" in sliders) == expected.compares
+        assert ("global_marker_size_range" in sliders) != expected.compares
+        assert (
+            any(w.key == "global_show_compare_legend" for w in at.checkbox)
+            == expected.compares
+        )
+
+
 class TestTheShareLink:
     def test_bs_window_travels_only_once_chosen(self):
         from urllib.parse import parse_qs

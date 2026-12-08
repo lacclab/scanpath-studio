@@ -5941,6 +5941,7 @@ def render_compare_filters(
     compare_fixations: pd.DataFrame | None,
     *,
     mode: Mode,
+    bounds: tuple[int, int] | None,
     status=None,
     words: pd.DataFrame | None = None,
 ) -> None:
@@ -5976,11 +5977,8 @@ def render_compare_filters(
             _popover_rows("filter_fix_b"),
         ):
             with _layer_off("Fixation index range", off=not window_active):
-                windowed = _render_fix_range_slider(
-                    compare_fixations,
-                    key="single_compare_fix_range",
-                    trial_state_key="_compare_fix_range_trial",
-                    all_trials_key=None,
+                windowed = _draw_fix_range_slider(
+                    bounds, key="single_compare_fix_range", all_trials_key=None
                 )
             _mark_active_plot_filters(status, windowed, "cmp1")
             _render_fixation_cleaning(
@@ -6064,14 +6062,14 @@ def _fix_range_trial_key(fixations: pd.DataFrame | None) -> tuple | None:
     return tuple(parts) or None
 
 
-def _render_fix_range_slider(
+def prepare_fix_range(
     fixations: pd.DataFrame | None,
     *,
     key: str = "single_fix_range",
     trial_state_key: str = "_fix_range_trial",
     all_trials_key: str | None = "single_fix_range_all_trials",
-) -> bool:
-    """Render the fixation-index window and report whether it subsets this reading.
+) -> tuple[int, int] | None:
+    """Resolve the fixation window before its editor and the figure read it.
 
     The slider value persists across trial changes (which shift the bounds), so
     it is seeded/clamped via session_state *only* (no ``value=`` arg) to stay
@@ -6117,7 +6115,7 @@ def _render_fix_range_slider(
     a saved config it must be added to ``session_keys.PLOT_CONFIG_STATE_KEYS``.
     """
     if fixations is None:
-        return False
+        return None
     # The same slider serves scanpath B under its own keys; B's window is
     # always per-trial because B's trial moves with its own picker.
     user_key = f"{key}_user_set"
@@ -6131,7 +6129,7 @@ def _render_fix_range_slider(
         if st.session_state.get(key) is not None:
             st.session_state[key] = None
         st.session_state[user_key] = False
-        return False
+        return (min_fix, max_fix) if max_fix >= 1 else None
     # Notice a trial change *before* resolving the stored window: in per-trial
     # mode, un-freezing the window is what makes the `user_set is False` branch
     # below expand it to the new trial's full range.
@@ -6168,6 +6166,32 @@ def _render_fix_range_slider(
         _reset_to_full()
         st.session_state[user_key] = False
 
+    return (min_fix, max_fix)
+
+
+def _render_fix_range_slider(
+    fixations: pd.DataFrame | None,
+    *,
+    key: str = "single_fix_range",
+    trial_state_key: str = "_fix_range_trial",
+    all_trials_key: str | None = "single_fix_range_all_trials",
+) -> bool:
+    bounds = prepare_fix_range(
+        fixations,
+        key=key,
+        trial_state_key=trial_state_key,
+        all_trials_key=all_trials_key,
+    )
+    return _draw_fix_range_slider(bounds, key=key, all_trials_key=all_trials_key)
+
+
+def _draw_fix_range_slider(
+    bounds: tuple[int, int] | None, *, key: str, all_trials_key: str | None
+) -> bool:
+    if bounds is None or bounds[0] >= bounds[1]:
+        return False
+    min_fix, max_fix = bounds
+    user_key = f"{key}_user_set"
     # The slider sits in the Filters & highlights popover. Once that has been
     # open, the browser sends the window it last showed back on every rerun, so
     # a window this run changed by itself — a new trial's full range, a clamp, a
@@ -7315,6 +7339,9 @@ def render_plot_controls(
 
     rail = host if host is not None else st
 
+    if mode is None:
+        mode = Mode.requested(st.session_state)
+    secondary = compare_meta if mode.compares and compare_meta is not None else {}
     has_time = charts.ELAPSED in numeric_fields and (
         fix_range_fixations is None or charts.has_clock(fix_range_fixations)
     )
@@ -7336,8 +7363,6 @@ def render_plot_controls(
         on_change="rerun" if st.session_state.get("_plot_finder_used") else "ignore",
     )
 
-    if mode is None:
-        mode = Mode.requested(st.session_state)
     fields = (
         st.session_state.get("global_x_field", "x"),
         st.session_state.get("global_y_field", "y"),
@@ -7346,7 +7371,6 @@ def render_plot_controls(
     primary_fix = (
         fix_range_fixations if fix_range_fixations is not None else trial_fixations
     )
-    secondary = compare_meta or {}
     b_fix = secondary.get("fixations")
     b_words = secondary.get("words")
     b_samples = secondary.get("raw_gaze")
@@ -7549,8 +7573,8 @@ def render_plot_controls(
     if no_fixations_note:
         filter_grp.caption(no_fixations_note)
     filter_grp.caption("Choose which fixations and saccades appear in this figure.")
-    if mode.compares and slots is not None:
-        # B's picker resolves its fixation window after the rail has rendered.
+    if (mode.compares or compare_meta is not None) and slots is not None:
+        # Keep the window available when it excludes all of B's fixations.
         reading_a, reading_b = filter_grp.tabs(
             ["Reading A", "Reading B"],
             key="plot_filter_readings",

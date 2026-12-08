@@ -1,0 +1,1 @@
+With a numeric Color by, a comparison's colour bar comes from whichever scanpath draws filled fixations: it is drawn when scanpath A has none (no fixations, all hidden, or hollow markers), no room is kept for a bar that is not drawn, and its colour scale no longer stretches over fixations the Hide options drop.

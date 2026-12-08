@@ -2480,6 +2480,62 @@ class TestMakeComparisonFigure:
                 float(heat_shapes[midpoint].x0)
             )
 
+    @staticmethod
+    def _pair(words, fixations):
+        return (
+            pd.concat(
+                [words.assign(participant_id=p, trial_id="t1") for p in ("p1", "p2")]
+            ),
+            pd.concat(
+                [
+                    fixations.assign(participant_id=p, trial_id="t1")
+                    for p in ("p1", "p2")
+                ]
+            ),
+        )
+
+    @pytest.mark.parametrize("axes", [("x", "y"), ("timestamp_ms", "duration_ms")])
+    @pytest.mark.parametrize(
+        ("spelling", "layout"),
+        [("Side by side", "side_by_side"), (" STACKED ", "stacked")],
+    )
+    def test_a_layout_in_any_spelling_draws_that_layout(
+        self, normalized_words_df, normalized_fixations_df, axes, spelling, layout
+    ):
+        words, fixations = self._pair(normalized_words_df, normalized_fixations_df)
+
+        def build(value):
+            return make_comparison_figure(
+                words,
+                fixations,
+                trial_a=("p1", "t1"),
+                trial_b=("p2", "t1"),
+                canvas_width=800,
+                canvas_height=600,
+                base_font_size=12,
+                x_field=axes[0],
+                y_field=axes[1],
+                layout=value,
+            ).to_json()
+
+        assert build(spelling) == build(layout)
+
+    def test_an_unknown_layout_is_refused(
+        self, normalized_words_df, normalized_fixations_df
+    ):
+        words, fixations = self._pair(normalized_words_df, normalized_fixations_df)
+        with pytest.raises(ValueError, match="layout"):
+            make_comparison_figure(
+                words,
+                fixations,
+                trial_a=("p1", "t1"),
+                trial_b=("p2", "t1"),
+                canvas_width=800,
+                canvas_height=600,
+                base_font_size=12,
+                layout="diagonal",
+            )
+
 
 class TestPlotEnhancements:
     """Background color, out-of-text highlight, and color-by-line options."""

@@ -1750,25 +1750,18 @@ def _settings_size_scale(settings: FigureSettings) -> dict:
 
 
 def _comparison_duration_scale(
-    settings: FigureSettings,
-    readings: Iterable[
-        tuple[pd.DataFrame, pd.DataFrame, dict[str, dict[str, object]] | None]
-    ],
+    settings: FigureSettings, tracks: Iterable[Track]
 ) -> dict[str, Any]:
-    """Use the extents of every reading's visible fixations for relative sizing.
-
-    ``readings`` holds each reading's ``(words, fixations, fixation_flags)``; a
-    fixation its flags *Hide* is left out of the extent."""
+    """Use the extents of the fixations every track draws for relative sizing:
+    a fixation its track's flags *Hide* is left out of the extent."""
     scale = _settings_size_scale(settings)
     if settings.marker_size_scale != "relative":
         return scale
     durations = []
-    for words, fix, fixation_flags in readings:
+    for track in tracks:
+        fix = track.shown_fixations
         if fix.empty:
             continue
-        flags = fixation_flags or {}
-        if any(f.get("mode") == "Hide" for f in flags.values() if isinstance(f, dict)):
-            fix = _discard_flagged_fixations(fix, words, flags)
         durations.append(pd.to_numeric(fix["duration_ms"], errors="coerce").fillna(0))
     if durations:
         series = pd.concat(durations, ignore_index=True)
@@ -8018,11 +8011,10 @@ class Track:
     """One scanpath of a comparison: its rows, its name and its style.
 
     ``side`` is ``"A"`` / ``"B"`` (``""`` in the readings overlay) and ``name``
-    the label its traces carry, drawn as given: a comparison escapes its names
-    with :func:`_plotly_literal`, the readings overlay passes its captions
-    unescaped. ``category_colors`` is one colour per fixation from the figure's
-    shared category mapping, or ``None`` when the fixations are not coloured by
-    a category.
+    the label its traces carry, drawn as given: every builder escapes it with
+    :func:`_plotly_literal`. ``category_colors`` is one colour per fixation
+    from the figure's shared category mapping, or ``None`` when the fixations
+    are not coloured by a category.
     """
 
     side: Literal["A", "B", ""]
@@ -8032,6 +8024,16 @@ class Track:
     style: SideStyle
     raw_gaze: pd.DataFrame | None = None
     category_colors: list[str] | None = None
+
+    @functools.cached_property
+    def shown_fixations(self) -> pd.DataFrame:
+        """The fixations this track draws: its own without those its *Hide*
+        flags drop."""
+        fixations = self.fixations
+        if self.category_colors is not None:
+            # Category colours follow the original row positions through Hide.
+            fixations = fixations.assign(_category_color=self.category_colors)
+        return _shown_fixations(fixations, self.words, self.style)
 
     def word_boxes(self) -> list[dict]:
         """This reading's word boxes, outlined and filled in its style."""
@@ -8048,17 +8050,42 @@ class Track:
 class TrackScales:
     """What every track of one figure shares, so a value draws alike on each:
     the duration→size scale (:func:`_compute_marker_sizes`' keywords), the
-    fixation colour range, and the fixations' colour-bar style (``None`` for no
-    bar; the first track draws it)."""
+    fixation colour range, and the fixations' colour-bar style with the index
+    of the one track that draws it (``None``: no track does)."""
 
     duration: dict[str, Any]
     color_range: tuple[float, float] | None
-    colorbar: dict[str, Any] | None
+    colorbar: dict[str, Any]
+    colorbar_track: int | None
 
     def for_track(self, idx: int) -> TrackScales:
-        """The scales track ``idx`` draws with: only the first draws the one
-        colour bar."""
-        return self if idx == 0 else replace(self, colorbar=None)
+        """The scales track ``idx`` draws with: only ``colorbar_track`` draws
+        the one colour bar."""
+        return (
+            self if idx == self.colorbar_track else replace(self, colorbar_track=None)
+        )
+
+
+def _active_flags(style: SideStyle) -> dict[str, dict]:
+    """The fixation-flag categories ``style`` turns on."""
+    # Only the categories doing something: the rail always sends all four, so
+    # an untouched set must cost nothing (the classification scans the boxes).
+    return {
+        cat: spec
+        for cat, spec in (style.fixation_flags or {}).items()
+        if isinstance(spec, dict) and str(spec.get("mode") or "Off") != "Off"
+    }
+
+
+def _shown_fixations(
+    fixations: pd.DataFrame, words: pd.DataFrame, style: SideStyle
+) -> pd.DataFrame:
+    """A track's ``fixations`` without those its style's *Hide* flags drop,
+    each classified against the track's ``words``."""
+    flags = _active_flags(style)
+    if not flags or fixations.empty:
+        return fixations
+    return _discard_flagged_fixations(fixations, words, flags)
 
 
 def _visible_saccade_classes(classes: Iterable[str] | None) -> set[str] | None:
@@ -8199,8 +8226,8 @@ def _add_comparison_fixation_trace(
 
     Fixation colour: by default the track's flat colour (the A/B cue). When
     ``color_by`` names a numeric column, the marker **fill** is coloured by
-    that metric on the scale every track shares (``scales.color_range``;
-    ``scales.colorbar``, when set, draws the one colour bar) and the track's
+    that metric on the scale every track shares (``scales.color_range``; the
+    ``scales.colorbar_track`` draws the one colour bar) and the track's
     colour becomes the marker **outline**, so the readings stay distinguishable
     while still showing the metric. ``track.category_colors`` is the discrete
     counterpart, one literal colour per fixation from the figure's shared
@@ -8232,9 +8259,6 @@ def _add_comparison_fixation_trace(
     if trial_fix.empty:
         return
     style, display_name, words = track.style, track.name, track.words
-    if track.category_colors is not None:
-        # Positional, before *Hide* drops rows, so the two stay aligned.
-        trial_fix = trial_fix.assign(_category_color=list(track.category_colors))
     fields = (settings.x_field, settings.y_field)
     show_fixations = settings.show_fixations
     show_saccades = settings.show_saccades
@@ -8321,17 +8345,10 @@ def _add_comparison_fixation_trace(
     if spatial and not show_fixations:
         return
 
-    # Only the categories doing something: the rail always sends all four, so
-    # an untouched set must cost nothing (the classification scans the boxes).
-    flags = {
-        cat: spec
-        for cat, spec in (style.fixation_flags or {}).items()
-        if isinstance(spec, dict) and str(spec.get("mode") or "Off") != "Off"
-    }
-    if flags:
-        trial_fix = _discard_flagged_fixations(trial_fix, words, flags)
-        if trial_fix.empty:
-            return
+    trial_fix = track.shown_fixations
+    if trial_fix.empty:
+        return
+    flags = _active_flags(style)
     if not spatial:
         for line in _chart_lines(
             trial_fix,
@@ -8363,7 +8380,7 @@ def _add_comparison_fixation_trace(
         and pd.api.types.is_numeric_dtype(trial_fix[color_by])
     )
     symbol = _marker_symbol(settings.fixation_symbol)
-    colorbar = scales.colorbar
+    colorbar = None if scales.colorbar_track is None else scales.colorbar
     if metric_color:
         marker = dict(
             size=sizes,
@@ -8776,23 +8793,22 @@ class _Comparison:
 
 
 def _comparison_color_range(
-    fixations: pd.DataFrame, trials: Sequence[tuple[str, str]], settings: FigureSettings
+    tracks: Sequence[Track], settings: FigureSettings
 ) -> tuple[float, float] | None:
-    """The fixation colour range both scanpaths share: the figure's, else, when
-    colouring by a numeric column, the extent of A's and B's values together."""
-    color_by = settings.color_by
-    if settings.fixation_color_range is not None or not _numeric_color_column(
-        fixations, color_by
-    ):
+    """The fixation colour range every track shares: the figure's, else, when
+    colouring by a numeric column, the extent of the values the tracks draw."""
+    if settings.fixation_color_range is not None:
         return settings.fixation_color_range
-    (a_participant, a_trial), (b_participant, b_trial) = trials
-    participant, trial = fixations["participant_id"], fixations["trial_id"]
-    values = fixations[
-        ((participant == a_participant) & (trial == a_trial))
-        | ((participant == b_participant) & (trial == b_trial))
-    ][color_by]
-    if len(values) and pd.notna(values.min()) and pd.notna(values.max()):
-        return (float(values.min()), float(values.max()))
+    color_by = settings.color_by
+    shown = [
+        track.shown_fixations[color_by]
+        for track in tracks
+        if _numeric_color_column(track.fixations, color_by)
+    ]
+    values = pd.concat(shown) if shown else pd.Series(dtype=float)
+    finite = values[np.isfinite(values)]
+    if not finite.empty:
+        return (float(finite.min()), float(finite.max()))
     return None
 
 
@@ -8803,6 +8819,25 @@ def _numeric_color_column(fixations: pd.DataFrame, color_by: str | None) -> bool
         and color_by != "line"
         and color_by in fixations.columns
         and pd.api.types.is_numeric_dtype(fixations[color_by])
+    )
+
+
+def _colorbar_track(tracks: Sequence[Track], settings: FigureSettings) -> int | None:
+    """The index of the first track that draws its fixations filled by a
+    numeric column — the one to draw the figure's colour bar — else ``None``
+    (the bar or the fixations off, no numeric *Color by*, nothing left to
+    draw, or only hollow markers, which carry no bar)."""
+    if not (settings.show_fixations and settings.show_fixation_colorbar):
+        return None
+    return next(
+        (
+            idx
+            for idx, track in enumerate(tracks)
+            if not track.style.hollow
+            and _numeric_color_column(track.fixations, settings.color_by)
+            and np.isfinite(track.shown_fixations[settings.color_by]).any()
+        ),
+        None,
     )
 
 
@@ -8886,11 +8921,9 @@ def _comparison_tracks(
         if settings.show_heatmap and spatial
         else _NO_HEATMAP
     )
-    metric_bar = settings.show_fixation_colorbar and _numeric_color_column(
-        fixations, color_by
-    )
+    bar_track = _colorbar_track(tracks, settings)
     reserves = _colorbar_reserves(
-        (metric_bar, settings.fixation_colorbar_orientation),
+        (bar_track is not None, settings.fixation_colorbar_orientation),
         (
             bool(settings.show_heatmap and settings.show_heatmap_colorbar)
             and any(heatmap.values),
@@ -8900,16 +8933,10 @@ def _comparison_tracks(
     return _Comparison(
         tracks=tracks,
         scales=TrackScales(
-            duration=_comparison_duration_scale(
-                settings,
-                [(t.words, t.fixations, t.style.fixation_flags) for t in tracks],
-            ),
-            color_range=_comparison_color_range(fixations, trials, settings),
-            colorbar=(
-                _colorbar_style(settings, "fixation")
-                if settings.show_fixation_colorbar
-                else None
-            ),
+            duration=_comparison_duration_scale(settings, tracks),
+            color_range=_comparison_color_range(tracks, settings),
+            colorbar=_colorbar_style(settings, "fixation"),
+            colorbar_track=bar_track,
         ),
         heatmap=heatmap,
         category_legend=category_legend,
@@ -9792,12 +9819,6 @@ def make_readings_overlay_figure(
         and pd.api.types.is_numeric_dtype(pooled[resolved.color_by])
         else None
     )
-    # One colour scale for every reading, so a colour means one value.
-    color_range = resolved.fixation_color_range
-    if numeric_color and color_range is None:
-        values = pd.to_numeric(pooled[numeric_color], errors="coerce")
-        if values.notna().any():
-            color_range = (float(values.min()), float(values.max()))
     # Each reading is drawn with its own colour, no order labels and its own
     # legend entry, and none of the figure's fixation filters.
     drawn = replace(
@@ -9810,17 +9831,10 @@ def make_readings_overlay_figure(
         fixation_flags=None,
         saccade_classes=None,
     )
-    scales = TrackScales(
-        duration=_comparison_duration_scale(
-            resolved, [(words, fix, resolved.fixation_flags) for _n, fix in readings]
-        ),
-        color_range=color_range,
-        colorbar={} if numeric_color else None,
-    )
     tracks = [
         Track(
             side="",
-            name=name,
+            name=_plotly_literal(name),
             words=words,
             fixations=_finite_for_plotting(fix, fields),
             style=SideStyle.resolve(
@@ -9834,6 +9848,14 @@ def make_readings_overlay_figure(
         )
         for idx, (name, fix) in enumerate(readings)
     ]
+    # One size and one colour scale for every reading, so a size or a colour
+    # means one value.
+    scales = TrackScales(
+        duration=_comparison_duration_scale(drawn, tracks),
+        color_range=_comparison_color_range(tracks, drawn),
+        colorbar=_colorbar_style(drawn, "fixation"),
+        colorbar_track=_colorbar_track(tracks, drawn),
+    )
     with _labelled_columns(resolved.column_labels):
         for idx, track in enumerate(tracks):
             first_trace = len(fig.data)
@@ -9844,6 +9866,20 @@ def make_readings_overlay_figure(
             if added and not any(trace.showlegend for trace in added):
                 added[0].update(name=track.name, showlegend=True)
     fig.update_layout(showlegend=True)
+    if scales.colorbar_track is not None and fields == ("x", "y"):
+        # Room for the bar beside or below the plot, as the static figure
+        # keeps it, so the plot and its true-to-scale text keep their size.
+        layout = fig.layout
+        if drawn.fixation_colorbar_orientation == "Horizontal":
+            fig.update_layout(
+                height=layout.height + _COLORBAR_BOTTOM_PX,
+                margin=dict(b=layout.margin.b + _COLORBAR_BOTTOM_PX),
+            )
+        else:
+            fig.update_layout(
+                width=layout.width + _COLORBAR_RESERVE_PX,
+                margin=dict(r=layout.margin.r + _COLORBAR_RESERVE_PX),
+            )
     _arrange_colorbars(fig)
     # Placed as Compare places its A/B legend, clear of the figure's toolbar.
     apply_legend_layout(
@@ -9888,6 +9924,7 @@ def make_comparison_figure(
             "heatmap_metric": "duration_ms",
         },
     )
+    resolved = replace(resolved, layout=str(parse_field("layout", resolved.layout)))
     if resolved.show_stimulus_image and (resolved.x_field, resolved.y_field) == (
         "x",
         "y",

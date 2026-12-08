@@ -26,7 +26,6 @@ from hypothesis import strategies as st
 from scanpath_studio import controls, data, figure_fields, measures, plots, url_state
 from scanpath_studio.column_names import encode_field_list
 from scanpath_studio.constants import (
-    GROW_START_BOUNDS,
     LEGEND_ARRANGEMENTS,
     LEGEND_POSITIONS,
     RESERVED_SOURCE_NAMES,
@@ -1655,7 +1654,7 @@ def test_a_script_link_s_match_waits_for_the_comparisons_subtab(match):
     duration=st.floats(1e-3, 1e4, allow_nan=False),
     earlier=st.floats(0, 2e4, allow_nan=False),
     later=st.floats(0, 2e4, allow_nan=False),
-    start=st.floats(*GROW_START_BOUNDS),
+    start=st.floats(*figure_fields.bounds("grow_start")),
 )
 def test_a_growing_fixation_never_shrinks_and_stays_in_its_bounds(
     onset, duration, earlier, later, start

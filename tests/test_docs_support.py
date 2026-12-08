@@ -122,6 +122,27 @@ def test_figure_reference_names_the_views_that_draw_the_option():
         assert "*Compare, Compare + Animate.*" in rows[name]
 
 
+def test_the_views_table_lists_each_option_that_skips_a_view_once():
+    # The rows that name their views are exactly the options the table lists.
+    partial = [
+        line.split("`")[1]
+        for line in docs_support.figure_options_reference().splitlines()
+        if line.startswith("| `") and "<br>*" in line
+    ]
+    rows = {
+        views.removeprefix("| "): re.findall(r"`(\w+)`", options)
+        for views, options in (
+            line.split(" | ", 1)
+            for line in docs_support.option_views_reference().splitlines()
+            if line.startswith("| ") and not line.startswith(("| Views", "| ---"))
+        )
+    }
+    assert sorted(name for names in rows.values() for name in names) == sorted(partial)
+    assert "heatmap_style" in rows["Single plot"]
+    assert "order_font_color" in rows["Single plot, Single replay"]
+    assert "grow_start" in rows["Single replay, Compare + Animate"]
+
+
 def test_a_figure_option_without_a_section_fails_the_build():
     names = set().union(*docs_support._figure_kinds().values())
     with pytest.raises(RuntimeError, match="unplaced"):

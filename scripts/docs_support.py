@@ -22,10 +22,10 @@ from packaging.version import Version
 
 from scanpath_studio import __release__
 from scanpath_studio.build_info import Channel
+from scanpath_studio.code_snippet import option_flags
 from scanpath_studio.figure_fields import (
     INDEX_LABEL_OPTIONS,
     STYLE_KEYS_FOR_TWO_SCANPATHS,
-    choices,
     drawn_in,
 )
 
@@ -439,23 +439,6 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
     "Drift correction": ("show_connectors", "connector_y"),
 }
 
-#: The options no ``render`` flag sets, so no flag help can describe them.
-_OPTION_NOTES = {
-    "illustration_reasons": (
-        "Why the figure is labeled an illustration. The builder works it out "
-        "from `illustration_label`. Pass it only to word the label yourself."
-    ),
-    "words_b": "Scanpath B's Words table when it comes from a second dataset.",
-    "fixations_b": "Scanpath B's Fixations table when it comes from a second dataset.",
-    "show_connectors": (
-        "Draw a line from each fixation's recorded height to its corrected "
-        "one. Set by `plot_scanpath(drift_connectors=True)`."
-    ),
-    "connector_y": (
-        "The recorded heights those lines start from. Set by `plot_scanpath`."
-    ),
-}
-
 #: The ``render`` flags that set no single figure option, by the topic they
 #: are listed under. The rest are placed through the option they set.
 _FLAG_TOPICS = {
@@ -503,12 +486,13 @@ _RENDER_GROUP_TOPICS = {
 
 
 def _figure_kinds() -> dict:
+    """Each builder's options, by name: default, choices, flags, description."""
     from scanpath_studio import api
 
     return {
-        "plot": api.figure_options("static"),
-        "animate": api.figure_options("animation"),
-        "compare": api.figure_options("comparison"),
+        "plot": api.figure_options("static", choices=True),
+        "animate": api.figure_options("animation", choices=True),
+        "compare": api.figure_options("comparison", choices=True),
     }
 
 
@@ -548,19 +532,13 @@ def _option_topics(names) -> dict[str, str]:
     return topic_of
 
 
-def _option_flags(name: str) -> list[str]:
-    from scanpath_studio.code_snippet import _CLI_EMITTERS
-
-    return _emitter_flags(_CLI_EMITTERS.get(name)) or _UNEMITTED_FLAGS.get(name, [])
-
-
 def _render_flag_topics(parser) -> dict[str, list]:
     """``render``'s flags by topic: trial and input first, then the figure
     sections in `OPTION_TOPICS` order, then size and export, then comparison."""
     kinds = _figure_kinds()
     topic_of = _option_topics(set().union(*kinds.values()))
     flag_topic = {
-        flag: topic_of[name] for name in topic_of for flag in _option_flags(name)
+        flag: topic_of[name] for name in topic_of for flag in option_flags(name)
     } | _FLAG_TOPICS
     order = [
         "Trial and output",
@@ -590,22 +568,6 @@ def _render_flag_topics(parser) -> dict[str, list]:
     return {topic: actions for topic, actions in topics.items() if actions}
 
 
-def _emitter_flags(emitter) -> list[str]:
-    """The ``render`` flag(s) a `code_snippet._CLI_EMITTERS` entry writes.
-
-    Most entries are closures over their flag (``_valued("--x")``); the rest are
-    plain functions that spell theirs in the source. Either way the flag is read,
-    never listed a second time here.
-    """
-    if emitter is None:
-        return []
-    cells = [cell.cell_contents for cell in emitter.__closure__ or ()]
-    flags = [c for c in cells if isinstance(c, str) and c.startswith("--")]
-    if not flags:
-        flags = re.findall(r"\"(--[a-z0-9-]+)\"", inspect.getsource(emitter))
-    return list(dict.fromkeys(flags))
-
-
 def _default_cell(value) -> str:
     text = repr(value)
     if len(text) > 40:
@@ -613,45 +575,24 @@ def _default_cell(value) -> str:
     return f"`{text}`"
 
 
-#: Options a snippet never writes as a flag but `render` still sets:
-#: the raw-gaze layer follows the table `--raw-gaze` loads.
-_UNEMITTED_FLAGS = {"show_raw_gaze": ["--raw-gaze", "--no-raw-gaze"]}
-
-
-#: A help string's "(default: …)", which the options table has a column for.
-_DEFAULT_NOTE = re.compile(r"\s*\(default: [^()]*\)")
-
-
-def _describing_flag(flags: list[str], default):
-    """The flag whose help describes the option: the one that changes its
-    default (``--no-heatmap`` for an option that is off, ``--heatmap``)."""
-    if len(flags) > 1 and isinstance(default, bool):
-        negative = [flag for flag in flags if flag.startswith("--no-")]
-        positive = [flag for flag in flags if not flag.startswith("--no-")]
-        preferred = negative if default else positive
-        if preferred:
-            return preferred[0]
-    return flags[0] if flags else None
-
-
 def figure_options_reference(*, heading: str = "##") -> str:
     """Every figure keyword, by section: its default, its ``render`` flag, what
     it does, the values it takes, and the views where it affects the figure.
 
-    Built from `api.figure_options` (the defaults the builders render with), the
-    CLI emitter table the Share tab's Code uses, and
-    the ``render`` parser, whose help strings describe each option. A flag that
-    parser does not have fails the docs build rather than being printed.
+    Built from ``api.figure_options(choices=True)``: the defaults the builders
+    render with, the flags the Share tab's Code writes, and the description of
+    the flag that changes each default. A flag the ``render`` parser does not
+    have fails the docs build rather than being printed.
     """
     from scanpath_studio import cli
     from scanpath_studio.constants import drift_correction_enabled
 
     kinds = _figure_kinds()
     views = _figure_views(kinds)
-    parser = cli._render_parser()
-    formatter = parser._get_formatter()
-    action_of = {
-        flag: action for action in parser._actions for flag in action.option_strings
+    render_flags = {
+        flag
+        for action in cli._render_parser()._actions
+        for flag in action.option_strings
     }
     topic_of = _option_topics(set().union(*kinds.values()))
     out = []
@@ -669,21 +610,13 @@ def figure_options_reference(*, heading: str = "##") -> str:
         ]
         for name in names:
             assert topic_of[name] == topic
-            default = next(k[name] for k in kinds.values() if name in k)
-            flags = _option_flags(name)
-            unknown = [flag for flag in flags if flag not in action_of]
+            option = next(k[name] for k in kinds.values() if name in k)
+            default, flags = option["default"], option["flags"]
+            unknown = [flag for flag in flags if flag not in render_flags]
             if unknown:
                 raise RuntimeError(f"{name}: {unknown} is not a `render` flag")
-            flag = _describing_flag(flags, default)
-            if flag is not None:
-                # The Default column already says it.
-                help_text = _DEFAULT_NOTE.sub(
-                    "", formatter._expand_help(action_of[flag])
-                )
-                description = _cell(help_text)
-            else:
-                description = _OPTION_NOTES[name]
-            values_of = choices(name)
+            description = _cell(option["description"])
+            values_of = option["choices"]
             if values_of:
                 values = ", ".join(f"`{c!r}`" for c in values_of)
                 description += f" One of {values}."
@@ -715,6 +648,42 @@ def figure_options_reference(*, heading: str = "##") -> str:
             names_cell = "<br>".join([f"`{name}`", *(f"`{f}`" for f in flags)])
             out.append(f"| {names_cell} | {_default_cell(default)} | {description} |")
         out += ["", "</div>", ""]
+    return "\n".join(out)
+
+
+def option_views_reference(*, heading: str = "##") -> str:
+    """The options that change fewer than all four views, grouped by the views
+    they change: each field's views in `figure_fields.FIELDS`, as the option
+    tables name them row by row."""
+    from scanpath_studio.constants import drift_correction_enabled
+
+    views = _figure_views(_figure_kinds())
+    view_order = list(views)
+    unpublished = (
+        set() if drift_correction_enabled() else set(OPTION_TOPICS["Drift correction"])
+    )
+    groups: dict[tuple[str, ...], list[str]] = {}
+    for names in OPTION_TOPICS.values():
+        for name in names:
+            active = tuple(view for view, options in views.items() if name in options)
+            if name not in unpublished and len(active) < len(views):
+                groups.setdefault(active, []).append(name)
+    out = [
+        _reference_heading(heading, "Options for fewer than four views"),
+        "",
+        "Every option not listed here changes all four views.",
+        "",
+        '<div class="sps-reference-table" markdown>',
+        "",
+        "| Views | Options |",
+        "| --- | --- |",
+    ]
+    for active in sorted(
+        groups, key=lambda a: (-len(a), [view_order.index(v) for v in a])
+    ):
+        options = ", ".join(f"`{name}`" for name in groups[active])
+        out.append(f"| {', '.join(active)} | {options} |")
+    out += ["", "</div>", ""]
     return "\n".join(out)
 
 

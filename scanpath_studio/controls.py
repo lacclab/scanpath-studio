@@ -773,8 +773,8 @@ _ALIGN_OPTIONS = ["Off", *(a.title() for a in ALIGN_ALGORITHMS)]
 # do not exist in every mode. Each affected control therefore declares which
 # render paths consume it. Unsupported controls stay visible but disabled so the
 # reason is discoverable, and their stored values survive mode switches, deep
-# links, and restored configs. Keep the authoritative setting → render-path
-# table in `RENDER_PATHS.md` in sync with these gates.
+# links, and restored configs. Keep these gates in step with each field's
+# views in `figure_fields.FIELDS`.
 
 
 def _mode_gate(
@@ -5888,7 +5888,7 @@ def _render_colorbar_rows(bar: str, *, disabled: bool, reason: str | None) -> No
     idle = disabled or not shown
     rest.radio(
         "Color bar orientation",
-        options=["Vertical", "Horizontal"],
+        options=choice(f"{bar}_colorbar_orientation").values,
         horizontal=True,
         key=f"global_{bar}_colorbar_orientation",
         persist_state="session",
@@ -6009,14 +6009,17 @@ _COLOR_OPACITY_W = (1.0, 4.5)
 def _box_opacity(
     host, *, key: str, label: str, help: str, persist_state: str | None = None
 ) -> None:
-    """One ⬚ Word boxes opacity (outline or fill), drawn beside its colour."""
+    """One ⬚ Word boxes opacity (outline or fill), drawn beside its colour.
+    ``key`` is ``global_<option>``, and the slider spans the option's whole
+    range."""
+    lo, hi = field_bounds(key.removeprefix("global_"))
     _numeric_slider(
         st,
         label,
         key=key,
         persist_state=persist_state,
-        min_value=0.0,
-        max_value=1.0,
+        min_value=lo,
+        max_value=hi,
         step=0.01,
         number_format="%.2f",
         help=help,
@@ -6133,12 +6136,13 @@ def _compare_follow_opacity(
         else:
             st.session_state[key] = picked
 
+    lo, hi = field_bounds(f"word_box_{part}_opacity")
     _numeric_slider(
         st,
         f"{_COMPARE_SCANPATHS[idx][1]} — {label}",
         key=pick_key,
-        min_value=0.0,
-        max_value=1.0,
+        min_value=lo,
+        max_value=hi,
         step=0.01,
         number_format="%.2f",
         help=help,
@@ -7772,8 +7776,8 @@ def render_plot_controls(
     # ignores a different slice of these controls. Read both flags and gate every
     # affected widget through `_mode_gate` — greyed with a reason, never silently
     # ignored, and never with its stored value rewritten. What is gated below is
-    # the genuinely builder-less set (see the setting → render-path table in
-    # RENDER_PATHS.md). Standalone rail callers can seed the requested modes directly.
+    # the genuinely builder-less set (see each field's views in
+    # `figure_fields.FIELDS`). Standalone rail callers can seed the requested modes directly.
     comparing = bool(
         st.session_state.get(
             "_resolved_comparing", st.session_state.get("single_compare_toggle")
@@ -8670,7 +8674,7 @@ def render_plot_controls(
             )
             _sub_row("Shape", caption_help=shape_help).segmented_control(
                 "Line shape",
-                options=["Straight", "Arc"],
+                options=choice("saccade_render_mode").values,
                 format_func={"Straight": "─ Straight", "Arc": "⌒ Arc"}.__getitem__,
                 key="global_saccade_render_mode",
                 persist_state="session",
@@ -9057,7 +9061,7 @@ def render_plot_controls(
         )
         heat_style = _layer_field("Draw as", style_help).selectbox(
             "Style",
-            options=["Word boxes", "Smoothed"],
+            options=choice("heatmap_style").values,
             key=(
                 "_effective_word_box_heatmap"
                 if (comparing or not has_positions)
@@ -9124,7 +9128,7 @@ def render_plot_controls(
             # collector's fallback).
             _sub_row("Scale", caption_help=norm_help).segmented_control(
                 "Scaling",
-                options=["Linear", "Log"],
+                options=choice("heatmap_norm").values,
                 required=True,
                 key="global_heatmap_norm",
                 persist_state="session",

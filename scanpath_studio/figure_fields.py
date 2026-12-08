@@ -44,10 +44,8 @@ from .constants import (
     DEFAULT_SACCADE_WIDTH,
     DEFAULT_SNAP_POSITION,
     DEFAULT_TITLE_FONT_SIZE,
-    FADE_OPACITY_BOUNDS,
     FIXATION_SYMBOLS,
     FONT_FAMILY,
-    GROW_START_BOUNDS,
     HIGHLIGHTED_TEXT_COLOR,
     MARKER_SIZE_SCALES,
     ORDER_LABEL_POSITIONS,
@@ -376,9 +374,11 @@ _NO_ALIASES: Mapping[str, str] = MappingProxyType({})
 class _Field:
     name: str = field(kw_only=False)
     views: frozenset[View] = EVERYWHERE
-    #: The command line's help and value name, for the options whose flag
-    #: `cli` generates from this entry.
+    #: What the option does: the help of the flag `cli` generates from this
+    #: entry, and `api.figure_options`' description of an option no
+    #: ``render`` flag sets. The rest are described by their flag's help.
     help: str = ""
+    #: The value name of the flag `cli` generates from this entry.
     metavar: str | None = None
 
 
@@ -612,9 +612,23 @@ FIELDS: tuple[Field, ...] = (
     Column("word_hover_measure"),
     Many("word_hover_fields"),
     Many("fixation_hover_fields"),
-    Switch("show_connectors", views=STATIC_ONLY),
-    Context("connector_y", views=STATIC_ONLY),
-    Context("illustration_reasons", views=STILL),
+    Switch(
+        "show_connectors",
+        views=STATIC_ONLY,
+        help="Draw a line from each fixation's recorded height to its corrected "
+        "one. Set by `plot_scanpath(drift_connectors=True)`.",
+    ),
+    Context(
+        "connector_y",
+        views=STATIC_ONLY,
+        help="The recorded heights those lines start from. Set by `plot_scanpath`.",
+    ),
+    Context(
+        "illustration_reasons",
+        views=STILL,
+        help="Why the figure is labeled an illustration. The builder works it out "
+        "from `illustration_label`. Pass it only to word the label yourself.",
+    ),
     Text("illustration_text"),
     Number("title_font_size", integer=True),
     Number("caption_font_size", integer=True),
@@ -623,8 +637,8 @@ FIELDS: tuple[Field, ...] = (
     Number("playback_speed", views=REPLAY),
     Switch("grow_fixations", views=REPLAY),
     Switch("fade_fixations", views=REPLAY),
-    Number("grow_start", bounds=GROW_START_BOUNDS, views=REPLAY),
-    Number("fade_opacity", bounds=FADE_OPACITY_BOUNDS, views=REPLAY),
+    Number("grow_start", bounds=(0.05, 1.0), views=REPLAY),
+    Number("fade_opacity", bounds=_OPACITY, views=REPLAY),
     Text("label_a", views=CO_REPLAY),
     Text("label_b", views=CO_REPLAY),
     Switch("show_legend", views=TWO_SCANPATHS),
@@ -653,6 +667,13 @@ BY_NAME: Mapping[str, Field] = MappingProxyType({f.name: f for f in FIELDS})
 #: A replay of two scanpaths takes the second one's tables as keywords too.
 _SECOND_SCANPATH_DATA: Mapping[str, frozenset[View]] = MappingProxyType(
     {"words_b": TWO_SCANPATHS, "fixations_b": TWO_SCANPATHS}
+)
+_SECOND_SCANPATH_HELP: Mapping[str, str] = MappingProxyType(
+    {
+        "words_b": "Scanpath B's Words table when it comes from a second dataset.",
+        "fixations_b": "Scanpath B's Fixations table when it comes from a second "
+        "dataset.",
+    }
 )
 
 #: The figure option each two-scanpath style key stands in for: in a
@@ -695,6 +716,15 @@ STYLE_KEY_FIELDS: Mapping[str, str] = MappingProxyType(
 INDEX_LABEL_OPTIONS = ("order_font_size", "order_font_color", "order_label_position")
 #: The fixation markers' and the saccades' opacity.
 MARK_OPACITIES = ("fixation_opacity", "saccade_opacity")
+#: The two colour bars' settings (fixations', heatmap's) and their defaults —
+#: the one list the app's settings dicts and saved config copy them by.
+COLORBAR_DEFAULTS: Mapping[str, Any] = MappingProxyType(
+    FigureSettings.defaults(
+        option.name
+        for option in FIELDS
+        if option.name.endswith("_colorbar") or "_colorbar_" in option.name
+    )
+)
 
 
 def default(name: str) -> object:
@@ -764,6 +794,54 @@ def choices(name: str) -> tuple[str, ...] | None:
             return values
         case _:
             return None
+
+
+def limits(name: str) -> tuple[float, float] | None:
+    """The bounds of the number option ``name``; ``None`` for any other field
+    or a number without them."""
+    match BY_NAME.get(name):
+        case Number(bounds=(lo, hi)):
+            return lo, hi
+        case _:
+            return None
+
+
+#: The name `api.figure_options` gives each kind of field.
+_VALUE_TYPES: Mapping[type[_Field], str] = MappingProxyType(
+    {
+        Switch: "switch",
+        Number: "number",
+        Color: "color",
+        Choice: "choice",
+        Column: "column",
+        Text: "text",
+        Pair: "pair",
+        Many: "names",
+        Composite: "mapping",
+        Context: "context",
+    }
+)
+
+
+def value_type(name: str) -> str:
+    """The kind of value the option ``name`` takes: its field's kind
+    (``"switch"``, ``"choice"``, …), ``"integer"`` for a whole number, and
+    ``"table"`` for the second scanpath's tables."""
+    option = BY_NAME.get(name)
+    if option is None:
+        if name not in _SECOND_SCANPATH_DATA:
+            raise KeyError(name)
+        return "table"
+    if isinstance(option, Number) and option.integer:
+        return "integer"
+    return _VALUE_TYPES[type(option)]
+
+
+def help_text(name: str) -> str:
+    """What the option ``name`` does, as its entry words it; empty for an
+    option its ``render`` flag's help describes instead."""
+    option = BY_NAME.get(name)
+    return option.help if option else _SECOND_SCANPATH_HELP[name]
 
 
 def choice_key(value: object) -> str:

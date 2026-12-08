@@ -91,7 +91,15 @@ from .export import annotate_figure, figure_text_style  # noqa: E402
 
 # Re-exported: the experimental EyeLink import (`constants.eyelink_import_enabled`).
 from .eyelink import import_eyelink, load_eyelink  # noqa: E402, F401
-from .figure_fields import INDEX_LABEL_OPTIONS, accepted, parse, parse_all  # noqa: E402
+from .figure_fields import (  # noqa: E402
+    FIELDS,
+    Context,
+    accepted,
+    limits,
+    parse,
+    parse_all,
+    value_type,
+)
 from .figure_fields import choices as option_choices  # noqa: E402
 from .figure_output import (  # noqa: E402
     FigureOutput,
@@ -235,98 +243,14 @@ _ANIMATION_FIGURE_PARAMS = (
     - {"playback_speed", "autoplay"}
 ) | {"fixations_b", "words_b"}
 
-_CANONICAL_OPTION_NAMES = {
-    "show_words",
-    "illustration_text",
-    "word_box_color",
-    "word_box_line_opacity",
-    "word_box_fill_color",
-    "word_box_fill_opacity",
-    "show_word_labels",
-    "show_fixations",
-    "show_order",
-    "show_saccades",
-    "show_saccade_arrows",
-    "show_heatmap",
-    "heatmap_style",
-    "heatmap_norm",
-    "x_field",
-    "y_field",
-    "reverse_x_axis",
-    "reverse_y_axis",
-    "color_by",
-    "heatmap_metric",
-    "marker_size_range",
-    "marker_size_scale",
-    "marker_duration_range",
-    "duration_size_legend",
-    "legend_layout",
-    *INDEX_LABEL_OPTIONS,
-    "show_fixation_colorbar",
-    "fixation_colorbar_orientation",
-    "fixation_colorbar_tickangle",
-    "fixation_colorbar_tickfont_size",
-    "show_heatmap_colorbar",
-    "heatmap_colorbar_orientation",
-    "heatmap_colorbar_tickangle",
-    "heatmap_colorbar_tickfont_size",
-    "fixation_color_range",
-    "heatmap_range",
-    "fixation_colorscale",
-    "heatmap_colorscale",
-    "critical_span_style",
-    "highlight_column",
-    "saccade_color",
-    "saccade_style",
-    "saccade_width",
-    "saccade_opacity",
-    "saccade_color_mode",
-    "saccade_class_colors",
-    "saccade_type_legend",
-    "show_color_legend",
-    "show_highlight_legend",
-    "saccade_classes",
-    "saccade_render_mode",
-    "fixation_snap_to_line",
-    "fixation_snap_position",
-    "fixation_color",
-    "fixation_symbol",
-    "fixation_opacity",
-    "background_color",
-    "color_by_line",
-    "fit_to_monitor",
-    "crop_margin",
-    "show_coordinate_grid",
-    "coordinate_grid_spacing",
-    "line_spacing",
-    "scale_text_to_boxes",
-    "background_image",
-    "background_image_size",
-    "background_image_origin",
-    "background_image_opacity",
-    "show_stimulus_image",
-    "word_hover_fields",
-    "fixation_hover_fields",
-    # Figure design settings.
-    "fixation_colorbar_thickness",
-    "fixation_colorbar_length",
-    "heatmap_colorbar_thickness",
-    "heatmap_colorbar_length",
-    "heatmap_opacity",
-    "saccade_arrow_size",
-    "fixation_outline_width",
-    "fixation_outline_color",
-    "show_plot_frame",
-    "plot_frame_color",
-    "coordinate_grid_font_size",
-    "title_font_size",
-    "caption_font_size",
-    "caption_color",
-    "show_credit",
-}
-
+#: Every figure option at the app's default *Scanpath* design: the builders'
+#: own default (`FigureSettings`), and below, the ones the app opens on with
+#: another. ``show_raw_gaze`` is not among them: a call draws raw gaze when
+#: it passes the samples (`plot_scanpath`'s ``raw_gaze``).
 CANONICAL_FIGURE_DEFAULTS: dict = FigureSettings.defaults(
-    _CANONICAL_OPTION_NAMES
+    option.name
+    for option in FIELDS
+    if not isinstance(option, Context) and option.name != "show_raw_gaze"
 ) | dict(
     show_words=False,
     show_order=False,
@@ -2642,15 +2566,30 @@ def figure_options(kind: str = "static", *, choices: bool = False) -> dict:
             [`animate_scanpath`][scanpath_studio.api.animate_scanpath] (which takes a
             subset), or ``"comparison"`` for
             [`compare_scanpaths`][scanpath_studio.api.compare_scanpaths].
-        choices: Map each name to ``{"default": …, "choices": …}`` instead. ``choices``
-            is the tuple of values an enumerated option takes (``heatmap_norm``:
-            ``("Linear", "Log")``), or ``None`` for a free one. An enumerated option
-            takes any spelling of a choice, ignoring case, spaces, ``-`` and ``_``, so
-            the CLI's ``"log"`` and ``"mark-border"`` work, and raises ``ValueError``
-            listing them for anything else.
+        choices: Map each name to a dict describing it instead:
+
+            - ``"default"``: the default value.
+            - ``"choices"``: the tuple of values an enumerated option takes
+              (``heatmap_norm``: ``("Linear", "Log")``), or ``None`` for a free one.
+              An enumerated option takes any spelling of a choice, ignoring case,
+              spaces, ``-`` and ``_``, so the CLI's ``"log"`` and ``"mark-border"``
+              work, and raises ``ValueError`` listing them for anything else.
+            - ``"type"``: the kind of value: ``"switch"``, ``"number"``,
+              ``"integer"``, ``"color"``, ``"choice"``, ``"column"`` (a column's
+              name), ``"text"``, ``"pair"`` (two numbers), ``"names"`` (a list of
+              names), ``"mapping"``, ``"table"`` or ``"context"`` (one the
+              function works out itself; the description says how).
+            - ``"bounds"``: ``(low, high)`` for a number held to a range (an
+              opacity's ``(0.0, 1.0)``), else ``None``. A value outside raises
+              ``ValueError``.
+            - ``"flags"``: the ``render`` flags that set it; empty for none.
+            - ``"description"``: what it does, in the words of the flag that
+              changes its default, or in the registry's own for an option no
+              flag sets.
 
     Returns:
-        ``{name: default}``, sorted by name.
+        ``{name: default}``, or ``{name: details}`` with ``choices``, sorted by
+        name.
 
     Raises:
         ValueError: An unknown ``kind``.
@@ -2690,10 +2629,24 @@ def figure_options(kind: str = "static", *, choices: bool = False) -> dict:
             options[name] = None
     if choices:
         return {
-            name: {"default": default, "choices": option_choices(name)}
-            for name, default in options.items()
+            name: _option_details(name, default) for name, default in options.items()
         }
     return options
+
+
+def _option_details(name: str, default: object) -> dict:
+    """``figure_options(choices=True)``'s entry for the option ``name``."""
+    from .cli import option_description
+    from .code_snippet import option_flags
+
+    return {
+        "default": default,
+        "choices": option_choices(name),
+        "type": value_type(name),
+        "bounds": limits(name),
+        "flags": option_flags(name),
+        "description": option_description(name, default),
+    }
 
 
 def _animation_defaults() -> dict:

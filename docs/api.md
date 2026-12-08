@@ -109,7 +109,8 @@ Set layers, colors, sizes and legends with keyword arguments to `plot_scanpath`,
 `animate_scanpath` or `compare_scanpaths`. The tables below list each option's
 default and matching CLI `render` flag, under the section names of the app's
 :material/tune: **Plot controls**. If an option applies to fewer than four views,
-its row names them. **Single plot** and **Single replay** show one scanpath.
+its row names them, and the first table gathers those options by view.
+**Single plot** and **Single replay** show one scanpath.
 **Compare** shows two scanpaths together or in separate panels, and
 **Compare + Animate** replays two scanpaths.
 
@@ -118,13 +119,15 @@ other values raise a `ValueError`. A `--no-…` flag turns off an option that is
 on by default.
 
 `figure_options()` returns the keywords a builder accepts and their defaults.
-`figure_options(choices=True)` also lists the accepted values.
+`figure_options(choices=True)` also gives each option's accepted values, kind of
+value, bounds, `render` flags and description.
 
 ::: scanpath_studio.api.figure_options
 
 ```python exec="true" idprefix=""
-from docs_support import figure_options_reference
+from docs_support import figure_options_reference, option_views_reference
 
+print(option_views_reference(heading="###"))
 print(figure_options_reference(heading="###"))
 ```
 

@@ -154,10 +154,8 @@ from scanpath_studio.constants import (
     DEFAULT_MARKER_SIZE_SCALE,
     DEFAULT_SACCADE_WIDTH,
     DEFAULT_SNAP_POSITION,
-    FADE_OPACITY_BOUNDS,
     FIXATION_GLYPH_SYMBOLS,
     FOCUS_MAPPING_KEY,
-    GROW_START_BOUNDS,
     HIGHLIGHTED_TEXT_COLOR,
     ICONS,
     MANUAL_SAMPLE_CHOICE,
@@ -367,10 +365,13 @@ from scanpath_studio.fields import (
     switch,
 )
 from scanpath_studio.figure_fields import (
+    BY_NAME,
+    COLORBAR_DEFAULTS,
     INDEX_LABEL_OPTIONS,
     STATIC_COMPARISON_LAYER_STYLES,
     accepted,
 )
+from scanpath_studio.figure_fields import bounds as field_bounds
 from scanpath_studio.figure_fields import default as field_default
 from scanpath_studio.file_citation import png_text_chunks, stamp_html, svg_metadata
 from scanpath_studio.html_embed import embed_html_iframe, plotlyjs_script
@@ -385,9 +386,7 @@ from scanpath_studio.multipart import (
 )
 from scanpath_studio.plot_navigation import detail_section
 from scanpath_studio.plots import (
-    COLORBAR_DEFAULTS,
     COMPARE_FILTER_STYLE_KEYS,
-    DESIGN_CHOICE_FIELDS,
     TEXT_STYLE_FIELDS,
     FigureSettings,
     _discard_flagged_fixations,
@@ -416,6 +415,10 @@ from scanpath_studio.plots import (
 from scanpath_studio.session_keys import (
     COMPARE_IDENTITY_STATE_KEY,
     CORPUS_MEASURE,
+    DESIGN_COLOR_PARAMS,
+    DESIGN_FLOAT_PARAMS,
+    DESIGN_INT_PARAMS,
+    DESIGN_TOGGLE_PARAMS,
     EXPORT_FIGURE_DPI,
     EXPORT_FIGURE_WIDTH,
     EXPORT_FIGURE_WIDTH_UNIT,
@@ -2145,6 +2148,21 @@ def _drift_corrected(
     return corrected
 
 
+#: The rail's design choices that set a figure field of the same name,
+#: outside the colour bars' (`COLORBAR_DEFAULTS`).
+_DESIGN_CHOICE_FIELDS = tuple(
+    param
+    for group in (
+        DESIGN_TOGGLE_PARAMS,
+        DESIGN_COLOR_PARAMS,
+        DESIGN_INT_PARAMS,
+        DESIGN_FLOAT_PARAMS,
+    )
+    for param in group
+    if param in BY_NAME and param not in COLORBAR_DEFAULTS
+)
+
+
 def _build_figure_settings(viz_settings: dict, effective_show_raw_gaze: bool) -> dict:
     """Convert viz_settings to figure-compatible settings dict."""
     return dict(
@@ -2251,7 +2269,7 @@ def _build_figure_settings(viz_settings: dict, effective_show_raw_gaze: bool) ->
         # Optional design choices: unset, each is the builder's own default.
         **{
             key: viz_settings[key]
-            for key in DESIGN_CHOICE_FIELDS
+            for key in _DESIGN_CHOICE_FIELDS
             if key in viz_settings
         },
     )
@@ -7151,8 +7169,8 @@ def render_single_trial_tab(
                     "Start size",
                     key="global_anim_grow_start",
                     persist_state="session",
-                    min_value=GROW_START_BOUNDS[0],
-                    max_value=GROW_START_BOUNDS[1],
+                    min_value=field_bounds("grow_start")[0],
+                    max_value=field_bounds("grow_start")[1],
                     step=0.05,
                     slider_format="%.2f",
                     disabled=anim_disabled or bool(marks_reason) or grow_off,
@@ -7182,8 +7200,8 @@ def render_single_trial_tab(
                     "Faded opacity",
                     key="global_anim_fade_opacity",
                     persist_state="session",
-                    min_value=FADE_OPACITY_BOUNDS[0],
-                    max_value=FADE_OPACITY_BOUNDS[1],
+                    min_value=field_bounds("fade_opacity")[0],
+                    max_value=field_bounds("fade_opacity")[1],
                     step=0.05,
                     slider_format="%.2f",
                     disabled=anim_disabled or bool(marks_reason) or fade_off,

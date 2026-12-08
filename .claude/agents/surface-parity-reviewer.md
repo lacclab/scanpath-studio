@@ -25,12 +25,14 @@ present/missing:
    `_URL_BOUNDED` if numeric; plus the settings file (🔗 Share → Settings file) if it's
    a plot setting.
 3. **CLI** — a `render` flag in `cli.py`.
-4. **Headless API** — a parameter on the `api.py` builder plus a default in
-   `CANONICAL_FIGURE_DEFAULTS`.
+4. **Headless API** — a parameter on the `api.py` builder, plus an entry in
+   `CANONICAL_FIGURE_DEFAULTS` when the app's default differs from the
+   builder's (every other option takes the builder's default from it).
 
 A missing surface is a finding unless the diff/commit message explicitly
-scopes it out. Also check: new viz settings appear in the table in
-`RENDER_PATHS.md`, mode gating
+scopes it out. Also check: a new figure option's `views` in
+`figure_fields.FIELDS` name exactly the builders that draw it (with a note in
+`RENDER_PATHS.md` when a builder treats it specially), mode gating
 (`controls._mode_gate`) covers builders that ignore the setting, and a new
 figure option has a `code_snippet` emitter (`tests/test_render_every_option.py`).
 

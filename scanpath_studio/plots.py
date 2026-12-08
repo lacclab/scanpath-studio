@@ -17,7 +17,7 @@ import warnings
 from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass, fields, replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 from unicodedata import bidirectional
@@ -576,30 +576,6 @@ TEXT_STYLE_FIELDS = (
     "caption_color",
     "show_credit",
 )
-
-#: The figure's other design settings, outside the colour bars' (which
-#: `COLORBAR_DEFAULTS` carries).
-DESIGN_CHOICE_FIELDS = (
-    "heatmap_opacity",
-    "saccade_arrow_size",
-    "fixation_outline_width",
-    "fixation_outline_color",
-    "show_plot_frame",
-    "plot_frame_color",
-    "coordinate_grid_font_size",
-    "title_font_size",
-    "caption_font_size",
-    "caption_color",
-    "show_credit",
-)
-
-#: The two colour bars' settings (fixations', heatmap's) and their defaults —
-#: the one list the app's settings dicts and saved config copy them by.
-COLORBAR_DEFAULTS: dict = {
-    f.name: f.default
-    for f in fields(FigureSettings)
-    if f.name.endswith("_colorbar") or "_colorbar_" in f.name
-}
 
 # Extra figure size (px) reserved OUTSIDE the equal-aspect plot region for a
 # right-side colorbar or a top legend. Without this, Plotly's automargin shrinks

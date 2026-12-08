@@ -1822,7 +1822,7 @@ def _map_derived_ids(proposals: dict[str, dict[str, str]]) -> None:
             st.session_state[key] = column if single else [column]
 
 
-def _common_columns(core: list[TableDraft]) -> list:
+def _common_columns(core: list[TableDraft]) -> list[str]:
     """The columns every one of ``core`` has, in the first table's order."""
     return [c for c in core[0].raw.columns if all(c in d.raw.columns for d in core)]
 

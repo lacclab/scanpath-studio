@@ -199,7 +199,6 @@ from scanpath_studio.controls import (
     compare_b_filters,
     corpus_style_controls,
     current_dataset_name,
-    echoes_a_held_write,
     field_help,
     format_filter_item,
     has_active_trial_filters,
@@ -7142,7 +7141,6 @@ def render_single_trial_tab(
                     form.row("Start size", grow_help, split=_SLIDER_W),
                     "Start size",
                     key="global_anim_grow_start",
-                    persist_state="session",
                     min_value=field_bounds("grow_start")[0],
                     max_value=field_bounds("grow_start")[1],
                     step=0.05,
@@ -7171,7 +7169,6 @@ def render_single_trial_tab(
                     form.row("Faded opacity", fade_help, split=_SLIDER_W),
                     "Faded opacity",
                     key="global_anim_fade_opacity",
-                    persist_state="session",
                     min_value=field_bounds("fade_opacity")[0],
                     max_value=field_bounds("fade_opacity")[1],
                     step=0.05,
@@ -7195,8 +7192,8 @@ def render_single_trial_tab(
                         st.session_state["plot_detail_frame_timing"] = True
                     elif quality in _ANIM_QUALITY_PRESETS:
                         interval, limit = _ANIM_QUALITY_PRESETS[quality]
-                        write_through("global_anim_grid_step_ms", interval)
-                        write_through("global_anim_max_frames", limit)
+                        st.session_state["global_anim_grid_step_ms"] = interval
+                        st.session_state["global_anim_max_frames"] = limit
 
                 current_grid = (
                     int(st.session_state.get("global_anim_grid_step_ms", 100)),
@@ -7250,10 +7247,6 @@ def render_single_trial_tab(
                 anim_frames_slot = st.container() if animate else None
 
                 def _mark_anim_quality_custom() -> None:
-                    if echoes_a_held_write(
-                        "global_anim_grid_step_ms", "global_anim_max_frames"
-                    ):
-                        return  # a closed menu's echo, not a change to the grid
                     st.session_state["global_anim_quality"] = "Custom"
 
                 # Both values remain mounted inside the disclosure, including
@@ -7269,7 +7262,6 @@ def render_single_trial_tab(
                         form.row("Frame interval", interval_help, split=_SLIDER_W),
                         "Frame interval",
                         key="global_anim_grid_step_ms",
-                        persist_state="session",
                         min_value=20,
                         max_value=500,
                         step=10,
@@ -7286,7 +7278,6 @@ def render_single_trial_tab(
                         form.row("Frame limit", limit_help, split=_SLIDER_W),
                         "Frame limit",
                         key="global_anim_max_frames",
-                        persist_state="session",
                         min_value=30,
                         max_value=2000,
                         step=10,

@@ -2,36 +2,68 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Hashable
+from collections.abc import Callable, Hashable, KeysView, Mapping
 from dataclasses import dataclass
-from typing import TypeVar
+from typing import TypeVar, cast
 
 import streamlit as st
 
 _MISSING = object()
 _T = TypeVar("_T")
+_ENDPOINTS = {"__num_lo": 0, "__num_hi": 1}
 
 
 @dataclass
 class _Slot:
     key: str
     value: object
+    identity: tuple[object, ...]
+    generation: int = 0
 
 
 def _snapshot(value: object) -> object:
     return tuple(value) if isinstance(value, list) else value
 
 
-def begin_widget_render() -> None:
+def _display_value(value: object, view: str) -> object:
+    if view in _ENDPOINTS and isinstance(value, (tuple, list)):
+        return value[_ENDPOINTS[view]]
+    return value
+
+
+def model_keys() -> KeysView[str]:
+    """Settings edited through temporary widgets in this session."""
+    slots = cast(
+        "dict[str, dict[str, _Slot]]", st.session_state.get("_model_widget_slots", {})
+    )
+    return slots.keys()
+
+
+def retire_model_editor(key: str) -> None:
+    """Reject delayed input when a reading has no editable range."""
+    st.session_state.get("_active_model_widgets", {}).pop(key, None)
+    for slot in st.session_state.get("_model_widget_slots", {}).get(key, {}).values():
+        slot.value = _MISSING
+
+
+def begin_widget_render(*menus: str) -> None:
     """Retire the previous render's callback registrations after its final input arrives."""
-    st.session_state.pop("_active_model_widgets", None)
+    if menus:
+        active = st.session_state.get("_active_model_widgets", {})
+        for menu in menus:
+            active.pop(menu, None)
+    else:
+        st.session_state.pop("_active_model_widgets", None)
 
 
 class ModelMenu:
     """Draw the open menu's widgets as editors of plain session values."""
 
-    def __init__(self, menu_key: str) -> None:
+    def __init__(
+        self, menu_key: str, *, owner: tuple[object, ...] | None = None
+    ) -> None:
         self.key = menu_key
+        self.owner = owner
         active = st.session_state.setdefault("_active_model_widgets", {})
         self.active = active[menu_key] = {}
 
@@ -52,19 +84,39 @@ class ModelMenu:
         control = (key, "") if isinstance(key, str) else key
         key, view = control
         stem = f"_{key}{view}_{hash(vocabulary):x}"
-        slots = ss.setdefault("_model_widget_slots", {})
-        displayed = ss.get(key, _MISSING)
-        value = _snapshot(displayed)
+        slots = ss.setdefault("_model_widget_slots", {}).setdefault(key, {})
+        model = ss.get(key, _MISSING)
+        value = _snapshot(model)
+        displayed = _display_value(model, view)
+        identity = (
+            self.owner,
+            options.get("min_value"),
+            options.get("max_value"),
+            options.get("step"),
+        )
         slot = slots.get(stem)
+        changed = (
+            slot is None
+            or slot.value != value
+            or slot.identity != identity
+            or (self.owner is not None and slot.key not in ss)
+        )
         if slot is None:
-            slot = slots[stem] = _Slot(stem + "_a", value)
-        elif slot.value != value:
-            # Retire the identity the browser last saw. Two slots bound the
-            # option tables Streamlit retains across Undo and repeated edits.
-            slot.key = stem + ("_b" if slot.key.endswith("_a") else "_a")
+            slot = slots[stem] = _Slot(stem + "_0", value, identity)
+        elif changed:
+            # Streamlit also replaces a slider when its limits change, even
+            # when the next trial can keep the same selected window.
+            # A typed value can arrive several slider drags later. Retiring
+            # that number box permanently keeps its old packet out of the model.
+            # Column pickers keep bounded slots for each option vocabulary.
+            slot.generation = 1 - slot.generation if vocabulary else slot.generation + 1
+            slot.key = f"{stem}_{slot.generation}"
             slot.value = value
+            slot.identity = identity
         self.active[control] = slot
-        if displayed is not _MISSING and ss.get(slot.key, _MISSING) != displayed:
+        if displayed is not _MISSING and (
+            changed or ss.get(slot.key, _MISSING) != displayed
+        ):
             ss[slot.key] = displayed
         result = widget(
             label,
@@ -97,15 +149,39 @@ def _commit(
         or picked is _MISSING
     ):
         return
-    # Streamlit delivers every changed value before invoking the callbacks.
-    # When both halves change together, the exact value typed into the box wins.
-    number = active.get((model_key, "__num")) if not view else None
-    if (
-        number is not None
-        and _snapshot(ss.get(number.key, number.value)) != number.value
-    ):
+    # All changes in the browser message are visible before any callback runs.
+    # Typed values take precedence over the drag, in either callback order.
+    if not view and _typed_edit(active, model_key):
         return
+    if view in _ENDPOINTS:
+        low = _endpoint_value(active, model_key, "__num_lo")
+        high = _endpoint_value(active, model_key, "__num_hi")
+        if low is None or high is None:
+            return
+        picked = (min(low, high), max(low, high))
     ss[model_key] = picked
-    slot.value = _snapshot(picked)
+    # A crossed endpoint moves to the opposite end. Retire its old display
+    # even when the other box's callback is the one that committed both edits.
+    if ss[widget_key] == _display_value(picked, view):
+        slot.value = _snapshot(picked)
     if callback is not None:
         callback()
+
+
+def _endpoint_value(
+    active: Mapping[tuple[str, str], _Slot], key: str, view: str
+) -> int | float | None:
+    # A rerun can interrupt drawing the pair between its two number boxes.
+    slot = active.get((key, view))
+    value = st.session_state.get(slot.key) if slot is not None else None
+    return value if isinstance(value, (int, float)) else None
+
+
+def _typed_edit(active: Mapping[tuple[str, str], _Slot], model_key: str) -> bool:
+    for view in ("__num", *_ENDPOINTS):
+        slot = active.get((model_key, view))
+        if slot is not None:
+            shown = _display_value(slot.value, view)
+            if st.session_state.get(slot.key, shown) != shown:
+                return True
+    return False

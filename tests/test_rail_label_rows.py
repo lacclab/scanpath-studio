@@ -23,7 +23,7 @@ from pathlib import Path
 import pytest
 from streamlit.proto.LabelVisibility_pb2 import LabelVisibility
 
-from tests.conftest import APP_SCRIPT, needs_node, run_node
+from tests.conftest import APP_SCRIPT, editor_key, needs_node, run_node
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -201,22 +201,22 @@ class TestOneRow:
 
 
 class TestSliderRow:
-    def test_the_slider_still_owns_the_canonical_key(self):
-        """The slider + box contract survives the extra column (the box keeps
-        the shadow)."""
+    def test_the_slider_and_box_edit_the_same_setting(self):
         at = AppTest.from_function(_slider_app)
         at.session_state["global_fixation_opacity"] = 0.7
         at.run(timeout=30)
         assert not at.exception, at.exception
 
-        assert at.slider(key="global_fixation_opacity").value == pytest.approx(0.7)
+        assert at.slider(
+            key=editor_key(at, "global_fixation_opacity")
+        ).value == pytest.approx(0.7)
         assert at.number_input(
-            key="global_fixation_opacity__num"
+            key=editor_key(at, "global_fixation_opacity", "__num")
         ).value == pytest.approx(0.7)
         # Typing an exact value still writes the canonical key.
-        at.number_input(key="global_fixation_opacity__num").set_value(0.35).run(
-            timeout=30
-        )
+        at.number_input(
+            key=editor_key(at, "global_fixation_opacity", "__num")
+        ).set_value(0.35).run(timeout=30)
         assert at.session_state["global_fixation_opacity"] == pytest.approx(0.35)
 
     def test_the_slider_label_moves_to_the_column(self):
@@ -224,7 +224,7 @@ class TestSliderRow:
         at.run(timeout=30)
         (label,) = _label_markup(at)
         assert ">Opacity</span>" in label
-        slider = at.slider(key="global_fixation_opacity")
+        slider = at.slider(key=editor_key(at, "global_fixation_opacity"))
         assert slider.label == "Opacity"
         assert slider.proto.label_visibility.value == COLLAPSED
 
@@ -328,7 +328,7 @@ class TestTheRealRail:
         for key in (
             "global_color_by",
             "global_align_algorithm",
-            "global_marker_size_range",
+            editor_key(at, "global_marker_size_range"),
         ):
             assert key in keys, f"{key} is gone from the rail"
         fields = next(w for w in at.multiselect if w.label == "Fields on a fixation")

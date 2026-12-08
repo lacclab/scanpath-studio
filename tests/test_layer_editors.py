@@ -8,7 +8,7 @@ from streamlit.testing.v1 import AppTest
 from scanpath_studio import tabs
 from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
 from scanpath_studio.constants import CUSTOM_PALETTE, DEFAULT_PALETTE, palette_settings
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_owners
 
 
 def _app(source: str = "synthetic"):
@@ -30,6 +30,7 @@ def _previews(app, layer):
 def test_each_layer_exposes_its_common_controls_before_the_details():
     app = _app()
     assert not app.exception
+    owners = editor_owners(app)
     menus = {menu.key: menu for menu in app.get("popover")}
     for layer, common, details in (
         (
@@ -71,8 +72,12 @@ def test_each_layer_exposes_its_common_controls_before_the_details():
         menu = menus[f"plot_menu_{layer}"]
         sections = list(menu.expander)
         assert tuple(section.key for section in sections) == details
-        controls = {element.key for element in menu}
-        nested = {element.key for section in sections for element in section}
+        controls = {owners.get(element.key, element.key) for element in menu}
+        nested = {
+            owners.get(element.key, element.key)
+            for section in sections
+            for element in section
+        }
         assert set(common) <= controls - nested
 
 

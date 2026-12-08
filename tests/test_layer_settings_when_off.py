@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -71,8 +71,10 @@ class TestTheLayerOffGate:
         assert "Saccades" in style.proto.help
         assert "Saccade line style." in style.proto.help
         # The slider *and* its typed box both grey.
-        assert at.slider(key="global_saccade_width").proto.disabled
-        assert at.number_input(key="global_saccade_width__num").proto.disabled
+        assert at.slider(key=editor_key(at, "global_saccade_width")).proto.disabled
+        assert at.number_input(
+            key=editor_key(at, "global_saccade_width", "__num")
+        ).proto.disabled
         # Plus one caption at the head of the popover, for the case where the
         # user never hovers a control.
         assert any("Turn the layer on" in (c.value or "") for c in at.caption)
@@ -120,7 +122,9 @@ def test_the_rail_still_renders_a_layers_settings_with_the_layer_off(
     at.run()
     assert not at.exception, at.exception
 
-    control = getattr(at, kind)(key=setting_key)
+    control = getattr(at, kind)(
+        key=editor_key(at, setting_key) if kind == "slider" else setting_key
+    )
     assert control.proto.disabled
     assert "Turn the layer on" in control.proto.help
 
@@ -133,7 +137,9 @@ def test_the_same_controls_are_live_with_the_layer_on(toggle_key, kind, setting_
     at.session_state[toggle_key] = True
     at.run()
     assert not at.exception, at.exception
-    assert not getattr(at, kind)(key=setting_key).proto.disabled
+    assert not getattr(at, kind)(
+        key=editor_key(at, setting_key) if kind == "slider" else setting_key
+    ).proto.disabled
 
 
 def test_a_greyed_rows_caption_says_why_as_its_title_does():

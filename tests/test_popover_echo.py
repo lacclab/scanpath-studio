@@ -19,7 +19,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from scanpath_studio.session_keys import PLOT_CONFIG_SCHEMA_VERSION
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_key
 
 STYLE = "global_critical_span_style"
 
@@ -270,6 +270,7 @@ def test_a_settings_file_holds_against_a_closed_menus_echo(staged, monkeypatch):
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90).run()
     assert at.session_state["global_saccade_style"] == "Solid"
     width = at.session_state["global_saccade_width"]
+    old_slider = at.slider(key=editor_key(at, "global_saccade_width"))._widget_state
     config = {
         "schema": PLOT_CONFIG_SCHEMA_VERSION,
         "coloring": {"saccade_style": "Dashed", "saccade_width": width + 2},
@@ -284,8 +285,9 @@ def test_a_settings_file_holds_against_a_closed_menus_echo(staged, monkeypatch):
         assert at.session_state["global_preproc_short_policy"] == "Merge"
     # The next run brings back what the closed Saccades menu last showed.
     at.session_state["global_saccade_style"] = "Solid"
-    at.session_state["global_saccade_width"] = width
-    at.run()
+    states = at._tree.get_widget_states()
+    states.widgets.append(old_slider)
+    at._run(states)
     at.run()
     assert not at.exception, at.exception
     assert at.session_state["global_saccade_style"] == "Dashed"

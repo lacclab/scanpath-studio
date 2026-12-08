@@ -325,6 +325,16 @@ def editor_owners(at) -> dict[str, str]:
     }
 
 
+def editor_key(at, model_key: str, view: str = "") -> str:
+    """Find the physical control currently editing this setting or range endpoint."""
+    (slot,) = [
+        menu[(model_key, view)]
+        for menu in at.session_state["_active_model_widgets"].values()
+        if (model_key, view) in menu
+    ]
+    return slot.key
+
+
 def widget_named(widgets, label: str):
     """Find one rendered control by its accessible label, including its current editor slot."""
     (widget,) = [widget for widget in widgets if widget.label == label]

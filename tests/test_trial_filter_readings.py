@@ -23,6 +23,7 @@ from scanpath_studio.data import (
     select_trials,
     trial_filter_conflict_note,
 )
+from scanpath_studio.trial_filters import Membership, TrialFilters
 from tests.conftest import APP_SCRIPT
 
 
@@ -289,20 +290,15 @@ class TestTheApp:
         at.run()
         assert not at.exception, at.exception
         at.session_state["filter_difficulty_level"] = selection
-        at.session_state["_trial_filters"] = {
-            "participants": None,
-            "metadata": {"difficulty_level": set(selection)},
-            "ranges": {},
-            "ranges_drop_unknown": (),
-            "metadata_keys": {"difficulty_level": "filter_difficulty_level"},
-            "participant_filter_keys": (),
-            "trial_keys": None,
-            "trial_filter_keys": (),
-            "text_filter_keys": (),
-            "favorites_only": False,
-            "required_tags": [],
-            "excluded_tags": [],
-        }
+        at.session_state["_trial_filters"] = TrialFilters(
+            (
+                Membership(
+                    "difficulty_level",
+                    frozenset(selection),
+                    ("filter_difficulty_level",),
+                ),
+            )
+        )
         at.run()
         assert not at.exception, at.exception
         return at

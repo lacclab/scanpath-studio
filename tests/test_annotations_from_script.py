@@ -467,7 +467,9 @@ def test_the_app_filters_by_a_tag_a_script_wrote(pilot):
     assert "Flagged by QC" in tags.options
     tags.set_value(["Flagged by QC"]).run(timeout=180)
     assert not at.exception, [e.value for e in at.exception]
-    assert at.session_state["_trial_filters"]["required_tags"] == ["Flagged by QC"]
+    assert at.session_state["_trial_filters"].annotations == {
+        "required_tags": ["Flagged by QC"]
+    }
     picker = at.selectbox(key="single_trial_id")
     # The picker marks a tagged trial with 🏷️ after its id.
     shown = sorted(picker_trial_id(o).split()[0] for o in picker.options)

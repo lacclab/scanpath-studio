@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio.data import filter_to_keys, filter_trials
+from scanpath_studio.trial_filters import Participants, TrialFilters
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -91,13 +92,18 @@ def _filter_prefix_app():
     import streamlit as st
 
     from scanpath_studio.controls import clear_trial_filters
+    from scanpath_studio.trial_filters import Participants, TrialFilters
 
     st.session_state["filter_participants"] = ["p1"]
     st.session_state["filter_text_id"] = ["t1"]
-    st.session_state["_trial_filters"] = {"participants": ["p1"]}
+    st.session_state["_trial_filters"] = TrialFilters(
+        (Participants(("p1",), ("filter_participants",)),)
+    )
     st.session_state["cmpfilter_participants"] = ["reader_03"]
     st.session_state["cmpfilter_text_id"] = ["potec_b0"]
-    st.session_state["cmp_trial_filters"] = {"participants": ["reader_03"]}
+    st.session_state["cmp_trial_filters"] = TrialFilters(
+        (Participants(("reader_03",), ("cmpfilter_participants",)),)
+    )
 
     clear_trial_filters()  # A's "Clear all filters"
     st.session_state["_after_clear_a"] = {
@@ -122,7 +128,9 @@ def test_clearing_one_prefix_leaves_the_other_alone():
     # ...and B is untouched.
     assert remaining["cmpfilter_participants"] == ["reader_03"]
     assert remaining["cmpfilter_text_id"] == ["potec_b0"]
-    assert at.session_state["cmp_trial_filters"] == {"participants": ["reader_03"]}
+    assert at.session_state["cmp_trial_filters"] == TrialFilters(
+        (Participants(("reader_03",), ("cmpfilter_participants",)),)
+    )
     assert "_trial_filters" not in at.session_state
 
 
@@ -148,9 +156,9 @@ def test_clearing_the_compare_prefix_leaves_the_main_pool_alone():
     assert "cmpfilter_participants" not in remaining
 
 
-def _metadata_keys_app():
-    """`metadata_keys` must come back already-prefixed (the per-filter clear
-    pops exactly the key it is given, so an unprefixed one silently no-ops)."""
+def _prefixed_keys_app():
+    """Each filter's widget keys must come back already-prefixed (the per-filter
+    clear pops exactly the key it is given, so an unprefixed one silently no-ops)."""
     import pandas as pd
     import streamlit as st
 
@@ -173,9 +181,8 @@ def _metadata_keys_app():
     st.session_state["_result"] = _compute_trial_filters(words, fixations, prefix="cmp")
 
 
-def test_metadata_keys_are_emitted_already_prefixed():
-    at = AppTest.from_function(_metadata_keys_app)
+def test_widget_keys_are_emitted_already_prefixed():
+    at = AppTest.from_function(_prefixed_keys_app)
     at.run()
     assert not at.exception, at.exception
-    keys = at.session_state["_result"]["metadata_keys"]
-    assert set(keys.values()) == {"cmpfilter_text_id"}
+    assert at.session_state["_result"].widget_keys == ["cmpfilter_text_id"]

@@ -297,7 +297,6 @@ from scanpath_studio.data import (
     text_ids,
     timestamps_synthesized,
     trial_filter_conflict_note,
-    trial_filter_params,
     trial_id_series,
     trial_keys,
     trial_mapping_columns,
@@ -437,6 +436,7 @@ from scanpath_studio.similarity import (
     nld_by_time,
 )
 from scanpath_studio.styles import mapping_menu_css, widen_menu
+from scanpath_studio.trial_filters import TrialFilters
 from scanpath_studio.utils import (
     COMPARE_DATASET_SEP,
     COMPARE_OPTIONS_SNAPSHOT_KEY,
@@ -2824,11 +2824,6 @@ def _compare_source_name() -> str | None:
     return None if not chosen or chosen == THIS_DATASET else str(chosen)
 
 
-#: B's filter result with nothing selected — the pool as it comes.
-#: Used for the one run where B's stored filter result belongs to the dataset
-#: the user just switched *away* from (see ``_resolve_compare_source``).
-_NO_COMPARE_NARROWING: dict = {"participants": None, "metadata": {}, "ranges": {}}
-
 _COMPARE_SOURCE_RESOLVED_KEY = COMPARE_SOURCE_RESOLVED_KEY
 
 
@@ -2984,9 +2979,11 @@ def _resolve_compare_source(
     # another empties the pool for a run with nothing on screen explaining it.
     # The widgets below re-seed against the new source and stash a fresh result,
     # so the following run filters normally.
-    filters = read_trial_filters(_COMPARE_FILTER_PREFIX)
+    filters = read_trial_filters(
+        _COMPARE_FILTER_PREFIX, (source.words, source.fixations, source.raw_gaze)
+    )
     if st.session_state.get(_COMPARE_SOURCE_RESOLVED_KEY) != chosen:
-        filters = dict(_NO_COMPARE_NARROWING)
+        filters = TrialFilters()
     st.session_state[_COMPARE_SOURCE_RESOLVED_KEY] = chosen
     return _narrow_secondary(source, filters), ""
 
@@ -3107,7 +3104,9 @@ def _forget_compare_narrowing() -> None:
         forget_frame_cache(slot)
 
 
-def _narrow_secondary(source: SecondaryDataset, filters: dict) -> SecondaryDataset:
+def _narrow_secondary(
+    source: SecondaryDataset, filters: TrialFilters
+) -> SecondaryDataset:
     """Apply B's own (``cmp``-prefixed) trial filters to a comparison source.
 
     Its ⭐ / tag filters read B's own dataset's annotations
@@ -3127,17 +3126,17 @@ def _narrow_secondary(source: SecondaryDataset, filters: dict) -> SecondaryDatas
         (words, fixations),
         "filter_trials",
         (source.words, source.fixations),
-        trial_filter_params(filters),
+        filters.select_params(),
     )
     words, fixations = filter_to_keys_cached(
-        words, fixations, filters.get("trial_keys"), slot="cmp_trial_metadata_filter"
+        words,
+        fixations,
+        filters.readings,
+        slot="cmp_trial_metadata_filter",
+        digest=filters.readings_digest,
     )
     kept = None
-    if (
-        filters.get("favorites_only")
-        or filters.get("required_tags")
-        or filters.get("excluded_tags")
-    ):
+    if filters.annotations:
         present = frame_cache(
             "cmp_annotation_filter_readings",
             (frame_fingerprint(words), frame_fingerprint(fixations)),
@@ -3145,11 +3144,7 @@ def _narrow_secondary(source: SecondaryDataset, filters: dict) -> SecondaryDatas
         )
         kept = set(
             filter_keys(
-                list(present),
-                favorites_only=bool(filters.get("favorites_only")),
-                required_tags=list(filters.get("required_tags") or []),
-                excluded_tags=list(filters.get("excluded_tags") or []),
-                prefix=_COMPARE_FILTER_PREFIX,
+                list(present), **filters.annotations, prefix=_COMPARE_FILTER_PREFIX
             )
         )
     else:
@@ -3264,9 +3259,12 @@ def _render_compare_selector(
                 for table in ("fixations", "words", "raw_gaze")
             },
         )
-        same_filters = read_trial_filters(_COMPARE_FILTER_PREFIX)
+        same_filters = read_trial_filters(
+            _COMPARE_FILTER_PREFIX,
+            (filter_source.words, filter_source.fixations, filter_source.raw_gaze),
+        )
         if st.session_state.get(_COMPARE_SOURCE_RESOLVED_KEY) != THIS_DATASET:
-            same_filters = dict(_NO_COMPARE_NARROWING)
+            same_filters = TrialFilters()
         st.session_state[_COMPARE_SOURCE_RESOLVED_KEY] = THIS_DATASET
         narrowed = _narrow_secondary(filter_source, same_filters)
         comparison_pool = narrowed
@@ -10995,7 +10993,7 @@ def render_analysis_pool_bar(
     return {
         "trial_filters": items,
         "pool": pool,
-        "selection": read_trial_filters().get("recipe_selection"),
+        "selection": read_trial_filters().recipe,
     }
 
 

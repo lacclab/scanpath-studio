@@ -237,11 +237,11 @@ def test_metadata_filters_select_readings_from_each_recording_table(monkeypatch)
     for reader, genre in (("p1", "poem"), ("p2", "story"), ("p3", "essay")):
         state[controls.metadata_filter_key("genre", grain="text")] = [genre]
         selected = controls._compute_trial_filters(words, fixations, samples)
-        assert selected["trial_keys"] == {(reader, "trial")}
+        assert selected.readings == {(reader, "trial")}
         result = analysis_recipe._select_words(
             words,
             fixations,
-            analysis_recipe.jsonable(selected["recipe_selection"]),
+            analysis_recipe.jsonable(selected.recipe),
             {"text": table},
             None,
         )

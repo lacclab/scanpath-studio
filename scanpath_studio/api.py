@@ -2722,7 +2722,7 @@ def figure_from_settings(
     setup_b: SetupSnapshot | None = None,
     **overrides: Any,
 ) -> go.Figure:
-    """Draw the reading saved by Share → File or an export bundle.
+    """Draw the reading saved by Share → Settings file or an export bundle.
 
     Pass the dataset's tables and either a settings filename or its decoded JSON
     object. The file supplies the reading, screen, fixation windows, view mode
@@ -2733,7 +2733,7 @@ def figure_from_settings(
     Examples:
         ```python
         words, fixations = sps.load_sample_data()
-        fig = sps.figure_from_settings(words, fixations, "scanpath-settings.json")
+        fig = sps.figure_from_settings(words, fixations, "scanpath_studio_settings.json")
         ```
     """
     from dataclasses import replace

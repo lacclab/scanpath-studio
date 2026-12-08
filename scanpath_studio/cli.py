@@ -721,7 +721,7 @@ def _render_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--settings",
         metavar="FILE",
-        help="Draw the view saved by Share → File or plot_config.json in an export bundle. Explicit flags override the saved view.",
+        help="Draw the view saved by Share → Settings file or plot_config.json in an export bundle. Explicit flags override the saved view.",
     )
     src = parser.add_argument_group(
         "input (the bundled demo, a public dataset, or your own tables)"

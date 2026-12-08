@@ -75,10 +75,10 @@ once; see the [FAQ](faq.md#export-fails)). The figure is the app's Scanpath
 design unless a flag changes it, and every [figure option](api.md#figure-options)
 has a flag.
 
-To draw the reading saved with **Share → File**, supply the settings file and the dataset it describes. The same command reads a bundle’s `plot_config.json`. Explicit flags override saved choices.
+To draw the reading saved with **Share → Settings file**, supply the settings file and the dataset it describes. The same command reads a bundle’s `plot_config.json`. Explicit flags override saved choices.
 
 ```bash
-scanpath-studio render --sample --settings scanpath-settings.json -o reading.html
+scanpath-studio render --sample --settings scanpath_studio_settings.json -o reading.html
 scanpath-studio render --words words.csv --fixations fixations.csv --settings plot_config.json -o reading.svg
 ```
 

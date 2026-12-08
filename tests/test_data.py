@@ -19,9 +19,7 @@ from scanpath_studio.data import (
     filter_data,
     filter_raw_gaze,
     frame_fingerprint,
-    normalize_fixations,
-    normalize_raw_gaze,
-    normalize_words,
+    normalize,
     pick_column,
     propose_fix_schema,
     propose_raw_gaze_schema,
@@ -33,6 +31,7 @@ from scanpath_studio.data import (
     validate_raw_gaze_schema,
     validate_word_schema,
 )
+from scanpath_studio.data_fields import TableKind
 
 
 class TestPickColumn:
@@ -203,7 +202,7 @@ class TestTextColumnIsNotABoxField:
         words = self._onestop_like()
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            out = normalize_words(words, propose_word_schema(words))
+            out = normalize(TableKind.WORDS, words, propose_word_schema(words)).frame
         assert out["x"].tolist() == [368.0, 420.0]
         assert out["width"].tolist() == [52.0, 50.0]
 
@@ -548,7 +547,7 @@ class TestAutoDetectedRawGazeSchema:
 
 
 class TestNormalizeWords:
-    """Tests for normalize_words function."""
+    """Tests for normalizing a words table."""
 
     def test_normalize_words_with_box_coordinates(self):
         df = pd.DataFrame(
@@ -573,7 +572,7 @@ class TestNormalizeWords:
             "bottom": "IA_BOTTOM",
             "text": "IA_LABEL",
         }
-        result = normalize_words(df, schema)
+        result = normalize(TableKind.WORDS, df, schema).frame
         assert "participant_id" in result.columns
         assert "trial_id" in result.columns
         assert "word_id" in result.columns
@@ -605,7 +604,7 @@ class TestNormalizeWords:
             "width": "width",
             "height": "height",
         }
-        result = normalize_words(df, schema)
+        result = normalize(TableKind.WORDS, df, schema).frame
         assert result["x"].iloc[0] == 100
         assert result["width"].iloc[0] == 50
 
@@ -636,7 +635,7 @@ class TestNormalizeWords:
             "height": "height",
             "text": "text",
         }
-        result = normalize_words(df, schema)
+        result = normalize(TableKind.WORDS, df, schema).frame
         assert result.iloc[0]["sentence_id"] == 7
         assert bool(result.iloc[0]["right_to_left"])
         assert result.iloc[0]["second_pass_duration_ms"] == 321
@@ -665,7 +664,7 @@ class TestNormalizeFixations:
             "duration": "CURRENT_FIX_DURATION",
             "timestamp": "CURRENT_FIX_START",
         }
-        result = normalize_fixations(df, schema)
+        result = normalize(TableKind.FIXATIONS, df, schema).frame
         assert "participant_id" in result.columns
         assert "trial_id" in result.columns
         assert "x" in result.columns
@@ -693,7 +692,7 @@ class TestNormalizeFixations:
             "y": "CURRENT_FIX_Y",
             "duration": "CURRENT_FIX_DURATION",
         }
-        result = normalize_fixations(df, schema)
+        result = normalize(TableKind.FIXATIONS, df, schema).frame
         assert "timestamp_ms" in result.columns
         # Should auto-generate timestamps
         assert result["timestamp_ms"].iloc[0] == 0
@@ -717,7 +716,7 @@ class TestNormalizeFixations:
             "y": "y",
             "duration": "duration_ms",
         }
-        result = normalize_fixations(df, schema)
+        result = normalize(TableKind.FIXATIONS, df, schema).frame
         assert result["is_blink"].tolist() == [False, True]
 
 
@@ -758,7 +757,7 @@ class TestUnreadableNumbers:
         raw = data_module.read_table(path)
         with warnings.catch_warnings():
             warnings.simplefilter("error")  # converted, so nothing to report
-            fixations = normalize_fixations(raw, self.SCHEMA)
+            fixations = normalize(TableKind.FIXATIONS, raw, self.SCHEMA).frame
         assert fixations["x"].tolist() == [117.7, 171.7, 180.0]
         assert fixations["duration_ms"].tolist() == [187.5, 194.0, 201.5]
 
@@ -769,7 +768,7 @@ class TestUnreadableNumbers:
         assert "`CURRENT_FIX_X`" in issues[0]
         assert "thousands separator" in issues[0]
         with pytest.warns(UserWarning, match="CURRENT_FIX_X"):
-            fixations = normalize_fixations(raw, self.SCHEMA)
+            fixations = normalize(TableKind.FIXATIONS, raw, self.SCHEMA).frame
         assert fixations["x"].isna().all()
 
     def test_an_unreadable_duration_is_named_with_what_was_done(self):
@@ -797,7 +796,7 @@ class TestUnreadableNumbers:
             "durations."
         )
         with pytest.warns(UserWarning, match="Choose the column"):
-            fixations = normalize_fixations(raw, schema)
+            fixations = normalize(TableKind.FIXATIONS, raw, schema).frame
         from scanpath_studio.data_health import check_data_health
 
         (found,) = [
@@ -922,7 +921,7 @@ class TestUnreadableNumbers:
             "the plot.",
         ]
         with pytest.warns(UserWarning, match="longer than an hour"):
-            normalize_fixations(raw, self.SCHEMA)
+            normalize(TableKind.FIXATIONS, raw, self.SCHEMA).frame
 
     def test_sound_values_raise_no_range_warning(self):
         raw = self._fixations(["10", "20", "30"], ["200", "180", "0"])
@@ -1024,10 +1023,12 @@ class TestTextWordIds:
         assert isinstance(raised.value, ValueError)  # for API callers
 
     def test_a_missing_word_id_matches_no_box(self):
-        words = normalize_words(self._words(ids=(0, np.nan)), self.WORD_SCHEMA)
-        fixations = normalize_fixations(
-            self._fixations(ids=(np.nan, 0)), self.FIX_SCHEMA
-        )
+        words = normalize(
+            TableKind.WORDS, self._words(ids=(0, np.nan)), self.WORD_SCHEMA
+        ).frame
+        fixations = normalize(
+            TableKind.FIXATIONS, self._fixations(ids=(np.nan, 0)), self.FIX_SCHEMA
+        ).frame
         filled = data_module.fill_fixation_xy_from_words(fixations, words)
         assert filled["x"].isna().tolist() == [True, False]
         assert filled["x"].iloc[1] == 25.0
@@ -1056,27 +1057,36 @@ class TestTextWordIds:
         """✏️ Edit dataset re-normalizes the stored frame and harmonizes it with
         the stored words: a Word ID moved onto a kept text column, with X and Y
         cleared, names none of the stored words' numbers."""
-        words = normalize_words(self._words(ids=(1, 2)), self.WORD_SCHEMA)
-        stored = normalize_fixations(
+        words = normalize(
+            TableKind.WORDS, self._words(ids=(1, 2)), self.WORD_SCHEMA
+        ).frame
+        stored = normalize(
+            TableKind.FIXATIONS,
             self._fixations(ids=(1, 2), label=["w1", "w2"], fx=[1.0, 2.0], fy=[0, 0]),
             {**self.FIX_SCHEMA, "x": "fx", "y": "fy"},
             keep_columns={"label"},
-        )
+        ).frame
         remap = {
             "participant": "participant_id",
             "trial": "trial_id",
             "word_id": "label",
             "duration": "duration_ms",
         }
-        remapped = data_module.remap_normalized_frame(stored, remap, kind="fixations")
+        remapped = data_module.remap_normalized_frame(
+            stored, remap, kind="fixations"
+        ).frame
         with pytest.raises(data_module.UnplacedFixationsError, match="are text"):
             data_module.harmonize_frames(words, remapped)
 
     def test_the_cli_says_it_in_its_own_terms(self):
         from scanpath_studio.cli import _COMPARE_SCHEMA_FLAGS, _load_error_message
 
-        words = normalize_words(self._words(ids=(1, 2)), self.WORD_SCHEMA)
-        fixations = normalize_fixations(self._fixations(), self.FIX_SCHEMA)
+        words = normalize(
+            TableKind.WORDS, self._words(ids=(1, 2)), self.WORD_SCHEMA
+        ).frame
+        fixations = normalize(
+            TableKind.FIXATIONS, self._fixations(), self.FIX_SCHEMA
+        ).frame
         exc = data_module.UnplacedFixationsError(
             data_module.unplaced_fixations_issue(words, fixations)
         )
@@ -1097,9 +1107,11 @@ class TestTextWordIds:
         from scanpath_studio import plots
 
         # The id-less box is on the lower line (y 100), word 1 on the upper (0).
-        words = normalize_words(
-            self._words(ids=(np.nan, 1)).assign(y=[100, 0]), self.WORD_SCHEMA
-        )
+        words = normalize(
+            TableKind.WORDS,
+            self._words(ids=(np.nan, 1)).assign(y=[100, 0]),
+            self.WORD_SCHEMA,
+        ).frame
         fixations = pd.DataFrame(
             {"x": [300.0, 110.0], "y": [40.0, 5.0], "word_id": [np.nan, 1.0]}
         )
@@ -1138,7 +1150,7 @@ class TestRowsWithoutIdentity:
         raw = self._csv(tmp_path, ["p1,t1,1,10,20,200", "p1,t1,1,30,20,180", ",,,,,"])
         with warnings.catch_warnings():
             warnings.simplefilter("error")  # a blank row is not data
-            fixations = normalize_fixations(raw, self.SCHEMA)
+            fixations = normalize(TableKind.FIXATIONS, raw, self.SCHEMA).frame
         assert len(fixations) == 2
         assert fixations["trial_id"].tolist() == ["t1", "t1"]
 
@@ -1150,19 +1162,19 @@ class TestRowsWithoutIdentity:
             "belongs to no trial and was left out."
         ]
         with pytest.warns(UserWarning, match="unique_paragraph_id"):
-            fixations = normalize_fixations(raw, self.SCHEMA)
+            fixations = normalize(TableKind.FIXATIONS, raw, self.SCHEMA).frame
         assert len(fixations) == 1
 
     def test_a_reading_with_no_trial_index_keeps_its_id(self, tmp_path):
         raw = self._csv(tmp_path, ["p1,t1,1,10,20,200", "p1,t1,,30,20,180"])
-        fixations = normalize_fixations(raw, self.SCHEMA)
+        fixations = normalize(TableKind.FIXATIONS, raw, self.SCHEMA).frame
         assert set(fixations["trial_id"]) == {"t1"}
 
     def test_a_composite_trial_id_with_a_missing_part_is_left_out(self, tmp_path):
         raw = self._csv(tmp_path, ["p1,t1,1,10,20,200", "p1,t1,,30,20,180"])
         schema = {**self.SCHEMA, "trial": ["unique_paragraph_id", "TRIAL_INDEX"]}
         with pytest.warns(UserWarning, match="TRIAL_INDEX"):
-            fixations = normalize_fixations(raw, schema)
+            fixations = normalize(TableKind.FIXATIONS, raw, schema).frame
         assert fixations["trial_id"].tolist() == ["t1_1"]
 
 
@@ -1192,9 +1204,9 @@ class TestOpaqueAndBlankIds:
         )
 
     def test_one_and_one_point_zero_as_text_stay_two_readers(self):
-        fixations = normalize_fixations(
-            self._raw(["1", "1.0"], ["reading"] * 2), self.SCHEMA
-        )
+        fixations = normalize(
+            TableKind.FIXATIONS, self._raw(["1", "1.0"], ["reading"] * 2), self.SCHEMA
+        ).frame
         assert sorted(set(fixations["participant_id"])) == ["1", "1.0"]
 
     def test_two_tables_of_the_same_shape_decide_alike(self):
@@ -1223,13 +1235,14 @@ class TestOpaqueAndBlankIds:
         raw = self._raw(["p1", "p1"], ["t1", "t1"])
         raw.loc[1, column] = blank
         with pytest.warns(UserWarning, match=column):
-            fixations = normalize_fixations(raw, self.SCHEMA)
+            fixations = normalize(TableKind.FIXATIONS, raw, self.SCHEMA).frame
         assert len(fixations) == 1
         words = raw.rename(columns={"duration": "w"}).assign(
             word=[1, 2], text=["a", "b"], width=10.0, height=10.0
         )
         with pytest.warns(UserWarning, match=column):
-            normalized = normalize_words(
+            normalized = normalize(
+                TableKind.WORDS,
                 words,
                 {
                     "participant": "reader",
@@ -1241,7 +1254,7 @@ class TestOpaqueAndBlankIds:
                     "width": "width",
                     "height": "height",
                 },
-            )
+            ).frame
         assert "" not in set(normalized["trial_id"]) | set(normalized["participant_id"])
 
     def test_raw_gaze_without_an_id_is_left_out_and_said(self):
@@ -1257,7 +1270,7 @@ class TestOpaqueAndBlankIds:
         schema = {"participant": "reader", "trial": "trial", "x": "x", "y": "y"}
         schema["timestamp"] = "time"
         with pytest.warns(UserWarning, match="Raw gaze: 3 rows"):
-            gaze = data_module.normalize_raw_gaze(raw, schema)
+            gaze = data_module.normalize(TableKind.RAW_GAZE, raw, schema).frame
         assert gaze[["participant_id", "trial_id"]].values.tolist() == [["p1", "t1"]]
 
 
@@ -1346,7 +1359,7 @@ class TestNormalizeRawGaze:
             "y": "y",
             "timestamp": "timestamp",
         }
-        result = normalize_raw_gaze(df, schema)
+        result = normalize(TableKind.RAW_GAZE, df, schema).frame
         assert "participant_id" in result.columns
         assert "trial_id" in result.columns
         assert "x" in result.columns
@@ -1418,7 +1431,7 @@ class TestCompositeTrialId:
         assert trial_id_series(df, "t").tolist() == ["3"]
 
     def test_words_composite_builds_unique_trial_id(self):
-        result = normalize_words(self._words(), self.WORD_SCHEMA)
+        result = normalize(TableKind.WORDS, self._words(), self.WORD_SCHEMA).frame
         assert result["trial_id"].tolist() == [
             "p1_A_False",
             "p1_A_True",
@@ -1431,7 +1444,7 @@ class TestCompositeTrialId:
         # An explicit multi-column choice is authoritative even when the data
         # already carries a unique_trial_id column.
         words = self._words(unique_trial_id=["u1", "u1", "u2", "u3"])
-        result = normalize_words(words, self.WORD_SCHEMA)
+        result = normalize(TableKind.WORDS, words, self.WORD_SCHEMA).frame
         assert result["trial_id"].tolist() == [
             "p1_A_False",
             "p1_A_True",
@@ -1448,10 +1461,14 @@ class TestCompositeTrialId:
             ["participant_id", "para", "unique_trial_id", "x", "y"]
         ].assign(duration=200)
         schema = {"participant": "participant_id", "trial": "para"}
-        w = normalize_words(words, {**self.WORD_SCHEMA, "trial": "para"})
-        f = normalize_fixations(
-            fixations, {**schema, "x": "x", "y": "y", "duration": "duration"}
-        )
+        w = normalize(
+            TableKind.WORDS, words, {**self.WORD_SCHEMA, "trial": "para"}
+        ).frame
+        f = normalize(
+            TableKind.FIXATIONS,
+            fixations,
+            {**schema, "x": "x", "y": "y", "duration": "duration"},
+        ).frame
         assert f["trial_id"].tolist() == ["A", "A", "A", "B"]
         # …and the picker's key column agrees with it, not with the raw column.
         assert (f["unique_trial_id"] == f["trial_id"]).all()
@@ -1461,12 +1478,16 @@ class TestCompositeTrialId:
 
     def test_single_element_list_matches_plain_string_mapping(self):
         words = self._words()
-        as_list = normalize_words(words, {**self.WORD_SCHEMA, "trial": ["para"]})
-        as_str = normalize_words(words, {**self.WORD_SCHEMA, "trial": "para"})
+        as_list = normalize(
+            TableKind.WORDS, words, {**self.WORD_SCHEMA, "trial": ["para"]}
+        ).frame
+        as_str = normalize(
+            TableKind.WORDS, words, {**self.WORD_SCHEMA, "trial": "para"}
+        ).frame
         assert as_list["trial_id"].tolist() == as_str["trial_id"].tolist()
 
     def test_fixations_align_with_words_on_same_composite(self):
-        words = normalize_words(self._words(), self.WORD_SCHEMA)
+        words = normalize(TableKind.WORDS, self._words(), self.WORD_SCHEMA).frame
         fixations = pd.DataFrame(
             {
                 "participant_id": ["p1", "p1", "p2"],
@@ -1477,7 +1498,7 @@ class TestCompositeTrialId:
                 "dur": [100, 120, 90],
             }
         )
-        result = normalize_fixations(fixations, self.FIX_SCHEMA)
+        result = normalize(TableKind.FIXATIONS, fixations, self.FIX_SCHEMA).frame
         assert (result["unique_trial_id"] == result["trial_id"]).all()
         assert set(result["trial_id"]) <= set(words["trial_id"])
 
@@ -1499,7 +1520,7 @@ class TestCompositeTrialId:
             "y": "y",
             "timestamp": None,
         }
-        result = normalize_raw_gaze(raw, schema)
+        result = normalize(TableKind.RAW_GAZE, raw, schema).frame
         assert result["trial_id"].tolist() == ["p1_A_False", "p1_A_False"]
         assert (result["unique_trial_id"] == result["trial_id"]).all()
 
@@ -1523,7 +1544,7 @@ class TestCompositeTrialId:
             "y": "y",
             "timestamp": None,
         }
-        result = normalize_raw_gaze(raw, schema)
+        result = normalize(TableKind.RAW_GAZE, raw, schema).frame
         assert result["participant_id"].tolist() == ["s1_a", "s2_b"]
 
     def test_composite_participant_and_text_join_like_trial(self):
@@ -1549,7 +1570,7 @@ class TestCompositeTrialId:
             "trial": ["site", "subject", "batch", "article"],
             "text_id": ["batch", "article"],
         }
-        result = normalize_words(words, schema)
+        result = normalize(TableKind.WORDS, words, schema).frame
         assert result["participant_id"].tolist() == ["s1_a", "s1_a", "s2_b"]
         assert result["text_id"].tolist() == ["1_x", "1_y", "2_x"]
 
@@ -1575,7 +1596,7 @@ class TestCompositeTrialId:
             "trial": "para",  # single col → repeated-reading path runs
             "text_id": "para",
         }
-        result = normalize_words(words, schema)
+        result = normalize(TableKind.WORDS, words, schema).frame
         # Same participant + paragraph read twice → second gets an _r2 suffix.
         assert result["trial_id"].tolist() == ["A", "A_r2"]
 
@@ -1594,7 +1615,7 @@ class TestCompositeTrialId:
         stripped = words.drop(columns=["unique_trial_id"])
         schema = propose_word_schema(stripped)
         schema["trial"] = composite_cols
-        result = normalize_words(stripped, schema)
+        result = normalize(TableKind.WORDS, stripped, schema).frame
 
         pairs = pd.DataFrame(
             {
@@ -1680,38 +1701,39 @@ class TestMappedTextIdWins:
     @pytest.mark.parametrize("table", ["words", "fixations"])
     def test_both_tables_follow_the_mapping(self, table):
         if table == "words":
-            frame, schema, normalize = self._words(), self.WORD_SCHEMA, normalize_words
+            frame, schema = self._words(), self.WORD_SCHEMA
         else:
             frame = self._fixations(unique_paragraph_id=["legacy-other"])
-            schema, normalize = self.FIX_SCHEMA, normalize_fixations
-        mapped = normalize(frame, schema)
+            schema = self.FIX_SCHEMA
+        kind = TableKind(table)
+        mapped = normalize(kind, frame, schema).frame
         # …and the column the picker reads ahead of `text_id` agrees with it.
         assert mapped["text_id"].tolist() == ["passage-1"]
         assert mapped["unique_text_id"].tolist() == ["passage-1"]
         # Changing the Text ID changes the text id.
-        repicked = normalize(frame, {**schema, "text_id": "unique_paragraph_id"})
+        repicked = normalize(
+            kind, frame, {**schema, "text_id": "unique_paragraph_id"}
+        ).frame
         assert repicked["text_id"].tolist() == ["legacy-other"]
         # With no Text ID mapped, `unique_paragraph_id` is still the fallback.
-        fallback = normalize(frame, {**schema, "text_id": None})
+        fallback = normalize(kind, frame, {**schema, "text_id": None}).frame
         assert fallback["text_id"].tolist() == ["legacy-other"]
         assert fallback["unique_text_id"].tolist() == ["legacy-other"]
 
     def test_the_stray_column_is_kept_as_an_extra(self):
         keep = data_module.compute_keep_columns(self.WORD_SCHEMA)
-        words = normalize_words(self._words(), self.WORD_SCHEMA, keep_columns=keep)
+        words = normalize(
+            TableKind.WORDS, self._words(), self.WORD_SCHEMA, keep_columns=keep
+        ).frame
         assert words["unique_paragraph_id"].tolist() == ["legacy-other"]
 
     def test_the_column_name_map_names_the_mapped_column(self):
-        from scanpath_studio import column_names
-
-        names = column_names.from_schema(
-            "words", self.WORD_SCHEMA, self._words().columns
-        )
+        names = normalize(TableKind.WORDS, self._words(), self.WORD_SCHEMA).names
         assert names.source("text_id").sources == ("passage_id",)
         assert names.source("unique_text_id").sources == ("passage_id",)
-        unmapped = column_names.from_schema(
-            "words", {**self.WORD_SCHEMA, "text_id": None}, self._words().columns
-        )
+        unmapped = normalize(
+            TableKind.WORDS, self._words(), {**self.WORD_SCHEMA, "text_id": None}
+        ).names
         assert unmapped.source("text_id").sources == ("unique_paragraph_id",)
 
     def test_an_edit_keeps_the_stored_text_id(self):
@@ -1719,7 +1741,9 @@ class TestMappedTextIdWins:
         names it — and the kept column must not override the editor's Text ID."""
         frame = self._fixations(unique_paragraph_id=["legacy-other"])
         keep = data_module.compute_keep_columns(self.FIX_SCHEMA)
-        stored = normalize_fixations(frame, self.FIX_SCHEMA, keep_columns=keep)
+        stored = normalize(
+            TableKind.FIXATIONS, frame, self.FIX_SCHEMA, keep_columns=keep
+        ).frame
         remap = {
             "participant": "participant_id",
             "trial": ["participant_id", "unique_paragraph_id"],
@@ -1728,7 +1752,7 @@ class TestMappedTextIdWins:
             "y": "y",
             "duration": "duration_ms",
         }
-        out = data_module.remap_normalized_frame(stored, remap, kind="fixations")
+        out = data_module.remap_normalized_frame(stored, remap, kind="fixations").frame
         assert out["text_id"].tolist() == ["passage-1"]
 
 
@@ -1868,7 +1892,7 @@ class TestCoerceFlag:
             }
         )
         schema = propose_word_schema(raw)
-        out = normalize_words(raw, schema)
+        out = normalize(TableKind.WORDS, raw, schema).frame
         flags = out["regression_in_flag"]
         # EyeLink's `.` (no first pass) is not recorded — missing, not False.
         assert flags.isna().tolist() == [False, False, True, False]
@@ -1876,10 +1900,12 @@ class TestCoerceFlag:
 
     def test_the_bundled_demo_no_longer_flags_every_row(self):
         """EyeLink flags must keep their recorded values during normalization."""
-        from scanpath_studio.data import load_sample_data, normalize_words
+        from scanpath_studio.data import load_sample_data, normalize
 
         words_raw, _ = load_sample_data()
-        words = normalize_words(words_raw, propose_word_schema(words_raw))
+        words = normalize(
+            TableKind.WORDS, words_raw, propose_word_schema(words_raw)
+        ).frame
         for col in ("regression_in_flag", "regression_out_flag"):
             assert words[col].any(), f"{col} is all False"
             assert not words[col].all(), f"{col} is all True"
@@ -2392,7 +2418,7 @@ class TestVendorUnitsAreRead:
         )
         schema = propose_fix_schema(raw)
         with pytest.warns(UserWarning, match="fractions of the screen"):
-            fixations = normalize_fixations(raw, schema)
+            fixations = normalize(TableKind.FIXATIONS, raw, schema).frame
         assert fixations["duration_ms"].tolist() == pytest.approx([248.0, 221.0])
         assert fixations["timestamp_ms"].tolist() == pytest.approx([1204.0, 1512.0])
 

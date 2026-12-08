@@ -406,7 +406,7 @@ def _check_mapped_columns(kind: str, frame: pd.DataFrame, schema: dict) -> None:
 
     Only reachable with a caller-supplied schema — auto-detection only ever
     picks columns that exist. Without this check a mistyped mapping raises a
-    bare ``KeyError: '<column>'`` from inside ``normalize_*``."""
+    bare ``KeyError: '<column>'`` from inside ``normalize``."""
     spec = _SCHEMA_SPECS[TableKind(kind)]
     present = {str(c) for c in frame.columns}
     missing = [(key, col) for key, col in _schema_columns(schema) if col not in present]
@@ -883,7 +883,8 @@ def load_scanpath_data(
         problems = _data.validate_word_schema(word_schema)
         if problems:
             raise _schema_error("words", words_df, word_schema, problems, explicit)
-        words_norm = _data.normalize_words(
+        words_norm = _data.normalize(
+            TableKind.WORDS,
             words_df,
             word_schema,
             keep_columns=_with_optional_fields(
@@ -892,14 +893,16 @@ def load_scanpath_data(
         )
         if _row_counts is not None:
             _row_counts["words"] = _data.input_row_counts(
-                words_df, word_schema, len(words_norm)
+                words_df, word_schema, len(words_norm.frame)
             )
         if trial_parts_manifest is not None:
-            words_norm = apply_trial_parts_manifest(
-                words_norm, words_df, trial_parts_manifest, kind="words"
+            words_norm = words_norm._replace(
+                frame=apply_trial_parts_manifest(
+                    words_norm.frame, words_df, trial_parts_manifest, kind="words"
+                )
             )
     else:
-        words_norm = _data.empty_words_frame()
+        words_norm = None
 
     if fixations is not None:
         fixations_df = _as_dataframe(
@@ -916,7 +919,8 @@ def load_scanpath_data(
             raise _schema_error(
                 "fixations", fixations_df, fix_schema, problems, explicit
             )
-        fixations_norm = _data.normalize_fixations(
+        fixations_norm = _data.normalize(
+            TableKind.FIXATIONS,
             fixations_df,
             fix_schema,
             keep_columns=_with_optional_fields(keep_columns, _data.FIX_OPTIONAL_FIELDS),
@@ -924,57 +928,48 @@ def load_scanpath_data(
         )
         if _row_counts is not None:
             _row_counts["fixations"] = _data.input_row_counts(
-                fixations_df, fix_schema, len(fixations_norm)
+                fixations_df, fix_schema, len(fixations_norm.frame)
             )
         if trial_parts_manifest is not None:
-            fixations_norm = apply_trial_parts_manifest(
-                fixations_norm,
-                fixations_df,
-                trial_parts_manifest,
-                kind="fixations",
+            fixations_norm = fixations_norm._replace(
+                frame=apply_trial_parts_manifest(
+                    fixations_norm.frame,
+                    fixations_df,
+                    trial_parts_manifest,
+                    kind="fixations",
+                )
             )
     else:
-        fixations_norm = _data.empty_fixations_frame()
+        fixations_norm = None
 
     if _schemas is not None:
         _schemas["words"] = word_schema if words is not None else None
         _schemas["fixations"] = fix_schema if fixations is not None else None
-    words_norm, fixations_norm, _join, rewrites = _data.harmonize_frames_reporting(
-        words_norm, fixations_norm
-    )
+    pair = _data.harmonize_pair(words_norm, fixations_norm)
+    words_frame, fixations_frame = pair.words, pair.fixations
     if image_root is not None:
-        words_norm = _data.resolve_stimulus_image_paths(
-            words_norm, image_root, image_pattern
+        words_frame = _data.resolve_stimulus_image_paths(
+            words_frame, image_root, image_pattern
         )
-        fixations_norm = _data.resolve_stimulus_image_paths(
-            fixations_norm, image_root, image_pattern
+        fixations_frame = _data.resolve_stimulus_image_paths(
+            fixations_frame, image_root, image_pattern
         )
-    # What each column was called in these files — from the schemas
-    # and raw columns normalization read, with the columns the fixups rewrote
-    # marked converted.
-    maps = {
-        table: ColumnNames.from_payload(payload)
-        for table, payload in _cn.for_tables(
-            {"words": word_schema, "fixations": fix_schema},
-            {
-                "words": words_df if words is not None else None,
-                "fixations": fixations_df if fixations is not None else None,
-            },
-            rewrites=rewrites,
-        ).items()
-    }
+    # What each column was called in these files, as normalization read them,
+    # with the columns the fixups rewrote marked converted.
     maps = {
         table: names_map.through(prior[table]) if table in prior else names_map
-        for table, names_map in maps.items()
+        for table, names_map in pair.names.items()
     }
     if not include_source_cells:
         from .fixation_source import without_source_cells
 
-        fixations_norm = without_source_cells(fixations_norm)
+        fixations_frame = without_source_cells(fixations_frame)
     if names == NAMES_SOURCE:
-        words_norm = _cn.attach(words_norm, "words", maps.get("words"))
-        fixations_norm = _cn.attach(fixations_norm, "fixations", maps.get("fixations"))
-    return ScanpathData(words_norm, fixations_norm, maps)
+        words_frame = _cn.attach(words_frame, "words", maps.get("words"))
+        fixations_frame = _cn.attach(
+            fixations_frame, "fixations", maps.get("fixations")
+        )
+    return ScanpathData(words_frame, fixations_frame, maps)
 
 
 def _require_image_folder(image_root: str | Path) -> None:
@@ -1328,10 +1323,9 @@ def load_raw_gaze(
     problems = _data.validate_raw_gaze_schema(schema)
     if problems:
         raise _schema_error("raw_gaze", frame, schema, problems, explicit)
-    normalized = _data.normalize_raw_gaze(frame, schema)
+    normalized, names_map = _data.normalize(TableKind.RAW_GAZE, frame, schema)
     if _row_counts is not None:
         _row_counts["raw_gaze"] = _data.input_row_counts(frame, schema, len(normalized))
-    names_map = _cn.from_schema("raw_gaze", schema, frame.columns)
     if _schemas is not None:
         _schemas["raw_gaze"] = schema
         _schemas["raw_gaze_names"] = names_map

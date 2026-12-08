@@ -8,6 +8,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import data, synthetic
+from scanpath_studio.data_fields import TableKind
 from scanpath_studio.tabs import _dataset_statistics
 from tests.conftest import infer_fix_schema, infer_word_schema
 
@@ -36,8 +37,12 @@ class TestTheExampleMapsItself:
 
     def test_it_normalizes_to_the_hand_traced_trial(self):
         words, fixations = _example_frames()
-        norm_words = data.normalize_words(words, infer_word_schema(words))
-        norm_fix = data.normalize_fixations(fixations, infer_fix_schema(fixations))
+        norm_words = data.normalize(
+            TableKind.WORDS, words, infer_word_schema(words)
+        ).frame
+        norm_fix = data.normalize(
+            TableKind.FIXATIONS, fixations, infer_fix_schema(fixations)
+        ).frame
         assert data.trial_keys(norm_words) == data.trial_keys(norm_fix)
         assert len(norm_words) == 6 and len(norm_fix) == 9
         assert data.brought_reading_measures(norm_words) == [

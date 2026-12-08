@@ -2020,7 +2020,7 @@ def multipleye_fix_schema(fixations: pd.DataFrame) -> dict:
 
 # When per-reader reading measures or question screens are present, the word
 # boxes carry a real ``participant_id`` (per reader) and the per-reader IA_*
-# measures, so they take the participant branch in ``normalize_words`` (no
+# measures, so they take the participant branch in ``data.normalize`` (no
 # stimulus-level broadcast).
 MULTIPLEYE_WORD_SCHEMA_PER_READER = dict(
     MULTIPLEYE_WORD_SCHEMA, participant="participant_id"

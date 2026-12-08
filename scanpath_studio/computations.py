@@ -134,7 +134,7 @@ REGISTER: tuple[Computation, ...] = (
             "Unmapped optional fields are dropped unless listed in "
             "`WORD_OPTIONAL_FIELDS`."
         ),
-        code="scanpath_studio/data.py:normalize_words",
+        code="scanpath_studio/data.py:normalize",
         output="participant_id, trial_id, text_id, word_id, text, x, y, width, height",
         precedence="An explicit user mapping always beats auto-detection.",
         missing="A missing *required* field raises with the columns it looked for.",
@@ -153,7 +153,7 @@ REGISTER: tuple[Computation, ...] = (
             "is assigned by sorting each trial on `timestamp_ms`; `fixation_id` is "
             "synthesized per trial when the export carries none."
         ),
-        code="scanpath_studio/data.py:normalize_fixations",
+        code="scanpath_studio/data.py:normalize",
         output="participant_id, trial_id, x, y, duration_ms, timestamp_ms, …",
         grouping="(participant_id, trial_id[, screen_id])",
         missing="Rows with no coordinates survive when a word/AoI id is mapped.",
@@ -171,7 +171,7 @@ REGISTER: tuple[Computation, ...] = (
             "x = IA_LEFT · y = IA_TOP · width = IA_RIGHT − IA_LEFT · "
             "height = IA_BOTTOM − IA_TOP."
         ),
-        code="scanpath_studio/data.py:normalize_words",
+        code="scanpath_studio/data.py:_read_word_boxes",
         output="x, y, width, height",
         unit="px (screen coordinates, y increasing downwards)",
         tiers="A, C",

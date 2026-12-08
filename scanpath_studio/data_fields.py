@@ -869,7 +869,7 @@ _RAW_GAZE_FIELDS = (
     *_canvas(TableKind.RAW_GAZE),
     # Text ID and Word ID round out the row to the identity fields the other
     # tables map. Both optional: a raw-gaze-only dataset with no such column
-    # works without them (see `data.normalize_raw_gaze`).
+    # works without them (see `data.normalize`).
     Field(
         TableKind.RAW_GAZE,
         "text_id",

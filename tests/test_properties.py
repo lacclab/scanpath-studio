@@ -39,7 +39,13 @@ from scanpath_studio import (
     plots,
     url_state,
 )
-from scanpath_studio.column_names import encode_field_list
+from scanpath_studio.column_names import (
+    COMPOSITE,
+    CONVERTED,
+    MAPPED,
+    ColumnNames,
+    encode_field_list,
+)
 from scanpath_studio.constants import (
     LEGEND_ARRANGEMENTS,
     LEGEND_POSITIONS,
@@ -1220,7 +1226,10 @@ def _edited_and_added(raw, first, second, kept, kind):
     mapping used. The add keeps what the stored dataset already held: a part
     of the first mapping's composite Trial ID that no other field mapped is
     there under its own name, and the edit keeps it."""
-    normalize = data.normalize_words if kind == "words" else data.normalize_fixations
+
+    def normalize(frame, schema, **kwargs):
+        return data.normalize(TableKind(kind), frame, schema, **kwargs).frame
+
     used = {c for col in first.values() for c in data.trial_mapping_columns(col)}
     parts = data.trial_mapping_columns(first["trial"])
     copies = {
@@ -1256,7 +1265,9 @@ def _edited_and_added(raw, first, second, kept, kind):
     added = normalize(
         raw, second, keep_columns=data.compute_keep_columns(second, keep_columns=kept)
     )
-    edited = data.remap_normalized_frame(stored, remap, kind=kind, stored_schema=first)
+    edited = data.remap_normalized_frame(
+        stored, remap, kind=kind, stored_schema=first
+    ).frame
     return added.reset_index(drop=True), edited.reset_index(drop=True)
 
 
@@ -1347,6 +1358,64 @@ def test_an_edited_words_mapping_gives_what_adding_with_it_gives(
         "words",
     )
     _same_dataset(added, edited, trial)
+
+
+@given(
+    table=st.sampled_from([TableKind.WORDS, TableKind.FIXATIONS]),
+    trial=st.sampled_from(_FIX_TRIALS + _WORD_TRIALS[1:]),
+    swap=st.booleans(),
+    text_id=st.sampled_from([None, "item", "block"]),
+    paragraphs=st.booleans(),
+)
+def test_a_normalized_table_names_the_columns_it_read(
+    table, trial, swap, text_id, paragraphs
+):
+    """Normalizing a table names where each of its columns came from: a field
+    mapped to one column names that column, a composite Trial ID names each of
+    its parts, and no name points at a column the file lacks. Every name is of
+    a column the table holds, or of the unique ID that column also is, and the
+    names read back unchanged from the form a saved dataset keeps them in."""
+    if table is TableKind.WORDS:
+        raw = _EDIT_WORDS.assign(block=_EDIT_WORDS["item"])
+        schema = {
+            "participant": "subj",
+            "word_id": "ia",
+            "text": "label" if swap else "word",
+            "x": "x",
+            "y": "y",
+            "width": "w",
+            "height": "h",
+        }
+    else:
+        raw = _EDIT_FIXATIONS.assign(item=_EDIT_FIXATIONS["block"])
+        schema = {
+            "participant": "subj",
+            "x": "fx",
+            "y": "fy",
+            "duration": "dwell" if swap else "dur",
+        }
+    schema["trial"] = trial
+    if text_id:
+        schema["text_id"] = text_id
+    raw = _with_paragraphs(raw, paragraphs)
+    frame, names = data.normalize(table, raw, schema)
+
+    for field, column in schema.items():
+        parts = tuple(column) if isinstance(column, list) else (column,)
+        entry = names.source(_CANONICAL[field])
+        assert entry is not None, field
+        assert entry.sources == parts, field
+        assert entry.kind == (COMPOSITE if len(parts) > 1 else MAPPED), field
+    read = {e.kind for e in names.entries.values()} & {MAPPED, COMPOSITE, CONVERTED}
+    assert read
+    for column, entry in names.entries.items():
+        if entry.kind in (MAPPED, COMPOSITE, CONVERTED):
+            assert set(entry.sources) <= set(raw.columns), column
+    assert set(names.entries) - set(frame.columns) <= {
+        "unique_trial_id",
+        "unique_text_id",
+    }
+    assert ColumnNames.from_payload(names.to_payload()) == names
 
 
 _SETTING_SCALARS = st.one_of(
@@ -2179,7 +2248,7 @@ def test_a_brought_measure_keeps_its_values_under_its_own_column(pick):
         cells = st.sampled_from([0, 1]) if measure.is_rate else st.integers(1, 500)
         wrote[measure.column] = pick.draw(st.lists(cells, min_size=3, max_size=3))
         words[name] = wrote[measure.column]
-    out = data.normalize_words(words, data.propose_word_schema(words))
+    out = data.normalize(TableKind.WORDS, words, data.propose_word_schema(words)).frame
     for measure in BROUGHT_MEASURES:
         if measure.column in wrote:
             read = out[measure.column].astype(float).tolist()

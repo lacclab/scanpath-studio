@@ -45,9 +45,7 @@ from tests.conftest import APP_SCRIPT, pin_view
 
 #: The data work a rerun must not redo outside a cache.
 DATA_WORK = [
-    (data, "normalize_words"),
-    (data, "normalize_fixations"),
-    (data, "normalize_raw_gaze"),
+    (data, "normalize"),
     (data, "harmonize_frames"),
     # The auto-detected mappings, kept per table (`app._proposed_schema`): the
     # Words one reads cells, not only the header.

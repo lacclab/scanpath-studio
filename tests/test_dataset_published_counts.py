@@ -24,13 +24,13 @@ from scanpath_studio import app
 from scanpath_studio.constants import DEMO_CHOICE, SYNTHETIC_CHOICE
 from scanpath_studio.data import (
     load_sample_data,
-    normalize_fixations,
-    normalize_words,
+    normalize,
     propose_fix_schema,
     propose_word_schema,
     read_sample_raw_gaze,
     text_ids,
 )
+from scanpath_studio.data_fields import TableKind
 from scanpath_studio.synthetic import load_synthetic_data
 
 
@@ -53,10 +53,18 @@ def _published(token: str) -> dict:
 def _normalized_sample() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     words_raw, fixations_raw = load_sample_data()
     return (
-        normalize_words(words_raw, propose_word_schema(words_raw), keep_columns=None),
-        normalize_fixations(
-            fixations_raw, propose_fix_schema(fixations_raw), keep_columns=None
-        ),
+        normalize(
+            TableKind.WORDS,
+            words_raw,
+            propose_word_schema(words_raw),
+            keep_columns=None,
+        ).frame,
+        normalize(
+            TableKind.FIXATIONS,
+            fixations_raw,
+            propose_fix_schema(fixations_raw),
+            keep_columns=None,
+        ).frame,
         read_sample_raw_gaze(),
     )
 
@@ -286,7 +294,9 @@ class TestUnnamedParticipantsAreNotCounted:
         assert counts["Trials"] == 2
 
     def test_stimulus_words_alone(self):
-        words = normalize_words(self.words, propose_word_schema(self.words))
+        words = normalize(
+            TableKind.WORDS, self.words, propose_word_schema(self.words)
+        ).frame
         counts = _measure(words, pd.DataFrame(), key=("stimulus-words-only",))
         assert counts["Participants"] is None
 
@@ -312,7 +322,9 @@ class TestUnnamedParticipantsAreNotCounted:
 
     def test_named_participants_are_still_counted(self):
         fixations = self.fixations.assign(participant_id=["p1", "p2", "p2"])
-        fixations = normalize_fixations(fixations, propose_fix_schema(fixations))
+        fixations = normalize(
+            TableKind.FIXATIONS, fixations, propose_fix_schema(fixations)
+        ).frame
         counts = _measure(pd.DataFrame(), fixations, key=("named-participants",))
         assert counts["Participants"] == 2
 

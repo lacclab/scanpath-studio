@@ -12,12 +12,8 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import data
-from scanpath_studio.data import (
-    READING_MEASURE_KEYS,
-    normalize_words,
-    propose_word_schema,
-)
-from scanpath_studio.data_fields import BROUGHT_MEASURES
+from scanpath_studio.data import READING_MEASURE_KEYS, normalize, propose_word_schema
+from scanpath_studio.data_fields import BROUGHT_MEASURES, TableKind
 from tests.conftest import pin_view
 
 
@@ -56,13 +52,13 @@ class TestTheMapping:
     def test_a_mapped_measure_lands_under_its_canonical_column(self):
         raw = _ia().rename(columns={"IA_DWELL_TIME": "dwell"})
         schema = {**propose_word_schema(raw), "measure_tfd": "dwell"}
-        out = normalize_words(raw, schema)
+        out = normalize(TableKind.WORDS, raw, schema).frame
         assert out["total_fixation_duration_ms"].tolist() == [250, 0]
         assert out["skip_flag"].tolist() == [False, True]
 
     def test_a_cleared_measure_is_absent_even_where_the_report_has_it(self):
         schema = {**propose_word_schema(_ia()), "measure_tfd": None}
-        out = normalize_words(_ia(), schema)
+        out = normalize(TableKind.WORDS, _ia(), schema).frame
         assert "total_fixation_duration_ms" not in out.columns
         assert "first_fixation_ms" in out.columns
 
@@ -72,7 +68,7 @@ class TestTheMapping:
             for k, v in propose_word_schema(_ia()).items()
             if k not in READING_MEASURE_KEYS
         }
-        out = normalize_words(_ia(), schema)
+        out = normalize(TableKind.WORDS, _ia(), schema).frame
         assert "total_fixation_duration_ms" in out.columns
 
     def test_every_measure_is_a_corpus_measure(self):
@@ -201,8 +197,8 @@ class TestProposalsFindMeasuresAndConditions:
         # A normalized frame (an exported words.csv) carries the canonical
         # names; proposing on it must find them, not propose them empty.
         words, _ = data.load_sample_data()
-        once = normalize_words(words, propose_word_schema(words))
-        again = normalize_words(once, propose_word_schema(once))
+        once = normalize(TableKind.WORDS, words, propose_word_schema(words)).frame
+        again = normalize(TableKind.WORDS, once, propose_word_schema(once)).frame
         for column in (
             "total_fixation_duration_ms",
             "first_fixation_ms",
@@ -241,7 +237,7 @@ class TestSkippedWordsAreLeftOut:
 
     def test_a_zero_fixation_count_blanks_the_durations(self):
         raw = self._report(IA_FIXATION_COUNT=[2, 0])
-        out = normalize_words(raw, propose_word_schema(raw))
+        out = normalize(TableKind.WORDS, raw, propose_word_schema(raw)).frame
         for column in data.UNFIXATED_BLANK_MEASURES:
             assert pd.isna(out[column].iloc[1]), column
         assert out["first_fixation_ms"].iloc[0] == 200
@@ -251,7 +247,7 @@ class TestSkippedWordsAreLeftOut:
 
     def test_without_a_count_a_zero_total_says_never_fixated(self):
         raw = self._report()
-        out = normalize_words(raw, propose_word_schema(raw))
+        out = normalize(TableKind.WORDS, raw, propose_word_schema(raw)).frame
         assert "n_fixations" not in out.columns
         assert out["first_fixation_ms"].iloc[0] == 200
         assert pd.isna(out["first_fixation_ms"].iloc[1])

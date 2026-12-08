@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import api, data, export, fixation_source, preprocessing
+from scanpath_studio.data_fields import TableKind
 from tests.conftest import infer_fix_schema
 
 
@@ -72,15 +73,17 @@ def test_remapping_retains_only_previously_recorded_input_cells():
         [{"participant_id": "p", "trial_id": "t", "x": 21, "y": 20, "FPOGD": 0.04}]
     )
     schema = infer_fix_schema(raw)
-    ordinary = data.normalize_fixations(raw, schema)
-    recorded = data.normalize_fixations(raw, schema, keep_source_cells=True)
+    ordinary = data.normalize(TableKind.FIXATIONS, raw, schema).frame
+    recorded = data.normalize(
+        TableKind.FIXATIONS, raw, schema, keep_source_cells=True
+    ).frame
     mapping = infer_fix_schema(ordinary)
 
-    remapped = data.remap_normalized_frame(ordinary, mapping, kind="fixations")
+    remapped = data.remap_normalized_frame(ordinary, mapping, kind="fixations").frame
     assert not fixation_source.PRIVATE_COLUMNS.intersection(ordinary)
     assert not fixation_source.PRIVATE_COLUMNS.intersection(remapped)
 
-    remapped = data.remap_normalized_frame(recorded, mapping, kind="fixations")
+    remapped = data.remap_normalized_frame(recorded, mapping, kind="fixations").frame
     columns = [fixation_source.SOURCE_ROW, fixation_source.INPUT_CELLS["duration_ms"]]
     pd.testing.assert_frame_equal(remapped[columns], recorded[columns])
 

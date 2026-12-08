@@ -13,12 +13,8 @@ from PIL import Image
 
 from scanpath_studio.aggregation import MEASURES, corpus_overview
 from scanpath_studio.api import plot_corpus_figure
-from scanpath_studio.data import (
-    compute_word_metrics,
-    load_sample_data,
-    normalize_fixations,
-    normalize_words,
-)
+from scanpath_studio.data import compute_word_metrics, load_sample_data, normalize
+from scanpath_studio.data_fields import TableKind
 from scanpath_studio.plots import (
     make_comparison_figure,
     make_scanpath_animation,
@@ -39,8 +35,8 @@ def normalized_demo():
     assert word_schema is not None, "Schema inference failed for sample IA"
     assert fix_schema is not None, "Schema inference failed for sample fixations"
 
-    words = normalize_words(words_raw, word_schema)
-    fixations = normalize_fixations(fixations_raw, fix_schema)
+    words = normalize(TableKind.WORDS, words_raw, word_schema).frame
+    fixations = normalize(TableKind.FIXATIONS, fixations_raw, fix_schema).frame
     return words, fixations
 
 

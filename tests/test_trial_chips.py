@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import pytest
 
+from scanpath_studio.data_fields import TableKind
+
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
 
@@ -81,7 +83,7 @@ def _unclocked_fixations(n: int = 300):
     )
     schema = data.propose_fix_schema(raw)
     assert not schema.get("timestamp")
-    fixations = data.normalize_fixations(raw, schema)
+    fixations = data.normalize(TableKind.FIXATIONS, raw, schema).frame
     assert data.timestamps_synthesized(fixations)
     return fixations
 

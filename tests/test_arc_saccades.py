@@ -13,11 +13,8 @@ import pandas as pd
 import plotly.graph_objects as go
 import pytest
 
-from scanpath_studio.data import (
-    load_sample_data,
-    normalize_fixations,
-    normalize_words,
-)
+from scanpath_studio.data import load_sample_data, normalize
+from scanpath_studio.data_fields import TableKind
 from scanpath_studio.plots import (
     _ARCH_FRAC,
     _arch_points,
@@ -136,9 +133,9 @@ def normalized_demo():
     word_schema = infer_word_schema(words_raw)
     fix_schema = infer_fix_schema(fixations_raw)
     assert word_schema is not None and fix_schema is not None
-    return normalize_words(words_raw, word_schema), normalize_fixations(
-        fixations_raw, fix_schema
-    )
+    return normalize(TableKind.WORDS, words_raw, word_schema).frame, normalize(
+        TableKind.FIXATIONS, fixations_raw, fix_schema
+    ).frame
 
 
 class TestArcFigureSmoke:

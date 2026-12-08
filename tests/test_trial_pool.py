@@ -19,6 +19,7 @@ import pytest
 
 from scanpath_studio import api, cli
 from scanpath_studio.data import names_readings, trial_pool
+from scanpath_studio.data_fields import TableKind
 from scanpath_studio.export import ExportOptions, bulk_export
 from scanpath_studio.utils import build_combo_options_for, combo_source
 from tests.conftest import APP_SCRIPT, picked_trial_id, picker_trial_id
@@ -206,11 +207,13 @@ class TestStimulusLevelWords:
         assert _listed(combos) == [("r1", "A"), ("r2", "A")]
 
     def test_before_the_broadcast_it_names_no_reading(self):
-        from scanpath_studio.data import normalize_words
+        from scanpath_studio.data import normalize
 
-        words = normalize_words(
-            self._stimulus_words(), {**WORD_SCHEMA, "participant": None}
-        )
+        words = normalize(
+            TableKind.WORDS,
+            self._stimulus_words(),
+            {**WORD_SCHEMA, "participant": None},
+        ).frame
         assert not names_readings(words)
         fixations = pd.DataFrame({"participant_id": ["r1"], "trial_id": ["A"]})
         assert _listed(trial_pool(fixations, words)) == [("r1", "A")]

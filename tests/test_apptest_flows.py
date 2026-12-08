@@ -33,6 +33,7 @@ import pytest
 
 from scanpath_studio.constants import _VIEW_SCANPATH, AUTHOR_CHOICE
 from scanpath_studio.data import load_sample_data
+from scanpath_studio.data_fields import TableKind
 from tests.conftest import (
     APP_SCRIPT,
     SUBTAB_EXPORT,
@@ -1533,7 +1534,7 @@ def test_raw_gaze_switch_left_on_can_be_turned_off_on_a_trial_without_samples():
     at a trial with no samples of its own. It stays live there while the
     dataset has samples elsewhere, so the warning above the plot can be
     dismissed by switching it off."""
-    from scanpath_studio.data import normalize_raw_gaze
+    from scanpath_studio.data import normalize
     from scanpath_studio.synthetic import (
         make_synthetic_fixations,
         make_synthetic_words,
@@ -1561,7 +1562,9 @@ def test_raw_gaze_switch_left_on_can_be_turned_off_on_a_trial_without_samples():
                 [fixations, fixations.assign(participant_id="reader2")],
                 ignore_index=True,
             ),
-            "raw_gaze": normalize_raw_gaze(samples, infer_raw_gaze_schema(samples)),
+            "raw_gaze": normalize(
+                TableKind.RAW_GAZE, samples, infer_raw_gaze_schema(samples)
+            ).frame,
             "filter_fields": [],
             "composite_trial_columns": [],
         }

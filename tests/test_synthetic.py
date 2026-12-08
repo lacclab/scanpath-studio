@@ -10,6 +10,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from scanpath_studio.data_fields import TableKind
 from scanpath_studio.measures import (
     assign_fixation_lines,
     assign_fixations_to_words,
@@ -83,17 +84,15 @@ def test_per_word_measures_exact():
 def test_synthetic_source_through_app_pipeline():
     """The 'Synthetic test trial' data source must survive infer + normalize
     (the app's load path) and still yield the ground-truth measures."""
-    from scanpath_studio.data import (
-        compute_word_metrics,
-        normalize_fixations,
-        normalize_words,
-    )
+    from scanpath_studio.data import compute_word_metrics, normalize
     from scanpath_studio.synthetic import load_synthetic_data
     from tests.conftest import infer_fix_schema, infer_word_schema
 
     words, fixations = load_synthetic_data()
-    words_n = normalize_words(words, infer_word_schema(words))
-    fixations_n = normalize_fixations(fixations, infer_fix_schema(fixations))
+    words_n = normalize(TableKind.WORDS, words, infer_word_schema(words)).frame
+    fixations_n = normalize(
+        TableKind.FIXATIONS, fixations, infer_fix_schema(fixations)
+    ).frame
     assert words_n["trial_id"].nunique() == 1
     measures = compute_word_metrics(words_n, fixations_n).set_index("word_id")
     for wid, exp in EXPECTED["first_fixation_ms"].items():

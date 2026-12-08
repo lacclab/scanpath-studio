@@ -16,12 +16,8 @@ import pytest
 
 import scanpath_studio as sps
 from scanpath_studio import data as data_module
-from scanpath_studio.data import (
-    StimulusJoin,
-    StimulusJoinError,
-    normalize_fixations,
-    normalize_words,
-)
+from scanpath_studio.data import StimulusJoin, StimulusJoinError, normalize
+from scanpath_studio.data_fields import TableKind
 from scanpath_studio.utils import extract_trial
 
 
@@ -92,12 +88,16 @@ class TestReaderEmbeddedTrialIds:
         assert data_module.STIMULUS_WORDS_FLAG not in words.columns
 
     def test_the_plan_names_the_text_id(self):
-        words = normalize_words(
-            _text_words(), data_module.propose_word_schema(_text_words())
-        )
-        fixations = normalize_fixations(
-            _reader_fixations(), data_module.propose_fix_schema(_reader_fixations())
-        )
+        words = normalize(
+            TableKind.WORDS,
+            _text_words(),
+            data_module.propose_word_schema(_text_words()),
+        ).frame
+        fixations = normalize(
+            TableKind.FIXATIONS,
+            _reader_fixations(),
+            data_module.propose_fix_schema(_reader_fixations()),
+        ).frame
         join = plan_stimulus_join(words, fixations)
         assert join is not None
         assert (join.key, join.readings, join.matched) == ("text_id", 4, 4)
@@ -177,12 +177,14 @@ class TestSharedAndRepeatedIds:
                 "fixation_duration": [180, 220, 150],
             }
         )
-        words_norm = normalize_words(
-            self._words(), data_module.propose_word_schema(self._words())
-        )
-        fix_norm = normalize_fixations(
-            fixations, data_module.propose_fix_schema(fixations)
-        )
+        words_norm = normalize(
+            TableKind.WORDS,
+            self._words(),
+            data_module.propose_word_schema(self._words()),
+        ).frame
+        fix_norm = normalize(
+            TableKind.FIXATIONS, fixations, data_module.propose_fix_schema(fixations)
+        ).frame
         join = plan_stimulus_join(words_norm, fix_norm)
         assert join.key == "trial_id"
         assert join.matched == join.readings == 3
@@ -216,13 +218,15 @@ class TestSharedAndRepeatedIds:
             "y": "y",
             "duration": "fixation_duration",
         }
-        fix_norm = normalize_fixations(fixations, fix_schema)
+        fix_norm = normalize(TableKind.FIXATIONS, fixations, fix_schema).frame
         # No Text ID mapped: it falls back to the *unsuffixed* trial id.
         assert set(fix_norm["trial_id"]) == {"t1", "t1_r2"}
         assert set(fix_norm["text_id"]) == {"t1"}
-        words_norm = normalize_words(
-            self._words(), data_module.propose_word_schema(self._words())
-        )
+        words_norm = normalize(
+            TableKind.WORDS,
+            self._words(),
+            data_module.propose_word_schema(self._words()),
+        ).frame
         assert set(fix_norm[data_module.BASE_TRIAL_ID]) == {"t1"}
         join = plan_stimulus_join(words_norm, fix_norm)
         assert (join.key, join.matched, join.readings) == ("trial_id", 2, 2)
@@ -249,8 +253,12 @@ class TestSharedAndRepeatedIds:
                 "fixation_duration": [180],
             }
         )
-        w = normalize_words(words, data_module.propose_word_schema(words))
-        f = normalize_fixations(fixations, data_module.propose_fix_schema(fixations))
+        w = normalize(
+            TableKind.WORDS, words, data_module.propose_word_schema(words)
+        ).frame
+        f = normalize(
+            TableKind.FIXATIONS, fixations, data_module.propose_fix_schema(fixations)
+        ).frame
         assert plan_stimulus_join(w, f) is None
 
 
@@ -332,10 +340,14 @@ class TestNoJoinRefuses:
         fixations.loc[fixations["participant_id"] == "l42", "unique_paragraph_id"] = (
             "unknown"
         )
-        w = normalize_words(
-            _text_words(), data_module.propose_word_schema(_text_words())
-        )
-        f = normalize_fixations(fixations, data_module.propose_fix_schema(fixations))
+        w = normalize(
+            TableKind.WORDS,
+            _text_words(),
+            data_module.propose_word_schema(_text_words()),
+        ).frame
+        f = normalize(
+            TableKind.FIXATIONS, fixations, data_module.propose_fix_schema(fixations)
+        ).frame
         join = plan_stimulus_join(w, f)
         assert (join.key, join.readings, join.matched) == ("text_id", 4, 2)
         assert "2 of 4 trials" in join.describe()
@@ -533,14 +545,16 @@ class TestPerReadingRule:
         assert _boxes(w, "p3", "q3") == ["c"]
 
     def test_the_mixed_route_is_described(self):
-        words = normalize_words(
+        words = normalize(
+            TableKind.WORDS,
             _aoi(["A", "B"], ["tA", "tB"], ["a", "b"]),
             {**_EDGE_SCHEMA, "trial": "trial", "text_id": "text"},
-        )
-        fixations = normalize_fixations(
+        ).frame
+        fixations = normalize(
+            TableKind.FIXATIONS,
             _fix(["p1", "p2"], ["A", "q2"], ["tA", "tB"]),
             {**_FIX_SCHEMA, "text_id": "text"},
-        )
+        ).frame
         join = plan_stimulus_join(words, fixations)
         assert (join.key, join.by_trial, join.by_text) == ("mixed", 1, 1)
         assert "Trial ID (1) and by Text ID (1)" in join.describe()
@@ -593,10 +607,14 @@ class TestZeroPadding:
     wizard reports is the one that ran."""
 
     def test_the_reported_join_is_the_one_made_after_padding(self):
-        words = normalize_words(
-            _aoi(["7"], ["7"], ["seven"]), {**_EDGE_SCHEMA, "trial": "trial"}
-        )
-        fixations = normalize_fixations(_fix(["p1"], ["007"], ["007"]), _FIX_SCHEMA)
+        words = normalize(
+            TableKind.WORDS,
+            _aoi(["7"], ["7"], ["seven"]),
+            {**_EDGE_SCHEMA, "trial": "trial"},
+        ).frame
+        fixations = normalize(
+            TableKind.FIXATIONS, _fix(["p1"], ["007"], ["007"]), _FIX_SCHEMA
+        ).frame
         w, _f, join = data_module.harmonize_frames_with_join(words, fixations)
         assert join is not None and join.matched == join.readings == 1
         assert _boxes(w, "p1", "007") == ["seven"]
@@ -606,14 +624,14 @@ class TestZeroPadding:
 
         words = _aoi(["7"], ["7"], ["seven"])
         fixations = _fix(["p1"], ["007"], ["007"])
-        w, _f, join, _rewrites = app._normalize_pair_uncached(
+        pair = app._normalize_pair_uncached(
             words,
             {**_EDGE_SCHEMA, "trial": "trial"},
             fixations,
             _FIX_SCHEMA,
         )
-        assert join.matched == join.readings == 1
-        assert _boxes(w, "p1", "007") == ["seven"]
+        assert pair.join.matched == pair.join.readings == 1
+        assert _boxes(pair.words, "p1", "007") == ["seven"]
 
     def test_a_zero_padded_text_id_is_reconciled(self):
         words = _aoi(["stim"], ["7"], ["seven"])
@@ -735,10 +753,14 @@ class TestTrialIdMatchesStand:
         for trial in ("1", "2", "3", "4"):
             assert _boxes(w, "r", trial) == [f"p{trial}"], trial
         join = plan_stimulus_join(
-            normalize_words(
-                words, {**_EDGE_SCHEMA, "trial": "trial", "text_id": "text"}
-            ),
-            normalize_fixations(fixations, {**_FIX_SCHEMA, "text_id": "text"}),
+            normalize(
+                TableKind.WORDS,
+                words,
+                {**_EDGE_SCHEMA, "trial": "trial", "text_id": "text"},
+            ).frame,
+            normalize(
+                TableKind.FIXATIONS, fixations, {**_FIX_SCHEMA, "text_id": "text"}
+            ).frame,
         )
         assert (join.by_trial, join.by_text, join.text_mismatches) == (4, 0, 3)
         assert join.needs_warning
@@ -840,27 +862,31 @@ class TestReservedColumns:
 
 class TestMessages:
     def test_counts_are_singular_when_one(self):
-        words = normalize_words(
+        words = normalize(
+            TableKind.WORDS,
             _aoi(["A"], ["tA"], ["a"]),
             {**_EDGE_SCHEMA, "trial": "trial", "text_id": "text"},
-        )
-        fixations = normalize_fixations(
+        ).frame
+        fixations = normalize(
+            TableKind.FIXATIONS,
             _fix(["p1", "p2"], ["A", "zz"], ["tA", "nope"]),
             {**_FIX_SCHEMA, "text_id": "text"},
-        )
+        ).frame
         text = plan_stimulus_join(words, fixations).describe()
         assert "1 of 2 trials have word boxes" in text
         assert "1 trial shares neither a Trial ID nor a Text ID" in text
 
     def test_readings_left_out_by_an_ambiguous_text_are_told_why(self):
-        words = normalize_words(
+        words = normalize(
+            TableKind.WORDS,
             _aoi(["T1", "T2", "T3"], ["X", "X", "Y"], ["x1", "x2", "y"]),
             {**_EDGE_SCHEMA, "trial": "trial", "text_id": "text"},
-        )
-        fixations = normalize_fixations(
+        ).frame
+        fixations = normalize(
+            TableKind.FIXATIONS,
             _fix(["r1", "r2", "r3"], ["r1_Y", "r2_X", "r3_Q"], ["Y", "X", "Q"]),
             {**_FIX_SCHEMA, "text_id": "text"},
-        )
+        ).frame
         join = plan_stimulus_join(words, fixations)
         assert (join.matched, join.ambiguous_readings) == (1, 1)
         text = join.describe()
@@ -900,15 +926,18 @@ class TestInternalColumns:
         repeated = _aoi(["a", "a"], ["a", "a"], ["x", "y"]).assign(
             subj=["r1", "r1"], TRIAL_INDEX=[1, 2]
         )
-        w = normalize_words(
-            repeated, {**_EDGE_SCHEMA, "trial": "trial", "participant": "subj"}
-        )
+        w = normalize(
+            TableKind.WORDS,
+            repeated,
+            {**_EDGE_SCHEMA, "trial": "trial", "participant": "subj"},
+        ).frame
         assert set(w["trial_id"]) == {"a", "a_r2"}
         assert data_module.BASE_TRIAL_ID not in w.columns
-        f = normalize_fixations(
+        f = normalize(
+            TableKind.FIXATIONS,
             _fix(["r1", "r1"], ["a", "a"], ["a", "a"], TRIAL_INDEX=[1, 2]),
             _FIX_SCHEMA,
-        )
+        ).frame
         assert set(f[data_module.BASE_TRIAL_ID]) == {"a"}
 
     def test_exports_and_chips_leave_them_out(self):
@@ -973,14 +1002,18 @@ class TestTextIdMappedSignal:
         assert _boxes(w, "r2", "beta") == ["b"]
 
     def test_an_unmapped_text_id_is_flagged_as_the_fallback(self):
-        f = normalize_fixations(_fix(["r1"], ["t1"], ["x"]), _FIX_SCHEMA)
+        f = normalize(
+            TableKind.FIXATIONS, _fix(["r1"], ["t1"], ["x"]), _FIX_SCHEMA
+        ).frame
         assert not f[data_module.TEXT_ID_MAPPED].any()
         assert data_module._text_is_fallback(f)
 
     def test_the_flag_survives_an_edit_dataset_remap(self):
-        f = normalize_fixations(
-            _fix(["r1"], ["t1"], ["t1"]), {**_FIX_SCHEMA, "text_id": "text"}
-        )
+        f = normalize(
+            TableKind.FIXATIONS,
+            _fix(["r1"], ["t1"], ["t1"]),
+            {**_FIX_SCHEMA, "text_id": "text"},
+        ).frame
         remapped = data_module.remap_normalized_frame(
             f,
             {
@@ -992,7 +1025,7 @@ class TestTextIdMappedSignal:
                 "duration": "duration_ms",
             },
             kind="fixations",
-        )
+        ).frame
         assert remapped[data_module.TEXT_ID_MAPPED].all()
 
     def test_zero_padding_keeps_a_fallback_text_id_a_fallback(self):
@@ -1016,13 +1049,14 @@ class TestTextIdMappedSignal:
         assert _boxes(w, "r1", "007") == ["seven"]
 
     def test_zero_padding_without_the_flag_pads_the_copied_text_id(self):
-        words = normalize_words(
+        words = normalize(
+            TableKind.WORDS,
             _aoi(["007"], ["T7"], ["seven"]),
             {**_EDGE_SCHEMA, "trial": "trial", "text_id": "text"},
-        )
-        fixations = normalize_fixations(_fix(["r1"], [7], ["u"]), _FIX_SCHEMA).drop(
-            columns=[data_module.TEXT_ID_MAPPED]
-        )
+        ).frame
+        fixations = normalize(
+            TableKind.FIXATIONS, _fix(["r1"], [7], ["u"]), _FIX_SCHEMA
+        ).frame.drop(columns=[data_module.TEXT_ID_MAPPED])
         _w, f, join = data_module.harmonize_frames_with_join(words, fixations)
         assert set(f["text_id"]) == {"007"}
         assert not join.needs_warning
@@ -1074,14 +1108,18 @@ class TestRepeatIdsNeverMeetARealTrial:
     }
 
     def test_three_readings_stay_three(self):
-        normalized = normalize_fixations(self._fixations(), self._SCHEMA)
+        normalized = normalize(
+            TableKind.FIXATIONS, self._fixations(), self._SCHEMA
+        ).frame
         assert normalized["trial_id"].tolist() == ["a", "a__r2", "a_r2"]
         keys = normalized[["participant_id", "trial_id"]].drop_duplicates()
         assert len(keys) == 3
         # The repeat still names what it re-read, for the stimulus join.
         assert normalized[data_module.BASE_TRIAL_ID].tolist() == ["a", "a", "a_r2"]
         # A repeat with no collision keeps its `_r2` exactly.
-        plain = normalize_fixations(self._fixations().iloc[:2], self._SCHEMA)
+        plain = normalize(
+            TableKind.FIXATIONS, self._fixations().iloc[:2], self._SCHEMA
+        ).frame
         assert plain["trial_id"].tolist() == ["a", "a_r2"]
 
     def test_the_separator_lengthens_until_it_is_free(self):
@@ -1093,7 +1131,11 @@ class TestRepeatIdsNeverMeetARealTrial:
             ["x"] * 6,
             TRIAL_INDEX=[1, 2, 3, 4, 5, 6],
         )
-        out = normalize_fixations(fixations, _FIX_SCHEMA)["trial_id"].tolist()
+        out = (
+            normalize(TableKind.FIXATIONS, fixations, _FIX_SCHEMA)
+            .frame["trial_id"]
+            .tolist()
+        )
         assert out == ["a_", "a__r2", "a", "a___r2", "a_r2", "b"]
         assert len(set(out)) == len(out)
 
@@ -1102,7 +1144,11 @@ class TestRepeatIdsNeverMeetARealTrial:
         fixations = _fix(
             ["p", "p", "q"], ["a", "a", "a_r2"], ["x"] * 3, TRIAL_INDEX=[1, 2, 1]
         )
-        out = normalize_fixations(fixations, _FIX_SCHEMA)["trial_id"].tolist()
+        out = (
+            normalize(TableKind.FIXATIONS, fixations, _FIX_SCHEMA)
+            .frame["trial_id"]
+            .tolist()
+        )
         assert out == ["a", "a_r2", "a_r2"]
 
     def test_words_and_fixations_agree_and_keep_their_own_boxes(self):

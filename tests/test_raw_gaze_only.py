@@ -39,6 +39,7 @@ from scanpath_studio.data import (
     empty_words_frame,
     raw_gaze_in_pool,
 )
+from scanpath_studio.data_fields import TableKind
 from scanpath_studio.illustration import illustration_reasons
 from scanpath_studio.utils import combo_source, reading_key
 from tests.conftest import APP_SCRIPT
@@ -119,10 +120,12 @@ def test_editing_raw_gaze_preserves_the_text_mapping():
     source = pd.DataFrame(
         {"participant_id": ["r"], "trial_id": ["t"], "x": [1], "y": [2]}
     )
-    samples = data.normalize_raw_gaze(source, data.propose_raw_gaze_schema(source))
+    samples = data.normalize(
+        TableKind.RAW_GAZE, source, data.propose_raw_gaze_schema(source)
+    ).frame
     remapped = data.remap_normalized_frame(
         samples, data.propose_raw_gaze_schema(samples), kind="raw_gaze"
-    )
+    ).frame
     words = source.assign(text_id="passage", **{data.TEXT_ID_MAPPED: True})
     assert metadata.text_keys(metadata.recording_keys(remapped, words)) == {"passage"}
 

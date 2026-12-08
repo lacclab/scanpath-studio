@@ -43,7 +43,7 @@ import shutil
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
@@ -88,7 +88,6 @@ from scanpath_studio.column_names import (
     ACTIVE_COLUMN_NAMES_KEY,
     ColumnNames,
     active_all,
-    from_schema,
 )
 from scanpath_studio.column_names import active as active_names
 from scanpath_studio.constants import (
@@ -188,8 +187,8 @@ from scanpath_studio.data import (
     STIMULUS_WORDS_FLAG,
     TRIAL_IDENTITY_SAMPLE,
     WORD_OPTIONAL_FIELDS,
+    NormalizedPair,
     ReadPlan,
-    StimulusJoin,
     adopt_source,
     assign_derived,
     clear_frame_cache,
@@ -209,15 +208,13 @@ from scanpath_studio.data import (
     forget_frame_cache,
     frame_cache,
     frame_fingerprint,
-    harmonize_frames_reporting,
+    harmonize_pair,
     hashable_key,
     header_only_error,
     load_onestop_server_bundle,
     load_sample_data,
     match_stimulus_images,
-    normalize_fixations,
-    normalize_raw_gaze,
-    normalize_words,
+    normalize,
     normalized_sample_raw_gaze,
     onestop_data_dir,
     onestop_full_bundle_exists,
@@ -253,6 +250,7 @@ from scanpath_studio.data import (
     vouch_for_frames,
     zip_member_split,
 )
+from scanpath_studio.data_fields import TableKind
 from scanpath_studio.dataset_table import DATASET_COUNT_FIELDS, DatasetRow
 from scanpath_studio.datasets import (
     POTEC_FIX_SCHEMA,
@@ -3291,8 +3289,8 @@ def _schema_key(schema: dict | None) -> tuple | None:
 STIMULUS_JOIN_KEY = "_stimulus_join"
 
 #: The columns the last `_normalize_pair` changed the values of
-#: (``data.Rewrite``s), which `_stash_active_mapping` marks converted in the
-#: column-name map. Scratch state, cleared with the map each load.
+#: (``data.Rewrite``s), for the add-dataset wizard's Word ID warnings. Scratch
+#: state, cleared with the map each load.
 HARMONIZE_REWRITES_KEY = "_harmonize_rewrites"
 
 
@@ -3303,11 +3301,11 @@ def _normalize_pair_uncached(
     _fix_schema: dict | None,
     _keep_words: set | None = None,
     _keep_fix: set | None = None,
-) -> tuple[pd.DataFrame, pd.DataFrame, StimulusJoin | None, tuple]:
-    """Pure normalize + harmonize.
+) -> NormalizedPair:
+    """Pure normalize + harmonize (``data.harmonize_pair``).
 
-    Also returns how a stimulus-level Words table attached to the readings
-    (the one ``data.harmonize_frames_with_join`` made) — ``None`` for a
+    The pair also holds what each mapped table's columns were read from, and
+    how a stimulus-level Words table attached to the readings — ``None`` for a
     per-reader one — which ``_normalize_pair`` publishes for the add-dataset
     wizard to state.
 
@@ -3335,26 +3333,28 @@ def _normalize_pair_uncached(
         # instead of only at the very end — on a real corpus this stage alone
         # is the ~20 s wait the spinner in `_normalize_pair` describes.
         progress.report(0, 3, detail="words")
-        words_norm = (
-            normalize_words(_words_df, _word_schema, keep_columns=_keep_words)
+        words = (
+            normalize(
+                TableKind.WORDS, _words_df, _word_schema, keep_columns=_keep_words
+            )
             if _word_schema is not None
-            else empty_words_frame()
+            else None
         )
         progress.report(1, 3, detail="fixations")
-        fixations_norm = (
-            normalize_fixations(_fixations_df, _fix_schema, keep_columns=_keep_fix)
+        fixations = (
+            normalize(
+                TableKind.FIXATIONS, _fixations_df, _fix_schema, keep_columns=_keep_fix
+            )
             if _fix_schema is not None
-            else empty_fixations_frame()
+            else None
         )
         progress.report(2, 3, detail="matching tables")
         # The join the fixups actually made, after the id zero-padding fixup —
         # never a plan of the frames before it, which can disagree — and the
-        # columns whose values they changed, for the column-name map.
-        words_norm, fixations_norm, join, rewrites = harmonize_frames_reporting(
-            words_norm, fixations_norm
-        )
+        # columns whose values they changed, marked in the column-name maps.
+        pair = harmonize_pair(words, fixations)
         progress.report(3, 3)
-        return words_norm, fixations_norm, join, rewrites
+        return pair
 
 
 def _normalize_pair(
@@ -3364,12 +3364,13 @@ def _normalize_pair(
     fix_schema: dict | None,
     keep_words: set | None = None,
     keep_fix: set | None = None,
-) -> tuple[pd.DataFrame, pd.DataFrame]:
+) -> NormalizedPair:
     """Normalize a *validated* (words, fixations) pair to canonical columns and
-    run the cross-frame fixups (``harmonize_frames``).
+    run the cross-frame fixups (``harmonize_frames``): the frames, and what each
+    mapped table's columns were read from.
 
     A ``None`` schema means that table is absent (single-report dataset) → a
-    canonical empty frame. Records the composite-trial component columns (when
+    canonical empty frame, with no names. Records the composite-trial component columns (when
     the trial id is built from several columns) so the trial picker and chips
     can show the joined id part by part. Shared by the upload and non-upload
     paths.
@@ -3408,7 +3409,7 @@ def _normalize_pair(
     with loading.spinner(
         f"Mapping {len(words_df):,} word rows and {len(fixations_df):,} fixations…"
     ):
-        words_norm, fixations_norm, join, rewrites = frame_cache(
+        pair = frame_cache(
             "normalized_pair",
             cache_key,
             lambda: _normalize_pair_uncached(
@@ -3426,9 +3427,9 @@ def _normalize_pair(
     # Which key a stimulus-level Words table joined through, for the
     # add-dataset wizard to say — bookkeeping like `_composite_trial_columns`
     # above, written on a cache hit too so it always describes this pair.
-    st.session_state[STIMULUS_JOIN_KEY] = join
-    st.session_state[HARMONIZE_REWRITES_KEY] = rewrites
-    return words_norm, fixations_norm
+    st.session_state[STIMULUS_JOIN_KEY] = pair.join
+    st.session_state[HARMONIZE_REWRITES_KEY] = pair.rewrites
+    return pair
 
 
 def _reset_active_mapping() -> None:
@@ -3440,27 +3441,18 @@ def _reset_active_mapping() -> None:
 
 
 def _stash_active_mapping(
-    table: str,
-    schema: dict | None,
-    columns: Iterable[str] | None = None,
-    *,
-    keep_columns: Iterable[str] | None = None,
-    names: ColumnNames | None = None,
+    table: str, schema: dict | None, names: ColumnNames | None = None
 ) -> None:
     """Record the schema (field → source column) actually used for ``table``, for
     the Data page's mapping grid (``tabs._render_column_mapping_section``) and the
     Share → Code replay. ``table`` is one of ``"words" / "fixations" / "raw_gaze"``.
 
-    Also records the column-name map the schema implies — ``names`` when the
-    caller already holds one (a stored upload), else built from the raw table's
-    ``columns``. Neither: the table's map is dropped, never left stale."""
+    Also records the table's column-name map: ``names``, what normalization
+    read each column from (or what a stored dataset holds). ``None``: the
+    table's map is dropped, never left stale."""
     mapping = st.session_state.setdefault("_active_column_mapping", {})
     mapping[table] = dict(schema) if schema else None
     stash = st.session_state.setdefault(ACTIVE_COLUMN_NAMES_KEY, {})
-    if names is None and schema and columns is not None:
-        names = from_schema(
-            table, schema, columns, keep_columns=keep_columns
-        ).with_rewrites(table, st.session_state.get(HARMONIZE_REWRITES_KEY))
     if names is None:
         stash.pop(table, None)
     else:
@@ -3929,15 +3921,15 @@ def prepare_data(
         return empty_words_frame(), empty_fixations_frame(), problems
 
     # Record the mapping actually used so the Data Inspection tab can show it.
-    _stash_active_mapping("words", word_schema if has_words else None, words_df.columns)
-    _stash_active_mapping(
-        "fixations", fix_schema if has_fixations else None, fixations_df.columns
-    )
+    schemas = {
+        "words": word_schema if has_words else None,
+        "fixations": fix_schema if has_fixations else None,
+    }
+    for table, schema in schemas.items():
+        _stash_active_mapping(table, schema)
 
     try:
-        words_norm, fixations_norm = _normalize_pair(
-            words_df, word_schema, fixations_df, fix_schema
-        )
+        pair = _normalize_pair(words_df, word_schema, fixations_df, fix_schema)
     except Exception as exc:
         # A mapping the pipeline *rejects* recovers the same way as one that is
         # merely incomplete. See `mapping_failure_problem`.
@@ -3947,7 +3939,10 @@ def prepare_data(
             empty_fixations_frame(),
             [mapping_failure_problem(exc)],
         )
-    return words_norm, fixations_norm, problems
+    # And what each column was read from, which normalization has now said.
+    for table, schema in schemas.items():
+        _stash_active_mapping(table, schema, pair.names.get(table))
+    return pair.words, pair.fixations, problems
 
 
 def _render_raw_preview(label: str, df: pd.DataFrame) -> None:
@@ -4551,10 +4546,10 @@ def load_raw_gaze_data(data_choice: str, *, host=None, notices=None) -> pd.DataF
     # per click at 1M rows. `frame_cache` keeps the result while its inputs
     # hold and hands back the same object, as for the corpus.
     if data_choice == DEMO_CHOICE:
-        raw_gaze_df, raw_gaze_schema, columns = normalized_sample_raw_gaze()
+        raw_gaze_df, raw_gaze_schema, raw_gaze_names = normalized_sample_raw_gaze()
         if raw_gaze_schema:
-            _stash_active_mapping("raw_gaze", raw_gaze_schema, columns)
-        elif columns:
+            _stash_active_mapping("raw_gaze", raw_gaze_schema, raw_gaze_names)
+        elif raw_gaze_names is not None:
             warn.warning("The bundled demo's raw-gaze samples couldn't be read.")
     else:
         uploaded_raw_gaze = cfg.file_uploader(
@@ -4598,13 +4593,13 @@ def load_raw_gaze_data(data_choice: str, *, host=None, notices=None) -> pd.DataF
                 warn.warning("Raw gaze ignored: " + "; ".join(problems))
                 raw_gaze_df = pd.DataFrame()
             else:
-                _stash_active_mapping("raw_gaze", raw_gaze_schema, raw_gaze_df.columns)
                 source = raw_gaze_df
-                raw_gaze_df = frame_cache(
+                raw_gaze_df, raw_gaze_names = frame_cache(
                     "raw_gaze",
                     (upload_key, _schema_key(raw_gaze_schema)),
-                    lambda: normalize_raw_gaze(source, raw_gaze_schema),
+                    lambda: normalize(TableKind.RAW_GAZE, source, raw_gaze_schema),
                 )
+                _stash_active_mapping("raw_gaze", raw_gaze_schema, raw_gaze_names)
 
     return raw_gaze_df
 

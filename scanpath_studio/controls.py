@@ -3164,7 +3164,7 @@ def _on_palette_change(name: str | None = None) -> None:
 # Word-box geometry is one rectangle in two interchangeable encodings. The
 # mapping UI shows a format picker plus four fields instead of all eight at once;
 # both encodings normalize to canonical x/y/width/height in
-# ``data.normalize_words``, so the returned schema still carries all eight keys.
+# ``data.normalize``, so the returned schema still carries all eight keys.
 BOX_FORMAT_EDGES = "Edges"
 BOX_FORMAT_ORIGIN = "Origin + size"
 _WORD_BOX = ALTERNATIVES[TableKind.WORDS]

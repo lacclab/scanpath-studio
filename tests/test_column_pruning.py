@@ -22,13 +22,14 @@ import pytest
 from scanpath_studio import data as data_module
 from scanpath_studio.data import (
     WORD_OPTIONAL_FIELDS,
-    normalize_words,
+    normalize,
     plan_table_read,
     propose_word_schema,
     read_mapped_table,
     read_table,
     read_table_columns,
 )
+from scanpath_studio.data_fields import TableKind
 
 # One row per word of a two-word trial, in the shape of a lacclab IA export:
 # the eight mapped columns, four the registry claims, and three it does not.
@@ -141,25 +142,27 @@ class TestPlannedReadEquivalence:
     """The contract: planning the read must not change the normalized frame."""
 
     def test_normalizes_identically_to_a_full_read(self, report, schema):
-        full = normalize_words(read_table(report), schema, keep_columns=None)
+        full = normalize(
+            TableKind.WORDS, read_table(report), schema, keep_columns=None
+        ).frame
         plan = plan_table_read(read_table_columns(report), schema, WORD_OPTIONAL_FIELDS)
-        planned = normalize_words(
-            read_table(report, plan=plan), schema, keep_columns=None
-        )
+        planned = normalize(
+            TableKind.WORDS, read_table(report, plan=plan), schema, keep_columns=None
+        ).frame
         pd.testing.assert_frame_equal(full, planned, check_dtype=True)
 
     def test_a_period_stays_a_word(self, report, schema):
         plan = plan_table_read(read_table_columns(report), schema, WORD_OPTIONAL_FIELDS)
-        words = normalize_words(
-            read_table(report, plan=plan), schema, keep_columns=None
-        )
+        words = normalize(
+            TableKind.WORDS, read_table(report, plan=plan), schema, keep_columns=None
+        ).frame
         assert list(words["text"]) == ["Hello", "."]
 
     def test_an_unfixated_word_reads_as_missing_not_as_a_string(self, report, schema):
         plan = plan_table_read(read_table_columns(report), schema, WORD_OPTIONAL_FIELDS)
-        words = normalize_words(
-            read_table(report, plan=plan), schema, keep_columns=None
-        )
+        words = normalize(
+            TableKind.WORDS, read_table(report, plan=plan), schema, keep_columns=None
+        ).frame
         assert words["total_fixation_duration_ms"].dtype.kind == "f"
         assert words["total_fixation_duration_ms"].isna().tolist() == [False, True]
 
@@ -168,10 +171,14 @@ class TestReadMappedTable:
     """The one call a loader makes: plan the read and do it, in one step."""
 
     def test_normalizes_identically_to_a_full_read(self, report, schema):
-        full = normalize_words(read_table(report), schema, keep_columns=None)
+        full = normalize(
+            TableKind.WORDS, read_table(report), schema, keep_columns=None
+        ).frame
         mapped = read_mapped_table(report, kind="words")
         pd.testing.assert_frame_equal(
-            full, normalize_words(mapped, schema, keep_columns=None), check_dtype=True
+            full,
+            normalize(TableKind.WORDS, mapped, schema, keep_columns=None).frame,
+            check_dtype=True,
         )
 
     def test_parses_only_the_claimed_columns(self, report):

@@ -324,7 +324,6 @@ def cache_session() -> dict[str, Any]:
     )
     import scanpath_studio.annotations as annotations_mod
     import scanpath_studio.metadata as md
-    from scanpath_studio.column_names import for_tables
     from scanpath_studio.constants import DATASET_ALIASES_KEY
     from scanpath_studio.dataset_identity import DATASET_IDS_KEY
     from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
@@ -336,9 +335,35 @@ def cache_session() -> dict[str, Any]:
         "fixations": {"participant": "Reader", "trial": "Paragraph", "duration": "Dur"},
         "raw_gaze": None,
     }
-    raw = {
-        "words": pd.DataFrame(columns=["Reader", "Paragraph", "Word", "Left", "Top"]),
-        "fixations": pd.DataFrame(columns=["Reader", "Paragraph", "Dur", "X", "Y"]),
+
+    def read(*sources: str, kind: str = "mapped", note: str = "") -> dict:
+        return {"sources": list(sources), "kind": kind, "note": note}
+
+    # What normalization read each column from, under those schemas.
+    names = {
+        "participant_id": read("Reader"),
+        "trial_id": read("Paragraph"),
+        "unique_trial_id": read("Paragraph"),
+        "text_id": read(kind="generated", note="the trial ID"),
+    }
+    column_names = {
+        "words": {
+            **names,
+            "word_id": read(kind="generated", note="the row order"),
+            "text": read("Word"),
+            "line_idx": read(kind="generated", note="1, a single line"),
+        },
+        "fixations": {
+            **names,
+            "x": read(kind="computed", note="the fixated word's box center"),
+            "y": read(kind="computed", note="the fixated word's box center"),
+            "duration_ms": read("Dur"),
+            "timestamp_ms": read(
+                kind="generated", note="the fixation's order in its trial"
+            ),
+            "fixation_id": read(kind="generated", note="1, 2, … per trial"),
+            "word_id": read(kind="computed", note="assigned from the word boxes"),
+        },
     }
     setup = SetupSnapshot(
         canvas_width=1280,
@@ -359,7 +384,7 @@ def cache_session() -> dict[str, Any]:
                 "filter_fields": ["condition"],
                 "composite_trial_columns": [],
                 "schemas": schemas,
-                "column_names": for_tables(schemas, raw),
+                "column_names": column_names,
                 "dropped_columns": {
                     "words": ["Notes"],
                     "fixations": [],

@@ -410,7 +410,7 @@ class TestDurationMissingMark:
         from scanpath_studio import data
 
         stored, schema = self._stored()
-        edited = data.remap_normalized_frame(stored, schema, kind="fixations")
+        edited = data.remap_normalized_frame(stored, schema, kind="fixations").frame
         assert edited[data.DURATION_MISSING].tolist() == [False, False, True]
 
     def test_an_edit_to_a_recorded_duration_drops_the_mark(self):
@@ -421,6 +421,6 @@ class TestDurationMissingMark:
         stored, schema = self._stored()
         edited = data.remap_normalized_frame(
             stored, dict(schema, duration="alt"), kind="fixations"
-        )
+        ).frame
         assert data.DURATION_MISSING not in edited
         assert "fixation_duration" not in _by_check(check_data_health(None, edited))

@@ -15,6 +15,7 @@ import streamlit as st
 from scanpath_studio import column_names as cn
 from scanpath_studio import controls
 from scanpath_studio.data import filter_trials
+from scanpath_studio.data_fields import TableKind
 
 
 @pytest.fixture(autouse=True)
@@ -256,8 +257,12 @@ class TestTheBundledDemoOffersOne:
         from tests.conftest import infer_fix_schema, infer_word_schema
 
         raw = sps_data.load_sample_data()
-        words = sps_data.normalize_words(raw[0], infer_word_schema(raw[0]))
-        fixations = sps_data.normalize_fixations(raw[1], infer_fix_schema(raw[1]))
+        words = sps_data.normalize(
+            TableKind.WORDS, raw[0], infer_word_schema(raw[0])
+        ).frame
+        fixations = sps_data.normalize(
+            TableKind.FIXATIONS, raw[1], infer_fix_schema(raw[1])
+        ).frame
         return sps_data.harmonize_frames(words, fixations)
 
     def test_it_is_offered(self):

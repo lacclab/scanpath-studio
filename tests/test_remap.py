@@ -11,11 +11,10 @@ import pytest
 from scanpath_studio.data import (
     compute_keep_columns,
     dropped_columns,
-    normalize_fixations,
-    normalize_raw_gaze,
-    normalize_words,
+    normalize,
     remap_normalized_frame,
 )
+from scanpath_studio.data_fields import TableKind
 
 
 def _raw_fixations() -> pd.DataFrame:
@@ -47,7 +46,9 @@ _FIX_SCHEMA = {
 def _normalized_fixations():
     raw = _raw_fixations()
     keep = compute_keep_columns(_FIX_SCHEMA, keep_columns={"dwell", "block"})
-    return raw, normalize_fixations(raw, _FIX_SCHEMA, keep_columns=keep)
+    return raw, normalize(
+        TableKind.FIXATIONS, raw, _FIX_SCHEMA, keep_columns=keep
+    ).frame
 
 
 class TestRemapNormalizedFrame:
@@ -58,14 +59,15 @@ class TestRemapNormalizedFrame:
         raw = _raw_fixations()
         composite = _FIX_SCHEMA | {"trial": ["subj", "block"]}
         keep = compute_keep_columns(composite, keep_columns={"dwell", "block"})
-        stored = normalize_fixations(raw, composite, keep_columns=keep)
+        stored = normalize(TableKind.FIXATIONS, raw, composite, keep_columns=keep).frame
         assert "unique_trial_id" in stored.columns
         single = _FIX_SCHEMA | {"trial": "block"}
-        added = normalize_fixations(
+        added = normalize(
+            TableKind.FIXATIONS,
             raw,
             single,
             keep_columns=compute_keep_columns(single, keep_columns={"dwell", "block"}),
-        )
+        ).frame
         assert "unique_trial_id" not in added.columns
         stored_names = {
             "participant": "participant_id",
@@ -76,11 +78,11 @@ class TestRemapNormalizedFrame:
         }
         edited = remap_normalized_frame(
             stored, stored_names, kind="fixations", stored_schema=composite
-        )
+        ).frame
         assert list(edited["trial_id"]) == ["b1", "b1", "b2", "b2"]
         assert "unique_trial_id" not in edited.columns
         # Without the stored mapping, the composite's id is taken for the files'.
-        kept = remap_normalized_frame(stored, stored_names, kind="fixations")
+        kept = remap_normalized_frame(stored, stored_names, kind="fixations").frame
         assert "unique_trial_id" in kept.columns
 
     def test_a_composites_participant_copy_goes_after_an_edit_saved_before(self):
@@ -91,7 +93,7 @@ class TestRemapNormalizedFrame:
         raw = _raw_fixations()
         composite = _FIX_SCHEMA | {"trial": ["subj", "block"]}
         keep = compute_keep_columns(composite, keep_columns={"dwell", "block"})
-        stored = normalize_fixations(raw, composite, keep_columns=keep)
+        stored = normalize(TableKind.FIXATIONS, raw, composite, keep_columns=keep).frame
         assert "subj" in stored.columns
         saved_schema = {
             "participant": "participant_id",
@@ -102,13 +104,13 @@ class TestRemapNormalizedFrame:
         }
         saved = remap_normalized_frame(
             stored, saved_schema, kind="fixations", stored_schema=composite
-        )
+        ).frame
         edited = remap_normalized_frame(
             saved,
             saved_schema | {"trial": "block"},
             kind="fixations",
             stored_schema=saved_schema,
-        )
+        ).frame
         assert "subj" not in edited.columns
         assert list(edited["participant_id"]) == list(saved["participant_id"])
         # Participant cleared: `subj` is the only copy of the readers' ids.
@@ -118,7 +120,7 @@ class TestRemapNormalizedFrame:
             cleared | {"trial": "block"},
             kind="fixations",
             stored_schema=saved_schema,
-        )
+        ).frame
         assert "subj" in unmapped.columns
 
     def test_identity_roundtrip(self):
@@ -131,7 +133,7 @@ class TestRemapNormalizedFrame:
             "y": "y",
             "duration": "duration_ms",
         }
-        out = remap_normalized_frame(norm, schema, kind="fixations")
+        out = remap_normalized_frame(norm, schema, kind="fixations").frame
         assert list(out["duration_ms"]) == list(norm["duration_ms"])
         assert list(out["trial_id"]) == list(norm["trial_id"])
         assert list(out["x"]) == list(norm["x"])
@@ -151,7 +153,7 @@ class TestRemapNormalizedFrame:
             "y": "y",
             "duration": "dwell",
         }
-        out = remap_normalized_frame(norm, schema, kind="fixations")
+        out = remap_normalized_frame(norm, schema, kind="fixations").frame
         assert list(out["duration_ms"]) == [111.0, 222.0, 333.0, 444.0]
         # Unrelated fields untouched.
         assert list(out["x"]) == list(norm["x"])
@@ -168,13 +170,13 @@ class TestRemapNormalizedFrame:
             "y": "y",
             "duration": "duration_ms",
         }
-        out = remap_normalized_frame(norm, schema, kind="fixations")
+        out = remap_normalized_frame(norm, schema, kind="fixations").frame
         assert list(out["trial_id"]) == ["b1", "b1", "b2", "b2"]
         # The stored frame held no unique_trial_id, as adding these files
         # gives none, so the edit adds none either.
         assert "unique_trial_id" not in out.columns
         stored = norm.assign(unique_trial_id=norm["trial_id"])
-        restored = remap_normalized_frame(stored, schema, kind="fixations")
+        restored = remap_normalized_frame(stored, schema, kind="fixations").frame
         # One the stored frame held follows the new Trial ID, never the stale one.
         assert list(restored["unique_trial_id"]) == ["b1", "b1", "b2", "b2"]
 
@@ -188,7 +190,7 @@ class TestRemapNormalizedFrame:
             "y": "y",
             "duration": "duration_ms",
         }
-        out = remap_normalized_frame(norm, schema, kind="fixations")
+        out = remap_normalized_frame(norm, schema, kind="fixations").frame
         assert list(out["trial_id"]) == ["p1_b1", "p1_b1", "p1_b2", "p1_b2"]
         assert list(out["unique_trial_id"]) == list(out["trial_id"])
         # Composite component columns remain available for further remaps.
@@ -222,7 +224,7 @@ class TestRemapNormalizedFrame:
             "bottom": "B",
         }
         keep_w = compute_keep_columns(w_schema, keep_columns={"freq"})
-        norm_w = normalize_words(raw_w, w_schema, keep_columns=keep_w)
+        norm_w = normalize(TableKind.WORDS, raw_w, w_schema, keep_columns=keep_w).frame
         schema = {
             "participant": "participant_id",
             "trial": "trial_id",
@@ -233,7 +235,7 @@ class TestRemapNormalizedFrame:
             "width": "width",
             "height": "height",
         }
-        out = remap_normalized_frame(norm_w, schema, kind="words")
+        out = remap_normalized_frame(norm_w, schema, kind="words").frame
         assert list(out["x"]) == [0.0, 50.0]
         assert list(out["width"]) == [40.0, 40.0]
         assert list(out["text"]) == ["The", "cat"]
@@ -262,7 +264,7 @@ def _normalized_raw_gaze() -> pd.DataFrame:
         "timestamp": "time_ms",
     }
     keep = {"alt_x", "pupil", "quality", "source_file"}
-    return normalize_raw_gaze(raw, schema, keep_columns=keep)
+    return normalize(TableKind.RAW_GAZE, raw, schema, keep_columns=keep).frame
 
 
 _RAW_GAZE_IDENTITY = {
@@ -279,7 +281,9 @@ class TestRawGazeRemapKeepsColumns:
 
     def test_identity_remap_keeps_extras(self):
         before = _normalized_raw_gaze()
-        after = remap_normalized_frame(before, _RAW_GAZE_IDENTITY, kind="raw_gaze")
+        after = remap_normalized_frame(
+            before, _RAW_GAZE_IDENTITY, kind="raw_gaze"
+        ).frame
         assert set(before.columns) <= set(after.columns)
         assert after["pupil"].tolist() == [3.5, 3.6]
         assert after["quality"].tolist() == ["good", "poor"]
@@ -289,7 +293,7 @@ class TestRawGazeRemapKeepsColumns:
         before = _normalized_raw_gaze()
         after = remap_normalized_frame(
             before, {**_RAW_GAZE_IDENTITY, "x": "alt_x"}, kind="raw_gaze"
-        )
+        ).frame
         assert after["x"].tolist() == [333.0, 343.0]
         assert after["pupil"].tolist() == [3.5, 3.6]
         assert after["quality"].tolist() == ["good", "poor"]
@@ -326,9 +330,9 @@ class TestRemapOneStopShaped:
             "y": "fy",
             "duration": "dur",
         }
-        norm = normalize_fixations(
-            raw, schema, keep_columns=compute_keep_columns(schema)
-        )
+        norm = normalize(
+            TableKind.FIXATIONS, raw, schema, keep_columns=compute_keep_columns(schema)
+        ).frame
         # Re-map with the same composite mapping (the component column survives
         # as unique_paragraph_id) — must not raise and must rebuild trial_id.
         remap_schema = {
@@ -339,7 +343,7 @@ class TestRemapOneStopShaped:
             "duration": "duration_ms",
             "text_id": "text_id",
         }
-        out = remap_normalized_frame(norm, remap_schema, kind="fixations")
+        out = remap_normalized_frame(norm, remap_schema, kind="fixations").frame
         assert list(out["trial_id"]) == ["p1_para1"] * 4
 
     def test_remap_preserves_text_id_and_unique_text_id(self):
@@ -353,9 +357,9 @@ class TestRemapOneStopShaped:
             "y": "fy",
             "duration": "dur",
         }
-        norm = normalize_fixations(
-            raw, schema, keep_columns=compute_keep_columns(schema)
-        )
+        norm = normalize(
+            TableKind.FIXATIONS, raw, schema, keep_columns=compute_keep_columns(schema)
+        ).frame
         # The two readings share text "para1" but get distinct trial ids.
         assert list(norm["trial_id"]) == ["para1", "para1", "para1_r2", "para1_r2"]
         assert list(norm["text_id"]) == ["para1"] * 4
@@ -369,7 +373,7 @@ class TestRemapOneStopShaped:
             "duration": "duration_ms",
             "text_id": "text_id",
         }
-        out = remap_normalized_frame(norm, remap_schema, kind="fixations")
+        out = remap_normalized_frame(norm, remap_schema, kind="fixations").frame
         # trial_id is preserved; text_id stays the shared text, NOT trial_id.
         assert list(out["trial_id"]) == ["para1", "para1", "para1_r2", "para1_r2"]
         assert list(out["text_id"]) == ["para1"] * 4
@@ -426,8 +430,8 @@ class TestStimulusLevelWordsRemap:
 
         raw_w, raw_f = self._raw()
         return harmonize_frames(
-            normalize_words(raw_w, self._WORD_SCHEMA),
-            normalize_fixations(raw_f, self._FIX_SCHEMA),
+            normalize(TableKind.WORDS, raw_w, self._WORD_SCHEMA).frame,
+            normalize(TableKind.FIXATIONS, raw_f, self._FIX_SCHEMA).frame,
         )
 
     @staticmethod
@@ -471,8 +475,8 @@ class TestStimulusLevelWordsRemap:
         # The premise: the editor seeds no Participant for these words.
         assert w_schema["participant"] is None
         return harmonize_frames(
-            remap_normalized_frame(words, w_schema, kind="words"),
-            remap_normalized_frame(fixations, f_schema, kind="fixations"),
+            remap_normalized_frame(words, w_schema, kind="words").frame,
+            remap_normalized_frame(fixations, f_schema, kind="fixations").frame,
         )
 
     @staticmethod
@@ -568,14 +572,16 @@ class TestStimulusLevelWordsRemap:
         a mapping onto the canonical columns, so the snippet's record of the
         mapping is restated in the files' names — and still loads them."""
         from scanpath_studio import api
-        from scanpath_studio.column_names import for_tables
 
         raw_w, raw_f = self._raw()
         words, fixations = self._stored()
         entry, pending = self._entry_and_pending(words, fixations)
-        entry["column_names"] = for_tables(
-            entry["schemas"], {"words": raw_w, "fixations": raw_f}
-        )
+        entry["column_names"] = {
+            table: normalize(
+                TableKind(table), raw, entry["schemas"][table]
+            ).names.to_payload()
+            for table, raw in (("words", raw_w), ("fixations", raw_f))
+        }
         problems, saved = self._apply(entry, pending)
         assert not problems
         recipe = saved["source_recipe"]
@@ -623,7 +629,8 @@ class TestStimulusLevelWordsRemap:
         from scanpath_studio.utils import extract_trial
 
         words_only, _empty = harmonize_frames(
-            normalize_words(
+            normalize(
+                TableKind.WORDS,
                 pd.DataFrame(
                     {
                         "tr": ["t1", "t1"],
@@ -636,11 +643,12 @@ class TestStimulusLevelWordsRemap:
                     }
                 ),
                 self._WORD_SCHEMA,
-            ),
-            normalize_fixations(
+            ).frame,
+            normalize(
+                TableKind.FIXATIONS,
                 pd.DataFrame(columns=["subj", "tr", "fx", "fy", "dur"]),
                 self._FIX_SCHEMA,
-            ),
+            ).frame,
         )
         entry, pending = self._entry_and_pending(words_only, pd.DataFrame())
         pending["fixations"] = self._FIX_SCHEMA
@@ -734,8 +742,10 @@ class TestStimulusLevelWordsRemap:
             }
         )
         words, fixations = harmonize_frames(
-            normalize_words(raw_w, word_schema),
-            normalize_fixations(raw_f, fix_schema, keep_columns={"alt"}),
+            normalize(TableKind.WORDS, raw_w, word_schema).frame,
+            normalize(
+                TableKind.FIXATIONS, raw_f, fix_schema, keep_columns={"alt"}
+            ).frame,
         )
         assert set(words["trial_id"]) == {"p1_t1", "p1_t2", "p2_t1", "p2_t2"}
         entry = {
@@ -849,8 +859,8 @@ class TestStimulusLevelWordsRemap:
         )
         w_schema = {**self._WORD_SCHEMA, "participant": "subj"}
         words, fixations = harmonize_frames(
-            normalize_words(raw_w, w_schema),
-            normalize_fixations(raw_f, self._FIX_SCHEMA),
+            normalize(TableKind.WORDS, raw_w, w_schema).frame,
+            normalize(TableKind.FIXATIONS, raw_f, self._FIX_SCHEMA).frame,
         )
         canonical = {
             "participant": "participant_id",
@@ -862,7 +872,7 @@ class TestStimulusLevelWordsRemap:
             "width": "width",
             "height": "height",
         }
-        out = remap_normalized_frame(words, canonical, kind="words")
+        out = remap_normalized_frame(words, canonical, kind="words").frame
         out, _ = harmonize_frames(out, fixations)
         assert self._boxes(out) == self._boxes(words)
 
@@ -944,12 +954,8 @@ def _setup_file_editor_app():
     import streamlit as st
 
     from scanpath_studio.app import _edit_open_dataset
-    from scanpath_studio.column_names import from_schema
-    from scanpath_studio.data import (
-        harmonize_frames,
-        normalize_fixations,
-        normalize_words,
-    )
+    from scanpath_studio.data import harmonize_frames, normalize
+    from scanpath_studio.data_fields import TableKind
     from scanpath_studio.tabs import _editor_setup_config, _render_remap_editor
     from tests.test_remap import (
         _SETUP_FIX_SCHEMA,
@@ -959,10 +965,11 @@ def _setup_file_editor_app():
 
     if "_datasets" not in st.session_state:
         raw_words, raw_fix = _setup_file_raw_tables()
-        words, fixations = harmonize_frames(
-            normalize_words(raw_words, _SETUP_WORD_SCHEMA),
-            normalize_fixations(raw_fix, _SETUP_FIX_SCHEMA, keep_columns={"alt_x"}),
+        added_words = normalize(TableKind.WORDS, raw_words, _SETUP_WORD_SCHEMA)
+        added_fixations = normalize(
+            TableKind.FIXATIONS, raw_fix, _SETUP_FIX_SCHEMA, keep_columns={"alt_x"}
         )
+        words, fixations = harmonize_frames(added_words.frame, added_fixations.frame)
         st.session_state["_datasets"] = {
             "Lab": {
                 "words": words,
@@ -973,12 +980,8 @@ def _setup_file_editor_app():
                 },
                 "composite_trial_columns": ["session", "item"],
                 "column_names": {
-                    "words": from_schema(
-                        "words", _SETUP_WORD_SCHEMA, raw_words.columns
-                    ).to_payload(),
-                    "fixations": from_schema(
-                        "fixations", _SETUP_FIX_SCHEMA, raw_fix.columns
-                    ).to_payload(),
+                    "words": added_words.names.to_payload(),
+                    "fixations": added_fixations.names.to_payload(),
                 },
             }
         }
@@ -1046,9 +1049,7 @@ class TestEditorSetupExport:
     """
 
     def _names(self, table, schema, raw):
-        from scanpath_studio.column_names import from_schema
-
-        return from_schema(table, schema, raw.columns).to_payload()
+        return normalize(TableKind(table), raw, schema).names.to_payload()
 
     def test_a_stored_table_is_written_in_its_files_column_names(self):
         from scanpath_studio.tabs import _setup_file_mapping
@@ -1172,7 +1173,7 @@ class TestEditorSetupExport:
             assert restored["words"][key] == value, key
         # And the frames it builds are the ones the edit saves.
         _raw_words, raw_fix = _setup_file_raw_tables()
-        again = normalize_fixations(raw_fix, restored["fixations"])
+        again = normalize(TableKind.FIXATIONS, raw_fix, restored["fixations"]).frame
         assert again["x"].tolist() == [333.0, 444.0]
         assert again["duration_ms"].tolist() == [200.0, 250.0]
 
@@ -1306,8 +1307,12 @@ class TestStimulusProvenanceOnRemap:
         )
 
         words, fixations = harmonize_frames(
-            normalize_words(raw_w, word_schema, keep_columns=set(keep_w) or None),
-            normalize_fixations(raw_f, fix_schema, keep_columns=set(keep_f) or None),
+            normalize(
+                TableKind.WORDS, raw_w, word_schema, keep_columns=set(keep_w) or None
+            ).frame,
+            normalize(
+                TableKind.FIXATIONS, raw_f, fix_schema, keep_columns=set(keep_f) or None
+            ).frame,
         )
         entry = {
             "words": words,
@@ -1496,8 +1501,13 @@ class TestLegacyStoredRepeats:
             }
         )
         words, fixations = harmonize_frames(
-            normalize_words(raw_w, word_schema),
-            normalize_fixations(raw_f, fix_schema, keep_columns={"TRIAL_INDEX", "alt"}),
+            normalize(TableKind.WORDS, raw_w, word_schema).frame,
+            normalize(
+                TableKind.FIXATIONS,
+                raw_f,
+                fix_schema,
+                keep_columns={"TRIAL_INDEX", "alt"},
+            ).frame,
         )
         # What v0.32.0 stored: no provenance columns.
         words = words.drop(columns=[AOI_TRIAL_ID])
@@ -1575,7 +1585,11 @@ class TestEditorEstimateUsesPendingMapping:
         from scanpath_studio.tabs import _pending_canvas_estimate
 
         _raw_words, raw_fix = _setup_file_raw_tables()
-        stored = {"fixations": normalize_fixations(raw_fix, _SETUP_FIX_SCHEMA)}
+        stored = {
+            "fixations": normalize(
+                TableKind.FIXATIONS, raw_fix, _SETUP_FIX_SCHEMA
+            ).frame
+        }
         added_words = pd.DataFrame(
             {"item": ["i1"], "L": [1000.0], "R": [1450.0], "T": [900.0], "B": [950.0]}
         )
@@ -1611,7 +1625,9 @@ def _two_readings() -> tuple[pd.DataFrame, pd.DataFrame]:
         "y": "fy",
         "duration": "dur",
     }
-    fixations = normalize_fixations(raw_fix, schema, keep_columns={"block", "alt_x"})
+    fixations = normalize(
+        TableKind.FIXATIONS, raw_fix, schema, keep_columns={"block", "alt_x"}
+    ).frame
     raw_words = pd.DataFrame(
         {
             "tr": ["r1", "r2"],
@@ -1623,7 +1639,8 @@ def _two_readings() -> tuple[pd.DataFrame, pd.DataFrame]:
             "height": [20, 20],
         }
     )
-    words = normalize_words(
+    words = normalize(
+        TableKind.WORDS,
         raw_words,
         {
             "trial": "tr",
@@ -1634,7 +1651,7 @@ def _two_readings() -> tuple[pd.DataFrame, pd.DataFrame]:
             "width": "width",
             "height": "height",
         },
-    )
+    ).frame
     return words, fixations
 
 

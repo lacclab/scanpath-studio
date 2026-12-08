@@ -12,6 +12,7 @@ import pytest
 from scanpath_studio import api
 from scanpath_studio.annotations import deserialize, serialize
 from scanpath_studio.data import frame_fingerprint
+from scanpath_studio.data_fields import TableKind
 from scanpath_studio.export import (
     ExportOptions,
     bulk_export,
@@ -593,7 +594,7 @@ def test_a_stamped_screen_order_survives_a_mapping_that_does_not_name_it():
     Otherwise MultiplEYE's per-reader question order disagrees between the
     tables and the 🗂️ Data page crashes. A schema without `screen_index` must
     keep it."""
-    from scanpath_studio.data import normalize_words, propose_word_schema
+    from scanpath_studio.data import normalize, propose_word_schema
 
     words, _ = make_multipart_synthetic_data()
     # Rows in the *reverse* of the recorded screen order: row order is what
@@ -603,7 +604,7 @@ def test_a_stamped_screen_order_survives_a_mapping_that_does_not_name_it():
     ).iloc[::-1]
     schema = propose_word_schema(stamped)
     schema.pop("screen_index", None)
-    out = normalize_words(stamped, schema)
+    out = normalize(TableKind.WORDS, stamped, schema).frame
     order = out.drop_duplicates(SCREEN_ID).set_index(SCREEN_ID)["screen_index"]
     assert order.to_dict() == {"intro": 1, "question": 2}
 
@@ -714,7 +715,7 @@ def test_an_unmapped_screen_index_column_does_not_make_a_table_multipart():
     through the stamp path above — deriving a `screen_id` from it would leave an
     Words table multipart after its screen fields were cleared, and the pair
     would be refused ("Multipart identity is present in only one report")."""
-    from scanpath_studio.data import normalize_fixations, normalize_words
+    from scanpath_studio.data import normalize
     from scanpath_studio.multipart import has_screen_identity, validate_matching_parts
 
     words = pd.DataFrame(
@@ -756,9 +757,11 @@ def test_an_unmapped_screen_index_column_does_not_make_a_table_multipart():
         "y": "y",
         "duration": "duration_ms",
     }
-    out_words = normalize_words(words, word_schema)
+    out_words = normalize(TableKind.WORDS, words, word_schema).frame
     assert not has_screen_identity(out_words)
-    validate_matching_parts(out_words, normalize_fixations(fixations, fix_schema))
+    validate_matching_parts(
+        out_words, normalize(TableKind.FIXATIONS, fixations, fix_schema).frame
+    )
 
 
 def test_a_co_animation_draws_one_screen_of_a_multipart_second_reading():

@@ -1,12 +1,11 @@
 """The dataset's own column names, behind the canonical ones.
 
-Normalization (`data.normalize_*`) rebuilds every table under canonical names —
-`duration_ms`, `total_fixation_duration_ms` — and keeps no record of what each
-was called in the user's files. A :class:`ColumnNames` is
-that record, one per table of a dataset: for each canonical column, the source
-column(s) it was read from and how (`kind`). :func:`from_schema` builds it from
-the same schema, registries and raw columns normalization used, so the two
-cannot disagree. Pure — no Streamlit, no I/O.
+Normalization (`data.normalize`) rebuilds every table under canonical names —
+`duration_ms`, `total_fixation_duration_ms`. A :class:`ColumnNames` is the
+record of what each was called in the user's files, one per table of a
+dataset: for each canonical column, the source column(s) it was read from and
+how (`kind`). Normalization returns it with the table, from the reads that made
+each column, so the two cannot disagree. Pure — no Streamlit, no I/O.
 
 The canonical names stay the internal contract and every wire format's values;
 this map is what a person is shown, what an export writes and what the API
@@ -22,7 +21,6 @@ from dataclasses import dataclass, field
 
 from .constants import SAMPLE_INDEX, WORD_KEY
 from .data_fields import (
-    ALTERNATIVES,
     BROUGHT_MEASURES,
     READING_MEASURE_COLUMNS,
     TableKind,
@@ -63,11 +61,11 @@ YOURS = "yours"  # carried through under its own name
 KINDS = (MAPPED, COMPOSITE, CONVERTED, GENERATED, COMPUTED, YOURS)
 
 #: Columns the app derives (measures.py, preprocessing.py, alignment.py,
-#: data.normalize_*) when the data did not bring them. A column the dataset
+#: data.normalize) when the data did not bring them. A column the dataset
 #: *did* bring under one of these names is the user's: its map entry wins.
 COMPUTED_COLUMNS: frozenset[str] = frozenset(
     {
-        # data.normalize_fixations / harmonize_frames
+        # data.normalize / harmonize_frames
         "order_in_trial",
         "order_in_screen",
         "right_to_left",
@@ -686,183 +684,6 @@ def across_tables(maps: Mapping[str, ColumnNames]) -> ColumnNames:
     for table in _TABLES:
         if table in maps:
             out = out.merged(maps[table])
-    return out
-
-
-#: Mapped screen fields: schema key → canonical column (`data._copy_screen_fields`).
-_SCREEN_FIELDS = (
-    ("screen_id", "screen_id"),
-    ("screen_index", "screen_index"),
-    ("screen_timestamp", "screen_timestamp_ms"),
-    ("screen_fixation_id", "screen_fixation_id"),
-    ("canvas_width", "canvas_width"),
-    ("canvas_height", "canvas_height"),
-)
-
-
-def _id_entry(value) -> SourceName | None:
-    """A schema id field — one column, or several joined (a composite id)."""
-    from .data import trial_mapping_columns
-
-    if not value:
-        return None
-    columns = [str(c) for c in trial_mapping_columns(value)]
-    if len(columns) > 1:
-        return SourceName(tuple(columns), COMPOSITE)
-    return SourceName((columns[0],), MAPPED)
-
-
-def _timed(column: str) -> SourceName:
-    """A time column, which normalization converts to ms when its unit says so."""
-    from .data import time_unit_ms
-
-    if time_unit_ms(column) != 1.0:
-        return SourceName((column,), CONVERTED, f"{column}, in ms")
-    return SourceName((column,), MAPPED)
-
-
-def _mapped_or(schema: Mapping, key: str, kind: str, note: str) -> SourceName:
-    """The schema's column for ``key``, else a stand-in of ``kind``."""
-    column = schema.get(key)
-    return SourceName((str(column),)) if column else SourceName((), kind, note)
-
-
-def _registry(out: dict, registry, present: set, keep: set | None) -> None:
-    """The optional-field renames normalization applied (`_apply_optional_fields`).
-
-    A later entry for the same destination overwrites an earlier one there, so
-    it does here too; a passthrough (`src == dest`) keeps its own name and needs
-    no entry.
-    """
-    for src, dest, _kind, _category in registry:
-        if src not in present or (keep is not None and src not in keep):
-            continue
-        if dest != src:
-            out[dest] = SourceName((src,), MAPPED)
-
-
-def from_schema(
-    table: str,
-    schema: Mapping | None,
-    columns: Iterable[str],
-    *,
-    keep_columns: Iterable[str] | None = None,
-) -> ColumnNames:
-    """The map ``data.normalize_<table>`` implies for ``schema`` over ``columns``.
-
-    ``table`` is ``"words"``, ``"fixations"`` or ``"raw_gaze"``; ``columns`` are
-    the raw table's; ``keep_columns`` the set normalization was given (``None``
-    carries every registry field, as normalization does).
-    """
-    from . import data
-
-    schema = dict(schema or {})
-    present = {str(c) for c in columns}
-    keep = None if keep_columns is None else {str(c) for c in keep_columns}
-    out: dict[str, SourceName] = {}
-
-    out["participant_id"] = _id_entry(schema.get("participant")) or SourceName(
-        (), GENERATED, "one participant for the whole table"
-    )
-    if trial := _id_entry(schema.get("trial")):
-        out["trial_id"] = out["unique_trial_id"] = trial
-    paragraph = table != TableKind.RAW_GAZE and "unique_paragraph_id" in present
-    if text_id := _id_entry(schema.get("text_id")):
-        # The mapped Text ID wins over a literal `unique_paragraph_id`,
-        # which `normalize_*` then fill `unique_text_id` from. A remap fills
-        # it from the mapped Text ID when the stored frame held one
-        # (`data.remap_normalized_frame`); a
-        # first load with neither has no such column, and an entry for an
-        # absent column names nothing. A `unique_text_id` the file itself has
-        # is the user's own column, under its own name.
-        out["text_id"] = text_id
-        if paragraph or "unique_text_id" not in present:
-            out["unique_text_id"] = text_id
-    elif paragraph:
-        out["text_id"] = out["unique_text_id"] = SourceName(("unique_paragraph_id",))
-    else:
-        out["text_id"] = SourceName((), GENERATED, "the trial ID")
-    for key, canonical in _SCREEN_FIELDS:
-        if schema.get(key):
-            out[canonical] = SourceName((str(schema[key]),))
-
-    if table == TableKind.WORDS:
-        out["word_id"] = _mapped_or(schema, "word_id", GENERATED, "the row order")
-        out["text"] = _mapped_or(schema, "text", GENERATED, "w0, w1 … from the word id")
-        out["line_idx"] = _mapped_or(schema, "line", GENERATED, "1, a single line")
-        box = ALTERNATIVES[TableKind.WORDS].groups
-        if all(schema.get(k) for k in box["origin"]):
-            for key in box["origin"]:
-                out[key] = SourceName((str(schema[key]),))
-        elif all(schema.get(k) for k in box["edges"]):
-            left, right = str(schema["left"]), str(schema["right"])
-            top, bottom = str(schema["top"]), str(schema["bottom"])
-            out["x"], out["y"] = SourceName((left,)), SourceName((top,))
-            out["width"] = SourceName((right, left), CONVERTED, f"{right} − {left}")
-            out["height"] = SourceName((bottom, top), CONVERTED, f"{bottom} − {top}")
-        _registry(out, data.WORD_OPTIONAL_FIELDS, present, keep)
-        # A reading measure the schema names decides it (a cleared one is
-        # absent), after the passthrough.
-        for measure in BROUGHT_MEASURES:
-            if measure.schema_key not in schema:
-                continue
-            column = schema.get(measure.schema_key)
-            if column and column in present:
-                out[measure.column] = SourceName((str(column),))
-            else:
-                out.pop(measure.column, None)
-    elif table == TableKind.FIXATIONS:
-        for coord in ("x", "y"):
-            out[coord] = _mapped_or(
-                schema, coord, COMPUTED, "the fixated word's box center"
-            )
-        if schema.get("duration"):
-            out["duration_ms"] = _timed(str(schema["duration"]))
-        out["timestamp_ms"] = (
-            _timed(str(schema["timestamp"]))
-            if schema.get("timestamp")
-            else SourceName((), GENERATED, "the fixation's order in its trial")
-        )
-        out["fixation_id"] = _mapped_or(
-            schema, "fixation_id", GENERATED, "1, 2, … per trial"
-        )
-        out["word_id"] = _mapped_or(
-            schema, "word_id", COMPUTED, "assigned from the word boxes"
-        )
-        _registry(out, data.FIX_OPTIONAL_FIELDS, present, keep)
-    else:  # raw gaze
-        for key in ("x", "y", "text", "word_id", "eye", "pupil_area", "pupil_diameter"):
-            if schema.get(key):
-                out[key] = SourceName((str(schema[key]),))
-        if schema.get("timestamp"):
-            out["timestamp_ms"] = _timed(str(schema["timestamp"]))
-        else:
-            # No clock: the samples are numbered, never given a time.
-            out[SAMPLE_INDEX] = SourceName(
-                (), GENERATED, "the sample's order in its trial (no time mapped)"
-            )
-    return ColumnNames(out)
-
-
-def for_tables(
-    schemas: Mapping[str, Mapping | None],
-    frames: Mapping[str, object],
-    keeps: Mapping[str, Iterable[str] | None] | None = None,
-    rewrites: Iterable | None = None,
-) -> dict[str, dict]:
-    """``{table: payload}`` for every table with a schema and a raw frame.
-
-    ``rewrites`` are the ``data.Rewrite``s the load made
-    (:meth:`ColumnNames.with_rewrites`)."""
-    keeps = keeps or {}
-    rewrites = tuple(rewrites or ())
-    out: dict[str, dict] = {}
-    for table, schema in schemas.items():
-        columns = getattr(frames.get(table), "columns", None)
-        if not schema or columns is None or len(columns) == 0:
-            continue
-        names = from_schema(table, schema, columns, keep_columns=keeps.get(table))
-        out[table] = names.with_rewrites(table, rewrites).to_payload()
     return out
 
 

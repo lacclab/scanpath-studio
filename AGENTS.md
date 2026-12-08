@@ -166,14 +166,14 @@ restart*, which only the bundle ships, so the app imports it inside a `try`;
 ### Pipeline
 
 ```text
-uploaded/sample table(s) → infer_*_schema → normalize_* → canonical columns
+uploaded/sample table(s) → infer_*_schema → normalize → canonical columns
                        → select_trials / filter_trials → build_combo_options → view renderers
                        → make_*_figure / export / Corpus Analysis aggregations
 ```
 
 ### Canonical columns
 
-After `normalize_words` / `normalize_fixations`:
+After `data.normalize`:
 
 - **Words**: `participant_id`, `trial_id`, `text_id` (`unique_*` variants kept
   when present), `word_id`, `text`, `line_idx`, `x`, `y`, `width`, `height`.
@@ -229,7 +229,7 @@ default — see *Experimental features*.
 
 AOIs are **not computed** — they are the data's own word bounding boxes, given
 as `(x, y, width, height)` or EyeLink's `(IA_LEFT, IA_RIGHT, IA_TOP, IA_BOTTOM)`
-(converted by `normalize_words`), and used **exactly as given**:
+(converted by `data.normalize`), and used **exactly as given**:
 `measures.word_box_bounds` is the one accessor and returns `x .. x + width`
 unmodified. On a tiling corpus such as the OneStop demo each box carries the
 space after its word, and a fixation there belongs to that word, as in EyeLink's

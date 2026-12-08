@@ -66,7 +66,7 @@ def _read_plain(upload: _Upload) -> pd.DataFrame:
 
 def _normalized_duration(raw: pd.DataFrame) -> float:
     schema = propose_fix_schema(raw)
-    _, fixations = app._normalize_pair(pd.DataFrame(), None, raw, schema)
+    fixations = app._normalize_pair(pd.DataFrame(), None, raw, schema).fixations
     return float(fixations["duration_ms"].iloc[EDITED_ROW])
 
 

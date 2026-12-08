@@ -7,7 +7,8 @@ import pytest
 
 from scanpath_studio import column_names as cn
 from scanpath_studio import data
-from scanpath_studio.column_names import ColumnNames, SourceName, from_schema
+from scanpath_studio.column_names import ColumnNames, SourceName
+from scanpath_studio.data_fields import TableKind
 
 
 class TestColumnNames:
@@ -80,10 +81,22 @@ def demo_raw():
     return data.load_sample_data()
 
 
-class TestFromSchema:
+def _names(table, schema, columns, keep_columns=None):
+    """What normalizing one row of ``columns`` under ``schema`` read each
+    canonical column from."""
+    raw = pd.DataFrame({column: [1] for column in columns})
+    normalized = data.normalize(
+        TableKind(table), raw, schema, keep_columns=keep_columns
+    )
+    return normalized.names
+
+
+class TestNormalizedNames:
     def test_the_demo_words_keep_their_eyelink_names(self, demo_raw):
         words, _ = demo_raw
-        names = from_schema("words", data.propose_word_schema(words), words.columns)
+        names = data.normalize(
+            TableKind.WORDS, words, data.propose_word_schema(words)
+        ).names
         assert names.display("word_id") == "IA_ID"
         assert names.display("text") == "IA_LABEL"
         assert names.display("total_fixation_duration_ms") == "IA_DWELL_TIME"
@@ -93,7 +106,7 @@ class TestFromSchema:
     def test_the_demo_fixations_keep_their_eyelink_names(self, demo_raw):
         _, fixations = demo_raw
         schema = data.propose_fix_schema(fixations)
-        names = from_schema("fixations", schema, fixations.columns)
+        names = data.normalize(TableKind.FIXATIONS, fixations, schema).names
         assert names.display("duration_ms") == schema["duration"]
         assert names.display("x") == schema["x"]
         assert names.kind_of("order_in_trial") == cn.COMPUTED
@@ -109,7 +122,7 @@ class TestFromSchema:
                 if table == "words"
                 else data.propose_fix_schema(raw)
             )
-            names = from_schema(table, schema, raw.columns)
+            names = data.normalize(TableKind(table), raw, schema).names
             for column in canonical:
                 assert names.source(column) is not None or (
                     names.kind_of(column) == cn.COMPUTED
@@ -118,7 +131,7 @@ class TestFromSchema:
     def test_missing_fields_are_generated_not_named(self):
         raw = pd.DataFrame(columns=["trial", "dur", "px", "py"])
         schema = {"trial": "trial", "duration": "dur", "x": "px", "y": "py"}
-        names = from_schema("fixations", schema, raw.columns)
+        names = _names("fixations", schema, raw.columns)
         for column in ("participant_id", "fixation_id", "timestamp_ms", "text_id"):
             assert names.kind_of(column) == cn.GENERATED, column
             assert names.display(column) == column
@@ -126,7 +139,7 @@ class TestFromSchema:
     def test_a_unit_conversion_is_said(self):
         raw = pd.DataFrame(columns=["trial", "FPOGD", "FPOGX", "FPOGY"])
         schema = {"trial": "trial", "duration": "FPOGD", "x": "FPOGX", "y": "FPOGY"}
-        names = from_schema("fixations", schema, raw.columns)
+        names = _names("fixations", schema, raw.columns)
         assert names.kind_of("duration_ms") == cn.CONVERTED
         assert names.display("duration_ms") == "FPOGD"
 
@@ -139,7 +152,7 @@ class TestFromSchema:
             "x": "x",
             "y": "y",
         }
-        names = from_schema("fixations", schema, raw.columns)
+        names = _names("fixations", schema, raw.columns)
         assert names.kind_of("trial_id") == cn.COMPOSITE
         assert names.display("trial_id") == "reader + item"
 
@@ -168,26 +181,26 @@ class TestFromSchema:
             "width": "width",
             "height": "height",
         }
-        assert from_schema("words", schema, raw.columns).display("reduced_pos") == (
+        assert _names("words", schema, raw.columns).display("reduced_pos") == (
             "Reduced_POS"
         )
-        kept_none = from_schema("words", schema, raw.columns, keep_columns=set())
+        kept_none = _names("words", schema, raw.columns, keep_columns=set())
         assert kept_none.source("reduced_pos") is None
 
     def test_a_cleared_reading_measure_has_no_name(self, demo_raw):
         words, _ = demo_raw
         schema = dict(data.propose_word_schema(words), measure_tfd=None)
-        names = from_schema("words", schema, words.columns)
+        names = data.normalize(TableKind.WORDS, words, schema).names
         assert names.source("total_fixation_duration_ms") is None
 
-    def test_for_tables_skips_absent_tables(self, demo_raw):
-        words, fixations = demo_raw
-        payloads = cn.for_tables(
-            {"words": data.propose_word_schema(words), "fixations": None},
-            {"words": words, "fixations": fixations},
+    def test_an_absent_table_has_no_names(self, demo_raw):
+        words, _ = demo_raw
+        normalized = data.normalize(
+            TableKind.WORDS, words, data.propose_word_schema(words)
         )
-        assert set(payloads) == {"words"}
-        assert ColumnNames.from_payload(payloads["words"]).display("text") == "IA_LABEL"
+        pair = data.harmonize_pair(normalized, None)
+        assert set(pair.names) == {"words"}
+        assert pair.names["words"].display("text") == "IA_LABEL"
 
 
 def test_every_column_the_measures_add_is_known_as_computed(
@@ -336,7 +349,7 @@ def _stored_upload() -> dict:
 
     word_schema = data.propose_word_schema(_UPLOAD_WORDS)
     fix_schema = data.propose_fix_schema(_UPLOAD_FIXATIONS)
-    words, fixations = api.load_scanpath_data(
+    loaded = api.load_scanpath_data(
         _UPLOAD_WORDS,
         _UPLOAD_FIXATIONS,
         word_schema=word_schema,
@@ -344,16 +357,15 @@ def _stored_upload() -> dict:
         names="canonical",
     )
     return {
-        "words": words,
-        "fixations": fixations,
+        "words": loaded.words,
+        "fixations": loaded.fixations,
         "raw_gaze": pd.DataFrame(),
         "filter_fields": [],
         "composite_trial_columns": [],
         "schemas": {"words": word_schema, "fixations": fix_schema},
-        "column_names": cn.for_tables(
-            {"words": word_schema, "fixations": fix_schema},
-            {"words": _UPLOAD_WORDS, "fixations": _UPLOAD_FIXATIONS},
-        ),
+        "column_names": {
+            table: names.to_payload() for table, names in loaded.column_names.items()
+        },
     }
 
 
@@ -446,7 +458,7 @@ def test_a_mapped_text_id_names_unique_text_id_too():
         "width": "width",
         "height": "height",
     }
-    names = from_schema("words", schema, raw.columns)
+    names = _names("words", schema, raw.columns)
     assert names.display("unique_text_id") == "art"
 
 
@@ -523,7 +535,7 @@ class TestLabels:
             "top": "TOP",
             "bottom": "BOT",
         }
-        names = from_schema("words", schema, raw.columns)
+        names = _names("words", schema, raw.columns)
         assert names.label("width") == "R − L"
         assert names.label("x") == "L"
         # The identity stays the source columns, whatever the label says.

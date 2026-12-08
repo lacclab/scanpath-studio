@@ -826,7 +826,7 @@ Parameters:
 - **`dataset_b`** (`str`, default: `'Dataset B'` ) – The name B's participant IDs are prefixed with.
 - **`raw_gaze`** (`DataFrame | None`, default: `None` ) – Samples from load_raw_gaze, drawn under each reading's scanpath in its color. It serves both readings of one dataset; across datasets it is A's. Passing it turns the layer on; show_raw_gaze=False keeps it off.
 - **`raw_gaze_b`** (`DataFrame | None`, default: `None` ) – B's samples, across datasets.
-- **`layout`** (`str`, default: `'overlay'` ) – "overlay", "side_by_side" ("side-by-side" also works) or "stacked".
+- **`layout`** (`str`, default: `'overlay'` ) – "overlay", "side_by_side" or "stacked", in any spelling the app's menu or a link takes ("side-by-side", "Side by side").
 - **`compare_stimulus`** (`str`, default: `'both'` ) – Whose word boxes and text an overlay draws: "both", "a" or "b". Two datasets' boxes coincide only when the text is identical. Split layouts ignore it, since each panel draws its own.
 - **`setup`** (`SetupSnapshot | None`, default: `None` ) – A's experimental_setup.SetupSnapshot, the screen the overlay gate reads.
 - **`setup_b`** (`SetupSnapshot | None`, default: `None` ) – B's.

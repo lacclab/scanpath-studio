@@ -101,10 +101,8 @@ from scanpath_studio.animation_export import (
     export_animation,
     mime_for,
 )
-from scanpath_studio.annotations import (
-    filter_keys,
-    render_trial_annotations,
-)
+from scanpath_studio.annotations import filter_keys
+from scanpath_studio.annotations_ui import render_trial_annotations
 from scanpath_studio.cite_button import render_cite_button
 from scanpath_studio.code_snippet import (
     SNIPPET_STATE_KEY,
@@ -6848,7 +6846,7 @@ def render_single_trial_tab(
         plot_notes_slot.warning(screen_error)
         return
     selected_screen = _render_screen_navigator(screens, host=screen_slot)
-    from .annotations import render_disputed_note
+    from .annotations_ui import render_disputed_note
 
     render_disputed_note(
         plot_notes_slot, selected_participant, selected_trial, selected_screen

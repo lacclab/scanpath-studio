@@ -4,6 +4,7 @@ paths:
   - "scanpath_studio/column_names.py"
   - "scanpath_studio/multipart.py"
   - "scanpath_studio/metadata.py"
+  - "scanpath_studio/dataset_store.py"
   - "scanpath_studio/measures.py"
   - "scanpath_studio/datasets.py"
   - "scanpath_studio/eyelink.py"

@@ -27,6 +27,7 @@ paths:
   - "scanpath_studio/export.py"
   - "scanpath_studio/dataset_credit.py"
   - "scanpath_studio/annotations.py"
+  - "scanpath_studio/annotations_ui.py"
   - "scanpath_studio/loading.py"
   - "scanpath_studio/styles.py"
 ---

@@ -76,11 +76,8 @@ from scanpath_studio import (
 )
 from scanpath_studio import metadata as metadata_mod
 from scanpath_studio import updates as update_check
-from scanpath_studio.annotations import (
-    ANNOTATIONS_STATE_KEY,
-    filter_keys,
-    render_dataset_annotations,
-)
+from scanpath_studio.annotations import ANNOTATIONS_STATE_KEY, filter_keys
+from scanpath_studio.annotations_ui import render_dataset_annotations
 from scanpath_studio.build_info import (
     DEV_APP_URL,
     STABLE_APP_URL,

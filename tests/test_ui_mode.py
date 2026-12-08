@@ -10,6 +10,7 @@ from scanpath_studio import session_keys as sk
 from scanpath_studio import tabs, ui_mode
 from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
 from scanpath_studio.constants import _VIEW_CORPUS, _VIEW_DATA, _VIEW_SCANPATH
+from scanpath_studio.figure_mode import Mode
 from tests.conftest import (
     APP_SCRIPT,
     find_keyed,
@@ -514,7 +515,7 @@ def test_saccades_only_replay_keeps_a_hand_edited_scanpath():
         assert not at.toggle(key="global_show_fix").value
         assert at.toggle(key="global_show_saccades").value
         figure = at.session_state[SNIPPET_STATE_KEY]
-        assert figure.kind == ("animation" if replay else "static")
+        assert figure.mode is (Mode.REPLAY if replay else Mode.STATIC)
         assert figure.settings["show_fixations"] is False
         assert figure.settings["show_saccades"] is True
         assert figure.settings["saccade_width"] == 4.5

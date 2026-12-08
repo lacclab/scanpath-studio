@@ -308,7 +308,7 @@ def test_open_takes_render_s_figure_flags_as_they_are(capsys):
     # The options the snippet writes a flag for: the rest style a layer that
     # is off, or belong to the replay.
     written = code_snippet.figure_kwargs(
-        {**sps.figure_options("static"), **options}, "static"
+        {**sps.figure_options("static"), **options}, Mode.STATIC
     )
     assert set(options) - set(written) <= {
         "anim_grid_step_ms",

@@ -666,9 +666,7 @@ def test_the_keep_picker_lists_the_files_own_names(monkeypatch):
     at.session_state["data_source_choice"] = app.UPLOAD_CHOICE
     at.run(timeout=180)
     assert not at.exception, at.exception
-    keep = next(
-        m for m in at.multiselect if str(m.key).startswith("wizard_keep_col_map_w")
-    )
+    keep = at.multiselect(key=editor_key(at, "wizard_keep_col_map_words"))
     assert "Reduced_POS" in keep.options, keep.options
     assert "reduced_pos" not in keep.options
 

@@ -1258,10 +1258,13 @@ def _render_trial_sort_popover(
         help="Sort the trial list",
         key=f"iconpop_sort_trial_{key_prefix}",
     ):
+        editor = ModelMenu(owner=reading_owner)
         choice = labeled(
-            st,
+            st.container(key=state_key),
             "selectbox",
             "Sort trials by",
+            editor=editor,
+            vocabulary=tuple(options),
             options=options,
             key=state_key,
             help="Sort the trial list by a statistic or by a participant, text "
@@ -1271,6 +1274,7 @@ def _render_trial_sort_popover(
             st,
             "checkbox",
             "Descending",
+            editor=editor,
             key=f"{key_prefix}_trial_sort_desc",
             help="Reverse the order.",
         )

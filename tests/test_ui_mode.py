@@ -1124,10 +1124,10 @@ def test_shared_link_with_a_filter_shows_the_note():
 
 def test_simple_sort_order_shows_the_note():
     at = _boot()
-    at.selectbox(key="single_trial_sort").set_value("Trial ID").run()
+    at.selectbox(key=editor_key(at, "single_trial_sort")).set_value("Trial ID").run()
     assert not at.exception
     assert any("a sort order" in n for n in _notes(at))
-    at.selectbox(key="single_trial_sort").set_value("Data order").run()
+    at.selectbox(key=editor_key(at, "single_trial_sort")).set_value("Data order").run()
     assert not any("a sort order" in n for n in _notes(at))
 
 

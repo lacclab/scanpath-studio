@@ -3426,6 +3426,9 @@ def _render_compare_selector(
     )
     sort_options = [_CMP_SORT_DEFAULT, TRIAL_SORT_DEFAULT, *sort_keys]
 
+    editor = ModelMenu(
+        owner=lambda: (*reading_owner(), submitted_choice(COMPARE_SOURCE_KEY, ""))
+    )
     sort_choice = _CMP_SORT_DEFAULT
     # What the list is actually ordered by, which linking can override — see the
     # note beside the popover below.
@@ -3447,6 +3450,8 @@ def _render_compare_selector(
                 "Sort trials by",
                 options=sort_options,
                 key="single_compare_order",
+                editor=editor,
+                vocabulary=tuple(sort_options),
                 help="The default keeps related trials together: same text, then "
                 "the same participant, then all remaining trials. Other choices "
                 "match the main trial picker's sort menu.",
@@ -3455,6 +3460,7 @@ def _render_compare_selector(
                 "checkbox",
                 "Descending",
                 key="single_compare_sort_desc",
+                editor=editor,
                 disabled=sort_choice in {_CMP_SORT_DEFAULT, TRIAL_SORT_DEFAULT},
             )
             # The default order is computed *relative to A* — 📄 same-text
@@ -3602,9 +3608,6 @@ def _render_compare_selector(
         current_idx = labels.index(current)
 
     # The label is shown, like A's *Select trial*, so its help "?" is there.
-    editor = ModelMenu(
-        owner=lambda: (*reading_owner(), submitted_choice(COMPARE_SOURCE_KEY, ""))
-    )
     selected_compare_label = editor.draw(
         sel_col.container(key=sel_key).selectbox,
         "Trial B",
@@ -11998,9 +12001,11 @@ def _render_profile_readings(
     if not detail.open or prof.empty:
         return
     labels = prof.set_index("word_id")["word_text"].to_dict()
-    word = detail.selectbox(
+    _drop_stale("ptext3_inspect_word", list(labels))
+    word = corpus_navigation.edit_corpus_option(
+        detail.selectbox,
         "Word to inspect",
-        list(labels),
+        options=list(labels),
         format_func=lambda wid: f"{wid} · {labels[wid]}",
         key="ptext3_inspect_word",
     )
@@ -12200,7 +12205,10 @@ def _render_text_feature(t: _TextScope) -> None:
             "`universal_pos`."
         )
         return
-    feat_label = st.selectbox("Feature", list(feats), key="ptext5_feat")
+    _drop_stale("ptext5_feat", list(feats))
+    feat_label = corpus_navigation.edit_corpus_option(
+        st.selectbox, "Feature", options=list(feats), key="ptext5_feat"
+    ) or next(iter(feats))
     feature_col, categorical = feats[feat_label]
     df = _c_word_feature(
         t.ctx.words,
@@ -13111,9 +13119,10 @@ def _render_summary_bars(g: _GroupsScope) -> None:
     all_measures = available_measures(words, fixations)
     labels = {m.label: m.key for m in all_measures}
     default = [m.label for m in all_measures if m.key in ("fix_dur", "sacc_amp", "tfd")]
-    chosen = g.measure_host.multiselect(
+    chosen = corpus_navigation.edit_corpus_option(
+        g.measure_host.multiselect,
         "Measures",
-        list(labels),
+        options=list(labels),
         default=default or list(labels)[:3],
         key="cmp20_measures",
     )

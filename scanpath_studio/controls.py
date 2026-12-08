@@ -2763,18 +2763,21 @@ def _mapped_columns_key(state_key_prefix: str) -> str:
     return f"_mapped_columns_{state_key_prefix}"
 
 
+def upload_file_ids(prefix: str) -> tuple:
+    """The current upload, including a replacement sent with a picker edit."""
+    files = st.session_state.get(f"{prefix}_upload") or ()
+    uploads = files if isinstance(files, (list, tuple)) else (files,)
+    return tuple(getattr(f, "file_id", None) for f in uploads)
+
+
 def mapping_editor(prefix: str) -> ModelMenu:
     """Scope a column picker to the table and files it was drawn for."""
-
-    def owner() -> tuple:
-        files = st.session_state.get(f"{prefix}_upload") or ()
-        uploads = files if isinstance(files, (list, tuple)) else (files,)
-        return (
+    return ModelMenu(
+        owner=lambda: (
             *dataset_owner(_mapped_columns_key(prefix)),
-            tuple(getattr(f, "file_id", None) for f in uploads),
+            upload_file_ids(prefix),
         )
-
-    return ModelMenu(owner=owner)
+    )
 
 
 def claim_mapping(state_key_prefix: str, dataset: object) -> None:

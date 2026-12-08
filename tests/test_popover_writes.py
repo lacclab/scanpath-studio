@@ -78,11 +78,6 @@ ALLOWED = {
         "the setting finder's callback opens the menu and section holding the "
         "widget in the same write, so the widget mounts with the written value",
     ),
-    "tabs._render_compare_selector": (
-        {"single_compare_order"},
-        "heals a sort order the options no longer offer, on every run before "
-        "the sort popover draws; the sort control has no callback",
-    ),
     "tabs._apply_anim_quality": (
         {"plot_detail_frame_timing"},
         "opens the frame-timing section beside the quality control; whether the "

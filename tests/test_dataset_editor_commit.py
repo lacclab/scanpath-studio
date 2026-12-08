@@ -848,3 +848,119 @@ def test_replacing_a_metadata_upload_drops_the_previous_mapping():
     assert not at.exception
     assert md.TRIAL_SESSION_KEY not in at.session_state
     assert md.TRIAL_RAW_SESSION_KEY not in at.session_state
+
+
+def test_temporarily_clearing_a_metadata_id_preserves_the_chosen_fields():
+    from scanpath_studio import metadata as md
+
+    at = AppTest.from_function(_metadata_upload_app, args=(False,)).run()
+    at.file_uploader[0].upload(
+        "metadata.csv", b"orig_id,other_id,genre,private\nt,1,story,hidden\n"
+    ).run()
+
+    def choose_id():
+        return at.multiselect(key=editor_key(at, "trial_metadata_id_column"))
+
+    choose_id().set_value(["orig_id"]).run()
+    at.multiselect(key=editor_key(at, "trial_metadata_keep_fields")).set_value(
+        ["genre"]
+    ).run()
+    choose_id().set_value([]).run()
+    choose_id().set_value(["orig_id"]).run()
+    at.button[0].click().run()
+    assert not at.exception
+    assert at.session_state[md.TRIAL_SESSION_KEY].names == ("genre",)
+
+
+@pytest.mark.parametrize(
+    "action", ["change_id_and_fields", "replace", "remove", "first_upload"]
+)
+@pytest.mark.parametrize("save_first", [False, True])
+def test_metadata_saved_from_the_submitted_files_and_choices(action, save_first):
+    from streamlit.proto.WidgetStates_pb2 import WidgetStates
+
+    from scanpath_studio import metadata as md
+
+    at = AppTest.from_function(_metadata_upload_app, args=(False,)).run()
+    edits = []
+    if action != "first_upload":
+        at.file_uploader[0].upload(
+            "metadata.csv", b"trial_id,alternate,genre,notes\nt,001,story,old\n"
+        ).run()
+        edits.extend(
+            [
+                at.multiselect(key=editor_key(at, "trial_metadata_id_column"))
+                .set_value(["alternate"])
+                ._widget_state,
+                at.multiselect(key=editor_key(at, "trial_metadata_keep_fields"))
+                .set_value(["genre"])
+                ._widget_state,
+            ]
+        )
+    if action in ("replace", "first_upload"):
+        edits.append(
+            at.file_uploader[0]
+            .set_value([("new.csv", b"trial_id,condition\n002,new\n", "text/csv")])
+            ._widget_state
+        )
+    elif action == "remove":
+        edits.append(at.file_uploader[0].clear()._widget_state)
+    save = at.button[0].click()._widget_state
+    packet = [save, *edits] if save_first else [*edits, save]
+    changed = {event.id for event in packet}
+    others = [
+        event
+        for event in at._tree.get_widget_states().widgets
+        if event.id not in changed
+    ]
+    at._run(WidgetStates(widgets=[*others, *packet]))
+    assert not at.exception
+    if action == "remove":
+        assert md.TRIAL_SESSION_KEY not in at.session_state
+        return
+    saved = at.session_state[md.TRIAL_SESSION_KEY]
+    if action == "change_id_and_fields":
+        assert saved.id_columns == ("alternate",)
+        assert saved.names == ("genre",)
+        assert saved.frame["trial_id"].tolist() == ["001"]
+    else:
+        assert saved.source_name == "new.csv"
+        assert saved.names == ("condition",)
+        assert saved.frame["trial_id"].tolist() == ["002"]
+
+
+@pytest.mark.parametrize("replacing", [False, True])
+@pytest.mark.parametrize("save_first", [False, True])
+def test_a_multipart_metadata_upload_saves_the_same_reader_ids_as_its_preview(
+    replacing, save_first
+):
+    from streamlit.proto.WidgetStates_pb2 import WidgetStates
+
+    from scanpath_studio import metadata as md
+
+    at = AppTest.from_function(_metadata_upload_app, args=(False, "participant")).run()
+    if replacing:
+        at.file_uploader[0].upload(
+            "old.csv", b"participant_id,note\np,previous\n"
+        ).run()
+    files = (
+        at.file_uploader[0]
+        .set_value(
+            [
+                ("first.csv", b"panelist,genre\n001,A\n", "text/csv"),
+                ("second.csv", b"genre,panelist\nB,002\n", "text/csv"),
+            ]
+        )
+        ._widget_state
+    )
+    save = at.button[0].click()._widget_state
+    at._run(WidgetStates(widgets=[save, files] if save_first else [files, save]))
+    assert not at.exception
+    saved = at.session_state[md.Grain.PARTICIPANT.session_key]
+    assert saved.id_column == "panelist"
+    assert saved.frame["participant_id"].tolist() == ["001", "002"]
+    at.run()
+    assert at.session_state[md.Grain.PARTICIPANT.raw_key]["panelist"].tolist() == [
+        "001",
+        "002",
+    ]

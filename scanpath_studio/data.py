@@ -1693,62 +1693,96 @@ def _renumber_word_ids_across_blocks(
     reading-order position is its own first box's top-then-left corner —
     geometry the aggregation already has, not a second field to ask for."""
     block_order = (
-        out.groupby([*screen_cols, block_col], sort=False)[["_box_t", "_box_l"]]
+        out.groupby([*screen_cols, block_col], sort=False, dropna=False)[
+            ["_box_t", "_box_l"]
+        ]
         .first()
         .reset_index()
         .sort_values([*screen_cols, "_box_t", "_box_l"])
     )
-    block_order["_block_rank"] = block_order.groupby(screen_cols, sort=False).cumcount()
+    block_order["_block_rank"] = block_order.groupby(
+        screen_cols, sort=False, dropna=False
+    ).cumcount()
     out = out.merge(
         block_order[[*screen_cols, block_col, "_block_rank"]],
         on=[*screen_cols, block_col],
         how="left",
     )
-    out = out.sort_values([*screen_cols, "_block_rank", word_col], kind="stable")
-    out[word_col] = out.groupby(screen_cols, sort=False).cumcount()
+    numeric_ids = pd.api.types.is_numeric_dtype(out[word_col])
+    order = [*screen_cols, "_block_rank"]
+    if numeric_ids:
+        order.append(word_col)
+    out = out.sort_values(order, kind="stable")
+    if numeric_ids:
+        groups = out.groupby(screen_cols, sort=False, dropna=False)
+        named = groups[block_col].transform("count").ne(0)
+        out[word_col] = groups.cumcount().where(named, out[word_col])
+    else:
+        # Keep the exact text keys that identify one box. A key reused across
+        # blocks cannot identify a fixation's word without a block on that row.
+        repeated = out.duplicated([*screen_cols, word_col], keep=False)
+        if repeated.any():
+            prefix = "Block word "
+            while out[word_col].str.startswith(prefix).any():
+                prefix = "_" + prefix
+            out.loc[repeated, word_col] = [
+                f"{prefix}{rank + 1}: {word}"
+                for rank, word in out.loc[
+                    repeated, ["_block_rank", word_col]
+                ].itertuples(index=False, name=None)
+            ]
     return out.drop(columns="_block_rank").reset_index(drop=True)
 
 
-def _char_box_group_columns(
+def _char_box_groups(
     df: pd.DataFrame, schema: dict[str, str | None]
-) -> list[str]:
-    """The columns whose values make one word of a Words table: its mapped
-    trial id, participant, text id, screen id and block, then the word id.
+) -> tuple[pd.DataFrame, list[str]]:
+    """Rows with identifiable words and the columns that group their characters.
 
-    ``[]`` when the trial or the word id is not mapped or the word id is not on
-    ``df``. A mapped screen id narrows the group like participant and text id
-    do: a multi-screen (multipart) trial commonly restarts word numbering per
-    screen, so without it a shared word id on two screens of the same trial
-    would be one word, the same failure ``block`` prevents within one screen.
+    Screen and block IDs can be blank on main-text rows. A blank in either
+    forms its own group because word numbering can restart on a named screen
+    or in a named block.
     """
-    word_col = schema.get("word_id")
-    trial = schema.get("trial")
-    if not word_col or not trial:
-        return []
-    group_cols = list(trial_mapping_columns(trial))
-    for key in ("participant", "text_id", "screen_id"):
-        mapped = schema.get(key)
-        if mapped:
-            group_cols += trial_mapping_columns(mapped)
-    if schema.get("block"):
-        group_cols.append(schema["block"])
-    group_cols.append(word_col)
-    group_cols = [c for c in dict.fromkeys(group_cols) if c in df.columns]
-    return group_cols if word_col in group_cols else []
+    word = schema.get("word_id")
+    if not word or word not in df or not schema.get("trial"):
+        return df, []
+
+    def columns(*fields: str) -> list[str]:
+        return list(
+            dict.fromkeys(
+                col
+                for key in fields
+                for col in trial_mapping_columns(schema.get(key) or ())
+                if col in df
+            )
+        )
+
+    required = columns("trial", "participant", "text_id", "word_id")
+    groups = columns("trial", "participant", "text_id", "screen_id", "block", "word_id")
+    clean = df.copy(deep=False)
+    numbers, keys = read_word_ids(df[word])
+    clean[word] = numbers if keys is None else keys
+    for col in groups:
+        if col == word or pd.api.types.is_numeric_dtype(clean[col]):
+            continue
+        blank = _id_missing(clean[col]) & clean[col].notna()
+        if blank.any():
+            clean[col] = clean[col].mask(blank)
+    return clean.dropna(subset=required), groups
 
 
 def words_with_several_boxes(df: pd.DataFrame, schema: dict[str, str | None]) -> int:
     """How many words of a raw Words table have rows at different positions.
 
     A word is what :func:`aggregate_char_boxes` would merge into one box (see
-    :func:`_char_box_group_columns`), and its rows are at different positions
+    :func:`_char_box_groups`), and its rows are at different positions
     when their box's left or top edges differ. A table with one row per
     character reads this way, and so does a table of trials over several
     screens whose Screen ID is not mapped. Rows that repeat one box, such as
     one copy per reader with no Participant ID mapped, are not counted. ``0``
     when the trial, the word id or the box's left and top are not mapped.
     """
-    group_cols = _char_box_group_columns(df, schema)
+    df, group_cols = _char_box_groups(df, schema)
     left = schema.get("x") or schema.get("left")
     top = schema.get("y") or schema.get("top")
     if not group_cols or left not in df.columns or top not in df.columns:
@@ -1756,7 +1790,9 @@ def words_with_several_boxes(df: pd.DataFrame, schema: dict[str, str | None]) ->
     positions = df[group_cols].assign(
         _box_l=_to_number(df[left]), _box_t=_to_number(df[top])
     )
-    spread = positions.groupby(group_cols, sort=False)[["_box_l", "_box_t"]].nunique()
+    spread = positions.groupby(group_cols, sort=False, dropna=False)[
+        ["_box_l", "_box_t"]
+    ].nunique()
     return int((spread.max(axis=1) > 1).sum())
 
 
@@ -1789,19 +1825,19 @@ def aggregate_char_boxes(
     screen, which matters because a mapped word id can be authoritative for
     fixation assignment (see ``measures.assign_fixations_to_words``)."""
     word_col = schema.get("word_id")
-    group_cols = _char_box_group_columns(df, schema)
+    has_xywh = all(schema.get(k) for k in _BOX_ORIGIN)
+    has_edges = all(schema.get(k) for k in _BOX_EDGES)
+    if not has_xywh and not has_edges:
+        return df
+
+    df, group_cols = _char_box_groups(df, schema)
     if not group_cols:
         return df
     block_col = schema.get("block") or None
     if block_col not in group_cols:  # mapped, but not actually on this frame
         block_col = None
 
-    has_xywh = all(schema.get(k) for k in _BOX_ORIGIN)
-    has_edges = all(schema.get(k) for k in _BOX_EDGES)
-    if not has_xywh and not has_edges:
-        return df
-
-    df = df.copy()
+    df = df.copy(deep=False)
     if has_xywh:
         left = _to_number(df[schema["x"]])
         top = _to_number(df[schema["y"]])
@@ -1817,9 +1853,9 @@ def aggregate_char_boxes(
     temp = {"_box_l", "_box_r", "_box_t", "_box_b"}
     agg = {c: "first" for c in df.columns if c not in group_cols and c not in temp}
     agg.update(_box_l="min", _box_t="min", _box_r="max", _box_b="max")
-    out = df.groupby(group_cols, sort=False, as_index=False).agg(agg)
+    out = df.groupby(group_cols, sort=False, dropna=False, as_index=False).agg(agg)
 
-    if block_col:
+    if block_col and out[block_col].notna().any():
         out = _renumber_word_ids_across_blocks(
             out,
             screen_cols=[c for c in group_cols if c not in (word_col, block_col)],

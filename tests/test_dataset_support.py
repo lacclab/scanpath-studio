@@ -2042,6 +2042,108 @@ def test_aggregate_char_boxes_with_block_keeps_blocks_apart_and_renumbers():
     assert len(legacy) == 2
 
 
+def test_character_boxes_keep_blank_screens_and_blocks_separate():
+    chars = pd.DataFrame(
+        {
+            "trial": ["t"] * 7,
+            "screen": [None, " ", None, None, "page", "page", "page"],
+            "block": [None, " ", "q", "q", None, " ", None],
+            "word": [3] * 6 + [" "],
+            "left": [10, 20, 40, 50, 70, 80, 200],
+            "top": [10] * 7,
+            "width": [10] * 7,
+            "height": [20] * 7,
+        }
+    )
+    schema = {
+        "trial": "trial",
+        "word_id": "word",
+        "screen_id": "screen",
+        "block": "block",
+        "x": "left",
+        "y": "top",
+        "width": "width",
+        "height": "height",
+    }
+    assert data_module.words_with_several_boxes(chars, schema) == 3
+    merged = data_module.aggregate_char_boxes(chars, schema).sort_values("left")
+    assert merged["left"].tolist() == [10, 40, 70]
+    assert merged["width"].tolist() == [20, 20, 20]
+    assert merged["word"].tolist() == [0, 1, 3]
+    assert merged["screen"].isna().tolist() == [True, True, False]
+    assert merged["block"].isna().tolist() == [True, False, True]
+
+
+def test_character_blocks_keep_text_keys_and_exclude_missing_word_ids():
+    chars = pd.DataFrame(
+        {
+            "trial": ["t"] * 9,
+            "screen": ["main"] * 3 + ["question"] * 6,
+            "block": [None] * 3 + ["stem"] * 3 + ["answer"] * 3,
+            "word": [
+                "hello",
+                "hello",
+                ".",
+                "why",
+                "why",
+                "shared",
+                "yes",
+                "yes",
+                "shared",
+            ],
+            "left": [0, 10, 25, 0, 10, 25, 0, 10, 25],
+            "top": [0] * 6 + [40] * 3,
+            "width": [10] * 9,
+            "height": [20] * 9,
+        }
+    )
+    schema = dict(
+        trial="trial",
+        screen_id="screen",
+        block="block",
+        word_id="word",
+        x="left",
+        y="top",
+        width="width",
+        height="height",
+    )
+    result = data_module.aggregate_char_boxes(chars, schema)
+    keys = set(result["word"])
+    assert len(keys) == len(result) == 5
+    assert {"hello", "why", "yes"} <= keys
+    assert keys.isdisjoint({".", "shared"})
+    numbers, text = data_module.read_word_ids(result["word"])
+    assert numbers.isna().all() and text.tolist() == result["word"].tolist()
+
+
+def test_character_text_keys_stay_in_source_order_across_blocks():
+    chars = pd.DataFrame(
+        {
+            "trial": ["t"] * 4,
+            "screen": ["main", "main", "question", "question"],
+            "block": [None, None, 1, "1"],
+            "word": ["w2", "w10", "a", "a"],
+            "left": [0, 10, 0, 0],
+            "top": [0, 0, 0, 20],
+            "width": [10] * 4,
+            "height": [10] * 4,
+        }
+    )
+    schema = dict(
+        trial="trial",
+        screen_id="screen",
+        block="block",
+        word_id="word",
+        x="left",
+        y="top",
+        width="width",
+        height="height",
+    )
+    words = data_module.aggregate_char_boxes(chars, schema)
+    assert words.loc[words["screen"] == "main", "word"].tolist() == ["w2", "w10"]
+    assert words.loc[words["screen"] == "question", "word"].nunique() == 2
+
+
 def test_aggregate_char_boxes_edges_and_noop():
     chars = pd.DataFrame(
         {

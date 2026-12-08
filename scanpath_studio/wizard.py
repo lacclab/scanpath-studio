@@ -5149,8 +5149,7 @@ def _render_data_setup(active: bool) -> _UploadResult:
         )
         # A fresh copy out of the cache each rerun, named by its input.
         assign_derived(words_raw, "aggregate_char_boxes", characters, word_key)
-        # Still the table uploaded and mapped when merging leaves no row (a
-        # Block column empty on every row): `present` keeps the upload's answer.
+        # A table with no identifiable words still carries its upload and mapping.
         draft = draft.with_table(replace(draft.words, raw=words_raw))
 
     keep = {

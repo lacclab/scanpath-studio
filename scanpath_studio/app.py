@@ -179,7 +179,6 @@ from scanpath_studio.controls import (
     shadow_widget_key,
     unique_field_labels,
     viz_settings_from_state,
-    write_through,
 )
 from scanpath_studio.crash_report import guarded
 from scanpath_studio.data import (
@@ -394,7 +393,7 @@ from scanpath_studio.utils import (
 
 from .dataset_identity import dataset_share_id, unique_name
 from .reruns import rerun
-from .widget_model import begin_widget_render, edit_model
+from .widget_model import edit_model, widget_render
 
 try:
     # The desktop app's own *Update & restart* ships with the desktop bundle
@@ -7841,7 +7840,7 @@ def _apply_font_choice(widget_key: str) -> None:
     choice = st.session_state[widget_key]
     st.session_state[_FONT_OTHER_OPEN_KEY] = choice == OTHER_FONT
     if choice != OTHER_FONT:
-        write_through("global_font_family", font_choice_css(choice))
+        st.session_state["global_font_family"] = font_choice_css(choice)
 
 
 def _apply_font_other(widget_key: str) -> None:
@@ -7849,7 +7848,9 @@ def _apply_font_other(widget_key: str) -> None:
     or a whole CSS font stack."""
     if _shadow_key_missing(widget_key):
         return
-    write_through("global_font_family", stimulus_font_css(st.session_state[widget_key]))
+    st.session_state["global_font_family"] = stimulus_font_css(
+        st.session_state[widget_key]
+    )
 
 
 def _font_rows(choice_host, other_host, *, disabled: bool, **kwargs) -> str:
@@ -9003,7 +9004,10 @@ def main() -> None:
     cancelled as a stopped one, which keeps the state of the widgets it never
     reached. The run itself is `_run_app`.
     """
-    with loading.run_scope():
+    with (
+        loading.run_scope(),
+        widget_render("single_fix_range", "single_compare_fix_range"),
+    ):
         _run_app()
 
 
@@ -9063,7 +9067,6 @@ def _run_app() -> None:
     install_log_capture()
     # Before any widget, so a write a closed popover would undo holds
     # (`controls.write_through`).
-    begin_widget_render()
     reassert_pending_writes()
     restore_sample_on_rerun()
     announce_start_over()

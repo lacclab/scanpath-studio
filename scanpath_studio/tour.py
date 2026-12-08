@@ -832,10 +832,6 @@ def _restore_guide_location(original: dict[str, object]) -> None:
             # The tab may still belong to the previous page's widget tree.
             # The Data page consumes this request before mounting its tabs.
             st.session_state[DATA_WORKSPACE_REQUEST] = value
-        elif key == "global_anim_autoplay":
-            from .controls import write_through
-
-            write_through(key, value)
         else:
             st.session_state[key] = value
 
@@ -1518,8 +1514,6 @@ def _arm_tour() -> None:
         state[GUIDE_RETURN_KEY] = original
     # This guide follows one reader's fixation markers, including when the
     # original view was a heatmap or a replay showing only saccades.
-    from .controls import write_through
-
     desired = {
         SINGLE_ANIMATE: True,
         SINGLE_COMPARE_TOGGLE: False,
@@ -1530,10 +1524,7 @@ def _arm_tour() -> None:
         previous = state.get(key, key in {"global_show_fix", "global_anim_autoplay"})
         if previous != value:
             state[GUIDE_RETURN_KEY].setdefault(key, previous)
-            if key == "global_anim_autoplay":
-                write_through(key, value)
-            else:
-                state[key] = value
+            state[key] = value
     if state.get("_sample_invitation"):
         _dismiss_invitation()
     state["main_nav"] = _VIEW_SCANPATH

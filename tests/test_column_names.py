@@ -616,7 +616,7 @@ def test_the_rail_shows_the_demos_own_column_names(demo_raw):
     at.session_state["plot_menu_hover"] = True
     at.run()
     assert not at.exception, at.exception
-    color = at.selectbox(key="global_color_by")
+    color = at.selectbox(key=editor_key(at, "global_color_by"))
     # A mapped role is named by its role, the dataset's own extra
     # columns by their own names.
     assert "Duration (ms)" in color.options, color.options

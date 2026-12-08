@@ -21,6 +21,7 @@ import pytest
 
 import scanpath_studio as sps
 from scanpath_studio import plots, tabs
+from tests.conftest import editor_key
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
 
@@ -279,12 +280,12 @@ class TestAnExplicitRange:
         at = _rail(two_trials[0], **{FIX_KEY: (100.0, 400.0)})
         other = next(
             column
-            for column in at.selectbox(key="global_color_by").options
+            for column in at.selectbox(key=editor_key(at, "global_color_by")).options
             if column in fixations.columns
             and column != "duration_ms"
             and pd.api.types.is_numeric_dtype(fixations[column])
         )
-        at.selectbox(key="global_color_by").set_value(other)
+        at.selectbox(key=editor_key(at, "global_color_by")).set_value(other)
         _rerun(at)
         assert FIX_KEY not in at.session_state
         assert at.session_state["_viz"]["fixation_color_range"] is None

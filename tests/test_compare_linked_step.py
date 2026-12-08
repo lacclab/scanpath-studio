@@ -13,6 +13,7 @@ import streamlit as st
 
 from scanpath_studio import utils
 from scanpath_studio.session_keys import PENDING_COMPARE_STATE_KEY
+from tests.conftest import editor_key
 
 
 @pytest.fixture(autouse=True)
@@ -127,7 +128,11 @@ class TestTheLinkedStepEndToEnd:
 
     def test_the_checkbox_is_offered_in_compare_options(self):
         at = self._boot_compare()
-        boxes = [c for c in at.checkbox if c.key == utils.COMPARE_STEP_LINK_KEY]
+        boxes = [
+            c
+            for c in at.checkbox
+            if c.key == editor_key(at, utils.COMPARE_STEP_LINK_KEY)
+        ]
         assert boxes, "the 'Step A + B' checkbox is missing"
         assert boxes[0].value is False, "the link must default off"
 
@@ -148,7 +153,9 @@ class TestTheLinkedStepEndToEnd:
 
     def test_linked_the_main_step_moves_both(self):
         at = self._boot_compare()
-        at.checkbox(key=utils.COMPARE_STEP_LINK_KEY).set_value(True).run(timeout=90)
+        at.checkbox(key=editor_key(at, utils.COMPARE_STEP_LINK_KEY)).set_value(
+            True
+        ).run(timeout=90)
         assert not at.exception, at.exception
         before_a = at.session_state["single_trial_id"]
         expected_b = self._next_candidate(at)
@@ -205,7 +212,9 @@ class TestTheLinkedStepEndToEnd:
 
     def test_the_link_works_from_the_compare_pickers_arrows_too(self):
         at = self._boot_compare()
-        at.checkbox(key=utils.COMPARE_STEP_LINK_KEY).set_value(True).run(timeout=90)
+        at.checkbox(key=editor_key(at, utils.COMPARE_STEP_LINK_KEY)).set_value(
+            True
+        ).run(timeout=90)
         options = at.session_state[utils.trial_options_snapshot_key("single")]
         expected_a = options[options.index(at.session_state["single_trial_id"]) + 1]
 
@@ -224,7 +233,9 @@ class TestTheLinkedStepEndToEnd:
         change one of B's markers, so it looks intermittent rather than broken.
         """
         at = self._boot_compare()
-        at.checkbox(key=utils.COMPARE_STEP_LINK_KEY).set_value(True).run(timeout=90)
+        at.checkbox(key=editor_key(at, utils.COMPARE_STEP_LINK_KEY)).set_value(
+            True
+        ).run(timeout=90)
         assert not at.exception, at.exception
 
         seen_b = [self._compare_identity(at)]
@@ -264,7 +275,9 @@ class TestTheLinkedStepEndToEnd:
             row[2] for row in at.session_state[utils.COMPARE_OPTIONS_SNAPSHOT_KEY]
         ]
         at = self._boot_compare()
-        at.checkbox(key=utils.COMPARE_STEP_LINK_KEY).set_value(True).run(timeout=90)
+        at.checkbox(key=editor_key(at, utils.COMPARE_STEP_LINK_KEY)).set_value(
+            True
+        ).run(timeout=90)
         assert not at.exception, at.exception
         ids = [row[2] for row in at.session_state[utils.COMPARE_OPTIONS_SNAPSHOT_KEY]]
         assert ids == chosen
@@ -281,14 +294,18 @@ class TestTheLinkedStepEndToEnd:
         """Same rule as a mode-gated control: resolve, never write back, or
         un-linking would silently leave the user on a sort they never picked."""
         at = self._boot_compare()
-        at.checkbox(key=utils.COMPARE_STEP_LINK_KEY).set_value(True).run(timeout=90)
+        at.checkbox(key=editor_key(at, utils.COMPARE_STEP_LINK_KEY)).set_value(
+            True
+        ).run(timeout=90)
         from scanpath_studio.tabs import _CMP_SORT_DEFAULT
 
         assert at.session_state["single_compare_order"] == _CMP_SORT_DEFAULT
 
     def test_bs_position_holds_still_while_a_walks_across_texts(self):
         at = self._boot_compare()
-        at.checkbox(key=utils.COMPARE_STEP_LINK_KEY).set_value(True).run(timeout=90)
+        at.checkbox(key=editor_key(at, utils.COMPARE_STEP_LINK_KEY)).set_value(
+            True
+        ).run(timeout=90)
         before = self._compare_position(at)
         for _ in range(4):
             at.button(key="single_next_trial").click().run(timeout=90)

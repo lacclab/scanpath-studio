@@ -20,7 +20,7 @@ from scanpath_studio.constants import (
     UNIFORM_COLOR_FIELD,
     palette_settings,
 )
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_key
 
 
 def _fig(normalized_words_df, normalized_fixations_df, **kwargs):
@@ -620,17 +620,6 @@ class TestADesignPresetSurvivesAClosedPopover:
             reassert_pending_writes()
             assert state["global_saccade_render_mode"] == "Arc"
 
-    def test_the_layer_switches_are_written_plainly(self, state):
-        from scanpath_studio.controls import _PENDING_WRITES_KEY, _apply_view_preset
-
-        state["global_show_saccades"] = True
-        state["global_show_fix"] = True
-        _apply_view_preset("heatmap")
-        assert state["global_show_saccades"] is False
-        held = state.get(_PENDING_WRITES_KEY, {})
-        assert "global_show_saccades" not in held
-        assert "global_show_fix" not in held
-
 
 def _design_keys_outside_popovers(at) -> set[str]:
     """The plot-setting widget keys the last run drew outside every popover."""
@@ -675,16 +664,48 @@ class TestALayerSwitchFlippedAfterAPreset:
         at.button(key="viz_view_heatmap").click().run()
         assert at.session_state["global_show_saccades"] is False
         assert at.session_state["global_show_fix"] is False
+        pending = (
+            at.session_state["_pending_widget_writes"]
+            if "_pending_widget_writes" in at.session_state
+            else {}
+        )
+        assert "global_show_saccades" not in pending
+        assert "global_show_fix" not in pending
 
         for key in ("global_show_saccades", "global_show_fix"):
-            at.toggle(key=key).set_value(True).run()
+            at.toggle(key=editor_key(at, key)).set_value(True).run()
             assert not at.exception
             assert at.session_state[key] is True, key
         at.run()
         assert at.session_state["global_show_saccades"] is True
         assert at.session_state["global_show_fix"] is True
-        at.toggle(key="global_show_saccades").set_value(False).run()
+        at.toggle(key=editor_key(at, "global_show_saccades")).set_value(False).run()
         assert at.session_state["global_show_saccades"] is False
+
+    def test_repeated_preset_changes_reuse_the_same_layer_switches(self):
+        from streamlit.testing.v1 import AppTest
+
+        at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
+        at.session_state["data_source_choice"] = "Synthetic test trial"
+        at.run()
+
+        def cycle():
+            ids = set()
+            for view in ("heatmap", "scanpath"):
+                at.button(key=f"viz_view_{view}").click().run()
+                assert not at.exception
+                for key in (
+                    "global_show_fix",
+                    "global_show_heatmap",
+                    "global_show_saccades",
+                ):
+                    ids.add(at.toggle(key=editor_key(at, key)).id)
+            return ids
+
+        warm = cycle()
+        assert len(warm) == 6
+        assert cycle() == warm
+        assert cycle() == warm
 
     @pytest.mark.timeout(240)
     def test_the_mounted_keys_are_the_ones_drawn_outside_a_popover(self):

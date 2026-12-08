@@ -473,6 +473,7 @@ from scanpath_studio.utils import (
     trial_sort_keys,
 )
 from scanpath_studio.view_request import CompareTarget, ViewRequest
+from scanpath_studio.widget_model import ModelMenu
 
 if TYPE_CHECKING:
     import plotly.graph_objects as go
@@ -7190,7 +7191,7 @@ def render_single_trial_tab(
                         _ANIM_SPEED_OPTIONS.index(x)
                     ],
                     key="single_playback_speed",
-                    persist_state="session",
+                    editor=ModelMenu(),
                     disabled=anim_disabled,
                     help="At ×1 one second of reading time takes one second to play.",
                 )
@@ -7200,7 +7201,7 @@ def render_single_trial_tab(
                     label="Play on load",
                     split=_ANIM_CHECK_W,
                     key="global_anim_autoplay",
-                    persist_state="session",
+                    editor=ModelMenu(),
                     disabled=anim_disabled,
                 )
                 gaze_disabled = (
@@ -7220,7 +7221,7 @@ def render_single_trial_tab(
                         options=list(gaze_modes),
                         format_func=gaze_modes.get,
                         key="global_gaze_history",
-                        persist_state="session",
+                        editor=ModelMenu(),
                         disabled=gaze_disabled,
                         help="Show the latest measured point, a moving time window, or all points reached so far.",
                     )
@@ -7230,7 +7231,7 @@ def render_single_trial_tab(
                             "Keep the last measured position visible during a blink or a gap. With this off, the point disappears at an invalid sample or after three typical sampling intervals.",
                             label="Hold last point",
                             key="global_gaze_hold",
-                            persist_state="session",
+                            editor=ModelMenu(),
                             disabled=gaze_disabled,
                         )
                     else:
@@ -7239,7 +7240,7 @@ def render_single_trial_tab(
                             "Reduce the opacity of older points, down to one fifth of the layer opacity.",
                             label="Fade by age",
                             key="global_gaze_fade",
-                            persist_state="session",
+                            editor=ModelMenu(),
                             disabled=gaze_disabled,
                         )
                     if gaze_mode == "trail":
@@ -7251,7 +7252,7 @@ def render_single_trial_tab(
                             max_value=60000,
                             step=1,
                             key="global_gaze_trail_ms",
-                            persist_state="session",
+                            editor=ModelMenu(),
                             disabled=gaze_disabled,
                             help="Milliseconds of recording time. Playback speed and frame spacing do not change the length of the trail.",
                         )
@@ -7282,7 +7283,7 @@ def render_single_trial_tab(
                     label="Grow over its duration",
                     split=_ANIM_CHECK_W,
                     key="global_anim_grow_fixations",
-                    persist_state="session",
+                    editor=ModelMenu(),
                     disabled=anim_disabled or bool(marks_reason),
                 )
                 grow_off = not st.session_state.get("global_anim_grow_fixations")
@@ -7314,7 +7315,7 @@ def render_single_trial_tab(
                     label="Fade",
                     split=_ANIM_CHECK_W,
                     key="global_anim_fade_fixations",
-                    persist_state="session",
+                    editor=ModelMenu(),
                     disabled=anim_disabled or bool(marks_reason),
                 )
                 fade_off = not st.session_state.get("global_anim_fade_fixations")
@@ -7538,7 +7539,7 @@ def render_single_trial_tab(
                         ),
                         width="stretch",
                         key=SINGLE_COMPARE_LAYOUT,
-                        persist_state="session",
+                        editor=ModelMenu(),
                         disabled=cmp_disabled or animate,
                         help=_gated_help(
                             "Overlay both scanpaths, or give each its own panel.",
@@ -7593,7 +7594,7 @@ def render_single_trial_tab(
                         display="Overlay text",
                         options=["Both", "A", "B"],
                         key=SINGLE_COMPARE_STIMULUS,
-                        persist_state="session",
+                        editor=ModelMenu(),
                         disabled=cmp_disabled or not overlaid,
                         help=_gated_help(
                             "Which trial's word boxes and text an overlay draws."
@@ -7612,7 +7613,7 @@ def render_single_trial_tab(
                         label="Step A and B together",
                         split=(0.9, 0.1),
                         key=COMPARE_STEP_LINK_KEY,
-                        persist_state="session",
+                        editor=ModelMenu(),
                         disabled=cmp_disabled,
                     )
                     # Both label previews use the fixation windows selected below.

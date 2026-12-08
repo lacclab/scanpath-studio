@@ -15,7 +15,7 @@ from urllib.parse import parse_qsl
 import pytest
 
 from scanpath_studio import controls
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_key
 
 pytestmark = pytest.mark.timeout(240)
 
@@ -109,11 +109,12 @@ def test_time_chart_with_a_palette_reopens_from_share_link_and_file(monkeypatch)
 
     at.session_state["plot_menu_fix"] = True
     at.run()
-    at.selectbox(key="global_color_by").set_value("duration_ms").run()
+    at.selectbox(key=editor_key(at, "global_color_by")).set_value("duration_ms").run()
     received = _app(_share_query(at))
     assert _highlight(received) == "custom"
     received.session_state["plot_menu_fix"] = True
     received.button(key="viz_view_gaze_over_time").click().run()
     assert (
-        received.selectbox(key="global_color_by").value == controls.UNIFORM_COLOR_FIELD
+        received.selectbox(key=editor_key(received, "global_color_by")).value
+        == controls.UNIFORM_COLOR_FIELD
     )

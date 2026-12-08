@@ -11,6 +11,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import api, cli, controls, url_state
+from tests.conftest import editor_key
 
 
 def _open(monkeypatch, query: dict, state: dict | None = None) -> dict:
@@ -164,15 +165,15 @@ def test_a_replay_opened_with_both_layers_off_shows_its_fixations():
 
 def test_the_last_layer_of_a_replay_cannot_be_switched_off():
     at = _replay_app({"show_saccades": "0", "tab": "animation"})
-    fixations = at.toggle(key="global_show_fix")
+    fixations = at.toggle(key=editor_key(at, "global_show_fix"))
     assert fixations.value is True
     assert fixations.disabled
     assert "Keep one replay layer on" in (fixations.help or "")
     # With both on, either can go; then the other is the one left.
-    at.toggle(key="global_show_saccades").set_value(True).run()
-    assert not at.toggle(key="global_show_fix").disabled
-    at.toggle(key="global_show_fix").set_value(False).run()
-    assert at.toggle(key="global_show_saccades").disabled
+    at.toggle(key=editor_key(at, "global_show_saccades")).set_value(True).run()
+    assert not at.toggle(key=editor_key(at, "global_show_fix")).disabled
+    at.toggle(key=editor_key(at, "global_show_fix")).set_value(False).run()
+    assert at.toggle(key=editor_key(at, "global_show_saccades")).disabled
     # A static figure may hide both.
     at.toggle(key="single_animate").set_value(False).run()
-    assert not at.toggle(key="global_show_saccades").disabled
+    assert not at.toggle(key=editor_key(at, "global_show_saccades")).disabled

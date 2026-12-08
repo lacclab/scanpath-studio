@@ -399,7 +399,7 @@ def test_heatmap_range_and_position_preview_follow_the_selected_reading(monkeypa
 
     monkeypatch.setattr(tabs, "_render_true_scale_chart", chart)
     at = _boot(mode="full", menus=("fix", "heatmap"))
-    at.checkbox(key="global_fixation_snap_to_line").check().run()
+    at.checkbox(key=editor_key(at, "global_fixation_snap_to_line")).check().run()
     # Compare two cached figures: Plotly discards empty axis-title dictionaries
     # on the first pickle round trip.
     at.run()
@@ -500,27 +500,27 @@ def test_animation_keeps_the_underlying_static_layers():
     assert at.session_state["single_animate"] is True
     assert at.session_state["global_show_heatmap"] is True
     assert at.toggle(key="single_animate").value
-    assert at.toggle(key="global_show_fix").value is True
+    assert at.toggle(key=editor_key(at, "global_show_fix")).value is True
     assert at.session_state["_quick_view_selection"] == "heatmap"
     assert _lit_tiles(at) == ["heatmap"]
     at.toggle(key="single_animate").set_value(False).run()
     assert not at.exception
     assert _lit_tiles(at) == ["heatmap"]
-    assert at.toggle(key="global_show_heatmap").value is True
-    assert at.toggle(key="global_show_fix").value is False
-    assert at.toggle(key="global_show_saccades").value is False
+    assert at.toggle(key=editor_key(at, "global_show_heatmap")).value is True
+    assert at.toggle(key=editor_key(at, "global_show_fix")).value is False
+    assert at.toggle(key=editor_key(at, "global_show_saccades")).value is False
 
 
 def test_saccades_only_replay_keeps_a_hand_edited_scanpath():
     at = _boot(mode="full", menus=("sac",))
     at.slider(key=editor_key(at, "global_saccade_width")).set_value(4.5).run()
-    at.toggle(key="global_show_fix").set_value(False).run()
+    at.toggle(key=editor_key(at, "global_show_fix")).set_value(False).run()
     for replay in (True, False):
         at.toggle(key="single_animate").set_value(replay).run()
         assert not at.exception
         assert _lit_tiles(at) == ["custom"]
-        assert not at.toggle(key="global_show_fix").value
-        assert at.toggle(key="global_show_saccades").value
+        assert not at.toggle(key=editor_key(at, "global_show_fix")).value
+        assert at.toggle(key=editor_key(at, "global_show_saccades")).value
         figure = at.session_state[SNIPPET_STATE_KEY]
         assert figure.mode is (Mode.REPLAY if replay else Mode.STATIC)
         assert figure.settings["show_fixations"] is False
@@ -564,7 +564,7 @@ def test_both_modes_draw_one_grid_and_palette(mode):
     assert at.button(key="viz_palette_default_colorblind_safe").proto.type == "primary"
     assert at.button(key="viz_palette_print_grayscale").label == "Grayscale"
     assert at.toggle(key="single_compare_toggle") is not None
-    assert at.toggle(key="global_show_fix") is not None
+    assert at.toggle(key=editor_key(at, "global_show_fix")) is not None
     assert "iconpop_more_rail" in {p.key for p in at.get("popover")}
 
 
@@ -574,7 +574,7 @@ def test_animation_preserves_custom_scanpath_and_comparison_across_modes():
     at.toggle(key="single_compare_toggle").set_value(True).run()
     selection = at.session_state["single_compare_trial"]
     at.toggle(key="single_animate").set_value(True).run()
-    at.select_slider(key="single_playback_speed").set_value(2.0).run()
+    at.select_slider(key=editor_key(at, "single_playback_speed")).set_value(2.0).run()
     for mode in ("essentials", "full"):
         at.segmented_control(key=SWITCH).set_value(mode).run()
         assert not at.exception
@@ -598,8 +598,8 @@ def test_replay_settings_leave_the_view_highlighted(mode):
     at = _boot(mode=mode)
     at.toggle(key="single_animate").set_value(True).run()
     assert _lit_tiles(at) == ["scanpath"]
-    at.select_slider(key="single_playback_speed").set_value(2.0).run()
-    at.checkbox(key="global_anim_autoplay").uncheck().run()
+    at.select_slider(key=editor_key(at, "single_playback_speed")).set_value(2.0).run()
+    at.checkbox(key=editor_key(at, "global_anim_autoplay")).uncheck().run()
     _smoothness(at).set_value("Fine").run()
     assert not at.exception
     assert _lit_tiles(at) == ["scanpath"]
@@ -737,7 +737,7 @@ def test_raw_gaze_only_trial_in_simple_highlights_scanpath():
     assert not at.exception, at.exception
     assert "samples_only" in str(at.session_state["single_trial_id"])
     # The trial has no fixations: the fixation layer greys for it.
-    assert at.toggle(key="global_show_fix").disabled
+    assert at.toggle(key=editor_key(at, "global_show_fix")).disabled
     assert _tile_type(at, "scanpath") == "primary"
     _assert_animation_keeps_the_static_tile(at)
 
@@ -825,7 +825,7 @@ def test_simple_palette_pick_keeps_the_tile_lit():
     assert at.session_state["global_palette"] == HIGH_CONTRAST
     assert _lit_tiles(at) == ["scanpath"]
     # A layer edit customizes this scanpath.
-    at.toggle(key="global_show_stimulus").set_value(False).run()
+    at.toggle(key=editor_key(at, "global_show_stimulus")).set_value(False).run()
     assert _lit_tiles(at) == ["custom"]
 
 

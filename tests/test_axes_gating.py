@@ -38,14 +38,14 @@ def _widget(widgets, key):
 
 def test_the_fields_are_live_on_the_static_figure():
     at = _app()
-    assert not _widget(at.selectbox, "global_x_field").disabled
+    assert not at.selectbox(key=editor_key(at, "global_x_field")).disabled
     assert not _widget(at.checkbox, "_rail_crop_to_data").disabled
     assert not widget_named(at.checkbox, "Show coordinate grid").disabled
 
 
 def test_animate_greys_the_fields_and_says_how_to_get_them_back():
     at = _app(single_animate=True)
-    x_field = _widget(at.selectbox, "global_x_field")
+    x_field = at.selectbox(key=editor_key(at, "global_x_field"))
     assert x_field.disabled
     assert "Animation uses screen coordinates" in x_field.help
     # The frame and the grid still apply to the replay.
@@ -54,7 +54,7 @@ def test_animate_greys_the_fields_and_says_how_to_get_them_back():
 
 def test_chart_axes_grey_the_frame_and_the_grid():
     at = _app(global_x_field="duration_ms")
-    assert not _widget(at.selectbox, "global_x_field").disabled
+    assert not at.selectbox(key=editor_key(at, "global_x_field")).disabled
     assert _widget(at.checkbox, "_rail_crop_to_data").disabled
     assert widget_named(at.checkbox, "Show coordinate grid").disabled
 
@@ -70,7 +70,11 @@ def test_comparison_controls_follow_reading_b_even_when_a_has_only_one_trial():
         comparing = kind == "comparison"
         assert at.button(key="viz_view_illustration").disabled == comparing
         assert not at.button(key="viz_view_gaze_over_time").disabled
-        for key in ("_plot_axis_preset", "global_x_field", "global_y_field"):
+        for key in (
+            "_plot_axis_preset",
+            editor_key(at, "global_x_field"),
+            editor_key(at, "global_y_field"),
+        ):
             assert not at.selectbox(key=key).disabled
         assert widget_named(at.checkbox, "Show coordinate grid").disabled
         assert (
@@ -156,12 +160,12 @@ def test_outline_and_word_only_controls_follow_the_current_marks():
         global_show_stimulus=False,
     )
     assert at.color_picker(key=editor_key(at, "global_fixation_outline_color")).disabled
-    assert at.checkbox(key="global_show_labels").disabled
+    assert at.checkbox(key=editor_key(at, "global_show_labels")).disabled
     assert at.checkbox(key=editor_key(at, "global_scale_text_to_boxes")).disabled
     assert next(w for w in at.multiselect if w.label == "Fields on a word").disabled
     assert not at.number_input(key=editor_key(at, "global_base_font_size")).disabled
-    at.toggle(key="global_show_stimulus").set_value(True).run()
-    assert at.checkbox(key="global_show_labels").value
+    at.toggle(key=editor_key(at, "global_show_stimulus")).set_value(True).run()
+    assert at.checkbox(key=editor_key(at, "global_show_labels")).value
     assert not next(w for w in at.multiselect if w.label == "Fields on a word").disabled
 
 
@@ -177,15 +181,20 @@ def test_numeric_compare_keeps_its_overlay_and_disables_a_mismatched_size_key():
     view = next(w for w in at.segmented_control if w.label == "Layout")
     assert view.value == "Overlay"
     assert "Overlay" in view.options
-    assert not at.selectbox(key="global_x_field").disabled
-    assert at.segmented_control(key="single_compare_stimulus").disabled
+    assert not at.selectbox(key=editor_key(at, "global_x_field")).disabled
+    assert at.segmented_control(key=editor_key(at, "single_compare_stimulus")).disabled
     assert widget_named(at.checkbox, "Fixation sizes").disabled
     assert widget_named(at.selectbox, "Fixation sizes legend position").disabled
     assert at.session_state["global_duration_size_legend"]
-    at.selectbox(key="global_x_field").set_value("x").run()
+    at.selectbox(key=editor_key(at, "global_x_field")).set_value("x").run()
     assert not at.exception
-    assert at.segmented_control(key="single_compare_layout").value == "Overlay"
-    assert not at.segmented_control(key="single_compare_stimulus").disabled
+    assert (
+        at.segmented_control(key=editor_key(at, "single_compare_layout")).value
+        == "Overlay"
+    )
+    assert not at.segmented_control(
+        key=editor_key(at, "single_compare_stimulus")
+    ).disabled
 
 
 def test_shared_highlight_marker_requires_the_rule_on_a_displayed_reading():
@@ -220,7 +229,7 @@ def test_saccades_join_fixations_on_any_reading_chart(comparing):
         global_x_field="duration_ms",
         global_y_field="order_in_trial",
     )
-    saccades = at.toggle(key="global_show_saccades")
+    saccades = at.toggle(key=editor_key(at, "global_show_saccades"))
     assert not saccades.disabled
     assert saccades.label.endswith("Connect fixations in order")
     if comparing:

@@ -225,14 +225,11 @@ _RANGE_W = (5.0, 1.5, 1.5)
 class _CheckboxArgs(TypedDict, total=False):
     """What `Form.check` hands its checkbox besides its label and greying.
 
-    A wire-format key spells out ``persist_state="session"``
-    (`test_widget_value_sync` reads the call); ``value`` is only for a shadow
-    (`shadow_widget_key` with ``seed=False``), which takes it as its own
-    default.
+    A model editor supplies the value for a saved setting. A derived checkbox
+    supplies its displayed value and commits the choice through its callback.
     """
 
     key: Required[str]
-    persist_state: Literal["session"]
     on_change: Callable[[], None]
     value: bool
 
@@ -313,6 +310,7 @@ class Form:
         label: str = "Show",
         split: Sequence[float] = (0.26, 0.74),
         disabled: bool = False,
+        editor: ModelMenu | None = None,
         **checkbox: Unpack[_CheckboxArgs],
     ) -> tuple[bool, *tuple[DeltaGenerator, ...]]:
         """``title | ☑ label | rest…``: the box's value, then the rest's columns.
@@ -322,7 +320,8 @@ class Form:
         The help goes on the title, so the row carries no ``?`` icon.
         """
         box, *rest = self.row(title, help, split=split)
-        on = box.checkbox(label, disabled=self.grey(disabled, None)[0], **checkbox)
+        draw = partial(editor.draw, box.checkbox) if editor else box.checkbox
+        on = draw(label, disabled=self.grey(disabled, None)[0], **checkbox)
         return on, *rest
 
     def field(
@@ -589,7 +588,7 @@ def _numeric_slider(
 
         slider_change, apply_num = _from(key), _from(num_key)
     else:
-        editor = editor or ModelMenu(key)
+        editor = editor or ModelMenu(key, paired=True)
         slider_change = apply_num = on_change
     shown = {} if value is None else {"value": value}
     slider_col, num_col = _slider_columns(host, _SLIDER_W)
@@ -669,7 +668,7 @@ def _range_slider(
     """
     disabled, help = _form().grey(disabled, help)  # greyed while the layer is off
     lo_key, hi_key = f"{key}__num_lo", f"{key}__num_hi"
-    editor = ModelMenu(key, owner=owner) if value is None else None
+    editor = ModelMenu(key, owner=owner, paired=True) if value is None else None
     slider_change = on_change
     defaults: dict = {key: {}, lo_key: {}, hi_key: {}}
     if value is not None:
@@ -1728,21 +1727,13 @@ _SEEDED_VIEW_KEYS = frozenset(
 )
 
 #: Plot settings whose widgets are drawn outside every popover: the rail's
-#: layer switches, the Animation and Compare switches, and
+#: Animation and Compare switches and
 #: the preprocessing controls. They are mounted whenever a design is picked
 #: (Essentials hides the rail's rows with CSS, which keeps them mounted), so
 #: `_hold_view_writes` writes them plainly. `tests/test_viz_palette.py`
 #: checks the set against the widgets the app draws.
 _MOUNTED_VIEW_KEYS = frozenset(
     {
-        "global_show_fix",
-        "global_show_saccades",
-        "global_show_stimulus",
-        "global_show_words",
-        "global_show_heatmap",
-        "global_show_raw_gaze",
-        "global_x_field",
-        "global_y_field",
         SINGLE_ANIMATE,
         SINGLE_COMPARE_TOGGLE,
         "global_preproc_enabled",
@@ -4194,8 +4185,7 @@ def _set_aside(held: dict) -> None:
 def _bring_back(state_key: str, options: list, *, multi: bool) -> None:
     """Restore a held value once ``options`` offer it again, while the control
     still shows its fallback; anything else there is a newer choice, and the
-    held value is forgotten. Written through, as the controls sit in popovers
-    the browser may still be echoing the fallback from."""
+    held value is forgotten."""
     ss = st.session_state
     aside = ss.get(_SET_ASIDE_KEY) or {}
     entry = aside.get(state_key)
@@ -4214,7 +4204,7 @@ def _bring_back(state_key: str, options: list, *, multi: bool) -> None:
         if len(restored) == len(held):
             aside.pop(state_key, None)
     elif held in options:
-        write_through(state_key, held, in_callback=False)
+        ss[state_key] = held
         aside.pop(state_key, None)
 
 
@@ -4800,7 +4790,7 @@ def render_pattern_input(
             label,
             host=host,
             key=key,
-            persist_state="session",
+            editor=ModelMenu(),
             help=help,
             placeholder=placeholder,
             disabled=disabled,
@@ -4816,10 +4806,10 @@ def render_pattern_input(
             label_visibility=label_visibility,
         )
     else:
-        host.text_input(
+        edit_model(
+            host.text_input,
             label,
             key=key,
-            persist_state="session",
             help=help,
             placeholder=placeholder,
             disabled=disabled,
@@ -5122,7 +5112,7 @@ def _render_heatmap_blur_row(
         ),
         label="Auto",
         key="global_heatmap_sigma_auto",
-        persist_state="session",
+        editor=ModelMenu(),
         disabled=disabled,
     )
     view_key = "_heatmap_sigma_view"
@@ -5185,7 +5175,7 @@ def _render_colorbar_rows(bar: str, *, disabled: bool, reason: str | None) -> No
             reason,
         ),
         key=f"global_show_{bar}_colorbar",
-        persist_state="session",
+        editor=ModelMenu(),
         disabled=disabled,
     )
     idle = disabled or not shown
@@ -5651,8 +5641,7 @@ def _saccade_picker(key: str) -> dict:
             key=key,
             options=[*SACCADE_CLASS_ORDER, NO_SACCADE_TYPES],
             format_func=lambda cls: SACCADE_CLASS_LABELS.get(cls, "No types"),
-            on_change=_remove_empty_saccade_filter,
-            args=(key,),
+            on_change=partial(_remove_empty_saccade_filter, key),
         )
     return dict(
         key=key,
@@ -5753,7 +5742,7 @@ def render_compare_filters(
                 "Show saccade types · B",
                 display="Types",
                 **_saccade_picker("cmp1_saccade_classes"),
-                persist_state="session",
+                editor=ModelMenu(),
                 disabled=_cls_dis or chart or not lines,
                 help=_gated_help(
                     "The saccade classes scanpath B draws. An empty list draws all.",
@@ -5967,10 +5956,10 @@ def _draw_fix_range_slider(
     )
     if all_trials_key:
         all_trials_disabled, _ = _form().grey(False, None)
-        st.checkbox(
+        edit_model(
+            st.checkbox,
             "Keep this range across trials",
             key=all_trials_key,
-            persist_state="session",
             disabled=all_trials_disabled,
         )
     return window != (min_fix, max_fix)
@@ -6829,12 +6818,12 @@ def _layer_row(
         key=f"plot_layer_{slug}",
     )
     menu = _plot_menu(row, label, icon=icon, slug=slug, lazy=True)
-    shown = row.toggle(
+    shown = edit_model(
+        row.toggle,
         label,
         key=visibility_key,
         disabled=disabled,
         help=help,
-        persist_state="session",
         on_change=on_change,
     )
     if note:
@@ -7433,7 +7422,8 @@ def render_plot_controls(
                     },
                     roles=True,
                 )
-                color_by = by_col.selectbox(
+                color_by = edit_model(
+                    by_col.selectbox,
                     "Color fixations by",
                     # "line" is no column of either table, so it is placed by hand,
                     # after the app's own fields like the computed field it is.
@@ -7444,12 +7434,13 @@ def render_plot_controls(
                     + (["line"] if "line" in color_fields else []),
                     format_func=color_labels.__getitem__,
                     key="global_color_by",
-                    persist_state="session",
+                    vocabulary=tuple(color_labels.items()),
                     # A chosen colour range is in the units of the column it was
                     # chosen for, so picking another column puts it back to auto rather
                     # than clamping ms into, say, surprisal's (often one-value) span.
-                    on_change=forget_color_range,
-                    args=("global_fixation_color_range",),
+                    on_change=partial(
+                        forget_color_range, "global_fixation_color_range"
+                    ),
                     disabled=by_disabled,
                     help=by_help,
                     label_visibility="collapsed",
@@ -7545,7 +7536,7 @@ def render_plot_controls(
                     "Fixation index",
                     "Number each fixation by its order in the trial.",
                     key="global_show_order",
-                    persist_state="session",
+                    editor=ModelMenu(),
                     split=(0.26, 0.2, 0.18, 0.36),
                 )
                 # In Compare (and in a dual animation) the index labels are tinted to
@@ -7650,12 +7641,12 @@ def render_plot_controls(
                     "Put each index number above its fixation, inside it, or below it."
                 )
                 _dis, _tip = form.grey(not show_order, position_text)
-                form.row("Number position", position_text)[0].segmented_control(
+                edit_model(
+                    form.row("Number position", position_text)[0].segmented_control,
                     "Index label position",
                     options=choice("order_label_position").values,
                     format_func=str.capitalize,
                     key=GLOBAL_ORDER_LABEL_POSITION,
-                    persist_state="session",
                     disabled=_dis,
                     help=_tip,
                     label_visibility="collapsed",
@@ -7719,7 +7710,7 @@ def render_plot_controls(
                     label="To line",
                     split=(0.4, 0.6),
                     key="global_fixation_snap_to_line",
-                    persist_state="session",
+                    editor=ModelMenu(),
                     disabled=snap_disabled,
                 )
                 position_help = _gated_help(
@@ -7748,7 +7739,7 @@ def render_plot_controls(
                         options=_ALIGN_OPTIONS,
                         format_func=align_method_label,
                         key="global_align_algorithm",
-                        persist_state="session",
+                        editor=ModelMenu(),
                         help="Move each fixation vertically onto the text line an "
                         "algorithm assigns it to (Carr et al., 2021). Off keeps the "
                         "recorded positions. Compare the algorithms in "
@@ -7759,7 +7750,7 @@ def render_plot_controls(
                             "checkbox",
                             "Show drift connectors",
                             key="global_align_connectors",
-                            persist_state="session",
+                            editor=ModelMenu(),
                             disabled=static_disabled
                             or chart_axes
                             or not primary_words
@@ -7952,7 +7943,7 @@ def render_plot_controls(
                     if sequence
                     else "An arrowhead on each saccade, pointing in the gaze direction.",
                     key="global_show_saccade_arrows",
-                    persist_state="session",
+                    editor=ModelMenu(),
                     disabled=sequence,
                 )
 
@@ -8005,12 +7996,12 @@ def render_plot_controls(
                     class_reason,
                 )
                 shape_disabled, shape_help = form.grey(class_disabled, shape_text)
-                form.sub("Shape", shape_text).segmented_control(
+                edit_model(
+                    form.sub("Shape", shape_text).segmented_control,
                     "Line shape",
                     options=choice("saccade_render_mode").values,
                     format_func={"Straight": "─ Straight", "Arc": "⌒ Arc"}.__getitem__,
                     key="global_saccade_render_mode",
-                    persist_state="session",
                     disabled=shape_disabled,
                     help=shape_help,
                     label_visibility="collapsed",
@@ -8063,7 +8054,7 @@ def render_plot_controls(
             "Show saccade types",
             display="Types",
             **_saccade_picker("global_saccade_classes"),
-            persist_state="session",
+            editor=ModelMenu(),
             disabled=_cls_dis,
             help=_gated_help(
                 "Draw only saccades of these types (*Off the text*: starts or lands "
@@ -8099,7 +8090,7 @@ def render_plot_controls(
                     "with the font and size from the dataset’s recording setup.",
                     key="global_show_labels",
                     disabled=not has_words,
-                    persist_state="session",
+                    editor=ModelMenu(),
                 )
                 edit_model(
                     text_rest.checkbox,
@@ -8172,12 +8163,13 @@ def render_plot_controls(
                         if "global_highlight_column" in st.session_state
                         else {"index": None}
                     )
-                    span_rest.selectbox(
+                    edit_model(
+                        span_rest.selectbox,
                         "Highlight words by",
                         options=highlight_options,
                         format_func=highlight_labels.__getitem__,
                         key="global_highlight_column",
-                        persist_state="session",
+                        vocabulary=tuple(highlight_labels.items()),
                         disabled=span_off_disabled,
                         label_visibility="collapsed",
                         placeholder="Choose a column",
@@ -8243,7 +8235,7 @@ def render_plot_controls(
                             else " Upload one below to switch it on."
                         ),
                         key="global_show_stimulus_image",
-                        persist_state="session",
+                        editor=ModelMenu(),
                         disabled=not can_show_image,
                     )
             # An uploader cannot restore its selected file after Streamlit
@@ -8403,7 +8395,8 @@ def render_plot_controls(
                 style_disabled, style_help = form.grey(
                     heat_disabled or mode.compares or not has_positions, style_text
                 )
-                heat_style = form.row("Draw as", style_text)[0].selectbox(
+                heat_style = edit_model(
+                    form.row("Draw as", style_text)[0].selectbox,
                     "Style",
                     options=choice("heatmap_style").values,
                     key=(
@@ -8412,7 +8405,6 @@ def render_plot_controls(
                         and st.session_state.get("global_heatmap_style") == "Smoothed"
                         else "global_heatmap_style"
                     ),
-                    persist_state="session",
                     disabled=style_disabled,
                     help=style_help,
                     label_visibility="collapsed",
@@ -8469,12 +8461,12 @@ def render_plot_controls(
                 # `required`, so it can never be deselected: an empty segmented
                 # control would read "nothing" while the figure draws Linear (the
                 # collector's fallback).
-                form.sub("Scale", norm_text).segmented_control(
+                edit_model(
+                    form.sub("Scale", norm_text).segmented_control,
                     "Scaling",
                     options=choice("heatmap_norm").values,
                     required=True,
                     key="global_heatmap_norm",
-                    persist_state="session",
                     disabled=norm_disabled,
                     help=norm_help,
                     label_visibility="collapsed",
@@ -8892,16 +8884,18 @@ def render_plot_controls(
         )
         for axis, direction in (("x", "Horizontal"), ("y", "Vertical")):
             field_key = f"global_{axis}_field"
-            custom_fields.selectbox(
+            axis_options = [
+                field
+                for field in numeric_fields
+                if field in reading_fields or field == st.session_state[field_key]
+            ]
+            edit_model(
+                custom_fields.selectbox,
                 f"{direction} axis ({axis.upper()})",
-                options=[
-                    field
-                    for field in numeric_fields
-                    if field in reading_fields or field == st.session_state[field_key]
-                ],
+                options=axis_options,
                 format_func=axis_labels.__getitem__,
                 key=field_key,
-                persist_state="session",
+                vocabulary=tuple((field, axis_labels[field]) for field in axis_options),
                 disabled=axis_disabled,
                 help=axis_help if axis_disabled else None,
             )

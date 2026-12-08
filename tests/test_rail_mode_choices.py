@@ -226,7 +226,7 @@ LAYOUTS = ["overlay", "side_by_side", "stacked"]
 @pytest.mark.parametrize("layout", LAYOUTS)
 def test_compare_colours_a_categorical_column_on_one_shared_mapping(layout):
     at = _rail(global_color_by="eye", single_compare_toggle=True)
-    assert not at.selectbox(key="global_color_by").disabled
+    assert not at.selectbox(key=editor_key(at, "global_color_by")).disabled
     a, b = _scanpath_markers(_compare(at.session_state["_viz"], layout))
     # A reads L R L R, B reads R R B L: one colour per eye on both scanpaths.
     assert a.marker.color[0] == a.marker.color[2] == b.marker.color[3]
@@ -438,7 +438,7 @@ def _color_bar_tip(at: AppTest) -> str:
 )
 def test_a_greyed_color_bar_row_says_why_and_where(color_by, says):
     at = _rail(global_color_by=color_by, global_show_fixation_colorbar=True)
-    show = at.checkbox(key="global_show_fixation_colorbar")
+    show = at.checkbox(key=editor_key(at, "global_show_fixation_colorbar"))
     assert show.disabled
     assert says in _color_bar_tip(at)
     # Nothing a Show box could hide: no bar is drawn.
@@ -448,7 +448,7 @@ def test_a_greyed_color_bar_row_says_why_and_where(color_by, says):
 
 def test_the_color_bar_show_box_drives_the_bar_for_a_numeric_column():
     at = _rail(global_color_by="duration_ms", global_show_fixation_colorbar=True)
-    show = at.checkbox(key="global_show_fixation_colorbar")
+    show = at.checkbox(key=editor_key(at, "global_show_fixation_colorbar"))
     assert not show.disabled
     assert "No color bar" not in _color_bar_tip(at)
     assert any(t.marker is not None and t.marker.showscale for t in _static(at).data)
@@ -488,7 +488,7 @@ def test_the_rail_offers_and_draws_a_retained_column_by_its_own_name():
             "global_color_by": "pupil_size",
         }
     )
-    picker = at.selectbox(key="global_color_by")
+    picker = at.selectbox(key=editor_key(at, "global_color_by"))
     assert "PUPIL_DIAMETER" in picker.options
     assert picker.value == "pupil_size"
     static = next(t for t in _static(at).data if t.name == "Fixations")

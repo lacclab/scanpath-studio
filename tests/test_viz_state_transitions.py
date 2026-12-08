@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import controls, presets, tabs
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_key
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
 
@@ -440,11 +440,11 @@ def test_animate_says_why_layers_are_greyed():
     """During Animation each disabled layer explains why in its hover text."""
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
     at.run()
-    assert not at.toggle(key="global_show_heatmap").help
+    assert not at.toggle(key=editor_key(at, "global_show_heatmap")).help
     at.toggle(key="single_animate").set_value(True).run()
     assert not at.exception
-    assert not at.toggle(key="global_show_fix").disabled
-    assert not at.toggle(key="global_show_raw_gaze").disabled
-    heatmap = at.toggle(key="global_show_heatmap")
+    assert not at.toggle(key=editor_key(at, "global_show_fix")).disabled
+    assert not at.toggle(key=editor_key(at, "global_show_raw_gaze")).disabled
+    heatmap = at.toggle(key=editor_key(at, "global_show_heatmap"))
     assert heatmap.disabled
     assert heatmap.help == controls._ANIMATE_GREYS["heatmap"]

@@ -61,11 +61,11 @@ def test_comparison_labels_preview_and_title_split_panels_with_the_legend_hidden
     at.toggle(key="single_compare_toggle").set_value(True).run()
     at.session_state["plot_menu_legends"] = True
     at.run()
-    at.segmented_control(key="single_compare_layout").set_value(layout)
+    at.segmented_control(key=editor_key(at, "single_compare_layout")).set_value(layout)
     widget_named(at.checkbox, "Compare (A/B)").uncheck().run()
     at.session_state["plot_detail_compare_labels"] = True
     for idx in (0, 1):
-        label = at.text_input(key=f"cmp{idx}_label_pattern")
+        label = at.text_input(key=editor_key(at, f"cmp{idx}_label_pattern"))
         assert not label.disabled
         label.set_value("{participant_id} · {n_fixations}")
     window_b = next(s for s in at.slider if s.label == "B fixation index range")

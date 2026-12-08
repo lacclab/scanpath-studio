@@ -100,7 +100,7 @@ def test_the_static_builder_refuses_the_replay_options():
 def test_the_playback_checkboxes_grey_when_they_would_do_nothing(state, greyed):
     from streamlit.testing.v1 import AppTest
 
-    from tests.conftest import APP_SCRIPT
+    from tests.conftest import APP_SCRIPT, editor_key
 
     at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
     at.query_params["ui"] = "full"
@@ -110,7 +110,7 @@ def test_the_playback_checkboxes_grey_when_they_would_do_nothing(state, greyed):
     at.toggle(key="single_animate").set_value(True).run()
     assert not at.exception
     for key in ("global_anim_grow_fixations", "global_anim_fade_fixations"):
-        assert at.checkbox(key=key).disabled is greyed
+        assert at.checkbox(key=editor_key(at, key)).disabled is greyed
 
 
 def test_fading_dims_the_earlier_numbers_and_every_saccade():

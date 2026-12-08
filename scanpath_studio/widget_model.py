@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Hashable, KeysView, Mapping, Sequence
+from collections.abc import Callable, Generator, Hashable, KeysView, Mapping, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import TypeVar, cast
 
@@ -19,6 +21,30 @@ class _Slot:
     value: object
     identity: tuple[object, ...]
     generation: int = 0
+    edited: bool = False
+
+
+# Widgets can send input while a new page is drawing. Keep the callbacks of the
+# last visible page until a full render has replaced it.
+_Drawn = dict[str | None, dict[tuple[str, str], _Slot]]
+_rendering: ContextVar[_Drawn | None] = ContextVar(
+    "drawing_model_widgets", default=None
+)
+
+
+@contextmanager
+def widget_render(*reading_controls: str) -> Generator[None]:
+    """Publish this page's editors together once the render completes."""
+    # A new reading can have the same bounds as the previous one. Accept its
+    # range edits only after its slider and endpoint boxes register together.
+    begin_widget_render(*reading_controls)
+    drawn: _Drawn = {}
+    token = _rendering.set(drawn)
+    try:
+        yield
+        st.session_state["_active_model_widgets"] = drawn
+    finally:
+        _rendering.reset(token)
 
 
 def _snapshot(value: object) -> object:
@@ -63,9 +89,18 @@ def _native_default(
         if displayed in choices:
             options["index"] = choices.index(displayed)
             return True
-    elif kind in ("checkbox", "color_picker", "toggle") or (
-        "min_value" in options and options.get("value", _MISSING) is not None
-    ):
+    elif kind in ("multiselect", "segmented_control"):
+        # A popover can first mount in the browser several reruns after the
+        # server drew it. Its initial chips or segment must match the model.
+        options["default"] = displayed
+        return True
+    elif kind in (
+        "checkbox",
+        "color_picker",
+        "toggle",
+        "text_input",
+        "select_slider",
+    ) or ("min_value" in options and options.get("value", _MISSING) is not None):
         # An explicit None keeps a number box clearable (e.g. Auto legend size).
         options["value"] = displayed
         return True
@@ -80,29 +115,38 @@ def retire_model_editor(key: str) -> None:
 
 
 def begin_widget_render(*menus: str) -> None:
-    """Retire the previous render's callback registrations after its final input arrives."""
-    if menus:
-        active = st.session_state.get("_active_model_widgets", {})
-        for menu in menus:
-            active.pop(menu, None)
-    else:
-        st.session_state.pop("_active_model_widgets", None)
+    """Retire menus drawn in isolation. A whole page publishes its menus on completion."""
+    if _rendering.get() is not None:
+        return
+    active = st.session_state.get("_active_model_widgets", {})
+    for menu in menus:
+        active.pop(menu, None)
 
 
 class ModelMenu:
     """Draw the open menu's widgets as editors of plain session values."""
 
     def __init__(
-        self, menu_key: str | None = None, *, owner: tuple[object, ...] | None = None
+        self,
+        menu_key: str | None = None,
+        *,
+        owner: tuple[object, ...] | None = None,
+        paired: bool = False,
     ) -> None:
         self.key = menu_key
         self.owner = owner
         active = st.session_state.setdefault("_active_model_widgets", {})
         # Standalone controls share one callback registry for the render. A
         # named menu registers its own currently visible fields and endpoints.
-        if menu_key is not None:
+        drawing = _rendering.get()
+        # A numeric editor registers its slider and boxes together. A partially
+        # drawn pair must never combine a new lower box with a retired upper box.
+        if menu_key is not None and (paired or drawing is None):
             active[menu_key] = {}
         self.active = active.setdefault(menu_key, {})
+        self.drawn = drawing.setdefault(menu_key, {}) if drawing is not None else None
+        if paired and self.drawn is not None:
+            self.drawn.clear()
 
     def draw(
         self,
@@ -152,12 +196,39 @@ class ModelMenu:
             # when the next trial can keep the same selected window.
             # A typed value can arrive several slider drags later. Retiring
             # that number box permanently keeps its old packet out of the model.
-            # Column pickers keep bounded slots for each option vocabulary.
-            slot.generation = 1 - slot.generation if vocabulary else slot.generation + 1
-            slot.key = f"{stem}_{slot.generation}"
+            # Switches and option pickers reuse identities for the same
+            # displayed choice. Applying a preset repeatedly must not grow
+            # Streamlit's widget metadata on every round trip.
+            kind = getattr(widget, "__name__", None)
+            if kind in (
+                "toggle",
+                "checkbox",
+                "radio",
+                "selectbox",
+                "select_slider",
+                "segmented_control",
+                "text_input",
+            ) or (kind == "multiselect" and not vocabulary):
+                # A widget that received an edit can still send that edit
+                # after Undo returns to the same choice. Its old ID cannot
+                # be used again, even when the displayed choice matches.
+                if slot.edited:
+                    slot.generation += 1
+                    slot.edited = False
+                choice_key = f"{stem}_{slot.generation}_choice_{hash(value):x}"
+                slot.key = (
+                    choice_key + "_sync" if slot.key == choice_key else choice_key
+                )
+            else:
+                slot.generation = (
+                    1 - slot.generation if vocabulary else slot.generation + 1
+                )
+                slot.key = f"{stem}_{slot.generation}"
             slot.value = value
             slot.identity = identity
         self.active[control] = slot
+        if self.drawn is not None:
+            self.drawn[control] = slot
         if (
             displayed is not _MISSING
             and not native_default
@@ -205,6 +276,8 @@ def _commit(
         if low is None or high is None:
             return
         picked = (min(low, high), max(low, high))
+    if _snapshot(picked) != slot.value:
+        slot.edited = True
     ss[model_key] = picked
     # A crossed endpoint moves to the opposite end. Retire its old display
     # even when the other box's callback is the one that committed both edits.

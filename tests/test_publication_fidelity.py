@@ -597,7 +597,7 @@ def test_index_connector_styles_the_line_and_gates_only_spatial_controls():
     )
     assert not at.selectbox(key=editor_key(at, "global_saccade_style")).disabled
     assert at.selectbox(key=editor_key(at, "global_saccade_color_mode")).disabled
-    assert at.checkbox(key="global_show_saccade_arrows").disabled
+    assert at.checkbox(key=editor_key(at, "global_show_saccade_arrows")).disabled
     trace = next(
         t
         for t in _static(at, x_field="order_in_trial", y_field="y").data

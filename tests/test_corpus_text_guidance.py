@@ -202,9 +202,9 @@ def test_missing_demo_measures_can_be_remapped_from_corpus_analysis():
     pin_data_view(at)
     at.run(timeout=90)
     assert not at.exception
-    at.selectbox(key="col_map_words_measure_tfd").select("IA_DWELL_TIME").run(
-        timeout=90
-    )
+    at.selectbox(key=editor_key(at, "col_map_words_measure_tfd")).select(
+        "IA_DWELL_TIME"
+    ).run(timeout=90)
     at.button(key="builtin_mapping_save").click().run(timeout=90)
     pin_view(at, "Corpus Analysis")
     at.run(timeout=90)

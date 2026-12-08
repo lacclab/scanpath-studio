@@ -65,6 +65,8 @@ from .controls import (
     _mark_field_touched,
     claim_mapping,
     column_mapping_ui,
+    forget_mapping_for_other_table,
+    mapping_editor,
     mark_cells,
     multi_field_flag,
     value_preview_tip,
@@ -145,6 +147,7 @@ from .tour import (
     render_wizard_guide_button,
 )
 from .url_state import PLOT_CONFIG_SCHEMA, _seed_column_mapping
+from .widget_model import commit_deferred_edits, edit_model
 
 if TYPE_CHECKING:
     from streamlit.delta_generator import DeltaGenerator
@@ -597,6 +600,7 @@ def _finalize_wizard_dataset() -> None:
     prescriptions are opposite and both correct; what decides is only whether
     the button sits in a dialog/fragment or on an ordinary page beside an
     uploader."""
+    commit_deferred_edits(WIZARD_IMAGES_FOLDER_KEY, WIZARD_IMAGES_PATTERN_KEY)
     payload = st.session_state.pop("_wizard_finalize_payload", None)
     if payload is None:
         return
@@ -1260,16 +1264,17 @@ def _render_identity_field(
         # multiselects are the wizard's own — they do not go through
         # `column_mapping_ui`, which tints only the selects it draws.
         cell_key = f"{key}_cell"
-        chosen = cell.container(key=cell_key).multiselect(
+        chosen = mapping_editor(draft.spec.prefix).draw(
+            cell.container(key=cell_key).multiselect,
             f"{label} — {table_label}",
+            vocabulary=tuple(options),
             options=options,
             key=key,
             help=help_text,
             label_visibility="collapsed",
             # An id is one column or a few, never every column.
             select_all=False,
-            on_change=_mark_field_touched,
-            args=(key,),
+            on_change=partial(_mark_field_touched, key),
         )
         draft.schema[field_key] = _mapping(chosen)
         state = multi_field_flag(
@@ -1842,6 +1847,13 @@ def _wizard_trial_step(
     stimulus-level and attaches by Text ID when the trial ids differ, and the
     wizard states that join (or refuses it) above Add dataset instead.
     """
+    for table in core:
+        forget_mapping_for_other_table(
+            table.raw,
+            table.spec.prefix,
+            table.spec.field_specs,
+            dataset=WIZARD_MAPPING_DATASET,
+        )
     # Detection proposes from the first table on screen (Fixations, when it is in).
     default_trial = _default_trial_columns(core[0].proposal, _common_columns(core))
     _render_identity_field(
@@ -3647,7 +3659,8 @@ def _multipleye_folder_field(host, active: bool) -> str:
     )
     row_label(host, "Session set folder", help_text)
     row = host.container(horizontal=True, vertical_alignment="center", gap="small")
-    typed = row.text_input(
+    edit_model(
+        row.text_input,
         "Session set folder",
         key=MULTIPLEYE_DIR_KEY,
         placeholder="/path/to/MultiplEYE_ZH_CH_Zurich_1_2025",
@@ -3655,8 +3668,6 @@ def _multipleye_folder_field(host, active: bool) -> str:
         label_visibility="collapsed",
         disabled=not active,
         width="stretch",
-        # Kept while Upload files is chosen, which doesn't draw it.
-        persist_state="session",
     )
     if row.button(
         f"{ICONS['folder']} {spoken('Choose the folder')}",
@@ -3669,8 +3680,9 @@ def _multipleye_folder_field(host, active: bool) -> str:
             st.session_state[f"{MULTIPLEYE_DIR_KEY}_picked"] = chosen
             st.rerun()
         host.caption("Enter or paste the folder path.")
-    resolved = app._resolve_data_dir(str(typed or ""))
-    if resolved and resolved != str(typed).strip():
+    typed = app.local_folder_setting(MULTIPLEYE_DIR_KEY)
+    resolved = app._resolve_data_dir(typed)
+    if resolved and resolved != typed:
         host.caption(f"Full path: `{resolved}`")
     if active:
         with host.expander("Expected files", expanded=False):
@@ -4191,7 +4203,7 @@ def _mapping_focus_script(targets: dict) -> str:
         const keys = anchor && targets[anchor.hash.slice(1)];
         if (!keys) return;
         const inputs = keys.map(key => doc.querySelector(
-          ".st-key-" + key + " input:not([type=hidden])"
+          ".st-key-" + key + "_cell input:not([type=hidden])"
         )).filter(Boolean);
         const input = inputs.find(node => node.getClientRects().length) || inputs[0];
         if (!input) return;

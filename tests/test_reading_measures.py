@@ -14,7 +14,7 @@ import pytest
 from scanpath_studio import data
 from scanpath_studio.data import READING_MEASURE_KEYS, normalize, propose_word_schema
 from scanpath_studio.data_fields import BROUGHT_MEASURES, TableKind
-from tests.conftest import editor_key, pin_view
+from tests.conftest import editor_key, pin_view, rendered_keys
 
 
 def _ia() -> pd.DataFrame:
@@ -112,7 +112,7 @@ class TestThePages:
         at.session_state["data_source_choice"] = app.UPLOAD_CHOICE
         at.run(timeout=90)
         assert not at.exception, at.exception
-        keys = {s.key for s in at.selectbox}
+        keys = rendered_keys(at, at.selectbox)
         assert {f"col_map_words_{key}" for key in READING_MEASURE_KEYS} <= keys
         assert at.session_state["col_map_words_measure_tfd"] == "IA_DWELL_TIME"
 
@@ -124,7 +124,7 @@ class TestThePages:
         at.run(timeout=60)
         assert not at.exception, at.exception
         assert any("No reading measures" in i.value for i in at.info)
-        assert "ptext_measure" not in {s.key for s in at.selectbox}
+        assert "ptext_measure" not in rendered_keys(at, at.selectbox)
         # A built-in source has no ✏️ Edit dataset to send you to.
         assert "corpus_map_measures" not in {b.key for b in at.button}
         assert any("built in" in i.value for i in at.info)

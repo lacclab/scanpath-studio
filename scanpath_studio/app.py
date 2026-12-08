@@ -325,7 +325,6 @@ from scanpath_studio.tabs import (
     _REMAP_DIRTY_KEY,
     _TABLE_LABELS,
     EDITOR_NAME_FIELD_KEY,
-    EDITOR_PENDING_NAME_KEY,
     STIMULUS_JOIN_NOTICE_KEY,
     _build_figure_settings,
     _render_column_mapping_section,
@@ -390,7 +389,14 @@ from scanpath_studio.utils import (
 )
 
 from .dataset_identity import dataset_share_id, unique_name
-from .widget_model import edit_model, widget_render
+from .widget_model import (
+    ModelMenu,
+    commit_deferred_edits,
+    dataset_owner,
+    discard_editor_value,
+    edit_model,
+    widget_render,
+)
 
 try:
     # The desktop app's own *Update & restart* ships with the desktop bundle
@@ -856,14 +862,12 @@ def _render_download_folder_section(host) -> None:
         "New downloads go here unless you choose a folder for a particular dataset. Clear the field to use the default."
     )
     text_col, browse_col = host.columns([4, 1])
-    text_col.text_input(
+    edit_model(
+        text_col.text_input,
         "Download folder",
         key=DOWNLOAD_DIR_KEY,
         placeholder=str(_default_download_folder()),
         label_visibility="collapsed",
-        # Rendered only on the Data page's overview; without this the choice
-        # would be dropped the first run another view is open.
-        persist_state="session",
     )
     browse_col.button(
         # Named for screen readers; the folder icon is all that shows.
@@ -1788,8 +1792,8 @@ def download_folder() -> Path:
     The 🗂️ Data page's *Download folder* (a blank box means the default), else
     :func:`_default_download_folder`. A relative entry anchors like a Data
     directory does, and ``SCANPATH_DATA_ROOT`` confines it the same way."""
-    chosen = str(st.session_state.get(DOWNLOAD_DIR_KEY) or "").strip()
-    if chosen and local_filesystem_enabled():
+    chosen = local_folder_setting(DOWNLOAD_DIR_KEY)
+    if chosen:
         return Path(_resolve_data_dir(chosen))
     return _default_download_folder()
 
@@ -1848,6 +1852,14 @@ def data_root() -> Path | None:
     """The configured allow-root for corpus paths, or ``None`` if unset."""
     raw = os.environ.get(DATA_ROOT_ENV, "").strip()
     return Path(raw).expanduser().resolve() if raw else None
+
+
+def local_folder_setting(key: str, default: str = "") -> str:
+    """A folder committed by a local editor. A hosted session cannot supply one."""
+    if not local_filesystem_enabled():
+        return ""
+    folder = st.session_state.get(key, default)
+    return folder.strip() if isinstance(folder, str) and "\x00" not in folder else ""
 
 
 def active_stimulus_folder() -> tuple[str, str] | None:
@@ -1996,7 +2008,7 @@ def _dataset_dir_input(
     # On a shared deployment the path box is a path-existence oracle, so it
     # isn't rendered at all — the location comes from the server's environment.
     if not local_filesystem_enabled():
-        configured = str(data_root()) if data_root() else _resolve_data_dir(default_dir)
+        configured = _dataset_folder(key_prefix, default_dir)
         cfg.caption(
             f"Reading from the server's configured data location: `{configured}`"
         )
@@ -2023,17 +2035,11 @@ def _dataset_dir_input(
     # state, and passing both makes Streamlit warn.
     st.session_state.setdefault(dir_key, default_dir)
     text_col, browse_col = cfg.columns([4, 1])
-    raw = text_col.text_input(
+    edit_model(
+        text_col.text_input,
         "Data directory",
         help=dir_help,
         key=dir_key,
-        # A typed path must survive a run in which this input doesn't render —
-        # Streamlit drops an unrendered widget's key at end of run, and *every*
-        # one of these inputs renders only while its own corpus is the selected
-        # source, so without this it would silently forget a hand-typed
-        # location as soon as the user looked at another source. One rule here
-        # rather than one call site remembering and three forgetting.
-        persist_state="session",
     )
     # Vertical-align the button with the input (past its label).
     browse_col.markdown("<div style='height:1.7em'></div>", unsafe_allow_html=True)
@@ -2050,12 +2056,12 @@ def _dataset_dir_input(
             st.rerun()
         else:
             cfg.caption("Enter or paste the folder path.")
-    resolved = _resolve_data_dir(raw)
+    resolved = _dataset_folder(key_prefix, default_dir)
     # A relative entry such as the default `data/PoTeC` resolves against the
     # checkout, or in an installed copy against the per-user data home — on
     # Windows `%LOCALAPPDATA%`, a folder the box never names, so a finished
     # download would look lost. Name the folder it actually means.
-    if resolved and resolved != raw.strip():
+    if resolved and resolved != st.session_state[dir_key]:
         cfg.caption(f"Full path: `{resolved}`")
     with cfg.expander("Expected files", expanded=False):
         st.markdown(structure_md)
@@ -2074,8 +2080,8 @@ def _dataset_folder(key_prefix: str, default_dir: str) -> str:
     if not local_filesystem_enabled():
         return str(data_root()) if data_root() else _resolve_data_dir(default_dir)
     dir_key = f"{key_prefix}_dir"
-    typed = str(st.session_state.get(dir_key) or "").strip()
-    if not typed or typed == st.session_state.get(f"{dir_key}_default"):
+    typed = local_folder_setting(dir_key, default_dir)
+    if typed == st.session_state.get(f"{dir_key}_default"):
         typed = default_dir
     return _resolve_data_dir(typed)
 
@@ -5497,7 +5503,8 @@ def render_description_field(host, token: str) -> None:
     )
     # The title carries its help as the dotted underline, not a `?` icon.
     row_label(host, "Description", help_text)
-    host.text_area(
+    ModelMenu(owner=_editor_owner).draw(
+        host.text_area,
         "Description",
         key=key,
         placeholder="What the dataset is: its participants, texts and language.",
@@ -5506,8 +5513,6 @@ def render_description_field(host, token: str) -> None:
         height=80,
         # Read only by Save changes / Cancel, so typing needs no rerun.
         on_change="ignore",
-        # A draft outlives a visit to another view while the editor is open.
-        persist_state="session",
     )
 
 
@@ -5582,27 +5587,27 @@ def render_stimulus_images_fields(
         "under the scanpath. Saved with the dataset. Share links don't include it."
     )
     row_label(host, "Image folder", folder_help)
-    folder = host.text_input(
+    ModelMenu(owner=_editor_owner).draw(
+        host.text_input,
         "Image folder",
         key=folder_key,
         placeholder="/path/to/stimulus-images",
         help=folder_help,
         label_visibility="collapsed",
-        persist_state="session",
     )
     pattern_help = (
         "Use the app's field names in braces: {text_id}, {trial_id} or "
         "{participant_id}. Subfolders work too."
     )
     row_label(host, "Filename pattern", pattern_help)
-    pattern = host.text_input(
+    pattern = ModelMenu(owner=_editor_owner).draw(
+        host.text_input,
         "Filename pattern",
         key=pattern_key,
         help=pattern_help,
         label_visibility="collapsed",
-        persist_state="session",
     )
-    return str(folder or "").strip(), str(pattern or "").strip()
+    return local_folder_setting(folder_key), str(pattern or "").strip()
 
 
 class StimulusImages(NamedTuple):
@@ -5707,6 +5712,8 @@ def with_dataset_stimulus_images(
     (``"cmp_stimulus_images"``) each have a slot of their own, or the two would
     evict each other on every run.
     """
+    if not local_filesystem_enabled():
+        return StimulusImages(words, fixations)
     source = dataset_stimulus_images(token)
     if source is None:
         return StimulusImages(words, fixations)
@@ -5736,6 +5743,8 @@ def render_stimulus_images_preview(
     per frames + folder + pattern, so typing elsewhere on the screen does not
     probe the folder again.
     """
+    if not local_filesystem_enabled():
+        return
     source = stimulus_image_source({"folder": folder, "pattern": pattern})
     if source is None:
         return
@@ -5882,13 +5891,14 @@ def _render_current_dataset(
         # session that had the experimental flag on) opens on the Overview.
         if st.session_state.get(DATA_INSPECTION_KEY) not in panels:
             st.session_state[DATA_INSPECTION_KEY] = "Overview"
-        panel = st.segmented_control(
+        panel = edit_model(
+            st.segmented_control,
             "Inspect dataset",
-            panels,
+            options=panels,
+            vocabulary=tuple(panels),
             required=True,
             label_visibility="collapsed",
             key=DATA_INSPECTION_KEY,
-            persist_state="session",
         )
         if panel == "Data checks":
             render_data_health(
@@ -5955,16 +5965,11 @@ def _apply_builtin_name(token: str) -> None:
     st.session_state[DATASET_ALIASES_KEY] = aliases
 
 
-def _stage_upload_name() -> None:
-    """``on_change`` of **Name** for an upload: hold it for ✅ Save changes.
-
-    Kept in a plain ``_remap_`` key rather than read back off the widget, so it
-    survives whatever the widget's own state does between runs, and is swept
-    with the rest of the edit on Cancel or Save.
-    """
-    st.session_state[EDITOR_PENDING_NAME_KEY] = str(
-        st.session_state.get(EDITOR_NAME_FIELD_KEY) or ""
-    ).strip()
+def _editor_owner() -> tuple:
+    state = st.session_state
+    return state.get("data_source_choice"), (state.get(_EDITOR_SNAPSHOT_KEY) or {}).get(
+        "token"
+    )
 
 
 def render_name_field(host, token: str) -> None:
@@ -5973,28 +5978,21 @@ def render_name_field(host, token: str) -> None:
     Applied by ✅ Save changes with the rest of the edit, and an unsaved change
     until then. The editor stores the label under the dataset’s immutable key.
     """
-    uploaded = token in (st.session_state.get("_datasets") or {})
-    if EDITOR_NAME_FIELD_KEY not in st.session_state:
-        st.session_state[EDITOR_NAME_FIELD_KEY] = st.session_state.get(
-            EDITOR_PENDING_NAME_KEY
-        ) or _dataset_display_name(token)
+    st.session_state.setdefault(EDITOR_NAME_FIELD_KEY, _dataset_display_name(token))
     help_text = (
         "Shown in the list of datasets and the dataset picker. Saved with "
         f"**{ICONS['confirm']} Save changes**."
     )
     row_label(host, "Name", help_text)
-    host.text_input(
+    ModelMenu(owner=_editor_owner).draw(
+        host.text_input,
         "Name",
         key=EDITOR_NAME_FIELD_KEY,
         required=True,
         max_chars=DATASET_NAME_MAX_CHARS,
-        # An upload stages its name on change; a built-in's is read only by
-        # Save changes / Cancel, so it needs no rerun.
-        on_change=_stage_upload_name if uploaded else "ignore",
+        on_change="ignore",
         help=help_text,
         label_visibility="collapsed",
-        # A draft outlives a visit to another view while the editor is open.
-        persist_state="session",
     )
 
 
@@ -6269,6 +6267,7 @@ def editor_staging_dirty() -> bool:
     if not isinstance(snapshot, dict):
         return False
     token = str(snapshot.get("token") or "")
+    commit_deferred_edits(*_stimulus_field_keys(token))
     return bool(
         _description_draft(token) is not None
         or _credit_draft(token) is not None
@@ -6292,6 +6291,7 @@ def commit_editor_staging(token: str) -> None:
     Both the upload editor and the built-in dataset editor call this after
     validating the pending changes.
     """
+    commit_deferred_edits(*_stimulus_field_keys(token))
     if (credit := _credit_draft(token)) is not None:
         dataset_credit.save_credit(st.session_state, token, credit)
     if (text := _description_draft(token)) is not None:
@@ -6318,7 +6318,7 @@ def _drop_editor_drafts() -> None:
             ("dataset_description_", "dataset_credit_", "dataset_stimulus_")
         )
     ]:
-        st.session_state.pop(key, None)
+        discard_editor_value(key)
 
 
 def apply_editor_restore() -> None:
@@ -6361,7 +6361,7 @@ def _close_dataset_editor() -> None:
         st.session_state.pop(key, None)
     # …and the mapping widgets' own answers, which outlive the screen.
     discard_editor_widgets()
-    st.session_state.pop(EDITOR_NAME_FIELD_KEY, None)
+    discard_editor_value(EDITOR_NAME_FIELD_KEY)
     # "Use the current estimate" is a choice for one editing session.
     for key in [k for k in st.session_state if str(k).endswith("_setup_reestimate")]:
         st.session_state.pop(key, None)
@@ -6749,8 +6749,7 @@ def _edit_open_dataset(token: str, *, settings_only: bool = False) -> None:
         # are seeded on open; whatever an editor left behind without Cancel or
         # Save (a switch of dataset, say) is not this edit's. An edit already
         # open keeps its drafts.
-        st.session_state.pop(EDITOR_NAME_FIELD_KEY, None)
-        st.session_state.pop(EDITOR_PENDING_NAME_KEY, None)
+        discard_editor_value(EDITOR_NAME_FIELD_KEY)
         _drop_editor_drafts()
     st.session_state[FOCUS_MAPPING_KEY] = token
     st.session_state[DATASET_EDITOR_OPEN_KEY] = True
@@ -6791,13 +6790,13 @@ def _render_dataset_table_tools(box, rows: list[DatasetRow]) -> list[DatasetRow]
         vertical_alignment="center",
         gap="small",
     )
-    query = tools.text_input(
+    query = edit_model(
+        tools.text_input,
         "Search datasets",
         key=_DATASET_SEARCH_KEY,
         placeholder="Search by name",
         icon=ICONS["search"],
         label_visibility="collapsed",
-        persist_state="session",
         width=240,
     )
     kinds = sorted(
@@ -6805,13 +6804,14 @@ def _render_dataset_table_tools(box, rows: list[DatasetRow]) -> list[DatasetRow]
         key=dataset_table.KIND_ORDER.index,
     )
     picked_kinds = (
-        tools.pills(
+        edit_model(
+            tools.pills,
             "Kind",
-            kinds,
+            options=kinds,
+            vocabulary=tuple(kinds),
             selection_mode="multi",
             key=_DATASET_KIND_FILTER_KEY,
             label_visibility="collapsed",
-            persist_state="session",
         )
         if len(kinds) > 1
         else []
@@ -7551,10 +7551,6 @@ def seed_canvas_state(
     the default seeding), then reads the resolved values back out, so both
     callers agree and neither has to render to learn them.
 
-    Seeding is `controls._pin` (a plain default-if-absent); what keeps these
-    keys alive on a view that never renders their widgets is the widgets' own
-    `persist_state="session"` — see the comment on that block.
-
     Returns:
         Tuple of (canvas_width, canvas_height, base_font_size, font_family,
         line_spacing, scale_text_to_boxes). The text-sizing pair keeps the reading
@@ -8212,11 +8208,15 @@ def _render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
     if error := st.session_state.get("_author_upload_error"):
         st.error(f"Couldn't restore this file: {error}")
     st.session_state.setdefault("author_text", "")
-    text = st.text_area(
+    text = ModelMenu(
+        owner=partial(
+            dataset_owner, "_author_editor_source", "_author_events_editor_revision"
+        )
+    ).draw(
+        st.text_area,
         "Stimulus text",
         key="author_text",
         placeholder="Type or paste the passage you want to draw on.",
-        persist_state="session",
         height=100,
     )
     layout = {**DEFAULT_LAYOUT, **st.session_state.get("_author_layout", {})}
@@ -8590,41 +8590,41 @@ def _preprocessing_settings(host=None) -> dict:
     for key, default in _PREPROC_DEFAULTS.items():
         st.session_state.setdefault(key, default)
     with host if host is not None else st.container():
-        enabled = st.toggle(
+        enabled = edit_model(
+            st.toggle,
             "Enable preprocessing",
             key="global_preproc_enabled",
-            persist_state="session",
             help="Off by default. Excluded rows stay in the data, marked with "
             "the reason.",
         )
-        policy = st.selectbox(
+        policy = edit_model(
+            st.selectbox,
             "Short fixations",
-            ["Off", "Merge", "Merge then discard", "Discard"],
+            options=["Off", "Merge", "Merge then discard", "Discard"],
             key="global_preproc_short_policy",
-            persist_state="session",
             disabled=not enabled,
         )
-        threshold = st.number_input(
+        threshold = edit_model(
+            st.number_input,
             "Short-fixation threshold (ms)",
             min_value=1.0,
             max_value=500.0,
             key="global_preproc_short_threshold_ms",
-            persist_state="session",
             disabled=not enabled or policy == "Off",
         )
-        distance = st.number_input(
+        distance = edit_model(
+            st.number_input,
             "Merge distance (characters)",
             min_value=0.25,
             max_value=10.0,
             step=0.25,
             key="global_preproc_merge_distance_chars",
-            persist_state="session",
             disabled=not enabled or "Merge" not in policy,
         )
-        blink = st.toggle(
+        blink = edit_model(
+            st.toggle,
             "Exclude blink-adjacent fixations",
             key="global_preproc_blink_adjacent",
-            persist_state="session",
             disabled=not enabled,
         )
         if st.button("Recompute preprocessing", disabled=not enabled):

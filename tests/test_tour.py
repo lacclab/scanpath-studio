@@ -577,7 +577,7 @@ class TestUseCaseTutorials:
             DATASET_EDITOR_OPEN_KEY,
         )
         from scanpath_studio.tabs import EDITOR_NAME_FIELD_KEY
-        from tests.conftest import APP_SCRIPT, pin_data_view
+        from tests.conftest import APP_SCRIPT, editor_key, pin_data_view
 
         at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
         at.query_params["ui"] = "essentials"
@@ -604,7 +604,10 @@ class TestUseCaseTutorials:
         assert at.session_state[DATA_INSPECTION_KEY] == panel
         assert at.session_state[DATASET_EDITOR_OPEN_KEY] is editing
         if editing:
-            assert at.text_input(key=EDITOR_NAME_FIELD_KEY).value == "Unfinished edit"
+            assert (
+                at.text_input(key=editor_key(at, EDITOR_NAME_FIELD_KEY)).value
+                == "Unfinished edit"
+            )
         assert at.session_state["ui_mode"] == "essentials"
 
     def test_paused_guide_can_exit_and_restore_mode(self):

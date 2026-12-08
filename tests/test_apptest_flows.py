@@ -165,7 +165,9 @@ def _frames_with(at: AppTest, *columns: str) -> list[pd.DataFrame]:
 
 
 def _inspect_tables(at: AppTest) -> None:
-    at.segmented_control(key="data_inspection_panel").set_value("Tables")
+    at.segmented_control(key=editor_key(at, "data_inspection_panel")).set_value(
+        "Tables"
+    )
     _rerun(at, view=VIEW_DATA)
     _clean(at, "inspecting tables")
 
@@ -213,7 +215,10 @@ class TestColumnMappingOverrideFlow:
         # selectbox itself; no read-only table repeats it underneath. ✅ Save
         # changes closed the editor, so open it again to read the panel.
         open_dataset_editor(at)
-        assert at.selectbox(key="col_map_words_text").value == "universal_pos"
+        assert (
+            at.selectbox(key=editor_key(at, "col_map_words_text")).value
+            == "universal_pos"
+        )
         # The panel says the auto-detected pick was overridden — on the ✨
         # flag's tooltip, so it is the `data-tip` that carries it, not a
         # caption.
@@ -270,7 +275,10 @@ class TestColumnMappingOverrideFlow:
         )
         assert _fixation_durations(at)[:5] == after_expected
         open_dataset_editor(at)
-        assert at.selectbox(key="col_map_fix_duration").value == "NEXT_SAC_AMPLITUDE"
+        assert (
+            at.selectbox(key=editor_key(at, "col_map_fix_duration")).value
+            == "NEXT_SAC_AMPLITUDE"
+        )
 
     def test_clearing_a_required_field_shows_guidance_and_recovers(self):
         # A mapping with a *required* field un-mapped — what a restored
@@ -292,7 +300,7 @@ class TestColumnMappingOverrideFlow:
         # The mapping control stays editable on ✏️ Edit dataset, beside the
         # raw (un-normalized) words table to choose the column from.
         open_dataset_editor(at)
-        assert "col_map_words_word_id" in {s.key for s in at.selectbox}
+        assert at.selectbox(key=editor_key(at, "col_map_words_word_id"))
         assert _frames_with(at, "IA_ID", "IA_LABEL"), "raw words table not shown"
 
         edit_builtin_mapping(at, {"col_map_words_word_id": "IA_ID"})
@@ -1134,7 +1142,9 @@ class TestAddDatasetMenu:
         assert not any(t.key == "author_text" for t in at.text_area)
         _open_editor()
         if source == AUTHOR_CHOICE:
-            at.text_area(key="author_text").set_value("My example text").run()
+            at.text_area(key=editor_key(at, "author_text")).set_value(
+                "My example text"
+            ).run()
             at.button(key=f"author_reset_fixations_{source}").click().run()
         at.text_input(key=f"author_dataset_name_{source}").set_value("My example").run(
             timeout=60
@@ -1167,14 +1177,22 @@ class TestAddDatasetMenu:
         at.session_state["_author_editing"] = MANUAL_SAMPLE_CHOICE
         at.run(timeout=60)
         _clean(at)
-        assert at.text_area(key="author_text").value == "The cat sat\non the mat."
+        assert (
+            at.text_area(key=editor_key(at, "author_text")).value
+            == "The cat sat\non the mat."
+        )
         assert not any("Plot controls" in h.value for h in at.subheader)
         assert not any(s.label.startswith("Select trial") for s in at.selectbox)
-        at.text_area(key="author_text").set_value("An edited example.").run(timeout=60)
+        at.text_area(key=editor_key(at, "author_text")).set_value(
+            "An edited example."
+        ).run(timeout=60)
         _rerun(at, view=VIEW_DATA)
         at.button(key="create_manual_scanpath_btn").click().run(timeout=60)
         _clean(at)
-        assert at.text_area(key="author_text").value != "An edited example."
+        assert (
+            at.text_area(key=editor_key(at, "author_text")).value
+            != "An edited example."
+        )
         _rerun(at, view=VIEW_DATA)
         _clean(at)
         assert _dataset_names(at)
@@ -1192,7 +1210,10 @@ class TestAddDatasetMenu:
         at.session_state["_author_editing"] = MANUAL_SAMPLE_CHOICE
         at.run(timeout=60)
         _clean(at)
-        assert at.text_area(key="author_text").value == "An edited example."
+        assert (
+            at.text_area(key=editor_key(at, "author_text")).value
+            == "An edited example."
+        )
 
     def test_manual_action_opens_the_editor_and_keeps_the_draft(self):
         at = _boot(synthetic=True)
@@ -1203,14 +1224,17 @@ class TestAddDatasetMenu:
         assert not any("Plot controls" in h.value for h in at.subheader)
         assert not any(s.label.startswith("Select trial") for s in at.selectbox)
         authored = at.session_state["_authored_events_frame"].copy()
-        at.text_area(key="author_text").set_value("A small manual trial.").run(
-            timeout=60
-        )
+        at.text_area(key=editor_key(at, "author_text")).set_value(
+            "A small manual trial."
+        ).run(timeout=60)
         _rerun(at, view="Corpus Analysis")
         at.selectbox(key="data_source_picker").select("Bundled demo").run(timeout=60)
         at.button(key="add_manual_dataset_btn").click().run(timeout=60)
         _clean(at)
-        assert at.text_area(key="author_text").value == "A small manual trial."
+        assert (
+            at.text_area(key=editor_key(at, "author_text")).value
+            == "A small manual trial."
+        )
         # Editing the text keeps the authored fixations rather than reseeding.
         kept = at.session_state["_authored_events_frame"]
         assert kept[["fixation_id", "x", "y"]].equals(
@@ -1261,7 +1285,7 @@ class TestAuthoringEditorFlow:
         at = AppTest.from_file(APP_SCRIPT)
         at.session_state["data_source_choice"] = AUTHOR_CHOICE
         at.run(timeout=60)
-        at.text_area(key="author_text").set_value(
+        at.text_area(key=editor_key(at, "author_text")).set_value(
             "Reading unfolds through several words."
         ).run()
         at.button(key=f"author_reset_fixations_{AUTHOR_CHOICE}").click().run()

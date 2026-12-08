@@ -364,6 +364,28 @@ def test_a_second_table_link_keeps_its_scroll_position(browser):
         sync_api.expect(page.get_by_role("heading", name="Texts")).to_be_in_viewport()
 
 
+def test_dataset_editor_saves_or_discards_the_text_typed_with_the_click(
+    app_url, browser
+):
+    with browser.new_context() as context:
+        page = context.new_page()
+        page.goto(f"{app_url}/data?source=demo")
+        edit = page.get_by_role("button", name="Edit dataset", exact=True)
+        description = page.get_by_role("textbox", name="Description", exact=True)
+        edit.click()
+        _settle(page)
+        description.fill("Two readers in the pilot.")
+        page.get_by_role("button", name="Save changes", exact=True).click()
+        edit.click()
+        sync_api.expect(description).to_have_value("Two readers in the pilot.")
+        _settle(page)
+        description.fill("Discard this description.")
+        page.get_by_role("button", name="✕ Cancel", exact=True).click()
+        page.get_by_role("button", name="✕ Leave", exact=True).click()
+        edit.click()
+        sync_api.expect(description).to_have_value("Two readers in the pilot.")
+
+
 def test_dataset_editor_can_remove_an_uploaded_metadata_file_by_name(app_url, browser):
     with browser.new_context() as context:
         page = context.new_page()
@@ -1445,7 +1467,9 @@ def test_upload_blocker_focuses_duration_then_shows_two_conversions(app_url, bro
                 "buffer": b"participant_id,trial_id,x,y,looking [s]\np1,t1,20,30,0.12\np1,t1,23,35,0.245\n",
             }
         )
-        field = page.locator(".st-key-col_map_fix_duration input:not([type=hidden])")
+        field = page.locator(
+            ".st-key-col_map_fix_duration_cell input:not([type=hidden])"
+        )
         field.wait_for()
         _settle(page)
         page.get_by_role("button", name="Add dataset", exact=True).click()

@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from tests.conftest import is_restored
+from tests.conftest import editor_key, is_restored
 
 
 def _editor_app(kind: str = "fixations") -> None:
@@ -111,7 +111,9 @@ def test_saving_a_changed_mapping_requests_a_trial_identity_check():
     from tests.conftest import armed_dialog
 
     at = AppTest.from_function(_editor_app).run()
-    at.multiselect(key="remap_Probe_fixations_trial").set_value(["item"]).run()
+    at.multiselect(key=editor_key(at, "remap_Probe_fixations_trial")).set_value(
+        ["item"]
+    ).run()
     assert armed_dialog(at) is None
     next(button for button in at.button if button.label == "Save").click().run()
     assert not at.exception
@@ -121,10 +123,12 @@ def test_saving_a_changed_mapping_requests_a_trial_identity_check():
 class TestCancelledMappingDoesNotReturn:
     def test_a_cancelled_x_pick_reopens_on_the_saved_column(self):
         at = AppTest.from_function(_editor_app).run()
-        at.selectbox(key="remap_Probe_fixations_x").set_value("alternative").run()
+        at.selectbox(key=editor_key(at, "remap_Probe_fixations_x")).set_value(
+            "alternative"
+        ).run()
         assert at.session_state["_remap_dirty"]
         _close_and_reopen(at)
-        assert at.selectbox(key="remap_Probe_fixations_x").value == "x"
+        assert at.selectbox(key=editor_key(at, "remap_Probe_fixations_x")).value == "x"
         assert at.session_state["pending_probe"]["fixations"]["x"] == "x"
         assert not at.session_state["_remap_dirty"]
         # Saving the untouched reopened editor keeps the stored values.
@@ -145,18 +149,23 @@ class TestCancelledMappingDoesNotReturn:
 
     def test_a_draft_survives_reruns_within_one_edit(self):
         at = AppTest.from_function(_editor_app).run()
-        at.selectbox(key="remap_Probe_fixations_x").set_value("alternative").run()
+        at.selectbox(key=editor_key(at, "remap_Probe_fixations_x")).set_value(
+            "alternative"
+        ).run()
         at.run()
-        assert at.selectbox(key="remap_Probe_fixations_x").value == "alternative"
+        assert (
+            at.selectbox(key=editor_key(at, "remap_Probe_fixations_x")).value
+            == "alternative"
+        )
         assert at.session_state["_remap_dirty"]
 
     def test_a_cancelled_composite_trial_id_comes_back_composed(self):
         at = AppTest.from_function(_editor_app).run()
-        trial = at.multiselect(key="remap_Probe_fixations_trial")
+        trial = at.multiselect(key=editor_key(at, "remap_Probe_fixations_trial"))
         assert list(trial.value) == ["item", "block"]
         trial.set_value(["item"]).run()
         _close_and_reopen(at)
-        trial = at.multiselect(key="remap_Probe_fixations_trial")
+        trial = at.multiselect(key=editor_key(at, "remap_Probe_fixations_trial"))
         assert list(trial.value) == ["item", "block"]
         assert not at.session_state["_remap_dirty"]
 
@@ -165,23 +174,28 @@ class TestCancelledMappingDoesNotReturn:
         # so the measure is the Words edit to cancel here.
         at = AppTest.from_function(_editor_app, kwargs={"kind": "words"}).run()
         assert not at.exception
-        measure = at.selectbox(key="remap_Probe_words_measure_tfd")
+        measure = at.selectbox(key=editor_key(at, "remap_Probe_words_measure_tfd"))
         assert measure.value == "total_fixation_duration_ms"
         measure.set_value(None).run()
         assert at.session_state["_remap_dirty"]
         _close_and_reopen(at)
         assert (
-            at.selectbox(key="remap_Probe_words_measure_tfd").value
+            at.selectbox(key=editor_key(at, "remap_Probe_words_measure_tfd")).value
             == "total_fixation_duration_ms"
         )
-        assert at.radio(key="remap_Probe_words_box_format").value == "Origin + size"
+        assert (
+            at.radio(key=editor_key(at, "remap_Probe_words_box_format")).value
+            == "Origin + size"
+        )
         assert not at.session_state["_remap_dirty"]
 
     def test_touch_marks_from_a_cancelled_edit_are_dropped(self):
         from scanpath_studio.controls import TOUCHED_FIELDS_KEY
 
         at = AppTest.from_function(_editor_app).run()
-        at.selectbox(key="remap_Probe_fixations_x").set_value("alternative").run()
+        at.selectbox(key=editor_key(at, "remap_Probe_fixations_x")).set_value(
+            "alternative"
+        ).run()
         assert "remap_Probe_fixations_x" in at.session_state[TOUCHED_FIELDS_KEY]
         _close_and_reopen(at)
         touched = at.session_state[TOUCHED_FIELDS_KEY]
@@ -290,7 +304,9 @@ class TestAnInvalidStoredMappingIsReportedNotRaised:
 
     def test_a_blocked_save_is_not_repeated_in_every_field(self):
         at = AppTest.from_function(_editor_app).run()
-        at.selectbox(key="remap_Probe_fixations_x").set_value(None).run()
+        at.selectbox(key=editor_key(at, "remap_Probe_fixations_x")).set_value(
+            None
+        ).run()
         at.button[2].click().run()
         assert at.session_state["_remap_problems"]["fixations"]
         assert not any("Fix these" in warning.value for warning in at.warning)
@@ -739,7 +755,11 @@ class TestAStoredWordBoxCannotBeMappedAsEdges:
 
         at = AppTest.from_function(_editor_app, args=("words",)).run()
         assert not at.exception
-        (radio,) = [r for r in at.radio if r.key == "remap_Probe_words_box_format"]
+        (radio,) = [
+            r
+            for r in at.radio
+            if r.key == editor_key(at, "remap_Probe_words_box_format")
+        ]
         assert radio.disabled
         assert radio.value == "Origin + size"
         assert any(STORED_BOX_FORMAT_REASON in c.value for c in at.caption)
@@ -758,7 +778,11 @@ class TestAStoredWordBoxCannotBeMappedAsEdges:
     def test_a_words_table_being_added_can_still_be_edges(self):
         at = AppTest.from_function(_editor_with_added_words_app).run()
         assert not at.exception
-        radios = [r for r in at.radio if r.key == "remap_Probe_words_add_box_format"]
+        radios = [
+            r
+            for r in at.radio
+            if r.key == editor_key(at, "remap_Probe_words_add_box_format")
+        ]
         assert radios, [r.key for r in at.radio]
         assert not radios[0].disabled
         assert radios[0].value == "Edges"
@@ -807,7 +831,9 @@ def test_replacing_a_metadata_upload_drops_the_previous_mapping():
     ).run()
     assert not at.exception
     assert md.TRIAL_SESSION_KEY not in at.session_state
-    at.multiselect(key="trial_metadata_id_column").set_value(["custom"]).run()
+    at.multiselect(key=editor_key(at, "trial_metadata_id_column")).set_value(
+        ["custom"]
+    ).run()
     assert at.session_state[md.TRIAL_SESSION_KEY].names == ("current",)
     at.file_uploader[0].set_value(
         [("broken.parquet", b"invalid", "application/octet-stream")]

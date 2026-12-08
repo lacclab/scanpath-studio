@@ -23,6 +23,7 @@ from scanpath_studio.authoring import (
     stale_target_words,
     unresolved_targets,
 )
+from tests.conftest import editor_key
 
 
 def authoring_app():
@@ -38,7 +39,7 @@ def authoring_app():
 
 def _custom_draft() -> AppTest:
     at = AppTest.from_function(authoring_app, default_timeout=30).run()
-    at.text_area(key="author_text").set_value("Read it twice.").run()
+    at.text_area(key=editor_key(at, "author_text")).set_value("Read it twice.").run()
     _button(at, "Reset to one fixation per word").click().run()
     events = at.session_state["_authored_events_frame"].head(2).copy()
     events.loc[0, ["x", "duration_ms"]] = [777.0, 987.0]
@@ -63,7 +64,7 @@ def _button(at: AppTest, label: str):
 def test_a_punctuation_edit_keeps_every_authored_fixation():
     at = _custom_draft()
     before = _fixations(at)
-    text = at.text_area(key="author_text")
+    text = at.text_area(key=editor_key(at, "author_text"))
     text.set_value(text.value + "!").run()
     assert not at.exception
     assert _fixations(at) == before
@@ -74,7 +75,9 @@ def test_a_punctuation_edit_keeps_every_authored_fixation():
 def test_a_reflow_flags_stale_targets_instead_of_moving_anything():
     at = _custom_draft()
     before = _fixations(at)
-    at.text_area(key="author_text").set_value("Something else entirely").run()
+    at.text_area(key=editor_key(at, "author_text")).set_value(
+        "Something else entirely"
+    ).run()
     assert _fixations(at) == before
     warning = next(w.value for w in at.warning if "target word" in w.value)
     assert "fixation 1 → word 1" in warning and "fixation 2 → word 2" in warning
@@ -86,10 +89,12 @@ def test_a_reflow_flags_stale_targets_instead_of_moving_anything():
 
 def test_putting_the_text_back_resolves_the_flag():
     at = _custom_draft()
-    original = at.text_area(key="author_text").value
-    at.text_area(key="author_text").set_value("Something else entirely").run()
+    original = at.text_area(key=editor_key(at, "author_text")).value
+    at.text_area(key=editor_key(at, "author_text")).set_value(
+        "Something else entirely"
+    ).run()
     assert any("target word" in w.value for w in at.warning)
-    at.text_area(key="author_text").set_value(original).run()
+    at.text_area(key=editor_key(at, "author_text")).set_value(original).run()
     assert not any("target word" in w.value for w in at.warning)
 
 
@@ -108,11 +113,13 @@ def test_reset_is_explicit_and_restore_brings_the_draft_back():
 
 def test_redo_and_undo_restore_target_warnings_with_the_draft():
     at = _custom_draft()
-    original = at.text_area(key="author_text").value
-    at.text_area(key="author_text").set_value("Different words here").run()
+    original = at.text_area(key=editor_key(at, "author_text")).value
+    at.text_area(key=editor_key(at, "author_text")).set_value(
+        "Different words here"
+    ).run()
     warning = next(w.value for w in at.warning if "target word" in w.value)
     _button(at, "Undo").click().run()
-    assert at.text_area(key="author_text").value == original
+    assert at.text_area(key=editor_key(at, "author_text")).value == original
     _button(at, "Redo").click().run()
     assert any(w.value == warning for w in at.warning)
     _button(at, "Clear those target words").click().run()
@@ -149,7 +156,7 @@ def test_the_downloaded_file_round_trips(tmp_path):
     payload = at.session_state["_author_save_payload"]["authoring"]
     assert download.proto.label == "Download draft (JSON)"
     document = parse_authoring_document(payload)
-    assert document.text == at.text_area(key="author_text").value
+    assert document.text == at.text_area(key=editor_key(at, "author_text")).value
     events = document.events
     assert list(events["fixation_id"]) == [1, 2]
     assert events.loc[0, "x"] == 777.0 and events.loc[0, "duration_ms"] == 987.0

@@ -216,6 +216,7 @@ from .utils import (
     split_reading_key,
 )
 from .view_request import LINK_ALIASES, ViewRequest, encode_link, link_params
+from .widget_model import edit_model
 
 # URL query-param → session_state key map for the deep-link API. Used by
 # `_apply_url_preset()` to preset widgets when the page is opened from an
@@ -4474,10 +4475,10 @@ def _render_share_body(
         "trial with your visualization settings."
     )
     if visible:
-        st.checkbox(
+        edit_model(
+            st.checkbox,
             "Open Prepare figure for export with this link",
             key="share_prepare_figure",
-            persist_state="session",
         )
     query, caveats = _build_share_query(data_choice)
     # Keep the rendered value inspectable in AppTest without duplicating the

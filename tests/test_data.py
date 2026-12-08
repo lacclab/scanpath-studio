@@ -2396,6 +2396,8 @@ class TestVendorUnitsAreRead:
             ("start timestamp [ns]", 1e-6),  # Pupil Labs Neon
             ("Fixation Duration [ms]", 1.0),
             ("duration (s)", 1000.0),
+            ("duration (source) [ μs ]  ", 1e-3),
+            ("duration (s) in report", 1.0),
             ("FPOGD", 1000.0),  # Gazepoint: seconds, by the manual
             ("start_timestamp", 1000.0),  # Pupil Labs Core: seconds
             ("CURRENT_FIX_DURATION", 1.0),

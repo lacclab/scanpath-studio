@@ -21,6 +21,7 @@ from scanpath_studio.constants import _VIEW_SCANPATH, ICONS
 from tests.conftest import (
     APP_SCRIPT,
     edit_builtin_mapping,
+    editor_key,
     open_data_view,
     open_dataset_editor,
     pin_data_view,
@@ -78,7 +79,10 @@ def test_the_rejected_mapping_stays_editable_so_it_can_be_undone():
     # The panel that made the mistake is still in ✏️ Edit dataset, still
     # holding it.
     open_dataset_editor(at, timeout=180)
-    assert at.selectbox(key="col_map_fix_screen_id").value == BOGUS_SCREEN_COLUMN
+    assert (
+        at.selectbox(key=editor_key(at, "col_map_fix_screen_id")).value
+        == BOGUS_SCREEN_COLUMN
+    )
 
     _remap(at, {"col_map_fix_screen_id": DEMO_SCREEN_COLUMN})
 
@@ -290,7 +294,7 @@ def test_a_blank_fixation_word_id_beside_text_ones_is_not_warned_about(monkeypat
         keep_xy=True,
     )
 
-    assert at.selectbox(key="col_map_fix_word_id").value == "word_id"
+    assert at.selectbox(key=editor_key(at, "col_map_fix_word_id")).value == "word_id"
     assert not [w.value for w in at.warning if "Word IDs are numbers" in w.value]
 
 

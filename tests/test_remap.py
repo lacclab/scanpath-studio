@@ -15,6 +15,7 @@ from scanpath_studio.data import (
     remap_normalized_frame,
 )
 from scanpath_studio.data_fields import TableKind
+from tests.conftest import editor_key
 
 
 def _raw_fixations() -> pd.DataFrame:
@@ -611,14 +612,14 @@ class TestStimulusLevelWordsRemap:
         st.session_state["data_source_choice"] = "study"
         st.session_state["_datasets"] = {"study": entry}
         st.session_state["_remap_pending_schemas"] = pending
-        st.session_state[tabs.EDITOR_PENDING_NAME_KEY] = "Pilot study"
+        st.session_state[tabs.EDITOR_NAME_FIELD_KEY] = "Pilot study"
         tabs._apply_remap()
         assert not st.session_state.get("_remap_problems")
         assert set(st.session_state["_datasets"]) == {"study"}
         assert tabs._dataset_label("study") == "Pilot study"
         assert st.session_state["_remap_applied"] == "study"
         # The edit is over: the staged name goes with the rest of it.
-        assert tabs.EDITOR_PENDING_NAME_KEY not in st.session_state
+        assert tabs.EDITOR_NAME_FIELD_KEY not in st.session_state
 
     def test_a_fixations_table_added_to_a_words_only_dataset_gets_the_boxes(self):
         """Adding the missing fixations on the edit screen harmonizes
@@ -1171,7 +1172,9 @@ class TestEditorSetupExport:
         editor = AppTest.from_function(_setup_file_editor_app, default_timeout=30)
         editor.run()
         assert not editor.exception, editor.exception
-        editor.selectbox(key="remap_Lab_fixations_x").set_value("alt_x").run()
+        editor.selectbox(key=editor_key(editor, "remap_Lab_fixations_x")).set_value(
+            "alt_x"
+        ).run()
         assert not editor.exception, editor.exception
         config = editor.session_state["config"]
         assert config["column_mapping_notes"] == []
@@ -1589,7 +1592,9 @@ class TestEditorEstimateUsesPendingMapping:
 
         at = AppTest.from_function(_setup_file_editor_app, default_timeout=30)
         at.run()
-        at.selectbox(key="remap_Lab_fixations_x").set_value("alt_x").run()
+        at.selectbox(key=editor_key(at, "remap_Lab_fixations_x")).set_value(
+            "alt_x"
+        ).run()
         at.segmented_control(key="edit_Lab_setup_screen_mode").set_value(
             "Estimate from my data"
         ).run()
@@ -1732,7 +1737,9 @@ class TestPendingChangePreview:
         at = AppTest.from_function(_setup_file_editor_app, default_timeout=30)
         at.run()
         assert not [m for m in at.markdown if "What Save changes will do" in m.value]
-        at.selectbox(key="remap_Lab_fixations_x").set_value("alt_x").run()
+        at.selectbox(key=editor_key(at, "remap_Lab_fixations_x")).set_value(
+            "alt_x"
+        ).run()
         assert not at.exception, at.exception
         preview = next(m.value for m in at.markdown if "Fixations · X" in m.value)
         assert "`30` → `333`" in preview

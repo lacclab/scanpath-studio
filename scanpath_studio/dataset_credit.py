@@ -50,16 +50,18 @@ def save_credit(state, token: str, values: dict) -> None:
 
 def credit_fields(host, state, prefix: str, initial: dict | None = None) -> None:
     """Edit a draft; Add dataset and Save changes decide when it is committed."""
+    from .widget_model import edit_model
+
     with host.expander("Dataset citation (optional)") as box:
         for key, label in FIELDS.items():
             widget = f"{prefix}_{key}"
             state.setdefault(widget, (initial or {}).get(key, ""))
             if key in ("authors", "credit"):
-                box.text_area(
+                edit_model(
+                    box.text_area,
                     label,
                     key=widget,
                     height=68,
-                    persist_state="session",
                     on_change="ignore",
                     help=(
                         "Enter one author or lab per line."
@@ -68,9 +70,7 @@ def credit_fields(host, state, prefix: str, initial: dict | None = None) -> None
                     ),
                 )
             else:
-                box.text_input(
-                    label, key=widget, persist_state="session", on_change="ignore"
-                )
+                edit_model(box.text_input, label, key=widget, on_change="ignore")
 
 
 def references(state) -> list[dict]:

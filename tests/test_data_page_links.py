@@ -9,7 +9,7 @@ from scanpath_studio.constants import (
     DATA_INSPECTION_KEY,
     SUBTAB_ANNOTATIONS,
 )
-from tests.conftest import APP_SCRIPT, pin_view
+from tests.conftest import APP_SCRIPT, editor_key, pin_view
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 
@@ -25,7 +25,7 @@ def _assert_on_data_panel(at, panel: str) -> None:
     assert not at.exception, at.exception
     assert at.session_state["main_nav"] == _VIEW_DATA
     assert at.session_state[DATA_INSPECTION_KEY] == panel
-    assert at.segmented_control(key=DATA_INSPECTION_KEY).value == panel
+    assert at.segmented_control(key=editor_key(at, DATA_INSPECTION_KEY)).value == panel
 
 
 @pytest.mark.timeout(240)

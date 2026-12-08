@@ -18,7 +18,7 @@ from scanpath_studio.wizard import (
     case_only_matches,
     merge_boxes_hint,
 )
-from tests.conftest import APP_SCRIPT, answer_setup_step
+from tests.conftest import APP_SCRIPT, answer_setup_step, editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -236,7 +236,7 @@ class TestApplyMapsDerivedIds:
     def test_a_field_cleared_by_hand_stays_empty(self, monkeypatch):
         _named_tables(monkeypatch, stimulus="alpha")
         at = _apply(_run(_wizard()))
-        at.multiselect(key="col_map_fix_participant").set_value([])
+        at.multiselect(key=editor_key(at, "col_map_fix_participant")).set_value([])
         _run(at)
         _apply(at)
         assert at.session_state["col_map_fix_participant"] == []

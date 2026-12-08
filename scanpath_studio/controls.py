@@ -181,6 +181,7 @@ from .viz_history import Design, PlotHistory
 from .widget_model import (
     ModelMenu,
     begin_widget_render,
+    dataset_owner,
     edit_model,
     retire_model_editor,
 )
@@ -2762,6 +2763,20 @@ def _mapped_columns_key(state_key_prefix: str) -> str:
     return f"_mapped_columns_{state_key_prefix}"
 
 
+def mapping_editor(prefix: str) -> ModelMenu:
+    """Scope a column picker to the table and files it was drawn for."""
+
+    def owner() -> tuple:
+        files = st.session_state.get(f"{prefix}_upload") or ()
+        uploads = files if isinstance(files, (list, tuple)) else (files,)
+        return (
+            *dataset_owner(_mapped_columns_key(prefix)),
+            tuple(getattr(f, "file_id", None) for f in uploads),
+        )
+
+    return ModelMenu(owner=owner)
+
+
 def claim_mapping(state_key_prefix: str, dataset: object) -> None:
     """Record that ``state_key_prefix``'s keys now describe ``dataset``.
 
@@ -2957,7 +2972,7 @@ def column_mapping_from_state(
     as the widgets settle them (the same seeding, the same stale-pick clearing,
     the same dataset scoping), so opening the panels later shows what this
     returned, and a mapping made in the panels keeps applying while they are
-    closed — their widgets keep their keys through ``persist_state="session"``.
+    closed because the panels edit the same plain session values.
     """
     forget_mapping_for_other_table(df, state_key_prefix, field_specs, dataset=dataset)
     options = _mapping_options(df, state_key_prefix)
@@ -3048,8 +3063,9 @@ def column_mapping_ui(
 
     # ✏️ Edit dataset offers the stored *canonical* columns; the caller
     # passes the dataset's own names for them. The values stay canonical.
-    def _option_label(column) -> str:
-        return (option_labels or {}).get(column, column)
+    labels = {column: (option_labels or {}).get(column, column) for column in options}
+    vocabulary = tuple(labels.items())
+    editor = mapping_editor(state_key_prefix)
 
     expanded = bool(expand_on_problem and problems)
     # Field colour: which rows *must* be filled, and whether the user has
@@ -3174,26 +3190,23 @@ def column_mapping_ui(
         # rather than a `"(none)"` sentinel option, and the ✕ sits *inside*
         # the control instead of beside it.
         _seed_select_key(state_key, default, options)
-        chosen = field_col.selectbox(
+        selected = editor.draw(
+            field_col.selectbox,
             field_label,
             options=options,
-            format_func=_option_label,
+            format_func=labels.__getitem__,
+            vocabulary=vocabulary,
             index=None,
             placeholder=_UNMAPPED_PLACEHOLDER,
             key=state_key,
             help=help_text,
             label_visibility="collapsed",
-            # The editor lives on the Data page, but the mapping drives
-            # `prepare_data` on every view. Without this, Streamlit drops the key
-            # at the end of any run in which the widget did not render and the
-            # mapping reverts to auto-detection the moment the user clicks over to
-            # Scanpath.
-            persist_state="session",
             # Marks the field as *decided by a person*, which is what takes it
             # out of amber even when the value is identical.
-            on_change=_mark_field_touched,
-            args=(state_key,),
+            on_change=partial(_mark_field_touched, state_key),
         )
+        # A mapping can only reference a column offered by this table's header.
+        chosen = selected if selected in labels else None
         # Surface what auto-detection found for this field, flag when the
         # user has overridden it, and carry the row's colour so its state is
         # readable without parsing the sentence. `(none)` gets its own
@@ -3209,7 +3222,9 @@ def column_mapping_ui(
         )
         if option_labels and default and hover:
             # "currently mapped `duration_ms`" names the user's column.
-            hover = hover.replace(f"`{default}`", f"`{_option_label(default)}`")
+            hover = hover.replace(
+                f"`{default}`", f"`{option_labels.get(default, default)}`"
+            )
         # A numeric field mapped to a column of words is the one mapping
         # mistake that still loads: say so at the field, in red, as well as
         # above ✅ Add dataset.
@@ -3371,13 +3386,13 @@ def column_mapping_ui(
                 )
             # `st.radio` cannot disable one option, so a locked format
             # disables the whole radio and says why under it.
-            chosen = head.radio(
+            chosen = editor.draw(
+                head.radio,
                 "Coordinate format",
                 options=list(_BOX_SUBFIELDS),
                 key=fmt_key,
                 horizontal=True,
                 label_visibility="collapsed",
-                persist_state="session",
                 disabled=box_format_lock is not None,
                 help=box_format_lock,
             )
@@ -3394,7 +3409,8 @@ def column_mapping_ui(
             # has something to colour when this required field is left empty.
             cell_key = f"{state_key_prefix}_{spec['key']}_cell"
             field_col = field_col.container(key=cell_key)
-            chosen_cols = field_col.multiselect(
+            chosen_cols = editor.draw(
+                field_col.multiselect,
                 label,
                 # The same widened list `_selectbox` uses (`options`,
                 # closed over from the outer scope), not `df.columns` again:
@@ -3403,14 +3419,13 @@ def column_mapping_ui(
                 # joined into one id — the composable columns are exactly the
                 # ones a narrowed parse is most likely to have left out.
                 options=options,
-                format_func=_option_label,
+                format_func=labels.__getitem__,
+                vocabulary=vocabulary,
                 key=state_key,
                 help=spec.get("help"),
                 label_visibility="collapsed",
                 select_all=False,  # an id is a few columns, never all
-                persist_state="session",
-                on_change=_mark_field_touched,
-                args=(state_key,),
+                on_change=partial(_mark_field_touched, state_key),
             )
             # The same amber / ✨-confirm / red rule the selects get
             # (red when required and empty after an add was attempted).
@@ -4500,20 +4515,8 @@ def render_pattern_input(
 def _pin(key: str, default) -> None:
     """Seed ``key``'s default if it has none yet. Never overwrites.
 
-    This is the *first value* half of the widget-state contract. The other half
-    — keeping that value alive through runs where the widget doesn't render, and
-    pushing it to the browser when the widget finally mounts — is Streamlit's:
-    every widget on these keys passes ``persist_state="session"``, which
-    preserves the value while unmounted and marks it as changed on remount so
-    the frontend adopts it. Without it, a control whose popover first opens on a
-    *later* run mounts at its proto default — nothing pressed on a segmented
-    control, black on a colour picker. Keep the kwarg when adding a widget on a
-    ``global_*`` / ``single_*`` / ``cmp{idx}_*`` key — it is what makes this a
-    plain ``setdefault``.
-
-    Safe only because no viz widget passes ``value=``/``index=`` (see
-    ``_seed_viz_state``); adding one would fight the stored value *and* log
-    Streamlit's "default value but also set via Session State API" warning.
+    Controls read the model when they mount. A link, settings file or history
+    edit can change that value while its widget is closed.
 
     A **list** default is copied on the way in: ``_VIZ_WIDGET_DEFAULTS`` is a
     module-level table, so seeding a multiselect (``global_saccade_classes``)
@@ -4590,9 +4593,8 @@ def _seed_compare_styles() -> None:
     """Seed the per-scanpath comparison styling keys (so the collected dicts have
     values even when the relevant layer popover isn't open this run).
 
-    Seeding is all that is needed: the widgets themselves carry
-    ``persist_state="session"``, which keeps the value alive through the runs
-    where the popover isn't open."""
+    The layer editors read the same values when their popovers open.
+    """
     for key, default in compare_style_defaults().items():
         if not key.endswith(
             (
@@ -5644,17 +5646,9 @@ def _seed_viz_state(
     Both ``render_plot_controls`` (which renders the widgets) and
     ``viz_settings_from_state`` (the non-rendering reader used by the Corpus view
     and the settings file) call this first, so the controls and their
-    consumers can't drift. The widgets render WITHOUT a ``value=``/``index=``
-    argument and rely on these defaults, which keeps their keys programmatically
-    settable (deep links / plot-config restore) without Streamlit's "default
-    value but also set via Session State API" warning.
-
-    Seeding only — keeping a stored value alive through a run where its widget
-    doesn't render is the widgets' own ``persist_state="session"``, so
-    this is safe to call both before rendering (``render_plot_controls``) and after
-    (``app.main`` re-reads the settings once the rail has rendered, where writing
-    a widget key would raise). Returns ``(color_fields, numeric_fields,
-    highlight_options)`` for the caller to reuse.
+    consumers agree. The values belong to the model, so the app can also read
+    them after the rail renders or while its controls are closed. Returns
+    ``(color_fields, numeric_fields, highlight_options)`` for the caller to reuse.
     """
     for _key, _default in _VIZ_WIDGET_DEFAULTS.items():
         _pin(_key, _default)

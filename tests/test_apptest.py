@@ -302,7 +302,7 @@ class TestAppLaunches:
             "trial ◀ ▶ step buttons missing"
         )
         # The keys a trial change's loading card listens on (the page's own
-        # script, `loading.trial_loading_script`).
+        # script, `trial_loading.js`, configured by `loading.trial_loading_config`).
         from scanpath_studio import loading
 
         assert {"single_prev_trial", "single_next_trial"} <= set(

@@ -625,11 +625,11 @@ def get_app_css() -> str:
     .st-key-tour_grp_plot { display: grid !important; grid-template-columns: minmax(0, 1fr); }
     .st-key-tour_grp_plot > :nth-child(-n + 2) { grid-area: 1 / 1; }
     .st-key-tour_grp_plot > :first-child { z-index: 3; }
-    /* A trial change's card (loading.trial_loading_script): drawn by the page
-       at the click, fixed over the figure on screen, fading in only after
-       loading.DELAY_S (its animation delay is set where it is drawn), and gone
-       on the new figure's first draw. The same size box and card as the
-       script's own, which it gives way to when one shows. */
+    /* A trial change's card (the page script trial_loading.js): drawn by
+       the page at the click, fixed over the figure on screen, fading in only
+       after loading.DELAY_S (its animation delay is set where it is drawn),
+       and gone on the new figure's first draw. The same size box and card as
+       the script's own, which it gives way to when one shows. */
     .sps-trial-loading {
         position: fixed; z-index: 4; pointer-events: none;
         display: grid; place-items: center;
@@ -1589,10 +1589,10 @@ def get_app_css() -> str:
         to { opacity: 1; }
     }
     /* Above the title instead, where the box that clips it (a rail
-       popover, the page) has no room below: `app._FIELD_TIP_PLACEMENT_SCRIPT`
-       sets the class on hover. Opened below there, a popover's last rows would
-       make it scroll while the tip shows, and a scrollbar that takes room
-       shakes the whole popover. */
+       popover, the page) has no room below: the page script
+       `field_tip_placement.js` sets the class on hover. Opened below there,
+       a popover's last rows would make it scroll while the tip shows, and a
+       scrollbar that takes room shakes the whole popover. */
     .sps-fhelp.sps-tip-up::after {
         top: auto;
         bottom: calc(100% + 0.3rem);
@@ -2616,7 +2616,7 @@ def get_app_css() -> str:
        should not.
        Two selectors, because CSS cannot relate a portalled panel to the
        trigger that owns it:
-       · once `app._TOOLTIP_OWNER_SCRIPT` is running (its flag on `<html>`),
+       · once the page script `tooltip_owner.js` is running (its flag on `<html>`),
          a panel shows only while marked `[data-sps-tooltip-owned]` — its own
          trigger (the element whose `aria-describedby` names it) is hovered or
          keyboard-focused. That is what stops a hover on one button reviving

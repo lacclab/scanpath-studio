@@ -68,11 +68,10 @@ scanpath_studio/
 │  ├─ utils.py           trial selection, statistics and labelling helpers shared by the views
 │  ├─ plot_navigation.py the rail's *Find a setting…*: which plot editor owns a setting
 │  ├─ viz_history.py     session-local undo and redo of plot edits
-│  ├─ keyboard.py        keyboard shortcuts for the Scanpath page and its figure
+│  ├─ page_scripts.py    the browser-only listeners (keyboard shortcuts, the trial-change card, tooltip
+│  │                     fixes, …) in `assets/page_scripts/*.js`, installed into the page once per load
 │  ├─ wizard_watch.py    the wizard's browser guards: the lost-connection notice and the leave prompt
-│  └─ easter_egg.py, color_picker_commit.py, save_dialog.py, truncation_tooltip.py,
-│                        subtab_scroll.py
-│                        browser-only helpers installed into the parent document
+│  └─ easter_egg.py      the About heading's triple-click easter egg
 ├─ Data
 │  ├─ data.py            schema inference, normalization, filtering, the stimulus join, fingerprints
 │  ├─ column_names.py    the dataset's own column names behind the canonical ones

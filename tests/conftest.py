@@ -1,6 +1,9 @@
 """Pytest configuration and fixtures for scanpath visualization tests."""
 
+import json
 import os
+import shutil
+import subprocess
 import zlib
 from pathlib import Path
 
@@ -397,6 +400,29 @@ def iframe_sources(node) -> list[str]:
         for child, _ in page_nodes(node)
         if getattr(child, "type", None) == "iframe"
     ]
+
+
+NODE = shutil.which("node")
+#: For a test that runs a browser script under node (`run_node`).
+needs_node = pytest.mark.skipif(NODE is None, reason="needs node to run the script")
+
+
+def run_node(tmp_path: Path, source: str):
+    """Run the JavaScript ``source`` under node; what it printed, read as JSON.
+
+    A page script runs against stand-in ``document`` / ``window`` globals the
+    test defines ahead of it in ``source``.
+    """
+    path = tmp_path / "harness.js"
+    path.write_text(source, encoding="utf-8")
+    out = subprocess.run(
+        [str(NODE), str(path)],
+        capture_output=True,
+        encoding="utf-8",
+        timeout=60,
+        check=True,
+    )
+    return json.loads(out.stdout)
 
 
 def picked_trial_id(value) -> str | None:

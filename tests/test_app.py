@@ -940,38 +940,16 @@ class TestResolveDataDir:
         assert resolved == str(Path("~/somewhere").expanduser())
 
 
-class TestForceLtrLocaleScript:
-    """`get_app_css`'s `direction: ltr` doesn't reach react-aria's own RTL
-    detection — Streamlit's Slider (`Slider.*.js`) reads `navigator.language`
-    directly and flips its thumb's percentage for a RTL locale, independent of
-    the page's CSS `direction`. Under `navigator.language = "he"` the
-    trial-position slider's thumb would sit at the *mirrored* position while
-    its filled track (styled in this app's own CSS) stays put. This script
-    overrides the browser's reported locale on the parent window (same-origin)
-    and re-dispatches `languagechange`, which is what react-aria's own locale
-    cache listens for to invalidate itself."""
-
-    def test_overrides_the_parent_windows_navigator_language(self):
-        script = app_module._FORCE_LTR_LOCALE_SCRIPT
-        assert "window.parent.navigator" in script
-        assert '"language"' in script
-        assert '"languages"' in script
-        assert 'return "en-US"' in script
-
-    def test_redispatches_languagechange_on_the_parent(self):
-        script = app_module._FORCE_LTR_LOCALE_SCRIPT
-        assert 'window.parent.dispatchEvent(new Event("languagechange"))' in script
-
-
 @pytest.mark.timeout(180)
 @pytest.mark.parametrize("view", ["Scanpath", "Corpus Analysis", "Data"])
-def test_every_view_installs_each_page_script_once(view):
-    """The scripts that reach into the parent page — the LTR locale, the
-    tooltip owner, the trial-change loading card and the rest — are drawn on
-    every view, each once, and take no room."""
+def test_every_view_installs_every_page_script_from_one_carrier(view):
+    """One zero-height carrier, drawn on every view and every run, holds every
+    script the page installs (`page_scripts.always_on`): the LTR locale, the
+    tooltip owner, the trial-change card, the keyboard shortcuts and the rest.
+    No other frame carries any of them."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import constants, keyboard, loading
+    from scanpath_studio import constants, page_scripts
     from tests.conftest import APP_SCRIPT, iframe_sources, pin_view
 
     views = {
@@ -979,23 +957,20 @@ def test_every_view_installs_each_page_script_once(view):
         "Corpus Analysis": constants._VIEW_CORPUS,
         "Data": constants._VIEW_DATA,
     }
+    scripts = page_scripts.always_on()
+    carrier = page_scripts.carrier_html(scripts)
     at = AppTest.from_file(APP_SCRIPT, default_timeout=150)
     pin_view(at, views[view])
-    at.run()
-    assert not at.exception, at.exception
-    frames = iframe_sources(at._tree)
-    for script in (
-        app_module._FORCE_LTR_LOCALE_SCRIPT,
-        app_module._TOOLTIP_OWNER_SCRIPT,
-        app_module._IFRAME_CLICK_CLOSES_POPOVER_SCRIPT,
-        app_module._A11Y_NAMES_SCRIPT,
-        app_module._FIELD_TIP_PLACEMENT_SCRIPT,
-        loading.trial_loading_script(),
-        keyboard.SCANPATH_SHORTCUTS,
-    ):
-        carriers = [frame for frame in frames if script in frame]
-        assert len(carriers) == 1, script[:80]
-        assert 'body style="margin:0;overflow:hidden"' in carriers[0]
+    for _run in range(2):
+        at.run()
+        assert not at.exception, at.exception
+        frames = iframe_sources(at._tree)
+        holders = [frame for frame in frames if carrier in frame]
+        assert len(holders) == 1
+        assert 'body style="margin:0;overflow:hidden"' in holders[0]
+        for script in scripts:
+            named = [frame for frame in frames if json.dumps(script.id) in frame]
+            assert named == holders, script.id
 
 
 class TestNormalizePairUncachedReportsItsParts:

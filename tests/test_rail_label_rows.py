@@ -23,7 +23,7 @@ from pathlib import Path
 import pytest
 from streamlit.proto.LabelVisibility_pb2 import LabelVisibility
 
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, needs_node, run_node
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -243,25 +243,65 @@ class TestSliderRow:
         assert slider.proto.label_visibility.value == COLLAPSED
 
 
-def test_a_tooltip_with_no_room_below_opens_upward():
+TIP_PLACEMENT = r"""
+const listeners = {};
+const body = {};
+globalThis.document = {
+  body,
+  documentElement: { clientHeight: 800 },
+  addEventListener: (type, fn) => { listeners[type] = fn; },
+};
+class Element {
+  constructor(parentElement, rect, overflowY = "visible") {
+    Object.assign(this, { parentElement, rect, overflowY, up: false });
+    this.classList = { toggle: (name, on) => { if (name === "sps-tip-up") this.up = on; } };
+  }
+  getBoundingClientRect() { return this.rect; }
+  closest(selector) { return selector === ".sps-fhelp" && this.isTip ? this : null; }
+}
+globalThis.Element = Element;
+globalThis.getComputedStyle = (el, pseudo) =>
+  pseudo ? { height: "80px" } : { overflowY: el.overflowY };
+__SCRIPT__
+// A popover from 100 px to 500 px down a page 800 px tall.
+const popover = new Element(body, { top: 100, bottom: 500 }, "auto");
+const enter = (type, parent, top) => {
+  const tip = new Element(parent, { top, bottom: top + 20 });
+  tip.isTip = true;
+  listeners[type]({ target: tip });
+  return tip.up;
+};
+console.log(JSON.stringify({
+  lastRow: enter("mouseover", popover, 450),
+  firstRow: enter("mouseover", popover, 120),
+  focused: enter("focusin", popover, 450),
+  pageBottom: enter("mouseover", body, 760),
+}));
+"""
+
+
+@needs_node
+def test_a_tooltip_with_no_room_below_opens_upward(tmp_path):
     """A tooltip on a popover's last row must not open past the popover's
     bottom edge: the popover would scroll while it shows — and a scrollbar that
     takes room narrows the rows, slides the title from under the pointer and
     shakes the popover for as long as the pointer rests there.
 
-    The page installs a hover listener that marks such a title `sps-tip-up`,
-    and the stylesheet draws that tooltip above the title instead."""
-    from scanpath_studio import app
+    The page script `field_tip_placement.js` marks such a title `sps-tip-up`
+    on hover or focus, and the stylesheet draws that tooltip above the title
+    instead."""
+    from scanpath_studio import page_scripts
     from scanpath_studio.styles import get_app_css
 
-    script = app._FIELD_TIP_PLACEMENT_SCRIPT
-    assert '"mouseover"' in script and '"focusin"' in script
-    assert 'closest(".sps-fhelp")' in script
-    assert '"sps-tip-up"' in script
-    # Installed in the parent page once, like the other page scripts.
-    assert "__spsFieldTipPlacementInstalled" in script
-    configure = Path(app.__file__).read_text(encoding="utf-8")
-    assert "embed_html_iframe(_FIELD_TIP_PLACEMENT_SCRIPT, height=0)" in configure
+    placement = page_scripts.load("field_tip_placement")
+    assert placement in page_scripts.always_on()
+    harness = TIP_PLACEMENT.replace("__SCRIPT__", placement.source)
+    assert run_node(tmp_path, harness) == {
+        "lastRow": True,
+        "firstRow": False,
+        "focused": True,
+        "pageBottom": True,
+    }
 
     css = " ".join(get_app_css().split())
     assert (

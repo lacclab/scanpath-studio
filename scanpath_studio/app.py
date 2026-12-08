@@ -69,6 +69,7 @@ from scanpath_studio import (
     dataset_table,
     desktop_update,
     loading,
+    page_scripts,
     progress,
     ui_mode,
     wizard_shell,
@@ -87,7 +88,6 @@ from scanpath_studio.build_info import (
     BuildInfo,
     build_info,
 )
-from scanpath_studio.color_picker_commit import render_color_picker_commit
 from scanpath_studio.column_names import (
     ACTIVE_COLUMN_NAMES_KEY,
     ColumnNames,
@@ -293,7 +293,6 @@ from scanpath_studio.experimental_setup import (
 from scanpath_studio.feedback import _arm_feedback, maybe_show_feedback
 from scanpath_studio.fields import row_label
 from scanpath_studio.html_embed import embed_html_iframe
-from scanpath_studio.keyboard import SCANPATH_SHORTCUTS
 from scanpath_studio.menu import (
     render_nav,
     render_top_menu,
@@ -333,7 +332,6 @@ from scanpath_studio.persistence import (
     server_bound_to_loopback,
     session_was_restored,
 )
-from scanpath_studio.save_dialog import render_save_dialog
 from scanpath_studio.session_keys import (
     COLUMN_MAPPING_PREFIX,
     PARAM_CORPUS,
@@ -342,7 +340,6 @@ from scanpath_studio.session_keys import (
     PARAM_DATASET_ID,
 )
 from scanpath_studio.styles import compact_css, get_app_css, widen_menu
-from scanpath_studio.subtab_scroll import render_subtab_scroll
 from scanpath_studio.tabs import (
     _EDITOR_KEY_NOISE,
     _REMAP_DIRTY_KEY,
@@ -377,7 +374,6 @@ from scanpath_studio.tour import (
     sample_replay_outside_scanpath,
     stash_tutorial_context,
 )
-from scanpath_studio.truncation_tooltip import render_truncation_tooltips
 from scanpath_studio.upload_ui import say_read_error
 from scanpath_studio.url_state import (
     CORPUS_SOURCE_TOKEN,
@@ -429,316 +425,6 @@ def public_datasets_enabled() -> bool:
     return raw not in ("0", "false", "no")
 
 
-#: The CSS `direction: ltr` rule in `get_app_css` does not reach this:
-#: Streamlit's own widgets (the trial-position slider among them) are built on
-#: react-aria, whose `useLocale()` decides RTL straight from
-#: `navigator.language` — never from the page's CSS `direction` or a
-#: `dir="rtl"` attribute. Streamlit's shipped `Slider.*.js` flips its thumb's
-#: percentage (`B = 1 - B`) whenever that locale reads as RTL, so a
-#: Hebrew-locale browser renders the thumb at the *mirrored* position while the
-#: surrounding markup (this app's own CSS, the filled-track gradient) stays
-#: physically left-to-right: thumb correct for a mirrored scale, fill correct
-#: for a normal one, agreeing nowhere except the ends.
-#: This app has no RTL content of its own to get right, so this makes
-#: every react-aria consumer see a LTR locale regardless of the browser's:
-#: override `navigator.language`/`languages` on the *parent* window (this
-#: embed is same-origin, so it is the same `Navigator` object React reads,
-#: not a copy) and fire `languagechange`, which is the event react-aria's own
-#: locale cache listens for to invalidate itself and re-render every mounted
-#: consumer — needed because Streamlit's own chrome (top nav, main menu) can
-#: easily have already read+cached the browser's real locale before this
-#: script ever gets a chance to run.
-_FORCE_LTR_LOCALE_SCRIPT = """
-<script>
-(function () {
-    try {
-        var nav = window.parent.navigator;
-        Object.defineProperty(nav, "language", {
-            get: function () { return "en-US"; },
-            configurable: true,
-        });
-        Object.defineProperty(nav, "languages", {
-            get: function () { return ["en-US"]; },
-            configurable: true,
-        });
-        window.parent.dispatchEvent(new Event("languagechange"));
-    } catch (e) {
-        /* A browser that refuses the redefinition leaves the page as it
-           found it — no worse than before this ran. */
-    }
-})();
-</script>
-"""
-
-
-#: Streamlit's `help=` tooltip keeps its panel open for as long as focus is
-#: inside the trigger, and it can leave several panels in the page at once —
-#: some still open, some stuck half-closed (`data-exiting`) with no owner at
-#: all; a clicked ▶ can leave "Next trial." behind through reruns. CSS alone
-#: can only ask "is *some* trigger hovered?", so hovering any tooltip button
-#: would bring every stale panel back. This marks a panel *owned* while its **own**
-#: trigger — the element whose `aria-describedby` names the panel's id — is
-#: `:hover` or holds `:focus-visible`, and `styles.get_app_css` hides every
-#: panel that is not, once this is running (the `data-sps-tooltip-owners` flag
-#: on `<html>`). It reads only the browser's own hover/focus state and never
-#: touches React's, so it cannot fight the component.
-#:
-#: A panel is judged the moment it appears — synchronously in a
-#: `MutationObserver`, which runs before the browser paints — so a stale one
-#: is never shown for a frame; pointer and focus moves re-judge at most once a
-#: frame. The code runs in the *parent* page's realm (a `<script>` added to its
-#: head, once per page load), not as closures from this iframe's: an iframe's
-#: listeners die with it.
-_TOOLTIP_OWNER_SCRIPT = """
-<script>
-(function () {
-    function install() {
-        var OWNED = "data-sps-tooltip-owned";
-        var PANEL = '[data-testid="stTooltipContent"], '
-            + '[data-testid="stTooltipErrorContent"]';
-        var pending = false;
-        function ownerIsActive(tip) {
-            if (!tip.id) { return false; }
-            var owner = document.querySelector(
-                '[aria-describedby~="' + CSS.escape(tip.id) + '"]'
-            );
-            return !!owner && (
-                owner.matches(":hover")
-                || owner.matches(":focus-visible")
-                || !!owner.querySelector(":focus-visible")
-            );
-        }
-        function update() {
-            pending = false;
-            var tips = document.querySelectorAll('[role="tooltip"]');
-            for (var i = 0; i < tips.length; i++) {
-                var tip = tips[i];
-                if (!tip.querySelector(PANEL)) { continue; }
-                var owned = ownerIsActive(tip);
-                if (owned !== tip.hasAttribute(OWNED)) {
-                    tip.toggleAttribute(OWNED, owned);
-                }
-            }
-        }
-        function schedule() {
-            if (pending) { return; }
-            pending = true;
-            requestAnimationFrame(update);
-        }
-        ["pointerover", "pointerout", "focusin", "focusout", "keydown"].forEach(
-            function (type) { document.addEventListener(type, schedule, true); }
-        );
-        new MutationObserver(update).observe(document.body, {
-            childList: true,
-            subtree: true,
-            attributes: true,
-            attributeFilter: ["aria-describedby"],
-        });
-        update();
-        document.documentElement.setAttribute("data-sps-tooltip-owners", "");
-    }
-    try {
-        var host = window.parent;
-        if (host.__spsTooltipOwnerInstalled) { return; }
-        var script = host.document.createElement("script");
-        script.textContent = "(" + install.toString() + ")();";
-        host.document.head.appendChild(script);
-        host.__spsTooltipOwnerInstalled = true;
-    } catch (e) {
-        /* The CSS floor in styles.get_app_css still hides every panel while
-           no trigger is hovered or keyboard-focused. */
-    }
-})();
-</script>
-"""
-
-#: A click on an embedded iframe — the scanpath plot above all, which spans the
-#: whole main column — does not close an open popover on its own. Streamlit
-#: dismisses one on a `click` on the *page's* document, and a click inside an
-#: iframe lands in that iframe's document instead. What the page does see is
-#: its window losing focus to the frame, so on `blur` with an `<iframe>` now
-#: active (and not one inside a popover) this clicks every expanded popover
-#: trigger, which toggles it shut.
-#: Installed in the parent's realm once per page load, like the script above.
-_IFRAME_CLICK_CLOSES_POPOVER_SCRIPT = """
-<script>
-(function () {
-    function install() {
-        window.addEventListener("blur", function () {
-            setTimeout(function () {
-                var active = document.activeElement;
-                if (!active || active.tagName !== "IFRAME") { return; }
-                if (active.closest('[data-st-overlay-root="true"]')) { return; }
-                document.querySelectorAll(
-                    '[data-testid="stPopover"] button[aria-expanded="true"]'
-                ).forEach(function (trigger) { trigger.click(); });
-            }, 0);
-        });
-    }
-    try {
-        var host = window.parent;
-        if (host.__spsIframePopoverCloseInstalled) { return; }
-        var script = host.document.createElement("script");
-        script.textContent = "(" + install.toString() + ")();";
-        host.document.head.appendChild(script);
-        host.__spsIframePopoverCloseInstalled = true;
-    } catch (e) {
-        /* Not same-origin: clicks outside the iframes still close popovers. */
-    }
-})();
-</script>
-"""
-
-
-#: A field title's tooltip (`fields.row_label`, `styles.py`'s
-#: `.sps-fhelp::after`) opens below the title, and on a popover's last rows it
-#: would run past the popover's bottom edge. That makes the popover scrollable
-#: while it shows; where scrollbars take room (a Mac with a mouse, most of
-#: Windows) the scrollbar narrows the rows, the title slides out from under the
-#: pointer, the tooltip closes, the scrollbar goes, and round again — the
-#: popover shakes for as long as the pointer rests there. This opens a tooltip
-#: upward (`.sps-tip-up`) when the box that clips it — the popover, or the page
-#: — has no room for it below and more room above. A tooltip drawn above the
-#: title can never make that box scrollable, since nothing scrolls above its
-#: top. Installed in the parent's realm once per page load, like the scripts
-#: above.
-_FIELD_TIP_PLACEMENT_SCRIPT = """
-<script>
-(function () {
-    function install() {
-        var GAP = 6;
-        function clipRect(el) {
-            for (var box = el.parentElement; box && box !== document.body;
-                    box = box.parentElement) {
-                if (getComputedStyle(box).overflowY !== "visible") {
-                    return box.getBoundingClientRect();
-                }
-            }
-            return null;
-        }
-        function place(tip) {
-            var view = document.documentElement.clientHeight;
-            var clip = clipRect(tip);
-            var top = Math.max(clip ? clip.top : 0, 0);
-            var bottom = Math.min(clip ? clip.bottom : view, view);
-            var r = tip.getBoundingClientRect();
-            var height = parseFloat(getComputedStyle(tip, "::after").height);
-            if (!(height > 0)) { height = 80; }
-            var below = bottom - r.bottom;
-            var above = r.top - top;
-            tip.classList.toggle(
-                "sps-tip-up", below < height + GAP && above > below
-            );
-        }
-        function onEnter(ev) {
-            var tip = ev.target instanceof Element
-                && ev.target.closest(".sps-fhelp");
-            if (tip) { place(tip); }
-        }
-        document.addEventListener("mouseover", onEnter, true);
-        document.addEventListener("focusin", onEnter, true);
-    }
-    try {
-        var host = window.parent;
-        if (host.__spsFieldTipPlacementInstalled) { return; }
-        var script = host.document.createElement("script");
-        script.textContent = "(" + install.toString() + ")();";
-        host.document.head.appendChild(script);
-        host.__spsFieldTipPlacementInstalled = true;
-    } catch (e) {
-        /* Not same-origin: the tooltips open below their titles. */
-    }
-})();
-</script>
-"""
-
-
-#: What a screen reader announces. Streamlit sets a widget's ``aria-label`` to
-#: its label string as written, so a switch labelled ``:material/movie:
-#: Animate`` would be announced with the shortcode, and the ligature of every
-#: icon it draws (``restart_alt``, ``filter_alt``) read as part of the button
-#: or tab around it. This strips shortcodes and ``**``
-#: from every ``aria-label`` and hides icon glyphs from assistive technology —
-#: unless the glyph is all that names its control. Labels are fixed at the
-#: source where they can be (`fields.accessible_name`); this covers the visible
-#: labels that keep an icon (toggles and checkboxes take no ``icon=``) and the
-#: glyphs Streamlit draws itself. Installed in the parent's realm once per page
-#: load, like the scripts above.
-_A11Y_NAMES_SCRIPT = """
-<script>
-(function () {
-    function install() {
-        var SHORTCODE = /:material\\/[a-z0-9_]+:/g;
-        var GLYPH = '[data-testid="stIconMaterial"], span[role="img"][translate="no"]';
-        var NAMED = 'button, a, [role="tab"], [role="button"], label, [role="option"]';
-        var pending = false;
-        function clean(value) {
-            return value.replace(SHORTCODE, " ").replace(/\\*\\*/g, "")
-                .replace(/\\s+/g, " ").trim();
-        }
-        function textWithout(el) {
-            var copy = el.cloneNode(true);
-            copy.querySelectorAll(GLYPH).forEach(function (g) { g.remove(); });
-            return (copy.textContent || "").trim();
-        }
-        function update() {
-            pending = false;
-            document.querySelectorAll('[aria-label*=":material/"], [aria-label*="**"]')
-                .forEach(function (el) {
-                    var value = el.getAttribute("aria-label");
-                    var fixed = clean(value);
-                    if (fixed !== value) { el.setAttribute("aria-label", fixed); }
-                });
-            document.querySelectorAll('[data-testid="stFileUploader"]').forEach(function (widget) {
-                var label = widget.querySelector('label');
-                if (!label) { return; }
-                var field = clean(label.textContent).trim()
-                    .replace(/ table(?:\\(s\\))?(?: \\(optional\\))?$/i, "");
-                if (!field) { return; }
-                var name = "Upload " + field.charAt(0).toLowerCase() + field.slice(1);
-                widget.querySelectorAll('[data-testid="stFileUploaderDropzone"] button:not([data-testid="stFileChip"] button), input[type="file"]')
-                    .forEach(function (control) {
-                        if (control.getAttribute("aria-label") !== name) {
-                            control.setAttribute("aria-label", name);
-                        }
-                    });
-            });
-            document.querySelectorAll(GLYPH).forEach(function (g) {
-                if (g.getAttribute("aria-hidden") === "true") { return; }
-                var owner = g.closest(NAMED);
-                if (owner && !owner.getAttribute("aria-label")
-                        && !textWithout(owner)) { return; }
-                g.setAttribute("aria-hidden", "true");
-            });
-        }
-        function schedule() {
-            if (pending) { return; }
-            pending = true;
-            requestAnimationFrame(update);
-        }
-        new MutationObserver(schedule).observe(document.body, {
-            childList: true,
-            subtree: true,
-            attributes: true,
-            attributeFilter: ["aria-label"],
-        });
-        update();
-    }
-    try {
-        var host = window.parent;
-        if (host.__spsA11yNamesInstalled) { return; }
-        var script = host.document.createElement("script");
-        script.textContent = "(" + install.toString() + ")();";
-        host.document.head.appendChild(script);
-        host.__spsA11yNamesInstalled = true;
-    } catch (e) {
-        /* Not same-origin: the labels fixed at the source still read right. */
-    }
-})();
-</script>
-"""
-
-
 def _cookies() -> dict:
     """The browser's cookies, or none where there is no request (AppTest, bare mode)."""
     try:
@@ -748,7 +434,7 @@ def _cookies() -> dict:
 
 
 def configure_page() -> None:
-    """Streamlit page config + custom CSS.
+    """Streamlit page config, custom CSS and the page's listener scripts.
 
     No ``initial_sidebar_state``: nothing writes to ``st.sidebar`` (see
     :mod:`scanpath_studio.menu`), so Streamlit renders no sidebar chrome to
@@ -769,13 +455,7 @@ def configure_page() -> None:
     # containers, so it needs the mode on the very first run.
     ui_mode.seed_mode(st.session_state, st.query_params, _cookies())
     st.html(ui_mode.mode_css(ui_mode.current_mode()))
-    embed_html_iframe(_FORCE_LTR_LOCALE_SCRIPT, height=0)
-    embed_html_iframe(_TOOLTIP_OWNER_SCRIPT, height=0)
-    embed_html_iframe(_IFRAME_CLICK_CLOSES_POPOVER_SCRIPT, height=0)
-    embed_html_iframe(_A11Y_NAMES_SCRIPT, height=0)
-    embed_html_iframe(_FIELD_TIP_PLACEMENT_SCRIPT, height=0)
-    embed_html_iframe(loading.trial_loading_script(), height=0)
-    embed_html_iframe(SCANPATH_SHORTCUTS, height=0)
+    page_scripts.render()
 
 
 #: The app's wordmark, shown in Streamlit's own header. Inside the
@@ -9850,15 +9530,6 @@ def _run_app() -> None:
     # figure loads. Opening or closing one must not shift the entire view.
     with st.container():
         task_help_slot = st.container()
-        # A cut-off dropdown label shows in full on hover. Unconditional,
-        # so it never moves the view's index.
-        render_truncation_tooltips()
-        # A color picked in a rail popover survives a click on the page.
-        render_color_picker_commit()
-        # In the desktop app's window, a download opens a Save-as dialog.
-        render_save_dialog()
-        # A subtab switch keeps the bar where it is on screen.
-        render_subtab_scroll()
         # These Help dialogs can open before the figures and data tables load.
         maybe_show_about()
         maybe_show_feedback()

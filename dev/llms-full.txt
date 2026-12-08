@@ -5120,6 +5120,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - Replaying two readings from a saved settings file keeps the legend labels shown in the app.
 - A saved figure uses its selected screen’s canvas when rendered in Python or the CLI, including when the dataset editor uses a different screen size.
 - Opening a saved comparison with a fixation range on reading A keeps reading B complete when its range was left at the full reading.
+- Co-replays of two gaze-sample recordings now play when a fixation color field is selected and neither reading contains fixations.
 
 ## Release v0.50.0
 

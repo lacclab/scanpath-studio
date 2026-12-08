@@ -22,7 +22,7 @@ paths:
   - "scanpath_studio/publication_ui.py"
   - "scanpath_studio/panel_proof_ui.py"
   - "scanpath_studio/cite_button.py"
-  - "scanpath_studio/save_dialog.py"
+  - "scanpath_studio/assets/page_scripts/save_dialog.js"
 ---
 
 # Figures

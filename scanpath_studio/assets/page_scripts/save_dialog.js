@@ -1,38 +1,24 @@
-"""Downloads from the desktop app's own window open a Save-as dialog.
-
-The desktop app opens in a Chrome / Edge ``--app`` window. Current Chromium
-reports a download in the toolbar's download bubble, and an app window has no
-toolbar, so a download there would either save silently or show up in some
-other browser window: clicking ⬇ Download GIF (or HTML, or anything else)
-would look like it did nothing.
-
-Every download in the app ends in a click on an ``<a download>`` the page made
-— ``st.download_button`` on a ``/media/…`` URL, the figure's PNG/SVG button
-(`tabs._image_download_component`) on a ``blob:`` URL. Inside an app window
-(``display-mode: standalone``) this takes that click instead: it asks the
-browser's own Save-as dialog (``showSaveFilePicker``) where the file goes,
-streams the file there and says so. A cancelled dialog saves nothing. Where
-the dialog can't open (no user gesture left, an older browser), and in every
-ordinary browser tab, the click is the browser's own, unchanged.
-
-Browser-only, like `color_picker_commit`: no session state and no setting, so
-nothing to expose on the deep link / CLI / headless API. Installed once into
-the parent document for the reason given there.
-"""
-
-from __future__ import annotations
-
-import json
-
-from scanpath_studio.html_embed import embed_html_iframe
-
-SCRIPT_ID = "sps-save-dialog"
-
-# Runs in the parent document, where Streamlit and the v2 components make their
-# download links, so patching the prototype's click reaches all of them.
-_PARENT_JS = r"""
-(function () {
-    if (typeof window.showSaveFilePicker !== "function") return;
+/*
+ * Downloads from the desktop app's own window open a Save-as dialog.
+ *
+ * The desktop app opens in a Chrome / Edge `--app` window. Current Chromium
+ * reports a download in the toolbar's download bubble, and an app window has
+ * no toolbar, so a download there would either save silently or show up in
+ * some other browser window: clicking Download GIF (or HTML, or anything
+ * else) would look like it did nothing.
+ *
+ * Every download in the app ends in a click on an `<a download>` the page
+ * made: `st.download_button` on a `/media/…` URL, the figure's PNG/SVG button
+ * (`tabs._image_download_component`) on a `blob:` URL. The page is where
+ * Streamlit and the v2 components make those links, so patching the
+ * prototype's `click` here reaches all of them. Inside an app window
+ * (`display-mode: standalone`) it takes that click instead: it asks the
+ * browser's own Save-as dialog (`showSaveFilePicker`) where the file goes,
+ * streams the file there and says so. A cancelled dialog saves nothing. Where
+ * the dialog can't open (no user gesture left, an older browser), and in
+ * every ordinary browser tab, the click is the browser's own, unchanged.
+ */
+if (typeof window.showSaveFilePicker === "function") {
     const appWindow = () => window.matchMedia("(display-mode: standalone)").matches;
     const nativeClick = HTMLAnchorElement.prototype.click;
 
@@ -61,7 +47,7 @@ _PARENT_JS = r"""
         setTimeout(() => note.remove(), failed ? 8000 : 4000);
     };
 
-    async function save(link, url) {
+    const save = async (link, url) => {
         let name = link.getAttribute("download") || "";
         if (!name && url.protocol !== "blob:") {
             const head = await fetch(url, { method: "HEAD" });
@@ -79,7 +65,7 @@ _PARENT_JS = r"""
             return;
         }
         toast("Saved " + handle.name);
-    }
+    };
 
     HTMLAnchorElement.prototype.click = function () {
         if (!this.hasAttribute("download") || !appWindow()) return nativeClick.call(this);
@@ -94,29 +80,4 @@ _PARENT_JS = r"""
             nativeClick.call(link);  // the dialog could not open: the browser's own download
         });
     };
-})();
-"""
-
-_JS = """
-(function () {
-    const doc = window.parent.document;
-    if (!doc.head || doc.getElementById(__ID__)) return;
-    const script = doc.createElement("script");
-    script.id = __ID__;
-    script.textContent = __BODY__;
-    doc.head.appendChild(script);
-})();
-"""
-
-
-def save_dialog_script() -> str:
-    """The same-origin ``<script>`` that installs the hook once."""
-    body = _JS.replace("__ID__", json.dumps(SCRIPT_ID)).replace(
-        "__BODY__", json.dumps(_PARENT_JS)
-    )
-    return f"<script>{body}</script>"
-
-
-def render_save_dialog() -> None:
-    """Install the hook (a no-op in the browser after the first run)."""
-    embed_html_iframe(save_dialog_script(), height=0)
+}

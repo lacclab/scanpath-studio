@@ -1,7 +1,7 @@
 """What a slow connection shows: a trial change's card over the figure, the
 guide card clipped until its stylesheet applies, and a compressed WebSocket.
 
-The card is drawn by the page itself (`loading.trial_loading_script`), so
+The card is drawn by the page itself (the page script `trial_loading.js`), so
 ``AppTest``, which runs no frontend, sees only its wiring; the browser smoke test
 (`tests/test_browser_smoke.py`) clicks ▶ and watches it come and go.
 """
@@ -16,26 +16,22 @@ from types import SimpleNamespace
 
 import pytest
 
-from scanpath_studio import loading, tabs, tour, utils
+from scanpath_studio import loading, page_scripts, tabs, tour, utils
 from scanpath_studio.styles import get_app_css
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def _config() -> dict:
-    script = loading.trial_loading_script()
-    match = re.search(r"var CFG = (\{.*?\});\n", script)
-    assert match is not None
-    return json.loads(match.group(1))
+    return loading.trial_loading_config()
 
 
-def test_the_script_installs_the_trial_card_once_per_page_load():
-    # That every view draws the script, once, is checked on the running app in
-    # test_app.py (`test_every_view_installs_each_page_script_once`).
-    script = loading.trial_loading_script()
-    # Into the Streamlit page's own head, once per page load.
-    assert "host.__spsTrialLoadingInstalled" in script
-    assert "host.document.head.appendChild" in script
+def test_the_page_installs_the_card_with_the_servers_config():
+    # That every view draws the carrier that installs it is checked on the
+    # running app in test_app.py
+    # (`test_every_view_installs_every_page_script_from_one_carrier`).
+    (script,) = [s for s in page_scripts.always_on() if s.id == "sps-trial-loading"]
+    assert f"var cfg = {json.dumps(_config())};" in script.body
 
 
 def test_the_card_waits_the_delay_every_card_waits():
@@ -49,12 +45,6 @@ def test_the_card_is_the_one_every_other_card_draws():
     # Its live region says it once, for a screen reader.
     assert 'role="status"' in card
     assert "sps-bar-indeterminate" in card
-
-
-def test_no_closing_tag_can_end_the_frames_script_early():
-    script = loading.trial_loading_script()
-    assert script.count("</script>") == 1
-    assert script.rstrip().endswith("</script>")
 
 
 def test_the_card_is_raised_by_the_trial_controls_and_nothing_else():

@@ -21,8 +21,7 @@ pytestmark = pytest.mark.skipif(
 def test_webkit_saves_and_reopens_the_standalone_figure(tmp_path):
     from playwright.sync_api import sync_playwright
 
-    from scanpath_studio import api
-    from scanpath_studio.save_dialog import _PARENT_JS
+    from scanpath_studio import api, page_scripts
     from scanpath_studio.tabs import _figure_download_data
 
     words, fix = api.build_authored_scanpath("Read this")
@@ -42,7 +41,7 @@ def test_webkit_saves_and_reopens_the_standalone_figure(tmp_path):
         context.route(re.compile(r"^https?://"), lambda route: route.abort())
         page = context.new_page()
         page.set_content("<button>Download HTML</button>")
-        page.evaluate(_PARENT_JS)
+        page.evaluate(page_scripts.load("save_dialog").source)
         page.evaluate(
             """([html, filename]) => {
             document.querySelector("button").onclick = () => {

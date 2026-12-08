@@ -2,8 +2,8 @@
 
 Streamlit sets a widget's ``aria-label`` to its label string verbatim, so a
 label written as ``**Select Trial**`` or ``:material/star: Favorite`` would be
-read out with its markdown. These pin the source side; the parent-page script
-that cleans the labels which must keep an icon is verified in a browser.
+read out with its markdown. These pin the source side, and run the page script
+that cleans the labels which must keep an icon against a stand-in page.
 """
 
 from __future__ import annotations
@@ -12,8 +12,9 @@ from unittest import mock
 
 import pytest
 
-from scanpath_studio import app, html_embed, tabs
+from scanpath_studio import html_embed, page_scripts, tabs
 from scanpath_studio.fields import accessible_name
+from tests.conftest import needs_node, run_node
 
 
 def test_accessible_name_drops_icons_and_bold():
@@ -66,7 +67,59 @@ def test_the_zoom_buttons_are_named():
         assert f'aria-label="{name}"' in html
 
 
-def test_the_page_installs_the_name_cleaner():
-    script = app._A11Y_NAMES_SCRIPT
-    assert 'aria-hidden", "true"' in script
-    assert ":material" in script
+NAME_CLEANER = r"""
+class El {
+  constructor({ attrs = {}, text = "", owner = null, label = "" } = {}) {
+    Object.assign(this, { attrs, textContent: text, owner, label });
+  }
+  getAttribute(name) { return name in this.attrs ? this.attrs[name] : null; }
+  setAttribute(name, value) { this.attrs[name] = value; }
+  closest() { return this.owner; }
+  // A copy whose one glyph removes to leave just the control's words.
+  cloneNode() {
+    const copy = new El({ text: this.textContent });
+    copy.querySelectorAll = () => [{ remove: () => { copy.textContent = this.label; } }];
+    return copy;
+  }
+}
+const labelled = new El({ attrs: { "aria-label": ":material/movie: **Animate**" } });
+const dropzone = new El();
+const fileInput = new El();
+const uploader = {
+  querySelector: () => ({ textContent: "Fixations table (optional)" }),
+  querySelectorAll: () => [dropzone, fileInput],
+};
+const named = new El({ text: "movieAnimate", label: "Animate" });
+const iconOnly = new El({ text: "close", label: "" });
+const glyphs = [new El({ owner: named }), new El({ owner: iconOnly })];
+globalThis.document = {
+  body: {},
+  querySelectorAll: (selector) =>
+    selector.includes("aria-label*=") ? [labelled]
+    : selector.includes("stFileUploader") ? [uploader]
+    : glyphs,
+};
+globalThis.MutationObserver = class { observe() {} };
+globalThis.requestAnimationFrame = () => 0;
+__SCRIPT__
+console.log(JSON.stringify({
+  label: labelled.getAttribute("aria-label"),
+  upload: [dropzone, fileInput].map((el) => el.getAttribute("aria-label")),
+  hidden: glyphs.map((g) => g.getAttribute("aria-hidden")),
+}));
+"""
+
+
+@needs_node
+def test_the_page_reads_each_control_by_its_words(tmp_path):
+    """The page script `a11y_names.js` drops shortcodes and ``**`` from a
+    label, names a file uploader's button after its field, and hides an icon's
+    glyph from a screen reader unless the glyph is all that names its control."""
+    cleaner = page_scripts.load("a11y_names")
+    assert cleaner in page_scripts.always_on()
+    harness = NAME_CLEANER.replace("__SCRIPT__", cleaner.source)
+    assert run_node(tmp_path, harness) == {
+        "label": "Animate",
+        "upload": ["Upload fixations", "Upload fixations"],
+        "hidden": ["true", None],
+    }

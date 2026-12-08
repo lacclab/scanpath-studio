@@ -4,13 +4,11 @@ Two things stand in its way, both seen in a browser: the fill is drawn at 0.05
 opacity by default, so a picked color alone barely tints the boxes; and a pick
 dismissed by a click on the page is lost unless it is sent first, because the
 Word boxes popover closes (and unmounts the picker) before the picker sends
-its value.
+its value. The page script that sends it first (`color_picker_commit.js`) runs
+under node in test_page_scripts.py.
 """
 
 from __future__ import annotations
-
-import json
-from pathlib import Path
 
 import pytest
 
@@ -75,23 +73,3 @@ def test_the_fill_help_says_a_pick_raises_the_opacity():
 
     assert "raises" in controls._FILL_PICK_NOTE
     assert f"{controls._FILL_PICKED_OPACITY:.2f}" in controls._FILL_PICK_NOTE
-
-
-def test_the_commit_script_installs_once_into_the_parent_document():
-    from scanpath_studio import color_picker_commit as commit
-
-    script = commit.commit_script()
-    assert script.startswith("<script>") and script.endswith("</script>")
-    assert "window.parent.document" in script
-    assert f"getElementById({json.dumps(commit.SCRIPT_ID)})" in script
-    # It sends an open picker's value on the press that starts a click
-    # outside it, through the picker's own swatch.
-    assert "pointerdown" in script and "swatch.click()" in script
-    assert json.dumps(json.dumps(commit.OPEN_SWATCH_SELECTOR))[1:-1] in script
-
-
-def test_app_mounts_the_commit_script():
-    source = (Path(__file__).parents[1] / "scanpath_studio" / "app.py").read_text(
-        encoding="utf-8"
-    )
-    assert "render_color_picker_commit()" in source

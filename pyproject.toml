@@ -158,6 +158,7 @@ include = ["scanpath_studio", "scanpath_studio.*"]
     "publication_assets/*.js",
     "assets/bundle_download/*.html",
     "assets/bundle_download/*.js",
+    "assets/page_scripts/*.js",
     "sample_data/*.csv",
     "sample_data/*.parquet",
     "sample_data/images/*.png",

@@ -1,7 +1,7 @@
 /* One replay frame at a time `ms`, from the terminal frame and the readings'
- * reveal plan: the browser's copy of `replay_frames.at_time`, for sub-frame
- * stepping. Its output is checked trace for trace against the public Plotly
- * figure.
+ * reveal plan: the browser's copy of `replay_frames.at_time`. It is the frame
+ * reader of a compact replay page and the player's fixation steps. Its output
+ * is checked trace for trace against the public Plotly figure.
  */
 function frameAtTime(terminal, readings, ms, name) {
   if (!terminal.data) { return Object.assign({}, terminal, {name: name}); }

@@ -1,5 +1,6 @@
-/* The replay's clock, run by plotly.py after `newPlot` (it substitutes
- * `{plot_id}` with a plain string replace, so the braces need no escaping).
+/* The replay's clock, run after `newPlot` with `{plot_id}` replaced by a plain
+ * string replace (plotly.py's `post_script`, or the docs site's own loader), so
+ * the braces need no escaping.
  *
  * Plotly's own ▶ Play steps a frame on the first display tick *after* its
  * duration and restarts the next frame's clock from there, so every hold rounds

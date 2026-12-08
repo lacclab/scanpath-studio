@@ -196,6 +196,7 @@ def expand_figure(figure: dict) -> dict:
     }
 
 
-# The browser's copy of `at_time`, for sub-frame stepping. Its output is
-# checked trace for trace against the public Plotly figure.
+# The browser's copy of `at_time`: the frame reader of a compact replay page
+# and the player's fixation steps. Its output is checked trace for trace
+# against the public Plotly figure.
 FRAME_AT_JS = js_assets.read("replay/frame_at_time.js")

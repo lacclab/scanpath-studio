@@ -33,6 +33,7 @@ import pytest
 
 from scanpath_studio.constants import _VIEW_SCANPATH, AUTHOR_CHOICE
 from scanpath_studio.data import load_sample_data
+from scanpath_studio.trial_filters import Membership, TrialFilters
 from tests.conftest import (
     APP_SCRIPT,
     SUBTAB_EXPORT,
@@ -320,9 +321,11 @@ class TestTrialFilterFlow:
         difficulty.set_value(["Adv"])
         at.run(timeout=60)
         _clean(at, "after the difficulty filter:")
-        assert at.session_state["_trial_filters"]["metadata"] == {
-            "difficulty_level": {"Adv"}
-        }
+        assert at.session_state["_trial_filters"].filters == (
+            Membership(
+                "difficulty_level", frozenset({"Adv"}), ("filter_difficulty_level",)
+            ),
+        )
         assert len(_trial_ids(at)) == DEMO_ADV_TRIALS_IN_PICKER
 
         # The narrowing reached the data, not just the picker — checked on the
@@ -366,7 +369,9 @@ class TestTrialFilterFlow:
         at.checkbox(key="filter_favorites").check()
         at.run(timeout=60)
         _clean(at, "after the favorites filter:")
-        assert at.session_state["_trial_filters"]["favorites_only"] is True
+        assert at.session_state["_trial_filters"].annotations == {
+            "favorites_only": True
+        }
         assert _trial_ids(at) == [starred_trial]
         # NOTE: this run is the last one possible on `at`; see the AppTest
         # format_func limitation above.
@@ -420,31 +425,9 @@ class TestTrialFilterFlow:
         # The reset reaches the widgets themselves (they re-seed to "no
         # constraint"), not just the derived result.
         assert at.session_state["filter_favorites"] is False
-        assert at.session_state["_trial_filters"] == {
-            "participants": None,
-            "metadata": {},
-            "ranges": {},  # the continuous filters, likewise unconstrained
-            # …and none of them leaves out the trials with no value.
-            "ranges_drop_unknown": (),
-            "metadata_keys": {},
-            # The widget keys behind a participant-grain metadata
-            # narrowing. Empty here — nothing was attached — and it must reset
-            # with the rest, or a cleared filter would still claim a cause.
-            "participant_filter_keys": (),
-            # The trial-grain sibling. `None` is "no constraint" — an
-            # empty set would mean a constraint nothing satisfies, which is the
-            # opposite of cleared.
-            "trial_keys": None,
-            "trial_filter_keys": (),
-            # The text-grain sibling of the two above — widget keys behind a
-            # text-metadata narrowing, folded into the existing "Narrow by →
-            # Text" slot (`metadata`/`metadata_keys`) rather than a value of
-            # its own.
-            "text_filter_keys": (),
-            "favorites_only": False,
-            "required_tags": [],
-            "excluded_tags": [],
-        }
+        # No filter at all — not an empty one, which would be a constraint
+        # nothing satisfies, the opposite of cleared.
+        assert at.session_state["_trial_filters"] == TrialFilters()
 
 
 @pytest.mark.timeout(180)
@@ -1023,7 +1006,9 @@ class TestRecoveryCachePanelFlow:
         refreshed.session_state["filter_meta_native_language"] = ["Hebrew"]
         refreshed.run(timeout=90)
         _clean(refreshed, "filtering on the restored field:")
-        assert refreshed.session_state["_trial_filters"]["participants"] == [readers[0]]
+        assert refreshed.session_state["_trial_filters"].select_params()[0] == [
+            readers[0]
+        ]
         # And visiting the Data page — whose uploader is empty now — keeps it.
         _rerun(refreshed, view=VIEW_DATA)
         _clean(refreshed, "on the Data page:")
@@ -1523,9 +1508,9 @@ class TestCrossDatasetCompareFlow:
         main_filters = (
             at.session_state["_trial_filters"]
             if "_trial_filters" in at.session_state
-            else {}
+            else TrialFilters()
         )
-        assert main_filters.get("participants") is None
+        assert main_filters.select_params()[0] is None
 
 
 def test_raw_gaze_switch_left_on_can_be_turned_off_on_a_trial_without_samples():

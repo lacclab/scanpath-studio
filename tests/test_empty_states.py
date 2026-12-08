@@ -10,6 +10,15 @@ import pandas as pd
 import pytest
 
 from scanpath_studio.data import count_trials, diagnose_filters, filter_trials
+from scanpath_studio.trial_filters import (
+    Annotation,
+    Membership,
+    Participants,
+    TrialFilters,
+)
+
+#: The participant picker keeping p1 alone.
+_ONLY_P1 = TrialFilters((Participants(("p1",), ("filter_participants",), ("p1",)),))
 
 
 @pytest.fixture
@@ -133,7 +142,7 @@ class TestClearOneTrialFilter:
 
         st.session_state["filter_participants"] = ["p1"]
         st.session_state["filter_difficulty_level"] = ["Adv"]
-        st.session_state["_trial_filters"] = {"participants": ["p1"]}
+        st.session_state["_trial_filters"] = _ONLY_P1
 
         clear_trial_filter("filter_participants")
 
@@ -163,42 +172,89 @@ class TestClearOneTrialFilter:
             "filter_participants": ["p1"],
             "filter_favorites": True,
         }
-        st.session_state["_trial_filters"] = {"participants": ["p1"]}
+        st.session_state["_trial_filters"] = _ONLY_P1
 
         clear_trial_filter("filter_favorites", frames=pool)
 
         assert st.session_state["_trial_filters_raw"] == {"filter_participants": ["p1"]}
         assert st.session_state["filter_participants"] == ["p1"]
         assert "filter_favorites" not in st.session_state
-        assert st.session_state["_trial_filters"]["participants"] == ["p1"]
-        assert not st.session_state["_trial_filters"]["favorites_only"]
+        assert st.session_state["_trial_filters"] == _ONLY_P1
+
+    def test_filters_a_reloaded_module_left_are_derived_again(self, pool):
+        """A code reload leaves the stored filters an instance of a class that
+        is gone. Given the frames the panel filters, the same run derives them
+        again from the widgets; without them it reads them as no filter."""
+        import streamlit as st
+
+        from scanpath_studio.controls import read_trial_filters
+
+        for key in list(st.session_state):
+            del st.session_state[key]
+        st.session_state["filter_participants"] = ["p1"]
+        st.session_state["_trial_filters"] = type("TrialFilters", (), {})()
+
+        assert read_trial_filters() == TrialFilters()
+        assert read_trial_filters(frames=(*pool, None)) == _ONLY_P1
+        assert st.session_state["_trial_filters"] == _ONLY_P1
 
 
 class TestFilterResetKeys:
-    """The Narrow-by *Text* multiselect lands in `metadata` under the text
-    column but lives under `filter_text_id` — so the reset key can't be derived
-    from the column name, and the filter result has to carry it."""
+    """The Narrow-by *Text* multiselect narrows the text column but lives under
+    `filter_text_id`, so the reset key can't be derived from the column name and
+    each filter has to carry the keys that set it."""
 
-    def test_metadata_keys_maps_each_column_to_its_widget_key(self):
+    def test_the_text_filter_carries_its_widget_key_not_its_column(self):
+        import streamlit as st
+
+        from scanpath_studio.controls import _compute_trial_filters
+
+        st.session_state.clear()
+        fixations = pd.DataFrame(
+            {
+                "participant_id": ["p1", "p2"],
+                "trial_id": ["a", "b"],
+                "unique_text_id": ["t1", "t2"],
+                "x": [1.0, 2.0],
+                "y": [1.0, 2.0],
+                "duration_ms": [100, 100],
+            }
+        )
+        words = fixations[["participant_id", "trial_id", "unique_text_id"]].assign(
+            word_id=0
+        )
+        st.session_state["filter_text_id"] = ["t1"]
+        result = _compute_trial_filters(words, fixations)
+        assert result.filters == (
+            Membership("unique_text_id", frozenset({"t1"}), ("filter_text_id",)),
+        )
+
+    def test_each_diagnosis_step_clears_the_keys_its_filter_carries(self):
         import streamlit as st
 
         from scanpath_studio.app import _filter_diagnosis_steps
 
         st.session_state.clear()
         steps = _filter_diagnosis_steps(
-            {
-                "participants": ["p1"],
-                "metadata": {"paragraph_id": {"1"}, "difficulty_level": {"Adv"}},
-                "metadata_keys": {"paragraph_id": "filter_text_id"},
-                "favorites_only": True,
-                "required_tags": ["good"],
-                "excluded_tags": ["bad"],
-            }
+            TrialFilters(
+                (
+                    Participants(("p1",), ("filter_participants",)),
+                    Membership("paragraph_id", frozenset({"1"}), ("filter_text_id",)),
+                    Membership(
+                        "difficulty_level",
+                        frozenset({"Adv"}),
+                        ("filter_difficulty_level",),
+                    ),
+                    Annotation("favorites_only", (), ("filter_favorites",)),
+                    Annotation("required_tags", ("good",), ("filter_req_tags",)),
+                    Annotation("excluded_tags", ("bad",), ("filter_exc_tags",)),
+                )
+            )
         )
         assert [s[2] for s in steps] == [
             ("filter_participants",),
             ("filter_text_id",),  # NOT filter_paragraph_id
-            ("filter_difficulty_level",),  # falls back to the column name
+            ("filter_difficulty_level",),
             ("filter_favorites",),
             ("filter_req_tags",),
             ("filter_exc_tags",),
@@ -214,7 +270,7 @@ class TestClearTrialFilters:
         st.session_state["filter_participants"] = ["p1"]
         st.session_state["filter_difficulty_level"] = ["Adv"]
         st.session_state["filter_favorites"] = True
-        st.session_state["_trial_filters"] = {"participants": ["p1"]}
+        st.session_state["_trial_filters"] = _ONLY_P1
         st.session_state["_trial_filters_raw"] = {"filter_participants": ["p1"]}
         st.session_state["global_show_fix"] = True  # unrelated — must survive
 

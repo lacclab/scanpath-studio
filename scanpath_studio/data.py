@@ -17,10 +17,11 @@ import weakref
 import zipfile
 from collections import OrderedDict
 from collections.abc import Callable, Hashable, Iterable, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field, replace
 from importlib import resources
 from pathlib import Path
-from typing import Any, assert_never
+from typing import TYPE_CHECKING, Any, assert_never
 
 import numpy as np
 import pandas as pd
@@ -66,6 +67,9 @@ from .multipart import (
     part_catalog,
     validate_matching_parts,
 )
+
+if TYPE_CHECKING:
+    from .trial_filters import TrialFilters
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -8013,21 +8017,10 @@ def filter_trials(
     return result.words, result.fixations
 
 
-def trial_filter_params(trial_filters: dict) -> tuple:
-    """What `select_trials` reads of a ``controls.read_trial_filters`` result,
-    as ``(participants, metadata, ranges, drop_unknown)``."""
-    return (
-        trial_filters.get("participants"),
-        trial_filters.get("metadata") or {},
-        trial_filters.get("ranges") or {},
-        tuple(trial_filters.get("ranges_drop_unknown") or ()),
-    )
-
-
 def select_trials_cached(
     words: pd.DataFrame,
     fixations: pd.DataFrame,
-    trial_filters: dict,
+    trial_filters: TrialFilters,
     *,
     slot: str,
 ) -> TrialFilterResult:
@@ -8040,7 +8033,7 @@ def select_trials_cached(
     the frames come back as they are and the slot is emptied, so it does not
     hold a filtered copy of a pool nobody is narrowing any more.
     """
-    params = trial_filter_params(trial_filters)
+    params = trial_filters.select_params()
     participants, metadata, ranges, drop_unknown = params
     if participants is None and not metadata and not ranges:
         forget_frame_cache(slot)
@@ -8235,7 +8228,9 @@ def text_ids(*frames: pd.DataFrame | None) -> set[str]:
     return found
 
 
-def filter_frame_to_keys(frame: pd.DataFrame, keys: set) -> pd.DataFrame:
+def filter_frame_to_keys(
+    frame: pd.DataFrame, keys: AbstractSet[tuple[str, ...]]
+) -> pd.DataFrame:
     """Keep only rows whose ``(participant_id, trial_id)`` is in ``keys``.
 
     Single-frame counterpart of :func:`filter_to_keys`. The raw-gaze
@@ -8266,7 +8261,7 @@ def dataset_part_catalog(
 def filter_to_keys(
     words: pd.DataFrame,
     fixations: pd.DataFrame,
-    keys: set,
+    keys: AbstractSet[tuple[str, ...]],
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Keep only rows whose (participant_id, trial_id) is in ``keys``.
 

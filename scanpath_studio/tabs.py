@@ -140,22 +140,17 @@ from scanpath_studio.constants import (
     DATA_INSPECTION_KEY,
     DATA_RUN_SHEETS_KEY,
     DATASET_EDITOR_OPEN_KEY,
-    DEFAULT_DURATION_SIZE_LEGEND,
     DEFAULT_FADE_OPACITY,
     DEFAULT_FIXATION_COLOR,
-    DEFAULT_FIXATION_OPACITY,
-    DEFAULT_FIXATION_SYMBOL,
     DEFAULT_GROW_START,
     DEFAULT_HEATMAP_COLORSCALE,
     DEFAULT_LINE_SPACING,
     DEFAULT_MARKER_DURATION_RANGE,
     DEFAULT_MARKER_SIZE_RANGE,
-    DEFAULT_MARKER_SIZE_SCALE,
     DEFAULT_SACCADE_WIDTH,
     DEFAULT_SNAP_POSITION,
     FIXATION_GLYPH_SYMBOLS,
     FOCUS_MAPPING_KEY,
-    HIGHLIGHTED_TEXT_COLOR,
     ICONS,
     MANUAL_SAMPLE_CHOICE,
     PLOTLY_CONFIG,
@@ -177,10 +172,6 @@ from scanpath_studio.constants import (
     TRIAL_IDENTITY_FULL_KEY,
     UNIFORM_COLOR_FIELD,
     UPLOAD_FILE_TYPES,
-    WORD_BOX_COLOR,
-    WORD_BOX_FILL_COLOR,
-    WORD_BOX_FILL_OPACITY,
-    WORD_BOX_LINE_OPACITY,
     WORD_KEY,
     WORD_LABEL_COLOR,
     compare_palette_color,
@@ -306,7 +297,6 @@ from scanpath_studio.data import (
     text_ids,
     timestamps_synthesized,
     trial_filter_conflict_note,
-    trial_filter_params,
     trial_id_series,
     trial_keys,
     trial_mapping_columns,
@@ -443,6 +433,7 @@ from scanpath_studio.similarity import (
     nld_by_time,
 )
 from scanpath_studio.styles import mapping_menu_css, widen_menu
+from scanpath_studio.trial_filters import TrialFilters
 from scanpath_studio.utils import (
     COMPARE_DATASET_SEP,
     COMPARE_OPTIONS_SNAPSHOT_KEY,
@@ -2158,116 +2149,98 @@ _DESIGN_CHOICE_FIELDS = tuple(
 )
 
 
+#: Figure fields the rail's settings hold under the field's own name and
+#: spelling: each is read as it is, or the builders' default when absent.
+_VIZ_FIELDS = (
+    "show_words",
+    "show_order",
+    "show_saccades",
+    "show_saccade_arrows",
+    "show_heatmap",
+    "heatmap_style",
+    "heatmap_norm",
+    "heatmap_sigma_px",
+    "crop_margin",
+    "show_coordinate_grid",
+    "coordinate_grid_spacing",
+    "raw_gaze_color",
+    "raw_gaze_marker_size",
+    "raw_gaze_opacity",
+    "word_box_color",
+    "word_box_line_opacity",
+    "word_box_fill_color",
+    "word_box_fill_opacity",
+    "color_by",
+    "marker_size_range",
+    "marker_size_scale",
+    "duration_size_legend",
+    "legend_layout",
+    *INDEX_LABEL_OPTIONS,
+    *COLORBAR_DEFAULTS,
+    "fixation_color_range",
+    "heatmap_range",
+    "fixation_colorscale",
+    "heatmap_colorscale",
+    "critical_span_style",
+    "highlight_column",
+    "saccade_color",
+    "saccade_width",
+    "saccade_opacity",
+    "saccade_color_mode",
+    "saccade_class_colors",
+    "saccade_type_legend",
+    "show_color_legend",
+    "show_highlight_legend",
+    "saccade_classes",
+    "saccade_render_mode",
+    "fixation_snap_to_line",
+    "fixation_snap_position",
+    "hollow_fixations",
+    "fixation_opacity",
+    "fixation_color",
+    "fixation_symbol",
+    "text_color",
+    "highlight_text_color",
+    "redact_text",
+    "color_by_line",
+    "fixation_flags",
+    "span_border_color",
+    "background_color",
+    "word_hover_measure",
+    "word_hover_fields",
+    "fixation_hover_fields",
+)
+_VIZ_DEFAULTS = FigureSettings.defaults(_VIZ_FIELDS)
+
+
 def _build_figure_settings(viz_settings: dict, effective_show_raw_gaze: bool) -> dict:
-    """Convert viz_settings to figure-compatible settings dict."""
-    return dict(
-        show_words=viz_settings["show_words"],
-        show_word_labels=viz_settings["show_labels"],
-        show_fixations=viz_settings["show_fix"],
-        show_order=viz_settings["show_order"],
-        show_saccades=viz_settings["show_saccades"],
-        show_saccade_arrows=viz_settings.get("show_saccade_arrows", False),
-        show_heatmap=viz_settings["show_heatmap"],
-        heatmap_style=viz_settings.get("heatmap_style", "Word boxes"),
-        heatmap_norm=viz_settings.get("heatmap_norm", "Linear"),
-        heatmap_sigma_px=viz_settings.get("heatmap_sigma_px"),
-        fit_to_monitor=viz_settings.get("fit_to_monitor", True),
-        crop_margin=viz_settings.get("crop_margin"),
-        show_coordinate_grid=viz_settings.get("show_coordinate_grid", False),
-        coordinate_grid_spacing=viz_settings.get("coordinate_grid_spacing"),
-        show_raw_gaze=effective_show_raw_gaze,
-        # Raw gaze's own style, from the rail; without these every figure would
-        # draw the builder's defaults.
-        raw_gaze_color=viz_settings.get("raw_gaze_color", "#888888"),
-        raw_gaze_marker_size=viz_settings.get("raw_gaze_marker_size", 4.0),
-        raw_gaze_opacity=viz_settings.get("raw_gaze_opacity", 0.6),
-        illustration_text=str(viz_settings.get("illustration_text", "")),
-        word_box_color=viz_settings.get("word_box_color", WORD_BOX_COLOR),
-        word_box_line_opacity=viz_settings.get(
-            "word_box_line_opacity", WORD_BOX_LINE_OPACITY
-        ),
-        word_box_fill_color=viz_settings.get(
-            "word_box_fill_color", WORD_BOX_FILL_COLOR
-        ),
-        word_box_fill_opacity=viz_settings.get(
-            "word_box_fill_opacity", WORD_BOX_FILL_OPACITY
-        ),
-        color_by=viz_settings["color_by"],
-        heatmap_metric=(
-            viz_settings["heatmap_metric"]
-            if viz_settings["heatmap_metric"] != "counts"
-            else None
-        ),
-        marker_size_range=viz_settings["marker_size_range"],
-        marker_size_scale=viz_settings.get(
-            "marker_size_scale", DEFAULT_MARKER_SIZE_SCALE
-        ),
-        marker_duration_range=tuple(
-            viz_settings.get("marker_duration_range", DEFAULT_MARKER_DURATION_RANGE)
-        ),
-        duration_size_legend=viz_settings.get(
-            "duration_size_legend", DEFAULT_DURATION_SIZE_LEGEND
-        ),
-        legend_layout=viz_settings.get("legend_layout"),
-        **{
-            name: viz_settings.get(name, field_default(name))
-            for name in INDEX_LABEL_OPTIONS
-        },
-        **{
-            key: viz_settings.get(key, default)
-            for key, default in COLORBAR_DEFAULTS.items()
-        },
-        fixation_color_range=viz_settings["fixation_color_range"],
-        heatmap_range=viz_settings["heatmap_range"],
-        fixation_colorscale=viz_settings["fixation_colorscale"],
-        heatmap_colorscale=viz_settings["heatmap_colorscale"],
-        critical_span_style=viz_settings.get("critical_span_style", "Mark text"),
-        highlight_column=viz_settings.get("highlight_column"),
-        saccade_color=viz_settings.get("saccade_color", SACCADE_COLOR),
-        saccade_style=SACCADE_DASH_OPTIONS.get(
+    """The figure keywords for the rail's ``viz_settings``."""
+    metric = viz_settings.get("heatmap_metric")
+    return {
+        **{name: viz_settings.get(name, _VIZ_DEFAULTS[name]) for name in _VIZ_FIELDS},
+        # Under the rail's own names or spellings.
+        "show_word_labels": viz_settings["show_labels"],
+        "show_fixations": viz_settings["show_fix"],
+        "show_raw_gaze": effective_show_raw_gaze,
+        "heatmap_metric": None if metric == "counts" else metric,
+        "saccade_style": SACCADE_DASH_OPTIONS.get(
             viz_settings.get("saccade_style", "Solid"), "solid"
         ),
-        saccade_width=viz_settings.get("saccade_width", DEFAULT_SACCADE_WIDTH),
-        saccade_opacity=viz_settings.get("saccade_opacity", 1.0),
-        saccade_color_mode=viz_settings.get("saccade_color_mode", "One color"),
-        saccade_class_colors=viz_settings.get("saccade_class_colors"),
-        saccade_type_legend=viz_settings.get("saccade_type_legend", True),
-        show_color_legend=viz_settings.get("show_color_legend", True),
-        show_highlight_legend=viz_settings.get("show_highlight_legend", True),
-        # The reading-class filter (None / a full list = draw them all).
-        saccade_classes=viz_settings.get("saccade_classes"),
-        saccade_render_mode=viz_settings.get("saccade_render_mode", "Straight"),
-        fixation_snap_to_line=viz_settings.get("fixation_snap_to_line", False),
-        fixation_snap_position=viz_settings.get(
-            "fixation_snap_position", DEFAULT_SNAP_POSITION
+        "marker_duration_range": tuple(
+            viz_settings.get("marker_duration_range", DEFAULT_MARKER_DURATION_RANGE)
         ),
-        hollow_fixations=viz_settings.get("hollow_fixations", False),
-        fixation_opacity=viz_settings.get("fixation_opacity", DEFAULT_FIXATION_OPACITY),
-        fixation_color=viz_settings.get("fixation_color", DEFAULT_FIXATION_COLOR),
-        fixation_symbol=viz_settings.get("fixation_symbol", DEFAULT_FIXATION_SYMBOL),
-        text_color=viz_settings.get("text_color", WORD_LABEL_COLOR),
-        highlight_text_color=viz_settings.get(
-            "highlight_text_color", HIGHLIGHTED_TEXT_COLOR
-        ),
-        redact_text=viz_settings.get("redact_text", False),
-        color_by_line=viz_settings.get("color_by_line", False),
-        fixation_flags=viz_settings.get("fixation_flags"),
-        span_border_color=viz_settings.get("span_border_color", "#000000"),
-        background_color=viz_settings.get("background_color"),
-        word_hover_measure=viz_settings.get(
-            "word_hover_measure", "total_fixation_duration_ms"
-        ),
-        word_hover_fields=viz_settings.get("word_hover_fields"),
-        fixation_hover_fields=viz_settings.get("fixation_hover_fields"),
-        reverse_x_axis=bool(viz_settings.get("reverse_x_axis", False)),
-        reverse_y_axis=bool(viz_settings.get("reverse_y_axis", False)),
+        "illustration_text": str(viz_settings.get("illustration_text", "")),
+        "reverse_x_axis": bool(viz_settings.get("reverse_x_axis", False)),
+        "reverse_y_axis": bool(viz_settings.get("reverse_y_axis", False)),
+        # The app opens on the full monitor; the builders crop to the data.
+        "fit_to_monitor": viz_settings.get("fit_to_monitor", True),
         # Optional design choices: unset, each is the builder's own default.
         **{
             key: viz_settings[key]
             for key in _DESIGN_CHOICE_FIELDS
             if key in viz_settings
         },
-    )
+    }
 
 
 def _snippet_settings_at_api_defaults(settings: dict) -> dict:
@@ -2848,11 +2821,6 @@ def _compare_source_name() -> str | None:
     return None if not chosen or chosen == THIS_DATASET else str(chosen)
 
 
-#: B's filter result with nothing selected — the pool as it comes.
-#: Used for the one run where B's stored filter result belongs to the dataset
-#: the user just switched *away* from (see ``_resolve_compare_source``).
-_NO_COMPARE_NARROWING: dict = {"participants": None, "metadata": {}, "ranges": {}}
-
 _COMPARE_SOURCE_RESOLVED_KEY = COMPARE_SOURCE_RESOLVED_KEY
 
 
@@ -3008,9 +2976,11 @@ def _resolve_compare_source(
     # another empties the pool for a run with nothing on screen explaining it.
     # The widgets below re-seed against the new source and stash a fresh result,
     # so the following run filters normally.
-    filters = read_trial_filters(_COMPARE_FILTER_PREFIX)
+    filters = read_trial_filters(
+        _COMPARE_FILTER_PREFIX, (source.words, source.fixations, source.raw_gaze)
+    )
     if st.session_state.get(_COMPARE_SOURCE_RESOLVED_KEY) != chosen:
-        filters = dict(_NO_COMPARE_NARROWING)
+        filters = TrialFilters()
     st.session_state[_COMPARE_SOURCE_RESOLVED_KEY] = chosen
     return _narrow_secondary(source, filters), ""
 
@@ -3131,7 +3101,9 @@ def _forget_compare_narrowing() -> None:
         forget_frame_cache(slot)
 
 
-def _narrow_secondary(source: SecondaryDataset, filters: dict) -> SecondaryDataset:
+def _narrow_secondary(
+    source: SecondaryDataset, filters: TrialFilters
+) -> SecondaryDataset:
     """Apply B's own (``cmp``-prefixed) trial filters to a comparison source.
 
     Its ⭐ / tag filters read B's own dataset's annotations
@@ -3151,17 +3123,17 @@ def _narrow_secondary(source: SecondaryDataset, filters: dict) -> SecondaryDatas
         (words, fixations),
         "filter_trials",
         (source.words, source.fixations),
-        trial_filter_params(filters),
+        filters.select_params(),
     )
     words, fixations = filter_to_keys_cached(
-        words, fixations, filters.get("trial_keys"), slot="cmp_trial_metadata_filter"
+        words,
+        fixations,
+        filters.readings,
+        slot="cmp_trial_metadata_filter",
+        digest=filters.readings_digest,
     )
     kept = None
-    if (
-        filters.get("favorites_only")
-        or filters.get("required_tags")
-        or filters.get("excluded_tags")
-    ):
+    if filters.annotations:
         present = frame_cache(
             "cmp_annotation_filter_readings",
             (frame_fingerprint(words), frame_fingerprint(fixations)),
@@ -3169,11 +3141,7 @@ def _narrow_secondary(source: SecondaryDataset, filters: dict) -> SecondaryDatas
         )
         kept = set(
             filter_keys(
-                list(present),
-                favorites_only=bool(filters.get("favorites_only")),
-                required_tags=list(filters.get("required_tags") or []),
-                excluded_tags=list(filters.get("excluded_tags") or []),
-                prefix=_COMPARE_FILTER_PREFIX,
+                list(present), **filters.annotations, prefix=_COMPARE_FILTER_PREFIX
             )
         )
     else:
@@ -3288,9 +3256,12 @@ def _render_compare_selector(
                 for table in ("fixations", "words", "raw_gaze")
             },
         )
-        same_filters = read_trial_filters(_COMPARE_FILTER_PREFIX)
+        same_filters = read_trial_filters(
+            _COMPARE_FILTER_PREFIX,
+            (filter_source.words, filter_source.fixations, filter_source.raw_gaze),
+        )
         if st.session_state.get(_COMPARE_SOURCE_RESOLVED_KEY) != THIS_DATASET:
-            same_filters = dict(_NO_COMPARE_NARROWING)
+            same_filters = TrialFilters()
         st.session_state[_COMPARE_SOURCE_RESOLVED_KEY] = THIS_DATASET
         narrowed = _narrow_secondary(filter_source, same_filters)
         comparison_pool = narrowed
@@ -5353,8 +5324,8 @@ def _apply_title_caption(
     the same two keys rather than keeping its own copy.
 
     Reads straight from `viz_settings` (`.get()`, tolerant of a minimal dict)
-    rather than `_build_figure_settings`'s translated, all-keys-required shape
-    — the `{settings}` placeholder only needs a handful of them, and the
+    rather than `_build_figure_settings`'s translated figure keywords — the
+    `{settings}` placeholder only needs a handful of them, and the
     animation/comparison call sites don't otherwise need a full figure-builder
     settings dict at all."""
     title, caption = _rendered_title_caption(
@@ -9676,6 +9647,37 @@ def _c_cohort_summary(_words, _fix, fwkey, ffkey):
     return reader_summary_table(_words, _fix)
 
 
+# Per participant's views, each over one participant's rows of the pool.
+@st.cache_data(show_spinner=False, max_entries=32)
+def _c_reader_summary(_words, _fix, fwkey, ffkey, pid):
+    return reader_summary(_words, _fix, pid)
+
+
+@st.cache_data(show_spinner=False, max_entries=32)
+def _c_metric_over_time(_fix, ffkey, mkey, pid, by):
+    return metric_over_time(_fix, MEASURES[mkey], participant_id=pid, by=by)
+
+
+@st.cache_data(show_spinner=False, max_entries=32)
+def _c_saccade_vs_duration(_fix, ffkey, pid):
+    return saccade_vs_duration(_fix, participant_id=pid)
+
+
+@st.cache_data(show_spinner=False, max_entries=32)
+def _c_progression(_fix, ffkey, pid):
+    return progressive_regressive_counts(_fix, participant_id=pid)
+
+
+@st.cache_data(show_spinner=False, max_entries=32)
+def _c_landing_positions(_words, _fix, fwkey, ffkey, pid):
+    return landing_positions(_words, _fix, participant_id=pid)
+
+
+@st.cache_data(show_spinner=False, max_entries=32)
+def _c_participant_rows(_frame, fkey, pid):
+    return _frame[_frame["participant_id"].astype(str) == str(pid)]
+
+
 @st.cache_data(show_spinner=False)
 def _c_trial_summary(_words, _fix, fwkey, ffkey):
     return trial_summary_table(_words, _fix)
@@ -11022,7 +11024,7 @@ def render_analysis_pool_bar(
     return {
         "trial_filters": items,
         "pool": pool,
-        "selection": read_trial_filters().get("recipe_selection"),
+        "selection": read_trial_filters().recipe,
     }
 
 
@@ -12195,10 +12197,9 @@ def _render_reader_comparison(r: _ReaderScope) -> None:
 def _render_reading_summary(r: _ReaderScope) -> None:
     """Reading summary: this participant's headline numbers, ranked among the others."""
     words, fix_e, pid = r.ctx.words, r.fixations, r.pid
-    summary = reader_summary(words, fix_e, pid)
-    cohort = _c_cohort_summary(
-        words, fix_e, frame_fingerprint(words), frame_fingerprint(fix_e)
-    )
+    keys = frame_fingerprint(words), frame_fingerprint(fix_e)
+    summary = _c_reader_summary(words, fix_e, *keys, pid)
+    cohort = _c_cohort_summary(words, fix_e, *keys)
     speed_estimated = summary.get("reading_time_source") == READING_TIME_ESTIMATED
     if speed_estimated:
         st.caption(
@@ -12245,9 +12246,7 @@ def _render_reading_summary(r: _ReaderScope) -> None:
         "lower value for that measure. The count includes only participants "
         "with a value; no percentile is shown when none are available."
     )
-    trials = _c_trial_summary(
-        words, fix_e, frame_fingerprint(words), frame_fingerprint(fix_e)
-    )
+    trials = _c_trial_summary(words, fix_e, *keys)
     trials = trials[trials["participant_id"].astype(str) == str(pid)]
     with st.expander("Summary tables", expanded=False):
         reader_table, trial_table = st.tabs(["Participant", "Trials"])
@@ -12301,7 +12300,7 @@ def _render_duration_over_time(r: _ReaderScope) -> None:
         "Each point is this participant's mean over the fixations at that "
         "point in their trials.",
     )
-    df = metric_over_time(fix_e, measure, participant_id=r.pid, by=by)
+    df = _c_metric_over_time(fix_e, frame_fingerprint(fix_e), measure.key, r.pid, by)
     _chart(
         make_trend_figure(
             df,
@@ -12325,7 +12324,7 @@ def _render_saccade_vs_duration(r: _ReaderScope) -> None:
     """Saccade vs fixation duration: each fixation against its incoming saccade."""
     if _no_fixations(r):
         return
-    df = saccade_vs_duration(r.fixations, participant_id=r.pid)
+    df = _c_saccade_vs_duration(r.fixations, frame_fingerprint(r.fixations), r.pid)
     _chart(
         make_density_scatter_figure(
             df,
@@ -12340,7 +12339,7 @@ def _render_saccade_vs_duration(r: _ReaderScope) -> None:
 
 def _render_progression(r: _ReaderScope) -> None:
     """Progressive vs regressive: the participant's forward and backward moves."""
-    df = progressive_regressive_counts(r.fixations, participant_id=r.pid)
+    df = _c_progression(r.fixations, frame_fingerprint(r.fixations), r.pid)
     if df.empty:
         st.info("This view needs fixations assigned to words to classify regressions.")
         return
@@ -12356,7 +12355,10 @@ def _render_progression(r: _ReaderScope) -> None:
 
 def _render_landing_curve(r: _ReaderScope) -> None:
     """Landing-position curve: where in a word the first fixation lands."""
-    vals = landing_positions(r.ctx.words, r.fixations, participant_id=r.pid)
+    words, fix_e = r.ctx.words, r.fixations
+    vals = _c_landing_positions(
+        words, fix_e, frame_fingerprint(words), frame_fingerprint(fix_e), r.pid
+    )
     if vals.size == 0:
         st.info(
             "This view needs first-fixation landing positions, which come "
@@ -12378,7 +12380,7 @@ def _render_reader_trend(r: _ReaderScope) -> None:
         f"{'fixations' if measure.frame == 'fixations' else 'words'}.",
     )
     frame = _measure_frame(measure, words, fix_e)
-    sub = frame[frame["participant_id"].astype(str) == str(r.pid)]
+    sub = _c_participant_rows(frame, frame_fingerprint(frame), r.pid)
     df, fig = _trial_order_trend(sub, measure, agg, of=r.pid, fonts=r.ctx.fonts)
     _chart(fig)
     _download_tidy(

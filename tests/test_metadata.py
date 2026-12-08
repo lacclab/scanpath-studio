@@ -323,7 +323,7 @@ class TestTheAppSurfaces:
 
     def test_a_metadata_field_narrows_the_trial_pool(self):
         at, readers = self._booted()
-        before = len(at.session_state["_trial_filters"].get("participants") or readers)
+        before = len(at.session_state["_trial_filters"].select_params()[0] or readers)
 
         # First reader speaks Hebrew, everyone else English.
         languages = ["Hebrew"] + ["English"] * (len(readers) - 1)
@@ -334,7 +334,7 @@ class TestTheAppSurfaces:
         at.session_state["filter_meta_native_language"] = ["Hebrew"]
         at.run(timeout=90)
         assert not at.exception, at.exception
-        narrowed = at.session_state["_trial_filters"]["participants"]
+        narrowed = at.session_state["_trial_filters"].select_params()[0]
         assert narrowed == [readers[0]], narrowed
         assert len(narrowed) < before
 
@@ -346,7 +346,7 @@ class TestTheAppSurfaces:
         _attach(at, kept, ["Hebrew"] * len(kept))
         at.run(timeout=90)
         assert not at.exception, at.exception
-        chosen = at.session_state["_trial_filters"].get("participants")
+        chosen = at.session_state["_trial_filters"].select_params()[0]
         assert chosen is None or set(chosen) == set(readers), chosen
 
     def test_the_field_is_offered_as_a_chip_and_drawn_with_its_value(self):
@@ -437,7 +437,9 @@ class TestARestoredTableSurvivesTheDataPage:
         at.session_state["filter_meta_native_language"] = ["Hebrew"]
         at.run(timeout=90)
         assert not at.exception, at.exception
-        assert at.session_state["_trial_filters"]["participants"] == [self.readers[0]]
+        assert at.session_state["_trial_filters"].select_params()[0] == [
+            self.readers[0]
+        ]
 
     def test_a_restored_table_can_still_be_detached(self):
         """No file chip to dismiss, so the ✕ Detach comes back for this case."""

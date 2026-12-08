@@ -43,7 +43,7 @@ def test_scanpath_view_names_active_filters_and_clears_them():
     at.run(timeout=90)
     assert not at.exception, at.exception
     assert not _scope(at)
-    assert at.session_state["_trial_filters"]["participants"] is None
+    assert at.session_state["_trial_filters"].select_params()[0] is None
 
 
 @pytest.mark.timeout(240)

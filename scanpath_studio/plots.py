@@ -4924,10 +4924,12 @@ def _heatmap_extent(view: _StaticView) -> tuple[float, ...]:
     """The heatmap grid's ``(x_min, x_max, y_min, y_max)``: the data's own
     extent, any side it lacks taken from the fixations."""
     xs, ys = (view.fixations[field] for field in view.fields)
-    own = (xs.min(), xs.max(), ys.min(), ys.max())
-    return tuple(
-        float(fallback) if value is None else value
-        for value, fallback in zip(view.data_extent, own)
+    left, right, top, bottom = view.data_extent
+    return (
+        float(xs.min()) if left is None else left,
+        float(xs.max()) if right is None else right,
+        float(ys.min()) if top is None else top,
+        float(ys.max()) if bottom is None else bottom,
     )
 
 

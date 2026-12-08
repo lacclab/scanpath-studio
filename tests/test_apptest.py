@@ -3739,7 +3739,11 @@ class TestNavRegressions:
         at.session_state[SUBTAB_KEY] = SUBTAB_SHARE
         at.run(timeout=60)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
-        switch = [c for c in at.segmented_control if c.key == SHARE_SECTION_KEY]
+        switch = [
+            c
+            for c in at.segmented_control
+            if c.key == editor_key(at, SHARE_SECTION_KEY)
+        ]
         assert switch, "the Link · Code · File switch is missing"
         assert list(switch[0].options) == [
             "Link · open this view",

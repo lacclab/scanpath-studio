@@ -9874,8 +9874,8 @@ def _trial_order_trend(
     readers: bool = False,
 ) -> tuple[pd.DataFrame, Any]:
     """``measure`` per trial position in ``sub`` and its trend figure, titled
-    for whom (``of``) it describes; ``readers`` adds a faint line per
-    participant behind it.
+    for whom (``of``) it describes; ``readers`` draws a faint line per
+    participant over it.
 
     Says so when the trial order is inferred rather than recorded.
     """

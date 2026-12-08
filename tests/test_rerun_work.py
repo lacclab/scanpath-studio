@@ -154,13 +154,8 @@ VIEWS = {
             {CORPUS_SUBTAB: "Per participant"},
             {"prdr_view": name},
         )
-        for name in (
-            "Reading summary",
-            "Fixation duration over time",
-            "Saccade vs fixation duration",
-            "Progressive vs regressive",
-            "Landing-position curve",
-        )
+        # The first view is the default "corpus · Per participant" draws.
+        for name in (view.name for view in tabs._READER_VIEWS[1:])
     },
     **{
         f"data · {name}": (_VIEW_DATA, {DATA_INSPECTION_KEY: name})

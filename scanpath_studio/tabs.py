@@ -9702,6 +9702,11 @@ def _c_landing_positions(_words, _fix, fwkey, ffkey, pid):
     return landing_positions(_words, _fix, participant_id=pid)
 
 
+@st.cache_data(show_spinner=False, max_entries=32)
+def _c_participant_rows(_frame, fkey, pid):
+    return _frame[_frame["participant_id"].astype(str) == str(pid)]
+
+
 @st.cache_data(show_spinner=False)
 def _c_trial_summary(_words, _fix, fwkey, ffkey):
     return trial_summary_table(_words, _fix)
@@ -12404,7 +12409,7 @@ def _render_reader_trend(r: _ReaderScope) -> None:
         f"{'fixations' if measure.frame == 'fixations' else 'words'}.",
     )
     frame = _measure_frame(measure, words, fix_e)
-    sub = frame[frame["participant_id"].astype(str) == str(r.pid)]
+    sub = _c_participant_rows(frame, frame_fingerprint(frame), r.pid)
     df, fig = _trial_order_trend(sub, measure, agg, of=r.pid, fonts=r.ctx.fonts)
     _chart(fig)
     _download_tidy(

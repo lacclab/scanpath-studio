@@ -38,6 +38,7 @@ from scanpath_studio import (
     measures,
     persistence,
     plots,
+    presets,
     url_state,
 )
 from scanpath_studio import metadata as md
@@ -60,6 +61,7 @@ from scanpath_studio.data_fields import (
     Place,
     TableKind,
 )
+from scanpath_studio.figure_mode import Mode
 from scanpath_studio.trial_filters import (
     Filter,
     Membership,
@@ -522,7 +524,7 @@ def test_annotations_only_file_gains_no_plot_section(config):
 _DOCUMENT_FORMATS = st.sampled_from(
     [
         url_state.SETTINGS_FILE,
-        controls.DESIGNS_FILE,
+        presets.DESIGNS_FILE,
         authoring.AUTHORING_FILE,
         analysis_recipe.ANALYSIS_RECIPE,
         cohort_audit.COHORT_SNAPSHOT,
@@ -895,7 +897,7 @@ def test_a_mapping_written_into_a_command_reads_back(schema):
     from scanpath_studio import code_snippet as cs
 
     state = cs.FigureState(
-        kind="comparison",
+        mode=Mode.COMPARISON,
         settings=api.figure_options("comparison"),
         participant="p1",
         trial="t1",

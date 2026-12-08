@@ -10,6 +10,7 @@ from scanpath_studio import session_keys as sk
 from scanpath_studio import tabs, ui_mode
 from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
 from scanpath_studio.constants import _VIEW_CORPUS, _VIEW_DATA, _VIEW_SCANPATH
+from scanpath_studio.figure_mode import Mode
 from tests.conftest import (
     APP_SCRIPT,
     find_keyed,
@@ -514,7 +515,7 @@ def test_saccades_only_replay_keeps_a_hand_edited_scanpath():
         assert not at.toggle(key="global_show_fix").value
         assert at.toggle(key="global_show_saccades").value
         figure = at.session_state[SNIPPET_STATE_KEY]
-        assert figure.kind == ("animation" if replay else "static")
+        assert figure.mode is (Mode.REPLAY if replay else Mode.STATIC)
         assert figure.settings["show_fixations"] is False
         assert figure.settings["show_saccades"] is True
         assert figure.settings["saccade_width"] == 4.5
@@ -804,9 +805,9 @@ HIGH_CONTRAST = "High contrast"
 
 
 def _palette_colors(at: AppTest, name: str) -> dict:
-    from scanpath_studio import controls
+    from scanpath_studio import presets
 
-    return {key: at.session_state[key] for key in controls.palette_state(name)}
+    return {key: at.session_state[key] for key in presets.palette_state(name)}
 
 
 def test_simple_palette_pick_keeps_the_tile_lit():
@@ -822,7 +823,7 @@ def test_simple_palette_pick_keeps_the_tile_lit():
 
 
 def test_simple_tile_keeps_the_palette():
-    from scanpath_studio import controls
+    from scanpath_studio import controls, presets
 
     at = _boot()
     at.button(key="viz_view_scanpath").click().run()
@@ -831,7 +832,7 @@ def test_simple_tile_keeps_the_palette():
     assert not at.exception
     assert at.session_state["global_show_heatmap"] is True
     assert at.session_state["global_palette"] == HIGH_CONTRAST
-    wanted = controls.palette_state(HIGH_CONTRAST)
+    wanted = presets.palette_state(HIGH_CONTRAST)
     assert {
         k: controls._palette_match_key(v)
         for k, v in _palette_colors(at, HIGH_CONTRAST).items()

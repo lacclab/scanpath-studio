@@ -526,11 +526,11 @@ def test_a_linked_legend_counts_as_a_departure_from_the_design(monkeypatch):
     each design's own."""
     from copy import deepcopy
 
-    from scanpath_studio import controls
+    from scanpath_studio import controls, presets
     from scanpath_studio.url_state import _legend_state
 
     store = deepcopy(controls._VIZ_WIDGET_DEFAULTS)
-    store.update(controls.palette_state(controls.DEFAULT_PALETTE, include_compare=True))
+    store.update(presets.palette_state(controls.DEFAULT_PALETTE, include_compare=True))
     monkeypatch.setattr(controls.st, "session_state", store)
     stock = controls._capture_quick_view_state()
     assert controls._initial_plot_design(stock) == "scanpath"
@@ -552,14 +552,17 @@ def _drawn_app():
     import streamlit as st
 
     from scanpath_studio.controls import _legends_drawn
+    from scanpath_studio.figure_mode import Mode
 
     for key, value in st.session_state["_given"].items():
         st.session_state[key] = value
     st.session_state["_drawn"] = _legends_drawn(
         show_fix=True,
         show_saccades=True,
-        animating=st.session_state.get("_animating", False),
-        comparing=st.session_state.get("_comparing", False),
+        mode=Mode.from_flags(
+            animate=st.session_state.get("_animating", False),
+            compare=st.session_state.get("_comparing", False),
+        ),
         numeric_fields=["duration_ms"],
     )
 

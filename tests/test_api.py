@@ -552,6 +552,42 @@ def test_fix_index_range_rejects_a_window_that_selects_nothing(sample):
         sps.plot_scanpath(words, fixations, pid, tid, fix_index_range=20)
 
 
+@pytest.mark.parametrize(
+    "bad",
+    [(0, 3), (1.5, 3), (True, 3), (1, float("inf")), ("1.0000000000000000001", 3)],
+)
+def test_fixation_window_requires_positive_whole_indices(sample, bad):
+    from scanpath_studio import script_link
+    from scanpath_studio.session_keys import COMPARE_FIX_RANGE_PARAM, FIX_RANGE_PARAM
+    from scanpath_studio.url_state import _URL_PRESETS
+
+    words, fixations = sample
+    pid, tid = sps.list_trials(words, fixations).iloc[0]
+    with pytest.raises(ValueError, match="fix_index_range"):
+        sps.plot_scanpath(words, fixations, pid, tid, fix_index_range=bad)
+    with pytest.raises(ValueError, match="fix_index_range"):
+        script_link._fix_index_range(bad)
+    for param in (FIX_RANGE_PARAM, COMPARE_FIX_RANGE_PARAM):
+        with pytest.raises(ValueError, match="fix_index_range"):
+            _URL_PRESETS[param][1](",".join(map(str, bad)))
+
+
+def test_full_decimal_window_draws_the_original_without_a_subset_label(sample):
+    words, fixations = sample
+    pid, tid = sps.list_trials(words, fixations).iloc[0]
+    _, reading = data_module.filter_data(
+        words, fixations, {"participants": [pid], "trials": [tid]}
+    )
+    order = reading["order_in_trial"]
+    full = (f"{bound}.0" for bound in (int(order.min()), int(order.max())))
+    figure = sps.plot_scanpath(words, fixations, pid, tid, fix_index_range=full)
+    assert "fixation subset" not in (figure.layout.meta or {}).get(
+        "illustration_reasons", []
+    )
+    original = sps.plot_scanpath(words, fixations, pid, tid)
+    assert figure.to_json() == original.to_json()
+
+
 def test_plot_scanpath_rejects_unnormalized_raw_gaze(sample):
     words, fixations = sample
     pid, tid = sps.list_trials(words, fixations).iloc[0]

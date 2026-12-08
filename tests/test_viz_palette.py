@@ -222,7 +222,7 @@ class TestPalettes:
             assert r == g == b, f"{hex_color} is not a grey"
 
     def test_palette_maps_onto_session_keys(self):
-        from scanpath_studio.controls import palette_state
+        from scanpath_studio.presets import palette_state
 
         state = palette_state("Default (colorblind-safe)")
         assert state["global_fixation_color"] == "#0072B2"
@@ -564,7 +564,7 @@ class TestSaccadeDirectionMode:
 
 class TestDeepLinkAndCli:
     def test_palette_url_param_expands_to_colours(self):
-        from scanpath_studio.controls import palette_state
+        from scanpath_studio.presets import palette_state
         from scanpath_studio.url_state import _URL_PRESETS
 
         for key in ("palette", "fixation_color", "fixation_symbol"):
@@ -634,7 +634,7 @@ class TestADesignPresetSurvivesAClosedPopover:
 
 def _design_keys_outside_popovers(at) -> set[str]:
     """The plot-setting widget keys the last run drew outside every popover."""
-    from scanpath_studio import controls
+    from scanpath_studio import presets
 
     found: set[str] = set()
 
@@ -649,7 +649,7 @@ def _design_keys_outside_popovers(at) -> set[str]:
         if (
             key
             and not in_popover
-            and (controls._is_design_key(key) or key == "single_animate")
+            and (presets.is_design_key(key) or key == "single_animate")
         ):
             found.add(key)
         for child in getattr(node, "children", {}).values():

@@ -101,12 +101,14 @@ from .figure_fields import (  # noqa: E402
     FIELDS,
     Context,
     accepted,
+    fixation_window,
     limits,
     parse,
     parse_all,
     value_type,
 )
 from .figure_fields import choices as option_choices  # noqa: E402
+from .figure_mode import Mode  # noqa: E402
 from .figure_output import (  # noqa: E402
     FigureOutput,
     Image,
@@ -2196,8 +2198,15 @@ def _select_part(
     )
 
 
+def _requested_window(value: object) -> tuple[int, int] | None:
+    return fixation_window(value) if value is not None else None
+
+
 def _apply_fix_index_range(
-    trial_fixations: pd.DataFrame, fix_index_range, pid: str, tid: str
+    trial_fixations: pd.DataFrame,
+    fix_index_range: tuple[int, int] | None,
+    pid: str,
+    tid: str,
 ) -> pd.DataFrame:
     """Window the trial to fixations ``start..end`` of ``order_in_trial``.
 
@@ -2206,21 +2215,7 @@ def _apply_fix_index_range(
     than silently drawing an empty scanpath when the window misses the trial."""
     if fix_index_range is None:
         return trial_fixations
-    if not isinstance(fix_index_range, (tuple, list)) or len(fix_index_range) != 2:
-        raise ValueError(
-            f"fix_index_range must be a (start, end) pair of 1-based fixation "
-            f"indices, got {fix_index_range!r}."
-        )
-    try:
-        lo, hi = int(fix_index_range[0]), int(fix_index_range[1])
-    except (TypeError, ValueError) as exc:
-        raise ValueError(
-            f"fix_index_range bounds must be integers, got {fix_index_range!r}."
-        ) from exc
-    if lo > hi:
-        raise ValueError(
-            f"fix_index_range={fix_index_range!r} is empty: start {lo} is after end {hi}."
-        )
+    lo, hi = fix_index_range
     if trial_fixations.empty:
         return trial_fixations
     if "order_in_trial" not in trial_fixations.columns:
@@ -2554,13 +2549,14 @@ def figure_options(kind: str = "static", *, choices: bool = False) -> dict:
         {k: v for k, v in sps.figure_options().items() if k.startswith("show_")}
         ```
     """
-    if kind == "static":
+    mode = Mode.from_builder(kind)
+    if mode is Mode.STATIC:
         params = _STATIC_FIGURE_PARAMS
         defaults = FigureSettings.defaults(params) | CANONICAL_FIGURE_DEFAULTS
-    elif kind == "animation":
+    elif mode.animates:
         params = _ANIMATION_FIGURE_PARAMS
         defaults = FigureSettings.defaults(params) | _animation_defaults()
-    elif kind == "comparison":
+    else:
         # `compare_scanpaths` validates against this set, and its TypeError
         # points the caller here — so it has to be answerable.
         params = _COMPARISON_FIGURE_PARAMS
@@ -2569,10 +2565,6 @@ def figure_options(kind: str = "static", *, choices: bool = False) -> dict:
             for key, value in CANONICAL_FIGURE_DEFAULTS.items()
             if key in _COMPARISON_FIGURE_PARAMS
         }
-    else:
-        raise ValueError(
-            f"Unknown kind {kind!r}; use 'static', 'animation' or 'comparison'."
-        )
     options = {}
     for name in sorted(params):
         if name in defaults:
@@ -2889,6 +2881,7 @@ def plot_scanpath(
     # Window first, correct second — the app's order (tabs._slice_fix_range runs
     # before alignment.correct), so a windowed correction sees only the kept
     # fixations.
+    fix_index_range = _requested_window(fix_index_range)
     trial_fixations = _apply_fix_index_range(trial_fixations, fix_index_range, pid, tid)
     settings = _figure_kwargs(figure_overrides)
     label_mode = str(illustration_label).capitalize()
@@ -3155,6 +3148,7 @@ def animate_scanpath(
         ).dropna()
         if not full_order.empty:
             full_fix_range = (int(full_order.min()), int(full_order.max()))
+    fix_index_range = _requested_window(fix_index_range)
     trial_fixations = _apply_fix_index_range(trial_fixations, fix_index_range, pid, tid)
     # A's screen: a stated `setup`, else `canvas_size`, else read off the data —
     # the order `compare_scanpaths` resolves it in, and what the screen gate
@@ -3214,6 +3208,9 @@ def animate_scanpath(
         order_b = pd.to_numeric(fixations_b["order_in_trial"], errors="coerce").dropna()
         if not order_b.empty:
             full_fix_range_b = (int(order_b.min()), int(order_b.max()))
+    fix_index_range_b = (
+        _requested_window(fix_index_range_b) if fixations_b is not None else None
+    )
     if fix_index_range_b is not None and fixations_b is not None:
         pid_b, tid_b = (str(v) for v in (trial_b or ("B", "B")))
         fixations_b = _apply_fix_index_range(
@@ -3962,6 +3959,8 @@ def compare_scanpaths(
             if not trial_fix_b.empty
             else pid_b
         )
+    fix_index_range = _requested_window(fix_index_range)
+    fix_index_range_b = _requested_window(fix_index_range_b)
     trial_fix_a = _apply_fix_index_range(trial_fix_a, fix_index_range, pid_a, tid_a)
     trial_fix_b = _apply_fix_index_range(
         trial_fix_b,
@@ -5026,14 +5025,42 @@ def figure_code(
         # `plot_scanpath` estimates one from the data, so leaving the canvas
         # unnamed would make the two flavours of one recipe disagree.
         canvas_size = _snippet.source_canvas(source)
-    state = _snippet.FigureState(
-        kind=kind,
-        settings={
-            **figure_options(kind),
-            **_expand_palette(
-                figure_overrides, comparing=kind == "comparison" or compare is not None
+    target = (
+        _snippet.CompareTarget(
+            participant=str(compare[0]) if compare is not None else "",
+            trial=str(compare[1]) if compare is not None else "",
+            screen=None if compare_screen is None else str(compare_screen),
+            layout=compare_layout,
+            compare_stimulus=compare_stimulus,
+            dataset=str(compare_dataset),
+            canvas=(
+                (int(compare_canvas[0]), int(compare_canvas[1]))
+                if compare_canvas and compare_dataset
+                else None
             ),
-        },
+            labels=(
+                (str(compare_labels[0]), str(compare_labels[1]))
+                if compare_labels
+                else None
+            ),
+            **compare_tables,
+        )
+        if compare is not None or kind == "comparison"
+        else None
+    )
+    mode = Mode.from_builder(
+        kind, second_reading=target is not None and bool(target.trial)
+    )
+    settings = figure_options(mode.builder) | _expand_palette(
+        figure_overrides, comparing=mode.compares
+    )
+    if mode is Mode.CO_REPLAY and target is not None:
+        settings["compare_stimulus"] = target.compare_stimulus
+        if target.labels:
+            settings["label_a"], settings["label_b"] = target.labels
+    state = _snippet.FigureState(
+        mode=mode,
+        settings=settings,
         participant=participant,
         trial=trial,
         screen=screen,
@@ -5044,36 +5071,16 @@ def figure_code(
         font_named=font_family is not None,
         title=title,
         caption=caption,
-        fix_index_range=fix_index_range,
-        fix_index_range_b=fix_index_range_b,
+        fix_index_range=_requested_window(fix_index_range),
+        fix_index_range_b=_requested_window(fix_index_range_b)
+        if compare is not None and mode.compares
+        else None,
         illustration_label=illustration_label,
         drift_correction=drift_correction,
         drift_connectors=drift_connectors,
         playback_speed=playback_speed,
         autoplay=autoplay,
-        compare=(
-            _snippet.CompareTarget(
-                participant=str(compare[0]),
-                trial=str(compare[1]),
-                screen=None if compare_screen is None else str(compare_screen),
-                layout=compare_layout,
-                compare_stimulus=compare_stimulus,
-                dataset=str(compare_dataset),
-                canvas=(
-                    (int(compare_canvas[0]), int(compare_canvas[1]))
-                    if compare_canvas and compare_dataset
-                    else None
-                ),
-                labels=(
-                    (str(compare_labels[0]), str(compare_labels[1]))
-                    if compare_labels
-                    else None
-                ),
-                **compare_tables,
-            )
-            if compare is not None
-            else None
-        ),
+        compare=target if mode.compares else None,
     )
     code = _snippet.reproduction_code(
         _snippet.SnippetSource(

@@ -268,19 +268,9 @@ def _illustration_label(value) -> dict:
 
 def _fix_index_range(value) -> dict:
     """The fixation-index slider's window: 1-based, both ends inclusive."""
-    try:
-        lo, hi = (int(bound) for bound in value)
-    except (TypeError, ValueError) as exc:
-        raise ValueError(
-            f"fix_index_range must be a (start, end) pair of fixation indices, "
-            f"got {value!r}."
-        ) from exc
-    if lo < 1 or hi < lo:
-        raise ValueError(
-            f"fix_index_range={value!r} needs 1 <= start <= end (1-based, both "
-            "inclusive)."
-        )
-    return {"single_fix_range": [lo, hi]}
+    from .figure_fields import fixation_window
+
+    return {"single_fix_range": list(fixation_window(value))}
 
 
 def _legend_layout(value) -> dict:

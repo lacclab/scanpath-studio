@@ -13,8 +13,9 @@ from __future__ import annotations
 import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import MISSING, dataclass, field, fields, replace
+from decimal import Decimal, InvalidOperation
 from types import MappingProxyType
-from typing import Any, Literal, SupportsFloat, assert_never
+from typing import Any, SupportsFloat, assert_never
 
 from .constants import (
     CAPTION_FONT_SIZE_BOUNDS,
@@ -68,6 +69,7 @@ from .constants import (
     WORD_BOX_LINE_OPACITY,
     WORD_LABEL_COLOR,
 )
+from .figure_mode import Builder, Mode
 
 
 @dataclass(frozen=True)
@@ -353,29 +355,24 @@ class FigureSettings:
         return defaults
 
 
-#: A figure's views: one scanpath drawn still or replayed, two compared still
-#: or replayed together.
-View = Literal["static", "comparison", "replay", "co_replay"]
-#: The three builders: `make_scanpath_figure`, `make_comparison_figure` and
-#: `make_scanpath_animation` (which draws both replays).
-Builder = Literal["static", "comparison", "animation"]
-
-EVERYWHERE: frozenset[View] = frozenset({"static", "comparison", "replay", "co_replay"})
+EVERYWHERE: frozenset[Mode] = frozenset(Mode)
 #: The still figures; the replay draws no heatmap, raw gaze or chart axes.
-STILL: frozenset[View] = frozenset({"static", "comparison"})
-STATIC_ONLY: frozenset[View] = frozenset({"static"})
-REPLAY: frozenset[View] = frozenset({"replay", "co_replay"})
+STILL: frozenset[Mode] = frozenset({Mode.STATIC, Mode.COMPARISON})
+STATIC_ONLY: frozenset[Mode] = frozenset({Mode.STATIC})
+REPLAY: frozenset[Mode] = frozenset({Mode.REPLAY, Mode.CO_REPLAY})
 #: One scanpath's styles, which each scanpath's own style replaces in a
 #: comparison and a co-replay (`STYLE_KEYS_FOR_TWO_SCANPATHS`).
-ONE_SCANPATH: frozenset[View] = frozenset({"static", "replay"})
+ONE_SCANPATH: frozenset[Mode] = frozenset({Mode.STATIC, Mode.REPLAY})
 #: The word boxes' outline colour, which a still comparison draws in each
 #: scanpath's own style instead.
-NOT_STILL_COMPARISON: frozenset[View] = frozenset({"static", "replay", "co_replay"})
-COMPARISON_ONLY: frozenset[View] = frozenset({"comparison"})
-TWO_SCANPATHS: frozenset[View] = frozenset({"comparison", "co_replay"})
-CO_REPLAY: frozenset[View] = frozenset({"co_replay"})
+NOT_STILL_COMPARISON: frozenset[Mode] = frozenset(
+    {Mode.STATIC, Mode.REPLAY, Mode.CO_REPLAY}
+)
+COMPARISON_ONLY: frozenset[Mode] = frozenset({Mode.COMPARISON})
+TWO_SCANPATHS: frozenset[Mode] = frozenset({Mode.COMPARISON, Mode.CO_REPLAY})
+CO_REPLAY: frozenset[Mode] = frozenset({Mode.CO_REPLAY})
 #: Set by the caller from the data and accepted by no builder as a keyword.
-NOWHERE: frozenset[View] = frozenset()
+NOWHERE: frozenset[Mode] = frozenset()
 
 _NO_ALIASES: Mapping[str, str] = MappingProxyType({})
 
@@ -383,7 +380,7 @@ _NO_ALIASES: Mapping[str, str] = MappingProxyType({})
 @dataclass(frozen=True, kw_only=True)
 class _Field:
     name: str = field(kw_only=False)
-    views: frozenset[View] = EVERYWHERE
+    views: frozenset[Mode] = EVERYWHERE
     #: What the option does: the help of the flag `cli` generates from this
     #: entry (argparse's, so a literal ``%`` is ``%%``), and
     #: `api.figure_options`' description of an option no ``render`` flag
@@ -466,7 +463,7 @@ _GROW_START = (0.05, 1.0)
 _COLORBAR_ORIENTATIONS = ("Vertical", "Horizontal")
 
 
-def _colorbar_style(bar: str, views: frozenset[View]) -> tuple[Field, ...]:
+def _colorbar_style(bar: str, views: frozenset[Mode]) -> tuple[Field, ...]:
     """The fixations' (``bar="fixation"``) or the heatmap's colour bar style."""
     title = f"{bar.capitalize()} color bar:"
     return (
@@ -1013,7 +1010,7 @@ FIELDS: tuple[Field, ...] = (
 BY_NAME: Mapping[str, Field] = MappingProxyType({f.name: f for f in FIELDS})
 
 #: A replay of two scanpaths takes the second one's tables as keywords too.
-_SECOND_SCANPATH_DATA: Mapping[str, frozenset[View]] = MappingProxyType(
+_SECOND_SCANPATH_DATA: Mapping[str, frozenset[Mode]] = MappingProxyType(
     {"words_b": TWO_SCANPATHS, "fixations_b": TWO_SCANPATHS}
 )
 _SECOND_SCANPATH_HELP: Mapping[str, str] = MappingProxyType(
@@ -1098,7 +1095,7 @@ def choice(name: str) -> Choice:
             raise TypeError(f"{name} is a {type(other).__name__}, not a Choice")
 
 
-def _builder_views(builder: Builder) -> frozenset[View]:
+def _builder_views(builder: Builder) -> frozenset[Mode]:
     match builder:
         case "static":
             return STATIC_ONLY
@@ -1118,12 +1115,12 @@ def accepted(builder: Builder) -> tuple[str, ...]:
     return tuple(f.name for f in FIELDS if f.views & views)
 
 
-def _views(name: str) -> frozenset[View]:
+def _views(name: str) -> frozenset[Mode]:
     field = BY_NAME.get(name)
     return field.views if field else _SECOND_SCANPATH_DATA.get(name, EVERYWHERE)
 
 
-def drawn_in(names: Iterable[str], view: View) -> set[str]:
+def drawn_in(names: Iterable[str], view: Mode) -> set[str]:
     """The ``names`` — fields, or the second scanpath's tables — that change a
     figure in ``view``."""
     return {name for name in names if view in _views(name)}
@@ -1132,7 +1129,7 @@ def drawn_in(names: Iterable[str], view: View) -> set[str]:
 def second_scanpath_only(name: str) -> bool:
     """Whether ``name`` changes a replay only when it has a second scanpath."""
     views = _views(name)
-    return "co_replay" in views and "replay" not in views
+    return Mode.CO_REPLAY in views and Mode.REPLAY not in views
 
 
 def choices(name: str) -> tuple[str, ...] | None:
@@ -1218,6 +1215,42 @@ def _parse_choice(option: Choice, label: str, value: object) -> str:
     raise ValueError(
         f"Unknown {label} {value!r}; choose one of {', '.join(option.values)}."
     )
+
+
+def fixation_window(value: object, *, order_bounds: bool = False) -> tuple[int, int]:
+    """Two inclusive, one-based fixation indices in the parent reading."""
+    if isinstance(value, (str, bytes)) or not isinstance(value, Iterable):
+        raise ValueError(f"fix_index_range must be a (start, end) pair, got {value!r}.")
+    try:
+        start, end = value
+    except ValueError as exc:
+        raise ValueError(
+            f"fix_index_range must be a (start, end) pair, got {value!r}."
+        ) from exc
+
+    def index(bound: object) -> int:
+        try:
+            number = Decimal(str(bound))
+            if not math.isfinite(number) or number != number.to_integral_value():
+                raise ValueError
+            return int(number)
+        except (InvalidOperation, ValueError, OverflowError) as exc:
+            raise ValueError(
+                f"fix_index_range bounds must be integers, got {value!r}."
+            ) from exc
+
+    lo, hi = index(start), index(end)
+    if lo < 1 or hi < 1:
+        raise ValueError(
+            f"fix_index_range needs 1 <= start <= end (1-based), got {value!r}."
+        )
+    if lo > hi:
+        if order_bounds:
+            return hi, lo
+        raise ValueError(
+            f"fix_index_range={value!r} is empty: start {lo} is after end {hi}."
+        )
+    return lo, hi
 
 
 def _as_float(value: object) -> float:

@@ -637,7 +637,7 @@ def test_the_whole_app_reopens_the_senders_comparison():
     captions = " ".join(c.value for c in sender.caption)
     assert "aren't in the link" not in captions
     sent_state = sender.session_state["_snippet_state"]
-    assert sent_state.kind == "comparison"
+    assert sent_state.mode.builder == "comparison"
 
     recipient = AppTest.from_file(APP_SCRIPT, default_timeout=250)
     for key, values in parse_qs(query).items():
@@ -650,7 +650,7 @@ def test_the_whole_app_reopens_the_senders_comparison():
     # The demo declares 2560x1440; the snap must not have undone the link.
     assert got_state.canvas == (1920, 1080)
     assert got_state.base_font_size == 20
-    assert got_state.kind == "comparison"
+    assert got_state.mode.builder == "comparison"
     assert got_state.compare.labels == sent_state.compare.labels
     for key in ("style_a", "style_b", "show_legend", "marker_size_range"):
         assert got_state.settings[key] == sent_state.settings[key], key

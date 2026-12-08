@@ -322,7 +322,7 @@ ignore = [
 "scanpath_studio/code_snippet.py" = ["ANN", "ARG001", "C901", "FBT001", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
 "scanpath_studio/cohort_audit.py" = ["ANN", "C901"]
 "scanpath_studio/column_names.py" = ["ANN", "C901", "PLR0912"]
-"scanpath_studio/compare_source.py" = ["ANN"]
+"scanpath_studio/data_source.py" = ["ANN"]
 "scanpath_studio/constants.py" = ["ANN"]
 "scanpath_studio/controls.py" = ["ANN", "ARG001", "C901", "FBT001", "FBT002", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
 "scanpath_studio/corpus_figures.py" = ["ANN", "PLR0913"]
@@ -476,7 +476,7 @@ include = [
     "scanpath_studio/code_snippet.py",
     "scanpath_studio/cohort_audit.py",
     "scanpath_studio/column_names.py",
-    "scanpath_studio/compare_source.py",
+    "scanpath_studio/data_source.py",
     "scanpath_studio/constants.py",
     "scanpath_studio/controls.py",
     "scanpath_studio/corpus_figures.py",

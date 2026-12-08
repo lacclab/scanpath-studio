@@ -92,7 +92,7 @@ scanpath_studio/
 │  │                     bundled), ASC reading, trials / screens from `.vcl` draw lists and `.ias`
 │  │                     interest areas, composed stimulus images, the resumable study folder and
 │  │                     `load_eyelink`
-│  ├─ compare_source.py  Compare's second dataset (scanpath B): widget-free readiness + loading
+│  ├─ data_source.py     typed dataset sources shared by the main view and Compare; comparison readiness and loading
 │  ├─ dataset_identity.py
 │  │                     local dataset ownership, portable references for uploads, `unique_name`
 │  ├─ dataset_credit.py  a lab's optional dataset credit, shared by the dataset editor and exports

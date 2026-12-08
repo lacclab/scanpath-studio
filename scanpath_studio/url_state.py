@@ -1781,7 +1781,7 @@ def _linked_compare_source_kind(params) -> str | None:
 def _linked_public_comparison(source, slug) -> tuple[str | None, str | None]:
     """Check B against this installation's catalogue and files, without downloading."""
     from .app import public_dataset_registry, public_datasets_enabled
-    from .compare_source import public_dataset_readiness
+    from .data_source import public_dataset_readiness
 
     if source in ("", CORPUS_SOURCE_TOKEN) and not slug:
         return None, (
@@ -2577,7 +2577,7 @@ def _demo_compare_selection(compare: dict) -> dict:
     """A saved scanpath B, opening its paragraph when it is a bundled-demo B
     that names no screen (see `_with_demo_screen`). ``compare["source"]`` names
     B's dataset; none means A's."""
-    from .compare_source import THIS_DATASET
+    from .data_source import THIS_DATASET
 
     source = compare.get("source")
     open_is_demo = st.session_state.get(DATA_SOURCE_CHOICE) == DEMO_CHOICE
@@ -3848,7 +3848,7 @@ def _compare_b_problem(compare: object, combos: pd.DataFrame) -> tuple[str | Non
     `tabs` → the pending-compare consumer) — so here it is enough that the
     dataset is one this app can draw B from.
     """
-    from .compare_source import secondary_dataset_options
+    from .data_source import secondary_dataset_options
 
     if not isinstance(compare, dict) or compare.get("trial_id") in (None, ""):
         return None, "the file has no second trial"
@@ -3913,7 +3913,7 @@ def _restore_figure_mode(
         skipped.append(f"comparison ({reason})")
         return
     put(SINGLE_COMPARE_TOGGLE, True)
-    from .compare_source import THIS_DATASET
+    from .data_source import THIS_DATASET
 
     put(COMPARE_SOURCE_STATE_KEY, source or THIS_DATASET)
     st.session_state[PENDING_COMPARE_STATE_KEY] = {

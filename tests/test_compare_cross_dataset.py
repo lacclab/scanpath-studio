@@ -16,7 +16,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import tabs
-from scanpath_studio.compare_source import SecondaryDataset
+from scanpath_studio.data_source import SecondaryDataset
 from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
 from scanpath_studio.plots import FigureSettings, make_comparison_figure
 from scanpath_studio.trial_filters import Participants, TrialFilters
@@ -230,7 +230,7 @@ def _overlay_gate_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.compare_source import COMPARE_SOURCE_KEY
+    from scanpath_studio.data_source import COMPARE_SOURCE_KEY
     from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
     from scanpath_studio.tabs import _compare_setups
 
@@ -691,7 +691,7 @@ class TestResolveCompareSource:
     def test_this_dataset_resolves_to_no_source(self, monkeypatch):
         import streamlit as st
 
-        from scanpath_studio.compare_source import COMPARE_SOURCE_KEY, THIS_DATASET
+        from scanpath_studio.data_source import COMPARE_SOURCE_KEY, THIS_DATASET
 
         st.session_state[COMPARE_SOURCE_KEY] = THIS_DATASET
         source, notice = tabs._resolve_compare_source({}, {})
@@ -701,7 +701,7 @@ class TestResolveCompareSource:
     def test_an_unready_corpus_says_why_instead_of_falling_back(self):
         import streamlit as st
 
-        from scanpath_studio.compare_source import COMPARE_SOURCE_KEY
+        from scanpath_studio.data_source import COMPARE_SOURCE_KEY
 
         st.session_state[COMPARE_SOURCE_KEY] = "PoTeC"
         source, notice = tabs._resolve_compare_source(
@@ -713,7 +713,7 @@ class TestResolveCompareSource:
     def test_stored_filters_narrow_the_pool_without_rendering_them(self, monkeypatch):
         import streamlit as st
 
-        from scanpath_studio.compare_source import COMPARE_SOURCE_KEY
+        from scanpath_studio.data_source import COMPARE_SOURCE_KEY
 
         source = _secondary()
         monkeypatch.setattr(tabs, "load_secondary_dataset", lambda name: source)
@@ -731,7 +731,7 @@ class TestResolveCompareSource:
         """Reader ids from the corpus you just left would empty the new pool."""
         import streamlit as st
 
-        from scanpath_studio.compare_source import COMPARE_SOURCE_KEY
+        from scanpath_studio.data_source import COMPARE_SOURCE_KEY
 
         source = _secondary()
         monkeypatch.setattr(tabs, "load_secondary_dataset", lambda name: source)

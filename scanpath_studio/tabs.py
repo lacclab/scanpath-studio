@@ -2210,13 +2210,14 @@ _VIZ_FIELDS = (
     "word_hover_fields",
     "fixation_hover_fields",
 )
+_VIZ_DEFAULTS = FigureSettings.defaults(_VIZ_FIELDS)
 
 
 def _build_figure_settings(viz_settings: dict, effective_show_raw_gaze: bool) -> dict:
     """The figure keywords for the rail's ``viz_settings``."""
     metric = viz_settings.get("heatmap_metric")
     return {
-        **{name: viz_settings.get(name, field_default(name)) for name in _VIZ_FIELDS},
+        **{name: viz_settings.get(name, _VIZ_DEFAULTS[name]) for name in _VIZ_FIELDS},
         # Under the rail's own names or spellings.
         "show_word_labels": viz_settings["show_labels"],
         "show_fixations": viz_settings["show_fix"],
@@ -5325,8 +5326,8 @@ def _apply_title_caption(
     the same two keys rather than keeping its own copy.
 
     Reads straight from `viz_settings` (`.get()`, tolerant of a minimal dict)
-    rather than `_build_figure_settings`'s translated, all-keys-required shape
-    — the `{settings}` placeholder only needs a handful of them, and the
+    rather than `_build_figure_settings`'s translated figure keywords — the
+    `{settings}` placeholder only needs a handful of them, and the
     animation/comparison call sites don't otherwise need a full figure-builder
     settings dict at all."""
     title, caption = _rendered_title_caption(

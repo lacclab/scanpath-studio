@@ -65,9 +65,13 @@ def load(name: str, **values: object) -> PageScript:
     return PageScript(id="sps-" + name.replace("_", "-"), body=body)
 
 
-@functools.cache
 def always_on() -> tuple[PageScript, ...]:
-    """Every script the app installs, in the order the carrier adds them."""
+    """Every script the app installs, in the order the carrier adds them.
+
+    Built on every call, not cached: the trial card's config reads
+    ``loading.DELAY_S``, which tests set. The file reads are cached in
+    :func:`_read`, and :func:`carrier_html` caches on the scripts' values.
+    """
     return (
         load("force_ltr_locale"),
         load("tooltip_owner"),

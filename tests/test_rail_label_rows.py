@@ -289,9 +289,8 @@ def test_a_tooltip_with_no_room_below_opens_upward(tmp_path):
 
     The page script `field_tip_placement.js` marks such a title `sps-tip-up`
     on hover or focus, and the stylesheet draws that tooltip above the title
-    instead."""
+    instead (`test_the_stylesheet_opens_a_marked_tooltip_upward`)."""
     from scanpath_studio import page_scripts
-    from scanpath_studio.styles import get_app_css
 
     placement = page_scripts.load("field_tip_placement")
     assert placement in page_scripts.always_on()
@@ -302,6 +301,11 @@ def test_a_tooltip_with_no_room_below_opens_upward(tmp_path):
         "focused": True,
         "pageBottom": True,
     }
+
+
+def test_the_stylesheet_opens_a_marked_tooltip_upward():
+    """A title the page script marks `sps-tip-up` draws its tooltip above it."""
+    from scanpath_studio.styles import get_app_css
 
     css = " ".join(get_app_css().split())
     assert (

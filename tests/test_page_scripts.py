@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import re
+from importlib.resources import files
 
 from scanpath_studio import page_scripts
 from tests.conftest import needs_node, run_node
@@ -40,6 +41,18 @@ def test_every_placeholder_is_filled():
 def test_each_script_has_its_own_id():
     ids = [script.id for script in page_scripts.always_on()]
     assert len(ids) == len(set(ids))
+
+
+def test_the_app_installs_every_script_file():
+    """A file in assets/page_scripts/ that the app does not install, or a
+    script it installs without a file, is a mistake either way."""
+    folder = files("scanpath_studio") / "assets" / "page_scripts"
+    on_disk = {
+        "sps-" + entry.name.removesuffix(".js").replace("_", "-")
+        for entry in folder.iterdir()
+        if entry.name.endswith(".js")
+    }
+    assert {script.id for script in page_scripts.always_on()} == on_disk
 
 
 def test_a_value_python_owns_is_written_as_json():

@@ -37,6 +37,7 @@
 - The Scanpath view builds each layer’s settings when its menu opens, reducing the work done while browsing readings.
 - Layer switches, axis choices, playback settings and comparison layouts now follow changes from Undo, saved designs and settings files even while their menus are closed.
 - Applying a design, palette, or settings file updates the figure directly, including settings in closed menus.
+- The export panel remembers print settings, bundle contents, and replay options when you switch views.
 
 ### Removed
 

@@ -2,6 +2,7 @@
 paths:
   - "scanpath_studio/app.py"
   - "scanpath_studio/controls.py"
+  - "scanpath_studio/widget_model.py"
   - "scanpath_studio/url_state.py"
   - "scanpath_studio/session_keys.py"
   - "scanpath_studio/plot_config.py"

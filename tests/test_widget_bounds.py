@@ -13,7 +13,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from scanpath_studio import url_state
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_owners
 
 _EVERY_LAYER = (
     "global_show_fix",
@@ -37,11 +37,7 @@ def _ranges(**state) -> dict[str, tuple[float, float]]:
         at.session_state[key] = value
     at.run()
     assert not at.exception, at.exception
-    owners = {
-        slot.key: model_key
-        for menu in at.session_state["_active_model_widgets"].values()
-        for (model_key, _kind), slot in menu.items()
-    }
+    owners = editor_owners(at)
     ranges = {}
     for kind in ("slider", "number_input"):
         for element in at.get(kind):

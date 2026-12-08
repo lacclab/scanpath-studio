@@ -72,6 +72,7 @@ scanpath_studio/
 │  ├─ crash_report.py    the "report this bug" note around every run
 │  ├─ utils.py           trial selection, statistics and labelling helpers shared by the views
 │  ├─ plot_navigation.py the rail's *Find a setting…*: which plot editor owns a setting
+│  ├─ widget_model.py    binds temporary plot controls to settings shared with history, files and links
 │  ├─ viz_history.py     session-local undo and redo of plot edits
 │  ├─ page_scripts.py    the browser-only listeners (keyboard shortcuts, the trial-change card, tooltip
 │  │                     fixes, …) in `assets/page_scripts/*.js`, installed into the page once per load

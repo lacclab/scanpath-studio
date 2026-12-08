@@ -1085,11 +1085,22 @@ def test_back_and_next_stay_within_a_guides_steps(data, stored, moves, local_fil
     guide = data.draw(
         st.sampled_from([tour.SAMPLE_GUIDE, tour.SETUP_GUIDE, *tour.TUTORIALS])
     )
-    state: dict[str, object] = {}
-    if guide.kind is tour.GuideKind.TUTORIAL:
-        state["tutorial_progress"] = {guide.id: stored}
-    else:
-        state[tour._STEP_KEYS[guide.kind]] = stored
+    # Named here, not read from the module: these keys are the guides' state.
+    key = {
+        tour.GuideKind.TOUR: "tour_step",
+        tour.GuideKind.WIZARD: "wizard_guide_step",
+    }.get(guide.kind)
+    state: dict[str, object] = (
+        {"tutorial_progress": {guide.id: stored}} if key is None else {key: stored}
+    )
+
+    def written() -> object:
+        if key is not None:
+            return state[key]
+        progress = state["tutorial_progress"]
+        assert isinstance(progress, dict)
+        return progress[guide.id]
+
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv("SCANPATH_LOCAL_FS", "1" if local_files else "0")
         patch.setattr(tour.st, "session_state", state)
@@ -1099,9 +1110,11 @@ def test_back_and_next_stay_within_a_guides_steps(data, stored, moves, local_fil
         parts = [step for step in steps if step.part]
         expected = max(0, min(stored, len(steps) - 1))
         for delta in (0, *moves):
+            expected = max(0, min(expected + delta, len(steps) - 1))
             if delta:
                 tour._move(guide, delta)
-            expected = max(0, min(expected + delta, len(steps) - 1))
+                # Stored on a card it shows, not only read back clamped.
+                assert written() == expected
             assert tour._position(guide) == expected
             text = tour._progress_text(steps, expected)
             if not parts:

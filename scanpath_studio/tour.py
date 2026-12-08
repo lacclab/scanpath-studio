@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, assert_never, cast
 
 import streamlit as st
 
@@ -29,6 +29,7 @@ from scanpath_studio.session_keys import (
     SINGLE_SCREEN_ID,
     SINGLE_TRIAL_ID,
     UI_MODE,
+    CorpusSection,
 )
 
 from .constants import (
@@ -103,13 +104,17 @@ class Surface:
     subtab: str | None = None
     #: The published Corpus section, plus the summary unit when the step
     #: targets Texts or Participants in Overview.
-    corpus_subtab: str | None = None
+    corpus_subtab: CorpusSection | None = None
     corpus_group_by: str | None = None
     #: The target lives on the 🗂️ Data page's **✏️ Edit dataset** screen
     #: rather than its overview, so opening the view is not enough: the
     #: editor has to be raised too, or the spotlight aims at a hidden container.
     dataset_editor: bool = False
     data_section: str = DATA_CURRENT
+    #: The target is built inside a popover, so it is not in the page until
+    #: that popover's trigger is clicked. The selector of the trigger; the
+    #: spotlight opens it before it looks for the target (`_popover_script`).
+    popover: str = ""
 
 
 @dataclass(frozen=True)
@@ -124,14 +129,15 @@ class GuideStep:
     body: str
     selector: str = ""
     surface: Surface | None = None
-    #: The target is built inside a popover, so it is not in the page until
-    #: that popover's trigger is clicked. The selector of the trigger; the
-    #: spotlight opens it before it looks for the target (`_popover_script`).
-    popover: str = ""
     gate: Gate | None = None
     #: The add screen's part this card describes. A guide whose steps name
     #: parts counts its progress in them (`_progress_text`).
     part: str | None = None
+
+    @property
+    def popover(self) -> str:
+        """The trigger of the popover the target is built in, if it is in one."""
+        return self.surface.popover if self.surface else ""
 
 
 @dataclass(frozen=True)
@@ -233,8 +239,7 @@ TUTORIALS = (
                 "Open the filter beside **Select trial**. Under **By trial annotation**, "
                 "include or exclude a tag, or show favorites. The trial picker now lists the matching readings.",
                 ".st-key-tour_grp_narrow_by",
-                Surface(),
-                popover=FUNNEL_TRIGGER,
+                Surface(popover=FUNNEL_TRIGGER),
             ),
         ),
         docs_url=f"{DOCS_TUTORIALS_URL}data-filtering/exclude-unsuitable-trials/",
@@ -279,21 +284,25 @@ TUTORIALS = (
                 "In **Texts**, select a dot or search for a text. Choose a reading measure, "
                 "such as first fixation duration. The view uses the trials in your current selection.",
                 ".st-key-tutorial_corpus_subtabs",
-                Surface(_VIEW_CORPUS, corpus_subtab="Overview", corpus_group_by="Text"),
+                Surface(
+                    _VIEW_CORPUS,
+                    corpus_subtab=CorpusSection.OVERVIEW,
+                    corpus_group_by="Text",
+                ),
             ),
             GuideStep(
                 "Read the result",
                 "Open **Chart settings** and choose **Cohort profile**. Set **Aggregate** "
                 "to how you want to combine the readings and check how many participants contributed.",
                 ".st-key-tutorial_corpus_analysis",
-                Surface(_VIEW_CORPUS, corpus_subtab="Per text"),
+                Surface(_VIEW_CORPUS, corpus_subtab=CorpusSection.PER_TEXT),
             ),
             GuideStep(
                 "Save the table and recipe",
                 "Open **Download results**. Save the **CSV** for the values and the **JSON recipe** for the analysis choices. "
                 "Keep the original dataset with them.",
                 ".st-key-tutorial_corpus_analysis",
-                Surface(_VIEW_CORPUS, corpus_subtab="Per text"),
+                Surface(_VIEW_CORPUS, corpus_subtab=CorpusSection.PER_TEXT),
             ),
         ),
         docs_url=f"{DOCS_TUTORIALS_URL}corpus-analysis/analyze-one-text/",
@@ -922,7 +931,11 @@ def _all_popover_triggers() -> str:
     Derived from the steps themselves rather than listed, so a step that starts
     opening a second popover is closed again by the steps after it for free.
     """
-    declared = {step.popover for tutorial in TUTORIALS for step in tutorial.steps}
+    declared = {
+        step.popover
+        for guide in (SAMPLE_GUIDE, SETUP_GUIDE, *TUTORIALS)
+        for step in guide.steps
+    }
     return ", ".join(sorted(trigger for trigger in declared if trigger))
 
 
@@ -1165,7 +1178,7 @@ _WIZARD_GUIDE_PAGE_CSS = """
 
 @dataclass(frozen=True)
 class _Card:
-    """How a guide's card is labelled and keyed: the guides differ only here."""
+    """How a guide's card is labelled and keyed."""
 
     #: "the {name}" on the folded tab's Open and ✕, and on a corner ✕.
     name: str
@@ -1275,7 +1288,7 @@ def _arm(guide: Guide, index: int) -> None:
 
 
 def _leave(guide: Guide, *, done: bool = False) -> None:
-    """End ``guide`` from its ✕, Exit, Done or folded tab (a widget callback)."""
+    """End ``guide`` from its ✕, Exit, Done or folded tab."""
     match guide.kind:
         case GuideKind.TOUR:
             # Restored before the next run's widgets mount (`restore_sample_on_rerun`).
@@ -1288,6 +1301,8 @@ def _leave(guide: Guide, *, done: bool = False) -> None:
             # Only the card goes: the form beside it stays as it is.
             st.session_state["tour_mode"] = None
             return
+        case _:
+            assert_never(guide.kind)
     # The view behind the card changes, so the whole page redraws.
     st.session_state["_guide_navigation_requested"] = True
 
@@ -1770,7 +1785,7 @@ def _surface_is_open(surface: Surface) -> bool:
         return False
     if (
         surface.corpus_subtab is not None
-        and state.get("corpus_subtab", "Overview") != surface.corpus_subtab
+        and state.get(CORPUS_SUBTAB, CorpusSection.OVERVIEW) != surface.corpus_subtab
     ):
         return False
     if (

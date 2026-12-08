@@ -191,10 +191,10 @@ def test_compare_settings_resolve_named_upload_across_sessions(monkeypatch):
         DATASET_ALIASES_KEY: {"Recipient B": "Named B"},
     }
     monkeypatch.setattr(st, "session_state", session)
-    from scanpath_studio import compare_source
+    from scanpath_studio import data_source
 
     monkeypatch.setattr(
-        compare_source,
+        data_source,
         "secondary_dataset_options",
         lambda **kw: [("Recipient B", True, "")],
     )

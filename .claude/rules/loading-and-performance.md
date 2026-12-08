@@ -15,7 +15,7 @@ paths:
   - "scanpath_studio/controls.py"
   - "scanpath_studio/corpus_overview.py"
   - "scanpath_studio/wizard.py"
-  - "scanpath_studio/compare_source.py"
+  - "scanpath_studio/data_source.py"
 ---
 
 # Loading and performance

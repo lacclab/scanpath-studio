@@ -2698,8 +2698,11 @@ def _figure_overrides(args: argparse.Namespace) -> dict:
     overrides = {}
     if args.show_raw_gaze is not None:
         overrides["show_raw_gaze"] = args.show_raw_gaze
-    if args.coordinate_grid_spacing is not None:
+    if args.show_coordinate_grid or args.coordinate_grid_spacing is not None:
         overrides["show_coordinate_grid"] = True
+        # The grid switch alone requests automatic spacing, including when
+        # overriding a file saved with a manual interval.
+        overrides["coordinate_grid_spacing"] = args.coordinate_grid_spacing
     for key in ("word_hover_fields", "fixation_hover_fields"):
         if (fields := getattr(args, key)) is not None:
             overrides[key] = fields

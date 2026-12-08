@@ -75,6 +75,7 @@ from scanpath_studio import (
     wizard_watch,
 )
 from scanpath_studio import metadata as metadata_mod
+from scanpath_studio import trial_filters as tf
 from scanpath_studio import updates as update_check
 from scanpath_studio.annotations import ANNOTATIONS_STATE_KEY, filter_keys
 from scanpath_studio.annotations_ui import render_dataset_annotations
@@ -360,17 +361,6 @@ from scanpath_studio.tour import (
     sample_replay_outside_scanpath,
     stash_tutorial_context,
 )
-from scanpath_studio.trial_filters import (
-    ExcludedTags,
-    FavoritesOnly,
-    Filter,
-    Membership,
-    Participants,
-    Range,
-    Readings,
-    RequiredTags,
-    TrialFilters,
-)
 from scanpath_studio.upload_ui import say_read_error
 from scanpath_studio.url_state import (
     CORPUS_SOURCE_TOKEN,
@@ -550,25 +540,18 @@ _DILI = "https://www.cl.uzh.ch/en/research-groups/digital-linguistics/people"
 # Human labels for the trial-filter groups, used by the empty-pool report.
 _FILTER_GROUP_LABELS = {
     "participants": "Participant",
-    "favorites": "★ Favorites only",
+    "favorites_only": "★ Favorites only",
     "required_tags": "With any of these tags",
     "excluded_tags": "Excluding tags",
 }
 
-#: The order the empty-pool report and the inclusion report name the filters
-#: in: each kind together, the condition filters before the ranges.
-_DIAGNOSIS_ORDER = (
-    Participants,
-    Membership,
-    Range,
-    Readings,
-    FavoritesOnly,
-    RequiredTags,
-    ExcludedTags,
-)
+#: One filter applied alone to ``(words, fixations)``.
+_FilterApply = Callable[[pd.DataFrame, pd.DataFrame], tuple[pd.DataFrame, pd.DataFrame]]
+#: An empty-pool diagnosis step: ``(label, apply, widget keys)``.
+_FilterStep = tuple[str, _FilterApply, tuple[str, ...]]
 
 
-def _filter_diagnosis_steps(trial_filters: TrialFilters) -> list:
+def _filter_diagnosis_steps(trial_filters: tf.TrialFilters) -> list[_FilterStep]:
     """``(label, apply, keys)`` for :func:`data.diagnose_filters` — one per
     active trial filter, each applying only itself, with the widget keys that
     clear it.
@@ -577,22 +560,28 @@ def _filter_diagnosis_steps(trial_filters: TrialFilters) -> list:
     lumped together, since "which of my six narrowings emptied this?" is exactly
     the question the report has to answer.
     """
+    # Each kind together, the condition filters before the ranges; otherwise
+    # in the panel's order.
     filters = sorted(
-        trial_filters.filters, key=lambda f: _DIAGNOSIS_ORDER.index(type(f))
+        trial_filters.filters,
+        key=lambda f: (
+            not isinstance(f, tf.Participants | tf.Membership),
+            not isinstance(f, tf.Range),
+        ),
     )
     # Each filter goes by the dataset's own name for its column, as the filter
     # panel titles it, and no two share a label.
     names = unique_field_labels(
-        [f.column for f in filters if isinstance(f, Membership | Range)],
+        [f.column for f in filters if isinstance(f, tf.Membership | tf.Range)],
         active_all(st.session_state).label,
     )
     return [(*_diagnosis_step(f, names), f.widget_keys) for f in filters]
 
 
-def _diagnosis_step(f: Filter, names: dict[str, str]) -> tuple:
+def _diagnosis_step(f: tf.Filter, names: dict[str, str]) -> tuple[str, _FilterApply]:
     """``(label, apply)`` for one filter of :func:`_filter_diagnosis_steps`."""
     match f:
-        case Participants(readers=readers, by_metadata=by_metadata):
+        case tf.Participants(readers=readers, by_metadata=by_metadata):
             label = f"{_FILTER_GROUP_LABELS['participants']} ({len(readers)} selected)"
             # The participant metadata table narrows this same filter, so the
             # step names it rather than blaming the picker alone.
@@ -603,14 +592,14 @@ def _diagnosis_step(f: Filter, names: dict[str, str]) -> tuple:
                     else "By participant"
                 )
             return label, lambda w, fx: filter_trials(w, fx, participants=list(readers))
-        case Membership(column=column, allowed=allowed):
+        case tf.Membership(column=column, allowed=allowed):
             label = f"{names[column]} = {', '.join(sorted(map(str, allowed))[:4])}"
             if len(allowed) > 4:
                 label += ", …"
             return label, lambda w, fx: filter_trials(
                 w, fx, metadata={column: set(allowed)}
             )
-        case Range(column=column, low=low, high=high, keep_unknown=keep):
+        case tf.Range(column=column, low=low, high=high, keep_unknown=keep):
             label = f"{names[column]} between {low:,.10g} and {high:,.10g}"
             if not keep:
                 label += " (unknown values excluded)"
@@ -620,27 +609,24 @@ def _diagnosis_step(f: Filter, names: dict[str, str]) -> tuple:
                 ranges={column: (low, high)},
                 drop_unknown=None if keep else (column,),
             )
-        case Readings(readings=readings, grains=grains):
+        case tf.Readings(readings=readings, grains=grains):
             return f"By {' and '.join(grains)} metadata", lambda w, fx: filter_to_keys(
                 w, fx, readings
             )
-        case FavoritesOnly():
-            return _FILTER_GROUP_LABELS["favorites"], _annotation_step(f)
-        case RequiredTags(tags=tags):
-            label = f"{_FILTER_GROUP_LABELS['required_tags']}: {', '.join(tags)}"
-            return label, _annotation_step(f)
-        case ExcludedTags(tags=tags):
-            label = f"{_FILTER_GROUP_LABELS['excluded_tags']}: {', '.join(tags)}"
+        case tf.Annotation(keyword=keyword, tags=tags):
+            label = ": ".join(
+                filter(None, (_FILTER_GROUP_LABELS[keyword], ", ".join(tags)))
+            )
             return label, _annotation_step(f)
         case _:
             assert_never(f)
 
 
-def _annotation_step(f: Filter) -> Callable:
+def _annotation_step(f: tf.Annotation) -> _FilterApply:
     """A star or tag filter applied alone, to the readings either frame has."""
-    keywords = TrialFilters((f,)).annotations
+    keywords = tf.TrialFilters((f,)).annotations
 
-    def _apply(w: pd.DataFrame, fx: pd.DataFrame) -> tuple:
+    def _apply(w: pd.DataFrame, fx: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
         present = trial_keys(w) | trial_keys(fx)
         return filter_to_keys(w, fx, set(filter_keys(list(present), **keywords)))
 
@@ -672,8 +658,11 @@ def _c_inclusion_report(_words, _fixes, _samples, _kept, _steps, cache_key):
 
 
 def _inclusion_cache_key(
-    frames: tuple, kept: set, filters: TrialFilters, steps: list
-) -> tuple:
+    frames: tuple[pd.DataFrame | None, ...],
+    kept: set[tf.Reading],
+    filters: tf.TrialFilters,
+    steps: list[_FilterStep],
+) -> tuple[object, ...]:
     """What the inclusion report depends on, cheap enough to build every rerun.
 
     The tables by fingerprint; each step by its label and the filter values it
@@ -692,12 +681,11 @@ def _inclusion_cache_key(
             )
             for key, entry in store.items()
         )
-    allowed = filters.readings
     return (
         tuple(frame_fingerprint(df) for df in frames),
         tuple(label for label, _, _ in steps),
         hashable_key(filters.select_params()),
-        None if allowed is None else set_digest(allowed),
+        filters.readings_digest,
         hashable_key(filters.annotations),
         annotations,
         set_digest(kept),
@@ -705,7 +693,7 @@ def _inclusion_cache_key(
 
 
 def _render_inclusion_report(
-    words, fixes, samples, selected_readings, filters: TrialFilters
+    words, fixes, samples, selected_readings, filters: tf.TrialFilters
 ) -> None:
     panel = st.expander(
         "Study inclusion and exclusions", key="study_inclusion", on_change="rerun"
@@ -743,7 +731,7 @@ def _render_inclusion_report(
 def _render_empty_after_filtering(
     words_all: pd.DataFrame,
     fixations_all: pd.DataFrame,
-    trial_filters: TrialFilters,
+    trial_filters: tf.TrialFilters,
     filter_frames: tuple,
 ) -> None:
     """Say *which* filter emptied the pool, and offer a way out.
@@ -2955,7 +2943,7 @@ _RAW_GAZE_LINK_SPENT = "\x00spent"
 
 
 def _narrowed_raw_gaze(
-    raw_gaze: pd.DataFrame, filters: TrialFilters, *, by_condition: bool
+    raw_gaze: pd.DataFrame, filters: tf.TrialFilters, *, by_condition: bool
 ) -> pd.DataFrame:
     """The samples table narrowed by the trial filters that apply to it.
 
@@ -2991,7 +2979,7 @@ def _narrowed_raw_gaze(
         hashable_key(participants),
         hashable_key(metadata),
         hashable_key(ranges),
-        hashable_key(readings),
+        filters.readings_digest,
         hashable_key(drop_unknown),
     )
     return frame_cache("raw_gaze_narrowed", key, _build)
@@ -10216,7 +10204,11 @@ def _run_app() -> None:
     # every view.
     if dataset_card is not None and dataset_card.steps:
         dataset_card.step(len(dataset_card.steps) - 1)  # Building the trial list
-    trial_filters = read_trial_filters()
+    filter_frames = (
+        *pool_filter_frames(words_all, fixations_all, raw_gaze_all),
+        raw_gaze_all,
+    )
+    trial_filters = read_trial_filters(frames=filter_frames)
     # Each narrowing below makes new frames every rerun while a filter
     # is on. `assign_derived` names them by their inputs and settings, so the
     # caches downstream are keyed without hashing the whole pool each time.
@@ -10259,7 +10251,11 @@ def _run_app() -> None:
         by_condition=words_all.empty and fixations_all.empty,
     )
     words_df, fixations_df = filter_to_keys_cached(
-        words_df, fixations_df, trial_filters.readings, slot="trial_metadata_filter"
+        words_df,
+        fixations_df,
+        trial_filters.readings,
+        slot="trial_metadata_filter",
+        digest=trial_filters.readings_digest,
     )
     # The raw-gaze samples table has to travel through the same annotation
     # filter as words + fixations, or a sample row for an unstarred trial
@@ -10362,13 +10358,7 @@ def _run_app() -> None:
         else:
             with view_notices:
                 _render_empty_after_filtering(
-                    words_all,
-                    fixations_all,
-                    trial_filters,
-                    (
-                        *pool_filter_frames(words_all, fixations_all, raw_gaze_all),
-                        raw_gaze_all,
-                    ),
+                    words_all, fixations_all, trial_filters, filter_frames
                 )
                 _render_inclusion_report(
                     words_all, fixations_all, raw_gaze_all, None, trial_filters

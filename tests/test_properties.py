@@ -39,6 +39,7 @@ from scanpath_studio import (
     plots,
     url_state,
 )
+from scanpath_studio import metadata as md
 from scanpath_studio.column_names import encode_field_list
 from scanpath_studio.constants import (
     LEGEND_ARRANGEMENTS,
@@ -1577,56 +1578,109 @@ def test_the_filter_diagnosis_steps_together_keep_what_the_filters_keep(
     assert stepped == data.trial_keys(kept_words) | data.trial_keys(kept_fixations)
 
 
+#: The filter pool's readings with their texts, and a participant, a trial and
+#: a text metadata table over them, each with one categorical field.
+_POOL_TEXTS = {"t1": "a", "t2": "a", "t3": "b"}
+_TEXT_POOL = tuple(
+    frame.assign(text_id=frame["trial_id"].map(_POOL_TEXTS))
+    for frame in (_POOL_WORDS, _POOL_FIXATIONS)
+)
+_POOL_METADATA = {
+    md.Grain.PARTICIPANT: pd.DataFrame(
+        {
+            "participant_id": ["p1", "p2", "p3", "p4"],
+            "language": ["en", "he", "en", "de"],
+        }
+    ),
+    md.Grain.TRIAL: pd.DataFrame(
+        {"trial_id": ["t1", "t2", "t3"], "block": ["A", "B", "A"]}
+    ),
+    md.Grain.TEXT: pd.DataFrame({"text_id": ["a", "b"], "topic": ["x", "y"]}),
+}
+#: Each multiselect filter of that pool, by its widget key after ``filter_``,
+#: with every value it offers.
+_POOL_PICKS = {
+    "participants": ["p1", "p2", "p3", "p4"],
+    "text_id": ["a", "b"],
+    "difficulty": ["Adv", "Ele"],
+    "genre": ["news", "story"],
+    "meta_language": ["de", "en", "he"],
+    "trialmeta_block": ["A", "B"],
+    "textmeta_topic": ["x", "y"],
+}
+
+
 @given(
     prefix=st.sampled_from(controls.FILTER_PREFIXES),
-    participants=st.none()
-    | st.lists(st.sampled_from(["p1", "p2", "p3", "p4"]), unique=True, max_size=4),
-    difficulty=st.none() | st.lists(st.sampled_from(["Adv", "Ele"]), unique=True),
-    genre=st.none() | st.lists(st.sampled_from(["news", "story"]), unique=True),
-    score=st.none() | st.tuples(st.integers(0, 9), st.integers(0, 9)).map(sorted),
-    keep_unknown=st.none() | st.booleans(),
-    favorites=st.booleans(),
-    required=st.lists(st.sampled_from(["good", "odd"]), unique=True),
-    excluded=st.lists(st.sampled_from(["bad", "odd"]), unique=True),
+    widgets=st.fixed_dictionaries(
+        {},
+        optional={
+            **{
+                name: st.lists(st.sampled_from(values), unique=True)
+                for name, values in _POOL_PICKS.items()
+            },
+            "score_range": st.tuples(st.integers(0, 9), st.integers(0, 9)).map(
+                lambda pair: tuple(sorted(pair))
+            ),
+            "keepunknown_score_range": st.booleans(),
+            "favorites": st.booleans(),
+            "req_tags": st.lists(st.sampled_from(["good", "odd"]), unique=True),
+            "exc_tags": st.lists(st.sampled_from(["bad", "odd"]), unique=True),
+        },
+    ),
 )
-def test_clearing_one_trial_filter_leaves_the_others_as_they_were(
-    prefix,
-    participants,
-    difficulty,
-    genre,
-    score,
-    keep_unknown,
-    favorites,
-    required,
-    excluded,
-):
-    """Each filter carries the widget keys that set it, so clearing one (the
-    empty-pool report's per-filter button) takes that filter out of the pool's
-    filters and re-derives the others unchanged, in the same order."""
-    pool = (_POOL_WORDS, _POOL_FIXATIONS)
-    widgets = {
-        "participants": participants,
-        "difficulty": difficulty,
-        "genre": genre,
-        "score_range": None if score is None else tuple(score),
-        "keepunknown_score_range": keep_unknown,
-        "favorites": favorites,
-        "req_tags": required,
-        "exc_tags": excluded,
+def test_clearing_one_trial_filter_leaves_the_others_as_they_were(prefix, widgets):
+    """Each filter carries the widget keys that set it, the metadata tables'
+    included: a participant table's with the participant picker's, the trial
+    and text tables' with the readings they keep. So clearing one filter (the
+    empty-pool report's per-filter button) takes it out of the pool's filters
+    and re-derives the others unchanged, in the same order."""
+    readings = md.recording_keys(*_TEXT_POOL)
+    session = {
+        "wizard_filter_fields": ["difficulty", "genre", "score"],
+        **{
+            grain.session_key: grain.build(
+                table, table.columns[0], keys=grain.loaded_keys(readings)
+            )
+            for grain, table in _POOL_METADATA.items()
+        },
+        **{f"{prefix}filter_{name}": value for name, value in widgets.items()},
     }
-    session = {"wizard_filter_fields": ["difficulty", "genre", "score"]} | {
-        f"{prefix}filter_{name}": value
-        for name, value in widgets.items()
-        if value is not None
+
+    def narrows(name):  # keeps some of the values it offers, not all
+        return 0 < len(widgets.get(name) or ()) < len(_POOL_PICKS[name])
+
+    # The score spans 1 to 9, and one reading has none.
+    low, high = widgets.get("score_range", (1, 9))
+    expected = {
+        name: kind
+        for kind, names in (
+            ("Participants", ["participants", "meta_language"]),
+            ("Membership", ["text_id", "difficulty", "genre"]),
+            ("Readings", ["trialmeta_block", "textmeta_topic"]),
+        )
+        for name in names
+        if narrows(name)
     }
+    if narrows("meta_language"):
+        expected["participants"] = "Participants"
+    if low > 1 or high < 9 or widgets.get("keepunknown_score_range") is False:
+        expected["score_range"] = "Range"
+    for name in ("favorites", "req_tags", "exc_tags"):
+        if widgets.get(name):
+            expected[name] = "Annotation"
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(controls.st, "session_state", dict(session))
-        derived = controls._compute_trial_filters(*pool, prefix=prefix)
-        assert all(key.startswith(f"{prefix}filter_") for key in derived.widget_keys)
+        derived = controls._compute_trial_filters(*_TEXT_POOL, prefix=prefix)
+        assert {
+            key.removeprefix(f"{prefix}filter_"): type(f).__name__
+            for f in derived.filters
+            for key in f.widget_keys
+        } == expected
         for cleared in derived.filters:
             patch.setattr(controls.st, "session_state", dict(session))
             controls.clear_trial_filter(
-                *cleared.widget_keys, prefix=prefix, frames=pool
+                *cleared.widget_keys, prefix=prefix, frames=_TEXT_POOL
             )
             after = controls.read_trial_filters(prefix)
             assert after.filters == tuple(f for f in derived.filters if f != cleared)

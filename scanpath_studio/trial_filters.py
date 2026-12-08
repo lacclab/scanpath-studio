@@ -1,17 +1,13 @@
-"""The trial filters narrowing a pool, as one typed value.
-
-`controls.read_trial_filters` returns the `TrialFilters` the filter panel last
-derived for a pool: the app's, or Compare's scanpath B under the ``cmp``
-prefix. Each `Filter` is one constraint the panel sets, and carries the widget
-keys that set it, so clearing one filter and describing the pool read them off
-the filter. Session state only: no link, settings file or cache holds it.
-"""
+"""The trial filters narrowing a pool, as one typed value (`TrialFilters`)."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import TypedDict, assert_never
+from functools import cached_property
+from typing import Literal, TypedDict, assert_never
+
+from .data import set_digest
 
 #: A reading: ``(participant_id, trial_id)``.
 Reading = tuple[str, str]
@@ -24,13 +20,14 @@ Value = str | bool
 class Participants:
     """Keep these readers' readings; no reading at all when ``readers`` is empty.
 
-    The participant picker and the participant metadata table narrow together,
-    to the readers both keep, in the dataset's order once the table takes part
-    (``by_metadata``).
+    ``picked`` is the participant picker's own choice, ``None`` when it keeps
+    everyone. With ``by_metadata`` the participant metadata table narrows the
+    readers too, to the ones both keep, in the dataset's order.
     """
 
     readers: tuple[str, ...]
     widget_keys: tuple[str, ...]
+    picked: tuple[str, ...] | None = None
     by_metadata: bool = False
 
 
@@ -58,8 +55,7 @@ class Range:
 
 @dataclass(frozen=True)
 class Readings:
-    """Keep only these readings: the ones the trial and text metadata tables
-    allow. ``grains`` names the tables that narrow."""
+    """Keep only these readings, the ones the ``grains`` metadata tables allow."""
 
     readings: frozenset[Reading]
     grains: tuple[str, ...]
@@ -67,37 +63,17 @@ class Readings:
 
 
 @dataclass(frozen=True)
-class FavoritesOnly:
-    """Keep the readings starred as a whole trial."""
+class Annotation:
+    """A star or tag filter, by its `annotations.filter_keys` keyword: keep the
+    readings starred as a whole trial, or keep or leave out those whose
+    whole-trial tags include any of ``tags``."""
 
-    widget_keys: tuple[str, ...]
-
-
-@dataclass(frozen=True)
-class RequiredTags:
-    """Keep the readings whose whole-trial tags include any of ``tags``."""
-
+    keyword: Literal["favorites_only", "required_tags", "excluded_tags"]
     tags: tuple[str, ...]
     widget_keys: tuple[str, ...]
 
 
-@dataclass(frozen=True)
-class ExcludedTags:
-    """Leave out the readings whose whole-trial tags include any of ``tags``."""
-
-    tags: tuple[str, ...]
-    widget_keys: tuple[str, ...]
-
-
-Filter = (
-    Participants
-    | Membership
-    | Range
-    | Readings
-    | FavoritesOnly
-    | RequiredTags
-    | ExcludedTags
-)
+Filter = Participants | Membership | Range | Readings | Annotation
 
 #: What `data.select_trials` takes: ``(participants, metadata, ranges,
 #: drop_unknown)``.
@@ -110,8 +86,6 @@ SelectParams = tuple[
 
 
 class AnnotationKeywords(TypedDict, total=False):
-    """`annotations.filter_keys`' keywords for the star and tag filters."""
-
     favorites_only: bool
     required_tags: list[str]
     excluded_tags: list[str]
@@ -148,7 +122,7 @@ class TrialFilters:
                     ranges[column] = (low, high)
                     if not keep:
                         drop_unknown.append(column)
-                case Readings() | FavoritesOnly() | RequiredTags() | ExcludedTags():
+                case Readings() | Annotation():
                     pass
                 case _:
                     assert_never(f)
@@ -157,18 +131,22 @@ class TrialFilters:
     @property
     def readings(self) -> frozenset[Reading] | None:
         """The readings the metadata tables keep; ``None`` when no table narrows."""
-        kept = [f.readings for f in self.filters if isinstance(f, Readings)]
-        return kept[0] if kept else None
+        return next((f.readings for f in self.filters if isinstance(f, Readings)), None)
+
+    @cached_property
+    def readings_digest(self) -> str | None:
+        """`data.set_digest` of `readings`, worked out once per value: the set
+        can be the whole corpus, and several cache keys name it each run."""
+        return None if self.readings is None else set_digest(self.readings)
 
     @property
     def annotations(self) -> AnnotationKeywords:
         """The star and tag filters that are on; empty when none is."""
         keywords = AnnotationKeywords()
         for f in self.filters:
-            if isinstance(f, FavoritesOnly):
-                keywords["favorites_only"] = True
-            elif isinstance(f, RequiredTags):
-                keywords["required_tags"] = list(f.tags)
-            elif isinstance(f, ExcludedTags):
-                keywords["excluded_tags"] = list(f.tags)
+            match f:
+                case Annotation(keyword="favorites_only"):
+                    keywords["favorites_only"] = True
+                case Annotation(keyword="required_tags" | "excluded_tags" as keyword):
+                    keywords[keyword] = list(f.tags)
         return keywords

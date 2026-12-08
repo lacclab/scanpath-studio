@@ -11,15 +11,14 @@ import pytest
 
 from scanpath_studio.data import count_trials, diagnose_filters, filter_trials
 from scanpath_studio.trial_filters import (
-    ExcludedTags,
-    FavoritesOnly,
+    Annotation,
     Membership,
     Participants,
-    RequiredTags,
     TrialFilters,
 )
 
-_ONLY_P1 = TrialFilters((Participants(("p1",), ("filter_participants",)),))
+#: The participant picker keeping p1 alone.
+_ONLY_P1 = TrialFilters((Participants(("p1",), ("filter_participants",), ("p1",)),))
 
 
 @pytest.fixture
@@ -182,6 +181,23 @@ class TestClearOneTrialFilter:
         assert "filter_favorites" not in st.session_state
         assert st.session_state["_trial_filters"] == _ONLY_P1
 
+    def test_filters_a_reloaded_module_left_are_derived_again(self, pool):
+        """A code reload leaves the stored filters an instance of a class that
+        is gone. Given the frames the panel filters, the same run derives them
+        again from the widgets; without them it reads them as no filter."""
+        import streamlit as st
+
+        from scanpath_studio.controls import read_trial_filters
+
+        for key in list(st.session_state):
+            del st.session_state[key]
+        st.session_state["filter_participants"] = ["p1"]
+        st.session_state["_trial_filters"] = type("TrialFilters", (), {})()
+
+        assert read_trial_filters() == TrialFilters()
+        assert read_trial_filters(frames=(*pool, None)) == _ONLY_P1
+        assert st.session_state["_trial_filters"] == _ONLY_P1
+
 
 class TestFilterResetKeys:
     """The Narrow-by *Text* multiselect narrows the text column but lives under
@@ -229,9 +245,9 @@ class TestFilterResetKeys:
                         frozenset({"Adv"}),
                         ("filter_difficulty_level",),
                     ),
-                    FavoritesOnly(("filter_favorites",)),
-                    RequiredTags(("good",), ("filter_req_tags",)),
-                    ExcludedTags(("bad",), ("filter_exc_tags",)),
+                    Annotation("favorites_only", (), ("filter_favorites",)),
+                    Annotation("required_tags", ("good",), ("filter_req_tags",)),
+                    Annotation("excluded_tags", ("bad",), ("filter_exc_tags",)),
                 )
             )
         )

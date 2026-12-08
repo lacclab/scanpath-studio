@@ -3003,7 +3003,9 @@ def _resolve_compare_source(
     # another empties the pool for a run with nothing on screen explaining it.
     # The widgets below re-seed against the new source and stash a fresh result,
     # so the following run filters normally.
-    filters = read_trial_filters(_COMPARE_FILTER_PREFIX)
+    filters = read_trial_filters(
+        _COMPARE_FILTER_PREFIX, (source.words, source.fixations, source.raw_gaze)
+    )
     if st.session_state.get(_COMPARE_SOURCE_RESOLVED_KEY) != chosen:
         filters = TrialFilters()
     st.session_state[_COMPARE_SOURCE_RESOLVED_KEY] = chosen
@@ -3151,7 +3153,11 @@ def _narrow_secondary(
         filters.select_params(),
     )
     words, fixations = filter_to_keys_cached(
-        words, fixations, filters.readings, slot="cmp_trial_metadata_filter"
+        words,
+        fixations,
+        filters.readings,
+        slot="cmp_trial_metadata_filter",
+        digest=filters.readings_digest,
     )
     kept = None
     if filters.annotations:
@@ -3277,7 +3283,10 @@ def _render_compare_selector(
                 for table in ("fixations", "words", "raw_gaze")
             },
         )
-        same_filters = read_trial_filters(_COMPARE_FILTER_PREFIX)
+        same_filters = read_trial_filters(
+            _COMPARE_FILTER_PREFIX,
+            (filter_source.words, filter_source.fixations, filter_source.raw_gaze),
+        )
         if st.session_state.get(_COMPARE_SOURCE_RESOLVED_KEY) != THIS_DATASET:
             same_filters = TrialFilters()
         st.session_state[_COMPARE_SOURCE_RESOLVED_KEY] = THIS_DATASET

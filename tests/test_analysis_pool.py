@@ -14,11 +14,10 @@ from scanpath_studio.constants import md_literal
 from scanpath_studio.controls import describe_filter_keys, format_filter_item
 from scanpath_studio.tabs import pool_count_text
 from scanpath_studio.trial_filters import (
-    FavoritesOnly,
+    Annotation,
     Membership,
     Participants,
     Range,
-    RequiredTags,
     TrialFilters,
 )
 from tests.conftest import APP_SCRIPT, pin_view
@@ -51,8 +50,8 @@ class TestFilterDescriptions:
                     "difficulty_level", frozenset({"Adv"}), ("filter_difficulty_level",)
                 ),
                 Range("TRIAL_INDEX", 3.0, 10.0, True, ("filter_TRIAL_INDEX_range",)),
-                FavoritesOnly(("filter_favorites",)),
-                RequiredTags(("good",), ("filter_req_tags",)),
+                Annotation("favorites_only", (), ("filter_favorites",)),
+                Annotation("required_tags", ("good",), ("filter_req_tags",)),
             )
         )
         assert filters.widget_keys == [

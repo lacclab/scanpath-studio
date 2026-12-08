@@ -3,7 +3,7 @@ from __future__ import annotations
 import html
 import json
 import math
-from collections.abc import Callable, Generator, Sequence
+from collections.abc import Callable, Generator, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from copy import deepcopy
@@ -22,6 +22,7 @@ from streamlit_sortables import sort_items
 from . import chart_axes as charts
 from . import column_names as cn
 from . import dialogs
+from . import trial_filters as tf
 from .alignment import ALGORITHMS as ALIGN_ALGORITHMS
 from .alignment import method_label as align_method_label
 from .annotations import has_screen_annotations, known_tags
@@ -185,17 +186,6 @@ from .session_keys import (
     rename_legacy_keys,
 )
 from .session_keys import DESIGN_PRESETS as _DESIGN_PRESETS_WIRE_KEY
-from .trial_filters import (
-    ExcludedTags,
-    FavoritesOnly,
-    Filter,
-    Membership,
-    Participants,
-    Range,
-    Readings,
-    RequiredTags,
-    TrialFilters,
-)
 from .ui_mode import advanced_only, render_more_popover, simple_only
 from .viz_history import Design, PlotHistory
 
@@ -9598,7 +9588,10 @@ _DEFAULT_FILTER_FIELDS = [
 FILTER_PREFIXES: tuple = ("", "cmp")
 
 
-def read_trial_filters(prefix: str = "") -> TrialFilters:
+def read_trial_filters(
+    prefix: str = "",
+    frames: tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame | None] | None = None,
+) -> tf.TrialFilters:
     """The trial filters to apply this run.
 
     ``prefix`` scopes the whole filter layer to one instance. The
@@ -9611,11 +9604,19 @@ def read_trial_filters(prefix: str = "") -> TrialFilters:
     session_state value (not a widget key), so it survives runs where the filter
     panel itself isn't rendered — e.g. when a non-Scanpath view is active on the
     top nav. ``main()`` reads this *before* the tab renders, so filtering
-    stays global across every view. Anything else under that key (a value a
-    reloaded module left behind) reads as no filter.
+    stays global across every view. A value of another class under that key
+    (one a reloaded module left behind) is derived again from ``frames``, the
+    ``(words, fixations, raw_gaze)`` the panel filters, and stashed; without
+    them it reads as no filter.
     """
-    stored = st.session_state.get(f"{prefix}_trial_filters")
-    return stored if isinstance(stored, TrialFilters) else TrialFilters()
+    key = f"{prefix}_trial_filters"
+    stored = st.session_state.get(key)
+    if isinstance(stored, tf.TrialFilters):
+        return stored
+    if stored is None or frames is None:
+        return tf.TrialFilters()
+    st.session_state[key] = derived = _compute_trial_filters(*frames, prefix=prefix)
+    return derived
 
 
 def clear_trial_filters(prefix: str = "") -> None:
@@ -10842,7 +10843,7 @@ def _compute_trial_filters(
     raw_gaze: pd.DataFrame | None = None,
     *,
     prefix: str = "",
-) -> TrialFilters:
+) -> tf.TrialFilters:
     """Derive the filters in force from the live filter-widget values.
 
     Reads the widget keys (filter_participants / filter_<col> / filter_favorites /
@@ -10853,12 +10854,11 @@ def _compute_trial_filters(
     selections become filters, in the panel's order.
     """
     # The metadata tables' predicates by grain, for the analysis recipe.
-    tables: dict = {}
-    picked = _picked_participants(words, fixations, prefix)
+    tables: dict[str, dict[str, object]] = {}
     text_field, text_frame = _text_field_and_frame(words, fixations)
-    filters = TrialFilters(
+    filters = tf.TrialFilters(
         (
-            *_participant_filters(words, fixations, raw_gaze, picked, prefix, tables),
+            *_participant_filters(words, fixations, raw_gaze, prefix, tables),
             *_text_filters(text_field, text_frame, prefix),
             *_condition_filters(words, fixations, prefix),
             *_reading_filters(words, fixations, raw_gaze, prefix, tables),
@@ -10868,33 +10868,19 @@ def _compute_trial_filters(
     if prefix or not filters.filters:
         return filters
     return replace(
-        filters,
-        recipe=_recipe_selection(filters, picked, tables, text_field, words, fixations),
+        filters, recipe=_recipe_selection(filters, tables, text_field, words, fixations)
     )
-
-
-def _picked_participants(
-    words: pd.DataFrame, fixations: pd.DataFrame, prefix: str
-) -> list | None:
-    """The readers the participant picker keeps; ``None`` when it keeps all."""
-    parts = _participant_options(
-        words,
-        fixations,
-        cache_key=(frame_fingerprint(words), frame_fingerprint(fixations)),
-    )
-    sel = st.session_state.get(f"{prefix}filter_participants")
-    return list(sel) if len(parts) > 1 and sel and len(sel) < len(parts) else None
 
 
 def _participant_filters(
     words: pd.DataFrame,
     fixations: pd.DataFrame,
     raw_gaze: pd.DataFrame | None,
-    picked: list | None,
     prefix: str,
-    tables: dict,
-) -> tuple[Filter, ...]:
-    """The picker's readers, narrowed by the participant metadata table.
+    tables: dict[str, dict[str, object]],
+) -> Iterator[tf.Filter]:
+    """The participant picker's readers, narrowed by the participant metadata
+    table.
 
     A participant-grain metadata constraint *is* a participant constraint, so
     it is part of the same filter rather than a kind every consumer would have
@@ -10904,6 +10890,15 @@ def _participant_filters(
     """
     from . import metadata as md
 
+    options = _participant_options(
+        words,
+        fixations,
+        cache_key=(frame_fingerprint(words), frame_fingerprint(fixations)),
+    )
+    sel = st.session_state.get(f"{prefix}filter_participants")
+    picked = (
+        tuple(sel) if len(options) > 1 and sel and len(sel) < len(options) else None
+    )
     by_table, table_keys = _metadata_narrowing("participant", prefix, tables)
     readers = picked
     if by_table is not None:
@@ -10912,41 +10907,38 @@ def _participant_filters(
         # reshuffle when a metadata filter changes. May legitimately be
         # **empty**: an impossible combination narrows to no reader, which
         # `data.filter_trials` tells apart from "no constraint".
-        readers = [
+        readers = tuple(
             p
             for p in md.participant_ids(metadata_readings(words, fixations, raw_gaze))
             if p in keep
-        ]
-    if readers is None:
-        return ()
-    keys = (f"{prefix}filter_participants", *table_keys)
-    return (Participants(tuple(readers), keys, by_metadata=by_table is not None),)
+        )
+    if readers is not None:
+        keys = (f"{prefix}filter_participants", *table_keys)
+        yield tf.Participants(readers, keys, picked, by_metadata=by_table is not None)
 
 
 def _text_filters(
     text_field: str | None, text_frame: pd.DataFrame, prefix: str
-) -> tuple[Filter, ...]:
+) -> Iterator[tf.Filter]:
     """The "Narrow by → Text" picker, a membership on the text column. The text
     id isn't in the condition list, so it is read here."""
     if text_field is None:
-        return ()
+        return
     values = _column_unique_strs(
         text_frame, text_field, cache_key=(frame_fingerprint(text_frame), text_field)
     )
     key = f"{prefix}filter_text_id"
     sel = st.session_state.get(key)
     if sel and len(values) > 1 and len(sel) < len(values):
-        return (Membership(text_field, frozenset(sel), (key,)),)
-    return ()
+        yield tf.Membership(text_field, frozenset(sel), (key,))
 
 
 def _condition_filters(
     words: pd.DataFrame, fixations: pd.DataFrame, prefix: str
-) -> list[Filter]:
+) -> Iterator[tf.Filter]:
     """The condition filters that narrow, in the panel's order: a `Range` per
     numeric trial-level column, then a `Membership` per categorical or boolean
     one."""
-    filters: list[Filter] = []
     # A slider still at full extent is "no filter" and contributes nothing.
     # With *Keep unknown values* off, even the full extent narrows: it leaves
     # out the trials with no value.
@@ -10960,7 +10952,7 @@ def _condition_filters(
         else:
             sel_lo, sel_hi = float(lo), float(hi)
         if not (sel_lo <= lo and sel_hi >= hi and keep):
-            filters.append(Range(col, sel_lo, sel_hi, keep, (key,)))
+            yield tf.Range(col, sel_lo, sel_hi, keep, (key,))
     for col in _filter_fields_for(words, fixations):
         frame = words if col in words.columns else fixations
         if col in numeric_fields or col not in frame.columns:
@@ -10977,11 +10969,10 @@ def _condition_filters(
             )
             sel = st.session_state.get(key)
             allowed = (
-                set(sel) if sel and len(values) > 1 and len(sel) < len(values) else None
+                sel if sel and len(values) > 1 and len(sel) < len(values) else None
             )
         if allowed is not None:
-            filters.append(Membership(col, frozenset(allowed), (key,)))
-    return filters
+            yield tf.Membership(col, frozenset(allowed), (key,))
 
 
 def _reading_filters(
@@ -10989,8 +10980,8 @@ def _reading_filters(
     fixations: pd.DataFrame,
     raw_gaze: pd.DataFrame | None,
     prefix: str,
-    tables: dict,
-) -> tuple[Filter, ...]:
+    tables: dict[str, dict[str, object]],
+) -> Iterator[tf.Filter]:
     """The readings the trial and text metadata tables keep, as one filter.
 
     A trial-grain narrowing already is ``(participant_id, trial_id)`` keys, so
@@ -11029,37 +11020,32 @@ def _reading_filters(
             ):
                 tables["text"]["requires_raw_gaze"] = True
         readings = allowed if by_trial is None else by_trial & allowed
-    if readings is None:
-        return ()
-    grains = tuple(
-        grain
-        for grain, widgets in (("trial", trial_widgets), ("text", text_widgets))
-        if widgets
-    )
-    return (Readings(frozenset(readings), grains, (*text_widgets, *trial_widgets)),)
+    if readings is not None:
+        grains = tuple(
+            grain
+            for grain, widgets in (("trial", trial_widgets), ("text", text_widgets))
+            if widgets
+        )
+        yield tf.Readings(frozenset(readings), grains, (*text_widgets, *trial_widgets))
 
 
-def _annotation_filters(prefix: str) -> list[Filter]:
-    """The star and tag filters that are on."""
+def _annotation_filters(prefix: str) -> Iterator[tf.Filter]:
     ss = st.session_state
-    filters: list[Filter] = []
     if ss.get(f"{prefix}filter_favorites", False):
-        filters.append(FavoritesOnly((f"{prefix}filter_favorites",)))
+        yield tf.Annotation("favorites_only", (), (f"{prefix}filter_favorites",))
     if tags := tuple(ss.get(f"{prefix}filter_req_tags") or ()):
-        filters.append(RequiredTags(tags, (f"{prefix}filter_req_tags",)))
+        yield tf.Annotation("required_tags", tags, (f"{prefix}filter_req_tags",))
     if tags := tuple(ss.get(f"{prefix}filter_exc_tags") or ()):
-        filters.append(ExcludedTags(tags, (f"{prefix}filter_exc_tags",)))
-    return filters
+        yield tf.Annotation("excluded_tags", tags, (f"{prefix}filter_exc_tags",))
 
 
 def _recipe_selection(
-    filters: TrialFilters,
-    picked: list | None,
-    tables: dict,
+    filters: tf.TrialFilters,
+    tables: dict[str, dict[str, object]],
     text_field: str | None,
     words: pd.DataFrame,
     fixations: pd.DataFrame,
-) -> dict:
+) -> dict[str, object]:
     """The main pool's filters as an analysis recipe's ``selection``: what
     `analysis_recipe` replays to select the same readings from the tables."""
     _, conditions, ranges, drop_unknown = filters.select_params()
@@ -11069,7 +11055,9 @@ def _recipe_selection(
         if text_field:
             columns.add(text_field)
     return {
-        "participants": picked,
+        "participants": next(
+            (f.picked for f in filters.filters if isinstance(f, tf.Participants)), None
+        ),
         "conditions": conditions,
         "ranges": ranges,
         "drop_unknown": drop_unknown,
@@ -11203,7 +11191,7 @@ def render_trial_filters(
     host,
     prefix: str = "",
     names: cn.ColumnNames | None = None,
-) -> TrialFilters:
+) -> tf.TrialFilters:
     """Render the trial-filter controls into ``host`` and persist the selections.
 
     Lets the user narrow the trial pool by participant and by categorical

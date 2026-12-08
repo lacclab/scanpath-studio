@@ -22,6 +22,14 @@ from __future__ import annotations
 
 import html
 import re
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Literal
+
+if TYPE_CHECKING:
+    from streamlit.delta_generator import DeltaGenerator
+
+#: A row's ``vertical_alignment``.
+Align = Literal["top", "center", "bottom"]
 
 #: The label column's share of a ``label | field`` row in a **full-width** panel
 #: — a Scanpath subtab body, which is 4/5 of the page. About 180px at a
@@ -73,7 +81,14 @@ def tooltip(*parts: str | None) -> str:
     return html.escape(_ICON_CODE.sub("", text).strip(), quote=True)
 
 
-def row_label(host, label: str, help: str | None, *, emphasis: bool = False) -> None:
+def row_label(
+    host,
+    label: str,
+    help: str | None = None,
+    *,
+    emphasis: bool = False,
+    muted: bool = False,
+) -> None:
     """Render one row's title into its own (left) column.
 
     ``help`` folds into the title's own hover tooltip rather than getting a `?`
@@ -90,10 +105,12 @@ def row_label(host, label: str, help: str | None, *, emphasis: bool = False) -> 
     ``emphasis`` adds ``.sps-flabel-emph`` — bolder and a touch
     larger than the ordinary field title, for a row that should stand out
     among plainer ones on the same screen (the upload wizard's own table
-    titles among their neighbouring mapping fields).
+    titles among their neighbouring mapping fields). ``muted`` adds
+    ``.sps-fsub`` — quieter, for a row's caption under its group's title, or a
+    unit beside a box.
     """
     text = plain(label)
-    emph = " sps-flabel-emph" if emphasis else ""
+    emph = (" sps-flabel-emph" if emphasis else "") + (" sps-fsub" if muted else "")
     if not help:
         host.markdown(
             f'<span class="sps-flabel{emph}">{html.escape(text)}</span>',
@@ -124,6 +141,37 @@ def row_label(host, label: str, help: str | None, *, emphasis: bool = False) -> 
 WRAPPING_KINDS = frozenset({"multiselect", "segmented_control", "pills"})
 
 
+def row(
+    host: DeltaGenerator,
+    title: str,
+    help: str | None = None,
+    *,
+    label_width: float = NARROW_LABEL_W,
+    split: Sequence[float] = (1.0,),
+    align: Align = "center",
+) -> list[DeltaGenerator]:
+    """Draw ``title`` in a row's label column; return the row's field columns.
+
+    The label column takes ``label_width`` of the row and the fields share the
+    rest by the relative weights in ``split`` — one field by default, or a
+    ``slider | box`` pair, a ``☑ | rest`` pair, … — so their left edge lines up
+    with every other row's at the same width. ``label_width`` picks the split:
+    :data:`PANEL_LABEL_W` in a full-width panel, :data:`NARROW_LABEL_W` (the
+    default) in the rail or a side column. ``align`` is the columns'
+    ``vertical_alignment``; ``"top"`` suits a control that is many lines tall (a
+    text area), where a centered title would float opposite the middle of an
+    empty box.
+    """
+    rest, total = 1.0 - label_width, sum(split)
+    title_col, *fields = host.columns(
+        [label_width, *(rest * weight / total for weight in split)],
+        gap=LABEL_GAP,
+        vertical_alignment=align,
+    )
+    row_label(title_col, title, help)
+    return fields
+
+
 def labeled(
     host,
     kind: str,
@@ -132,7 +180,7 @@ def labeled(
     display: str | None = None,
     help: str | None = None,
     label_width: float = NARROW_LABEL_W,
-    align: str = "center",
+    align: Align = "center",
     **kwargs,
 ):
     """Render one control as a ``label | field`` row; return the widget's value.
@@ -150,16 +198,15 @@ def labeled(
     is a whole sentence (the title column is one ellipsized line, so the sentence
     belongs in ``help``, on the hover).
 
-    ``label_width`` picks the column split: :data:`PANEL_LABEL_W` in a full-width
-    panel, :data:`NARROW_LABEL_W` (the default) in the rail or a side column.
-    ``align`` is the columns' ``vertical_alignment``; ``"top"`` suits a control
-    that is many lines tall (a text area), where a centered title would float
-    opposite the middle of an empty box.
+    ``label_width`` and ``align`` are :func:`row`'s.
     """
-    label_col, field_col = host.columns(
-        [label_width, 1.0 - label_width], gap=LABEL_GAP, vertical_alignment=align
+    (field_col,) = row(
+        host,
+        display if display is not None else label,
+        help,
+        label_width=label_width,
+        align=align,
     )
-    row_label(label_col, display if display is not None else label, help)
     if kind in WRAPPING_KINDS:
         kwargs.setdefault("wrap", True)
     # The collapsed label is only the accessible name, which a

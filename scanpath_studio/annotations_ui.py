@@ -205,10 +205,10 @@ def render_trial_annotations(
         elif receipt:
             st.session_state.pop(RECEIPT_KEY, None)
         # `label | field` rows, so the five stacked controls fit under the
-        # plot without scrolling. Unlike the rail (`controls._labeled`'s note),
-        # the checkbox is split too: here the label column is the row spine every
-        # other field lines up on, and a native checkbox would put its box —
-        # not its title — at that edge.
+        # plot without scrolling. Unlike most of the rail's checkboxes, this one
+        # is split too: here the label column is the row spine every other
+        # field lines up on, and a native checkbox would put its box — not its
+        # title — at that edge.
         star = panel_field(
             st,
             "checkbox",

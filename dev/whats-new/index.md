@@ -43,6 +43,10 @@
 - The experimental MultiplEYE session-set format (with SCANPATH_EXPERIMENTAL=1) loads a set whose participant_data.csv, comprehension-question workbook or a reading-measures file cannot be read without that data instead of failing; a non-numeric measure reads as missing; and a reader with several reading-measures files for one stimulus gets each word box once, with the measures from the file that holds them.
 - While a layer is off, every greyed row in its settings menu now says so in its tooltip, including rows such as the heatmap's color Range, the stimulus image's File, Opacity, Offset and Scale, and the per-scanpath rows in Compare.
 - The Landing distance field's tooltip on the column mapping no longer says it is detected from an EyeLink column: EyeLink's interest-area report has no such measure.
+- With a numeric Color by, a comparison's colour bar comes from whichever scanpath draws filled fixations: it is drawn when scanpath A has none (no fixations, all hidden, or hollow markers), no room is kept for a bar that is not drawn, and its colour scale no longer stretches over fixations the Hide options drop.
+- A comparison built directly with the plotting module (make_comparison_figure) accepts its layout in any spelling ("Side by side", " STACKED ") and refuses an unknown one with a ValueError, instead of drawing an overlay on screen axes and side by side on chart axes.
+- Comparisons → View → Overlay draws each reading's name as written, so a name with \<, > or %{ no longer turns into formatting or breaks the hover.
+- Comparisons → View → Overlay: the colour bar follows the colour-bar switch and style controls, appears when the first reading has no fixations, and takes room beside or below the plot instead of shrinking it; relative marker sizes span every fixation drawn, including those the Hide options would drop elsewhere.
 
 ## Release v0.50.0
 

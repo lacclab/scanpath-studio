@@ -1081,7 +1081,7 @@ def test_the_layer_switched_off_is_written_out(raw_gaze, tmp_path, gaze_file):
     )
     code = cs.reproduction_code(source, state)
     assert "show_raw_gaze=False" in code.python
-    assert "--no-raw-gaze" in code.cli
+    assert "--no-show-raw-gaze" in code.cli
     assert not code.cli_unsupported
     # …and both draw no samples.
     assert not sps.plot_scanpath(raw_gaze=raw_gaze, show_raw_gaze=False).data

@@ -67,7 +67,6 @@ from .figure_fields import (
     parse,
     second_scanpath_only,
 )
-from .figure_fields import default as field_default
 from .figure_mode import Mode
 from .view_request import CompareTarget, ViewRequest
 
@@ -1112,20 +1111,11 @@ def compare_style_delta(style, idx: int, marker_size_range) -> dict | None:
 # ---------------------------------------------------------------------------
 # CLI flag emitters — the `render` subset of the figure keywords
 # ---------------------------------------------------------------------------
-def _flag_when(flag: str, wanted) -> Any:
-    """A bare flag emitted only when the setting equals ``wanted``."""
-
-    def emit(value):
-        return [flag] if _comparable(value) == _comparable(wanted) else []
-
-    return emit
-
-
 def _switch(on: str, off: str) -> Any:
     """A layer with a flag each way: ``on`` when drawn, ``off`` when not."""
 
     def emit(value):
-        return [on] if value else [off]
+        return [] if value is None else [on if value else off]
 
     return emit
 
@@ -1196,12 +1186,12 @@ def _highlight_column(value):
     return ["--highlight-column", "" if value is None else str(value)]
 
 
-def _fixation_flags(value, flag: str = "--fixation-flag"):
-    """The fixation-classification dict → one ``--fixation-flag`` per category.
+def _fixation_flags(value, flag: str = "--fixation-flags"):
+    """The fixation-classification dict → one ``--fixation-flags`` per category.
 
     Only categories that are actually doing something are written: an *Off*
     category is the default, and the builder reads a missing one the same way.
-    ``flag`` is ``--compare-fixation-flag`` for scanpath B's own.
+    ``flag`` is ``--fixation-flags-b`` for scanpath B's own.
     """
     argv: list[str] = []
     for category, spec in (value or {}).items():
@@ -1224,7 +1214,7 @@ def _fixation_flags(value, flag: str = "--fixation-flag"):
 
 
 def _legend_layout(value):
-    """The legend placements → one ``--legend`` per legend that was moved.
+    """The legend placements → one ``--legend-layout`` per legend that was moved.
 
     A legend left on *auto* throughout is the default and is not written.
     """
@@ -1233,15 +1223,18 @@ def _legend_layout(value):
     argv: list[str] = []
     for kind, spec in normalize_legend_layout(value).items():
         if _legend_is_moved(spec):
-            argv += ["--legend", f"{kind.replace('_', '-')}={legend_spec_text(spec)}"]
+            argv += [
+                "--legend-layout",
+                f"{kind.replace('_', '-')}={legend_spec_text(spec)}",
+            ]
     return argv
 
 
 def _compare_fixation_flags(value):
     """B's flags. An all-*Off* set still has to be said when A's are
     on, or B would inherit them — so it is spelled as one explicit *off*."""
-    argv = _fixation_flags(value, "--compare-fixation-flag")
-    return argv or ["--compare-fixation-flag", "short=off"]
+    argv = _fixation_flags(value, "--fixation-flags-b")
+    return argv or ["--fixation-flags-b", "short=off"]
 
 
 def _heatmap_metric(value):
@@ -1250,16 +1243,8 @@ def _heatmap_metric(value):
     return ["--heatmap-metric", "counts" if value is None else str(value)]
 
 
-def _saccade_color_mode(value):
-    if value == "By type":
-        return ["--saccade-color-by-type"]
-    if value == "Forward / regression":
-        return ["--saccade-color-by-direction"]
-    return []
-
-
 def _saccade_class_colors(value, baseline: dict | None = None):
-    """One ``--saccade-type-color`` per class color that differs from
+    """One ``--saccade-class-colors`` per class color that differs from
     ``baseline`` — the stock classes, or the colors a named ``--palette`` has
     just written (so a stock color it moved is moved back)."""
     if not isinstance(value, dict):
@@ -1271,7 +1256,7 @@ def _saccade_class_colors(value, baseline: dict | None = None):
     for name in SACCADE_CLASS_EDITABLE:
         color = value.get(name)
         if color and str(color).lower() != str(reference.get(name, "")).lower():
-            argv += ["--saccade-type-color", f"{name}={color}"]
+            argv += ["--saccade-class-colors", f"{name}={color}"]
     return argv
 
 
@@ -1461,73 +1446,51 @@ _EMITTERS_BY_HAND: dict[str, Any] = {
     # as one `labels=` pair rather than as figure options. Same two flags.
     "label_a": _valued("--label-a"),
     "label_b": _valued("--label-b"),
-    "show_words": _switch("--word-boxes", "--no-word-boxes"),
-    "show_word_labels": _flag_when("--no-text", False),
-    "show_fixations": _flag_when("--no-fixations", False),
-    "show_order": _switch("--fixation-index", "--no-fixation-index"),
-    "show_saccades": _flag_when("--no-saccades", False),
-    "show_heatmap": _switch("--heatmap", "--no-heatmap"),
-    "show_saccade_arrows": _flag_when("--saccade-arrows", True),
-    "show_coordinate_grid": _flag_when("--coordinate-grid", True),
     "word_hover_fields": _hover_fields("--word-hover-fields"),
     "fixation_hover_fields": _hover_fields("--fixation-hover-fields"),
     "heatmap_metric": _heatmap_metric,
     "highlight_column": _highlight_column,
     "fixation_flags": _fixation_flags,
     "legend_layout": _legend_layout,
-    "heatmap_sigma_px": _valued("--heatmap-sigma"),
-    "duration_size_legend": _switch(
-        "--duration-size-legend", "--no-duration-size-legend"
-    ),
-    "show_plot_frame": _flag_when("--no-plot-frame", False),
-    "show_credit": _flag_when("--credit", True),
-    "title_font_size": _int_valued("--title-size"),
-    "caption_font_size": _int_valued("--caption-size"),
-    "saccade_color_mode": _saccade_color_mode,
+    "heatmap_sigma_px": _valued("--heatmap-sigma-px"),
+    "title_font_size": _int_valued("--title-font-size"),
+    "caption_font_size": _int_valued("--caption-font-size"),
     "saccade_class_colors": _saccade_class_colors,
-    "show_color_legend": _flag_when("--no-color-legend", False),
-    "show_highlight_legend": _flag_when("--no-highlight-legend", False),
     "saccade_classes": _comma_list("--saccade-classes"),
-    "saccade_render_mode": _flag_when("--saccade-arcs", "Arc"),
-    "fixation_snap_to_line": _flag_when("--snap-fixations", True),
-    "fixation_snap_position": _valued("--snap-position"),
-    "background_image": _valued("--stimulus-image"),
-    "background_image_size": _pair("--stimulus-image-size", "x"),
-    "background_image_origin": _pair("--stimulus-image-origin", ","),
-    "background_image_opacity": _valued("--stimulus-image-opacity"),
+    "fixation_snap_position": _valued("--fixation-snap-position"),
+    "background_image": _valued("--background-image"),
+    "background_image_size": _pair("--background-image-size", "x"),
+    "background_image_origin": _pair("--background-image-origin", ","),
+    "background_image_opacity": _valued("--background-image-opacity"),
     "word_hover_measure": _optional_valued("--word-hover-measure"),
-    "reverse_x_axis": _flag_when("--reverse-x", True),
-    "reverse_y_axis": _flag_when("--reverse-y", True),
     # A flag of its own, not implied by `--canvas`: a figure cropped to its
     # data rather than framed on the full monitor has to say so, or it
     # reproduces framed on the monitor.
-    "fit_to_monitor": _flag_when("--no-full-monitor", False),
-    "show_fixation_colorbar": _flag_when("--no-fixation-colorbar", False),
-    "show_heatmap_colorbar": _flag_when("--no-heatmap-colorbar", False),
     # The comparison's (and the co-animation's) own options.
-    "show_legend": _flag_when("--no-compare-legend", False),
+    "show_legend": _switch("--show-legend", "--no-show-legend"),
     "compare_stimulus": _lowercase("--compare-stimulus"),
     "style_a": _style_spec("--style-a"),
     "style_b": _style_spec("--style-b"),
     # The co-animation's B flags.
     "fixation_flags_b": _compare_fixation_flags,
-    "background_image_b": _valued("--stimulus-image-b"),
-    "background_image_size_b": _pair("--stimulus-image-size-b", "x"),
-    "background_image_origin_b": _pair("--stimulus-image-origin-b", ","),
+    "background_image_b": _valued("--background-image-b"),
+    "background_image_size_b": _pair("--background-image-size-b", "x"),
+    "background_image_origin_b": _pair("--background-image-origin-b", ","),
 }
 
 #: Options a snippet never writes as a flag but `render` still sets: the
 #: raw-gaze layer follows the table `--raw-gaze` loads.
 _UNEMITTED_FLAGS: Mapping[str, tuple[str, ...]] = {
-    "show_raw_gaze": ("--raw-gaze", "--no-raw-gaze")
+    "autoplay": ("--autoplay", "--no-autoplay"),
+    "playback_speed": ("--playback-speed",),
+    "layout": ("--layout",),
+    "show_raw_gaze": ("--show-raw-gaze", "--no-show-raw-gaze", "--raw-gaze"),
 }
 
 #: Options of a kind a flag could be generated for that the table leaves
 #: alone: the replay's speed and autoplay and the comparison's layout are
 #: call arguments, the drift connectors ride ``--drift-connectors``.
-_FLAGLESS = frozenset(
-    {"show_connectors", "playback_speed", "autoplay", "layout", *_UNEMITTED_FLAGS}
-)
+_FLAGLESS = frozenset({"show_connectors", *_UNEMITTED_FLAGS})
 
 #: The kinds of option whose flag and emitter are generated: one value, or two
 #: numbers, each spelled as itself.
@@ -1545,13 +1508,8 @@ FIELD_FLAGS: tuple[str, ...] = tuple(
 
 
 def field_flag(name: str) -> str:
-    """The flag generated for the option ``name``: ``--name``, or
-    ``--no-name`` for a switch that is on by default (the flag that changes
-    the default)."""
-    flag = name.replace("_", "-")
-    if isinstance(BY_NAME[name], Switch) and field_default(name) is True:
-        return f"--no-{flag}"
-    return f"--{flag}"
+    """The canonical command-line spelling of a figure field."""
+    return "--" + name.replace("_", "-")
 
 
 def _field_emitter(option: Field) -> _Emit:
@@ -1559,7 +1517,7 @@ def _field_emitter(option: Field) -> _Emit:
     flag = field_flag(option.name)
     match option:
         case Switch():
-            return _flag_when(flag, field_default(option.name) is not True)
+            return _switch(flag, "--no-" + flag[2:])
         case Number(integer=True):
             return _int_valued(flag)
         case Choice():
@@ -1692,7 +1650,7 @@ def _raw_gaze_layer_off(source: SnippetSource, state: ViewRequest) -> bool:
 
     `plot_scanpath` turns the layer on for the frame it is handed, and on a
     samples-only source the frame is always handed (it is the data), so *off*
-    has to be written out — ``show_raw_gaze=False`` / ``--no-raw-gaze`` — or
+    has to be written out — ``show_raw_gaze=False`` / ``--no-show-raw-gaze`` — or
     the recipe would draw the samples the figure on screen does not."""
     return (
         source.kind == SOURCE_RAW_GAZE
@@ -1777,7 +1735,7 @@ def _second_dataset_python(compare: CompareTarget, keep: list[str]) -> list[str]
         ")",
     ]
     if compare.canvas:
-        # `--compare-canvas`'s own snapshot (`cli._compare_setup_snapshot`): a
+        # `--canvas-b`'s own snapshot (`cli._compare_setup_snapshot`): a
         # stated screen is a measured one, which is what the overlay gate reads.
         width, height = (int(v) for v in compare.canvas)
         lines += [
@@ -1817,7 +1775,7 @@ def _second_dataset_cli(compare: CompareTarget, *, explicit: bool) -> list[str]:
         argv += ["--compare-dataset-name", str(compare.dataset)]
     if compare.canvas:
         width, height = (int(v) for v in compare.canvas)
-        argv += ["--compare-canvas", f"{width}x{height}"]
+        argv += ["--canvas-b", f"{width}x{height}"]
     return argv
 
 
@@ -2012,7 +1970,7 @@ def cli_snippet(
     if state.canvas:
         argv += ["--canvas", f"{int(state.canvas[0])}x{int(state.canvas[1])}"]
     if explicit or state.base_font_size != 16:
-        argv += ["--font-size", str(int(state.base_font_size))]
+        argv += ["--base-font-size", str(int(state.base_font_size))]
     if state.font_family and (explicit or state.non_default_font):
         argv += ["--font-family", str(state.font_family)]
     if explicit or str(state.illustration_label).lower() != "auto":
@@ -2061,12 +2019,12 @@ def cli_snippet(
         argv += ["--fix-index-range", f"{int(lo)}:{int(hi)}"]
     if state.fix_index_range_b and state.mode.compares and state.compare is not None:
         lo, hi = state.fix_index_range_b
-        argv += ["--compare-fix-index-range", f"{int(lo)}:{int(hi)}"]
+        argv += ["--fix-index-range-b", f"{int(lo)}:{int(hi)}"]
     # A raw-gaze-only source's input flags *are* its --raw-gaze.
     if _draws_primary_raw_gaze(state) and source.kind != SOURCE_RAW_GAZE:
         argv += _raw_gaze_cli(source)
     if _raw_gaze_layer_off(source, state):
-        argv.append("--no-raw-gaze")
+        argv.append("--no-show-raw-gaze")
     if state.mode is Mode.COMPARISON:
         compare = state.compare or CompareTarget()
         if other is not None:
@@ -2079,7 +2037,7 @@ def cli_snippet(
                     "--compare-raw-gaze-schema",
                     json.dumps(schema, separators=(",", ":")),
                 ]
-        argv += ["--compare-layout", cli_choice(parse("layout", compare.layout))]
+        argv += ["--layout", cli_choice(parse("layout", compare.layout))]
         if explicit or compare.compare_stimulus != "both":
             argv += ["--compare-stimulus", str(compare.compare_stimulus).lower()]
         # Both or neither, matching `render`'s own rule: a lone label would
@@ -2107,7 +2065,7 @@ def cli_snippet(
         kwargs = _restate_against_palette(kwargs, settings, defaults, palette_colors)
     for key, value in kwargs.items():
         # Never emit class colours the figure isn't drawing —
-        # `--saccade-type-color` implies By type, so emitting them into a
+        # `--saccade-class-colors` implies By type, so emitting them into a
         # One-color figure would switch its saccades to the five-way split.
         if key == "saccade_class_colors":
             if _classes_coloured(state.settings):
@@ -2264,7 +2222,7 @@ def state_caveats(source: SnippetSource, state: ViewRequest) -> list[str]:
             # for B's.
             note += (
                 " A co-animation needs both scanpaths on the same screen, so also "
-                "give B's screen, as `setup_b=` (`--compare-canvas` on the CLI). "
+                "give B's screen, as `setup_b=` (`--canvas-b` on the CLI). "
                 "Without it, B's screen is read from its data and may not match."
             )
         if other.caveats:

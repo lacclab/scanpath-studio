@@ -146,7 +146,7 @@ def test_an_option_is_described_by_the_flag_that_changes_its_default():
     options = sps.figure_options(choices=True)
     # Off by default: described by the flag that turns it on.
     assert options["show_heatmap"]["default"] is False
-    assert "--heatmap" in options["show_heatmap"]["flags"]
+    assert "--show-heatmap" in options["show_heatmap"]["flags"]
     assert options["show_heatmap"]["description"] == "Draw the heatmap."
     # No flag sets it: its registry entry's own words.
     assert options["connector_y"]["flags"] == ()

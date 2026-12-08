@@ -476,7 +476,7 @@ def test_every_option_the_command_writes_reaches_the_builder(
 
     Parsing the command (above) proves each flag exists; a flag also has to be
     handed on (`cli._field_flag_values`, `_DIRECT_OPTION_FLAGS`,
-    `_SWITCH_OPTION_FLAGS` or its own code), or `render` accepts it and draws
+    or its own code), or `render` accepts it and draws
     the default. A layer that is off
     takes no styling, so the command runs twice: as the maximal table has it,
     and with those layers on. Between them every option with an emitter must be
@@ -506,11 +506,7 @@ def test_a_bare_render_passes_none_of_them(monkeypatch):
     in particular are passed only when flipped."""
     seen = _spy(monkeypatch, "plot_scanpath")
     cli.main(_BASE)
-    new = (
-        set(cli._DIRECT_OPTION_FLAGS)
-        | set(cli._SWITCH_OPTION_FLAGS)
-        | set(cs.FIELD_FLAGS)
-    )
+    new = set(cli._DIRECT_OPTION_FLAGS) | set(cs.FIELD_FLAGS)
     assert not new & set(seen), sorted(new & set(seen))
     assert seen["raw_gaze"] is None
 
@@ -770,9 +766,9 @@ def test_every_new_static_option_round_trips(monkeypatch, capsys):
     first, second, printed = _round_trip(monkeypatch, capsys, STATIC_FLAGS)
     for flag in (
         "--sample-raw-gaze",
-        "--no-full-monitor",
-        "--no-fixation-colorbar",
-        "--no-heatmap-colorbar",
+        "--no-fit-to-monitor",
+        "--no-show-fixation-colorbar",
+        "--no-show-heatmap-colorbar",
     ):
         assert flag in printed
     assert "Raw gaze" in {trace.name for trace in first.data}
@@ -820,7 +816,7 @@ def test_every_new_comparison_option_round_trips(monkeypatch, capsys, tmp_path):
             "#fafafa",
         ],
     )
-    assert "--style-a" in printed and "--stimulus-image-b" in printed
+    assert "--style-a" in printed and "--background-image-b" in printed
     assert first.to_json() == second.to_json()
 
 
@@ -846,7 +842,7 @@ def test_the_co_animation_round_trips(monkeypatch, capsys):
     assert f"--compare-participant {OTHER[0]}" in printed
     assert f"--compare-trial {OTHER[1]}" in printed
     assert "--label-a 'Reader A'" in printed
-    assert "--no-fixations" in printed
+    assert "--no-show-fixations" in printed
     assert [(t.name, t.mode) for t in first.data if t.showlegend] == [
         ("Reader A", "lines"),
         ("Reader B", "lines"),
@@ -861,7 +857,7 @@ def test_b_fixation_window_round_trips(monkeypatch, capsys, replay):
     mode = ["--animate", "--anim-max-frames", "8"] if replay else []
     flags = [*_COMPARE, *mode, "--compare-fix-index-range", "5:30"]
     original, from_cli, command = _round_trip(monkeypatch, capsys, flags)
-    assert "--compare-fix-index-range 5:30" in command
+    assert "--fix-index-range-b 5:30" in command
     assert original.to_json() == from_cli.to_json()
     (whole,) = _figures(monkeypatch, [[*_BASE[:-2], *_COMPARE, *mode, "-o", "a.html"]])
     assert whole.to_json() != original.to_json()

@@ -562,7 +562,7 @@ def _render_flag_topics(parser) -> dict[str, list]:
             else:
                 topic = next(
                     (flag_topic[f] for f in action.option_strings if f in flag_topic),
-                    group_topic,
+                    topic_of.get(action.dest, group_topic),
                 )
             if topic is None:
                 raise RuntimeError(

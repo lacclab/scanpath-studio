@@ -77,7 +77,6 @@ from .figure_fields import (
     fixation_window,
 )
 from .figure_fields import choice as field_choice
-from .figure_fields import default as field_default
 from .figure_fields import help_text as field_help
 from .figure_fields import parse as parse_field
 from .figure_fields import parse_text as parse_field_text
@@ -327,9 +326,80 @@ _FLAG_TYPES: Mapping[str, Callable[[str], str]] = {
 }
 
 
+class _SaccadeColorShortcut(argparse.Action):
+    """The two released shortcuts give the five-way coloring priority over the two-way fold."""
+
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,  # noqa: ARG002 - argparse action signature
+        namespace: argparse.Namespace,
+        values: object,  # noqa: ARG002
+        option_string: str | None = None,  # noqa: ARG002
+    ) -> None:
+        # The canonical choice action stores 'by-type'. Only the old shortcut
+        # stores 'type', so a later explicit choice can always replace it.
+        if getattr(namespace, self.dest, None) != "type":
+            setattr(namespace, self.dest, self.const)
+
+
+# Released switches that turn the corresponding field on or off.
+_SWITCH_ON = {
+    "show_words": ("--word-boxes",),
+    "show_order": ("--fixation-index",),
+    "show_saccade_arrows": ("--saccade-arrows",),
+    "show_heatmap": ("--heatmap",),
+    "show_coordinate_grid": ("--coordinate-grid",),
+    "fixation_snap_to_line": ("--snap-fixations",),
+    "reverse_x_axis": ("--reverse-x",),
+    "reverse_y_axis": ("--reverse-y",),
+    "show_credit": ("--credit",),
+    "show_legend": ("--compare-legend",),
+}
+_SWITCH_OFF = {
+    "show_words": ("--no-words",),
+    "show_order": ("--no-order",),
+    "show_word_labels": ("--no-text", "--no-labels"),
+    "show_fixations": ("--no-fixations",),
+    "show_saccades": ("--no-saccades",),
+    "show_raw_gaze": ("--no-raw-gaze",),
+    "show_fixation_colorbar": ("--no-fixation-colorbar",),
+    "show_heatmap_colorbar": ("--no-heatmap-colorbar",),
+    "show_plot_frame": ("--no-plot-frame",),
+    "fit_to_monitor": ("--crop-to-data", "--no-full-monitor"),
+    "show_color_legend": ("--no-color-legend",),
+    "show_highlight_legend": ("--no-highlight-legend",),
+}
+
+
+def _add_switch(
+    group: argparse._ArgumentGroup,
+    name: str,
+    help_text: str,
+    *,
+    default: bool | None = None,
+) -> None:
+    flag = field_flag(name)
+    group.add_argument(
+        flag,
+        *_SWITCH_ON.get(name, ()),
+        dest=name,
+        action=argparse.BooleanOptionalAction,
+        default=default,
+        help=help_text,
+    )
+    if legacy := _SWITCH_OFF.get(name):
+        group.add_argument(
+            *legacy,
+            dest=name,
+            action="store_false",
+            default=argparse.SUPPRESS,
+            help=f"Alias for --no-{flag[2:]}.",
+        )
+
+
 def _add_field_flag(group: argparse._ArgumentGroup, name: str) -> None:
     """The flag generated from the option ``name``'s `figure_fields` entry
-    (`code_snippet.field_flag`): a switch's flag changes its default, a
+    (`code_snippet.field_flag`): a switch accepts either polarity, a
     choice takes its values' command-line spellings, a number is read as a
     finite one (whole for an ``integer`` entry) and held to the entry's
     ``bounds`` when it has them. `_field_flag_values` hands its value to the
@@ -338,13 +408,7 @@ def _add_field_flag(group: argparse._ArgumentGroup, name: str) -> None:
     flag = field_flag(name)
     match option:
         case Switch():
-            group.add_argument(
-                flag,
-                dest=name,
-                action="store_false" if field_default(name) is True else "store_true",
-                default=None,
-                help=option.help,
-            )
+            _add_switch(group, name, option.help)
         case Choice():
             group.add_argument(
                 flag,
@@ -963,50 +1027,8 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     # Every layer switch defaults to None — "not given" — so only a
     # flag on the line overrides the API's default (the app's Scanpath design).
-    viz.add_argument(
-        "--word-boxes",
-        dest="show_words",
-        action="store_true",
-        default=None,
-        help="Draw the word boxes.",
-    )
-    viz.add_argument(
-        "--no-word-boxes",
-        "--no-words",
-        dest="show_words",
-        action="store_false",
-        default=None,
-        help="Hide the word boxes (the default).",
-    )
-    viz.add_argument(
-        "--no-text",
-        "--no-labels",
-        dest="show_word_labels",
-        action="store_false",
-        default=None,
-        help="Hide the stimulus text.",
-    )
-    viz.add_argument(
-        "--no-fixations",
-        dest="show_fixations",
-        action="store_false",
-        default=None,
-        help="Hide the fixations.",
-    )
-    viz.add_argument(
-        "--fixation-index",
-        dest="show_order",
-        action="store_true",
-        default=None,
-        help="Number the fixations in order (the app's Fixation index).",
-    )
-    viz.add_argument(
-        "--no-fixation-index",
-        "--no-order",
-        dest="show_order",
-        action="store_false",
-        default=None,
-        help="Hide the fixation numbers (the default).",
+    _add_field_flags(
+        viz, "show_words", "show_word_labels", "show_fixations", "show_order"
     )
     for table in ("word", "fixation"):
         hover = viz.add_mutually_exclusive_group()
@@ -1025,53 +1047,32 @@ def _render_parser() -> argparse.ArgumentParser:
             help=f"Ordered JSON array of {table} column names. Use this for names "
             "containing commas, or pass '[]' to leave the tooltip empty.",
         )
-    viz.add_argument(
-        "--no-saccades",
-        dest="show_saccades",
-        action="store_false",
-        default=None,
-        help="Hide the saccades.",
-    )
-    viz.add_argument(
-        "--heatmap",
-        dest="show_heatmap",
-        action="store_true",
-        default=None,
-        help="Draw the heatmap.",
-    )
-    viz.add_argument(
-        "--no-heatmap",
-        dest="show_heatmap",
-        action="store_false",
-        default=None,
-        help="Hide the heatmap (the default).",
-    )
-    viz.add_argument(
-        "--saccade-arrows",
-        dest="show_saccade_arrows",
-        action="store_true",
-        default=None,
-        help="Draw an arrowhead on each saccade (the app's Direction arrows).",
-    )
+    _add_field_flags(viz, "show_saccades", "show_heatmap", "show_saccade_arrows")
     _add_field_flags(
         viz, "saccade_color", "saccade_style", "saccade_width", "saccade_arrow_size"
     )
+    _add_field_flag(viz, "saccade_color_mode")
     viz.add_argument(
         "--saccade-color-by-type",
-        dest="saccade_color_by_type",
-        action="store_true",
+        dest="saccade_color_mode",
+        action=_SaccadeColorShortcut,
+        nargs=0,
+        const="type",
         help="Color each saccade by its type: forward, skip, refixation, return "
         "sweep or regression (the app's By type).",
     )
     viz.add_argument(
         "--saccade-color-by-direction",
-        dest="saccade_color_by_direction",
-        action="store_true",
+        dest="saccade_color_mode",
+        action=_SaccadeColorShortcut,
+        nargs=0,
+        const="direction",
         help="Color each saccade as forward or regression (the app's Forward / "
         "regression).",
     )
     viz.add_argument(
         "--saccade-type-color",
+        "--saccade-class-colors",
         dest="saccade_type_colors",
         metavar="CLASS=COLOR",
         action="append",
@@ -1081,21 +1082,8 @@ def _render_parser() -> argparse.ArgumentParser:
         "--saccade-color-by-direction, it sets the forward and regression "
         "colors instead.",
     )
-    viz.add_argument(
-        "--no-highlight-legend",
-        dest="show_highlight_legend",
-        action="store_false",
-        help="Hide the Text highlight legend, which names the highlighted "
-        "words. The words stay marked. --legend highlight=SPEC places it.",
-    )
-    viz.add_argument(
-        "--no-color-legend",
-        dest="show_color_legend",
-        action="store_false",
-        help="Hide the Fixation colors legend, which lists the categories of a "
-        "categorical --color-by and the highlighted fixations. The markers "
-        "still draw.",
-    )
+    _add_field_flag(viz, "show_highlight_legend")
+    _add_field_flag(viz, "show_color_legend")
     _add_field_flag(viz, "saccade_type_legend")
     viz.add_argument(
         "--fix-index-range",
@@ -1117,6 +1105,7 @@ def _render_parser() -> argparse.ArgumentParser:
     _add_field_flag(viz, "critical_span_style")
     viz.add_argument(
         "--fixation-flag",
+        "--fixation-flags",
         dest="fixation_flags",
         action="append",
         metavar="SPEC",
@@ -1130,6 +1119,7 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     viz.add_argument(
         "--legend",
+        "--legend-layout",
         dest="legend_layout",
         action="append",
         metavar="SPEC",
@@ -1153,23 +1143,19 @@ def _render_parser() -> argparse.ArgumentParser:
         "refixation, return_sweep, regression, other (off the text). A hidden "
         "type loses its line and its arrow. Default: all.",
     )
+    _add_field_flag(viz, "saccade_render_mode")
     viz.add_argument(
         "--saccade-arcs",
-        dest="saccade_arcs",
-        action="store_true",
+        dest="saccade_render_mode",
+        action="store_const",
+        const="Arc",
         help="Draw saccades as upward arcs instead of straight lines (the "
         "app's Shape: Arc).",
     )
-    viz.add_argument(
-        "--snap-fixations",
-        dest="snap_fixations",
-        action="store_true",
-        help="Move each fixation up or down onto its text line: its word's "
-        "line, else the nearest. Its x stays. --snap-position sets where on "
-        "the line.",
-    )
+    _add_field_flag(viz, "fixation_snap_to_line")
     viz.add_argument(
         "--snap-position",
+        "--fixation-snap-position",
         dest="snap_position",
         type=_field_type("fixation_snap_position"),
         metavar="LINES",
@@ -1249,6 +1235,7 @@ def _render_parser() -> argparse.ArgumentParser:
     _add_field_flag(viz, "heatmap_style")
     viz.add_argument(
         "--heatmap-sigma",
+        "--heatmap-sigma-px",
         type=_field_type("heatmap_sigma_px"),
         metavar="PX",
         help="Blur of --heatmap-style smoothed, as a Gaussian σ in px "
@@ -1264,12 +1251,7 @@ def _render_parser() -> argparse.ArgumentParser:
         "marker_size_scale",
         "marker_duration_range",
     )
-    viz.add_argument(
-        "--duration-size-legend",
-        action=argparse.BooleanOptionalAction,
-        help="Show reference circles labeled in milliseconds for the sqrt, linear "
-        "or log fixation size scale (off by default).",
-    )
+    _add_field_flag(viz, "duration_size_legend")
     viz.add_argument(
         "--canvas",
         metavar="WxH",
@@ -1288,18 +1270,14 @@ def _render_parser() -> argparse.ArgumentParser:
         )
         + "otherwise estimated from the data).",
     )
-    viz.add_argument(
-        "--coordinate-grid",
-        action="store_true",
-        help="Draw a grid in screen pixels over the scanpath (the app's Axes & "
-        "grid → Grid).",
-    )
+    _add_field_flag(viz, "show_coordinate_grid")
     _add_field_flags(viz, "coordinate_grid_spacing", "coordinate_grid_font_size")
     # Overlay an image stimulus (a screenshot of the reading screen) under the
     # scanpath: the API's background_image* options on the CLI. Works with
     # --animate too.
     viz.add_argument(
         "--stimulus-image",
+        "--background-image",
         metavar="PATH",
         help="Draw an image (PNG or JPG) under the scanpath as the stimulus. It "
         "is sized to the PNG's pixel size, else to the canvas. Use "
@@ -1308,12 +1286,14 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     viz.add_argument(
         "--stimulus-image-size",
+        "--background-image-size",
         metavar="WxH",
         help="Stimulus image size in px, e.g. 1310x991 (default: the PNG's "
         "pixel size, else the canvas). Use with --stimulus-image.",
     )
     viz.add_argument(
         "--stimulus-image-origin",
+        "--background-image-origin",
         metavar="X,Y",
         help="Top-left corner of the stimulus image in screen px, e.g. 305,44 "
         "(default: 0,0). Use with --stimulus-image to line a centered crop up "
@@ -1321,6 +1301,7 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     viz.add_argument(
         "--stimulus-image-opacity",
+        "--background-image-opacity",
         type=_field_type("background_image_opacity"),
         metavar="O",
         help="Stimulus image opacity, 0.1–1.0 (default: 1.0 = opaque). Lower it "
@@ -1336,7 +1317,7 @@ def _render_parser() -> argparse.ArgumentParser:
     # `_field_flag_values`. The rest are written by hand — the flags not
     # spelled after their option, the composites and the few whose value
     # needs its own spelling — and handed on by `_DIRECT_OPTION_FLAGS` /
-    # `_SWITCH_OPTION_FLAGS` and `_figure_overrides`. The comparison's and
+    # `_figure_overrides`. The comparison's and
     # the replay's own call arguments are passed by name where the builders
     # are called.
     _add_field_flags(
@@ -1358,12 +1339,7 @@ def _render_parser() -> argparse.ArgumentParser:
         "span_border_color",
         "background_color",
     )
-    viz.add_argument(
-        "--no-plot-frame",
-        dest="show_plot_frame",
-        action="store_false",
-        help="Leave out the border around the plot area.",
-    )
+    _add_field_flag(viz, "show_plot_frame")
     _add_field_flags(viz, "plot_frame_color", "line_spacing", "scale_text_to_boxes")
     viz.add_argument(
         "--word-hover-measure",
@@ -1374,35 +1350,11 @@ def _render_parser() -> argparse.ArgumentParser:
     _add_field_flags(
         viz, "word_heatmap_col", "word_heatmap_title", "x_field", "y_field"
     )
-    viz.add_argument(
-        "--reverse-x",
-        dest="reverse_x_axis",
-        action="store_true",
-        help="Run the static chart's horizontal axis right to left (charts only; "
-        "the screen view keeps the stimulus as shown).",
-    )
-    viz.add_argument(
-        "--reverse-y",
-        dest="reverse_y_axis",
-        action="store_true",
-        help="Flip the static chart's vertical axis, so the end at the bottom goes "
-        "to the top (charts only; screen Y already runs top to bottom).",
-    )
-    viz.add_argument(
-        "--crop-to-data",
-        "--no-full-monitor",
-        dest="fit_to_monitor",
-        action="store_false",
-        help="Frame the plot on the data instead of the whole --canvas screen "
-        "(the app's Crop to data).",
-    )
+    _add_field_flag(viz, "reverse_x_axis")
+    _add_field_flag(viz, "reverse_y_axis")
+    _add_field_flag(viz, "fit_to_monitor")
     _add_field_flag(viz, "crop_margin")
-    viz.add_argument(
-        "--no-fixation-colorbar",
-        dest="show_fixation_colorbar",
-        action="store_false",
-        help="Leave out --color-by's color bar.",
-    )
+    _add_field_flag(viz, "show_fixation_colorbar")
     _add_field_flags(
         viz,
         "fixation_colorbar_orientation",
@@ -1411,12 +1363,7 @@ def _render_parser() -> argparse.ArgumentParser:
         "fixation_colorbar_thickness",
         "fixation_colorbar_length",
     )
-    viz.add_argument(
-        "--no-heatmap-colorbar",
-        dest="show_heatmap_colorbar",
-        action="store_false",
-        help="Leave out the heatmap's color bar.",
-    )
+    _add_field_flag(viz, "show_heatmap_colorbar")
     _add_field_flags(
         viz,
         "heatmap_colorbar_orientation",
@@ -1437,15 +1384,10 @@ def _render_parser() -> argparse.ArgumentParser:
         "its trials are listed and drawn as recorded, and no fixations are "
         "detected from the samples.",
     )
-    viz.add_argument(
-        "--no-raw-gaze",
-        dest="show_raw_gaze",
-        action="store_const",
-        const=False,
-        default=None,
-        help="Load the --raw-gaze table but hide its layer, like turning off "
-        "the app's Raw gaze switch. With raw gaze as the only input, the figure "
-        "then shows no gaze.",
+    _add_switch(
+        viz,
+        "show_raw_gaze",
+        "Draw the raw gaze samples supplied with --raw-gaze or --sample-raw-gaze.",
     )
     viz.add_argument(
         "--sample-raw-gaze",
@@ -1533,6 +1475,7 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     viz.add_argument(
         "--font-size",
+        "--base-font-size",
         type=int,
         default=16,
         metavar="PX",
@@ -1562,6 +1505,7 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     viz.add_argument(
         "--title-size",
+        "--title-font-size",
         dest="title_font_size",
         type=_field_type("title_font_size"),
         metavar="PX",
@@ -1569,19 +1513,14 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     viz.add_argument(
         "--caption-size",
+        "--caption-font-size",
         dest="caption_font_size",
         type=_field_type("caption_font_size"),
         metavar="PX",
         help="Size of the caption's text, 6–36 px (default: 13).",
     )
     _add_field_flag(viz, "caption_color")
-    viz.add_argument(
-        "--credit",
-        dest="show_credit",
-        action="store_true",
-        help="A small 'Made with Scanpath Studio' line under the plot. "
-        "The figure grows to fit it.",
-    )
+    _add_field_flag(viz, "show_credit")
     viz.add_argument(
         "--separable-layers",
         action="store_true",
@@ -1597,12 +1536,8 @@ def _render_parser() -> argparse.ArgumentParser:
         metavar="X",
         help="Animation speed multiplier for --animate (default: 1.0 = real time).",
     )
-    viz.add_argument(
-        "--no-autoplay",
-        dest="autoplay",
-        action="store_false",
-        help="With --animate: start the replay paused. By default the HTML "
-        "file starts playing when it opens.",
+    _add_switch(
+        viz, "autoplay", "Start the replay when its HTML file opens.", default=True
     )
     _add_field_flags(
         viz,
@@ -1666,6 +1601,7 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     cmp_group.add_argument(
         "--compare-layout",
+        "--layout",
         type=_choice_type("layout"),
         choices=_cli_choices("layout"),
         default="overlay",
@@ -1700,13 +1636,10 @@ def _render_parser() -> argparse.ArgumentParser:
         metavar="TEXT",
         help=("Name of scanpath B in the legend and tooltips. Requires --label-a."),
     )
-    cmp_group.add_argument(
-        "--compare-legend",
-        dest="show_legend",
-        action=argparse.BooleanOptionalAction,
-        default=None,
-        help="Draw the Compare (A/B) legend, which names the two scanpaths. On "
-        "by default; --no-compare-legend hides it. Also applies to --animate.",
+    _add_switch(
+        cmp_group,
+        "show_legend",
+        "Draw the legend naming scanpaths A and B in a comparison or replay.",
     )
     # Named after `compare_scanpaths`'s `style_a` / `style_b`, like the
     # `--label-a` / `--label-b` pair above.
@@ -1733,6 +1666,7 @@ def _render_parser() -> argparse.ArgumentParser:
     # --fix-index-range, which on their own filter both scanpaths.
     cmp_group.add_argument(
         "--compare-fixation-flag",
+        "--fixation-flags-b",
         dest="compare_fixation_flags",
         action="append",
         metavar="SPEC",
@@ -1750,6 +1684,7 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     cmp_group.add_argument(
         "--compare-fix-index-range",
+        "--fix-index-range-b",
         dest="compare_fix_index_range",
         metavar="START:END",
         help="Draw only fixations START to END of scanpath B, counting from 1, "
@@ -1757,6 +1692,7 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     cmp_group.add_argument(
         "--stimulus-image-b",
+        "--background-image-b",
         metavar="PATH",
         help="Scanpath B's stimulus image, for a side-by-side or stacked "
         "comparison across two datasets, where each panel draws its image. "
@@ -1764,12 +1700,14 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     cmp_group.add_argument(
         "--stimulus-image-size-b",
+        "--background-image-size-b",
         metavar="WxH",
         help="Size of --stimulus-image-b in px (default: the PNG's pixel size, "
         "else --compare-canvas, else --canvas).",
     )
     cmp_group.add_argument(
         "--stimulus-image-origin-b",
+        "--background-image-origin-b",
         metavar="X,Y",
         help="Top-left corner of --stimulus-image-b in B's screen px (default: 0,0).",
     )
@@ -1815,6 +1753,7 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     cmp_group.add_argument(
         "--compare-canvas",
+        "--canvas-b",
         metavar="WxH",
         help="The second dataset's screen size in px, e.g. 1680x1050. Estimated "
         "from its data when left out. An overlay, or --animate with both "
@@ -1829,7 +1768,6 @@ def _render_parser() -> argparse.ArgumentParser:
 #: Hand-written flags whose value *is* the figure option's value, stored under
 #: the option's name, so they reach the builder unchanged whenever given.
 _DIRECT_OPTION_FLAGS = (
-    "duration_size_legend",
     "word_hover_measure",
     "title_font_size",
     "caption_font_size",
@@ -1877,19 +1815,6 @@ def _animation_only(args: argparse.Namespace) -> dict[str, object]:
     keywords."""
     return _field_flag_values(args, replay_only=True)
 
-
-#: …and the hand-written switches, as ``option → the value the flag sets``.
-#: Passed only when flipped, so a bare `render` keeps handing the builder its
-#: own defaults.
-_SWITCH_OPTION_FLAGS = {
-    "show_fixation_colorbar": False,
-    "show_heatmap_colorbar": False,
-    "fit_to_monitor": False,
-    "show_plot_frame": False,
-    "show_credit": True,
-    "reverse_x_axis": True,
-    "reverse_y_axis": True,
-}
 
 #: The keys `--style-a` / `--style-b` take, each with its value parser.
 _STYLE_KEYS = (
@@ -2236,44 +2161,40 @@ def _parse_canvas(value: str | None, flag: str = "--canvas") -> tuple | None:
     return (w, h)
 
 
-#: Figure options whose flag is not spelled after them.
-_OPTION_FLAG_NAMES = {
-    "background_image": "--stimulus-image",
-    "background_image_size": "--stimulus-image-size",
-    "background_image_origin": "--stimulus-image-origin",
-    "background_image_opacity": "--stimulus-image-opacity",
-    "saccade_render_mode": "--saccade-arcs",
-    "fixation_snap_to_line": "--snap-fixations",
-    "fixation_snap_position": "--snap-position",
-    "heatmap_sigma_px": "--heatmap-sigma",
-    "saccade_class_colors": "--saccade-type-color",
-    "saccade_color_mode": "--saccade-color-by-type",
-    "show_connectors": "--drift-connectors",
-    "connector_y": "--drift-connectors",
-    "illustration_reasons": "--illustration",
+# Flags that imply a figure option without sharing its argparse destination.
+_IMPLIED_FLAGS = {
+    "saccade_color_mode": ("--saccade-class-colors", "--saccade-type-color"),
+    "show_connectors": ("--drift-connectors",),
+    "connector_y": ("--drift-connectors",),
+    "illustration_reasons": ("--illustration",),
+    "raw_gaze": ("--sample-raw-gaze",),
 }
 
 
-def _flags_for(keys, overrides: dict) -> list[str]:
-    """The ``render`` flags that set figure options ``keys`` — the names a
-    warning should use, since those are what the user typed."""
-    by_dest: dict[str, list] = {}
-    for action in _render_parser()._actions:
-        by_dest.setdefault(action.dest, []).append(action)
+def _flags_for(
+    keys: list[str], parser: argparse.ArgumentParser, argv: list[str]
+) -> list[str]:
+    """Name the spelling the user supplied in a warning about an ignored setting."""
+    from .api import ILLUSTRATION_PRESET
+
+    supplied = [word.partition("=")[0] for word in argv if word.startswith("--")]
+    flags = parser._option_string_actions
     names = []
     for key in keys:
-        flag = _OPTION_FLAG_NAMES.get(key)
-        if flag is None:
-            value = overrides.get(key)
-            actions = by_dest.get(key, [])
-            match = [
-                a for a in actions if getattr(a, "const", None) is value
-            ] or actions
-            longs = [
-                o for a in match[:1] for o in a.option_strings if o.startswith("--")
-            ]
-            flag = longs[0] if longs else key
-        names.append(flag)
+        canonical = "--" + key.replace("_", "-")
+        action = flags.get(canonical)
+        dest = action.dest if action else key
+        related = {
+            flag
+            for entry in parser._actions
+            if entry.dest == dest
+            for flag in entry.option_strings
+        } | set(_IMPLIED_FLAGS.get(key, ()))
+        if key in ILLUSTRATION_PRESET:
+            related.add("--illustration")
+        names.append(
+            next((flag for flag in reversed(supplied) if flag in related), key)
+        )
     return sorted(set(names))
 
 
@@ -2491,8 +2412,10 @@ def _print_reproduction_code(
     # `--illustration` over fixations). So does `compare_scanpaths` — whose
     # samples may all be B's.
     draws_b = mode is Mode.COMPARISON and bool(args.compare_raw_gaze)
-    if (raw_gaze or draws_b) and not mode.animates:
-        settings["show_raw_gaze"] = overrides.get("show_raw_gaze") is not False
+    if not mode.animates:
+        settings["show_raw_gaze"] = (raw_gaze or draws_b) and overrides.get(
+            "show_raw_gaze"
+        ) is not False
     # The replay-only options are passed to `animate_scanpath` beside the
     # overrides rather than through them, so they never reach `settings` on
     # their own — without this, a silent drop of real
@@ -2772,26 +2695,13 @@ def _figure_overrides(args: argparse.Namespace) -> dict:
     a rendered file. The stimulus-image file and the comparison are `render`'s
     own and are added there.
     """
-    overrides = {
-        key: getattr(args, key)
-        for key in (
-            "show_words",
-            "show_word_labels",
-            "show_fixations",
-            "show_order",
-            "show_saccades",
-            "show_heatmap",
-            "show_saccade_arrows",
-        )
-        # Only a flag on the line overrides the API's default.
-        if getattr(args, key) is not None
-    }
-    # Only when given — `plot_scanpath` turns the layer on for the
-    # frame it is handed, and an override is the one thing that says off.
-    if args.show_raw_gaze is False:
-        overrides["show_raw_gaze"] = False
-    if args.coordinate_grid or args.coordinate_grid_spacing is not None:
+    overrides = {}
+    if args.show_raw_gaze is not None:
+        overrides["show_raw_gaze"] = args.show_raw_gaze
+    if args.show_coordinate_grid or args.coordinate_grid_spacing is not None:
         overrides["show_coordinate_grid"] = True
+        # The grid switch alone requests automatic spacing, including when
+        # overriding a file saved with a manual interval.
         overrides["coordinate_grid_spacing"] = args.coordinate_grid_spacing
     for key in ("word_hover_fields", "fixation_hover_fields"):
         if (fields := getattr(args, key)) is not None:
@@ -2804,24 +2714,9 @@ def _figure_overrides(args: argparse.Namespace) -> dict:
         overrides["heatmap_metric"] = args.heatmap_metric
     if args.heatmap_sigma is not None:
         overrides["heatmap_sigma_px"] = args.heatmap_sigma
-    # Colour saccades by reading type. Either flag turns the mode on; each
-    # CLASS=COLOR pair overrides one class colour; --no-saccade-type-legend hides
-    # the colour key.
-    # --saccade-color-by-direction is the two-way fold; the full five-way
-    # split wins if both are given (it's the more specific request).
-    if args.saccade_color_by_direction:
-        overrides["saccade_color_mode"] = "Forward / regression"
-    # A class colour beside --saccade-color-by-direction recolours the
-    # two-way split rather than overriding the mode the user asked for, so the
-    # fold's own colours have a flag too.
-    if args.saccade_color_by_type or (
-        args.saccade_type_colors and not args.saccade_color_by_direction
-    ):
+    # Naming class colors selects By type unless the command names a mode.
+    if args.saccade_type_colors and args.saccade_color_mode is None:
         overrides["saccade_color_mode"] = "By type"
-    if not args.show_color_legend:
-        overrides["show_color_legend"] = False
-    if not args.show_highlight_legend:
-        overrides["show_highlight_legend"] = False
     if args.saccade_type_colors:
         # Over the palette's class colours when one is named: the explicit dict
         # wins over `--palette` wholesale in `api._expand_palette`, so starting
@@ -2858,10 +2753,6 @@ def _figure_overrides(args: argparse.Namespace) -> dict:
             args.saccade_classes, "--saccade-classes"
         )
     # Linear-reading mode.
-    if args.saccade_arcs:
-        overrides["saccade_render_mode"] = "Arc"
-    if args.snap_fixations:
-        overrides["fixation_snap_to_line"] = True
     if args.snap_position is not None:
         overrides["fixation_snap_position"] = args.snap_position
     if args.illustration:
@@ -2882,10 +2773,7 @@ def _figure_overrides(args: argparse.Namespace) -> dict:
             # `--word-hover-measure ''` is the real request "no measure on
             # hover", the option's own `None` — the `--highlight-column ''` rule.
             overrides[key] = None if value == "" and key in _NONE_WHEN_EMPTY else value
-    for key, flipped in _SWITCH_OPTION_FLAGS.items():
-        if getattr(args, key) == flipped:
-            overrides[key] = flipped
-    if args.crop_margin is not None:
+    if args.crop_margin is not None and args.fit_to_monitor is None:
         # A margin is only drawn around a cropped view.
         overrides["fit_to_monitor"] = False
     if args.stimulus_image_opacity is not None:
@@ -2934,6 +2822,7 @@ def _saved_render_args(
         defaults["sample"] = True
     if (
         (args.sample or defaults.get("sample"))
+        and not (args.animate or view.mode.animates)
         and view.settings.get("show_raw_gaze")
         and not args.raw_gaze
         and args.show_raw_gaze is not False
@@ -2998,6 +2887,7 @@ def _saved_render_args(
 def render(argv: list[str]) -> None:
     parser = _render_parser()
     args, saved_view = _saved_render_args(parser, argv)
+    args.sample_raw_gaze = _use_sample_gaze(args)
     args.compare_ids = _comparison_ids(args)
     mode = Mode.from_flags(animate=args.animate, compare=args.compare_ids is not None)
     # Reject an output the flags can't size before loading the dataset.
@@ -3054,7 +2944,9 @@ def render(argv: list[str]) -> None:
         )
     if args.sample_raw_gaze and args.raw_gaze:
         raise SystemExit("Pass --raw-gaze PATH or --sample-raw-gaze, not both.")
-    if args.show_raw_gaze is False and not (args.raw_gaze or args.sample_raw_gaze):
+    if args.show_raw_gaze is False and not (
+        args.raw_gaze or args.sample_raw_gaze or saved_view
+    ):
         print(
             "Warning: --no-raw-gaze hides the raw-gaze layer, and no --raw-gaze "
             "table was given; ignoring it.",
@@ -3628,7 +3520,7 @@ def render(argv: list[str]) -> None:
             if ignored:
                 print(
                     f"Warning: --animate cannot draw these, ignoring them: "
-                    f"{', '.join(_flags_for(ignored, overrides))}",
+                    f"{', '.join(_flags_for(ignored, parser, argv))}",
                     file=sys.stderr,
                 )
             # `--animate` with a comparison is the *dual* co-animation
@@ -4607,12 +4499,13 @@ def _open_parser() -> argparse.ArgumentParser:
             figure._add_action(action)
     taken = {flag for action in parser._actions for flag in action.option_strings}
     parser.set_defaults(
+        autoplay=None,
         _render_only=sorted(
             flag
             for action in render._actions
             for flag in action.option_strings
             if flag not in taken
-        )
+        ),
     )
     return parser
 
@@ -4688,8 +4581,8 @@ def open_link(argv: list[str]) -> None:
         options["illustration_label"] = args.illustration_label
     if args.playback_speed != 1.0:
         options["playback_speed"] = args.playback_speed
-    if not args.autoplay:
-        options["autoplay"] = False
+    if args.autoplay is not None:
+        options["autoplay"] = args.autoplay
     try:
         url = api.app_link(
             args.name,
@@ -5116,6 +5009,16 @@ def _field_list(value: str | None) -> tuple[str, ...] | None:
     return tuple(part.strip() for part in value.split(",") if part.strip())
 
 
+def _use_sample_gaze(args: argparse.Namespace) -> bool:
+    """The explicit demo table, or the demo samples requested by a visible still layer."""
+    return args.sample_raw_gaze or bool(
+        args.sample
+        and args.show_raw_gaze
+        and not args.raw_gaze
+        and not getattr(args, "animate", False)
+    )
+
+
 def _export_frames(args: argparse.Namespace):
     """``(words, fixations, raw_gaze)`` as `export`'s input flags load them."""
     from . import api
@@ -5230,6 +5133,7 @@ def export(argv: list[str]) -> None:
     if not args.output.lower().endswith(".zip"):
         parser.error("-o/--output is the bundle's .zip file.")
     options = _export_options(args)
+    args.sample_raw_gaze = _use_sample_gaze(args)
     words, fixations, raw_gaze = _export_frames(args)
     metadata = _export_metadata(args, words, fixations, raw_gaze)
 

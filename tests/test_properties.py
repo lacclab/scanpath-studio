@@ -2226,8 +2226,7 @@ def test_a_generated_flag_hands_the_builder_the_value_its_command_was_written_fr
 ):
     """For each option whose `render` flag and 🔗 Share → Code emitter are
     generated from `figure_fields`: the flags the emitter writes for a value,
-    parsed by `render` and handed on, are that value. A switch at its default
-    writes nothing and hands nothing."""
+    parsed by `render` and handed on, are that value."""
     from scanpath_studio import cli
     from scanpath_studio import code_snippet as cs
 

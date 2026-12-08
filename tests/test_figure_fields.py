@@ -49,8 +49,8 @@ def render_parser():
 
 @pytest.mark.parametrize("name", FIELD_FLAGS)
 def test_a_generated_render_flag_reads_its_fields_values(name, render_parser):
-    """Left out, a generated flag hands the builder nothing. A switch's flag
-    hands the value its field does not default to; a choice's takes each value
+    """Left out, a generated flag hands the builder nothing. A switch sets
+    either value explicitly; a choice's takes each value
     as the field stores it (``Word boxes``) and each alias; a bounded number's
     takes both ends of its range and refuses past them; any other takes its
     field's default."""
@@ -67,7 +67,8 @@ def test_a_generated_render_flag_reads_its_fields_values(name, render_parser):
     assert handed() == {}
     match option:
         case Switch():
-            assert handed(flag) == {name: value is not True}
+            assert handed(flag) == {name: True}
+            assert handed("--no-" + flag[2:]) == {name: False}
         case Choice(values=values, aliases=aliases):
             for text, meant in {**dict(zip(values, values)), **aliases}.items():
                 assert handed(flag, text) == {name: meant}, text
@@ -102,6 +103,42 @@ def test_a_hand_written_figure_flag_reads_its_value_as_its_field_does(
     value = getattr(render_parser.parse_args(argv), dest)
     assert value == expected
     assert type(value) is type(expected)
+
+
+@pytest.mark.parametrize(
+    ("argv", "field", "value"),
+    [
+        (
+            ["--saccade-arcs", "--saccade-render-mode", "straight"],
+            "saccade_render_mode",
+            "Straight",
+        ),
+        (
+            ["--saccade-render-mode", "straight", "--saccade-arcs"],
+            "saccade_render_mode",
+            "Arc",
+        ),
+        (
+            ["--saccade-color-mode", "one-color", "--saccade-color-by-type"],
+            "saccade_color_mode",
+            "By type",
+        ),
+        (
+            ["--saccade-color-by-type", "--saccade-color-mode", "one-color"],
+            "saccade_color_mode",
+            "One color",
+        ),
+        (
+            ["--saccade-color-by-type", "--saccade-color-by-direction"],
+            "saccade_color_mode",
+            "By type",
+        ),
+    ],
+)
+def test_released_saccade_shortcuts_and_explicit_modes(
+    argv, field, value, render_parser
+):
+    assert cli._figure_overrides(render_parser.parse_args(argv)) == {field: value}
 
 
 def test_a_blank_generated_flag_leaves_the_default_or_asks_for_none(render_parser):

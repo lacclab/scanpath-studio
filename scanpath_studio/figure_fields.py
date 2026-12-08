@@ -530,9 +530,17 @@ FIELDS: tuple[Field, ...] = (
         "as --x-field.",
         metavar="FIELD",
     ),
-    Switch("reverse_x_axis", views=STILL),
-    Switch("reverse_y_axis", views=STILL),
-    Switch("show_words"),
+    Switch(
+        "reverse_x_axis",
+        views=STILL,
+        help="Reverse the horizontal axis of a static chart.",
+    ),
+    Switch(
+        "reverse_y_axis",
+        views=STILL,
+        help="Reverse the vertical axis of a static chart.",
+    ),
+    Switch("show_words", help="Draw the word boxes."),
     Color(
         "word_box_color",
         views=NOT_STILL_COMPARISON,
@@ -559,11 +567,11 @@ FIELDS: tuple[Field, ...] = (
         help="Word-box fill opacity, 0–1; 0 draws outlines only (default: 0.05).",
         metavar="O",
     ),
-    Switch("show_word_labels"),
-    Switch("show_fixations"),
-    Switch("show_order"),
-    Switch("show_saccades"),
-    Switch("show_heatmap", views=STILL),
+    Switch("show_word_labels", help="Draw the stimulus text."),
+    Switch("show_fixations", help="Draw the fixations."),
+    Switch("show_order", help="Number the fixations in reading order."),
+    Switch("show_saccades", help="Draw the saccades."),
+    Switch("show_heatmap", views=STILL, help="Draw the heatmap."),
     Column(
         "color_by",
         help="Fixations table column to color the fixations by, e.g. duration_ms, "
@@ -573,7 +581,7 @@ FIELDS: tuple[Field, ...] = (
         metavar="FIELD",
     ),
     Column("heatmap_metric", views=STILL),
-    Switch("show_saccade_arrows"),
+    Switch("show_saccade_arrows", help="Draw an arrowhead on each saccade."),
     Choice(
         "heatmap_style",
         values=("Word boxes", "Smoothed"),
@@ -620,7 +628,10 @@ FIELDS: tuple[Field, ...] = (
         "used by --marker-size-scale relative.",
         metavar=("LO", "HI"),
     ),
-    Switch("duration_size_legend"),
+    Switch(
+        "duration_size_legend",
+        help="Draw reference circles labeled in milliseconds for the sqrt, linear or log fixation size scale.",
+    ),
     Composite("legend_layout"),
     Number(
         "order_font_size",
@@ -647,9 +658,11 @@ FIELDS: tuple[Field, ...] = (
         help="Where each fixation index number sits on its fixation "
         f"(default: {DEFAULT_ORDER_LABEL_POSITION}).",
     ),
-    Switch("show_fixation_colorbar"),
+    Switch(
+        "show_fixation_colorbar", help="Draw the color bar for numeric fixation colors."
+    ),
     *_colorbar_style("fixation", EVERYWHERE),
-    Switch("show_heatmap_colorbar", views=STILL),
+    Switch("show_heatmap_colorbar", views=STILL, help="Draw the heatmap color bar."),
     *_colorbar_style("heatmap", STILL),
     Pair(
         "fixation_color_range",
@@ -753,24 +766,34 @@ FIELDS: tuple[Field, ...] = (
             "bydirection": "Forward / regression",
         },
         views=STATIC_ONLY,
+        help="Color saccades uniformly, by direction, or by reading type.",
     ),
     Composite("saccade_class_colors", views=STATIC_ONLY),
     Switch(
         "saccade_type_legend",
         views=STATIC_ONLY,
-        help="With --saccade-color-by-type: hide the Saccade types legend. The "
-        "colored lines still draw.",
+        help="Draw the Saccade types legend when saccades are colored by reading type.",
     ),
-    Switch("show_color_legend"),
-    Switch("show_highlight_legend"),
+    Switch(
+        "show_color_legend",
+        help="Draw the legend for categorical fixation colors and highlighted fixations.",
+    ),
+    Switch(
+        "show_highlight_legend", help="Draw the legend naming the highlighted words."
+    ),
     Many("saccade_classes", views=STILL),
     Choice(
         "saccade_render_mode",
         values=("Straight", "Arc"),
         aliases={"arcs": "Arc"},
         views=STATIC_ONLY,
+        help="Draw saccades as straight segments or upward arcs.",
     ),
-    Switch("fixation_snap_to_line", views=STATIC_ONLY),
+    Switch(
+        "fixation_snap_to_line",
+        views=STATIC_ONLY,
+        help="Move each fixation vertically to its word's line, or the nearest line. The snap position sets its height on that line.",
+    ),
     Number("fixation_snap_position", views=STATIC_ONLY),
     Switch(
         "hollow_fixations",
@@ -851,8 +874,7 @@ FIELDS: tuple[Field, ...] = (
     ),
     Switch(
         "scale_text_to_boxes",
-        help="Draw the text at --font-size instead of fitting it to the word boxes "
-        "(the app's Fit to word boxes).",
+        help="Scale the stimulus text to its recorded word boxes. Turn this off to draw it at the base font size.",
     ),
     Text("background_image"),
     Pair("background_image_size"),
@@ -865,7 +887,10 @@ FIELDS: tuple[Field, ...] = (
         "fills that column, and --sample ships its images. --stimulus-image takes "
         "precedence.",
     ),
-    Switch("fit_to_monitor"),
+    Switch(
+        "fit_to_monitor",
+        help="Frame the plot on the full screen. Turn this off to crop to the data.",
+    ),
     Number(
         "crop_margin",
         help="The margin around the data, in screen px, when cropping to it "
@@ -873,13 +898,15 @@ FIELDS: tuple[Field, ...] = (
         "--crop-to-data.",
         metavar="PX",
     ),
-    Switch("show_plot_frame"),
+    Switch("show_plot_frame", help="Draw the border around the plot area."),
     Color(
         "plot_frame_color",
         help="Color of the border around the plot area (default: #000000).",
         metavar="COLOR",
     ),
-    Switch("show_coordinate_grid"),
+    Switch(
+        "show_coordinate_grid", help="Draw a grid in screen pixels over the scanpath."
+    ),
     Number(
         "coordinate_grid_spacing",
         help="The grid's major spacing in px. Implies --coordinate-grid. Leave it "
@@ -939,7 +966,10 @@ FIELDS: tuple[Field, ...] = (
         help="Color of the --caption text (default: #555555).",
         metavar="COLOR",
     ),
-    Switch("show_credit"),
+    Switch(
+        "show_credit",
+        help="Draw a small 'Made with Scanpath Studio' line below the plot.",
+    ),
     Number("playback_speed", views=REPLAY),
     Switch(
         "grow_fixations",
@@ -1199,7 +1229,7 @@ def cli_choice(value: object) -> str:
     """A choice as a command line spells it: lower case, words joined by
     hyphens (``Word boxes`` → ``word-boxes``, ``side_by_side`` →
     ``side-by-side``)."""
-    return str(value).lower().replace(" ", "-").replace("_", "-")
+    return str(value).lower().replace(" / ", " ").replace(" ", "-").replace("_", "-")
 
 
 def _parse_choice(option: Choice, label: str, value: object) -> str:

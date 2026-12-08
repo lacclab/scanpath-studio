@@ -196,6 +196,24 @@ def test_cli_forwards_grid_and_manual_spacing_to_static_and_animation(
     assert captured[1]["show_coordinate_grid"] is True
     assert captured[1]["coordinate_grid_spacing"] is None
 
+    config = tmp_path / "manual.json"
+    config.write_text(
+        '{"schema":11,"settings":{"show_coordinate_grid":true,"coordinate_grid_auto":false,"coordinate_grid_spacing":250}}'
+    )
+    for flags, expected in (([], 250), (["--show-coordinate-grid"], None)):
+        cli.main(
+            [
+                "render",
+                "--sample",
+                "--settings",
+                str(config),
+                *flags,
+                "-o",
+                str(tmp_path / "saved.html"),
+            ]
+        )
+        assert captured[-1]["coordinate_grid_spacing"] == expected
+
 
 def _link_grid_app():
     import streamlit as st

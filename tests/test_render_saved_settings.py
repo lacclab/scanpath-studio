@@ -99,6 +99,33 @@ def test_cli_draws_a_saved_file_and_accepts_an_override(tmp_path, capsys):
     assert "l37_273_2_2_2_Adv" in capsys.readouterr().err
 
 
+def test_canonical_switches_override_a_saved_view_in_both_directions(
+    tmp_path, monkeypatch
+):
+    settings = _file(show_fixations=False, show_saccades=True)
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps(settings))
+    figures = []
+    monkeypatch.setattr(
+        api, "save_figure", lambda fig, *args, **kwargs: figures.append(fig)
+    )
+    cli.render(
+        [
+            "--sample",
+            "--settings",
+            str(path),
+            "--show-fixations",
+            "--no-show-saccades",
+            "-o",
+            str(tmp_path / "reading.html"),
+        ]
+    )
+    expected = api.figure_from_settings(
+        *api.load_sample_data(), settings, show_fixations=True, show_saccades=False
+    )
+    assert figures[0].to_json() == expected.to_json()
+
+
 @pytest.mark.parametrize(
     "name,value",
     [

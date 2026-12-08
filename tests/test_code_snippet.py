@@ -346,12 +346,12 @@ def test_the_fixation_flags_reach_the_cli_one_category_per_flag():
             }
         ),
     )
-    assert "--fixation-flag short=hide,threshold_ms=80" in code.cli
+    assert "--fixation-flags short=hide,threshold_ms=80" in code.cli
     # An Off category is the builder's default, so it is not written at all.
     assert "long=" not in code.cli
     # The `#` in a colour makes shlex quote the whole value — which is the point
     # of quoting it, since an unquoted `#` starts a shell comment.
-    assert "--fixation-flag 'oob=highlight,symbol=x,color=#ff0000'" in code.cli
+    assert "--fixation-flags 'oob=highlight,symbol=x,color=#ff0000'" in code.cli
     assert "fixation_flags" not in code.cli_unsupported
 
 
@@ -423,7 +423,7 @@ def test_a_comparison_names_both_scanpaths():
     assert "layout='side_by_side'" in code.python
     assert "--compare-participant p2 --compare-trial t2" in _one_line(code.cli)
     # The settings vocabulary's `side_by_side` is `side-by-side` on the CLI.
-    assert "--compare-layout side-by-side" in code.cli
+    assert "--layout side-by-side" in code.cli
 
 
 def test_an_animation_carries_its_playback_settings():
@@ -745,7 +745,7 @@ def test_the_cli_prints_the_recipe_for_its_own_invocation(tmp_path, capsys):
     printed = capsys.readouterr().out
     assert "sps.plot_scanpath(" in printed
     assert "show_heatmap=True" in printed
-    assert "--heatmap" in printed
+    assert "--show-heatmap" in printed
     # `--print-code` is additive: the figure is still rendered.
     assert out.exists()
 
@@ -814,7 +814,7 @@ def test_figure_code_keeps_b_fixation_window(kind):
         flavor="both",
     )
     assert "fix_index_range_b=(5, 30)" in both
-    assert "--compare-fix-index-range 5:30" in both
+    assert "--fix-index-range-b 5:30" in both
     # Without a B there is no window of B's to write.
     alone = api.figure_code(kind=kind, fix_index_range_b=(5, 30), flavor="both")
     assert "fix_index_range_b" not in alone and "compare-fix-index" not in alone
@@ -886,7 +886,7 @@ def test_comparison_template_keeps_settings_for_the_missing_reading():
         "layout='stacked'",
         "labels=('Left', 'Right')",
         "screen_b='second'",
-        "--compare-layout stacked",
+        "--layout stacked",
         "--label-b Right",
         "--compare-screen second",
         "--compare-words bwords.csv",
@@ -1015,7 +1015,7 @@ def test_a_palette_choice_reproduces_through_the_cli(
     ]
     _rendered_figures(monkeypatch, [original])
     printed = capsys.readouterr().out
-    assert "--saccade-type-color" not in printed
+    assert "--saccade-class-colors" not in printed
     assert "No `render` flag" not in printed
     assert f"--palette {palette_slug(palette)}" in printed  # a slug: no quotes
     replay = shlex.split(printed.strip().replace(" \\\n", " "))[1:]
@@ -1034,7 +1034,7 @@ def test_class_colours_a_uniform_figure_does_not_draw_are_not_emitted():
     colors["regression"] = "#abcdef"  # no palette matches this set
     state = _state(figure={"saccade_class_colors": colors})
     command, unsupported = cs.cli_snippet(DEMO, state)
-    assert "--saccade-type-color" not in command
+    assert "--saccade-class-colors" not in command
     assert "saccade_class_colors" not in unsupported
 
 
@@ -1053,8 +1053,8 @@ def test_two_way_class_colours_reach_the_cli_beside_the_fold(tmp_path, monkeypat
     command, unsupported = cs.cli_snippet(
         DEMO, state, output=str(tmp_path / "fold.html")
     )
-    assert "--saccade-color-by-direction" in command
-    assert "--saccade-type-color 'regression=#abcdef'" in command
+    assert "--saccade-color-mode forward-regression" in command
+    assert "--saccade-class-colors 'regression=#abcdef'" in command
     assert "saccade_class_colors" not in unsupported
     seen: dict = {}
     real = api.plot_scanpath
@@ -1123,7 +1123,7 @@ def test_the_panel_writes_the_snippet_for_the_published_state():
     at = _panel(**{cs.SNIPPET_STATE_KEY: state})
     code = at.session_state["_snippet_code_current"]
     assert "show_heatmap=True" in code.python
-    assert "--heatmap" in code.cli
+    assert "--show-heatmap" in code.cli
     # Python is the flavour on show by default; the CLI is one click away.
     assert at.code[0].language == "python"
 
@@ -1586,7 +1586,7 @@ def test_a_second_datasets_b_is_named_in_its_own_tables(kind):
     assert "--compare-words B_WORDS" in cli_line
     assert "--compare-fixations B_FIXATIONS --compare-dataset-name PoTeC" in cli_line
     # No screen stated, so neither half invents one.
-    assert "setup_b" not in code.python and "--compare-canvas" not in cli_line
+    assert "setup_b" not in code.python and "--canvas-b" not in cli_line
     notes = " ".join(code.caveats)
     assert "`B_WORDS` / `B_FIXATIONS`" in notes
     assert "replays A alone" not in notes
@@ -1617,7 +1617,7 @@ def test_a_known_screen_for_b_is_stated_in_both_halves(kind):
         in (code.python)
     )
     assert "canvas_width=1680" in code.python and "setup_b=setup_b" in code.python
-    assert "--compare-canvas 1680x1050" in _one_line(code.cli)
+    assert "--canvas-b 1680x1050" in _one_line(code.cli)
     # The co-animation note asks for B's screen only while it is unknown.
     assert not any("setup_b=" in note for note in code.caveats)
 
@@ -1746,7 +1746,7 @@ def test_print_code_names_the_second_dataset_it_was_given(
     assert "B_WORDS" not in printed and "B_FIXATIONS" not in printed
     assert f"--compare-words {b_words}" in _one_line(printed)
     assert repr(b_fixations) in printed
-    assert "--compare-canvas 2560x1440" in _one_line(printed)
+    assert "--canvas-b 2560x1440" in _one_line(printed)
     assert "canvas_width=2560" in printed
 
 
@@ -2165,7 +2165,7 @@ def test_figure_code_takes_bs_screen():
         flavor="both",
     )
     assert "setup_b=setup_b" in out
-    assert "--compare-canvas 1680x1050" in _one_line(out)
+    assert "--canvas-b 1680x1050" in _one_line(out)
 
 
 def test_figure_code_takes_bs_screen_of_a_multipart_trial():
@@ -2250,7 +2250,7 @@ def test_a_second_datasets_co_animation_note_names_its_screen_too():
     code = cs.reproduction_code(DEMO, state)
     assert "dataset_b='PoTeC'" in code.python
     notes = " ".join(code.caveats)
-    assert "setup_b=" in notes and "--compare-canvas" in notes
+    assert "setup_b=" in notes and "--canvas-b" in notes
 
 
 # ---------------------------------------------------------------------------

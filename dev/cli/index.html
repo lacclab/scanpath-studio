@@ -3719,8 +3719,7 @@ scanpath's default.</p>
 </tr>
 </tbody>
 </table>
-<p>The <code>--animate</code> replay draws one set of word boxes and no raw gaze, so it
-ignores the <code>box_*</code> keys and <code>raw_gaze_color</code>.</p>
+<p>The <code>--animate</code> replay draws one set of word boxes and ignores the per-reading <code>box_*</code> keys. It uses each reading’s <code>raw_gaze_color</code> for its samples.</p>
 <h4 id="what-a-comparison-cant-combine">What a comparison can't combine<a class="headerlink" href="#what-a-comparison-cant-combine" title="Permanent link">&para;</a></h4>
 <ul>
 <li>A comparison cannot be combined with <code>--all-screens</code> or <code>--screens</code>: it is
@@ -3747,16 +3746,17 @@ ignores the <code>box_*</code> keys and <code>raw_gaze_color</code>.</p>
 a comparison it covers both scanpaths, each in its scanpath's color.
 <code>--compare-raw-gaze PATH…</code> gives B's samples when B comes from another
 dataset. With the bundled demo, <code>--sample-raw-gaze</code> draws the recorded samples
-for the selected reading. <code>--animate</code> ignores raw gaze with a warning.</p>
+for the selected reading. Add <code>--animate</code> to replay timestamped screen positions.
+The current point disappears during tracking loss unless you pass <code>--gaze-hold</code>.
+For a trail, use <code>--gaze-history trail --gaze-trail-ms 250</code>. For every position
+reached so far, use <code>--gaze-history all</code>. Either history can use <code>--gaze-fade</code>.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--sample<span class="w"> </span>-p<span class="w"> </span>l37_273<span class="w"> </span>-t<span class="w"> </span>l37_273_2_2_2_Adv<span class="w"> </span>--screen<span class="w"> </span>Paragraph<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span>--sample-raw-gaze<span class="w"> </span>--raw-gaze-opacity<span class="w"> </span><span class="m">0</span>.4<span class="w"> </span>-o<span class="w"> </span>raw_gaze.html
 </code></pre></div>
 <p>To plot the same reading's pupil area over its recorded clock, use
 <code>--x-field timestamp_ms --y-field pupil_area</code> with <code>--sample-raw-gaze</code>.</p>
 <p>When <code>--raw-gaze</code> is the only input, it is the dataset. <code>--list-trials</code> lists
-its trials, and <code>render</code> draws the chosen trial's samples as recorded. No
-fixations are detected from them, so <code>--animate</code> and comparisons exit
-with an error that says so.</p>
+its trials, and <code>render</code> draws the chosen trial's samples as recorded. Use <code>--animate</code> for timestamped samples or choose a static plot to inspect samples recorded without timestamps.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--raw-gaze<span class="w"> </span>gaze_samples.csv<span class="w"> </span>--list-trials
 <a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--raw-gaze<span class="w"> </span>gaze_samples.csv<span class="w"> </span>-t<span class="w"> </span>t3<span class="w"> </span>-o<span class="w"> </span>samples.png
 </code></pre></div>
@@ -4601,7 +4601,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>--raw-gaze</code></td>
 <td><code>PATH [PATH ...]</code></td>
 <td>—</td>
-<td>The Raw gaze table to draw under the fixations, in the formats <code>--fixations</code> reads and auto-detected the same way. Several paths, or a quoted glob, are stacked into one table. Drawn on static figures and comparisons, where each scanpath's samples take its color, but not with <code>--animate</code>. As the only input it is the dataset: its trials are listed and drawn as recorded, and no fixations are detected from the samples.</td>
+<td>The Raw gaze table to draw under the fixations, in the formats <code>--fixations</code> reads and auto-detected the same way. Several paths, or a quoted glob, are stacked into one table. Drawn on static figures and comparisons. With <code>--animate</code>, samples with recorded timestamps play on the reading clock. As the only input it is the dataset: its trials are listed and drawn as recorded, and no fixations are detected from the samples.</td>
 </tr>
 <tr>
 <td><code>--show-raw-gaze</code><br><code>--no-show-raw-gaze</code></td>
@@ -4995,6 +4995,30 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>switch</td>
 <td>—</td>
 <td>Start the replay when its HTML file opens.</td>
+</tr>
+<tr>
+<td><code>--gaze-history</code></td>
+<td><code>current</code>, <code>trail</code>, <code>all</code></td>
+<td>—</td>
+<td>Raw gaze during replay: current point, timed trail, or all samples so far.</td>
+</tr>
+<tr>
+<td><code>--gaze-trail-ms</code></td>
+<td><code>MS</code></td>
+<td>—</td>
+<td>Length of the raw gaze trail in milliseconds of recording time.</td>
+</tr>
+<tr>
+<td><code>--gaze-hold</code><br><code>--no-gaze-hold</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Hold the last current gaze point through missing samples.</td>
+</tr>
+<tr>
+<td><code>--gaze-fade</code><br><code>--no-gaze-fade</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Fade older raw gaze samples in a trail or full history.</td>
 </tr>
 <tr>
 <td><code>--grow-fixations</code><br><code>--no-grow-fixations</code></td>
@@ -5597,7 +5621,7 @@ and the command exits with an error that names it.</p>
 <td><code>--raw-gaze</code></td>
 <td><code>PATH [PATH ...]</code></td>
 <td>—</td>
-<td>The Raw gaze table to draw under the fixations, in the formats <code>--fixations</code> reads and auto-detected the same way. Several paths, or a quoted glob, are stacked into one table. Drawn on static figures and comparisons, where each scanpath's samples take its color, but not with <code>--animate</code>. As the only input it is the dataset: its trials are listed and drawn as recorded, and no fixations are detected from the samples.</td>
+<td>The Raw gaze table to draw under the fixations, in the formats <code>--fixations</code> reads and auto-detected the same way. Several paths, or a quoted glob, are stacked into one table. Drawn on static figures and comparisons. With <code>--animate</code>, samples with recorded timestamps play on the reading clock. As the only input it is the dataset: its trials are listed and drawn as recorded, and no fixations are detected from the samples.</td>
 </tr>
 <tr>
 <td><code>--sample-raw-gaze</code></td>

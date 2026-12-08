@@ -8,6 +8,7 @@
 - `save_figure` and the CLI's `render --animate` write a replay as GIF or MP4, with the app's Resolution (`scale` / `--scale`) and Frame cap (`frame_cap` / `--frame-cap`).
 - Export bundles can be written from Python with `export_bundle` and from the command line with `scanpath-studio export`, giving the same ZIP the app builds from the same choices.
 - Render a figure saved by Share → Settings file or an export bundle with the render command’s --settings option or the Python function figure_from_settings.
+- Replay timestamped raw gaze alone or alongside fixations. Choose the current point, a timed trail or full history, step through individual samples, and carry the display into shared replays and movie exports.
 
 ### Changed
 

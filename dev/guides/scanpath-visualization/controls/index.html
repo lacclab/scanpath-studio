@@ -2962,7 +2962,7 @@ pencil (<span class="sps-icon" data-icon="edit" aria-hidden="true"></span>), whi
 the time slider above the plot. Switch <strong>Animation</strong> off to return to your figure.
 For a saccades-only replay, open <strong>Full</strong>, leave <strong>Saccades</strong> on, and turn
 <strong>Fixations</strong> off. Each line appears when the reading reaches its next fixation.
-<strong>Heatmap</strong> and <strong>Raw gaze</strong> are available in static views. For playback and frame stepping from the
+Turn on <strong>Raw gaze</strong> to replay timestamped samples, either alongside fixations or on their own. The default shows the latest measured point. Use the arrows above the figure to inspect individual samples at their recorded times, including samples between frames. A timestamped row without a usable position is labelled <strong>Tracking lost</strong>, even when the whole selected window falls inside a blink. If the reading also has fixations, choose <strong>Gaze samples</strong> or <strong>Fixations</strong> beside the arrows. In a comparison, choose the reading whose samples you want to step through. When fixation onsets are missing, fixations play back to back from the first sample. Their alignment with the samples is approximate. A shortened fixation window shows only samples between the selected fixations’ first recorded onset and last recorded end. If those times are missing, the window shows fixations alone. <strong>Heatmap</strong> is available in static views. For playback and frame stepping from the
 keyboard, see <a href="../#keyboard-shortcuts">Keyboard shortcuts</a>. Open <strong>Playback settings</strong> in Full for these controls:</p>
 <table>
 <thead>
@@ -2979,6 +2979,22 @@ keyboard, see <a href="../#keyboard-shortcuts">Keyboard shortcuts</a>. Open <str
 <tr>
 <td><strong>Autoplay</strong></td>
 <td>Start playing the animation as soon as the plot is shown. Otherwise it starts when you click play.</td>
+</tr>
+<tr>
+<td><strong>Gaze history</strong></td>
+<td><strong>Current point</strong> shows the latest position. <strong>Trail</strong> shows the samples from the past 250 ms by default. <strong>Full history</strong> keeps every position reached so far.</td>
+</tr>
+<tr>
+<td><strong>Hold last point</strong></td>
+<td>For <strong>Current point</strong>, the marker normally disappears at an invalid position or after three median sampling intervals without a new sample. Turn this on to keep the last position until the next measurement.</td>
+</tr>
+<tr>
+<td><strong>Trail length (ms)</strong></td>
+<td>Set the trail in recording time, from 1 to 60,000 ms. Its length is independent of speed and frame interval.</td>
+</tr>
+<tr>
+<td><strong>Fade by age</strong></td>
+<td>Trail and Full history initially keep the layer opacity. Turn on fading to draw older points more faintly.</td>
 </tr>
 <tr>
 <td><strong>Current fixation</strong> → <strong>Grow over its duration</strong></td>
@@ -3018,6 +3034,7 @@ keyboard, see <a href="../#keyboard-shortcuts">Keyboard shortcuts</a>. Open <str
 </tr>
 </tbody>
 </table>
+<p>For a trail or full history with more than 2,000 usable samples in one reading, <strong>Sampled preview</strong> appears above the plot. It draws up to 2,000 points from each reading’s visible history, spaced by sample order, including the first and last. Turn it off to see every point. HTML opens in exact mode, movie frames use every visible sample, and raw-data downloads include the original rows.</p>
 <h3 id="compare"><span class="sps-icon" data-icon="compare" aria-hidden="true"></span> Compare<a class="headerlink" href="#compare" title="Permanent link">&para;</a></h3>
 <p><a class="sps-ctl sps-ctl--menu" href="../../../assets/screenshots/controls/compare-menu.webp" title="Open full size"><img src="../../../assets/screenshots/controls/compare-menu.webp" alt="The Compare menu" loading="lazy"></a></p>
 <p><strong>Compare readings</strong> shows a second scanpath, B, beside or over this one.

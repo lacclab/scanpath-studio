@@ -91,7 +91,9 @@ Use the [data loaders](https://lacclab.github.io/scanpath-studio/dev/guides/load
 
 ## Replay export
 
-With **Animation** selected, **Export** → **Current figure** saves the replay as HTML, GIF or MP4. In a saved HTML replay, **Previous fixation** and **Next fixation** move to individual onsets and show the fixation’s duration and assigned word when available. The time slider scrubs through the whole reading. Each frame of a GIF or MP4 shows the state reached at that frame’s start, and the last frame shows the complete scanpath. With a low frame cap, a fixation that begins between two frames first shows in the later one.
+With **Animation** selected, **Export** → **Current figure** saves the replay as HTML, GIF or MP4. HTML preserves the player, including sample and fixation stepping. Choose the step source beside the arrows to inspect a gaze sample’s coordinates and recorded timestamp, a tracking-loss row, or a fixation’s duration and assigned word.
+
+GIF and MP4 capture the gaze display selected in Playback settings. A frame contains the current point, the chosen trail, or all samples reached by its recording time. A frame cap can skip short-lived positions between frames. **Sampled preview** affects only interactive drawing. Movies use every visible sample at each exported time, and a saved HTML replay opens at full detail. The raw gaze table in a bundle retains the recorded rows, including tracking loss.
 
 From Python, `save_figure` writes a replay to a `.gif` or `.mp4` path; from the CLI, `render --animate -o replay.mp4` does. Both take the app's **Resolution** as `scale` / `--scale` (1, the on-screen size, by default) and its **Frame cap** as `frame_cap` / `--frame-cap`. The app caps a replay longer than 250 frames at 250 unless you untick it; Python and the CLI render every frame unless given a cap, so pass `frame_cap=250` for the app's file.
 

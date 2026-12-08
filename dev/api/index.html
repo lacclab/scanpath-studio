@@ -6248,7 +6248,7 @@ the tracker recorded samples and no fixations.</p>
 object. The file supplies the reading, screen, fixation windows, view mode
 and figure options. Keyword overrides take precedence over saved values.
 For a comparison with another dataset, pass its tables as <code>words_b</code> and
-<code>fixations_b</code>. A split comparison can also draw that dataset's raw gaze.</p>
+<code>fixations_b</code>. Pass the raw gaze tables to replay samples from either reading.</p>
 
 
 <p><span class="doc-section-title">Examples:</span></p>
@@ -6601,23 +6601,26 @@ PNG). The figure draws none.</p>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="o">*</span><span class="p">,</span>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">screen</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">screen_b</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">canvas_size</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">base_font_size</span><span class="o">=</span><span class="mi">16</span><span class="p">,</span>
-<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">font_family</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">playback_speed</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span>
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">autoplay</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="n">fix_index_range</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>    <span class="n">fix_index_range_b</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    <span class="n">illustration_label</span><span class="o">=</span><span class="s2">"auto"</span><span class="p">,</span>
-<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>    <span class="n">title</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span>
-<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>    <span class="n">caption</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span>
-<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>    <span class="n">column_names</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>    <span class="n">trial_b</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>    <span class="n">dataset_b</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>    <span class="n">setup</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>    <span class="n">setup_b</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>    <span class="o">**</span><span class="n">animation_overrides</span><span class="p">,</span>
-<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a><span class="p">)</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">raw_gaze</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">raw_gaze_b</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">canvas_size</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">base_font_size</span><span class="o">=</span><span class="mi">16</span><span class="p">,</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">font_family</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="n">compact</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>    <span class="n">playback_speed</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    <span class="n">autoplay</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>    <span class="n">fix_index_range</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>    <span class="n">fix_index_range_b</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>    <span class="n">illustration_label</span><span class="o">=</span><span class="s2">"auto"</span><span class="p">,</span>
+<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>    <span class="n">title</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span>
+<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>    <span class="n">caption</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span>
+<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>    <span class="n">column_names</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>    <span class="n">trial_b</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>    <span class="n">dataset_b</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>    <span class="n">setup</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>    <span class="n">setup_b</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>    <span class="o">**</span><span class="n">animation_overrides</span><span class="p">,</span>
+<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents first">
@@ -6630,8 +6633,8 @@ plays it on Plotly's frame queue, which runs slower than the reading did.</p>
 <p>The replay takes a subset of <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;plot_scanpath&lt;/span&gt;" href="#scanpath_studio.api.plot_scanpath"><code>plot_scanpath</code></a>'s
 options (<code>figure_options("animation")</code>), and the ones they share default alike, so
 the replay matches the static figure. Set <code>show_fixations=False</code> to replay the
-saccades alone. The replay uses fixation times and positions and has no raw-gaze
-layer.</p>
+saccades alone. Pass timestamped raw gaze to reveal samples alongside fixations
+or to replay a samples-only recording.</p>
 <p><strong>Two scanpaths.</strong> <code>trial_b</code> co-animates a second trial, like the app's Animate +
 Compare. Both readings are drawn in A's coordinates, so a co-animation is an
 overlay, and a trial from another dataset has to share A's screen. Name that dataset
@@ -6683,6 +6686,30 @@ shared a screen.</p>
           –
           <div class="doc-md-description">
             <p>As in <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;plot_scanpath&lt;/span&gt;" href="#scanpath_studio.api.plot_scanpath"><code>plot_scanpath</code></a>.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>raw_gaze</code></b>
+              (<code><a class="autorefs autorefs-external" title="&lt;code&gt;pandas.DataFrame&lt;/code&gt;" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html#pandas.DataFrame">DataFrame</a> | None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>Normalized raw gaze samples with timestamps and screen positions.
+The current point disappears during tracking loss. Set <code>gaze_hold=True</code>
+to hold it. Set <code>gaze_history="trail"</code> for a moving window
+(<code>gaze_trail_ms=250</code>), or <code>"all"</code> for full history. Both accept
+<code>gaze_fade=True</code> to fade earlier points with age.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>raw_gaze_b</code></b>
+              (<code><a class="autorefs autorefs-external" title="&lt;code&gt;pandas.DataFrame&lt;/code&gt;" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html#pandas.DataFrame">DataFrame</a> | None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>B's samples when B comes from another dataset.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -6749,6 +6776,19 @@ its stimulus (OneStop's Lucida Sans Typewriter), else <code>monospace</code>.</p
             <p>The replay lasts the reading time divided by this. Any other
 value than <code>1</code> makes the automatic Illustration label say the timing was
 changed.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>compact</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/functions.html#bool">bool</a> | None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>Build frames on demand in saved HTML and movie exports. The
+default uses this for trails and full histories when native frames would
+repeat more than one million sample positions. Use <code>False</code> to request
+every native Plotly frame for <code>fig.show()</code> or inspection.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -6922,9 +6962,8 @@ them.</p>
               <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError">ValueError</a></code>
             –
           <div class="doc-md-description">
-            <p>The trial has no fixations (one recorded as raw gaze alone, or a
-words-only one). Also for <code>raw_gaze=</code>; draw samples with
-<code>plot_scanpath(raw_gaze=…)</code>.</p>
+            <p>The selected reading has neither visible fixations nor
+timestamped gaze samples to replay.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -6934,14 +6973,6 @@ words-only one). Also for <code>raw_gaze=</code>; draw samples with
             <p>An option the replay does not take (the message names the valid
 ones), a style naming <code>saccade_classes</code> (the replay has no saccade-class
 filter), or B frames holding several trials without <code>trial_b</code>.</p>
-          </div>
-        </li>
-        <li class="doc-section-item field-body">
-              <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError">ValueError</a></code>
-            –
-          <div class="doc-md-description">
-            <p><code>show_fixations=False</code> with <code>show_saccades=False</code>, which
-leaves the replay nothing to draw.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -7489,7 +7520,7 @@ a single-screen trial.</p>
     <ul>
         <li class="doc-section-item field-body">
             <b><code>words</code></b>
-              (<code><a class="autorefs autorefs-external" title="&lt;code&gt;pandas.DataFrame&lt;/code&gt;" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html#pandas.DataFrame">DataFrame</a></code>)
+              (<code><a class="autorefs autorefs-external" title="&lt;code&gt;pandas.DataFrame&lt;/code&gt;" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html#pandas.DataFrame">DataFrame</a> | None</code>)
           –
           <div class="doc-md-description">
             <p>The normalized words frame.</p>
@@ -7497,7 +7528,7 @@ a single-screen trial.</p>
         </li>
         <li class="doc-section-item field-body">
             <b><code>fixations</code></b>
-              (<code><a class="autorefs autorefs-external" title="&lt;code&gt;pandas.DataFrame&lt;/code&gt;" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html#pandas.DataFrame">DataFrame</a></code>)
+              (<code><a class="autorefs autorefs-external" title="&lt;code&gt;pandas.DataFrame&lt;/code&gt;" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html#pandas.DataFrame">DataFrame</a> | None</code>)
           –
           <div class="doc-md-description">
             <p>The normalized fixations frame.</p>
@@ -7913,11 +7944,11 @@ subset), or <code>"comparison"</code> for
 </tr>
 <tr>
 <td>Single plot, Compare</td>
-<td><code>show_heatmap</code>, <code>heatmap_metric</code>, <code>heatmap_colorscale</code>, <code>heatmap_norm</code>, <code>heatmap_range</code>, <code>heatmap_opacity</code>, <code>show_heatmap_colorbar</code>, <code>heatmap_colorbar_orientation</code>, <code>heatmap_colorbar_length</code>, <code>heatmap_colorbar_thickness</code>, <code>heatmap_colorbar_tickangle</code>, <code>heatmap_colorbar_tickfont_size</code>, <code>show_raw_gaze</code>, <code>raw_gaze_marker_size</code>, <code>raw_gaze_opacity</code>, <code>saccade_classes</code>, <code>x_field</code>, <code>y_field</code>, <code>reverse_x_axis</code>, <code>reverse_y_axis</code>, <code>illustration_reasons</code></td>
+<td><code>show_heatmap</code>, <code>heatmap_metric</code>, <code>heatmap_colorscale</code>, <code>heatmap_norm</code>, <code>heatmap_range</code>, <code>heatmap_opacity</code>, <code>show_heatmap_colorbar</code>, <code>heatmap_colorbar_orientation</code>, <code>heatmap_colorbar_length</code>, <code>heatmap_colorbar_thickness</code>, <code>heatmap_colorbar_tickangle</code>, <code>heatmap_colorbar_tickfont_size</code>, <code>saccade_classes</code>, <code>x_field</code>, <code>y_field</code>, <code>reverse_x_axis</code>, <code>reverse_y_axis</code>, <code>illustration_reasons</code></td>
 </tr>
 <tr>
 <td>Single replay, Compare + Animate</td>
-<td><code>anim_grid_step_ms</code>, <code>anim_max_frames</code>, <code>grow_fixations</code>, <code>fade_fixations</code>, <code>grow_start</code>, <code>fade_opacity</code></td>
+<td><code>anim_grid_step_ms</code>, <code>anim_max_frames</code>, <code>gaze_history</code>, <code>gaze_trail_ms</code>, <code>gaze_hold</code>, <code>gaze_fade</code>, <code>grow_fixations</code>, <code>fade_fixations</code>, <code>grow_start</code>, <code>fade_opacity</code></td>
 </tr>
 <tr>
 <td>Compare, Compare + Animate</td>
@@ -8373,7 +8404,7 @@ subset), or <code>"comparison"</code> for
 <tr>
 <td><code>show_raw_gaze</code><br><code>--show-raw-gaze</code><br><code>--no-show-raw-gaze</code><br><code>--raw-gaze</code></td>
 <td><code>False</code></td>
-<td>Draw the raw gaze samples supplied with <code>--raw-gaze</code> or <code>--sample-raw-gaze</code>.<br><em>Single plot, Compare.</em></td>
+<td>Draw the raw gaze samples supplied with <code>--raw-gaze</code> or <code>--sample-raw-gaze</code>.</td>
 </tr>
 <tr>
 <td><code>raw_gaze_color</code><br><code>--raw-gaze-color</code></td>
@@ -8383,12 +8414,12 @@ subset), or <code>"comparison"</code> for
 <tr>
 <td><code>raw_gaze_marker_size</code><br><code>--raw-gaze-marker-size</code></td>
 <td><code>4.0</code></td>
-<td>Raw gaze sample size, 1–12 px.<br><em>Single plot, Compare.</em></td>
+<td>Raw gaze sample size, 1–12 px.</td>
 </tr>
 <tr>
 <td><code>raw_gaze_opacity</code><br><code>--raw-gaze-opacity</code></td>
 <td><code>0.6</code></td>
-<td>Raw gaze sample opacity, 0.1–1.0.<br><em>Single plot, Compare.</em></td>
+<td>Raw gaze sample opacity, 0.1–1.0.</td>
 </tr>
 </tbody>
 </table>
@@ -8637,6 +8668,26 @@ subset), or <code>"comparison"</code> for
 <td><code>anim_max_frames</code><br><code>--anim-max-frames</code></td>
 <td><code>None</code></td>
 <td>With <code>--animate</code>: at most N frames. A trial too long for that many at <code>--anim-grid-step-ms</code> gets a wider step.<br><em>Single replay, Compare + Animate.</em></td>
+</tr>
+<tr>
+<td><code>gaze_history</code><br><code>--gaze-history</code></td>
+<td><code>'current'</code></td>
+<td>Raw gaze during replay: current point, timed trail, or all samples so far. One of <code>'current'</code>, <code>'trail'</code>, <code>'all'</code>.<br><em>Single replay, Compare + Animate.</em></td>
+</tr>
+<tr>
+<td><code>gaze_trail_ms</code><br><code>--gaze-trail-ms</code></td>
+<td><code>250</code></td>
+<td>Length of the raw gaze trail in milliseconds of recording time.<br><em>Single replay, Compare + Animate.</em></td>
+</tr>
+<tr>
+<td><code>gaze_hold</code><br><code>--no-gaze-hold</code><br><code>--gaze-hold</code></td>
+<td><code>False</code></td>
+<td>Hold the last current gaze point through missing samples.<br><em>Single replay, Compare + Animate.</em></td>
+</tr>
+<tr>
+<td><code>gaze_fade</code><br><code>--no-gaze-fade</code><br><code>--gaze-fade</code></td>
+<td><code>False</code></td>
+<td>Fade older raw gaze samples in a trail or full history.<br><em>Single replay, Compare + Animate.</em></td>
 </tr>
 <tr>
 <td><code>grow_fixations</code><br><code>--no-grow-fixations</code><br><code>--grow-fixations</code></td>

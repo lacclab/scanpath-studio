@@ -636,7 +636,7 @@ figure_from_settings(
 
 Draw the reading saved by Share → Settings file or an export bundle.
 
-Pass the dataset's tables and either a settings filename or its decoded JSON object. The file supplies the reading, screen, fixation windows, view mode and figure options. Keyword overrides take precedence over saved values. For a comparison with another dataset, pass its tables as `words_b` and `fixations_b`. A split comparison can also draw that dataset's raw gaze.
+Pass the dataset's tables and either a settings filename or its decoded JSON object. The file supplies the reading, screen, fixation windows, view mode and figure options. Keyword overrides take precedence over saved values. For a comparison with another dataset, pass its tables as `words_b` and `fixations_b`. Pass the raw gaze tables to replay samples from either reading.
 
 Examples:
 
@@ -720,9 +720,12 @@ animate_scanpath(
     *,
     screen=None,
     screen_b=None,
+    raw_gaze=None,
+    raw_gaze_b=None,
     canvas_size=None,
     base_font_size=16,
     font_family=None,
+    compact=None,
     playback_speed=1.0,
     autoplay=True,
     fix_index_range=None,
@@ -743,7 +746,7 @@ Build the animated replay of one trial's scanpath, or of two on one clock.
 
 Save it with save_figure: as interactive HTML, whose page keeps the replay's timing, or as a GIF or MP4, which keep the same timing. `fig.show()` plays it on Plotly's frame queue, which runs slower than the reading did.
 
-The replay takes a subset of plot_scanpath's options (`figure_options("animation")`), and the ones they share default alike, so the replay matches the static figure. Set `show_fixations=False` to replay the saccades alone. The replay uses fixation times and positions and has no raw-gaze layer.
+The replay takes a subset of plot_scanpath's options (`figure_options("animation")`), and the ones they share default alike, so the replay matches the static figure. Set `show_fixations=False` to replay the saccades alone. Pass timestamped raw gaze to reveal samples alongside fixations or to replay a samples-only recording.
 
 **Two scanpaths.** `trial_b` co-animates a second trial, like the app's Animate + Compare. Both readings are drawn in A's coordinates, so a co-animation is an overlay, and a trial from another dataset has to share A's screen. Name that dataset with `dataset_b` (or give its `setup_b`), and the pair is checked the way compare_scanpaths checks an overlay. B's frames passed without either are taken to be from A's dataset, as `render` passes them for `--compare-participant` / `--compare-trial` alone, and are not checked: two readings of one corpus can span different extents, and inferring a canvas from each would refuse pairs that shared a screen.
 
@@ -753,12 +756,15 @@ Parameters:
 - **`fixations`** (`DataFrame | None`, default: `None` ) – As in plot_scanpath.
 - **`participant`** (`str | None`, default: `None` ) – As in plot_scanpath.
 - **`trial`** (`str | None`, default: `None` ) – As in plot_scanpath.
+- **`raw_gaze`** (`DataFrame | None`, default: `None` ) – Normalized raw gaze samples with timestamps and screen positions. The current point disappears during tracking loss. Set gaze_hold=True to hold it. Set gaze_history="trail" for a moving window (gaze_trail_ms=250), or "all" for full history. Both accept gaze_fade=True to fade earlier points with age.
+- **`raw_gaze_b`** (`DataFrame | None`, default: `None` ) – B's samples when B comes from another dataset.
 - **`screen`** (`str | None`, default: `None` ) – A's screen of a multipart trial, as in plot_scanpath.
 - **`screen_b`** (`str | None`, default: `None` ) – B's screen, looked up in B's own trial. Left out, its first recorded screen.
 - **`canvas_size`** (`tuple[int, int] | None`, default: `None` ) – A's monitor size, as in plot_scanpath.
 - **`base_font_size`** (`int`, default: `16` ) – The base font size in px.
 - **`font_family`** (`str | None`, default: `None` ) – The font family. Left out, the font the data declares for its stimulus (OneStop's Lucida Sans Typewriter), else monospace.
 - **`playback_speed`** (`float`, default: `1.0` ) – The replay lasts the reading time divided by this. Any other value than 1 makes the automatic Illustration label say the timing was changed.
+- **`compact`** (`bool | None`, default: `None` ) – Build frames on demand in saved HTML and movie exports. The default uses this for trails and full histories when native frames would repeat more than one million sample positions. Use False to request every native Plotly frame for fig.show() or inspection.
 - **`autoplay`** (`bool`, default: `True` ) – Start the saved HTML's replay when it opens, at playback_speed. False saves it paused, to start with ▶ Play. A GIF or MP4 always plays from its first frame.
 - **`fix_index_range`** (`tuple[int, int] | None`, default: `None` ) – (start, end): replay only that window of the trial's fixations, 1-based and inclusive. In a co-animation it windows A only, as in the app, where A's slider never cuts B.
 - **`fix_index_range_b`** (`tuple[int, int] | None`, default: `None` ) – B's window, in a co-animation.
@@ -778,9 +784,8 @@ Returns:
 
 Raises:
 
-- `ValueError` – The trial has no fixations (one recorded as raw gaze alone, or a words-only one). Also for raw_gaze=; draw samples with plot_scanpath(raw_gaze=…).
+- `ValueError` – The selected reading has neither visible fixations nor timestamped gaze samples to replay.
 - `ValueError` – An option the replay does not take (the message names the valid ones), a style naming saccade_classes (the replay has no saccade-class filter), or B frames holding several trials without trial_b.
-- `ValueError` – show_fixations=False with show_saccades=False, which leaves the replay nothing to draw.
 - `IncomparableScreensError` – B's dataset has a different canvas from A's. A ValueError.
 
 ### compare_scanpaths
@@ -912,8 +917,8 @@ No saccade is ever drawn across a screen boundary.
 
 Parameters:
 
-- **`words`** (`DataFrame`) – The normalized words frame.
-- **`fixations`** (`DataFrame`) – The normalized fixations frame.
+- **`words`** (`DataFrame | None`) – The normalized words frame.
+- **`fixations`** (`DataFrame | None`) – The normalized fixations frame.
 - **`participant`** (`str | None`, default: `None` ) – The participant ID.
 - **`trial`** (`str | None`, default: `None` ) – The parent trial's ID.
 - **`animate`** (`bool`, default: `False` ) – Build replays with animate_scanpath instead of plot_scanpath's figures.
@@ -1014,15 +1019,15 @@ Examples:
 
 Every option not listed here changes all four views.
 
-| Views                                         | Options                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Single plot, Single replay, Compare + Animate | `word_box_color`                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| Single plot, Single replay                    | `fixation_color`, `fixation_opacity`, `hollow_fixations`, `order_font_color`, `saccade_color`, `saccade_style`, `saccade_width`                                                                                                                                                                                                                                                                                                                                |
-| Single plot, Compare                          | `show_heatmap`, `heatmap_metric`, `heatmap_colorscale`, `heatmap_norm`, `heatmap_range`, `heatmap_opacity`, `show_heatmap_colorbar`, `heatmap_colorbar_orientation`, `heatmap_colorbar_length`, `heatmap_colorbar_thickness`, `heatmap_colorbar_tickangle`, `heatmap_colorbar_tickfont_size`, `show_raw_gaze`, `raw_gaze_marker_size`, `raw_gaze_opacity`, `saccade_classes`, `x_field`, `y_field`, `reverse_x_axis`, `reverse_y_axis`, `illustration_reasons` |
-| Single replay, Compare + Animate              | `anim_grid_step_ms`, `anim_max_frames`, `grow_fixations`, `fade_fixations`, `grow_start`, `fade_opacity`                                                                                                                                                                                                                                                                                                                                                       |
-| Compare, Compare + Animate                    | `label_a`, `label_b`, `style_a`, `style_b`, `show_legend`, `compare_stimulus`, `words_b`, `fixations_b`, `fixation_flags_b`                                                                                                                                                                                                                                                                                                                                    |
-| Single plot                                   | `fixation_snap_to_line`, `fixation_snap_position`, `saccade_render_mode`, `saccade_color_mode`, `saccade_class_colors`, `heatmap_style`, `heatmap_sigma_px`, `word_heatmap_col`, `word_heatmap_title`, `raw_gaze_color`, `saccade_type_legend`                                                                                                                                                                                                                 |
-| Compare                                       | `background_image_b`, `background_image_size_b`, `background_image_origin_b`                                                                                                                                                                                                                                                                                                                                                                                   |
+| Views                                         | Options                                                                                                                                                                                                                                                                                                                                                                                           |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Single plot, Single replay, Compare + Animate | `word_box_color`                                                                                                                                                                                                                                                                                                                                                                                  |
+| Single plot, Single replay                    | `fixation_color`, `fixation_opacity`, `hollow_fixations`, `order_font_color`, `saccade_color`, `saccade_style`, `saccade_width`                                                                                                                                                                                                                                                                   |
+| Single plot, Compare                          | `show_heatmap`, `heatmap_metric`, `heatmap_colorscale`, `heatmap_norm`, `heatmap_range`, `heatmap_opacity`, `show_heatmap_colorbar`, `heatmap_colorbar_orientation`, `heatmap_colorbar_length`, `heatmap_colorbar_thickness`, `heatmap_colorbar_tickangle`, `heatmap_colorbar_tickfont_size`, `saccade_classes`, `x_field`, `y_field`, `reverse_x_axis`, `reverse_y_axis`, `illustration_reasons` |
+| Single replay, Compare + Animate              | `anim_grid_step_ms`, `anim_max_frames`, `gaze_history`, `gaze_trail_ms`, `gaze_hold`, `gaze_fade`, `grow_fixations`, `fade_fixations`, `grow_start`, `fade_opacity`                                                                                                                                                                                                                               |
+| Compare, Compare + Animate                    | `label_a`, `label_b`, `style_a`, `style_b`, `show_legend`, `compare_stimulus`, `words_b`, `fixations_b`, `fixation_flags_b`                                                                                                                                                                                                                                                                       |
+| Single plot                                   | `fixation_snap_to_line`, `fixation_snap_position`, `saccade_render_mode`, `saccade_color_mode`, `saccade_class_colors`, `heatmap_style`, `heatmap_sigma_px`, `word_heatmap_col`, `word_heatmap_title`, `raw_gaze_color`, `saccade_type_legend`                                                                                                                                                    |
+| Compare                                       | `background_image_b`, `background_image_size_b`, `background_image_origin_b`                                                                                                                                                                                                                                                                                                                      |
 
 ### Fixations
 
@@ -1124,10 +1129,10 @@ Every option not listed here changes all four views.
 
 | Option and `render` flag                                            | Default     | Description                                                                                                                                                                |
 | ------------------------------------------------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `show_raw_gaze` `--show-raw-gaze` `--no-show-raw-gaze` `--raw-gaze` | `False`     | Draw the raw gaze samples supplied with `--raw-gaze` or `--sample-raw-gaze`. *Single plot, Compare.*                                                                       |
+| `show_raw_gaze` `--show-raw-gaze` `--no-show-raw-gaze` `--raw-gaze` | `False`     | Draw the raw gaze samples supplied with `--raw-gaze` or `--sample-raw-gaze`.                                                                                               |
 | `raw_gaze_color` `--raw-gaze-color`                                 | `'#888888'` | Raw gaze sample color. In a comparison, each scanpath's samples are drawn in its color instead. In Compare, set `raw_gaze_color` in `style_a` or `style_b`. *Single plot.* |
-| `raw_gaze_marker_size` `--raw-gaze-marker-size`                     | `4.0`       | Raw gaze sample size, 1–12 px. *Single plot, Compare.*                                                                                                                     |
-| `raw_gaze_opacity` `--raw-gaze-opacity`                             | `0.6`       | Raw gaze sample opacity, 0.1–1.0. *Single plot, Compare.*                                                                                                                  |
+| `raw_gaze_marker_size` `--raw-gaze-marker-size`                     | `4.0`       | Raw gaze sample size, 1–12 px.                                                                                                                                             |
+| `raw_gaze_opacity` `--raw-gaze-opacity`                             | `0.6`       | Raw gaze sample opacity, 0.1–1.0.                                                                                                                                          |
 
 ### Filters & highlights
 
@@ -1189,14 +1194,18 @@ Every option not listed here changes all four views.
 
 ### Animate
 
-| Option and `render` flag                                  | Default | Description                                                                                                                                        |
-| --------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `anim_grid_step_ms` `--anim-grid-step-ms`                 | `None`  | With `--animate`: one frame per MS of reading time. A smaller step is smoother and makes a larger file. *Single replay, Compare + Animate.*        |
-| `anim_max_frames` `--anim-max-frames`                     | `None`  | With `--animate`: at most N frames. A trial too long for that many at `--anim-grid-step-ms` gets a wider step. *Single replay, Compare + Animate.* |
-| `grow_fixations` `--no-grow-fixations` `--grow-fixations` | `False` | With `--animate`: the current fixation starts small and reaches its full size when its duration has passed. *Single replay, Compare + Animate.*    |
-| `fade_fixations` `--no-fade-fixations` `--fade-fixations` | `False` | With `--animate`: draw the fixations before the current one, their numbers and the saccades faded. *Single replay, Compare + Animate.*             |
-| `grow_start` `--grow-start`                               | `0.15`  | With `--grow-fixations`: the share of its full size a fixation starts at, 0.05–1. *Single replay, Compare + Animate.*                              |
-| `fade_opacity` `--fade-opacity`                           | `0.3`   | With `--fade-fixations`: the share of its opacity what has faded keeps, 0–1. *Single replay, Compare + Animate.*                                   |
+| Option and `render` flag                                  | Default     | Description                                                                                                                                            |
+| --------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `anim_grid_step_ms` `--anim-grid-step-ms`                 | `None`      | With `--animate`: one frame per MS of reading time. A smaller step is smoother and makes a larger file. *Single replay, Compare + Animate.*            |
+| `anim_max_frames` `--anim-max-frames`                     | `None`      | With `--animate`: at most N frames. A trial too long for that many at `--anim-grid-step-ms` gets a wider step. *Single replay, Compare + Animate.*     |
+| `gaze_history` `--gaze-history`                           | `'current'` | Raw gaze during replay: current point, timed trail, or all samples so far. One of `'current'`, `'trail'`, `'all'`. *Single replay, Compare + Animate.* |
+| `gaze_trail_ms` `--gaze-trail-ms`                         | `250`       | Length of the raw gaze trail in milliseconds of recording time. *Single replay, Compare + Animate.*                                                    |
+| `gaze_hold` `--no-gaze-hold` `--gaze-hold`                | `False`     | Hold the last current gaze point through missing samples. *Single replay, Compare + Animate.*                                                          |
+| `gaze_fade` `--no-gaze-fade` `--gaze-fade`                | `False`     | Fade older raw gaze samples in a trail or full history. *Single replay, Compare + Animate.*                                                            |
+| `grow_fixations` `--no-grow-fixations` `--grow-fixations` | `False`     | With `--animate`: the current fixation starts small and reaches its full size when its duration has passed. *Single replay, Compare + Animate.*        |
+| `fade_fixations` `--no-fade-fixations` `--fade-fixations` | `False`     | With `--animate`: draw the fixations before the current one, their numbers and the saccades faded. *Single replay, Compare + Animate.*                 |
+| `grow_start` `--grow-start`                               | `0.15`      | With `--grow-fixations`: the share of its full size a fixation starts at, 0.05–1. *Single replay, Compare + Animate.*                                  |
+| `fade_opacity` `--fade-opacity`                           | `0.3`       | With `--fade-fixations`: the share of its opacity what has faded keeps, 0–1. *Single replay, Compare + Animate.*                                       |
 
 ### Compare
 

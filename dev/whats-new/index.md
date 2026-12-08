@@ -39,6 +39,7 @@
 - Applying a design, palette, or settings file updates the figure directly, including settings in closed menus.
 - The export panel remembers print settings, bundle contents, and replay options when you switch views.
 - Corpus Analysis keeps its chart and reading selections when you switch panels. Either page selector now changes the same page of comparison results.
+- Dataset editing keeps draft text and column mappings when their controls close.
 
 ### Removed
 

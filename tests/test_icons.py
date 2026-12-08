@@ -87,11 +87,12 @@ def test_a_greyed_rows_caption_tooltip_never_spells_out_a_shortcode():
     # A switched-off layer's popover rows must not print
     # "Color — :material_warning: :material_arrow_outward: Saccades is off …".
     host = _Host()
-    controls._sub_caption(
+    fields.row_label(
         host,
         "Color",
         f"{ICONS['warning']} {ICONS['saccades']} **Saccades** is off — turn the "
         "layer on to change this.",
+        muted=True,
     )
     (body,) = host.written
     tip = re.search(r'data-tip="([^"]*)"', body).group(1)

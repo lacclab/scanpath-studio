@@ -160,15 +160,14 @@ from scanpath_studio.constants import (
     upload_limit_mb,
 )
 from scanpath_studio.controls import (
-    _LABEL_GAP,
     BG_CHOICES,
     FIX_FIELD_SPECS,
     RAW_GAZE_FIELD_SPECS,
     WORD_FIELD_SPECS,
+    _form,
     _pin,
     _shadow_key_missing,
-    _sub_caption,
-    _sub_row,
+    _split,
     clear_trial_filter,
     clear_trial_filters,
     column_mapping_from_state,
@@ -4335,7 +4334,7 @@ def _read_uploaded_frame(
     without a real upload (AppTest can't drive ``st.file_uploader``).
 
     ``label_visibility="collapsed"`` lets a caller draw its own title
-    above the box — e.g. via ``controls.inline_field_label``'s dotted-underline
+    above the box — e.g. via ``fields.row_label``'s dotted-underline
     hover format, matching the mapping steps' field titles — instead of
     Streamlit's own label + native (~1s) help tooltip. The widget still gets the
     real ``uploader_label``/``upload_help`` as its accessible name and help; only
@@ -8062,7 +8061,7 @@ def _rail_text_rows(
 ) -> tuple[int, str, float, bool]:
     """The rail's typography rows, under 📄 Stimulus → *Text*.
 
-    Four captioned rows (`_sub_row`):
+    Four captioned rows (`Form.sub`):
 
     * *Fit* — **Fit to word boxes** and the line spacing it divides the
       distance between lines by (greyed while it is off);
@@ -8092,30 +8091,29 @@ def _rail_text_rows(
     def tip(text: str) -> str:
         return f"{off_reason}\n\n{text}" if off_reason else text
 
+    form = _form()
     with host:
-        fit = _sub_row(
+        fit = form.sub(
             "Fit",
-            section=section,
-            section_help="How the reading text is drawn. It starts from the "
-            "dataset's Recording setup. Changes here affect only this figure.",
-            caption_help=tip(
+            tip(
                 "**Fit to word boxes**: size the text from the word boxes. "
                 "Spacing: "
                 + _LINE_SPACING_HELP[0].lower()
                 + _LINE_SPACING_HELP[1:]
                 + " Off: the size below."
             ),
+            section=section,
+            section_help="How the reading text is drawn. It starts from the "
+            "dataset's Recording setup. Changes here affect only this figure.",
         )
-        fit_col, spacing_cap_col, spacing_col = fit.columns(
-            [0.55, 0.2, 0.25], gap=_LABEL_GAP, vertical_alignment="center"
-        )
+        fit_col, spacing_cap_col, spacing_col = _split(fit, 0.55, 0.2, 0.25)
         scale_text_to_boxes = fit_col.checkbox(
             "Fit to word boxes",
             key="global_scale_text_to_boxes",
             persist_state="session",
             disabled=disabled,
         )
-        _sub_caption(spacing_cap_col, "Spacing")
+        row_label(spacing_cap_col, "Spacing", muted=True)
         line_spacing = spacing_col.number_input(
             "Line spacing",
             min_value=1.0,
@@ -8127,17 +8125,13 @@ def _rail_text_rows(
             label_visibility="collapsed",
         )
 
-        size = _sub_row(
+        size = form.sub(
             "Size",
-            caption_help=(
-                "Fitted: the size of the axis and legend text. Not fitted: the "
-                "reading text's too, in px or pt (px = pt × DPI ÷ 72). Without a "
-                "monitor width in the Recording setup, pt is read as px."
-            ),
+            "Fitted: the size of the axis and legend text. Not fitted: the "
+            "reading text's too, in px or pt (px = pt × DPI ÷ 72). Without a "
+            "monitor width in the Recording setup, pt is read as px.",
         )
-        unit_col, size_col, note_col = size.columns(
-            [0.36, 0.34, 0.3], gap=_LABEL_GAP, vertical_alignment="center"
-        )
+        unit_col, size_col, note_col = _split(size, 0.36, 0.34, 0.3)
         use_pt = unit_col.segmented_control(
             "Font unit",
             options=[False, True],
@@ -8161,7 +8155,7 @@ def _rail_text_rows(
                 stimulus_font_pt, "pt", font_dpi
             )
             base_font_size = int(st.session_state["global_base_font_size"])
-            _sub_caption(note_col, f"= {base_font_size} px")
+            row_label(note_col, f"= {base_font_size} px", muted=True)
         else:
             base_font_size = size_col.number_input(
                 "Plot font size (px)" if scale_text_to_boxes else "Font size (px)",
@@ -8173,18 +8167,14 @@ def _rail_text_rows(
                 label_visibility="collapsed",
             )
 
-        font = _sub_row(
+        font = form.sub(
             "Font",
-            caption_help=(
-                "The reading text's font, from the Recording setup's list. A "
-                "listed font that isn't installed falls back to its family. "
-                "**Multilingual (Noto Sans)** covers CJK, Hebrew and Arabic. "
-                "**Other font…** takes a font name or a CSS font stack."
-            ),
+            "The reading text's font, from the Recording setup's list. A "
+            "listed font that isn't installed falls back to its family. "
+            "**Multilingual (Noto Sans)** covers CJK, Hebrew and Arabic. "
+            "**Other font…** takes a font name or a CSS font stack.",
         )
-        family_col, other_col = font.columns(
-            [0.62, 0.38], gap=_LABEL_GAP, vertical_alignment="center"
-        )
+        family_col, other_col = _split(font, 0.62, 0.38)
         font_family = _font_rows(
             family_col, other_col, disabled=False, label_visibility="collapsed"
         )
@@ -10755,13 +10745,13 @@ def _run_app() -> None:
             with setup_metadata_slot:
                 # Share the import wizard's metadata controls and validate attachments
                 # against the whole dataset, regardless of the trial filters.
-                from scanpath_studio.controls import inline_field_label
+                from scanpath_studio.fields import row_label
                 from scanpath_studio.wizard import _META_ROW_W
 
                 meta_heading_row = st.columns(
                     [_META_ROW_W[0], 1 - _META_ROW_W[0]], gap="small"
                 )
-                inline_field_label(
+                row_label(
                     meta_heading_row[0].container(key="wiz_map_meta_heading_edit"),
                     "Metadata",
                     "Optional tables with one row per participant, trial or text. "

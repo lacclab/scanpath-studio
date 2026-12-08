@@ -501,7 +501,7 @@ class CorpusSection(StrEnum):
     """The Corpus Analysis sections, by the names ``corpus_subtab`` carries.
 
     Links, recipes and the guides' steps hold these strings, so a value never
-    changes; the order is the page's.
+    changes.
     """
 
     OVERVIEW = "Overview"

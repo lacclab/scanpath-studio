@@ -923,6 +923,12 @@ def test_corpus_bookmark_keys_and_sections_frozen():
     )
 
 
+def test_every_corpus_section_has_a_view():
+    from scanpath_studio import tabs
+
+    assert set(tabs._SECTION_VIEWS) == set(sk.CorpusSection)
+
+
 def _groups_definition_app():
     """The Groups subtab's toggle + group definition, drawn only while
     `_groups_open` — the way only the open Corpus subtab is drawn."""

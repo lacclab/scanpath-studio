@@ -9865,13 +9865,19 @@ def _measure_frame(
 
 
 def _trial_order_trend(
-    sub: pd.DataFrame, measure: Measure, agg: str, *, of: object, fonts: dict
+    sub: pd.DataFrame,
+    measure: Measure,
+    agg: str,
+    *,
+    of: object,
+    fonts: dict,
+    readers: bool = False,
 ) -> tuple[pd.DataFrame, Any]:
     """``measure`` per trial position in ``sub`` and its trend figure, titled
-    for whom (``of``) it describes.
+    for whom (``of``) it describes; ``readers`` adds a faint line per
+    participant behind it.
 
-    Numbers ``sub``'s trials in place (a ``trial_index`` column), and says so
-    when that order is inferred rather than recorded.
+    Says so when the trial order is inferred rather than recorded.
     """
     if not has_explicit_trial_index(sub):
         st.caption(
@@ -9879,7 +9885,7 @@ def _trial_order_trend(
             "order is inferred and may not be the order trials were shown."
         )
     x_label = trial_order_label(sub)
-    sub["trial_index"] = derive_trial_index(sub)
+    sub = sub.assign(trial_index=derive_trial_index(sub))
     df = metric_by_trial_index(sub, measure.column, agg=agg)
     fig = make_trend_figure(
         df,
@@ -9890,6 +9896,20 @@ def _trial_order_trend(
         break_gaps=True,
         **fonts,
     )
+    if readers:
+        per = per_participant_trend(sub, measure.column, agg=agg)
+        for rdr, grp in per.groupby("participant_id"):
+            grp = grp.sort_values("trial_index")
+            gx, gy = break_at_gaps(grp["trial_index"], grp["value"])
+            fig.add_scatter(
+                x=gx,
+                y=gy,
+                mode="lines",
+                line=dict(color="rgba(150,150,150,0.35)", width=1),
+                name=str(rdr),
+                showlegend=False,
+                hoverinfo="skip",
+            )
     return df, fig
 
 
@@ -12358,7 +12378,7 @@ def _render_reader_trend(r: _ReaderScope) -> None:
         f"{'fixations' if measure.frame == 'fixations' else 'words'}.",
     )
     frame = _measure_frame(measure, words, fix_e)
-    sub = frame[frame["participant_id"].astype(str) == str(r.pid)].copy()
+    sub = frame[frame["participant_id"].astype(str) == str(r.pid)]
     df, fig = _trial_order_trend(sub, measure, agg, of=r.pid, fonts=r.ctx.fonts)
     _chart(fig)
     _download_tidy(
@@ -12598,22 +12618,14 @@ def _render_group_trend(g: _GroupScope) -> None:
         f"{'fixations' if measure.frame == 'fixations' else 'words'}; each "
         "point is the mean of those values over the trials at that position.",
     )
-    sub = _measure_frame(measure, g.words, g.fixations).copy()
-    df, fig = _trial_order_trend(sub, measure, agg, of=g.label, fonts=g.ctx.fonts)
-    if show_readers:
-        per = per_participant_trend(sub, measure.column, agg=agg)
-        for rdr, grp in per.groupby("participant_id"):
-            grp = grp.sort_values("trial_index")
-            gx, gy = break_at_gaps(grp["trial_index"], grp["value"])
-            fig.add_scatter(
-                x=gx,
-                y=gy,
-                mode="lines",
-                line=dict(color="rgba(150,150,150,0.35)", width=1),
-                name=str(rdr),
-                showlegend=False,
-                hoverinfo="skip",
-            )
+    df, fig = _trial_order_trend(
+        _measure_frame(measure, g.words, g.fixations),
+        measure,
+        agg,
+        of=g.label,
+        fonts=g.ctx.fonts,
+        readers=show_readers,
+    )
     _chart(fig)
     _download_tidy(
         st,

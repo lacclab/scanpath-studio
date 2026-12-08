@@ -18,6 +18,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import api, constants, controls, corpus_navigation, feedback, tabs
+from scanpath_studio.session_keys import CorpusSection
 from tests.conftest import APP_SCRIPT, SUBTAB_KEY, pin_view
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -428,8 +429,10 @@ class TestPerSentenceGate:
         from streamlit.testing.v1 import AppTest
 
         calls = []
-        monkeypatch.setattr(
-            tabs, "_render_per_sentence_tab", lambda *a, **k: calls.append(1)
+        monkeypatch.setitem(
+            tabs._SECTION_VIEWS,
+            CorpusSection.PER_SENTENCE,
+            lambda *a, **k: calls.append(1),
         )
         at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
         pin_view(at, "Corpus Analysis")

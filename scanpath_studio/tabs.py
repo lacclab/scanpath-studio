@@ -434,6 +434,7 @@ from scanpath_studio.session_keys import (
     SINGLE_COMPARE_TOGGLE,
     SINGLE_SHOW_CHIPS,
     SINGLE_TRIAL_ID,
+    CorpusSection,
 )
 from scanpath_studio.similarity import (
     METRICS,
@@ -483,10 +484,6 @@ if TYPE_CHECKING:
 # -----------------------------------------------------------------------------
 # Single Trial Tab
 # -----------------------------------------------------------------------------
-
-
-#: Published section names for bookmarks, recipes and tutorial steps.
-CORPUS_SUBTABS = ("Overview", "Per text", "Per sentence", "Per participant", "Groups")
 
 
 def _safe_filename(text: str) -> str:
@@ -10974,6 +10971,48 @@ def _recipe_section(section: str):
         _RECIPE_CONTEXT.reset(token)
 
 
+@dataclass(frozen=True, eq=False)
+class CorpusContext:
+    """What every Corpus Analysis section reads.
+
+    The filtered pool, the corpus figure style and the canvas and typography
+    the figures are drawn at. The Overview also draws into the page's
+    navigation row: its profile button beside the destinations
+    (``profile_host``) and its measure picker beside the figure controls
+    (``measure_host``), for the summary unit ``group_by``.
+    """
+
+    words: pd.DataFrame
+    fixations: pd.DataFrame
+    viz_settings: dict
+    canvas_width: int
+    canvas_height: int
+    base_font_size: int
+    font_family: str
+    line_spacing: float = DEFAULT_LINE_SPACING
+    scale_text_to_boxes: bool = True
+    group_by: str = "text"
+    profile_host: Any = None
+    measure_host: Any = None
+
+    @property
+    def fonts(self) -> dict[str, Any]:
+        """The canvas width and typography every corpus chart builder takes."""
+        return {
+            "canvas_width": self.canvas_width,
+            "base_font_size": self.base_font_size,
+            "font_family": self.font_family,
+        }
+
+    @property
+    def colors(self) -> tuple[str, str]:
+        """The palette's primary and secondary colours, for one or two series."""
+        return (
+            self.viz_settings.get("fixation_color", DEFAULT_FIXATION_COLOR),
+            self.viz_settings.get("saccade_color", SACCADE_COLOR),
+        )
+
+
 def render_corpus_analysis_tab(
     words_filtered: pd.DataFrame,
     fixations_filtered: pd.DataFrame,
@@ -11001,15 +11040,17 @@ def render_corpus_analysis_tab(
     token = _RECIPE_CONTEXT.set(dict(recipe_context) if recipe_context else None)
     try:
         _render_corpus_analysis_body(
-            words_filtered,
-            fixations_filtered,
-            canvas_width=canvas_width,
-            canvas_height=canvas_height,
-            base_font_size=base_font_size,
-            font_family=font_family,
-            viz_settings=viz_settings,
-            line_spacing=line_spacing,
-            scale_text_to_boxes=scale_text_to_boxes,
+            CorpusContext(
+                words_filtered,
+                fixations_filtered,
+                viz_settings,
+                canvas_width,
+                canvas_height,
+                base_font_size,
+                font_family,
+                line_spacing,
+                scale_text_to_boxes,
+            ),
             canvas_renderer=canvas_renderer,
             has_raw_gaze=has_raw_gaze,
             dataset_words=words_filtered if dataset_words is None else dataset_words,
@@ -11021,33 +11062,24 @@ def render_corpus_analysis_tab(
 
 
 def _render_corpus_analysis_body(
-    words_filtered: pd.DataFrame,
-    fixations_filtered: pd.DataFrame,
+    ctx: CorpusContext,
     *,
-    canvas_width: int,
-    canvas_height: int,
-    base_font_size: int,
-    font_family: str,
-    viz_settings: dict,
-    line_spacing: float,
-    scale_text_to_boxes: bool,
     canvas_renderer: Callable[[Any], None] | None,
     has_raw_gaze: bool,
     dataset_words: pd.DataFrame,
     can_remap_builtin: bool,
-    raw_gaze: pd.DataFrame | None = None,
+    raw_gaze: pd.DataFrame | None,
 ) -> None:
     """The body of :func:`render_corpus_analysis_tab`."""
+    words = ctx.words
     # The page shows the reading measures the dataset *brought* and computes
     # none. Without one there is nothing to show.
-    if words_filtered.empty and available_measures(
-        dataset_words, None, per_word_only=True
-    ):
+    if words.empty and available_measures(dataset_words, None, per_word_only=True):
         st.info(
             "These trials have no word rows. Open **Edit filters** to include readings with word measures."
         )
         return
-    measures = available_measures(words_filtered, None, per_word_only=True)
+    measures = available_measures(words, None, per_word_only=True)
     if not measures:
         _corpus_unavailable_notice(
             has_aoi_table=not dataset_words.empty,
@@ -11055,14 +11087,7 @@ def _render_corpus_analysis_body(
             can_remap_builtin=can_remap_builtin,
         )
         return
-    common = dict(
-        canvas_width=canvas_width,
-        base_font_size=base_font_size,
-        font_family=font_family,
-    )
-    has_text = corpus_text_column(words_filtered) is not None and carries_mapped_text(
-        words_filtered
-    )
+    has_text = corpus_text_column(words) is not None and carries_mapped_text(words)
     navigation = st.container(
         key="tutorial_corpus_subtabs",
         horizontal=True,
@@ -11079,11 +11104,11 @@ def _render_corpus_analysis_body(
     figure_controls = navigation.container(
         horizontal=True, vertical_alignment="bottom", width="content", gap="xsmall"
     )
-    if section == "Overview":
-        measure_host = figure_controls.container(width=245)
+    overview = section == CorpusSection.OVERVIEW
+    measure_host = figure_controls.container(width=245) if overview else None
     viz_settings = corpus_style_controls(
-        fixations_filtered,
-        words=words_filtered,
+        ctx.fixations,
+        words=words,
         host=figure_controls,
         raw_gaze=raw_gaze,
         # This view renders true-to-scale stimulus figures from the
@@ -11092,55 +11117,35 @@ def _render_corpus_analysis_body(
         canvas_renderer=canvas_renderer,
     )
     corpus_navigation.back_to_summary(destinations, section, has_text=has_text)
-    if (
-        section != "Overview"
-        and AOI_TRIAL_ID in words_filtered
-        and words_filtered[AOI_TRIAL_ID].notna().any()
-    ):
+    if not overview and AOI_TRIAL_ID in words and words[AOI_TRIAL_ID].notna().any():
         st.info(
             "The Words table includes shared stimulus values. Each matching reading displays "
             "a copy, so several participants can show the same source measurement."
         )
     with _recipe_section(section):
-        if section == "Overview":
-            corpus_overview.render_corpus_overview(
-                words_filtered,
+        _SECTION_VIEWS[section](
+            replace(
+                ctx,
+                viz_settings=viz_settings,
                 group_by=group_by,
                 profile_host=destinations,
                 measure_host=measure_host,
-                download=_download_tidy,
-                canvas_width=canvas_width,
-                base_font_size=base_font_size,
-                font_family=font_family,
-                colors=_corpus_series_colors(viz_settings),
             )
-        elif section == "Per text":
-            render_per_text_tab(
-                words_filtered,
-                fixations_filtered,
-                viz_settings=viz_settings,
-                canvas_height=canvas_height,
-                line_spacing=line_spacing,
-                scale_text_to_boxes=scale_text_to_boxes,
-                **common,
-            )
-        elif section == "Per participant":
-            render_per_reader_tab(
-                words_filtered,
-                fixations_filtered,
-                viz_settings=viz_settings,
-                **common,
-            )
-        elif section == "Per sentence":
-            _render_per_sentence_tab(words_filtered, fixations_filtered)
-        elif section == "Groups":
-            render_groups_tab(
-                words_filtered,
-                fixations_filtered,
-                viz_settings=viz_settings,
-                **common,
-            )
+        )
     corpus_navigation.update_bookmark(has_text=has_text, measures=measures)
+
+
+def _render_overview(ctx: CorpusContext) -> None:
+    """The Overview: one summary per text or participant, linked to its profile."""
+    corpus_overview.render_corpus_overview(
+        ctx.words,
+        group_by=ctx.group_by,
+        profile_host=ctx.profile_host,
+        measure_host=ctx.measure_host,
+        download=_download_tidy,
+        colors=ctx.colors,
+        **ctx.fonts,
+    )
 
 
 @st.cache_data(show_spinner="Computing sentence measures…", show_time=True)
@@ -11175,15 +11180,13 @@ _SENTENCE_MEASURE_LABELS = {
 }
 
 
-def _render_per_sentence_tab(
-    words_filtered: pd.DataFrame, fixations_filtered: pd.DataFrame
-) -> None:
+def _render_per_sentence_tab(ctx: CorpusContext) -> None:
     """The Per sentence subtab: one measure per text/sentence, across readers."""
     sentence_table = _c_sentence_measures(
-        words_filtered,
-        fixations_filtered,
-        frame_fingerprint(words_filtered),
-        frame_fingerprint(fixations_filtered),
+        ctx.words,
+        ctx.fixations,
+        frame_fingerprint(ctx.words),
+        frame_fingerprint(ctx.fixations),
     )
     st.caption(
         "One measure per sentence, combined across participants for each "
@@ -11256,14 +11259,6 @@ def _chart(fig) -> None:
     title = _figure_alt(fig, "Corpus chart")
     publication_ui.render(
         fig, title=title, kind="chart", key=publication_ui.chart_key(fig)
-    )
-
-
-def _corpus_series_colors(viz_settings: dict) -> tuple[str, str]:
-    """Palette-derived primary/secondary colours shared by corpus builders."""
-    return (
-        viz_settings.get("fixation_color", DEFAULT_FIXATION_COLOR),
-        viz_settings.get("saccade_color", SACCADE_COLOR),
     )
 
 
@@ -11435,19 +11430,10 @@ def _ordinal(number: int) -> str:
     return f"{number}{suffix}"
 
 
-def render_per_text_tab(
-    words_filtered: pd.DataFrame,
-    fixations_filtered: pd.DataFrame,
-    *,
-    viz_settings: dict,
-    canvas_width: int,
-    canvas_height: int,
-    base_font_size: int,
-    font_family: str,
-    line_spacing: float = DEFAULT_LINE_SPACING,
-    scale_text_to_boxes: bool = True,
-) -> None:
+def render_per_text_tab(ctx: CorpusContext) -> None:
     """*What does this text look like?* — one text, many readers."""
+    words_filtered, fixations_filtered = ctx.words, ctx.fixations
+    viz_settings = ctx.viz_settings
     if words_filtered.empty or "word_id" not in words_filtered.columns:
         st.info("Per-text views need a Words table (word ids + reading measures).")
         return
@@ -11482,11 +11468,7 @@ def render_per_text_tab(
         key="ptext_view",
         persist_state="session",
     )
-    fw = dict(
-        canvas_width=canvas_width,
-        base_font_size=base_font_size,
-        font_family=font_family,
-    )
+    fw = ctx.fonts
 
     if view == "Skip / regression rate":  # no measure picker
         if not {"skip_flag", "regression_in_flag"} & set(words_filtered.columns):
@@ -11700,7 +11682,7 @@ def render_per_text_tab(
                     if effective_spread(spread, agg) == "Bootstrap CI"
                     else spread,
                     aggregate=agg,
-                    colors=_corpus_series_colors(viz_settings),
+                    colors=ctx.colors,
                     **fw,
                 )
             )
@@ -11859,10 +11841,10 @@ def render_per_text_tab(
         fig = make_scanpath_figure(
             agg_words,
             pd.DataFrame(),
-            canvas_width=int(canvas_width),
-            canvas_height=int(canvas_height),
-            base_font_size=int(base_font_size),
-            font_family=font_family,
+            canvas_width=int(ctx.canvas_width),
+            canvas_height=int(ctx.canvas_height),
+            base_font_size=int(ctx.base_font_size),
+            font_family=ctx.font_family,
             x_field="x",
             y_field="y",
             column_labels=active_figure_labels(
@@ -11897,8 +11879,8 @@ def render_per_text_tab(
             text_color=viz_settings.get("text_color", WORD_LABEL_COLOR),
             redact_text=viz_settings.get("redact_text", False),
             background_color=viz_settings.get("background_color"),
-            line_spacing=line_spacing,
-            scale_text_to_boxes=scale_text_to_boxes,
+            line_spacing=ctx.line_spacing,
+            scale_text_to_boxes=ctx.scale_text_to_boxes,
             fit_to_monitor=viz_settings.get("fit_to_monitor", True),
             crop_margin=viz_settings.get("crop_margin"),
             word_heatmap_col="value",
@@ -12058,17 +12040,10 @@ def _render_reader_comparison(
     )
 
 
-def render_per_reader_tab(
-    words_filtered: pd.DataFrame,
-    fixations_filtered: pd.DataFrame,
-    *,
-    viz_settings: dict,
-    canvas_width: int,
-    base_font_size: int,
-    font_family: str,
-) -> None:
+def render_per_reader_tab(ctx: CorpusContext) -> None:
     """*What does this participant look like?* — one participant, many
     trials."""
+    words_filtered, fixations_filtered = ctx.words, ctx.fixations
     views = [
         "Distribution vs cohort",
         "Reading summary",
@@ -12116,18 +12091,14 @@ def render_per_reader_tab(
     ):
         st.info("This view needs fixations, and none are in scope.")
         return
-    fw = dict(
-        canvas_width=canvas_width,
-        base_font_size=base_font_size,
-        font_family=font_family,
-    )
+    fw = ctx.fonts
 
     if view == "Distribution vs cohort":
         _render_reader_comparison(
             words_filtered,
             fixations_filtered,
             pid,
-            _corpus_series_colors(viz_settings),
+            ctx.colors,
             fw,
             top[1],
             settings,
@@ -12367,37 +12338,13 @@ def render_per_reader_tab(
         )
 
 
-def render_groups_tab(
-    words_filtered: pd.DataFrame,
-    fixations_filtered: pd.DataFrame,
-    *,
-    viz_settings: dict,
-    canvas_width: int,
-    base_font_size: int,
-    font_family: str,
-) -> None:
+def render_groups_tab(ctx: CorpusContext) -> None:
     """Compare two groups or turn the comparison off to profile the first group."""
     toolbar = st.container(horizontal=True, vertical_alignment="bottom")
-    common = dict(
-        canvas_width=canvas_width,
-        base_font_size=base_font_size,
-        font_family=font_family,
-        toolbar=toolbar,
-    )
     if _groups_compare_toggle(toolbar):
-        render_group_comparison_tab(
-            words_filtered,
-            fixations_filtered,
-            viz_settings=viz_settings,
-            **common,
-        )
+        render_group_comparison_tab(ctx, toolbar)
     else:
-        render_per_group_tab(
-            words_filtered,
-            fixations_filtered,
-            viz_settings=viz_settings,
-            **common,
-        )
+        render_per_group_tab(ctx, toolbar)
 
 
 def _groups_compare_toggle(host=None) -> bool:
@@ -12412,19 +12359,11 @@ def _groups_compare_toggle(host=None) -> bool:
     )
 
 
-def render_per_group_tab(
-    words_filtered: pd.DataFrame,
-    fixations_filtered: pd.DataFrame,
-    *,
-    viz_settings: dict,
-    canvas_width: int,
-    base_font_size: int,
-    font_family: str,
-    toolbar=None,
-) -> None:
+def render_per_group_tab(ctx: CorpusContext, toolbar: Any = None) -> None:
     """*What does this group look like?* — a cohort by the active filter.
 
     The one-group case of the Groups tab (wrapped by ``render_groups_tab``)."""
+    words_filtered, fixations_filtered = ctx.words, ctx.fixations
     views = [
         "Distributions",
         "Word profile",
@@ -12472,11 +12411,7 @@ def render_per_group_tab(
     if (words_g is None or words_g.empty) and (fix_g is None or fix_g.empty):
         st.info("This group is empty. Widen its definition.")
         return
-    fw = dict(
-        canvas_width=canvas_width,
-        base_font_size=base_font_size,
-        font_family=font_family,
-    )
+    fw = ctx.fonts
 
     if view == "Distributions":
         measure = _measure_picker(words_g, fix_g, key="pgrp_measure", host=measure_host)
@@ -12500,7 +12435,7 @@ def render_per_group_tab(
                 {label: vals},
                 metric_label=measure.value_label(normalize),
                 kind=kind,
-                colors=_corpus_series_colors(viz_settings),
+                colors=ctx.colors,
                 **fw,
             )
         )
@@ -12560,7 +12495,7 @@ def render_per_group_tab(
                 measure_label=measure.axis_label,
                 spread_label=effective_spread(spread, agg),
                 aggregate=agg,
-                colors=_corpus_series_colors(viz_settings),
+                colors=ctx.colors,
                 **fw,
             )
         )
@@ -12722,17 +12657,9 @@ def _group_difference_metric(host, label: str, value, measure: Measure) -> None:
         )
 
 
-def render_group_comparison_tab(
-    words_filtered: pd.DataFrame,
-    fixations_filtered: pd.DataFrame,
-    *,
-    viz_settings: dict,
-    canvas_width: int,
-    base_font_size: int,
-    font_family: str,
-    toolbar=None,
-) -> None:
+def render_group_comparison_tab(ctx: CorpusContext, toolbar: Any = None) -> None:
     """*How do two groups differ?* — two cohorts side by side."""
+    words_filtered, fixations_filtered = ctx.words, ctx.fixations
     if fixations_filtered.empty and words_filtered.empty:
         st.info("No data after filtering.")
         return
@@ -12792,11 +12719,7 @@ def render_group_comparison_tab(
             else " · no participant in both."
         )
     )
-    fw = dict(
-        canvas_width=canvas_width,
-        base_font_size=base_font_size,
-        font_family=font_family,
-    )
+    fw = ctx.fonts
 
     # The text and screen pickers describe the union of the two groups'
     # readings. An unrelated reading's fallback ID cannot make theirs ambiguous.
@@ -12850,7 +12773,7 @@ def render_group_comparison_tab(
                 groups,
                 metric_label=measure.value_label(normalize),
                 kind=kind,
-                colors=_corpus_series_colors(viz_settings),
+                colors=ctx.colors,
                 **fw,
             )
         )
@@ -12906,7 +12829,7 @@ def render_group_comparison_tab(
                 measure_label=measure.axis_label,
                 label_a=label_a,
                 label_b=label_b,
-                colors=_corpus_series_colors(viz_settings),
+                colors=ctx.colors,
                 **fw,
             )
         )
@@ -13210,6 +13133,16 @@ def render_group_comparison_tab(
                 counts={"group_a_readers": readers_a, "group_b_readers": readers_b},
             ),
         )
+
+
+#: Each Corpus Analysis section's view, drawn under its destination.
+_SECTION_VIEWS: dict[CorpusSection, Callable[[CorpusContext], None]] = {
+    CorpusSection.OVERVIEW: _render_overview,
+    CorpusSection.PER_TEXT: render_per_text_tab,
+    CorpusSection.PER_SENTENCE: _render_per_sentence_tab,
+    CorpusSection.PER_PARTICIPANT: render_per_reader_tab,
+    CorpusSection.GROUPS: render_groups_tab,
+}
 
 
 # -----------------------------------------------------------------------------

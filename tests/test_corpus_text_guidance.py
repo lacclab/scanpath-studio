@@ -17,13 +17,9 @@ def _profile_app():
     from scanpath_studio import tabs
 
     tabs.render_per_text_tab(
-        st.session_state["words"],
-        pd.DataFrame(),
-        viz_settings={},
-        canvas_width=700,
-        canvas_height=460,
-        base_font_size=14,
-        font_family="Arial",
+        tabs.CorpusContext(
+            st.session_state["words"], pd.DataFrame(), {}, 700, 460, 14, "Arial"
+        )
     )
 
 
@@ -115,12 +111,9 @@ def _group_word_app():
         else tabs.render_per_group_tab
     )
     render(
-        st.session_state["words"],
-        pd.DataFrame(),
-        viz_settings={},
-        canvas_width=700,
-        base_font_size=14,
-        font_family="Arial",
+        tabs.CorpusContext(
+            st.session_state["words"], pd.DataFrame(), {}, 700, 460, 14, "Arial"
+        )
     )
 
 

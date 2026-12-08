@@ -814,7 +814,15 @@ def _per_sentence_app():
     words, fixations = make_multipart_synthetic_data()
     # One text over both screens, so only the screen tells their sentence 1s apart.
     tabs._render_per_sentence_tab(
-        words.assign(text_id="same"), fixations.assign(text_id="same")
+        tabs.CorpusContext(
+            words.assign(text_id="same"),
+            fixations.assign(text_id="same"),
+            {},
+            1280,
+            720,
+            16,
+            "Arial",
+        )
     )
 
 

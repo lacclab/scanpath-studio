@@ -19,6 +19,7 @@ from scanpath_studio import controls
 from scanpath_studio import menu as menu_mod
 from scanpath_studio.constants import DATASET_NAME_MAX_CHARS, DEMO_CHOICE, ICONS
 from scanpath_studio.data import read_sample_raw_gaze
+from scanpath_studio.session_keys import CorpusSection
 from scanpath_studio.wizard import _SCREEN_KNOW, _SETUP_MODE_KEYS
 from tests.conftest import (
     APP_SCRIPT,
@@ -3472,9 +3473,9 @@ class TestCorpusAnalysisTab:
 
         calls = []
         real = tabs._render_per_sentence_tab
-        monkeypatch.setattr(
-            tabs,
-            "_render_per_sentence_tab",
+        monkeypatch.setitem(
+            tabs._SECTION_VIEWS,
+            CorpusSection.PER_SENTENCE,
             lambda *a, **k: calls.append(1) or real(*a, **k),
         )
         at = _make_apptest()

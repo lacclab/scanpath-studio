@@ -33,6 +33,7 @@ as renaming it — take a new key instead.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from enum import StrEnum
 from types import MappingProxyType
 
 # ---------------------------------------------------------------------------
@@ -494,6 +495,21 @@ CORPUS_SUBTAB = "corpus_subtab"
 CORPUS_GROUP_BY = "corpus_group_by"
 CORPUS_MEASURE = "corpus_measure"
 URL_BOUND_WIDGET_KEYS = frozenset({CORPUS_SUBTAB, CORPUS_GROUP_BY, CORPUS_MEASURE})
+
+
+class CorpusSection(StrEnum):
+    """The Corpus Analysis sections, by the names ``corpus_subtab`` carries.
+
+    Links, recipes and the guides' steps hold these strings, so a value never
+    changes; the order is the page's.
+    """
+
+    OVERVIEW = "Overview"
+    PER_TEXT = "Per text"
+    PER_SENTENCE = "Per sentence"
+    PER_PARTICIPANT = "Per participant"
+    GROUPS = "Groups"
+
 
 # Where `?source=` lands. Written by `app.main`'s source dispatch — every
 # `?source=` token resolves to `data_source_choice` there, and

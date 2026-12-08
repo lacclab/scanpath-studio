@@ -461,7 +461,11 @@ it (see *Experimental features*).
    `_add_word_label_trace` — or, for a Corpus Analysis chart over many
    readings, in `corpus_figures.py`.
 2. Wire it into a view in `tabs.py` (spatial figures through
-   `tabs._render_true_scale_chart`, never `st.plotly_chart`).
+   `tabs._render_true_scale_chart`, never `st.plotly_chart`). A Corpus
+   Analysis view is one `CorpusView` entry in its tab's registry
+   (`_TEXT_VIEWS`, `_READER_VIEWS`, `_GROUP_VIEWS`, `_GROUPS_VIEWS`), drawn
+   from the tab's scope; never rename an entry, since sessions, recipes and
+   the Overview's profile links carry its name.
 3. Add a smoke test in `tests/test_smoke.py` that builds the figure against
    the bundled sample.
 

@@ -445,6 +445,17 @@ class TestPerSentenceGate:
         assert calls == []
 
 
+#: The Corpus Analysis views built on numbers the app works out from the
+#: fixations: reading speed, regression rate, landing positions, the summary
+#: tables.
+_COMPUTED_VIEWS = {
+    "Reading summary",
+    "Progressive vs regressive",
+    "Landing-position curve",
+    "Participant summary table",
+}
+
+
 class TestComputedMeasuresGate:
     """The numbers the app works out itself are not yet verified by hand, so
     they sit behind the experimental flag: the API refuses them, the CLI does
@@ -518,7 +529,21 @@ class TestComputedMeasuresGate:
         assert not at.exception, at.exception
         views = set(at.selectbox(key=view_key).options)
         assert views, "no views offered"
-        assert not views & tabs._COMPUTED_READER_VIEWS
+        assert not views & _COMPUTED_VIEWS
+
+    def test_the_registries_flag_the_computed_views(self):
+        flagged = {
+            view.name
+            for views in (
+                tabs._TEXT_VIEWS,
+                tabs._READER_VIEWS,
+                tabs._GROUP_VIEWS,
+                tabs._GROUPS_VIEWS,
+            )
+            for view in views
+            if view.computed
+        }
+        assert flagged == _COMPUTED_VIEWS
 
     def test_a_session_on_a_hidden_view_falls_back(self):
         at = AppTest.from_file(APP_SCRIPT)

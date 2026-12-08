@@ -7,7 +7,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 from streamlit.util import calc_hash
 
-from scanpath_studio import api
+from scanpath_studio import api, dialogs
 from scanpath_studio.aggregation import MEASURES
 from scanpath_studio.data import TEXT_ID_MAPPED
 from tests.conftest import APP_SCRIPT
@@ -197,7 +197,7 @@ def test_without_text_ids_participants_open_first_and_one_reading_can_still_be_i
 
 def test_corpus_tutorial_opens_a_word_profile_and_returns_to_texts(experimental_off):
     at = _bookmarked(corpus_subtab="Groups")
-    at.session_state["_tutorial_library_requested"] = True
+    at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.TaskGuides()
     at.run()
     at.button(key="tutorial_start_explore_corpus").click().run()
     assert at.segmented_control(key="corpus_destination").value == "Texts"

@@ -47,12 +47,11 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple, assert_never
 
 import pandas as pd
 import streamlit as st
 from streamlit import runtime
-from streamlit.errors import StreamlitAPIException
 
 # Allow running via `streamlit run scanpath_studio/app.py` by adding the
 # repository root to sys.path when executed as a script instead of a package.
@@ -67,6 +66,7 @@ if __package__ is None or __package__ == "":
 from scanpath_studio import (
     dataset_credit,
     dataset_table,
+    dialogs,
     loading,
     page_scripts,
     progress,
@@ -109,7 +109,6 @@ from scanpath_studio.constants import (
     DATA_WORKSPACE_KEY,
     DATA_WORKSPACE_LAST,
     DATA_WORKSPACE_REQUEST,
-    DATASET_ADDED_KEY,
     DATASET_ALIASES_KEY,
     DATASET_COUNTS_STORE_KEY,
     DATASET_DESCRIPTIONS_KEY,
@@ -144,11 +143,9 @@ from scanpath_studio.constants import (
     SETUP_OVERRIDE_RESTORE_KEY,
     SETUP_OVERRIDE_SESSION_KEYS,
     SYNTHETIC_CHOICE,
-    TRIAL_IDENTITY_CHECK_KEY,
     TRIAL_IDENTITY_FULL_KEY,
     UPLOAD_CHOICE,
     UPLOAD_FILE_TYPES,
-    WIZARD_LEAVE_KEY,
     WIZARD_STAY_KEY,
     WORD_LABEL_COLOR,
     data_checks_enabled,
@@ -263,11 +260,10 @@ from scanpath_studio.datasets import (
     POTEC_WORD_SCHEMA,
 )
 from scanpath_studio.debug_log import (
-    _arm_debug,
+    _debug_dialog,
     debug_enabled,
     install_log_capture,
     log_state_change,
-    maybe_show_debug,
     seed_debug_mode,
     timed,
 )
@@ -285,7 +281,7 @@ from scanpath_studio.experimental_setup import (
     font_size_px,
     stimulus_font_css,
 )
-from scanpath_studio.feedback import _arm_feedback, maybe_show_feedback
+from scanpath_studio.feedback import _feedback_dialog
 from scanpath_studio.fields import row_label
 from scanpath_studio.html_embed import embed_html_iframe
 from scanpath_studio.menu import (
@@ -1114,15 +1110,9 @@ def downloaded_public_datasets() -> list[DownloadedDataset]:
     return rows
 
 
-#: The download whose 🗑 was clicked, served right under the list.
-DELETE_DOWNLOAD_REQUEST_KEY = "_delete_download_requested"
 #: What :func:`_delete_download` did — ``(name, bytes freed, error)`` — for the
 #: run after it to say.
 DOWNLOAD_DELETED_KEY = "_download_deleted"
-
-
-def _arm_delete_download(choice: str) -> None:
-    st.session_state[DELETE_DOWNLOAD_REQUEST_KEY] = choice
 
 
 def _delete_download(choice: str) -> None:
@@ -1225,8 +1215,8 @@ def _render_downloads(host) -> None:
             f"{ICONS['delete']} {spoken(f'Delete the downloaded {row.name}')}",
             key=f"saved_here_delete_{index}",
             help="Delete this download",
-            on_click=_arm_delete_download,
-            args=(row.choice,),
+            on_click=dialogs.arm,
+            args=(dialogs.DeleteDownload(row.choice),),
         )
     host.button(
         "Browse dataset library",
@@ -1234,9 +1224,6 @@ def _render_downloads(host) -> None:
         on_click=_show_dataset_library,
     )
     _render_download_folder_section(host)
-    requested = st.session_state.pop(DELETE_DOWNLOAD_REQUEST_KEY, None)
-    if requested:
-        _delete_download_dialog(requested)
 
 
 def _render_saved_here_section(app_url: str, host) -> None:
@@ -1345,15 +1332,11 @@ def _render_saved_here_section(app_url: str, host) -> None:
                 icon=ICONS["delete"],
                 key="saved_here_clear",
                 help="Review what will be deleted before clearing your session.",
-                on_click=_arm_clear_saved,
+                on_click=dialogs.arm,
+                args=(dialogs.ClearSaved(),),
             )
-    if st.session_state.pop(CLEAR_SAVED_REQUEST_KEY, False):
-        _clear_saved_dialog(app_url)
 
 
-#: *Clear saved session…*'s request flag, served right under the
-#: button (the section is the last thing a run draws, so nothing waits on it).
-CLEAR_SAVED_REQUEST_KEY = "_clear_saved_requested"
 #: Set by :func:`_clear_and_start_over` on the emptied session, so the first run
 #: of the fresh start says what happened.
 STARTED_OVER_KEY = "_started_over"
@@ -1388,10 +1371,6 @@ def announce_start_over() -> None:
             "Cleared what was saved on this computer. The app started over.",
             icon=ICONS["recovery"],
         )
-
-
-def _arm_clear_saved() -> None:
-    st.session_state[CLEAR_SAVED_REQUEST_KEY] = True
 
 
 def saved_items(status: dict) -> list[str]:
@@ -1447,22 +1426,33 @@ def _clear_saved_dialog(app_url: str) -> None:
         rerun()  # the whole page, which closes this dialog
 
 
-def _arm_about() -> None:
-    """Request About & citation for the next app run."""
-    st.session_state["_about_dialog_requested"] = True
-
-
 #: The last *Check for updates* answer, shown under the button until the
 #: dialog is opened again. A plain session key, not in the recovery cache's
 #: allowlist, so it is never written to disk.
 _UPDATE_CHECK_KEY = "_about_update_check"
 
 
-def maybe_show_about() -> None:
-    """Open About & citation before the data and figures load."""
-    if st.session_state.pop("_about_dialog_requested", False):
-        st.session_state.pop(_UPDATE_CHECK_KEY, None)
-        _about_dialog()
+def _show_page_dialog(app_url: str) -> None:
+    """Open the `dialogs.PageDialog` a click armed, before the data and figures
+    load. It opens once: closing it, or any later full run, puts it away."""
+    dialog = dialogs.armed()
+    if not isinstance(dialog, dialogs.PageDialog):
+        return
+    dialogs.close()
+    match dialog:
+        case dialogs.About():
+            st.session_state.pop(_UPDATE_CHECK_KEY, None)
+            _about_dialog()
+        case dialogs.Feedback():
+            _feedback_dialog()
+        case dialogs.Debug():
+            _debug_dialog()
+        case dialogs.DeleteDownload(choice=choice):
+            _delete_download_dialog(choice)
+        case dialogs.ClearSaved():
+            _clear_saved_dialog(app_url)
+        case _:
+            assert_never(dialog)
 
 
 def _about_privacy_line(
@@ -1559,7 +1549,7 @@ def _about_dialog() -> None:
                 type="tertiary",
                 key="about_open_feedback",
             ):
-                _arm_feedback()
+                dialogs.arm(dialogs.Feedback())
                 rerun()
             if st.button(
                 "Debug",
@@ -1568,7 +1558,7 @@ def _about_dialog() -> None:
                 key="about_open_debug",
                 help="Open the debug log and a snapshot of what's loaded.",
             ):
-                _arm_debug()
+                dialogs.arm(dialogs.Debug())
                 rerun()
 
 
@@ -3717,7 +3707,7 @@ def load_bundled_demo() -> None:
     st.session_state["_pending_source_choice"] = DEMO_CHOICE
     st.session_state["_show_upload_wizard"] = False
     st.session_state["setup_complete"] = True
-    st.session_state.pop(WIZARD_LEAVE_KEY, None)
+    dialogs.close(dialogs.LeaveSetup)
     st.session_state.pop(WIZARD_STAY_KEY, None)
     restore_setup_before_wizard()
     reset_column_mapping()
@@ -5038,7 +5028,7 @@ def leave_add_data_wizard() -> None:
     restore_setup_before_wizard()
 
 
-def stay_in_wizard() -> None:
+def stay_in_wizard(destination: str) -> None:
     """Dismiss the wizard's leave prompt and carry on setting the dataset up.
 
     Records *which* view was declined rather than just clearing the prompt: the
@@ -5046,10 +5036,11 @@ def stay_in_wizard() -> None:
     ``main``), so a bare clear would re-raise the same question on the next
     rerun. Clicking a different view asks again, which is right.
     """
-    st.session_state[WIZARD_STAY_KEY] = st.session_state.pop(WIZARD_LEAVE_KEY, None)
+    dialogs.close()
+    st.session_state[WIZARD_STAY_KEY] = destination
 
 
-def discard_and_leave_wizard() -> None:
+def discard_and_leave_wizard(destination: str) -> None:
     """Abandon the half-built dataset and let the trip finish.
 
     :func:`leave_add_data_wizard` restores the source the wizard was opened
@@ -5067,11 +5058,10 @@ def discard_and_leave_wizard() -> None:
     on it, so this just re-affirms the same value) and is what actually moves
     it for Cancel's fixed one.
     """
-    destination = st.session_state.pop(WIZARD_LEAVE_KEY, None)
+    dialogs.close()
     st.session_state.pop(WIZARD_STAY_KEY, None)
     leave_add_data_wizard()
-    if destination:
-        st.session_state["main_nav"] = destination
+    st.session_state["main_nav"] = destination
 
 
 def render_data_source_picker(host=None) -> None:
@@ -5425,30 +5415,19 @@ def _select_dataset(name: str) -> None:
     st.session_state["data_source_choice"] = name
 
 
-#: The upload the ✕ Delete button asked about, awaiting confirmation.
-#: A plain session value, not a widget key: it is armed by a table callback and
-#: read by the row of buttons the next run draws.
-PENDING_DELETE_KEY = "_dataset_pending_delete"
-
-
-def _dismiss_delete_confirmation() -> None:
-    """``on_dismiss`` for the Remove dialog — the native ✕/Escape path.
-
-    Without this, closing the dialog any way other than its own **Remove** /
-    **Keep it** buttons would leave `PENDING_DELETE_KEY` armed: the fragment
-    would reopen the same confirmation on its very next rerun, however that
-    rerun was triggered, and — since only one Streamlit dialog can show at a
-    time — it would also *shadow* any other row action clicked afterward.
-    """
-    st.session_state.pop(PENDING_DELETE_KEY, None)
-
-
-@st.dialog("Remove this dataset?", on_dismiss=_dismiss_delete_confirmation)
+@st.dialog("Remove this dataset?", on_dismiss=dialogs.close)
 @guarded()
 def _delete_confirmation_dialog(
     token: str, *, uploaded: set[str], available: list[str]
 ) -> None:
-    """The modal body. Opened by ``_render_delete_confirmation``.
+    """The confirm step between 🗑 Remove and the dataset going away.
+
+    Deleting an upload drops its frames, its mapping and its annotations from
+    the session with no undo, and the button that starts it sits on a row that
+    opens the dataset when clicked anywhere else — so the click arms
+    `dialogs.RemoveDataset`, and this asks. A modal rather than a block under
+    the table: on a long list, a block below it can be off-screen from the row
+    that asked.
 
     Handled by the button's *return value*, not ``on_click`` — an
     ``st.dialog`` body is a fragment, so an ``on_click`` callback here would
@@ -5494,18 +5473,18 @@ def _delete_confirmation_dialog(
         width="stretch",
         disabled=not remaining,
     ):
-        pending = st.session_state.pop(PENDING_DELETE_KEY, None)
+        dialogs.close()
         if owned:
             # Local import, like `_enter_add_data_wizard` above: `wizard`
             # imports `app` back, so it cannot be imported at module load.
             from scanpath_studio.wizard import _remove_dataset
 
-            _remove_dataset(pending)
+            _remove_dataset(token)
         else:
             hidden = set(st.session_state.get(HIDDEN_DATASETS_KEY) or [])
-            hidden.add(pending)
+            hidden.add(token)
             st.session_state[HIDDEN_DATASETS_KEY] = sorted(hidden)
-            if st.session_state.get("data_source_choice") == pending:
+            if st.session_state.get("data_source_choice") == token:
                 st.session_state["_pending_source_choice"] = remaining[0]
         rerun(scope="app")
     if not remaining:
@@ -5515,32 +5494,8 @@ def _delete_confirmation_dialog(
         key="dataset_delete_cancel",
         width="stretch",
     ):
-        st.session_state.pop(PENDING_DELETE_KEY, None)
+        dialogs.close()
         rerun(scope="app")
-
-
-def _render_delete_confirmation(tokens: list, uploaded: set[str]) -> None:
-    """The confirm step between ✕ Delete and the dataset actually going away.
-
-    Deleting an upload drops its frames, its mapping and its annotations from
-    the session with no undo, and the button that starts it sits on a row that
-    opens the dataset when clicked anywhere else — so the click arms this, and
-    this asks.
-
-    It is a modal rather than a block under the table: the question is raised
-    by a click *in* the table, and on a long list of datasets a container below
-    it can be off-screen from the row that asked. A dialog is opened by calling
-    it, so this is where the arming flag is read. A token that has since
-    disappeared (the dataset was removed another way) disarms itself instead of
-    opening a dialog about nothing.
-    """
-    token = st.session_state.get(PENDING_DELETE_KEY)
-    if token is None:
-        return
-    if token not in tokens:
-        st.session_state.pop(PENDING_DELETE_KEY, None)
-        return
-    _delete_confirmation_dialog(token, uploaded=uploaded, available=tokens)
 
 
 def _unique_dataset_alias(requested: str, token: str, tokens: list[str]) -> str:
@@ -6173,6 +6128,34 @@ def dataset_added_message(
     return f"{head}: {plural(trials, 'trial')}, {plural(len(readers), 'participant')}."
 
 
+def _show_loaded_dialog(
+    dialog: dialogs.LoadedDialog,
+    warning: str | None,
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+) -> None:
+    """What ✅ Add dataset or ✅ Save changes asked to hear once the dataset
+    loaded: the Trial ID verdict, when it has something to say, and after an
+    add, what came in with the next step — a dialog with Open in Scanpath View
+    / Add another. The verdict takes the run's one dialog; the counts then go
+    to a toast, and **Open in Scanpath View** above the list is the way on."""
+    match dialog:
+        case dialogs.MappingSaved():
+            if warning:
+                _trial_identity_alert_dialog("edit", warning)
+        case dialogs.DatasetAdded(token=token):
+            message = dataset_added_message(
+                _dataset_display_name(token), words, fixations
+            )
+            if warning:
+                _trial_identity_alert_dialog("add", warning)
+                st.toast(message, icon=ICONS["success"])
+            else:
+                _dataset_added_dialog(message)
+        case _:
+            assert_never(dialog)
+
+
 @st.dialog(f"{ICONS['warning']} Check the Trial ID mapping")
 @guarded()
 def _trial_identity_alert_dialog(asked_by: str, warning: str) -> None:
@@ -6262,18 +6245,6 @@ def _dataset_added_dialog(message: str) -> None:
     )
 
 
-#: Whether the editor's ✕ Cancel confirmation is open. A pending
-#: flag rather than a button return value, the house pattern: a callback may not
-#: open a dialog, and a dialog opened from a return value is lost on the next
-#: full rerun.
-_EDITOR_LEAVE_PENDING_KEY = "_dataset_editor_leave_pending"
-#: A library selection waits here while the user decides whether to discard an edit.
-_EDITOR_LEAVE_TARGET_KEY = "_dataset_editor_leave_target"
-#: Set when that click was the row's ✏️ rather than the row itself: ✕ Leave
-#: then raises the editor on the dataset it opens.
-_EDITOR_LEAVE_EDIT_KEY = "_dataset_editor_leave_edit"
-#: The inspection panel requested from another view while a draft is open.
-_EDITOR_LEAVE_PANEL_KEY = "_dataset_editor_leave_panel"
 #: Scroll to the editor header once when the editor is opened.
 _EDITOR_SCROLL_KEY = "_dataset_editor_scroll"
 
@@ -6472,10 +6443,7 @@ def _close_dataset_editor() -> None:
     """``on_click`` for the editor's way out — back to the current dataset."""
     st.session_state.pop(DATASET_EDITOR_OPEN_KEY, None)
     st.session_state.pop(FOCUS_MAPPING_KEY, None)
-    st.session_state.pop(_EDITOR_LEAVE_PENDING_KEY, None)
-    st.session_state.pop(_EDITOR_LEAVE_TARGET_KEY, None)
-    st.session_state.pop(_EDITOR_LEAVE_EDIT_KEY, None)
-    st.session_state.pop(_EDITOR_LEAVE_PANEL_KEY, None)
+    dialogs.close(dialogs.LeaveEditor)
     # Anything typed into the editor and not saved goes with it — including a
     # table uploaded to fill a missing half, which is only a *pending* attach
     # until ✅ Save changes runs.
@@ -6516,55 +6484,49 @@ def _ask_leave_dataset_editor() -> None:
     if not _editor_is_dirty():
         _close_dataset_editor()
         return
-    st.session_state[_EDITOR_LEAVE_PENDING_KEY] = True
+    dialogs.arm(dialogs.LeaveEditor())
 
 
 def open_dataset_panel(panel: str) -> None:
     """Open an inspection panel, confirming first if it would discard an editor draft."""
     _go_data()
     if st.session_state.get(DATASET_EDITOR_OPEN_KEY):
-        _ask_leave_dataset_editor()
-        if st.session_state.get(_EDITOR_LEAVE_PENDING_KEY):
-            st.session_state[_EDITOR_LEAVE_PANEL_KEY] = panel
+        if _editor_is_dirty():
+            dialogs.arm(dialogs.LeaveEditor(panel=panel))
             return
+        _close_dataset_editor()
     st.session_state[DATA_INSPECTION_KEY] = panel
 
 
 def _dismiss_leave_dataset_editor() -> None:
     st.session_state[DATA_WORKSPACE_REQUEST] = DATA_CURRENT
-    st.session_state.pop(_EDITOR_LEAVE_PENDING_KEY, None)
-    st.session_state.pop(_EDITOR_LEAVE_TARGET_KEY, None)
-    st.session_state.pop(_EDITOR_LEAVE_EDIT_KEY, None)
-    st.session_state.pop(_EDITOR_LEAVE_PANEL_KEY, None)
+    dialogs.close()
 
 
-def _leave_dataset_editor() -> None:
-    """✕ Leave: drop the edit, then open the dataset a row asked for, if any —
-    with its editor raised when the row's ✏️ asked (`_EDITOR_LEAVE_EDIT_KEY`)."""
-    target = st.session_state.get(_EDITOR_LEAVE_TARGET_KEY)
-    edit_target = st.session_state.get(_EDITOR_LEAVE_EDIT_KEY)
-    panel = st.session_state.get(_EDITOR_LEAVE_PANEL_KEY)
+def _leave_dataset_editor(leave: dialogs.LeaveEditor) -> None:
+    """✕ Leave: drop the edit, then open the panel or the dataset ``leave``
+    asked for, if any — with its editor raised when the row's ✏️ asked."""
     _close_dataset_editor()
-    if panel:
-        st.session_state[DATA_INSPECTION_KEY] = panel
-    if target:
+    if leave.panel:
+        st.session_state[DATA_INSPECTION_KEY] = leave.panel
+    if leave.target:
         # Through the pre-widget seam only: this runs from a button's return
         # value, after the picker has instantiated in this run.
-        st.session_state["_pending_source_choice"] = target
+        st.session_state["_pending_source_choice"] = leave.target
         st.session_state[DATA_WORKSPACE_REQUEST] = DATA_CURRENT
         st.session_state[DATA_INSPECTION_KEY] = "Overview"
-        if edit_target:
-            _edit_open_dataset(target)
+        if leave.edit:
+            _edit_open_dataset(leave.target)
 
 
 @st.dialog("Leave without saving?", on_dismiss=_dismiss_leave_dataset_editor)
 @guarded()
-def _leave_dataset_editor_dialog() -> None:
+def _leave_dataset_editor_dialog(leave: dialogs.LeaveEditor) -> None:
     """Confirm discarding an in-progress edit — the add screen's ✕ Cancel.
 
-    The add screen confirms (`_render_leave_prompt`) because leaving it throws
-    away an upload, and so does this one: a *table* uploaded here waits on
-    Save, like every other edit on the screen.
+    The add screen confirms (`wizard._leave_prompt_dialog`) because leaving it
+    throws away an upload, and so does this one: a *table* uploaded here waits
+    on Save, like every other edit on the screen.
 
     **Both buttons are handled by their return value, never by
     ``on_click``.**
@@ -6579,16 +6541,18 @@ def _leave_dataset_editor_dialog() -> None:
         "name and description, the mapping, the recording setup, the metadata "
         "tables, and any table you uploaded here."
     )
-    leave, stay = st.columns(2, gap="small")
-    if leave.button(
+    leave_col, stay_col = st.columns(2, gap="small")
+    if leave_col.button(
         "✕ Leave",
         key="dataset_editor_leave_confirm",
         type="primary",
         width="stretch",
     ):
-        _leave_dataset_editor()
+        _leave_dataset_editor(leave)
         rerun(scope="app")
-    if stay.button("Keep editing", key="dataset_editor_leave_cancel", width="stretch"):
+    if stay_col.button(
+        "Keep editing", key="dataset_editor_leave_cancel", width="stretch"
+    ):
         _dismiss_leave_dataset_editor()
         rerun(scope="app")
 
@@ -6619,8 +6583,8 @@ def _render_dataset_editor_bar(host, data_choice: str) -> None:
         help="Leave the editor. Saved changes are kept. Unsaved ones are "
         "discarded after you confirm.",
     )
-    if st.session_state.get(_EDITOR_LEAVE_PENDING_KEY):
-        _leave_dataset_editor_dialog()
+    if isinstance(leave := dialogs.armed(), dialogs.LeaveEditor):
+        _leave_dataset_editor_dialog(leave)
     if st.session_state.pop(_EDITOR_SCROLL_KEY, False):
         with bar:
             embed_html_iframe(_SCROLL_TO_EDITOR_SCRIPT, height=0)
@@ -6781,11 +6745,6 @@ def _dataset_status(spec: Mapping | None, *, stood_in_for: bool = False) -> str:
     return dataset_table.NEEDS_SETUP
 
 
-#: The corpus whose row was clicked on a server that cannot fetch it, while
-#: `_unreachable_dataset_dialog` explains why it did not open.
-_UNREACHABLE_DATASET_KEY = "_dataset_unreachable_here"
-
-
 def _unreachable_here(token: str) -> bool:
     """Whether ``token`` is a corpus this deployment can neither find nor fetch.
 
@@ -6799,14 +6758,7 @@ def _unreachable_here(token: str) -> bool:
     return status in (dataset_table.NEEDS_DOWNLOAD, dataset_table.NEEDS_SETUP)
 
 
-def _dismiss_unreachable_dataset() -> None:
-    st.session_state.pop(_UNREACHABLE_DATASET_KEY, None)
-
-
-@st.dialog(
-    f"{ICONS['desktop']} Open it on your own computer",
-    on_dismiss=_dismiss_unreachable_dataset,
-)
+@st.dialog(f"{ICONS['desktop']} Open it on your own computer", on_dismiss=dialogs.close)
 @guarded()
 def _unreachable_dataset_dialog(token: str) -> None:
     """Why a public corpus did not open here, and where it does.
@@ -6838,7 +6790,7 @@ def _unreachable_dataset_dialog(token: str) -> None:
         "or start it with `SCANPATH_LOCAL_FS=1` on a trusted network."
     )
     if st.button("OK", key="dataset_unreachable_ok", type="primary"):
-        _dismiss_unreachable_dataset()
+        dialogs.close()
         rerun(scope="app")
 
 
@@ -6855,13 +6807,12 @@ def _open_dataset_row(token: str) -> None:
     if _unreachable_here(token):
         # Opening it would only show the demo in its place, under a note
         # saying the files are missing. Say so before anything changes.
-        st.session_state[_UNREACHABLE_DATASET_KEY] = token
+        dialogs.arm(dialogs.UnreachableDataset(token))
         return
     st.session_state[_TABLE_NEEDS_APP_RERUN] = True
     if st.session_state.get(DATASET_EDITOR_OPEN_KEY):
         if _editor_is_dirty():
-            st.session_state[_EDITOR_LEAVE_PENDING_KEY] = True
-            st.session_state[_EDITOR_LEAVE_TARGET_KEY] = token
+            dialogs.arm(dialogs.LeaveEditor(target=token))
             return
         _close_dataset_editor()
     _select_dataset(token)
@@ -6903,26 +6854,17 @@ def _edit_dataset_row(token: str) -> None:
     The editor edits the open dataset, so another row is opened first, the way
     a click on it would (`_open_dataset_row`) — the unreachable-dataset note
     and the open editor's *Leave without saving?* included. When that prompt
-    is up, ✕ Leave raises the editor on this dataset (`_EDITOR_LEAVE_EDIT_KEY`).
+    is up, ✕ Leave raises the editor on this dataset (`dialogs.LeaveEditor.edit`).
     """
     st.session_state[_TABLE_NEEDS_APP_RERUN] = True
     if token != st.session_state.get("data_source_choice"):
         _open_dataset_row(token)
-        if st.session_state.get(_UNREACHABLE_DATASET_KEY) == token:
+        if dialogs.armed() == dialogs.UnreachableDataset(token):
             return
-        if st.session_state.get(_EDITOR_LEAVE_TARGET_KEY) == token:
-            st.session_state[_EDITOR_LEAVE_EDIT_KEY] = True
+        if dialogs.armed() == dialogs.LeaveEditor(target=token):
+            dialogs.arm(dialogs.LeaveEditor(target=token, edit=True))
             return
     _edit_open_dataset(token)
-
-
-def _arm_dataset_row(pending_key: str, token: str) -> None:
-    """Remove: arm the confirmation; the next run opens it.
-
-    Remove only *arms*: an upload is not recoverable once dropped, so the
-    confirmation does the work.
-    """
-    st.session_state[pending_key] = token
 
 
 def _cycle_dataset_sort(column: str) -> None:
@@ -7185,8 +7127,8 @@ def _render_dataset_table_row(grid, row: DatasetRow) -> None:
         icon=ICONS["delete"],
         key=f"dataset_row_remove_{slug}",
         type="tertiary",
-        on_click=_arm_dataset_row,
-        args=(PENDING_DELETE_KEY, row.token),
+        on_click=dialogs.arm,
+        args=(dialogs.RemoveDataset(row.token),),
         help=f"Delete {short}, its tables and annotations, after a "
         "confirmation. Your original files are not touched.",
     )
@@ -7271,9 +7213,13 @@ def render_dataset_table(
             f"{ICONS['trial_filter']} {scope_note}"
         )
 
-    _render_delete_confirmation(tokens, uploaded)
-    if unreachable := st.session_state.get(_UNREACHABLE_DATASET_KEY):
-        _unreachable_dataset_dialog(unreachable)
+    match dialogs.armed():
+        case dialogs.RemoveDataset(token=token) if token in tokens:
+            _delete_confirmation_dialog(token, uploaded=uploaded, available=tokens)
+        case dialogs.RemoveDataset():
+            dialogs.close()  # its dataset went another way meanwhile
+        case dialogs.UnreachableDataset(token=token):
+            _unreachable_dataset_dialog(token)
     if note := st.session_state.pop("_dataset_table_note", None):
         box.success(note)
 
@@ -9184,6 +9130,7 @@ def _run_app() -> None:
        this computer* section.
     """
     configure_page()
+    dialogs.start_run()
     # The cache-key memo is scoped to ONE script run — drop last run's
     # entries before anything fingerprints a frame, so a frame rebuilt this run
     # is hashed afresh and last run's frames stop being kept alive.
@@ -9465,9 +9412,9 @@ def _run_app() -> None:
             active_view != _VIEW_DATA
             and st.session_state.get(WIZARD_STAY_KEY) != active_view
         ):
-            st.session_state[WIZARD_LEAVE_KEY] = active_view
+            dialogs.arm(dialogs.LeaveSetup(active_view))
         else:
-            st.session_state.pop(WIZARD_LEAVE_KEY, None)
+            dialogs.close(dialogs.LeaveSetup)
         active_view = _VIEW_DATA
     # A reconnect that landed on a new session lost the wizard's uploads.
     wizard_watch.render_lost_notice(
@@ -9479,9 +9426,8 @@ def _run_app() -> None:
     _render_backup_reminder(notices, active_view)
 
     tutorial_context: dict[str, object] = {"n_trials": 0}
-    task_help_requested = bool(
-        st.session_state.get("_tutorial_library_requested")
-        or st.session_state.get("tutorial_active")
+    task_help_requested = isinstance(dialogs.armed(), dialogs.TaskGuides) or bool(
+        st.session_state.get("tutorial_active")
     )
 
     def _render_guides(
@@ -9520,11 +9466,7 @@ def _run_app() -> None:
     # figure loads. Opening or closing one must not shift the entire view.
     with st.container():
         task_help_slot = st.container()
-        # These Help dialogs can open before the figures and data tables load.
-        maybe_show_about()
-        maybe_show_feedback()
-        # Debug opens from About & citation → App details.
-        maybe_show_debug()
+        _show_page_dialog(app_url)
 
     # `active_view` was already resolved above (including the wizard
     # hold-override — see the note there); the dispatch below reuses it.
@@ -9587,7 +9529,13 @@ def _run_app() -> None:
     add_dataset_slot = None
     if workspace_open:
         requested_section = st.session_state.pop(DATA_WORKSPACE_REQUEST, None)
-        if st.session_state.get(DATASET_ADDED_KEY):
+        if isinstance(added := dialogs.armed(), dialogs.DatasetAdded) and (
+            added.token
+            == (
+                st.session_state.get("_pending_source_choice")
+                or st.session_state.get("data_source_choice")
+            )
+        ):
             requested_section = DATA_CURRENT
             st.session_state[DATA_INSPECTION_KEY] = "Overview"
         if requested_section is not None:
@@ -10263,45 +10211,18 @@ def _run_app() -> None:
     # The verdict is raised **once, where the mapping was chosen** — right after
     # ✅ Add dataset or ✅ Save changes — rather than as a page-wide banner
     # standing above every view for as long as the dataset is loaded. Both flows
-    # set `TRIAL_IDENTITY_CHECK_KEY`; the report they are asking about is the one
+    # arm a `dialogs.LoadedDialog`; the report they are asking about is the one
     # just computed above, on the frames those buttons produced.
-    asked_by = st.session_state.pop(TRIAL_IDENTITY_CHECK_KEY, None)
-    added = st.session_state.pop(DATASET_ADDED_KEY, None)
-    identity_modal = False
-    if asked_by and identity_warning:
-        try:
-            _trial_identity_alert_dialog(str(asked_by), identity_warning)
-            identity_modal = True
-        except StreamlitAPIException:
-            # Streamlit allows one dialog per script run. About or support may
-            # already be open. They cannot normally be armed on the same run as this
-            # — the flag is set by a button on a screen with no nav reachable —
-            # but a run that returned early with the flag still armed can. Put
-            # it back rather than lose the verdict; the next run has no modal
-            # ahead of it.
-            st.session_state[TRIAL_IDENTITY_CHECK_KEY] = asked_by
-    if added:
-        # Say what ✅ Add dataset brought in, and offer the next step: a
-        # dialog with Open in Scanpath View / Add another. The Trial ID verdict
-        # takes the run's one dialog when it has something to say, and any
-        # other dialog already open wins too; the counts then go to a toast,
-        # and **Open in Scanpath View** above the list is the way on.
-        message = dataset_added_message(
-            _dataset_display_name(str(added)), words_all, fixations_all
-        )
-        offered = False
-        if not identity_modal:
-            try:
-                _dataset_added_dialog(message)
-                offered = True
-            except StreamlitAPIException:
-                pass
-        if not offered:
-            st.toast(message, icon=ICONS["success"])
+    # A check whose dataset is no longer the open one says nothing: the frames
+    # and the verdict here are the open dataset's.
+    if isinstance(asked := dialogs.armed(), dialogs.LoadedDialog):
+        dialogs.close()
+        if asked.token == data_choice:
+            _show_loaded_dialog(asked, identity_warning, words_all, fixations_all)
         # The wizard leaves the page scrolled to wherever its footer was —
         # the bottom of the overview. Bring the list of datasets, the new one
         # now Current in it, back to the top.
-        if data_view:
+        if asked == dialogs.DatasetAdded(data_choice) and data_view:
             with page_scroll_slot:
                 embed_html_iframe(
                     _scroll_to_section_script(DATA_OVERVIEW_KEY), height=0
@@ -10647,7 +10568,7 @@ def _run_app() -> None:
             )
     if active_view != _VIEW_SCANPATH:
         sample_requested = (
-            st.session_state.get("_tutorial_library_requested")
+            isinstance(dialogs.armed(), dialogs.TaskGuides)
             or st.session_state.get("tour_mode") == "spotlight"
         )
         _render_guides(

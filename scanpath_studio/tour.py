@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import streamlit as st
 
-from scanpath_studio import ui_mode
+from scanpath_studio import dialogs, ui_mode
 from scanpath_studio.build_info import build_info
 from scanpath_studio.crash_report import guarded
 from scanpath_studio.html_embed import embed_html_iframe
@@ -1408,15 +1408,10 @@ def _current_subtab() -> str:
     return st.session_state.get("single_subtab", first)
 
 
-def _arm_tutorial_library() -> None:
-    """Request the tutorial chooser. Called by the ❓ Help nav entry
-    (``menu._arm_help_action``)."""
-    st.session_state["_tutorial_library_requested"] = True
-
-
 def maybe_show_tutorial_library() -> None:
     """Open Task guides after this run has resolved its dataset and filters."""
-    if st.session_state.pop("_tutorial_library_requested", False):
+    if isinstance(dialogs.armed(), dialogs.TaskGuides):
+        dialogs.close()
         _tutorial_library_dialog()
 
 

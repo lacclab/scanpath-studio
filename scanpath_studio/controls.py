@@ -21,6 +21,7 @@ from streamlit_sortables import sort_items
 
 from . import chart_axes as charts
 from . import column_names as cn
+from . import dialogs
 from .alignment import ALGORITHMS as ALIGN_ALGORITHMS
 from .alignment import method_label as align_method_label
 from .annotations import has_screen_annotations, known_tags
@@ -1340,10 +1341,6 @@ _CUSTOM_VIEW = "custom"
 DESIGN_PRESETS_KEY = _DESIGN_PRESETS_WIRE_KEY
 #: Which saved design the ✏️ button has open for editing, if any.
 _DESIGN_EDIT_KEY = "_design_preset_editing"
-#: Whether the 💾 "Save current preset" modal is open.
-_DESIGN_SAVE_PENDING_KEY = "_design_save_pending"
-#: Which saved design the 🗑️ confirmation is asking about, if any.
-_DESIGN_DELETE_PENDING_KEY = "_design_delete_pending"
 #: The 💾 dialog's two ways of saving, and the radio that picks between them.
 _SAVE_MODE_NEW = "new"
 _SAVE_MODE_REPLACE = "replace"
@@ -2103,20 +2100,25 @@ def _render_saved_designs(host) -> None:
                 args=(name,),
             )
         _render_design_file_row(st, saved)
-    if shell.button(
+    shell.button(
         spoken("Save the plot settings as a preset"),
         icon=ICONS["save"],
         wrap=True,
         key="design_save",
         help="Save the plot settings on screen now as a named preset.",
-    ):
-        st.session_state[_DESIGN_SAVE_PENDING_KEY] = True
-        st.session_state[_DESIGN_SAVE_MODE_KEY] = _SAVE_MODE_NEW
-    if st.session_state.get(_DESIGN_SAVE_PENDING_KEY):
-        _design_save_dialog()
-    pending_delete = st.session_state.get(_DESIGN_DELETE_PENDING_KEY)
-    if pending_delete in saved:
-        _design_delete_dialog(str(pending_delete))
+        on_click=_ask_save_design,
+    )
+    match dialogs.armed():
+        case dialogs.SavePreset():
+            _design_save_dialog()
+        case dialogs.DeletePreset(name=name) if name in saved:
+            _design_delete_dialog(name)
+
+
+def _ask_save_design() -> None:
+    """💾 arms the name-it dialog; it opens beside the button."""
+    dialogs.arm(dialogs.SavePreset())
+    st.session_state[_DESIGN_SAVE_MODE_KEY] = _SAVE_MODE_NEW
 
 
 def _ask_delete_design(name: str) -> None:
@@ -2124,19 +2126,14 @@ def _ask_delete_design(name: str) -> None:
 
     A design is a handful of choices the user made and cannot get back by
     undoing anything, so it gets the same confirm step ♻️ Reset
-    has — and for the same reason, an `on_click` that only sets a flag, because
+    has — and for the same reason, an `on_click` that only arms it, because
     a callback may not open a dialog.
     """
-    st.session_state[_DESIGN_DELETE_PENDING_KEY] = name
+    dialogs.arm(dialogs.DeletePreset(name))
     st.session_state.pop(_DESIGN_EDIT_KEY, None)
 
 
-def _close_design_delete_dialog() -> None:
-    """Disarm the 🗑️ confirmation. Also its ``on_dismiss`` hook."""
-    st.session_state.pop(_DESIGN_DELETE_PENDING_KEY, None)
-
-
-@st.dialog("Delete this preset?", on_dismiss=_close_design_delete_dialog)
+@st.dialog("Delete this preset?", on_dismiss=dialogs.close)
 @guarded()
 def _design_delete_dialog(name: str) -> None:
     """Confirm forgetting one saved design."""
@@ -2151,10 +2148,10 @@ def _design_delete_dialog(name: str) -> None:
         width="stretch",
     ):
         delete_design_preset(name)
-        _close_design_delete_dialog()
+        dialogs.close()
         rerun(scope="app")
     if no.button("Cancel", key="design_delete_cancel", width="stretch"):
-        _close_design_delete_dialog()
+        dialogs.close()
         rerun(scope="app")
 
 
@@ -2177,17 +2174,13 @@ def next_design_name(taken) -> str:
 
 
 def _close_design_save_dialog() -> None:
-    """Disarm the modal and drop its draft. Also the ``on_dismiss`` hook — see
-    below — so ✕ and Esc discard the draft exactly as *Cancel* does."""
-    st.session_state.pop(_DESIGN_SAVE_PENDING_KEY, None)
+    """Close the modal and drop its draft. Also its ``on_dismiss``, so ✕ and
+    Esc discard the draft exactly as *Cancel* does."""
+    dialogs.close()
     st.session_state.pop(_DESIGN_NEW_NAME_KEY, None)
     st.session_state.pop(_DESIGN_REPLACE_TARGET_KEY, None)
 
 
-# `on_dismiss` is what keeps a *flag*-driven dialog honest: ✕ and Esc close the
-# modal in the browser without running a line of the body, so without this the
-# flag would stay armed and the dialog reopen on the very next rerun — clicking
-# a preset, toggling a layer, anything.
 @st.dialog("Save current preset", on_dismiss=_close_design_save_dialog)
 @guarded()
 def _design_save_dialog() -> None:
@@ -2203,8 +2196,8 @@ def _design_save_dialog() -> None:
     emptied name would leave the dialog with no way out but ✕. A blank name
     is refused on Save instead, server-side.
 
-    Opened from a pending flag rather than the button's return value, and closed
-    with an explicit ``scope="app"`` rerun, for the same reason as
+    Opened from `dialogs.SavePreset` rather than the button's return value, and
+    closed with an explicit ``scope="app"`` rerun, for the same reason as
     `_reset_viz_confirmation_dialog`: a dialog body is a fragment.
     """
     saved = design_presets()
@@ -7397,18 +7390,7 @@ def _rail_subsection(host, label: str, *, note: str = "", first: bool = False):
     return box
 
 
-#: The ♻️ Reset button's confirmation flag.
-_RESET_VIZ_PENDING_KEY = "_reset_viz_pending"
-
-
-def _close_reset_viz_dialog() -> None:
-    """Disarm the confirmation. Also its ``on_dismiss`` hook, so ✕, Esc and a
-    click outside close it for good, as *Cancel* does, rather than leaving the
-    flag armed to reopen the dialog on the next rerun."""
-    st.session_state.pop(_RESET_VIZ_PENDING_KEY, None)
-
-
-@st.dialog("Reset visualization?", on_dismiss=_close_reset_viz_dialog)
+@st.dialog("Reset visualization?", on_dismiss=dialogs.close)
 @guarded()
 def _reset_viz_confirmation_dialog() -> None:
     """The modal body. Opened by ``render_viz_reset``.
@@ -7433,10 +7415,10 @@ def _reset_viz_confirmation_dialog() -> None:
         width="stretch",
     ):
         reset_viz_settings()
-        _close_reset_viz_dialog()
+        dialogs.close()
         rerun(scope="app")
     if no.button("Cancel", key="reset_viz_cancel", width="stretch"):
-        _close_reset_viz_dialog()
+        dialogs.close()
         rerun(scope="app")
 
 
@@ -7554,14 +7536,15 @@ def render_viz_reset(host) -> None:
             on_click=_step_plot_history,
             args=(action == "Redo",),
         )
-    if row.button(
+    row.button(
         f"{ICONS['reset']} Reset",
         key="reset_viz_settings_btn",
         help="Reset every plot setting, Filters & highlights included. Annotations, "
         "trial filters, data and the selected trial are kept.",
-    ):
-        st.session_state[_RESET_VIZ_PENDING_KEY] = True
-    if st.session_state.get(_RESET_VIZ_PENDING_KEY):
+        on_click=dialogs.arm,
+        args=(dialogs.ResetPlot(),),
+    )
+    if isinstance(dialogs.armed(), dialogs.ResetPlot):
         _reset_viz_confirmation_dialog()
 
 

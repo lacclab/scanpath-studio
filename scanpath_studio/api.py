@@ -80,6 +80,12 @@ from .constants import (  # noqa: E402
     drift_correction_enabled,
     palette_settings,
 )
+from .corpus_figures import (  # noqa: E402
+    make_corpus_overview_figure,
+    make_difference_profile_figure,
+    make_distribution_figure,
+    make_word_profile_figure,
+)
 from .experimental_setup import Provenance, SetupSnapshot  # noqa: E402
 from .export import annotate_figure, figure_text_style  # noqa: E402
 
@@ -124,12 +130,8 @@ from .plots import (  # noqa: E402
     animation_clip_frame_ms,
     category_vocabulary,
     make_comparison_figure,
-    make_corpus_overview_figure,
-    make_difference_profile_figure,
-    make_distribution_figure,
     make_scanpath_animation,
     make_scanpath_figure,
-    make_word_profile_figure,
     normalize_palette,
     replay_page,
     split_scanpath_layers,

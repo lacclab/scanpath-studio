@@ -21,7 +21,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 from PIL.PngImagePlugin import PngInfo
 
-from scanpath_studio import aggregation, citation, constants, datasets, plots
+from scanpath_studio import aggregation, citation, constants, corpus_figures, datasets
 from scanpath_studio.api import save_figure
 
 
@@ -109,7 +109,7 @@ def main():
     panels = [
         (
             "A",
-            plots.make_word_matrix_heatmap(
+            corpus_figures.make_word_matrix_heatmap(
                 per_reader_capped,
                 row_col="participant_id",
                 measure_label=MEASURE_LABEL,
@@ -121,7 +121,7 @@ def main():
         ),
         (
             "B",
-            plots.make_word_profile_figure(
+            corpus_figures.make_word_profile_figure(
                 {"Cohort mean": cohort},
                 measure_label=MEASURE_LABEL,
                 canvas_width=WIDTH,
@@ -133,7 +133,7 @@ def main():
         ),
         (
             "C",
-            plots.make_word_rate_figure(
+            corpus_figures.make_word_rate_figure(
                 rates,
                 canvas_width=WIDTH,
                 base_font_size=BASE_FONT,

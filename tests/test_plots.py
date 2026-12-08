@@ -3166,11 +3166,11 @@ class TestNonFiniteValues:
 
 
 def test_humanized_column_writes_id_in_capitals():
-    from scanpath_studio.plots import _humanize_column
+    from scanpath_studio.column_names import humanize_column
 
-    assert _humanize_column("participant_id") == "Participant"
-    assert _humanize_column("unique_text_id") == "Unique text ID"
-    assert _humanize_column("idle_time_ms") == "Idle time (ms)"
+    assert humanize_column("participant_id") == "Participant"
+    assert humanize_column("unique_text_id") == "Unique text ID"
+    assert humanize_column("idle_time_ms") == "Idle time (ms)"
 
 
 class TestCategoryColors:

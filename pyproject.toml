@@ -291,6 +291,7 @@ ignore = [
 "assets/render_dual_scanpath.py" = ["ANN"]
 "benchmarks/computation_benchmark.py" = ["ANN", "C901", "PLR0913", "PLR0915"]
 "benchmarks/interaction_benchmark.py" = ["ANN", "C901", "PLR0912", "PLR0915"]
+"desktop/desktop_update.py" = ["ANN", "C901", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
 "desktop/launcher.py" = ["ANN"]
 "desktop/smoke_test.py" = ["ANN"]
 "desktop/update_e2e.py" = ["C901", "PLR0912"]
@@ -322,6 +323,7 @@ ignore = [
 "scanpath_studio/compare_source.py" = ["ANN"]
 "scanpath_studio/constants.py" = ["ANN"]
 "scanpath_studio/controls.py" = ["ANN", "ARG001", "C901", "FBT001", "FBT002", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
+"scanpath_studio/corpus_figures.py" = ["ANN", "PLR0913"]
 "scanpath_studio/corpus_navigation.py" = ["ANN", "C901", "FBT001", "PLR0912"]
 "scanpath_studio/corpus_overview.py" = ["ANN", "ARG001", "C901", "PLR0913", "PLR0915"]
 "scanpath_studio/data.py" = ["ANN", "ARG001", "C901", "FBT001", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
@@ -331,7 +333,6 @@ ignore = [
 "scanpath_studio/dataset_table.py" = ["ANN"]
 "scanpath_studio/datasets.py" = ["ANN", "C901", "PLR0913"]
 "scanpath_studio/debug_log.py" = ["ANN"]
-"scanpath_studio/desktop_update.py" = ["ANN", "C901", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
 "scanpath_studio/easter_egg.py" = ["ANN"]
 "scanpath_studio/experimental_setup.py" = ["ANN", "C901"]
 "scanpath_studio/export.py" = ["ANN", "C901", "FBT001", "PLR0912", "PLR0913", "PLR0915"]
@@ -429,7 +430,12 @@ ignore = [
 "tests/wire_golden.py" = ["PLR0911"]
 
 [tool.ty.src]
-include = ["scanpath_studio"]
+include = ["scanpath_studio", "desktop/desktop_update.py"]
+
+# The desktop bundle's updater is a top-level module beside its launcher, and
+# the app imports it as `desktop_update`.
+[tool.ty.environment]
+extra-paths = ["desktop"]
 
 # Warnings (the debt modules' findings below) are shown but don't fail the run.
 [tool.ty.terminal]
@@ -454,6 +460,7 @@ possibly-unresolved-reference = "warn"
 # it checks clean; never add one.
 [[tool.ty.overrides]]
 include = [
+    "desktop/desktop_update.py",
     "scanpath_studio/__init__.py",
     "scanpath_studio/aggregation.py",
     "scanpath_studio/alignment.py",
@@ -474,6 +481,7 @@ include = [
     "scanpath_studio/compare_source.py",
     "scanpath_studio/constants.py",
     "scanpath_studio/controls.py",
+    "scanpath_studio/corpus_figures.py",
     "scanpath_studio/corpus_navigation.py",
     "scanpath_studio/corpus_overview.py",
     "scanpath_studio/crash_report.py",
@@ -484,7 +492,6 @@ include = [
     "scanpath_studio/dataset_table.py",
     "scanpath_studio/datasets.py",
     "scanpath_studio/debug_log.py",
-    "scanpath_studio/desktop_update.py",
     "scanpath_studio/export.py",
     "scanpath_studio/export_archive.py",
     "scanpath_studio/export_dictionary.py",
@@ -549,7 +556,9 @@ unsound-yield = "ignore"
 unsupported-operator = "warn"
 
 [tool.coverage.run]
-source = ["scanpath_studio"]
+# The package, and the desktop app's updater, which lives beside the launcher in
+# desktop/ because only the bundle ships it (pytest.ini puts desktop/ on the path).
+source = ["scanpath_studio", "desktop_update"]
 # Two one-shot data-prep scripts, deliberately untested and deliberately not
 # counted. Both are run by hand, once per data refresh, against corpora that are
 # not in the repo and cannot be in CI: `onestop_shard` needs the ~15 GB OneStop

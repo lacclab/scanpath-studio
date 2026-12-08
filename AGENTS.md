@@ -112,7 +112,8 @@ scanpath_studio/
 ├─ Figures & export
 │  ├─ figure_fields.py   `FigureSettings` (the render contract) and each field described once: its kind,
 │  │                     bounds or choices, the views it changes, its flag; `parse` reads a value
-│  ├─ plots.py           every Plotly builder + layer split
+│  ├─ plots.py           the Scanpath view's Plotly builders + layer split
+│  ├─ corpus_figures.py  the Corpus Analysis figures, which `api.plot_corpus_figure` draws headless
 │  ├─ code_snippet.py    the Python / CLI code that reproduces the figure on screen
 │  ├─ figure_output.py   what a figure file accepts: the output a path and its size options name
 │  ├─ export.py          bulk export (figures + tables, per trial or combined)
@@ -145,12 +146,13 @@ scanpath_studio/
    ├─ file_citation.py   writes the citation into each exported file's metadata, editing bytes in place
    ├─ cite_button.py     the Cite popover under every figure, replay and bundle download
    ├─ build_info.py      which build this is (release, git checkout, desktop stamp, VCS install)
-   ├─ updates.py         *Check for updates* against the latest GitHub release (on request only)
-   └─ desktop_update.py  the desktop app's own *Update & restart*
+   └─ updates.py         *Check for updates* against the latest GitHub release (on request only)
 ```
 
 `sample_data/` holds the bundled demo; `desktop/` the PyInstaller launcher, spec
-and smoke tests; `paper/` the scripts that make the manuscript's figures;
+and smoke tests, and `desktop_update.py`, the desktop app's own *Update &
+restart*, which only the bundle ships, so the app imports it inside a `try`;
+`paper/` the scripts that make the manuscript's figures;
 `scripts/` docs, release and recording helpers, and `eyegenbench_to_studio.py`, which adds EyeGenBench corpora and model runs as datasets (`api.add_dataset`).
 
 ### Pipeline
@@ -447,7 +449,8 @@ it (see *Experimental features*).
 
 1. Add a `make_*_figure` function in `plots.py` using the helpers
    `_compute_axis_ranges`, `_compute_marker_sizes`, `_saccade_segments`,
-   `_add_word_label_trace`.
+   `_add_word_label_trace` — or, for a Corpus Analysis chart over many
+   readings, in `corpus_figures.py`.
 2. Wire it into a view in `tabs.py` (spatial figures through
    `tabs._render_true_scale_chart`, never `st.plotly_chart`).
 3. Add a smoke test in `tests/test_smoke.py` that builds the figure against

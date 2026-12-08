@@ -436,6 +436,8 @@ def selfcheck() -> int:
     # custom component, …): the boot test's health check passes before the app
     # script ever runs, so a module missing from the freeze would otherwise
     # only surface on the first real page load.
+    import desktop_update  # noqa: F401 — the app shows no updater without it
+
     import scanpath_studio.app  # noqa: F401
     from scanpath_studio import api
     from scanpath_studio.html_embed import PLOTLYJS_FILENAME, plotlyjs_dir
@@ -487,7 +489,9 @@ def selfcheck() -> int:
 
 def update() -> int:
     """``--update``: About's *Update & restart*, headless; an exit code."""
-    from scanpath_studio import desktop_update, updates
+    import desktop_update
+
+    from scanpath_studio import updates
 
     feed = os.environ.get(desktop_update.FEED_ENV, "").strip()
     latest = (lambda: desktop_update.feed_release(Path(feed))) if feed else None
@@ -517,7 +521,7 @@ def update() -> int:
 def _note_update_start() -> None:
     """Tell a waiting update helper that this launch is the new version."""
     try:
-        from scanpath_studio import desktop_update
+        import desktop_update
 
         desktop_update.note_start()
     except Exception:
@@ -530,7 +534,7 @@ def _confirm_boot_when_ready(port: int) -> None:
     if not _wait_for_server(f"http://127.0.0.1:{port}/_stcore/health"):
         return
     try:
-        from scanpath_studio import desktop_update
+        import desktop_update
 
         desktop_update.note_boot()
     except Exception:

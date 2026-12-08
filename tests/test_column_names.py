@@ -931,12 +931,12 @@ def test_a_column_called_like_a_fixed_sort_option_names_its_column():
 
 
 def test_the_word_matrix_names_its_rows_as_the_dataset_does():
-    from scanpath_studio import plots
+    from scanpath_studio import corpus_figures
 
     df = pd.DataFrame(
         {"participant_id": ["p1", "p2"], "word_id": [0, 0], "value": [1.0, 2.0]}
     )
-    fig = plots.make_word_matrix_heatmap(
+    fig = corpus_figures.make_word_matrix_heatmap(
         df,
         row_col="participant_id",
         row_label="RECORDING_SESSION_LABEL",
@@ -946,7 +946,7 @@ def test_the_word_matrix_names_its_rows_as_the_dataset_does():
         font_family="sans-serif",
     )
     assert fig.layout.yaxis.title.text == "RECORDING_SESSION_LABEL"
-    default = plots.make_word_matrix_heatmap(
+    default = corpus_figures.make_word_matrix_heatmap(
         df,
         row_col="participant_id",
         measure_label="TFD",

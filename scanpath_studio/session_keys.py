@@ -139,6 +139,10 @@ GLOBAL_FIXATION_HOVER_FIELDS = "global_fixation_hover_fields"
 GLOBAL_ORDER_FONT_SIZE = "global_order_font_size"
 # Where the fixation index sits on its marker: above, inside or below.
 GLOBAL_ORDER_LABEL_POSITION = "global_order_label_position"
+GLOBAL_GAZE_HISTORY = "global_gaze_history"
+GLOBAL_GAZE_TRAIL_MS = "global_gaze_trail_ms"
+GLOBAL_GAZE_HOLD = "global_gaze_hold"
+GLOBAL_GAZE_FADE = "global_gaze_fade"
 GLOBAL_ANIM_GRID_STEP_MS = "global_anim_grid_step_ms"
 GLOBAL_ANIM_MAX_FRAMES = "global_anim_max_frames"
 GLOBAL_LINE_SPACING = "global_line_spacing"
@@ -830,6 +834,7 @@ URL_BOUNDED_STATE_KEYS = frozenset(
         GLOBAL_SACCADE_WIDTH,
         GLOBAL_SACCADE_OPACITY,
         GLOBAL_ORDER_FONT_SIZE,
+        GLOBAL_GAZE_TRAIL_MS,
         GLOBAL_ANIM_GRID_STEP_MS,
         GLOBAL_ANIM_MAX_FRAMES,
         GLOBAL_MARKER_SIZE_RANGE,
@@ -1032,6 +1037,10 @@ PLOT_CONFIG_STATE_KEYS = frozenset(
         GLOBAL_ORDER_LABEL_POSITION,
         GLOBAL_BASE_FONT_SIZE,
         # animation
+        GLOBAL_GAZE_HISTORY,
+        GLOBAL_GAZE_TRAIL_MS,
+        GLOBAL_GAZE_HOLD,
+        GLOBAL_GAZE_FADE,
         GLOBAL_ANIM_GRID_STEP_MS,
         GLOBAL_ANIM_MAX_FRAMES,
         # canvas_px + axes

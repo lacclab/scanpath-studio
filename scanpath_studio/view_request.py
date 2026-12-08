@@ -75,6 +75,8 @@ class CompareTarget:
     #: files with ``schemas`` does not repeat (`upload_caveats`), said of "this
     #: dataset"; the snippet's notes name it as B's.
     caveats: tuple[str, ...] = ()
+    #: B supplies only sample rows, so its recipe can omit word and fixation files.
+    samples_only: bool = False
 
 
 @dataclass(frozen=True)

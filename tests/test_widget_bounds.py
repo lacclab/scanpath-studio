@@ -76,7 +76,15 @@ _NOT_DRAWN_HERE: dict[str, str] = {
 @pytest.mark.timeout(300)
 def test_each_number_control_holds_the_links_range():
     ranges: dict[str, tuple[float, float]] = {}
-    for state in ({}, {"single_compare_toggle": True}, {"single_animate": True}):
+    for state in (
+        {},
+        {"single_compare_toggle": True},
+        {
+            "single_animate": True,
+            "global_gaze_history": "trail",
+            "global_show_raw_gaze": True,
+        },
+    ):
         ranges.update(_ranges(**state))
     wrong = {
         key: (drawn, url_state._URL_BOUNDED[key])

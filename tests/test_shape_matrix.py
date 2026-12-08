@@ -287,7 +287,11 @@ def _static(shape: Shape, tmp_path: Path) -> None:
 def _replay(shape: Shape, tmp_path: Path) -> None:
     words, fixations, raw_gaze = shape.load()
     reading = _pool(words, fixations, raw_gaze)[0]
-    fig = api.animate_scanpath(words, fixations, *reading)
+    fig = api.animate_scanpath(words, fixations, *reading, raw_gaze=raw_gaze)
+    if not shape.readings[reading]:
+        assert any(trace.name == "Raw gaze" for trace in fig.data)
+        assert fig.frames
+        return
     # The last frame shows every fixation of the replay, as its first trace.
     assert len(fig.frames[-1].data[0].x) == shape.readings[reading]
 
@@ -430,17 +434,9 @@ SURFACES = {
 
 #: The cells that are not meant to work: what the refusal must say, and why.
 UNSUPPORTED: dict[tuple[str, str], tuple[str, str]] = {
-    ("raw gaze only", "replay"): (
-        "no fixations to replay",
-        "a replay plays fixations, and nothing derives fixations from samples",
-    ),
     ("raw gaze only", "compare"): (
         "compares two readings' fixations",
         "a comparison draws two readings' fixations, which raw gaze alone lacks",
-    ),
-    ("raw gaze only", "render replay"): (
-        "fixation",
-        "a replay plays fixations, and nothing derives fixations from samples",
     ),
     ("raw gaze only", "render compare"): (
         "fixation",

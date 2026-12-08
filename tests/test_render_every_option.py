@@ -158,6 +158,10 @@ NON_DEFAULT = {
     "word_box_line_opacity": 0.4,
     "illustration_text": "Schematic",
     # The replay's own.
+    "gaze_history": "trail",
+    "gaze_trail_ms": 450,
+    "gaze_hold": True,
+    "gaze_fade": True,
     "anim_grid_step_ms": 50.0,
     "anim_max_frames": 200,
     "grow_fixations": True,
@@ -656,7 +660,7 @@ def test_the_co_animation_flags_reach_animate_scanpath(monkeypatch):
     assert seen["show_legend"] is True
     assert seen["compare_stimulus"] == "b"
     assert seen["fixation_opacity"] == 0.5
-    assert seen["fixations_b"] is not None
+    assert seen["trial_b"] == OTHER
 
 
 # ---------------------------------------------------------------------------

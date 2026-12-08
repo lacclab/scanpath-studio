@@ -562,7 +562,7 @@ class TestCoAnimationDrawsOneSecondReading:
         # Column by column, so `fixations` stays the same object.
         for column in fixations.columns:
             fixations[column] = reordered[column].to_numpy()
-        _, fix_b = api._second_reading(words, fixations, None, None, self._B)
+        _, fix_b, _ = api._second_reading(words, fixations, None, None, self._B)
         assert set(zip(fix_b["participant_id"], fix_b["trial_id"])) == {self._B}
 
     def test_b_frames_holding_several_trials_ask_for_trial_b(self):

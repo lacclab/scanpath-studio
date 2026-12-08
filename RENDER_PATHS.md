@@ -36,7 +36,7 @@ views above. A setting that is not a figure option says where it applies.
 | setting (`viz_settings` name) | notes |
 | --- | --- |
 | `word_box_*` (colour, line / fill opacity) | Compare outlines each reading's boxes in its own `cmp{idx}_box_color` (its scanpath colour by default); each style can also override the fill and opacities |
-| `show_fix` | Hiding fixation markers also hides their indices and highlights. Saccades keep their recorded timing in the replay. A replay keeps fixations or saccades on: the app greys the last one and the API and `render` refuse both off. |
+| `show_fix` | Hiding fixation markers also hides their indices and highlights. Saccades keep their recorded timing in the replay. A replay can also show timestamped raw gaze alone. |
 | `show_saccade_arrows`, `saccade_arrow_size`, `saccade_opacity` | One figure-wide value in Compare. A reading chart on any axes can connect visible fixations in order, with markers on or off; a fixation with no value on an axis is left out, and the line joins its neighbours. It draws the line with the uniform line colour, dash, width and opacity. Arrows and saccade classes apply to screen coordinates. |
 | `legend_layout` | Animate and Compare have no saccade-type legend to place. `plots.apply_legend_layout`; one `legend_<kind>=SPOT[,ARR][,SIZE]` link param per moved legend, `render --legend` |
 | Global fixation index color, marker color, opacity and hollow markers, saccade color / style / width | Compare and the co-animation use the per-scanpath `cmp{idx}_*` styles; fixation indices use each scanpath's fixation color |
@@ -52,7 +52,8 @@ views above. A setting that is not a figure option says where it applies.
 | `fixation_snap_to_line` / `_position`, Arc saccades | The linear-reading schematic |
 | saccade colour by type, `saccade_classes` | Reading-class colouring is static-only; Compare filters classes per scanpath |
 | heatmap (`show_heatmap`, metric / norm / colour scale / range / opacity) | Compare shows word boxes with a scale shared by A and B. Word counts and dwell use recorded word assignments when mapped, and box geometry otherwise. Logarithmic legends label the original units. |
-| raw gaze (`show_raw_gaze`, size / opacity) | Compare draws each reading's samples in its scanpath's colour |
+| raw gaze (`show_raw_gaze`, size / opacity) | Animate shows the current point, a timed trail, or full history. Compare and co-replay use each reading's own colour. |
+| `gaze_history`, `gaze_trail_ms`, `gaze_hold`, `gaze_fade` | Animate and co-animation. Hold applies to the current point, length to the trail, and fading to either history. HTML and movie exports honour the selected display. |
 | stimulus image (`background_image*`, opacity / offset / scale) | Split layouts get one image per panel |
 | `highlight_column`, `highlight_text_color`, `text_color` | *Mark text* and *Underline* need visible labels. Underlines follow individual words and redaction blocks in the text color. *Mark border* outlines the selected stimulus even with labels and ordinary word boxes hidden. Split panels each draw their own span. A co-replay draws A for Both or A, and B for B. |
 | `redact_text` | `plots.redact_word_text` masks the words at each builder's entry; the blocks take the text / highlight colour |

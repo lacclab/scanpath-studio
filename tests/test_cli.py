@@ -1301,8 +1301,7 @@ def test_render_animate_with_compare_co_animates(tmp_path, monkeypatch):
         ]
     )
     assert out.exists()
-    assert seen.get("fixations_b") is not None and not seen["fixations_b"].empty
-    assert seen.get("words_b") is not None
+    assert seen["trial_b"] == (_SAMPLE_PARTICIPANT, _SAMPLE_TRIAL_B)
 
 
 def test_render_animate_compare_rejects_two_screens(tmp_path):

@@ -350,15 +350,12 @@ def _participant_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.tabs import render_per_reader_tab
+    from scanpath_studio.tabs import CorpusContext, render_per_reader_tab
 
     render_per_reader_tab(
-        st.session_state["words"],
-        pd.DataFrame(),
-        viz_settings={},
-        canvas_width=700,
-        base_font_size=14,
-        font_family="Arial",
+        CorpusContext(
+            st.session_state["words"], pd.DataFrame(), {}, 700, 460, 14, "Arial"
+        )
     )
 
 

@@ -26,6 +26,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from .session_keys import CorpusSection
+
 #: What a recipe is, so a script can tell it from the figure settings file.
 RECIPE_KIND = "scanpath-studio/analysis-recipe"
 #: Bumped when a field changes meaning; adding a field does not bump it.
@@ -33,9 +35,9 @@ RECIPE_VERSION = 1
 
 OVERVIEW_VIEW = "Mean and range"
 REPLAYABLE_VIEWS = (
-    ("Overview", OVERVIEW_VIEW),
-    ("Per text", "Cohort profile"),
-    ("Groups", "Difference word profile"),
+    (CorpusSection.OVERVIEW, OVERVIEW_VIEW),
+    (CorpusSection.PER_TEXT, "Cohort profile"),
+    (CorpusSection.GROUPS, "Difference word profile"),
 )
 
 #: What the recipe deliberately leaves out, written into every one.
@@ -553,7 +555,7 @@ def analysis_recipe_table(
         else _legacy_selection(filters)
     )
     words = _select_words(words, fixations, selection, metadata, annotations, raw_gaze)
-    if view == ("Overview", OVERVIEW_VIEW):
+    if view == (CorpusSection.OVERVIEW, OVERVIEW_VIEW):
         if a.get("aggregation") != "mean" or set(a) - {
             "section",
             "view",

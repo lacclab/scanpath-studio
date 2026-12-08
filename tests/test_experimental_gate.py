@@ -18,6 +18,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import api, constants, controls, corpus_navigation, feedback, tabs
+from scanpath_studio.session_keys import CorpusSection
 from tests.conftest import APP_SCRIPT, SUBTAB_KEY, pin_view
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -428,8 +429,10 @@ class TestPerSentenceGate:
         from streamlit.testing.v1 import AppTest
 
         calls = []
-        monkeypatch.setattr(
-            tabs, "_render_per_sentence_tab", lambda *a, **k: calls.append(1)
+        monkeypatch.setitem(
+            tabs._SECTION_VIEWS,
+            CorpusSection.PER_SENTENCE,
+            lambda *a, **k: calls.append(1),
         )
         at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
         pin_view(at, "Corpus Analysis")
@@ -440,6 +443,17 @@ class TestPerSentenceGate:
         assert destination.options == ["Texts", "Participants", "Groups"]
         assert destination.value == "Texts"
         assert calls == []
+
+
+#: The Corpus Analysis views built on numbers the app works out from the
+#: fixations: reading speed, regression rate, landing positions, the summary
+#: tables.
+_COMPUTED_VIEWS = {
+    "Reading summary",
+    "Progressive vs regressive",
+    "Landing-position curve",
+    "Participant summary table",
+}
 
 
 class TestComputedMeasuresGate:
@@ -515,7 +529,21 @@ class TestComputedMeasuresGate:
         assert not at.exception, at.exception
         views = set(at.selectbox(key=view_key).options)
         assert views, "no views offered"
-        assert not views & tabs._COMPUTED_READER_VIEWS
+        assert not views & _COMPUTED_VIEWS
+
+    def test_the_registries_flag_the_computed_views(self):
+        flagged = {
+            view.name
+            for views in (
+                tabs._TEXT_VIEWS,
+                tabs._READER_VIEWS,
+                tabs._GROUP_VIEWS,
+                tabs._GROUPS_VIEWS,
+            )
+            for view in views
+            if view.computed
+        }
+        assert flagged == _COMPUTED_VIEWS
 
     def test_a_session_on_a_hidden_view_falls_back(self):
         at = AppTest.from_file(APP_SCRIPT)

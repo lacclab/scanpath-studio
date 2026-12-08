@@ -1596,16 +1596,11 @@ def test_equal_group_labels_keep_both_groups():
 
 def _aoi_only_groups_app():
     from scanpath_studio import api
-    from scanpath_studio.tabs import render_group_comparison_tab
+    from scanpath_studio.tabs import CorpusContext, render_group_comparison_tab
 
     words, fixations = api.load_sample_data(names="canonical")
     render_group_comparison_tab(
-        words,
-        fixations.iloc[:0],
-        viz_settings={},
-        canvas_width=2560,
-        base_font_size=16,
-        font_family="Arial",
+        CorpusContext(words, fixations.iloc[:0], {}, 2560, 1440, 16, "Arial")
     )
 
 

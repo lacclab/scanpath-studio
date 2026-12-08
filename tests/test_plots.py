@@ -2680,7 +2680,10 @@ class TestPlotEnhancements:
             & (words["screen_id"] == "Paragraph")
         ]
         fig = go.Figure()
-        plots._add_word_label_trace(fig, trial, base_font_size=12, font_family="mono")
+        settings = plots.FigureSettings(
+            canvas_width=1920, canvas_height=1080, base_font_size=12, font_family="mono"
+        )
+        fig.add_traces(plots._word_label_traces(fig, trial, settings, 12))
         trace = next(t for t in fig.data if t.name == "words")
         first = trial.iloc[0]
         assert (first["text"], first["x"], first["width"]) == ("Robert", 358, 133)

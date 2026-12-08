@@ -235,10 +235,13 @@ class TestDependentConsumers:
             plots.go.Figure(),
             words,
             fixations,
-            weights=None,
-            heatmap_colorscale="Viridis",
-            heatmap_range=None,
-            show_colorbars=False,
+            plots.FigureSettings(
+                canvas_width=1920,
+                canvas_height=1080,
+                base_font_size=12,
+                heatmap_colorscale="Viridis",
+                show_heatmap_colorbar=False,
+            ),
         )
         outlines = {(s["x0"], s["x1"]) for s in plots.build_word_boxes(words)}
         rects = {(s["x0"], s["x1"]) for s in shapes if "heatmap" in s["name"]}
@@ -256,10 +259,13 @@ class TestDependentConsumers:
             plots.go.Figure(),
             words,
             _fixation(491.0, timestamp_ms=0.0),
-            weights=None,
-            heatmap_colorscale="Viridis",
-            heatmap_range=None,
-            show_colorbars=False,
+            plots.FigureSettings(
+                canvas_width=1920,
+                canvas_height=1080,
+                base_font_size=12,
+                heatmap_colorscale="Viridis",
+                show_heatmap_colorbar=False,
+            ),
         )
         rects = [(s["x0"], s["x1"]) for s in shapes if "heatmap" in s["name"]]
         assert rects == [(491.0, 662.0)]
@@ -309,7 +315,10 @@ class TestTheGlyphsStayWhereTheStimulusHadThem:
 
         words = _tiling_words()
         fig = plots.go.Figure()
-        plots._add_word_label_trace(fig, words, base_font_size=12, font_family="mono")
+        settings = plots.FigureSettings(
+            canvas_width=1920, canvas_height=1080, base_font_size=12, font_family="mono"
+        )
+        fig.add_traces(plots._word_label_traces(fig, words, settings, 12))
         (trace,) = [t for t in fig.data if t.name == "words"]
         assert trace.x[0] == pytest.approx(424.5)
 

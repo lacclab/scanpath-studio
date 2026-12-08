@@ -4348,7 +4348,7 @@ def hover_field_options(
     )
     available = user_columns(frame)
     if words and {"x", "y", "height"} <= set(frame.columns):
-        available.append("line_idx")  # geometry-derived in plots._add_word_label_trace
+        available.append("line_idx")  # geometry-derived in plots._word_label_hover
     result: list[str] = []
     for column in [*preferred, *available]:
         if column in available and column != "image_path" and column not in result:

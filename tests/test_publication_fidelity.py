@@ -267,29 +267,25 @@ def test_dwell_uses_recorded_ids_including_blanks_and_batches_the_same_colors(
 
     monkeypatch.setattr(plotly.colors, "sample_colorscale", spy)
     static = go.Figure()
-    rects = plots._add_word_level_heatmap(
-        static,
-        words,
-        fixations,
-        weights=fixations.duration_ms,
+    settings = plots.FigureSettings(
+        canvas_width=1920,
+        canvas_height=1080,
+        base_font_size=12,
+        heatmap_metric="duration_ms",
         heatmap_colorscale="Viridis",
         heatmap_range=(0, 200),
         heatmap_norm="Log",
-        show_colorbars=True,
     )
-    values, low, high, title = plots._comparison_word_heatmap_data(
+    rects = plots._add_word_level_heatmap(static, words, fixations, settings)
+    heatmap = plots._comparison_word_heatmap_data(
         [(words, fixations)],
         metric="duration_ms",
         heatmap_range=(0, 200),
         heatmap_norm="Log",
     )
+    values, low, high, title = heatmap
     compare = plots._comparison_heatmap_shapes(
-        words,
-        values[0],
-        heatmap_colorscale="Viridis",
-        heatmap_norm="Log",
-        z_min=low,
-        z_max=high,
+        words, values[0], "Viridis", heatmap, settings
     )
     assert compare == rects
     assert calls == [2, 2]

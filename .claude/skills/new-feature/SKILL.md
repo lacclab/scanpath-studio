@@ -29,7 +29,7 @@ just the UI. Follow the matching recipe, then close out with the checklist.
 **New figure type**
 1. Add a `make_*_figure` function in `plots.py` using the helpers
    `_compute_axis_ranges`, `_compute_marker_sizes`, `_saccade_segments`,
-   `_add_word_label_trace` — or, for a Corpus Analysis chart over many
+   `_add_word_labels` — or, for a Corpus Analysis chart over many
    readings, in `corpus_figures.py`.
 2. Wire it into a view via `tabs.py` (spatial figures through
    `tabs._render_true_scale_chart`).

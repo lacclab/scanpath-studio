@@ -15,7 +15,7 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import MISSING, dataclass, field, fields, replace
 from decimal import Decimal, InvalidOperation
 from types import MappingProxyType
-from typing import Any, SupportsFloat, assert_never
+from typing import Any, Literal, SupportsFloat, assert_never
 
 from .constants import (
     CAPTION_FONT_SIZE_BOUNDS,
@@ -1270,6 +1270,16 @@ def _parse_choice(option: Choice, label: str, value: object) -> str:
     raise ValueError(
         f"Unknown {label} {value!r}; choose one of {', '.join(option.values)}."
     )
+
+
+ComparisonWindow = tuple[int, int] | Literal["all"]
+
+
+def comparison_window(value: object) -> ComparisonWindow | None:
+    """B's own fixation window, including a full reading beside a cropped A."""
+    if isinstance(value, str) and value == "all":
+        return "all"
+    return fixation_window(value) if value is not None else None
 
 
 def fixation_window(value: object, *, order_bounds: bool = False) -> tuple[int, int]:

@@ -2057,8 +2057,9 @@ def cli_snippet(
         lo, hi = state.fix_index_range
         argv += ["--fix-index-range", f"{int(lo)}:{int(hi)}"]
     if state.fix_index_range_b and state.mode.compares and state.compare is not None:
-        lo, hi = state.fix_index_range_b
-        argv += ["--fix-index-range-b", f"{int(lo)}:{int(hi)}"]
+        window = state.fix_index_range_b
+        value = "all" if window == "all" else f"{window[0]}:{window[1]}"
+        argv += ["--fix-index-range-b", value]
     # A raw-gaze-only source's input flags *are* its --raw-gaze.
     if _draws_primary_raw_gaze(state) and source.kind != SOURCE_RAW_GAZE:
         argv += _raw_gaze_cli(source)

@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlencode
 
+from .figure_fields import ComparisonWindow
 from .figure_mode import Mode
 from .link_fields import LINK_ALIASES
 
@@ -107,7 +108,7 @@ class ViewRequest:
     fix_index_range: tuple[int, int] | None = None
     #: Scanpath B's own window (``compare_scanpaths`` /
     #: ``animate_scanpath``'s ``fix_index_range_b``); only beside a ``compare``.
-    fix_index_range_b: tuple[int, int] | None = None
+    fix_index_range_b: ComparisonWindow | None = None
     illustration_label: str = "auto"
     drift_correction: str | None = None
     drift_connectors: bool = False
@@ -165,8 +166,7 @@ class ViewRequest:
             out.append(("fix_index_range", (int(lo), int(hi))))
         # B's own window, on both builders that draw a B.
         if self.fix_index_range_b and self.mode.compares and self.compare is not None:
-            lo, hi = self.fix_index_range_b
-            out.append(("fix_index_range_b", (int(lo), int(hi))))
+            out.append(("fix_index_range_b", self.fix_index_range_b))
         # The disclosure is a rail choice, not a derived value: `illustration_reasons`
         # (what the app resolved it to) is in `_DERIVED_SETTINGS`, so without the
         # *label mode* the snippet would silently re-derive at "auto" and disagree

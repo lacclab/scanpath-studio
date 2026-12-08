@@ -1,0 +1,1 @@
+A draft file, analysis recipe, cohort snapshot, saved work or EyeLink study folder from a newer version of Scanpath Studio now says it comes from a newer version, names both format versions and says to update, in place of the message each one gave before.

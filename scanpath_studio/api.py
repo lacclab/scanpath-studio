@@ -3591,17 +3591,6 @@ def render_parent_trial(
     return rendered
 
 
-#: Layout names `compare_scanpaths` accepts, mapped to the builder's spelling.
-#: Hyphens are accepted so `cli.render --compare-layout side-by-side`, the share
-#: link's `cmp_layout`, and this function all name the layout the same way.
-_COMPARE_LAYOUTS = {
-    "overlay": "overlay",
-    "side_by_side": "side_by_side",
-    "side-by-side": "side_by_side",
-    "stacked": "stacked",
-}
-
-
 def _compare_setup(
     setup: SetupSnapshot | None,
     canvas_size: tuple[int, int] | None,
@@ -3735,8 +3724,9 @@ def compare_scanpaths(
             one dataset; across datasets it is A's. Passing it turns the layer on;
             ``show_raw_gaze=False`` keeps it off.
         raw_gaze_b: B's samples, across datasets.
-        layout: ``"overlay"``, ``"side_by_side"`` (``"side-by-side"`` also works) or
-            ``"stacked"``.
+        layout: ``"overlay"``, ``"side_by_side"`` or ``"stacked"``, in any
+            spelling the app's menu or a link takes (``"side-by-side"``,
+            ``"Side by side"``).
         compare_stimulus: Whose word boxes and text an overlay draws: ``"both"``,
             ``"a"`` or ``"b"``. Two datasets' boxes coincide only when the text is
             identical. Split layouts ignore it, since each panel draws its own.
@@ -3796,12 +3786,8 @@ def compare_scanpaths(
         separate_self_compare,
     )
 
-    resolved_layout = _COMPARE_LAYOUTS.get(str(layout).strip().lower())
-    if resolved_layout is None:
-        raise ValueError(
-            f"Unknown compare layout {layout!r}; choose one of "
-            f"{', '.join(sorted(set(_COMPARE_LAYOUTS.values())))}."
-        )
+    # Any spelling the app, a link or `render --compare-layout` takes.
+    resolved_layout = parse("layout", layout)
     _reject_unknown_options(
         figure_overrides,
         _COMPARISON_FIGURE_PARAMS | {"palette"},

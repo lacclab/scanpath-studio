@@ -6607,7 +6607,7 @@ def dropped_columns(
     *,
     keep: set | None = None,
     schema: dict | None = None,
-) -> list:
+) -> list[str]:
     """Original source columns discarded during normalization (sorted).
 
     Pass ``keep`` (the set handed to ``normalize_words``/``normalize_fixations``,

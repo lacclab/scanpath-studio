@@ -103,6 +103,8 @@ scanpath_studio/
 │  ├─ experimental_setup.py
 │  │                     display-geometry conversions + `SetupSnapshot` with per-group provenance
 │  ├─ persistence.py     the on-device recovery cache (loopback / desktop only)
+│  ├─ documents.py       the versioned JSON files read back (settings, designs, drafts, recipes,
+│  │                     snapshots, the cache and study manifests): `DocumentFormat`, `decode`
 │  ├─ data_health.py     the Data page's *Data checks* (experimental)
 │  ├─ synthetic.py       the hand-built ground-truth trial and the example import pair
 │  └─ update_sample_data.py, onestop_shard.py
@@ -504,10 +506,24 @@ bounds or choices and the views it changes. The API's accepted options, the
 docs' option table, the value parsing and the Code snippet's view filter are
 read from that entry, so a new option is declared there once.
 
-Every figure option also needs a `render` flag and a `code_snippet` emitter:
-`tests/test_render_every_option.py` sets each option off its default and fails
-on one the Share → Code snippet cannot reproduce, or whose command does not
-reach the builder.
+Every figure option also needs a `render` flag and a `code_snippet` emitter.
+For an option whose flag is spelled after it and whose value is one switch,
+number, colour, choice, column, text or pair of numbers, both are generated
+from its entry (`code_snippet.FIELD_FLAGS`): the flag's name from the field's,
+its value name, choices, bounds and help from the entry (`help`, `metavar`,
+`integer`), a switch's flag the one that changes its default. Give such an
+entry its `help`. A blank colour, column or text value (`--name ''`) reaches
+the builder as `''` unless the option is listed in `cli._NONE_WHEN_EMPTY` (it
+means the option's `None`) or `cli._DEFAULT_WHEN_EMPTY` (it leaves the
+default); such a value that needs a check beyond its field's (a Plotly colour
+scale, a fill colour with RGB channels) gets its argparse `type` in
+`cli._FLAG_TYPES`. Write a flag and emitter by hand (`cli.py`,
+`code_snippet._EMITTERS_BY_HAND`) only for another spelling or a composite
+value; give a hand-written flag that takes one number or one choice its
+field's reader (`type=_field_type(name)`, or `_choice_type(name)` with
+`choices=_cli_choices(name)`). `tests/test_render_every_option.py` sets each
+option off its default and fails on one the Share → Code snippet cannot
+reproduce, or whose command does not reach the builder.
 
 What else fails when a surface is missed:
 - `tests/test_saved_state_contract.py`: a key a link carries but the settings

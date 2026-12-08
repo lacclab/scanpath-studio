@@ -32,6 +32,7 @@ from pandas.api.types import union_categoricals
 
 from scanpath_studio import constants
 from scanpath_studio import progress as progress_mod
+from scanpath_studio.documents import DocumentError, DocumentFormat, decode, envelope
 from scanpath_studio.file_lock import file_lock
 
 EDF2ASC_ENV = "SCANPATH_EDF2ASC"
@@ -1450,6 +1451,12 @@ def session_tables(
 PARSER_VERSION = 5
 MANIFEST_VERSION = 1
 _MANIFEST = "manifest.json"
+STUDY_MANIFEST = DocumentFormat(
+    name="study folder",
+    version=MANIFEST_VERSION,
+    not_this="The study folder's manifest.json is not one Scanpath Studio wrote.",
+    version_key="version",
+)
 # The per-participant tables of a study folder, one subfolder each.
 _STUDY_TABLES = ("fixations", "words", "trial_metadata", "raw_gaze")
 #: Sessions read at once by default with raw gaze: reading one session's
@@ -1574,13 +1581,13 @@ def _check_participant(pid: str, where: str) -> str:
 def _read_manifest(study_dir: Path) -> dict:
     path = study_dir / _MANIFEST
     if not path.is_file():
-        return {"version": MANIFEST_VERSION, "display": None, "sessions": {}}
-    manifest = json.loads(path.read_text(encoding="utf-8"))
-    if manifest.get("version") != MANIFEST_VERSION:
-        raise ValueError(
-            f"{path} has manifest version {manifest.get('version')}; this version "
-            f"of Scanpath Studio reads version {MANIFEST_VERSION}."
+        return envelope(STUDY_MANIFEST, {"display": None, "sessions": {}})
+    try:
+        manifest: dict = decode(
+            STUDY_MANIFEST, json.loads(path.read_text(encoding="utf-8"))
         )
+    except DocumentError as exc:
+        raise DocumentError(f"{study_dir}: {exc}", newer=exc.newer) from exc
     for pid in manifest.get("sessions", {}):
         _check_participant(pid, f"a session in {path}")
     return manifest

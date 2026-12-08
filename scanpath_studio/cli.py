@@ -24,51 +24,58 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from importlib import resources
 from pathlib import Path
+from typing import assert_never
 
 import pandas as pd
 
 from . import __version__
 from . import column_names as _cn
 from .code_snippet import (
+    FIELD_FLAGS,
     SOURCE_DEMO,
     SOURCE_MULTIPLEYE,
     SOURCE_ONESTOP,
     SOURCE_POTEC,
     SnippetSource,
+    field_flag,
     option_flags,
     source_canvas,
 )
 from .constants import (
-    DEFAULT_FADE_OPACITY,
     DEFAULT_FIXATION_COLOR,
-    DEFAULT_FIXATION_COLORSCALE,
-    DEFAULT_FIXATION_SYMBOL,
-    DEFAULT_GROW_START,
-    DEFAULT_HEATMAP_COLORSCALE,
-    DEFAULT_SACCADE_WIDTH,
     DEFAULT_SNAP_POSITION,
     DEFAULT_STIMULUS_IMAGE_PATTERN,
     FIXATION_FLAG_CATEGORIES,
     FIXATION_FLAG_MARKERS,
     FIXATION_FLAG_MODES,
-    FIXATION_SYMBOLS,
     FONT_FAMILY,
     SACCADE_CLASS_COLORS,
     SACCADE_CLASS_EDITABLE,
     SACCADE_CLASS_ORDER,
-    SACCADE_COLOR,
     SACCADE_DASH_OPTIONS,
-    SACCADE_WIDTH_BOUNDS,
-    UNIFORM_COLOR_FIELD,
     drift_correction_enabled,
     eyelink_import_enabled,
     multipleye_format_enabled,
     palette_settings,
 )
 from .figure_fields import BY_NAME as FIELDS_BY_NAME
-from .figure_fields import INDEX_LABEL_OPTIONS, MARK_OPACITIES, STYLE_KEY_FIELDS
-from .figure_fields import bounds as field_bounds
-from .figure_fields import choices as field_choices
+from .figure_fields import (
+    REPLAY,
+    STYLE_KEY_FIELDS,
+    Choice,
+    Color,
+    Column,
+    Composite,
+    Context,
+    Many,
+    Number,
+    Pair,
+    Switch,
+    Text,
+    cli_choice,
+)
+from .figure_fields import choice as field_choice
+from .figure_fields import default as field_default
 from .figure_fields import help_text as field_help
 from .figure_fields import parse as parse_field
 from .figure_fields import parse_text as parse_field_text
@@ -216,22 +223,23 @@ def _field_type(name: str) -> Callable[[str], object]:
     return read
 
 
-def _bounds_text(name: str) -> str:
-    """The number option ``name``'s limits as a help string writes them."""
-    lo, hi = field_bounds(name)
-    return f"{lo:g}–{hi:g}"
+def _choice_type(name: str) -> Callable[[str], str]:
+    """An argparse ``type`` reading the choice option ``name`` in any spelling
+    or alias, as its command-line spelling. A value it does not know is left
+    as it is, for the flag's ``choices`` to refuse with the spellings."""
+
+    def read(value: str) -> str:
+        try:
+            return cli_choice(parse_field(name, value))
+        except ValueError:
+            return value
+
+    return read
 
 
-def _add_field_flag(group: argparse._ArgumentGroup, name: str) -> None:
-    """The flag `figure_fields` describes for the option ``name``."""
-    option = FIELDS_BY_NAME[name]
-    group.add_argument(
-        "--" + name.replace("_", "-"),
-        type=_field_type(name),
-        metavar=option.metavar,
-        choices=field_choices(name),
-        help=option.help,
-    )
+def _cli_choices(name: str) -> list[str]:
+    """The choice option ``name``'s values as a command line spells them."""
+    return [cli_choice(value) for value in field_choice(name).values]
 
 
 #: A help string's "(default: …)": a figure option's default is given on its
@@ -301,6 +309,72 @@ def _fill_color(value: str) -> str:
     except ValueError as exc:
         raise argparse.ArgumentTypeError(str(exc))
     return str(value).strip()
+
+
+#: The checks a generated flag's value gets beyond its field's own: a colour
+#: scale Plotly knows, a fill colour with RGB channels to put an alpha on.
+_FLAG_TYPES: Mapping[str, Callable[[str], str]] = {
+    "fixation_colorscale": _colorscale_name,
+    "heatmap_colorscale": _colorscale_name,
+    "word_box_fill_color": _fill_color,
+}
+
+
+def _add_field_flag(group: argparse._ArgumentGroup, name: str) -> None:
+    """The flag generated from the option ``name``'s `figure_fields` entry
+    (`code_snippet.field_flag`): a switch's flag changes its default, a
+    choice takes its values' command-line spellings, a number is read as a
+    finite one (whole for an ``integer`` entry) and held to the entry's
+    ``bounds`` when it has them. `_field_flag_values` hands its value to the
+    builder."""
+    option = FIELDS_BY_NAME[name]
+    flag = field_flag(name)
+    match option:
+        case Switch():
+            group.add_argument(
+                flag,
+                dest=name,
+                action="store_false" if field_default(name) is True else "store_true",
+                default=None,
+                help=option.help,
+            )
+        case Choice():
+            group.add_argument(
+                flag,
+                type=_choice_type(name),
+                choices=_cli_choices(name),
+                help=option.help,
+            )
+        case Pair():
+            group.add_argument(
+                flag,
+                nargs=2,
+                type=_field_type(name),
+                metavar=option.metavar,
+                help=option.help,
+            )
+        case Number():
+            group.add_argument(
+                flag, type=_field_type(name), metavar=option.metavar, help=option.help
+            )
+        case Color() | Column() | Text():
+            group.add_argument(
+                flag,
+                type=_FLAG_TYPES.get(name, str),
+                metavar=option.metavar,
+                help=option.help,
+            )
+        case Many() | Composite() | Context():
+            raise TypeError(
+                f"No flag is generated for {name}, a {type(option).__name__}."
+            )
+        case _:
+            assert_never(option)
+
+
+def _add_field_flags(group: argparse._ArgumentGroup, *names: str) -> None:
+    for name in names:
+        _add_field_flag(group, name)
 
 
 #: The API keyword each schema flag stands for.
@@ -967,30 +1041,8 @@ def _render_parser() -> argparse.ArgumentParser:
         default=None,
         help="Draw an arrowhead on each saccade (the app's Direction arrows).",
     )
-    viz.add_argument(
-        "--saccade-color",
-        metavar="COLOR",
-        help=f"Saccade line and arrow color, as hex or a CSS name (default: "
-        f"{SACCADE_COLOR}).",
-    )
-    viz.add_argument(
-        "--saccade-style",
-        choices=list(SACCADE_DASH_OPTIONS.values()),
-        help="Saccade line dash style (default: solid).",
-    )
-    viz.add_argument(
-        "--saccade-width",
-        type=float,
-        metavar="PX",
-        help=f"Saccade line width in px, "
-        f"{SACCADE_WIDTH_BOUNDS[0]:g}–{SACCADE_WIDTH_BOUNDS[1]:g} "
-        f"(default: {DEFAULT_SACCADE_WIDTH:g}).",
-    )
-    viz.add_argument(
-        "--saccade-arrow-size",
-        type=float,
-        metavar="PX",
-        help="Size of the --saccade-arrows arrowheads, 4–40 px (default: 12).",
+    _add_field_flags(
+        viz, "saccade_color", "saccade_style", "saccade_width", "saccade_arrow_size"
     )
     viz.add_argument(
         "--saccade-color-by-type",
@@ -1032,13 +1084,7 @@ def _render_parser() -> argparse.ArgumentParser:
         "categorical --color-by and the highlighted fixations. The markers "
         "still draw.",
     )
-    viz.add_argument(
-        "--no-saccade-type-legend",
-        dest="saccade_type_legend",
-        action="store_false",
-        help="With --saccade-color-by-type: hide the Saccade types legend. The "
-        "colored lines still draw.",
-    )
+    _add_field_flag(viz, "saccade_type_legend")
     viz.add_argument(
         "--fix-index-range",
         dest="fix_index_range",
@@ -1056,14 +1102,7 @@ def _render_parser() -> argparse.ArgumentParser:
         "(e.g. is_in_aspan, OneStop's answer span; default: none). "
         "--critical-span-style sets how they are drawn.",
     )
-    viz.add_argument(
-        "--critical-span-style",
-        dest="critical_span_style",
-        choices=("mark-text", "mark-border", "underline", "none"),
-        help="How the --highlight-column words are marked: mark-text recolors "
-        "them, mark-border outlines their boxes, underline underlines each word, none hides the marks "
-        "(default: mark-text).",
-    )
+    _add_field_flag(viz, "critical_span_style")
     viz.add_argument(
         "--fixation-flag",
         dest="fixation_flags",
@@ -1120,7 +1159,7 @@ def _render_parser() -> argparse.ArgumentParser:
     viz.add_argument(
         "--snap-position",
         dest="snap_position",
-        type=float,
+        type=_field_type("fixation_snap_position"),
         metavar="LINES",
         help="Where on its line a snapped fixation sits, in line heights from the "
         "line's middle: 0 centers it, -0.5 is the top edge, 0.5 the bottom edge "
@@ -1142,11 +1181,7 @@ def _render_parser() -> argparse.ArgumentParser:
         "the data shows (e.g. snapped fixations or arced saccades), show "
         "always adds it, and hide leaves it out (default: auto).",
     )
-    viz.add_argument(
-        "--illustration-text",
-        metavar="TEXT",
-        help='The Illustration label\'s text (default: "Illustration · <reasons>").',
-    )
+    _add_field_flag(viz, "illustration_text")
     # Vertical drift correction. The algorithm list below is spelled out
     # for `--help`; `alignment.ALGORITHMS` stays the source of truth (the flag
     # validates against it via _drift_algorithm, and a test pins the two lists
@@ -1191,26 +1226,7 @@ def _render_parser() -> argparse.ArgumentParser:
         "high-contrast. The app's palette names work too. Each --*-color flag "
         "overrides it.",
     )
-    viz.add_argument(
-        "--color-by",
-        metavar="FIELD",
-        help=f"Fixations table column to color the fixations by, e.g. "
-        f"duration_ms, or 'line' for each fixation's text line (same as "
-        f"--color-by-line). Default: '{UNIFORM_COLOR_FIELD}', one color, since "
-        f"marker size already shows duration.",
-    )
-    viz.add_argument(
-        "--fixation-color",
-        metavar="COLOR",
-        help=f"Fixation color when --color-by is '{UNIFORM_COLOR_FIELD}' "
-        f"(default: {DEFAULT_FIXATION_COLOR}).",
-    )
-    viz.add_argument(
-        "--fixation-symbol",
-        choices=list(FIXATION_SYMBOLS),
-        help="Fixation marker shape. Unlike color, shape survives a "
-        f"grayscale print (default: {DEFAULT_FIXATION_SYMBOL}).",
-    )
+    _add_field_flags(viz, "color_by", "fixation_color", "fixation_symbol")
     viz.add_argument(
         "--heatmap-metric",
         metavar="COLUMN",
@@ -1218,70 +1234,23 @@ def _render_parser() -> argparse.ArgumentParser:
         "duration column, under your file's name or as duration_ms, or counts "
         "for the fixation count. Default: duration_ms.",
     )
-    viz.add_argument(
-        "--heatmap-style",
-        choices=["word-boxes", "smoothed"],
-        help="Heatmap style: word-boxes tints each word box, smoothed blurs "
-        "the fixations (default: word-boxes).",
-    )
+    _add_field_flag(viz, "heatmap_style")
     viz.add_argument(
         "--heatmap-sigma",
-        type=float,
+        type=_field_type("heatmap_sigma_px"),
         metavar="PX",
         help="Blur of --heatmap-style smoothed, as a Gaussian σ in px "
         "(default: 2%% of the data's larger span, at least 8 px).",
     )
-    viz.add_argument(
-        "--heatmap-colorscale",
-        metavar="NAME",
-        type=_colorscale_name,
-        help=f"Heatmap color scale, e.g. Greens (default: {DEFAULT_HEATMAP_COLORSCALE}).",
-    )
-    viz.add_argument(
-        "--heatmap-norm",
-        choices=["linear", "log"],
-        help="Heatmap color scaling: linear (default) or log. Log keeps a few "
-        "words with long dwell times from washing out the rest.",
-    )
-    viz.add_argument(
-        "--heatmap-opacity",
-        type=_field_type("heatmap_opacity"),
-        metavar="O",
-        help="Heatmap opacity, 0.05–1.0 (default: 0.5 for word-boxes, or 0.35 "
-        "for a trial with no word boxes; 0.45 for smoothed).",
-    )
-    viz.add_argument(
-        "--fixation-colorscale",
-        metavar="NAME",
-        type=_colorscale_name,
-        help=f"Color scale for --color-by, e.g. Viridis (default: "
-        f"{DEFAULT_FIXATION_COLORSCALE}).",
-    )
-    viz.add_argument(
-        "--marker-size-range",
-        nargs=2,
-        type=int,
-        metavar=("MIN", "MAX"),
-        help="Smallest and largest fixation marker size in px, e.g. 4 12 "
-        "(default: 8 24). A smaller range suits thumbnails.",
-    )
-    viz.add_argument(
-        "--marker-size-scale",
-        choices=("sqrt", "linear", "log", "relative"),
-        help="How duration sets marker size (default: sqrt). sqrt, linear and "
-        "log map --marker-duration-range onto --marker-size-range, so a "
-        "duration gets the same size in every trial, comparison and replay. "
-        "With sqrt, marker area grows with duration. relative stretches each "
-        "figure from its shortest to its longest fixation.",
-    )
-    viz.add_argument(
-        "--marker-duration-range",
-        nargs=2,
-        type=float,
-        metavar=("LO", "HI"),
-        help="The durations in ms that get the smallest and largest marker "
-        "(default: 50 600). Shorter and longer fixations are clamped to them. "
-        "Not used by --marker-size-scale relative.",
+    _add_field_flags(
+        viz,
+        "heatmap_colorscale",
+        "heatmap_norm",
+        "heatmap_opacity",
+        "fixation_colorscale",
+        "marker_size_range",
+        "marker_size_scale",
+        "marker_duration_range",
     )
     viz.add_argument(
         "--duration-size-legend",
@@ -1313,19 +1282,7 @@ def _render_parser() -> argparse.ArgumentParser:
         help="Draw a grid in screen pixels over the scanpath (the app's Axes & "
         "grid → Grid).",
     )
-    viz.add_argument(
-        "--coordinate-grid-spacing",
-        type=float,
-        metavar="PX",
-        help="The grid's major spacing in px. Implies --coordinate-grid. Leave "
-        "it out for an automatic spacing of 1, 2 or 5 × 10ⁿ px.",
-    )
-    viz.add_argument(
-        "--coordinate-grid-font-size",
-        type=int,
-        metavar="PX",
-        help="Size of the coordinate grid's labels, 6–36 px (default: 18).",
-    )
+    _add_field_flags(viz, "coordinate_grid_spacing", "coordinate_grid_font_size")
     # Overlay an image stimulus (a screenshot of the reading screen) under the
     # scanpath: the API's background_image* options on the CLI. Works with
     # --animate too.
@@ -1359,91 +1316,35 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     # The trial's own page, which `--image-root` (or a dataset that
     # ships its pages, like --sample) put on its rows as `image_path`.
-    viz.add_argument(
-        "--show-stimulus-image",
-        action="store_true",
-        help="Draw each trial's stimulus image under the scanpath, from the "
-        "image_path column of its rows, placed at image_x / image_y. "
-        "--image-root fills that column, and --sample ships its images. "
-        "--stimulus-image takes precedence.",
-    )
-    # A flag for every remaining figure option, so the command the Share subtab
-    # prints (`code_snippet._CLI_EMITTERS`) draws the figure rather than naming
-    # what it left out. Each is spelled after its
-    # figure option and takes that option's own value; `_DIRECT_OPTION_FLAGS` /
-    # `_SWITCH_OPTION_FLAGS` below hand them to the builder.
-    for name in MARK_OPACITIES:
-        _add_field_flag(viz, name)
-    viz.add_argument(
-        "--fixation-outline-width",
-        type=float,
-        metavar="PX",
-        help="Outline width around each filled fixation marker, 0–5 px; 0 draws "
-        "none (default: 0.5).",
-    )
-    viz.add_argument(
-        "--fixation-outline-color",
-        metavar="COLOR",
-        help="Color of that outline (default: #111111).",
-    )
-    viz.add_argument(
-        "--hollow-fixations",
-        action="store_true",
-        help="Draw the fixations as outlines instead of filled markers.",
-    )
-    viz.add_argument(
-        "--color-by-line",
-        action="store_true",
-        help="Color each fixation by the text line it lands on, with the lines "
-        "found from the word boxes. Overrides --color-by. Same as --color-by "
-        "line.",
-    )
-    viz.add_argument(
-        "--fixation-color-range",
-        nargs=2,
-        type=float,
-        metavar=("LO", "HI"),
-        help="Fix the --color-by color scale to LO..HI instead of the trial's "
-        "range, so several figures share one scale.",
-    )
-    viz.add_argument(
-        "--heatmap-range",
-        nargs=2,
-        type=float,
-        metavar=("LO", "HI"),
-        help="Fix the heatmap's color scale to LO..HI instead of the trial's range.",
-    )
-    for name in INDEX_LABEL_OPTIONS:
-        _add_field_flag(viz, name)
-    viz.add_argument(
-        "--text-color",
-        metavar="COLOR",
-        help="Stimulus text color (default: #000000).",
-    )
-    viz.add_argument(
-        "--redact-text",
-        action="store_true",
-        help=(
-            "Replace each word with a rounded block in the text color and hide its "
-            "text in tooltips. Preserves the text layout while concealing the words "
-            "(the app's Text → Redact)."
-        ),
-    )
-    viz.add_argument(
-        "--highlight-text-color",
-        metavar="COLOR",
-        help="Color of the --highlight-column words under --critical-span-style "
-        "mark-text (default: #D55E00).",
-    )
-    viz.add_argument(
-        "--span-border-color",
-        metavar="COLOR",
-        help="Box color under --critical-span-style mark-border (default: #000000).",
-    )
-    viz.add_argument(
-        "--background-color",
-        metavar="COLOR",
-        help="Plot background color (default: #ffffff).",
+    _add_field_flag(viz, "show_stimulus_image")
+    # Every figure option has a flag, so the command the Share subtab prints
+    # (`code_snippet._CLI_EMITTERS`) draws the figure rather than naming what
+    # it left out. Those in `code_snippet.FIELD_FLAGS` are generated from
+    # `figure_fields` (`_add_field_flag`) and handed to the builder by
+    # `_field_flag_values`. The rest are written by hand — the flags not
+    # spelled after their option, the composites and the few whose value
+    # needs its own spelling — and handed on by `_DIRECT_OPTION_FLAGS` /
+    # `_SWITCH_OPTION_FLAGS` and `_figure_overrides`. The comparison's and
+    # the replay's own call arguments are passed by name where the builders
+    # are called.
+    _add_field_flags(
+        viz,
+        "fixation_opacity",
+        "saccade_opacity",
+        "fixation_outline_width",
+        "fixation_outline_color",
+        "hollow_fixations",
+        "color_by_line",
+        "fixation_color_range",
+        "heatmap_range",
+        "order_font_size",
+        "order_font_color",
+        "order_label_position",
+        "text_color",
+        "redact_text",
+        "highlight_text_color",
+        "span_border_color",
+        "background_color",
     )
     viz.add_argument(
         "--no-plot-frame",
@@ -1451,54 +1352,15 @@ def _render_parser() -> argparse.ArgumentParser:
         action="store_false",
         help="Leave out the border around the plot area.",
     )
-    viz.add_argument(
-        "--plot-frame-color",
-        metavar="COLOR",
-        help="Color of the border around the plot area (default: #000000).",
-    )
-    viz.add_argument(
-        "--line-spacing",
-        type=float,
-        metavar="N",
-        help="Line spacing, in font sizes: the text's font size is the distance "
-        "between lines ÷ N (default: 3, a blank line above and below).",
-    )
-    viz.add_argument(
-        "--no-scale-text-to-boxes",
-        dest="scale_text_to_boxes",
-        action="store_false",
-        help="Draw the text at --font-size instead of fitting it to the word "
-        "boxes (the app's Fit to word boxes).",
-    )
+    _add_field_flags(viz, "plot_frame_color", "line_spacing", "scale_text_to_boxes")
     viz.add_argument(
         "--word-hover-measure",
         metavar="FIELD",
         help="The reading measure a word's hover shows (default: "
         "total_fixation_duration_ms; '' for none).",
     )
-    viz.add_argument(
-        "--word-heatmap-col",
-        metavar="COLUMN",
-        help="With --heatmap, for a dataset with no fixations: tint each word box "
-        "by this numeric Words table column, e.g. gpt2_surprisal, instead of "
-        "its total fixation duration.",
-    )
-    viz.add_argument(
-        "--word-heatmap-title",
-        metavar="TEXT",
-        help="Color-bar title for --word-heatmap-col (default: Value).",
-    )
-    viz.add_argument(
-        "--x-field",
-        metavar="FIELD",
-        help="Horizontal axis of the static chart (default: x). Choose a numeric fixation "
-        "field, @elapsed_seconds from the first recorded fixation, or a raw sample field "
-        "such as timestamp_ms, sample_index, pupil_area or pupil_diameter.",
-    )
-    viz.add_argument(
-        "--y-field",
-        metavar="FIELD",
-        help="Vertical axis of the static chart (default: y). Takes the same fields as --x-field.",
+    _add_field_flags(
+        viz, "word_heatmap_col", "word_heatmap_title", "x_field", "y_field"
     )
     viz.add_argument(
         "--reverse-x",
@@ -1522,49 +1384,20 @@ def _render_parser() -> argparse.ArgumentParser:
         help="Frame the plot on the data instead of the whole --canvas screen "
         "(the app's Crop to data).",
     )
-    viz.add_argument(
-        "--crop-margin",
-        type=float,
-        metavar="PX",
-        help="The margin around the data, in screen px, when cropping to it "
-        "(default: 5%% of the data's extent, at least 20 px). Implies "
-        "--crop-to-data.",
-    )
+    _add_field_flag(viz, "crop_margin")
     viz.add_argument(
         "--no-fixation-colorbar",
         dest="show_fixation_colorbar",
         action="store_false",
         help="Leave out --color-by's color bar.",
     )
-    viz.add_argument(
-        "--fixation-colorbar-orientation",
-        choices=["vertical", "horizontal"],
-        help="Fixation color bar: beside the plot (vertical, default) or below it.",
-    )
-    viz.add_argument(
-        "--fixation-colorbar-tickangle",
-        type=int,
-        metavar="DEG",
-        help="Fixation color bar: tick-label angle, -90–90 (default: 0).",
-    )
-    viz.add_argument(
-        "--fixation-colorbar-tickfont-size",
-        type=int,
-        metavar="PX",
-        help="Fixation color bar: tick-label size (default: 12).",
-    )
-    viz.add_argument(
-        "--fixation-colorbar-thickness",
-        type=int,
-        metavar="PX",
-        help="Fixation color bar: thickness, 4–40 px (default: 14).",
-    )
-    viz.add_argument(
-        "--fixation-colorbar-length",
-        type=float,
-        metavar="F",
-        help="Fixation color bar: length as a share of the plot's side, 0.1–1.0 "
-        "(default: a third of its height upright, 0.6 of its width lying down).",
+    _add_field_flags(
+        viz,
+        "fixation_colorbar_orientation",
+        "fixation_colorbar_tickangle",
+        "fixation_colorbar_tickfont_size",
+        "fixation_colorbar_thickness",
+        "fixation_colorbar_length",
     )
     viz.add_argument(
         "--no-heatmap-colorbar",
@@ -1572,35 +1405,13 @@ def _render_parser() -> argparse.ArgumentParser:
         action="store_false",
         help="Leave out the heatmap's color bar.",
     )
-    viz.add_argument(
-        "--heatmap-colorbar-orientation",
-        choices=["vertical", "horizontal"],
-        help="Heatmap color bar: beside the plot (vertical, default) or below it.",
-    )
-    viz.add_argument(
-        "--heatmap-colorbar-tickangle",
-        type=int,
-        metavar="DEG",
-        help="Heatmap color bar: tick-label angle, -90–90 (default: 0).",
-    )
-    viz.add_argument(
-        "--heatmap-colorbar-tickfont-size",
-        type=int,
-        metavar="PX",
-        help="Heatmap color bar: tick-label size (default: 12).",
-    )
-    viz.add_argument(
-        "--heatmap-colorbar-thickness",
-        type=int,
-        metavar="PX",
-        help="Heatmap color bar: thickness, 4–40 px (default: 14).",
-    )
-    viz.add_argument(
-        "--heatmap-colorbar-length",
-        type=float,
-        metavar="F",
-        help="Heatmap color bar: length as a share of the plot's side, 0.1–1.0 "
-        "(default: a third of its height upright, 0.6 of its width lying down).",
+    _add_field_flags(
+        viz,
+        "heatmap_colorbar_orientation",
+        "heatmap_colorbar_tickangle",
+        "heatmap_colorbar_tickfont_size",
+        "heatmap_colorbar_thickness",
+        "heatmap_colorbar_length",
     )
     viz.add_argument(
         "--raw-gaze",
@@ -1636,49 +1447,15 @@ def _render_parser() -> argparse.ArgumentParser:
         "auto-detection, in the form --fix-schema takes. Needed only when a "
         "column isn't recognized.",
     )
-    viz.add_argument(
-        "--word-box-color",
-        metavar="COLOR",
-        help="Word-box outline color (default: #6c757d). In a comparison, each "
-        "scanpath's boxes are outlined in its color instead.",
-    )
-    viz.add_argument(
-        "--word-box-line-opacity",
-        type=_field_type("word_box_line_opacity"),
-        metavar="O",
-        help="Word-box outline opacity, 0–1; 0 draws the fill only (default: 1). "
-        "Below 1 the outline color must be #rrggbb, #rgb or rgb(r, g, b).",
-    )
-    viz.add_argument(
-        "--word-box-fill-color",
-        metavar="COLOR",
-        type=_fill_color,
-        help="Word-box fill color, drawn at --word-box-fill-opacity: #rrggbb, "
-        "#rgb or rgb(r, g, b) (default: #646464).",
-    )
-    viz.add_argument(
-        "--word-box-fill-opacity",
-        type=_field_type("word_box_fill_opacity"),
-        metavar="O",
-        help="Word-box fill opacity, 0–1; 0 draws outlines only (default: 0.05).",
-    )
-    viz.add_argument(
-        "--raw-gaze-color",
-        metavar="COLOR",
-        help="Raw gaze sample color (default: #888888). In a comparison, each "
-        "scanpath's samples are drawn in its color instead.",
-    )
-    viz.add_argument(
-        "--raw-gaze-marker-size",
-        type=float,
-        metavar="PX",
-        help="Raw gaze sample size, 1–12 px (default: 4).",
-    )
-    viz.add_argument(
-        "--raw-gaze-opacity",
-        type=_field_type("raw_gaze_opacity"),
-        metavar="O",
-        help="Raw gaze sample opacity, 0.1–1.0 (default: 0.6).",
+    _add_field_flags(
+        viz,
+        "word_box_color",
+        "word_box_line_opacity",
+        "word_box_fill_color",
+        "word_box_fill_opacity",
+        "raw_gaze_color",
+        "raw_gaze_marker_size",
+        "raw_gaze_opacity",
     )
     viz.add_argument(
         "--width",
@@ -1774,22 +1551,18 @@ def _render_parser() -> argparse.ArgumentParser:
     viz.add_argument(
         "--title-size",
         dest="title_font_size",
-        type=int,
+        type=_field_type("title_font_size"),
         metavar="PX",
         help="Size of the --title text, 8–48 px (default: 20).",
     )
     viz.add_argument(
         "--caption-size",
         dest="caption_font_size",
-        type=int,
+        type=_field_type("caption_font_size"),
         metavar="PX",
         help="Size of the --caption text, 6–36 px (default: 13).",
     )
-    viz.add_argument(
-        "--caption-color",
-        metavar="COLOR",
-        help="Color of the --caption text (default: #555555).",
-    )
+    _add_field_flag(viz, "caption_color")
     viz.add_argument(
         "--credit",
         dest="show_credit",
@@ -1807,7 +1580,7 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     viz.add_argument(
         "--playback-speed",
-        type=float,
+        type=_field_type("playback_speed"),
         default=1.0,
         metavar="X",
         help="Animation speed multiplier for --animate (default: 1.0 = real time).",
@@ -1819,50 +1592,18 @@ def _render_parser() -> argparse.ArgumentParser:
         help="With --animate: start the replay paused. By default the HTML "
         "file starts playing when it opens.",
     )
-    viz.add_argument(
-        "--grow-fixations",
-        action="store_true",
-        help="With --animate: the current fixation starts small and reaches "
-        "its full size when its duration has passed.",
+    _add_field_flags(
+        viz,
+        "grow_fixations",
+        "fade_fixations",
+        "grow_start",
+        "fade_opacity",
+        "anim_grid_step_ms",
+        "anim_max_frames",
     )
-    viz.add_argument(
-        "--fade-fixations",
-        action="store_true",
-        help="With --animate: draw the fixations before the current one, their "
-        "numbers and the saccades faded.",
-    )
-    viz.add_argument(
-        "--grow-start",
-        type=float,
-        metavar="SHARE",
-        help="With --grow-fixations: the share of its full size a fixation "
-        f"starts at, {_bounds_text('grow_start')} "
-        f"(default: {DEFAULT_GROW_START:g}).",
-    )
-    viz.add_argument(
-        "--fade-opacity",
-        type=float,
-        metavar="SHARE",
-        help="With --fade-fixations: the share of its opacity what has faded "
-        f"keeps, {_bounds_text('fade_opacity')} "
-        f"(default: {DEFAULT_FADE_OPACITY:g}).",
-    )
-    viz.add_argument(
-        "--anim-grid-step-ms",
-        type=float,
-        default=None,
-        metavar="MS",
-        help="With --animate: one frame per MS of reading time (default: 100). "
-        "A smaller step is smoother and makes a larger file.",
-    )
-    viz.add_argument(
-        "--anim-max-frames",
-        type=int,
-        default=None,
-        metavar="N",
-        help="With --animate: at most N frames (default: 360). A trial too "
-        "long for that many at --anim-grid-step-ms gets a wider step.",
-    )
+    # A generated option not placed above still gets its flag, here.
+    placed = {action.dest for action in parser._actions}
+    _add_field_flags(viz, *(name for name in FIELD_FLAGS if name not in placed))
     # The same reproduction snippet the app's 🔗 Share subtab shows,
     # for the invocation you just typed. Chiefly a *translation*: "I have this
     # render command, give me the Python for my notebook."
@@ -1913,7 +1654,8 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     cmp_group.add_argument(
         "--compare-layout",
-        choices=["overlay", "side-by-side", "stacked"],
+        type=_choice_type("layout"),
+        choices=_cli_choices("layout"),
         default="overlay",
         help="How A and B are arranged (default: overlay). Across two datasets, "
         "an overlay with a screen-position axis (x or y) needs canvases of the "
@@ -1923,7 +1665,8 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     cmp_group.add_argument(
         "--compare-stimulus",
-        choices=["both", "a", "b"],
+        type=_choice_type("compare_stimulus"),
+        choices=_cli_choices("compare_stimulus"),
         default="both",
         help="On an overlay, whose word boxes and text to draw (default: both). "
         "Two datasets' word boxes line up only when the text is the same. "
@@ -2071,91 +1814,65 @@ def _render_parser() -> argparse.ArgumentParser:
     return parser
 
 
-#: Flags whose value *is* the figure option's value, each named after
-#: the option (`--fixation-opacity` → `fixation_opacity`), so they reach the
-#: builder unchanged whenever given.
+#: Hand-written flags whose value *is* the figure option's value, stored under
+#: the option's name, so they reach the builder unchanged whenever given.
 _DIRECT_OPTION_FLAGS = (
     "duration_size_legend",
-    "marker_size_scale",
-    *MARK_OPACITIES,
-    *INDEX_LABEL_OPTIONS,
-    "text_color",
-    "highlight_text_color",
-    "span_border_color",
-    "background_color",
-    "line_spacing",
     "word_hover_measure",
-    "x_field",
-    "y_field",
-    "crop_margin",
-    "fixation_colorbar_tickangle",
-    "fixation_colorbar_tickfont_size",
-    "heatmap_colorbar_tickangle",
-    "heatmap_colorbar_tickfont_size",
-    # Figure design settings.
-    "fixation_colorbar_thickness",
-    "fixation_colorbar_length",
-    "heatmap_colorbar_thickness",
-    "heatmap_colorbar_length",
-    "heatmap_opacity",
-    "saccade_arrow_size",
-    "fixation_outline_width",
-    "fixation_outline_color",
-    "plot_frame_color",
-    "coordinate_grid_font_size",
     "title_font_size",
     "caption_font_size",
-    "caption_color",
-    "illustration_text",
-    "word_box_color",
-    "word_box_line_opacity",
-    "word_box_fill_color",
-    "word_box_fill_opacity",
-    "raw_gaze_color",
-    "raw_gaze_marker_size",
-    "raw_gaze_opacity",
-    "word_heatmap_col",
-    "word_heatmap_title",
 )
 
-#: The direct options whose ``None`` is a choice, written ``''`` on the command
-#: line (`code_snippet._optional_valued`).
+#: The options whose ``None`` is a choice, written ``''`` on the command line.
 _NONE_WHEN_EMPTY = frozenset(
     {"word_hover_measure", "word_heatmap_col", "word_heatmap_title"}
 )
 
-#: The replay-only switches, handed to `animate_scanpath` beside the overrides
-#: (`plot_scanpath` takes neither) and only when set.
-ANIMATION_SWITCHES = ("grow_fixations", "fade_fixations")
-#: …and its valued options, handed over the same way when given.
-ANIMATION_VALUES = ("grow_start", "fade_opacity")
+#: The generated options a blank value leaves at their default rather than
+#: hands to the builder.
+_DEFAULT_WHEN_EMPTY = frozenset({"color_by", "fixation_color", "saccade_color"})
 
 
-def _animation_only(args: argparse.Namespace) -> dict:
+def _field_flag_values(
+    args: argparse.Namespace, *, replay_only: bool
+) -> dict[str, object]:
+    """The values of the flags `_add_field_flag` generated, as builder
+    keywords: only the flags given, a choice in the builder's spelling.
+
+    ``replay_only`` picks the options only a replay takes, which
+    `animate_scanpath` is handed beside the overrides (`plot_scanpath` and
+    `compare_scanpaths` refuse them); otherwise, the rest."""
+    values: dict[str, object] = {}
+    for name in FIELD_FLAGS:
+        option = FIELDS_BY_NAME[name]
+        value = getattr(args, name)
+        if (option.views <= REPLAY) != replay_only or value is None:
+            continue
+        if value == "" and name in _DEFAULT_WHEN_EMPTY:
+            continue
+        if isinstance(option, Choice):
+            value = parse_field(name, value)
+        elif isinstance(option, Pair):
+            value = tuple(value)
+        elif value == "" and name in _NONE_WHEN_EMPTY:
+            value = None
+        values[name] = value
+    return values
+
+
+def _animation_only(args: argparse.Namespace) -> dict[str, object]:
     """The replay-only options a command line sets, as `animate_scanpath`
     keywords."""
-    options = {name: True for name in ANIMATION_SWITCHES if getattr(args, name)}
-    options.update(
-        {
-            name: getattr(args, name)
-            for name in ANIMATION_VALUES
-            if getattr(args, name) is not None
-        }
-    )
-    return options
+    return _field_flag_values(args, replay_only=True)
 
 
-#: …and the switches, as ``option → the value the flag sets``. Passed only when
-#: flipped, so a bare `render` keeps handing the builder its own defaults.
+#: …and the hand-written switches, as ``option → the value the flag sets``.
+#: Passed only when flipped, so a bare `render` keeps handing the builder its
+#: own defaults.
 _SWITCH_OPTION_FLAGS = {
-    "hollow_fixations": True,
-    "redact_text": True,
-    "color_by_line": True,
     "show_fixation_colorbar": False,
     "show_heatmap_colorbar": False,
-    "scale_text_to_boxes": False,
     "fit_to_monitor": False,
-    "show_stimulus_image": True,
     "show_plot_frame": False,
     "show_credit": True,
     "reverse_x_axis": True,
@@ -2591,15 +2308,6 @@ def _parse_fix_index_range(value: str | None) -> tuple | None:
     return (lo, hi)
 
 
-#: `--critical-span-style` choice → the settings vocabulary's own spelling.
-_CRITICAL_SPAN_STYLES = {
-    "mark-text": "Mark text",
-    "mark-border": "Mark border",
-    "underline": "Underline",
-    "none": "None",
-}
-
-
 def _parse_legend_layout(specs: list[str]) -> dict:
     """``["saccades=right,stacked,14"]`` → the ``legend_layout`` dict.
 
@@ -2784,16 +2492,11 @@ def _print_reproduction_code(
     draws_b = kind == "comparison" and bool(args.compare_raw_gaze)
     if (raw_gaze or draws_b) and kind in {"static", "comparison"}:
         settings["show_raw_gaze"] = overrides.get("show_raw_gaze") is not False
-    # These two are passed to `animate_scanpath` beside the overrides rather
-    # than through them, so they never reach `settings` on their own — without
-    # this, a silent drop of two real `figure_options("animation")` keys.
+    # The replay-only options are passed to `animate_scanpath` beside the
+    # overrides rather than through them, so they never reach `settings` on
+    # their own — without this, a silent drop of real
+    # `figure_options("animation")` keys.
     if kind == "animation":
-        for name, value in (
-            ("anim_grid_step_ms", args.anim_grid_step_ms),
-            ("anim_max_frames", args.anim_max_frames),
-        ):
-            if value is not None:
-                settings[name] = value
         settings.update(_animation_only(args))
         # The co-animation's B-side keywords ride `anim_kwargs`, not
         # `overrides`, for the same reason — without this a printed recipe for
@@ -2927,11 +2630,14 @@ def _print_reproduction_code(
 
 
 def _parse_xy(value: str | None, flag: str = "--stimulus-image-origin") -> tuple | None:
-    """Parse an ``X,Y`` origin (--stimulus-image-origin) to floats."""
+    """Parse an ``X,Y`` origin (--stimulus-image-origin) to two finite floats."""
     if not value:
         return None
     try:
-        x, y = (float(part) for part in value.split(","))
+        x, y = (
+            parse_field_text("background_image_origin", part)
+            for part in value.split(",")
+        )
     except ValueError:
         raise SystemExit(f"{flag} expects X,Y (e.g. 305,44), got {value!r}")
     return (x, y)
@@ -3089,35 +2795,10 @@ def _figure_overrides(args: argparse.Namespace) -> dict:
     # it into colour kwargs and lets any explicit --*-color below win.
     if args.palette:
         overrides["palette"] = args.palette
-    if args.color_by:
-        overrides["color_by"] = args.color_by
-    if args.fixation_color:  # flat fixation colour
-        overrides["fixation_color"] = args.fixation_color
-    if args.fixation_symbol:  # marker shape
-        overrides["fixation_symbol"] = args.fixation_symbol
     if args.heatmap_metric:
         overrides["heatmap_metric"] = args.heatmap_metric
-    if args.heatmap_style:
-        overrides["heatmap_style"] = {
-            "word-boxes": "Word boxes",
-            "smoothed": "Smoothed",
-        }[args.heatmap_style]
     if args.heatmap_sigma is not None:
         overrides["heatmap_sigma_px"] = args.heatmap_sigma
-    if args.heatmap_colorscale:
-        overrides["heatmap_colorscale"] = args.heatmap_colorscale
-    if args.heatmap_norm:
-        overrides["heatmap_norm"] = args.heatmap_norm.capitalize()  # linear→Linear
-    if args.fixation_colorscale:
-        overrides["fixation_colorscale"] = args.fixation_colorscale
-    if args.marker_size_range:
-        overrides["marker_size_range"] = tuple(args.marker_size_range)
-    if args.saccade_color:
-        overrides["saccade_color"] = args.saccade_color
-    if args.saccade_style:
-        overrides["saccade_style"] = args.saccade_style
-    if args.saccade_width is not None:
-        overrides["saccade_width"] = args.saccade_width
     # Colour saccades by reading type. Either flag turns the mode on; each
     # CLASS=COLOR pair overrides one class colour; --no-saccade-type-legend hides
     # the colour key.
@@ -3132,8 +2813,6 @@ def _figure_overrides(args: argparse.Namespace) -> dict:
         args.saccade_type_colors and not args.saccade_color_by_direction
     ):
         overrides["saccade_color_mode"] = "By type"
-    if not args.saccade_type_legend:
-        overrides["saccade_type_legend"] = False
     if not args.show_color_legend:
         overrides["show_color_legend"] = False
     if not args.show_highlight_legend:
@@ -3158,15 +2837,10 @@ def _figure_overrides(args: argparse.Namespace) -> dict:
                 )
             class_colors[cls_name] = color.strip()
         overrides["saccade_class_colors"] = class_colors
-    # The critical-span pair. `--highlight-column ''` is a real request (mark
-    # nothing) and must survive the truthiness test the other options use, so it
-    # is compared against None.
+    # `--highlight-column ''` is a real request (mark nothing) and must survive
+    # the truthiness test the other options use, so it is compared against None.
     if args.highlight_column is not None:
         overrides["highlight_column"] = args.highlight_column or None
-    if args.critical_span_style:
-        overrides["critical_span_style"] = _CRITICAL_SPAN_STYLES[
-            args.critical_span_style
-        ]
     if args.fixation_flags:
         overrides["fixation_flags"] = _parse_fixation_flags(args.fixation_flags)
     if args.legend_layout:
@@ -3190,12 +2864,13 @@ def _figure_overrides(args: argparse.Namespace) -> dict:
 
         # An explicit flag wins over the preset, as it does over
         # `plot_scanpath(illustration=True, …)`, so the preset must not
-        # overwrite `--color-by`, `--no-labels` and the rest set above. A layer
-        # switch is in `overrides` only when its flag was given.
+        # overwrite `--no-labels`, `--saccade-arcs` and the rest set above. A
+        # layer switch is in `overrides` only when its flag was given.
         overrides = {**ILLUSTRATION_PRESET, **overrides}
     # The rest of the figure options. After `--illustration` on purpose,
     # so an explicit flag wins over the preset — the order `plot_scanpath`'s own
     # `illustration=True` applies them in.
+    overrides.update(_field_flag_values(args, replay_only=False))
     for key in _DIRECT_OPTION_FLAGS:
         value = getattr(args, key)
         if value is not None:
@@ -3208,16 +2883,6 @@ def _figure_overrides(args: argparse.Namespace) -> dict:
     if args.crop_margin is not None:
         # A margin is only drawn around a cropped view.
         overrides["fit_to_monitor"] = False
-    if args.marker_duration_range:
-        overrides["marker_duration_range"] = tuple(args.marker_duration_range)
-    if args.fixation_color_range:
-        overrides["fixation_color_range"] = tuple(args.fixation_color_range)
-    if args.heatmap_range:
-        overrides["heatmap_range"] = tuple(args.heatmap_range)
-    for bar in ("fixation", "heatmap"):
-        orientation = getattr(args, f"{bar}_colorbar_orientation")
-        if orientation:
-            overrides[f"{bar}_colorbar_orientation"] = orientation.capitalize()
     if args.stimulus_image_opacity is not None:
         overrides["background_image_opacity"] = args.stimulus_image_opacity
     return overrides
@@ -3827,8 +3492,6 @@ def render(argv: list[str]) -> None:
                 # semantics.
                 fix_index_range=_parse_fix_index_range(args.fix_index_range),
                 illustration_label=args.illustration_label,
-                anim_grid_step_ms=args.anim_grid_step_ms,
-                anim_max_frames=args.anim_max_frames,
                 **_animation_only(args),
                 **anim_kwargs,
                 **common,
@@ -4859,9 +4522,6 @@ def open_link(argv: list[str]) -> None:
                 "own. Choose it in the app."
             )
     options = _figure_overrides(args)
-    for key in ("anim_grid_step_ms", "anim_max_frames"):
-        if getattr(args, key) is not None:
-            options[key] = getattr(args, key)
     options.update(_animation_only(args))
     if args.fix_index_range:
         options["fix_index_range"] = _parse_fix_index_range(args.fix_index_range)

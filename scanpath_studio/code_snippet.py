@@ -21,10 +21,15 @@ diffs the live settings against it; ``explicit=True`` emits the full form
 instead.
 
 The two back ends are not symmetric: the Python API takes every figure keyword
-as itself, while the CLI spells each one as a flag in its own vocabulary.
-:data:`_CLI_EMITTERS` is that mapping spelled out, and anything a snippet needs
-but the CLI cannot say comes back in :attr:`ReproductionCode.cli_unsupported` —
-a live audit of the four-surface rule rather than a silent drop. Every figure
+as itself, while the CLI spells each one as a flag. :data:`_CLI_EMITTERS` is
+that mapping: generated from `figure_fields` for the options in
+:data:`FIELD_FLAGS` (which `cli` builds the same flags from), written by hand
+for the rest — the flags not spelled after their option, the composites, the
+few whose value needs its own spelling, and the comparison's own call
+arguments. The replay's speed and autoplay and the comparison's layout have no
+emitter: `cli_snippet` writes them itself. Anything a snippet needs but the CLI
+cannot say comes back in :attr:`ReproductionCode.cli_unsupported` — a live
+audit of the four-surface rule rather than a silent drop. Every figure
 option has a flag, so the list is empty unless an option is added without one,
 which `tests/test_render_every_option.py` refuses.
 """
@@ -33,20 +38,36 @@ from __future__ import annotations
 
 import json
 import shlex
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from types import CodeType
-from typing import Any
+from typing import Any, assert_never
 
 from .column_names import encode_field_list
 from .constants import FIXATION_DURATION_FLAGS
 from .figure_fields import (
+    BY_NAME,
+    FIELDS,
     INDEX_LABEL_OPTIONS,
     STATIC_COMPARISON_LAYER_STYLES,
     STYLE_KEYS_FOR_TWO_SCANPATHS,
+    Choice,
+    Color,
+    Column,
+    Composite,
+    Context,
+    Field,
+    Many,
+    Number,
+    Pair,
+    Switch,
+    Text,
+    cli_choice,
     drawn_in,
+    parse,
     second_scanpath_only,
 )
+from .figure_fields import default as field_default
 
 #: Where ``tabs._publish_snippet_state`` parks the :class:`FigureState` the
 #: Share subtab writes its snippet from. Session-local and never serialized —
@@ -807,9 +828,8 @@ def name_own_pages(
 def _image_slots(state: FigureState) -> tuple[str, ...]:
     """The image slots ``state``'s builder fills: B's own only in a split
     comparison (an overlay and a co-animation draw one page)."""
-    split = state.compare is not None and state.compare.layout in (
-        "side_by_side",
-        "stacked",
+    split = (
+        state.compare is not None and parse("layout", state.compare.layout) != "overlay"
     )
     return ("", "_b") if state.kind == "comparison" and split else ("",)
 
@@ -1215,7 +1235,8 @@ def _valued(flag: str) -> Any:
 
 
 def _int_valued(flag: str) -> Any:
-    """A ``type=int`` flag: ``12.0`` from a settings dict would be refused."""
+    """A whole-number flag, written as one (``12``, not the settings dict's
+    ``12.0``)."""
 
     def emit(value):
         return [] if value is None else [flag, str(int(value))]
@@ -1233,12 +1254,15 @@ def _optional_valued(flag: str) -> Any:
     return emit
 
 
-def _mapped(flag: str, table: dict) -> Any:
-    """A flag whose CLI vocabulary differs from the settings vocabulary."""
+#: An emitter: a setting's value → the argv that sets it.
+_Emit = Callable[[Any], list[str]]
 
-    def emit(value):
-        token = table.get(value)
-        return [] if token is None else [flag, token]
+
+def _choice(flag: str) -> _Emit:
+    """A choice in its command-line spelling (``Word boxes`` → ``word-boxes``)."""
+
+    def emit(value: object) -> list[str]:
+        return [] if value is None else [flag, cli_choice(value)]
 
     return emit
 
@@ -1425,13 +1449,6 @@ def _restate_against_palette(
     return out
 
 
-def _marker_size_range(value):
-    if not value:
-        return []
-    lo, hi = value
-    return ["--marker-size-range", str(int(lo)), str(int(hi))]
-
-
 def _pair(flag: str, sep: str) -> Any:
     def emit(value):
         if not value:
@@ -1445,14 +1462,16 @@ def _pair(flag: str, sep: str) -> Any:
     return emit
 
 
-def _two_numbers(flag: str) -> Any:
-    """A ``nargs=2`` flag (`--fixation-color-range LO HI`)."""
+def _two_numbers(flag: str, *, whole: bool = False) -> Any:
+    """A ``nargs=2`` flag (`--fixation-color-range LO HI`); ``whole`` writes
+    each as a whole number, for a flag that takes only those."""
+    number = (lambda x: str(int(x))) if whole else _num
 
     def emit(value):
         if not value:
             return []
         lo, hi = value
-        return [flag, _num(lo), _num(hi)]
+        return [flag, number(lo), number(hi)]
 
     return emit
 
@@ -1526,10 +1545,13 @@ def _num(value) -> str:
     return str(int(number)) if number.is_integer() else str(number)
 
 
-#: figure-setting key → the ``render`` argv it becomes. A key **absent** from
-#: this table has no CLI flag; :func:`cli_snippet` reports those rather than
-#: dropping them, which is what keeps the four-surface rule honest here.
-_CLI_EMITTERS: dict[str, Any] = {
+#: figure-setting key → the ``render`` argv it becomes, for the options whose
+#: flag is written by hand: the flags not spelled after their option, the
+#: composites, the few whose value needs its own spelling on a command line,
+#: and the comparison's own call arguments. Every other option's emitter is
+#: generated from its `figure_fields` entry (:data:`FIELD_FLAGS`), except the
+#: few in :data:`_FLAGLESS` that `cli_snippet` writes itself.
+_EMITTERS_BY_HAND: dict[str, Any] = {
     # The co-animation names its two trace labels as loose keywords, so
     # the animation half rides the table; the comparison half is
     # written by hand in `cli_snippet`, because `compare_scanpaths` takes them
@@ -1544,62 +1566,22 @@ _CLI_EMITTERS: dict[str, Any] = {
     "show_heatmap": _switch("--heatmap", "--no-heatmap"),
     "show_saccade_arrows": _flag_when("--saccade-arrows", True),
     "show_coordinate_grid": _flag_when("--coordinate-grid", True),
-    "coordinate_grid_spacing": _valued("--coordinate-grid-spacing"),
     "word_hover_fields": _hover_fields("--word-hover-fields"),
     "fixation_hover_fields": _hover_fields("--fixation-hover-fields"),
-    "color_by": _valued("--color-by"),
-    "fixation_color": _valued("--fixation-color"),
-    "fixation_symbol": _valued("--fixation-symbol"),
-    "fixation_colorscale": _valued("--fixation-colorscale"),
     "heatmap_metric": _heatmap_metric,
-    "heatmap_colorscale": _valued("--heatmap-colorscale"),
-    "heatmap_style": _mapped(
-        "--heatmap-style",
-        {
-            "Word boxes": "word-boxes",
-            "Smoothed": "smoothed",
-        },
-    ),
-    "heatmap_norm": _mapped("--heatmap-norm", {"Linear": "linear", "Log": "log"}),
     "highlight_column": _highlight_column,
-    "critical_span_style": _mapped(
-        "--critical-span-style",
-        {
-            "Mark text": "mark-text",
-            "Mark border": "mark-border",
-            "Underline": "underline",
-            "None": "none",
-        },
-    ),
     "fixation_flags": _fixation_flags,
     "legend_layout": _legend_layout,
     "heatmap_sigma_px": _valued("--heatmap-sigma"),
-    "marker_size_range": _marker_size_range,
-    "marker_size_scale": _valued("--marker-size-scale"),
-    "marker_duration_range": _two_numbers("--marker-duration-range"),
     "duration_size_legend": _switch(
         "--duration-size-legend", "--no-duration-size-legend"
     ),
-    "saccade_color": _valued("--saccade-color"),
-    "saccade_style": _valued("--saccade-style"),
-    "saccade_width": _valued("--saccade-width"),
-    "fixation_opacity": _valued("--fixation-opacity"),
-    "saccade_opacity": _valued("--saccade-opacity"),
-    # The rail's finer design choices.
-    "saccade_arrow_size": _valued("--saccade-arrow-size"),
-    "heatmap_opacity": _valued("--heatmap-opacity"),
-    "fixation_outline_width": _valued("--fixation-outline-width"),
-    "fixation_outline_color": _valued("--fixation-outline-color"),
     "show_plot_frame": _flag_when("--no-plot-frame", False),
     "show_credit": _flag_when("--credit", True),
-    "plot_frame_color": _valued("--plot-frame-color"),
-    "coordinate_grid_font_size": _int_valued("--coordinate-grid-font-size"),
     "title_font_size": _int_valued("--title-size"),
     "caption_font_size": _int_valued("--caption-size"),
-    "caption_color": _valued("--caption-color"),
     "saccade_color_mode": _saccade_color_mode,
     "saccade_class_colors": _saccade_class_colors,
-    "saccade_type_legend": _flag_when("--no-saccade-type-legend", False),
     "show_color_legend": _flag_when("--no-color-legend", False),
     "show_highlight_legend": _flag_when("--no-highlight-legend", False),
     "saccade_classes": _comma_list("--saccade-classes"),
@@ -1610,77 +1592,15 @@ _CLI_EMITTERS: dict[str, Any] = {
     "background_image_size": _pair("--stimulus-image-size", "x"),
     "background_image_origin": _pair("--stimulus-image-origin", ","),
     "background_image_opacity": _valued("--stimulus-image-opacity"),
-    "show_stimulus_image": _flag_when("--show-stimulus-image", True),
-    "anim_grid_step_ms": _valued("--anim-grid-step-ms"),
-    "anim_max_frames": _int_valued("--anim-max-frames"),
-    "grow_fixations": _flag_when("--grow-fixations", True),
-    "fade_fixations": _flag_when("--fade-fixations", True),
-    "grow_start": _valued("--grow-start"),
-    "fade_opacity": _valued("--fade-opacity"),
-    # Each flag below is spelled after its option; `tests/test_code_snippet.py`
-    # fails on an option with no row here, so a new one cannot quietly fall
-    # back to being "named".
-    "hollow_fixations": _flag_when("--hollow-fixations", True),
-    "color_by_line": _flag_when("--color-by-line", True),
-    "fixation_color_range": _two_numbers("--fixation-color-range"),
-    "heatmap_range": _two_numbers("--heatmap-range"),
-    "order_font_size": _int_valued("--order-font-size"),
-    "order_font_color": _valued("--order-font-color"),
-    "order_label_position": _valued("--order-label-position"),
-    "text_color": _valued("--text-color"),
-    "redact_text": _flag_when("--redact-text", True),
-    "highlight_text_color": _valued("--highlight-text-color"),
-    "span_border_color": _valued("--span-border-color"),
-    "background_color": _valued("--background-color"),
-    "line_spacing": _valued("--line-spacing"),
-    "scale_text_to_boxes": _flag_when("--no-scale-text-to-boxes", False),
     "word_hover_measure": _optional_valued("--word-hover-measure"),
-    "x_field": _valued("--x-field"),
-    "y_field": _valued("--y-field"),
     "reverse_x_axis": _flag_when("--reverse-x", True),
     "reverse_y_axis": _flag_when("--reverse-y", True),
     # A flag of its own, not implied by `--canvas`: a figure cropped to its
     # data rather than framed on the full monitor has to say so, or it
     # reproduces framed on the monitor.
     "fit_to_monitor": _flag_when("--no-full-monitor", False),
-    "crop_margin": _valued("--crop-margin"),
-    **{
-        key: emitter
-        for bar in ("fixation", "heatmap")
-        for key, emitter in (
-            (f"show_{bar}_colorbar", _flag_when(f"--no-{bar}-colorbar", False)),
-            (
-                f"{bar}_colorbar_orientation",
-                _mapped(
-                    f"--{bar}-colorbar-orientation",
-                    {"Vertical": "vertical", "Horizontal": "horizontal"},
-                ),
-            ),
-            (
-                f"{bar}_colorbar_tickangle",
-                _int_valued(f"--{bar}-colorbar-tickangle"),
-            ),
-            (
-                f"{bar}_colorbar_tickfont_size",
-                _int_valued(f"--{bar}-colorbar-tickfont-size"),
-            ),
-            (
-                f"{bar}_colorbar_thickness",
-                _int_valued(f"--{bar}-colorbar-thickness"),
-            ),
-            (f"{bar}_colorbar_length", _valued(f"--{bar}-colorbar-length")),
-        )
-    },
-    "illustration_text": _valued("--illustration-text"),
-    "word_box_color": _valued("--word-box-color"),
-    "word_box_line_opacity": _valued("--word-box-line-opacity"),
-    "word_box_fill_color": _valued("--word-box-fill-color"),
-    "word_box_fill_opacity": _valued("--word-box-fill-opacity"),
-    "raw_gaze_color": _valued("--raw-gaze-color"),
-    "raw_gaze_marker_size": _valued("--raw-gaze-marker-size"),
-    "raw_gaze_opacity": _valued("--raw-gaze-opacity"),
-    "word_heatmap_col": _valued("--word-heatmap-col"),
-    "word_heatmap_title": _valued("--word-heatmap-title"),
+    "show_fixation_colorbar": _flag_when("--no-fixation-colorbar", False),
+    "show_heatmap_colorbar": _flag_when("--no-heatmap-colorbar", False),
     # The comparison's (and the co-animation's) own options.
     "show_legend": _flag_when("--no-compare-legend", False),
     "compare_stimulus": _lowercase("--compare-stimulus"),
@@ -1697,6 +1617,68 @@ _CLI_EMITTERS: dict[str, Any] = {
 #: raw-gaze layer follows the table `--raw-gaze` loads.
 _UNEMITTED_FLAGS: Mapping[str, tuple[str, ...]] = {
     "show_raw_gaze": ("--raw-gaze", "--no-raw-gaze")
+}
+
+#: Options of a kind a flag could be generated for that the table leaves
+#: alone: the replay's speed and autoplay and the comparison's layout are
+#: call arguments, the drift connectors ride ``--drift-connectors``.
+_FLAGLESS = frozenset(
+    {"show_connectors", "playback_speed", "autoplay", "layout", *_UNEMITTED_FLAGS}
+)
+
+#: The kinds of option whose flag and emitter are generated: one value, or two
+#: numbers, each spelled as itself.
+_GENERATED_KINDS = (Switch, Number, Color, Choice, Column, Text, Pair)
+
+#: The options whose ``render`` flag (`cli._add_field_flag`) and snippet
+#: emitter are both generated from their `figure_fields` entry, in its order.
+FIELD_FLAGS: tuple[str, ...] = tuple(
+    option.name
+    for option in FIELDS
+    if isinstance(option, _GENERATED_KINDS)
+    and option.name not in _EMITTERS_BY_HAND
+    and option.name not in _FLAGLESS
+)
+
+
+def field_flag(name: str) -> str:
+    """The flag generated for the option ``name``: ``--name``, or
+    ``--no-name`` for a switch that is on by default (the flag that changes
+    the default)."""
+    flag = name.replace("_", "-")
+    if isinstance(BY_NAME[name], Switch) and field_default(name) is True:
+        return f"--no-{flag}"
+    return f"--{flag}"
+
+
+def _field_emitter(option: Field) -> _Emit:
+    """The argv a generated flag writes for its option's value."""
+    flag = field_flag(option.name)
+    match option:
+        case Switch():
+            return _flag_when(flag, field_default(option.name) is not True)
+        case Number(integer=True):
+            return _int_valued(flag)
+        case Choice():
+            return _choice(flag)
+        case Pair(integer=whole):
+            return _two_numbers(flag, whole=whole)
+        case Number() | Color() | Column() | Text():
+            return _valued(flag)
+        case Many() | Composite() | Context():
+            raise TypeError(
+                f"No flag is generated for {option.name}, a {type(option).__name__}."
+            )
+        case _:
+            assert_never(option)
+
+
+#: figure-setting key → the ``render`` argv it becomes. A key **absent** from
+#: this table has no CLI flag; :func:`cli_snippet` reports those rather than
+#: dropping them, which is what keeps the four-surface rule honest here.
+_CLI_EMITTERS: dict[str, Any] = {
+    **_EMITTERS_BY_HAND,
+    **{name: _field_emitter(BY_NAME[name]) for name in FIELD_FLAGS},
 }
 
 
@@ -2268,7 +2250,7 @@ def cli_snippet(
                     "--compare-raw-gaze-schema",
                     json.dumps(schema, separators=(",", ":")),
                 ]
-        argv += ["--compare-layout", _CLI_COMPARE_LAYOUT.get(compare.layout, "overlay")]
+        argv += ["--compare-layout", cli_choice(parse("layout", compare.layout))]
         if explicit or compare.compare_stimulus != "both":
             argv += ["--compare-stimulus", str(compare.compare_stimulus).lower()]
         # Both or neither, matching `render`'s own rule: a lone label would
@@ -2341,15 +2323,6 @@ def cli_snippet(
     return _wrap_command(argv, env_prefix=env_prefix), sorted(
         dict.fromkeys(unsupported)
     )
-
-
-#: Settings-vocabulary layout → the `--compare-layout` choice.
-_CLI_COMPARE_LAYOUT = {
-    "overlay": "overlay",
-    "side_by_side": "side-by-side",
-    "side-by-side": "side-by-side",
-    "stacked": "stacked",
-}
 
 
 def _wrap_command(argv: list[str], width: int = 76, *, env_prefix: str = "") -> str:

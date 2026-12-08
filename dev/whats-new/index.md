@@ -27,6 +27,7 @@
 - The Python API and render command reject figure options outside their documented ranges. Share links report and skip those values while applying the other settings.
 - Share links and links from Python and the CLI now use the figure option names for fixation windows, replay styling and axes. Existing links still open.
 - Figure settings files now store the figure options together and name the saved view mode. Older settings files still restore.
+- Share links use the Python option names for comparison layouts, legends and drift correction. Existing links still open with their original settings.
 
 ### Removed
 

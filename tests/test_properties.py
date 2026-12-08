@@ -2197,6 +2197,9 @@ def _generated_flag_value(name: str) -> st.SearchStrategy:
     if isinstance(option, figure_fields.Choice):
         return st.sampled_from(option.values)
     if isinstance(option, figure_fields.Number) and option.bounds is not None:
+        if option.integer:
+            lo, hi = option.bounds
+            return st.integers(int(lo), int(hi))
         return st.floats(*option.bounds)
     whole = getattr(option, "integer", False)
     number = st.integers(-500, 500) if whole else st.floats(0, 1e4)

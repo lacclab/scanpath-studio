@@ -143,6 +143,7 @@ from .figure_fields import FIELDS, MARK_OPACITIES, STYLE_KEY_FIELDS, Choice
 from .figure_fields import bounds as field_bounds
 from .figure_fields import choice as field_choice
 from .figure_fields import limits as field_limits
+from .figure_fields import parse_text as parse_field_text
 from .reruns import rerun
 from .session_keys import (
     COMPARE_CORPUS_PARAM,
@@ -886,6 +887,20 @@ def _parse_colorscale(value: str) -> str:
     return value
 
 
+def _link_number(key: str, fallback):
+    """Use the figure field's parser for hard limits; other controls have widget bounds."""
+    prefix, _, field = key.partition("_")
+    if prefix in ("cmp0", "cmp1"):
+        field = STYLE_KEY_FIELDS.get(field, field)
+    if field == "stimulus_image_opacity":
+        field = "background_image_opacity"
+    if field in ("anim_grow_start", "anim_fade_opacity"):
+        field = field.removeprefix("anim_")
+    if field_limits(field) is not None:
+        return partial(parse_field_text, field)
+    return fallback
+
+
 _URL_PRESETS = {
     # Booleans (read side of _SHARE_TOGGLE_PARAMS) + the legacy aliases.
     "hide_fixation_numbers": ("global_show_order", lambda v: not _coerce_bool(v)),
@@ -893,8 +908,11 @@ _URL_PRESETS = {
     # Strings / choices / colors.
     **{k: (s, str) for k, s in _SHARE_VALUE_PARAMS.items()},
     # Numbers + ranges.
-    **{k: (s, _parse_int) for k, s in _SHARE_INT_PARAMS.items()},
-    **{k: (s, _parse_finite_float) for k, s in _SHARE_FLOAT_PARAMS.items()},
+    **{k: (s, _link_number(s, _parse_int)) for k, s in _SHARE_INT_PARAMS.items()},
+    **{
+        k: (s, _link_number(s, _parse_finite_float))
+        for k, s in _SHARE_FLOAT_PARAMS.items()
+    },
     **{k: (s, _parse_int_range) for k, s in _SHARE_INT_RANGE_PARAMS.items()},
     **{k: (s, _parse_float_range) for k, s in _SHARE_FLOAT_RANGE_PARAMS.items()},
     # Validated choice (must come after the generic `str` sweep above, which
@@ -998,7 +1016,7 @@ _URL_BOUNDED = {
     "global_preproc_merge_distance_chars": (0.25, 10.0),
     "global_heatmap_sigma_px": HEATMAP_SIGMA_BOUNDS,
     "global_line_spacing": (1.0, 10.0),
-    "global_saccade_width": SACCADE_WIDTH_BOUNDS,
+    "global_saccade_width": field_bounds("saccade_width"),
     # The opacities whose control spans the option's whole 0–1: the marks',
     # and the word boxes' outline and fill (0 is a real choice for both:
     # outlines only, fill only).
@@ -1021,8 +1039,8 @@ _URL_BOUNDED = {
     "global_crop_margin_px": CROP_MARGIN_BOUNDS,
     # Raw gaze's style — unclamped, `?raw_gaze_opacity=5` would crash the
     # slider. Mirrors controls.py's widgets.
-    "global_raw_gaze_marker_size": (1.0, 12.0),
-    "global_raw_gaze_opacity": (0.1, 1.0),
+    "global_raw_gaze_marker_size": field_bounds("raw_gaze_marker_size"),
+    "global_raw_gaze_opacity": field_bounds("raw_gaze_opacity"),
     # The colour-bar tick sliders, and the fixation-flag thresholds.
     **{
         key: bounds
@@ -1482,7 +1500,10 @@ def _apply_url_preset() -> str | None:
             "{bar}_colorbar_orientation",
             _parse_colorbar_orientation,
         ),
-        "colorbar_tickangle": ("{bar}_colorbar_tickangle", _parse_int),
+        "colorbar_tickangle": (
+            "{bar}_colorbar_tickangle",
+            partial(parse_field_text, "fixation_colorbar_tickangle"),
+        ),
         "colorbar_tickfont_size": ("{bar}_colorbar_tickfont_size", _parse_int),
     }.items():
         if legacy not in qp:

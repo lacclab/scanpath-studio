@@ -509,9 +509,7 @@ class TestBuildShareQuery:
         assert ss["global_line_spacing"] == 2.5
         assert ss["global_scale_text_to_boxes"] is False
 
-    def test_out_of_bounds_url_values_are_clamped(self, fake_st):
-        # A hand-crafted link with out-of-range values must NOT reach the widget
-        # unclamped (Streamlit would raise on render). Clamp to widget bounds.
+    def test_links_skip_invalid_figure_values_and_clamp_widget_limits(self, fake_st):
         fake_st.query_params = {
             "marker_size_range": "1,99",  # widget bounds [4, 40]
             "line_spacing": "999",  # bounds [1.0, 10.0]
@@ -522,7 +520,7 @@ class TestBuildShareQuery:
         ss = fake_st.session_state
         assert ss["global_marker_size_range"] == (4, 40)
         assert ss["global_line_spacing"] == 10.0
-        assert ss["global_saccade_width"] == 10.0
+        assert "global_saccade_width" not in ss
         assert ss["global_order_font_size"] == 72
 
     def test_malformed_range_url_value_is_skipped(self, fake_st):

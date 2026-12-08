@@ -211,7 +211,7 @@ def test_saving_a_drawing_takes_its_annotations_and_metadata_along(monkeypatch):
     from scanpath_studio.authoring import authoring_json, layout_text, sample_draft
     from scanpath_studio.constants import AUTHOR_CHOICE
 
-    session: dict = {"data_source_choice": AUTHOR_CHOICE, "draft_name": "Pilot"}
+    session: dict = {"data_source_choice": AUTHOR_CHOICE}
     fake = _FakeSt(session)
     monkeypatch.setattr(app, "st", fake)
     monkeypatch.setattr(wizard, "st", fake)
@@ -226,14 +226,14 @@ def test_saving_a_drawing_takes_its_annotations_and_metadata_along(monkeypatch):
         source_name="readers.csv",
     )
     text, layout, events = sample_draft()
-    session["_author_save_payload"] = {
+    payload = {
         "words": layout_text(text, **layout),
         "fixations": pd.DataFrame({"duration_ms": [200]}),
         "authoring": authoring_json(text, events, layout=layout),
         "setup": {"canvas_width": 800, "canvas_height": 400},
     }
 
-    app._save_authored_dataset("draft_name")
+    app._save_authored_dataset("Pilot", payload)
     saved = session["_pending_source_choice"]
     assert saved != AUTHOR_CHOICE
 

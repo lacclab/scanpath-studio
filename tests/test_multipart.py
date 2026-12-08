@@ -820,10 +820,14 @@ def test_a_co_animation_draws_one_screen_of_a_multipart_second_reading():
 
 
 def _per_sentence_app():
+    import streamlit as st
+
     from scanpath_studio import tabs
     from scanpath_studio.synthetic import make_multipart_synthetic_data
 
     words, fixations = make_multipart_synthetic_data()
+    if not st.checkbox("Show sentence summary", value=True):
+        return
     # One text over both screens, so only the screen tells their sentence 1s apart.
     tabs._render_per_sentence_tab(
         tabs.CorpusContext(
@@ -845,11 +849,16 @@ def test_per_sentence_keeps_each_screens_sentences_apart():
 
     at = AppTest.from_function(_per_sentence_app).run()
     assert not at.exception, at.exception
-    at.selectbox(key="sentence_measure").set_value("total_dur").run()
+    at.selectbox(key=editor_key(at, "sentence_measure")).set_value("total_dur").run()
     summary = at.dataframe[0].value
     assert list(summary[SCREEN_ID]) == ["intro", "question"]
     assert list(summary["sentence_id"]) == [1, 1]
     assert summary["Mean total fixation duration (ms)"].nunique() == 2
+    at.selectbox(key=editor_key(at, "sentence_measure")).set_value("n_words").run()
+    at.selectbox(key=editor_key(at, "sentence_aggregate")).set_value("Median").run()
+    at.checkbox[0].uncheck().run()
+    at.checkbox[0].check().run()
+    assert "Median sentence length (words)" in at.dataframe[0].value
 
 
 def _export_options_app():

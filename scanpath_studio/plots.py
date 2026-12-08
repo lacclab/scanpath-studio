@@ -1552,9 +1552,8 @@ def _glyph_scatter_traces(
     outline colour. ``top`` goes onto the glyph layer (name, hover, legend);
     the outline layer under it takes no hover and no legend entry.
 
-    The two halves are separate so a replay can state the layers once
-    (:func:`_glyph_layers`) and draw them at each frame's positions
-    (:func:`_glyph_layer_traces`) without re-sampling the colours.
+    The replay uses the same glyph layers for the base figure and its frame
+    template, so the player only has to move their positions.
     """
     return _glyph_layer_traces(x, y, _glyph_layers(marker, glyph, len(x)), **top)
 
@@ -1623,8 +1622,7 @@ def _glyph_layer_traces(
 ) -> list:
     """:func:`_glyph_layers`' layers drawn at ``x``/``y``; ``top`` on the last.
 
-    ``make=dict`` returns the traces unvalidated, for a replay frame (see the
-    frame loop in :func:`_render_scanpath_animation`)."""
+    ``make=dict`` returns the traces unvalidated, for a replay frame template."""
     traces = []
     for i, layer in enumerate(layers):
         is_top = i == len(layers) - 1
@@ -2668,11 +2666,18 @@ def _saccade_segments(
     if len(fix_df) < 2:
         return [], []
     ordered = fix_df.sort_values("timestamp_ms")
+    return _ordered_saccade_segments(
+        ordered[x_col].tolist(), ordered[y_col].tolist(), arch_frac
+    )
+
+
+def _ordered_saccade_segments(
+    x_vals: list, y_vals: list, arch_frac: float | None
+) -> tuple[list, list]:
+    """One segment per consecutive pair in reading order, in a single trace."""
     xs: list = []
     ys: list = []
-    x_vals = ordered[x_col].tolist()
-    y_vals = ordered[y_col].tolist()
-    for i in range(len(ordered) - 1):
+    for i in range(len(x_vals) - 1):
         _extend_segment(
             xs, ys, x_vals[i], y_vals[i], x_vals[i + 1], y_vals[i + 1], arch_frac
         )
@@ -4878,22 +4883,20 @@ def _static_view(
 
 
 def _add_stimulus_layers(
-    fig: go.Figure, view: _StaticView, settings: FigureSettings
+    fig: go.Figure, words: pd.DataFrame, settings: FigureSettings, scale: float
 ) -> list[dict]:
     """The stimulus under a scanpath on screen axes: the page image and the
     word labels on ``fig``, and the word boxes and the highlight spans'
     borders returned, for the layout's shapes. The boxes (the "Bounding
     boxes" layer) and the span borders are independent: with the boxes off
     only the span outline is drawn."""
-    if not view.spatial:
-        return []
     _add_background_image(fig, settings)
-    if view.words.empty:
+    if words.empty:
         return []
     shapes = (
         list(
             build_word_boxes(
-                view.words,
+                words,
                 color=settings.word_box_color,
                 fill_color=settings.word_box_fill_color,
                 fill_opacity=settings.word_box_fill_opacity,
@@ -4903,9 +4906,9 @@ def _add_stimulus_layers(
         if settings.show_words
         else []
     )
-    shapes.extend(_span_borders(fig, view.words, settings))
+    shapes.extend(_span_borders(fig, words, settings))
     if settings.show_word_labels:
-        _add_word_labels(fig, view.words, settings, view.scale)
+        _add_word_labels(fig, words, settings, scale)
     return shapes
 
 
@@ -5046,7 +5049,11 @@ class _FixationColor(NamedTuple):
 
 
 def _fixation_color(
-    rows: pd.DataFrame, words: pd.DataFrame, settings: FigureSettings
+    rows: pd.DataFrame,
+    words: pd.DataFrame,
+    settings: FigureSettings,
+    *,
+    snapped: bool = True,
 ) -> _FixationColor:
     """Colour by line tints each fixation by the text line it lands on (the
     line it was snapped to, under Snap to line) as "Line N" categories, so the
@@ -5062,7 +5069,7 @@ def _fixation_color(
 
         line_ids = (
             rows[_SNAP_LINE_COLUMN]
-            if _SNAP_LINE_COLUMN in rows.columns
+            if snapped and _SNAP_LINE_COLUMN in rows.columns
             else assign_fixation_lines(rows, words)
         )
         labels = line_ids.map(
@@ -5079,6 +5086,55 @@ def _fixation_color(
     return _FixationColor(values, color_by, pd.api.types.is_numeric_dtype(values))
 
 
+def _fixation_scale(
+    settings: FigureSettings,
+    label: str,
+    limits: tuple[float, float] | None,
+    colorbar: dict | None,
+    *,
+    numeric: bool = True,
+) -> dict:
+    """The metric's scale and optional colorbar. A replay fixes its limits over the complete trail."""
+    return dict(
+        colorscale=settings.fixation_colorscale if numeric else None,
+        cmin=limits[0] if limits else None,
+        cmax=limits[1] if limits else None,
+        showscale=colorbar is not None,
+        colorbar=_colorbar_dict(_column_title(label), **colorbar)
+        if colorbar is not None
+        else None,
+    )
+
+
+def _styled_fixation_marker(
+    settings: FigureSettings,
+    sizes,
+    fill,
+    *,
+    opacity: float | str | None,
+    hollow: bool,
+    side_color: str | None = None,
+    **scale,
+) -> dict:
+    """A fixation marker's shared appearance, including its reading's outline under a colour mapping."""
+    line = (
+        dict(color=side_color, width=1.4)
+        if side_color is not None
+        else dict(
+            color=settings.fixation_outline_color, width=settings.fixation_outline_width
+        )
+    )
+    marker = dict(
+        size=sizes,
+        symbol=_marker_symbol(settings.fixation_symbol),
+        color=fill,
+        line=line,
+        opacity=float(DEFAULT_FIXATION_OPACITY if opacity is None else opacity),
+        **scale,
+    )
+    return _make_hollow(marker) if hollow else marker
+
+
 def _fixation_marker(
     rows: pd.DataFrame, color: _FixationColor, settings: FigureSettings
 ) -> tuple[dict, list]:
@@ -5091,40 +5147,30 @@ def _fixation_marker(
         settings.fixation_color,
         _color_vocabulary(settings, settings.color_by, settings.color_by_line),
     )
-    show_bar = settings.show_fixation_colorbar and color.numeric
-    color_range = settings.fixation_color_range
-    marker = dict(
-        size=_compute_marker_sizes(
-            rows["duration_ms"],
-            settings.marker_size_range,
-            **_settings_size_scale(settings),
-        ),
-        symbol=settings.fixation_symbol or DEFAULT_FIXATION_SYMBOL,
-        color=marker_color,
-        colorscale=settings.fixation_colorscale if color.numeric else None,
-        showscale=show_bar,
-        colorbar=_colorbar_dict(
-            _column_title(color.label), **_colorbar_style(settings, "fixation")
-        )
-        if show_bar
-        else None,
-        cmin=color_range[0] if color_range else None,
-        cmax=color_range[1] if color_range else None,
-        # The outline's width (0 = none) and colour.
-        line=dict(
-            color=settings.fixation_outline_color,
-            width=settings.fixation_outline_width,
-        ),
-        # Always set, even at 1.0, so the slider is authoritative: Plotly's
-        # variable-size scatter markers otherwise render at a ~0.7 default.
-        opacity=float(
-            DEFAULT_FIXATION_OPACITY
-            if settings.fixation_opacity is None
-            else settings.fixation_opacity
+    sizes = _compute_marker_sizes(
+        rows["duration_ms"],
+        settings.marker_size_range,
+        **_settings_size_scale(settings),
+    )
+    bar = (
+        _colorbar_style(settings, "fixation")
+        if color.numeric and settings.show_fixation_colorbar
+        else None
+    )
+    marker = _styled_fixation_marker(
+        settings,
+        sizes,
+        marker_color,
+        opacity=settings.fixation_opacity,
+        hollow=settings.hollow_fixations,
+        **_fixation_scale(
+            settings,
+            color.label,
+            settings.fixation_color_range,
+            bar,
+            numeric=color.numeric,
         ),
     )
-    if settings.hollow_fixations:
-        marker = _make_hollow(marker)
     return marker, category_legend
 
 
@@ -5214,6 +5260,15 @@ def _add_fixation_markers(
         )
 
 
+def _flag_marker(flag: Mapping, *, outline: str = "#ffffff", width: float = 1) -> dict:
+    return dict(
+        symbol=flag.get("symbol") or "x",
+        size=13,
+        color=flag.get("color") or OUT_OF_TEXT_COLOR,
+        line=dict(color=outline, width=width),
+    )
+
+
 def _add_flag_highlights(
     fig: go.Figure, view: _StaticView, shown: _ShownFixations, settings: FigureSettings
 ) -> bool:
@@ -5235,12 +5290,7 @@ def _add_flag_highlights(
                 x=hits[x_field],
                 y=hits[y_field],
                 mode="markers",
-                marker=dict(
-                    symbol=spec.get("symbol") or "x",
-                    size=13,
-                    color=spec.get("color") or OUT_OF_TEXT_COLOR,
-                    line=dict(color="#ffffff", width=1),
-                ),
+                marker=_flag_marker(spec),
                 name=flag.label,
                 showlegend=True,
                 hovertemplate=(
@@ -5393,7 +5443,11 @@ def _render_scanpath_figure(
     # each `update_layout(shapes=…)` / `add_shape` on a figure that has shapes
     # re-validates all of them, so adding the boxes, the heatmap and the frame
     # one after another would cost a second on a 150-word page.
-    shapes = _add_stimulus_layers(fig, view, settings)
+    shapes = (
+        _add_stimulus_layers(fig, view.words, settings, view.scale)
+        if view.spatial
+        else []
+    )
     legend = _add_raw_gaze_layer(fig, view.raw_gaze, settings, view.fixations)
     heatmap_drawn, heatmap_shapes = _add_heatmap_layer(fig, view, settings)
     shapes += heatmap_shapes
@@ -6168,53 +6222,30 @@ def _anim_timeline(specs, *, grid_step_ms=None, max_frames=None):
     return frame_times, step, reading_span_ms
 
 
-def _revealed_xy(all_x, all_y, kk):
-    """Full-length x/y with only the first ``kk`` fixations revealed.
+class _ReplayLayers:
+    """Register a completed trace alongside its initial appearance at a stable figure index.
 
-    Not-yet-reached fixations are masked to ``None`` so Plotly draws nothing
-    there. The array length is the SAME in every frame — the replay reveals a
-    fixation by un-masking its coordinate, never by growing the array — which is
-    what lets the Play button animate with ``redraw=False`` (only positions
-    change, so Plotly skips redrawing the static word boxes/labels each frame).
+    Plotly animations reveal positions in fixed-length arrays. Only the fields
+    in the terminal trace are sent with a frame. Names, hover and other static
+    styling stay on the figure, including an arrowhead's angle.
     """
-    n = len(all_x)
-    xs = [all_x[i] if i < kk else None for i in range(n)]
-    ys = [all_y[i] if i < kk else None for i in range(n)]
-    return xs, ys
 
+    def __init__(self, fig: go.Figure) -> None:
+        self.fig = fig
+        self.traces: list[dict] = []
+        self.indices: list[int] = []
 
-def _revealed_saccade_xy(all_x, all_y, kk):
-    """Constant-length saccade polyline for the first ``kk`` fixations.
-
-    Every consecutive fixation pair occupies a fixed ``(x0, x1, None)`` slot;
-    segments past the ``kk``-th fixation are blanked to ``None`` so the trace
-    length never changes frame to frame (same ``redraw=False`` requirement as
-    :func:`_revealed_xy`). Only which segments are drawn changes.
-    """
-    sx, sy = [], []
-    for j in range(len(all_x) - 1):
-        if j < kk - 1:
-            sx.extend([all_x[j], all_x[j + 1], None])
-            sy.extend([all_y[j], all_y[j + 1], None])
-        else:
-            sx.extend([None, None, None])
-            sy.extend([None, None, None])
-    return sx, sy
-
-
-def _revealed_arrow_xy(all_x, all_y, seg_index, kk):
-    """Constant-length saccade-arrow positions for the first ``kk`` fixations.
-
-    An arrowhead belongs to the saccade leaving fixation ``seg_index[j]``, so it
-    appears exactly when :func:`_revealed_saccade_xy` draws that segment — the
-    arrows reveal *with* their saccades instead of all standing there from frame
-    zero. Hidden arrows are masked to ``None`` rather than dropped, keeping the
-    array (and its ``marker.angle``) the same length every frame, which is what
-    the ``redraw=False`` playback needs.
-    """
-    xs = [x if seg_index[j] < kk - 1 else None for j, x in enumerate(all_x)]
-    ys = [y if seg_index[j] < kk - 1 else None for j, y in enumerate(all_y)]
-    return xs, ys
+    def add(
+        self, trace: dict, *, visible: int = 1, initial: dict | None = None, **base
+    ) -> int:
+        index = len(self.fig.data)
+        self.traces.append(trace)
+        self.indices.append(index)
+        if initial is None:
+            hidden = [None] * (len(trace["x"]) - visible)
+            initial = {axis: trace[axis][:visible] + hidden for axis in ("x", "y")}
+        self.fig.add_trace(go.Scatter({**trace, **initial, **base}))
+        return index
 
 
 def animation_timeline_summary(
@@ -6333,7 +6364,7 @@ def animation_player_post_script(fig) -> str | None:
 
 
 # The replay's frames, as its HTML page carries them. Every frame
-# restates every animated trace at full length (see `_revealed_xy`), ~33 KB a
+# restates every animated trace at full length, ~33 KB a
 # frame however little changed, so a 2,001-frame replay would be a 66 MB page.
 # The page instead carries frame 0 whole and the changes after it
 # (`pack_replay_frames`), which `assets/replay/frames.js` decodes; the file
@@ -6717,7 +6748,7 @@ def _animation_play_buttons(frame_duration):
     figure shown without it (``fig.show()``).
 
     Frames step with ``redraw=False``: every animated trace is full length with
-    not-yet-reached fixations masked to ``None`` (see :func:`_revealed_xy`), so
+    not-yet-reached fixations masked to ``None``, so
     advancing a frame only changes point positions — Plotly updates just those
     few traces instead of redrawing the whole figure (the static word boxes +
     labels) every frame. A full redraw of the scanpath figure costs ~50 ms, which
@@ -6846,6 +6877,248 @@ def _animation_time_slider(frame_times, total_ms, recorded_clock=True):
     ]
 
 
+def _replay_colors(
+    specs: list[dict], words: pd.DataFrame, settings: FigureSettings, dual: bool
+) -> tuple[list, str]:
+    """Resolve each trail's fill and its legend before revealing any fixation.
+
+    A co-replay shares its palette and numeric range across readings. On a lone
+    replay the figure's uniform colour, when supplied, is the trail colour.
+    """
+    for spec in specs:
+        spec.update(marker_colors=None, marker_extra={})
+    field = None if settings.color_by == UNIFORM_COLOR_FIELD else settings.color_by
+    by_line = settings.color_by_line or field == "line"
+    title = field or ""
+    if not specs or not settings.show_fixations or not (field or by_line):
+        return [], title
+    vocabulary = _color_vocabulary(settings, field, by_line)
+    if dual:
+        labels = [
+            _fixation_category_labels(s["ordered"], s["words"], field, by_line)
+            for s in specs
+        ]
+        colors, legend = _shared_category_colors(
+            labels, avoid=[s["color"] for s in specs], vocabulary=vocabulary
+        )
+        if legend:
+            for spec, fill in zip(specs, colors):
+                if fill is not None:
+                    spec["marker_colors"] = fill
+            return legend, "line" if by_line else title
+        if not field or not all(
+            field in s["ordered"] and pd.api.types.is_numeric_dtype(s["ordered"][field])
+            for s in specs
+        ):
+            return [], title
+        values = pd.concat([s["ordered"][field] for s in specs])
+        if not values.notna().any():
+            return [], title
+    else:
+        color = _fixation_color(specs[0]["ordered"], words, settings, snapped=False)
+        if color.values is None:
+            return [], title
+        if not color.numeric:
+            colors, legend = _shared_category_colors(
+                [color.values], vocabulary=vocabulary
+            )
+            spec = specs[0]
+            spec["marker_colors"] = colors[0]
+            return legend, color.label
+        values, field, title = color.values, color.label, color.label
+    limits = settings.fixation_color_range or (float(values.min()), float(values.max()))
+    for i, spec in enumerate(specs):
+        spec["marker_colors"] = list(spec["ordered"][field])
+        bar = (
+            _colorbar_style(settings, "fixation")
+            if settings.show_fixation_colorbar and i == 0
+            else None
+        )
+        spec["marker_extra"] = _fixation_scale(settings, title, limits, bar)
+    return [], title
+
+
+def _add_replay_trail(
+    layers: _ReplayLayers,
+    spec: dict,
+    x: list,
+    y: list,
+    settings: FigureSettings,
+    *,
+    dual: bool,
+    own_entries: bool,
+) -> None:
+    """The fixation trail and its order labels share a reveal, including glyph outlines."""
+    style = spec["style"]
+    fill = spec["marker_colors"]
+    marker = spec["marker"] = _styled_fixation_marker(
+        settings,
+        list(spec["sizes"]),
+        spec["color"] if fill is None else fill,
+        side_color=spec["color"] if dual and fill is not None else None,
+        opacity=style["opacity"] if dual else settings.fixation_opacity,
+        hollow=style["hollow"] if dual else settings.hollow_fixations,
+        **spec["marker_extra"],
+    )
+    fields = settings.fixation_hover_fields
+    customdata, hover = _hover_payload(
+        spec["ordered"],
+        ["order_in_trial", "duration_ms"] if fields is None else list(fields),
+        fixation=True,
+        words=spec["words"],
+    )
+    label = spec["label"]
+    legend: dict[str, Any] = dict(
+        name=label,
+        showlegend=dual and settings.show_legend and not own_entries,
+        hovertemplate=(label + "<br>" if dual else "") + hover,
+    )
+    glyph = FIXATION_GLYPH_SYMBOLS.get(settings.fixation_symbol or "")
+    if glyph:
+        trails = _glyph_layer_traces(
+            x, y, _glyph_layers(marker, glyph, len(x)), make=dict, customdata=customdata
+        )
+    else:
+        trails = [
+            dict(
+                x=x,
+                y=y,
+                mode="markers",
+                marker=marker,
+                text=spec["order_text"],
+                customdata=customdata,
+            )
+        ]
+    for i, trace in enumerate(trails):
+        top = legend if i == len(trails) - 1 else {}
+        spec["idx_trails"].append(layers.add(trace, legendgroup=label, **top))
+    if settings.show_order:
+        spec["idx_order"] = layers.add(
+            dict(
+                x=x,
+                y=y,
+                mode="text",
+                text=spec["order_text"],
+                textfont=dict(
+                    color=spec["text_color"],
+                    size=settings.order_font_size,
+                    family=settings.font_family or FONT_FAMILY,
+                ),
+                textposition=_order_textposition(settings.order_label_position),
+            ),
+            showlegend=False,
+            legendgroup=label,
+            hoverinfo="skip",
+        )
+
+
+def _add_replay_track(
+    layers: _ReplayLayers,
+    spec: dict,
+    settings: FigureSettings,
+    *,
+    dual: bool,
+    own_entries: bool,
+) -> None:
+    """Register one reading's trail, saccades, current fixation and flag overlays, in draw order."""
+    ordered = spec["ordered"]
+    x, y = ordered["x"].tolist(), ordered["y"].tolist()
+    label, style = spec["label"], spec["style"]
+    spec.update(
+        order_text=_fixation_order_labels(ordered),
+        text_color=spec["color"] if dual else settings.order_font_color,
+        idx_trails=[],
+        idx_order=None,
+        idx_sac=None,
+        idx_arrow=None,
+        arrow_seg=[],
+        idx_curr=None,
+        idx_flags=[],
+    )
+    if settings.show_fixations:
+        _add_replay_trail(
+            layers, spec, x, y, settings, dual=dual, own_entries=own_entries
+        )
+    if settings.show_saccades:
+        color = style["saccade_color"] if dual else settings.saccade_color
+        line = (
+            dict(color=color, width=style["saccade_width"], dash=style["saccade_style"])
+            if dual
+            else _saccade_line(color, settings)
+        )
+        show_label = dual and settings.show_legend and not settings.show_fixations
+        sx, sy = _ordered_saccade_segments(x, y, None)
+        common: dict[str, Any] = dict(
+            opacity=replay_saccade_opacity(settings),
+            meta="saccades",
+            legendgroup=label,
+            hoverinfo="skip",
+        )
+        spec["idx_sac"] = layers.add(
+            dict(x=sx, y=sy, mode="lines", line=line),
+            visible=0,
+            name=label if show_label else "saccades",
+            showlegend=show_label,
+            **common,
+        )
+        if settings.show_saccade_arrows:
+            ax, ay, angles, spec["arrow_seg"] = _saccade_arrow_rows(ordered, "x", "y")
+            if ax:
+                spec["idx_arrow"] = layers.add(
+                    dict(x=ax, y=ay, mode="markers"),
+                    visible=0,
+                    marker=_arrow_marker(angles, color, settings),
+                    name="saccade direction",
+                    showlegend=False,
+                    **common,
+                )
+    if not settings.show_fixations:
+        return
+    current = dict(
+        color=CURRENT_FIX_COLOR,
+        line=dict(
+            color=spec["color"] if dual else CURRENT_FIX_OUTLINE,
+            width=2.5 if dual else 2,
+        ),
+    )
+    spec["idx_curr"] = layers.add(
+        dict(
+            x=x[-1:],
+            y=y[-1:],
+            mode="markers",
+            marker=dict(size=[float(spec["sizes"][-1]) + 8], **current),
+        ),
+        initial=dict(
+            x=x[:1], y=y[:1], marker=dict(size=[float(spec["sizes"][0]) + 8], **current)
+        ),
+        showlegend=False,
+        legendgroup=label,
+        hoverinfo="skip",
+    )
+    masks = _fixation_flag_masks(
+        ordered, spec["words"], spec["flags"], modes=("Highlight",)
+    )
+    for category, mask in masks.items():
+        hit = mask.to_numpy()
+        if not hit.any():
+            continue
+        flag = FIXATION_FLAG_CATEGORIES[category].label
+        spec["idx_flags"].append(
+            layers.add(
+                dict(
+                    x=[v if keep else None for v, keep in zip(x, hit)],
+                    y=[v if keep else None for v, keep in zip(y, hit)],
+                    mode="markers",
+                    marker=_flag_marker(spec["flags"][category]),
+                ),
+                name=f"{label} · {flag}" if dual else flag,
+                legendgroup=label,
+                showlegend=True,
+                hovertemplate=f"{flag} fixation<br>x %{{x:.0f}}, y %{{y:.0f}}<extra></extra>",
+            )
+        )
+
+
 def _render_scanpath_animation(
     words: pd.DataFrame,
     fixations: pd.DataFrame,
@@ -6910,66 +7183,15 @@ def _render_scanpath_animation(
     load *at the configured playback speed*; the player reads both. The figure
     itself is always built paused — autoplay is the embedder's to start.
     """
-    canvas_width = settings.canvas_width
-    canvas_height = settings.canvas_height
-    base_font_size = settings.base_font_size
-    font_family = settings.font_family
-    playback_speed = settings.playback_speed
-    show_words = settings.show_words
-    show_word_labels = settings.show_word_labels
     show_fixations = settings.show_fixations
     show_saccades = settings.show_saccades
-    show_saccade_arrows = settings.show_saccade_arrows
-    show_order = show_fixations and settings.show_order
-    # Fading dims what came before the current fixation: the earlier markers
-    # and numbers per frame (`replay_frames`), and the saccades as a whole.
     fade = settings.fade_fixations and show_fixations
-    saccade_opacity = replay_saccade_opacity(settings)
-    marker_size_range = settings.marker_size_range
-    order_font_size = settings.order_font_size
-    order_font_color = settings.order_font_color
-    order_textposition = _order_textposition(settings.order_label_position)
-    color_by = settings.color_by if show_fixations else None
-    # As in `make_scanpath_figure` — "line" is colour-by-line.
-    color_by_line = show_fixations and (settings.color_by_line or color_by == "line")
-    fixation_colorscale = settings.fixation_colorscale
-    fixation_color_range = settings.fixation_color_range
-    fixation_flags = settings.fixation_flags
-    fixation_flags_b = settings.fixation_flags_b
-    # The replay has no heatmap: its one bar is the fixations'.
-    show_colorbars = settings.show_fixation_colorbar
-    colorbar_orientation = settings.fixation_colorbar_orientation
-    colorbar_tickangle = settings.fixation_colorbar_tickangle
-    colorbar_tickfont_size = settings.fixation_colorbar_tickfont_size
-    colorbar_thickness = settings.fixation_colorbar_thickness
-    colorbar_length = settings.fixation_colorbar_length
-    saccade_color = settings.saccade_color
-    saccade_style = settings.saccade_style
-    saccade_width = settings.saccade_width
-    hollow_fixations = settings.hollow_fixations
-    fixation_opacity = settings.fixation_opacity
-    fixation_color = settings.fixation_color
-    fixation_symbol = settings.fixation_symbol
-    fixation_hover_fields = settings.fixation_hover_fields
-    background_color = settings.background_color
-    # Drawn as written: a label is a name, not Plotly markup.
-    label_a = _plotly_literal(settings.label_a)
-    label_b = _plotly_literal(settings.label_b)
-    show_legend = settings.show_legend
-    line_spacing = settings.line_spacing
-    scale_text_to_boxes = settings.scale_text_to_boxes
-    background_image = settings.background_image
-    background_image_size = settings.background_image_size
-    background_image_origin = settings.background_image_origin
-    background_image_opacity = settings.background_image_opacity
-    fit_to_monitor = settings.fit_to_monitor
-    show_coordinate_grid = settings.show_coordinate_grid
-    coordinate_grid_spacing = settings.coordinate_grid_spacing
-    autoplay = settings.autoplay
-    anim_grid_step_ms = settings.anim_grid_step_ms
-    anim_max_frames = settings.anim_max_frames
+    labels = tuple(
+        _plotly_literal(label) for label in (settings.label_a, settings.label_b)
+    )
     fig = go.Figure()
-    font_settings = dict(family=font_family or FONT_FAMILY, size=base_font_size)
+    layers = _ReplayLayers(fig)
+    font_settings = _figure_font(settings)
 
     samples = [raw_gaze, raw_gaze_b]
     if not show_fixations and not show_saccades:
@@ -6978,20 +7200,24 @@ def _render_scanpath_animation(
 
     word_frames = [w for w in (words, words_b) if w is not None and not w.empty]
     x_range, y_range, *_ = _compute_axis_ranges(
-        canvas_width,
-        canvas_height,
+        settings.canvas_width,
+        settings.canvas_height,
         (fixations, "x", "y"),
         (fixations_b, "x", "y"),
         *((frame, "x", "y") for frame in samples),
         word_frames=word_frames,
-        fit_to_monitor=fit_to_monitor,
+        fit_to_monitor=settings.fit_to_monitor,
         crop_margin=settings.crop_margin,
     )
 
     # Fix the display size first so word labels are sized in the data->screen
     # scale (true-to-scale text); the same fitted_w/fitted_h drive the layout.
     fitted_w, fitted_h = _fit_display_size(
-        canvas_width, canvas_height, x_range, y_range, spatial_axes=True
+        settings.canvas_width,
+        settings.canvas_height,
+        x_range,
+        y_range,
+        spatial_axes=True,
     )
     scale = _display_scale(x_range, y_range, fitted_w, fitted_h)
     # Which reading's stimulus the replay draws. The replay has ONE stimulus
@@ -7004,37 +7230,14 @@ def _render_scanpath_animation(
         (fixations_b is not None and not fixations_b.empty) or samples[1] is not None
     ):
         stimulus_words = words.iloc[:0] if words_b is None else words_b
-    label_font_px = _word_label_font_px(
-        stimulus_words,
-        scale=scale,
-        line_spacing=line_spacing,
-        manual_font_px=base_font_size,
-        scale_text_to_boxes=scale_text_to_boxes,
-    )
-
-    shapes = (
-        build_word_boxes(
-            stimulus_words,
-            color=settings.word_box_color,
-            fill_color=settings.word_box_fill_color,
-            fill_opacity=settings.word_box_fill_opacity,
-            line_opacity=settings.word_box_line_opacity,
-        )
-        if show_words and not stimulus_words.empty
-        else []
-    )
-    shapes.extend(_span_borders(fig, stimulus_words, settings))
-    if show_word_labels and not stimulus_words.empty:
-        fig.add_traces(
-            _word_label_traces(fig, stimulus_words, settings, label_font_px, scale)
-        )
+    shapes = _add_stimulus_layers(fig, stimulus_words, settings, scale)
 
     # Fixation flags, mirroring the static figure: *Hide* drops
     # the flagged rows before the specs are built, so they vanish from the trail,
     # the saccade polyline, the index labels and the marker-size scaling. Applied
     # AFTER the axis ranges above, exactly as in `make_scanpath_figure` — the view
     # is framed on the trial as recorded, not on what survives the filter.
-    flags = fixation_flags or {}
+    flags = settings.fixation_flags or {}
     # B is flagged against its own word boxes when it brought them, else against
     # A's (the overlay draws A's boxes, and two readings of one text share them).
     entry_words = [
@@ -7043,6 +7246,7 @@ def _render_scanpath_animation(
     ]
     # B carries its own flags when it was given any — as
     # `fixation_flags_b`, or (the comparison's spelling) on its `style_b`.
+    fixation_flags_b = settings.fixation_flags_b
     if fixation_flags_b is None and isinstance(settings.style_b, dict):
         fixation_flags_b = settings.style_b.get("fixation_flags")
     flags_b = flags if fixation_flags_b is None else (fixation_flags_b or {})
@@ -7056,50 +7260,39 @@ def _render_scanpath_animation(
     # static comparison resolves it (`_comparison_scanpath_style`: the rail's
     # per-scanpath colour, size range, opacity, hollow and saccade line). A lone
     # scanpath keeps the figure-wide settings below.
-    dual_input = all(
+    dual = all(
         (f is not None and not f.empty) or gaze is not None
         for f, gaze in zip((fixations, fixations_b), samples)
     )
     styles = [
         _comparison_scanpath_style(
-            idx, style, default_marker_size_range=marker_size_range
+            idx, style, default_marker_size_range=settings.marker_size_range
         )
         for idx, style in enumerate((settings.style_a, settings.style_b))
     ]
     entries = [
         (frame, style["fix_color"], label)
-        for frame, style, label in zip(
-            (fixations, fixations_b), styles, (label_a, label_b)
-        )
+        for frame, style, label in zip((fixations, fixations_b), styles, labels)
     ]
     if compact:
         progress.report(0, 4, unit="stages", detail="Preparing the reading")
     specs = _scanpath_anim_specs(
         entries,
-        marker_size_range,
+        settings.marker_size_range,
         size_ranges=[
-            style["marker_size_range"] if dual_input else marker_size_range
+            style["marker_size_range"] if dual else settings.marker_size_range
             for style in styles
         ],
         **_settings_size_scale(settings),
     )
-    # The words frame each surviving scanpath is flagged against (the highlight
-    # overlay's outside-the-text test). `_scanpath_anim_specs` skips empty
-    # scanpaths, so apply the same skip rule here to stay aligned with `specs`.
-    surviving = [
-        (w, f, style)
-        for (fix_df, _color, _label), w, f, style in zip(
-            entries, entry_words, entry_flags, styles
+    # Side indices keep the right words and flags even when just B has fixations.
+    for spec in specs:
+        side = spec["side"]
+        spec.update(
+            words=entry_words[side], flags=entry_flags[side], style=styles[side]
         )
-        if fix_df is not None and not fix_df.empty
-    ]
-    for spec, (spec_words, spec_flags, spec_style) in zip(specs, surviving):
-        spec["words"] = spec_words
-        spec["flags"] = spec_flags
-        spec["style"] = spec_style
     sample_clocks = replay_frames.sample_clocks(specs, samples)
     timeline = [*specs, *sample_clocks]
-    dual = dual_input
     if compact:
         progress.report(1, 4, unit="stages", detail="Drawing fixation layers")
     if not dual and specs:
@@ -7108,201 +7301,10 @@ def _render_scanpath_animation(
         # `fixations_b`, so the trail never silently renders in the B colour.
         # Honour the caller's uniform fixation colour when one is
         # given, so the replay matches the static figure (and the palette).
-        specs[0]["color"] = fixation_color or COMPARISON_PALETTE[0]
+        specs[0]["color"] = settings.fixation_color or COMPARISON_PALETTE[0]
 
-    # Metric colouring, mirroring the static figure's fixation trace (the dual
-    # overlay's, mirroring the comparison figure's, comes first). Numeric
-    # metrics map through `fixation_colorscale` with cmin/cmax pinned to the
-    # WHOLE trial (or the caller's range) up front — otherwise the scale would
-    # renormalise to the partial trail on every frame and colours would drift
-    # during playback.
-    for s in specs:
-        s["marker_colors"] = None
-        s["marker_extra"] = {}
-        s["marker_line"] = None
-    category_legend: list = []
-    color_label = color_by or ""
-    # The uniform sentinel means "no variable mapped to hue" — leave the
-    # trail on its flat colour rather than looking for a column by that name.
-    if color_by == UNIFORM_COLOR_FIELD:
-        color_by, color_label = None, ""
-    if dual and (color_by or color_by_line):
-        # The co-animation colours as the static comparison does: the metric
-        # (one shared range) or the shared category colours fill each marker,
-        # and each scanpath's own colour becomes its outline — the A/B cue.
-        labels = [
-            _fixation_category_labels(s["ordered"], s["words"], color_by, color_by_line)
-            for s in specs
-        ]
-        colors, category_legend = _shared_category_colors(
-            labels,
-            avoid=[s["color"] for s in specs],
-            vocabulary=_color_vocabulary(settings, color_by, color_by_line),
-        )
-        if category_legend:
-            color_label = "line" if (color_by_line or color_by == "line") else color_by
-            for s, spec_colors in zip(specs, colors):
-                if spec_colors is not None:
-                    s["marker_colors"] = spec_colors
-                    s["marker_line"] = dict(color=s["color"], width=1.4)
-        elif color_by and all(
-            color_by in s["ordered"].columns
-            and pd.api.types.is_numeric_dtype(s["ordered"][color_by])
-            for s in specs
-        ):
-            values = pd.concat([s["ordered"][color_by] for s in specs])
-            if values.notna().any():
-                rng = fixation_color_range or (
-                    float(values.min()),
-                    float(values.max()),
-                )
-                for i, s in enumerate(specs):
-                    # One bar, on A's trail — the scale is shared.
-                    bar = show_colorbars and i == 0
-                    s["marker_colors"] = list(s["ordered"][color_by])
-                    s["marker_line"] = dict(color=s["color"], width=1.4)
-                    s["marker_extra"] = dict(
-                        colorscale=fixation_colorscale,
-                        cmin=rng[0],
-                        cmax=rng[1],
-                        showscale=bar,
-                        colorbar=_colorbar_dict(
-                            _column_title(color_label),
-                            orientation=colorbar_orientation,
-                            tickangle=colorbar_tickangle,
-                            tickfont_size=colorbar_tickfont_size,
-                            thickness=colorbar_thickness,
-                            length=colorbar_length,
-                        )
-                        if bar
-                        else None,
-                    )
-    if not dual and specs and (color_by or color_by_line):
-        ordered0 = specs[0]["ordered"]
-        if color_by_line and not words.empty:
-            from .measures import assign_fixation_lines
-
-            line_ids = assign_fixation_lines(ordered0, words)
-            color_data = line_ids.map(
-                lambda v: f"Line {int(v) + 1}" if pd.notna(v) else "No line"
-            )
-            color_label = "line"
-            is_numeric_color = False
-        else:
-            color_data = ordered0[color_by] if color_by in ordered0.columns else None
-            is_numeric_color = color_data is not None and pd.api.types.is_numeric_dtype(
-                color_data
-            )
-        if color_data is not None:
-            marker_color, category_legend = _resolve_marker_colors(
-                color_data,
-                is_numeric_color,
-                vocabulary=_color_vocabulary(settings, color_by, color_by_line),
-            )
-            specs[0]["marker_colors"] = list(marker_color)
-            if is_numeric_color:
-                rng = fixation_color_range or (
-                    float(color_data.min()),
-                    float(color_data.max()),
-                )
-                # The same styled colorbar the static figure builds, so
-                # orientation / tick angle / tick size apply here too.
-                colorbar = None
-                if show_colorbars:
-                    colorbar = _colorbar_dict(
-                        _column_title(color_label),
-                        orientation=colorbar_orientation,
-                        tickangle=colorbar_tickangle,
-                        tickfont_size=colorbar_tickfont_size,
-                        thickness=colorbar_thickness,
-                        length=colorbar_length,
-                    )
-                specs[0]["marker_extra"] = dict(
-                    colorscale=fixation_colorscale,
-                    cmin=rng[0],
-                    cmax=rng[1],
-                    showscale=show_colorbars,
-                    colorbar=colorbar,
-                )
-
-    def _trail_marker(s):
-        """Marker dict for a (full-length) trail trace.
-
-        Every animated trace is full length with not-yet-reached fixations masked
-        to ``None`` positions (see :func:`_revealed_xy`), so the size/colour
-        arrays are stated once at full length and never change frame to frame —
-        only which positions are revealed does. Restating the whole marker keeps
-        the colorscale/cmin/cmax/colorbar attached to the trail."""
-        colors = s["marker_colors"]
-        marker = dict(
-            size=list(s["sizes"]),
-            # A glyph shape (♥) has no Plotly symbol: `_trail_traces` draws this
-            # dict as text instead, so the symbol here only needs to be valid.
-            symbol=_marker_symbol(fixation_symbol),
-            color=colors if colors is not None else s["color"],
-            line=s["marker_line"]
-            or dict(
-                color=settings.fixation_outline_color,
-                width=settings.fixation_outline_width,
-            ),
-            **s["marker_extra"],
-        )
-        # Always set the alpha (even 1.0) so the control overrides Plotly's ~0.7
-        # default for variable-size scatter markers. An unset one is the
-        # option's default, as in the static figure.
-        marker["opacity"] = float(
-            s["opacity"] if s["opacity"] is not None else DEFAULT_FIXATION_OPACITY
-        )
-        if s["hollow"]:
-            marker = _make_hollow(marker)
-        return marker
-
-    glyph = FIXATION_GLYPH_SYMBOLS.get(fixation_symbol or "")
-
-    def _trail_style(s) -> tuple[dict, list[dict] | None]:
-        """The trail's marker dict and, for a glyph shape, its text layers —
-        stated once per scanpath and reused by every frame, which only moves
-        positions. Building them per frame would re-sample the colorscale (glyph
-        and hollow markers) for every fixation on each of ~360 frames."""
-        if "trail_style" not in s:
-            marker = _trail_marker(s)
-            layers = _glyph_layers(marker, glyph, s["n_total"]) if glyph else None
-            s["trail_style"] = (marker, layers)
-        return s["trail_style"]
-
-    def _trail_traces(s, x, y, *, make: Callable = go.Scatter, **top) -> list:
-        """The trail as drawn at positions ``x``/``y`` — one marker trace, or
-        for a glyph shape (♥) its text layers (`_glyph_scatter_traces`), which
-        un-mask exactly like the markers do. Full length either way, so the
-        frames still only move positions. ``make=dict`` for a frame."""
-        marker, layers = _trail_style(s)
-        if layers is not None:
-            return _glyph_layer_traces(
-                x, y, layers, make=make, customdata=s["customdata"], **top
-            )
-        return [
-            make(
-                x=x,
-                y=y,
-                mode="markers",
-                marker=marker,
-                text=s["order_text"],
-                customdata=s["customdata"],
-                **top,
-            )
-        ]
-
-    # Base traces, with stable indices the frames update by position. Each
-    # animated trace is built at FULL length (one slot per fixation); the replay
-    # reveals a fixation by un-masking its x/y, never by growing the array or
-    # rewriting `text`. Constant length + position-only changes are what let the
-    # Play button animate with `redraw=False` (see `_animation_play_buttons`):
-    # Plotly then re-renders only these few traces per frame instead of redrawing
-    # the static word boxes + labels every time — a redraw cost that would make
-    # a long replay run far slower than its quoted time. It also keeps the trail's
-    # fixation number in `text` (hover only); the visible order numbers live in a
-    # separate text trace (below).
-    # Scanpath legend entries of their own (dual + legend only): see the trail.
+    category_legend, color_label = _replay_colors(specs, words, settings, dual)
+    glyph = FIXATION_GLYPH_SYMBOLS.get(settings.fixation_symbol or "")
     sample_indices = []
     for clock in sample_clocks:
         side = clock["side"]
@@ -7310,7 +7312,7 @@ def _render_scanpath_animation(
         if samples[side].empty:
             # A blink can fill the whole selected window. Its timestamps are
             # still navigable, with no marker to place on the stimulus.
-            name = f"{(label_a, label_b)[side]} · raw gaze" if dual else "Raw gaze"
+            name = f"{labels[side]} · raw gaze" if dual else "Raw gaze"
             fig.add_trace(
                 go.Scatter(x=[], y=[], mode="markers", name=name, showlegend=False)
             )
@@ -7319,7 +7321,7 @@ def _render_scanpath_animation(
             _add_comparison_raw_gaze_trace(
                 fig,
                 samples[side].iloc[:1],
-                (label_a, label_b)[side],
+                labels[side],
                 style.get("raw_gaze_color") or style["fix_color"],
                 settings.with_overrides(x_field="x", y_field="y"),
             )
@@ -7330,250 +7332,23 @@ def _render_scanpath_animation(
                 settings.with_overrides(x_field="x", y_field="y"),
             )
     own_entries = bool(category_legend) or bool(glyph)
-    for s in specs:
-        ordered = s["ordered"]
-        n_total = len(ordered)
-        all_x = ordered["x"].tolist()
-        all_y = ordered["y"].tolist()
-        s["all_x"] = all_x
-        s["all_y"] = all_y
-        s["n_total"] = n_total
-        # The trial's own fixation numbers, as the static figure and the hover
-        # show them — never a 1..n renumbering of what survived the filters.
-        s["order_text"] = _fixation_order_labels(ordered)
-        s["text_color"] = s["color"] if dual else order_font_color
-        # The co-animation draws each scanpath's saccades, opacity and hollow
-        # markers from its own style, as the static comparison does; a lone
-        # replay keeps the figure-wide settings.
-        style = s["style"]
-        s["sac_color"] = style["saccade_color"] if dual else saccade_color
-        s["sac_width"] = style["saccade_width"] if dual else saccade_width
-        s["sac_dash"] = style["saccade_style"] if dual else saccade_style
-        s["opacity"] = style["opacity"] if dual else fixation_opacity
-        s["hollow"] = bool(style["hollow"]) if dual else hollow_fixations
-        s["curr_outline"] = s["color"] if dual else CURRENT_FIX_OUTLINE
-        s["curr_outline_w"] = 2.5 if dual else 2
+    for spec in specs:
+        _add_replay_track(layers, spec, settings, dual=dual, own_entries=own_entries)
 
-        s["idx_trails"] = []
-        if show_fixations:
-            hover_fields = (
-                ["order_in_trial", "duration_ms"]
-                if fixation_hover_fields is None
-                else list(fixation_hover_fields)
-            )
-            s["customdata"], s["hovertemplate"] = _hover_payload(
-                ordered, hover_fields, fixation=True, words=s.get("words")
-            )
-            base_x, base_y = _revealed_xy(all_x, all_y, 1)
-            trail = _trail_traces(
-                s,
-                base_x,
-                base_y,
-                # A/B legend on the dual overlay only — off by default, honours the
-                # compare-legend toggle. The single-replay colour-by legend
-                # below is separate and unaffected. Under shared category colours
-                # the swatch would show a category, and a glyph has no swatch, so a
-                # separate entry (below) names the scanpath instead.
-                showlegend=dual and show_legend and not own_entries,
-                name=s["label"],
-                legendgroup=s["label"],
-                hovertemplate=(s["label"] + "<br>" if dual else "")
-                + s["hovertemplate"],
-            )
-            for trace in trail:
-                s["idx_trails"].append(len(fig.data))
-                fig.add_trace(trace)
-        # Order numbers: a text trace holding EVERY fixation's final position,
-        # with not-yet-reached fixations masked to None x/y (so nothing is drawn
-        # there). A number snaps on at its fixation when that position un-masks —
-        # no gliding in from the (0,0) corner — and because the `text` strings
-        # never change frame to frame, `redraw=False` renders the reveal purely
-        # from the position change.
-        if show_order:
-            s["idx_order"] = len(fig.data)
+    # Legend and colour-bar traces sit outside the animated trace slots.
+    if show_fixations and dual and settings.show_legend and own_entries:
+        for spec in specs:
             fig.add_trace(
-                go.Scatter(
-                    x=base_x,
-                    y=base_y,
-                    mode="text",
-                    text=s["order_text"],
-                    textfont=dict(
-                        color=s["text_color"],
-                        size=order_font_size,
-                        family=font_settings["family"],
-                    ),
-                    textposition=order_textposition,
-                    showlegend=False,
-                    legendgroup=s["label"],
-                    hoverinfo="skip",
-                )
-            )
-        else:
-            s["idx_order"] = None
-        if show_saccades:
-            label_line = dual and show_legend and not show_fixations
-            sac_x, sac_y = _revealed_saccade_xy(all_x, all_y, 1)
-            s["idx_sac"] = len(fig.data)
-            fig.add_trace(
-                go.Scatter(
-                    x=sac_x,
-                    y=sac_y,
-                    mode="lines",
-                    line=dict(
-                        color=s["sac_color"], width=s["sac_width"], dash=s["sac_dash"]
-                    ),
-                    # On the base trace only — a frame restates the
-                    # line's x/y and style, never its opacity, so it holds.
-                    opacity=saccade_opacity,
-                    meta="saccades",
-                    showlegend=label_line,
-                    legendgroup=s["label"],
-                    hoverinfo="skip",
-                    name=s["label"] if label_line else "saccades",
-                )
-            )
-        else:
-            s["idx_sac"] = None
-        # Saccade direction arrowheads. Same marker as the static
-        # figure's, but each arrow is revealed with its own saccade (its position
-        # un-masks when `_revealed_saccade_xy` draws that segment) rather than the
-        # whole set standing there from frame zero. Angles are stated once at full
-        # length and never change, so `redraw=False` still applies.
-        arrow_x, arrow_y, arrow_angle, arrow_seg = (
-            _saccade_arrow_rows(ordered, "x", "y")
-            if (show_saccades and show_saccade_arrows)
-            else ([], [], [], [])
-        )
-        s["arrow_x"], s["arrow_y"], s["arrow_seg"] = arrow_x, arrow_y, arrow_seg
-        s["idx_arrow"] = None
-        if arrow_x:
-            ax0, ay0 = _revealed_arrow_xy(arrow_x, arrow_y, arrow_seg, 1)
-            s["idx_arrow"] = len(fig.data)
-            fig.add_trace(
-                go.Scatter(
-                    x=ax0,
-                    y=ay0,
-                    mode="markers",
-                    marker=dict(
-                        symbol="arrow",
-                        size=settings.saccade_arrow_size,
-                        angle=arrow_angle,
-                        angleref="up",
-                        color=s["sac_color"],
-                        line=dict(width=0),
-                    ),
-                    opacity=saccade_opacity,
-                    showlegend=False,
-                    legendgroup=s["label"],
-                    hoverinfo="skip",
-                    name="saccade direction",
-                    meta="saccades",
-                )
-            )
-        s["flag_overlays"] = []
-        s["idx_curr"] = None
-        if not show_fixations:
-            continue
-        s["idx_curr"] = len(fig.data)
-        fig.add_trace(
-            go.Scatter(
-                x=[all_x[0]],
-                y=[all_y[0]],
-                mode="markers",
-                marker=dict(
-                    size=[float(s["sizes"][0]) + 8],
-                    color=CURRENT_FIX_COLOR,
-                    line=dict(color=s["curr_outline"], width=s["curr_outline_w"]),
-                ),
-                showlegend=False,
-                legendgroup=s["label"],
-                hoverinfo="skip",
-            )
-        )
-        # *Highlight* overlays: one trace per flagged category, in
-        # that category's marker + colour, drawn over the trail. Full-length like
-        # every animated trace — fixations that aren't flagged are masked out
-        # permanently, the rest un-mask as the replay reaches them.
-        s_flags = s.get("flags", flags)
-        if s_flags:
-            overlay_masks = _fixation_flag_masks(
-                ordered, s["words"], s_flags, modes=("Highlight",)
-            )
-            for category in FIXATION_FLAG_CATEGORIES:
-                spec_flags = s_flags.get(category, {})
-                if category not in overlay_masks:
-                    continue
-                hit = overlay_masks[category].to_numpy()
-                if not hit.any():
-                    continue
-                hx = [all_x[j] if hit[j] else None for j in range(n_total)]
-                hy = [all_y[j] if hit[j] else None for j in range(n_total)]
-                label = FIXATION_FLAG_CATEGORIES[category].label
-                name = f"{s['label']} · {label}" if dual else label
-                fx0, fy0 = _revealed_xy(hx, hy, 1)
-                s["flag_overlays"].append(
-                    dict(
-                        idx=len(fig.data),
-                        x=hx,
-                        y=hy,
-                        marker=dict(
-                            symbol=spec_flags.get("symbol") or "x",
-                            size=13,
-                            color=spec_flags.get("color") or OUT_OF_TEXT_COLOR,
-                            line=dict(color="#ffffff", width=1),
-                        ),
-                        name=name,
-                    )
-                )
-                fig.add_trace(
-                    go.Scatter(
-                        x=fx0,
-                        y=fy0,
-                        mode="markers",
-                        marker=s["flag_overlays"][-1]["marker"],
-                        name=name,
-                        legendgroup=s["label"],
-                        showlegend=True,
-                        hovertemplate=(
-                            f"{label} fixation<br>x %{{x:.0f}}, y %{{y:.0f}}"
-                            "<extra></extra>"
-                        ),
-                    )
-                )
-
-    # Categorical colour legend, as in the static figure. These dummy traces sit
-    # AFTER the per-scanpath traces so the frame indices recorded above stay
-    # valid; frames never touch them.
-    if show_fixations and dual and show_legend and own_entries:
-        for s in specs:
-            coloured = s["marker_line"] is not None
-            fig.add_trace(
-                go.Scatter(
-                    x=[None],
-                    y=[None],
-                    mode="markers",
-                    marker=dict(
-                        size=10,
-                        symbol=_marker_symbol(fixation_symbol),
-                        color="#ffffff" if coloured else s["color"],
-                        line=dict(
-                            color=s["color"] if coloured else FIX_MARKER_OUTLINE,
-                            width=2 if coloured else 0.5,
-                        ),
-                    ),
-                    name=s["label"],
-                    legendgroup=s["label"],
-                    showlegend=True,
-                    hoverinfo="skip",
+                _track_legend_entry(
+                    spec["label"],
+                    spec["color"],
+                    settings.fixation_symbol,
+                    spec["marker_colors"] is not None,
                 )
             )
     _add_category_legend(fig, category_legend, color_label)
     if show_fixations and glyph and specs:
-        # A glyph carries no colorscale, so A's numeric colour bar rides on a
-        # trace of its own (after the animated ones, like the legend entries).
-        bar = _glyph_colorbar_trace(
-            _trail_style(specs[0])[0], specs[0]["marker_colors"] or ()
-        )
+        bar = _glyph_colorbar_trace(specs[0]["marker"], specs[0]["marker_colors"] or ())
         if bar is not None:
             fig.add_trace(bar)
 
@@ -7581,8 +7356,8 @@ def _render_scanpath_animation(
         progress.report(2, 4, unit="stages", detail="Preparing recorded playback times")
     frame_times, frame_step_ms, reading_span_ms = _anim_timeline(
         timeline,
-        grid_step_ms=anim_grid_step_ms,
-        max_frames=anim_max_frames,
+        grid_step_ms=settings.anim_grid_step_ms,
+        max_frames=settings.anim_max_frames,
     )
 
     if compact is None:
@@ -7601,101 +7376,11 @@ def _render_scanpath_animation(
                 point_count += int(counts.sum())
         compact = point_count > 1_000_000
 
-    # Every timed state shares these trace styles and final coordinates. The
-    # UI caches this one template and lets its player reveal the coordinates.
-    traces_in_frame = []
-    traces_idx_in_frame = []
-    for s in specs:
-        all_x = s["all_x"]
-        all_y = s["all_y"]
-        kk = len(all_x)
-
-        # Trail: full-length, fixations past kk masked to None. The marker
-        # (sizes/colours) and `text` are full-length and identical every
-        # frame, so only positions change — `redraw=False` then re-renders
-        # just this trace, not the whole figure.
-        if show_fixations:
-            tx, ty = _revealed_xy(all_x, all_y, kk)
-            for idx, trace in zip(s["idx_trails"], _trail_traces(s, tx, ty, make=dict)):
-                traces_in_frame.append(trace)
-                traces_idx_in_frame.append(idx)
-
-        if show_order:
-            # Same full-length positions/text as the base order trace; the
-            # reveal is purely the un-masking of x/y for reached fixations,
-            # so numbers appear in place (and `redraw=False` shows them).
-            ox, oy = _revealed_xy(all_x, all_y, kk)
-            traces_in_frame.append(
-                dict(
-                    x=ox,
-                    y=oy,
-                    mode="text",
-                    text=s["order_text"],
-                    textfont=dict(
-                        color=s["text_color"],
-                        size=order_font_size,
-                        family=font_settings["family"],
-                    ),
-                    textposition=order_textposition,
-                )
-            )
-            traces_idx_in_frame.append(s["idx_order"])
-
-        if show_saccades:
-            sac_x, sac_y = _revealed_saccade_xy(all_x, all_y, kk)
-            traces_in_frame.append(
-                dict(
-                    x=sac_x,
-                    y=sac_y,
-                    mode="lines",
-                    line=dict(
-                        color=s["sac_color"],
-                        width=s["sac_width"],
-                        dash=s["sac_dash"],
-                    ),
-                )
-            )
-            traces_idx_in_frame.append(s["idx_sac"])
-
-        if s["idx_arrow"] is not None:
-            # Arrowheads reveal with the saccades above: same constant-length
-            # array, only the mask moves (angles are set on the base trace).
-            arw_x, arw_y = _revealed_arrow_xy(
-                s["arrow_x"], s["arrow_y"], s["arrow_seg"], kk
-            )
-            traces_in_frame.append(dict(x=arw_x, y=arw_y, mode="markers"))
-            traces_idx_in_frame.append(s["idx_arrow"])
-
-        if s["idx_curr"] is None:
-            continue
-        ci = kk - 1
-        traces_in_frame.append(
-            dict(
-                x=[all_x[ci]],
-                y=[all_y[ci]],
-                mode="markers",
-                marker=dict(
-                    size=[float(s["sizes"][ci]) + 8],
-                    color=CURRENT_FIX_COLOR,
-                    line=dict(color=s["curr_outline"], width=s["curr_outline_w"]),
-                ),
-            )
-        )
-        traces_idx_in_frame.append(s["idx_curr"])
-
-        for overlay in s["flag_overlays"]:
-            # A flagged fixation's highlight appears with the fixation itself.
-            ox_f, oy_f = _revealed_xy(overlay["x"], overlay["y"], kk)
-            traces_in_frame.append(
-                dict(x=ox_f, y=oy_f, mode="markers", marker=overlay["marker"])
-            )
-            traces_idx_in_frame.append(overlay["idx"])
-
     if compact:
         progress.report(3, 4, unit="stages", detail="Preparing the playback template")
     readings = []
     if frame_times:
-        slots = {idx: slot for slot, idx in enumerate(traces_idx_in_frame)}
+        slots = {idx: slot for slot, idx in enumerate(layers.indices)}
         readings = [
             replay_frames.reading(
                 s,
@@ -7720,13 +7405,13 @@ def _render_scanpath_animation(
                 dict(
                     times=[],
                     sample_times=clock["times"].tolist(),
-                    sample_slot=len(traces_in_frame),
+                    sample_slot=len(layers.traces),
                     history=settings.gaze_history,
                     interval=settings.gaze_trail_ms,
                     hold=settings.gaze_hold,
                     fade=settings.gaze_fade,
                     opacity=settings.raw_gaze_opacity,
-                    label=(label_a, label_b)[clock["side"]] if dual else "",
+                    label=labels[clock["side"]] if dual else "",
                     timestamps=samples_for_side["timestamp_ms"].tolist(),
                     x=samples_for_side["x"].tolist(),
                     y=samples_for_side["y"].tolist(),
@@ -7744,14 +7429,14 @@ def _render_scanpath_animation(
                 readings[-1]["valid_until"] = (
                     samples_for_side["_valid_until_ms"].to_numpy() - clock["origin"]
                 ).tolist()
-            traces_in_frame.append(dict(x=[], y=[]))
+            layers.traces.append(dict(x=[], y=[]))
             if not dual and not samples_for_side.empty:
                 fig.data[idx].marker.update(
                     cmin=float(samples_for_side["timestamp_ms"].iloc[0]),
                     cmax=float(samples_for_side["timestamp_ms"].iloc[-1]),
                 )
-            traces_idx_in_frame.append(idx)
-        terminal = _replay_terminal(traces_in_frame, traces_idx_in_frame)
+            layers.indices.append(idx)
+        terminal = _replay_terminal(layers.traces, layers.indices)
         if sample_clocks:
             initial = replay_frames.at_time(terminal, readings, 0.0, "0")
             for idx, trace in zip(initial["traces"], initial["data"]):
@@ -7768,18 +7453,7 @@ def _render_scanpath_animation(
             _set_replay_frames(fig, frames)
 
     if settings.show_plot_frame:
-        shapes.append(
-            dict(
-                type="rect",
-                x0=x_range[0],
-                y0=y_range[1],
-                x1=x_range[1],
-                y1=y_range[0],
-                line=dict(color=settings.plot_frame_color, width=1),
-                fillcolor="rgba(0,0,0,0)",
-                name=_shape_layer_tag("frame"),
-            )
-        )
+        shapes.append(_plot_frame(x_range, y_range, settings))
 
     sliders = (
         _animation_time_slider(frame_times, reading_span_ms, _recorded_clock(timeline))
@@ -7787,7 +7461,9 @@ def _render_scanpath_animation(
         else []
     )
     updatemenus = (
-        _animation_play_buttons(_anim_frame_duration_ms(frame_step_ms, playback_speed))
+        _animation_play_buttons(
+            _anim_frame_duration_ms(frame_step_ms, settings.playback_speed)
+        )
         if frame_times
         else []
     )
@@ -7806,70 +7482,28 @@ def _render_scanpath_animation(
     # reserve rather than right — the same trade `_decoration_margins` makes for
     # the static figure.
     anim_colorbar = bool(specs and specs[0].get("marker_extra", {}).get("showscale"))
-    horizontal_colorbar = anim_colorbar and colorbar_orientation == "Horizontal"
+    horizontal_colorbar = (
+        anim_colorbar and settings.fixation_colorbar_orientation == "Horizontal"
+    )
     right_reserve = (
         _COLORBAR_RESERVE_PX if (anim_colorbar and not horizontal_colorbar) else 0
     )
     top_reserve = _CONTROLS_MARGIN_PX
     bottom_reserve = _COLORBAR_BOTTOM_PX if horizontal_colorbar else 0
     grid_left, grid_bottom = _grid_reserves(
-        show_coordinate_grid, settings.coordinate_grid_font_size
+        settings.show_coordinate_grid, settings.coordinate_grid_font_size
     )
-    # Stimulus-page background image (MultiplEYE) — same layout image as
-    # make_scanpath_figure: placed at its (centered) origin, UNDER every trace,
-    # and persisting across frames (a layout image, not per-frame data). Lets the
-    # animated replay show the rendered page exactly like the static plot.
-    bg_spec = _background_image_spec(
-        background_image,
-        background_image_size,
-        background_image_origin,
-        background_image_opacity,
+    xaxis, yaxis = _spatial_axes(
+        x_range, y_range, settings, (fitted_w, fitted_h), automargin=False
     )
-    bg_images = [bg_spec] if bg_spec else []
-    xaxis = dict(
-        showticklabels=False,
-        showgrid=False,
-        zeroline=False,
-        title=None,
-        range=x_range,
-        constrain="domain",
-        automargin=False,
-    )
-    yaxis = dict(
-        showticklabels=False,
-        showgrid=False,
-        zeroline=False,
-        title=None,
-        range=y_range,
-        constrain="domain",
-        # The figure is _CONTROLS_SAFETY_PX taller than the plot, and a
-        # constrained domain is centred by default — so the paper's bottom
-        # edge, where the highlight note and the size key anchor, would sit
-        # half that below the plot's border and they would straddle it. Pinned
-        # to the bottom, the slack goes under the transport controls instead.
-        constraintoward="bottom",
-        scaleanchor="x",
-        scaleratio=1,
-        automargin=False,
-    )
-    _apply_coordinate_grid_axes(
-        xaxis,
-        yaxis,
-        show=show_coordinate_grid,
-        spacing=coordinate_grid_spacing,
-        font_size=settings.coordinate_grid_font_size,
-        x_range=x_range,
-        y_range=y_range,
-        rendered_width=fitted_w,
-        rendered_height=fitted_h,
-    )
+    # Keep the spare height for the transport controls above the plot.
+    yaxis["constraintoward"] = "bottom"
     layout = dict(
         height=(
             fitted_h + top_reserve + bottom_reserve + grid_bottom + _CONTROLS_SAFETY_PX
         ),
         width=fitted_w + grid_left + right_reserve,
         autosize=False,
-        images=bg_images,
         margin=dict(
             l=grid_left,
             r=right_reserve,
@@ -7879,8 +7513,8 @@ def _render_scanpath_animation(
         xaxis=xaxis,
         yaxis=yaxis,
         template="plotly_white",
-        plot_bgcolor=background_color,
-        paper_bgcolor=background_color,
+        plot_bgcolor=settings.background_color,
+        paper_bgcolor=settings.background_color,
         font=font_settings,
         shapes=shapes,
         sliders=sliders,
@@ -7900,14 +7534,16 @@ def _render_scanpath_animation(
             borderwidth=1,
         )
         if dual:
-            layout["legend"]["font"] = _compare_legend_font(base_font_size, font_family)
+            layout["legend"]["font"] = _compare_legend_font(
+                settings.base_font_size, settings.font_family
+            )
     fig.update_layout(**layout)
     # The replay's clock — each frame's reading time and the speed — for
     # the wall-clock player every HTML surface embeds, plus the autoplay
     # intent, which that player reads on load (Plotly's own `auto_play` ignores
     # the frame duration). No frames → no times, so no player and no autoplay.
     fig.layout.meta = _replay_clock_meta(
-        list(map(float, frame_times)), playback_speed, autoplay
+        list(map(float, frame_times)), settings.playback_speed, settings.autoplay
     )
     if not dual and sample_clocks:
         fig._scanpath_recording_start_ms = sample_clocks[0]["origin"]
@@ -8253,6 +7889,30 @@ def _add_track_raw_gaze(
     )
 
 
+def _track_legend_entry(
+    label: str, color: str, symbol: str | None, coloured: bool
+) -> go.Scatter:
+    """Reading identity when a marker's glyph or colour fill cannot serve as its swatch."""
+    return go.Scatter(
+        x=[None],
+        y=[None],
+        mode="markers",
+        marker=dict(
+            size=10,
+            symbol=_marker_symbol(symbol),
+            color="#ffffff" if coloured else color,
+            line=dict(
+                color=color if coloured else FIX_MARKER_OUTLINE,
+                width=2 if coloured else 0.5,
+            ),
+        ),
+        name=label,
+        legendgroup=label,
+        showlegend=True,
+        hoverinfo="skip",
+    )
+
+
 def _add_comparison_fixation_trace(
     fig: go.Figure,
     track: Track,
@@ -8405,54 +8065,26 @@ def _add_comparison_fixation_trace(
     # scanpaths) and keep the per-scanpath flat colour as the marker OUTLINE so
     # A/B stay distinguishable. Otherwise the fill is the flat per-scanpath colour.
     color_by = settings.color_by
-    metric_color = bool(
-        color_by
-        and color_by != "line"
-        and color_by in trial_fix.columns
-        and pd.api.types.is_numeric_dtype(trial_fix[color_by])
-    )
-    symbol = _marker_symbol(settings.fixation_symbol)
-    colorbar = None if scales.colorbar_track is None else scales.colorbar
+    metric_color = _numeric_color_column(trial_fix, color_by)
+    fill = fix_color
+    scale = {}
     if metric_color:
-        marker = dict(
-            size=sizes,
-            symbol=symbol,
-            color=trial_fix[color_by],
-            colorscale=settings.fixation_colorscale,
-            cmin=scales.color_range[0] if scales.color_range else None,
-            cmax=scales.color_range[1] if scales.color_range else None,
-            showscale=colorbar is not None,
-            # The same styled colorbar the static figure builds, so the
-            # orientation / tick-angle / tick-size controls reach Compare too.
-            colorbar=_colorbar_dict(_column_title(color_by), **colorbar)
-            if colorbar is not None
-            else None,
-            line=dict(color=fix_color, width=1.4),
-        )
+        fill = trial_fix[color_by]
+        colorbar = None if scales.colorbar_track is None else scales.colorbar
+        scale = _fixation_scale(settings, color_by, scales.color_range, colorbar)
     elif track.category_colors is not None:
-        # The discrete counterpart: the shared category colour fills, the
-        # per-scanpath colour outlines — the same A/B cue as a numeric metric.
-        marker = dict(
-            size=sizes,
-            symbol=symbol,
-            color=trial_fix["_category_color"].tolist(),
-            line=dict(color=fix_color, width=1.4),
-        )
-    else:
-        marker = dict(
-            size=sizes,
-            symbol=symbol,
-            color=fix_color,
-            line=dict(
-                color=settings.fixation_outline_color,
-                width=settings.fixation_outline_width,
-            ),
-        )
-    # Per-scanpath marker alpha: always set it (even 1.0) so the control
-    # overrides Plotly's ~0.7 default for variable-size scatter markers.
-    marker["opacity"] = float(style.opacity)
-    if style.hollow:
-        marker = _make_hollow(marker)
+        fill = trial_fix["_category_color"].tolist()
+    marker = _styled_fixation_marker(
+        settings,
+        sizes,
+        fill,
+        opacity=style.opacity,
+        hollow=style.hollow,
+        side_color=fix_color
+        if metric_color or track.category_colors is not None
+        else None,
+        **scale,
+    )
     order_font = _figure_font(settings)
     order_font["color"] = fix_color
     if settings.order_font_size is not None:
@@ -8528,25 +8160,12 @@ def _add_comparison_fixation_trace(
             )
         ]
     if settings.show_legend and own_entry:
-        coloured = metric_color or track.category_colors is not None
         traces.append(
-            go.Scatter(
-                x=[None],
-                y=[None],
-                mode="markers",
-                marker=dict(
-                    size=10,
-                    symbol=symbol,
-                    color="#ffffff" if coloured else fix_color,
-                    line=dict(
-                        color=fix_color if coloured else FIX_MARKER_OUTLINE,
-                        width=2 if coloured else 0.5,
-                    ),
-                ),
-                name=display_name,
-                legendgroup=display_name,
-                showlegend=True,
-                hoverinfo="skip",
+            _track_legend_entry(
+                display_name,
+                fix_color,
+                settings.fixation_symbol,
+                metric_color or track.category_colors is not None,
             )
         )
     for trace in traces:
@@ -8567,12 +8186,7 @@ def _add_comparison_fixation_trace(
                 x=hits[fields[0]],
                 y=hits[fields[1]],
                 mode="markers",
-                marker=dict(
-                    symbol=spec.get("symbol") or "x",
-                    size=13,
-                    color=spec.get("color") or OUT_OF_TEXT_COLOR,
-                    line=dict(color=fix_color, width=1.5),
-                ),
+                marker=_flag_marker(spec, outline=fix_color, width=1.5),
                 name=f"{display_name} · {name}",
                 legendgroup=display_name,
                 showlegend=settings.show_legend,

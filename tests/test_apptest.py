@@ -1650,9 +1650,7 @@ class TestDatasetRename:
             "tags": [],
             "note": "",
         }
-        _session["_author_save_payload"] = {"words": None}
-        _session["author_save_name"] = "My reading"
-        app._save_authored_dataset("author_save_name")
+        app._save_authored_dataset("My reading", {"words": None})
         assert "My reading" in _session["_datasets"]
         assert _session[annotations_mod.OWNER_KEY] == "My reading"
         assert not annotations_mod.activate_dataset(_session, "My reading")
@@ -3773,7 +3771,11 @@ class TestNavRegressions:
         at.session_state[SUBTAB_KEY] = SUBTAB_SHARE
         at.run(timeout=60)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
-        switch = [c for c in at.segmented_control if c.key == SHARE_SECTION_KEY]
+        switch = [
+            c
+            for c in at.segmented_control
+            if c.key == editor_key(at, SHARE_SECTION_KEY)
+        ]
         assert switch, "the Link · Code · File switch is missing"
         assert list(switch[0].options) == [
             "Link · open this view",

@@ -12,7 +12,7 @@ from urllib.parse import parse_qs
 
 import pytest
 
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -50,7 +50,8 @@ def _upload_share_panel():
     from scanpath_studio.url_state import _render_share_body
 
     st.session_state["_datasets"] = {"Lab reading": {}}
-    _render_share_body("Lab reading")
+    if st.checkbox("Show Share", value=True):
+        _render_share_body("Lab reading")
 
 
 def test_share_choices_name_the_recipient_task_and_needed_inputs():
@@ -60,9 +61,14 @@ def test_share_choices_name_the_recipient_task_and_needed_inputs():
         ("Code", "input files"),
         ("Settings file", "original data"),
     ):
-        at.segmented_control(key="share_section").set_value(section).run()
+        at.segmented_control(key=editor_key(at, "share_section")).set_value(
+            section
+        ).run()
         assert not at.exception
         assert any(words in cap.value for cap in at.caption)
+    at.checkbox[0].uncheck().run()
+    at.checkbox[0].check().run()
+    assert any("original data" in cap.value for cap in at.caption)
 
 
 def _resolve_app():

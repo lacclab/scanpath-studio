@@ -1148,10 +1148,14 @@ class TestAddDatasetMenu:
                 "My example text"
             ).run()
             at.button(key=f"author_reset_fixations_{source}").click().run()
-        at.text_input(key=f"author_dataset_name_{source}").set_value("My example").run(
-            timeout=60
-        )
-        at.button(key="save_authored_dataset").click().run(timeout=60)
+        at.text_input(key=editor_key(at, f"author_dataset_name_{source}")).set_value(
+            "My example"
+        ).run(timeout=60)
+        if source != AUTHOR_CHOICE:
+            stimulus = at.text_area(key=editor_key(at, "author_text"))
+            edited = stimulus.value + "!"
+            stimulus.set_value(edited)
+        next(b for b in at.button if b.label == "Save dataset").click().run(timeout=60)
         _clean(at)
         assert at.session_state["data_source_choice"] == "My example"
         saved = at.session_state["_datasets"]["My example"]
@@ -1160,6 +1164,13 @@ class TestAddDatasetMenu:
         assert saved["authoring"]
         assert at.selectbox(key="data_source_picker").value == "My example"
         assert not any(t.key == "author_text" for t in at.text_area)
+        if source == AUTHOR_CHOICE:
+            at.button(key="add_manual_dataset_btn").click().run(timeout=60)
+            name = at.text_input(key=editor_key(at, f"author_dataset_name_{source}"))
+            assert name.value == "My saved scanpath"
+            at.button(key="cancel_authoring").click().run(timeout=60)
+        else:
+            assert at.session_state["_manual_scanpath_drafts"][source][0] == edited
         _rerun(at, view=VIEW_DATA)
         assert "My example" in _dataset_names(at)
 

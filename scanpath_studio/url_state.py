@@ -4410,9 +4410,10 @@ def _render_share_body(
       at should not pay for on every rerun.
     """
     choice = (
-        st.segmented_control(
+        edit_model(
+            st.segmented_control,
             "Share as",
-            SHARE_SECTIONS,
+            options=SHARE_SECTIONS,
             format_func={
                 SHARE_LINK: "Link · open this view",
                 SHARE_CODE: "Code · recreate the figure",

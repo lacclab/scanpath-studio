@@ -451,3 +451,29 @@ def test_app_co_animation_wears_the_rail_styles_and_static_gets_them_back(
     assert [m.marker.color for m in markers][:2] == ["#00ff00", "#ff00ff"]
     assert [float(m.marker.opacity) for m in markers][:2] == pytest.approx([0.2, 0.9])
     assert at.session_state["cmp1_marker_size_range"] == (20, 40)
+
+
+@pytest.mark.parametrize("compact", [False, True])
+def test_two_sample_clocks_play_with_a_fixation_color_field(compact):
+    words, fixations = _frames("p")
+    samples = fixations[["timestamp_ms", "x", "y"]]
+    later = samples.assign(
+        timestamp_ms=[2000.0, 2300.0, 2800.0], x=[450.0, 455.0, 460.0]
+    )
+    fig = plots.make_scanpath_animation(
+        words,
+        fixations.iloc[:0],
+        raw_gaze=samples,
+        raw_gaze_b=later,
+        compact=compact,
+        settings=_settings(
+            show_raw_gaze=True, color_by="duration_ms", gaze_history="all"
+        ),
+    )
+    a, b = fig.layout.meta[plots.replay_frames.READINGS]
+    assert a["sample_times"] == [0.0, 200.0, 500.0]
+    assert b["sample_times"] == [0.0, 300.0, 800.0]
+    assert a["label"] == "Scanpath A"
+    assert b["label"] == "Scanpath B"
+    assert a["sample_slot"] != b["sample_slot"]
+    assert list(fig.data[fig.frames[-1].traces[b["sample_slot"]]].x) == [450.0]

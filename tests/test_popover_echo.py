@@ -270,6 +270,7 @@ def test_a_settings_file_holds_against_a_closed_menus_echo(staged, monkeypatch):
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90).run()
     assert at.session_state["global_saccade_style"] == "Solid"
     width = at.session_state["global_saccade_width"]
+    old_style = at.selectbox(key=editor_key(at, "global_saccade_style"))._widget_state
     old_slider = at.slider(key=editor_key(at, "global_saccade_width"))._widget_state
     config = {
         "schema": PLOT_CONFIG_SCHEMA_VERSION,
@@ -284,9 +285,8 @@ def test_a_settings_file_holds_against_a_closed_menus_echo(staged, monkeypatch):
     if staged:
         assert at.session_state["global_preproc_short_policy"] == "Merge"
     # The next run brings back what the closed Saccades menu last showed.
-    at.session_state["global_saccade_style"] = "Solid"
     states = at._tree.get_widget_states()
-    states.widgets.append(old_slider)
+    states.widgets.extend([old_style, old_slider])
     at._run(states)
     at.run()
     assert not at.exception, at.exception

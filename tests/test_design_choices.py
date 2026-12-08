@@ -15,6 +15,7 @@ import pytest
 
 from scanpath_studio import plots
 from scanpath_studio.export import annotate_figure, figure_text_style
+from tests.conftest import editor_key
 from tests.test_rail_mode_choices import _frames, _rail, _static
 
 
@@ -240,7 +241,9 @@ def test_auto_leaves_the_heatmap_opacity_and_bar_length_unset():
     assert viz["heatmap_opacity"] == pytest.approx(0.8)
     assert viz["heatmap_colorbar_length"] == pytest.approx(0.5)
     # The box keeps its number while Auto is ticked again.
-    at.checkbox(key="global_heatmap_opacity_auto").check().run(timeout=60)
+    at.checkbox(key=editor_key(at, "global_heatmap_opacity_auto")).check().run(
+        timeout=60
+    )
     assert at.session_state["_viz"]["heatmap_opacity"] is None
     assert at.session_state["global_heatmap_opacity"] == pytest.approx(0.8)
 

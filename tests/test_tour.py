@@ -1055,14 +1055,14 @@ class TestSpotlightSelectorsResolve:
     def test_corpus_canvas_controls_stay_inside_the_style_expander(self):
         """The collapsed Corpus style row must own every canvas/font field."""
         from scanpath_studio.constants import _VIEW_CORPUS
-        from tests.conftest import APP_SCRIPT, keys_around, pin_view
+        from tests.conftest import APP_SCRIPT, editor_key, keys_around, pin_view
 
         at = AppTest.from_file(APP_SCRIPT, default_timeout=150)
         pin_view(at, _VIEW_CORPUS)
         at.run()
         assert not at.exception, at.exception
         for key in (
-            "global_bg_choice",
+            editor_key(at, "global_bg_choice"),
             "global_line_spacing",
             "global_base_font_size",
             "global_text_color",

@@ -24,7 +24,7 @@ from scanpath_studio.synthetic import (
     example_import_tables,
     make_multipart_synthetic_data,
 )
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_key
 
 
 def _trace(figure, name):
@@ -198,7 +198,7 @@ def test_fixation_index_by_word_number_preset():
     assert (settings["x_field"], settings["y_field"]) == ("word_id", "order_in_trial")
 
     # The first fixation can sit at the top: the vertical axis runs reversed.
-    reverse = at.checkbox(key="global_reverse_y_axis")
+    reverse = at.checkbox(key=editor_key(at, "global_reverse_y_axis"))
     assert not reverse.disabled
     reverse.check().run()
     assert not at.exception
@@ -206,7 +206,7 @@ def test_fixation_index_by_word_number_preset():
 
     # The screen view keeps the stimulus as shown, so the switch greys there.
     at.selectbox(key="_plot_axis_preset").set_value("Screen X and Y").run()
-    assert at.checkbox(key="global_reverse_y_axis").disabled
+    assert at.checkbox(key=editor_key(at, "global_reverse_y_axis")).disabled
 
 
 def test_gaze_over_time_keeps_its_small_onset_markers_in_compare():

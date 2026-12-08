@@ -12,7 +12,7 @@ from scanpath_studio.chart_axes import GAZE_OVER_TIME
 from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
 from scanpath_studio.constants import DEMO_CHOICE
 from scanpath_studio.session_keys import COMPARE_SOURCE_STATE_KEY
-from tests.conftest import APP_SCRIPT, widget_named
+from tests.conftest import APP_SCRIPT, editor_key, widget_named
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -153,7 +153,7 @@ def test_outline_and_word_only_controls_follow_the_current_marks():
         global_fixation_outline_width=0.0,
         global_show_stimulus=False,
     )
-    assert at.color_picker(key="global_fixation_outline_color").disabled
+    assert at.color_picker(key=editor_key(at, "global_fixation_outline_color")).disabled
     assert at.checkbox(key="global_show_labels").disabled
     assert at.checkbox(key="global_scale_text_to_boxes").disabled
     assert next(w for w in at.multiselect if w.label == "Fields on a word").disabled
@@ -200,13 +200,15 @@ def test_shared_highlight_marker_requires_the_rule_on_a_displayed_reading():
             }
         },
     )
-    assert at.selectbox(key="cmp1_fixclass_blink_mode").disabled
-    assert at.color_picker(key="global_fixclass_blink_color").disabled
+    assert at.selectbox(key=editor_key(at, "cmp1_fixclass_blink_mode")).disabled
+    assert at.color_picker(key=editor_key(at, "global_fixclass_blink_color")).disabled
     at.selectbox(key=COMPARE_SOURCE_STATE_KEY).set_value("Blink events").run()
     assert not at.exception
-    assert not at.selectbox(key="cmp1_fixclass_blink_mode").disabled
-    assert not at.color_picker(key="global_fixclass_blink_color").disabled
-    assert at.selectbox(key="global_fixclass_blink_mode").disabled
+    assert not at.selectbox(key=editor_key(at, "cmp1_fixclass_blink_mode")).disabled
+    assert not at.color_picker(
+        key=editor_key(at, "global_fixclass_blink_color")
+    ).disabled
+    assert at.selectbox(key=editor_key(at, "global_fixclass_blink_mode")).disabled
 
 
 @pytest.mark.parametrize("comparing", [False, True])

@@ -12,6 +12,7 @@ import pytest
 
 from scanpath_studio import plots, tabs
 from scanpath_studio.figure_mode import Mode
+from tests.conftest import editor_key
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
 
@@ -342,7 +343,7 @@ def _no_heart_markers(fig) -> bool:
 @pytest.mark.parametrize("mode", [{}, {"single_animate": True}])
 def test_heart_in_the_static_figure_and_the_replay(mode):
     at = _rail(global_fixation_symbol="heart", global_fixation_opacity=0.5, **mode)
-    assert not at.selectbox(key="global_fixation_symbol").disabled
+    assert not at.selectbox(key=editor_key(at, "global_fixation_symbol")).disabled
     words, fixations = _frames()
     settings = _settings(at.session_state["_viz"])
     for fig in (
@@ -362,7 +363,7 @@ def test_heart_in_the_static_figure_and_the_replay(mode):
 @pytest.mark.parametrize("layout", LAYOUTS)
 def test_heart_in_every_comparison_layout(layout):
     at = _rail(global_fixation_symbol="heart", single_compare_toggle=True)
-    assert not at.selectbox(key="global_fixation_symbol").disabled
+    assert not at.selectbox(key=editor_key(at, "global_fixation_symbol")).disabled
     viz = at.session_state["_viz"]
     flat = _compare(viz, layout)
     assert _no_heart_markers(flat)

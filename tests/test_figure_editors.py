@@ -6,7 +6,7 @@ from streamlit.testing.v1 import AppTest
 
 from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
 from scanpath_studio.constants import _VIEW_CORPUS
-from tests.conftest import APP_SCRIPT, pin_view, widget_named
+from tests.conftest import APP_SCRIPT, editor_key, pin_view, widget_named
 
 
 def _details(at, label):
@@ -88,7 +88,7 @@ def test_screen_background_is_available_without_stimulus_text():
     at.checkbox(key="global_show_labels").uncheck().run()
     at.selectbox(key="_plot_axis_preset").set_value("Duration by fixation index").run()
     screen = next(menu for menu in at.get("popover") if menu.key == "plot_menu_screen")
-    background = screen.selectbox(key="global_bg_choice")
+    background = screen.selectbox(key=editor_key(at, "global_bg_choice"))
     assert not background.disabled
     background.set_value("Black").run()
     assert not at.exception
@@ -96,7 +96,7 @@ def test_screen_background_is_available_without_stimulus_text():
     pin_view(at, _VIEW_CORPUS)
     at.run()
     assert not at.exception
-    assert at.selectbox(key="global_bg_choice").value == "Black"
+    assert at.selectbox(key=editor_key(at, "global_bg_choice")).value == "Black"
 
 
 def test_a_title_committed_as_its_menu_closes_reaches_the_figure():

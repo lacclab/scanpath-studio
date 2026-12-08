@@ -15,7 +15,7 @@ import pytest
 
 from scanpath_studio import api, cli
 from scanpath_studio.plots import _compute_axis_ranges
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -142,10 +142,10 @@ def test_the_rail_row_greys_until_cropping_and_reaches_the_figure():
     assert not at.exception, at.exception
 
     def margin_box():
-        return next(w for w in at.number_input if w.key == "global_crop_margin_px")
+        return at.number_input(key=editor_key(at, "global_crop_margin_px"))
 
     def auto_box():
-        return next(w for w in at.checkbox if w.key == "global_crop_margin_auto")
+        return at.checkbox(key=editor_key(at, "global_crop_margin_auto"))
 
     # The whole monitor is shown by default: the margin has nothing to do.
     assert auto_box().disabled and margin_box().disabled

@@ -122,9 +122,7 @@ def test_the_rail_still_renders_a_layers_settings_with_the_layer_off(
     at.run()
     assert not at.exception, at.exception
 
-    control = getattr(at, kind)(
-        key=editor_key(at, setting_key) if kind == "slider" else setting_key
-    )
+    control = getattr(at, kind)(key=editor_key(at, setting_key))
     assert control.proto.disabled
     assert "Turn the layer on" in control.proto.help
 
@@ -137,9 +135,7 @@ def test_the_same_controls_are_live_with_the_layer_on(toggle_key, kind, setting_
     at.session_state[toggle_key] = True
     at.run()
     assert not at.exception, at.exception
-    assert not getattr(at, kind)(
-        key=editor_key(at, setting_key) if kind == "slider" else setting_key
-    ).proto.disabled
+    assert not getattr(at, kind)(key=editor_key(at, setting_key)).proto.disabled
 
 
 def test_a_greyed_rows_caption_says_why_as_its_title_does():

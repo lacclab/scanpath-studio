@@ -16,7 +16,7 @@ import pytest
 
 from scanpath_studio import api, cli, plots, tabs
 from scanpath_studio.constants import COMPARE_FIXATION_OPACITY, COMPARISON_PALETTE
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_key
 
 STYLE_A = dict(
     fix_color="#00ff00",
@@ -437,7 +437,7 @@ def test_app_co_animation_wears_the_rail_styles_and_static_gets_them_back(
     assert not set(settings.style_b) & plots.COMPARE_FILTER_STYLE_KEYS
     # Every A/B style row is live under Compare + Animate.
     for key in ("cmp0_fix_color", "cmp1_fix_color"):
-        assert not at.color_picker(key=key).proto.disabled
+        assert not at.color_picker(key=editor_key(at, key)).proto.disabled
 
     # Animate off: the static comparison draws the same, stored, styles.
     at.session_state["single_animate"] = False

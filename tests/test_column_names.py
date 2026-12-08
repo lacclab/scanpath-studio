@@ -9,6 +9,7 @@ from scanpath_studio import column_names as cn
 from scanpath_studio import data
 from scanpath_studio.column_names import ColumnNames, SourceName
 from scanpath_studio.data_fields import TableKind
+from tests.conftest import editor_key
 
 
 class TestColumnNames:
@@ -625,7 +626,7 @@ def test_the_rail_shows_the_demos_own_column_names(demo_raw):
     assert any(o.endswith(cn.COMPUTED_SUFFIX) for o in hover.options)
     # "Text line" is the app's, so it sorts after the dataset's own fields.
     assert color.options[-1] == "Text line" + cn.COMPUTED_SUFFIX
-    metric = at.selectbox(key="global_heatmap_metric")
+    metric = at.selectbox(key=editor_key(at, "global_heatmap_metric"))
     assert metric.options == ["Duration (ms)", "Fixation count"]
     # The values are still canonical: links and saved configs are unchanged.
     assert at.session_state["global_heatmap_metric"] == "duration_ms"

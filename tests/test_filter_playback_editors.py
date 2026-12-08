@@ -19,18 +19,26 @@ def test_comparison_highlight_can_be_styled_when_only_reading_b_uses_it():
     at.toggle(key="single_compare_toggle").set_value(True).run()
     tabs = {tab.label: tab for tab in at.tabs}
     a, b = tabs["Reading A"], tabs["Reading B"]
-    assert a.selectbox(key="global_fixclass_short_mode").options == [
+    assert a.selectbox(key=editor_key(at, "global_fixclass_short_mode")).options == [
         "Show",
         "Highlight",
         "Hide",
     ]
-    assert b.selectbox(key="cmp1_fixclass_short_mode").value == "Off"
-    assert a.selectbox(key="global_fixclass_short_symbol").disabled
-    b.selectbox(key="cmp1_fixclass_short_mode").set_value("Highlight").run()
-    assert not at.selectbox(key="global_fixclass_short_symbol").disabled
-    assert at.number_input(key="global_fixclass_short_threshold_ms").disabled
-    assert not at.number_input(key="cmp1_fixclass_short_threshold_ms").disabled
-    at.selectbox(key="global_fixclass_short_symbol").set_value("diamond-open").run()
+    assert b.selectbox(key=editor_key(at, "cmp1_fixclass_short_mode")).value == "Off"
+    assert a.selectbox(key=editor_key(at, "global_fixclass_short_symbol")).disabled
+    b.selectbox(key=editor_key(at, "cmp1_fixclass_short_mode")).set_value(
+        "Highlight"
+    ).run()
+    assert not at.selectbox(key=editor_key(at, "global_fixclass_short_symbol")).disabled
+    assert at.number_input(
+        key=editor_key(at, "global_fixclass_short_threshold_ms")
+    ).disabled
+    assert not at.number_input(
+        key=editor_key(at, "cmp1_fixclass_short_threshold_ms")
+    ).disabled
+    at.selectbox(key=editor_key(at, "global_fixclass_short_symbol")).set_value(
+        "diamond-open"
+    ).run()
     assert not at.exception
     assert at.session_state["cmp1_fixclass_short_mode"] == "Highlight"
     assert at.session_state["global_fixclass_short_mode"] == "Off"

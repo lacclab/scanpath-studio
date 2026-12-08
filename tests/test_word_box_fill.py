@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -47,7 +47,7 @@ def test_picking_a_fill_over_a_faint_one_makes_it_show(monkeypatch):
     at = _app()
     assert at.session_state[OPACITY] == WORD_BOX_FILL_OPACITY
     assert WORD_BOX_FILL_OPACITY < controls._FILL_SHOWS_FROM
-    at.color_picker(key=FILL).pick("#ff0000").run()
+    at.color_picker(key=editor_key(at, FILL)).pick("#ff0000").run()
     assert not at.exception, at.exception
     assert at.session_state[FILL] == "#ff0000"
     assert at.session_state[OPACITY] == controls._FILL_PICKED_OPACITY
@@ -58,7 +58,7 @@ def test_picking_a_fill_over_a_faint_one_makes_it_show(monkeypatch):
 @pytest.mark.timeout(180)
 def test_a_fill_opacity_the_user_chose_is_kept():
     at = _app(opacity=0.5)
-    at.color_picker(key=FILL).pick("#0000ff").run()
+    at.color_picker(key=editor_key(at, FILL)).pick("#0000ff").run()
     assert not at.exception, at.exception
     assert at.session_state[OPACITY] == 0.5
     # …and a deliberate 0 (outlines only) is raised only by a color pick,

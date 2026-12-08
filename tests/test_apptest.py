@@ -30,6 +30,7 @@ from tests.conftest import (
     SUBTAB_SHARE,
     answer_setup_step,
     armed_dialog,
+    editor_key,
     open_data_view,
     open_dataset_editor,
     picked_trial_id,
@@ -329,8 +330,8 @@ class TestAppLaunches:
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         assert at.error == [], f"st.error calls: {[e.value for e in at.error]}"
         # The class modes are selectboxes in the 🧹 Filter table.
-        modes = {w.key: w.value for w in at.selectbox if w.key}
-        assert modes.get("global_fixclass_oob_mode") == "Highlight", (
+        mode = at.selectbox(key=editor_key(at, "global_fixclass_oob_mode"))
+        assert mode.value == "Highlight", (
             "restored fixation-classification value was overridden by an inline default"
         )
 
@@ -4135,7 +4136,7 @@ class TestFigureAndCanvasSubGroups:
         # The monitor's size is the Data page's (not drawn in the rail).
         assert "global_canvas_width" not in keys
         assert {
-            "global_bg_choice",
+            editor_key(at, "global_bg_choice"),
             "global_x_field",
         } <= keys
         assert any(

@@ -183,6 +183,7 @@ from .viz_history import Design, PlotHistory
 from .widget_model import (
     ModelMenu,
     begin_widget_render,
+    edit_model,
     model_keys,
     retire_model_editor,
 )
@@ -1168,23 +1169,23 @@ def _render_fixation_cleaning(
         rule_disabled = layer_disabled or category not in available
         cols = st.columns(rule_widths, gap=LABEL_GAP, vertical_alignment="center")
         row_label(cols[0], label, spec.help)
-        mode = cols[1].selectbox(
+        mode = edit_model(
+            cols[1].selectbox,
             f"{label} fixations",
             options=FIXATION_FLAG_MODES,
             format_func=lambda value: "Show" if value == "Off" else value,
             key=f"{prefix}_fixclass_{category}_mode",
-            persist_state="session",
             disabled=rule_disabled,
             label_visibility="collapsed",
         )
         if spec.has_threshold:
-            cols[2].number_input(
+            edit_model(
+                cols[2].number_input,
                 f"{label} threshold (ms)",
                 min_value=FIXATION_FLAG_THRESHOLD_BOUNDS[0],
                 max_value=FIXATION_FLAG_THRESHOLD_BOUNDS[1],
                 step=10,
                 key=f"{prefix}_fixclass_{category}_threshold_ms",
-                persist_state="session",
                 disabled=rule_disabled or mode == "Off",
                 label_visibility="collapsed",
             )
@@ -1217,19 +1218,19 @@ def _render_fixation_cleaning(
             )
             cols = st.columns(rule_widths, gap=LABEL_GAP, vertical_alignment="center")
             row_label(cols[0], spec.label, spec.help)
-            cols[1].selectbox(
+            edit_model(
+                cols[1].selectbox,
                 f"{spec.label} marker",
                 options=list(FIXATION_FLAG_MARKERS),
                 format_func=FIXATION_FLAG_MARKERS.__getitem__,
                 key=f"global_fixclass_{category}_symbol",
-                persist_state="session",
                 disabled=not active,
                 label_visibility="collapsed",
             )
-            cols[2].color_picker(
+            edit_model(
+                cols[2].color_picker,
                 f"{spec.label} color",
                 key=f"global_fixclass_{category}_color",
-                persist_state="session",
                 disabled=not active,
                 label_visibility="collapsed",
             )
@@ -1742,8 +1743,6 @@ _MOUNTED_VIEW_KEYS = frozenset(
         "global_show_raw_gaze",
         "global_x_field",
         "global_y_field",
-        "global_reverse_x_axis",
-        "global_reverse_y_axis",
         SINGLE_ANIMATE,
         SINGLE_COMPARE_TOGGLE,
         "global_preproc_enabled",
@@ -4986,10 +4985,10 @@ _COMPARE_OUTLINE_HELP = (
 def _compare_fix_color_picker(host, idx: int) -> None:
     """One scanpath's flat fixation colour, ``cmp{idx}_fix_color``."""
     disabled, _ = _form().grey(False, None)
-    host.color_picker(
+    edit_model(
+        host.color_picker,
         f"{_COMPARE_SCANPATHS[idx][1]} — fixation color",
         key=f"cmp{idx}_fix_color",
-        persist_state="session",
         disabled=disabled,
         label_visibility="collapsed",
     )
@@ -5038,10 +5037,10 @@ _COMPARE_SCANPATH_HELP = {
 def _compare_saccade_color_picker(host, idx: int) -> None:
     """One scanpath's saccade colour, ``cmp{idx}_saccade_color``."""
     disabled, _ = _form().grey(False, None)
-    host.color_picker(
+    edit_model(
+        host.color_picker,
         f"{_COMPARE_SCANPATHS[idx][1]} — saccade color",
         key=f"cmp{idx}_saccade_color",
-        persist_state="session",
         disabled=disabled,
         label_visibility="collapsed",
     )
@@ -5060,12 +5059,12 @@ def _compare_saccade_line_rows(idx: int) -> None:
     name = _COMPARE_SCANPATHS[idx][1]
     form = _form()
     disabled, _ = form.grey(False, None)
-    form.sub("Style").selectbox(
+    edit_model(
+        form.sub("Style").selectbox,
         f"{name} — line style",
         options=list(SACCADE_DASH_OPTIONS.keys()),
         format_func=_SACCADE_DASH_LABELS.__getitem__,
         key=f"cmp{idx}_saccade_style",
-        persist_state="session",
         disabled=disabled,
         label_visibility="collapsed",
     )
@@ -5190,12 +5189,12 @@ def _render_colorbar_rows(bar: str, *, disabled: bool, reason: str | None) -> No
         disabled=disabled,
     )
     idle = disabled or not shown
-    rest.radio(
+    edit_model(
+        rest.radio,
         "Color bar orientation",
         options=choice(f"{bar}_colorbar_orientation").values,
         horizontal=True,
         key=f"global_{bar}_colorbar_orientation",
-        persist_state="session",
         disabled=_form().grey(idle, None)[0],
         label_visibility="collapsed",
     )
@@ -5239,21 +5238,21 @@ def _render_colorbar_rows(bar: str, *, disabled: bool, reason: str | None) -> No
         reason,
     )
     auto_col, length_col = _split(form.sub("Length", length_help), 0.4, 0.6)
-    auto_length = auto_col.checkbox(
+    auto_length = edit_model(
+        auto_col.checkbox,
         "Auto",
         key=f"global_{bar}_colorbar_length_auto",
-        persist_state="session",
         disabled=_form().grey(idle, None)[0],
         help=length_help,
     )
-    length_col.number_input(
+    edit_model(
+        length_col.number_input,
         "Color bar length",
         min_value=COLORBAR_LENGTH_BOUNDS[0],
         max_value=COLORBAR_LENGTH_BOUNDS[1],
         step=0.05,
         format="%.2f",
         key=f"global_{bar}_colorbar_length",
-        persist_state="session",
         disabled=_form().grey(idle or auto_length, None)[0],
         label_visibility="collapsed",
     )
@@ -5274,23 +5273,23 @@ def _render_marker_outline_row(
     )
     # Greyed with the rest of 👁️ Fixations while the section is off.
     off = form.grey(identity_outline, None)[0]
-    width_col.number_input(
+    edit_model(
+        width_col.number_input,
         "Marker outline width",
         min_value=FIXATION_OUTLINE_WIDTH_BOUNDS[0],
         max_value=FIXATION_OUTLINE_WIDTH_BOUNDS[1],
         step=0.25,
         format="%.2f",
         key="global_fixation_outline_width",
-        persist_state="session",
         disabled=off,
         help=outline_help,
         label_visibility="collapsed",
     )
     row_label(unit_col, "px", muted=True)
-    color_col.color_picker(
+    edit_model(
+        color_col.color_picker,
         "Marker outline color",
         key="global_fixation_outline_color",
-        persist_state="session",
         disabled=off or st.session_state["global_fixation_outline_width"] == 0,
         label_visibility="collapsed",
     )
@@ -6286,8 +6285,7 @@ def _apply_background_swatch(widget_key: str) -> None:
     """A colour picked in the swatch becomes the background.
 
     A colour that is a preset's selects that preset; any other is stored as
-    the custom colour and selects *Custom…*. Both keys are written through
-    (`write_through`): the selectbox beside the swatch sits in the same popover."""
+    the custom colour and selects *Custom…* in the preset control beside it."""
     if _shadow_key_missing(widget_key):
         return
     picked = str(st.session_state[widget_key])
@@ -6300,8 +6298,8 @@ def _apply_background_swatch(widget_key: str) -> None:
         None,
     )
     if preset is None:
-        write_through("global_bg_custom", picked)
-    write_through("global_bg_choice", preset or BG_CUSTOM_CHOICE)
+        st.session_state["global_bg_custom"] = picked
+    st.session_state["global_bg_choice"] = preset or BG_CUSTOM_CHOICE
 
 
 def background_swatch(host, *, label: str, disabled: bool = False, **kwargs):
@@ -6326,11 +6324,11 @@ def background_swatch(host, *, label: str, disabled: bool = False, **kwargs):
 def render_plot_background(host) -> None:
     """The figure-wide background preset and its editable color swatch."""
     preset, swatch = host.columns([2, 1], gap=LABEL_GAP, vertical_alignment="bottom")
-    preset.selectbox(
+    edit_model(
+        preset.selectbox,
         "Plot background",
         options=BG_CHOICES,
         key="global_bg_choice",
-        persist_state="session",
     )
     background_swatch(swatch, label="Background color")
 
@@ -6759,23 +6757,23 @@ def corpus_style_controls(
             help="Same palette as the Scanpath View; designs and Share links keep it.",
         )
         columns = st.columns(2)
-        columns[0].color_picker(
+        edit_model(
+            columns[0].color_picker,
             "Primary series",
             key="global_fixation_color",
-            persist_state="session",
             help="First group or profile; also the Scanpath fixation color.",
         )
-        columns[1].color_picker(
+        edit_model(
+            columns[1].color_picker,
             "Secondary series",
             key="global_saccade_color",
-            persist_state="session",
             help="Second group; also the Scanpath saccade color.",
         )
-        st.selectbox(
+        edit_model(
+            st.selectbox,
             "Heatmap color scale",
             options=COLORSCALES,
             key="global_heatmap_colorscale",
-            persist_state="session",
             help="Used by word matrices and stimulus heatmaps.",
         )
         if canvas_renderer is not None:
@@ -7449,10 +7447,10 @@ def render_plot_controls(
                 _dis,
                 _gated_help("The color of every fixation marker.", _reason),
             )
-            style_col.color_picker(
+            edit_model(
+                style_col.color_picker,
                 "Fixation color",
                 key="global_fixation_color",
-                persist_state="session",
                 disabled=_dis,
                 help=_tip,
                 label_visibility="collapsed",
@@ -7538,10 +7536,10 @@ def render_plot_controls(
             _dis or not show_order,
             _gated_help("Fixation-index label color.", _reason),
         )
-        color_col.color_picker(
+        edit_model(
+            color_col.color_picker,
             "Index label color",
             key=GLOBAL_ORDER_FONT_COLOR,
-            persist_state="session",
             disabled=_dis,
             help=_tip,
             label_visibility="collapsed",
@@ -7583,12 +7581,12 @@ def render_plot_controls(
             # per scanpath.
             shape_text = "Marker shape. Applies to every figure, and to both scanpaths in Compare."
             shape_dis, shape_help = form.grey(False, shape_text)
-            form.sub("Shape", shape_text).selectbox(
+            edit_model(
+                form.sub("Shape", shape_text).selectbox,
                 "Marker shape",
                 options=list(FIXATION_SYMBOLS),
                 format_func=lambda s: FIXATION_SYMBOLS[s],
                 key="global_fixation_symbol",
-                persist_state="session",
                 disabled=shape_dis,
                 help=shape_help,
                 label_visibility="collapsed",
@@ -7839,11 +7837,11 @@ def render_plot_controls(
             0.6,
             0.4,
         )
-        color_mode = mode_col.selectbox(
+        color_mode = edit_model(
+            mode_col.selectbox,
             "Saccade color",
             options=SACCADE_COLOR_MODES,
             key="global_saccade_color_mode",
-            persist_state="session",
             disabled=mode_disabled,
             help=mode_help,
             label_visibility="collapsed",
@@ -7859,10 +7857,10 @@ def render_plot_controls(
                     "Color of the saccade lines and direction arrows.", _reason
                 ),
             )
-            swatch_col.color_picker(
+            edit_model(
+                swatch_col.color_picker,
                 "Line color",
                 key="global_saccade_color",
-                persist_state="session",
                 disabled=swatch_disabled,
                 help=swatch_help,
                 label_visibility="collapsed",
@@ -7888,13 +7886,10 @@ def render_plot_controls(
                 for col, cls_name in zip(
                     row.columns(3, gap=LABEL_GAP), classes[start : start + 3]
                 ):
-                    # `persist_state` is what keeps a picker first drawn in a
-                    # popover from mounting at its proto default (black) while
-                    # the figure draws the stored colour.
-                    col.color_picker(
+                    edit_model(
+                        col.color_picker,
                         SACCADE_CLASS_LABELS[cls_name],
                         key=f"global_saccade_class_color_{cls_name}",
-                        persist_state="session",
                         disabled=swatch_disabled,
                     )
         if mode.compares:
@@ -7941,12 +7936,12 @@ def render_plot_controls(
                     "Stroke style for the line connecting fixations.", _reason
                 )
                 style_disabled, style_help = form.grey(_dis, style_text)
-                form.sub("Style", style_text).selectbox(
+                edit_model(
+                    form.sub("Style", style_text).selectbox,
                     "Saccade line style",
                     options=list(SACCADE_DASH_OPTIONS.keys()),
                     format_func=_SACCADE_DASH_LABELS.__getitem__,
                     key="global_saccade_style",
-                    persist_state="session",
                     disabled=style_disabled,
                     help=style_help,
                     label_visibility="collapsed",
@@ -8065,10 +8060,10 @@ def render_plot_controls(
             disabled=not has_words,
             persist_state="session",
         )
-        text_rest.checkbox(
+        edit_model(
+            text_rest.checkbox,
             "Redact",
             key="global_redact_text",
-            persist_state="session",
             disabled=not has_words,
             help=(
                 "Replace each word with a rounded block and hide its text in tooltips. "
@@ -8162,10 +8157,10 @@ def render_plot_controls(
             critical_span_style = span_mode if span_on else "None"
             st.session_state["global_critical_span_style"] = critical_span_style
             if span_mode == "Mark border":
-                span_color_col.color_picker(
+                edit_model(
+                    span_color_col.color_picker,
                     "Border color",
                     key="global_span_border_color",
-                    persist_state="session",
                     disabled=span_off_disabled,
                     help=_gated_help(
                         "Color of the span outline (used with **Mark border**).",
@@ -8174,10 +8169,10 @@ def render_plot_controls(
                     label_visibility="collapsed",
                 )
             elif span_mode == "Mark text":
-                span_color_col.color_picker(
+                edit_model(
+                    span_color_col.color_picker,
                     "Highlighted text color",
                     key="global_highlight_text_color",
-                    persist_state="session",
                     disabled=span_off_disabled or not show_labels,
                     label_visibility="collapsed",
                 )
@@ -8243,24 +8238,24 @@ def render_plot_controls(
                 )
                 x_cap, x_col, y_cap, y_col = _split(offset, 0.1, 0.4, 0.1, 0.4)
                 row_label(x_cap, "X", muted=True)
-                x_col.number_input(
+                edit_model(
+                    x_col.number_input,
                     "Image X offset (px)",
                     min_value=STIMULUS_IMAGE_OFFSET_BOUNDS[0],
                     max_value=STIMULUS_IMAGE_OFFSET_BOUNDS[1],
                     step=5.0,
                     key="global_stimulus_image_offset_x",
-                    persist_state="session",
                     disabled=image_idle,
                     label_visibility="collapsed",
                 )
                 row_label(y_cap, "Y", muted=True)
-                y_col.number_input(
+                edit_model(
+                    y_col.number_input,
                     "Image Y offset (px)",
                     min_value=STIMULUS_IMAGE_OFFSET_BOUNDS[0],
                     max_value=STIMULUS_IMAGE_OFFSET_BOUNDS[1],
                     step=5.0,
                     key="global_stimulus_image_offset_y",
-                    persist_state="session",
                     disabled=image_idle,
                     label_visibility="collapsed",
                 )
@@ -8302,15 +8297,14 @@ def render_plot_controls(
         metric_labels = _rail_names().option_labels(
             ["duration_ms", "counts"], {"counts": "Fixation count"}, roles=True
         )
-        heatmap_metric = metric_col.selectbox(
+        heatmap_metric = edit_model(
+            metric_col.selectbox,
             "Metric",
             options=["duration_ms", "counts"],
             format_func=metric_labels.__getitem__,
             key="global_heatmap_metric",
-            persist_state="session",
             # A pinned range is in the old metric's units: back to auto.
-            on_change=forget_color_range,
-            args=("global_heatmap_color_range",),
+            on_change=partial(forget_color_range, "global_heatmap_color_range"),
             disabled=metric_disabled_h,
             help=metric_help,
             label_visibility="collapsed",
@@ -8371,21 +8365,21 @@ def render_plot_controls(
             heat_reason,
         )
         auto_col, opacity_col = _split(form.row("Opacity", opacity_help)[0], 0.4, 0.6)
-        auto_opacity = auto_col.checkbox(
+        auto_opacity = edit_model(
+            auto_col.checkbox,
             "Auto",
             key="global_heatmap_opacity_auto",
-            persist_state="session",
             disabled=form.grey(heat_disabled, None)[0],
             help=opacity_help,
         )
-        opacity_col.number_input(
+        edit_model(
+            opacity_col.number_input,
             "Heatmap opacity",
             min_value=HEATMAP_OPACITY_BOUNDS[0],
             max_value=HEATMAP_OPACITY_BOUNDS[1],
             step=0.05,
             format="%.2f",
             key="global_heatmap_opacity",
-            persist_state="session",
             disabled=form.grey(heat_disabled or auto_opacity, None)[0],
             label_visibility="collapsed",
         )
@@ -8536,10 +8530,10 @@ def render_plot_controls(
                     raw_reason,
                 )
                 color_disabled, color_help = form.grey(raw_disabled, color_text)
-                form.row("Fallback color", color_text)[0].color_picker(
+                edit_model(
+                    form.row("Fallback color", color_text)[0].color_picker,
                     "Color",
                     key="global_raw_gaze_color",
-                    persist_state="session",
                     disabled=color_disabled
                     or trial_samples is None
                     or bool(
@@ -8583,10 +8577,10 @@ def render_plot_controls(
             color_col, opacity_col = _split(
                 form.row("Outline", line_text)[0], *_COLOR_OPACITY_W
             )
-            color_col.color_picker(
+            edit_model(
+                color_col.color_picker,
                 "Line color",
                 key="global_word_box_color",
-                persist_state="session",
                 disabled=line_disabled,
                 help=line_help,
                 label_visibility="collapsed",
@@ -8602,10 +8596,10 @@ def render_plot_controls(
             color_col, opacity_col = _split(
                 form.row("Fill", fill_tip)[0], *_COLOR_OPACITY_W
             )
-            color_col.color_picker(
+            edit_model(
+                color_col.color_picker,
                 "Fill color",
                 key="global_word_box_fill_color",
-                persist_state="session",
                 on_change=_show_picked_fill,
                 disabled=fill_disabled,
                 help=fill_help,
@@ -8670,10 +8664,10 @@ def render_plot_controls(
                 chart_reason,
             ),
         )
-        frame_shown = st.checkbox(
+        frame_shown = edit_model(
+            st.checkbox,
             "Show plot border",
             key="global_show_plot_frame",
-            persist_state="session",
             disabled=chart_axes,
             help=_gated_help("Draw a thin border around the plot area.", chart_reason),
         )
@@ -8681,29 +8675,29 @@ def render_plot_controls(
         framing_style = detail_section(
             "Margins and border color", key="plot_detail_frame_style"
         )
-        automatic_margin = framing_style.checkbox(
+        automatic_margin = edit_model(
+            framing_style.checkbox,
             "Set crop margin automatically",
             key="global_crop_margin_auto",
-            persist_state="session",
             disabled=chart_axes or not cropping,
             help=_gated_help(
                 "Leave 5% of the reading’s extent around it, with a minimum of 20 pixels.",
                 chart_reason,
             ),
         )
-        framing_style.number_input(
+        edit_model(
+            framing_style.number_input,
             "Crop margin (px)",
             min_value=CROP_MARGIN_BOUNDS[0],
             max_value=CROP_MARGIN_BOUNDS[1],
             step=10.0,
             key="global_crop_margin_px",
-            persist_state="session",
             disabled=chart_axes or not cropping or automatic_margin,
         )
-        framing_style.color_picker(
+        edit_model(
+            framing_style.color_picker,
             "Border color",
             key="global_plot_frame_color",
-            persist_state="session",
             disabled=chart_axes or not frame_shown,
         )
         screen_rows = st.container(key="rail_rows_fig_screen_canvas")
@@ -8846,10 +8840,10 @@ def render_plot_controls(
                 "Flip the axis: what runs bottom to top runs top to bottom, and the other way round.",
             ),
         ):
-            st.checkbox(
+            edit_model(
+                st.checkbox,
                 f"Reverse {direction} axis",
                 key=f"global_reverse_{axis}_axis",
-                persist_state="session",
                 disabled=axis_disabled or not chart_axes,
                 help=_gated_help(
                     usual,

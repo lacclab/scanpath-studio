@@ -202,7 +202,7 @@ def test_none_keeps_the_app_s_own_value():
             saccade_style=None,
             highlight_column=None,
         )
-    ) == {"dataset": "D"}
+    ) == {"dataset": "D", "v": "2"}
     assert _query(sps.app_link("D", heatmap_metric=None))["heatmap_metric"] == "counts"
 
 
@@ -218,13 +218,14 @@ def test_the_link_names_the_dataset_reading_and_port():
     )
     assert url.startswith("http://localhost:8600/?")
     assert _query(url) == {
+        "v": "2",
         "dataset": "Pilot 3",
         "participant": "p 7",
         "trial_id": "t&12",
         "screen": "intro",
         "tab": "animation",
     }
-    assert _query(sps.app_link("Pilot 3")) == {"dataset": "Pilot 3"}
+    assert _query(sps.app_link("Pilot 3")) == {"dataset": "Pilot 3", "v": "2"}
 
 
 def test_the_link_opens_comparisons_on_a_match_field(capsys):
@@ -275,7 +276,7 @@ def test_a_match_view_needs_a_match_and_a_view(kwargs, message):
 def _render_flags(options: dict) -> list[str]:
     """The `render` flags the Share → Code snippet writes for ``options``."""
     defaults = sps.figure_options("static")
-    state = code_snippet.FigureState(
+    state = code_snippet.ViewRequest(
         mode=Mode.STATIC,
         settings={**defaults, **options},
         participant="p",
@@ -430,7 +431,7 @@ def test_open_starts_the_app_when_none_is_running(monkeypatch):
     monkeypatch.setattr("threading.Thread", _Inline)
     cli.main(["open", "D", "--port", "8600"])
     assert started == [["--server.port=8600", "--server.headless=true"]]
-    assert waiting == [("http://localhost:8600/?dataset=D", 8600)]
+    assert waiting == [("http://localhost:8600/?dataset=D&v=2", 8600)]
 
 
 # ---------------------------------------------------------------------------
@@ -480,7 +481,7 @@ def test_an_added_dataset_opens_on_the_linked_reading(cache_dir):
 def test_a_dataset_not_saved_here_is_named_alone(cache_dir):
     """Nothing saved under the name: the link names it, and the app says it is
     missing when it opens the link."""
-    assert _query(sps.app_link("Elsewhere")) == {"dataset": "Elsewhere"}
+    assert _query(sps.app_link("Elsewhere")) == {"dataset": "Elsewhere", "v": "2"}
 
 
 def test_a_saved_dataset_is_named_as_its_list_shows_it(cache_dir):
@@ -488,7 +489,7 @@ def test_a_saved_dataset_is_named_as_its_list_shows_it(cache_dir):
     sps.add_dataset("Pilot 3", words, fixations)
     query = _query(sps.app_link("pilot 3"))
     assert query["dataset"] == "Pilot 3"
-    assert set(query) == {"dataset", "dataset_id", "dataset_digest"}
+    assert set(query) == {"dataset", "dataset_id", "dataset_digest", "v"}
 
 
 @pytest.mark.parametrize(
@@ -509,7 +510,7 @@ def test_a_dataset_the_app_ships_is_named_as_share_names_it(name, expected):
     """The app reads ``?dataset=`` as one someone added, so the demo and the
     public corpora travel as ``?source=``, as 🔗 Share writes them. A name is
     the one the list shows: a public corpus's short name."""
-    assert _query(sps.app_link(name)) == expected
+    assert _query(sps.app_link(name)) == {**expected, "v": "2"}
 
 
 def test_a_renamed_dataset_the_app_ships_is_found_by_its_new_name():
@@ -535,7 +536,7 @@ def test_the_saved_names_reach_the_link(cache_dir):
     manifest_path.write_text(json.dumps(manifest))
 
     assert persistence.stored_dataset_aliases() == {"Bundled demo": "Wolf pilot"}
-    assert _query(sps.app_link("Wolf pilot")) == {"source": "demo"}
+    assert _query(sps.app_link("Wolf pilot")) == {"source": "demo", "v": "2"}
 
 
 @pytest.mark.parametrize("kind", ["static", "comparison"])

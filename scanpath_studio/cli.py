@@ -2540,7 +2540,7 @@ def _print_reproduction_code(
             # The mappings this run read B's tables with.
             schemas=_compare_schemas(args) if second else {},
         )
-    state = cs.FigureState(
+    state = cs.ViewRequest(
         mode=mode,
         settings=settings,
         participant=str(participant),
@@ -2588,7 +2588,7 @@ def _print_reproduction_code(
             "snippet rebuilds one screen. Use api.render_parent_trial(...) for "
             "the whole set."
         )
-    # A `render` input that changes the figure but has no `FigureState` field is
+    # A `render` input that changes the figure but has no `ViewRequest` field is
     # named, never dropped — the same rule `cli_unsupported` applies in the other
     # direction. Translating a command into a notebook cell has to be honest
     # about the parts of the command that didn't come along.

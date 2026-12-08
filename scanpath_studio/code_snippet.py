@@ -11,7 +11,7 @@ so it is deliberately *not* a fourth reading of ``session_state``. All three
 take the same input: the settings dict the figure was built from
 (``controls._collect_viz_settings`` → ``tabs._build_figure_settings``). The app
 publishes that dict, plus the trial identity and the render context, as a
-:class:`FigureState` at the point the figure is built (``_snippet_state``), and
+:class:`ViewRequest` at the point the figure is built (``_snippet_state``), and
 this module is a pure serializer over it with two back ends. Nothing here knows
 about Streamlit, and nothing here decides plot semantics.
 
@@ -69,8 +69,9 @@ from .figure_fields import (
 )
 from .figure_fields import default as field_default
 from .figure_mode import Mode
+from .view_request import CompareTarget, ViewRequest
 
-#: Where ``tabs._publish_snippet_state`` parks the :class:`FigureState` the
+#: Where ``tabs._publish_snippet_state`` parks the :class:`ViewRequest` the
 #: Share subtab writes its snippet from. Session-local and never serialized —
 #: it is derived from state that *is* on the wire, so it carries no contract of
 #: its own and is deliberately absent from ``session_keys``.
@@ -252,7 +253,7 @@ def _kept_columns(settings: dict) -> list[str]:
     return list(dict.fromkeys(c for c in named if c not in known))
 
 
-def _with_kept_columns(source: SnippetSource, state: FigureState) -> SnippetSource:
+def _with_kept_columns(source: SnippetSource, state: ViewRequest) -> SnippetSource:
     """``source`` told to keep the columns ``state``'s figure names, when its
     loader would otherwise drop them."""
     if source.kind not in _KEEPING_SOURCES:
@@ -675,103 +676,6 @@ _SOURCE_WRITERS: dict[str, tuple[Any, Any]] = {
 # ---------------------------------------------------------------------------
 # The figure half
 # ---------------------------------------------------------------------------
-@dataclass(frozen=True)
-class CompareTarget:
-    """Scanpath B, when the figure on screen is a comparison."""
-
-    participant: str = ""
-    trial: str = ""
-    layout: str = "overlay"
-    compare_stimulus: str = "both"
-    dataset: str = ""
-    #: The two trace labels the figure was actually built with —
-    #: `friendly_trial_label`'s output, or the `cmp{idx}_label_pattern`
-    #: override. They ride here rather than in ``FigureState.settings`` because
-    #: `compare_scanpaths` takes them as a named `labels=` parameter, so
-    #: `api._COMPARISON_FIGURE_PARAMS` subtracts them and the
-    #: `_amend_snippet_settings` merge structurally cannot see them — the same
-    #: reason `layout` and `compare_stimulus` are fields here.
-    labels: tuple[str, str] | None = None
-    #: Only beside a ``dataset``: B's own screen, when it is known
-    #: (``setup_b=`` / ``--compare-canvas``), and the table paths B was read
-    #: from, when there are any to name (``render --print-code`` has them; the
-    #: app's uploads and corpora do not, so the snippet writes placeholders).
-    canvas: tuple[int, int] | None = None
-    words: tuple[str, ...] = ()
-    fixations: tuple[str, ...] = ()
-    #: B's own screen of a multipart trial (``screen_b=`` / ``--compare-screen``),
-    #: picked in B's trial independently of A's. ``None``: B is single-screen.
-    screen: str | None = None
-    #: Only beside a ``dataset``: B's own raw gaze. ``None`` when B has
-    #: none; the paths it was read from (``render --print-code``), or ``()``
-    #: when it has samples but no path to name (an upload — a placeholder).
-    raw_gaze: tuple[str, ...] | None = None
-    #: Whether A's own dataset has raw gaze to load. ``False`` only
-    #: when B's dataset alone brings samples, so the recipe loads B's and not a
-    #: placeholder for A's.
-    primary_raw_gaze: bool = True
-    #: Only beside a ``dataset``: the column mapping each of B's tables was
-    #: loaded with, under ``word_schema`` / ``fix_schema`` / ``raw_gaze_schema``
-    #: (in its own files' column names), so the recipe reads B's files as the app
-    #: did. Empty when B's columns were auto-detected.
-    schemas: Mapping[str, dict] = field(default_factory=dict)
-    #: Only beside a ``dataset``: what adding B's dataset did that loading its
-    #: files with ``schemas`` does not repeat (`upload_caveats`), said of "this
-    #: dataset"; the snippet's notes name it as B's.
-    caveats: tuple[str, ...] = ()
-
-
-@dataclass(frozen=True)
-class FigureState:
-    """Everything a snippet needs about the figure that is on screen.
-
-    ``settings`` is the ``tabs._build_figure_settings`` dict — the same mapping
-    the builders consume — so the snippet is a serializer over the figure's own
-    input rather than a second reading of the widgets.
-    """
-
-    mode: Mode = Mode.STATIC
-    settings: dict = field(default_factory=dict)
-    participant: str = ""
-    trial: str = ""
-    screen: str | None = None
-    canvas: tuple[int, int] | None = None
-    base_font_size: int = 16
-    font_family: str = ""
-    #: The stimulus font the reading's data declares, which the builders draw
-    #: when no ``font_family`` is named.
-    declared_font_family: str | None = None
-    #: The font was named by the caller (``figure_code``, ``render
-    #: --font-family``), so it is written even where it is the default.
-    font_named: bool = False
-    title: str = ""
-    caption: str = ""
-    fix_index_range: tuple[int, int] | None = None
-    #: Scanpath B's own window (``compare_scanpaths`` /
-    #: ``animate_scanpath``'s ``fix_index_range_b``); only beside a ``compare``.
-    fix_index_range_b: tuple[int, int] | None = None
-    illustration_label: str = "auto"
-    drift_correction: str | None = None
-    drift_connectors: bool = False
-    playback_speed: float = 1.0
-    autoplay: bool = True
-    compare: CompareTarget | None = None
-    #: Each reading's own stimulus page as the app resolved it,
-    #: ``(path, (width, height), (x0, y0))`` under the image slot it would fill:
-    #: ``""`` (``background_image``) and ``"_b"`` (a split comparison's B). A
-    #: page drawn exactly there is written as ``show_stimulus_image=True``
-    #: rather than as a path, which the reader's own data finds again.
-    own_pages: dict = field(default_factory=dict)
-    #: The rendered replay's length determines whether Export offers a frame cap.
-    replay_frames: int = 0
-
-    @property
-    def second_ids(self) -> tuple[str, str]:
-        """The second reading as named by the caller, with placeholders for missing IDs."""
-        target = self.compare or CompareTarget()
-        return target.participant or "PARTICIPANT_B", target.trial or "TRIAL_B"
-
-
 #: The three settings that place one stimulus image slot.
 _IMAGE_SLOT = ("background_image", "background_image_size", "background_image_origin")
 
@@ -826,7 +730,7 @@ def name_own_pages(
     return out
 
 
-def _image_slots(state: FigureState) -> tuple[str, ...]:
+def _image_slots(state: ViewRequest) -> tuple[str, ...]:
     """The image slots ``state``'s builder fills: B's own only in a split
     comparison (an overlay and a co-animation draw one page)."""
     split = (
@@ -835,12 +739,12 @@ def _image_slots(state: FigureState) -> tuple[str, ...]:
     return ("", "_b") if state.mode is Mode.COMPARISON and split else ("",)
 
 
-def _with_own_pages(state: FigureState) -> FigureState:
+def _with_own_pages(state: ViewRequest) -> ViewRequest:
     settings = name_own_pages(state.settings, state.own_pages, _image_slots(state))
     return state if settings is state.settings else replace(state, settings=settings)
 
 
-def _writes_image_folder(source: SnippetSource, state: FigureState) -> bool:
+def _writes_image_folder(source: SnippetSource, state: ViewRequest) -> bool:
     """Whether the snippet loads the source's image folder: only when a
     page it names by ``show_stimulus_image`` lies in that folder. A folder the
     app matched nothing from — missing, empty, or a pattern it refused — is
@@ -898,7 +802,7 @@ _DERIVED_SETTINGS = frozenset(
 #: Of the derived settings above, the ones whose *value* scales with
 #: the trial rather than being a scalar choice. ``_DERIVED_SETTINGS`` keeps them
 #: out of the snippet's text; this keeps them out of the published
-#: :class:`FigureState` as well, because `tabs._amend_snippet_settings` merges
+#: :class:`ViewRequest` as well, because `tabs._amend_snippet_settings` merges
 #: every builder keyword it recognizes and would otherwise park one float per
 #: fixation in session state on every rerun — for a key that is guaranteed
 #: never to be emitted. The rest of ``_DERIVED_SETTINGS`` stays in the state:
@@ -1736,86 +1640,12 @@ def _one_or_list(paths) -> Any:
     return items[0] if len(items) == 1 else items
 
 
-def _names_screen_b(state: FigureState) -> bool:
-    """Whether the recipe names B's screen: only beside a B it draws."""
-    return (
-        state.mode.compares and state.compare is not None and bool(state.compare.screen)
-    )
-
-
-def _call_kwargs(state: FigureState, *, explicit: bool) -> list[tuple[str, Any]]:
-    """The named (non-figure-keyword) arguments the API call carries.
-
-    These are parameters of ``plot_scanpath`` / ``animate_scanpath`` /
-    ``compare_scanpaths`` rather than loose figure keywords, so they are written
-    by hand rather than diffed — each one is emitted only when it is doing
-    something, which is the same "only the non-defaults" rule by another route.
-    """
-    out: list[tuple[str, Any]] = []
-    # Each scanpath of a comparison or co-animation names its own screen, as the
-    # app's two screen navigators pick them.
-    if state.screen:
-        out.append(("screen", str(state.screen)))
-    if _names_screen_b(state):
-        out.append(("screen_b", str(state.compare.screen)))
-    if state.canvas:
-        out.append(("canvas_size", (int(state.canvas[0]), int(state.canvas[1]))))
-    if explicit or state.base_font_size != 16:
-        out.append(("base_font_size", int(state.base_font_size)))
-    if state.font_family and (explicit or _non_default_font(state)):
-        out.append(("font_family", str(state.font_family)))
-    if state.mode.animates:
-        if explicit or state.playback_speed != 1.0:
-            out.append(("playback_speed", float(state.playback_speed)))
-        if explicit or not state.autoplay:
-            out.append(("autoplay", bool(state.autoplay)))
-    elif state.drift_correction:
-        # The rail's own spelling is Title-case ("Warp"). `plot_scanpath`
-        # lowercases internally but `compare_scanpaths` hands the string
-        # straight to `alignment.correct`, so an un-lowered snippet *raises*
-        # there. The CLI validator lowercases too — match it.
-        out.append(("drift_correction", str(state.drift_correction).lower()))
-        # Connectors are the static builder's alone (the original→corrected
-        # layer has no comparison equivalent), so `compare_scanpaths` takes
-        # no such keyword — see RENDER_PATHS.md.
-        if state.drift_connectors and state.mode is Mode.STATIC:
-            out.append(("drift_connectors", True))
-    if state.fix_index_range:
-        lo, hi = state.fix_index_range
-        out.append(("fix_index_range", (int(lo), int(hi))))
-    # B's own window, on both builders that draw a B.
-    if state.fix_index_range_b and state.mode.compares and state.compare is not None:
-        lo, hi = state.fix_index_range_b
-        out.append(("fix_index_range_b", (int(lo), int(hi))))
-    # The disclosure is a rail choice, not a derived value: `illustration_reasons`
-    # (what the app resolved it to) is in `_DERIVED_SETTINGS`, so without the
-    # *label mode* the snippet would silently re-derive at "auto" and disagree
-    # with the figure on screen.
-    if explicit or str(state.illustration_label).lower() != "auto":
-        out.append(("illustration_label", str(state.illustration_label).lower()))
-    if state.title:
-        out.append(("title", str(state.title)))
-    if state.caption:
-        out.append(("caption", str(state.caption)))
-    return out
-
-
-def _non_default_font(state: FigureState) -> bool:
-    """Whether the figure's font differs from what the builders draw unnamed:
-    the data's declared stimulus font, else the generic monospace."""
-    from .constants import FONT_FAMILY
-
-    if state.font_named:
-        return True
-    return str(state.font_family) != (state.declared_font_family or FONT_FAMILY)
-
-
 #: What a snippet names for a raw-gaze table it can't name — one that was
 #: uploaded into the app, like `_IMAGE_PLACEHOLDER` for an uploaded image.
 _RAW_GAZE_PLACEHOLDER = "raw_gaze.csv"
 
 
-def draws_raw_gaze(state: FigureState) -> bool:
+def draws_raw_gaze(state: ViewRequest) -> bool:
     """Whether the figure on screen draws a raw-gaze layer.
 
     The single-trial and comparison builders have one (`raw_gaze=` is a frame
@@ -1824,7 +1654,7 @@ def draws_raw_gaze(state: FigureState) -> bool:
     return not state.mode.animates and bool(state.settings.get("show_raw_gaze"))
 
 
-def _draws_primary_raw_gaze(state: FigureState) -> bool:
+def _draws_primary_raw_gaze(state: ViewRequest) -> bool:
     """Whether A's dataset's samples are loaded — every drawn layer except a
     comparison whose samples all come from B's dataset."""
     return draws_raw_gaze(state) and (
@@ -1838,7 +1668,7 @@ def _draws_primary_raw_gaze(state: FigureState) -> bool:
 B_RAW_GAZE_PLACEHOLDER = "B_RAW_GAZE"
 
 
-def _second_raw_gaze(state: FigureState) -> list[str] | None:
+def _second_raw_gaze(state: ViewRequest) -> list[str] | None:
     """B's raw-gaze paths when the comparison draws a second dataset's samples
     its placeholder when they can't be named, else ``None``."""
     other = second_dataset(state)
@@ -1847,7 +1677,7 @@ def _second_raw_gaze(state: FigureState) -> list[str] | None:
     return list(other.raw_gaze) or [B_RAW_GAZE_PLACEHOLDER]
 
 
-def _passes_raw_gaze(source: SnippetSource, state: FigureState) -> bool:
+def _passes_raw_gaze(source: SnippetSource, state: ViewRequest) -> bool:
     """Whether the builder call names ``raw_gaze=raw_gaze``.
 
     Wherever the layer is drawn — and always for a raw-gaze-only source,
@@ -1857,7 +1687,7 @@ def _passes_raw_gaze(source: SnippetSource, state: FigureState) -> bool:
     )
 
 
-def _raw_gaze_layer_off(source: SnippetSource, state: FigureState) -> bool:
+def _raw_gaze_layer_off(source: SnippetSource, state: ViewRequest) -> bool:
     """A raw-gaze-only figure with the layer switched off.
 
     `plot_scanpath` turns the layer on for the frame it is handed, and on a
@@ -1913,7 +1743,7 @@ B_FIXATIONS_PLACEHOLDER = "B_FIXATIONS"
 DEFAULT_DATASET_B = "Dataset B"
 
 
-def second_dataset(state: FigureState) -> CompareTarget | None:
+def second_dataset(state: ViewRequest) -> CompareTarget | None:
     """Scanpath B's target when it comes from a second dataset, else ``None``.
 
     B's ids then belong to *that* corpus, so both halves load its
@@ -1993,7 +1823,7 @@ def _second_dataset_cli(compare: CompareTarget, *, explicit: bool) -> list[str]:
 
 def python_snippet(
     source: SnippetSource,
-    state: FigureState,
+    state: ViewRequest,
     *,
     explicit: bool = False,
     output: str = "",
@@ -2089,7 +1919,7 @@ def python_snippet(
         # writing the auto pair would freeze a derived value into the recipe.
         if compare.labels:
             call.append(f"    labels={_py(tuple(compare.labels))},")
-    for name, value in _call_kwargs(state, explicit=explicit):
+    for name, value in state.call_arguments(explicit=explicit):
         call.append(f"    {name}={_py(value)},")
     for name, value in figure_kwargs(
         state.settings, state.mode, explicit=explicit, compare=state.compare
@@ -2127,7 +1957,7 @@ def _id_argument(flag: str, value: str) -> list[str]:
 
 def cli_snippet(
     source: SnippetSource,
-    state: FigureState,
+    state: ViewRequest,
     *,
     explicit: bool = False,
     output: str = "scanpath.png",
@@ -2165,13 +1995,13 @@ def cli_snippet(
         argv += _id_argument("--compare-trial", trial_b)
     if state.screen:
         argv += _id_argument("--screen", state.screen)
-    if _names_screen_b(state):
+    if state.names_screen_b:
         argv += _id_argument("--compare-screen", state.compare.screen)
     if state.canvas:
         argv += ["--canvas", f"{int(state.canvas[0])}x{int(state.canvas[1])}"]
     if explicit or state.base_font_size != 16:
         argv += ["--font-size", str(int(state.base_font_size))]
-    if state.font_family and (explicit or _non_default_font(state)):
+    if state.font_family and (explicit or state.non_default_font):
         argv += ["--font-family", str(state.font_family)]
     if explicit or str(state.illustration_label).lower() != "auto":
         argv += ["--illustration-label", str(state.illustration_label).lower()]
@@ -2205,7 +2035,7 @@ def cli_snippet(
         # arguments` there.
         env_prefix = "SCANPATH_EXPERIMENTAL=1"
         argv += ["--drift-correction", str(state.drift_correction).lower()]
-        # Static-only, exactly as `_call_kwargs` has it: `render`'s compare
+        # Static-only, exactly as `ViewRequest.call_arguments` has it: `render`'s compare
         # branch never forwards it, so emitting it here would be the two
         # flavours of one recipe disagreeing.
         if state.drift_connectors and state.mode is Mode.STATIC:
@@ -2366,7 +2196,7 @@ class ReproductionCode:
     caveats: tuple[str, ...] = ()
 
 
-def state_caveats(source: SnippetSource, state: FigureState) -> list[str]:
+def state_caveats(source: SnippetSource, state: ViewRequest) -> list[str]:
     """What the snippets can't promise about ``state``, in the user's terms."""
     notes = []
     if source.note:
@@ -2433,7 +2263,7 @@ def state_caveats(source: SnippetSource, state: FigureState) -> list[str]:
 
 def reproduction_code(
     source: SnippetSource,
-    state: FigureState,
+    state: ViewRequest,
     *,
     explicit: bool = False,
     output: str = "scanpath.png",

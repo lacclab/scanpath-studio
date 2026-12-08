@@ -18,7 +18,6 @@ holds that every session key a link carries is the one the reader seeds.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from urllib.parse import urlencode
 
 from .constants import (
     BACKGROUND_PRESETS,
@@ -37,6 +36,7 @@ from .session_keys import (
     PARAM_MATCH_VIEW,
     REPLAY_FIXATIONS_PARAM,
 )
+from .view_request import LINK_ALIASES, encode_link
 
 #: The host a link names: the app on this computer.
 LOCAL_HOST = "localhost"
@@ -421,9 +421,10 @@ def _check_link_values(params: Mapping[str, str]) -> None:
     from . import url_state as us
 
     for param, raw in params.items():
+        name = LINK_ALIASES.get(param, param)
         if len(str(raw)) > us._MAX_LINK_VALUE_CHARS:
             raise ValueError(
-                f"{param} is {len(str(raw)):,} characters long; the app reads at "
+                f"{name} is {len(str(raw)):,} characters long; the app reads at "
                 f"most {us._MAX_LINK_VALUE_CHARS:,} from a link."
             )
         if param not in us._URL_PRESETS:
@@ -435,11 +436,11 @@ def _check_link_values(params: Mapping[str, str]) -> None:
                 value = us._CHOICE_STATE_PARSERS[state_key](value)
         except (ValueError, TypeError, OverflowError) as exc:
             raise ValueError(
-                f"The app can't read {param}={us._shown_link_value(raw)}: {exc}"
+                f"The app can't read {name}={us._shown_link_value(raw)}: {exc}"
             ) from exc
         if us._clamp_url_value(state_key, value) != value:
             lo, hi = us._URL_BOUNDED[state_key]
-            raise ValueError(f"{param}={raw} is outside the app's range {lo}–{hi}.")
+            raise ValueError(f"{name}={raw} is outside the app's range {lo}–{hi}.")
 
 
 def link_query(
@@ -516,7 +517,7 @@ def link_query(
         # writes it (`_build_share_query`).
         if params.get("show_fixations") == "0":
             params[REPLAY_FIXATIONS_PARAM] = "0"
-    return urlencode(params)
+    return encode_link(params)
 
 
 def builtin_source_params(

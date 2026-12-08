@@ -204,8 +204,8 @@ def cookie_script(mode: str) -> str:
 
 
 def has_link_params(query_params: Mapping) -> bool:
-    """Whether the URL carries anything besides ``?ui=``, i.e. is a deep link."""
-    return any(key != PARAM_UI for key in query_params)
+    """Whether the URL asks to open a view, beyond its UI mode and wire version."""
+    return any(key not in (PARAM_UI, "v") for key in query_params)
 
 
 def mode_css(mode: str) -> str:

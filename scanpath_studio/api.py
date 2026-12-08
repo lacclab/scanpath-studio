@@ -5058,7 +5058,7 @@ def figure_code(
         settings["compare_stimulus"] = target.compare_stimulus
         if target.labels:
             settings["label_a"], settings["label_b"] = target.labels
-    state = _snippet.FigureState(
+    state = _snippet.ViewRequest(
         mode=mode,
         settings=settings,
         participant=participant,

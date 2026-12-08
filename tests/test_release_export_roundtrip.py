@@ -228,7 +228,7 @@ def test_share_code_keeps_custom_word_highlight_and_hover(tmp_path):
             "fixations": [str(fix_path)],
         },
     )
-    state = cs.FigureState(
+    state = cs.ViewRequest(
         mode=Mode.STATIC,
         participant="p",
         trial="t",

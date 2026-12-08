@@ -292,7 +292,7 @@ class TestTheLink:
     def test_a_default_figure_puts_no_range_on_the_link(self, two_trials):
         params = _rail(two_trials[0]).session_state["_params"]
         assert "fixation_color_range" not in params
-        assert "heatmap_color_range" not in params
+        assert "heatmap_range" not in params
 
     def test_an_explicit_range_travels_and_reopens_as_explicit(self, two_trials):
         at = _rail(two_trials[0])
@@ -300,7 +300,7 @@ class TestTheLink:
         chosen = (lo + 10.0, hi - 10.0)
         _w(at.slider, HEAT_VIEW).set_value(chosen)
         _rerun(at)
-        param = at.session_state["_params"]["heatmap_color_range"]
+        param = at.session_state["_params"]["heatmap_range"]
         assert param == [f"{chosen[0]},{chosen[1]}"]
 
         # The recipient: a fresh session opened from that link.
@@ -308,11 +308,11 @@ class TestTheLink:
         opened.session_state["_trial"] = two_trials[1]
         for key, value in COLOURED.items():
             opened.session_state[key] = value
-        opened.query_params["heatmap_color_range"] = param[0]
+        opened.query_params.update(v="2", heatmap_range=param[0])
         _rerun(opened)
         assert _w(opened.checkbox, HEAT_AUTO).value is False
         assert opened.session_state["_viz"]["heatmap_range"] == chosen
-        assert opened.session_state["_params"]["heatmap_color_range"] == param
+        assert opened.session_state["_params"]["heatmap_range"] == param
 
     def test_an_old_link_carrying_the_dataset_span_keeps_it(self, two_trials):
         """Links from older versions carry the dataset-wide span as a range;
@@ -328,14 +328,21 @@ class TestTheLink:
         assert _w(opened.checkbox, FIX_AUTO).value is False
         assert opened.session_state["_viz"]["fixation_color_range"] == bounds
 
-    def test_auto_on_a_linked_page_is_not_undone_by_the_link(self, two_trials):
+    @pytest.mark.parametrize(
+        "params",
+        [
+            {"heatmap_color_range": "100.0,400.0"},
+            {"v": "2", "heatmap_range": "100.0,400.0", "heatmap_color_range": "1,5"},
+        ],
+    )
+    def test_auto_on_a_linked_page_is_not_undone_by_the_link(self, two_trials, params):
         """`_apply_url_preset` re-seeds from the query string every rerun, so
         going back to auto has to take the param with it."""
         opened = AppTest.from_function(_rail_app)
         opened.session_state["_trial"] = two_trials[0]
         for key, value in COLOURED.items():
             opened.session_state[key] = value
-        opened.query_params["heatmap_color_range"] = "100.0,400.0"
+        opened.query_params.update(params)
         _rerun(opened)
         assert _w(opened.checkbox, HEAT_AUTO).value is False
         _w(opened.checkbox, HEAT_AUTO).check()

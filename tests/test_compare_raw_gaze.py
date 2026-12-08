@@ -208,7 +208,7 @@ def test_compare_raw_gaze_needs_compare_with(tmp_path):
 def test_a_snippet_whose_samples_are_all_bs_loads_none_for_a():
     from scanpath_studio import code_snippet as cs
 
-    state = cs.FigureState(
+    state = cs.ViewRequest(
         mode=Mode.COMPARISON,
         settings={**sps.figure_options("comparison"), "show_raw_gaze": True},
         participant="p1",

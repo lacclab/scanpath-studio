@@ -101,7 +101,7 @@ def test_render_takes_the_print_size_and_prints_it(monkeypatch, capsys, tmp_path
 
 
 def test_the_snippet_cli_reparses():
-    state = cs.FigureState(
+    state = cs.ViewRequest(
         mode=Mode.STATIC,
         settings=api.figure_options("static"),
         participant="p",

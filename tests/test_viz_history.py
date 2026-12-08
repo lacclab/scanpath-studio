@@ -192,6 +192,20 @@ def test_linked_axes_and_window_survive_undo_and_a_reset_round_trip():
     assert _axis_pair(at) == ("x", "y")
 
 
+@pytest.mark.parametrize(
+    "params", [{"fix_range": "2,6"}, {"v": "2", "fix_index_range": "2,6"}]
+)
+def test_undo_cannot_reapply_a_linked_window_to_another_trial(params):
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
+    at.query_params.update(screen="Title", **params)
+    at.run()
+    _click(at, "reset_viz_settings_btn")
+    _click(at, "reset_viz_confirm")
+    _click(at, "single_next_trial")
+    assert at.button(key="viz_undo").disabled
+    assert {"fix_range", "fix_index_range"}.isdisjoint(at.query_params)
+
+
 def test_redo_then_custom_cannot_bring_a_local_window_to_another_reading():
     at = AppTest.from_file(APP_SCRIPT, default_timeout=60).run()
     at.checkbox(key="global_show_order").check().run()

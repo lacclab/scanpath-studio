@@ -196,6 +196,21 @@ def test_an_out_of_range_number_is_clamped_with_a_notice():
     ]
 
 
+def test_v2_warnings_name_the_option_in_the_url():
+    at = _boot(
+        {
+            "source": "demo",
+            "v": "2",
+            "fixation_snap_position": "999",
+            "autoplay": "maybe",
+        }
+    )
+    assert not at.exception, [e.message for e in at.exception]
+    warnings = [w.value for w in at.warning]
+    assert any("fixation_snap_position=999" in text for text in warnings)
+    assert any("autoplay=maybe" in text for text in warnings)
+
+
 class TestTheParsers:
     @pytest.mark.parametrize(
         "raw", ["1", "true", "TRUE", "Yes", "on", " On ", "0", "false", "No", "OFF"]

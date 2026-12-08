@@ -27,10 +27,10 @@ from tests.conftest import (
 )
 
 
-def _state(kind: str = "static", **overrides) -> cs.FigureState:
-    """A FigureState whose settings are the defaults plus ``figure=`` changes."""
+def _state(kind: str = "static", **overrides) -> cs.ViewRequest:
+    """A ViewRequest whose settings are the defaults plus ``figure=`` changes."""
     figure = overrides.pop("figure", {})
-    return cs.FigureState(
+    return cs.ViewRequest(
         mode=Mode.from_builder(
             kind,
             second_reading=bool(
@@ -81,7 +81,7 @@ def test_generated_command_compares_the_intended_reading(
     source = cs.SnippetSource(
         kind=cs.SOURCE_FILES, options={"fixations": [lab_fixations]}
     )
-    state = cs.FigureState(
+    state = cs.ViewRequest(
         mode=Mode.from_builder(kind, second_reading=True),
         settings=api.figure_options(kind),
         participant="A",
@@ -105,7 +105,7 @@ def test_generated_hover_command_preserves_order_values_and_empty_selection(
     source = cs.SnippetSource(
         kind=cs.SOURCE_FILES, options={"fixations": [lab_fixations]}
     )
-    state = cs.FigureState(
+    state = cs.ViewRequest(
         mode=Mode.STATIC,
         settings={**api.figure_options(), "fixation_hover_fields": fields},
         participant="A",
@@ -128,7 +128,7 @@ def test_untouched_settings_emit_no_figure_kwargs():
     assert figure_kwargs_of(_state()) == {}
 
 
-def figure_kwargs_of(state: cs.FigureState, **kwargs) -> dict:
+def figure_kwargs_of(state: cs.ViewRequest, **kwargs) -> dict:
     return cs.figure_kwargs(state.settings, state.mode, **kwargs)
 
 
@@ -649,7 +649,7 @@ def demo_trial():
 
 def test_the_python_snippet_rebuilds_the_same_figure(demo_trial):
     words, fixations, participant, trial = demo_trial
-    state = cs.FigureState(
+    state = cs.ViewRequest(
         mode=Mode.STATIC,
         settings={**api.figure_options("static"), **CHANGED},
         participant=participant,
@@ -675,7 +675,7 @@ def test_the_python_snippet_rebuilds_the_same_figure(demo_trial):
 
 def test_the_cli_snippet_parses_and_runs(tmp_path, demo_trial):
     _words, _fixations, participant, trial = demo_trial
-    state = cs.FigureState(
+    state = cs.ViewRequest(
         mode=Mode.STATIC,
         settings={**api.figure_options("static"), **CHANGED},
         participant=participant,
@@ -704,7 +704,7 @@ def test_an_animation_cli_snippet_replays_the_same_figure(
         "fixation_colorscale": "Viridis",
         "marker_size_range": (4, 12),
     }
-    state = cs.FigureState(
+    state = cs.ViewRequest(
         mode=Mode.REPLAY,
         settings={**api.figure_options("animation"), **changed},
         participant=participant,
@@ -1113,7 +1113,7 @@ def test_the_panel_says_what_to_do_before_a_figure_exists():
 
 
 def test_the_panel_writes_the_snippet_for_the_published_state():
-    state = cs.FigureState(
+    state = cs.ViewRequest(
         mode=Mode.STATIC,
         settings={**api.figure_options("static"), "show_heatmap": True},
         participant="l7_101",
@@ -1156,7 +1156,7 @@ def test_replay_code_follows_the_selected_export_settings(fmt, frames, limit, ca
 
 
 def test_the_panel_switches_flavour():
-    state = cs.FigureState(
+    state = cs.ViewRequest(
         mode=Mode.STATIC,
         settings=api.figure_options("static"),
         participant="p1",
@@ -1182,7 +1182,7 @@ def test_the_panel_switches_flavour():
 def test_the_panel_names_what_the_cli_cannot_say(monkeypatch):
     # Every option has a flag; the caption is for a future one without.
     monkeypatch.delitem(cs._CLI_EMITTERS, "fixation_color_range")
-    state = cs.FigureState(
+    state = cs.ViewRequest(
         mode=Mode.STATIC,
         settings={
             **api.figure_options("static"),
@@ -1216,7 +1216,7 @@ def test_the_running_app_publishes_the_figure_it_drew():
     assert not at.exception, at.exception
 
     state = at.session_state[cs.SNIPPET_STATE_KEY]
-    assert isinstance(state, cs.FigureState)
+    assert isinstance(state, cs.ViewRequest)
     assert state.mode.builder == "static"
     assert state.participant and state.trial
     assert state.canvas and state.canvas[0] > 0
@@ -1513,7 +1513,7 @@ def test_each_scanpaths_screen_is_named_in_both_forms(kind):
 
 
 def test_render_parses_option_like_ids_for_both_readings_and_screens():
-    state = cs.FigureState(
+    state = cs.ViewRequest(
         mode=Mode.COMPARISON,
         participant="-reader",
         trial="--animate",
@@ -1677,7 +1677,7 @@ def test_both_halves_of_a_second_datasets_snippet_draw_one_figure(
     combos = api.list_trials(words, fixations)
     other = combos[combos["trial_id"] != trial].iloc[0]
     b_words, b_fixations = second_dataset_tables
-    state = cs.FigureState(
+    state = cs.ViewRequest(
         mode=Mode.from_builder(kind, second_reading=True),
         settings=api.figure_options(kind),
         participant=participant,
@@ -1789,7 +1789,7 @@ def test_a_hand_mapped_second_dataset_reproduces_from_both_halves(
     combos = api.list_trials(words, fixations)
     other = combos[combos["trial_id"] != trial].iloc[0]
     reader_b = (str(other["participant_id"]), str(other["trial_id"]))
-    state = cs.FigureState(
+    state = cs.ViewRequest(
         mode=Mode.from_builder(kind, second_reading=True),
         settings=api.figure_options(kind),
         participant=participant,
@@ -2191,7 +2191,7 @@ def test_a_dual_animation_snippet_rebuilds_the_two_reading_replay(demo_trial):
     combos = api.list_trials(words, fixations)
     other = combos[combos["trial_id"] != trial].iloc[0]
     trial_b = (str(other["participant_id"]), str(other["trial_id"]))
-    state = cs.FigureState(
+    state = cs.ViewRequest(
         mode=Mode.CO_REPLAY,
         settings=api.figure_options("animation"),
         participant=participant,
@@ -2312,7 +2312,7 @@ def test_a_stock_figure_writes_no_settings_at_all():
 # ---------------------------------------------------------------------------
 # Fidelity: labels, caveats and derived settings
 # ---------------------------------------------------------------------------
-def _compare_state(**compare) -> cs.FigureState:
+def _compare_state(**compare) -> cs.ViewRequest:
     """A comparison state with B named, plus whatever `CompareTarget` fields."""
     return _state(
         "comparison", compare=cs.CompareTarget(participant="p2", trial="t2", **compare)
@@ -2501,12 +2501,12 @@ def _amended(
     script = f"""
 import streamlit as st
 import scanpath_studio.api as api
-from scanpath_studio.code_snippet import SNIPPET_STATE_KEY, FigureState
+from scanpath_studio.code_snippet import SNIPPET_STATE_KEY, ViewRequest
 from scanpath_studio.figure_mode import Mode
 from scanpath_studio.plots import FigureSettings
 from scanpath_studio.tabs import _amend_snippet_settings
 
-st.session_state[SNIPPET_STATE_KEY] = FigureState(
+st.session_state[SNIPPET_STATE_KEY] = ViewRequest(
     mode=Mode.from_builder({kind!r}),
     settings={{}} if {bare!r} else dict(api.figure_options({kind!r})),
     participant="p1", trial="t1",
@@ -2681,8 +2681,8 @@ def _manual_store(**overrides) -> dict:
     return store
 
 
-def _manual_state() -> cs.FigureState:
-    return cs.FigureState(
+def _manual_state() -> cs.ViewRequest:
+    return cs.ViewRequest(
         mode=Mode.STATIC,
         settings=api.figure_options("static"),
         participant="p",

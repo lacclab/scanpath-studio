@@ -425,7 +425,7 @@ class TestTheImageFolderInTheSnippet:
             kind=cs.SOURCE_DEMO,
             options={"image_root": str(folder), "image_pattern": "{text_id}.png"},
         )
-        state = cs.FigureState(
+        state = cs.ViewRequest(
             mode=Mode.STATIC,
             settings={**api.figure_options("static"), **_drawn(page)},
             participant=TRIAL[0],

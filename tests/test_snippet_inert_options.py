@@ -13,7 +13,7 @@ DEMO = cs.SnippetSource(kind=cs.SOURCE_DEMO, label="Bundled demo")
 
 
 def _code(**figure) -> cs.ReproductionCode:
-    state = cs.FigureState(
+    state = cs.ViewRequest(
         mode=Mode.STATIC,
         settings={**api.figure_options("static"), **figure},
         participant="p1",
@@ -80,7 +80,7 @@ def test_explicit_still_writes_everything():
 
 def test_show_every_option_keeps_accepted_comparison_settings():
     for kind in ("comparison", "animation"):
-        state = cs.FigureState(
+        state = cs.ViewRequest(
             mode=Mode.from_builder(kind, second_reading=True),
             compare=cs.CompareTarget(participant="b", trial="t"),
             settings={

@@ -20,6 +20,8 @@ pruning would and call it.
 
 from __future__ import annotations
 
+from functools import partial
+
 import streamlit as st
 
 from scanpath_studio import controls
@@ -35,7 +37,10 @@ class _FakeColumn:
         pass
 
     def number_input(self, *args, **kwargs) -> None:
-        self._callbacks[kwargs["key"]] = kwargs["on_change"]
+        st.session_state.setdefault(kwargs["key"], kwargs["value"])
+        self._callbacks[kwargs["key"]] = partial(
+            kwargs["on_change"], *kwargs.get("args", ())
+        )
 
 
 class _FakeHost:
@@ -58,8 +63,9 @@ def test_single_box_commits_its_value() -> None:
     callbacks = _render(
         controls._numeric_slider, key, min_value=0.0, max_value=10.0, step=0.5
     )
-    st.session_state[f"{key}__num"] = 7.5
-    callbacks[f"{key}__num"]()
+    (number,) = callbacks
+    st.session_state[number] = 7.5
+    callbacks[number]()
     assert st.session_state[key] == 7.5
 
 
@@ -69,9 +75,10 @@ def test_single_box_callback_is_a_no_op_without_its_key() -> None:
     callbacks = _render(
         controls._numeric_slider, key, min_value=0.0, max_value=10.0, step=0.5
     )
-    del st.session_state[f"{key}__num"]  # end-of-run pruning
+    (number,) = callbacks
+    del st.session_state[number]  # end-of-run pruning
 
-    callbacks[f"{key}__num"]()  # must not raise
+    callbacks[number]()  # must not raise
 
     assert st.session_state[key] == 5.0  # last committed value survives
 
@@ -83,22 +90,24 @@ def test_range_boxes_commit_a_sorted_pair() -> None:
         controls._range_slider, key, min_value=0.0, max_value=10.0, step=0.5
     )
     # A min typed above the max is swapped, not rejected.
-    st.session_state[f"{key}__num_lo"] = 8.0
-    st.session_state[f"{key}__num_hi"] = 2.0
-    callbacks[f"{key}__num_lo"]()
+    low, high = callbacks
+    st.session_state[low] = 8.0
+    st.session_state[high] = 2.0
+    callbacks[low]()
     assert st.session_state[key] == (2.0, 8.0)
 
 
 def test_range_callback_is_a_no_op_when_either_key_is_gone() -> None:
     key = "test_bug18_range_pruned"
-    for missing in (f"{key}__num_lo", f"{key}__num_hi"):
+    for missing_index in (0, 1):
         st.session_state[key] = (1.0, 9.0)
         callbacks = _render(
             controls._range_slider, key, min_value=0.0, max_value=10.0, step=0.5
         )
-        del st.session_state[missing]
+        low, high = callbacks
+        del st.session_state[(low, high)[missing_index]]
 
-        callbacks[f"{key}__num_lo"]()  # must not raise
+        callbacks[low]()  # must not raise
 
         assert st.session_state[key] == (1.0, 9.0)
 
@@ -120,8 +129,20 @@ def test_a_no_op_callback_does_not_run_the_caller_s_on_change() -> None:
         step=0.5,
         on_change=lambda: calls.append(1),
     )
-    del st.session_state[f"{key}__num"]
+    (number,) = callbacks
+    del st.session_state[number]
 
-    callbacks[f"{key}__num"]()
+    callbacks[number]()
 
     assert calls == []
+
+
+def test_range_callback_ignores_a_partly_drawn_pair() -> None:
+    key = "interrupted_range"
+    st.session_state[key] = (1.0, 9.0)
+    callbacks = _render(controls._range_slider, key, min_value=0.0, max_value=10.0)
+    low, _ = callbacks
+    st.session_state[low] = 4.0
+    del st.session_state["_active_model_widgets"][key][(key, "__num_hi")]
+    callbacks[low]()
+    assert st.session_state[key] == (1.0, 9.0)

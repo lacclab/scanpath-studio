@@ -6,7 +6,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from scanpath_studio import tabs
-from tests.conftest import APP_SCRIPT, widget_named
+from tests.conftest import APP_SCRIPT, editor_key, widget_named
 
 
 def _smoothness(at: AppTest):
@@ -79,15 +79,20 @@ def test_replay_smoothness_and_frame_timing_edit_the_same_settings():
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90).run()
     at.toggle(key="single_animate").set_value(True).run()
     _smoothness(at).set_value("Fine").run()
-    assert at.slider(key="global_anim_grid_step_ms").value == 40
-    assert at.number_input(key="global_anim_max_frames__num").value == 900
-    at.number_input(key="global_anim_grid_step_ms__num").set_value(80).run()
+    assert at.slider(key=editor_key(at, "global_anim_grid_step_ms")).value == 40
+    assert (
+        at.number_input(key=editor_key(at, "global_anim_max_frames", "__num")).value
+        == 900
+    )
+    at.number_input(key=editor_key(at, "global_anim_grid_step_ms", "__num")).set_value(
+        80
+    ).run()
     assert _smoothness(at).value == "Custom"
     at.toggle(key="single_animate").set_value(False).run()
     assert _smoothness(at).disabled
     at.toggle(key="single_animate").set_value(True).run()
     assert not at.exception
-    assert at.slider(key="global_anim_grid_step_ms").value == 80
+    assert at.slider(key=editor_key(at, "global_anim_grid_step_ms")).value == 80
     assert _smoothness(at).value == "Custom"
 
 
@@ -107,16 +112,20 @@ def test_an_undone_smoothness_holds_against_the_closed_menus_echo():
     assert shown.value == "Standard" and grid() == (100, 360)
     shown.set_value("Fine").run()
     assert grid() == (40, 900)
-    echoed = _smoothness(at).key
+    old_quality = _smoothness(at)._widget_state
+    old_interval = at.slider(
+        key=editor_key(at, "global_anim_grid_step_ms")
+    )._widget_state
     at.button(key="viz_undo").click().run()
     assert grid() == (100, 360)
     assert _smoothness(at).value == "Standard"
-    assert _smoothness(at).key != echoed
+    assert _smoothness(at).id != old_quality.id
     # On the next run the closed menu sends back what it last showed: the
     # quality under the key it knew, and 40 ms on the Frame interval slider,
     # whose own callback runs on that value. Neither is the user's change.
-    at.session_state[echoed] = "Fine"
-    at.slider(key="global_anim_grid_step_ms").set_value(40).run()
+    states = at._tree.get_widget_states()
+    states.widgets.extend([old_quality, old_interval])
+    at._run(states)
     assert not at.exception, at.exception
     assert grid() == (100, 360)
     assert _smoothness(at).value == "Standard"

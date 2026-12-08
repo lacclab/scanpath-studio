@@ -16,7 +16,7 @@ import pytest
 
 from scanpath_studio import api, cli
 from scanpath_studio.plots import FigureSettings, make_comparison_figure
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_owners, widget_named
 
 
 def _words(participant: str, trial: str) -> pd.DataFrame:
@@ -248,10 +248,9 @@ class TestTheRail:
         at = _boot_compare()
         keys = {w.key for w in at.selectbox} | {w.key for w in at.multiselect}
         assert {"cmp1_fixclass_short_mode", "cmp1_saccade_classes"} <= keys
-        # B's window slider: drawn under a per-trial widget key; the window
-        # itself stays `single_compare_fix_range` (the slider's own docstring).
-        assert any(
-            str(s.key).startswith("_single_compare_fix_range__w") for s in at.slider
+        assert (
+            widget_named(at.slider, "B fixation index range").value
+            == at.session_state["single_compare_fix_range"]
         )
         # A's flags are live in Compare, not greyed out.
         assert not at.selectbox(key="global_fixclass_short_mode").disabled
@@ -297,11 +296,7 @@ def test_replay_styles_follow_bs_window_while_the_window_stays_editable():
     assert at.session_state[SNIPPET_STATE_KEY].mode is Mode.CO_REPLAY
 
     for lo, hi, expected in ((12, 15, Mode.REPLAY), (10, 20, Mode.CO_REPLAY)):
-        window = next(
-            s
-            for s in at.slider
-            if str(s.key).startswith("_single_compare_fix_range__w")
-        )
+        window = widget_named(at.slider, "B fixation index range")
         window.set_range(lo, hi).run()
         assert not at.exception, at.exception
         request = at.session_state[SNIPPET_STATE_KEY]
@@ -316,7 +311,8 @@ def test_replay_styles_follow_bs_window_while_the_window_stays_editable():
             != expected.compares
         )
         assert at.session_state["single_compare_toggle"]
-        sliders = {s.key for s in at.slider}
+        owners = editor_owners(at)
+        sliders = {owners.get(s.key, s.key) for s in at.slider}
         assert ("cmp1_marker_size_range" in sliders) == expected.compares
         assert ("global_marker_size_range" in sliders) != expected.compares
         assert any(w.label == "Compare (A/B)" for w in at.checkbox) == expected.compares

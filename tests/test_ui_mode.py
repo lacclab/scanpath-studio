@@ -13,6 +13,7 @@ from scanpath_studio.constants import _VIEW_CORPUS, _VIEW_DATA, _VIEW_SCANPATH
 from scanpath_studio.figure_mode import Mode
 from tests.conftest import (
     APP_SCRIPT,
+    editor_key,
     find_keyed,
     iframe_sources,
     keys_around,
@@ -508,7 +509,7 @@ def test_animation_keeps_the_underlying_static_layers():
 
 def test_saccades_only_replay_keeps_a_hand_edited_scanpath():
     at = _boot(mode="full")
-    at.slider(key="global_saccade_width").set_value(4.5).run()
+    at.slider(key=editor_key(at, "global_saccade_width")).set_value(4.5).run()
     at.toggle(key="global_show_fix").set_value(False).run()
     for replay in (True, False):
         at.toggle(key="single_animate").set_value(replay).run()

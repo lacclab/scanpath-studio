@@ -16,6 +16,7 @@ from scanpath_studio import column_names as cn
 from scanpath_studio import controls
 from scanpath_studio.data import filter_trials
 from scanpath_studio.data_fields import TableKind
+from scanpath_studio.trial_filters import Range, TrialFilters
 
 
 @pytest.fixture(autouse=True)
@@ -171,31 +172,32 @@ class TestReadingTheSliderBack:
         return controls._compute_trial_filters(_words(), _fixations(), prefix=prefix)
 
     def test_a_full_extent_slider_is_no_filter(self):
-        result = self._compute((0.2, 0.9))
-        assert result["ranges"] == {}
+        assert self._compute((0.2, 0.9)).filters == ()
 
     def test_a_narrowed_slider_becomes_a_range(self):
-        result = self._compute((0.3, 0.9))
-        assert result["ranges"] == {"comprehension_score": (0.3, 0.9)}
         # The per-filter clear needs the key, already prefixed.
-        assert result["metadata_keys"]["comprehension_score"] == (
-            "filter_comprehension_score_range"
+        assert self._compute((0.3, 0.9)).filters == (
+            Range(
+                "comprehension_score",
+                0.3,
+                0.9,
+                True,
+                ("filter_comprehension_score_range",),
+            ),
         )
 
     def test_the_keys_are_prefix_scoped_for_compare_mode(self):
         result = self._compute((0.3, 0.9), prefix="cmp")
-        assert result["metadata_keys"]["comprehension_score"] == (
-            "cmpfilter_comprehension_score_range"
-        )
+        assert result.widget_keys == ["cmpfilter_comprehension_score_range"]
 
     def test_an_untouched_column_contributes_nothing(self):
-        assert self._compute(None)["ranges"] == {}
+        assert self._compute(None).filters == ()
 
     def test_it_does_not_also_appear_as_a_categorical_filter(self):
         """A numeric column must render as a range *instead of*, not as well as,
         the thousand-option multiselect."""
         result = self._compute((0.3, 0.9))
-        assert "comprehension_score" not in result["metadata"]
+        assert "comprehension_score" not in result.select_params()[1]
 
 
 class TestSeedingAcrossRunsWhereThePanelIsHidden:
@@ -238,7 +240,9 @@ class TestTheMissingValueCaption:
 
 
 def test_has_active_trial_filters_notices_a_range():
-    st.session_state["_trial_filters"] = {"ranges": {"score": (0.3, 0.9)}}
+    st.session_state["_trial_filters"] = TrialFilters(
+        (Range("score", 0.3, 0.9, True, ("filter_score_range",)),)
+    )
     assert controls.has_active_trial_filters() is True
 
 

@@ -57,6 +57,12 @@ DATA_WORK = [
     (measures, "enrich_fixations"),
     (measures, "assign_fixations_to_words"),
     (aggregation, "corpus_overview"),
+    # Per participant's views, each a pass over the pool for one reader.
+    (aggregation, "reader_summary"),
+    (aggregation, "metric_over_time"),
+    (aggregation, "saccade_vs_duration"),
+    (aggregation, "progressive_regressive_counts"),
+    (aggregation, "landing_positions"),
     # The Comparisons subtab's options and matches, each a pass over the pool.
     (tabs, "_generation_column_options"),
     (tabs, "_collect_generations"),
@@ -139,6 +145,15 @@ VIEWS = {
     **{
         f"corpus · {name}": (_VIEW_CORPUS, {CORPUS_SUBTAB: name})
         for name in ("Overview", "Per text", "Per participant", "Groups")
+    },
+    **{
+        f"corpus · Per participant · {name}": (
+            _VIEW_CORPUS,
+            {CORPUS_SUBTAB: "Per participant"},
+            {"prdr_view": name},
+        )
+        # The first view is the default "corpus · Per participant" draws.
+        for name in (view.name for view in tabs._READER_VIEWS[1:])
     },
     **{
         f"data · {name}": (_VIEW_DATA, {DATA_INSPECTION_KEY: name})

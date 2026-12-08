@@ -230,6 +230,32 @@ def test_overlaid_readings_share_a_relative_marker_scale():
     assert [list(t.marker.size) for t in traces] == [[8, 14], [14, 32]]
 
 
+def test_overlaid_readings_size_on_every_fixation_they_draw():
+    """The overlay draws each reading without the figure's fixation filters,
+    so a fixation *Hide* would drop still sets the duration scale."""
+    words, fixations = load_synthetic_data()
+    a = fixations.head(2).assign(duration_ms=[100, 300])
+    b = a.assign(participant_id="B", duration_ms=[300, 900])
+    fig = plots.make_readings_overlay_figure(
+        words,
+        [("A", a), ("B", b)],
+        canvas_width=1920,
+        canvas_height=1080,
+        base_font_size=14,
+        marker_size_scale="relative",
+        marker_size_range=(8, 32),
+        fixation_flags={"long": {"mode": "Hide", "threshold_ms": 500}},
+    )
+    traces = [
+        t
+        for t in fig.data
+        if t.mode == "markers"
+        and np.ndim(t.marker.size) == 1
+        and len(t.marker.size) == 2
+    ]
+    assert [list(t.marker.size) for t in traces] == [[8, 14], [14, 32]]
+
+
 def test_dwell_uses_recorded_ids_including_blanks_and_batches_the_same_colors(
     monkeypatch,
 ):
@@ -267,29 +293,25 @@ def test_dwell_uses_recorded_ids_including_blanks_and_batches_the_same_colors(
 
     monkeypatch.setattr(plotly.colors, "sample_colorscale", spy)
     static = go.Figure()
-    rects = plots._add_word_level_heatmap(
-        static,
-        words,
-        fixations,
-        weights=fixations.duration_ms,
+    settings = plots.FigureSettings(
+        canvas_width=1920,
+        canvas_height=1080,
+        base_font_size=12,
+        heatmap_metric="duration_ms",
         heatmap_colorscale="Viridis",
         heatmap_range=(0, 200),
         heatmap_norm="Log",
-        show_colorbars=True,
     )
-    values, low, high, title = plots._comparison_word_heatmap_data(
+    rects = plots._add_word_level_heatmap(static, words, fixations, settings)
+    heatmap = plots._comparison_word_heatmap_data(
         [(words, fixations)],
         metric="duration_ms",
         heatmap_range=(0, 200),
         heatmap_norm="Log",
     )
+    values, low, high, title = heatmap
     compare = plots._comparison_heatmap_shapes(
-        words,
-        values[0],
-        heatmap_colorscale="Viridis",
-        heatmap_norm="Log",
-        z_min=low,
-        z_max=high,
+        words, values[0], "Viridis", heatmap, settings
     )
     assert compare == rects
     assert calls == [2, 2]

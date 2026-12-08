@@ -2480,6 +2480,62 @@ class TestMakeComparisonFigure:
                 float(heat_shapes[midpoint].x0)
             )
 
+    @staticmethod
+    def _pair(words, fixations):
+        return (
+            pd.concat(
+                [words.assign(participant_id=p, trial_id="t1") for p in ("p1", "p2")]
+            ),
+            pd.concat(
+                [
+                    fixations.assign(participant_id=p, trial_id="t1")
+                    for p in ("p1", "p2")
+                ]
+            ),
+        )
+
+    @pytest.mark.parametrize("axes", [("x", "y"), ("timestamp_ms", "duration_ms")])
+    @pytest.mark.parametrize(
+        ("spelling", "layout"),
+        [("Side by side", "side_by_side"), (" STACKED ", "stacked")],
+    )
+    def test_a_layout_in_any_spelling_draws_that_layout(
+        self, normalized_words_df, normalized_fixations_df, axes, spelling, layout
+    ):
+        words, fixations = self._pair(normalized_words_df, normalized_fixations_df)
+
+        def build(value):
+            return make_comparison_figure(
+                words,
+                fixations,
+                trial_a=("p1", "t1"),
+                trial_b=("p2", "t1"),
+                canvas_width=800,
+                canvas_height=600,
+                base_font_size=12,
+                x_field=axes[0],
+                y_field=axes[1],
+                layout=value,
+            ).to_json()
+
+        assert build(spelling) == build(layout)
+
+    def test_an_unknown_layout_is_refused(
+        self, normalized_words_df, normalized_fixations_df
+    ):
+        words, fixations = self._pair(normalized_words_df, normalized_fixations_df)
+        with pytest.raises(ValueError, match="layout"):
+            make_comparison_figure(
+                words,
+                fixations,
+                trial_a=("p1", "t1"),
+                trial_b=("p2", "t1"),
+                canvas_width=800,
+                canvas_height=600,
+                base_font_size=12,
+                layout="diagonal",
+            )
+
 
 class TestPlotEnhancements:
     """Background color, out-of-text highlight, and color-by-line options."""
@@ -2680,7 +2736,10 @@ class TestPlotEnhancements:
             & (words["screen_id"] == "Paragraph")
         ]
         fig = go.Figure()
-        plots._add_word_label_trace(fig, trial, base_font_size=12, font_family="mono")
+        settings = plots.FigureSettings(
+            canvas_width=1920, canvas_height=1080, base_font_size=12, font_family="mono"
+        )
+        fig.add_traces(plots._word_label_traces(fig, trial, settings, 12))
         trace = next(t for t in fig.data if t.name == "words")
         first = trial.iloc[0]
         assert (first["text"], first["x"], first["width"]) == ("Robert", 358, 133)

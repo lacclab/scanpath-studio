@@ -18,6 +18,7 @@ from streamlit.testing.v1 import AppTest
 from scanpath_studio import controls
 from scanpath_studio import metadata as md
 from scanpath_studio.data import filter_trials
+from scanpath_studio.trial_filters import Range, TrialFilters
 
 
 @pytest.fixture(autouse=True)
@@ -89,19 +90,22 @@ class TestOrdinaryNumericFields:
 
     def test_kept_by_default(self):
         result = self._compute((0.0, 0.5))
-        assert result["ranges"] == {"score": (0.0, 0.5)}
-        assert result["ranges_drop_unknown"] == ()
+        assert result.filters == (
+            Range("score", 0.0, 0.5, True, ("filter_score_range",)),
+        )
+        assert result.select_params()[3] == ()
 
     def test_off_at_full_extent_still_narrows_to_the_measured(self):
         result = self._compute((0.2, 0.9), keep=False)
-        assert result["ranges"] == {"score": (0.2, 0.9)}
-        assert result["ranges_drop_unknown"] == ("score",)
-        assert result["metadata_keys"]["score"] == "filter_score_range"
+        assert result.filters == (
+            Range("score", 0.2, 0.9, False, ("filter_score_range",)),
+        )
+        assert result.select_params()[3] == ("score",)
 
     def test_the_choice_is_read_back_from_the_mirror(self):
         """A run where the panel is not drawn (another view) keeps it."""
         result = self._compute((0.2, 0.9), keep=False, mirror=True)
-        assert result["ranges_drop_unknown"] == ("score",)
+        assert result.select_params()[3] == ("score",)
 
 
 def _filter_panel_app() -> None:
@@ -134,7 +138,7 @@ class TestThePanel:
         assert "1 trial has no value and is kept." in captions
 
         box.uncheck().run()
-        assert at.session_state["_trial_filters"]["ranges_drop_unknown"] == ("score",)
+        assert at.session_state["_trial_filters"].select_params()[3] == ("score",)
         assert "1 trial has no value and is left out." in [c.value for c in at.caption]
 
         # Another view drops the widget; coming back finds the choice again.
@@ -143,7 +147,7 @@ class TestThePanel:
         at.query_params["view"] = "scanpath"
         at.run()
         assert at.checkbox(key="filter_keepunknown_score_range").value is False
-        assert at.session_state["_trial_filters"]["ranges_drop_unknown"] == ("score",)
+        assert at.session_state["_trial_filters"].select_params()[3] == ("score",)
 
 
 # -- metadata tables ----------------------------------------------------------
@@ -265,15 +269,23 @@ def _metadata_panel_app() -> None:
     render_trial_filters(frame, frame, host=st)
 
 
+def _kept_readings(filters):
+    return filters.readings
+
+
+def _kept_readers(filters):
+    return filters.select_params()[0]
+
+
 @pytest.mark.parametrize(
-    ("grain", "key", "slot", "expected"),
+    ("grain", "key", "kept", "expected"),
     [
-        ("trial", "filter_keepunknown_trialmeta_level", "trial_keys", {("p1", "t1")}),
-        ("participant", "filter_keepunknown_meta_level", "participants", ["p1"]),
+        ("trial", "filter_keepunknown_trialmeta_level", _kept_readings, {("p1", "t1")}),
+        ("participant", "filter_keepunknown_meta_level", _kept_readers, ["p1"]),
     ],
 )
 def test_a_constant_metadata_field_can_still_leave_its_unknowns_out(
-    grain, key, slot, expected
+    grain, key, kept, expected
 ):
     """One value among missing rows: no slider, the value shown, and the
     choice is the narrowing it offers — counted over the loaded records."""
@@ -286,28 +298,18 @@ def test_a_constant_metadata_field_can_still_leave_its_unknowns_out(
     captions = [c.value for c in at.caption]
     assert f"2 {noun} have no value and are kept." in captions
     assert any("20" in c and "that has a value" in c for c in captions)
-    assert at.session_state["_trial_filters"][slot] is None
+    assert kept(at.session_state["_trial_filters"]) is None
 
     at.checkbox(key=key).uncheck().run()
     assert not at.exception, at.exception
-    result = at.session_state["_trial_filters"][slot]
-    assert (set(result) if slot == "trial_keys" else result) == expected
+    assert kept(at.session_state["_trial_filters"]) == expected
 
 
 def test_the_empty_pool_diagnosis_names_and_applies_the_choice():
     from scanpath_studio.app import _filter_diagnosis_steps
 
     steps = _filter_diagnosis_steps(
-        {
-            "participants": None,
-            "metadata": {},
-            "ranges": {"score": (0.0, 1.0)},
-            "ranges_drop_unknown": ("score",),
-            "metadata_keys": {"score": "filter_score_range"},
-            "favorites_only": False,
-            "required_tags": [],
-            "excluded_tags": [],
-        }
+        TrialFilters((Range("score", 0.0, 1.0, False, ("filter_score_range",)),))
     )
     [(label, apply, keys)] = steps
     assert label.endswith("(unknown values excluded)")

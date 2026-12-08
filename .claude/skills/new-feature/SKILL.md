@@ -63,7 +63,18 @@ Optional passthrough columns go through the `WORD_OPTIONAL_FIELDS` /
    headless output matches the app.
 
 Every figure option also needs a `code_snippet` emitter, so Share → Code can
-reproduce it; `tests/test_render_every_option.py` fails on one it cannot.
+reproduce it; `tests/test_render_every_option.py` fails on one it cannot. An
+option whose flag is spelled after it and whose value is simple (a switch,
+number, colour, choice, column, text or pair of numbers) gets both its `render`
+flag and its emitter generated from its `figure_fields` entry: give the entry
+its `help` (and `metavar` / `integer`), and place it in the `cli.py` parser
+with `_add_field_flag` where its `--help` line belongs (one left out is added
+at the end of the visualization group). For a colour, column or text option,
+decide what a blank value (`--name ''`) means: the builder gets `''` unless
+the option is in `cli._NONE_WHEN_EMPTY` (the option's `None`) or
+`cli._DEFAULT_WHEN_EMPTY` (its default); one that needs a check beyond its
+field's (a Plotly colour scale, an RGB fill colour) gets its argparse `type`
+in `cli._FLAG_TYPES`.
 
 ## Close-out checklist (verify each, report each)
 

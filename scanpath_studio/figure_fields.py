@@ -52,6 +52,7 @@ from .constants import (
     SACCADE_COLOR,
     SACCADE_COLOR_MODES,
     SACCADE_DASH_OPTIONS,
+    SACCADE_WIDTH_BOUNDS,
     UNIFORM_COLOR_FIELD,
     WORD_BOX_COLOR,
     WORD_BOX_FILL_COLOR,
@@ -375,11 +376,13 @@ class _Field:
     name: str = field(kw_only=False)
     views: frozenset[View] = EVERYWHERE
     #: What the option does: the help of the flag `cli` generates from this
-    #: entry, and `api.figure_options`' description of an option no
-    #: ``render`` flag sets. The rest are described by their flag's help.
+    #: entry (argparse's, so a literal ``%`` is ``%%``), and
+    #: `api.figure_options`' description of an option no ``render`` flag
+    #: sets. The rest are described by their flag's help.
     help: str = ""
-    #: The value name of the flag `cli` generates from this entry.
-    metavar: str | None = None
+    #: The value name of the flag `cli` generates from this entry; a pair
+    #: names each of its two values.
+    metavar: str | tuple[str, str] | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -424,6 +427,9 @@ class Text(_Field):
 class Pair(_Field):
     """Two numbers: a range, a size or a position."""
 
+    #: A command line takes whole numbers only.
+    integer: bool = False
+
 
 @dataclass(frozen=True, kw_only=True)
 class Many(_Field):
@@ -447,7 +453,50 @@ Field = (
 )
 
 _OPACITY = (0.0, 1.0)
+_GROW_START = (0.05, 1.0)
 _COLORBAR_ORIENTATIONS = ("Vertical", "Horizontal")
+
+
+def _colorbar_style(bar: str, views: frozenset[View]) -> tuple[Field, ...]:
+    """The fixations' (``bar="fixation"``) or the heatmap's colour bar style."""
+    title = f"{bar.capitalize()} color bar:"
+    return (
+        Choice(
+            f"{bar}_colorbar_orientation",
+            values=_COLORBAR_ORIENTATIONS,
+            views=views,
+            help=f"{title} beside the plot (vertical, default) or below it.",
+        ),
+        Number(
+            f"{bar}_colorbar_tickangle",
+            integer=True,
+            views=views,
+            help=f"{title} tick-label angle, -90–90 (default: 0).",
+            metavar="DEG",
+        ),
+        Number(
+            f"{bar}_colorbar_tickfont_size",
+            integer=True,
+            views=views,
+            help=f"{title} tick-label size (default: 12).",
+            metavar="PX",
+        ),
+        Number(
+            f"{bar}_colorbar_thickness",
+            integer=True,
+            views=views,
+            help=f"{title} thickness, 4–40 px (default: 14).",
+            metavar="PX",
+        ),
+        Number(
+            f"{bar}_colorbar_length",
+            views=views,
+            help=f"{title} length as a share of the plot's side, 0.1–1.0 "
+            "(default: a third of its height upright, 0.6 of its width lying down).",
+            metavar="F",
+        ),
+    )
+
 
 #: In `FigureSettings`' order; `tests/test_figure_fields.py` holds the two
 #: equal.
@@ -456,30 +505,112 @@ FIELDS: tuple[Field, ...] = (
     Context("canvas_height"),
     Context("base_font_size"),
     Context("font_family"),
-    Column("x_field", views=STILL),
-    Column("y_field", views=STILL),
+    Column(
+        "x_field",
+        views=STILL,
+        help="Horizontal axis of the static chart (default: x). Choose a numeric "
+        "fixation field, @elapsed_seconds from the first recorded fixation, or a "
+        "raw sample field such as timestamp_ms, sample_index, pupil_area or "
+        "pupil_diameter.",
+        metavar="FIELD",
+    ),
+    Column(
+        "y_field",
+        views=STILL,
+        help="Vertical axis of the static chart (default: y). Takes the same fields "
+        "as --x-field.",
+        metavar="FIELD",
+    ),
     Switch("reverse_x_axis", views=STILL),
     Switch("reverse_y_axis", views=STILL),
     Switch("show_words"),
-    Color("word_box_color", views=NOT_STILL_COMPARISON),
-    Number("word_box_line_opacity", bounds=_OPACITY),
-    Color("word_box_fill_color"),
-    Number("word_box_fill_opacity", bounds=_OPACITY),
+    Color(
+        "word_box_color",
+        views=NOT_STILL_COMPARISON,
+        help="Word-box outline color (default: #6c757d). In a comparison, each "
+        "scanpath's boxes are outlined in its color instead.",
+        metavar="COLOR",
+    ),
+    Number(
+        "word_box_line_opacity",
+        bounds=_OPACITY,
+        help="Word-box outline opacity, 0–1; 0 draws the fill only (default: 1). "
+        "Below 1 the outline color must be #rrggbb, #rgb or rgb(r, g, b).",
+        metavar="O",
+    ),
+    Color(
+        "word_box_fill_color",
+        help="Word-box fill color, drawn at --word-box-fill-opacity: #rrggbb, "
+        "#rgb or rgb(r, g, b) (default: #646464).",
+        metavar="COLOR",
+    ),
+    Number(
+        "word_box_fill_opacity",
+        bounds=_OPACITY,
+        help="Word-box fill opacity, 0–1; 0 draws outlines only (default: 0.05).",
+        metavar="O",
+    ),
     Switch("show_word_labels"),
     Switch("show_fixations"),
     Switch("show_order"),
     Switch("show_saccades"),
     Switch("show_heatmap", views=STILL),
-    Column("color_by"),
+    Column(
+        "color_by",
+        help="Fixations table column to color the fixations by, e.g. duration_ms, "
+        "or 'line' for each fixation's text line (same as --color-by-line). "
+        f"Default: '{UNIFORM_COLOR_FIELD}', one color, since marker size already "
+        "shows duration.",
+        metavar="FIELD",
+    ),
     Column("heatmap_metric", views=STILL),
     Switch("show_saccade_arrows"),
-    Choice("heatmap_style", values=("Word boxes", "Smoothed"), views=STATIC_ONLY),
-    Choice("heatmap_norm", values=("Linear", "Log"), views=STILL),
-    Number("heatmap_opacity", bounds=_OPACITY, views=STILL),
+    Choice(
+        "heatmap_style",
+        values=("Word boxes", "Smoothed"),
+        views=STATIC_ONLY,
+        help="Heatmap style: word-boxes tints each word box, smoothed blurs the "
+        "fixations (default: word-boxes).",
+    ),
+    Choice(
+        "heatmap_norm",
+        values=("Linear", "Log"),
+        views=STILL,
+        help="Heatmap color scaling: linear (default) or log. Log keeps a few "
+        "words with long dwell times from washing out the rest.",
+    ),
+    Number(
+        "heatmap_opacity",
+        bounds=_OPACITY,
+        views=STILL,
+        help="Heatmap opacity, 0.05–1.0 (default: 0.5 for word-boxes, or 0.35 for "
+        "a trial with no word boxes; 0.45 for smoothed).",
+        metavar="O",
+    ),
     Number("heatmap_sigma_px", views=STATIC_ONLY),
-    Pair("marker_size_range"),
-    Choice("marker_size_scale", values=tuple(MARKER_SIZE_SCALES)),
-    Pair("marker_duration_range"),
+    Pair(
+        "marker_size_range",
+        integer=True,
+        help="Smallest and largest fixation marker size in px, e.g. 4 12 "
+        "(default: 8 24). A smaller range suits thumbnails.",
+        metavar=("MIN", "MAX"),
+    ),
+    Choice(
+        "marker_size_scale",
+        values=tuple(MARKER_SIZE_SCALES),
+        help="How duration sets marker size (default: sqrt). sqrt, linear and log "
+        "map --marker-duration-range onto --marker-size-range, so a duration gets "
+        "the same size in every trial, comparison and replay. With sqrt, marker "
+        "area grows with duration. relative stretches each figure from its "
+        "shortest to its longest fixation.",
+    ),
+    Pair(
+        "marker_duration_range",
+        help="The durations in ms that get the smallest and largest marker "
+        "(default: 50 600). Shorter and longer fixations are clamped to them. Not "
+        "used by --marker-size-scale relative.",
+        metavar=("LO", "HI"),
+    ),
     Switch("duration_size_legend"),
     Composite("legend_layout"),
     Number(
@@ -508,30 +639,69 @@ FIELDS: tuple[Field, ...] = (
         f"(default: {DEFAULT_ORDER_LABEL_POSITION}).",
     ),
     Switch("show_fixation_colorbar"),
-    Choice("fixation_colorbar_orientation", values=_COLORBAR_ORIENTATIONS),
-    Number("fixation_colorbar_tickangle", integer=True),
-    Number("fixation_colorbar_tickfont_size", integer=True),
-    Number("fixation_colorbar_thickness", integer=True),
-    Number("fixation_colorbar_length"),
+    *_colorbar_style("fixation", EVERYWHERE),
     Switch("show_heatmap_colorbar", views=STILL),
-    Choice("heatmap_colorbar_orientation", values=_COLORBAR_ORIENTATIONS, views=STILL),
-    Number("heatmap_colorbar_tickangle", integer=True, views=STILL),
-    Number("heatmap_colorbar_tickfont_size", integer=True, views=STILL),
-    Number("heatmap_colorbar_thickness", integer=True, views=STILL),
-    Number("heatmap_colorbar_length", views=STILL),
-    Pair("fixation_color_range"),
-    Pair("heatmap_range", views=STILL),
-    Text("fixation_colorscale"),
-    Text("heatmap_colorscale", views=STILL),
+    *_colorbar_style("heatmap", STILL),
+    Pair(
+        "fixation_color_range",
+        help="Fix the --color-by color scale to LO..HI instead of the trial's "
+        "range, so several figures share one scale.",
+        metavar=("LO", "HI"),
+    ),
+    Pair(
+        "heatmap_range",
+        views=STILL,
+        help="Fix the heatmap's color scale to LO..HI instead of the trial's range.",
+        metavar=("LO", "HI"),
+    ),
+    Text(
+        "fixation_colorscale",
+        help="Color scale for --color-by, e.g. Viridis (default: "
+        f"{DEFAULT_FIXATION_COLORSCALE}).",
+        metavar="NAME",
+    ),
+    Text(
+        "heatmap_colorscale",
+        views=STILL,
+        help=f"Heatmap color scale, e.g. Greens (default: {DEFAULT_HEATMAP_COLORSCALE}).",
+        metavar="NAME",
+    ),
     Switch("show_raw_gaze", views=STILL),
-    Color("raw_gaze_color", views=STATIC_ONLY),
-    Number("raw_gaze_marker_size", views=STILL),
-    Number("raw_gaze_opacity", bounds=_OPACITY, views=STILL),
+    Color(
+        "raw_gaze_color",
+        views=STATIC_ONLY,
+        help="Raw gaze sample color (default: #888888). In a comparison, each "
+        "scanpath's samples are drawn in its color instead.",
+        metavar="COLOR",
+    ),
+    Number(
+        "raw_gaze_marker_size",
+        views=STILL,
+        help="Raw gaze sample size, 1–12 px (default: 4).",
+        metavar="PX",
+    ),
+    Number(
+        "raw_gaze_opacity",
+        bounds=_OPACITY,
+        views=STILL,
+        help="Raw gaze sample opacity, 0.1–1.0 (default: 0.6).",
+        metavar="O",
+    ),
     Choice(
-        "critical_span_style", values=("Mark text", "Mark border", "Underline", "None")
+        "critical_span_style",
+        values=("Mark text", "Mark border", "Underline", "None"),
+        help="How the --highlight-column words are marked: mark-text recolors "
+        "them, mark-border outlines their boxes, underline underlines each word, "
+        "none hides the marks (default: mark-text).",
     ),
     Column("highlight_column"),
-    Color("saccade_color", views=ONE_SCANPATH),
+    Color(
+        "saccade_color",
+        views=ONE_SCANPATH,
+        help="Saccade line and arrow color, as hex or a CSS name (default: "
+        f"{SACCADE_COLOR}).",
+        metavar="COLOR",
+    ),
     Choice(
         "saccade_style",
         values=tuple(SACCADE_DASH_OPTIONS.values()),
@@ -540,8 +710,16 @@ FIELDS: tuple[Field, ...] = (
             for label, value in SACCADE_DASH_OPTIONS.items()
         },
         views=ONE_SCANPATH,
+        help="Saccade line dash style (default: solid).",
     ),
-    Number("saccade_width", views=ONE_SCANPATH),
+    Number(
+        "saccade_width",
+        views=ONE_SCANPATH,
+        help="Saccade line width in px, "
+        f"{SACCADE_WIDTH_BOUNDS[0]:g}–{SACCADE_WIDTH_BOUNDS[1]:g} "
+        f"(default: {DEFAULT_SACCADE_WIDTH:g}).",
+        metavar="PX",
+    ),
     Number(
         "saccade_opacity",
         bounds=_OPACITY,
@@ -549,7 +727,11 @@ FIELDS: tuple[Field, ...] = (
         f"(default: {DEFAULT_SACCADE_OPACITY:g}).",
         metavar="O",
     ),
-    Number("saccade_arrow_size"),
+    Number(
+        "saccade_arrow_size",
+        help="Size of the --saccade-arrows arrowheads, 4–40 px (default: 12).",
+        metavar="PX",
+    ),
     Choice(
         "saccade_color_mode",
         values=SACCADE_COLOR_MODES,
@@ -561,7 +743,12 @@ FIELDS: tuple[Field, ...] = (
         views=STATIC_ONLY,
     ),
     Composite("saccade_class_colors", views=STATIC_ONLY),
-    Switch("saccade_type_legend", views=STATIC_ONLY),
+    Switch(
+        "saccade_type_legend",
+        views=STATIC_ONLY,
+        help="With --saccade-color-by-type: hide the Saccade types legend. The "
+        "colored lines still draw.",
+    ),
     Switch("show_color_legend"),
     Switch("show_highlight_legend"),
     Many("saccade_classes", views=STILL),
@@ -573,7 +760,11 @@ FIELDS: tuple[Field, ...] = (
     ),
     Switch("fixation_snap_to_line", views=STATIC_ONLY),
     Number("fixation_snap_position", views=STATIC_ONLY),
-    Switch("hollow_fixations", views=ONE_SCANPATH),
+    Switch(
+        "hollow_fixations",
+        views=ONE_SCANPATH,
+        help="Draw the fixations as outlines instead of filled markers.",
+    ),
     Number(
         "fixation_opacity",
         bounds=_OPACITY,
@@ -581,34 +772,127 @@ FIELDS: tuple[Field, ...] = (
         help=f"Opacity of fixation markers, 0–1 (default: {DEFAULT_FIXATION_OPACITY:g}).",
         metavar="O",
     ),
-    Number("fixation_outline_width"),
-    Color("fixation_outline_color"),
-    Color("fixation_color", views=ONE_SCANPATH),
-    Choice("fixation_symbol", values=tuple(FIXATION_SYMBOLS)),
-    Color("text_color"),
-    Color("highlight_text_color"),
-    Switch("redact_text"),
-    Color("background_color"),
-    Switch("color_by_line"),
+    Number(
+        "fixation_outline_width",
+        help="Outline width around each filled fixation marker, 0–5 px; 0 draws "
+        "none (default: 0.5).",
+        metavar="PX",
+    ),
+    Color(
+        "fixation_outline_color",
+        help="Color of that outline (default: #111111).",
+        metavar="COLOR",
+    ),
+    Color(
+        "fixation_color",
+        views=ONE_SCANPATH,
+        help=f"Fixation color when --color-by is '{UNIFORM_COLOR_FIELD}' "
+        f"(default: {DEFAULT_FIXATION_COLOR}).",
+        metavar="COLOR",
+    ),
+    Choice(
+        "fixation_symbol",
+        values=tuple(FIXATION_SYMBOLS),
+        help="Fixation marker shape. Unlike color, shape survives a grayscale "
+        f"print (default: {DEFAULT_FIXATION_SYMBOL}).",
+    ),
+    Color(
+        "text_color",
+        help="Stimulus text color (default: #000000).",
+        metavar="COLOR",
+    ),
+    Color(
+        "highlight_text_color",
+        help="Color of the --highlight-column words under --critical-span-style "
+        "mark-text (default: #D55E00).",
+        metavar="COLOR",
+    ),
+    Switch(
+        "redact_text",
+        help="Replace each word with a rounded block in the text color and hide its "
+        "text in tooltips. Preserves the text layout while concealing the words "
+        "(the app's Text → Redact).",
+    ),
+    Color(
+        "background_color",
+        help="Plot background color (default: #ffffff).",
+        metavar="COLOR",
+    ),
+    Switch(
+        "color_by_line",
+        help="Color each fixation by the text line it lands on, with the lines "
+        "found from the word boxes. Overrides --color-by. Same as --color-by line.",
+    ),
     Composite("fixation_flags"),
     Composite("fixation_flags_b", views=CO_REPLAY),
-    Color("span_border_color"),
-    Number("line_spacing"),
-    Switch("scale_text_to_boxes"),
+    Color(
+        "span_border_color",
+        help="Box color under --critical-span-style mark-border (default: #000000).",
+        metavar="COLOR",
+    ),
+    Number(
+        "line_spacing",
+        help="Line spacing, in font sizes: the text's font size is the distance "
+        "between lines ÷ N (default: 3, a blank line above and below).",
+        metavar="N",
+    ),
+    Switch(
+        "scale_text_to_boxes",
+        help="Draw the text at --font-size instead of fitting it to the word boxes "
+        "(the app's Fit to word boxes).",
+    ),
     Text("background_image"),
     Pair("background_image_size"),
     Pair("background_image_origin"),
     Number("background_image_opacity", bounds=_OPACITY),
-    Switch("show_stimulus_image"),
+    Switch(
+        "show_stimulus_image",
+        help="Draw each trial's stimulus image under the scanpath, from the "
+        "image_path column of its rows, placed at image_x / image_y. --image-root "
+        "fills that column, and --sample ships its images. --stimulus-image takes "
+        "precedence.",
+    ),
     Switch("fit_to_monitor"),
-    Number("crop_margin"),
+    Number(
+        "crop_margin",
+        help="The margin around the data, in screen px, when cropping to it "
+        "(default: 5%% of the data's extent, at least 20 px). Implies "
+        "--crop-to-data.",
+        metavar="PX",
+    ),
     Switch("show_plot_frame"),
-    Color("plot_frame_color"),
+    Color(
+        "plot_frame_color",
+        help="Color of the border around the plot area (default: #000000).",
+        metavar="COLOR",
+    ),
     Switch("show_coordinate_grid"),
-    Number("coordinate_grid_spacing"),
-    Number("coordinate_grid_font_size", integer=True),
-    Column("word_heatmap_col", views=STATIC_ONLY),
-    Text("word_heatmap_title", views=STATIC_ONLY),
+    Number(
+        "coordinate_grid_spacing",
+        help="The grid's major spacing in px. Implies --coordinate-grid. Leave it "
+        "out for an automatic spacing of 1, 2 or 5 × 10ⁿ px.",
+        metavar="PX",
+    ),
+    Number(
+        "coordinate_grid_font_size",
+        integer=True,
+        help="Size of the coordinate grid's labels, 6–36 px (default: 18).",
+        metavar="PX",
+    ),
+    Column(
+        "word_heatmap_col",
+        views=STATIC_ONLY,
+        help="With --heatmap, for a dataset with no fixations: tint each word box "
+        "by this numeric Words table column, e.g. gpt2_surprisal, instead of its "
+        "total fixation duration.",
+        metavar="COLUMN",
+    ),
+    Text(
+        "word_heatmap_title",
+        views=STATIC_ONLY,
+        help="Color-bar title for --word-heatmap-col (default: Value).",
+        metavar="TEXT",
+    ),
     Column("word_hover_measure"),
     Many("word_hover_fields"),
     Many("fixation_hover_fields"),
@@ -629,22 +913,69 @@ FIELDS: tuple[Field, ...] = (
         help="Why the figure is labeled an illustration. The builder works it out "
         "from `illustration_label`. Pass it only to word the label yourself.",
     ),
-    Text("illustration_text"),
+    Text(
+        "illustration_text",
+        help='The Illustration label\'s text (default: "Illustration · <reasons>").',
+        metavar="TEXT",
+    ),
     Number("title_font_size", integer=True),
     Number("caption_font_size", integer=True),
-    Color("caption_color"),
+    Color(
+        "caption_color",
+        help="Color of the --caption text (default: #555555).",
+        metavar="COLOR",
+    ),
     Switch("show_credit"),
     Number("playback_speed", views=REPLAY),
-    Switch("grow_fixations", views=REPLAY),
-    Switch("fade_fixations", views=REPLAY),
-    Number("grow_start", bounds=(0.05, 1.0), views=REPLAY),
-    Number("fade_opacity", bounds=_OPACITY, views=REPLAY),
+    Switch(
+        "grow_fixations",
+        views=REPLAY,
+        help="With --animate: the current fixation starts small and reaches its "
+        "full size when its duration has passed.",
+    ),
+    Switch(
+        "fade_fixations",
+        views=REPLAY,
+        help="With --animate: draw the fixations before the current one, their "
+        "numbers and the saccades faded.",
+    ),
+    Number(
+        "grow_start",
+        bounds=_GROW_START,
+        views=REPLAY,
+        help="With --grow-fixations: the share of its full size a fixation starts "
+        f"at, {_GROW_START[0]:g}–{_GROW_START[1]:g} "
+        f"(default: {DEFAULT_GROW_START:g}).",
+        metavar="SHARE",
+    ),
+    Number(
+        "fade_opacity",
+        bounds=_OPACITY,
+        views=REPLAY,
+        help="With --fade-fixations: the share of its opacity what has faded "
+        f"keeps, {_OPACITY[0]:g}–{_OPACITY[1]:g} "
+        f"(default: {DEFAULT_FADE_OPACITY:g}).",
+        metavar="SHARE",
+    ),
     Text("label_a", views=CO_REPLAY),
     Text("label_b", views=CO_REPLAY),
     Switch("show_legend", views=TWO_SCANPATHS),
     Switch("autoplay", views=REPLAY),
-    Number("anim_grid_step_ms", views=REPLAY),
-    Number("anim_max_frames", integer=True, views=REPLAY),
+    Number(
+        "anim_grid_step_ms",
+        views=REPLAY,
+        help="With --animate: one frame per MS of reading time (default: 100). A "
+        "smaller step is smoother and makes a larger file.",
+        metavar="MS",
+    ),
+    Number(
+        "anim_max_frames",
+        integer=True,
+        views=REPLAY,
+        help="With --animate: at most N frames (default: 360). A trial too long "
+        "for that many at --anim-grid-step-ms gets a wider step.",
+        metavar="N",
+    ),
     Context("trial_labels", views=COMPARISON_ONLY),
     Choice(
         "layout",
@@ -838,8 +1169,9 @@ def value_type(name: str) -> str:
 
 
 def help_text(name: str) -> str:
-    """What the option ``name`` does, as its entry words it; empty for an
-    option its ``render`` flag's help describes instead."""
+    """What the option ``name`` does, as its entry words it: the help of the
+    flag generated from it, or the description of an option no flag sets;
+    empty for an option a hand-written flag's help describes."""
     option = BY_NAME.get(name)
     return option.help if option else _SECOND_SCANPATH_HELP[name]
 
@@ -847,6 +1179,13 @@ def help_text(name: str) -> str:
 def choice_key(value: object) -> str:
     """``value`` without case, spaces or punctuation: how a choice is matched."""
     return "".join(ch for ch in str(value).casefold() if ch.isalnum())
+
+
+def cli_choice(value: object) -> str:
+    """A choice as a command line spells it: lower case, words joined by
+    hyphens (``Word boxes`` → ``word-boxes``, ``side_by_side`` →
+    ``side-by-side``)."""
+    return str(value).lower().replace(" ", "-").replace("_", "-")
 
 
 def _parse_choice(option: Choice, label: str, value: object) -> str:
@@ -873,10 +1212,11 @@ def _as_float(value: object) -> float:
         return float("nan")
 
 
-def _parse_number(label: str, lo: float, hi: float, value: object) -> float:
-    number = _as_float(value)
+def _in_bounds(label: str, lo: float, hi: float, number: float, given: object) -> float:
+    """``number`` if it lies in ``lo``–``hi``; else a ``ValueError`` quoting
+    the value as it was ``given``."""
     if not lo <= number <= hi:
-        raise ValueError(f"{label}: expected {lo:g} to {hi:g}, got {value!r}")
+        raise ValueError(f"{label}: expected {lo:g} to {hi:g}, got {given!r}")
     return number
 
 
@@ -885,7 +1225,7 @@ def _parse_as(name: str, label: str, value: object) -> object:
         case Choice() as option:
             return _parse_choice(option, label, value)
         case Number(bounds=(lo, hi)) if value is not None:
-            return _parse_number(label, lo, hi, value)
+            return _in_bounds(label, lo, hi, _as_float(value), value)
         case _:
             return value
 
@@ -898,20 +1238,29 @@ def parse(name: str, value: object) -> object:
     return _parse_as(name, name, value)
 
 
-def parse_text(name: str, text: str) -> object:
-    """``text`` from a command line for the field ``name``: a number field's
-    text read as a finite number, a whole one as ``int``, then `parse`d."""
-    option = BY_NAME.get(name)
-    if not isinstance(option, Number):
-        return parse(name, text)
+def _read_number(name: str, text: str, *, whole: bool) -> int | float:
     number = _as_float(text)
     if not math.isfinite(number):
         raise ValueError(f"{name}: expected a number, got {text!r}")
-    if number % 1 == 0:
-        return parse(name, int(number))
-    if option.integer:
+    if not whole:
+        return number
+    if number % 1:
         raise ValueError(f"{name}: expected a whole number, got {text!r}")
-    return parse(name, number)
+    return int(number)
+
+
+def parse_text(name: str, text: str) -> object:
+    """``text`` from a command line for the field ``name``: a number field's,
+    or one of a pair's two numbers, read as a finite number (an ``int`` for a
+    whole-number field) and held to the field's bounds; any other field's
+    `parse`d. A refused number's error quotes ``text``."""
+    match BY_NAME.get(name):
+        case Number(integer=whole, bounds=(lo, hi)):
+            return _in_bounds(name, lo, hi, _read_number(name, text, whole=whole), text)
+        case Number(integer=whole) | Pair(integer=whole):
+            return _read_number(name, text, whole=whole)
+        case _:
+            return parse(name, text)
 
 
 def parse_style(side: str, style: Mapping[str, object]) -> dict[str, object]:

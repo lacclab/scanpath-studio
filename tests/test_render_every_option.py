@@ -468,8 +468,9 @@ def test_every_option_the_command_writes_reaches_the_builder(
     option it writes arrives at the builder with its value.
 
     Parsing the command (above) proves each flag exists; a flag also has to be
-    handed on (`cli._DIRECT_OPTION_FLAGS`, `_SWITCH_OPTION_FLAGS` or its own
-    code), or `render` accepts it and draws the default. A layer that is off
+    handed on (`cli._field_flag_values`, `_DIRECT_OPTION_FLAGS`,
+    `_SWITCH_OPTION_FLAGS` or its own code), or `render` accepts it and draws
+    the default. A layer that is off
     takes no styling, so the command runs twice: as the maximal table has it,
     and with those layers on. Between them every option with an emitter must be
     checked, or the coverage silently shrinks."""
@@ -498,7 +499,11 @@ def test_a_bare_render_passes_none_of_them(monkeypatch):
     in particular are passed only when flipped."""
     seen = _spy(monkeypatch, "plot_scanpath")
     cli.main(_BASE)
-    new = set(cli._DIRECT_OPTION_FLAGS) | set(cli._SWITCH_OPTION_FLAGS)
+    new = (
+        set(cli._DIRECT_OPTION_FLAGS)
+        | set(cli._SWITCH_OPTION_FLAGS)
+        | set(cs.FIELD_FLAGS)
+    )
     assert not new & set(seen), sorted(new & set(seen))
     assert seen["raw_gaze"] is None
 

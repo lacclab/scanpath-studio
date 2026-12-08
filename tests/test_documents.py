@@ -9,7 +9,13 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio.documents import DocumentError, DocumentFormat, decode, envelope
+from scanpath_studio.documents import (
+    DocumentError,
+    DocumentFormat,
+    decode,
+    envelope,
+    version_of,
+)
 
 _CALLS: list[int] = []
 
@@ -46,13 +52,33 @@ def test_an_old_document_walks_through_each_step_in_order():
     assert _CALLS == [3]
 
 
-@pytest.mark.parametrize("version", [None, "4", 4.0, True, 1, -1, float("nan")])
-def test_a_document_without_a_usable_version_reads_as_missing(version):
-    """A version is a whole number from the oldest one read up; anything else
-    reads as `missing`, here the oldest."""
+@pytest.mark.parametrize("version", [1, 0, -1])
+def test_a_document_without_a_version_or_older_than_read_reads_as_missing(version):
+    """No version, or one older than the oldest read, reads as `missing`,
+    here the oldest."""
+    for payload in ({"kind": "toy"}, {"kind": "toy", "schema": version}):
+        _CALLS.clear()
+        decode(TOY, payload)
+        assert _CALLS == [2, 3]
+
+
+@pytest.mark.parametrize("version", [3, 3.0, "3"])
+def test_a_version_written_as_a_float_or_digits_reads_as_that_version(version):
     _CALLS.clear()
-    decode(TOY, {"kind": "toy", "schema": version})
-    assert _CALLS == [2, 3]
+    assert decode(TOY, {"kind": "toy", "schema": version})["schema"] == 4
+    assert _CALLS == [3]
+
+
+@pytest.mark.parametrize(
+    "version",
+    [None, True, False, 2.5, float("inf"), float("nan"), "abc", "-3", " 3", "", [3]],
+)
+def test_a_version_that_is_not_a_whole_number_is_refused(version):
+    with pytest.raises(DocumentError, match="Not a toy file") as refused:
+        decode(TOY, {"kind": "toy", "schema": version})
+    assert not refused.value.newer
+    with pytest.raises(DocumentError, match="Not a toy file"):
+        version_of(TOY, {"schema": version})
 
 
 @pytest.mark.parametrize(
@@ -67,6 +93,8 @@ def test_a_format_without_missing_refuses_an_unversioned_document():
     strict = DocumentFormat(name="strict file", version=1, not_this="Not strict.")
     with pytest.raises(DocumentError, match="Not strict"):
         decode(strict, {"datasets": {}})
+    with pytest.raises(DocumentError, match="Not strict"):
+        decode(strict, {"schema": True})
     assert decode(strict, envelope(strict, {"datasets": {}})) == {
         "schema": 1,
         "datasets": {},
@@ -78,6 +106,25 @@ def test_the_document_is_copied_before_a_step_changes_it():
     document = decode(TOY, nested)
     document["section"]["a"] = 2
     assert nested == {"kind": "toy", "schema": 2, "section": {"a": 1}}
+
+
+def test_a_newer_document_is_refused_as_newer():
+    strict = DocumentFormat(name="strict file", version=1, not_this="Not strict.")
+    with pytest.raises(DocumentError, match="newer version") as refused:
+        decode(strict, {"schema": 2})
+    assert refused.value.newer
+
+
+def test_a_document_nested_too_deep_to_migrate_is_refused():
+    """`json.loads` reads nesting deeper than a migration's copy can take: the
+    reader refuses the file rather than raise `RecursionError` at its caller.
+    A current document is not copied, so it reads at any depth."""
+    deep: object = 0
+    for _ in range(1000):
+        deep = {"a": deep}
+    with pytest.raises(DocumentError, match="Not a toy file"):
+        decode(TOY, {"kind": "toy", "schema": 2, "extra": deep})
+    assert decode(TOY, {"kind": "toy", "schema": 4, "extra": deep})["extra"] is deep
 
 
 def test_the_envelope_comes_first_in_the_order_files_have_always_had():

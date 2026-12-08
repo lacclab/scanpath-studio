@@ -194,8 +194,20 @@ def test_saved_work_from_another_version_is_never_written_over(cache_dir, sample
     cache_dir.mkdir(parents=True)
     other = {"schema": persistence.SCHEMA_VERSION + 1, "datasets": {}}
     (cache_dir / "manifest.json").write_text(json.dumps(other), encoding="utf-8")
-    with pytest.raises(ValueError, match="newer version"):
+    with pytest.raises(ValueError, match="newer version") as refused:
         sps.add_dataset("Pilot", *sample)
+    # Clearing it would lose work the newer version opens.
+    assert "--clear" not in str(refused.value)
+    assert _manifest(cache_dir) == other
+
+
+def test_saved_work_scanpath_studio_did_not_write_can_be_cleared(cache_dir, sample):
+    cache_dir.mkdir(parents=True)
+    other = {"schema": True, "datasets": {}}
+    (cache_dir / "manifest.json").write_text(json.dumps(other), encoding="utf-8")
+    with pytest.raises(ValueError, match="not one Scanpath Studio wrote") as refused:
+        sps.add_dataset("Pilot", *sample)
+    assert "scanpath-studio cache --clear" in str(refused.value)
     assert _manifest(cache_dir) == other
 
 

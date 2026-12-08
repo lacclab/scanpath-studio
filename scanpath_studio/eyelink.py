@@ -32,7 +32,7 @@ from pandas.api.types import union_categoricals
 
 from scanpath_studio import constants
 from scanpath_studio import progress as progress_mod
-from scanpath_studio.documents import DocumentFormat, decode, envelope
+from scanpath_studio.documents import DocumentError, DocumentFormat, decode, envelope
 from scanpath_studio.file_lock import file_lock
 
 EDF2ASC_ENV = "SCANPATH_EDF2ASC"
@@ -1582,9 +1582,12 @@ def _read_manifest(study_dir: Path) -> dict:
     path = study_dir / _MANIFEST
     if not path.is_file():
         return envelope(STUDY_MANIFEST, {"display": None, "sessions": {}})
-    manifest: dict = decode(
-        STUDY_MANIFEST, json.loads(path.read_text(encoding="utf-8"))
-    )
+    try:
+        manifest: dict = decode(
+            STUDY_MANIFEST, json.loads(path.read_text(encoding="utf-8"))
+        )
+    except DocumentError as exc:
+        raise DocumentError(f"{study_dir}: {exc}", newer=exc.newer) from exc
     for pid in manifest.get("sessions", {}):
         _check_participant(pid, f"a session in {path}")
     return manifest

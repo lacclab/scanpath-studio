@@ -458,6 +458,12 @@ class TestApplyUploadedPlotConfig:
         ss = _run(_apply_app, _bytes=b"[1, 2, 3]").session_state
         assert "global_show_heatmap" not in ss
 
+    def test_a_schema_that_is_not_a_number_is_named_as_not_a_settings_file(self):
+        data = b'{"schema": "banana", "layers": {"heatmap": false}}'
+        at = _run(_apply_app, _bytes=data)
+        assert "global_show_heatmap" not in at.session_state
+        assert [t.value for t in at.toast] == ["That file isn't a settings file."]
+
     def test_a_same_size_replacement_and_a_reupload_both_apply(self):
         """Deduped by upload identity, not name + size: a revised file of the
         same length applies, an ordinary rerun keeps a manual edit, and
@@ -705,20 +711,39 @@ class TestConfigMigration:
     best-effort with a warning. These exercise the pure migration core directly
     (no Streamlit runtime) plus two end-to-end restores."""
 
-    @pytest.mark.parametrize(
-        "schema",
-        [None, "banana", 0, -3, True, float("inf"), float("-inf"), float("nan")],
-    )
-    def test_a_file_without_a_usable_schema_reads_as_schema_1(self, schema):
-        # Schema 1 predates the `schema` key, so a missing value, one that is
-        # not a whole number (json.loads accepts Infinity / NaN) or one below
-        # 1 reads as schema 1 and keeps its plot settings.
+    @pytest.mark.parametrize("schema", [0, -3])
+    def test_a_file_without_a_schema_or_below_1_reads_as_schema_1(self, schema):
+        # Schema 1 predates the `schema` key, so a file without one, or with
+        # one below 1, reads as schema 1 and keeps its plot settings.
         from scanpath_studio.url_state import _migrate_plot_config
 
         plot = {"layers": {"words": False}}
         assert _migrate_plot_config({"schema": schema, **plot}) == (
             _migrate_plot_config(plot)
         )
+
+    @pytest.mark.parametrize("write", [str, float])
+    def test_a_schema_written_as_digits_or_a_float_is_that_schema(self, write):
+        # A current file whose schema was written as digits or a float goes
+        # through no migration, so 5 -> 6 does not drop its mode section.
+        from scanpath_studio.url_state import PLOT_CONFIG_SCHEMA, _migrate_plot_config
+
+        config = {"schema": write(PLOT_CONFIG_SCHEMA), "mode": {"animate": True}}
+        migrated, note = _migrate_plot_config(config)
+        assert note is None
+        assert migrated == {"schema": PLOT_CONFIG_SCHEMA, "mode": {"animate": True}}
+
+    @pytest.mark.parametrize(
+        "schema",
+        [None, "banana", True, 2.5, float("inf"), float("-inf"), float("nan")],
+    )
+    def test_a_schema_that_is_not_a_whole_number_is_refused(self, schema):
+        # json.loads accepts the Infinity / NaN literals too.
+        from scanpath_studio.documents import DocumentError
+        from scanpath_studio.url_state import _migrate_plot_config
+
+        with pytest.raises(DocumentError, match="isn't a settings file"):
+            _migrate_plot_config({"schema": schema, "layers": {}})
 
     def test_an_explicit_schema_is_where_the_migrations_start(self):
         # Schema 5 is past the steps that stamp the grid (2 -> 3) and the

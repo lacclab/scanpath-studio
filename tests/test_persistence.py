@@ -855,6 +855,48 @@ def test_cache_status_flags_an_unreadable_manifest(tmp_path):
     assert newer["exists"] and not newer["readable"] and newer["schema"] == 99
 
 
+@pytest.mark.parametrize(
+    ("schema", "readable"),
+    [
+        ("1", True),
+        ("1.0", True),
+        ('"1"', True),
+        ("true", False),
+        ("Infinity", False),
+        ("NaN", False),
+        ('"abc"', False),
+        ("2", False),
+    ],
+)
+def test_cache_status_reads_the_version_as_the_restore_does(tmp_path, schema, readable):
+    """The panel says the work is stored exactly when the restore reads it, and
+    a version that is not a number never crashes it."""
+    manifest = f'{{"schema": {schema}, "datasets": {{}}}}'
+    (tmp_path / "manifest.json").write_text(manifest, encoding="utf-8")
+    status = cache_status(tmp_path, url="http://localhost:8501", environ={})
+    assert status["exists"] and status["readable"] is readable
+    session: dict = {}
+    restore_state(session, tmp_path)
+    assert (persistence.cache_failure(session) is None) is readable
+
+
+def test_a_refusal_reads_as_a_clause_after_couldnt_be_read(tmp_path):
+    """The reason is spliced into "…couldn't be read: <reason>"."""
+    (tmp_path / "manifest.json").write_text('{"schema": 2}', encoding="utf-8")
+    session: dict = {}
+    assert not restore_state(session, tmp_path)
+    assert persistence.cache_failure(session) == (
+        "this saved work is from a newer version of Scanpath Studio (format 2; "
+        "this one reads format 1). Update Scanpath Studio to open it"
+    )
+    (tmp_path / "manifest.json").write_text('{"datasets": {}}', encoding="utf-8")
+    session = {}
+    assert not restore_state(session, tmp_path)
+    assert persistence.cache_failure(session) == (
+        "its index file (manifest.json) is not one Scanpath Studio wrote"
+    )
+
+
 def test_a_paused_session_does_not_save(tmp_path, monkeypatch):
     """A session paused by a restore safeguard does not save."""
     import scanpath_studio.persistence as module

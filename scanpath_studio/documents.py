@@ -11,6 +11,7 @@ older document forward one version at a time, and returns the current shape.
 from __future__ import annotations
 
 import copy
+import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
@@ -21,7 +22,12 @@ Migration = Callable[[Document], Document]
 
 
 class DocumentError(ValueError):
-    """A JSON document a format does not read; ``str()`` is what the user is told."""
+    """A JSON document a format does not read; ``str()`` is what the user is
+    told, and ``newer`` is whether it is from a newer version."""
+
+    def __init__(self, message: str, *, newer: bool = False) -> None:
+        super().__init__(message)
+        self.newer = newer
 
 
 @dataclass(frozen=True)
@@ -32,10 +38,11 @@ class DocumentFormat:
     ``version_key``, and ``kind`` the value under ``"kind"`` that names the
     format, when it carries one. ``migrations`` run in order and end at
     ``version``, so the first one starts from the oldest version still read.
-    A document with no usable version is read as ``missing``, or refused with
-    ``not_this`` when that is ``None``. ``newer_note`` is what the user is told
-    when a document from a newer version is read anyway, for what this version
-    knows of it; ``None`` refuses one.
+    A document without a version, or with one older than the oldest read, is
+    read as ``missing``, or refused with ``not_this`` when that is ``None``.
+    ``newer_note`` is what the user is told when a document from a newer
+    version is read anyway, for what this version knows of it; ``None``
+    refuses one.
     """
 
     name: str
@@ -65,39 +72,68 @@ def envelope(
     }
 
 
+def version_of(fmt: DocumentFormat, payload: Mapping[str, object]) -> int | None:
+    """The version ``payload`` names under ``fmt.version_key``, ``None`` when
+    it names none.
+
+    A whole number is a version, also when written as a float (``2.0``) or a
+    string of digits (``"2"``). Raises :class:`DocumentError` with
+    ``fmt.not_this`` for anything else there: a boolean, a fraction, a
+    non-finite float, any other string or value.
+    """
+    if fmt.version_key not in payload:
+        return None
+    found = payload[fmt.version_key]
+    if type(found) is int:
+        return found
+    if isinstance(found, float) and math.isfinite(found) and found.is_integer():
+        return int(found)
+    if isinstance(found, str) and found.isascii() and found.isdigit():
+        return int(found)
+    raise DocumentError(fmt.not_this)
+
+
 def decode(
     fmt: DocumentFormat, payload: object, notes: list[str] | None = None
 ) -> Document:
-    """``payload`` as a current ``fmt`` document, in a copy that carries the
-    current version; one from a newer version keeps its own.
+    """``payload`` as a current ``fmt`` document, in a new dict that carries
+    the current version; one from a newer version keeps its own.
 
-    Raises :class:`DocumentError` for a payload that is not a ``fmt`` document
-    (not a JSON object, another ``kind``, no usable version and no ``missing``)
-    and for one from a newer version when ``fmt`` refuses those. A newer one
-    read anyway adds ``fmt.newer_note`` to ``notes``. A usable version is a
-    whole number, not a boolean, from the oldest one read up.
+    The values are deep copies when a migration runs, so a migration never
+    edits the caller's payload, and the payload's own otherwise. Raises
+    :class:`DocumentError` for a payload that is not a ``fmt`` document (not a
+    JSON object, another ``kind``, a version that is not one (`version_of`),
+    none and no ``missing``, or nesting too deep to migrate) and for one from
+    a newer version when ``fmt`` refuses those. A newer one read anyway adds
+    ``fmt.newer_note`` to ``notes``.
     """
     if not isinstance(payload, Mapping) or (
         fmt.kind is not None and payload.get("kind") != fmt.kind
     ):
         raise DocumentError(fmt.not_this)
     oldest = fmt.version - len(fmt.migrations)
-    found = payload.get(fmt.version_key)
-    version = found if type(found) is int and found >= oldest else fmt.missing
+    found = version_of(fmt, payload)
+    version = found if found is not None and found >= oldest else fmt.missing
     if version is None:
         raise DocumentError(fmt.not_this)
-    document: Document = copy.deepcopy(dict(payload))
     if version > fmt.version:
         if fmt.newer_note is None:
             raise DocumentError(
                 f"This {fmt.name} is from a newer version of Scanpath Studio "
                 f"(format {version}; this one reads format {fmt.version}). "
-                "Update Scanpath Studio to open it."
+                "Update Scanpath Studio to open it.",
+                newer=True,
             )
         if notes is not None:
             notes.append(fmt.newer_note)
-        return document
-    for migrate in fmt.migrations[version - oldest :]:
-        document = migrate(document)
+        return dict(payload)
+    steps = fmt.migrations[version - oldest :]
+    try:
+        document: Document = copy.deepcopy(dict(payload)) if steps else dict(payload)
+        for migrate in steps:
+            document = migrate(document)
+    except RecursionError:
+        # `json.loads` reads deeper nesting than `copy.deepcopy` copies.
+        raise DocumentError(fmt.not_this) from None
     document[fmt.version_key] = fmt.version
     return document

@@ -541,7 +541,8 @@ def authoring_json(
     return json.dumps(envelope(AUTHORING_FILE, body), indent=2)
 
 
-#: The user is told only what the file is not.
+#: What the user is told about a file that is not a draft. A draft from a newer
+#: version is refused with `decode`'s own message, which says so.
 _NOT_AUTHORING = "That file isn't a draft file saved from this screen."
 #: Schema 2 added the layout; a schema-1 draft is laid out by default.
 AUTHORING_FILE = DocumentFormat(

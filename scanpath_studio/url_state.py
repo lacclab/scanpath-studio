@@ -135,7 +135,7 @@ from .dataset_identity import (
     dataset_share_id,
     resolve_dataset_reference,
 )
-from .documents import DocumentFormat, decode
+from .documents import DocumentError, DocumentFormat, decode
 from .experimental_setup import format_provenance_param, parse_provenance_param
 from .export import PRINT_DPI_BOUNDS, PRINT_WIDTH_BOUNDS
 from .figure_fields import FIELDS, MARK_OPACITIES, STYLE_KEY_FIELDS, Choice
@@ -2383,9 +2383,9 @@ _PLOT_CONFIG_MIGRATIONS = {
     9: _migrate_config_9_to_10,
 }
 
-#: Schema 1 predates the ``schema`` key, so a file without a usable one is
-#: read as schema 1. A file from a newer version restores best-effort: the
-#: reader ignores the keys it does not know.
+#: Schema 1 predates the ``schema`` key, so a file without one, or with one
+#: below 1, is read as schema 1. A file from a newer version restores
+#: best-effort: the reader ignores the keys it does not know.
 SETTINGS_FILE = DocumentFormat(
     name="settings file",
     version=PLOT_CONFIG_SCHEMA,
@@ -2400,8 +2400,9 @@ SETTINGS_FILE = DocumentFormat(
 
 
 def _migrate_plot_config(config: dict) -> tuple[dict, str | None]:
-    """``config`` as a current settings file, in a deep copy, and the warning
-    a newer file gets (``None`` otherwise)."""
+    """``config`` as a current settings file, in a new dict
+    (`documents.decode`), and the warning a newer file gets (``None``
+    otherwise)."""
     notes: list[str] = []
     return decode(SETTINGS_FILE, config, notes), next(iter(notes), None)
 
@@ -3955,7 +3956,12 @@ def _apply_uploaded_plot_config(
         applied, skipped = _restore_plot_config(config, combos, fixations, raw_gaze)
     except Exception as exc:  # backstop for an unexpectedly shaped config
         hold_script_writes(before)
-        st.toast(f"Couldn't apply that settings file: {exc}", icon=ICONS["warning"])
+        # A `DocumentError` says on its own what the file is not.
+        failed = f"Couldn't apply that settings file: {exc}"
+        st.toast(
+            str(exc) if isinstance(exc, DocumentError) else failed,
+            icon=ICONS["warning"],
+        )
         return
     st.session_state["_plot_config_skipped"] = skipped
     staged = st.session_state.get(PENDING_PREPROC_RESTORE_KEY) or {}

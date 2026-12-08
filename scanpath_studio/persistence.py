@@ -76,7 +76,7 @@ from .constants import (
     SETUP_OVERRIDE_SESSION_KEYS,
 )
 from .dataset_identity import DATASET_IDS_KEY, dataset_share_id, forget_dataset_identity
-from .documents import DocumentError, DocumentFormat, decode, envelope
+from .documents import DocumentError, DocumentFormat, decode, envelope, version_of
 from .file_lock import file_lock
 from .session_keys import (
     COLUMN_MAPPING_PREFIX,
@@ -105,10 +105,11 @@ from .session_keys import (
 )
 
 SCHEMA_VERSION = 1
+#: Its refusals are spliced into "…couldn't be read: <reason>" (`_failure_reason`).
 RECOVERY_CACHE = DocumentFormat(
-    name="saved session",
+    name="saved work",
     version=SCHEMA_VERSION,
-    not_this="The saved session's manifest.json is not one Scanpath Studio wrote.",
+    not_this="its index file (manifest.json) is not one Scanpath Studio wrote",
 )
 
 #: The default cache folder's name. Versioned by :data:`SCHEMA_VERSION` rather
@@ -1200,7 +1201,7 @@ def _failure_reason(exc: BaseException) -> str:
         return "its index file (manifest.json) is damaged"
     message = str(exc).strip()
     if isinstance(exc, DocumentError):
-        return message.removesuffix(".")
+        return (message[:1].lower() + message[1:]).removesuffix(".")
     if isinstance(exc, ValueError) and message.startswith("it "):
         return message
     # The class and message are for a bug report, not for the warning.
@@ -1667,11 +1668,12 @@ def _read_manifest_for_update(root: Path) -> dict:
     try:
         text = path.read_text(encoding="utf-8")
         manifest = decode(RECOVERY_CACHE, json.loads(text))
-    except DocumentError as exc:
-        raise ValueError(
-            f"{exc} Nothing was added to the saved work at {root}."
-        ) from exc
     except (OSError, ValueError) as exc:
+        if isinstance(exc, DocumentError) and exc.newer:
+            # Clearing it would lose work the newer version opens.
+            raise ValueError(
+                f"{exc} Nothing was added to the saved work at {root}."
+            ) from exc
         raise ValueError(
             f"The saved work at {root} can't be read ({_failure_reason(exc)}), "
             "so nothing was added to it. Open the app to see what it says, or "
@@ -2571,7 +2573,7 @@ def cache_status(
             manifest_path.stat().st_mtime
         ).isoformat(timespec="seconds")
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        schema = int(manifest.get("schema", 0))
+        schema = version_of(RECOVERY_CACHE, manifest)
         status["schema"] = schema
         datasets = dict(manifest.get("datasets", {}))
         # Each stored dataset is described on its own, and one that cannot be

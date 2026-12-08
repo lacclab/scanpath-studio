@@ -415,11 +415,11 @@ _SECTION = st.dictionaries(_CONFIG_KEYS, _JSON_LEAF, max_size=4)
 _CONFIG = st.fixed_dictionaries(
     {},
     optional={
-        "schema": st.one_of(
-            st.integers(min_value=0, max_value=url_state.PLOT_CONFIG_SCHEMA + 2),
-            st.text(max_size=3),
-            st.none(),
-        ),
+        # A schema this version reads, written each way a version may be; one
+        # that is not a whole number is refused (`documents.version_of`).
+        "schema": st.integers(
+            min_value=0, max_value=url_state.PLOT_CONFIG_SCHEMA + 2
+        ).flatmap(lambda n: st.sampled_from([n, str(n), float(n)])),
         "coloring": st.one_of(_SECTION, _JSON_LEAF),
         "labels": _SECTION,
         "sizing": st.one_of(_SECTION, _JSON_LEAF),
@@ -572,6 +572,14 @@ def test_a_document_from_a_newer_version_is_refused_or_flagged(fmt, body, ahead)
     else:
         assert documents.decode(fmt, payload, notes) == payload
         assert notes == [fmt.newer_note]
+
+
+@given(_DOCUMENT_FORMATS, st.integers(min_value=0, max_value=2**53))
+def test_a_version_reads_as_the_same_number_however_it_is_written(fmt, version):
+    """A version written as a number, a string of digits or a whole float is
+    the same version, so a file whose writer quoted it reads as it says."""
+    for written in (version, str(version), float(version)):
+        assert documents.version_of(fmt, {fmt.version_key: written}) == version
 
 
 # --- Invariants ------------------------------------------------------------

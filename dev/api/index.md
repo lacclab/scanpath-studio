@@ -57,6 +57,12 @@ Every function on this page is importable from `scanpath_studio`. The figure bui
 | save_publication                              | Save an editable publication project or its physical-size SVG, PDF, PNG, TIFF or MP4. |
 | save_panel_proof                              | Save a split comparison as an SVG with its manuscript width in millimetres.           |
 | save_figure_layers                            | Save a scanpath figure as one file per layer, for editing.                            |
+| export_bundle                                 | Write many trials' figures and tables into one ZIP, as the app's Export bundle.       |
+| ExportOptions                                 | What an export bundle holds: the choices of the app's **Export bundle**.              |
+| AllTrials                                     | Every trial the bundle is given.                                                      |
+| OneTrial                                      | One participant's reading of one trial.                                               |
+| OneParticipant                                | Every trial one participant read.                                                     |
+| OneText                                       | Every reading of one text.                                                            |
 | **Recovery cache**                            |                                                                                       |
 | add_dataset                                   | Add a dataset to the app's dataset list from a script.                                |
 | app_link                                      | A link that opens the local app on a dataset, a reading and a figure.                 |
@@ -1129,8 +1135,8 @@ Every option not listed here changes all four views.
 | ----------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `illustration_text` `--illustration-text` | `''`        | The Illustration label's text.                                                                                                                                  |
 | `illustration_reasons`                    | `None`      | Why the figure is labeled an illustration. The builder works it out from `illustration_label`. Pass it only to word the label yourself. *Single plot, Compare.* |
-| `title_font_size` `--title-size`          | `20`        | Size of the `--title` text, 8–48 px.                                                                                                                            |
-| `caption_font_size` `--caption-size`      | `13`        | Size of the `--caption` text, 6–36 px.                                                                                                                          |
+| `title_font_size` `--title-size`          | `20`        | Size of the title's text, 8–48 px.                                                                                                                              |
+| `caption_font_size` `--caption-size`      | `13`        | Size of the caption's text, 6–36 px.                                                                                                                            |
 | `caption_color` `--caption-color`         | `'#555555'` | Color of the `--caption` text.                                                                                                                                  |
 | `show_credit` `--credit`                  | `False`     | A small 'Made with Scanpath Studio' line under the plot. The figure grows to fit it.                                                                            |
 
@@ -1434,6 +1440,221 @@ Parameters:
 Returns:
 
 - `dict[str, Path]` – {layer: Path} for each file written.
+
+### Export bundles
+
+`export_bundle` writes many trials' figures and tables into one ZIP: the bundle the app's **Export** → **Export bundle** builds. An `ExportOptions` holds the panel's choices, and its `scope` the trials, as `AllTrials`, `OneTrial`, `OneParticipant` or `OneText`. Its `dataset_name`, spelled as the app's dataset list spells a public corpus, puts that corpus' citation in the bundle's `README.md` and `CITATION.bib`.
+
+```
+words, fixations = sps.load_sample_data()
+sps.export_bundle(
+    words,
+    fixations,
+    "bundle.zip",
+    options=sps.ExportOptions(
+        include_png=False,
+        include_html=True,
+        include_fixations=True,
+        scope=sps.OneParticipant("l7_183"),
+        dataset_name="Bundled demo",
+    ),
+)
+```
+
+### export_bundle
+
+```
+export_bundle(
+    words,
+    fixations,
+    path,
+    *,
+    options=None,
+    raw_gaze=None,
+    canvas_size=None,
+    base_font_size=16,
+    font_family=None,
+    metadata=(),
+    annotations=None,
+    column_names=None,
+    illustration=False,
+    illustration_label="auto",
+    **figure_overrides,
+)
+```
+
+Write many trials' figures and tables into one ZIP, as the app's Export bundle.
+
+The bundle is the one the app's :material/file_export: **Export** → **Export bundle** builds from the same data and choices: a figure per trial (and per screen of a multipart trial) in each chosen format, the chosen tables, each figure's settings file, `index.csv` listing every file, `README.md`, `CITATION.bib` and, for CSV tables, `columns.json` and `read_csv.R`. A figure that fails to render is listed in `index.csv` and the rest of the bundle is still written.
+
+Parameters:
+
+- **`words`** (`DataFrame | None`) – A normalized words frame from load_scanpath_data, or None for a dataset recorded as raw gaze alone.
+- **`fixations`** (`DataFrame | None`) – The normalized fixations frame, or None likewise.
+- **`path`** (`str | Path`) – The .zip file to write. An existing file is replaced only once the new bundle is complete.
+- **`options`** (`ExportOptions | None`, default: `None` ) – What goes in, as an ExportOptions: the figure formats, tables, file names, trials and screens. Left out, a PNG and an SVG of every trial's figure and its settings file.
+- **`raw_gaze`** (`DataFrame | None`, default: `None` ) – Samples from load_raw_gaze, drawn under each trial's fixations and written as a table when options.include_raw_gaze.
+- **`canvas_size`** (`tuple[int, int] | None`, default: `None` ) – The monitor size in px, (width, height), as in plot_scanpath. A screen that records its own size keeps it.
+- **`base_font_size`** (`int`, default: `16` ) – The base font size in px.
+- **`font_family`** (`str | None`, default: `None` ) – The font family. Left out, the font the data declares, else monospace.
+- **`metadata`** (`Iterable[MetadataTable]`, default: `()` ) – Tables from load_participant_metadata, load_trial_metadata and load_text_metadata, one per kind. Each is written under metadata/ (narrowed by options.metadata_fields and its siblings), and their fields can be named in the file and title patterns, as {trials.condition}.
+- **`annotations`** (`DataFrame | list[dict] | dict | str | Path | None`, default: `None` ) – Favorites, tags and notes to write as annotations.json, in any form write_annotations takes. Passing annotations includes them when options is omitted. With explicit options, set include_annotations=True to write the exported trials' annotations.
+- **`column_names`** (`dict | None`, default: `None` ) – The column map for frames loaded with names="canonical", as in plot_scanpath. The tables are written under the dataset's own column names either way.
+- **`illustration`** (`bool`, default: `False` ) – Apply the Illustration design, as in plot_scanpath.
+- **`illustration_label`** (`str`, default: `'auto'` ) – "auto", "show" or "hide", as in plot_scanpath.
+- **`**figure_overrides`** (`Any`, default: `{}` ) – Any figure option, as plot_scanpath takes it, for every figure in the bundle, except connector_y and show_connectors, which describe one reading's fixations.
+
+Returns:
+
+- `Path` – The path written.
+
+Raises:
+
+- `TypeError` – An unknown keyword, or an options.scope that is none of the four.
+- `ValueError` – Options the app's panel would not offer or the data can't satisfy: a bundle with nothing in it, a scale, resolution or print width out of range, a file name pattern that names no trial field, a scope or screen no trial matches, a metadata field its table lacks, options.include_annotations without annotations, or the computed measures while they are experimental.
+
+Warns:
+
+- `UserWarning` – Some files failed to render. index.csv in the bundle lists them with the reason; PNG, SVG and PDF figures need Chrome, Chromium or Edge (see the export FAQ).
+
+Examples:
+
+```
+words, fixations = sps.load_sample_data()
+sps.export_bundle(
+    words,
+    fixations,
+    "bundle.zip",
+    options=sps.ExportOptions(
+        include_png=False,
+        include_html=True,
+        include_fixations=True,
+        scope=sps.OneParticipant("l7_183"),
+        screens=("Paragraph",),
+        dataset_name="Bundled demo",
+    ),
+    show_heatmap=True,
+)
+```
+
+### ExportOptions
+
+```
+ExportOptions(
+    include_png=True,
+    include_svg=True,
+    include_pdf=False,
+    include_html=False,
+    include_plot_config=True,
+    include_annotations=False,
+    include_fixations=False,
+    include_raw_gaze=False,
+    include_measures=False,
+    include_analysis_family=False,
+    combine_trials=False,
+    separable_layers=False,
+    table_format="csv",
+    png_scale=2,
+    path_pattern=DEFAULT_PATH_PATTERN,
+    title_pattern="",
+    caption_pattern="",
+    dataset_name="",
+    metadata_fields=None,
+    trial_metadata_fields=None,
+    text_metadata_fields=None,
+    html_self_contained=False,
+    scope=AllTrials(),
+    screens=None,
+    compact_pngs=False,
+    print_width_mm=None,
+    print_dpi=DEFAULT_PRINT_DPI,
+    include_tiff=False,
+)
+```
+
+What an export bundle holds: the choices of the app's **Export bundle**.
+
+By default a bundle holds a PNG and an SVG of every trial's figure and its settings file, and no tables.
+
+Attributes:
+
+- **`include_png`** (`bool`) – A PNG of each figure.
+- **`include_svg`** (`bool`) – An SVG of each figure.
+- **`include_pdf`** (`bool`) – A PDF of each figure.
+- **`include_html`** (`bool`) – An interactive HTML page of each figure. It needs no browser to build; PNG, SVG, PDF and TIFF need Chrome, Chromium or Edge.
+- **`include_plot_config`** (`bool`) – Each figure's settings file, plot_config.json, which reopens the figure in the app.
+- **`include_annotations`** (`bool`) – The exported trials' favorites, tags and notes as one annotations.json, the file 🗂️ Data → Annotations imports. Off by default, since notes can be personal.
+- **`include_fixations`** (`bool`) – Each trial's fixations table.
+- **`include_raw_gaze`** (`bool`) – Each trial's raw gaze samples, as recorded.
+- **`include_measures`** (`bool`) – Each trial's words table with the reading measures the dataset brought. The bundle computes none.
+- **`include_analysis_family`** (`bool`) – The app's computed measures, where they are enabled.
+- **`combine_trials`** (`bool`) – Write each table once, every exported trial in it, as aggregate/all\_<table>, instead of one file per trial.
+- **`separable_layers`** (`bool`) – Also write each layer of a figure (word boxes, fixations, saccades, heatmap, labels, stimulus image) as its own file under layers/, in the chosen formats other than HTML, or SVG when there are none.
+- **`table_format`** (`str`) – "csv", "parquet" or "both".
+- **`png_scale`** (`int`) – The PNG and TIFF scale factor, 1 to 4, when no print width is set.
+- **`path_pattern`** (`str`) – Where each file goes in the ZIP. {artifact} and {ext} name the file; every other placeholder is a trial's field, such as {participant_id}, or a metadata field, such as {trials.condition}.
+- **`title_pattern`** (`str`) – A title drawn on each figure, with the same placeholders. Empty for none.
+- **`caption_pattern`** (`str`) – A caption, likewise.
+- **`dataset_name`** (`str`) – What {dataset_name} stands for, and the dataset the README names. The name the app's dataset list gives a public corpus, such as "Bundled demo", also cites that corpus.
+- **`metadata_fields`** (`tuple[str, ...] | None`) – The participant metadata fields written to metadata/participants.\*: None for every field, a tuple for those (beside the participant id), an empty tuple to leave the table out. Reader attributes can identify a person, so each field can be left out.
+- **`trial_metadata_fields`** (`tuple[str, ...] | None`) – The same for the trial metadata table.
+- **`text_metadata_fields`** (`tuple[str, ...] | None`) – The same for the text metadata table.
+- **`html_self_contained`** (`bool`) – HTML figures embed the plotting library, so they open offline, about 4.8 MB larger each, instead of loading it from cdn.plot.ly.
+- **`scope`** (`Scope`) – The trials the bundle covers: AllTrials, OneTrial, OneParticipant or OneText.
+- **`screens`** (`tuple[str, ...] | None`) – Which screens of a multipart trial go in, by screen id, one id across trials (OneStop's "Paragraph"). None for every screen; a trial showing none of them is left out.
+- **`compact_pngs`** (`bool`) – Compress PNG figures and layers losslessly: the same pixels in a smaller file, for a slower build.
+- **`print_width_mm`** (`float | None`) – Size each PNG, TIFF, SVG and PDF figure to this print width in mm. None keeps each figure's own size.
+- **`print_dpi`** (`int`) – The PNG and TIFF resolution at print_width_mm.
+- **`include_tiff`** (`bool`) – A TIFF of each figure.
+
+### AllTrials
+
+```
+AllTrials(ignore_filters=False)
+```
+
+Every trial the bundle is given.
+
+Attributes:
+
+- **`ignore_filters`** (`bool`) – In the app, the whole dataset rather than the trials the filters keep; the README says which.
+
+### OneTrial
+
+```
+OneTrial(participant, trial)
+```
+
+One participant's reading of one trial.
+
+Attributes:
+
+- **`participant`** (`str | None`) – The participant id. None (nothing picked) matches no trial, as in every scope.
+- **`trial`** (`str | None`) – The trial id.
+
+### OneParticipant
+
+```
+OneParticipant(participant)
+```
+
+Every trial one participant read.
+
+Attributes:
+
+- **`participant`** (`str | None`) – The participant id.
+
+### OneText
+
+```
+OneText(text)
+```
+
+Every reading of one text.
+
+Attributes:
+
+- **`text`** (`str | None`) – The text id: its unique_text_id where the trials carry one, else its text_id.
 
 ## Recovery cache
 

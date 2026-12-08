@@ -2,20 +2,21 @@
 
 `scanpath-studio` launches the app. Use these commands to create figures and manage saved work without opening the app:
 
-| Command                                     | What it does                                                 |
-| ------------------------------------------- | ------------------------------------------------------------ |
-| [`scanpath-studio`](#launch-the-app), `run` | Launch the app                                               |
-| [`render`](#render)                         | Write one trial's scanpath, heatmap or replay to a file      |
-| [`publication`](#publication)               | Export a saved figure recipe or open it as an offline editor |
-| [`corpus`](#corpus)                         | Render a corpus figure from a tidy CSV you already have      |
-| [`recipe`](#recipe)                         | Recreate a cohort profile CSV from its saved recipe          |
-| [`add`](#add)                               | Add your tables to the app's dataset list                    |
-| [`remove`](#remove)                         | Remove a dataset you added from that list                    |
-| [`annotations`](#annotations)               | Read or write a dataset's favorites, tags and notes          |
-| [`open`](#open)                             | Open the app on a dataset you added, at a reading and figure |
-| [`cache`](#cache)                           | Show or clear the recovery cache                             |
-| [`version`](#version)                       | Show the build, and whether a newer release is out           |
-| [`cite`](#cite)                             | Print how to cite Scanpath Studio                            |
+| Command                                     | What it does                                                                 |
+| ------------------------------------------- | ---------------------------------------------------------------------------- |
+| [`scanpath-studio`](#launch-the-app), `run` | Launch the app                                                               |
+| [`render`](#render)                         | Write one trial's scanpath, heatmap or replay to a file                      |
+| [`export`](#export)                         | Write many trials' figures and tables to one ZIP, as the app's Export bundle |
+| [`publication`](#publication)               | Export a saved figure recipe or open it as an offline editor                 |
+| [`corpus`](#corpus)                         | Render a corpus figure from a tidy CSV you already have                      |
+| [`recipe`](#recipe)                         | Recreate a cohort profile CSV from its saved recipe                          |
+| [`add`](#add)                               | Add your tables to the app's dataset list                                    |
+| [`remove`](#remove)                         | Remove a dataset you added from that list                                    |
+| [`annotations`](#annotations)               | Read or write a dataset's favorites, tags and notes                          |
+| [`open`](#open)                             | Open the app on a dataset you added, at a reading and figure                 |
+| [`cache`](#cache)                           | Show or clear the recovery cache                                             |
+| [`version`](#version)                       | Show the build, and whether a newer release is out                           |
+| [`cite`](#cite)                             | Print how to cite Scanpath Studio                                            |
 
 Each command takes `--help`, and `scanpath-studio --version` prints the version. If you mistype a command, the CLI suggests the closest match.
 
@@ -197,7 +198,7 @@ scanpath-studio render --raw-gaze gaze_samples.csv -t t3 -o samples.png
 
 ### Multipart trials and many trials
 
-`render` writes one trial per run. For many figures, use the [Python batch recipe](https://lacclab.github.io/scanpath-studio/dev/guides/exporting/#batch-pattern) or the **Export bundle** on the app's **Export** tab.
+`render` writes one trial per run. For many figures, use [`export`](#export), which writes the app's **Export** → **Export bundle**.
 
 A multipart trial is the exception. `--all-screens` writes one `__screen-001-<id>` file per screen of the selected trial, and `--screens Title,Paragraph` writes only the screens named, each still numbered by its place in the trial. When your tables have no screen column, `--trial-parts-manifest manifest.json` assigns source rows to screens.
 
@@ -421,8 +422,8 @@ Every `render` flag, generated from the command's parser, with the defaults and 
 | `--illustration-text`  | `TEXT`                 | —       | The Illustration label's text (default: "Illustration · <reasons>").                                                                                                                                                                         |
 | `--title`              | `TEXT`                 | —       | A title on the figure. The figure grows to fit it, so the plot keeps its size.                                                                                                                                                               |
 | `--caption`            | `TEXT`                 | —       | A caption on the figure.                                                                                                                                                                                                                     |
-| `--title-size`         | `PX`                   | —       | Size of the `--title` text, 8–48 px (default: 20).                                                                                                                                                                                           |
-| `--caption-size`       | `PX`                   | —       | Size of the `--caption` text, 6–36 px (default: 13).                                                                                                                                                                                         |
+| `--title-size`         | `PX`                   | —       | Size of the title's text, 8–48 px (default: 20).                                                                                                                                                                                             |
+| `--caption-size`       | `PX`                   | —       | Size of the caption's text, 6–36 px (default: 13).                                                                                                                                                                                           |
 | `--caption-color`      | `COLOR`                | —       | Color of the `--caption` text (default: #555555).                                                                                                                                                                                            |
 | `--credit`             | switch                 | —       | A small 'Made with Scanpath Studio' line under the plot. The figure grows to fit it.                                                                                                                                                         |
 
@@ -504,6 +505,87 @@ Every `render` flag, generated from the command's parser, with the defaults and 
 | `--compare-raw-gaze-schema`              | `JSON`                               | —           | Column mapping for the `--compare-raw-gaze` table, replacing auto-detection. Same form as `--raw-gaze-schema`.                                                                                                                                                                                                                                                                 |
 | `--compare-dataset-name`                 | `NAME`                               | `Dataset B` | Name of the second dataset, used in the trace names (default: 'Dataset B').                                                                                                                                                                                                                                                                                                    |
 | `--compare-canvas`                       | `WxH`                                | —           | The second dataset's screen size in px, e.g. 1680x1050. Estimated from its data when left out. An overlay, or `--animate` with both scanpaths, checks it against `--canvas`.                                                                                                                                                                                                   |
+
+## export
+
+`export` writes many trials' figures and tables into one ZIP: the bundle the app's **Export** → **Export bundle** builds from the same choices, with an `index.csv` of every file, a `README.md` and the citation. In Python, use export_bundle.
+
+```
+scanpath-studio export --sample -o bundle.zip --formats html \
+  --tables fixations,word-measures --combine-trials -p l7_183 --screens Paragraph
+scanpath-studio export --words ia.csv --fixations fix.csv -o bundle.zip \
+  --trial-metadata trials.csv --path-pattern '{trials.condition}/{trial_id}/{artifact}.{ext}' \
+  --heatmap
+```
+
+Every trial goes in unless `-p` (one participant's trials), `-p` with `-t` (one trial) or `--text` (one text's readings) narrows it. The figures take the figure flags [`render`](#render-flags) takes, spelled the same. HTML figures need nothing else; PNG, SVG, PDF and TIFF need Chrome, Chromium or Edge. A figure that fails is listed in `index.csv`, the rest of the bundle is written, and the command exits with an error that names it.
+
+**Options**
+
+| Option               | Value                    | Default   | Description                                                                                                  |
+| -------------------- | ------------------------ | --------- | ------------------------------------------------------------------------------------------------------------ |
+| `-o` `--output`      | `PATH`                   | required  | The .zip to write.                                                                                           |
+| `--formats`          | `LIST`                   | `png,svg` | The figure formats, comma-separated: png, tiff, svg, pdf, html, or none (default: png,svg).                  |
+| `--tables`           | `LIST`                   | —         | The tables, comma-separated: fixations, raw-gaze, word-measures (default: none).                             |
+| `--table-format`     | `csv`, `parquet`, `both` | `csv`     | The tables' file format (default: csv).                                                                      |
+| `--combine-trials`   | switch                   | —         | Write each table once under aggregate/, every trial in it, instead of one file per trial.                    |
+| `--separable-layers` | switch                   | —         | Also write each figure's layers as separate files under layers/.                                             |
+| `--no-settings-file` | switch                   | —         | Leave out each figure's settings file, plot_config.json.                                                     |
+| `--annotations`      | `FILE`                   | —         | An annotations.json (or CSV) of favorites, tags and notes to write into the bundle, for the exported trials. |
+
+**Trials (every trial by default; the app's Trials to include)**
+
+| Option               | Value         | Default | Description                                                                           |
+| -------------------- | ------------- | ------- | ------------------------------------------------------------------------------------- |
+| `-p` `--participant` | `PARTICIPANT` | —       | Only this participant's trials.                                                       |
+| `-t` `--trial`       | `TRIAL`       | —       | Only this trial of the participant -p names.                                          |
+| `--text`             | `TEXT`        | —       | Only the readings of this text.                                                       |
+| `--screens`          | `LIST`        | —       | Only these screens of a multipart trial, comma-separated screen IDs (e.g. Paragraph). |
+
+**File names, title and caption**
+
+| Option              | Value             | Default                                                   | Description                                                                                                                                         |
+| ------------------- | ----------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--path-pattern`    | `PATH_PATTERN`    | `per_trial/{participant_id}__{trial_id}/{artifact}.{ext}` | Where each file goes in the ZIP, with {artifact}.{ext} and the trial's fields (default: per_trial/{participant_id}\_\_{trial_id}/{artifact}.{ext}). |
+| `--title-pattern`   | `TITLE_PATTERN`   | \`\`                                                      | A title drawn on each figure, e.g. '{participant_id} · {trial_id}'.                                                                                 |
+| `--caption-pattern` | `CAPTION_PATTERN` | \`\`                                                      | A caption, likewise.                                                                                                                                |
+| `--dataset-name`    | `DATASET_NAME`    | —                                                         | What {dataset_name} stands for, and the dataset README.md names (default: with `--sample`, 'Bundled demo', which also cites its corpus).            |
+
+**Image files**
+
+| Option                  | Value              | Default | Description                                                                                   |
+| ----------------------- | ------------------ | ------- | --------------------------------------------------------------------------------------------- |
+| `--png-scale`           | `1`, `2`, `3`, `4` | `2`     | The PNG and TIFF scale factor, 1 to 4 (default: 2).                                           |
+| `--width-mm`            | `MM`               | —       | Size every figure to this print width, in place of `--png-scale`.                             |
+| `--dpi`                 | `N`                | `300`   | The PNG and TIFF resolution at `--width-mm` (default: 300).                                   |
+| `--compact-png`         | switch             | —       | Compress PNG files losslessly: smaller files, a slower build.                                 |
+| `--html-self-contained` | switch             | —       | Embed the plotting library in each HTML figure, so it opens offline (about 4.8 MB more each). |
+
+**Input (the bundled demo or your own tables, as for render)**
+
+| Option                                                                 | Value                 | Default         | Description                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ---------------------------------------------------------------------- | --------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--sample`                                                             | switch                | —               | Use the bundled demo, from OneStop.                                                                                                                                                                                                                                                                                                                                                                                                |
+| `--words`                                                              | `PATH [PATH ...]`     | —               | The Words table(s), as for render.                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `--fixations`                                                          | `PATH [PATH ...]`     | —               | The Fixations table(s), as for render.                                                                                                                                                                                                                                                                                                                                                                                             |
+| `--word-schema`                                                        | `JSON`                | —               | Column mapping for the `--words` table, replacing auto-detection. A JSON object from each field to a column name, or the path of a JSON file holding one, e.g. '{"trial": "TRIAL_INDEX", "word_id": "IA_ID", ...}'. It is the dict api.load_scanpath_data takes. Needed only when a column isn't recognized, and the error then prints a mapping to start from.                                                                    |
+| `--fix-schema`                                                         | `JSON`                | —               | Column mapping for the `--fixations` table, replacing auto-detection. A JSON object from each field to a column name, or the path of a JSON file holding one, e.g. '{"trial": "TRIAL_INDEX", "word_id": "IA_ID", ...}'. It is the dict api.load_scanpath_data takes. Needed only when a column isn't recognized, and the error then prints a mapping to start from.                                                                |
+| `--keep-columns`                                                       | `COLUMN [COLUMN ...]` | —               | More columns to keep through loading, under the names they have in your files (e.g. a pupil size), from whichever table has them. Without it, loading keeps only the mapped and recognized fields. A kept fixation column can be used by `--color-by`, an axis or a hover. Same as keep_columns= in api.load_scanpath_data.                                                                                                        |
+| `--participant-metadata`                                               | `FILE [FILE ...]`     | —               | A participant metadata table, one row per participant, written under metadata/. Its fields can be named in the patterns, as {participants.FIELD}.                                                                                                                                                                                                                                                                                  |
+| `--participant-metadata-fields`                                        | `LIST`                | —               | The `--participant-metadata` fields to write, comma-separated (default: all of them; '' for none).                                                                                                                                                                                                                                                                                                                                 |
+| `--trial-metadata`                                                     | `FILE [FILE ...]`     | —               | A trial metadata table, one row per trial, written under metadata/. Its fields can be named in the patterns, as {trials.FIELD}.                                                                                                                                                                                                                                                                                                    |
+| `--trial-metadata-fields`                                              | `LIST`                | —               | The `--trial-metadata` fields to write, comma-separated (default: all of them; '' for none).                                                                                                                                                                                                                                                                                                                                       |
+| `--text-metadata`                                                      | `FILE [FILE ...]`     | —               | A text metadata table, one row per text, written under metadata/. Its fields can be named in the patterns, as {texts.FIELD}.                                                                                                                                                                                                                                                                                                       |
+| `--text-metadata-fields`                                               | `LIST`                | —               | The `--text-metadata` fields to write, comma-separated (default: all of them; '' for none).                                                                                                                                                                                                                                                                                                                                        |
+| `--trial-metadata-participant-column` `--trial-metadata-reader-column` | `COLUMN`              | —               | Key the `--trial-metadata` table by participant and trial, with this column as the participant ID, as for render.                                                                                                                                                                                                                                                                                                                  |
+| `--image-root`                                                         | `DIR`                 | —               | A folder of stimulus images. Each row's image is found with `--image-pattern` and stored in its image_path column. Add `--show-stimulus-image` to draw them. Works with every input, including `--sample` and the public datasets.                                                                                                                                                                                                 |
+| `--image-pattern`                                                      | `PATTERN`             | `{text_id}.png` | File name pattern inside `--image-root`, with column placeholders, e.g. '{text_id}.png' or '{participant_id}/{trial_id}.png'.                                                                                                                                                                                                                                                                                                      |
+| `--canvas`                                                             | `WxH`                 | —               | Screen size in px, e.g. 2560x1440 (default: 2560x1440 for `--sample` and `--onestop`, 1680x1050 for `--potec`, 1200x800 for `--authoring`, otherwise estimated from the data).                                                                                                                                                                                                                                                     |
+| `--raw-gaze`                                                           | `PATH [PATH ...]`     | —               | The Raw gaze table to draw under the fixations, in the formats `--fixations` reads and auto-detected the same way. Several paths, or a quoted glob, are stacked into one table. Drawn on static figures and comparisons, where each scanpath's samples take its color, but not with `--animate`. As the only input it is the dataset: its trials are listed and drawn as recorded, and no fixations are detected from the samples. |
+| `--sample-raw-gaze`                                                    | switch                | —               | With `--sample`, draw the recorded EyeLink gaze samples for the selected reading.                                                                                                                                                                                                                                                                                                                                                  |
+| `--raw-gaze-schema`                                                    | `JSON`                | —               | Column mapping for the `--raw-gaze` table, replacing auto-detection, in the form `--fix-schema` takes. Needed only when a column isn't recognized.                                                                                                                                                                                                                                                                                 |
+| `--font-size`                                                          | `PX`                  | `16`            | Base figure font size (default: 16).                                                                                                                                                                                                                                                                                                                                                                                               |
+| `--font-family`                                                        | `NAME`                | —               | Font for all figure text (default: the font the data declares for its stimulus, else monospace).                                                                                                                                                                                                                                                                                                                                   |
 
 ## corpus
 

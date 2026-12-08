@@ -2585,6 +2585,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#export" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        export
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#corpus" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3134,6 +3145,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#export" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        export
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#corpus" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3346,6 +3368,10 @@ and manage saved work without opening the app:</p>
 <tr>
 <td><a href="#render"><code>render</code></a></td>
 <td>Write one trial's scanpath, heatmap or replay to a file</td>
+</tr>
+<tr>
+<td><a href="#export"><code>export</code></a></td>
+<td>Write many trials' figures and tables to one ZIP, as the app's Export bundle</td>
 </tr>
 <tr>
 <td><a href="#publication"><code>publication</code></a></td>
@@ -3729,9 +3755,8 @@ with an error that says so.</p>
 <a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--raw-gaze<span class="w"> </span>gaze_samples.csv<span class="w"> </span>-t<span class="w"> </span>t3<span class="w"> </span>-o<span class="w"> </span>samples.png
 </code></pre></div>
 <h3 id="multipart-trials-and-many-trials">Multipart trials and many trials<a class="headerlink" href="#multipart-trials-and-many-trials" title="Permanent link">&para;</a></h3>
-<p><code>render</code> writes one trial per run. For many figures, use the
-<a href="../guides/exporting/#batch-pattern">Python batch recipe</a> or the
-<strong>Export bundle</strong> on the app's <span class="sps-icon" data-icon="file_export" aria-hidden="true"></span> <strong>Export</strong> tab.</p>
+<p><code>render</code> writes one trial per run. For many figures, use <a href="#export"><code>export</code></a>,
+which writes the app's <span class="sps-icon" data-icon="file_export" aria-hidden="true"></span> <strong>Export</strong> → <strong>Export bundle</strong>.</p>
 <p>A multipart trial is the exception. <code>--all-screens</code> writes one
 <code>__screen-001-&lt;id&gt;</code> file per screen of the selected trial, and
 <code>--screens Title,Paragraph</code> writes only the screens named, each still numbered
@@ -4756,13 +4781,13 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>--title-size</code></td>
 <td><code>PX</code></td>
 <td>—</td>
-<td>Size of the <code>--title</code> text, 8–48 px (default: 20).</td>
+<td>Size of the title's text, 8–48 px (default: 20).</td>
 </tr>
 <tr>
 <td><code>--caption-size</code></td>
 <td><code>PX</code></td>
 <td>—</td>
-<td>Size of the <code>--caption</code> text, 6–36 px (default: 13).</td>
+<td>Size of the caption's text, 6–36 px (default: 13).</td>
 </tr>
 <tr>
 <td><code>--caption-color</code></td>
@@ -5179,17 +5204,361 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 </table>
 </div>
 </p>
+<h2 id="export">export<a class="headerlink" href="#export" title="Permanent link">&para;</a></h2>
+<p><code>export</code> writes many trials' figures and tables into one ZIP: the bundle the
+app's <span class="sps-icon" data-icon="file_export" aria-hidden="true"></span> <strong>Export</strong> → <strong>Export bundle</strong> builds from the same
+choices, with an <code>index.csv</code> of every file, a <code>README.md</code> and the citation. In
+Python, use <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;export_bundle&lt;/span&gt;" href="../api/#scanpath_studio.api.export_bundle"><code>export_bundle</code></a>.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>scanpath-studio<span class="w"> </span><span class="nb">export</span><span class="w"> </span>--sample<span class="w"> </span>-o<span class="w"> </span>bundle.zip<span class="w"> </span>--formats<span class="w"> </span>html<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="w">  </span>--tables<span class="w"> </span>fixations,word-measures<span class="w"> </span>--combine-trials<span class="w"> </span>-p<span class="w"> </span>l7_183<span class="w"> </span>--screens<span class="w"> </span>Paragraph
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>scanpath-studio<span class="w"> </span><span class="nb">export</span><span class="w"> </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fix.csv<span class="w"> </span>-o<span class="w"> </span>bundle.zip<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="w">  </span>--trial-metadata<span class="w"> </span>trials.csv<span class="w"> </span>--path-pattern<span class="w"> </span><span class="s1">'{trials.condition}/{trial_id}/{artifact}.{ext}'</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="w">  </span>--heatmap
+</code></pre></div>
+<p>Every trial goes in unless <code>-p</code> (one participant's trials), <code>-p</code> with <code>-t</code>
+(one trial) or <code>--text</code> (one text's readings) narrows it. The figures take the
+figure flags <a href="#render-flags"><code>render</code></a> takes, spelled the same. HTML figures
+need nothing else; PNG, SVG, PDF and TIFF need Chrome, Chromium or Edge. A
+figure that fails is listed in <code>index.csv</code>, the rest of the bundle is written,
+and the command exits with an error that names it.</p>
+<p><strong>Options</strong></p>
+<div class="sps-reference-table sps-flag-table">
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Value</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-o</code><br><code>--output</code></td>
+<td><code>PATH</code></td>
+<td>required</td>
+<td>The .zip to write.</td>
+</tr>
+<tr>
+<td><code>--formats</code></td>
+<td><code>LIST</code></td>
+<td><code>png,svg</code></td>
+<td>The figure formats, comma-separated: png, tiff, svg, pdf, html, or none (default: png,svg).</td>
+</tr>
+<tr>
+<td><code>--tables</code></td>
+<td><code>LIST</code></td>
+<td>—</td>
+<td>The tables, comma-separated: fixations, raw-gaze, word-measures (default: none).</td>
+</tr>
+<tr>
+<td><code>--table-format</code></td>
+<td><code>csv</code>, <code>parquet</code>, <code>both</code></td>
+<td><code>csv</code></td>
+<td>The tables' file format (default: csv).</td>
+</tr>
+<tr>
+<td><code>--combine-trials</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Write each table once under aggregate/, every trial in it, instead of one file per trial.</td>
+</tr>
+<tr>
+<td><code>--separable-layers</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Also write each figure's layers as separate files under layers/.</td>
+</tr>
+<tr>
+<td><code>--no-settings-file</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Leave out each figure's settings file, plot_config.json.</td>
+</tr>
+<tr>
+<td><code>--annotations</code></td>
+<td><code>FILE</code></td>
+<td>—</td>
+<td>An annotations.json (or CSV) of favorites, tags and notes to write into the bundle, for the exported trials.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>Trials (every trial by default; the app's Trials to include)</strong></p>
+<div class="sps-reference-table sps-flag-table">
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Value</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-p</code><br><code>--participant</code></td>
+<td><code>PARTICIPANT</code></td>
+<td>—</td>
+<td>Only this participant's trials.</td>
+</tr>
+<tr>
+<td><code>-t</code><br><code>--trial</code></td>
+<td><code>TRIAL</code></td>
+<td>—</td>
+<td>Only this trial of the participant -p names.</td>
+</tr>
+<tr>
+<td><code>--text</code></td>
+<td><code>TEXT</code></td>
+<td>—</td>
+<td>Only the readings of this text.</td>
+</tr>
+<tr>
+<td><code>--screens</code></td>
+<td><code>LIST</code></td>
+<td>—</td>
+<td>Only these screens of a multipart trial, comma-separated screen IDs (e.g. Paragraph).</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>File names, title and caption</strong></p>
+<div class="sps-reference-table sps-flag-table">
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Value</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--path-pattern</code></td>
+<td><code>PATH_PATTERN</code></td>
+<td><code>per_trial/{participant_id}__{trial_id}/{artifact}.{ext}</code></td>
+<td>Where each file goes in the ZIP, with {artifact}.{ext} and the trial's fields (default: per_trial/{participant_id}__{trial_id}/{artifact}.{ext}).</td>
+</tr>
+<tr>
+<td><code>--title-pattern</code></td>
+<td><code>TITLE_PATTERN</code></td>
+<td>``</td>
+<td>A title drawn on each figure, e.g. '{participant_id} · {trial_id}'.</td>
+</tr>
+<tr>
+<td><code>--caption-pattern</code></td>
+<td><code>CAPTION_PATTERN</code></td>
+<td>``</td>
+<td>A caption, likewise.</td>
+</tr>
+<tr>
+<td><code>--dataset-name</code></td>
+<td><code>DATASET_NAME</code></td>
+<td>—</td>
+<td>What {dataset_name} stands for, and the dataset README.md names (default: with <code>--sample</code>, 'Bundled demo', which also cites its corpus).</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>Image files</strong></p>
+<div class="sps-reference-table sps-flag-table">
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Value</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--png-scale</code></td>
+<td><code>1</code>, <code>2</code>, <code>3</code>, <code>4</code></td>
+<td><code>2</code></td>
+<td>The PNG and TIFF scale factor, 1 to 4 (default: 2).</td>
+</tr>
+<tr>
+<td><code>--width-mm</code></td>
+<td><code>MM</code></td>
+<td>—</td>
+<td>Size every figure to this print width, in place of <code>--png-scale</code>.</td>
+</tr>
+<tr>
+<td><code>--dpi</code></td>
+<td><code>N</code></td>
+<td><code>300</code></td>
+<td>The PNG and TIFF resolution at <code>--width-mm</code> (default: 300).</td>
+</tr>
+<tr>
+<td><code>--compact-png</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Compress PNG files losslessly: smaller files, a slower build.</td>
+</tr>
+<tr>
+<td><code>--html-self-contained</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Embed the plotting library in each HTML figure, so it opens offline (about 4.8 MB more each).</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>Input (the bundled demo or your own tables, as for render)</strong></p>
+<div class="sps-reference-table sps-flag-table">
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Value</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--sample</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Use the bundled demo, from OneStop.</td>
+</tr>
+<tr>
+<td><code>--words</code></td>
+<td><code>PATH [PATH ...]</code></td>
+<td>—</td>
+<td>The Words table(s), as for render.</td>
+</tr>
+<tr>
+<td><code>--fixations</code></td>
+<td><code>PATH [PATH ...]</code></td>
+<td>—</td>
+<td>The Fixations table(s), as for render.</td>
+</tr>
+<tr>
+<td><code>--word-schema</code></td>
+<td><code>JSON</code></td>
+<td>—</td>
+<td>Column mapping for the <code>--words</code> table, replacing auto-detection. A JSON object from each field to a column name, or the path of a JSON file holding one, e.g. '{"trial": "TRIAL_INDEX", "word_id": "IA_ID", ...}'. It is the dict api.load_scanpath_data takes. Needed only when a column isn't recognized, and the error then prints a mapping to start from.</td>
+</tr>
+<tr>
+<td><code>--fix-schema</code></td>
+<td><code>JSON</code></td>
+<td>—</td>
+<td>Column mapping for the <code>--fixations</code> table, replacing auto-detection. A JSON object from each field to a column name, or the path of a JSON file holding one, e.g. '{"trial": "TRIAL_INDEX", "word_id": "IA_ID", ...}'. It is the dict api.load_scanpath_data takes. Needed only when a column isn't recognized, and the error then prints a mapping to start from.</td>
+</tr>
+<tr>
+<td><code>--keep-columns</code></td>
+<td><code>COLUMN [COLUMN ...]</code></td>
+<td>—</td>
+<td>More columns to keep through loading, under the names they have in your files (e.g. a pupil size), from whichever table has them. Without it, loading keeps only the mapped and recognized fields. A kept fixation column can be used by <code>--color-by</code>, an axis or a hover. Same as keep_columns= in api.load_scanpath_data.</td>
+</tr>
+<tr>
+<td><code>--participant-metadata</code></td>
+<td><code>FILE [FILE ...]</code></td>
+<td>—</td>
+<td>A participant metadata table, one row per participant, written under metadata/. Its fields can be named in the patterns, as {participants.FIELD}.</td>
+</tr>
+<tr>
+<td><code>--participant-metadata-fields</code></td>
+<td><code>LIST</code></td>
+<td>—</td>
+<td>The <code>--participant-metadata</code> fields to write, comma-separated (default: all of them; '' for none).</td>
+</tr>
+<tr>
+<td><code>--trial-metadata</code></td>
+<td><code>FILE [FILE ...]</code></td>
+<td>—</td>
+<td>A trial metadata table, one row per trial, written under metadata/. Its fields can be named in the patterns, as {trials.FIELD}.</td>
+</tr>
+<tr>
+<td><code>--trial-metadata-fields</code></td>
+<td><code>LIST</code></td>
+<td>—</td>
+<td>The <code>--trial-metadata</code> fields to write, comma-separated (default: all of them; '' for none).</td>
+</tr>
+<tr>
+<td><code>--text-metadata</code></td>
+<td><code>FILE [FILE ...]</code></td>
+<td>—</td>
+<td>A text metadata table, one row per text, written under metadata/. Its fields can be named in the patterns, as {texts.FIELD}.</td>
+</tr>
+<tr>
+<td><code>--text-metadata-fields</code></td>
+<td><code>LIST</code></td>
+<td>—</td>
+<td>The <code>--text-metadata</code> fields to write, comma-separated (default: all of them; '' for none).</td>
+</tr>
+<tr>
+<td><code>--trial-metadata-participant-column</code><br><code>--trial-metadata-reader-column</code></td>
+<td><code>COLUMN</code></td>
+<td>—</td>
+<td>Key the <code>--trial-metadata</code> table by participant and trial, with this column as the participant ID, as for render.</td>
+</tr>
+<tr>
+<td><code>--image-root</code></td>
+<td><code>DIR</code></td>
+<td>—</td>
+<td>A folder of stimulus images. Each row's image is found with <code>--image-pattern</code> and stored in its image_path column. Add <code>--show-stimulus-image</code> to draw them. Works with every input, including <code>--sample</code> and the public datasets.</td>
+</tr>
+<tr>
+<td><code>--image-pattern</code></td>
+<td><code>PATTERN</code></td>
+<td><code>{text_id}.png</code></td>
+<td>File name pattern inside <code>--image-root</code>, with column placeholders, e.g. '{text_id}.png' or '{participant_id}/{trial_id}.png'.</td>
+</tr>
+<tr>
+<td><code>--canvas</code></td>
+<td><code>WxH</code></td>
+<td>—</td>
+<td>Screen size in px, e.g. 2560x1440 (default: 2560x1440 for <code>--sample</code> and <code>--onestop</code>, 1680x1050 for <code>--potec</code>, 1200x800 for <code>--authoring</code>, otherwise estimated from the data).</td>
+</tr>
+<tr>
+<td><code>--raw-gaze</code></td>
+<td><code>PATH [PATH ...]</code></td>
+<td>—</td>
+<td>The Raw gaze table to draw under the fixations, in the formats <code>--fixations</code> reads and auto-detected the same way. Several paths, or a quoted glob, are stacked into one table. Drawn on static figures and comparisons, where each scanpath's samples take its color, but not with <code>--animate</code>. As the only input it is the dataset: its trials are listed and drawn as recorded, and no fixations are detected from the samples.</td>
+</tr>
+<tr>
+<td><code>--sample-raw-gaze</code></td>
+<td>switch</td>
+<td>—</td>
+<td>With <code>--sample</code>, draw the recorded EyeLink gaze samples for the selected reading.</td>
+</tr>
+<tr>
+<td><code>--raw-gaze-schema</code></td>
+<td><code>JSON</code></td>
+<td>—</td>
+<td>Column mapping for the <code>--raw-gaze</code> table, replacing auto-detection, in the form <code>--fix-schema</code> takes. Needed only when a column isn't recognized.</td>
+</tr>
+<tr>
+<td><code>--font-size</code></td>
+<td><code>PX</code></td>
+<td><code>16</code></td>
+<td>Base figure font size (default: 16).</td>
+</tr>
+<tr>
+<td><code>--font-family</code></td>
+<td><code>NAME</code></td>
+<td>—</td>
+<td>Font for all figure text (default: the font the data declares for its stimulus, else monospace).</td>
+</tr>
+</tbody>
+</table>
+</div>
 <h2 id="corpus">corpus<a class="headerlink" href="#corpus" title="Permanent link">&para;</a></h2>
 <p><code>corpus</code> renders a styled corpus figure from a tidy CSV you already have, as
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;plot_corpus_figure&lt;/span&gt;" href="../api/#scanpath_studio.api.plot_corpus_figure"><code>plot_corpus_figure</code></a> does. For
 <code>--kind profile</code> the CSV needs <code>word_id</code> and <code>value</code> columns.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>scanpath-studio<span class="w"> </span>corpus<span class="w"> </span>--input<span class="w"> </span>profile.csv<span class="w"> </span>--kind<span class="w"> </span>profile<span class="w"> </span>--output<span class="w"> </span>profile.svg
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>scanpath-studio<span class="w"> </span>corpus<span class="w"> </span>--input<span class="w"> </span>profile.csv<span class="w"> </span>--kind<span class="w"> </span>profile<span class="w"> </span>--output<span class="w"> </span>profile.svg
 </code></pre></div>
 <p>To draw an overview CSV, pass its grouping column with <code>--series-col</code>. For
 example, this draws participant means and their observed ranges from a summary
 whose ID column is named <code>reader</code>.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>scanpath-studio<span class="w"> </span>corpus<span class="w"> </span>--input<span class="w"> </span>overview.csv<span class="w"> </span>--kind<span class="w"> </span>overview<span class="w"> </span>--series-col<span class="w"> </span>reader<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">  </span>--measure-label<span class="w"> </span><span class="s2">"Total fixation duration (ms)"</span><span class="w"> </span>-o<span class="w"> </span>overview.html
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>scanpath-studio<span class="w"> </span>corpus<span class="w"> </span>--input<span class="w"> </span>overview.csv<span class="w"> </span>--kind<span class="w"> </span>overview<span class="w"> </span>--series-col<span class="w"> </span>reader<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="w">  </span>--measure-label<span class="w"> </span><span class="s2">"Total fixation duration (ms)"</span><span class="w"> </span>-o<span class="w"> </span>overview.html
 </code></pre></div>
 <div class="sps-reference-table sps-flag-table">
 <table>
@@ -5265,7 +5634,7 @@ from its downloaded JSON recipe and source tables. Recipes include the original 
 supplied the text IDs used by a metadata filter, pass its files with <code>--raw-gaze</code>.
 The command identifies any missing metadata or annotation input and verifies
 the regenerated CSV against the checksum in the recipe when available.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>scanpath-studio<span class="w"> </span>recipe<span class="w"> </span>profile.recipe.json<span class="w"> </span>--words<span class="w"> </span>words.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span>-o<span class="w"> </span>profile.csv
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>scanpath-studio<span class="w"> </span>recipe<span class="w"> </span>profile.recipe.json<span class="w"> </span>--words<span class="w"> </span>words.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span>-o<span class="w"> </span>profile.csv
 </code></pre></div>
 <p><strong>Positional arguments</strong></p>
 <div class="sps-reference-table sps-flag-table">
@@ -5387,8 +5756,8 @@ without opening the app. Run <code>scanpath-studio</code> afterwards and the app
 the new dataset. If the app is already open, reload its browser tab right away:
 changes you make in it before the reload are not saved. It works for an app on
 your own computer, not a hosted one.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>scanpath-studio<span class="w"> </span>add<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span>--canvas<span class="w"> </span>1920x1080
-<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>scanpath-studio<span class="w"> </span>add<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>--fixations<span class="w"> </span>fixations_v2.csv<span class="w"> </span>--replace
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>scanpath-studio<span class="w"> </span>add<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span>--canvas<span class="w"> </span>1920x1080
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>scanpath-studio<span class="w"> </span>add<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>--fixations<span class="w"> </span>fixations_v2.csv<span class="w"> </span>--replace
 </code></pre></div>
 <p>A name that is already saved is an error unless you pass <code>--replace</code>, which
 swaps the dataset's tables and keeps its annotations, metadata tables, share
@@ -5510,8 +5879,8 @@ dataset list. Its annotations, metadata tables and description go with it, as
 its <strong>Remove</strong> on the <strong><span class="sps-icon" data-icon="database" aria-hidden="true"></span> Data Management</strong> page does. Built-in
 and public datasets can't be removed. If the app last had it open, it next
 opens on its default dataset.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>scanpath-studio<span class="w"> </span>remove<span class="w"> </span><span class="s2">"Pilot 3"</span>
-<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>scanpath-studio<span class="w"> </span>remove<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>--missing-ok<span class="w">   </span><span class="c1"># no error if it isn't there</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>scanpath-studio<span class="w"> </span>remove<span class="w"> </span><span class="s2">"Pilot 3"</span>
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a>scanpath-studio<span class="w"> </span>remove<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>--missing-ok<span class="w">   </span><span class="c1"># no error if it isn't there</span>
 </code></pre></div>
 <p>In Python, use <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;remove_dataset&lt;/span&gt;" href="../api/#scanpath_studio.api.remove_dataset"><code>remove_dataset</code></a>.</p>
 <p><strong>Positional arguments</strong></p>
@@ -5562,8 +5931,8 @@ bundled demo, a public corpus), at one reading, with the figure set
 by the same flags <a href="#render-flags"><code>render</code></a> takes. If the app is running on this
 computer, the link opens in your browser. Otherwise <code>open</code> starts the app and
 opens the link once it is up. <code>--print</code> prints the link instead.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>scanpath-studio<span class="w"> </span>open<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>-p<span class="w"> </span>p07<span class="w"> </span>-t<span class="w"> </span>t12
-<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a>scanpath-studio<span class="w"> </span>open<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>-p<span class="w"> </span>p07<span class="w"> </span>-t<span class="w"> </span>t12<span class="w"> </span>--heatmap<span class="w"> </span>--saccade-style<span class="w"> </span>dash<span class="w"> </span>--print
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>scanpath-studio<span class="w"> </span>open<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>-p<span class="w"> </span>p07<span class="w"> </span>-t<span class="w"> </span>t12
+<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>scanpath-studio<span class="w"> </span>open<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>-p<span class="w"> </span>p07<span class="w"> </span>-t<span class="w"> </span>t12<span class="w"> </span>--heatmap<span class="w"> </span>--saccade-style<span class="w"> </span>dash<span class="w"> </span>--print
 </code></pre></div>
 <p>The link is the one <span class="sps-icon" data-icon="share" aria-hidden="true"></span> <strong>Share</strong> → <strong>Link</strong> writes for the same view.
 Settings it leaves out keep the values the app has. It names the dataset, so a
@@ -5669,8 +6038,8 @@ differs from the app's <strong>Import</strong>, which keeps or swaps a reading's
 <code>--replace</code> makes the dataset's annotations exactly the file's, and is refused
 when none of the file's readings is in the dataset. Readings the dataset does not have are listed
 and left out. If the app is open, reload its browser tab to see the new ones.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>scanpath-studio<span class="w"> </span>annotations<span class="w"> </span>import<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>qc_flags.csv
-<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>scanpath-studio<span class="w"> </span>annotations<span class="w"> </span><span class="nb">export</span><span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>-o<span class="w"> </span>annotations.json
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>scanpath-studio<span class="w"> </span>annotations<span class="w"> </span>import<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>qc_flags.csv
+<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>scanpath-studio<span class="w"> </span>annotations<span class="w"> </span><span class="nb">export</span><span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>-o<span class="w"> </span>annotations.json
 </code></pre></div>
 <p>In Python, use <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;write_annotations&lt;/span&gt;" href="../api/#scanpath_studio.api.write_annotations"><code>write_annotations</code></a> and
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;read_annotations&lt;/span&gt;" href="../api/#scanpath_studio.api.read_annotations"><code>read_annotations</code></a>.</p>
@@ -5771,10 +6140,10 @@ and left out. If the app is open, reload its browser tab to see the new ones.</p
 restart resumes where you left off. It saves uploaded datasets, column
 mappings, view settings, saved designs, metadata tables and annotations.
 <code>cache</code> shows what is stored and can delete it.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>scanpath-studio<span class="w"> </span>cache<span class="w">            </span><span class="c1"># datasets, rows, size, folder, last written</span>
-<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>scanpath-studio<span class="w"> </span>cache<span class="w"> </span>--path<span class="w">     </span><span class="c1"># just the folder</span>
-<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a>scanpath-studio<span class="w"> </span>cache<span class="w"> </span>--json<span class="w">     </span><span class="c1"># the same status as JSON</span>
-<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a>scanpath-studio<span class="w"> </span>cache<span class="w"> </span>--clear<span class="w">    </span><span class="c1"># delete the recovery cache</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>scanpath-studio<span class="w"> </span>cache<span class="w">            </span><span class="c1"># datasets, rows, size, folder, last written</span>
+<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a>scanpath-studio<span class="w"> </span>cache<span class="w"> </span>--path<span class="w">     </span><span class="c1"># just the folder</span>
+<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a>scanpath-studio<span class="w"> </span>cache<span class="w"> </span>--json<span class="w">     </span><span class="c1"># the same status as JSON</span>
+<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a>scanpath-studio<span class="w"> </span>cache<span class="w"> </span>--clear<span class="w">    </span><span class="c1"># delete the recovery cache</span>
 </code></pre></div>
 <div class="sps-reference-table sps-flag-table">
 <table>
@@ -5838,8 +6207,8 @@ app closed.</p>
 <p><code>version</code> says which build this is and how it was installed. <code>--check</code> also
 asks GitHub whether a newer release is out and says how to update your install.
 Only <code>--check</code> uses the network.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>scanpath-studio<span class="w"> </span>version<span class="w">           </span><span class="c1"># the build, and how it was installed</span>
-<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a>scanpath-studio<span class="w"> </span>version<span class="w"> </span>--check<span class="w">   </span><span class="c1"># …and whether a newer release is out</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>scanpath-studio<span class="w"> </span>version<span class="w">           </span><span class="c1"># the build, and how it was installed</span>
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a>scanpath-studio<span class="w"> </span>version<span class="w"> </span>--check<span class="w">   </span><span class="c1"># …and whether a newer release is out</span>
 </code></pre></div>
 <div class="sps-reference-table sps-flag-table">
 <table>
@@ -5875,9 +6244,9 @@ app, open <strong><span class="sps-icon" data-icon="help" aria-hidden="true"></s
 <h2 id="cite">cite<a class="headerlink" href="#cite" title="Permanent link">&para;</a></h2>
 <p><code>cite</code> prints how to cite Scanpath Studio. <code>--corpus</code> adds the citation of the
 public corpus you used.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>scanpath-studio<span class="w"> </span>cite<span class="w">                           </span><span class="c1"># BibTeX</span>
-<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a>scanpath-studio<span class="w"> </span>cite<span class="w"> </span>--format<span class="w"> </span>apa<span class="w"> </span>--corpus<span class="w"> </span>onestop
-<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a>scanpath-studio<span class="w"> </span>cite<span class="w"> </span>--format<span class="w"> </span>credit<span class="w">           </span><span class="c1"># one sentence for a figure caption</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>scanpath-studio<span class="w"> </span>cite<span class="w">                           </span><span class="c1"># BibTeX</span>
+<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a>scanpath-studio<span class="w"> </span>cite<span class="w"> </span>--format<span class="w"> </span>apa<span class="w"> </span>--corpus<span class="w"> </span>onestop
+<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>scanpath-studio<span class="w"> </span>cite<span class="w"> </span>--format<span class="w"> </span>credit<span class="w">           </span><span class="c1"># one sentence for a figure caption</span>
 </code></pre></div>
 <div class="sps-reference-table sps-flag-table">
 <table>

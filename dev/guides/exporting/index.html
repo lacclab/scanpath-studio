@@ -2711,7 +2711,9 @@ Stopping a retry leaves the previous download available.</p>
 the working directory to the extracted bundle and run <code>source("read_csv.R")</code>
 with the jsonlite package installed. The example preserves reader IDs such as
 <code>01</code> and <code>1</code> as text. A blank measurement becomes <code>NA</code> and zero stays zero.</p>
-<p>For a scripted batch, loop over the trial list.</p>
+<p>From a script, <a href="../../api/#export-bundles"><code>export_bundle</code></a> writes the same
+bundle, and from the command line <a href="../../cli/#export"><code>scanpath-studio export</code></a>
+does. To save figures one at a time instead, loop over the trial list.</p>
 <details class="example">
 <summary>Python: one HTML figure per trial</summary>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>

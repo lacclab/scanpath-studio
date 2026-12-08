@@ -68,7 +68,7 @@ If a figure fails, the download includes the files that succeeded. With the same
 
 CSV bundles include `columns.json` and an editable `read_csv.R`. In R, set the working directory to the extracted bundle and run `source("read_csv.R")` with the jsonlite package installed. The example preserves reader IDs such as `01` and `1` as text. A blank measurement becomes `NA` and zero stays zero.
 
-For a scripted batch, loop over the trial list.
+From a script, [`export_bundle`](https://lacclab.github.io/scanpath-studio/dev/api/#export-bundles) writes the same bundle, and from the command line [`scanpath-studio export`](https://lacclab.github.io/scanpath-studio/dev/cli/#export) does. To save figures one at a time instead, loop over the trial list.
 
 Python: one HTML figure per trial
 

@@ -6,6 +6,7 @@
 
 - `figure_options(choices=True)` also gives each option's kind of value, its bounds, the `render` flags that set it and a description of what it does.
 - `save_figure` and the CLI's `render --animate` write a replay as GIF or MP4, with the app's Resolution (`scale` / `--scale`) and Frame cap (`frame_cap` / `--frame-cap`).
+- Export bundles can be written from Python with `export_bundle` and from the command line with `scanpath-studio export`, giving the same ZIP the app builds from the same choices.
 
 ### Changed
 
@@ -48,6 +49,8 @@
 - Comparisons → View → Overlay draws each reading's name as written, so a name with \<, > or %{ no longer turns into formatting or breaks the hover.
 - Comparisons → View → Overlay: the colour bar follows the colour-bar switch and style controls, appears when the first reading has no fixations, and takes room beside or below the plot instead of shrinking it; relative marker sizes span every fixation drawn, including those the Hide options would drop elsewhere.
 - The setup guide's Done button on its last step now hides the card at once, as Close guide does, even while a busy upload is still being handled.
+- When comparing two datasets, scanpath B’s trial filters keep their selections as you use the app.
+- Static scanpaths and comparisons both apply their fixation filters when drawing a figure.
 
 ## Release v0.50.0
 

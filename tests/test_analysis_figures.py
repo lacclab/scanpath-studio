@@ -172,6 +172,32 @@ class TestTrendFigures:
         # Band + cohort line + one faint line per reader.
         assert len(fig.data) == 2 + len(readers)
 
+    @pytest.mark.parametrize("ordered", [False, True])
+    def test_the_corpus_trend_leaves_its_frame_and_adds_a_line_per_reader(
+        self, demo, monkeypatch, ordered
+    ):
+        from scanpath_studio import tabs
+
+        captions = []
+        monkeypatch.setattr(tabs.st, "caption", captions.append)
+        # The demo records its trial order; without those columns the order is
+        # inferred, and the trend says so.
+        fx = demo.fixations.drop(
+            columns=["trial_index", "TRIAL_INDEX"], errors="ignore"
+        )
+        if ordered:
+            fx = fx.assign(trial_index=derive_trial_index(fx))
+        columns = list(fx.columns)
+        df, fig = tabs._trial_order_trend(
+            fx, _FIX_DUR, "mean", of="All", fonts=_FW, readers=True
+        )
+        assert list(fx.columns) == columns
+        assert len(captions) == (0 if ordered else 1)
+        n_readers = fx["participant_id"].nunique()
+        assert not df.empty
+        assert len(fig.data) == 2 + n_readers
+        assert all(t.showlegend is False for t in fig.data[2:])
+
 
 class TestPerTextFigures:
     def test_small_multiples_one_panel_per_reader(self, demo):

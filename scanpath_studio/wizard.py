@@ -74,11 +74,8 @@ from .controls import (
 from .crash_report import guarded
 from .data import (
     FIX_OPTIONAL_FIELDS,
-    PARTICIPANT_CANDIDATES,
     READING_MEASURE_KEYS,
     SOURCE_FILE_COLUMN,
-    TEXT_ID_CANDIDATES,
-    TRIAL_CANDIDATES,
     WORD_OPTIONAL_FIELDS,
     adopt_source,
     aggregate_char_boxes,
@@ -111,6 +108,7 @@ from .data import (
     word_ids_set_aside,
     words_with_several_boxes,
 )
+from .data_fields import PARTICIPANT_CANDIDATES, TEXT_ID_CANDIDATES, TRIAL_CANDIDATES
 from .dataset_identity import (
     dataset_share_id,
     forget_dataset_identity,
@@ -1712,8 +1710,8 @@ def _wizard_filename_derive(body: DeltaGenerator, draft: WizardDraft) -> WizardD
 
 #: The identity fields a derived column can fill, in the order they claim one.
 #: A column named like a stimulus fits both the Trial ID and the Text ID
-#: (`data.TRIAL_CANDIDATES` and `TEXT_ID_CANDIDATES`), and the Trial ID takes it:
-#: an empty Text ID already reads as the Trial ID.
+#: (`data_fields.TRIAL_CANDIDATES` and `TEXT_ID_CANDIDATES`), and the Trial ID
+#: takes it: an empty Text ID already reads as the Trial ID.
 _DERIVED_ID_FIELDS = (
     ("trial", TRIAL_CANDIDATES),
     ("participant", PARTICIPANT_CANDIDATES),

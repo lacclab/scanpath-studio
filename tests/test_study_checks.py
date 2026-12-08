@@ -46,7 +46,7 @@ def test_distribution_chart_labels_follow_normalization(section, compare, normal
         assert not at.exception
         (chart,) = at.get("plotly_chart")
         layout = json.loads(chart.proto.spec)["layout"]
-        label = agg.MEASURES["tfd"].value_label(normalized)
+        label = agg.MEASURES["tfd"].value_label(normalize=normalized)
         assert layout["yaxis"]["title"]["text"] == label
         assert layout["title"]["text"] == f"{label} distribution"
 
@@ -65,7 +65,7 @@ def test_insufficient_word_breaks_profile_and_uncertainty_band():
     )
     fig = make_word_profile_figure(
         {"Cohort": table},
-        measure_label=agg.MEASURES["tfd"].value_label(True),
+        measure_label=agg.MEASURES["tfd"].value_label(normalize=True),
         spread_label="95% bootstrap CI",
         canvas_width=600,
         base_font_size=14,

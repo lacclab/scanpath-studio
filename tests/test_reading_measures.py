@@ -13,11 +13,11 @@ import pytest
 
 from scanpath_studio import data
 from scanpath_studio.data import (
-    READING_MEASURE_FIELDS,
     READING_MEASURE_KEYS,
     normalize_words,
     propose_word_schema,
 )
+from scanpath_studio.data_fields import BROUGHT_MEASURES
 from tests.conftest import pin_view
 
 
@@ -79,7 +79,7 @@ class TestTheMapping:
         from scanpath_studio.aggregation import MEASURES
 
         columns = {m.column for m in MEASURES.values() if m.per_word}
-        assert {column for _k, column, *_ in READING_MEASURE_FIELDS} == columns
+        assert {m.column for m in BROUGHT_MEASURES} == columns
 
     def test_the_editor_seeds_stored_measures(self):
         from scanpath_studio.tabs import _WORD_REMAP_CANON, _remap_proposed

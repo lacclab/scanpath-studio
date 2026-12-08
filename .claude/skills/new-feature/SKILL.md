@@ -21,8 +21,9 @@ just the UI. Follow the matching recipe, then close out with the checklist.
    missing behaviour and precedence. A `MEASURES` entry with no register row
    fails `tests/test_computations.py`.
 4. Surface it in `controls.color_field_options` (if useful for coloring)
-   and register it in `aggregation.MEASURES` (feeds the measure pickers via
-   `aggregation.available_measures`).
+   and register it in `data_fields.MEASURES` (feeds the measure pickers via
+   `aggregation.available_measures`); one a dataset can bring also goes in
+   `data_fields.BROUGHT_MEASURES`, which makes it an optional Words field.
 5. Add a test under `tests/test_measures.py`.
 
 **New figure type**
@@ -36,8 +37,8 @@ just the UI. Follow the matching recipe, then close out with the checklist.
    sample.
 
 **New column convention**
-Update the candidate lists in `data.py` (e.g. `WORD_X_CANDIDATES`,
-`FIX_DURATION_CANDIDATES`); `pick_column` picks the first existing column.
+Add the name to the field's `candidates` in `data_fields.py`;
+`pick_column` picks the first existing column.
 Optional passthrough columns go through the `WORD_OPTIONAL_FIELDS` /
 `FIX_OPTIONAL_FIELDS` tables instead.
 

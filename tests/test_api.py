@@ -293,7 +293,7 @@ def test_propose_schema_is_the_documented_repair_path():
     words_raw, fix_raw = data_module.load_sample_data()
     # Renamed to something with no candidate token at all (not "aoi_number" —
     # the whole-token second pass would auto-detect that one via the token
-    # "aoi", which is itself a WORD_ID_CANDIDATES entry; see
+    # "aoi", which is itself a Word ID candidate; see
     # TestPickColumnPrefixSuffixSecondPass in test_data.py).
     renamed = words_raw.rename(columns={"IA_ID": "internal_id"})
     # `IA_ID` was the only Word ID candidate present, so detection fails…

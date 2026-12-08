@@ -331,3 +331,51 @@ def test_a_colour_range_a_settings_file_sets_holds_against_the_menus_echo(before
     assert at.session_state[state] == (10.0, 50.0)
     assert _shadow(at.checkbox, "heatmap_color_range_auto").value is False
     assert tuple(_shadow(at.slider, "heatmap_color_range_view").value) == (10.0, 50.0)
+
+
+@pytest.mark.timeout(180)
+def test_hover_fields_survive_undo_and_an_unmounted_menu():
+    from streamlit.proto.WidgetStates_pb2 import WidgetStates
+
+    from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
+    from tests.conftest import pin_view
+
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
+    at.session_state["plot_menu_hover"] = True
+    at.run()
+    model_key = "global_fixation_hover_fields"
+
+    def picker():
+        return next(w for w in at.multiselect if w.label == "Fields on a fixation")
+
+    original = picker().value
+    assert original
+    picker().set_value([]).run()
+    assert at.session_state[SNIPPET_STATE_KEY].settings["fixation_hover_fields"] == []
+    old_key = picker().key
+    stale = picker()._widget_state
+    at.session_state["plot_menu_hover"] = False
+    at.run()
+    at.button(key="viz_undo").click().run()
+    assert at.session_state[model_key] == original
+    assert not any(w.key == old_key for w in at.multiselect)
+    at.session_state[old_key] = []
+    pin_view(at, "Corpus Analysis")
+    at.run()
+    pin_view(at, "Scanpath")
+    at.session_state["plot_menu_hover"] = True
+    at.run()
+    assert picker().key != old_key
+    others = [w for w in at._tree.get_widget_states().widgets if w.id != stale.id]
+    at._run(WidgetStates(widgets=[*others, stale]))
+    assert (
+        at.session_state[SNIPPET_STATE_KEY].settings["fixation_hover_fields"]
+        == original
+    )
+    assert picker().value == at.session_state[model_key] == original
+    picker().set_value(["word_id", "duration_ms"]).run()
+    assert at.session_state[SNIPPET_STATE_KEY].settings["fixation_hover_fields"] == [
+        "word_id",
+        "duration_ms",
+    ]
+    assert not at.exception, at.exception

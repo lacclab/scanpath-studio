@@ -1674,6 +1674,8 @@ def _reassert_in_callback() -> None:
 _UNDRAWN_VIEW_KEYS = frozenset(
     {
         "global_palette",
+        "global_fixation_hover_fields",
+        "global_word_hover_fields",
         "global_critical_span_style",
         "global_anim_quality",
         "global_font_family",
@@ -4175,7 +4177,7 @@ def _bring_back(state_key: str, options: list, *, multi: bool) -> None:
     if multi:
         restored = [item for item in held if item in options]
         if restored != current:
-            write_through(state_key, restored, in_callback=False)
+            ss[state_key] = restored
             entry["fallback"] = list(restored)
         if len(restored) == len(held):
             aside.pop(state_key, None)
@@ -6222,6 +6224,71 @@ def shadow_widget_key(name: str, value, *, seed: bool = True) -> str:
     return widget_key
 
 
+@dataclass
+class _HoverPickerState:
+    """The last widget and selection shown for one column vocabulary."""
+
+    key: str
+    selection: tuple[str, ...]
+
+
+def _commit_hover_fields(model_key: str, widget_key: str, displayed: list[str]) -> None:
+    """Ignore a delayed event from a menu or dataset the user has left."""
+    ss = st.session_state
+    current = ss.get("_active_hover_pickers", {}).get(model_key)
+    if (
+        ss.get("plot_menu_hover")
+        and current is not None
+        and current.key == widget_key
+        and ss.get(model_key) == displayed
+        and widget_key in ss
+    ):
+        ss[model_key] = ss[widget_key]
+        current.selection = tuple(ss[model_key])
+
+
+def _hover_fields_picker(
+    label: str,
+    model_key: str,
+    options: list[str],
+    names: cn.ColumnNames,
+    *,
+    disabled: bool,
+) -> None:
+    ss = st.session_state
+    displayed = ss[model_key]
+    options = names.sort_options(options)
+    labels = names.option_labels(options, roles=True)
+    # Streamlit sends the displayed labels back. A dataset can offer the same
+    # column under a different label, or reuse a label for another column.
+    # A change made outside the menu must retire the ID the browser last saw.
+    # Two slots per vocabulary bound the option tables Streamlit keeps. An
+    # ordinary edit or reopening the same selection keeps its current slot.
+    stem = f"_{model_key}_{hash(tuple(labels.items())):x}"
+    selection = tuple(displayed)
+    vocabularies = ss.setdefault("_hover_vocabularies", {})
+    current = vocabularies.get(stem)
+    if current is None:
+        current = vocabularies[stem] = _HoverPickerState(stem + "_a", selection)
+    elif current.selection != selection:
+        current.key = stem + ("_b" if current.key.endswith("_a") else "_a")
+        current.selection = selection
+    ss.setdefault("_active_hover_pickers", {})[model_key] = current
+    widget_key = current.key
+    if ss.get(widget_key) != displayed:
+        ss[widget_key] = displayed
+    st.multiselect(
+        f"Fields on a {label}",
+        options=options,
+        format_func=labels.__getitem__,
+        key=widget_key,
+        on_change=_commit_hover_fields,
+        args=(model_key, widget_key, displayed),
+        disabled=disabled,
+        help=f"Choose the fields to show when someone points to a {label}. They appear in the order you select them.",
+    )
+
+
 def resolved_background_color(state) -> str:
     """The figure's background colour from ``global_bg_choice`` /
     ``global_bg_custom``: a preset's colour, or the custom one."""
@@ -6744,7 +6811,7 @@ def _greyed_help(*reasons: tuple[bool, str]) -> str | None:
     return next((text for holds, text in reasons if holds), None)
 
 
-def _plot_menu(host, label: str, *, icon: str, slug: str):
+def _plot_menu(host, label: str, *, icon: str, slug: str, lazy: bool = False):
     """A named settings button. Its stable key also tracks edits after Undo."""
     return host.popover(
         label,
@@ -6752,7 +6819,7 @@ def _plot_menu(host, label: str, *, icon: str, slug: str):
         key=f"plot_menu_{slug}",
         type="tertiary",
         width="stretch",
-        on_change=plot_popover_on_change(),
+        on_change="rerun" if lazy else plot_popover_on_change(),
     )
 
 
@@ -8558,7 +8625,9 @@ def render_plot_controls(
         figure, "Screen & framing", icon=ICONS["screen"], slug="screen"
     )
     labels = _plot_menu(figure, "Title & labels", icon=ICONS["labels"], slug="labels")
-    hover = _plot_menu(figure, "Hover fields", icon=ICONS["hover"], slug="hover")
+    hover = _plot_menu(
+        figure, "Hover fields", icon=ICONS["hover"], slug="hover", lazy=True
+    )
     legends = _plot_menu(figure, "Legends", icon=ICONS["legend"], slug="legends")
     # The static figure takes any X / Y field, but only screen x / y is a
     # screen. On other axes it draws a plain chart of the fixations, so the
@@ -8979,47 +9048,35 @@ def render_plot_controls(
             help="Leave this empty to show “Illustration” and the reason for the label.",
         )
 
-    # The tooltips' fields, for words and for fixations — figure-wide rather
-    # than one layer's, so they sit together here instead of closing the
-    # 📄 Stimulus and 👁️ Fixations popovers. Both are honoured by all three
-    # render paths (the comparison builders take them too), so neither carries
-    # a `_mode_gate`; and neither greys with its layer, since a hidden layer's
-    # tooltip choice is still the one it shows when switched back on.
-    with hover, _popover_rows("hover"):
-        fix_names = _rail_names()
-        fix_hover = fix_names.sort_options(hover_field_options(trial_fixations))
-        st.multiselect(
-            "Fields on a fixation",
-            options=fix_hover,
-            format_func=fix_names.option_labels(fix_hover, roles=True).__getitem__,
-            key="global_fixation_hover_fields",
-            persist_state="session",
-            disabled=not (show_fix and has_markers),
-            help="Choose the fields to show when someone points to a fixation. They appear in the order you select them.",
-        )
-        word_names = cn.active(st.session_state, "words")
-        word_hover = word_names.sort_options(hover_field_options(words, words=True))
-        st.multiselect(
-            "Fields on a word",
-            options=word_hover,
-            format_func=word_names.option_labels(word_hover, roles=True).__getitem__,
-            key="global_word_hover_fields",
-            persist_state="session",
-            disabled=chart_axes or not (show_stimulus and show_labels and has_words),
-            help="Choose the fields to show when someone points to a word. They appear in the order you select them.",
-        )
-        if st.session_state.get("global_redact_text"):
-            selected = selected_hover_text(
-                words,
-                trial_fixations,
-                st.session_state.get("global_word_hover_fields"),
-                st.session_state.get("global_fixation_hover_fields"),
+    if hover.open:
+        with hover, _popover_rows("hover"):
+            _hover_fields_picker(
+                "fixation",
+                "global_fixation_hover_fields",
+                hover_field_options(trial_fixations),
+                _rail_names(),
+                disabled=not (show_fix and has_markers),
             )
-            if selected:
-                st.caption(
-                    "Saved HTML includes these text fields. Remove a selection above to omit it."
+            _hover_fields_picker(
+                "word",
+                "global_word_hover_fields",
+                hover_field_options(words, words=True),
+                cn.active(st.session_state, "words"),
+                disabled=chart_axes
+                or not (show_stimulus and show_labels and has_words),
+            )
+            if st.session_state.get("global_redact_text"):
+                selected = selected_hover_text(
+                    words,
+                    trial_fixations,
+                    st.session_state.get("global_word_hover_fields"),
+                    st.session_state.get("global_fixation_hover_fields"),
                 )
-                st.text(", ".join(selected))
+                if selected:
+                    st.caption(
+                        "Saved HTML includes these text fields. Remove a selection above to omit it."
+                    )
+                    st.text(", ".join(selected))
 
     # Offer each legend while this figure can draw it, including when its
     # own visibility switch is off.

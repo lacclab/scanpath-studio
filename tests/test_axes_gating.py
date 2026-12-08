@@ -133,26 +133,33 @@ def test_conflicting_b_sample_canvas_keeps_the_dataset_and_mode_switches_availab
 )
 def test_hidden_markers_leave_window_for_fixation_derived_layers(heat, saccades, live):
     at = _app(
-        global_show_fix=False, global_show_heatmap=heat, global_show_saccades=saccades
+        plot_menu_hover=True,
+        global_show_fix=False,
+        global_show_heatmap=heat,
+        global_show_saccades=saccades,
     )
     window = next(w for w in at.slider if w.label == "Fixation index range")
     assert window.disabled == (not live)
-    assert at.multiselect(key="global_fixation_hover_fields").disabled
+    assert next(w for w in at.multiselect if w.label == "Fields on a fixation").disabled
     if live:
         window.set_range(1, 2).run()
         assert tuple(at.session_state["single_fix_range"]) == (1, 2)
 
 
 def test_outline_and_word_only_controls_follow_the_current_marks():
-    at = _app(global_fixation_outline_width=0.0, global_show_stimulus=False)
+    at = _app(
+        plot_menu_hover=True,
+        global_fixation_outline_width=0.0,
+        global_show_stimulus=False,
+    )
     assert at.color_picker(key="global_fixation_outline_color").disabled
     assert at.checkbox(key="global_show_labels").disabled
     assert at.checkbox(key="global_scale_text_to_boxes").disabled
-    assert at.multiselect(key="global_word_hover_fields").disabled
+    assert next(w for w in at.multiselect if w.label == "Fields on a word").disabled
     assert not at.number_input(key="global_base_font_size").disabled
     at.toggle(key="global_show_stimulus").set_value(True).run()
     assert at.checkbox(key="global_show_labels").value
-    assert not at.multiselect(key="global_word_hover_fields").disabled
+    assert not next(w for w in at.multiselect if w.label == "Fields on a word").disabled
 
 
 def test_numeric_compare_keeps_its_overlay_and_disables_a_mismatched_size_key():

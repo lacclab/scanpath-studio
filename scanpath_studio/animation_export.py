@@ -45,6 +45,8 @@ from .file_citation import mp4_metadata_args, stamp
 
 # The interactive formats live elsewhere; these are the rasterized clip formats.
 VIDEO_FORMATS: tuple[str, ...] = ("gif", "mp4")
+#: Optional limit for a quicker clip export. The replay keeps its duration.
+EXPORT_FRAME_CAP = 250
 
 # A GIF's cost grows with its raster pixels — every frame is decoded,
 # palette-quantized and written whole (``disposal=2`` stores full frames, not

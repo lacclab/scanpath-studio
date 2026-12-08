@@ -1047,6 +1047,33 @@ def test_the_panel_writes_the_snippet_for_the_published_state():
     assert at.code[0].language == "python"
 
 
+@pytest.mark.parametrize(
+    ("fmt", "frames", "limit", "capped"),
+    [
+        ("GIF", 360, None, True),
+        ("GIF", 360, True, True),
+        ("MP4", 360, False, False),
+        ("MP4", 250, True, False),
+        ("HTML", 360, True, False),
+    ],
+)
+def test_replay_code_follows_the_selected_export_settings(fmt, frames, limit, capped):
+    session = {
+        cs.SNIPPET_STATE_KEY: _state("animation", replay_frames=frames),
+        "anim_export_format": fmt,
+        "anim_export_scale": 1.5,
+    }
+    if limit is not None:
+        session["anim_export_limit"] = limit
+    code = _panel(**session).session_state["_snippet_code_current"]
+    path = f"scanpath.{fmt.lower()}"
+    assert path in code.python and path in code.cli
+    assert ("scale=1.5" in code.python) == (fmt != "HTML")
+    assert ("--scale 1.5" in code.cli) == (fmt != "HTML")
+    assert ("frame_cap=250" in code.python) == capped
+    assert ("--frame-cap 250" in code.cli) == capped
+
+
 def test_the_panel_switches_flavour():
     state = cs.FigureState(
         kind="static",

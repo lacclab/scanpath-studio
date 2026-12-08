@@ -33,6 +33,7 @@ from .authoring import (
 )
 from .chart_axes import GAZE_OVER_TIME
 from .code_snippet import (
+    DEFAULT_OUTPUT,
     INSTALL_COMMAND,
     SNIPPET_STATE_KEY,
     SOURCE_AUTHOR,
@@ -4592,14 +4593,6 @@ SNIPPET_EXPLICIT_KEY = "snippet_explicit"
 
 _SNIPPET_FLAVORS = (f"{ICONS['python']} Python", f"{ICONS['cli']} CLI")
 
-#: Output filename the snippet saves to, per figure kind. An animation is
-#: interactive HTML; the static and comparison figures raster.
-_SNIPPET_OUTPUT = {
-    "static": "scanpath.png",
-    "comparison": "comparison.png",
-    "animation": "scanpath.html",
-}
-
 
 def _with_stimulus_folder(source: SnippetSource) -> SnippetSource:
     """``source`` with the local folder the app matched its stimulus pages
@@ -4835,14 +4828,25 @@ def _render_code_snippet_body(data_choice: str) -> None:
         help="The compact code lists changes that apply to this view. "
         "Select this to include the other figure options at their current values.",
     )
-    output = _SNIPPET_OUTPUT.get(state.kind, "scanpath.png")
+    output = DEFAULT_OUTPUT[state.kind]
+    save_kwargs = _snippet_save_kwargs() if output.endswith(".png") else None
+    if state.kind == "animation":
+        from .animation_export import EXPORT_FRAME_CAP, VIDEO_FORMATS
+
+        fmt = str(st.session_state.get("anim_export_format", "HTML")).lower()
+        if fmt in VIDEO_FORMATS:
+            output = f"scanpath.{fmt}"
+            save_kwargs = {"scale": st.session_state.get("anim_export_scale", 1.0)}
+            if state.replay_frames > EXPORT_FRAME_CAP and st.session_state.get(
+                "anim_export_limit", True
+            ):
+                save_kwargs["frame_cap"] = EXPORT_FRAME_CAP
     code = reproduction_code(
         _with_stimulus_folder(_snippet_source(data_choice)),
         state,
         explicit=bool(explicit),
         output=output,
-        # The PNG Export → Current figure writes, at its pixel size.
-        save_kwargs=_snippet_save_kwargs() if output.endswith(".png") else None,
+        save_kwargs=save_kwargs,
     )
     # Inspectable from AppTest without re-deriving it (same trick as
     # `_share_query_current` above).

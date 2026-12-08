@@ -95,6 +95,7 @@ from scanpath_studio.analysis_recipe import (
 )
 from scanpath_studio.animation_export import (
     CHROME_INSTALL_HINT,
+    EXPORT_FRAME_CAP,
     AnimationBudgetError,
     AnimationExportError,
     chrome_available,
@@ -1794,11 +1795,6 @@ def _figure_download_data(
     )
 
 
-# Above this many frames, offer to cap the rendered frame count: each frame is a
-# headless-Chrome render (~0.1-0.25 s), so a long reading would otherwise spin for
-# a minute or more. Capping holds each kept frame proportionally longer, so the
-# clip's total duration is unchanged.
-_ANIM_FRAME_CAP = 250
 # Rough per-frame render cost (warm browser) + one-off browser cold start, for the
 # "~Ns to render" estimate. Approximate by design.
 _ANIM_RENDER_S_PER_FRAME = 0.18
@@ -1857,6 +1853,7 @@ def _render_animation_export(replay: _ReplayView, *, file_stem: str) -> None:
         index=0,
         horizontal=True,
         key="anim_export_format",
+        persist_state="session",
         help=(
             "HTML opens in your browser with interactive playback controls. GIF and "
             "MP4 are clips for slides and talks; creating them requires Chrome, "
@@ -1909,6 +1906,7 @@ def _render_animation_export(replay: _ReplayView, *, file_stem: str) -> None:
         value=1.0,
         format_func=lambda s: f"{s:g}×",
         key="anim_export_scale",
+        persist_state="session",
         help=(
             "At 1×, the export matches the on-screen size. Lower values make smaller "
             "files and export faster; higher values make sharper images and larger "
@@ -1919,18 +1917,19 @@ def _render_animation_export(replay: _ReplayView, *, file_stem: str) -> None:
     max_frames = None
     # The label column is one ellipsized line, so the sentence this checkbox used
     # as its label becomes its hover and the column carries the short name.
-    if n_frames > _ANIM_FRAME_CAP and panel_field(
+    if n_frames > EXPORT_FRAME_CAP and panel_field(
         st,
         "checkbox",
-        f"Limit to {_ANIM_FRAME_CAP} frames for a faster render",
+        f"Limit to {EXPORT_FRAME_CAP} frames for a faster render",
         display="Frame cap",
         value=True,
         key="anim_export_limit",
-        help=f"Render at most {_ANIM_FRAME_CAP} frames, so the export is quicker. "
+        persist_state="session",
+        help=f"Render at most {EXPORT_FRAME_CAP} frames, so the export is quicker. "
         "The clip lasts as long as before; each kept frame is held a little "
         "longer.",
     ):
-        max_frames = _ANIM_FRAME_CAP
+        max_frames = EXPORT_FRAME_CAP
 
     # A replay faster than the format can show renders fewer frames.
     render_frames = clip_frame_count(n_frames, frame_ms, fmt, max_frames)
@@ -2409,7 +2408,9 @@ def _amend_snippet_settings(settings, kind: str) -> None:
     )
 
 
-def _amend_snippet_title_caption(title: str, caption: str) -> None:
+def _amend_snippet_title_caption(
+    title: str, caption: str, *, replay_frames: int = 0
+) -> None:
     """Correct the published snippet's title/caption to what the figure carries.
 
     `_publish_snippet_state` runs *above* the three render branches (so a trial
@@ -2424,7 +2425,9 @@ def _amend_snippet_title_caption(title: str, caption: str) -> None:
     state = st.session_state.get(SNIPPET_STATE_KEY)
     if state is None:
         return
-    st.session_state[SNIPPET_STATE_KEY] = replace(state, title=title, caption=caption)
+    st.session_state[SNIPPET_STATE_KEY] = replace(
+        state, title=title, caption=caption, replay_frames=replay_frames
+    )
 
 
 def _amend_snippet_compare_labels(labels: tuple[str, str]) -> None:
@@ -5765,7 +5768,6 @@ def _build_and_render_animation(
             else None
         ),
     )
-    _amend_snippet_title_caption(title, caption)
     if dual:
         save_slug = (
             f"{selected_participant}__{selected_trial}__vs__"
@@ -5862,6 +5864,7 @@ def _build_and_render_animation(
         download_name,
         _finished_figure=finished_figure,
     )
+    _amend_snippet_title_caption(title, caption, replay_frames=view.n_frames)
     _render_true_scale_plot(
         view.plot_html,
         key=plot_key,

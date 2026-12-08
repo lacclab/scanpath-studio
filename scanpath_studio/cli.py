@@ -2893,7 +2893,7 @@ def _saved_render_args(
             if not (
                 args.compare_words
                 or args.compare_fixations
-                or (view.mode.animates and args.compare_raw_gaze)
+                or ((view.mode.animates or args.animate) and args.compare_raw_gaze)
             ):
                 parser.error(
                     f"--settings: supply the tables for scanpath B's dataset {other.dataset!r}."

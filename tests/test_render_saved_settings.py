@@ -229,7 +229,7 @@ def test_a_saved_replay_with_no_b_fixations_on_the_selected_screen_draws_a(sampl
 
 @pytest.mark.parametrize("second_dataset", [False, True])
 def test_saved_replay_draws_raw_gaze_from_its_source(
-    sample, tmp_path, monkeypatch, second_dataset
+    sample, tmp_path, monkeypatch, second_dataset, capsys
 ):
     from scanpath_studio.replay_frames import READINGS
 
@@ -282,6 +282,33 @@ def test_saved_replay_draws_raw_gaze_from_its_source(
     assert [
         r["timestamps"] for r in figures[0].layout.meta[READINGS] if "sample_slot" in r
     ] == [r["timestamps"] for r in expected.layout.meta[READINGS] if "sample_slot" in r]
+
+    if second_dataset:
+        import runpy
+
+        import scanpath_studio as sps
+
+        config["mode"] = "comparison"
+        settings.write_text(json.dumps(config))
+        capsys.readouterr()
+        monkeypatch.setattr(sps, "save_figure", api.save_figure)
+        cli.render(
+            [
+                "--settings",
+                str(settings),
+                "--animate",
+                *args,
+                "--print-code",
+                "python",
+                "--print-code-explicit",
+                "-o",
+                str(tmp_path / "copied.html"),
+            ]
+        )
+        recipe = tmp_path / "copied.py"
+        recipe.write_text(capsys.readouterr().out)
+        runpy.run_path(str(recipe))
+        assert any(t.name == "B (0) · raw gaze" for t in figures[-1].data)
 
 
 def test_palette_override_and_illustration(sample):

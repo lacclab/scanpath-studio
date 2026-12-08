@@ -788,6 +788,9 @@ def _comparable(value):
 #: ``drift_connectors=True`` recomputes anyway.
 _DERIVED_SETTINGS = frozenset(
     {
+        # Named by the data-loading part of a two-reading recipe.
+        "words_b",
+        "fixations_b",
         "connector_y",
         "show_connectors",
         "illustration_reasons",

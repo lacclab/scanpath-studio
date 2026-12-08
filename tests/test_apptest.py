@@ -4040,6 +4040,71 @@ class TestGenericFilenamePowers:
         # 4 distinct boxes survive (not 2 merged across blocks).
         assert len(stored["words"]) == 4
 
+    @pytest.mark.parametrize("with_fixations", [False, True])
+    def test_merging_to_no_word_keeps_the_words_table(
+        self, monkeypatch, with_fixations
+    ):
+        # A Block column empty on every row leaves merging with no word. The
+        # Words table is still the one uploaded and mapped: it is normalized
+        # with its mapping, beside the fixations or alone, and Add dataset
+        # reads as for any finished setup.
+        import numpy as np
+        import pandas as pd
+
+        from scanpath_studio import app
+        from scanpath_studio.data import TEXT_ID_MAPPED
+
+        frames = {
+            "col_map_words": pd.DataFrame(
+                {
+                    "trial_id": ["t"] * 4,
+                    "block": [np.nan] * 4,
+                    "word_idx": [0, 0, 1, 1],
+                    "word": ["AA", "AA", "BB", "BB"],
+                    "top_left_x": [80, 100, 140, 160],
+                    "top_left_y": [50] * 4,
+                    "width": [20] * 4,
+                    "height": [30] * 4,
+                }
+            )
+        }
+        if with_fixations:
+            frames["col_map_fix"] = pd.DataFrame(
+                {
+                    "trial_id": ["t"] * 3,
+                    "word_idx": [0, 1, 1],
+                    "x": [90.0, 150.0, 155.0],
+                    "y": [60.0] * 3,
+                    "duration": [200, 220, 180],
+                }
+            )
+        monkeypatch.setattr(
+            app,
+            "_read_uploaded_frame",
+            lambda **kw: frames.get(kw["state_prefix"], pd.DataFrame()),
+        )
+        at = _make_apptest()
+        at.session_state["data_source_choice"] = app.UPLOAD_CHOICE
+        answer_setup_step(at)
+        at.session_state["_show_upload_wizard"] = True
+        at.session_state["setup_complete"] = False
+        at.session_state["wizard_aggregate_char_boxes"] = True
+        at.run(timeout=60)
+        block_pick = next(s for s in at.selectbox if s.key == "col_map_words_block")
+        block_pick.select("block").run(timeout=60)
+        assert not at.exception, f"Streamlit exceptions: {at.exception}"
+
+        finalize = next(b for b in at.button if b.key == "wizard_finalize")
+        assert not finalize.disabled
+        assert finalize.help == "Store this dataset and switch to it."
+        payload = at.session_state["_wizard_finalize_payload"]
+        assert payload["words"].empty
+        # The marker normalization writes from the Words mapping: the table
+        # was not stood in for by an empty frame.
+        assert TEXT_ID_MAPPED in payload["words"].columns
+        assert len(payload["fixations"]) == (3 if with_fixations else 0)
+        assert payload["schemas"]["words"]["block"] == "block"
+
 
 @pytest.mark.timeout(120)
 class TestFigureAndCanvasSubGroups:

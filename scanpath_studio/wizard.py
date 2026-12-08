@@ -20,10 +20,9 @@ import os
 import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
-from enum import StrEnum
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple, assert_never
 
 import pandas as pd
 import streamlit as st
@@ -108,7 +107,12 @@ from .data import (
     word_ids_set_aside,
     words_with_several_boxes,
 )
-from .data_fields import PARTICIPANT_CANDIDATES, TEXT_ID_CANDIDATES, TRIAL_CANDIDATES
+from .data_fields import (
+    PARTICIPANT_CANDIDATES,
+    TEXT_ID_CANDIDATES,
+    TRIAL_CANDIDATES,
+    TableKind,
+)
 from .dataset_identity import (
     dataset_share_id,
     forget_dataset_identity,
@@ -166,18 +170,15 @@ class _UploadResult(NamedTuple):
     problems: list
 
 
-class TableKind(StrEnum):
-    """A table a dataset is added from, by the name the store and its schemas
-    give it."""
-
-    WORDS = "words"
-    FIXATIONS = "fixations"
-    RAW_GAZE = "raw_gaze"
-
-
 #: The word table's one name on the add and edit screens; every label and
 #: message reads it from here.
 WORDS_TABLE_LABEL = "Words (interest areas)"
+
+#: The columns detection proposes for a table's fields, ``None`` for none.
+_Proposal = dict[str, str | None]
+#: A table's mapping: each field's column, several for a composite ID, or
+#: ``None`` when unmapped.
+_Schema = dict[str, str | list[str] | None]
 
 
 @dataclass(frozen=True)
@@ -201,9 +202,11 @@ class _TableSpec:
     #: The line above the row, and what it must map until a file is in.
     caption: str
     needs: str
-    field_specs: list
-    optional_fields: list
-    propose: Callable[[pd.DataFrame], dict]
+    #: Its mapping form's rows, as `controls.column_mapping_ui` reads them.
+    field_specs: list[dict[str, str | bool]]
+    #: The extra columns it recognizes: ``(source, dest, kind, category)``.
+    optional_fields: list[tuple[str, str, str, str]]
+    propose: Callable[[pd.DataFrame], _Proposal]
 
     @property
     def prefix(self) -> str:
@@ -271,7 +274,7 @@ _KIND_BY_TITLE = {_TABLES[kind].title: kind for kind in _SCREEN_ORDER}
 _WIZARD_MAPPING_PREFIXES = tuple(spec.prefix for spec in _TABLES.values())
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class TableDraft:
     """One table on the add screen: the frame its upload gave, the mapping
     detection proposes for it, and the mapping drawn for it.
@@ -282,18 +285,18 @@ class TableDraft:
 
     kind: TableKind
     raw: pd.DataFrame
-    proposal: dict
-    schema: dict
+    #: Whether the upload gave any rows. Read from the upload and kept when
+    #: ``raw`` is replaced: merging character boxes can leave no row, and the
+    #: table is still the one uploaded and mapped.
+    present: bool
+    proposal: _Proposal
+    schema: _Schema
 
     @property
     def spec(self) -> _TableSpec:
         return _TABLES[self.kind]
 
-    @property
-    def present(self) -> bool:
-        return not self.raw.empty
-
-    def mapping(self) -> dict | None:
+    def mapping(self) -> _Schema | None:
         """The table's mapping, or ``None`` when it has no upload."""
         return self.schema if self.present else None
 
@@ -311,7 +314,7 @@ class TableDraft:
         )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class WizardDraft:
     """The add screen's three tables."""
 
@@ -320,7 +323,15 @@ class WizardDraft:
     raw_gaze: TableDraft
 
     def __getitem__(self, kind: TableKind) -> TableDraft:
-        return getattr(self, kind.value)
+        match kind:
+            case TableKind.WORDS:
+                return self.words
+            case TableKind.FIXATIONS:
+                return self.fixations
+            case TableKind.RAW_GAZE:
+                return self.raw_gaze
+            case _:
+                assert_never(kind)
 
     def __iter__(self) -> Iterator[TableDraft]:
         """The tables in the store's order."""
@@ -337,16 +348,22 @@ class WizardDraft:
         return not any(d.present for d in self)
 
     def with_table(self, draft: TableDraft) -> WizardDraft:
-        return replace(self, **{draft.kind.value: draft})
+        match draft.kind:
+            case TableKind.WORDS:
+                return replace(self, words=draft)
+            case TableKind.FIXATIONS:
+                return replace(self, fixations=draft)
+            case TableKind.RAW_GAZE:
+                return replace(self, raw_gaze=draft)
+            case _:
+                assert_never(draft.kind)
 
     def with_frames(self, frames: dict[TableKind, pd.DataFrame]) -> WizardDraft:
         """The tables with these frames in place of the ones they hold."""
-        return replace(
-            self,
-            **{
-                kind.value: replace(self[kind], raw=raw) for kind, raw in frames.items()
-            },
-        )
+        draft = self
+        for kind, raw in frames.items():
+            draft = draft.with_table(replace(draft[kind], raw=raw))
+        return draft
 
 
 @dataclass(frozen=True)
@@ -1028,7 +1045,7 @@ def case_only_hint(
 
 
 @st.cache_data(show_spinner="Detecting columns…")
-def _c_propose_schema(kind: str, _raw: pd.DataFrame, fingerprint: tuple) -> dict:
+def _c_propose_schema(kind: str, _raw: pd.DataFrame, fingerprint: tuple) -> _Proposal:
     return _TABLES[TableKind(kind)].propose(_raw)
 
 
@@ -3663,7 +3680,7 @@ def _multipleye_folder_field(host, active: bool) -> str:
     return resolved
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class _SessionSet:
     """What part 2 read for a MultiplEYE session set."""
 
@@ -3671,14 +3688,15 @@ class _SessionSet:
     fixations: pd.DataFrame
     #: What the session set's config files say about the screen.
     screen: MultiplEYEScreen
-    #: Where it came from, for ``source_recipe["multipleye"]``.
-    recipe: dict
+    #: Where it came from, for ``source_recipe["multipleye"]``: its folder,
+    #: ``{"root": None}`` for uploads.
+    recipe: dict[str, str | None]
     #: Why it cannot be added yet, or ``None``.
     problem: str | None = None
 
     @classmethod
     def unread(
-        cls, screen: MultiplEYEScreen, recipe: dict, problem: str
+        cls, screen: MultiplEYEScreen, recipe: dict[str, str | None], problem: str
     ) -> _SessionSet:
         """A session set with no tables, and why."""
         return cls(pd.DataFrame(), pd.DataFrame(), screen, recipe, problem)
@@ -3890,8 +3908,9 @@ def _render_multipleye_setup(body, s1, active: bool, part) -> _UploadResult:
             label_visibility="collapsed",
         )
     from_folder = st.session_state.get(MULTIPLEYE_FROM_KEY) == MULTIPLEYE_FROM_FOLDER
-    reader = _multipleye_from_folder if from_folder else _multipleye_from_uploads
-    read = reader(s1, active=active)
+    read = (_multipleye_from_folder if from_folder else _multipleye_from_uploads)(
+        s1, active=active
+    )
     words_raw, fix_raw, screen = read.words, read.fixations, read.screen
     problem = read.problem
 
@@ -4419,9 +4438,10 @@ def _render_table_rows(
     adjacent, not batched by kind) before the next table's begin; screen order
     is creation order, so they stay there whatever fills them first.
 
-    Fixations and Words go in ``s2``. Raw gaze's block is a sibling of ``s2``
-    in ``sections_host``: *Derive columns from text*, at the top of ``s2``,
-    has to see its upload too, or its Table picker could never offer Raw gaze.
+    All three uploads are read here, before *Derive columns from text*
+    (reserved at the top of ``s2``) fills in, so its Table picker can offer
+    each table that holds a file. Fixations and Words go in ``s2``; Raw gaze's
+    block follows it in ``sections_host``, the container ``s2`` sits in.
     """
     tables: dict[TableKind, TableDraft] = {}
     rows: dict[TableKind, _TableRows] = {}
@@ -4450,7 +4470,9 @@ def _render_table_rows(
             active=active,
             notes_host=note,
         )
-        tables[kind] = TableDraft(kind, raw, {}, {})
+        tables[kind] = TableDraft(
+            kind, raw, present=not raw.empty, proposal={}, schema={}
+        )
         if raw.empty:
             continue
         cells = _map_cells(block, first_row, MAP_LINES[spec.slug])
@@ -4674,7 +4696,7 @@ def _estimate_canvas(draft: WizardDraft) -> tuple[int, int]:
     )
 
 
-def _dropped_columns(table: TableDraft, keep: dict) -> list:
+def _dropped_columns(table: TableDraft, keep: dict[str, set[str] | None]) -> list[str]:
     """The source columns ``table`` loses at normalization: what its kept
     columns leave out, or, for raw gaze, what its mapping does."""
     if not table.present:
@@ -4892,8 +4914,9 @@ def _render_data_setup(active: bool) -> _UploadResult:
     # scoped any other way).
     s1.markdown(mapping_menu_css(), unsafe_allow_html=True)
 
-    # Reserve-then-fill, in reading order: the mapping sections, then the
-    # counts that have no picker cell of their own, then the footer.
+    # Reserve-then-fill, in reading order: the tables' blocks, then under them
+    # the warning that Fixations and Words share no Trial ID
+    # (`_map_core_tables`).
     sections_host = s1.container()
     counts_host = s1.container()
 
@@ -5131,6 +5154,8 @@ def _render_data_setup(active: bool) -> _UploadResult:
         )
         # A fresh copy out of the cache each rerun, named by its input.
         assign_derived(words_raw, "aggregate_char_boxes", characters, word_key)
+        # Still the table uploaded and mapped when merging leaves no row (a
+        # Block column empty on every row): `present` keeps the upload's answer.
         draft = draft.with_table(replace(draft.words, raw=words_raw))
 
     keep = {

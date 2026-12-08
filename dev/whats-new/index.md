@@ -7,6 +7,9 @@
 - The API and the render command now refuse an opacity outside 0–1 for every layer (word boxes, heatmap, raw gaze, stimulus image), not only for fixations and saccades.
 - Data checks are now experimental: the Data Management panel, `scanpath-studio check` and `check_data_health` need `SCANPATH_EXPERIMENTAL=1`. The Scanpath view still warns when most of a table looks wrong.
 - render --order-label-position also takes top, center, middle and bottom, as the API does.
+- scanpath-studio analyze and api.analysis_tables run about a quarter faster, and the app's Participant summary no longer recomputes every trial's summary, with the same output.
+- Replays build about four times faster through animate_scanpath, render --animate and GIF/MP4 export, with the same output.
+- The Scanpath view reruns a little faster: a trial's screens are listed once, not on every rerun.
 
 ### Fixed
 

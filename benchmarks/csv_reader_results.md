@@ -1,6 +1,6 @@
 # CSV reader comparison
 
-Keep pandas for general CSV imports. PyArrow accelerated narrow projections on both corpora. The guarded Arrow prototype still accepted an unterminated quoted field and changed whole-table headers and inferred types. It also took longer than pandas on the wide mapped OneStop report. A future Arrow experiment is worth targeting at a source with a fixed, validated schema.
+Keep pandas for general CSV imports. PyArrow accelerated narrow projections on both corpora. The guarded Arrow prototype still accepted an unterminated quoted field and rounded a mapped trial-group identifier. It also took longer than pandas on the wide mapped OneStop report. A future Arrow experiment is worth targeting at a source with a fixed, validated schema.
 
 ## Reproduce
 
@@ -31,6 +31,32 @@ The 40.9 MiB OneStop input repeats the bundled words records 24 times under one 
 
 - On the real mapped inputs, direct Arrow read EyeLink’s `.` numeric sentinel as text and made the PoTeC reader ID an integer. In the synthetic fixtures it also converted `001` to a number. The guarded adapter reproduced the returned frames exactly on all timed successful reads, including file order, dtypes and import notes.
 - With a blank line and a multiline field before an overlong row, the projected importer retained the short row, padded its missing field and reported the extra field on physical line 5. A whole-table plan refused the file with that line in the message. Arrow’s skipping callback discarded both rows. With threads it supplied no row numbers. With one thread it supplied 3 and 4 for physical lines 5 and 6.
-- In the guarded prototype four cases still differed. A final unclosed quote after 35,000 valid rows was accepted. Duplicate and empty header names were retained where pandas supplies `label.1` and `Unnamed: 1`. ISO dates became Python dates in an unplanned read. A projected file with a leading empty line was accepted where production reports missing requested columns. The decimal and Boolean values in the date fixture agreed.
+- A fixation report with participant `alice`, trial `one`, coordinates, blank durations and a caller-selected `trial_group` exposed two differences on the mapped path. Pandas kept the group values `"12345678901234567890"` and `""`. Both Arrow paths converted them to the rounded float `1.2345678901234567e+19` and a missing value. Entirely blank `fixation_duration` was `float64` in pandas and `object` after Arrow conversion. Treating IDs as strings covered the mapped participant and trial fields but left the researcher’s grouping field exposed.
+- Four other guarded reads differed. A final unclosed quote after 35,000 valid rows was accepted. Duplicate and empty header names were retained where pandas supplies `label.1` and `Unnamed: 1`. ISO dates became Python dates in an unplanned read. A projected file with a leading empty line was accepted where production reports missing requested columns. The decimal and Boolean values in the date fixture agreed.
 - The matrix also covers quoted separators and CRLF, hand-selected fields, verbatim words, zero-padded and mixed IDs, short rows, R row labels, trailing separators, multi-file archive labels, empty/header-only/binary files, CSV/TSV/TXT/Excel-named text, UTF-8/16/32 BOMs, cp1252 and Latin-1. The guarded route retained the production gzip refusal. ZIP member size, archive total, compression ratio and actual delivered bytes were checked with small budgets. Bounded row/byte previews and the chunk filter use the original reader. The normal full read has no general row cap.
-- Across the 59 comparisons, direct Arrow matched 12 and the guarded prototype matched 55, counting equivalent errors and delegated reads. All 203 existing focused reader, upload, ZIP, sampling and column-pruning tests passed under both production and the guarded adapter. The extra fixtures exposed the four differences above.
+- Across the 60 comparisons, direct Arrow matched 12 and the guarded prototype matched 55, counting equivalent errors and delegated reads. All 203 existing focused reader, upload, ZIP, sampling and column-pruning tests passed under both production and the guarded adapter. The extra fixtures exposed the five cases above.
+
+To repeat the 203 existing tests in a fresh process for each engine, run this from the checkout. The guarded pass patches the same decoder as the benchmark.
+
+```sh
+for engine in production guarded; do
+  uv run --extra test python - "$engine" <<'PY' || exit 1
+import sys
+import pytest
+from benchmarks.csv_reader_benchmark import reader
+
+modules = [
+    "tests/test_read_plan_robustness.py",
+    "tests/test_column_pruning.py",
+    "tests/test_mixed_zip.py",
+    "tests/test_upload_messages.py",
+    "tests/test_raw_gaze_filters.py",
+    "tests/test_trial_identity_sampling.py",
+    "tests/test_upload_read_plan.py",
+]
+with reader(sys.argv[1]):
+    result = pytest.main(["-p", "no:cacheprovider", "-q", *modules])
+raise SystemExit(result)
+PY
+done
+```

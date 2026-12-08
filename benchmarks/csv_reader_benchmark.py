@@ -275,6 +275,17 @@ def extra_cases() -> list[Case]:
             ),
         ),
         Case(
+            "mapped large trial group and blank durations",
+            lambda: data.read_mapped_table(
+                named(
+                    b"participant_id,trial_id,x,y,fixation_duration,trial_group\n"
+                    b"alice,one,1,9,,12345678901234567890\nalice,one,2,8,,\n"
+                ),
+                kind="fixations",
+                filter_fields=["trial_group"],
+            ),
+        ),
+        Case(
             "absent requested column",
             lambda: data.read_table(
                 named(ORDINARY), plan=replace(PROJECT, columns=("id", "absent"))

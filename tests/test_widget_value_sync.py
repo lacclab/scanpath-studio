@@ -307,7 +307,7 @@ def test_a_rerun_with_animate_on_does_not_rebuild_the_replay(monkeypatch):
     at.run()
     at.session_state["single_playback_speed"] = 2.0
     at.run()
-    at.session_state["global_anim_autoplay"] = False
+    at.session_state["global_autoplay"] = False
     at.run()
     assert not at.exception, at.exception
     assert len(calls) == 1, f"the replay was built {len(calls)} times"

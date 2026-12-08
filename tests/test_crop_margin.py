@@ -103,7 +103,7 @@ def _link_app():
     _apply_url_preset()
     st.session_state["_crop"] = (
         st.session_state.get("global_crop_margin_auto"),
-        st.session_state.get("global_crop_margin_px"),
+        st.session_state.get("global_crop_margin"),
     )
 
 
@@ -115,7 +115,7 @@ def _share_app():
 
     st.session_state["global_fit_to_monitor"] = False
     st.session_state["global_crop_margin_auto"] = False
-    st.session_state["global_crop_margin_px"] = 40.0
+    st.session_state["global_crop_margin"] = 40.0
     st.session_state["_query"], _ = _build_share_query(DEMO_CHOICE)
 
 
@@ -142,7 +142,7 @@ def test_the_rail_row_greys_until_cropping_and_reaches_the_figure():
     assert not at.exception, at.exception
 
     def margin_box():
-        return at.number_input(key=editor_key(at, "global_crop_margin_px"))
+        return at.number_input(key=editor_key(at, "global_crop_margin"))
 
     def auto_box():
         return at.checkbox(key=editor_key(at, "global_crop_margin_auto"))
@@ -158,7 +158,7 @@ def test_the_rail_row_greys_until_cropping_and_reaches_the_figure():
     margin_box().set_value(30.0).run(timeout=60)
     assert not at.exception, at.exception
 
-    assert at.session_state["global_crop_margin_px"] == 30.0
+    assert at.session_state["global_crop_margin"] == 30.0
     assert at.session_state["global_crop_margin_auto"] is False
     assert at.session_state["global_fit_to_monitor"] is False
 
@@ -175,7 +175,7 @@ def _figure_settings_app():
     for crop, auto in ((True, False), (False, True), (False, False)):
         st.session_state["global_fit_to_monitor"] = not crop
         st.session_state["global_crop_margin_auto"] = auto
-        st.session_state["global_crop_margin_px"] = 30.0
+        st.session_state["global_crop_margin"] = 30.0
         viz = _collect_viz_settings(fixations, None, highlight_options=[])
         out.append(_build_figure_settings(viz, False)["crop_margin"])
     st.session_state["_margins"] = out

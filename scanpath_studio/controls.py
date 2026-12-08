@@ -843,12 +843,12 @@ _VIZ_WIDGET_DEFAULTS = {
     "global_reverse_x_axis": False,
     "global_reverse_y_axis": False,
     "global_show_words": False,
-    "global_show_labels": True,
+    "global_show_word_labels": True,
     "global_redact_text": False,
     # The 📄 Stimulus section's own master switch — on by default, so a fresh
     # session shows the reading text (the image layer is off by default).
     "global_show_stimulus": True,
-    "global_show_fix": True,
+    "global_show_fixations": True,
     "global_show_order": False,
     "global_show_saccades": True,
     "global_show_saccade_arrows": False,
@@ -886,11 +886,11 @@ _VIZ_WIDGET_DEFAULTS = {
             ("size", None),
         )
     },
-    "global_saccade_class_color_forward": SACCADE_CLASS_COLORS["forward"],
-    "global_saccade_class_color_skip": SACCADE_CLASS_COLORS["skip"],
-    "global_saccade_class_color_refixation": SACCADE_CLASS_COLORS["refixation"],
-    "global_saccade_class_color_return_sweep": SACCADE_CLASS_COLORS["return_sweep"],
-    "global_saccade_class_color_regression": SACCADE_CLASS_COLORS["regression"],
+    "global_saccade_color_forward": SACCADE_CLASS_COLORS["forward"],
+    "global_saccade_color_skip": SACCADE_CLASS_COLORS["skip"],
+    "global_saccade_color_refixation": SACCADE_CLASS_COLORS["refixation"],
+    "global_saccade_color_return_sweep": SACCADE_CLASS_COLORS["return_sweep"],
+    "global_saccade_color_regression": SACCADE_CLASS_COLORS["regression"],
     # The saccade *filter* — which reading classes are drawn at all. The
     # same `measures.classify_saccades` split the colour mode above uses, applied
     # as visibility instead of hue ("show me only the regressions"). Default is
@@ -908,16 +908,16 @@ _VIZ_WIDGET_DEFAULTS = {
     # Autoplay the animated replay on load (default on). The toggle lives
     # in the Animate ⚙ Playback popover (tabs.render_single_trial_tab); the replay
     # player starts it at the configured speed (plots.animation_player_post_script).
-    "global_anim_autoplay": True,
+    "global_autoplay": True,
     # The replay's current fixation grows over its duration; earlier ones fade.
     "global_gaze_history": "current",
     "global_gaze_trail_ms": 250,
     "global_gaze_hold": False,
     "global_gaze_fade": False,
-    "global_anim_grow_fixations": False,
-    "global_anim_fade_fixations": False,
-    "global_anim_grow_start": DEFAULT_GROW_START,
-    "global_anim_fade_opacity": DEFAULT_FADE_OPACITY,
+    "global_grow_fixations": False,
+    "global_fade_fixations": False,
+    "global_grow_start": DEFAULT_GROW_START,
+    "global_fade_opacity": DEFAULT_FADE_OPACITY,
     # The animation frame grid. Step = smoothness; max frames = the ceiling that
     # keeps a long reading's GIF/MP4 bounded (it coarsens the step, and the popover
     # says so).
@@ -943,8 +943,8 @@ _VIZ_WIDGET_DEFAULTS = {
     # one of alignment.ALGORITHMS (title-cased in the UI) snaps each fixation to
     # its assigned text line. `align_connectors` draws faint original→corrected
     # connector lines.
-    "global_align_algorithm": "Off",
-    "global_align_connectors": False,
+    "global_drift_correction": "Off",
+    "global_drift_connectors": False,
     "global_highlight_text_color": HIGHLIGHTED_TEXT_COLOR,
     "global_show_heatmap": False,
     "global_heatmap_sigma_auto": True,
@@ -965,7 +965,7 @@ _VIZ_WIDGET_DEFAULTS = {
     # applies to dataset images). A user-uploaded image (session-only — an uploaded
     # image can't ride a deep link) is stretched to fill the monitor; precise
     # crop placement is available via the CLI / headless API (background_image_*).
-    "global_stimulus_image_opacity": 1.0,
+    "global_background_image_opacity": 1.0,
     # Manual image alignment — nudge the image origin (px) and scale its
     # size so it lines up with the text boxes / fixations when the data's frame
     # doesn't match the image. Applies to dataset + uploaded images alike.
@@ -990,7 +990,7 @@ _VIZ_WIDGET_DEFAULTS = {
     "global_coordinate_grid_auto": True,
     # Crop to data's margin — automatic until a number is chosen.
     "global_crop_margin_auto": True,
-    "global_crop_margin_px": DEFAULT_CROP_MARGIN_PX,
+    "global_crop_margin": DEFAULT_CROP_MARGIN_PX,
     "global_coordinate_grid_spacing": 100.0,
     **{f"global_{name}": field_default(name) for name in INDEX_LABEL_OPTIONS},
     "global_fixation_colorscale": DEFAULT_FIXATION_COLORSCALE,
@@ -1031,7 +1031,7 @@ _VIZ_WIDGET_DEFAULTS = {
     "single_fix_range_all_trials": False,
     # Show the A/B legend on a two-trial comparison. On by default: the legend is
     # what names A and B on the figure.
-    "global_show_compare_legend": True,
+    "global_show_legend": True,
     # Reading measure shown in the word hover tooltip. "Off" (None) hides
     # the measure line; any canonical measure column name shows it.
     "global_word_hover_measure": "total_fixation_duration_ms",
@@ -1882,7 +1882,7 @@ def _capture_quick_view_state() -> dict[str, object]:
         if presets.is_design_key(key) and str(key) not in presets.FIX_WINDOW_KEYS
     }
     if ss.get(_AUTO_REPLAY_FIXATIONS):
-        state["global_show_fix"] = False  # The underlying static design.
+        state["global_show_fixations"] = False  # The underlying static design.
     for window_key, user_set_key in presets.FIX_WINDOWS:
         window = ss.get(window_key)
         if (
@@ -1918,7 +1918,20 @@ _ABSENT = object()
 #: they are. (A saved design still records whether Compare was on and the
 #: replay speed, so applying it restores them.) See `_is_view_mode_key`.
 _VIEW_MODE_KEYS = frozenset(
-    {SINGLE_COMPARE_TOGGLE, SINGLE_ANIMATE, SINGLE_PLAYBACK_SPEED}
+    {
+        SINGLE_COMPARE_TOGGLE,
+        SINGLE_ANIMATE,
+        SINGLE_PLAYBACK_SPEED,
+        # How the replay plays.
+        "global_autoplay",
+        "global_grow_fixations",
+        "global_fade_fixations",
+        "global_grow_start",
+        "global_fade_opacity",
+        "global_anim_quality",
+        "global_anim_grid_step_ms",
+        "global_anim_max_frames",
+    }
 )
 #: The dataset the applied design's baseline was taken on; see
 #: `_active_quick_view`.
@@ -1940,10 +1953,9 @@ def _is_drift_mirror(key: str) -> bool:
 
 
 def _is_view_mode_key(key: object) -> bool:
-    """Whether a session key sets how a design is viewed rather than the design:
-    one of `_VIEW_MODE_KEYS`, or a replay setting (`global_anim_*`)."""
-    name = str(key)
-    return name in _VIEW_MODE_KEYS or name.startswith("global_anim_")
+    """Whether a session key sets how a design is viewed rather than the design
+    (`_VIEW_MODE_KEYS`)."""
+    return str(key) in _VIEW_MODE_KEYS
 
 
 def _design_drifted(applied: dict, current: dict) -> bool:
@@ -2140,7 +2152,7 @@ def static_plot_view(*, comparing: bool = False) -> str | None:
     axes = ss.get("global_x_field", "x"), ss.get("global_y_field", "y")
     if not comparing and axes != ("x", "y"):
         return None
-    if ss.get("global_show_heatmap") and not ss.get("global_show_fix", True):
+    if ss.get("global_show_heatmap") and not ss.get("global_show_fixations", True):
         return "heatmap"
     if (
         not comparing
@@ -2149,7 +2161,7 @@ def static_plot_view(*, comparing: bool = False) -> str | None:
     ):
         return "illustration"
     if (
-        ss.get("global_show_fix", True)
+        ss.get("global_show_fixations", True)
         or ss.get("global_show_saccades", True)
         or ss.get("global_show_raw_gaze")
     ):
@@ -2171,7 +2183,7 @@ def leave_animation() -> None:
     """Return to the static layers, including a view with both gaze layers off."""
     ss = st.session_state
     if ss.pop(_AUTO_REPLAY_FIXATIONS, False):
-        ss["global_show_fix"] = False
+        ss["global_show_fixations"] = False
     ss[SINGLE_ANIMATE] = False
 
 
@@ -2181,11 +2193,11 @@ def on_animation_change() -> None:
     if not ss[SINGLE_ANIMATE]:
         leave_animation()
     elif not (
-        ss.get("global_show_fix", True)
+        ss.get("global_show_fixations", True)
         or ss.get("global_show_saccades", True)
         or ss.get("global_show_raw_gaze")
     ):
-        ss["global_show_fix"] = True
+        ss["global_show_fixations"] = True
         ss[_AUTO_REPLAY_FIXATIONS] = True
 
 
@@ -3979,7 +3991,7 @@ def forget_color_range(state_key: str) -> None:
 def pin_word_heatmap_range(bounds: tuple[float, float]) -> None:
     """Use the current word-box legend limits on subsequent readings. The rail's
     range and *Auto* are shadows of the setting, so they follow it."""
-    st.session_state["global_heatmap_color_range"] = bounds
+    st.session_state["global_heatmap_range"] = bounds
 
 
 #: The reading's grain, in the order a per-word dwell groups by: one word of one
@@ -5364,7 +5376,7 @@ def render_compare_filters(
     axes = ss.get("global_x_field", "x"), ss.get("global_y_field", "y")
     chart = not mode.animates and axes != ("x", "y")
     drawable = not chart or charts.drawable_fixations(axes, compare_fixations)
-    markers = bool(ss.get("global_show_fix", True)) and drawable
+    markers = bool(ss.get("global_show_fixations", True)) and drawable
     lines = ss.get("global_show_saccades", True) and drawable
     window_active = (
         markers
@@ -5751,7 +5763,7 @@ def _seed_viz_state(
 
 #: Each Legends row's *Show* — the legend's own switch, its key unchanged.
 _LEGEND_SHOW_KEYS = {
-    "compare": "global_show_compare_legend",
+    "compare": "global_show_legend",
     "saccades": "global_saccade_type_legend",
     "colors": "global_show_color_legend",
     "size_key": "global_duration_size_legend",
@@ -5807,7 +5819,7 @@ def _legends_drawn(
             (
                 ss.get("global_critical_span_style", "None")
                 in ("Mark text", "Underline")
-                and bool(ss.get("global_show_labels", True))
+                and bool(ss.get("global_show_word_labels", True))
             )
             or (ss.get("global_critical_span_style") == "Mark border")
         ),
@@ -5998,8 +6010,8 @@ def _title_settings_state() -> dict:
         "x_field": ss.get("global_x_field", "x"),
         "y_field": ss.get("global_y_field", "y"),
         "show_labels": bool(ss.get("global_show_stimulus", True))
-        and bool(ss.get("global_show_labels")),
-        "show_fix": bool(ss.get("global_show_fix")),
+        and bool(ss.get("global_show_word_labels")),
+        "show_fix": bool(ss.get("global_show_fixations")),
         "show_saccades": bool(ss.get("global_show_saccades")),
         "show_heatmap": bool(ss.get("global_show_heatmap")),
         "color_by": ss.get("global_color_by"),
@@ -6030,17 +6042,17 @@ def _collect_viz_settings(
     if highlight_options is None:
         highlight_options = highlight_column_options(words)
 
-    show_fix = bool(ss.get("global_show_fix"))
+    show_fix = bool(ss.get("global_show_fixations"))
     show_saccades = bool(ss.get("global_show_saccades"))
     show_heatmap = bool(ss.get("global_show_heatmap"))
     # The 📄 Stimulus section's master switch — ANDed into its two
     # layers' *effective* values below, rather than read by the figure
-    # builders directly, so it stays a pure display gate: `global_show_labels`/
+    # builders directly, so it stays a pure display gate: `global_show_word_labels`/
     # `global_show_stimulus_image` still hold whatever the user configured, for
     # the moment this is turned back on. Word boxes have a section of their
     # own, so this switch does not gate them.
     show_stimulus = bool(ss.get("global_show_stimulus", True))
-    show_labels = show_stimulus and bool(ss.get("global_show_labels"))
+    show_labels = show_stimulus and bool(ss.get("global_show_word_labels"))
     color_by = ss.get("global_color_by")
 
     # Fixation colour range only applies when fixations are shown AND coloured by
@@ -6062,7 +6074,7 @@ def _collect_viz_settings(
     # The range is in the active metric's units. Changing metrics clears it.
     heatmap_range = None
     if show_heatmap and ss.get("global_heatmap_metric") in ("duration_ms", "counts"):
-        heatmap_range = _explicit_pair(ss.get("global_heatmap_color_range"))
+        heatmap_range = _explicit_pair(ss.get("global_heatmap_range"))
 
     # Fixation-index window: a (start, end) tuple over `order_in_trial`,
     # or None for the full trial. Read straight from the slider's session key;
@@ -6120,7 +6132,7 @@ def _collect_viz_settings(
         and bool(ss.get("global_show_stimulus_image")),
         # Image-stimulus opacity (applies to dataset + uploaded images) and
         # the uploaded image's data URI (session-only; set by render_plot_controls).
-        stimulus_image_opacity=float(ss.get("global_stimulus_image_opacity", 1.0)),
+        stimulus_image_opacity=float(ss.get("global_background_image_opacity", 1.0)),
         stimulus_image_upload_uri=ss.get("_stimulus_image_upload_uri"),
         # Manual image alignment (origin nudge + size scale).
         stimulus_image_offset_x=float(ss.get("global_stimulus_image_offset_x", 0.0)),
@@ -6161,7 +6173,7 @@ def _collect_viz_settings(
             None
             if bool(ss.get("global_fit_to_monitor"))
             or bool(ss.get("global_crop_margin_auto", True))
-            else float(ss.get("global_crop_margin_px", DEFAULT_CROP_MARGIN_PX))
+            else float(ss.get("global_crop_margin", DEFAULT_CROP_MARGIN_PX))
         ),
         show_coordinate_grid=bool(ss.get("global_show_coordinate_grid")),
         coordinate_grid_auto=bool(ss.get("global_coordinate_grid_auto", True)),
@@ -6190,7 +6202,7 @@ def _collect_viz_settings(
         show_highlight_legend=bool(ss.get("global_show_highlight_legend", True)),
         saccade_class_colors={
             cls_name: ss.get(
-                f"global_saccade_class_color_{cls_name}", SACCADE_CLASS_COLORS[cls_name]
+                f"global_saccade_color_{cls_name}", SACCADE_CLASS_COLORS[cls_name]
             )
             for cls_name in SACCADE_CLASS_EDITABLE
         },
@@ -6204,17 +6216,15 @@ def _collect_viz_settings(
         illustration_label=ss.get("global_illustration_label") or "Auto",
         illustration_text=str(ss.get("global_illustration_text") or ""),
         # Autoplay the animated replay on load (default on).
-        anim_autoplay=bool(ss.get("global_anim_autoplay", True)),
+        anim_autoplay=bool(ss.get("global_autoplay", True)),
         gaze_history=ss.get("global_gaze_history", "current"),
         gaze_trail_ms=int(ss.get("global_gaze_trail_ms", 250)),
         gaze_hold=bool(ss.get("global_gaze_hold", False)),
         gaze_fade=bool(ss.get("global_gaze_fade", False)),
-        anim_grow_fixations=bool(ss.get("global_anim_grow_fixations")),
-        anim_fade_fixations=bool(ss.get("global_anim_fade_fixations")),
-        anim_grow_start=float(ss.get("global_anim_grow_start", DEFAULT_GROW_START)),
-        anim_fade_opacity=float(
-            ss.get("global_anim_fade_opacity", DEFAULT_FADE_OPACITY)
-        ),
+        anim_grow_fixations=bool(ss.get("global_grow_fixations")),
+        anim_fade_fixations=bool(ss.get("global_fade_fixations")),
+        anim_grow_start=float(ss.get("global_grow_start", DEFAULT_GROW_START)),
+        anim_fade_opacity=float(ss.get("global_fade_opacity", DEFAULT_FADE_OPACITY)),
         # The animation frame grid (smoothness vs. frame count).
         anim_grid_step_ms=float(ss.get("global_anim_grid_step_ms", 100) or 100),
         anim_max_frames=int(ss.get("global_anim_max_frames", 360) or 360),
@@ -6239,7 +6249,7 @@ def _collect_viz_settings(
         color_by_line=color_by == "line",
         # Fixation classification + compare-overlay legend.
         fixation_flags=_collect_fixation_flags(),
-        show_compare_legend=bool(ss.get("global_show_compare_legend")),
+        show_compare_legend=bool(ss.get("global_show_legend")),
         span_border_color=ss.get("global_span_border_color", "#000000"),
         **{
             key: value
@@ -6320,13 +6330,13 @@ def _collect_viz_settings(
         # link or saved config carrying `align_algorithm=warp` degrade *silently* —
         # the setting is read, then ignored, and nothing downstream can disagree.
         align_algorithm=(
-            (ss.get("global_align_algorithm") or "Off")
+            (ss.get("global_drift_correction") or "Off")
             if drift_correction_enabled()
             else "Off"
         ),
         align_connectors=drift_correction_enabled()
-        and bool(ss.get("global_align_connectors"))
-        and (ss.get("global_align_algorithm") or "Off") != "Off",
+        and bool(ss.get("global_drift_connectors"))
+        and (ss.get("global_drift_correction") or "Off") != "Off",
         # Empty when the toggle is off, regardless of stored pattern text,
         # so turning it off can never leave a stale pattern silently applied.
         title_pattern=(
@@ -6566,7 +6576,7 @@ def _record_plot_edit() -> PlotHistory:
     }
     settings["single_animate"] = bool(ss.get("single_animate"))
     if ss.get(_AUTO_REPLAY_FIXATIONS):
-        settings["global_show_fix"] = True  # Undo restores the displayed replay.
+        settings["global_show_fixations"] = True  # Undo restores the displayed replay.
         settings[_AUTO_REPLAY_FIXATIONS] = True
     # Presets and Reset remove their incoming URL options. Record only those
     # plot parameters so undoing a change leaves the address's reading intact.
@@ -6821,25 +6831,25 @@ def render_plot_controls(
     timed_gaze = mode.animates and timed_gaze_available
     gaze_on = timed_gaze and ss.get("global_show_raw_gaze")
     if mode.animates and not (
-        ss.get("global_show_fix", True)
+        ss.get("global_show_fixations", True)
         or ss.get("global_show_saccades", True)
         or gaze_on
     ):
-        ss["global_show_fix"] = True
+        ss["global_show_fixations"] = True
         ss[_AUTO_REPLAY_FIXATIONS] = True
     replay_layer_help = "Keep one replay layer on. Turn another on first."
     last_replay_fix = (
         mode.animates and not gaze_on and not ss.get("global_show_saccades", True)
     )
     last_replay_sac = (
-        mode.animates and not gaze_on and not ss.get("global_show_fix", True)
+        mode.animates and not gaze_on and not ss.get("global_show_fixations", True)
     )
     show_fix, fix_grp = _layer_row(
         layers,
         "Fixations",
         icon=ICONS["fixations"],
         slug="fix",
-        visibility_key="global_show_fix",
+        visibility_key="global_show_fixations",
         on_change=clear_replay_layer_restore,
         disabled=not has_fixations or not has_markers or last_replay_fix,
         help=_greyed_help(
@@ -6867,7 +6877,7 @@ def render_plot_controls(
         ),
     )
     # A master switch for the section's layers (text, image), matching
-    # Fixations/Saccades. It never touches `global_show_labels` /
+    # Fixations/Saccades. It never touches `global_show_word_labels` /
     # `global_show_stimulus_image` themselves, so each keeps whatever the user
     # set; it only ANDs into the *effective* values `_collect_viz_settings`
     # returns — turning it back on reveals exactly what was configured before,
@@ -7374,7 +7384,7 @@ def render_plot_controls(
                         "Drift correction",
                         options=_ALIGN_OPTIONS,
                         format_func=align_method_label,
-                        key="global_align_algorithm",
+                        key="global_drift_correction",
                         editor=ModelMenu(),
                         help="Move each fixation vertically onto the text line an "
                         "algorithm assigns it to (Carr et al., 2021). Off keeps the "
@@ -7385,12 +7395,12 @@ def render_plot_controls(
                         form.field(
                             "checkbox",
                             "Show drift connectors",
-                            key="global_align_connectors",
+                            key="global_drift_connectors",
                             editor=ModelMenu(),
                             disabled=static_disabled
                             or chart_axes
                             or not primary_words
-                            or st.session_state.get("global_align_algorithm", "Off")
+                            or st.session_state.get("global_drift_correction", "Off")
                             == "Off",
                             help=_gated_help(
                                 "A faint line from each fixation's recorded position to "
@@ -7547,7 +7557,7 @@ def render_plot_controls(
                             edit_model(
                                 col.color_picker,
                                 SACCADE_CLASS_LABELS[cls_name],
-                                key=f"global_saccade_class_color_{cls_name}",
+                                key=f"global_saccade_color_{cls_name}",
                                 disabled=swatch_disabled,
                             )
                 if mode.compares:
@@ -7701,7 +7711,7 @@ def render_plot_controls(
 
     # --- Stimulus ---------------------------------------------------------
     # Preserve the stimulus preferences while the selected view hides that layer.
-    show_labels = bool(st.session_state.get("global_show_labels", True))
+    show_labels = bool(st.session_state.get("global_show_word_labels", True))
     stim_text_slot = None
     with (
         stim_grp,
@@ -7724,7 +7734,7 @@ def render_plot_controls(
                     "Text",
                     "Draw the words at their recorded positions. Text appearance starts "
                     "with the font and size from the dataset’s recording setup.",
-                    key="global_show_labels",
+                    key="global_show_word_labels",
                     disabled=not has_words,
                     editor=ModelMenu(),
                 )
@@ -7903,7 +7913,7 @@ def render_plot_controls(
                 _numeric_slider(
                     form.sub("Opacity", opacity_help),
                     "Image opacity",
-                    key="global_stimulus_image_opacity",
+                    key="global_background_image_opacity",
                     min_value=0.1,
                     max_value=1.0,
                     step=0.05,
@@ -7992,7 +8002,7 @@ def render_plot_controls(
                     format_func=metric_labels.__getitem__,
                     key="global_heatmap_metric",
                     # A pinned range is in the old metric's units: back to auto.
-                    on_change=partial(forget_color_range, "global_heatmap_color_range"),
+                    on_change=partial(forget_color_range, "global_heatmap_range"),
                     disabled=metric_disabled_h,
                     help=metric_help,
                     label_visibility="collapsed",
@@ -8138,7 +8148,7 @@ def render_plot_controls(
                     _render_color_range(
                         form.sub("Range", range_text),
                         "Color range",
-                        "global_heatmap_color_range",
+                        "global_heatmap_range",
                         hmin,
                         hmax_eff,
                         disabled=heat_disabled or self_scaled,
@@ -8396,7 +8406,7 @@ def render_plot_controls(
             min_value=CROP_MARGIN_BOUNDS[0],
             max_value=CROP_MARGIN_BOUNDS[1],
             step=10.0,
-            key="global_crop_margin_px",
+            key="global_crop_margin",
             disabled=chart_axes or not cropping or automatic_margin,
         )
         edit_model(

@@ -107,18 +107,27 @@ _WITHOUT_SCALAR_CONTROL = {
     "word_heatmap_col",
     "word_heatmap_title",
 }
-_STATE_KEYS = {
-    "autoplay": "global_anim_autoplay",
-    "background_image_opacity": "global_stimulus_image_opacity",
-    "crop_margin": "global_crop_margin_px",
-    "fade_fixations": "global_anim_fade_fixations",
-    "fade_opacity": "global_anim_fade_opacity",
-    "grow_fixations": "global_anim_grow_fixations",
-    "grow_start": "global_anim_grow_start",
-    "heatmap_range": "global_heatmap_color_range",
+# A field's editor control is `global_<name>`, or `cmp0_<name>` / `cmp1_<name>`
+# for one scanpath's style. These controls keep a key outside `global_*`: a
+# stock view and Reset put every `global_*` key back to its default
+# (`presets.Preset.view`, `controls.reset_viz_settings`), and the recovery cache
+# keeps them all (`session_keys.PLOT_CONFIG_STATE_KEYS`).
+_NOT_GLOBAL = {
+    # How Compare and the replay show a design: a stock view and Reset keep them.
+    "layout": "single_compare_layout",
+    "compare_stimulus": "single_compare_stimulus",
     "playback_speed": "single_playback_speed",
-    "show_fixations": "global_show_fix",
-    "show_word_labels": "global_show_labels",
+    # The trial summary above the plot is view chrome: Reset keeps it.
+    "show_chips": "single_show_chips",
+    # A window belongs to its reading, so the recovery cache leaves it out.
+    "fix_index_range": "single_fix_range",
+    "fix_index_range_b": "single_compare_fix_range",
+    # It goes with the window, which a stock view keeps.
+    "fix_range_all_trials": "single_fix_range_all_trials",
+    # The print size is not part of a design (`presets.is_design_key`).
+    "export_dpi": "export_figure_dpi",
+    "export_width": "export_figure_width",
+    "export_width_unit": "export_figure_width_unit",
 }
 
 
@@ -223,53 +232,30 @@ _EDITOR_FIELDS = {
         *_side_controls("marker_size_range"),
     ),
 }
-_EDITOR_KEYS = {
-    "cmp_layout": "single_compare_layout",
-    "cmp_stimulus": "single_compare_stimulus",
-    "export_dpi": "export_figure_dpi",
-    "export_width": "export_figure_width",
-    "export_width_unit": "export_figure_width_unit",
-    "fix_index_range": "single_fix_range",
-    "fix_index_range_b": "single_compare_fix_range",
-    "fix_range_all_trials": "single_fix_range_all_trials",
-    "saccade_color_forward": "global_saccade_class_color_forward",
-    "saccade_color_refixation": "global_saccade_class_color_refixation",
-    "saccade_color_regression": "global_saccade_class_color_regression",
-    "saccade_color_return_sweep": "global_saccade_class_color_return_sweep",
-    "saccade_color_skip": "global_saccade_class_color_skip",
-    "show_chips": "single_show_chips",
-}
 
 
-def _editor_key(name: str) -> str:
+def _state_key(name: str) -> str:
     if name.startswith(("cmp_a_", "cmp_b_")):
         return ("cmp0_" if name.startswith("cmp_a_") else "cmp1_") + name[6:]
-    return _EDITOR_KEYS.get(name, f"global_{name}")
+    return _NOT_GLOBAL.get(name, f"global_{name}")
 
 
 def _fields() -> tuple[LinkField, ...]:
     old_names = {name: old for old, name in LINK_ALIASES.items()}
     figure = (
-        LinkField(
-            option.name,
-            old_names.get(option.name, option.name),
-            _STATE_KEYS.get(option.name, f"global_{option.name}"),
-            _wire_type(option),
-        )
+        (option.name, _wire_type(option))
         for option in FIELDS
         if option.name not in _WITHOUT_SCALAR_CONTROL
     )
     editor = (
-        LinkField(
-            LINK_ALIASES.get(name, name),
-            old_names.get(name, name),
-            _editor_key(name),
-            kind,
-        )
+        (LINK_ALIASES.get(name, name), kind)
         for kind, names in _EDITOR_FIELDS.items()
         for name in names
     )
-    return (*figure, *editor)
+    return tuple(
+        LinkField(name, old_names.get(name, name), _state_key(name), kind)
+        for name, kind in (*figure, *editor)
+    )
 
 
 LINK_FIELDS = _fields()

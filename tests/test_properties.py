@@ -319,7 +319,7 @@ def test_a_shared_replay_reopens_with_its_layers(animate, fixations, saccades, a
 
     # Only a replay turns its fixations on for itself, and it shows them.
     auto = auto and animate and fixations
-    keys = ("single_animate", "global_show_fix", "global_show_saccades")
+    keys = ("single_animate", "global_show_fixations", "global_show_saccades")
     sender = {
         "_share_selection": {"participant_id": "p", "trial_id": "t"},
         **dict(zip(keys, (animate, fixations, saccades), strict=True)),

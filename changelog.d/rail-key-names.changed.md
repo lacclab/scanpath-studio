@@ -1,0 +1,1 @@
+Designs exported from My presets store 18 plot settings under their option names; designs and recovery caches saved earlier still restore them, but an older version importing a design exported now skips those settings.

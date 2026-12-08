@@ -1516,11 +1516,11 @@ def _arm_tour() -> None:
     desired = {
         SINGLE_ANIMATE: True,
         SINGLE_COMPARE_TOGGLE: False,
-        "global_show_fix": True,
-        "global_anim_autoplay": True,
+        "global_show_fixations": True,
+        "global_autoplay": True,
     }
     for key, value in desired.items():
-        previous = state.get(key, key in {"global_show_fix", "global_anim_autoplay"})
+        previous = state.get(key, key in {"global_show_fixations", "global_autoplay"})
         if previous != value:
             state[GUIDE_RETURN_KEY].setdefault(key, previous)
             state[key] = value

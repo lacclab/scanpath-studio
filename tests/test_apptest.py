@@ -342,12 +342,12 @@ class TestAppLaunches:
         # assigned line on the main plot. Pre-seed the picker (mimics a restore)
         # and confirm the corrected figure builds and the setting is collected.
         at = _make_apptest(synthetic=True)
-        at.session_state["global_align_algorithm"] = "Attach"
-        at.session_state["global_align_connectors"] = True
+        at.session_state["global_drift_correction"] = "Attach"
+        at.session_state["global_drift_connectors"] = True
         at.run(timeout=30)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         assert at.error == [], f"st.error calls: {[e.value for e in at.error]}"
-        assert at.session_state["global_align_algorithm"] == "Attach"
+        assert at.session_state["global_drift_correction"] == "Attach"
 
     def test_line_assignment_comparison_grid_builds(self):
         # The "📐 Line assignment" subtab builds its comparison grid (original +
@@ -2589,10 +2589,10 @@ class TestSampleReading:
             at.toggle(key=editor_key(at, "single_animate")).set_value(True).run(
                 timeout=45
             )
-            at.toggle(key=editor_key(at, "global_show_fix")).set_value(False).run(
+            at.toggle(key=editor_key(at, "global_show_fixations")).set_value(False).run(
                 timeout=45
             )
-        assert not at.toggle(key=editor_key(at, "global_show_fix")).value
+        assert not at.toggle(key=editor_key(at, "global_show_fixations")).value
         assert at.toggle(key=editor_key(at, "global_show_saccades")).value == (
             start == "saccades_only"
         )
@@ -2600,10 +2600,10 @@ class TestSampleReading:
         _replay_tour(at)
         assert not at.exception, at.exception
         assert at.session_state["single_animate"]
-        assert at.toggle(key=editor_key(at, "global_show_fix")).value
+        assert at.toggle(key=editor_key(at, "global_show_fixations")).value
         at.button(key="tour_sp_close").click().run(timeout=45)
         assert not at.exception, at.exception
-        assert not at.toggle(key=editor_key(at, "global_show_fix")).value
+        assert not at.toggle(key=editor_key(at, "global_show_fixations")).value
         assert at.toggle(key=editor_key(at, "global_show_saccades")).value == (
             start == "saccades_only"
         )
@@ -4274,16 +4274,18 @@ class TestFigureAndCanvasSubGroups:
         ]
         assert menus["Screen & framing"].checkbox(key="_rail_crop_to_data") is not None
         assert any(w.label == "Show title" for w in menus["Title & labels"].checkbox)
-        assert layers.checkbox(key=editor_key(at, "global_show_labels")) is not None
+        assert (
+            layers.checkbox(key=editor_key(at, "global_show_word_labels")) is not None
+        )
 
     def test_text_can_be_switched_off_without_crashing_the_figure_controls(self):
         """Typography controls have a host even when the text is hidden."""
         at = _make_apptest(synthetic=True)
-        at.session_state["global_show_labels"] = False
+        at.session_state["global_show_word_labels"] = False
         at.run(timeout=30)
 
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
-        assert at.session_state["global_show_labels"] is False
+        assert at.session_state["global_show_word_labels"] is False
 
 
 def _dialog_protos(at: AppTest) -> list:
@@ -5157,7 +5159,7 @@ def test_column_detection_runs_once_per_table_not_on_every_rerun(monkeypatch):
     assert not at.exception, f"Streamlit exceptions: {at.exception}"
     first = dict(calls)
     assert first["words"] >= 1 and first["fixations"] >= 1
-    at.session_state["global_show_fix"] = False
+    at.session_state["global_show_fixations"] = False
     at.run(timeout=60)
     at.run(timeout=60)
     assert not at.exception, f"Streamlit exceptions: {at.exception}"

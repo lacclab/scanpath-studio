@@ -7,7 +7,7 @@ widget's key at the end of any run in which the widget did not render — so a
 change queued while a slow rerun is in flight can reach a callback whose own
 key no longer exists. The crash looks like
 
-    KeyError: st.session_state has no key "global_heatmap_color_range__num_lo"
+    KeyError: st.session_state has no key "global_heatmap_range__num_lo"
 
 from the heatmap colour-range pair, which only renders when the current
 trial/metric actually has heatmap data.

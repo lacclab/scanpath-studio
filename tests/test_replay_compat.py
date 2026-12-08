@@ -33,11 +33,11 @@ def test_an_old_replay_link_draws_its_fixations(monkeypatch, saccades):
     }
     session = _open(monkeypatch, query)
     assert session["single_animate"] is True
-    assert session["global_show_fix"] is True
+    assert session["global_show_fixations"] is True
     # Leaving the replay returns to the static figure the link described.
     monkeypatch.setattr(controls.st, "session_state", session)
     controls.leave_animation()
-    assert session["global_show_fix"] is False
+    assert session["global_show_fixations"] is False
     assert session["global_show_saccades"] is (saccades == "1")
 
 
@@ -50,7 +50,7 @@ def test_a_link_that_hides_the_replays_fixations_keeps_them_hidden(monkeypatch):
     }
     session = _open(monkeypatch, query)
     assert session["single_animate"] is True
-    assert session["global_show_fix"] is False
+    assert session["global_show_fixations"] is False
 
 
 def test_the_link_decides_only_the_first_run(monkeypatch):
@@ -58,15 +58,15 @@ def test_the_link_decides_only_the_first_run(monkeypatch):
     replay after the link opened stays off."""
     query = {"show_fixations": "0", "show_saccades": "0", "tab": "animation"}
     session = _open(monkeypatch, query)
-    session["global_show_fix"] = False
+    session["global_show_fixations"] = False
     session.pop("_auto_replay_fixations")
     _open(monkeypatch, query, session)
-    assert session["global_show_fix"] is False
+    assert session["global_show_fixations"] is False
 
 
 def test_a_static_link_keeps_its_fixations_off(monkeypatch):
     session = _open(monkeypatch, {"show_fixations": "0", "show_saccades": "1"})
-    assert session["global_show_fix"] is False
+    assert session["global_show_fixations"] is False
     assert "single_animate" not in session
 
 
@@ -87,13 +87,13 @@ def test_an_old_settings_file_draws_the_replays_fixations():
         }
     )
     assert restored["single_animate"] is True
-    assert restored["global_show_fix"] is True
+    assert restored["global_show_fixations"] is True
     # As with the old link, leaving the replay returns to the static figure
     # the file described.
     import streamlit as st
 
     controls.leave_animation()
-    assert st.session_state["global_show_fix"] is False
+    assert st.session_state["global_show_fixations"] is False
     st.session_state.clear()
 
 
@@ -106,7 +106,7 @@ def test_a_saccades_only_replay_file_stays_saccades_only():
         }
     )
     assert restored["single_animate"] is True
-    assert restored["global_show_fix"] is False
+    assert restored["global_show_fixations"] is False
 
 
 def test_the_api_refuses_a_replay_with_nothing_to_draw():
@@ -160,19 +160,19 @@ def test_a_replay_opened_with_both_layers_off_shows_its_fixations():
         }
     )
     assert at.session_state["single_animate"] is True
-    assert at.session_state["global_show_fix"] is True
+    assert at.session_state["global_show_fixations"] is True
 
 
 def test_the_last_layer_of_a_replay_cannot_be_switched_off():
     at = _replay_app({"show_saccades": "0", "tab": "animation"})
-    fixations = at.toggle(key=editor_key(at, "global_show_fix"))
+    fixations = at.toggle(key=editor_key(at, "global_show_fixations"))
     assert fixations.value is True
     assert fixations.disabled
     assert "Keep one replay layer on" in (fixations.help or "")
     # With both on, either can go; then the other is the one left.
     at.toggle(key=editor_key(at, "global_show_saccades")).set_value(True).run()
-    assert not at.toggle(key=editor_key(at, "global_show_fix")).disabled
-    at.toggle(key=editor_key(at, "global_show_fix")).set_value(False).run()
+    assert not at.toggle(key=editor_key(at, "global_show_fixations")).disabled
+    at.toggle(key=editor_key(at, "global_show_fixations")).set_value(False).run()
     assert at.toggle(key=editor_key(at, "global_show_saccades")).disabled
     # A static figure may hide both.
     at.toggle(key=editor_key(at, "single_animate")).set_value(False).run()

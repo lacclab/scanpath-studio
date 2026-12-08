@@ -151,7 +151,7 @@ def test_the_custom_tile_keeps_compare_and_the_replay_settings(monkeypatch):
     viewing = {
         "single_compare_toggle": True,
         "single_playback_speed": 2.0,
-        "global_anim_autoplay": False,
+        "global_autoplay": False,
         "global_anim_grid_step_ms": 40,
         "global_anim_max_frames": 900,
     }
@@ -175,7 +175,7 @@ def test_view_mode_settings_neither_drift_nor_change_with_a_tile(monkeypatch):
     viewing = {
         "single_compare_toggle": True,
         "single_playback_speed": 2.0,
-        "global_anim_autoplay": False,
+        "global_autoplay": False,
         "global_anim_quality": "Custom",
         "global_anim_grid_step_ms": 40,
         "global_anim_max_frames": 900,
@@ -360,7 +360,7 @@ def test_mirror_keys_and_late_defaults_are_not_drift():
     # A key with no default (an explicit colour range) appearing is a choice
     # the user made.
     assert controls._design_drifted(
-        applied, {**applied, "global_heatmap_color_range": (0.0, 10.0)}
+        applied, {**applied, "global_heatmap_range": (0.0, 10.0)}
     )
 
 
@@ -449,7 +449,7 @@ def test_animate_says_why_layers_are_greyed():
     assert not at.toggle(key=editor_key(at, "global_show_heatmap")).help
     at.toggle(key=editor_key(at, "single_animate")).set_value(True).run()
     assert not at.exception
-    assert not at.toggle(key=editor_key(at, "global_show_fix")).disabled
+    assert not at.toggle(key=editor_key(at, "global_show_fixations")).disabled
     assert not at.toggle(key=editor_key(at, "global_show_raw_gaze")).disabled
     heatmap = at.toggle(key=editor_key(at, "global_show_heatmap"))
     assert heatmap.disabled

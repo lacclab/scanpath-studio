@@ -19,9 +19,9 @@ from scanpath_studio.figure_mode import Mode
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
 
 FIX_KEY = "global_fixation_color_range"
-HEAT_KEY = "global_heatmap_color_range"
+HEAT_KEY = "global_heatmap_range"
 FIX_VIEW = "fixation_color_range_view"
-HEAT_VIEW = "heatmap_color_range_view"
+HEAT_VIEW = "heatmap_range_view"
 
 
 def _w(widgets, stem: str):
@@ -243,7 +243,7 @@ class TestTheWordHeatmapRangeIsInDwell:
     def test_unticking_auto_pins_the_dwell_span_and_keeps_the_words_apart(self):
         at = _rail(**WORD_HEAT)
         auto_fills = _heat_fills(_static(at.session_state["_viz"]))
-        _w(at.checkbox, "heatmap_color_range_auto").uncheck()
+        _w(at.checkbox, "heatmap_range_auto").uncheck()
         _rerun(at)
         viz = at.session_state["_viz"]
         # The scale starts at 0, as the figure's auto range does.
@@ -335,7 +335,7 @@ class TestASmoothedHeatmapOffersNoRange:
     def test_the_range_is_greyed_and_kept(self, style):
         at = _rail(**{**WORD_HEAT, "global_heatmap_style": style, HEAT_KEY: (0, 600)})
         assert _w(at.slider, HEAT_VIEW).proto.disabled
-        assert _w(at.checkbox, "heatmap_color_range_auto").proto.disabled
+        assert _w(at.checkbox, "heatmap_range_auto").proto.disabled
         assert "figure's peak" in _w(at.slider, HEAT_VIEW).proto.help
         assert at.session_state[HEAT_KEY] == (0, 600)
         # Back on Word boxes the same range is live again.

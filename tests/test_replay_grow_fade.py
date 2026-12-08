@@ -93,7 +93,7 @@ def test_the_static_builder_refuses_the_replay_options():
     ("state", "greyed"),
     [
         ({}, False),
-        ({"global_show_fix": False}, True),
+        ({"global_show_fixations": False}, True),
         ({"global_fixation_symbol": "heart"}, True),
     ],
     ids=["markers", "no-fixations", "glyph"],
@@ -110,7 +110,7 @@ def test_the_playback_checkboxes_grey_when_they_would_do_nothing(state, greyed):
     at.run()
     at.toggle(key=editor_key(at, "single_animate")).set_value(True).run()
     assert not at.exception
-    for key in ("global_anim_grow_fixations", "global_anim_fade_fixations"):
+    for key in ("global_grow_fixations", "global_fade_fixations"):
         assert at.checkbox(key=editor_key(at, key)).disabled is greyed
 
 

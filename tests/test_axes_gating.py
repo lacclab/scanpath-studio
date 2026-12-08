@@ -147,7 +147,7 @@ def test_conflicting_b_sample_canvas_keeps_the_dataset_and_mode_switches_availab
 def test_hidden_markers_leave_window_for_fixation_derived_layers(heat, saccades, live):
     at = _app(
         plot_menu_hover=True,
-        global_show_fix=False,
+        global_show_fixations=False,
         global_show_heatmap=heat,
         global_show_saccades=saccades,
     )
@@ -168,12 +168,12 @@ def test_outline_and_word_only_controls_follow_the_current_marks():
         global_show_stimulus=False,
     )
     assert at.color_picker(key=editor_key(at, "global_fixation_outline_color")).disabled
-    assert at.checkbox(key=editor_key(at, "global_show_labels")).disabled
+    assert at.checkbox(key=editor_key(at, "global_show_word_labels")).disabled
     assert at.checkbox(key=editor_key(at, "global_scale_text_to_boxes")).disabled
     assert next(w for w in at.multiselect if w.label == "Fields on a word").disabled
     assert not at.number_input(key=editor_key(at, "global_base_font_size")).disabled
     at.toggle(key=editor_key(at, "global_show_stimulus")).set_value(True).run()
-    assert at.checkbox(key=editor_key(at, "global_show_labels")).value
+    assert at.checkbox(key=editor_key(at, "global_show_word_labels")).value
     assert not next(w for w in at.multiselect if w.label == "Fields on a word").disabled
 
 

@@ -41,7 +41,10 @@ paths:
   links and files already in users' hands (`tests/test_session_key_contract.py`).
   A settings-file shape change bumps `session_keys.PLOT_CONFIG_SCHEMA_VERSION`
   and registers a migration in `settings_document.MIGRATIONS`.
-- **`persist_state="session"` on every persisted widget**, or a control that
+- A plain model key survives while its control is unmounted. Draw the control
+  only while its menu is open, seed it from the model and commit edits in its
+  callback (see `controls._hover_fields_picker` and `tests/test_popover_echo.py`).
+- **`persist_state="session"` on widgets bound directly to persisted keys**, or a control that
   renders only sometimes remounts at its default
   (`tests/test_widget_value_sync.py`).
 - **Write a widget key inside a popover with `controls.write_through`** — the

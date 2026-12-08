@@ -404,3 +404,33 @@ def test_other_pickers_drop_what_their_options_lack(rail):
     assert "pgrp_view" not in rail.state
     assert rail.state["corpus_fields"] == ["kept"]
     assert controls._SET_ASIDE_KEY not in rail.state
+
+
+@pytest.mark.timeout(180)
+def test_previous_dataset_hover_events_do_not_replace_the_current_selection():
+    from streamlit.proto.WidgetStates_pb2 import WidgetStates
+
+    from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
+
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
+    at.session_state["_datasets"] = {"Other": _other_study()}
+    at.session_state["plot_menu_hover"] = True
+    at.run()
+
+    def picker(kind):
+        return next(w for w in at.multiselect if w.label == f"Fields on a {kind}")
+
+    picker("word").set_value(["line_idx"])
+    picker("fixation").set_value(["trial_id"]).run()
+    old = [picker(kind)._widget_state for kind in ("word", "fixation")]
+    _switch(at, "Other")
+    words, fixations = ["word_id", "text"], ["duration_ms", "word_id"]
+    picker("word").set_value(words)
+    picker("fixation").set_value(fixations).run()
+    _switch(at, "Bundled demo")
+    ids = {event.id for event in old}
+    others = [w for w in at._tree.get_widget_states().widgets if w.id not in ids]
+    at._run(WidgetStates(widgets=[*others, *old]))
+    settings = at.session_state[SNIPPET_STATE_KEY].settings
+    assert picker("word").value == settings["word_hover_fields"] == words
+    assert picker("fixation").value == settings["fixation_hover_fields"] == fixations

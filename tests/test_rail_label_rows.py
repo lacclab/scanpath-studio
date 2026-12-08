@@ -311,9 +311,10 @@ def test_fixation_controls_drop_the_linear_reading_subheading():
 class TestTheRealRail:
     """The whole rail, through the app, not one control in isolation."""
 
-    def test_rail_controls_keep_their_wire_format_keys(self):
+    def test_rail_controls_keep_their_settings(self):
         at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
         at.session_state["data_source_choice"] = "Synthetic test trial"
+        at.session_state["plot_menu_hover"] = True
         at.run()
         assert not at.exception, at.exception
 
@@ -328,9 +329,10 @@ class TestTheRealRail:
             "global_color_by",
             "global_align_algorithm",
             "global_marker_size_range",
-            "global_fixation_hover_fields",
         ):
             assert key in keys, f"{key} is gone from the rail"
+        fields = next(w for w in at.multiselect if w.label == "Fields on a fixation")
+        assert fields.value == at.session_state["global_fixation_hover_fields"]
 
     def test_rail_rows_render_their_titles_as_label_columns(self):
         at = AppTest.from_file(APP_SCRIPT, default_timeout=120)

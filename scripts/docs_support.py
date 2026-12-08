@@ -128,6 +128,7 @@ def _parsers() -> dict:
 
     return {
         "render": cli._render_parser,
+        "export": cli._export_parser,
         "analyze": cli._analyze_parser,
         "corpus": cli._corpus_parser,
         "recipe": cli._recipe_parser,
@@ -268,11 +269,13 @@ def cli_reference(command: str, *, heading: str = "") -> str:
             out += ["", "</div>", ""]
         return "\n".join(out)
     groups = [(g.title, _visible_actions(g)) for g in parser._action_groups]
-    # `open`'s figure flags are `render`'s own, listed under render flags.
+    # `open`'s and `export`'s figure flags are `render`'s own, listed under
+    # render flags.
     groups = [
         (title, actions)
         for title, actions in groups
-        if actions and not (command == "open" and title.startswith("figure"))
+        if actions
+        and not (command in ("open", "export") and title.startswith("figure ("))
     ]
     out = []
     for title, actions in groups:

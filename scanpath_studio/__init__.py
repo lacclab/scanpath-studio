@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 __all__ = [
+    "AllTrials",
     "AnnotationsWriteResult",
+    "ExportOptions",
+    "OneParticipant",
+    "OneText",
+    "OneTrial",
     "ScanpathData",
     "__version__",
     "add_dataset",
@@ -16,6 +21,7 @@ __all__ = [
     "cite",
     "clear_cache",
     "compare_scanpaths",
+    "export_bundle",
     "figure_code",
     "figure_options",
     "list_parts",
@@ -80,10 +86,15 @@ _HELD_BACK_EXPORTS |= {"check_data_health"}
 # `load_multipleye` is experimental too (`constants.multipleye_format_enabled`):
 # it resolves, and raises without SCANPATH_EXPERIMENTAL=1, but is not listed.
 _DATASET_EXPORTS = frozenset({"load_potec", "load_multipleye", "load_onestop"})
+# What an export bundle takes: its options, and the trials their scope names.
+_BUNDLE_EXPORTS = frozenset(
+    {"AllTrials", "ExportOptions", "OneParticipant", "OneText", "OneTrial"}
+)
 _API_EXPORTS = (
     (frozenset(__all__) | _HELD_BACK_EXPORTS)
     - {"__version__", "main"}
     - _DATASET_EXPORTS
+    - _BUNDLE_EXPORTS
 )
 
 
@@ -102,6 +113,11 @@ def __getattr__(name: str):
         from . import datasets
 
         return getattr(datasets, name)
+    if name in _BUNDLE_EXPORTS:
+        # `api` first: it quiets Streamlit's warnings for a script with no app.
+        from . import api, export
+
+        return getattr(export, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 

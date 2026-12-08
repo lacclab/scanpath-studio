@@ -10390,18 +10390,11 @@ def _run_app() -> None:
     # — and it is enough: trial sorting, the trial labels and everything else
     # downstream discovers its columns from this frame, with no allowlist to
     # extend per surface.
-    if metadata_mod.active(metadata_mod.Grain.TEXT) is not None:
-        # Use the same recorded identity that the table's join report used.
-        by_reading = ["participant_id", "trial_id"]
-        combos = combos.drop(columns="text_id", errors="ignore").merge(
-            metadata_mod.unambiguous_readings(metadata_keys), on=by_reading, how="left"
-        )
-        if "unique_text_id" in combos:
-            combos["unique_text_id"] = combos["text_id"]
-    # One left-join per grain is what makes a metadata field behave like a
-    # field in the data, without broadcasting a table onto words or fixations.
-    for grain in metadata_mod.Grain:
-        combos = metadata_mod.project(metadata_mod.active(grain), combos)
+    combos = metadata_mod.joined_trials(
+        combos,
+        {grain: metadata_mod.active(grain) for grain in metadata_mod.Grain},
+        metadata_keys,
+    )
 
     # Land a shared/deep link on its exact `?trial_id=` (once) now that combos
     # exist — see _apply_url_trial_selection. Runs before the rail/tab widgets

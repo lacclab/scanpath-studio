@@ -585,7 +585,7 @@ def _snippet_source_script():
 
 
 def test_the_bundle_draws_and_writes_a_samples_only_trial(raw_gaze):
-    from scanpath_studio.export import ExportOptions, bulk_export
+    from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
     from scanpath_studio.utils import build_combo_options
 
     combos, _, _ = build_combo_options(raw_gaze)
@@ -593,23 +593,25 @@ def test_the_bundle_draws_and_writes_a_samples_only_trial(raw_gaze):
     # builder default.
     settings = {"show_raw_gaze": True}
     data, progress = bulk_export(
-        combos,
-        empty_words_frame(),
-        empty_fixations_frame(),
-        canvas_width=2560,
-        canvas_height=1440,
-        base_font_size=16,
-        font_family="Arial",
-        x_field="x",
-        y_field="y",
-        settings=settings,
-        options=ExportOptions(
+        ExportRequest(
+            combos,
+            empty_words_frame(),
+            empty_fixations_frame(),
+            canvas_width=2560,
+            canvas_height=1440,
+            base_font_size=16,
+            font_family="Arial",
+            x_field="x",
+            y_field="y",
+            settings=settings,
+            raw_gaze=raw_gaze,
+        ),
+        ExportOptions(
             include_png=False,
             include_svg=False,
             include_html=True,
             include_raw_gaze=True,
         ),
-        raw_gaze=raw_gaze,
     )
     assert not progress.errors, progress.errors
     names = zipfile.ZipFile(io.BytesIO(data)).namelist()
@@ -626,7 +628,7 @@ def test_the_bundle_exports_multipart_samples_one_screen_at_a_time(
     """A samples-only trial takes its screens from its samples, so each screen is
     its own folder and figure rather than both coordinate spaces pooled; a trial
     with fixations beside it keeps its own screens."""
-    from scanpath_studio.export import ExportOptions, bulk_export
+    from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
     from scanpath_studio.synthetic import make_multipart_synthetic_data
     from scanpath_studio.utils import build_combo_options
 
@@ -642,24 +644,26 @@ def test_the_bundle_exports_multipart_samples_one_screen_at_a_time(
         ignore_index=True,
     )
     data, progress = bulk_export(
-        combos,
-        words,
-        fixations,
-        canvas_width=2560,
-        canvas_height=1440,
-        base_font_size=16,
-        font_family="Arial",
-        x_field="x",
-        y_field="y",
-        settings={"show_raw_gaze": True},
-        options=ExportOptions(
+        ExportRequest(
+            combos,
+            words,
+            fixations,
+            canvas_width=2560,
+            canvas_height=1440,
+            base_font_size=16,
+            font_family="Arial",
+            x_field="x",
+            y_field="y",
+            settings={"show_raw_gaze": True},
+            raw_gaze=gaze,
+        ),
+        ExportOptions(
             include_png=False,
             include_svg=False,
             include_html=True,
             include_raw_gaze=True,
             include_plot_config=True,
         ),
-        raw_gaze=gaze,
     )
     assert not progress.errors, progress.errors
     assert progress.total_trials == 4
@@ -895,7 +899,7 @@ def test_multipart_samples_draw_one_screen_at_a_time(two_screen_raw_gaze):
 
 
 def test_screen_with_only_samples_is_listed_drawn_and_exported():
-    from scanpath_studio.export import ExportOptions, bulk_export
+    from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
     from scanpath_studio.synthetic import make_multipart_synthetic_data
 
     words, fix = make_multipart_synthetic_data()
@@ -931,18 +935,20 @@ def test_screen_with_only_samples_is_listed_drawn_and_exported():
     trace = next(t for t in fig.data if t.name == "Raw gaze")
     assert list(trace.customdata) == [0, 1]
     payload, progress = bulk_export(
-        api.list_trials(words, fix, raw_gaze=samples),
-        words,
-        fix,
-        canvas_width=800,
-        canvas_height=600,
-        base_font_size=16,
-        font_family="Arial",
-        x_field="x",
-        y_field="y",
-        settings={},
-        raw_gaze=samples,
-        options=ExportOptions(
+        ExportRequest(
+            api.list_trials(words, fix, raw_gaze=samples),
+            words,
+            fix,
+            canvas_width=800,
+            canvas_height=600,
+            base_font_size=16,
+            font_family="Arial",
+            x_field="x",
+            y_field="y",
+            settings={},
+            raw_gaze=samples,
+        ),
+        ExportOptions(
             include_png=False,
             include_svg=False,
             include_html=False,
@@ -965,7 +971,7 @@ def test_screen_with_only_samples_is_listed_drawn_and_exported():
 
 @pytest.mark.parametrize("combine", [False, True])
 def test_unassigned_rows_are_exported_exactly_once(combine):
-    from scanpath_studio.export import ExportOptions, bulk_export
+    from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
     from scanpath_studio.synthetic import example_import_tables
 
     words, events = api.load_scanpath_data(*example_import_tables(), names="canonical")
@@ -988,18 +994,20 @@ def test_unassigned_rows_are_exported_exactly_once(combine):
     ]
     combos = api.list_trials(words, events, raw_gaze=samples)
     payload, progress = bulk_export(
-        combos,
-        words,
-        events,
-        raw_gaze=samples,
-        canvas_width=800,
-        canvas_height=600,
-        base_font_size=16,
-        font_family="Arial",
-        x_field="x",
-        y_field="y",
-        settings={},
-        options=ExportOptions(
+        ExportRequest(
+            combos,
+            words,
+            events,
+            raw_gaze=samples,
+            canvas_width=800,
+            canvas_height=600,
+            base_font_size=16,
+            font_family="Arial",
+            x_field="x",
+            y_field="y",
+            settings={},
+        ),
+        ExportOptions(
             include_png=False,
             include_svg=False,
             include_html=False,

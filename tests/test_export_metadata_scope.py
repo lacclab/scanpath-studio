@@ -10,7 +10,14 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import api
-from scanpath_studio.export import ExportOptions, _rows_in_scope, bulk_export
+from scanpath_studio.export import (
+    ExportOptions,
+    ExportRequest,
+    OneTrial,
+    _rows_in_scope,
+    bulk_export,
+)
+from scanpath_studio.metadata import Grain
 
 
 def _reading(participant: str, trial: str, text: str):
@@ -40,30 +47,33 @@ def _metadata(trial_keyed_by_participant: bool) -> dict:
     if trial_keyed_by_participant:
         trials = {"participant_id": ["p1", "p2"], **trials}
     return {
-        "participant_metadata": pd.DataFrame(
+        Grain.PARTICIPANT: pd.DataFrame(
             {"participant_id": ["p1", "p2"], "age": [20, 50]}
         ),
-        "trial_metadata": pd.DataFrame(trials),
-        "text_metadata": pd.DataFrame(
+        Grain.TRIAL: pd.DataFrame(trials),
+        Grain.TEXT: pd.DataFrame(
             {"text_id": ["x1", "x2"], "genre": ["news", "opinion"]}
         ),
     }
 
 
-def _bundle_metadata(settings: dict, **options) -> dict[str, pd.DataFrame]:
+def _bundle_metadata(metadata: dict, **options) -> dict[str, pd.DataFrame]:
     combos, words, fixations = _corpus()
     data, progress = bulk_export(
-        combos,
-        words,
-        fixations,
-        canvas_width=1200,
-        canvas_height=800,
-        base_font_size=16,
-        font_family="Arial",
-        x_field="x",
-        y_field="y",
-        settings=settings,
-        options=ExportOptions(
+        ExportRequest(
+            combos,
+            words,
+            fixations,
+            canvas_width=1200,
+            canvas_height=800,
+            base_font_size=16,
+            font_family="Arial",
+            x_field="x",
+            y_field="y",
+            settings={},
+            metadata=metadata,
+        ),
+        ExportOptions(
             include_png=False,
             include_svg=False,
             include_plot_config=False,
@@ -85,9 +95,7 @@ def _bundle_metadata(settings: dict, **options) -> dict[str, pd.DataFrame]:
 def test_one_trial_bundle_holds_only_its_own_metadata(combine, keyed_by_participant):
     tables = _bundle_metadata(
         _metadata(keyed_by_participant),
-        scope="trial",
-        scope_participant="p1",
-        scope_trial="t1",
+        scope=OneTrial("p1", "t1"),
         combine_trials=combine,
     )
     assert tables["metadata/participants.csv"].to_dict("records") == [
@@ -113,9 +121,7 @@ def test_the_whole_pool_keeps_every_row():
 def test_column_opt_outs_still_apply_to_the_scoped_rows():
     tables = _bundle_metadata(
         _metadata(False),
-        scope="trial",
-        scope_participant="p2",
-        scope_trial="t2",
+        scope=OneTrial("p2", "t2"),
         metadata_fields=(),
         text_metadata_fields=("genre",),
     )
@@ -126,12 +132,12 @@ def test_column_opt_outs_still_apply_to_the_scoped_rows():
 
 
 def test_a_table_with_no_matching_row_is_left_out_not_shipped_whole():
-    settings = {
-        "participant_metadata": pd.DataFrame(
+    metadata = {
+        Grain.PARTICIPANT: pd.DataFrame(
             {"participant_id": ["someone_else"], "age": [33]}
         )
     }
-    assert "metadata/participants.csv" not in _bundle_metadata(settings)
+    assert "metadata/participants.csv" not in _bundle_metadata(metadata)
 
 
 def test_a_reader_scoped_trial_row_needs_the_whole_pair():

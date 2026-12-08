@@ -85,6 +85,8 @@ def combo_source(
     fixations: pd.DataFrame,
     words: pd.DataFrame,
     raw_gaze: pd.DataFrame | None = None,
+    *,
+    composite_cols: tuple[str, ...] | None = None,
 ) -> pd.DataFrame:
     """The frame the trial picker's combos are built from.
 
@@ -100,7 +102,8 @@ def combo_source(
     (the common case), so `build_combo_options` keys its cache on that frame
     itself. Otherwise it returns a small frame of identity rows —
     the first frame's, in their order, then each other table's own trials' —
-    which is all `build_combo_options` reads.
+    which is all `build_combo_options` reads. ``composite_cols`` are the
+    composite trial id's component columns, the open dataset's when left out.
     """
     tables = [f for f in (fixations, words, raw_gaze) if f is not None and not f.empty]
     if not tables:
@@ -108,7 +111,8 @@ def combo_source(
     primary, others = tables[0], tuple(f for f in tables[1:] if names_readings(f))
     if not others:
         return primary
-    composite_cols = tuple(st.session_state.get("_composite_trial_columns") or [])
+    if composite_cols is None:
+        composite_cols = tuple(st.session_state.get("_composite_trial_columns") or [])
     cache_key = (frame_fingerprint(primary), *map(frame_fingerprint, others))
     combined = _combo_source_union(primary, others, composite_cols, cache_key=cache_key)
     if combined is None:

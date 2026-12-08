@@ -336,22 +336,24 @@ def test_extract_portable_bundle_preserves_original_ids(tmp_path):
     import re
     import zipfile
 
-    from scanpath_studio.export import bulk_export
+    from scanpath_studio.export import ExportRequest, bulk_export
 
     readers = ["CON", "_CON", "LPT¹.txt", "run.", "run", "clock?"]
     combos = pd.DataFrame({"participant_id": readers, "trial_id": ["t"] * len(readers)})
     payload, _ = bulk_export(
-        combos,
-        pd.DataFrame(),
-        combos.assign(x=1, y=1),
-        settings={},
-        canvas_width=100,
-        canvas_height=100,
-        base_font_size=12,
-        font_family="Arial",
-        x_field="x",
-        y_field="y",
-        options=ExportOptions(
+        ExportRequest(
+            combos,
+            pd.DataFrame(),
+            combos.assign(x=1, y=1),
+            settings={},
+            canvas_width=100,
+            canvas_height=100,
+            base_font_size=12,
+            font_family="Arial",
+            x_field="x",
+            y_field="y",
+        ),
+        ExportOptions(
             include_png=False,
             include_svg=False,
             include_fixations=True,
@@ -493,9 +495,9 @@ def test_the_contents_preview_is_planned_once_per_choice(monkeypatch):
 
     planned = []
 
-    def plan(*args, **kwargs):
-        planned.append(kwargs["options"].path_pattern)
-        return real(*args, **kwargs)
+    def plan(request, options):
+        planned.append(options.path_pattern)
+        return real(request, options)
 
     real = tabs.bundle_contents
     monkeypatch.setattr(tabs, "bundle_contents", plan)

@@ -808,6 +808,31 @@ def project(
     return out
 
 
+def joined_trials(
+    combos: pd.DataFrame,
+    tables: Mapping[Grain, MetadataTable | None],
+    readings: pd.DataFrame | None,
+) -> pd.DataFrame:
+    """``combos`` (one row per trial) with every attached table's fields.
+
+    One left-join per grain, so a metadata field behaves like a field in the
+    data without being broadcast onto the words or fixations. A text table
+    joins on the recorded text of each reading in ``readings``
+    (:func:`recording_keys`), the identity its join report used, so the
+    trials' ``text_id`` is taken from there first.
+    """
+    if tables.get(Grain.TEXT) is not None and readings is not None:
+        by_reading = ["participant_id", "trial_id"]
+        combos = combos.drop(columns="text_id", errors="ignore").merge(
+            unambiguous_readings(readings), on=by_reading, how="left"
+        )
+        if "unique_text_id" in combos:
+            combos["unique_text_id"] = combos["text_id"]
+    for grain in Grain:
+        combos = project(tables.get(grain), combos)
+    return combos
+
+
 def options_for(table: MetadataTable | None, name: str) -> list[str]:
     """Sorted distinct values of a categorical field, for a multiselect.
 
@@ -1268,7 +1293,12 @@ dataset_payloads = STORE.by_dataset
 
 
 def pattern_rows(
-    participant: object, trial: object, text_id: object = None, *, prefix: str = ""
+    participant: object,
+    trial: object,
+    text_id: object = None,
+    *,
+    prefix: str = "",
+    tables: Mapping[Grain, MetadataTable | None] | None = None,
 ) -> dict[str, dict[str, object]]:
     """This trial's row of every attached metadata table.
 
@@ -1276,7 +1306,9 @@ def pattern_rows(
     tables that are attached, each with every registered field (a reader, trial
     or text the table does not mention gets ``None`` values, so the field still
     exists and a pattern naming it still validates). What
-    ``export.table_pattern_fields`` turns into ``{trials.font_size}``.
+    ``export.table_pattern_fields`` turns into ``{trials.font_size}``. The
+    tables are the session's (``prefix`` names a comparison's), or ``tables``
+    when given, as a script attaches them.
     """
     ids = {
         Grain.PARTICIPANT: (participant,),
@@ -1285,7 +1317,7 @@ def pattern_rows(
     }
     rows: dict[str, dict[str, object]] = {}
     for grain in Grain:
-        table = active(grain, prefix)
+        table = active(grain, prefix) if tables is None else tables.get(grain)
         if table is None:
             continue
         key = ids[grain]

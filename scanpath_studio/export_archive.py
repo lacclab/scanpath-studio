@@ -171,7 +171,7 @@ def build_download(build, *args, **kwargs):
             closing(_PartWriter(bundle)) as writer,
             zipfile.ZipFile(writer, "w", zipfile.ZIP_DEFLATED) as archive,
         ):
-            result, progress = build(*args, _archive=archive, **kwargs)
+            result, progress = build(*args, sink=archive, **kwargs)
         if result is not None:  # A retry with no failures keeps its existing bundle.
             return result, progress
         if bundle.size <= _SMALL_ZIP:

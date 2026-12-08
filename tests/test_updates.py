@@ -471,7 +471,7 @@ def test_about_without_the_desktop_updater_says_nothing_of_an_update(monkeypatch
     assert not any("Updated from" in caption.value for caption in at.caption)
     at.button(key="about_check_updates").click().run()
     assert not at.exception, at.exception
-    # the command that updates this install, as without the updater before
+    # the command that updates a pip install
     assert any(code.language == "bash" and code.value for code in at.code)
     assert not [b for b in at.button if b.key == "about_update_restart"]
 

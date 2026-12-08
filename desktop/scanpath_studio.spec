@@ -42,9 +42,9 @@ datas += collect_data_files("scanpath_studio", include_py_files=True)
 hiddenimports += collect_submodules("scanpath_studio")
 
 # The desktop app's own updater is not in the PyPI package: it is the
-# top-level module desktop_update.py beside this spec, found through `pathex`
-# below. Named here because the launcher imports it inside functions, and the
-# app inside a `try`, since a pip install has none.
+# top-level module desktop_update.py beside this spec. It is named here, and
+# its folder put on `pathex` below, so the bundle keeps it whatever the
+# launcher's and the app's imports look like; `launcher.selfcheck` imports it.
 hiddenimports += ["desktop_update"]
 
 # Streamlit serves its frontend from package data, resolves its own version

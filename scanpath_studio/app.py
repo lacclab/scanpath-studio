@@ -420,7 +420,10 @@ try:
     # alone, as a top-level module beside its launcher. A pip install, a
     # checkout and the hosted demo have none, and no install it could update.
     import desktop_update
-except ImportError:
+except ModuleNotFoundError as exc:
+    # Only its own absence: a dependency missing inside it still fails loudly.
+    if exc.name != "desktop_update":
+        raise
     desktop_update = None
 
 if TYPE_CHECKING:  # pragma: no cover - typing only

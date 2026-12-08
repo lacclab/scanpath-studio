@@ -85,8 +85,8 @@ from .constants import (
     compare_palette_color,
 )
 
-# Re-exported: the published gallery's "Across the experiment" recipe imports
-# the trend chart from this module.
+# Re-exported: scripts copied from the gallery's "Across the experiment" recipe
+# import the trend chart from this module.
 from .corpus_figures import make_trend_figure  # noqa: F401
 from .figure_fields import FigureSettings, choice_key
 from .figure_fields import parse as parse_field

@@ -436,6 +436,8 @@ def selfcheck() -> int:
     # custom component, …): the boot test's health check passes before the app
     # script ever runs, so a module missing from the freeze would otherwise
     # only surface on the first real page load.
+    import desktop_update  # noqa: F401 — the app shows no updater without it
+
     import scanpath_studio.app  # noqa: F401
     from scanpath_studio import api
     from scanpath_studio.html_embed import PLOTLYJS_FILENAME, plotlyjs_dir

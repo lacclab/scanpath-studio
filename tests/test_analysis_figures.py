@@ -567,3 +567,10 @@ class TestNoDataFallbacks:
             np.array([np.nan, np.nan]), **_FW
         )
         assert "no data" in (fig.layout.title.text or "").lower()
+
+
+def test_the_trend_chart_still_imports_from_plots():
+    """Scripts copied from the gallery import it from there."""
+    from scanpath_studio import corpus_figures, plots
+
+    assert plots.make_trend_figure is corpus_figures.make_trend_figure

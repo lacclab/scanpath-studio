@@ -449,7 +449,8 @@ it (see *Experimental features*).
 
 1. Add a `make_*_figure` function in `plots.py` using the helpers
    `_compute_axis_ranges`, `_compute_marker_sizes`, `_saccade_segments`,
-   `_add_word_label_trace`.
+   `_add_word_label_trace` — or, for a Corpus Analysis chart over many
+   readings, in `corpus_figures.py`.
 2. Wire it into a view in `tabs.py` (spatial figures through
    `tabs._render_true_scale_chart`, never `st.plotly_chart`).
 3. Add a smoke test in `tests/test_smoke.py` that builds the figure against

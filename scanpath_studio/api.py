@@ -619,6 +619,8 @@ class ScanpathData(tuple):
     the internal names, the same for every dataset.
     """
 
+    column_names: dict[str, ColumnNames]
+
     def __new__(cls, words, fixations, column_names=None):
         data = super().__new__(cls, (words, fixations))
         data.column_names = dict(column_names or {})

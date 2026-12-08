@@ -1383,7 +1383,7 @@ class TestCrossDatasetCompareFlow:
     """
 
     def test_comparing_against_another_dataset_renders(self):
-        from scanpath_studio.compare_source import COMPARE_SOURCE_KEY
+        from scanpath_studio.data_source import COMPARE_SOURCE_KEY
 
         at = _boot()
         assert not at.exception, at.exception
@@ -1412,7 +1412,7 @@ class TestCrossDatasetCompareFlow:
         )
 
     def test_upload_named_this_dataset_selects_its_own_reading(self):
-        from scanpath_studio.compare_source import COMPARE_SOURCE_KEY
+        from scanpath_studio.data_source import COMPARE_SOURCE_KEY
         from scanpath_studio.synthetic import (
             make_synthetic_fixations,
             make_synthetic_words,
@@ -1440,8 +1440,8 @@ class TestCrossDatasetCompareFlow:
     @pytest.mark.parametrize("custom_labels", [False, True], ids=["default", "custom"])
     def test_renamed_datasets_in_the_plotted_legend(self, monkeypatch, custom_labels):
         from scanpath_studio import tabs
-        from scanpath_studio.compare_source import COMPARE_SOURCE_KEY
         from scanpath_studio.constants import DATASET_ALIASES_KEY, DEMO_CHOICE
+        from scanpath_studio.data_source import COMPARE_SOURCE_KEY
         from scanpath_studio.synthetic import (
             make_synthetic_fixations,
             make_synthetic_words,
@@ -1492,7 +1492,7 @@ class TestCrossDatasetCompareFlow:
         assert list(traces[b_label].x) == fixations["x"].tolist()
 
     def test_overlay_resolves_to_a_split_layout_without_losing_the_choice(self):
-        from scanpath_studio.compare_source import COMPARE_SOURCE_KEY
+        from scanpath_studio.data_source import COMPARE_SOURCE_KEY
 
         at = _boot()
         at.session_state["single_compare_toggle"] = True
@@ -1513,7 +1513,7 @@ class TestCrossDatasetCompareFlow:
         """The co-replay has no split layout and shows A alone, so its warning
         must not borrow the static figure's "shown side by side instead" (which
         the gate's reason does not carry)."""
-        from scanpath_studio.compare_source import COMPARE_SOURCE_KEY
+        from scanpath_studio.data_source import COMPARE_SOURCE_KEY
 
         at = _boot()
         at.session_state["single_compare_toggle"] = True
@@ -1536,7 +1536,7 @@ class TestCrossDatasetCompareFlow:
         assert "sps.animate_scanpath(" in code.python and "trial_b=" not in code.python
 
     def test_bs_filters_do_not_disturb_the_main_pool(self):
-        from scanpath_studio.compare_source import COMPARE_SOURCE_KEY
+        from scanpath_studio.data_source import COMPARE_SOURCE_KEY
 
         at = _boot()
         at.session_state["single_compare_toggle"] = True

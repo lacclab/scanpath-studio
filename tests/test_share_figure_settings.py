@@ -122,7 +122,7 @@ def test_a_value_the_widget_refuses_is_ignored_with_a_warning(param, value):
     ]
 
 
-def test_numbers_are_clamped_to_their_widgets():
+def test_invalid_colorbar_angle_is_skipped_and_widget_threshold_clamped():
     at = AppTest.from_function(_link_app)
     at.query_params["colorbar_tickangle"] = "500"
     at.query_params["fixclass_short_threshold_ms"] = "0"
@@ -131,7 +131,8 @@ def test_numbers_are_clamped_to_their_widgets():
     at.run(timeout=30)
     assert not at.exception, at.exception
     seeded = at.session_state["_seeded"]
-    assert seeded["global_fixation_colorbar_tickangle"] == 90
+    assert seeded["global_fixation_colorbar_tickangle"] is None
+    assert any("invalid colorbar_tickangle=500" in w.value for w in at.warning)
     assert seeded["global_fixclass_short_threshold_ms"] == 1
     assert seeded["single_playback_speed"] == 2.0
     assert seeded["global_fixation_colorbar_orientation"] == "Horizontal"

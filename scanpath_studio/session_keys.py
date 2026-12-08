@@ -556,7 +556,7 @@ COMPARE_SCREEN_PARAM = "cmp_screen"
 #: warning fires rather than the widget wedging on an option it has never heard of.
 COMPARE_LAYOUT_PARAM = "cmp_layout"
 COMPARE_STIMULUS_PARAM = "cmp_stimulus"
-#: Widget key holding the picked comparison dataset (`tabs`/`compare_source`).
+#: Widget key holding the picked comparison dataset (`tabs`/`data_source`).
 COMPARE_SOURCE_STATE_KEY = "cmp_dataset"
 # Upload names are nonempty. The empty option always selects A’s source.
 SAME_DATASET = ""

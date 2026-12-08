@@ -456,7 +456,7 @@ def test_cross_dataset_comparison_scopes_b_to_its_own_chosen_screen():
     `source is not None`) — each screen its own coordinate space, silently
     mixed into one frame. B choosing its own screen applies regardless of
     `source`, so a cross-dataset B is scoped exactly like a same-dataset one."""
-    from scanpath_studio.compare_source import SecondaryDataset
+    from scanpath_studio.data_source import SecondaryDataset
     from scanpath_studio.experimental_setup import SetupSnapshot
 
     words, fixations = make_multipart_synthetic_data()

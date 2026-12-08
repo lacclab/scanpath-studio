@@ -94,14 +94,14 @@ def test_compare_looks_in_the_download_folder_too(monkeypatch, tmp_path):
     after every restart), so it has to default to the same folder."""
     import streamlit as st
 
-    from scanpath_studio import compare_source
+    from scanpath_studio import data_source
 
     monkeypatch.setenv(DOWNLOAD_DIR_ENV, str(tmp_path))
     for key in ("potec_dir", "onestop_public_dir", "onestop_variant"):
         st.session_state.pop(key, None)
-    root, _ = compare_source._public_location("PoTeC — Potsdam Textbook Corpus")
+    root = data_source.Public("PoTeC — Potsdam Textbook Corpus").location()
     assert root == str(tmp_path / "PoTeC")
-    root, _ = compare_source._public_location(app.ONESTOP_REGIME_CHOICES["repeated"])
+    root = data_source.Public(app.ONESTOP_REGIME_CHOICES["repeated"]).location()
     assert root == str(tmp_path / "OneStop")
 
 

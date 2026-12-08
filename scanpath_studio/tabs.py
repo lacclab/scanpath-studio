@@ -125,15 +125,6 @@ from scanpath_studio.column_names import (
     stored_source_recipe,
 )
 from scanpath_studio.column_names import active as active_column_names
-from scanpath_studio.compare_source import (
-    COMPARE_SOURCE_KEY,
-    COMPARE_SOURCE_RESOLVED_KEY,
-    THIS_DATASET,
-    SecondaryDataset,
-    load_secondary_dataset,
-    secondary_dataset_options,
-    snapshot_for,
-)
 from scanpath_studio.computations import measure_description, measure_entry
 from scanpath_studio.constants import (
     AUTHOR_CHOICE,
@@ -309,6 +300,15 @@ from scanpath_studio.data import (
     with_onset_provenance,
 )
 from scanpath_studio.data_fields import ALTERNATIVES, BROUGHT_MEASURES, FIELD, TableKind
+from scanpath_studio.data_source import (
+    COMPARE_SOURCE_KEY,
+    COMPARE_SOURCE_RESOLVED_KEY,
+    THIS_DATASET,
+    SecondaryDataset,
+    load_secondary_dataset,
+    secondary_dataset_options,
+    snapshot_for,
+)
 from scanpath_studio.debug_log import timed
 from scanpath_studio.export import (
     DEFAULT_PRINT_DPI,
@@ -4796,7 +4796,7 @@ def _compare_setups(
     provenance is one corpus's either way, so there is no caveat to add.
 
     For a cross-dataset pair both snapshots go through
-    `compare_source.snapshot_for`, deliberately: A's live ``global_*`` canvas
+    `data_source.snapshot_for`, deliberately: A's live ``global_*`` canvas
     keys describe whichever dataset is active, so resolving A one way and B
     another would report different provenance for the *same* corpus depending on
     which side of the comparison it landed on — and the predicate gates on
@@ -6887,14 +6887,14 @@ def render_single_trial_tab(
     animate = animate_requested and trial_has_fixations
     compare_requested = st.session_state.setdefault(SINGLE_COMPARE_TOGGLE, False)
     compare_participant, compare_trial = None, None
-    compare_source: SecondaryDataset | None = None
+    data_source: SecondaryDataset | None = None
     compare_pool: SecondaryDataset | None = None
     selected_compare_screen: str | None = None
     compare_screen_canvas = None
     compare_screen_error = ""
     if compare_requested and trial_has_fixations:
         with compare_slot:
-            compare_participant, compare_trial, compare_source, compare_pool = (
+            compare_participant, compare_trial, data_source, compare_pool = (
                 _render_compare_selector(
                     combos,
                     selected_participant,
@@ -6933,8 +6933,8 @@ def render_single_trial_tab(
                 compare_fixations_pool, compare_participant, compare_trial
             )
             compare_samples = (
-                compare_source.raw_gaze
-                if compare_source is not None
+                data_source.raw_gaze
+                if data_source is not None
                 else raw_gaze_all
                 if raw_gaze_all is not None
                 else raw_gaze
@@ -6976,7 +6976,7 @@ def render_single_trial_tab(
         compare_participant,
         compare_trial,
         selected_compare_screen,
-        source=compare_source,
+        source=data_source,
         # A's corpus, so a cross-dataset pair names both sides.
         primary_dataset=current_dataset_name(),
         # Only the static comparison can draw B's samples. The *unfiltered*
@@ -7727,8 +7727,8 @@ def render_single_trial_tab(
     if comparing:
         figure_settings["fixation_flags_b"] = compare_b_filters()["fixation_flags"]
     source_names = [st.session_state.get("data_source_choice")]
-    if comparing and compare_source is not None:
-        source_names.append(compare_source.name)
+    if comparing and data_source is not None:
+        source_names.append(data_source.name)
     detected_reasons = illustration_reasons(
         {
             **viz_settings,
@@ -7787,8 +7787,8 @@ def render_single_trial_tab(
         color_categories=_dataset_color_categories(
             figure_settings.get("color_by"),
             fixations_all,
-            compare_source.fixations
-            if comparing and cross_dataset and compare_source is not None
+            data_source.fixations
+            if comparing and cross_dataset and data_source is not None
             else None,
         ),
     )
@@ -7894,8 +7894,8 @@ def render_single_trial_tab(
                 # read off the *unfiltered* samples: B's pool
                 # ignores A's filters, so A's `raw_gaze` can lack B.
                 b_samples = (
-                    compare_source.raw_gaze
-                    if compare_source is not None
+                    data_source.raw_gaze
+                    if data_source is not None
                     else raw_gaze
                     if raw_gaze_all is None
                     else raw_gaze_all
@@ -7936,8 +7936,8 @@ def render_single_trial_tab(
                         gaze_samples=b_gaze_samples,
                         participant=compare_participant,
                         names=(
-                            across_tables(compare_source.column_names)
-                            if compare_source is not None
+                            across_tables(data_source.column_names)
+                            if data_source is not None
                             else None
                         ),
                         trial_shown=trial_id_shown(

@@ -24,8 +24,9 @@ The two back ends are not symmetric: the Python API takes every figure keyword
 as itself, while the CLI spells each one as a flag. :data:`_CLI_EMITTERS` is
 that mapping: generated from `figure_fields` for the options in
 :data:`FIELD_FLAGS` (which `cli` builds the same flags from), written by hand
-for the rest — the flags not spelled after their option, the composites, and
-the few whose value needs its own spelling. Anything a snippet needs but the CLI
+for the rest — the flags not spelled after their option, the composites, the
+few whose value needs its own spelling, and the comparison's and the replay's
+own call arguments. Anything a snippet needs but the CLI
 cannot say comes back in :attr:`ReproductionCode.cli_unsupported` — a live
 audit of the four-surface rule rather than a silent drop. Every figure
 option has a flag, so the list is empty unless an option is added without one,
@@ -1545,8 +1546,9 @@ def _num(value) -> str:
 
 #: figure-setting key → the ``render`` argv it becomes, for the options whose
 #: flag is written by hand: the flags not spelled after their option, the
-#: composites, and the few whose value needs its own spelling on a command
-#: line. Every other option's emitter is generated from its `figure_fields`
+#: composites, the few whose value needs its own spelling on a command line,
+#: and the comparison's and the replay's own call arguments. Every other
+#: option's emitter is generated from its `figure_fields`
 #: entry (:data:`FIELD_FLAGS`).
 _EMITTERS_BY_HAND: dict[str, Any] = {
     # The co-animation names its two trace labels as loose keywords, so

@@ -197,8 +197,10 @@ def test_a_whole_number_flag_refuses_anything_but_a_whole_number(flag, text):
 )
 @pytest.mark.parametrize("text", ["inf", "-inf", "nan", "big"])
 def test_a_number_flag_refuses_anything_but_a_finite_number(flag, text):
+    # `flag=value`, so argparse hands "-inf" to the flag rather than reading it
+    # as an option of its own.
     with pytest.raises(SystemExit):
-        cli._render_parser().parse_args([flag, text])
+        cli._render_parser().parse_args([f"{flag}={text}"])
 
 
 @pytest.mark.parametrize(

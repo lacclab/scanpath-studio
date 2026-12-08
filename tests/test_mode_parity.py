@@ -218,12 +218,23 @@ def _animate(viz: dict, monkeypatch, *, drift_corrected: bool = False, dual=Fals
     # on the first spy and both dicts fill up.
     real = plots.build_scanpath_replay
 
-    def spy(words, fixations, settings, fixations_b, words_b, anim_key):
+    def spy(
+        words,
+        fixations,
+        settings,
+        fixations_b,
+        words_b,
+        anim_key,
+        _raw_gaze=None,
+        _raw_gaze_b=None,
+    ):
         kwargs = {"settings": settings, "fixations_b": fixations_b, "words_b": words_b}
         seen.update(vars(settings))
         seen.update(kwargs)
         seen["_fixations"] = fixations
-        return real(words, fixations, **kwargs)
+        return real(
+            words, fixations, raw_gaze=_raw_gaze, raw_gaze_b=_raw_gaze_b, **kwargs
+        )
 
     # The build is cached, so spy on the cached wrapper (bypassing the
     # cache): a builder spy would see nothing on a hit from an earlier test.
@@ -634,7 +645,16 @@ class TestDriftCorrectionReachesEveryPath:
             seen["static"].append((words, fixations))
             return real_static(words, fixations, settings, raw_gaze, fig_key)
 
-        def anim(words, fixations, settings, fixations_b, words_b, anim_key):
+        def anim(
+            words,
+            fixations,
+            settings,
+            fixations_b,
+            words_b,
+            anim_key,
+            _raw_gaze=None,
+            _raw_gaze_b=None,
+        ):
             kwargs = {
                 "settings": settings,
                 "fixations_b": fixations_b,
@@ -642,7 +662,9 @@ class TestDriftCorrectionReachesEveryPath:
             }
             flattened = {**vars(settings), **kwargs}
             seen["anim"].append((words, fixations, flattened))
-            return real_anim(words, fixations, **kwargs)
+            return real_anim(
+                words, fixations, raw_gaze=_raw_gaze, raw_gaze_b=_raw_gaze_b, **kwargs
+            )
 
         def compare(words, fixations, trials, settings, raw_gaze, fig_key):
             seen["compare"].append((words, fixations, *trials))

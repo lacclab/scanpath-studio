@@ -1380,8 +1380,8 @@ def _render_parser() -> argparse.ArgumentParser:
         help="The Raw gaze table to draw under the fixations, in the formats "
         "--fixations reads and auto-detected the same way. Several paths, or a "
         "quoted glob, are stacked into one table. Drawn on static figures and "
-        "comparisons, where each scanpath's samples take its "
-        "color, but not with --animate. As the only input it is the dataset: "
+        "comparisons. With --animate, samples with recorded timestamps play on "
+        "the reading clock. As the only input it is the dataset: "
         "its trials are listed and drawn as recorded, and no fixations are "
         "detected from the samples.",
     )
@@ -1542,6 +1542,10 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     _add_field_flags(
         viz,
+        "gaze_history",
+        "gaze_trail_ms",
+        "gaze_hold",
+        "gaze_fade",
         "grow_fixations",
         "fade_fixations",
         "grow_start",
@@ -2032,6 +2036,29 @@ def _listed(table: pd.DataFrame, column_names: dict) -> pd.DataFrame:
     return _cn.as_written(table, _cn.across_tables(column_names).identity())
 
 
+def _load_compare_samples(api, args, cross_dataset):
+    raw_gaze_b = None
+    if args.compare_raw_gaze:
+        if not cross_dataset:
+            raise SystemExit(
+                "--compare-raw-gaze is the second dataset's raw gaze; pass "
+                "--compare-words/--compare-fixations too, or use "
+                "--raw-gaze, which covers both scanpaths of one dataset."
+            )
+        try:
+            raw_gaze_b = api.load_raw_gaze(
+                args.compare_raw_gaze,
+                raw_gaze_schema=_compare_schemas(args).get("raw_gaze_schema"),
+                names="canonical",
+            )
+        except (ValueError, FileNotFoundError, OSError) as exc:
+            raise SystemExit(
+                "--compare-raw-gaze: "
+                + _load_error_message(exc, schema_flags=_COMPARE_SCHEMA_FLAGS)
+            )
+    return raw_gaze_b
+
+
 def _compare_animation_frames(api, args, words, fixations, canvas) -> dict:
     """`animate_scanpath`'s keywords for scanpath B of a dual co-animation.
 
@@ -2043,24 +2070,22 @@ def _compare_animation_frames(api, args, words, fixations, canvas) -> dict:
     data.
     """
     from .data import respell_reading, trial_keys
-    from .utils import extract_trial
 
     participant_b, trial_b = args.compare_ids
     words_b, fixations_b, cross_dataset = _compare_second_dataset(
         api, args, words, fixations
     )
-    # An id spelled before composite ids escaped a `_` in a part still finds B.
+    if args.compare_raw_gaze and not cross_dataset:
+        # A separate samples-only recording can supply B on its own.
+        words_b, fixations_b = words.iloc[:0], fixations.iloc[:0]
+        cross_dataset = True
+    samples_b = _load_compare_samples(api, args, cross_dataset)
     participant_b, trial_b = respell_reading(
         participant_b, trial_b, trial_keys(fixations_b)
     )
-    trial_words_b = extract_trial(words_b, participant_b, trial_b)
-    trial_fix_b = extract_trial(fixations_b, participant_b, trial_b)
-    if trial_fix_b.empty:
-        raise SystemExit(
-            f"No fixations for the compared scanpath participant={participant_b!r}, "
-            f"trial={trial_b!r}. Use --list-trials to see the available pairs."
-        )
-    frames = {"words_b": trial_words_b, "fixations_b": trial_fix_b}
+    frames = {"trial_b": (participant_b, trial_b)}
+    if cross_dataset:
+        frames.update(words_b=words_b, fixations_b=fixations_b, raw_gaze_b=samples_b)
     if args.compare_screen is not None:
         frames["screen_b"] = args.compare_screen
     if cross_dataset:
@@ -2414,11 +2439,9 @@ def _print_reproduction_code(
     # so `overrides` holds the layer only when it is off (`--no-raw-gaze`, or
     # `--illustration` over fixations). So does `compare_scanpaths` — whose
     # samples may all be B's.
-    draws_b = mode is Mode.COMPARISON and bool(args.compare_raw_gaze)
-    if not mode.animates:
-        settings["show_raw_gaze"] = (raw_gaze or draws_b) and overrides.get(
-            "show_raw_gaze"
-        ) is not False
+    settings["show_raw_gaze"] = bool(raw_gaze or args.compare_raw_gaze) and (
+        overrides.get("show_raw_gaze") is not False
+    )
     # The replay-only options are passed to `animate_scanpath` beside the
     # overrides rather than through them, so they never reach `settings` on
     # their own — without this, a silent drop of real
@@ -2437,7 +2460,9 @@ def _print_reproduction_code(
     compare = None
     if mode.compares:
         compare_participant, compare_trial = args.compare_ids
-        second = bool(args.compare_words or args.compare_fixations)
+        second = bool(
+            args.compare_words or args.compare_fixations or args.compare_raw_gaze
+        )
         compare = cs.CompareTarget(
             participant=compare_participant,
             trial=compare_trial,
@@ -2463,6 +2488,10 @@ def _print_reproduction_code(
                 else None
             ),
             primary_raw_gaze=raw_gaze,
+            samples_only=bool(
+                args.compare_raw_gaze
+                and not (args.compare_words or args.compare_fixations)
+            ),
             # The mappings this run read B's tables with.
             schemas=_compare_schemas(args) if second else {},
         )
@@ -2825,7 +2854,6 @@ def _saved_render_args(
         defaults["sample"] = True
     if (
         (args.sample or defaults.get("sample"))
-        and not (args.animate or view.mode.animates)
         and view.settings.get("show_raw_gaze")
         and not args.raw_gaze
         and args.show_raw_gaze is not False
@@ -2852,9 +2880,13 @@ def _saved_render_args(
         if other.canvas:
             defaults["compare_canvas"] = f"{other.canvas[0]}x{other.canvas[1]}"
         if other.dataset:
-            if not (args.compare_words or args.compare_fixations):
+            if not (
+                args.compare_words
+                or args.compare_fixations
+                or (view.mode.animates and args.compare_raw_gaze)
+            ):
                 parser.error(
-                    f"--settings: pass --compare-words or --compare-fixations for scanpath B's dataset {other.dataset!r}."
+                    f"--settings: supply the tables for scanpath B's dataset {other.dataset!r}."
                 )
             defaults["compare_dataset_name"] = other.dataset
     parser.set_defaults(**defaults)
@@ -2948,7 +2980,7 @@ def render(argv: list[str]) -> None:
     if args.sample_raw_gaze and args.raw_gaze:
         raise SystemExit("Pass --raw-gaze PATH or --sample-raw-gaze, not both.")
     if args.show_raw_gaze is False and not (
-        args.raw_gaze or args.sample_raw_gaze or saved_view
+        args.raw_gaze or args.sample_raw_gaze or args.compare_raw_gaze or saved_view
     ):
         print(
             "Warning: --no-raw-gaze hides the raw-gaze layer, and no --raw-gaze "
@@ -3083,11 +3115,19 @@ def render(argv: list[str]) -> None:
         )
     if isinstance(output, Video) and not mode.animates:
         raise SystemExit("A .gif or .mp4 is a replay: add --animate.")
-    if mode.animates and args.show_fixations is False and args.show_saccades is False:
+    if (
+        mode.animates
+        and args.show_fixations is False
+        and args.show_saccades is False
+        and not (
+            args.show_raw_gaze is not False
+            and (args.raw_gaze or args.sample_raw_gaze or args.compare_raw_gaze)
+        )
+    ):
         raise SystemExit(
             "--animate with --no-fixations and --no-saccades leaves nothing to "
             "replay: the replay draws the fixations and the saccades between "
-            "them, and no heatmap or raw gaze. Drop one of the two, or drop "
+            "them. Supply timestamped raw gaze, drop one of the two flags, or drop "
             "--animate for a static figure."
         )
     # The connectors draw *between* the original and corrected y, so on
@@ -3295,24 +3335,12 @@ def render(argv: list[str]) -> None:
             & (fixations["trial_id"].astype(str) == str(trial))
         ).any()
     )
-    if trial_fixations_missing:
-        # Say it in the command's own terms before the API says it in
-        # Python's. Both modes are made of fixations, and none are detected
-        # from the samples. Decided for this trial, not the dataset.
-        for flag, draws, given in (
-            ("--animate", "draws", mode.animates),
-            (
-                "--compare-participant and --compare-trial",
-                "draw",
-                mode.compares,
-            ),
-        ):
-            if given:
-                raise SystemExit(
-                    f"{flag} {draws} fixations, and this trial has none — only "
-                    "raw gaze samples, which Scanpath Studio does not turn into "
-                    f"fixations. Drop {flag} to draw the samples."
-                )
+    if trial_fixations_missing and mode is Mode.COMPARISON:
+        raise SystemExit(
+            "--compare-participant and --compare-trial draw fixations, and this trial "
+            "has only raw gaze samples, which Scanpath Studio does not turn into fixations. "
+            "Use --animate to replay the samples."
+        )
     against = (
         f", compared with participant={args.compare_ids[0]!r} trial={args.compare_ids[1]!r}"
         if args.compare_ids
@@ -3515,11 +3543,8 @@ def render(argv: list[str]) -> None:
                 ignored.append("drift_correction")
             if args.drift_connectors:
                 ignored.append("drift_connectors")
-            # Raw gaze is a `plot_scanpath` frame; the replay draws none.
             if raw_gaze is not None:
-                ignored.append("raw_gaze")
-            if args.compare_raw_gaze:
-                ignored.append("compare_raw_gaze")
+                anim_kwargs["raw_gaze"] = raw_gaze
             if ignored:
                 print(
                     f"Warning: --animate cannot draw these, ignoring them: "
@@ -3594,25 +3619,7 @@ def render(argv: list[str]) -> None:
             loaded_b, loaded_fix_b, cross_dataset = _compare_second_dataset(
                 api, args, words, fixations
             )
-            raw_gaze_b = None
-            if args.compare_raw_gaze:
-                if not cross_dataset:
-                    raise SystemExit(
-                        "--compare-raw-gaze is the second dataset's raw gaze; pass "
-                        "--compare-words/--compare-fixations too, or use "
-                        "--raw-gaze, which covers both scanpaths of one dataset."
-                    )
-                try:
-                    raw_gaze_b = api.load_raw_gaze(
-                        args.compare_raw_gaze,
-                        raw_gaze_schema=_compare_schemas(args).get("raw_gaze_schema"),
-                        names="canonical",
-                    )
-                except (ValueError, FileNotFoundError, OSError) as exc:
-                    raise SystemExit(
-                        "--compare-raw-gaze: "
-                        + _load_error_message(exc, schema_flags=_COMPARE_SCHEMA_FLAGS)
-                    )
+            raw_gaze_b = _load_compare_samples(api, args, cross_dataset)
             # None keeps `compare_scanpaths` on its same-dataset path, which is
             # what skips the namespacing.
             words_b = loaded_b if cross_dataset else None
@@ -4658,6 +4665,10 @@ _EXPORT_SKIPPED_FLAGS = frozenset(
         "fade_fixations",
         "fade_opacity",
         "fix_index_range",
+        "gaze_history",
+        "gaze_trail_ms",
+        "gaze_hold",
+        "gaze_fade",
         "frame_cap",
         "grow_fixations",
         "grow_start",
@@ -5013,12 +5024,9 @@ def _field_list(value: str | None) -> tuple[str, ...] | None:
 
 
 def _use_sample_gaze(args: argparse.Namespace) -> bool:
-    """The explicit demo table, or the demo samples requested by a visible still layer."""
+    """The explicit demo table, or the demo samples requested by a visible raw-gaze layer."""
     return args.sample_raw_gaze or bool(
-        args.sample
-        and args.show_raw_gaze
-        and not args.raw_gaze
-        and not getattr(args, "animate", False)
+        args.sample and args.show_raw_gaze and not args.raw_gaze
     )
 
 

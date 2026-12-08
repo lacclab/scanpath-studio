@@ -957,6 +957,10 @@ _VIZ_WIDGET_DEFAULTS = {
     # player starts it at the configured speed (plots.animation_player_post_script).
     "global_anim_autoplay": True,
     # The replay's current fixation grows over its duration; earlier ones fade.
+    "global_gaze_history": "current",
+    "global_gaze_trail_ms": 250,
+    "global_gaze_hold": False,
+    "global_gaze_fade": False,
     "global_anim_grow_fixations": False,
     "global_anim_fade_fixations": False,
     "global_anim_grow_start": DEFAULT_GROW_START,
@@ -2414,7 +2418,11 @@ def on_animation_change() -> None:
     ss = st.session_state
     if not ss[SINGLE_ANIMATE]:
         leave_animation()
-    elif not (ss.get("global_show_fix", True) or ss.get("global_show_saccades", True)):
+    elif not (
+        ss.get("global_show_fix", True)
+        or ss.get("global_show_saccades", True)
+        or ss.get("global_show_raw_gaze")
+    ):
         ss["global_show_fix"] = True
         ss[_AUTO_REPLAY_FIXATIONS] = True
 
@@ -6158,9 +6166,7 @@ def _legends_drawn(
         for prefix in prefixes
         for category in FIXATION_FLAG_CATEGORIES
     )
-    raw_gaze = (
-        raw_available and bool(ss.get("global_show_raw_gaze")) and not mode.animates
-    )
+    raw_gaze = raw_available and bool(ss.get("global_show_raw_gaze"))
     kinds = {
         "compare": mode.compares and (show_fix or raw_gaze or mode.animates),
         "saccades": show_saccades
@@ -6573,6 +6579,10 @@ def _collect_viz_settings(
         illustration_text=str(ss.get("global_illustration_text") or ""),
         # Autoplay the animated replay on load (default on).
         anim_autoplay=bool(ss.get("global_anim_autoplay", True)),
+        gaze_history=ss.get("global_gaze_history", "current"),
+        gaze_trail_ms=int(ss.get("global_gaze_trail_ms", 250)),
+        gaze_hold=bool(ss.get("global_gaze_hold", False)),
+        gaze_fade=bool(ss.get("global_gaze_fade", False)),
         anim_grow_fixations=bool(ss.get("global_anim_grow_fixations")),
         anim_fade_fixations=bool(ss.get("global_anim_fade_fixations")),
         anim_grow_start=float(ss.get("global_anim_grow_start", DEFAULT_GROW_START)),
@@ -6800,7 +6810,6 @@ def corpus_style_controls(
 #: What an unavailable layer switch says during replay.
 _ANIMATE_GREYS = {
     "heatmap": "Choose a static view to show the heatmap.",
-    "rawgaze": "Choose a static view to show raw gaze.",
 }
 
 
@@ -7048,6 +7057,7 @@ def render_plot_controls(
     host=None,
     view_host=None,
     has_raw_gaze: bool = False,
+    timed_gaze_available: bool | None = None,
     has_stimulus_image: bool = False,
     trial_samples: pd.DataFrame | None = None,
     compare_meta: dict | None = None,
@@ -7092,7 +7102,7 @@ def render_plot_controls(
     trial's fixations alone.
 
     ``view_host`` reserves space for the shared controls above comparison and
-    animation settings. ``animating`` follows the figure drawn for this trial.
+    animation settings. ``mode`` follows the figure drawn for this trial.
     """
     # Seed every widget's default before any widget renders (see `_pin`).
     begin_widget_render()
@@ -7186,20 +7196,29 @@ def render_plot_controls(
             else ""
         )
     )
-    # A replay draws only fixations and saccades, so it always keeps one of
-    # them: a replay opened with both off (a link, a settings file or a saved
-    # session) shows fixations, as switching Animation on does, and the switch
-    # of the one layer left is greyed while the replay runs. The API and CLI
-    # refuse a replay with both off, so Share → Code stays runnable.
+    from .replay_frames import timed_samples
+
     ss = st.session_state
+    if mode.animates and timed_gaze_available is None:
+        timed_gaze_available = any(
+            timed_samples(frame) is not None for frame in (trial_samples, b_samples)
+        )
+    timed_gaze = mode.animates and timed_gaze_available
+    gaze_on = timed_gaze and ss.get("global_show_raw_gaze")
     if mode.animates and not (
-        ss.get("global_show_fix", True) or ss.get("global_show_saccades", True)
+        ss.get("global_show_fix", True)
+        or ss.get("global_show_saccades", True)
+        or gaze_on
     ):
         ss["global_show_fix"] = True
         ss[_AUTO_REPLAY_FIXATIONS] = True
-    replay_layer_help = "A replay draws fixations or saccades. Turn the other on first."
-    last_replay_fix = mode.animates and not ss.get("global_show_saccades", True)
-    last_replay_sac = mode.animates and not ss.get("global_show_fix", True)
+    replay_layer_help = "Keep one replay layer on. Turn another on first."
+    last_replay_fix = (
+        mode.animates and not gaze_on and not ss.get("global_show_saccades", True)
+    )
+    last_replay_sac = (
+        mode.animates and not gaze_on and not ss.get("global_show_fix", True)
+    )
     show_fix, fix_grp = _layer_row(
         layers,
         "Fixations",
@@ -7293,14 +7312,24 @@ def render_plot_controls(
         # Nothing to draw: the popover body's own `_layer_off` caption says it.
         note="" if heat_nothing else heat_reason,
     )
-    # The comparison builder draws each reading's samples; the replay
-    # has no raw-gaze layer.
-    raw_disabled, raw_reason = _mode_gate(mode, in_animation=False)
+    raw_disabled = mode.animates and has_raw_gaze and not timed_gaze
+    raw_reason = (
+        "Playback needs samples with recorded timestamps and screen coordinates."
+        if raw_disabled
+        else ""
+    )
+    last_replay_raw = bool(
+        gaze_on and not (has_fixations and (show_fix or show_saccades))
+    )
     # Only samples on this trial can fail the axes; a trial with none is
     # `raw_nothing`'s to decide.
-    raw_axis_off = has_raw_gaze and not (
-        charts.drawable_raw_samples(fields, trial_samples, primary_fix)
-        or charts.drawable_raw_samples(fields, b_samples, b_fix)
+    raw_axis_off = (
+        not mode.animates
+        and has_raw_gaze
+        and not (
+            charts.drawable_raw_samples(fields, trial_samples, primary_fix)
+            or charts.drawable_raw_samples(fields, b_samples, b_fix)
+        )
     )
     raw_axis_help = "Both axes must be fields available in the raw samples."
     # The switch is one setting for every trial, so a trial with no samples of
@@ -7315,11 +7344,12 @@ def render_plot_controls(
         icon=ICONS["raw_gaze"],
         slug="rawgaze",
         visibility_key="global_show_raw_gaze",
-        disabled=raw_nothing or raw_disabled or raw_axis_off,
+        disabled=raw_nothing or raw_disabled or raw_axis_off or last_replay_raw,
         help=_greyed_help(
             (raw_axis_off, raw_axis_help),
             (raw_nothing, "No raw gaze samples in the trials shown."),
-            (raw_disabled, _ANIMATE_GREYS["rawgaze"]),
+            (raw_disabled, raw_reason),
+            (last_replay_raw, replay_layer_help),
         ),
         note=_gated_help(
             "" if has_raw_gaze else f"{ICONS['warning']} No raw gaze samples to show.",
@@ -8523,7 +8553,7 @@ def render_plot_controls(
                     idx,
                     disabled=raw_disabled
                     or not charts.drawable_raw_samples(
-                        fields,
+                        ("x", "y") if mode.animates else fields,
                         (trial_samples, b_samples)[idx],
                         (primary_fix, b_fix)[idx],
                     ),

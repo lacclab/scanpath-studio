@@ -1010,6 +1010,26 @@ class TestSavedStateCoverage:
         assert at.session_state["_config"]["settings"]["show_raw_gaze"] is True
         assert at.session_state["global_show_raw_gaze"] is True
 
+    def test_gaze_replay_settings_round_trip_through_the_settings_file(self):
+        options = {
+            "gaze_history": "trail",
+            "gaze_trail_ms": 275,
+            "gaze_fade": True,
+            "gaze_hold": True,
+        }
+        at = _run(
+            _build_config_app,
+            _figure_settings=_minimal_figure_settings(**options),
+            _viz_settings={"show_raw_gaze": True},
+            _clear=[f"global_{key}" for key in options],
+            single_animate=True,
+        )
+        saved = at.session_state["_config"]
+        assert saved["mode"] == "replay"
+        for name, value in options.items():
+            assert saved["settings"][name] == value
+            assert at.session_state[f"global_{name}"] == value
+
     def test_the_file_holds_what_share_file_says_it_does(self):
         """Share → File says the file has the figure settings, recording
         setup and trial selection, and no trial filters, cohorts, annotations,

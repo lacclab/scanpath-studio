@@ -624,11 +624,9 @@ def test_animate_scanpath_rejects_static_only_options(sample):
         sps.animate_scanpath(words, fixations, pid, tid, show_heatmap=True)
 
 
-#: The replay draws neither raw gaze nor a heatmap, so it styles neither.
+#: The replay has no heatmap.
 _REPLAY_DRAWS_NOT = {
     "raw_gaze_color": "#ff0000",
-    "raw_gaze_marker_size": 6.0,
-    "raw_gaze_opacity": 0.5,
     "show_heatmap_colorbar": False,
     "heatmap_colorbar_length": 0.5,
     "heatmap_colorbar_orientation": "Horizontal",

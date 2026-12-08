@@ -110,6 +110,11 @@ _DESTINATIONS = {
         "plot_menu_legends",
         "plot_detail_legend_layout",
     ),
+    "Replay raw gaze: current point, tracking gaps, trail, full history and fade": (
+        None,
+        "plot_menu_animation",
+        None,
+    ),
     "Animation speed, autoplay and smoothness": (None, "plot_menu_animation", None),
     "Replay: grow the current fixation, fade earlier ones": (
         None,

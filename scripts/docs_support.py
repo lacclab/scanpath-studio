@@ -421,6 +421,10 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
     "Animate": (
         "anim_grid_step_ms",
         "anim_max_frames",
+        "gaze_history",
+        "gaze_trail_ms",
+        "gaze_hold",
+        "gaze_fade",
         "grow_fixations",
         "fade_fixations",
         "grow_start",

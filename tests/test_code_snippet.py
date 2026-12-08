@@ -218,14 +218,12 @@ def test_an_uploaded_raw_gaze_table_is_a_placeholder_and_a_caveat():
     assert any("raw gaze" in note for note in code.caveats)
 
 
-def test_a_replay_has_no_raw_gaze_layer_to_load():
-    """The replay draws no raw gaze; the rail greys the switch there,
-    so the figure on screen has no layer to rebuild."""
+def test_a_replay_loads_its_raw_gaze():
     code = cs.reproduction_code(
         DEMO, _state("animation", figure={"show_raw_gaze": True})
     )
-    assert "raw_gaze" not in code.python
-    assert "raw-gaze" not in code.cli
+    assert "raw_gaze=raw_gaze" in code.python
+    assert "--sample-raw-gaze" in code.cli
     assert not any("raw gaze" in note for note in code.caveats)
 
 

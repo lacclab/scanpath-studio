@@ -1606,10 +1606,8 @@ def test_raw_gaze_switch_left_on_can_be_turned_off_on_a_trial_without_samples():
     at.session_state["global_show_raw_gaze"] = True
     at.toggle(key="single_animate").set_value(True).run(timeout=60)
     _clean(at, "with Raw gaze on, animating:")
-    # The replay draws no raw gaze: the switch is greyed for the mode, and
-    # nothing is said to be missing.
-    assert at.toggle(key="global_show_raw_gaze").disabled
-    assert not any("No raw-gaze samples" in w.value for w in at.warning)
+    assert not at.toggle(key="global_show_raw_gaze").disabled
+    assert any("No raw-gaze samples" in w.value for w in at.warning)
 
     at.toggle(key="single_animate").set_value(False).run(timeout=60)
     _clean(at, "with Raw gaze on:")

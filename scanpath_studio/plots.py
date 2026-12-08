@@ -6075,7 +6075,9 @@ def _scanpath_anim_specs(
     if size_ranges is None:
         size_ranges = [marker_size_range] * len(entries)
     specs = []
-    for (fix_df, color, label), size_range in zip(entries, size_ranges):
+    for side, ((fix_df, color, label), size_range) in enumerate(
+        zip(entries, size_ranges)
+    ):
         if fix_df is None or fix_df.empty:
             continue
         ordered = fix_df.sort_values("timestamp_ms").reset_index(drop=True)
@@ -6084,6 +6086,7 @@ def _scanpath_anim_specs(
         onsets, recorded_clock = fixation_clock(ordered)
         specs.append(
             dict(
+                side=side,
                 ordered=ordered,
                 dur=dur,
                 onsets=onsets,
@@ -6149,6 +6152,8 @@ def _anim_timeline(specs, *, grid_step_ms=None, max_frames=None):
     step_pref = float(grid_step_ms if grid_step_ms else _ANIM_GRID_STEP_MS)
     cap = int(max_frames if max_frames else _ANIM_MAX_FRAMES)
     reading_span_ms = max((s["end"] for s in specs), default=0.0)
+    if reading_span_ms == 0 and any("times" in s for s in specs):
+        return [0.0], 0.0, 0.0
     if not specs or reading_span_ms <= 0:
         return [], 0.0, reading_span_ms
     # The cap counts every frame, the one at t=0 included, so a limit of 120
@@ -6213,7 +6218,12 @@ def _revealed_arrow_xy(all_x, all_y, seg_index, kk):
 
 
 def animation_timeline_summary(
-    fixations_list, playback_speed, *, grid_step_ms=None, max_frames=None
+    fixations_list,
+    playback_speed,
+    *,
+    grid_step_ms=None,
+    max_frames=None,
+    raw_gaze_list=(),
 ) -> dict:
     """What the chosen frame grid actually produces, without building the figure.
 
@@ -6230,12 +6240,14 @@ def animation_timeline_summary(
     ``playback_ms`` is what the replay actually takes: the wall-clock player
     (:func:`animation_player_post_script`) reaches the last frame once
     ``reading_span_ms / playback_speed`` has elapsed, so that is the time the
-    side panel quotes and a GIF/MP4 lasts. Both are 0 with no fixations.
+    side panel quotes and a GIF/MP4 lasts. The span is zero for a single sample.
     """
     requested = float(grid_step_ms if grid_step_ms else _ANIM_GRID_STEP_MS)
     specs = _scanpath_anim_specs(
         [(f, None, None) for f in fixations_list], DEFAULT_MARKER_SIZE_RANGE
     )
+    samples = [replay_frames.timed_samples(frame) for frame in raw_gaze_list]
+    specs += replay_frames.sample_clocks(specs, samples, bounds_only=True)
     frame_times, frame_step_ms, reading_span_ms = _anim_timeline(
         specs, grid_step_ms=grid_step_ms, max_frames=max_frames
     )
@@ -6595,6 +6607,8 @@ def animation_clip_frame_ms(fig) -> float | None:
     speed = meta.get(_REPLAY_META_SPEED)
     if not times or not speed or speed <= 0:
         return None
+    if len(times) == 1:
+        return float(_ANIM_MIN_FRAME_MS)
     return float(times[-1]) / float(speed) / len(times)
 
 
@@ -6837,7 +6851,9 @@ def _render_scanpath_animation(
     fixations: pd.DataFrame,
     *,
     settings: FigureSettings,
-    compact: bool = False,
+    compact: bool | None = None,
+    raw_gaze: pd.DataFrame | None = None,
+    raw_gaze_b: pd.DataFrame | None = None,
     fixations_b: pd.DataFrame | None = None,
     words_b: pd.DataFrame | None = None,
 ) -> tuple[go.Figure, float]:
@@ -6955,12 +6971,18 @@ def _render_scanpath_animation(
     fig = go.Figure()
     font_settings = dict(family=font_family or FONT_FAMILY, size=base_font_size)
 
+    samples = [raw_gaze, raw_gaze_b]
+    if not show_fixations and not show_saccades:
+        fixations = fixations.iloc[:0]
+        fixations_b = None if fixations_b is None else fixations_b.iloc[:0]
+
     word_frames = [w for w in (words, words_b) if w is not None and not w.empty]
     x_range, y_range, *_ = _compute_axis_ranges(
         canvas_width,
         canvas_height,
         (fixations, "x", "y"),
         (fixations_b, "x", "y"),
+        *((frame, "x", "y") for frame in samples),
         word_frames=word_frames,
         fit_to_monitor=fit_to_monitor,
         crop_margin=settings.crop_margin,
@@ -6972,26 +6994,24 @@ def _render_scanpath_animation(
         canvas_width, canvas_height, x_range, y_range, spatial_axes=True
     )
     scale = _display_scale(x_range, y_range, fitted_w, fitted_h)
-    label_font_px = _word_label_font_px(
-        words,
-        scale=scale,
-        line_spacing=line_spacing,
-        manual_font_px=base_font_size,
-        scale_text_to_boxes=scale_text_to_boxes,
-    )
-
     # Which reading's stimulus the replay draws. The replay has ONE stimulus
     # layer, so "both" means A's here rather than stacking a second identical
     # set of rectangles onto a same-dataset co-animation. "b" is the one that
     # matters: a cross-dataset co-animation would otherwise run B's trace over
     # A's text.
     stimulus_words = words
-    if (
-        _compare_stimulus_sides(settings.compare_stimulus) == (False, True)
-        and fixations_b is not None
-        and not fixations_b.empty
+    if _compare_stimulus_sides(settings.compare_stimulus) == (False, True) and (
+        (fixations_b is not None and not fixations_b.empty) or samples[1] is not None
     ):
         stimulus_words = words.iloc[:0] if words_b is None else words_b
+    label_font_px = _word_label_font_px(
+        stimulus_words,
+        scale=scale,
+        line_spacing=line_spacing,
+        manual_font_px=base_font_size,
+        scale_text_to_boxes=scale_text_to_boxes,
+    )
+
     shapes = (
         build_word_boxes(
             stimulus_words,
@@ -7036,7 +7056,10 @@ def _render_scanpath_animation(
     # static comparison resolves it (`_comparison_scanpath_style`: the rail's
     # per-scanpath colour, size range, opacity, hollow and saccade line). A lone
     # scanpath keeps the figure-wide settings below.
-    dual_input = all(f is not None and not f.empty for f in (fixations, fixations_b))
+    dual_input = all(
+        (f is not None and not f.empty) or gaze is not None
+        for f, gaze in zip((fixations, fixations_b), samples)
+    )
     styles = [
         _comparison_scanpath_style(
             idx, style, default_marker_size_range=marker_size_range
@@ -7074,7 +7097,9 @@ def _render_scanpath_animation(
         spec["words"] = spec_words
         spec["flags"] = spec_flags
         spec["style"] = spec_style
-    dual = len(specs) > 1
+    sample_clocks = replay_frames.sample_clocks(specs, samples)
+    timeline = [*specs, *sample_clocks]
+    dual = dual_input
     if compact:
         progress.report(1, 4, unit="stages", detail="Drawing fixation layers")
     if not dual and specs:
@@ -7278,6 +7303,32 @@ def _render_scanpath_animation(
     # fixation number in `text` (hover only); the visible order numbers live in a
     # separate text trace (below).
     # Scanpath legend entries of their own (dual + legend only): see the trail.
+    sample_indices = []
+    for clock in sample_clocks:
+        side = clock["side"]
+        sample_indices.append(len(fig.data))
+        if samples[side].empty:
+            # A blink can fill the whole selected window. Its timestamps are
+            # still navigable, with no marker to place on the stimulus.
+            name = f"{(label_a, label_b)[side]} · raw gaze" if dual else "Raw gaze"
+            fig.add_trace(
+                go.Scatter(x=[], y=[], mode="markers", name=name, showlegend=False)
+            )
+        elif dual:
+            style = styles[side]
+            _add_comparison_raw_gaze_trace(
+                fig,
+                samples[side].iloc[:1],
+                (label_a, label_b)[side],
+                style.get("raw_gaze_color") or style["fix_color"],
+                settings.with_overrides(x_field="x", y_field="y"),
+            )
+        else:
+            _add_raw_gaze_layer(
+                fig,
+                samples[side].iloc[:1],
+                settings.with_overrides(x_field="x", y_field="y"),
+            )
     own_entries = bool(category_legend) or bool(glyph)
     for s in specs:
         ordered = s["ordered"]
@@ -7529,10 +7580,26 @@ def _render_scanpath_animation(
     if compact:
         progress.report(2, 4, unit="stages", detail="Preparing recorded playback times")
     frame_times, frame_step_ms, reading_span_ms = _anim_timeline(
-        specs,
+        timeline,
         grid_step_ms=anim_grid_step_ms,
         max_frames=anim_max_frames,
     )
+
+    if compact is None:
+        # A native Plotly figure stores every occurrence of a sample in a frame.
+        # Above this budget, saved replays reconstruct the same frames on demand.
+        point_count = 0
+        if settings.gaze_history in {"all", "trail"}:
+            grid = np.asarray(frame_times)
+            for clock in sample_clocks:
+                times = clock["times"]
+                counts = np.searchsorted(times, grid, side="right")
+                if settings.gaze_history == "trail":
+                    counts -= np.searchsorted(
+                        times, grid - settings.gaze_trail_ms, side="right"
+                    )
+                point_count += int(counts.sum())
+        compact = point_count > 1_000_000
 
     # Every timed state shares these trace styles and final coordinates. The
     # UI caches this one template and lets its player reveal the coordinates.
@@ -7647,7 +7714,48 @@ def _render_scanpath_animation(
             )
             for s in specs
         ]
+        for clock, idx in zip(sample_clocks, sample_indices):
+            samples_for_side = samples[clock["side"]]
+            readings.append(
+                dict(
+                    times=[],
+                    sample_times=clock["times"].tolist(),
+                    sample_slot=len(traces_in_frame),
+                    history=settings.gaze_history,
+                    interval=settings.gaze_trail_ms,
+                    hold=settings.gaze_hold,
+                    fade=settings.gaze_fade,
+                    opacity=settings.raw_gaze_opacity,
+                    label=(label_a, label_b)[clock["side"]] if dual else "",
+                    timestamps=samples_for_side["timestamp_ms"].tolist(),
+                    x=samples_for_side["x"].tolist(),
+                    y=samples_for_side["y"].tolist(),
+                    time_color=not dual,
+                )
+            )
+            missing, missing_times = replay_frames.missing_steps(samples_for_side)
+            if missing.size:
+                readings[-1].update(
+                    missing_steps=missing.tolist(),
+                    missing_timestamps=missing_times.tolist(),
+                    origin=clock["origin"],
+                )
+            if settings.gaze_history == "current" and not settings.gaze_hold:
+                readings[-1]["valid_until"] = (
+                    samples_for_side["_valid_until_ms"].to_numpy() - clock["origin"]
+                ).tolist()
+            traces_in_frame.append(dict(x=[], y=[]))
+            if not dual and not samples_for_side.empty:
+                fig.data[idx].marker.update(
+                    cmin=float(samples_for_side["timestamp_ms"].iloc[0]),
+                    cmax=float(samples_for_side["timestamp_ms"].iloc[-1]),
+                )
+            traces_idx_in_frame.append(idx)
         terminal = _replay_terminal(traces_in_frame, traces_idx_in_frame)
+        if sample_clocks:
+            initial = replay_frames.at_time(terminal, readings, 0.0, "0")
+            for idx, trace in zip(initial["traces"], initial["data"]):
+                fig.data[idx].update(trace)
         if compact:
             _set_replay_frames(fig, [terminal])
         else:
@@ -7674,7 +7782,7 @@ def _render_scanpath_animation(
         )
 
     sliders = (
-        _animation_time_slider(frame_times, reading_span_ms, _recorded_clock(specs))
+        _animation_time_slider(frame_times, reading_span_ms, _recorded_clock(timeline))
         if frame_times
         else []
     )
@@ -7778,10 +7886,9 @@ def _render_scanpath_animation(
         sliders=sliders,
         updatemenus=updatemenus,
     )
-    # The fixation-flag highlight overlays carry legend entries too, so they get
-    # the same floating key as the A/B and colour-category legends.
-    flag_legend = any(s.get("flag_overlays") for s in specs)
-    if dual or category_legend or flag_legend:
+    # An unplaced legend makes Plotly shrink the axes after the stimulus font
+    # has been sized. Float every replay legend inside the fixed-size plot.
+    if dual or any(trace.showlegend for trace in fig.data):
         layout["legend"] = dict(
             orientation="h",
             yanchor="top",
@@ -7802,6 +7909,12 @@ def _render_scanpath_animation(
     fig.layout.meta = _replay_clock_meta(
         list(map(float, frame_times)), playback_speed, autoplay
     )
+    if not dual and sample_clocks:
+        fig._scanpath_recording_start_ms = sample_clocks[0]["origin"]
+    elif not dual and specs and specs[0]["recorded_clock"]:
+        fig._scanpath_recording_start_ms = float(
+            specs[0]["ordered"]["timestamp_ms"].iloc[0]
+        )
     if readings:
         fig.layout.meta = {
             **fig.layout.meta,
@@ -9455,6 +9568,9 @@ def make_scanpath_animation(
     fixations: pd.DataFrame,
     *,
     settings: FigureSettings | Mapping[str, Any] | None = None,
+    compact: bool | None = None,
+    raw_gaze: pd.DataFrame | None = None,
+    raw_gaze_b: pd.DataFrame | None = None,
     fixations_b: pd.DataFrame | None = None,
     words_b: pd.DataFrame | None = None,
     **overrides: Any,
@@ -9464,6 +9580,9 @@ def make_scanpath_animation(
         words,
         fixations,
         settings=settings,
+        compact=compact,
+        raw_gaze=raw_gaze,
+        raw_gaze_b=raw_gaze_b,
         fixations_b=fixations_b,
         words_b=words_b,
         **overrides,
@@ -9476,7 +9595,9 @@ def build_scanpath_replay(
     fixations: pd.DataFrame,
     *,
     settings: FigureSettings | Mapping[str, Any] | None = None,
-    compact: bool = False,
+    compact: bool | None = None,
+    raw_gaze: pd.DataFrame | None = None,
+    raw_gaze_b: pd.DataFrame | None = None,
     fixations_b: pd.DataFrame | None = None,
     words_b: pd.DataFrame | None = None,
     **overrides: Any,
@@ -9499,11 +9620,14 @@ def build_scanpath_replay(
     )
     # The replay draws one page, under the text it draws: B's when
     # `compare_stimulus="b"` puts B's words on screen, else A's.
-    b_on_screen = (
-        resolved.compare_stimulus == "b"
-        and fixations_b is not None
-        and not fixations_b.empty
+    raw_gaze = replay_frames.timed_samples(raw_gaze) if resolved.show_raw_gaze else None
+    raw_gaze_b = (
+        replay_frames.timed_samples(raw_gaze_b) if resolved.show_raw_gaze else None
     )
+    has_b = (
+        fixations_b is not None and not fixations_b.empty
+    ) or raw_gaze_b is not None
+    b_on_screen = resolved.compare_stimulus == "b" and has_b
     resolved = _with_stimulus_pages(
         resolved, (words_b, fixations_b) if b_on_screen else (words, fixations)
     )
@@ -9521,13 +9645,15 @@ def build_scanpath_replay(
             fixations,
             compact=compact,
             settings=resolved,
+            raw_gaze=raw_gaze,
+            raw_gaze_b=raw_gaze_b,
             fixations_b=fixations_b,
             words_b=words_b,
         )
     apply_legend_layout(
         fig,
         resolved.legend_layout,
-        comparing=fixations_b is not None and not fixations_b.empty,
+        comparing=has_b,
         show_colors=resolved.show_color_legend,
         show_highlight=resolved.show_highlight_legend,
     )

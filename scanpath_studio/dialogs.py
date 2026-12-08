@@ -1,0 +1,172 @@
+"""The dialog the app has open, or is about to open: one value in one key.
+
+Streamlit opens at most one ``st.dialog`` per run, and a callback cannot open
+one at all. So a click *arms* a dialog — :func:`arm` stores one `OpenDialog`
+variant, holding exactly what that dialog shows, in `OPEN_DIALOG_KEY` — and a
+later point of the run opens it. One key holds one dialog, so arming one
+replaces whichever was armed and two can never compete for a run.
+
+Each variant opens at exactly one point, by group:
+
+* `PageDialog` — at the top of the page, before the data and figures load
+  (``app._show_page_dialog``);
+* `TaskGuides` — once the run knows which task guides it can offer
+  (``tour.maybe_show_tutorial_library``);
+* `LoadedDialog` — once the open dataset has loaded, from what it loaded
+  (``app._show_loaded_dialog``);
+* `TableDialog` — in the dataset table, a fragment, so the table's own rerun
+  opens them (``app.render_dataset_table``);
+* `LeaveEditor`, `PresetDialog`, `ResetPlot` and `LeaveSetup` — beside the
+  control that asks, by the editor bar, the rail's presets, its Reset button
+  and the add-dataset wizard.
+
+The first three open once: their opening closes them, and a later full run
+does not draw them again. The rest stay armed until a button in them, or their
+``on_dismiss`` (✕, Esc, a click outside), closes them; a full run in between
+draws them again. `LeaveSetup` is also armed by the run itself: every run that
+finds the wizard open and the nav on another view arms it.
+
+A dialog body is a fragment: its buttons act on their return value and end in
+``reruns.rerun(scope="app")``, since a callback inside one would rerun the
+dialog alone. Session state only; nothing here is written to a link, a
+settings file or the recovery cache.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import streamlit as st
+
+#: The armed dialog, an `OpenDialog`.
+OPEN_DIALOG_KEY = "_open_dialog"
+
+
+@dataclass(frozen=True)
+class About:
+    """❓ Help → About & citation."""
+
+
+@dataclass(frozen=True)
+class Feedback:
+    """❓ Help → Troubleshooting & feedback, or About's link to it."""
+
+
+@dataclass(frozen=True)
+class Debug:
+    """About → App details → Debug: the log drawer."""
+
+
+@dataclass(frozen=True)
+class DeleteDownload:
+    """Saved work → a downloaded public dataset's 🗑."""
+
+    choice: str
+
+
+@dataclass(frozen=True)
+class ClearSaved:
+    """Saved work → *Clear saved session…*."""
+
+
+@dataclass(frozen=True)
+class TaskGuides:
+    """❓ Help → Task guides."""
+
+
+@dataclass(frozen=True)
+class DatasetAdded:
+    """✅ Add dataset: check the new dataset's Trial ID, then offer the next step."""
+
+    token: str
+
+
+@dataclass(frozen=True)
+class MappingSaved:
+    """✏️ Edit dataset → ✅ Save changes: check the Trial ID it now uses."""
+
+
+@dataclass(frozen=True)
+class RemoveDataset:
+    """A dataset row's 🗑 Remove."""
+
+    token: str
+
+
+@dataclass(frozen=True)
+class UnreachableDataset:
+    """A public dataset's row, on a server that can neither find nor fetch it."""
+
+    token: str
+
+
+@dataclass(frozen=True)
+class LeaveEditor:
+    """✏️ Edit dataset with unsaved edits, left by ✕ Cancel or another way.
+
+    ``target`` is the dataset a library row asked to open, ``edit`` whether
+    that was the row's ✏️ (its editor opens too), and ``panel`` the inspection
+    panel asked for from another view."""
+
+    target: str | None = None
+    edit: bool = False
+    panel: str | None = None
+
+
+@dataclass(frozen=True)
+class SavePreset:
+    """My presets → 💾: name the plot settings on screen."""
+
+
+@dataclass(frozen=True)
+class DeletePreset:
+    """My presets → a preset's 🗑."""
+
+    name: str
+
+
+@dataclass(frozen=True)
+class ResetPlot:
+    """The rail's ♻️ Reset."""
+
+
+@dataclass(frozen=True)
+class LeaveSetup:
+    """The add-dataset wizard, left for ``destination`` before the dataset is added."""
+
+    destination: str
+
+
+PageDialog = About | Feedback | Debug | DeleteDownload | ClearSaved
+LoadedDialog = DatasetAdded | MappingSaved
+TableDialog = RemoveDataset | UnreachableDataset
+PresetDialog = SavePreset | DeletePreset
+OpenDialog = (
+    PageDialog
+    | TaskGuides
+    | LoadedDialog
+    | TableDialog
+    | LeaveEditor
+    | PresetDialog
+    | ResetPlot
+    | LeaveSetup
+)
+
+
+def armed() -> OpenDialog | None:
+    """The armed dialog, or ``None``."""
+    dialog = st.session_state.get(OPEN_DIALOG_KEY)
+    return dialog if isinstance(dialog, OpenDialog) else None
+
+
+def arm(dialog: OpenDialog) -> None:
+    """Open ``dialog`` where it opens, in place of any other armed dialog."""
+    st.session_state[OPEN_DIALOG_KEY] = dialog
+
+
+def close(*kinds: type[OpenDialog]) -> None:
+    """Close the armed dialog — only one of ``kinds``, when any are given.
+
+    Called with none, it is the ``on_dismiss`` of a dialog that stays armed."""
+    if not kinds or isinstance(armed(), kinds):
+        st.session_state.pop(OPEN_DIALOG_KEY, None)

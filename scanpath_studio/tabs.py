@@ -34,6 +34,7 @@ from scanpath_studio import (
     corpus_navigation,
     corpus_overview,
     dataset_credit,
+    dialogs,
     loading,
     progress,
     replay_frames,
@@ -173,7 +174,6 @@ from scanpath_studio.constants import (
     SUBTAB_SHARE,
     SUBTAB_STIMULUS,
     SYNTHETIC_CHOICE,
-    TRIAL_IDENTITY_CHECK_KEY,
     TRIAL_IDENTITY_FULL_KEY,
     UNIFORM_COLOR_FIELD,
     UPLOAD_FILE_TYPES,
@@ -15910,9 +15910,8 @@ def _apply_remap() -> None:
     # Saving *is* the moment the Trial ID mapping is decided, so ask for the
     # trial-identity check's verdict on the frames this just re-derived.
     # `app.main` computes the report on the next run anyway; this only asks
-    # it to be *said* — see
-    # `app._trial_identity_alert_dialog`.
-    st.session_state[TRIAL_IDENTITY_CHECK_KEY] = "edit"
+    # it to be *said* — see `app._show_loaded_dialog`.
+    dialogs.arm(dialogs.MappingSaved())
     # Saving is the end of the edit, so it returns to 📂 Available
     # datasets the way ✅ Add dataset returns from the add screen. The success
     # line travels with it (`_remap_applied`, read above the dataset table);

@@ -114,12 +114,11 @@ def test_the_next_step_dialogs_act_on_return_values():
 def _added_app(trial_columns=None):
     """The 🗂️ Data page on the run after ✅ Add dataset added "Lab", with the
     Trial ID check asked for, as the add screen asks for it."""
-    from scanpath_studio.constants import DATASET_ADDED_KEY, TRIAL_IDENTITY_CHECK_KEY
+    from scanpath_studio import dialogs
     from tests.test_trial_identity import demo_dataset_app
 
     at = demo_dataset_app(trial_columns)
-    at.session_state[DATASET_ADDED_KEY] = "Lab"
-    at.session_state[TRIAL_IDENTITY_CHECK_KEY] = "add"
+    at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.DatasetAdded("Lab")
     at.run()
     assert not at.exception, at.exception
     return at

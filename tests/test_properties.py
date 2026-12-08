@@ -14,6 +14,7 @@ import functools
 import io
 import json
 import math
+import typing
 import zipfile
 from urllib.parse import parse_qsl
 
@@ -23,7 +24,15 @@ import pytest
 from hypothesis import HealthCheck, assume, example, given, settings
 from hypothesis import strategies as st
 
-from scanpath_studio import controls, data, figure_fields, measures, plots, url_state
+from scanpath_studio import (
+    controls,
+    data,
+    dialogs,
+    figure_fields,
+    measures,
+    plots,
+    url_state,
+)
 from scanpath_studio.column_names import encode_field_list
 from scanpath_studio.constants import (
     LEGEND_ARRANGEMENTS,
@@ -944,6 +953,38 @@ def test_the_stimuli_table_never_folds_words_without_an_id(seen, seed):
     for own in seen.values():
         assert " ".join(passage(own)) in row["Text"]
     assert row["Text"].count("seen by") == (len(versions) if len(versions) > 1 else 0)
+
+
+_DIALOG_KINDS = typing.get_args(dialogs.OpenDialog)
+
+
+@given(
+    st.lists(
+        st.one_of(
+            st.one_of(*(st.builds(kind) for kind in _DIALOG_KINDS)),
+            st.lists(st.sampled_from(_DIALOG_KINDS), max_size=2).map(tuple),
+        ),
+        max_size=12,
+    )
+)
+def test_one_dialog_is_armed_and_only_its_own_close_closes_it(steps):
+    """Arming replaces whatever was armed, so a run never has two dialogs to
+    open, and ``close(kinds)`` closes the armed one only when it is of those
+    kinds — the editor's own close never shuts another view's dialog."""
+    state: dict = {}
+    expected = None
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(dialogs.st, "session_state", state)
+        for step in steps:
+            if isinstance(step, tuple):
+                dialogs.close(*step)
+                if not step or isinstance(expected, step):
+                    expected = None
+            else:
+                dialogs.arm(step)
+                expected = step
+            assert dialogs.armed() == expected
+            assert set(state) <= {dialogs.OPEN_DIALOG_KEY}
 
 
 # --- ✏️ Edit dataset gives what ➕ Add dataset gives -----------------------------

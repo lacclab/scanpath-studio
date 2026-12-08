@@ -15,7 +15,7 @@ from unittest import mock
 
 import pytest
 
-from scanpath_studio import controls
+from scanpath_studio import controls, dialogs
 from scanpath_studio import menu as menu_mod
 from scanpath_studio.constants import DATASET_NAME_MAX_CHARS, DEMO_CHOICE, ICONS
 from scanpath_studio.data import read_sample_raw_gaze
@@ -28,6 +28,7 @@ from tests.conftest import (
     SUBTAB_LINE_ASSIGNMENT,
     SUBTAB_SHARE,
     answer_setup_step,
+    armed_dialog,
     open_data_view,
     open_dataset_editor,
     picked_trial_id,
@@ -68,7 +69,7 @@ def _make_apptest(*, synthetic: bool = False) -> AppTest:
 
 def _replay_tour(at: AppTest) -> None:
     """Open Task guides and start the sample from its action."""
-    at.session_state["_tutorial_library_requested"] = True
+    at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.TaskGuides()
     at.run(timeout=30)
     at.button(key="tutorial_start_welcome").click().run(timeout=30)
 
@@ -180,11 +181,11 @@ class TestAppLaunches:
         render. With `key=DEBUG_STATE_KEY`, dismissing the modal would turn
         debug mode back off.
         """
-        from scanpath_studio.debug_log import _DEBUG_DIALOG_KEY, DEBUG_STATE_KEY
+        from scanpath_studio.debug_log import DEBUG_STATE_KEY
 
         at = _make_apptest()
         at.session_state[DEBUG_STATE_KEY] = True
-        at.session_state[_DEBUG_DIALOG_KEY] = True
+        at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.Debug()
         at.run(timeout=30)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         # A run with the dialog closed must leave the durable gate alone.
@@ -754,7 +755,7 @@ class TestLeavingTheWizard:
         at.session_state["main_nav"] = _VIEW_SCANPATH
         at.run(timeout=60)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
-        assert at.session_state["_wizard_leave_requested"] == _VIEW_SCANPATH
+        assert armed_dialog(at) == dialogs.LeaveSetup(_VIEW_SCANPATH)
         assert at.session_state["_show_upload_wizard"] is True
         keys = {b.key for b in at.button}
         assert {"wizard_leave_stay", "wizard_leave_discard"} <= keys
@@ -789,7 +790,7 @@ class TestLeavingTheWizard:
         next(b for b in at.button if b.key == "wizard_leave_stay").click()
         at.run(timeout=60)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
-        assert "_wizard_leave_requested" not in at.session_state
+        assert not isinstance(armed_dialog(at), dialogs.LeaveSetup)
         assert at.session_state["_show_upload_wizard"] is True
         at.run(timeout=60)
         assert not [b for b in at.button if b.key == "wizard_leave_stay"]
@@ -822,7 +823,7 @@ class TestLeavingTheWizard:
         at.run(timeout=60)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         assert at.session_state["_show_upload_wizard"] is False
-        assert "_wizard_leave_requested" not in at.session_state
+        assert not isinstance(armed_dialog(at), dialogs.LeaveSetup)
         # Back on the dataset the wizard was opened from, not the half-built one
         # — which would read as data loss.
         assert at.session_state["data_source_choice"] == previous
@@ -1020,7 +1021,6 @@ class TestDatasetTable:
         leaves the open dataset alone and says where the corpus does open,
         rather than opening the bundled demo in its place."""
         from scanpath_studio import datasets
-        from scanpath_studio.app import _UNREACHABLE_DATASET_KEY
 
         monkeypatch.setattr(datasets, "potec_present", lambda root: False)
         monkeypatch.setenv("SCANPATH_LOCAL_FS", "0")
@@ -1028,19 +1028,18 @@ class TestDatasetTable:
         self._click(at, f"dataset_open_{self._slug(self.POTEC)}")
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         assert at.session_state["data_source_choice"] == self.NAME
-        assert at.session_state[_UNREACHABLE_DATASET_KEY] == self.POTEC
+        assert armed_dialog(at) == dialogs.UnreachableDataset(self.POTEC)
         assert any("desktop app" in str(m.value) for m in at.markdown)
 
     def test_a_local_install_still_opens_a_corpus_it_can_download(self, monkeypatch):
         from scanpath_studio import datasets
-        from scanpath_studio.app import _UNREACHABLE_DATASET_KEY
 
         monkeypatch.setattr(datasets, "potec_present", lambda root: False)
         at = self._at()
         self._click(at, f"dataset_open_{self._slug(self.POTEC)}")
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         assert at.session_state["data_source_choice"] == self.POTEC
-        assert _UNREACHABLE_DATASET_KEY not in at.session_state
+        assert armed_dialog(at) is None
 
     def test_a_sorted_table_opens_the_row_that_was_clicked(self):
         """The row controls are keyed by dataset, so a sort cannot shift them."""
@@ -1061,7 +1060,6 @@ class TestDatasetTable:
         """It counts the annotations that leave with the upload, rather than
         promising they leave whatever the count."""
         from scanpath_studio.annotations import ANNOTATIONS_STATE_KEY
-        from scanpath_studio.app import PENDING_DELETE_KEY
 
         at = self._at()
         rows = at.session_state["_datasets"][self.NAME]["fixations"]
@@ -1072,7 +1070,7 @@ class TestDatasetTable:
         at.session_state[ANNOTATIONS_STATE_KEY] = {
             (pid, tid): {"star": True, "tags": [], "note": ""}
         }
-        at.session_state[PENDING_DELETE_KEY] = self.NAME
+        at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.RemoveDataset(self.NAME)
         pin_data_view(at)
         at.run(timeout=90)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
@@ -1135,14 +1133,12 @@ class TestDatasetTable:
         assert at.session_state["data_source_choice"] == DEMO_CHOICE
 
     def test_remove_arms_the_confirmation_for_its_own_row(self):
-        from scanpath_studio.app import PENDING_DELETE_KEY
-
         at = self._at()
         self._click(at, "dataset_sort_dataset")
         self._click(at, f"dataset_row_remove_{self._slug(self.NAME)}")
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         # Armed, not removed: a confirmation stands between the two.
-        assert at.session_state[PENDING_DELETE_KEY] == self.NAME
+        assert armed_dialog(at) == dialogs.RemoveDataset(self.NAME)
         assert self.NAME in at.session_state["_datasets"]
 
     def test_edit_on_its_row_opens_the_editor(self):
@@ -1172,13 +1168,7 @@ class TestDatasetTable:
         """The open editor's *Leave without saving?* comes first; ✕ Leave then
         opens the other dataset with its editor raised."""
         from scanpath_studio import app as app_mod
-        from scanpath_studio.app import (
-            _EDITOR_LEAVE_EDIT_KEY,
-            _EDITOR_LEAVE_PENDING_KEY,
-            _EDITOR_LEAVE_TARGET_KEY,
-            DATASET_EDITOR_OPEN_KEY,
-            FOCUS_MAPPING_KEY,
-        )
+        from scanpath_studio.app import DATASET_EDITOR_OPEN_KEY, FOCUS_MAPPING_KEY
         from scanpath_studio.tabs import EDITOR_NAME_FIELD_KEY
 
         at = self._at()
@@ -1192,24 +1182,22 @@ class TestDatasetTable:
         at.run(timeout=90)
         self._click(at, self._edit(DEMO_CHOICE))
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
-        assert at.session_state[_EDITOR_LEAVE_PENDING_KEY] is True
-        assert at.session_state[_EDITOR_LEAVE_EDIT_KEY] is True
+        leave = dialogs.LeaveEditor(target=DEMO_CHOICE, edit=True)
+        assert armed_dialog(at) == leave
         assert at.session_state["data_source_choice"] == self.NAME
         # ✕ Leave itself — AppTest cannot click inside this page's dialogs
         # (cf. `test_delete_is_wired_to_the_remover`), so its action runs directly.
         state = {
-            _EDITOR_LEAVE_PENDING_KEY: True,
-            _EDITOR_LEAVE_TARGET_KEY: DEMO_CHOICE,
-            _EDITOR_LEAVE_EDIT_KEY: True,
+            dialogs.OPEN_DIALOG_KEY: leave,
             DATASET_EDITOR_OPEN_KEY: True,
             FOCUS_MAPPING_KEY: self.NAME,
         }
         with mock.patch.object(app_mod.st, "session_state", state):
-            app_mod._leave_dataset_editor()
+            app_mod._leave_dataset_editor(leave)
         assert state["_pending_source_choice"] == DEMO_CHOICE
         assert state[DATASET_EDITOR_OPEN_KEY] is True
         assert state[FOCUS_MAPPING_KEY] == DEMO_CHOICE
-        assert _EDITOR_LEAVE_PENDING_KEY not in state
+        assert dialogs.OPEN_DIALOG_KEY not in state
 
     def test_a_description_written_on_the_editor_waits_for_save(self):
         """Typed on ✏️ Edit dataset, it is an unsaved change until ✅ Save
@@ -2641,7 +2629,7 @@ class TestSampleReading:
 
         for view in (_VIEW_SCANPATH, _VIEW_CORPUS):
             pin_view(at, view)
-            at.session_state["_tutorial_library_requested"] = True
+            at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.TaskGuides()
             at.run(timeout=45)
             assert not at.exception, at.exception
             assert not any(b.key == "tutorial_start_welcome" for b in at.button)

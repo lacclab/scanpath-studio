@@ -37,6 +37,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from scanpath_studio import __release__  # noqa: E402
+from scanpath_studio import metadata as md  # noqa: E402
 from tests import wire_golden as g  # noqa: E402
 
 
@@ -94,7 +95,8 @@ def capture_cache(out: Path) -> None:
             shutil.copytree(target, copy)
             reads.append(g.read_cache(copy))
     assert reads[0]["annotations"], "the cache restored no annotations"
-    assert len(reads[0]["metadata"]) == 3, "the cache restored no metadata tables"
+    lost = {str(grain) for grain in md.Grain} - set(reads[0]["metadata"])
+    assert not lost, f"the cache restored no {', '.join(sorted(lost))} metadata table"
     for field in ("column_names", "setup", "schemas"):
         assert f"{g.CACHE_DATASET}/{field}" in reads[0]["datasets"], (
             f"the cache restored no {field}"

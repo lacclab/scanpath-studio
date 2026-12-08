@@ -446,7 +446,8 @@ def read_cache(root: Path) -> dict[str, Any]:
             "id_column": table.id_column,
             "id_columns": list(table.id_columns),
             "participant_column": table.participant_column,
-            "fields": list(table.names),
+            # A field's dtype picks its filter control (a range or a list).
+            "fields": [[field.name, field.dtype] for field in table.fields],
             "frame": jsonable(
                 table.frame.astype(object)
                 .where(table.frame.notna(), None)

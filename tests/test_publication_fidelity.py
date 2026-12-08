@@ -254,7 +254,7 @@ def test_dwell_uses_recorded_ids_including_blanks_and_batches_the_same_colors(
         show_colorbars=True,
     )
     values, low, high, title = plots._comparison_word_heatmap_data(
-        [{"trial_words": words, "trial_fix": fixations}],
+        [(words, fixations)],
         metric="duration_ms",
         heatmap_range=(0, 200),
         heatmap_norm="Log",

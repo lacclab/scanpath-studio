@@ -411,3 +411,41 @@ class TestTheBundledDemoAgreesWithEyeLink:
         assert fractions.size > 1000
         assert (fractions == 1.0).mean() < 0.01
         assert ((fractions >= 0.0) & (fractions <= 1.0)).mean() > 0.99
+
+
+def test_repeated_row_labels_preserve_reading_geometry():
+    from scanpath_studio.measures import assign_fixation_lines
+    from scanpath_studio.plots import _fixation_hover_head
+
+    words = pd.DataFrame(
+        {
+            "participant_id": ["p", "p", "q"],
+            "trial_id": ["t"] * 3,
+            "word_id": [2, 1, 1],
+            "x": [0, 0, 100],
+            "y": [60, 0, 0],
+            "width": [10] * 3,
+            "height": [10] * 3,
+        },
+        index=[5, 5, 5],
+    )
+    fixations = pd.DataFrame(
+        {
+            "participant_id": ["p", "q", "p"],
+            "trial_id": ["t"] * 3,
+            "word_id": [None] * 3,
+            "x": [4, 4, 5],
+            "y": [3, 3, 65],
+        },
+        index=[2, 2, 2],
+    )
+    inside = fixation_in_text_mask(fixations, words)
+    assert inside.index.equals(fixations.index)
+    assert inside.tolist() == [True, False, True]
+    assert assign_fixation_lines(fixations, words).tolist() == [0, 0, 1]
+    hover = _fixation_hover_head(fixations, ["word_id"], words)
+    assert ["outside the text" in line.lower() for line in hover] == [
+        False,
+        True,
+        False,
+    ]

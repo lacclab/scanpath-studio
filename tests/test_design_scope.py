@@ -235,7 +235,6 @@ class TestTheFixationWindows:
 class TestEveryPlotControlIsAccountedFor:
     def test_no_rail_key_is_forgotten(self, at):
         at.session_state["single_compare_toggle"] = True
-        at.session_state["_resolved_comparing"] = True
         _run(at)
         forgotten = [
             key

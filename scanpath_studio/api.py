@@ -107,6 +107,7 @@ from .figure_fields import (  # noqa: E402
     value_type,
 )
 from .figure_fields import choices as option_choices  # noqa: E402
+from .figure_mode import Mode  # noqa: E402
 from .figure_output import (  # noqa: E402
     FigureOutput,
     Image,
@@ -2554,13 +2555,14 @@ def figure_options(kind: str = "static", *, choices: bool = False) -> dict:
         {k: v for k, v in sps.figure_options().items() if k.startswith("show_")}
         ```
     """
-    if kind == "static":
+    mode = Mode.from_builder(kind)
+    if mode is Mode.STATIC:
         params = _STATIC_FIGURE_PARAMS
         defaults = FigureSettings.defaults(params) | CANONICAL_FIGURE_DEFAULTS
-    elif kind == "animation":
+    elif mode.animates:
         params = _ANIMATION_FIGURE_PARAMS
         defaults = FigureSettings.defaults(params) | _animation_defaults()
-    elif kind == "comparison":
+    else:
         # `compare_scanpaths` validates against this set, and its TypeError
         # points the caller here — so it has to be answerable.
         params = _COMPARISON_FIGURE_PARAMS
@@ -2569,10 +2571,6 @@ def figure_options(kind: str = "static", *, choices: bool = False) -> dict:
             for key, value in CANONICAL_FIGURE_DEFAULTS.items()
             if key in _COMPARISON_FIGURE_PARAMS
         }
-    else:
-        raise ValueError(
-            f"Unknown kind {kind!r}; use 'static', 'animation' or 'comparison'."
-        )
     options = {}
     for name in sorted(params):
         if name in defaults:
@@ -5026,14 +5024,42 @@ def figure_code(
         # `plot_scanpath` estimates one from the data, so leaving the canvas
         # unnamed would make the two flavours of one recipe disagree.
         canvas_size = _snippet.source_canvas(source)
-    state = _snippet.FigureState(
-        kind=kind,
-        settings={
-            **figure_options(kind),
-            **_expand_palette(
-                figure_overrides, comparing=kind == "comparison" or compare is not None
+    target = (
+        _snippet.CompareTarget(
+            participant=str(compare[0]) if compare is not None else "",
+            trial=str(compare[1]) if compare is not None else "",
+            screen=None if compare_screen is None else str(compare_screen),
+            layout=compare_layout,
+            compare_stimulus=compare_stimulus,
+            dataset=str(compare_dataset),
+            canvas=(
+                (int(compare_canvas[0]), int(compare_canvas[1]))
+                if compare_canvas and compare_dataset
+                else None
             ),
-        },
+            labels=(
+                (str(compare_labels[0]), str(compare_labels[1]))
+                if compare_labels
+                else None
+            ),
+            **compare_tables,
+        )
+        if compare is not None or kind == "comparison"
+        else None
+    )
+    mode = Mode.from_builder(
+        kind, second_reading=target is not None and bool(target.trial)
+    )
+    settings = figure_options(mode.builder) | _expand_palette(
+        figure_overrides, comparing=mode.compares
+    )
+    if mode is Mode.CO_REPLAY and target is not None:
+        settings["compare_stimulus"] = target.compare_stimulus
+        if target.labels:
+            settings["label_a"], settings["label_b"] = target.labels
+    state = _snippet.FigureState(
+        mode=mode,
+        settings=settings,
         participant=participant,
         trial=trial,
         screen=screen,
@@ -5045,35 +5071,13 @@ def figure_code(
         title=title,
         caption=caption,
         fix_index_range=fix_index_range,
-        fix_index_range_b=fix_index_range_b,
+        fix_index_range_b=fix_index_range_b if compare is not None else None,
         illustration_label=illustration_label,
         drift_correction=drift_correction,
         drift_connectors=drift_connectors,
         playback_speed=playback_speed,
         autoplay=autoplay,
-        compare=(
-            _snippet.CompareTarget(
-                participant=str(compare[0]),
-                trial=str(compare[1]),
-                screen=None if compare_screen is None else str(compare_screen),
-                layout=compare_layout,
-                compare_stimulus=compare_stimulus,
-                dataset=str(compare_dataset),
-                canvas=(
-                    (int(compare_canvas[0]), int(compare_canvas[1]))
-                    if compare_canvas and compare_dataset
-                    else None
-                ),
-                labels=(
-                    (str(compare_labels[0]), str(compare_labels[1]))
-                    if compare_labels
-                    else None
-                ),
-                **compare_tables,
-            )
-            if compare is not None
-            else None
-        ),
+        compare=target if mode.compares else None,
     )
     code = _snippet.reproduction_code(
         _snippet.SnippetSource(

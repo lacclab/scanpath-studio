@@ -22,6 +22,7 @@ import pytest
 import scanpath_studio as sps
 from scanpath_studio import api, cli, plots, tabs
 from scanpath_studio import code_snippet as cs
+from scanpath_studio.figure_mode import Mode
 from scanpath_studio.plots import _image_to_data_uri, _png_pixel_size
 from tests.conftest import APP_SCRIPT
 
@@ -425,7 +426,7 @@ class TestTheImageFolderInTheSnippet:
             options={"image_root": str(folder), "image_pattern": "{text_id}.png"},
         )
         state = cs.FigureState(
-            kind="static",
+            mode=Mode.STATIC,
             settings={**api.figure_options("static"), **_drawn(page)},
             participant=TRIAL[0],
             trial=TRIAL[1],
@@ -573,7 +574,10 @@ class TestBsTextGetsBsPage:
 
     def test_the_overlay(self, demo):
         state = _compare_on_another_text()
-        assert (state.kind, state.compare.compare_stimulus) == ("comparison", "b")
+        assert (state.mode.builder, state.compare.compare_stimulus) == (
+            "comparison",
+            "b",
+        )
         page_b = _page(
             demo[0],
             (state.compare.participant, state.compare.trial),
@@ -588,7 +592,7 @@ class TestBsTextGetsBsPage:
 
     def test_the_co_animation(self, demo):
         state = _compare_on_another_text(single_animate=True)
-        assert state.kind == "animation"
+        assert state.mode.builder == "animation"
         page_b = _page(
             demo[0],
             (state.compare.participant, state.compare.trial),

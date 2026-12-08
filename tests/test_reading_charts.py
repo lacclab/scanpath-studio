@@ -216,7 +216,7 @@ def test_gaze_over_time_keeps_its_small_onset_markers_in_compare():
 
     def sizes():
         figure = at.session_state[SNIPPET_STATE_KEY]
-        assert figure.kind == "comparison"
+        assert figure.mode.builder == "comparison"
         return [
             tuple(figure.settings[style]["marker_size_range"])
             for style in ("style_a", "style_b")

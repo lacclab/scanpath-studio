@@ -28,6 +28,7 @@ from scanpath_studio import api, cli
 from scanpath_studio import code_snippet as cs
 from scanpath_studio.constants import SACCADE_CLASS_COLORS
 from scanpath_studio.figure_fields import drawn_in
+from scanpath_studio.figure_mode import Mode
 
 #: A 1x1 PNG, for the stimulus-image flags.
 _PNG_1x1 = bytes.fromhex(
@@ -191,7 +192,7 @@ DEMO = cs.SnippetSource(kind=cs.SOURCE_DEMO, label="Bundled demo")
 def _maximal_state(kind: str) -> cs.FigureState:
     options = api.figure_options(kind)
     return cs.FigureState(
-        kind=kind,
+        mode=Mode.from_builder(kind, second_reading=True),
         settings={
             **options,
             **{key: value for key, value in NON_DEFAULT.items() if key in options},
@@ -251,7 +252,9 @@ def test_a_palette_is_named_only_when_the_figure_wears_it():
     settings = {**api.figure_options("static"), "text_color": "#333333"}
     # *Print / grayscale*'s text colour, and nothing else of it: naming it would
     # turn the fixations, saccades and colour scales grey.
-    command, _ = cs.cli_snippet(DEMO, cs.FigureState(kind="static", settings=settings))
+    command, _ = cs.cli_snippet(
+        DEMO, cs.FigureState(mode=Mode.STATIC, settings=settings)
+    )
     assert "--palette" not in command
     assert "--text-color '#333333'" in command
 
@@ -265,13 +268,17 @@ def test_a_palette_is_named_only_when_the_figure_wears_it():
         # One colour moved back to its default after the palette was applied.
         "fixation_color": api.figure_options("static")["fixation_color"],
     }
-    command, _ = cs.cli_snippet(DEMO, cs.FigureState(kind="static", settings=settings))
+    command, _ = cs.cli_snippet(
+        DEMO, cs.FigureState(mode=Mode.STATIC, settings=settings)
+    )
     # A palette one of whose colours the figure does not wear is not named —
     # its colours are spelt out instead.
     assert "--palette" not in command
     assert "--text-color" in command
     settings["fixation_color"] = greyscale["fixation_color"]
-    command, _ = cs.cli_snippet(DEMO, cs.FigureState(kind="static", settings=settings))
+    command, _ = cs.cli_snippet(
+        DEMO, cs.FigureState(mode=Mode.STATIC, settings=settings)
+    )
     assert "--palette print" in command
     assert "--fixation-color" not in command and "--text-color" not in command
 
@@ -944,7 +951,7 @@ def test_a_words_only_first_screen_in_caller_frames_keeps_the_single_replay_styl
         "order_font_color": "#654321",
     }
     compact = cs.figure_kwargs(
-        options, "animation", compare=cs.CompareTarget(participant=b[0], trial=b[1])
+        options, Mode.CO_REPLAY, compare=cs.CompareTarget(participant=b[0], trial=b[1])
     )
     assert compact["order_font_color"] == "#654321"
 
@@ -973,7 +980,7 @@ def test_a_palette_with_one_class_colour_changed_round_trips(monkeypatch):
         "saccade_class_colors": classes,
     }
     state = cs.FigureState(
-        kind="static",
+        mode=Mode.STATIC,
         settings=settings,
         participant=TRIAL[0],
         trial=TRIAL[1],
@@ -991,7 +998,7 @@ def test_a_palette_with_one_class_colour_changed_round_trips(monkeypatch):
         fixations,
         *TRIAL,
         canvas_size=(2560, 1440),
-        **cs.figure_kwargs(settings, "static"),
+        **cs.figure_kwargs(settings, Mode.STATIC),
     )
     assert from_cli.to_json() == expected.to_json()
 

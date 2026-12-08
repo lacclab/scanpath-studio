@@ -362,6 +362,7 @@ from scanpath_studio.figure_fields import (
 )
 from scanpath_studio.figure_fields import bounds as field_bounds
 from scanpath_studio.figure_fields import default as field_default
+from scanpath_studio.figure_mode import Mode
 from scanpath_studio.file_citation import png_text_chunks, stamp_html, svg_metadata
 from scanpath_studio.html_embed import embed_html_iframe, plotlyjs_script
 from scanpath_studio.illustration import illustration_reasons, resolve_label_reasons
@@ -2273,7 +2274,7 @@ def _snippet_settings_at_api_defaults(settings: dict) -> dict:
 
 
 def _publish_snippet_state(
-    kind: str,
+    mode: Mode,
     figure_settings: dict,
     viz_settings: dict,
     *,
@@ -2314,7 +2315,7 @@ def _publish_snippet_state(
     if window and full_fix_range and tuple(window) == tuple(full_fix_range):
         window = None
     st.session_state[SNIPPET_STATE_KEY] = FigureState(
-        kind=kind,
+        mode=mode,
         settings=_snippet_settings_at_api_defaults(figure_settings),
         participant=str(participant),
         trial=str(trial),
@@ -2357,7 +2358,7 @@ def _amend_snippet_own_pages(pages: dict) -> None:
     )
 
 
-def _amend_snippet_settings(settings, kind: str) -> None:
+def _amend_snippet_settings(settings) -> None:
     """Correct the published snippet's settings to the ones the figure used.
 
     `_publish_snippet_state` runs above the three render branches and carries
@@ -2399,7 +2400,7 @@ def _amend_snippet_settings(settings, kind: str) -> None:
     merged.update(
         {
             name: getattr(settings, name)
-            for name in api.figure_options(kind)
+            for name in api.figure_options(state.mode.builder)
             if name in known and name not in UNPUBLISHED_SETTINGS
         }
     )
@@ -5733,7 +5734,7 @@ def _build_and_render_animation(
     frame_settings = plan.frame_settings
     anim_inputs = plan.inputs
     anim_key = plan.key
-    _amend_snippet_settings(animation_settings, "animation")
+    _amend_snippet_settings(animation_settings)
     playback_speed = animation_settings.playback_speed
     autoplay = animation_settings.autoplay
     reasons = viz_settings.get("illustration_reasons")
@@ -6995,8 +6996,7 @@ def render_single_trial_tab(
     rail_comparing = comparing and (
         not animate or (compare_comparable and not compare_meta["fixations"].empty)
     )
-    st.session_state["_resolved_comparing"] = rail_comparing
-    st.session_state["_resolved_animating"] = bool(animate)
+    rail_mode = Mode.from_flags(animate=bool(animate), compare=rail_comparing)
 
     # Render the rail (plot controls) before the figure so it sees the
     # resolved Animate / Compare / viz settings; its right-side position is fixed
@@ -7506,7 +7506,7 @@ def render_single_trial_tab(
                 combo_row=primary_combo_row,
             ),
             # A trial without fixations draws its static view.
-            animating=bool(animate),
+            mode=rail_mode,
         )
         # The scoped reset closes the rail, below every control it
         # resets, rather than sharing the heading row. It is last in creation
@@ -7637,6 +7637,7 @@ def render_single_trial_tab(
         render_compare_filters(
             rail_slots.get("compare_filter"),
             compare_fix,
+            mode=rail_mode,
             status=rail_slots.get("compare_filter_status"),
             words=compare_meta["words"],
         )
@@ -7967,8 +7968,10 @@ def render_single_trial_tab(
     # single-trial animation (and info box). A co-animation is an overlay on one
     # clock, so it needs one coordinate space — which is the same question the
     # overlay layout asks, so it is gated on the same predicate.
-    dual_anim = (
-        animate and comparing and not fig_compare_fix.empty and compare_comparable
+    mode = Mode.from_flags(
+        animate=bool(animate),
+        compare=comparing
+        and (not animate or (compare_comparable and not fig_compare_fix.empty)),
     )
 
     # Publish the state the 🔗 Share subtab writes its reproduction
@@ -8008,15 +8011,8 @@ def render_single_trial_tab(
             else None
         ),
     )
-    snippet_kind = (
-        "animation"
-        if animate and not trial_fixations.empty
-        else "comparison"
-        if comparing
-        else "static"
-    )
     _publish_snippet_state(
-        snippet_kind,
+        mode,
         figure_settings,
         viz_settings,
         participant=selected_participant,
@@ -8077,9 +8073,7 @@ def render_single_trial_tab(
             # An animation names B only when it co-animates B. Where it falls
             # back to A alone (B empty, or two screens), a snippet naming B
             # — `trial_b=` / `--compare-participant` — would draw what the app doesn't.
-            if comparing
-            and compare_meta is not None
-            and (snippet_kind != "animation" or dual_anim)
+            if mode.compares and compare_meta is not None
             else None
         ),
     )
@@ -8101,7 +8095,7 @@ def render_single_trial_tab(
                 compare_meta["words"],
                 figure_settings.get("fixation_flags_b"),
             )
-            if dual_anim
+            if mode is Mode.CO_REPLAY
             else None
         )
         _render_anim_info(
@@ -8158,12 +8152,12 @@ def render_single_trial_tab(
         )
         if window_note:
             plot_notes_slot.info(window_note, icon=ICONS["plot_filter"])
-        if animate:
+        if mode.animates:
             replay_frames = (
                 trial_words,
                 plot_fixations,
-                compare_meta["words"] if dual_anim else None,
-                plot_compare_fix if dual_anim else None,
+                compare_meta["words"] if mode is Mode.CO_REPLAY else None,
+                plot_compare_fix if mode is Mode.CO_REPLAY else None,
                 selected_participant,
                 selected_trial,
                 compare_participant,
@@ -8174,7 +8168,7 @@ def render_single_trial_tab(
             # keyed by its frames — a setting that changes them cancels the
             # build under way — and the build below uses this very plan.
             replay_settings = render_settings
-            if dual_anim and compare_stimulus == "b":
+            if mode is Mode.CO_REPLAY and compare_stimulus == "b":
                 # The replay's one page goes under the text it draws.
                 replay_settings = render_settings.with_overrides(
                     **_page_under_text_b(render_settings, viz_settings, compare_meta)
@@ -8194,7 +8188,7 @@ def render_single_trial_tab(
                 selected_screen,
                 compare=(
                     (compare_participant, compare_trial, selected_compare_screen)
-                    if dual_anim
+                    if mode is Mode.CO_REPLAY
                     else None
                 ),
                 inputs=replay.key,
@@ -8236,7 +8230,7 @@ def render_single_trial_tab(
                     "Scanpath B has no fixations on its trial or screen, so only "
                     "scanpath A is replayed."
                 )
-            elif dual_anim:
+            elif mode is Mode.CO_REPLAY:
                 # A co-replay is always one coordinate space (`requested_layout`
                 # is forced to overlay above), so the overlay wording applies.
                 text_note = _different_texts_note(
@@ -8247,7 +8241,7 @@ def render_single_trial_tab(
                 )
                 if text_note:
                     st.warning(text_note, icon=ICONS["warning"])
-        elif comparing:
+        elif mode is Mode.COMPARISON:
             save_slug = (
                 f"{selected_participant}__{selected_trial}__vs__"
                 f"{compare_participant}__{compare_trial}"
@@ -8316,7 +8310,7 @@ def render_single_trial_tab(
                 # so it keys no rebuild.
                 for name in TEXT_STYLE_FIELDS:
                     build_inputs.pop(name, None)
-                _amend_snippet_settings(static_settings, "static")
+                _amend_snippet_settings(static_settings)
                 build_inputs["raw_gaze"] = figure_raw_gaze
                 if chart_axes.ELAPSED in (
                     static_settings.x_field,
@@ -9392,7 +9386,7 @@ def _render_comparison_figure(
             dropped_metric = str(overrides["heatmap_metric"])
             overrides["heatmap_metric"] = "duration_ms"
     comparison_settings = settings.with_overrides(**overrides)
-    _amend_snippet_settings(comparison_settings, "comparison")
+    _amend_snippet_settings(comparison_settings)
     trials = (
         (selected_participant, selected_trial),
         (frame_participant_b, compare_trial),

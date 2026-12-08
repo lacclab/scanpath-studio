@@ -34,6 +34,7 @@ from .constants import (
 )
 from .figure_fields import COLORBAR_DEFAULTS
 from .figure_fields import default as field_default
+from .figure_mode import Mode
 from .plots import FigureSettings, normalize_legend_layout
 from .session_keys import (
     DESIGN_COLOR_PARAMS,
@@ -41,7 +42,6 @@ from .session_keys import (
     DESIGN_INT_PARAMS,
     DESIGN_TOGGLE_PARAMS,
     PLOT_CONFIG_SCHEMA_VERSION,
-    SINGLE_ANIMATE,
     SINGLE_COMPARE_FIX_RANGE,
     SINGLE_COMPARE_LAYOUT,
     SINGLE_COMPARE_STIMULUS,
@@ -102,8 +102,7 @@ def build_plot_config(
     file*, and the tables you attached. (Files older than schema 4 carried
     them too; the reader ignores them.)"""
     # Schema 6: the *requested* mode (the switches), as a link records it.
-    animate_on = bool(state.get(SINGLE_ANIMATE, False))
-    compare_on = bool(state.get(SINGLE_COMPARE_TOGGLE, False))
+    mode = Mode.requested(state)
     published = (state.get("_share_selection") or {}).get("compare")
     compare_b = (
         {
@@ -124,7 +123,7 @@ def build_plot_config(
                 else None
             ),
         }
-        if compare_on
+        if mode.compares
         and isinstance(published, dict)
         and published.get("trial_id") not in (None, "")
         else None
@@ -155,7 +154,7 @@ def build_plot_config(
         },
         # Schema 6: the mode the figure was saved in. Written both ways, so a
         # static file restores as static rather than leaving a replay running.
-        "mode": {"animate": animate_on, "compare": compare_on},
+        "mode": {"animate": mode.animates, "compare": mode.compares},
         "canvas_px": {"width": int(canvas_width), "height": int(canvas_height)},
         "experimental_setup": {
             "monitor_width_mm": float(state.get("global_monitor_width_mm", 597.0)),

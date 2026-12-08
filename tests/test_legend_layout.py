@@ -552,14 +552,17 @@ def _drawn_app():
     import streamlit as st
 
     from scanpath_studio.controls import _legends_drawn
+    from scanpath_studio.figure_mode import Mode
 
     for key, value in st.session_state["_given"].items():
         st.session_state[key] = value
     st.session_state["_drawn"] = _legends_drawn(
         show_fix=True,
         show_saccades=True,
-        animating=st.session_state.get("_animating", False),
-        comparing=st.session_state.get("_comparing", False),
+        mode=Mode.from_flags(
+            animate=st.session_state.get("_animating", False),
+            compare=st.session_state.get("_comparing", False),
+        ),
         numeric_fields=["duration_ms"],
     )
 

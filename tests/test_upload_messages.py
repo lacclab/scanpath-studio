@@ -693,9 +693,9 @@ class TestWizardWording:
     def test_the_guide_button_is_not_the_skip_field(self):
         """The Words mapping has a field called *Skip* (``IA_SKIP``)."""
         from scanpath_studio import tour
-        from scanpath_studio.data import READING_MEASURE_FIELDS
+        from scanpath_studio.data_fields import BROUGHT_MEASURES
 
-        assert any(label == "Skip" for _k, _c, label, *_ in READING_MEASURE_FIELDS)
+        assert any(m.short == "Skip" for m in BROUGHT_MEASURES)
         labels: list[str] = []
 
         class _Column:

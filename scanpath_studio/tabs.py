@@ -264,7 +264,6 @@ from scanpath_studio.data import (
     AOI_TRIAL_ID,
     IDENTITY_SCHEMA_FIELDS,
     PLACEHOLDER_PARTICIPANTS,
-    READING_MEASURE_FIELDS,
     READING_MEASURE_KEYS,
     TEXT_ID_MAPPED,
     UNFIXATED_BLANK_MEASURES,
@@ -321,6 +320,7 @@ from scanpath_studio.data import (
     verbatim_text_plan,
     with_onset_provenance,
 )
+from scanpath_studio.data_fields import ALTERNATIVES, BROUGHT_MEASURES, FIELD, TableKind
 from scanpath_studio.debug_log import timed
 from scanpath_studio.export import (
     DEFAULT_PRINT_DPI,
@@ -11595,7 +11595,7 @@ def render_per_text_tab(
         _chart(
             make_small_multiples_figure(
                 per,
-                measure_label=measure.value_label(normalize),
+                measure_label=measure.value_label(normalize=normalize),
                 cohort=cohort,
                 aggregate=agg,
                 **fw,
@@ -11631,7 +11631,7 @@ def render_per_text_tab(
                 per,
                 row_col="participant_id",
                 row_label=active_all(st.session_state).field_label("participant_id"),
-                measure_label=measure.value_label(normalize),
+                measure_label=measure.value_label(normalize=normalize),
                 colorscale=viz_settings.get(
                     "heatmap_colorscale", DEFAULT_HEATMAP_COLORSCALE
                 ),
@@ -11695,9 +11695,9 @@ def render_per_text_tab(
             _chart(
                 make_word_profile_figure(
                     {
-                        f"Cohort ({measure.value_label(True) if normalize and not measure.is_rate else measure.label})": prof
+                        f"Cohort ({measure.value_label(normalize=True) if normalize and not measure.is_rate else measure.label})": prof
                     },
-                    measure_label=measure.value_label(normalize),
+                    measure_label=measure.value_label(normalize=normalize),
                     spread_label="95% bootstrap CI"
                     if effective_spread(spread, agg) == "Bootstrap CI"
                     else spread,
@@ -11965,7 +11965,7 @@ def render_per_text_tab(
         _chart(
             make_feature_scatter_figure(
                 df,
-                measure_label=measure.value_label(normalize),
+                measure_label=measure.value_label(normalize=normalize),
                 feature_label=feat_label,
                 categorical=categorical,
                 **fw,
@@ -12052,7 +12052,7 @@ def _render_reader_comparison(
     _chart(
         make_distribution_figure(
             {labels[name]: values for name, values in groups.items()},
-            metric_label=measure.value_label(normalize),
+            metric_label=measure.value_label(normalize=normalize),
             kind=kind,
             colors=colors if "This participant" in groups else colors[1:],
             **figure_settings,
@@ -12500,7 +12500,7 @@ def render_per_group_tab(
         _chart(
             make_distribution_figure(
                 {label: vals},
-                metric_label=measure.value_label(normalize),
+                metric_label=measure.value_label(normalize=normalize),
                 kind=kind,
                 colors=_corpus_series_colors(viz_settings),
                 **fw,
@@ -12850,7 +12850,7 @@ def render_group_comparison_tab(
         _chart(
             make_distribution_figure(
                 groups,
-                metric_label=measure.value_label(normalize),
+                metric_label=measure.value_label(normalize=normalize),
                 kind=kind,
                 colors=_corpus_series_colors(viz_settings),
                 **fw,
@@ -13006,7 +13006,7 @@ def render_group_comparison_tab(
         differences = table["difference_a_minus_b"].dropna()
         st.caption(
             f"**{view}** · A = {md_literal(label_a)}. B = {md_literal(label_b)}. Each cell is one participant’s "
-            f"mean for {measure.value_label(False)}. {len(differences)} complete pairs. "
+            f"mean for {measure.value_label(normalize=False)}. {len(differences)} complete pairs. "
             f"{table['value_a'].isna().sum()} missing A and {table['value_b'].isna().sum()} missing B."
         )
         if not differences.empty:
@@ -15262,8 +15262,7 @@ def _render_data_provenance() -> None:
 def _render_word_reading_measures(words: pd.DataFrame) -> None:
     measures = brought_reading_measures(words)
     if measures:
-        labels = {column: label for _, column, label, *_ in READING_MEASURE_FIELDS}
-        labels.update((m.column, m.label) for m in MEASURES.values())
+        labels = {m.column: m.label for m in MEASURES.values()}
         with st.expander(f"Reading measures in the Words table ({len(measures)})"):
             st.markdown("\n".join(f"- {labels[column]}" for column in measures))
 
@@ -15371,34 +15370,41 @@ def _dataset_statistics(
     }
 
 
-# Friendly field labels for the column-mapping summary, per source table. Box
-# fields are spelled out so the words table reads clearly (e.g. "Box left").
+# Field labels for the column-mapping summary, per source table, in its row
+# order. The summary names the box's x/y plainly; the form adds "(top-left)"
+# to tell them apart from the Edges.
 _WORD_MAPPING_LABELS = {
-    "participant": "Participant ID",
-    "trial": "Trial ID",
-    "word_id": "Word ID",
-    "text": "Word text",
-    "text_id": "Text ID",
-    "line": "Line index",
-    "left": "Box left",
-    "right": "Box right",
-    "top": "Box top",
-    "bottom": "Box bottom",
-    "x": "Box x",
-    "y": "Box y",
-    "width": "Box width",
-    "height": "Box height",
+    key: {"x": "Box x", "y": "Box y"}.get(key, FIELD[TableKind.WORDS, key].label)
+    for key in (
+        "participant",
+        "trial",
+        "word_id",
+        "text",
+        "text_id",
+        "line",
+        "left",
+        "right",
+        "top",
+        "bottom",
+        "x",
+        "y",
+        "width",
+        "height",
+    )
 }
 _FIX_MAPPING_LABELS = {
-    "participant": "Participant ID",
-    "trial": "Trial ID",
-    "x": "X coordinate",
-    "y": "Y coordinate",
-    "duration": "Duration (ms)",
-    "timestamp": "Timestamp (ms)",
-    "fixation_id": "Fixation ID",
-    "text_id": "Text ID",
-    "word_id": "Word ID",
+    key: FIELD[TableKind.FIXATIONS, key].label
+    for key in (
+        "participant",
+        "trial",
+        "x",
+        "y",
+        "duration",
+        "timestamp",
+        "fixation_id",
+        "text_id",
+        "word_id",
+    )
 }
 _RAW_GAZE_MAPPING_LABELS = {spec["key"]: spec["label"] for spec in RAW_GAZE_FIELD_SPECS}
 _MAPPING_TABLES = [
@@ -15473,7 +15479,7 @@ _WORD_REMAP_CANON = {
     "width": "width",
     "height": "height",
     # Each reading measure is stored under its canonical column.
-    **{key: column for key, column, *_ in READING_MEASURE_FIELDS},
+    **{m.schema_key: m.column for m in BROUGHT_MEASURES},
 }
 _FIX_REMAP_CANON = {
     "participant": "participant_id",
@@ -15542,7 +15548,7 @@ def _remap_proposed(schema: dict | None, frame_columns, canon: dict) -> dict:
     for key, canonical in canon.items():
         if canonical not in cols:
             proposed[key] = None
-        elif is_word_box and key in ("x", "y", "width", "height"):
+        elif is_word_box and key in _BOX_ORIGIN_KEYS:
             proposed[key] = canonical
         elif key in READING_MEASURE_KEYS:
             # A stored measure column is what the dataset brought, even in a
@@ -16224,10 +16230,8 @@ def box_edges_note(stored: dict) -> str | None:
     when the box was read as x/y/width/height to begin with.
     """
     names = ColumnNames.from_payload((stored.get("column_names") or {}).get("words"))
-    restated, _unresolved = source_schema(
-        {"x": "x", "y": "y", "width": "width", "height": "height"}, names
-    )
-    edges = [(restated or {}).get(side) for side in ("left", "right", "top", "bottom")]
+    restated, _unresolved = source_schema({key: key for key in _BOX_ORIGIN_KEYS}, names)
+    edges = [(restated or {}).get(side) for side in _BOX_EDGE_KEYS]
     if not all(isinstance(edge, str) for edge in edges):
         return None
     left, right, top, bottom = edges
@@ -17244,8 +17248,8 @@ _SETUP_TABLE_NAMES = {
     "fixations": "Fixations table",
     "raw_gaze": "Raw gaze table",
 }
-_BOX_EDGE_KEYS = ("left", "right", "top", "bottom")
-_BOX_ORIGIN_KEYS = ("x", "y", "width", "height")
+_BOX_EDGE_KEYS = ALTERNATIVES[TableKind.WORDS].groups["edges"]
+_BOX_ORIGIN_KEYS = ALTERNATIVES[TableKind.WORDS].groups["origin"]
 
 
 def _setup_file_mapping(

@@ -86,6 +86,9 @@ from .corpus_figures import (  # noqa: E402
     make_distribution_figure,
     make_word_profile_figure,
 )
+from .data_fields import ALTERNATIVES, FIELD, TableKind  # noqa: E402
+from .data_fields import FIELDS as DATA_FIELDS  # noqa: E402
+from .data_fields import Field as DataField  # noqa: E402
 from .experimental_setup import Provenance, SetupSnapshot  # noqa: E402
 from .export import annotate_figure, figure_text_style  # noqa: E402
 
@@ -297,68 +300,34 @@ def _as_dataframe(
 # `data.validate_*_schema` says *what* is missing ("missing Trial ID"). A caller
 # scripting against an unfamiliar table also needs *why*: which column names
 # auto-detection looked for, which columns the table actually has, and the exact
-# override to pass. These tables mirror `data.propose_*_schema` field for field —
-# add a field there, add it here.
+# override to pass. The fields, what each table requires and the candidates come
+# from `data_fields`; what is added here is how the API names each table.
 # ---------------------------------------------------------------------------
 
-_SCHEMA_SPECS: dict = {
-    "words": {
-        "title": "Words",
-        "noun": "words",
-        "param": "word_schema",
-        # (schema key, human label, candidate column names) — the fields whose
-        # absence makes `validate_word_schema` fail.
-        "required": (
-            ("trial", "Trial ID", _data.TRIAL_CANDIDATES),
-            ("word_id", "Word ID", _data.WORD_ID_CANDIDATES),
-        ),
-        # …plus one "either group A or group B" requirement.
-        "group_label": "Word box",
-        "groups": (("x", "y", "width", "height"), ("left", "right", "top", "bottom")),
-        "group_candidates": {
-            "x": _data.WORD_X_CANDIDATES,
-            "y": _data.WORD_Y_CANDIDATES,
-            "width": _data.WORD_WIDTH_CANDIDATES,
-            "height": _data.WORD_HEIGHT_CANDIDATES,
-            "left": _data.WORD_LEFT_CANDIDATES,
-            "right": _data.WORD_RIGHT_CANDIDATES,
-            "top": _data.WORD_TOP_CANDIDATES,
-            "bottom": _data.WORD_BOTTOM_CANDIDATES,
-        },
-        "propose": _data.propose_word_schema,
-    },
-    "fixations": {
-        "title": "Fixations",
-        "noun": "fixations",
-        "param": "fix_schema",
-        "required": (
-            ("trial", "Trial ID", _data.TRIAL_CANDIDATES),
-            ("duration", "Duration", _data.FIX_DURATION_CANDIDATES),
-        ),
-        "group_label": "Fixation location",
-        "groups": (("x", "y"), ("word_id",)),
-        "group_candidates": {
-            "x": _data.FIX_X_CANDIDATES,
-            "y": _data.FIX_Y_CANDIDATES,
-            "word_id": _data.FIX_WORD_ID_CANDIDATES,
-        },
-        "propose": _data.propose_fix_schema,
-    },
-    "raw_gaze": {
-        "title": "Raw gaze",
-        "noun": "raw gaze",
-        "param": "raw_gaze_schema",
-        "required": (
-            ("trial", "Trial ID", _data.TRIAL_CANDIDATES),
-            ("x", "X", _data.RAW_GAZE_X_CANDIDATES),
-            ("y", "Y", _data.RAW_GAZE_Y_CANDIDATES),
-        ),
-        "group_label": None,
-        "groups": (),
-        "group_candidates": {},
-        "propose": _data.propose_raw_gaze_schema,
-    },
+
+@dataclass(frozen=True)
+class _SchemaSpec:
+    title: str
+    noun: str
+    param: str
+
+
+_SCHEMA_SPECS: dict[TableKind, _SchemaSpec] = {
+    TableKind.WORDS: _SchemaSpec("Words", "words", "word_schema"),
+    TableKind.FIXATIONS: _SchemaSpec("Fixations", "fixations", "fix_schema"),
+    TableKind.RAW_GAZE: _SchemaSpec("Raw gaze", "raw gaze", "raw_gaze_schema"),
 }
+
+
+def _required_fields(kind: str) -> list[DataField]:
+    """The fields whose absence makes ``data.validate_*_schema`` fail."""
+    return [f for f in DATA_FIELDS[TableKind(kind)] if f.required is not None]
+
+
+def _alternative_groups(kind: str) -> tuple[tuple[str, ...], ...]:
+    """The groups of which one must be complete (the word box's two encodings)."""
+    either = ALTERNATIVES.get(TableKind(kind))
+    return tuple(either.groups.values()) if either else ()
 
 
 def _column_preview(frame: pd.DataFrame, limit: int = 40) -> str:
@@ -395,12 +364,12 @@ def _schema_skeleton_mapping(kind: str, schema: dict) -> dict:
     """What was detected, ``'<column>'`` for the rest. An explicit schema
     replaces auto-detection wholesale, so every required key has to be in it —
     not just the ones that failed."""
-    spec = _SCHEMA_SPECS[kind]
-    keys = [key for key, _, _ in spec["required"]]
-    if spec["groups"]:
-        # Suggest whichever coordinate convention is closest to complete.
+    keys = [f.key for f in _required_fields(kind)]
+    if groups := _alternative_groups(kind):
+        # Suggest whichever coordinate convention is closest to complete; a tie
+        # goes to the first (the word box's origin + size).
         best = min(
-            spec["groups"],
+            groups,
             key=lambda group: sum(1 for key in group if not schema.get(key)),
         )
         keys += [key for key in best if key not in keys]
@@ -438,44 +407,40 @@ def _check_mapped_columns(kind: str, frame: pd.DataFrame, schema: dict) -> None:
     Only reachable with a caller-supplied schema — auto-detection only ever
     picks columns that exist. Without this check a mistyped mapping raises a
     bare ``KeyError: '<column>'`` from inside ``normalize_*``."""
-    spec = _SCHEMA_SPECS[kind]
+    spec = _SCHEMA_SPECS[TableKind(kind)]
     present = {str(c) for c in frame.columns}
     missing = [(key, col) for key, col in _schema_columns(schema) if col not in present]
     if not missing:
         return
     plural = "" if len(missing) == 1 else "s"
     lines = [
-        f"{spec['title']} schema maps {len(missing)} column name{plural} the "
-        f"{spec['noun']} table doesn't have:"
+        f"{spec.title} schema maps {len(missing)} column name{plural} the "
+        f"{spec.noun} table doesn't have:"
     ]
     for key, column in missing:
         close = difflib.get_close_matches(column, sorted(present), n=3, cutoff=0.6)
         hint = f" (closest: {', '.join(repr(c) for c in close)})" if close else ""
-        lines.append(f"  - {spec['param']}[{key!r}] = {column!r}: no such column{hint}")
+        lines.append(f"  - {spec.param}[{key!r}] = {column!r}: no such column{hint}")
     lines.append(
-        f"Columns present in the {spec['noun']} table ({len(frame.columns)}): "
+        f"Columns present in the {spec.noun} table ({len(frame.columns)}): "
         f"{_column_preview(frame)}"
     )
     raise SchemaError(
         lines,
         f"api.propose_schema(table, {kind!r}) returns the auto-detected mapping to "
         "start from.",
-        param=spec["param"],
+        param=spec.param,
     )
 
 
-def _known_schema_keys(kind: str, frame: pd.DataFrame) -> set:
+def _known_schema_keys(kind: str) -> set:
     """Every key a ``kind`` column mapping can set."""
-    spec = _SCHEMA_SPECS[kind]
-    keys = set(spec["propose"](frame.iloc[:0])) | {"block"}
-    keys |= {key for key, _, _ in spec["required"]}
-    keys |= {key for group in spec["groups"] for key in group}
-    return keys
+    return {f.key for f in DATA_FIELDS[TableKind(kind)]} | {"block"}
 
 
-def _unknown_schema_keys(kind: str, frame: pd.DataFrame, schema: dict) -> list:
+def _unknown_schema_keys(kind: str, schema: dict) -> list:
     """The keys of ``schema`` that name no field (``x_pos`` for ``x``)."""
-    known = _known_schema_keys(kind, frame)
+    known = _known_schema_keys(kind)
     return [key for key in schema if key not in known]
 
 
@@ -489,18 +454,18 @@ def _schema_error(
     the explicit mapping to pass instead. ``explicit`` marks a schema the caller
     supplied — nothing was auto-detected, so the message points at the keys
     missing from *their* mapping rather than at failed detection."""
-    spec = _SCHEMA_SPECS[kind]
-    param = spec["param"]
-    lines = [f"{spec['title']} column mapping problems: {'; '.join(problems)}"]
+    spec = _SCHEMA_SPECS[TableKind(kind)]
+    param = spec.param
+    lines = [f"{spec.title} column mapping problems: {'; '.join(problems)}"]
     if sheet := frame.attrs.get("source_worksheet"):
         lines.append(
             f"Read worksheet {sheet!r}. Put the data sheet first or export it as CSV."
         )
-    unknown = _unknown_schema_keys(kind, frame, schema) if explicit else []
+    unknown = _unknown_schema_keys(kind, schema) if explicit else []
     if unknown:
         import difflib
 
-        known = sorted(_known_schema_keys(kind, frame))
+        known = sorted(_known_schema_keys(kind))
         for key in unknown:
             close = difflib.get_close_matches(key, known, n=1) or [
                 k for k in known if key.startswith(f"{k}_") or key.endswith(f"_{k}")
@@ -511,22 +476,22 @@ def _schema_error(
 
     if explicit:
         bullets = [
-            f"  - {label} ({param} key {key!r}): not set in the {param} you passed. "
-            f"Auto-detection (used when {param} is omitted) looks for: "
-            f"{', '.join(candidates)}"
-            for key, label, candidates in spec["required"]
-            if not schema.get(key)
+            f"  - {f.required} ({param} key {f.key!r}): not set in the {param} you "
+            f"passed. Auto-detection (used when {param} is omitted) looks for: "
+            f"{', '.join(f.candidates)}"
+            for f in _required_fields(kind)
+            if not schema.get(f.key)
         ]
     else:
         bullets = [
-            f"  - {label} ({param} key {key!r}): no column matched. "
-            f"Looked for: {', '.join(candidates)}"
-            for key, label, candidates in spec["required"]
-            if not schema.get(key)
+            f"  - {f.required} ({param} key {f.key!r}): no column matched. "
+            f"Looked for: {', '.join(f.candidates)}"
+            for f in _required_fields(kind)
+            if not schema.get(f.key)
         ]
     groups_missing = [
         (group, [key for key in group if not schema.get(key)])
-        for group in spec["groups"]
+        for group in _alternative_groups(kind)
     ]
     # A group requirement only fails when *every* alternative is incomplete.
     if groups_missing and all(missing for _, missing in groups_missing):
@@ -541,18 +506,19 @@ def _schema_error(
             key for _, missing in groups_missing for key in missing
         )
         looked = " | ".join(
-            f"{key}: {', '.join(spec['group_candidates'][key])}" for key in unresolved
+            f"{key}: {', '.join(FIELD[TableKind(kind), key].candidates)}"
+            for key in unresolved
         )
         looked_label = "Auto-detection looks for" if explicit else "Looked for"
         bullets.append(
-            f"  - {spec['group_label']} ({param} keys): need either {alternatives} "
-            f"— {detail}.\n      {looked_label} → {looked}"
+            f"  - {ALTERNATIVES[TableKind(kind)].label} ({param} keys): need either "
+            f"{alternatives} — {detail}.\n      {looked_label} → {looked}"
         )
     if bullets:
         lines.append(
             f"Missing from the {param} you passed:"
             if explicit
-            else f"Could not find these columns in the {spec['noun']} table:"
+            else f"Could not find these columns in the {spec.noun} table:"
         )
         lines.extend(bullets)
     resolved = ", ".join(
@@ -566,7 +532,7 @@ def _schema_error(
         else f"Fields that did resolve: {resolved or '(none)'}"
     )
     lines.append(
-        f"Columns present in the {spec['noun']} table ({len(frame.columns)}): "
+        f"Columns present in the {spec.noun} table ({len(frame.columns)}): "
         f"{_column_preview(frame)}"
     )
     if not explicit:
@@ -621,10 +587,10 @@ def propose_schema(table: TablesLike, kind: str = "words") -> dict:
         )
     frame = _as_dataframe(
         table,
-        _SCHEMA_SPECS[kind]["noun"],
+        _SCHEMA_SPECS[TableKind(kind)].noun,
         kind=kind if kind in ("words", "fixations") else None,
     )
-    return _SCHEMA_SPECS[kind]["propose"](frame)
+    return _data.propose_table_schema(frame, kind)
 
 
 _NORMALIZED_ID_COLUMNS = ("participant_id", "trial_id")

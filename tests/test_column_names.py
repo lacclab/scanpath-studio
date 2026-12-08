@@ -208,6 +208,22 @@ def test_every_column_the_measures_add_is_known_as_computed(
     assert added - cn.COMPUTED_COLUMNS - {"word_id"} == set()
 
 
+def test_the_measures_compute_every_measure_a_dataset_can_bring(
+    normalized_words_df, normalized_fixations_df
+):
+    """`COMPUTED_COLUMNS` counts a brought measure's column as one the app
+    makes, which holds only while `measures.compute_per_word_measures` makes
+    each of them on a table that brought none."""
+    from scanpath_studio import measures
+    from scanpath_studio.data_fields import READING_MEASURE_COLUMNS
+
+    words = normalized_words_df.drop(
+        columns=list(READING_MEASURE_COLUMNS), errors="ignore"
+    )
+    out = measures.compute_per_word_measures(normalized_fixations_df, words)
+    assert set(READING_MEASURE_COLUMNS) - set(out.columns) == set()
+
+
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 
 

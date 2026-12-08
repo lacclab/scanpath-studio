@@ -93,8 +93,8 @@ omit them to let auto-detection run.
     assert data.validate_fix_schema(data.propose_fix_schema(fixations)) == []
     ```
 
-    If a column can't be guessed, add its name to the right `*_CANDIDATES` list
-    in `data.py` instead of renaming it in your loader. That fixes it for every
+    If a column can't be guessed, add its name to the field's `candidates` in
+    `data_fields.py` instead of renaming it in your loader. That fixes it for every
     corpus that uses the same convention.
 
     When the column names can't give the right mapping, give the app's registry

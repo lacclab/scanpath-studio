@@ -20,7 +20,7 @@ from collections.abc import Callable, Hashable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from importlib import resources
 from pathlib import Path
-from typing import Any
+from typing import Any, assert_never
 
 import numpy as np
 import pandas as pd
@@ -38,6 +38,20 @@ from .constants import (
     UPLOAD_FILE_TYPES,
     WORD_KEY,
     plural,
+)
+from .data_fields import (
+    ALTERNATIVES,
+    BROUGHT_MEASURES,
+    FIELD,
+    FIELDS,
+    NUMERIC_SCHEMA_FIELDS,
+    READING_MEASURE_COLUMNS,
+    READING_MEASURE_KEYS,
+    UNFIXATED_BLANK_MEASURES,
+    VALUES,
+    Field,
+    TableKind,
+    Value,
 )
 from .multipart import (
     CANVAS_HEIGHT,
@@ -1295,195 +1309,9 @@ def _preserve_composite_columns(
     return df
 
 
-# Candidate column names checked during auto-inference. Centralised so the
-# proposal step and the override UI share the same defaults. Matching is case-
-# and separator-insensitive (see ``pick_column``), so these list only *distinct*
-# conventions — no ALL_CAPS / snake_case twins of the same name needed.
-PARTICIPANT_CANDIDATES = [
-    "participant_id",
-    "unique_participant_id",  # EyeGenBench's own harmonized column name
-    "subject_id",
-    "participant",  # also SMI BeGaze's event export
-    "participant_name",  # Tobii Pro Lab `Participant name` / Tobii Studio `ParticipantName`
-    "recording_session_label",
-    "reader_id",
-    "USER",  # Gazepoint
-    "recording_name",  # Tobii Pro Lab — one recording per participant session
-    "recording_id",  # Pupil Labs Neon
-]
-TRIAL_CANDIDATES = [
-    "unique_trial_id",
-    "trial_id",
-    "unique_paragraph_id",
-    "paragraph_id",
-    "text_id",
-    "trial",
-    "trial_index",
-    "trial_number",  # SMI BeGaze event export `Trial Number`
-    # One stimulus per trial is how Tobii, SMI and Gazepoint exports are
-    # shaped, so the stimulus name is the trial key when nothing above exists.
-    "presented_stimulus_name",  # Tobii Pro Lab
-    "media_name",  # Tobii Studio `MediaName` / Gazepoint `MEDIA_NAME`
-    "stimulus",  # SMI BeGaze
-]
-SCREEN_ID_CANDIDATES = ["screen_id", "part_id", "page_id", "screen", "page", "part"]
-SCREEN_INDEX_CANDIDATES = [
-    "screen_index",
-    "part_index",
-    "page_index",
-    "screen_order",
-    "page_number",
-]
-SCREEN_TIMESTAMP_CANDIDATES = [
-    "screen_timestamp_ms",
-    "screen_time_ms",
-    "page_timestamp_ms",
-    "local_timestamp_ms",
-]
-SCREEN_FIXATION_ID_CANDIDATES = [
-    "screen_fixation_id",
-    "screen_fixation_index",
-    "page_fixation_id",
-    "local_fixation_id",
-]
-CANVAS_WIDTH_CANDIDATES = ["canvas_width", "screen_width", "monitor_width"]
-CANVAS_HEIGHT_CANDIDATES = ["canvas_height", "screen_height", "monitor_height"]
-# Source column names that identify which *text* (passage) a row belongs to.
-# The canonical column is `text_id`; the source names are the real-world
-# conventions, so auto-detection finds them.
-TEXT_ID_CANDIDATES = [
-    "unique_paragraph_id",
-    "paragraph_id",
-    "unique_text_id",
-    "text_id",
-    "presented_stimulus_name",  # Tobii Pro Lab — the stimulus *is* the text
-    "media_name",  # Tobii Studio / Gazepoint
-    "stimulus",  # SMI BeGaze
-    # An EyeLink export's own item column (`item`, `ITEM_ID`, …) —
-    # last, so a named text/paragraph column still wins.
-    "item",
-    "item_id",
-]
-TEXT_CANDIDATES = [
-    "text",
-    "IA_LABEL",
-    "label",
-    "word",
-    "content",
-    "token",
-]
-# `word_idx` / `char_idx` are MultiplEYE's word- and character-level indices
-# (word_idx first so word-level boxes win over per-character ones).
-WORD_ID_CANDIDATES = [
-    "word_id",
-    "IA_ID",
-    "ia_index",
-    "word_index",
-    "aoi",
-    "word_idx",
-    "char_idx",
-]
-LINE_CANDIDATES = ["line_idx", "line", "line_index", "IA_LINE_ID"]
-
-# `top_left_x` / `top_left_y` are MultiplEYE's box origin (paired with width/height).
-WORD_X_CANDIDATES = ["x", "left", "top_left_x"]
-WORD_Y_CANDIDATES = ["y", "top", "top_left_y"]
-WORD_WIDTH_CANDIDATES = ["width"]
-WORD_HEIGHT_CANDIDATES = ["height"]
-WORD_LEFT_CANDIDATES = ["IA_LEFT", "left", "start_x", "top_left_x"]
-WORD_RIGHT_CANDIDATES = ["IA_RIGHT", "right", "end_x"]
-WORD_TOP_CANDIDATES = ["IA_TOP", "top", "start_y", "top_left_y"]
-WORD_BOTTOM_CANDIDATES = ["IA_BOTTOM", "bottom", "end_y"]
-
-# `location_x` / `location_y` are MultiplEYE's fixation pixel coordinates.
-# Tobii Pro Lab: `Fixation point X [DACS px]`; Tobii Studio: `FixationPointX
-# (MCSpx)`; SMI BeGaze: `Position X [px]` / `Fixation Position X`; Pupil Labs
-# Neon: `fixation x [px]`. Gazepoint's FPOGX and Pupil Core's `norm_pos_x` are
-# screen *fractions* (0–1), not pixels — matched here so the column is found,
-# and reported as fractions by `screen_fraction_issues`, which is as
-# far as the load can go without knowing the screen size.
-FIX_X_CANDIDATES = [
-    "x",
-    "CURRENT_FIX_X",
-    "FPOGX",
-    "location_x",
-    "fixation_point_x",
-    "fixation_x",
-    "position_x",
-    "fixation_position_x",
-    "norm_pos_x",
-]
-FIX_Y_CANDIDATES = [
-    "y",
-    "CURRENT_FIX_Y",
-    "FPOGY",
-    "location_y",
-    "fixation_point_y",
-    "fixation_y",
-    "position_y",
-    "fixation_position_y",
-    "norm_pos_y",
-]
-FIX_DURATION_CANDIDATES = [
-    "duration_ms",
-    "CURRENT_FIX_DURATION",
-    "CURRENT_FIX_LEN",
-    "duration",  # also SMI `Duration [ms]`, Pupil Labs `duration [ms]` / `duration`
-    "fixation_duration",  # SMI BeGaze `Fixation Duration [ms]`
-    "fix_duration",  # EyeGenBench's own harmonized column name
-    "eye_movement_event_duration",  # Tobii Pro Lab (current name)
-    "gaze_event_duration",  # Tobii Pro Lab (older) / Tobii Studio `GazeEventDuration`
-    "FPOGD",  # Gazepoint — seconds, not ms (`time_unit_ms` converts)
-]
-FIX_TIMESTAMP_CANDIDATES = [
-    "timestamp_ms",
-    "CURRENT_FIX_START",
-    "CURRENT_FIX_START_TIME",
-    "CURRENT_FIX_TIME",
-    "CURRENT_FIX_ONSET",
-    "onset",  # MultiplEYE fixation onset (ms)
-    "fixation_start",  # SMI BeGaze `Fixation Start [ms]`
-    "event_start_trial_time",  # SMI BeGaze `Event Start Trial Time [ms]`
-    "start_timestamp",  # Pupil Labs Core `start_timestamp` / Neon `start timestamp [ns]`
-    "recording_timestamp",  # Tobii Pro Lab `Recording timestamp [ms]` / Studio `RecordingTimestamp`
-    "FPOGS",  # Gazepoint — seconds
-]
-FIX_FIXATION_ID_CANDIDATES = [
-    "fixation_id",  # also Pupil Labs Neon `fixation id`
-    "CURRENT_FIX_INDEX",
-    "CURRENT_FIX_NUM",
-    "fixation_index",  # also Tobii Studio `FixationIndex`
-    "fix_index",  # EyeGenBench's own harmonized column name
-    "eye_movement_type_index",  # Tobii Pro Lab
-    "FPOGID",  # Gazepoint
-]
-FIX_WORD_ID_CANDIDATES = [
-    "word_id",
-    "IA_ID",
-    "ia_index",  # EyeGenBench's own harmonized column name
-    "CURRENT_FIX_INTEREST_AREA_ID",
-    "CURRENT_FIX_INTEREST_AREA_INDEX",
-    "word_index_in_text",
-    "word_index",
-    "word_idx",  # MultiplEYE word index (resets per page)
-    "char_idx",  # MultiplEYE character index
-]
-# Tobii Pro Lab `Gaze point X [DACS px]`, Tobii Studio `GazePointX`, Pupil Labs
-# Neon `gaze x [px]`, SMI raw IDF `L POR X [px]` (left eye first; the right eye
-# is the fallback when only it was recorded).
-RAW_GAZE_X_CANDIDATES = ["x", "FPOGX", "gaze_x", "gaze_point_x", "l_por_x", "r_por_x"]
-RAW_GAZE_Y_CANDIDATES = ["y", "FPOGY", "gaze_y", "gaze_point_y", "l_por_y", "r_por_y"]
-RAW_GAZE_TIMESTAMP_CANDIDATES = [
-    "timestamp",  # also Pupil Labs Neon `timestamp [ns]`
-    "time",  # also SMI raw IDF `Time`, Gazepoint `TIME`
-    "ms",
-    "timestamp_ms",
-    "time_ms",
-    "recording_timestamp",  # Tobii Pro Lab / Tobii Studio
-]
-
-
-_BOX_EDGES = ("left", "right", "top", "bottom")
+_WORD_BOX = ALTERNATIVES[TableKind.WORDS]
+_BOX_ORIGIN = _WORD_BOX.groups["origin"]
+_BOX_EDGES = _WORD_BOX.groups["edges"]
 
 
 def _pick_box_edge_set(words: pd.DataFrame) -> dict[str, str] | None:
@@ -1532,128 +1360,6 @@ def _affix_sibling(
     return next((col for col in words.columns if _col_tokens(col) == want), None)
 
 
-#: The per-AOI reading measures a dataset *brings*: the Corpus Analysis
-#: page shows these and computes none of them. Each is an optional Words-table
-#: field, ``(schema key, canonical column, short label, full name, kind,
-#: candidates)``; the candidates lead with EyeLink Data Viewer's interest-area
-#: report names (``IA_*``), then the plain spellings other exports use. The
-#: canonical columns are ``aggregation.MEASURES``' own, so a mapped measure is
-#: the one the page's pickers offer.
-READING_MEASURE_FIELDS: tuple[tuple[str, str, str, str, str, tuple[str, ...]], ...] = (
-    (
-        "measure_tfd",
-        "total_fixation_duration_ms",
-        "TFD",
-        "Total fixation duration (dwell time), ms",
-        "numeric",
-        ("IA_DWELL_TIME", "total_fixation_duration", "TFD", "dwell_time"),
-    ),
-    (
-        "measure_ffd",
-        "first_fixation_ms",
-        "FFD",
-        "First fixation duration, ms",
-        "numeric",
-        ("IA_FIRST_FIXATION_DURATION", "first_fixation_duration", "FFD"),
-    ),
-    (
-        "measure_fprt",
-        "first_pass_gaze_duration_ms",
-        "FPRT",
-        "First-pass reading time (gaze duration), ms",
-        "numeric",
-        (
-            "IA_FIRST_RUN_DWELL_TIME",
-            "first_pass_gaze_duration",
-            "gaze_duration",
-            "FPRT",
-        ),
-    ),
-    (
-        "measure_rpd",
-        "regression_path_duration_ms",
-        "RPD",
-        "Regression-path (go-past) duration, ms",
-        "numeric",
-        ("IA_REGRESSION_PATH_DURATION", "regression_path_duration", "go_past", "RPD"),
-    ),
-    (
-        "measure_second_pass",
-        "second_pass_duration_ms",
-        "Second pass",
-        "Second-pass duration, ms",
-        "numeric",
-        ("IA_SECOND_RUN_DWELL_TIME", "second_pass_duration"),
-    ),
-    (
-        "measure_single_fix",
-        "single_fixation_duration_ms",
-        "Single fixation",
-        "Single-fixation duration, ms",
-        "numeric",
-        ("IA_SINGLE_FIXATION_DURATION", "single_fixation_duration", "SFD"),
-    ),
-    (
-        "measure_nfix",
-        "n_fixations",
-        "Fixation count",
-        "Number of fixations on the word",
-        "numeric",
-        ("IA_FIXATION_COUNT", "fixation_count", "n_fixations"),
-    ),
-    (
-        "measure_skip",
-        "skip_flag",
-        "Skip",
-        "Skipped in first pass (0/1)",
-        "boolean",
-        ("IA_SKIP", "skip_flag", "skipped"),
-    ),
-    (
-        "measure_reg_in",
-        "regression_in_flag",
-        "Regression in",
-        "Regressed into (0/1)",
-        "boolean",
-        ("IA_REGRESSION_IN", "regression_in_flag"),
-    ),
-    (
-        "measure_reg_out",
-        "regression_out_flag",
-        "Regression out",
-        "Regressed out of (0/1)",
-        "boolean",
-        ("IA_REGRESSION_OUT", "regression_out_flag"),
-    ),
-    (
-        "measure_reg_in_count",
-        "number_of_regressions_in",
-        "Regressions in (n)",
-        "Number of regressions into the word",
-        "numeric",
-        ("IA_REGRESSION_IN_COUNT", "number_of_regressions_in", "regression_in_count"),
-    ),
-    (
-        "measure_landing_position",
-        "initial_landing_position",
-        "Landing position",
-        "Initial landing position, letters",
-        "numeric",
-        ("IA_FIRST_FIXATION_LANDING_POSITION", "initial_landing_position"),
-    ),
-    (
-        "measure_landing_distance",
-        "initial_landing_distance",
-        "Landing distance",
-        "Centered initial landing distance, letters",
-        "numeric",
-        ("initial_landing_distance", "landing_distance"),
-    ),
-)
-READING_MEASURE_KEYS: tuple[str, ...] = tuple(f[0] for f in READING_MEASURE_FIELDS)
-READING_MEASURE_COLUMNS: tuple[str, ...] = tuple(f[1] for f in READING_MEASURE_FIELDS)
-
-
 def brought_reading_measures(words: pd.DataFrame | None) -> list[str]:
     """The reading-measure columns ``words`` carries — what the dataset brought.
 
@@ -1676,27 +1382,17 @@ def _apply_reading_measures(
     passthrough carried it — "this dataset has no TFD" has to stay true. A
     schema without measure keys (a dataset stored by an older version) is left
     as the passthrough made it."""
-    for key, canonical, _label, _name, kind, _candidates in READING_MEASURE_FIELDS:
-        if key not in schema:
+    for measure in BROUGHT_MEASURES:
+        if measure.schema_key not in schema:
             continue
-        column = schema.get(key)
+        column = schema.get(measure.schema_key)
         if column and column in source.columns:
             values = source[column]
-            df[canonical] = (
-                coerce_measure_flag(values) if kind == "boolean" else _to_number(values)
+            df[measure.column] = (
+                coerce_measure_flag(values) if measure.is_rate else _to_number(values)
             )
-        elif canonical in df.columns:
-            del df[canonical]
-
-
-#: The duration measures a word nobody fixated does not have. Total
-#: fixation duration is not one of them: the word was read past and got 0 ms.
-UNFIXATED_BLANK_MEASURES: tuple[str, ...] = (
-    "first_fixation_ms",
-    "first_pass_gaze_duration_ms",
-    "regression_path_duration_ms",
-    "single_fixation_duration_ms",
-)
+        elif measure.column in df.columns:
+            del df[measure.column]
 
 
 def _blank_unfixated_measures(df: pd.DataFrame) -> None:
@@ -1737,7 +1433,7 @@ def _blank_unfixated_measures(df: pd.DataFrame) -> None:
 
 def propose_word_schema(words: pd.DataFrame) -> dict[str, str | None]:
     """Return a candidate column mapping for Words table data without erroring."""
-    schema = _propose_word_schema_by_field(words)
+    schema = _propose(words, TableKind.WORDS)
     # A box field is a number, so a column with no number in it is not one,
     # whatever its name says. OneStop's IA report carries `TOP_LEFT`, the box
     # corner as the text `(368,186)`; its tokens match both the x and the y
@@ -1746,13 +1442,6 @@ def propose_word_schema(words: pd.DataFrame) -> dict[str, str | None]:
     for key in _BOX_FIELDS:
         if schema[key] and _holds_no_number(words[schema[key]]):
             schema[key] = None
-    # Every reading measure is proposed too, from its known names.
-    # The app's own canonical name is a candidate too, right after EyeLink's,
-    # so a table the app itself wrote (an exported words.csv, a normalized
-    # frame handed to the API) keeps its measures instead of having the key
-    # proposed empty — which `_apply_reading_measures` reads as "absent".
-    for key, column, _label, _name, _kind, candidates in READING_MEASURE_FIELDS:
-        schema[key] = pick_column(words, (candidates[0], column, *candidates[1:]))
     if all(schema[edge] for edge in _BOX_EDGES):
         return schema
     edge_set = _pick_box_edge_set(words)
@@ -1769,7 +1458,7 @@ def propose_word_schema(words: pd.DataFrame) -> dict[str, str | None]:
     return schema
 
 
-_BOX_FIELDS = ("x", "y", "width", "height", *_BOX_EDGES)
+_BOX_FIELDS = (*_BOX_ORIGIN, *_BOX_EDGES)
 
 
 def _holds_no_number(values: pd.Series) -> bool:
@@ -1785,34 +1474,20 @@ def _holds_no_number(values: pd.Series) -> bool:
     return not filled.empty and _to_number(filled).isna().all()
 
 
-def _pick_word_id(frame: pd.DataFrame, candidates: Iterable[str]) -> str | None:
-    """The Word ID column to propose: a ``word_key`` first — the text Word IDs
-    of a table Scanpath Studio wrote, beside the ``word_id`` it numbered them
-    with — so loading it again keeps them; else the first candidate found."""
-    return pick_column(frame, [WORD_KEY]) or pick_column(frame, candidates)
+def _pick(frame: pd.DataFrame, wanted: Field) -> str | None:
+    """The column auto-detection proposes for ``wanted``.
+
+    A Word ID tries ``word_key`` on its own first — the text Word IDs of a
+    table Scanpath Studio wrote, beside the ``word_id`` it numbered them
+    with — so loading it again keeps them."""
+    if wanted.word_key:
+        return pick_column(frame, [WORD_KEY]) or pick_column(frame, wanted.candidates)
+    return pick_column(frame, wanted.candidates)
 
 
-def _propose_word_schema_by_field(words: pd.DataFrame) -> dict[str, str | None]:
-    return dict(
-        participant=pick_column(words, PARTICIPANT_CANDIDATES),
-        trial=pick_column(words, TRIAL_CANDIDATES),
-        screen_id=pick_column(words, SCREEN_ID_CANDIDATES),
-        screen_index=pick_column(words, SCREEN_INDEX_CANDIDATES),
-        canvas_width=pick_column(words, CANVAS_WIDTH_CANDIDATES),
-        canvas_height=pick_column(words, CANVAS_HEIGHT_CANDIDATES),
-        text_id=pick_column(words, TEXT_ID_CANDIDATES),
-        word_id=_pick_word_id(words, WORD_ID_CANDIDATES),
-        text=pick_column(words, TEXT_CANDIDATES),
-        line=pick_column(words, LINE_CANDIDATES),
-        x=pick_column(words, WORD_X_CANDIDATES),
-        y=pick_column(words, WORD_Y_CANDIDATES),
-        width=pick_column(words, WORD_WIDTH_CANDIDATES),
-        height=pick_column(words, WORD_HEIGHT_CANDIDATES),
-        left=pick_column(words, WORD_LEFT_CANDIDATES),
-        right=pick_column(words, WORD_RIGHT_CANDIDATES),
-        top=pick_column(words, WORD_TOP_CANDIDATES),
-        bottom=pick_column(words, WORD_BOTTOM_CANDIDATES),
-    )
+def _propose(frame: pd.DataFrame, table: TableKind) -> dict[str, str | None]:
+    """Every field of ``table`` auto-detection proposes, column or ``None``."""
+    return {f.key: _pick(frame, f) for f in FIELDS[table] if f.candidates}
 
 
 def propose_fix_schema(fixations: pd.DataFrame) -> dict[str, str | None]:
@@ -1821,44 +1496,19 @@ def propose_fix_schema(fixations: pd.DataFrame) -> dict[str, str | None]:
     pass_index / saccade_type / saccade_amplitude / eye are not schema fields —
     they're auto-detected and kept via ``FIX_OPTIONAL_FIELDS`` (and offered under
     *fields to keep*), so they're not proposed here."""
-    return dict(
-        participant=pick_column(fixations, PARTICIPANT_CANDIDATES),
-        trial=pick_column(fixations, TRIAL_CANDIDATES),
-        screen_id=pick_column(fixations, SCREEN_ID_CANDIDATES),
-        screen_index=pick_column(fixations, SCREEN_INDEX_CANDIDATES),
-        screen_timestamp=pick_column(fixations, SCREEN_TIMESTAMP_CANDIDATES),
-        screen_fixation_id=pick_column(fixations, SCREEN_FIXATION_ID_CANDIDATES),
-        canvas_width=pick_column(fixations, CANVAS_WIDTH_CANDIDATES),
-        canvas_height=pick_column(fixations, CANVAS_HEIGHT_CANDIDATES),
-        text_id=pick_column(fixations, TEXT_ID_CANDIDATES),
-        fixation_id=pick_column(fixations, FIX_FIXATION_ID_CANDIDATES),
-        timestamp=pick_column(fixations, FIX_TIMESTAMP_CANDIDATES),
-        duration=pick_column(fixations, FIX_DURATION_CANDIDATES),
-        x=pick_column(fixations, FIX_X_CANDIDATES),
-        y=pick_column(fixations, FIX_Y_CANDIDATES),
-        word_id=_pick_word_id(fixations, FIX_WORD_ID_CANDIDATES),
-    )
+    return _propose(fixations, TableKind.FIXATIONS)
 
 
 def propose_raw_gaze_schema(raw_gaze: pd.DataFrame) -> dict[str, str | None]:
     """Return a candidate column mapping for raw gaze data without erroring."""
-    return dict(
-        participant=pick_column(raw_gaze, PARTICIPANT_CANDIDATES),
-        trial=pick_column(raw_gaze, TRIAL_CANDIDATES),
-        screen_id=pick_column(raw_gaze, SCREEN_ID_CANDIDATES),
-        screen_index=pick_column(raw_gaze, SCREEN_INDEX_CANDIDATES),
-        canvas_width=pick_column(raw_gaze, CANVAS_WIDTH_CANDIDATES),
-        canvas_height=pick_column(raw_gaze, CANVAS_HEIGHT_CANDIDATES),
-        text_id=pick_column(raw_gaze, TEXT_ID_CANDIDATES),
-        word_id=pick_column(raw_gaze, FIX_WORD_ID_CANDIDATES),
-        text=pick_column(raw_gaze, TEXT_CANDIDATES),
-        x=pick_column(raw_gaze, RAW_GAZE_X_CANDIDATES),
-        y=pick_column(raw_gaze, RAW_GAZE_Y_CANDIDATES),
-        timestamp=pick_column(raw_gaze, RAW_GAZE_TIMESTAMP_CANDIDATES),
-        eye=pick_column(raw_gaze, ["eye", "EYE_TRACKED", "EYE_USED"]),
-        pupil_area=pick_column(raw_gaze, ["pupil_area"]),
-        pupil_diameter=pick_column(raw_gaze, ["pupil_diameter"]),
-    )
+    return _propose(raw_gaze, TableKind.RAW_GAZE)
+
+
+def propose_table_schema(frame: pd.DataFrame, table: str) -> dict[str, str | None]:
+    """The column mapping auto-detection proposes for ``frame``, a ``table``."""
+    if table == TableKind.WORDS:
+        return propose_word_schema(frame)
+    return _propose(frame, TableKind(table))
 
 
 @dataclass(frozen=True)
@@ -1869,37 +1519,16 @@ class MappingBlocker:
 
 def mapping_blockers(table: str, schema: dict) -> list[MappingBlocker]:
     """Each blocking requirement and the mapping controls that can satisfy it."""
-    required = {
-        "words": (("trial", "Trial ID"), ("word_id", "Word ID")),
-        "fixations": (("trial", "Trial ID"), ("duration", "Duration")),
-        "raw_gaze": (("trial", "Trial ID"), ("x", "X"), ("y", "Y")),
-    }
     issues = [
-        MappingBlocker(f"missing {label}", (field,))
-        for field, label in required[table]
-        if not schema.get(field)
+        MappingBlocker(f"missing {f.required}", (f.key,))
+        for f in FIELDS[TableKind(table)]
+        if f.required is not None and not schema.get(f.key)
     ]
-    if table == "words":
-        origin = ("x", "y", "width", "height")
-        edges = ("left", "right", "top", "bottom")
-        if not all(schema.get(k) for k in origin) and not all(
-            schema.get(k) for k in edges
-        ):
-            fields = tuple(k for k in (*origin, *edges) if not schema.get(k))
-            issues.append(
-                MappingBlocker(
-                    "missing Word box (its edges, or x/y with width and height)", fields
-                )
-            )
-    if table == "fixations" and not schema.get("word_id"):
-        missing = tuple(k for k in ("x", "y") if not schema.get(k))
-        if missing:
-            issues.append(
-                MappingBlocker(
-                    "missing X and Y, or a Word ID to place each fixation at its word's center",
-                    (*missing, "word_id"),
-                )
-            )
+    either = ALTERNATIVES.get(TableKind(table))
+    if either is not None and not either.met_by(schema):
+        groups = either.groups.values()
+        missing = tuple(k for g in groups for k in g if not schema.get(k))
+        issues.append(MappingBlocker(either.missing, missing))
     return issues
 
 
@@ -2147,8 +1776,8 @@ def aggregate_char_boxes(
     if block_col not in group_cols:  # mapped, but not actually on this frame
         block_col = None
 
-    has_xywh = all(schema.get(k) for k in ("x", "y", "width", "height"))
-    has_edges = all(schema.get(k) for k in ("left", "right", "top", "bottom"))
+    has_xywh = all(schema.get(k) for k in _BOX_ORIGIN)
+    has_edges = all(schema.get(k) for k in _BOX_EDGES)
     if not has_xywh and not has_edges:
         return df
 
@@ -2839,33 +2468,6 @@ def _skipped_rows_note(scan: _RecordScan) -> str:
 #: a blanket ``na_values="."`` would delete it from the stimulus.
 MISSING_MARKER = "."
 
-#: Schema fields whose values are numbers, and which therefore read the marker
-#: above as missing. The identity fields (participant, trial, text_id, text,
-#: screen_id) are deliberately absent — a "." there is a label.
-NUMERIC_SCHEMA_FIELDS = frozenset(
-    {
-        "bottom",
-        "canvas_height",
-        "canvas_width",
-        "duration",
-        "fixation_id",
-        "height",
-        "left",
-        "line",
-        "pupil_area",
-        "pupil_diameter",
-        "right",
-        "screen_index",
-        "screen_timestamp",
-        "timestamp",
-        "top",
-        "width",
-        "word_id",
-        "x",
-        "y",
-    }
-)
-
 #: One number written with a decimal comma (``117,7``) — how a German- or
 #: French-locale export writes every fractional value.
 _DECIMAL_COMMA = re.compile(r"^[+-]?\d+,\d+$")
@@ -2919,37 +2521,6 @@ def _to_number(values: pd.Series) -> pd.Series:
     return parsed
 
 
-#: How a mapped field's values are read, for :func:`mapping_value_preview`.
-_PREVIEW_ID_FIELDS = frozenset(
-    {
-        "participant",
-        "trial",
-        "text_id",
-        "word_id",
-        "fixation_id",
-        "screen_id",
-        "screen_fixation_id",
-        "block",
-    }
-)
-_PREVIEW_TIME_FIELDS = frozenset({"duration", "timestamp", "screen_timestamp"})
-_PREVIEW_PIXEL_FIELDS = frozenset(
-    {
-        "x",
-        "y",
-        "width",
-        "height",
-        "left",
-        "right",
-        "top",
-        "bottom",
-        "canvas_width",
-        "canvas_height",
-    }
-)
-_PREVIEW_NUMBER_FIELDS = frozenset({"line", "screen_index"}) | {
-    key for key, *_ in READING_MEASURE_FIELDS
-}
 #: Rows looked at — the first few values are all a preview shows, and reading
 #: the head keeps it free on a table of millions of rows.
 _PREVIEW_ROWS = 200
@@ -2980,44 +2551,48 @@ def mapping_value_preview(
     head = df.head(_PREVIEW_ROWS)[columns].dropna(how="all")
     if head.empty:
         return "No values in the first rows"
-
-    def number(value: float) -> str:
-        return f"{value:,.6g}"
-
-    if len(columns) > 1 or field_key in _PREVIEW_ID_FIELDS:
-        ids = trial_id_series(head, column).drop_duplicates().head(limit)
-        shown = []
-        for index, value in ids.items():
-            source = " + ".join(str(head.at[index, c]) for c in columns)
-            shown.append(value if source == value else f"{source} → {value}")
-        return "Read as IDs: " + ", ".join(shown)
+    # Several columns are always joined into one ID; a key no table has is text.
+    kind = Value.LABEL if len(columns) > 1 else VALUES.get(field_key, Value.TEXT)
     values = head[columns[0]].dropna().head(limit)
-    if (
-        field_key in _PREVIEW_TIME_FIELDS
-        or field_key in _PREVIEW_PIXEL_FIELDS
-        or field_key in _PREVIEW_NUMBER_FIELDS
-    ):
-        parsed = _to_number(values)
-        if parsed.isna().all():
-            return "Not numbers: " + ", ".join(str(v) for v in values)
-        factor = 1.0
-        unit = ""
-        if field_key in _PREVIEW_TIME_FIELDS:
-            factor, unit = time_unit_ms(columns[0]), " ms"
-        elif field_key in _PREVIEW_PIXEL_FIELDS:
-            unit = " px"
-        shown = []
-        for source, value in zip(values, parsed):
-            if pd.isna(value):
-                shown.append(f"{source} (not a number)")
-            elif factor != 1.0 or (
-                show_time_input and field_key in _PREVIEW_TIME_FIELDS
-            ):
-                shown.append(f"{source} → {number(value * factor)}{unit}")
-            else:
-                shown.append(f"{number(value)}{unit}")
-        return ", ".join(shown)
-    return ", ".join(f"“{value}”" for value in values.astype(str))
+    match kind:
+        case Value.LABEL | Value.NUMBERED:
+            ids = trial_id_series(head, column).drop_duplicates().head(limit)
+            shown = []
+            for index, value in ids.items():
+                source = " + ".join(str(head.at[index, c]) for c in columns)
+                shown.append(value if source == value else f"{source} → {value}")
+            return "Read as IDs: " + ", ".join(shown)
+        case Value.TIME:
+            factor = time_unit_ms(columns[0])
+            converted = show_time_input or factor != 1.0
+            return _number_preview(values, " ms", factor, converted=converted)
+        case Value.PIXELS:
+            return _number_preview(values, " px")
+        case Value.COUNT | Value.MEASURE:
+            return _number_preview(values, "")
+        case Value.AMOUNT | Value.TEXT:
+            return ", ".join(f"“{value}”" for value in values.astype(str))
+        case _:
+            assert_never(kind)
+
+
+def _number_preview(
+    values: pd.Series, unit: str, factor: float = 1.0, *, converted: bool = False
+) -> str:
+    """:func:`mapping_value_preview` of numbers, in ``unit`` after ``factor``;
+    ``converted`` shows each value as written beside what it reads as."""
+    parsed = _to_number(values)
+    if parsed.isna().all():
+        return "Not numbers: " + ", ".join(str(v) for v in values)
+    shown = []
+    for source, value in zip(values, parsed):
+        if pd.isna(value):
+            shown.append(f"{source} (not a number)")
+        elif converted:
+            shown.append(f"{source} → {value * factor:,.6g}{unit}")
+        else:
+            shown.append(f"{value:,.6g}{unit}")
+    return ", ".join(shown)
 
 
 #: What becomes of a fixation or word whose mapped numeric cell is unreadable —
@@ -3039,40 +2614,8 @@ _WORD_ID_TEXT_RULE = (
 )
 #: The same for the Words table, where x/y are a box's corner, not a gaze.
 _UNPARSED_WORD_CONSEQUENCE = dict.fromkeys(
-    ("x", "y", "width", "height", "left", "right", "top", "bottom"),
-    "those word boxes have no position",
+    _BOX_FIELDS, "those word boxes have no position"
 )
-
-#: Each numeric mapping field, by table and schema key: its name on the mapping
-#: form, and what the column mapped to it should hold. A warning about a column
-#: names the field it fills and the column to choose instead, since a field
-#: mapped to the wrong column is the usual reason most of its values aren't
-#: numbers.
-NUMERIC_FIELD_TEXT: dict[tuple[str, str], tuple[str, str]] = {
-    ("fixations", "duration"): ("Duration (ms)", "fixation durations"),
-    ("fixations", "timestamp"): ("Timestamp (ms)", "fixation start times"),
-    ("fixations", "x"): ("X coordinate", "horizontal gaze positions in pixels"),
-    ("fixations", "y"): ("Y coordinate", "vertical gaze positions in pixels"),
-    ("fixations", "word_id"): ("Word ID", "the ID of the word fixated"),
-    ("fixations", "fixation_id"): ("Fixation ID", "fixation numbers"),
-    ("fixations", "canvas_width"): ("Screen canvas width", "screen widths in pixels"),
-    ("fixations", "canvas_height"): (
-        "Screen canvas height",
-        "screen heights in pixels",
-    ),
-    ("words", "x"): ("Box x (top-left)", "each word box's left edge in pixels"),
-    ("words", "y"): ("Box y (top-left)", "each word box's top edge in pixels"),
-    ("words", "width"): ("Box width", "each word box's width in pixels"),
-    ("words", "height"): ("Box height", "each word box's height in pixels"),
-    ("words", "left"): ("Box left", "each word box's left edge in pixels"),
-    ("words", "right"): ("Box right", "each word box's right edge in pixels"),
-    ("words", "top"): ("Box top", "each word box's top edge in pixels"),
-    ("words", "bottom"): ("Box bottom", "each word box's bottom edge in pixels"),
-    ("words", "line"): ("Line index", "each word's line number"),
-    ("words", "word_id"): ("Word ID", "each word's ID"),
-    ("words", "canvas_width"): ("Screen canvas width", "screen widths in pixels"),
-    ("words", "canvas_height"): ("Screen canvas height", "screen heights in pixels"),
-}
 
 #: More than this share of a column's values unreadable reads as the wrong
 #: column rather than a few bad cells, and the warning says to choose another.
@@ -3189,9 +2732,14 @@ def column_parse(
 
 
 def _field_text(key: str, *, fixations: bool) -> tuple[str, str]:
-    """``(field name, what its column should hold)`` for a numeric field."""
-    table = "fixations" if fixations else "words"
-    return NUMERIC_FIELD_TEXT.get((table, key), (key, ""))
+    """``(field name, what its column should hold)`` for a numeric field.
+
+    A warning about a column names the field it fills, as the mapping form
+    does, and the column to choose instead: a field mapped to the wrong column
+    is the usual reason most of its values aren't numbers."""
+    table = TableKind.FIXATIONS if fixations else TableKind.WORDS
+    wanted = FIELD.get((table, key))
+    return (wanted.label, wanted.holds) if wanted and wanted.holds else (key, "")
 
 
 def _choose_instead(holds: str) -> str:
@@ -3370,7 +2918,7 @@ def value_range_issues(
     if fixations:
         keys = ("duration", "x", "y")
     else:
-        keys = ("x", "y", "width", "height", "left", "right", "top", "bottom")
+        keys = _BOX_FIELDS
     issues: list[str] = []
     for key in keys:
         column = schema.get(key)
@@ -4548,10 +4096,7 @@ def table_kind_of_columns(columns: Iterable[str]) -> str | None:
     EyeLink Fixation Report and Interest Area Report land on opposite sides.
     """
     frame = pd.DataFrame(columns=list(dict.fromkeys(map(str, columns))))
-    words = propose_word_schema(frame)
-    has_box = all(words.get(k) for k in ("x", "y", "width", "height")) or all(
-        words.get(k) for k in _BOX_EDGES
-    )
+    has_box = _WORD_BOX.met_by(propose_word_schema(frame))
     has_duration = bool(propose_fix_schema(frame).get("duration"))
     if has_duration and not has_box:
         return "fixations"
@@ -7579,7 +7124,7 @@ def normalize_words(
     else:
         df["line_idx"] = 1
 
-    if all(schema.get(k) for k in ["x", "y", "width", "height"]):
+    if all(schema.get(k) for k in _BOX_ORIGIN):
         df["x"] = _to_number(words[schema["x"]])
         df["y"] = _to_number(words[schema["y"]])
         df["width"] = _to_number(words[schema["width"]])

@@ -1050,7 +1050,7 @@ def _onestop_parts_as_screens(
     Every part of a reading shares its ``unique_trial_id`` — the title, the
     passage and the question screens are one trial, shown one after another —
     so the trial is left whole and the part is its screen: the ``part`` column
-    is auto-detected as ``screen_id`` (`data.SCREEN_ID_CANDIDATES`), and
+    is auto-detected as ``screen_id`` (`data_fields.SCREEN_ID_CANDIDATES`), and
     ``screen_index`` numbers the screens a trial *has* 1..N in `_ONESTOP_PARTS`
     order. Per trial, because the Screen picker reads it as "n of N": not every
     reading has every part (only an article's first paragraph has a title

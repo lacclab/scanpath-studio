@@ -748,6 +748,7 @@ class TestSpotlightSelectorsResolve:
         aims at a panel that never renders. The selector test above cannot see
         this — the container exists, just never on screen."""
         from scanpath_studio import tabs
+        from scanpath_studio.session_keys import CorpusSection
         from scanpath_studio.tour import TUTORIALS
 
         scanpath = {
@@ -766,7 +767,7 @@ class TestSpotlightSelectorsResolve:
         ]
         assert {s.subtab for s in surfaces if s.subtab} <= scanpath
         assert {s.corpus_subtab for s in surfaces if s.corpus_subtab} <= set(
-            tabs.CORPUS_SUBTABS
+            CorpusSection
         )
 
     def test_the_first_import_step_highlights_the_control_that_imports_files(self):

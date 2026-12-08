@@ -128,7 +128,7 @@ class TestPickColumnPrefixSuffixSecondPass:
         assert pick_column(df, ["right"]) == "AOI_RIGHT"
 
     def test_a_word_id_candidate_stays_safe_next_to_aoi_edge_columns(self):
-        # "aoi" is itself a literal WORD_ID_CANDIDATES entry (some exports
+        # "aoi" is itself a literal Word ID candidate (some exports
         # call an interest-area index column "aoi"). With all four AOI edge
         # columns present, "aoi" is a token on every one of them — ambiguous,
         # so a missing word-id column correctly falls to manual mapping
@@ -381,8 +381,8 @@ class TestProposeWordSchemaMatching:
 class TestProposeFixSchemaMatching:
     """propose_fix_schema resolves EyeGenBench's harmonized column names.
 
-    `FIX_FIXATION_ID_CANDIDATES` / `FIX_WORD_ID_CANDIDATES` list `fix_index` /
-    `ia_index`, and `PARTICIPANT_CANDIDATES` lists `unique_participant_id`, so
+    The Fixation ID and Word ID candidates list `fix_index` / `ia_index`, and
+    the Participant ID candidates list `unique_participant_id`, so
     the app's auto-detect path finds all three on an EyeGenBench table; without
     them it would silently drop them.
     """
@@ -876,6 +876,7 @@ class TestUnreadableNumbers:
             FIX_FIELD_SPECS,
             WORD_FIELD_SPECS,
         )
+        from scanpath_studio.data_fields import FIELDS, TableKind
 
         labels = {
             "fixations": {s["key"]: s["label"] for s in FIX_FIELD_SPECS},
@@ -888,8 +889,17 @@ class TestUnreadableNumbers:
                 },
             },
         }
-        for (table, key), (name, _holds) in data_module.NUMERIC_FIELD_TEXT.items():
-            assert labels[table][key] == name, (table, key)
+        named = 0
+        for table in (TableKind.FIXATIONS, TableKind.WORDS):
+            for field in FIELDS[table]:
+                fixations = table is TableKind.FIXATIONS
+                name, holds = data_module._field_text(field.key, fixations=fixations)
+                if field.holds:
+                    assert (labels[table][field.key], field.holds) == (name, holds)
+                    named += 1
+                else:
+                    assert (name, holds) == (field.key, "")
+        assert named == 20
 
     def test_values_that_cannot_be_right_are_said_at_import(self):
         raw = self._fixations(

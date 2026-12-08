@@ -695,9 +695,9 @@ class TestWizardWording:
         from unittest.mock import patch
 
         from scanpath_studio import tour
-        from scanpath_studio.data import READING_MEASURE_FIELDS
+        from scanpath_studio.data_fields import BROUGHT_MEASURES
 
-        assert any(label == "Skip" for _k, _c, label, *_ in READING_MEASURE_FIELDS)
+        assert any(m.short == "Skip" for m in BROUGHT_MEASURES)
         labels: list[str] = []
 
         class _Column:

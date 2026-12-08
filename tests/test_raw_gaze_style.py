@@ -27,7 +27,7 @@ _STYLE = {
 
 
 def _viz_settings(**extra) -> dict:
-    """The keys `_build_figure_settings` indexes without a default."""
+    """A rail settings dict with the keys these tests read."""
     return {
         "show_words": True,
         "show_labels": True,

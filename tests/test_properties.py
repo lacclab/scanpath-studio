@@ -1061,6 +1061,51 @@ def test_a_grouped_rows_caption_and_group_title_share_the_title_column(
     assert math.isclose(field, 1.0 - label_width)
 
 
+@given(
+    st.data(),
+    st.integers(min_value=-3, max_value=12),
+    st.lists(st.sampled_from([-1, 1]), max_size=12),
+    st.booleans(),
+)
+def test_back_and_next_stay_within_a_guides_steps(data, stored, moves, local_files):
+    """Every guide — the sample replay, each task guide, the setup guide —
+    starts from any stored step (one left over from a build that drew more
+    cards, or fewer) on a card it shows, and Back and Next then move one card
+    at a time, stopping at the first and the last. The progress line counts
+    the add screen's parts in the setup guide, and cards everywhere else."""
+    from scanpath_studio import tour
+
+    guide = data.draw(
+        st.sampled_from([tour.SAMPLE_GUIDE, tour.SETUP_GUIDE, *tour.TUTORIALS])
+    )
+    state: dict[str, object] = {}
+    if guide.kind is tour.GuideKind.TUTORIAL:
+        state["tutorial_progress"] = {guide.id: stored}
+    else:
+        state[tour._STEP_KEYS[guide.kind]] = stored
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("SCANPATH_LOCAL_FS", "1" if local_files else "0")
+        patch.setattr(tour.st, "session_state", state)
+        # Opening a step's view is navigation, not counting.
+        patch.setattr(tour, "_open_surface", lambda surface: None)
+        steps = tour.steps_of(guide)
+        parts = [step for step in steps if step.part]
+        expected = max(0, min(stored, len(steps) - 1))
+        for delta in (0, *moves):
+            if delta:
+                tour._move(guide, delta)
+            expected = max(0, min(expected + delta, len(steps) - 1))
+            assert tour._position(guide) == expected
+            text = tour._progress_text(steps, expected)
+            if not parts:
+                assert text == f"Step {expected + 1} of {len(steps)}"
+            elif steps[expected].part:
+                number = parts.index(steps[expected]) + 1
+                assert text == f"Part {number} of {len(parts)}"
+            else:
+                assert "Part" not in text
+
+
 # --- ✏️ Edit dataset gives what ➕ Add dataset gives -----------------------------
 
 #: A reader's two fixations tables' worth of columns, and the Words table of a

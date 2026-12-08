@@ -4780,7 +4780,9 @@ def _current_figure_config(
             "caption": view.caption,
             **({"labels": list(labels)} if labels else {}),
         }
-        actual: dict[str, str] = {}
+        actual: dict[str, object] = {}
+        if view.screen is not None and view.canvas:
+            actual["canvas_px"] = {"width": view.canvas[0], "height": view.canvas[1]}
         if view.mode.value != config["mode"]:
             actual["mode"] = view.mode.value
         if other := view.compare:

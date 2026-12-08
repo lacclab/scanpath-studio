@@ -1887,9 +1887,9 @@ def python_snippet(
     call += [f"    {arg}," for arg in args]
     if state.mode is Mode.COMPARISON:
         compare = state.compare or CompareTarget()
-        if explicit or compare.layout != "overlay":
+        if settings_file or explicit or compare.layout != "overlay":
             call.append(f"    layout={_py(compare.layout)},")
-        if explicit or compare.compare_stimulus != "both":
+        if settings_file or explicit or compare.compare_stimulus != "both":
             call.append(f"    compare_stimulus={_py(compare.compare_stimulus)},")
         # Emitted only when set, `explicit` included: the default is `None`,
         # and the labels it stands for are composed by the builder from the
@@ -2077,7 +2077,7 @@ def cli_snippet(
         if other is not None:
             argv += _second_dataset_cli(other, explicit=explicit)
         argv += ["--layout", cli_choice(parse("layout", compare.layout))]
-        if explicit or compare.compare_stimulus != "both":
+        if settings_file or explicit or compare.compare_stimulus != "both":
             argv += ["--compare-stimulus", str(compare.compare_stimulus).lower()]
         # Both or neither, matching `render`'s own rule: a lone label would
         # leave the other side to the builder's auto composition, which is not

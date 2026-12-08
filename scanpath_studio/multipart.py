@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from graphlib import CycleError, TopologicalSorter
 from itertools import pairwise
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
 import pandas as pd
@@ -25,6 +25,22 @@ SCREEN_TIMESTAMP = "screen_timestamp_ms"
 SCREEN_FIXATION_ID = "screen_fixation_id"
 CANVAS_WIDTH = "canvas_width"
 CANVAS_HEIGHT = "canvas_height"
+
+
+class DatasetCanvas(NamedTuple):
+    """A dataset-wide size used when the chosen screen has no dimensions."""
+
+    width: int
+    height: int
+
+    def for_screen(
+        self, screen: str | None, *tables: pd.DataFrame | None
+    ) -> tuple[int, int]:
+        if screen is not None:
+            for table in tables:
+                if table is not None and (size := screen_canvas_size(table)):
+                    return size
+        return self.width, self.height
 
 
 def has_screen_identity(frame: pd.DataFrame | None) -> bool:

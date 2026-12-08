@@ -125,6 +125,7 @@ from .file_lock import file_lock  # noqa: E402
 from .multipart import (  # noqa: E402
     SCREEN_ID,
     SCREEN_INDEX,
+    DatasetCanvas,
     apply_trial_parts_manifest,
     extract_part,
     part_catalog,
@@ -2798,10 +2799,10 @@ def _draw_saved_view(
     setup_b: SetupSnapshot | None,
     overrides: dict[str, Any],
 ) -> go.Figure:
-    options = {
-        **dict(view.call_arguments(explicit=False)),
-        **view.figure_options(overrides, view.mode),
-    }
+    options = dict(view.call_arguments(explicit=False))
+    if isinstance(view.canvas, DatasetCanvas):
+        options["canvas_size"] = view.canvas
+    options.update(view.figure_options(overrides, view.mode))
     if "illustration_label" in overrides:
         options.pop("illustration_reasons", None)
     other = view.compare
@@ -2819,8 +2820,25 @@ def _draw_saved_view(
         options.setdefault("compare_stimulus", other.compare_stimulus)
         if other.dataset:
             options.setdefault("dataset_b", other.dataset)
+        elif (
+            view.editor_canvas
+            and words_b is None
+            and fixations_b is None
+            and raw_gaze_b is None
+        ):
+            # The selected canvas states A's size. B can have another screen
+            # in this dataset, with the dataset editor's size as its fallback.
+            canvas_a = options.get("canvas_size")
+            if canvas_a and not isinstance(canvas_a, DatasetCanvas):
+                options.setdefault("setup", SetupSnapshot.from_canvas(canvas_a))
+            options["canvas_size"] = view.editor_canvas
+        saved_canvas_b = (
+            other.canvas
+            if options.get("screen_b", other.screen) == other.screen
+            else None
+        )
         options.setdefault(
-            "setup_b", setup_b or SetupSnapshot.from_canvas(other.canvas)
+            "setup_b", setup_b or SetupSnapshot.from_canvas(saved_canvas_b)
         )
         if words_b is not None or fixations_b is not None:
             options.update(words_b=words_b, fixations_b=fixations_b)
@@ -2997,6 +3015,10 @@ def plot_scanpath(
     _check_column_options(
         figure_overrides, words=trial_words, fixations=trial_fixations
     )
+    if isinstance(canvas_size, DatasetCanvas):
+        canvas_size = canvas_size.for_screen(
+            selected_screen, trial_words, trial_fixations, raw_gaze
+        )
     full_fix_range = None
     if not trial_fixations.empty and "order_in_trial" in trial_fixations.columns:
         order = pd.to_numeric(
@@ -3290,6 +3312,11 @@ def animate_scanpath(
     )
     trial_samples = _compare_raw_gaze(raw_gaze, pid, tid, selected_screen)
     _check_column_options(named, words=trial_words, fixations=trial_fixations)
+    dataset_canvas = canvas_size if isinstance(canvas_size, DatasetCanvas) else None
+    if isinstance(canvas_size, DatasetCanvas):
+        canvas_size = canvas_size.for_screen(
+            selected_screen, trial_words, trial_fixations, trial_samples
+        )
     full_fix_range = None
     if not trial_fixations.empty and "order_in_trial" in trial_fixations.columns:
         full_order = pd.to_numeric(
@@ -3355,6 +3382,14 @@ def animate_scanpath(
     elif extent_b is not None and not extent_b.empty:
         # One dataset, two screen sizes it knows of: refused as the app and
         # `compare_scanpaths`' overlay refuse them.
+        if dataset_canvas is not None and setup_b is None:
+            b_size = (
+                screen_canvas_size(words_b)
+                or screen_canvas_size(fixations_b)
+                or screen_canvas_size(trial_samples_b)
+                or dataset_canvas
+            )
+            setup_b = SetupSnapshot.from_canvas(b_size)
         same_b = _same_dataset_setup_b(
             setup_a,
             setup_b,
@@ -3651,7 +3686,6 @@ def _same_dataset_setup_b(
     overlay or co-animation must refuse — else ``None``. ``a_known`` is whether
     the caller stated A's screen.
     """
-    own_b = screen_canvas_size(words_b) or screen_canvas_size(fixations_b)
     a_known = (
         a_known
         or screen_canvas_size(words_a) is not None
@@ -3659,7 +3693,7 @@ def _same_dataset_setup_b(
     )
     if setup_b is not None:
         resolved = setup_b
-    elif own_b is not None:
+    elif own_b := screen_canvas_size(words_b) or screen_canvas_size(fixations_b):
         resolved = replace(
             setup_a, canvas_width=int(own_b[0]), canvas_height=int(own_b[1])
         )
@@ -4165,6 +4199,11 @@ def compare_scanpaths(
         or screen_canvas_size(trial_fix_b)
         or screen_canvas_size(trial_raw_b)
     )
+    if isinstance(canvas_size, DatasetCanvas):
+        if not cross_dataset:
+            own_b = own_b or canvas_size
+        if selected_a is not None:
+            canvas_size = own_a or canvas_size
     setup_a = _compare_setup(
         setup, canvas_size or own_a, trial_words_a, trial_fix_a, side="setup"
     )

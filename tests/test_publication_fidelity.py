@@ -206,6 +206,30 @@ def test_two_readers_share_a_relative_marker_scale(layout):
     assert [list(t.marker.size) for t in traces] == [[8, 14], [14, 32]]
 
 
+def test_overlaid_readings_share_a_relative_marker_scale():
+    """The Comparisons subtab's overlay sizes every reading on one duration scale."""
+    words, fixations = load_synthetic_data()
+    a = fixations.head(2).assign(duration_ms=[100, 300])
+    b = a.assign(participant_id="B", duration_ms=[300, 900])
+    fig = plots.make_readings_overlay_figure(
+        words,
+        [("A", a), ("B", b)],
+        canvas_width=1920,
+        canvas_height=1080,
+        base_font_size=14,
+        marker_size_scale="relative",
+        marker_size_range=(8, 32),
+    )
+    traces = [
+        t
+        for t in fig.data
+        if t.mode == "markers"
+        and np.ndim(t.marker.size) == 1
+        and len(t.marker.size) == 2
+    ]
+    assert [list(t.marker.size) for t in traces] == [[8, 14], [14, 32]]
+
+
 def test_dwell_uses_recorded_ids_including_blanks_and_batches_the_same_colors(
     monkeypatch,
 ):

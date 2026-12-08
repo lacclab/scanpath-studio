@@ -11416,14 +11416,21 @@ def _render_per_sentence_tab(ctx: CorpusContext) -> None:
         st.info("No sentence-level measures are available for this selection.")
     else:
         controls = st.columns(2)
-        metric = controls[0].selectbox(
+        _drop_stale("sentence_measure", numeric)
+        editor = ModelMenu(owner=dataset_owner)
+        metric = editor.draw(
+            controls[0].selectbox,
             "Sentence measure",
-            numeric,
+            options=numeric,
+            vocabulary=tuple(numeric),
             format_func=_SENTENCE_MEASURE_LABELS.get,
             key="sentence_measure",
         )
-        aggregate = controls[1].selectbox(
-            "Aggregate", ["Mean", "Median"], key="sentence_aggregate"
+        aggregate = editor.draw(
+            controls[1].selectbox,
+            "Aggregate",
+            options=["Mean", "Median"],
+            key="sentence_aggregate",
         )
         # A sentence is identified within its screen. Sentence ids restart on
         # every screen of a multipart text, so grouping on the text and

@@ -45,6 +45,8 @@ scanpath_studio/
 │  ├─ corpus_overview.py the Texts and Participants summary charts, selection and profile drill-down
 │  ├─ corpus_navigation.py the Corpus Analysis destinations and published summary/profile bookmarks
 │  ├─ controls.py        the Scanpath rail, the column-mapping UI and the trial filters
+│  ├─ trial_filters.py   the trial filters a pool is narrowed by (`TrialFilters`): one `Filter` per
+│  │                     constraint, carrying the widget keys that set it
 │  ├─ metadata_editor.py the participant, trial and text metadata controls shared by the wizard and Data Management
 │  ├─ upload_ui.py       shared file-read error messages for the upload controls
 │  ├─ fields.py          the `label | field` row primitive shared by the rail, the wizard and the subtabs
@@ -280,9 +282,10 @@ feature instead. Its widgets — the per-trial editor and 🗂️ Data → Annot
 writes the store only through `annotations.py`. The Export bundle can
 carry the same `annotations.json`.
 
-`controls.render_trial_filters` (read back via `controls.read_trial_filters`)
-and `data.filter_trials` / `data.filter_to_keys` narrow the trial pool by
-condition and annotation state before `build_combo_options`. A condition is
+`controls.render_trial_filters` (read back via `controls.read_trial_filters` as a
+`trial_filters.TrialFilters`) and `data.filter_trials` / `data.filter_to_keys`
+narrow the trial pool by condition and annotation state before
+`build_combo_options`. A condition is
 decided **per reading** `(participant_id, trial_id)` from whichever table
 carries its column and applied to every table, raw gaze included
 (`data.select_trials` → `TrialSelection`); a reading two tables disagree on is

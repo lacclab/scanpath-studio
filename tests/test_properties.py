@@ -39,6 +39,14 @@ from scanpath_studio.constants import (
     LEGEND_POSITIONS,
     RESERVED_SOURCE_NAMES,
 )
+from scanpath_studio.trial_filters import (
+    Filter,
+    Membership,
+    Participants,
+    Range,
+    Readings,
+    TrialFilters,
+)
 from scanpath_studio.utils import extract_trial
 
 # No per-example deadline: under ``pytest -n auto`` on a busy CI runner a
@@ -1371,22 +1379,25 @@ def test_the_filter_diagnosis_steps_together_keep_what_the_filters_keep(
     }
     ranges = {"score": (float(score[0]), float(score[1]))} if score else {}
     drop = ["score"] if score and drop_unknown else []
-    filters = {
-        "participants": participants,
-        "metadata": metadata,
-        "ranges": ranges,
-        "ranges_drop_unknown": drop,
-        "trial_keys": readings,
-        "trial_filter_keys": ("filter_trialmeta_block",)
-        if readings is not None
-        else (),
-        "favorites_only": False,
-        "required_tags": [],
-        "excluded_tags": [],
-    }
+    filters: list[Filter] = []
+    if participants is not None:
+        filters.append(Participants(tuple(participants), ("filter_participants",)))
+    if score:
+        low, high = ranges["score"]
+        filters.append(
+            Range("score", low, high, not drop_unknown, ("filter_score_range",))
+        )
+    filters.extend(
+        Membership(column, frozenset(values), (f"filter_{column}",))
+        for column, values in metadata.items()
+    )
+    if readings is not None:
+        filters.append(
+            Readings(frozenset(readings), ("trial",), ("filter_trialmeta_block",))
+        )
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(app.st, "session_state", {})
-        steps = app._filter_diagnosis_steps(filters)
+        steps = app._filter_diagnosis_steps(TrialFilters(tuple(filters)))
     # As the report applies them: each step on its own to the whole pool.
     pool = data.trial_keys(_POOL_WORDS) | data.trial_keys(_POOL_FIXATIONS)
     stepped = set(pool)
@@ -1402,6 +1413,61 @@ def test_the_filter_diagnosis_steps_together_keep_what_the_filters_keep(
             kept_words, kept_fixations, readings
         )
     assert stepped == data.trial_keys(kept_words) | data.trial_keys(kept_fixations)
+
+
+@given(
+    prefix=st.sampled_from(controls.FILTER_PREFIXES),
+    participants=st.none()
+    | st.lists(st.sampled_from(["p1", "p2", "p3", "p4"]), unique=True, max_size=4),
+    difficulty=st.none() | st.lists(st.sampled_from(["Adv", "Ele"]), unique=True),
+    genre=st.none() | st.lists(st.sampled_from(["news", "story"]), unique=True),
+    score=st.none() | st.tuples(st.integers(0, 9), st.integers(0, 9)).map(sorted),
+    keep_unknown=st.none() | st.booleans(),
+    favorites=st.booleans(),
+    required=st.lists(st.sampled_from(["good", "odd"]), unique=True),
+    excluded=st.lists(st.sampled_from(["bad", "odd"]), unique=True),
+)
+def test_clearing_one_trial_filter_leaves_the_others_as_they_were(
+    prefix,
+    participants,
+    difficulty,
+    genre,
+    score,
+    keep_unknown,
+    favorites,
+    required,
+    excluded,
+):
+    """Each filter carries the widget keys that set it, so clearing one (the
+    empty-pool report's per-filter button) takes that filter out of the pool's
+    filters and re-derives the others unchanged, in the same order."""
+    pool = (_POOL_WORDS, _POOL_FIXATIONS)
+    widgets = {
+        "participants": participants,
+        "difficulty": difficulty,
+        "genre": genre,
+        "score_range": None if score is None else tuple(score),
+        "keepunknown_score_range": keep_unknown,
+        "favorites": favorites,
+        "req_tags": required,
+        "exc_tags": excluded,
+    }
+    session = {"wizard_filter_fields": ["difficulty", "genre", "score"]} | {
+        f"{prefix}filter_{name}": value
+        for name, value in widgets.items()
+        if value is not None
+    }
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(controls.st, "session_state", dict(session))
+        derived = controls._compute_trial_filters(*pool, prefix=prefix)
+        assert all(key.startswith(f"{prefix}filter_") for key in derived.widget_keys)
+        for cleared in derived.filters:
+            patch.setattr(controls.st, "session_state", dict(session))
+            controls.clear_trial_filter(
+                *cleared.widget_keys, prefix=prefix, frames=pool
+            )
+            after = controls.read_trial_filters(prefix)
+            assert after.filters == tuple(f for f in derived.filters if f != cleared)
 
 
 @given(

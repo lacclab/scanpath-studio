@@ -178,7 +178,7 @@ def profile_interactions(
                 study.multiselect(key="filter_participants").set_value(kept_readers)
             elapsed = run(study, interaction)
             if interaction == "filter_participants" and sorted(
-                study.session_state["_trial_filters"]["participants"]
+                study.session_state["_trial_filters"].select_params()[0] or ()
             ) != sorted(kept_readers):
                 raise RuntimeError("The participant filter was not applied.")
             participant, trial = split_reading_key(

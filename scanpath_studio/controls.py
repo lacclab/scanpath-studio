@@ -177,6 +177,17 @@ from .session_keys import (
     rename_legacy_keys,
 )
 from .session_keys import DESIGN_PRESETS as _DESIGN_PRESETS_WIRE_KEY
+from .trial_filters import (
+    ExcludedTags,
+    FavoritesOnly,
+    Filter,
+    Membership,
+    Participants,
+    Range,
+    Readings,
+    RequiredTags,
+    TrialFilters,
+)
 from .ui_mode import advanced_only, render_more_popover, simple_only
 from .viz_history import Design, PlotHistory
 
@@ -9879,26 +9890,6 @@ _DEFAULT_FILTER_FIELDS = [
 ]
 
 
-_EMPTY_TRIAL_FILTERS: dict = {
-    "participants": None,
-    "metadata": {},
-    # Column → (lo, hi) for the numeric trial-level range filters. Kept
-    # apart from `metadata` because that one is membership (`.isin`) and
-    # enumerating a float column's values is exactly what doesn't work.
-    "ranges": {},
-    # The ranged columns whose *Keep unknown values* is off: a trial with no
-    # value there is left out instead of kept (`data.filter_trials`).
-    "ranges_drop_unknown": (),
-    # Widget keys behind a participant-grain metadata narrowing (which
-    # lands in `participants`, not `metadata`), so the per-filter clear can
-    # reset the control that actually caused it.
-    "participant_filter_keys": (),
-    "favorites_only": False,
-    "required_tags": [],
-    "excluded_tags": [],
-}
-
-
 #: Every filter-layer namespace in the app. ``""`` is the main trial pool;
 #: ``"cmp"`` is compare mode's scanpath B. The empty prefix's
 #: clear-sweep uses this to know which keys are *not* its own — without it,
@@ -9907,8 +9898,8 @@ _EMPTY_TRIAL_FILTERS: dict = {
 FILTER_PREFIXES: tuple = ("", "cmp")
 
 
-def read_trial_filters(prefix: str = "") -> dict:
-    """The trial-filter selections to apply this run.
+def read_trial_filters(prefix: str = "") -> TrialFilters:
+    """The trial filters to apply this run.
 
     ``prefix`` scopes the whole filter layer to one instance. The
     default ``""`` is the main pool; compare mode's scanpath **B** renders with
@@ -9920,9 +9911,11 @@ def read_trial_filters(prefix: str = "") -> dict:
     session_state value (not a widget key), so it survives runs where the filter
     panel itself isn't rendered — e.g. when a non-Scanpath view is active on the
     top nav. ``main()`` reads this *before* the tab renders, so filtering
-    stays global across every view.
+    stays global across every view. Anything else under that key (a value a
+    reloaded module left behind) reads as no filter.
     """
-    return dict(st.session_state.get(f"{prefix}_trial_filters", _EMPTY_TRIAL_FILTERS))
+    stored = st.session_state.get(f"{prefix}_trial_filters")
+    return stored if isinstance(stored, TrialFilters) else TrialFilters()
 
 
 def clear_trial_filters(prefix: str = "") -> None:
@@ -10137,18 +10130,7 @@ def clear_trial_filter(
 
 def has_active_trial_filters(prefix: str = "") -> bool:
     """Whether any trial filter is currently narrowing the pool."""
-    f = read_trial_filters(prefix)
-    return bool(
-        # `[]` is a narrowing that matched nobody — the *most* active a filter
-        # can be. `None` is the no-constraint default.
-        f.get("participants") is not None
-        or f.get("trial_keys") is not None
-        or f.get("metadata")
-        or f.get("ranges")
-        or f.get("favorites_only")
-        or f.get("required_tags")
-        or f.get("excluded_tags")
-    )
+    return bool(read_trial_filters(prefix).filters)
 
 
 #: The titles of the filters whose session key is not
@@ -10172,30 +10154,6 @@ _METADATA_FILTER_STEM = {
 _METADATA_FILTER_STEMS = tuple(
     sorted(_METADATA_FILTER_STEM.values(), key=len, reverse=True)
 )
-
-
-def active_filter_keys(trial_filters: dict, prefix: str = "") -> list[str]:
-    """The widget keys behind every narrowing in ``trial_filters``.
-
-    The filter result already carries them for the per-filter clear; this
-    lists them once, in the panel's order, so a summary of the pool names the
-    same controls the panel shows.
-    """
-    keys: list[str] = []
-    if trial_filters.get("participants") is not None:
-        keys.append(f"{prefix}filter_participants")
-        keys.extend(trial_filters.get("participant_filter_keys") or ())
-    keys.extend((trial_filters.get("metadata_keys") or {}).values())
-    keys.extend(trial_filters.get("text_filter_keys") or ())
-    if trial_filters.get("trial_keys") is not None:
-        keys.extend(trial_filters.get("trial_filter_keys") or ())
-    if trial_filters.get("favorites_only"):
-        keys.append(f"{prefix}filter_favorites")
-    if trial_filters.get("required_tags"):
-        keys.append(f"{prefix}filter_req_tags")
-    if trial_filters.get("excluded_tags"):
-        keys.append(f"{prefix}filter_exc_tags")
-    return list(dict.fromkeys(keys))
 
 
 def _is_number(value) -> bool:
@@ -10257,13 +10215,14 @@ def active_filter_items(
 ) -> list[dict]:
     """What is narrowing the pool this run, one entry per filter.
 
-    Read from the result ``app.main`` filtered with (``read_trial_filters``),
-    so the list always matches the counts beside it. The values are the
-    widgets', falling back to the ``_trial_filters_raw`` mirror on a run where
-    the panel has not drawn them yet — the labels the user picked, not the
-    raw booleans a condition filter resolves to.
+    Read from the filters ``app.main`` filtered with (``read_trial_filters``),
+    so the list always matches the counts beside it, and named by the widget
+    keys each filter carries. The values are the widgets', falling back to
+    the ``_trial_filters_raw`` mirror on a run where the panel has not drawn
+    them yet — the labels the user picked, not the raw booleans a condition
+    filter resolves to.
     """
-    keys = active_filter_keys(read_trial_filters(prefix), prefix)
+    keys = read_trial_filters(prefix).widget_keys
     if not keys:
         return []
     values = dict(st.session_state.get(f"{prefix}_trial_filters_raw") or {})
@@ -10965,9 +10924,9 @@ def _render_metadata_filters(
 
     A reader or text attribute narrows by **reader** or **text**, so these do
     not need the field to exist on the words/fixations frames —
-    `_compute_trial_filters` resolves the selection to a set of ids and
-    intersects it with the participant filter or the "Narrow by → Text" slot.
-    That is the whole reason a table never has to be broadcast. A trial
+    `_compute_trial_filters` resolves the selection to a set of ids: readers
+    it intersects with the participant picker, texts it turns into their
+    readings. That is the whole reason a table never has to be broadcast. A trial
     attribute already *is* the grain the pool is keyed on, so its selection
     resolves straight to ``(participant_id, trial_id)`` keys.
 
@@ -11017,7 +10976,7 @@ def _render_metadata_filters(
 
 
 def _metadata_narrowing(
-    grain: str, prefix: str, recipe: dict, keys: Callable[[], set] | None = None
+    grain: str, prefix: str, recipe: dict, keys: Callable[[], frozenset] | None = None
 ) -> tuple:
     """``(ids | None, widget keys)`` for ``grain``'s active metadata filters.
 
@@ -11178,118 +11137,183 @@ def _c_metadata_numeric_summary(_attached, table_key, _keys, pool_key) -> dict:
 
 
 def _compute_trial_filters(
-    words: pd.DataFrame, fixations: pd.DataFrame, raw_gaze=None, *, prefix: str = ""
-) -> dict:
-    """Derive the narrowing filter result from the live filter-widget values.
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    raw_gaze: pd.DataFrame | None = None,
+    *,
+    prefix: str = "",
+) -> TrialFilters:
+    """Derive the filters in force from the live filter-widget values.
 
     Reads the widget keys (filter_participants / filter_<col> / filter_favorites /
     filter_req_tags / filter_exc_tags) — which Streamlit has already updated on the
     rerun the user changed a filter — so the filter applies on the SAME run. The
     on_change callbacks in ``render_trial_filters`` call this *before* the rerun;
     it also runs at the end of that function for no-change runs. Only narrowing
-    selections feed the result.
+    selections become filters, in the panel's order.
     """
-    from . import metadata as md
+    # The metadata tables' predicates by grain, for the analysis recipe.
+    tables: dict = {}
+    picked = _picked_participants(words, fixations, prefix)
+    text_field, text_frame = _text_field_and_frame(words, fixations)
+    filters = TrialFilters(
+        (
+            *_participant_filters(words, fixations, raw_gaze, picked, prefix, tables),
+            *_text_filters(text_field, text_frame, prefix),
+            *_condition_filters(words, fixations, prefix),
+            *_reading_filters(words, fixations, raw_gaze, prefix, tables),
+            *_annotation_filters(prefix),
+        )
+    )
+    if prefix or not filters.filters:
+        return filters
+    return replace(
+        filters,
+        recipe=_recipe_selection(filters, picked, tables, text_field, words, fixations),
+    )
 
-    result: dict = {
-        "participants": None,
-        "metadata": {},
-        "ranges": {},
-        # Ranged columns whose *Keep unknown values* is off.
-        "ranges_drop_unknown": (),
-        # column -> the session key holding it, so "clear just this filter"
-        # can reset one widget. Not derivable from the column name: the
-        # Narrow-by Text multiselect lands in `metadata` under the *text column*
-        # but lives under `filter_text_id`.
-        "metadata_keys": {},
-        # Widget keys behind a participant-grain metadata narrowing,
-        # which lands in `participants` above rather than in `metadata`.
-        "participant_filter_keys": (),
-        # A trial-grain narrowing is already `(participant_id,
-        # trial_id)` keys, so it gets its own slot rather than being squeezed
-        # into `participants` (a reader may be kept for one trial and dropped
-        # for another) or `metadata` (which is column → values on the frames).
-        # `None` = no constraint; an empty set = nothing satisfies it.
-        "trial_keys": None,
-        "trial_filter_keys": (),
-        # Text-grain metadata's own widget keys, folded into the existing
-        # "Narrow by → Text" slot above (`metadata`/`metadata_keys`) rather
-        # than a fourth top-level slot — this is only for the per-filter
-        # clear, since the *value* already lives in `metadata[text_field]`.
-        "text_filter_keys": (),
-        "favorites_only": False,
-        "required_tags": [],
-        "excluded_tags": [],
-    }
+
+def _picked_participants(
+    words: pd.DataFrame, fixations: pd.DataFrame, prefix: str
+) -> list | None:
+    """The readers the participant picker keeps; ``None`` when it keeps all."""
     parts = _participant_options(
         words,
         fixations,
         cache_key=(frame_fingerprint(words), frame_fingerprint(fixations)),
     )
-    if len(parts) > 1:
-        sel = st.session_state.get(f"{prefix}filter_participants")
-        if sel and len(sel) < len(parts):
-            result["participants"] = list(sel)
-    # A participant-grain metadata constraint *is* a participant
-    # constraint, so it folds into the same slot rather than becoming a fourth
-    # kind of filter every consumer would have to learn. Intersection, not
-    # replacement: an explicit reader pick still wins over the table.
-    attachments = {}
-    picked_participants = result["participants"]
-    by_metadata, meta_keys = _metadata_narrowing("participant", prefix, attachments)
-    if by_metadata is not None:
-        chosen = result["participants"]
-        keep = by_metadata if chosen is None else by_metadata & {str(p) for p in chosen}
-        # Ordered by the dataset's own participant order, so the resulting
-        # selector list doesn't reshuffle when a metadata filter changes. May
-        # legitimately be **empty** — an impossible combination narrows to no
-        # reader, which `data.filter_trials` distinguishes from "no constraint".
-        result["participants"] = [
+    sel = st.session_state.get(f"{prefix}filter_participants")
+    return list(sel) if len(parts) > 1 and sel and len(sel) < len(parts) else None
+
+
+def _participant_filters(
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    raw_gaze: pd.DataFrame | None,
+    picked: list | None,
+    prefix: str,
+    tables: dict,
+) -> tuple[Filter, ...]:
+    """The picker's readers, narrowed by the participant metadata table.
+
+    A participant-grain metadata constraint *is* a participant constraint, so
+    it is part of the same filter rather than a kind every consumer would have
+    to learn. Intersection, not replacement: an explicit reader pick still wins
+    over the table. Its widget keys go with the picker's, so clearing the filter
+    resets the controls that actually caused it.
+    """
+    from . import metadata as md
+
+    by_table, table_keys = _metadata_narrowing("participant", prefix, tables)
+    readers = picked
+    if by_table is not None:
+        keep = by_table if picked is None else by_table & {str(p) for p in picked}
+        # In the dataset's own participant order, so the selector list doesn't
+        # reshuffle when a metadata filter changes. May legitimately be
+        # **empty**: an impossible combination narrows to no reader, which
+        # `data.filter_trials` tells apart from "no constraint".
+        readers = [
             p
             for p in md.participant_ids(metadata_readings(words, fixations, raw_gaze))
             if p in keep
         ]
-        # The per-filter report clears by widget key, and this narrowing did
-        # not come from `filter_participants`. Its own top-level slot, not an
-        # entry in `metadata_keys`: that dict is column-name → *one* key string,
-        # and a dataset is free to have a column called "participants".
-        result["participant_filter_keys"] = meta_keys
-    # The trial table narrows to keys directly. Computed against the
-    # loaded pool so a trial-id-keyed table expands to every reading of that
-    # trial, and so a numeric range keeps the trials the table never mentions
-    # (the range filters' rule, one grain down).
-    by_trial, trial_keys_used = _metadata_narrowing(
+    if readers is None:
+        return ()
+    keys = (f"{prefix}filter_participants", *table_keys)
+    return (Participants(tuple(readers), keys, by_metadata=by_table is not None),)
+
+
+def _text_filters(
+    text_field: str | None, text_frame: pd.DataFrame, prefix: str
+) -> tuple[Filter, ...]:
+    """The "Narrow by → Text" picker, a membership on the text column. The text
+    id isn't in the condition list, so it is read here."""
+    if text_field is None:
+        return ()
+    values = _column_unique_strs(
+        text_frame, text_field, cache_key=(frame_fingerprint(text_frame), text_field)
+    )
+    key = f"{prefix}filter_text_id"
+    sel = st.session_state.get(key)
+    if sel and len(values) > 1 and len(sel) < len(values):
+        return (Membership(text_field, frozenset(sel), (key,)),)
+    return ()
+
+
+def _condition_filters(
+    words: pd.DataFrame, fixations: pd.DataFrame, prefix: str
+) -> list[Filter]:
+    """The condition filters that narrow, in the panel's order: a `Range` per
+    numeric trial-level column, then a `Membership` per categorical or boolean
+    one."""
+    filters: list[Filter] = []
+    # A slider still at full extent is "no filter" and contributes nothing.
+    # With *Keep unknown values* off, even the full extent narrows: it leaves
+    # out the trials with no value.
+    numeric_fields = _numeric_filter_fields(words, fixations)
+    for col, (_frame, lo, hi) in numeric_fields.items():
+        key = _range_filter_key(col, prefix)
+        chosen = st.session_state.get(key)
+        keep = _keeps_unknown(key, prefix)
+        if isinstance(chosen, (tuple, list)) and len(chosen) == 2:
+            sel_lo, sel_hi = float(chosen[0]), float(chosen[1])
+        else:
+            sel_lo, sel_hi = float(lo), float(hi)
+        if not (sel_lo <= lo and sel_hi >= hi and keep):
+            filters.append(Range(col, sel_lo, sel_hi, keep, (key,)))
+    for col in _filter_fields_for(words, fixations):
+        frame = words if col in words.columns else fixations
+        if col in numeric_fields or col not in frame.columns:
+            continue
+        key = f"{prefix}filter_{col}"
+        if pd.api.types.is_bool_dtype(frame[col]):
+            spec = _FILTER_FIELD_LABELS.get(col, {})
+            allowed = _bool_filter_narrowing(
+                col, frame, spec.get("true", "Yes"), spec.get("false", "No"), key
+            )
+        else:
+            values = _column_unique_strs(
+                frame, col, cache_key=(frame_fingerprint(frame), col)
+            )
+            sel = st.session_state.get(key)
+            allowed = (
+                set(sel) if sel and len(values) > 1 and len(sel) < len(values) else None
+            )
+        if allowed is not None:
+            filters.append(Membership(col, frozenset(allowed), (key,)))
+    return filters
+
+
+def _reading_filters(
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    raw_gaze: pd.DataFrame | None,
+    prefix: str,
+    tables: dict,
+) -> tuple[Filter, ...]:
+    """The readings the trial and text metadata tables keep, as one filter.
+
+    A trial-grain narrowing already is ``(participant_id, trial_id)`` keys, so
+    it narrows readings, not readers (a reader may be kept for one trial and
+    dropped for another) nor a column of the frames. It is resolved against the
+    loaded pool, so a trial-id-keyed table expands to every reading of that
+    trial and a numeric range keeps the trials the table never mentions (the
+    range filters' rule, one grain down). A text-grain narrowing keeps the
+    readings of the texts it allows.
+    """
+    from . import metadata as md
+
+    by_trial, trial_widgets = _metadata_narrowing(
         "trial",
         prefix,
-        attachments,
+        tables,
         lambda: metadata_reading_keys(words, fixations, raw_gaze),
     )
-    if by_trial is not None:
-        result["trial_keys"] = by_trial
-        result["trial_filter_keys"] = trial_keys_used
-    # Text narrowing (the "Narrow by → Text" multiselect). Like a categorical
-    # condition, but the text id isn't in the condition list, so handle it here.
-    text_field, text_frame = _text_field_and_frame(words, fixations)
-    by_picker = None
-    if text_field is not None:
-        text_vals = _column_unique_strs(
-            text_frame,
-            text_field,
-            cache_key=(frame_fingerprint(text_frame), text_field),
-        )
-        sel = st.session_state.get(f"{prefix}filter_text_id")
-        by_picker = (
-            set(sel)
-            if sel and len(text_vals) > 1 and len(sel) < len(text_vals)
-            else None
-        )
-        if by_picker is not None:
-            result["metadata"][text_field] = by_picker
-            result["metadata_keys"][text_field] = f"{prefix}filter_text_id"
-    by_text_meta, text_meta_keys = _metadata_narrowing("text", prefix, attachments)
-    if by_text_meta is not None:
+    by_text, text_widgets = _metadata_narrowing("text", prefix, tables)
+    readings = by_trial
+    if by_text is not None:
         allowed = md.readings_for_texts(
-            metadata_readings(words, fixations, raw_gaze), by_text_meta
+            metadata_readings(words, fixations, raw_gaze), by_text
         )
         if (
             not prefix
@@ -11301,97 +11325,63 @@ def _compute_trial_filters(
             # would enter or leave the selection without their text IDs.
             primary = metadata_readings(words, fixations)
             if allowed.intersection(md.trial_keys(primary)) != md.readings_for_texts(
-                primary, by_text_meta
+                primary, by_text
             ):
-                attachments["text"]["requires_raw_gaze"] = True
-        result["trial_keys"] = allowed if by_trial is None else by_trial & allowed
-        result["text_filter_keys"] = text_meta_keys
-    # Numeric trial-level columns narrow by range, not by membership. A
-    # slider still at full extent is "no filter" and contributes nothing.
-    # With *Keep unknown values* off, even the full extent narrows: it leaves
-    # out the trials with no value.
-    numeric_fields = _numeric_filter_fields(words, fixations)
-    drop_unknown: list = []
-    for col, (_frame, lo, hi) in numeric_fields.items():
-        key = _range_filter_key(col, prefix)
-        chosen = st.session_state.get(key)
-        keep = _keeps_unknown(key, prefix)
-        if isinstance(chosen, (tuple, list)) and len(chosen) == 2:
-            sel_lo, sel_hi = float(chosen[0]), float(chosen[1])
-        else:
-            sel_lo, sel_hi = float(lo), float(hi)
-        if sel_lo <= lo and sel_hi >= hi and keep:
-            continue
-        result["ranges"][col] = (sel_lo, sel_hi)
-        result["metadata_keys"][col] = key
-        if not keep:
-            drop_unknown.append(col)
-    result["ranges_drop_unknown"] = tuple(drop_unknown)
-    for col in _filter_fields_for(words, fixations):
-        if col in numeric_fields:
-            continue
-        frame = words if col in words.columns else fixations
-        if col not in frame.columns:
-            continue
-        spec = _FILTER_FIELD_LABELS.get(col, {})
-        if pd.api.types.is_bool_dtype(frame[col]):
-            vals = _bool_filter_narrowing(
-                col,
-                frame,
-                spec.get("true", "Yes"),
-                spec.get("false", "No"),
-                f"{prefix}filter_{col}",
-            )
-            if vals is not None:
-                result["metadata"][col] = vals
-                result["metadata_keys"][col] = f"{prefix}filter_{col}"
-        else:
-            values = _column_unique_strs(
-                frame, col, cache_key=(frame_fingerprint(frame), col)
-            )
-            sel = st.session_state.get(f"{prefix}filter_{col}")
-            if sel and len(values) > 1 and len(sel) < len(values):
-                result["metadata"][col] = set(sel)
-                result["metadata_keys"][col] = f"{prefix}filter_{col}"
-    result["favorites_only"] = bool(
-        st.session_state.get(f"{prefix}filter_favorites", False)
+                tables["text"]["requires_raw_gaze"] = True
+        readings = allowed if by_trial is None else by_trial & allowed
+    if readings is None:
+        return ()
+    grains = tuple(
+        grain
+        for grain, widgets in (("trial", trial_widgets), ("text", text_widgets))
+        if widgets
     )
-    result["required_tags"] = list(
-        st.session_state.get(f"{prefix}filter_req_tags") or []
-    )
-    result["excluded_tags"] = list(
-        st.session_state.get(f"{prefix}filter_exc_tags") or []
-    )
-    if not prefix and active_filter_keys(result):
-        conditions = dict(result["metadata"])
-        if "text" in attachments:
-            attachments["text"]["column"] = text_field
-            if by_picker is None:
-                conditions.pop(text_field, None)
-            else:
-                conditions[text_field] = by_picker
-        columns = set(conditions) | set(result["ranges"])
-        if "text" in attachments and text_field:
+    return (Readings(frozenset(readings), grains, (*text_widgets, *trial_widgets)),)
+
+
+def _annotation_filters(prefix: str) -> list[Filter]:
+    """The star and tag filters that are on."""
+    ss = st.session_state
+    filters: list[Filter] = []
+    if ss.get(f"{prefix}filter_favorites", False):
+        filters.append(FavoritesOnly((f"{prefix}filter_favorites",)))
+    if tags := tuple(ss.get(f"{prefix}filter_req_tags") or ()):
+        filters.append(RequiredTags(tags, (f"{prefix}filter_req_tags",)))
+    if tags := tuple(ss.get(f"{prefix}filter_exc_tags") or ()):
+        filters.append(ExcludedTags(tags, (f"{prefix}filter_exc_tags",)))
+    return filters
+
+
+def _recipe_selection(
+    filters: TrialFilters,
+    picked: list | None,
+    tables: dict,
+    text_field: str | None,
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+) -> dict:
+    """The main pool's filters as an analysis recipe's ``selection``: what
+    `analysis_recipe` replays to select the same readings from the tables."""
+    _, conditions, ranges, drop_unknown = filters.select_params()
+    columns = set(conditions) | set(ranges)
+    if "text" in tables:
+        tables["text"]["column"] = text_field
+        if text_field:
             columns.add(text_field)
-        result["recipe_selection"] = {
-            "participants": picked_participants,
-            "conditions": conditions,
-            "ranges": result["ranges"],
-            "drop_unknown": result["ranges_drop_unknown"],
-            "metadata": attachments,
-            "word_fields": sorted(columns.intersection(words.columns))
-            if not words.empty
-            else [],
-            "fixation_fields": sorted(columns.intersection(fixations.columns))
-            if not fixations.empty
-            else [],
-            "annotations": {
-                k: result[k]
-                for k in ("favorites_only", "required_tags", "excluded_tags")
-                if result[k]
-            },
-        }
-    return result
+    return {
+        "participants": picked,
+        "conditions": conditions,
+        "ranges": ranges,
+        "drop_unknown": drop_unknown,
+        "metadata": tables,
+        "word_fields": sorted(columns.intersection(words.columns))
+        if not words.empty
+        else [],
+        "fixation_fields": sorted(columns.intersection(fixations.columns))
+        if not fixations.empty
+        else [],
+        "annotations": filters.annotations,
+    }
 
 
 def _text_field_and_frame(words: pd.DataFrame, fixations: pd.DataFrame):
@@ -11513,7 +11503,7 @@ def render_trial_filters(
     host,
     prefix: str = "",
     names: cn.ColumnNames | None = None,
-) -> dict:
+) -> TrialFilters:
     """Render the trial-filter controls into ``host`` and persist the selections.
 
     Lets the user narrow the trial pool by participant and by categorical

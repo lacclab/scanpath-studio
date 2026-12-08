@@ -534,9 +534,9 @@ def test_recipe_replays_text_ids_supplied_by_raw_gaze(tmp_path, monkeypatch):
         },
     )
     selection = controls._compute_trial_filters(words, fixations, samples)
-    assert selection["trial_keys"] == {("p1", "story")}
+    assert selection.readings == {("p1", "story")}
     recipe = _cohort_recipe(
-        selection=jsonable(selection["recipe_selection"]),
+        selection=jsonable(selection.recipe),
         inputs={"schemas": {"raw_gaze": schema}},
     )
     with pytest.raises(ValueError, match="Supply --raw-gaze"):

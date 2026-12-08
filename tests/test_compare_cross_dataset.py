@@ -19,6 +19,7 @@ from scanpath_studio import tabs
 from scanpath_studio.compare_source import SecondaryDataset
 from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
 from scanpath_studio.plots import FigureSettings, make_comparison_figure
+from scanpath_studio.trial_filters import Participants, TrialFilters
 from scanpath_studio.utils import unqualify_for_export
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -674,6 +675,10 @@ class TestBothPanelsNameTheirDataset:
         assert meta["label_compare"] == "p2"
 
 
+#: B's filters narrowed to a reader B does not have.
+_NOBODY_IN_B = TrialFilters((Participants(("nobody",), ("cmpfilter_participants",)),))
+
+
 class TestResolveCompareSource:
     """B's dataset resolves from state, before its one control line draws.
 
@@ -716,11 +721,7 @@ class TestResolveCompareSource:
         # Pretend the previous run already resolved this dataset, so the stored
         # filter result belongs to it.
         st.session_state[tabs._COMPARE_SOURCE_RESOLVED_KEY] = "PoTeC"
-        st.session_state[f"{tabs._COMPARE_FILTER_PREFIX}_trial_filters"] = {
-            "participants": ["nobody"],
-            "metadata": {},
-            "ranges": {},
-        }
+        st.session_state[f"{tabs._COMPARE_FILTER_PREFIX}_trial_filters"] = _NOBODY_IN_B
         narrowed, notice = tabs._resolve_compare_source({"PoTeC": True}, {})
         assert notice == ""
         assert narrowed is not None
@@ -736,11 +737,7 @@ class TestResolveCompareSource:
         monkeypatch.setattr(tabs, "load_secondary_dataset", lambda name: source)
         st.session_state[COMPARE_SOURCE_KEY] = "PoTeC"
         st.session_state[tabs._COMPARE_SOURCE_RESOLVED_KEY] = "OneStop"
-        st.session_state[f"{tabs._COMPARE_FILTER_PREFIX}_trial_filters"] = {
-            "participants": ["nobody"],
-            "metadata": {},
-            "ranges": {},
-        }
+        st.session_state[f"{tabs._COMPARE_FILTER_PREFIX}_trial_filters"] = _NOBODY_IN_B
         narrowed, _ = tabs._resolve_compare_source({"PoTeC": True}, {})
         assert narrowed is source, "the switch run should not narrow at all"
         assert st.session_state[tabs._COMPARE_SOURCE_RESOLVED_KEY] == "PoTeC"

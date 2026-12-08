@@ -202,6 +202,7 @@ from .session_keys import (
     compare_style_params,
 )
 from .settings_document import (
+    LAYER_STATE_KEYS,
     REPLAY_ONLY_FIXATIONS,
     editor_sections,
     has_plot_section,
@@ -1687,27 +1688,6 @@ def link_setup_keys_for(source_key: tuple) -> frozenset:
     return frozenset(marker.get("keys") or ())
 
 
-# plot-config layer key → viz-control session_state key. The inverse of the
-# `layers` block written by `plot_config.build_plot_config`.
-_PLOT_CONFIG_LAYER_KEYS = {
-    "words": "global_show_words",
-    "word_labels": "global_show_labels",
-    # The 📄 Stimulus section's master switch.
-    "stimulus": "global_show_stimulus",
-    "fixations": "global_show_fix",
-    "order_labels": "global_show_order",
-    "saccades": "global_show_saccades",
-    "saccade_arrows": "global_show_saccade_arrows",
-    "heatmap": "global_show_heatmap",
-    "raw_gaze": "global_show_raw_gaze",
-    "stimulus_image": "global_show_stimulus_image",
-    "full_monitor": "global_fit_to_monitor",
-    "autoplay": "global_anim_autoplay",
-    "grow_fixations": "global_anim_grow_fixations",
-    "fade_fixations": "global_anim_fade_fixations",
-}
-
-
 # --- Seeding a stored session value ----------------------------------------
 #
 # The recovery cache (`persistence.restore_state`) seeds session state straight
@@ -1725,7 +1705,7 @@ _COLOR_STATE_KEYS = frozenset(SHARE_VALUE_PARAMS[p] for p in _SHARE_COLOR_PARAMS
 _BOOL_STATE_KEYS = frozenset(
     {
         *SHARE_TOGGLE_PARAMS.values(),
-        *_PLOT_CONFIG_LAYER_KEYS.values(),
+        *LAYER_STATE_KEYS.values(),
         "global_use_stimulus_font_pt",
         "global_show_compare_legend",
         "single_animate",
@@ -2469,7 +2449,7 @@ def _restore_plot_config(
         or isinstance(section("mode").get("animate"), bool)
     ):
         clear_replay_layer_restore()
-    for cfg_key, state_key in _PLOT_CONFIG_LAYER_KEYS.items():
+    for cfg_key, state_key in LAYER_STATE_KEYS.items():
         if cfg_key in layers:
             put(state_key, bool(layers[cfg_key]))
     if section("mode").get(REPLAY_ONLY_FIXATIONS) is True:
@@ -4117,11 +4097,7 @@ def _render_share_link_widget(query: str) -> None:
 # -----------------------------------------------------------------------------
 # The API / CLI code that reproduces the figure on screen
 # -----------------------------------------------------------------------------
-#: The Share subtab's two snippet controls. UI-only: they govern how the
-#: *recipe* is written, not what the figure is, so neither belongs on the wire — a deep link carrying "show me the
-#: CLI form" would be describing the reader's pane, not the view. If either is
-#: ever persisted into a saved config it has to join
-#: `session_keys.PLOT_CONFIG_STATE_KEYS` first.
+#: These controls choose the recipe's language and verbosity for this session.
 SNIPPET_FLAVOR_KEY = "snippet_flavor"
 SNIPPET_EXPLICIT_KEY = "snippet_explicit"
 

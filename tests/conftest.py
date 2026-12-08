@@ -316,6 +316,21 @@ NAV_MIRROR_KEY = "_nav_mirrored"
 VIEW_DATA = _VIEW_DATA
 
 
+def editor_owners(at) -> dict[str, str]:
+    """Map live editor widget keys to the settings changed by those widgets."""
+    return {
+        slot.key: model_key
+        for menu in at.session_state["_active_model_widgets"].values()
+        for (model_key, _view), slot in menu.items()
+    }
+
+
+def widget_named(widgets, label: str):
+    """Find one rendered control by its accessible label, including its current editor slot."""
+    (widget,) = [widget for widget in widgets if widget.label == label]
+    return widget
+
+
 def pin_view(at, view: str) -> None:
     """Ask for ``view`` on the *next* run, without running.
 

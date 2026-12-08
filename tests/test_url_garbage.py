@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_owners
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -314,14 +314,14 @@ def test_every_value_a_menu_offers_survives_a_link(monkeypatch):
     from scanpath_studio import url_state
 
     offered: dict[str, list] = {}
+    drawn: dict[str, list] = {}
     menus = ("selectbox", "radio", "segmented_control", "pills", "multiselect")
     for name in (*menus, "select_slider"):
         real = getattr(DeltaGenerator, name)
 
         def recording(self, label, options=(), *args, _real=real, **kwargs):
-            if kwargs.get("key") in url_state._CHOICE_STATE_PARSERS:
-                seen = offered.setdefault(kwargs["key"], [])
-                seen += [option for option in options if option not in seen]
+            if (key := kwargs.get("key")) is not None:
+                drawn.setdefault(key, []).extend(options)
             return _real(self, label, options, *args, **kwargs)
 
         # A container's `col.selectbox` and the module's `st.selectbox`,
@@ -329,13 +329,26 @@ def test_every_value_a_menu_offers_survives_a_link(monkeypatch):
         monkeypatch.setattr(DeltaGenerator, name, recording)
         monkeypatch.setattr(streamlit, name, partial(recording, streamlit._main))
     for state in ({}, {"single_compare_toggle": True}, {"single_animate": True}):
+        drawn.clear()
         at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
-        for key in ("global_show_heatmap", "global_show_raw_gaze", "global_show_order"):
+        for key in (
+            "plot_menu_labels",
+            "plot_menu_legends",
+            "global_show_heatmap",
+            "global_show_raw_gaze",
+            "global_show_order",
+        ):
             at.session_state[key] = True
         for key, value in state.items():
             at.session_state[key] = value
         at.run()
         assert not at.exception, at.exception
+        owners = editor_owners(at)
+        for widget, options in drawn.items():
+            key = owners.get(widget, widget)
+            if key in url_state._CHOICE_STATE_PARSERS:
+                seen = offered.setdefault(key, [])
+                seen.extend(option for option in options if option not in seen)
     unseen = set(url_state._CHOICE_STATE_PARSERS) - set(offered)
     assert unseen == set(_MENUS_NOT_DRAWN_HERE), (
         "every checked menu is drawn here or listed in _MENUS_NOT_DRAWN_HERE "

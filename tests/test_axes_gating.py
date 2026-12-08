@@ -12,7 +12,7 @@ from scanpath_studio.chart_axes import GAZE_OVER_TIME
 from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
 from scanpath_studio.constants import DEMO_CHOICE
 from scanpath_studio.session_keys import COMPARE_SOURCE_STATE_KEY
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, widget_named
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -24,6 +24,7 @@ def _app(**state) -> AppTest:
     # Every run, not only the first: a later one may load the whole demo as B.
     at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
     at.session_state["data_source_choice"] = "Synthetic test trial"
+    at.session_state["plot_menu_grid"] = True
     for key, value in state.items():
         at.session_state[key] = value
     at.run()
@@ -39,7 +40,7 @@ def test_the_fields_are_live_on_the_static_figure():
     at = _app()
     assert not _widget(at.selectbox, "global_x_field").disabled
     assert not _widget(at.checkbox, "_rail_crop_to_data").disabled
-    assert not _widget(at.checkbox, "global_show_coordinate_grid").disabled
+    assert not widget_named(at.checkbox, "Show coordinate grid").disabled
 
 
 def test_animate_greys_the_fields_and_says_how_to_get_them_back():
@@ -54,8 +55,8 @@ def test_animate_greys_the_fields_and_says_how_to_get_them_back():
 def test_chart_axes_grey_the_frame_and_the_grid():
     at = _app(global_x_field="duration_ms")
     assert not _widget(at.selectbox, "global_x_field").disabled
-    for key in ("_rail_crop_to_data", "global_show_coordinate_grid"):
-        assert _widget(at.checkbox, key).disabled, key
+    assert _widget(at.checkbox, "_rail_crop_to_data").disabled
+    assert widget_named(at.checkbox, "Show coordinate grid").disabled
 
 
 def test_comparison_controls_follow_reading_b_even_when_a_has_only_one_trial():
@@ -71,7 +72,7 @@ def test_comparison_controls_follow_reading_b_even_when_a_has_only_one_trial():
         assert not at.button(key="viz_view_gaze_over_time").disabled
         for key in ("_plot_axis_preset", "global_x_field", "global_y_field"):
             assert not at.selectbox(key=key).disabled
-        assert at.checkbox(key="global_show_coordinate_grid").disabled
+        assert widget_named(at.checkbox, "Show coordinate grid").disabled
         assert (
             at.session_state["global_x_field"],
             at.session_state["global_y_field"],
@@ -167,6 +168,7 @@ def test_numeric_compare_keeps_its_overlay_and_disables_a_mismatched_size_key():
     at.session_state["single_compare_toggle"] = True
     at.session_state["global_x_field"] = "order_in_trial"
     at.session_state["cmp1_marker_size_range"] = (5, 30)
+    at.session_state["plot_menu_legends"] = True
     at.session_state["global_duration_size_legend"] = True
     at.run()
     assert not at.exception
@@ -175,8 +177,8 @@ def test_numeric_compare_keeps_its_overlay_and_disables_a_mismatched_size_key():
     assert "Overlay" in view.options
     assert not at.selectbox(key="global_x_field").disabled
     assert at.segmented_control(key="single_compare_stimulus").disabled
-    assert at.checkbox(key="global_duration_size_legend").disabled
-    assert at.selectbox(key="global_legend_size_key_position").disabled
+    assert widget_named(at.checkbox, "Fixation sizes").disabled
+    assert widget_named(at.selectbox, "Fixation sizes legend position").disabled
     assert at.session_state["global_duration_size_legend"]
     at.selectbox(key="global_x_field").set_value("x").run()
     assert not at.exception

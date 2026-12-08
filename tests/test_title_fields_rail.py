@@ -24,6 +24,7 @@ pytestmark = pytest.mark.timeout(180)
 def _app(pattern: str) -> AppTest:
     at = AppTest.from_file(APP_SCRIPT)
     at.session_state["data_source_choice"] = "Synthetic test trial"
+    at.session_state["plot_menu_labels"] = True
     at.session_state["global_show_title"] = True
     at.session_state["global_title_pattern"] = pattern
     at.run(timeout=60)
@@ -45,6 +46,7 @@ def test_the_preview_counts_the_fixations_in_the_window():
     counts those; the preview must say the same."""
     at = AppTest.from_file(APP_SCRIPT)
     at.session_state["data_source_choice"] = "Synthetic test trial"
+    at.session_state["plot_menu_labels"] = True
     at.session_state["global_show_title"] = True
     at.session_state["global_title_pattern"] = "{n_fixations}"
     at.session_state["single_fix_range"] = (1, 3)

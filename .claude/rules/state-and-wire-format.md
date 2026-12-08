@@ -2,6 +2,7 @@
 paths:
   - "scanpath_studio/app.py"
   - "scanpath_studio/controls.py"
+  - "scanpath_studio/widget_model.py"
   - "scanpath_studio/url_state.py"
   - "scanpath_studio/session_keys.py"
   - "scanpath_studio/plot_config.py"
@@ -43,7 +44,8 @@ paths:
   and registers a migration in `settings_document.MIGRATIONS`.
 - A plain model key survives while its control is unmounted. Draw the control
   only while its menu is open, seed it from the model and commit edits in its
-  callback (see `controls._hover_fields_picker` and `tests/test_popover_echo.py`).
+  callback. `widget_model.ModelMenu` keeps delayed input from a previous
+  selection or column vocabulary out of the model. See `tests/test_popover_echo.py`.
 - **`persist_state="session"` on widgets bound directly to persisted keys**, or a control that
   renders only sometimes remounts at its default
   (`tests/test_widget_value_sync.py`).

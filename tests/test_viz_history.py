@@ -6,7 +6,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, widget_named
 
 
 def _click(at, key):
@@ -31,23 +31,30 @@ def _axis_pair(at):
 def test_title_edit_on_the_same_rerun_as_opening_a_menu(menu, browser_title, expected):
     at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
     at.query_params["source"] = "synthetic"
+    at.session_state["plot_menu_labels"] = True
     at.run()
-    at.checkbox(key="global_show_title").check().run()
-    pattern = at.text_input(key="global_title_pattern").value
+    widget_named(at.checkbox, "Show title").check().run()
+    old_checkbox = widget_named(at.checkbox, "Show title")._widget_state
+    pattern = widget_named(at.text_input, "Title").value
     title = at.session_state[SNIPPET_STATE_KEY].title
     assert pattern and title
     _click(at, "viz_undo")
-    assert not at.checkbox(key="global_show_title").value
+    toggle = widget_named(at.checkbox, "Show title")
+    assert not toggle.value
 
-    # Streamlit can combine a menu opening and the next click into one
-    # rerun. A closed checkbox can send its old value on that same message.
+    # The browser can report a menu transition and a checkbox in one message.
+    at.session_state["plot_menu_labels"] = menu == "labels"
     at.session_state[f"plot_menu_{menu}"] = True
-    at.checkbox(key="global_show_title").set_value(browser_title).run()
+    if menu == "labels":
+        toggle.set_value(browser_title).run()
+    else:
+        # Replay the ID the closed menu had when its checkbox was checked.
+        states = at._tree.get_widget_states()
+        states.widgets.append(old_checkbox)
+        at._run(states)
     assert not at.exception
-    assert at.checkbox(key="global_show_title").value is expected
-    assert at.text_input(key="global_title_pattern").value == (
-        pattern if expected else ""
-    )
+    assert at.session_state["global_show_title"] is expected
+    assert at.session_state["global_title_pattern"] == (pattern if expected else "")
     assert at.session_state[SNIPPET_STATE_KEY].title == (title if expected else "")
 
 

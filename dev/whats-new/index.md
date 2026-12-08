@@ -51,6 +51,8 @@
 - The setup guide's Done button on its last step now hides the card at once, as Close guide does, even while a busy upload is still being handled.
 - When comparing two datasets, scanpath B’s trial filters keep their selections as you use the app.
 - Static scanpaths and comparisons both apply their fixation filters when drawing a figure.
+- A built-in dataset opened with a changed mapping now marks the columns the app rewrote to match its words and fixations (a padded or shifted Word ID, positions filled from word boxes) as converted in their source labels and exports, as an uploaded dataset already did.
+- After ✏️ Edit dataset maps a raw gaze table's Text ID, its unique text ID column names the column it was read from, as adding the files with that mapping already did.
 
 ## Release v0.50.0
 

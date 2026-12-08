@@ -855,7 +855,7 @@ ONESTOP_FONT_PX = 19 / (1234 / 2048)
 # ONESTOP_CHOICE server bundle. Each reading regime is its own dataset in the
 # flat data-source picker, holding every part of that regime; these are their
 # registry labels. Named constants (not inline strings) so the deep-link /
-# Share contract in url_state.py and compare_source.py can reference them
+# Share contract in url_state.py and data_source.py can reference them
 # without importing app.py's PUBLIC_DATASET_REGISTRY.
 ONESTOP_PUBLIC_DEFAULT_DIR = "data/OneStop"
 ONESTOP_REGIME_LABELS = {

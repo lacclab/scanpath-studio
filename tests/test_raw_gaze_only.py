@@ -40,6 +40,7 @@ from scanpath_studio.data import (
     raw_gaze_in_pool,
 )
 from scanpath_studio.data_fields import TableKind
+from scanpath_studio.figure_mode import Mode
 from scanpath_studio.illustration import illustration_reasons
 from scanpath_studio.utils import combo_source, reading_key
 from tests.conftest import APP_SCRIPT
@@ -1070,7 +1071,7 @@ def test_the_layer_switched_off_is_written_out(raw_gaze, tmp_path, gaze_file):
     """`plot_scanpath` turns the layer on for the frame it is handed, so on a
     samples-only source *off* must be written, in both flavours."""
     state = cs.FigureState(
-        kind="static",
+        mode=Mode.STATIC,
         settings={**api.figure_options("static"), "show_raw_gaze": False},
         participant=_key(raw_gaze)[0],
         trial=_key(raw_gaze)[1],

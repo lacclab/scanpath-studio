@@ -837,6 +837,22 @@ class TestStimulusLevelWordsRemap:
         stored = at.session_state["_datasets"]["study"]["words"]
         assert self._boxes(stored) == self._boxes(healthy)
 
+    def test_comparing_a_stranded_dataset_repairs_the_saved_words(self, monkeypatch):
+        from scanpath_studio import data_source
+
+        healthy, broken, fixations = self._stranded()
+        gaze = fixations[["participant_id", "trial_id", "x", "y"]].copy()
+        entry = {"words": broken, "fixations": fixations, "raw_gaze": gaze}
+        session = {"_datasets": {"study": entry}}
+        monkeypatch.setattr(data_source.st, "session_state", session)
+
+        other = data_source.load_secondary_dataset("study")
+
+        assert other is not None
+        assert self._boxes(other.words) == self._boxes(healthy)
+        assert other.raw_gaze is gaze
+        assert data_source.Stored("study").load()["words"] is other.words
+
     def test_per_reader_aoi_tables_are_untouched(self):
         """The ordinary shape — a Participant mapped on the words — takes the
         same save and comes back identical."""

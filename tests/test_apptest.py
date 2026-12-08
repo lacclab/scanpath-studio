@@ -502,13 +502,13 @@ class TestSingleReportDatasets:
     def _run_with_demo_override(self, monkeypatch, make_frames):
         import pandas as pd
 
-        from scanpath_studio import app, data
+        from scanpath_studio import data, data_source
 
         words_raw, fix_raw = data.load_sample_data()
         words_raw = words_raw[words_raw["participant_id"] == "l37_273"]
         fix_raw = fix_raw[fix_raw["participant_id"] == "l37_273"]
         override = make_frames(words_raw, fix_raw, pd.DataFrame())
-        monkeypatch.setattr(app, "load_sample_data", lambda *a, **k: override)
+        monkeypatch.setattr(data_source, "load_sample_data", lambda *a, **k: override)
 
         at = _make_apptest()
         at.run(timeout=60)
@@ -2592,7 +2592,7 @@ class TestSampleReading:
         read as single-screen data, without raw gaze."""
         import pandas as pd
 
-        from scanpath_studio import app, data
+        from scanpath_studio import app, data, data_source
         from scanpath_studio.constants import _VIEW_CORPUS, _VIEW_SCANPATH
         from scanpath_studio.utils import reading_key
         from tests.conftest import edit_builtin_mapping
@@ -2602,7 +2602,7 @@ class TestSampleReading:
             frame[frame["part"].eq("Paragraph")].drop(columns=screen_columns)
             for frame in data.load_sample_data()
         )
-        monkeypatch.setattr(app, "load_sample_data", lambda: paragraphs)
+        monkeypatch.setattr(data_source, "load_sample_data", lambda: paragraphs)
         monkeypatch.setattr(
             app, "normalized_sample_raw_gaze", lambda: (pd.DataFrame(), None, None)
         )

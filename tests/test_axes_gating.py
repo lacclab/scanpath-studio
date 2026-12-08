@@ -65,7 +65,7 @@ def test_comparison_controls_follow_reading_b_even_when_a_has_only_one_trial():
 
     def check_figure(kind):
         assert not at.exception
-        assert at.session_state[SNIPPET_STATE_KEY].kind == kind
+        assert at.session_state[SNIPPET_STATE_KEY].mode.builder == kind
         comparing = kind == "comparison"
         assert at.button(key="viz_view_illustration").disabled == comparing
         assert not at.button(key="viz_view_gaze_over_time").disabled
@@ -121,7 +121,7 @@ def test_conflicting_b_sample_canvas_keeps_the_dataset_and_mode_switches_availab
     at.selectbox(key=COMPARE_SOURCE_STATE_KEY).set_value(DEMO_CHOICE).run()
     assert not at.exception
     assert not any("conflicts across tables" in warning.value for warning in at.warning)
-    assert at.session_state[SNIPPET_STATE_KEY].kind == "comparison"
+    assert at.session_state[SNIPPET_STATE_KEY].mode.builder == "comparison"
     assert at.session_state["_share_selection"]["compare"]["source"] == DEMO_CHOICE
     at.toggle(key="single_compare_toggle").set_value(False).run()
     assert at.button(key="viz_view_gaze_over_time").proto.type == "primary"

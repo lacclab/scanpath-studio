@@ -7,7 +7,7 @@ from copy import deepcopy
 import pandas as pd
 import pytest
 
-from scanpath_studio import controls, tabs
+from scanpath_studio import controls, presets, tabs
 from tests.conftest import APP_SCRIPT
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
@@ -87,7 +87,7 @@ def test_leaving_illustration_does_not_leak_an_intervening_edit(monkeypatch):
 
 def test_restored_illustration_without_snapshot_can_exit_to_scanpath(monkeypatch):
     store = _viz_store()
-    store.update(controls._VIEW_PRESETS["illustration"])
+    store.update(presets.VIEW_SETTINGS["illustration"])
     monkeypatch.setattr(controls.st, "session_state", store)
     assert controls._PRE_ILLUSTRATION_STATE not in store
 

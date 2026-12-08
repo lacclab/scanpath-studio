@@ -268,19 +268,9 @@ def _illustration_label(value) -> dict:
 
 def _fix_index_range(value) -> dict:
     """The fixation-index slider's window: 1-based, both ends inclusive."""
-    try:
-        lo, hi = (int(bound) for bound in value)
-    except (TypeError, ValueError) as exc:
-        raise ValueError(
-            f"fix_index_range must be a (start, end) pair of fixation indices, "
-            f"got {value!r}."
-        ) from exc
-    if lo < 1 or hi < lo:
-        raise ValueError(
-            f"fix_index_range={value!r} needs 1 <= start <= end (1-based, both "
-            "inclusive)."
-        )
-    return {"single_fix_range": [lo, hi]}
+    from .figure_fields import fixation_window
+
+    return {"single_fix_range": list(fixation_window(value))}
 
 
 def _legend_layout(value) -> dict:
@@ -444,7 +434,9 @@ def _check_link_values(params: Mapping[str, str]) -> None:
             if value is not None and state_key in us._CHOICE_STATE_PARSERS:
                 value = us._CHOICE_STATE_PARSERS[state_key](value)
         except (ValueError, TypeError, OverflowError) as exc:
-            raise ValueError(f"The app can't read {param}={raw!r}: {exc}") from exc
+            raise ValueError(
+                f"The app can't read {param}={us._shown_link_value(raw)}: {exc}"
+            ) from exc
         if us._clamp_url_value(state_key, value) != value:
             lo, hi = us._URL_BOUNDED[state_key]
             raise ValueError(f"{param}={raw} is outside the app's range {lo}–{hi}.")

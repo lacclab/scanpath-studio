@@ -95,7 +95,7 @@ def test_the_style_chosen_while_on_is_kept_while_off():
 
 @pytest.mark.timeout(180)
 def test_a_palette_restored_elsewhere_holds_against_the_corpus_menus_echo():
-    from scanpath_studio import controls
+    from scanpath_studio import controls, presets
     from scanpath_studio.constants import _VIEW_CORPUS
     from tests.conftest import pin_view
 
@@ -108,7 +108,7 @@ def test_a_palette_restored_elsewhere_holds_against_the_corpus_menus_echo():
     assert at.session_state["global_palette"] == picked
     echoed = _shadow(at.selectbox, "corpus_palette").key
     # A settings file restores another palette's colours.
-    for key, value in controls.palette_state(restored, include_compare=True).items():
+    for key, value in presets.palette_state(restored, include_compare=True).items():
         at.session_state[key] = value
     at.run()
     assert at.session_state["global_palette"] == restored

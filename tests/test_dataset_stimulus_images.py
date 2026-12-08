@@ -462,7 +462,7 @@ def test_the_editor_saves_the_folder_with_its_dataset(tmp_path):
 def test_compares_b_draws_its_own_datasets_images(session, tmp_path):
     """Scanpath B from another dataset brings that dataset's folder, not A's."""
     from scanpath_studio import app
-    from scanpath_studio.compare_source import load_secondary_dataset
+    from scanpath_studio.data_source import load_secondary_dataset
 
     (tmp_path / "t1.png").write_bytes(b"")
     fixations = pd.DataFrame(

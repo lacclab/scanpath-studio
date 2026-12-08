@@ -22,8 +22,8 @@ import pytest
 from scanpath_studio import (
     api,
     app,
-    compare_source,
     data,
+    data_source,
     datasets,
     loading,
     progress,
@@ -290,8 +290,10 @@ def test_a_filter_changes_default_filters_report_on_a_miss():
 
 def test_compares_second_dataset_reports_on_a_miss():
     # The Corpus view computes no measures, so it has no miss to report.
-    compare_source._load_builtin_frames.clear()
-    assert _reports_on_a_miss(lambda: compare_source._load_builtin_frames(SYNTHETIC))
+    data_source._comparison_frames.clear()
+    assert _reports_on_a_miss(
+        lambda: data_source._comparison_frames(data_source.Synthetic())
+    )
 
 
 def test_a_just_added_dataset_shows_its_card_at_once(at, monkeypatch):

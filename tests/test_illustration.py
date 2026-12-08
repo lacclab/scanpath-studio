@@ -107,12 +107,13 @@ def test_the_api_illustration_preset_is_the_apps_illustration_view():
     """``illustration=True`` (the API, `render --illustration`, `app_link`)
     sets what picking *Illustration* in the app sets, over the same defaults."""
     from scanpath_studio.api import ILLUSTRATION_PRESET
-    from scanpath_studio.controls import _VIEW_PRESETS, _VIZ_WIDGET_DEFAULTS
+    from scanpath_studio.controls import _VIZ_WIDGET_DEFAULTS
+    from scanpath_studio.presets import VIEW_SETTINGS
     from scanpath_studio.script_link import options_state
 
     raw_gaze_layer = "global_show_raw_gaze"
     api_state = options_state(ILLUSTRATION_PRESET)
-    app_view = _VIEW_PRESETS["illustration"]
+    app_view = VIEW_SETTINGS["illustration"]
     app_state = {**_VIZ_WIDGET_DEFAULTS, **app_view}
     # The raw-gaze layer follows the data, in the app (`seed_raw_gaze_default`)
     # as in the API (`illustration_shows_raw_gaze`), so a link leaves it out.

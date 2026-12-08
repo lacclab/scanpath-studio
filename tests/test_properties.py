@@ -38,6 +38,7 @@ from scanpath_studio import (
     measures,
     persistence,
     plots,
+    presets,
     url_state,
 )
 from scanpath_studio import metadata as md
@@ -60,6 +61,7 @@ from scanpath_studio.data_fields import (
     Place,
     TableKind,
 )
+from scanpath_studio.figure_mode import Mode
 from scanpath_studio.trial_filters import (
     Filter,
     Membership,
@@ -279,7 +281,7 @@ def test_compare_upload_link_recovers_display_name_and_reading(
 
 @given(st.from_regex(r"[A-Za-z][A-Za-z0-9_-]{0,25}", fullmatch=True))
 def test_shared_public_b_survives_a_catalogue_label_change(short):
-    from scanpath_studio import app, compare_source
+    from scanpath_studio import app, data_source
     from scanpath_studio.constants import DEMO_CHOICE
 
     state = {
@@ -299,7 +301,7 @@ def test_shared_public_b_survives_a_catalogue_label_change(short):
             app, "public_dataset_registry", lambda: {"New label": {"short": short}}
         )
         patch.setattr(
-            compare_source,
+            data_source,
             "public_dataset_readiness",
             lambda label, *, refresh: (True, ""),
         )
@@ -522,7 +524,7 @@ def test_annotations_only_file_gains_no_plot_section(config):
 _DOCUMENT_FORMATS = st.sampled_from(
     [
         url_state.SETTINGS_FILE,
-        controls.DESIGNS_FILE,
+        presets.DESIGNS_FILE,
         authoring.AUTHORING_FILE,
         analysis_recipe.ANALYSIS_RECIPE,
         cohort_audit.COHORT_SNAPSHOT,
@@ -895,7 +897,7 @@ def test_a_mapping_written_into_a_command_reads_back(schema):
     from scanpath_studio import code_snippet as cs
 
     state = cs.FigureState(
-        kind="comparison",
+        mode=Mode.COMPARISON,
         settings=api.figure_options("comparison"),
         participant="p1",
         trial="t1",
@@ -2197,6 +2199,9 @@ def _generated_flag_value(name: str) -> st.SearchStrategy:
     if isinstance(option, figure_fields.Choice):
         return st.sampled_from(option.values)
     if isinstance(option, figure_fields.Number) and option.bounds is not None:
+        if option.integer:
+            lo, hi = option.bounds
+            return st.integers(int(lo), int(hi))
         return st.floats(*option.bounds)
     whole = getattr(option, "integer", False)
     number = st.integers(-500, 500) if whole else st.floats(0, 1e4)

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import html
-import json
 import math
 from collections.abc import Callable, Generator, Iterator, Sequence
 from contextlib import contextmanager
@@ -21,7 +20,7 @@ from streamlit_sortables import sort_items
 
 from . import chart_axes as charts
 from . import column_names as cn
-from . import dialogs
+from . import dialogs, presets
 from . import trial_filters as tf
 from .alignment import ALGORITHMS as ALIGN_ALGORITHMS
 from .alignment import method_label as align_method_label
@@ -111,12 +110,10 @@ from .constants import (
     WORD_LABEL_COLOR,
     canonical_legend_position,
     compare_palette_color,
-    comparison_palette_style,
     drift_correction_enabled,
     icon_html,
     icons_to_html,
     md_literal,
-    palette_settings,
     palette_tile_key,
     spoken,
     upload_limit_mb,
@@ -141,7 +138,6 @@ from .data_fields import (
     TableKind,
     keys_placed,
 )
-from .documents import DocumentFormat, decode, envelope
 from .export import (
     DEFAULT_CAPTION_PATTERN,
     DEFAULT_TITLE_PATTERN,
@@ -161,10 +157,10 @@ from .fields import (
 from .figure_fields import INDEX_LABEL_OPTIONS, choice, choices
 from .figure_fields import bounds as field_bounds
 from .figure_fields import default as field_default
+from .figure_mode import Mode
 from .plot_navigation import detail_section, render_setting_finder
 from .reruns import rerun
 from .session_keys import (
-    COMPARE_B_FILTER_STATE_KEYS,
     COMPARE_IDENTITY_STATE_KEY,
     COMPARE_SOURCE_STATE_KEY,
     GLOBAL_FIXATION_OPACITY,
@@ -175,15 +171,9 @@ from .session_keys import (
     LEGEND_PARAMS,
     SHARE_FLOAT_RANGE_PARAMS,
     SINGLE_ANIMATE,
-    SINGLE_COMPARE_FIX_RANGE,
-    SINGLE_COMPARE_LAYOUT,
-    SINGLE_COMPARE_STIMULUS,
     SINGLE_COMPARE_TOGGLE,
     SINGLE_PLAYBACK_SPEED,
     URL_PRESET_PARAMS,
-    compare_state_keys,
-    keep_legacy_marker_scale,
-    rename_legacy_keys,
 )
 from .session_keys import DESIGN_PRESETS as _DESIGN_PRESETS_WIRE_KEY
 from .ui_mode import advanced_only, render_more_popover, simple_only
@@ -807,8 +797,7 @@ _ALIGN_OPTIONS = ["Off", *(a.title() for a in ALIGN_ALGORITHMS)]
 
 
 def _mode_gate(
-    animating: bool,
-    comparing: bool,
+    mode: Mode,
     *,
     in_animation: bool = True,
     in_compare: bool = True,
@@ -820,9 +809,9 @@ def _mode_gate(
     control's ``help`` so the tooltip explains the greying instead of leaving
     the user guessing."""
     modes = []
-    if animating and not in_animation:
+    if mode.animates and not in_animation:
         modes.append("**Animation**")
-    if comparing and not in_compare:
+    if mode.compares and not in_compare:
         modes.append("**Compare**")
     if not modes:
         return False, ""
@@ -1437,112 +1426,8 @@ def delete_design_preset(name: str) -> None:
         st.session_state.pop(_DESIGN_EDIT_KEY, None)
 
 
-#: The saved-design file: `{"kind": DESIGNS_FILE_KIND, "designs": {…}}` — the
-#: portable copy of the library, written by *Export* and read by *Import* in
-#: My presets.
-DESIGNS_FILE_KIND = "scanpath_studio_designs"
-DESIGNS_FILE_SCHEMA = 2
 _DESIGN_IMPORT_KEY = "design_import_upload"
 _DESIGN_IMPORT_NOTE_KEY = "_design_import_note"
-
-
-def _design_values(values: dict) -> dict:
-    """The keys of a saved design that a design can hold (`_is_design_key`)."""
-    return {str(key): value for key, value in values.items() if _is_design_key(key)}
-
-
-def _designs_1_to_2(document: dict) -> dict:
-    """Schema 2 brought the fixed duration scale; a schema-1 design keeps the
-    relative marker scale it was drawn with (`keep_legacy_marker_scale`)."""
-    designs = document.get("designs")
-    if isinstance(designs, dict):
-        document["designs"] = {
-            name: keep_legacy_marker_scale(_design_values(values))
-            if isinstance(values, dict)
-            else values
-            for name, values in designs.items()
-        }
-    return document
-
-
-#: A file from a newer version is read for the settings this version knows.
-DESIGNS_FILE = DocumentFormat(
-    name="designs file",
-    version=DESIGNS_FILE_SCHEMA,
-    not_this="not a Scanpath Studio designs file",
-    kind=DESIGNS_FILE_KIND,
-    migrations=(_designs_1_to_2,),
-    missing=1,
-    newer_note=(
-        "The file is from a newer version, so settings this version "
-        "doesn't know were skipped"
-    ),
-)
-
-
-def designs_to_json(designs: dict[str, dict]) -> str:
-    """Serialize a design library to the Export file (pure — no Streamlit)."""
-    from scanpath_studio import __version__
-
-    body = {"designs": {name: dict(values) for name, values in designs.items()}}
-    return json.dumps(envelope(DESIGNS_FILE, body, app=__version__), indent=2)
-
-
-def sanitize_design(values: dict) -> tuple[dict, list[str]]:
-    """A design's settings as they may be applied, and the keys that were not.
-
-    Keeps the keys :func:`_is_design_key` names, each through the typed,
-    bounded rule a link or the recovery cache is read with
-    (``url_state.sanitize_session_value``): numbers clamped to their widget's
-    bounds, colours ``#rrggbb``, switches booleans, choices from their
-    vocabulary. A value that fails is left out and its key returned, so one bad
-    setting never reaches a widget or ``_collect_viz_settings``.
-    """
-    from .url_state import sanitize_session_value
-
-    clean: dict = {}
-    skipped: list[str] = []
-    for key, value in values.items():
-        key = str(key)
-        if not _is_design_key(key):
-            continue
-        try:
-            clean[key] = sanitize_session_value(key, value)
-        except (TypeError, ValueError, OverflowError):
-            skipped.append(key)
-    return clean, skipped
-
-
-def designs_from_json(text: str, *, report: list[str] | None = None) -> dict[str, dict]:
-    """Parse an Export file into ``{name: settings}`` (pure — no Streamlit).
-
-    Keeps only what a design can hold — the keys :func:`_is_design_key` names,
-    as `_apply_view_preset` applies them, each validated by
-    :func:`sanitize_design`. Names are preserved across versions. What was
-    left out is appended to ``report`` as one line per design (and one for a
-    file written by a newer version). Raises ``ValueError`` for anything that
-    is not a designs file.
-    """
-    notes = report if report is not None else []
-    raw = decode(DESIGNS_FILE, json.loads(text), notes).get("designs")
-    if not isinstance(raw, dict):
-        raise ValueError("the file contains no saved designs")
-    designs: dict[str, dict] = {}
-    for name, values in raw.items():
-        clean = " ".join(str(name).split())[:60]
-        if not clean or not isinstance(values, dict):
-            if clean:
-                notes.append(f"{clean}: not a design, skipped")
-            continue
-        # A design saved before a key was renamed holds the old name.
-        design, skipped = sanitize_design(rename_legacy_keys(_design_values(values)))
-        designs[clean] = design
-        if skipped:
-            notes.append(
-                f"{clean}: skipped {len(skipped)} invalid setting"
-                + ("" if len(skipped) == 1 else "s")
-            )
-    return designs
 
 
 def _import_designs() -> None:
@@ -1556,7 +1441,9 @@ def _import_designs() -> None:
         return
     report: list[str] = []
     try:
-        incoming = designs_from_json(uploaded.getvalue().decode("utf-8"), report=report)
+        incoming = presets.designs_from_json(
+            uploaded.getvalue().decode("utf-8"), report=report
+        )
     except (ValueError, UnicodeDecodeError, RecursionError):
         st.session_state[_DESIGN_IMPORT_NOTE_KEY] = (
             "error:Choose a file saved with **My presets** → **Export**."
@@ -1585,7 +1472,7 @@ def _render_design_file_row(host, saved: dict[str, dict]) -> None:
     row.download_button(
         "Export",
         icon=ICONS["download"],
-        data=designs_to_json(saved),
+        data=presets.designs_to_json(saved),
         file_name="scanpath_studio_designs.json",
         mime="application/json",
         key="design_export",
@@ -1612,79 +1499,6 @@ def _toggle_design_editor(name: str) -> None:
     """✏️ opens the inline editor for one design, and closes any other."""
     current = st.session_state.get(_DESIGN_EDIT_KEY)
     st.session_state[_DESIGN_EDIT_KEY] = None if current == name else name
-
-
-_VIEW_PRESETS: dict[str, dict[str, object]] = {
-    "scanpath": {
-        "global_show_fix": True,
-        "global_show_saccades": True,
-        "global_show_saccade_arrows": False,
-        "global_show_labels": True,
-        "global_show_stimulus": True,
-        "global_show_order": False,
-        "global_show_heatmap": False,
-        "global_show_words": False,
-        "global_show_raw_gaze": False,
-    },
-    "heatmap": {
-        "global_show_heatmap": True,
-        "global_show_labels": True,
-        "global_show_stimulus": True,
-        "global_show_fix": False,
-        "global_show_saccades": False,
-        "global_show_order": False,
-        "global_show_words": False,
-        "global_show_raw_gaze": False,
-        # The word colours are the whole figure; a highlighted span
-        # would read as part of the map.
-        "global_critical_span_style": "None",
-    },
-    "illustration": {
-        "global_show_fix": True,
-        "global_show_saccades": True,
-        "global_show_saccade_arrows": False,
-        "global_show_labels": True,
-        "global_show_stimulus": True,
-        "global_show_order": False,
-        "global_show_heatmap": False,
-        "global_show_words": False,
-        "global_show_raw_gaze": False,
-        "global_saccade_render_mode": "Arc",
-        "global_fixation_snap_to_line": True,
-        "global_saccade_color_mode": "One color",
-        "global_fixation_opacity": 1.0,
-    },
-    "gaze_over_time": {
-        "global_x_field": charts.GAZE_OVER_TIME[0],
-        "global_y_field": charts.GAZE_OVER_TIME[1],
-        "global_show_fix": True,
-        # Duration is already drawn to scale along the time axis. Keep its
-        # onset marker small enough to see the end of a short fixation.
-        "global_marker_size_range": (4, 4),
-    },
-    "reading_order": {
-        "global_show_fix": True,
-        "global_show_order": True,
-        "global_show_saccades": True,
-        "global_show_saccade_arrows": True,
-        "global_show_labels": True,
-        "global_show_stimulus": True,
-        "global_show_heatmap": False,
-        "global_show_words": False,
-        "global_show_raw_gaze": False,
-    },
-    "everything": {
-        "global_show_words": True,
-        "global_show_labels": True,
-        "global_show_stimulus": True,
-        "global_show_fix": True,
-        "global_show_saccades": True,
-        "global_show_saccade_arrows": True,
-        "global_show_heatmap": True,
-        "global_show_order": False,
-        "global_show_raw_gaze": False,
-    },
-}
 
 
 def _forget_raw_gaze_default(ss) -> None:
@@ -1730,19 +1544,15 @@ def _apply_view_preset(
     Named views always begin from ``_VIZ_WIDGET_DEFAULTS``. Existing dynamic
     ``global_*`` values are cleared so the next app rerun can re-seed dataset-
     dependent canvas/field defaults. Custom is the only view that preserves
-    manual edits; leaving it snapshots the complete live design state (``_is_design_key``).
+    manual edits; leaving it snapshots the complete live design state (``presets.is_design_key``).
     """
     # A library from an older version can already have a new tile's name.
     saved = {} if built_in else design_presets()
-    if name not in {*_VIEW_PRESETS, _CUSTOM_VIEW, *saved}:
+    if name not in {*presets.VIEW_SETTINGS, _CUSTOM_VIEW, *saved}:
         raise ValueError(f"Unknown design preset: {name}")
 
     ss = st.session_state
-    before = {
-        key: deepcopy(ss[key])
-        for key in list(ss)
-        if _is_design_key(key) or _is_restorable_global(key)
-    }
+    before = design_state()
     # Callbacks receive the browser's values before the script reconciles
     # closed popovers. Snapshot the design that was actually on screen.
     _reassert_in_callback()
@@ -1787,10 +1597,10 @@ def _hold_view_writes(
 
 
 def design_state() -> dict:
-    """The plot settings a design records (`_is_design_key`), as they are now:
+    """The plot settings a design records (`presets.is_design_key`), as they are now:
     what `hold_script_writes` compares against."""
     ss = st.session_state
-    return {key: deepcopy(ss[key]) for key in list(ss) if _is_design_key(key)}
+    return {key: deepcopy(ss[key]) for key in list(ss) if presets.is_design_key(key)}
 
 
 def hold_script_writes(before: dict) -> None:
@@ -1921,128 +1731,31 @@ def _apply_view_preset_state(ss, name: str, saved: dict) -> None:
         ss[_QUICK_VIEW_CUSTOM_STATE] = _capture_quick_view_state()
     ss.pop(_AUTO_REPLAY_FIXATIONS, None)
 
-    # One of the user's own saved designs. Same shape as the built-in
-    # branch below (clear, then write what the design owns), and deliberately
-    # NOT the Custom branch's shape: a saved design is a *record* of settings,
-    # so it starts from the widget defaults like a built-in does rather than
-    # layering onto whatever happened to be on screen.
     if name in saved:
-        for key in list(ss):
-            if _is_design_key(key):
-                ss.pop(key, None)
-        for key, value in _VIZ_WIDGET_DEFAULTS.items():
-            if _is_design_key(key):
-                ss[key] = deepcopy(value)
-        # Validated again here: a design can also come from the recovery
-        # cache or an older session, and a bad value must cost that setting,
-        # not the rerun.
-        for key, value in sanitize_design(saved[name])[0].items():
-            ss[key] = deepcopy(value)
+        preset = presets.Preset.saved(saved[name], _VIZ_WIDGET_DEFAULTS)
+        selection = _design_selection(name)
+    elif name == _CUSTOM_VIEW:
+        snapshot = ss.get(_QUICK_VIEW_CUSTOM_STATE)
+        preset = presets.Preset.custom(snapshot) if isinstance(snapshot, dict) else None
+        selection = _CUSTOM_VIEW
+    else:
+        preset = presets.Preset.view(name, _VIZ_WIDGET_DEFAULTS)
+        selection = name
+        _forget_raw_gaze_default(ss)
+
+    if preset is not None:
+        preset.apply(ss)
+        _drop_linked_view_params()
+    if selection != _CUSTOM_VIEW:
         ss.pop("_canvas_seeded_for", None)
-        # A design that names its font keeps it; one that doesn't lets the
-        # dataset's declared font snap back.
-        if "global_font_family" not in saved[name]:
-            ss.pop("_font_seeded_for", None)
         ss.pop("_palette_picked", None)
         ss.pop(_PRE_ILLUSTRATION_STATE, None)
-        _drop_linked_view_params()
-        ss[_QUICK_VIEW_SELECTION_KEY] = _design_selection(name)
-        ss.pop(_QUICK_VIEW_APPLIED_STATE, None)
-        return
+        if name not in saved or "global_font_family" not in saved[name]:
+            ss.pop("_font_seeded_for", None)
 
-    if name == _CUSTOM_VIEW:
-        custom = ss.get(_QUICK_VIEW_CUSTOM_STATE)
-        if isinstance(custom, dict):
-            for key in list(ss):
-                if _is_design_key(key):
-                    ss.pop(key, None)
-            for key, value in custom.items():
-                if _is_design_key(key):
-                    ss[key] = deepcopy(value)
-            _drop_linked_view_params()
-        ss[_QUICK_VIEW_SELECTION_KEY] = _CUSTOM_VIEW
-        ss.pop(_QUICK_VIEW_APPLIED_STATE, None)
-        return
-
-    for key in list(ss):
-        if _is_restorable_global(key):
-            ss.pop(key, None)
-    for key, value in _VIZ_WIDGET_DEFAULTS.items():
-        if _is_restorable_global(key):
-            ss[key] = deepcopy(value)
-    # Canvas/font values are source-dependent rather than static defaults.
-    # Removing their guards lets app.seed_canvas_state restore them on the rerun
-    # that follows this button callback.
-    ss.pop("_canvas_seeded_for", None)
-    ss.pop("_font_seeded_for", None)
-    ss.pop("_palette_picked", None)
-    ss.pop(_PRE_ILLUSTRATION_STATE, None)
-    # The raw-gaze layer is dataset-dependent too. Not for a saved
-    # design above: that is the user's own record, raw-gaze switch included.
-    _forget_raw_gaze_default(ss)
-
-    # A deep-link preset is applied at the top of every rerun. Once the user has
-    # explicitly chosen a design preset it must not immediately put the old visual
-    # settings back; selection/source parameters are not part of this list.
-    _drop_linked_view_params()
-
-    for key, value in _VIEW_PRESETS[name].items():
-        ss[key] = deepcopy(value)
-    # Compare draws each reading's markers at its own size, so the view's
-    # marker size is written to both readings too, as a palette's colours are.
-    for idx, _ in _COMPARE_SCANPATHS:
-        ss[f"cmp{idx}_marker_size_range"] = deepcopy(ss["global_marker_size_range"])
-    ss[_QUICK_VIEW_SELECTION_KEY] = name
-    # The complete baseline is captured by `_active_quick_view` after the
-    # next rerun has restored data-dependent defaults.
+    ss[_QUICK_VIEW_SELECTION_KEY] = selection
+    # Capture the baseline once the rerun restores data-dependent defaults.
     ss.pop(_QUICK_VIEW_APPLIED_STATE, None)
-
-
-#: Widget keys a design preset must not carry, even though they are `global_*`.
-#: `st.file_uploader` refuses to have its key assigned from session state at
-#: all, so snapshotting one and writing it back raises
-#: `StreamlitValueAssignmentNotAllowedError` and takes the whole page down —
-#: e.g. a Custom view captured with a stimulus image attached. The `_upload`
-#: suffix is the same convention `url_state._seed_column_mapping` excludes by.
-def _is_restorable_global(key: object) -> bool:
-    name = str(key)
-    return name.startswith("global_") and not name.endswith("_upload")
-
-
-#: The fixation-index windows — one per scanpath, each a value
-#: plus the flag that says it was *chosen* rather than the slider's own
-#: auto-default. They are filters, so a design owns them; see
-#: `_capture_quick_view_state` for how they are recorded.
-_FIX_WINDOWS = (
-    ("single_fix_range", "single_fix_range_user_set"),
-    (SINGLE_COMPARE_FIX_RANGE, f"{SINGLE_COMPARE_FIX_RANGE}_user_set"),
-)
-_FIX_WINDOW_KEYS = frozenset(key for pair in _FIX_WINDOWS for key in pair)
-_FIX_WINDOW_ALL_TRIALS_KEY = "single_fix_range_all_trials"
-
-#: Plot controls that are not `global_*` — the rest of what the rail, the Compare
-#: view and the replay let you set: each scanpath's own styling (`cmp{0,1}_*`),
-#: scanpath B's filters (`cmp1_fixclass_*`, `cmp1_saccade_classes`), whether
-#: Compare is on and how it lays out, the fixation windows and the replay speed.
-#: Only the stimulus-image upload stays out, and that is `_is_restorable_global`'s.
-_DESIGN_EXTRA_KEYS = (
-    compare_state_keys(0)
-    | compare_state_keys(1)
-    | COMPARE_B_FILTER_STATE_KEYS
-    | {
-        SINGLE_COMPARE_TOGGLE,
-        SINGLE_COMPARE_LAYOUT,
-        SINGLE_COMPARE_STIMULUS,
-        SINGLE_PLAYBACK_SPEED,
-        _FIX_WINDOW_ALL_TRIALS_KEY,
-    }
-    | _FIX_WINDOW_KEYS
-)
-
-
-def _is_design_key(key: object) -> bool:
-    """Whether a session key is a plot setting a design records and restores."""
-    return _is_restorable_global(key) or str(key) in _DESIGN_EXTRA_KEYS
 
 
 def _render_saved_designs(host) -> None:
@@ -2344,9 +2057,9 @@ def _rename_named_design(old: str) -> None:
 
 def _capture_quick_view_state() -> dict[str, object]:
     """Snapshot every live plot setting for the persistent Custom view and for
-    saved designs — the `global_*` keys plus `_DESIGN_EXTRA_KEYS`.
+    saved designs — the `global_*` keys plus `presets.DESIGN_EXTRA_KEYS`.
 
-    Uploader keys are left out (see `_is_restorable_global`): an `UploadedFile`
+    Uploader keys are left out (see `presets.is_global_setting`): an `UploadedFile`
     is neither deep-copyable in any useful sense nor assignable back, and the
     image itself is not a *setting* — it survives on its own widget key across
     the view switch regardless.
@@ -2360,11 +2073,11 @@ def _capture_quick_view_state() -> dict[str, object]:
     state = {
         str(key): deepcopy(value)
         for key, value in ss.items()
-        if _is_design_key(key) and str(key) not in _FIX_WINDOW_KEYS
+        if presets.is_design_key(key) and str(key) not in presets.FIX_WINDOW_KEYS
     }
     if ss.get(_AUTO_REPLAY_FIXATIONS):
         state["global_show_fix"] = False  # The underlying static design.
-    for window_key, user_set_key in _FIX_WINDOWS:
+    for window_key, user_set_key in presets.FIX_WINDOWS:
         window = ss.get(window_key)
         if (
             ss.get(user_set_key)
@@ -2471,7 +2184,7 @@ def _returned_to_design() -> str | None:
         return None
     name, applied = drifted
     saved = name.removeprefix(_DESIGN_SELECTION_PREFIX)
-    still_exists = name in _VIEW_PRESETS or (
+    still_exists = name in presets.VIEW_SETTINGS or (
         name != saved and saved in design_presets()
     )
     if not still_exists or not isinstance(applied, dict):
@@ -2503,7 +2216,7 @@ def _initial_plot_design(current: dict) -> str:
         return _CUSTOM_VIEW
     defaults = {
         **_VIZ_WIDGET_DEFAULTS,
-        **palette_state(palette, include_compare=True),
+        **presets.palette_state(palette, include_compare=True),
         "global_x_field": "x",
         "global_y_field": "y",
     }
@@ -2512,7 +2225,7 @@ def _initial_plot_design(current: dict) -> str:
         _RAW_GAZE_LAYER
     )
     for name in ("scanpath", "heatmap", "illustration", "gaze_over_time"):
-        expected = {**defaults, **_VIEW_PRESETS[name]}
+        expected = {**defaults, **presets.VIEW_SETTINGS[name]}
         if raw_default:
             expected[_RAW_GAZE_LAYER] = True
         if all(
@@ -2556,7 +2269,7 @@ def _active_quick_view() -> str:
         if _design_drifted(applied, _capture_quick_view_state()):
             return _drift_to_custom(str(selected), applied)
         return str(selected)
-    if selected not in {*_VIEW_PRESETS, _CUSTOM_VIEW}:
+    if selected not in {*presets.VIEW_SETTINGS, _CUSTOM_VIEW}:
         current = _capture_quick_view_state()
         selected = _initial_plot_design(current)
         ss[_QUICK_VIEW_SELECTION_KEY] = selected
@@ -2688,7 +2401,7 @@ _RAW_GAZE_LAYER = "global_show_raw_gaze"
 def _palette_keys() -> frozenset[str]:
     """Every session key a palette writes, and the Palette selector's own."""
     return frozenset(
-        {"global_palette"}.union(*(palette_state(name) for name in PALETTES))
+        {"global_palette"}.union(*(presets.palette_state(name) for name in PALETTES))
     )
 
 
@@ -2929,41 +2642,6 @@ def _render_view_controls(host, *, has_time: bool, slots: dict | None) -> None:
         )
 
 
-# Palette setting name → the session key it writes. A palette is applied
-# by writing the *ordinary* colour keys, so nothing downstream has to know
-# palettes exist — the per-element pickers, the deep link, the settings file,
-# the CLI and the API all keep carrying plain colours.
-_PALETTE_STATE_KEYS = {
-    "fixation_color": "global_fixation_color",
-    "fixation_colorscale": "global_fixation_colorscale",
-    "heatmap_colorscale": "global_heatmap_colorscale",
-    "saccade_color": "global_saccade_color",
-    "word_label_color": "global_text_color",
-    "highlight_text_color": "global_highlight_text_color",
-}
-
-
-def palette_state(name: str, *, include_compare: bool = False) -> dict:
-    """A palette’s shared colours, plus its per-scanpath styles when applying it."""
-    settings = palette_settings(name)
-    state = {
-        state_key: settings[setting]
-        for setting, state_key in _PALETTE_STATE_KEYS.items()
-        if setting in settings
-    }
-    for cls_name, color in settings.get("saccade_class_colors", {}).items():
-        if cls_name in SACCADE_CLASS_EDITABLE:
-            state[f"global_saccade_class_color_{cls_name}"] = color
-    if include_compare:
-        labels = {dash: label for label, dash in SACCADE_DASH_OPTIONS.items()}
-        for idx in (0, 1):
-            for key, value in comparison_palette_style(name, idx).items():
-                state[f"cmp{idx}_{key}"] = (
-                    labels[value] if key == "saccade_style" else value
-                )
-    return state
-
-
 def apply_palette(name: str) -> None:
     """Apply a palette by writing its colours into ``session_state``.
 
@@ -2978,17 +2656,19 @@ def apply_palette(name: str) -> None:
     """
     if name == CUSTOM_PALETTE:
         return
-    colors = palette_state(name, include_compare=True)
-    for key, value in colors.items():
-        write_through(key, value)
-    # Each stock view has a separate palette control. Picking a palette on
-    # that view must leave the last hand-edited figure available on Custom.
+    preset = presets.Preset.palette(name)
     ss = st.session_state
+    preset.apply(ss, write=write_through)
+    # Picking colours on a stock view preserves the previous Custom snapshot.
     baseline = ss.get(_QUICK_VIEW_APPLIED_STATE)
-    if ss.get(_QUICK_VIEW_SELECTION_KEY) in _VIEW_PRESETS and isinstance(
+    if ss.get(_QUICK_VIEW_SELECTION_KEY) in presets.VIEW_SETTINGS and isinstance(
         baseline, dict
     ):
-        ss[_QUICK_VIEW_APPLIED_STATE] = {**baseline, **colors, "global_palette": name}
+        ss[_QUICK_VIEW_APPLIED_STATE] = {
+            **baseline,
+            **preset.values,
+            "global_palette": name,
+        }
 
 
 @dataclass
@@ -3143,7 +2823,7 @@ def _active_palette() -> str | None:
     """
     ss = st.session_state
     for name in PALETTES:
-        wanted = palette_state(name)
+        wanted = presets.palette_state(name)
         if all(
             _palette_match_key(ss.get(key)) == _palette_match_key(value)
             for key, value in wanted.items()
@@ -5940,6 +5620,7 @@ def render_compare_filters(
     host,
     compare_fixations: pd.DataFrame | None,
     *,
+    mode: Mode,
     status=None,
     words: pd.DataFrame | None = None,
 ) -> None:
@@ -5954,17 +5635,16 @@ def render_compare_filters(
     """
     if host is None:
         return
-    animating = bool(st.session_state.get("_resolved_animating"))
     ss = st.session_state
     axes = ss.get("global_x_field", "x"), ss.get("global_y_field", "y")
-    chart = not animating and axes != ("x", "y")
+    chart = not mode.animates and axes != ("x", "y")
     drawable = not chart or charts.drawable_fixations(axes, compare_fixations)
     markers = bool(ss.get("global_show_fix", True)) and drawable
     lines = ss.get("global_show_saccades", True) and drawable
     window_active = (
         markers
         or lines
-        or (not chart and not animating and ss.get("global_show_heatmap"))
+        or (not chart and not mode.animates and ss.get("global_show_heatmap"))
     )
     with host:
         with (
@@ -5990,9 +5670,9 @@ def render_compare_filters(
                     has_words=words is None or charts.has_word_boxes(words),
                 ),
                 show_markers=markers,
-                disabled=not (markers or ((animating or chart) and lines)),
+                disabled=not (markers or ((mode.animates or chart) and lines)),
             )
-        _cls_dis, _cls_reason = _mode_gate(animating, True, in_animation=False)
+        _cls_dis, _cls_reason = _mode_gate(mode, in_animation=False)
         with (
             _rail_subsection(
                 st,
@@ -6352,8 +6032,7 @@ def _legends_drawn(
     *,
     show_fix: bool,
     show_saccades: bool,
-    animating: bool,
-    comparing: bool,
+    mode: Mode,
     numeric_fields,
     chart_axes=False,
     raw_available=True,
@@ -6373,20 +6052,22 @@ def _legends_drawn(
         and color_by != UNIFORM_COLOR_FIELD
         and (color_by == "line" or color_by not in set(numeric_fields or ()))
     )
-    prefixes = ("global", "cmp1") if comparing else ("global",)
+    prefixes = ("global", "cmp1") if mode.compares else ("global",)
     highlighted = any(
         ss.get(f"{prefix}_fixclass_{category}_mode") == "Highlight"
         for prefix in prefixes
         for category in FIXATION_FLAG_CATEGORIES
     )
-    raw_gaze = raw_available and bool(ss.get("global_show_raw_gaze")) and not animating
+    raw_gaze = (
+        raw_available and bool(ss.get("global_show_raw_gaze")) and not mode.animates
+    )
     kinds = {
-        "compare": comparing and (show_fix or raw_gaze or animating),
+        "compare": mode.compares and (show_fix or raw_gaze or mode.animates),
         "saccades": show_saccades
-        and not (animating or comparing or chart_axes)
+        and not (mode.animates or mode.compares or chart_axes)
         and ss.get("global_saccade_color_mode") == "By type",
         "colors": (show_fix and (categorical or highlighted))
-        or (raw_gaze and not comparing),
+        or (raw_gaze and not mode.compares),
         "size_key": show_fix
         and (ss.get("global_marker_size_scale") or DEFAULT_MARKER_SIZE_SCALE)
         != "relative",
@@ -7205,7 +6886,7 @@ def _step_plot_history(redo: bool) -> None:
         else:
             ss.pop(key, None)
             ss.get(_PENDING_WRITES_KEY, {}).pop(key, None)
-    for window, user_set in _FIX_WINDOWS:
+    for window, user_set in presets.FIX_WINDOWS:
         if window in keys:
             ss[user_set] = window in values
     for key, value in (
@@ -7266,7 +6947,7 @@ def render_plot_controls(
     has_fixations: bool = True,
     has_words: bool = True,
     title_fields=None,
-    animating: bool = False,
+    mode: Mode | None = None,
 ) -> dict:
     """Render the visualization controls and return the resolved settings dict.
 
@@ -7335,27 +7016,13 @@ def render_plot_controls(
         on_change="rerun" if st.session_state.get("_plot_finder_used") else "ignore",
     )
 
-    # Animation and Compare readings route the figure through different builders, and each
-    # ignores a different slice of these controls. Read both flags and gate every
-    # affected widget through `_mode_gate` — greyed with a reason, never silently
-    # ignored, and never with its stored value rewritten. What is gated below is
-    # the genuinely builder-less set (see each field's views in
-    # `figure_fields.FIELDS`). Standalone rail callers can seed the requested modes directly.
-    comparing = bool(
-        st.session_state.get(
-            "_resolved_comparing", st.session_state.get("single_compare_toggle")
-        )
-    )
-    animating = bool(
-        st.session_state.get(
-            "_resolved_animating", st.session_state.get("single_animate")
-        )
-    )
+    if mode is None:
+        mode = Mode.requested(st.session_state)
     fields = (
         st.session_state.get("global_x_field", "x"),
         st.session_state.get("global_y_field", "y"),
     )
-    chart_axes = not animating and fields != ("x", "y")
+    chart_axes = not mode.animates and fields != ("x", "y")
     primary_fix = (
         fix_range_fixations if fix_range_fixations is not None else trial_fixations
     )
@@ -7367,7 +7034,8 @@ def render_plot_controls(
     b_has_words = charts.has_word_boxes(b_words)
     has_words = primary_words or b_has_words
     primary_markers = has_fixations and (
-        (not chart_axes and animating) or charts.drawable_fixations(fields, primary_fix)
+        (not chart_axes and mode.animates)
+        or charts.drawable_fixations(fields, primary_fix)
     )
     secondary_markers = (
         b_fix is not None
@@ -7411,14 +7079,14 @@ def render_plot_controls(
     # of the one layer left is greyed while the replay runs. The API and CLI
     # refuse a replay with both off, so Share → Code stays runnable.
     ss = st.session_state
-    if animating and not (
+    if mode.animates and not (
         ss.get("global_show_fix", True) or ss.get("global_show_saccades", True)
     ):
         ss["global_show_fix"] = True
         ss[_AUTO_REPLAY_FIXATIONS] = True
     replay_layer_help = "A replay draws fixations or saccades. Turn the other on first."
-    last_replay_fix = animating and not ss.get("global_show_saccades", True)
-    last_replay_sac = animating and not ss.get("global_show_fix", True)
+    last_replay_fix = mode.animates and not ss.get("global_show_saccades", True)
+    last_replay_sac = mode.animates and not ss.get("global_show_fix", True)
     show_fix, fix_grp = _layer_row(
         layers,
         "Fixations",
@@ -7485,7 +7153,7 @@ def render_plot_controls(
     # each with exactly one thing to switch, so each carries its own toggle
     # on the row the way Fixations/Saccades do. `_mode_gate` is called again
     # (cheaply) where each layer's style popover needs its own `reason` text.
-    heat_disabled, heat_reason = _mode_gate(animating, comparing, in_animation=False)
+    heat_disabled, heat_reason = _mode_gate(mode, in_animation=False)
     # The heatmap draws from fixations or from the word boxes' own
     # measures, so only a trial with neither has nothing for it.
     heat_nothing = not has_fixations and not has_words
@@ -7514,7 +7182,7 @@ def render_plot_controls(
     )
     # The comparison builder draws each reading's samples; the replay
     # has no raw-gaze layer.
-    raw_disabled, raw_reason = _mode_gate(animating, comparing, in_animation=False)
+    raw_disabled, raw_reason = _mode_gate(mode, in_animation=False)
     # Only samples on this trial can fail the axes; a trial with none is
     # `raw_nothing`'s to decide.
     raw_axis_off = has_raw_gaze and not (
@@ -7561,7 +7229,7 @@ def render_plot_controls(
     if no_fixations_note:
         filter_grp.caption(no_fixations_note)
     filter_grp.caption("Choose which fixations and saccades appear in this figure.")
-    if comparing and slots is not None:
+    if mode.compares and slots is not None:
         # B's picker resolves its fixation window after the rail has rendered.
         reading_a, reading_b = filter_grp.tabs(
             ["Reading A", "Reading B"],
@@ -7595,7 +7263,7 @@ def render_plot_controls(
         # — numeric, a category, or the text line — fill both scanpaths'
         # markers on one shared scale / one shared category→colour mapping,
         # and each scanpath's flat colour becomes its marker outline.
-        metric_disabled, metric_reason = _mode_gate(animating, comparing)
+        metric_disabled, metric_reason = _mode_gate(mode)
         by_text = _gated_help(
             "Choose one color, a numeric field for a color scale, or a category "
             "for a separate color per group. Both readings use the same mapping in Compare.",
@@ -7610,14 +7278,14 @@ def render_plot_controls(
             form.sub(
                 "Color",
                 by_text,
-                section=_COMPARE_SCANPATHS[0][1] if comparing else "Marker",
+                section=_COMPARE_SCANPATHS[0][1] if mode.compares else "Marker",
                 section_help=(
                     _COMPARE_SCANPATH_HELP[0] + " Color, size and opacity are set "
                     "per scanpath; shape and duration scale are shared."
-                    if comparing
+                    if mode.compares
                     else "How fixation markers are drawn."
                 ),
-                section_share=_COMPARE_SECTION_SHARE if comparing else 0.45,
+                section_share=_COMPARE_SECTION_SHARE if mode.compares else 0.45,
             ),
             0.6,
             0.4,
@@ -7652,10 +7320,10 @@ def render_plot_controls(
             help=by_help,
             label_visibility="collapsed",
         )
-        if color_by == UNIFORM_COLOR_FIELD and comparing:
+        if color_by == UNIFORM_COLOR_FIELD and mode.compares:
             _compare_fix_color_picker(style_col, 0)
         elif color_by == UNIFORM_COLOR_FIELD:
-            _dis, _reason = _mode_gate(animating, comparing, **_no_compare)
+            _dis, _reason = _mode_gate(mode, **_no_compare)
             _dis, _tip = form.grey(
                 _dis,
                 _gated_help("The color of every fixation marker.", _reason),
@@ -7690,7 +7358,7 @@ def render_plot_controls(
                 disabled=_dis,
                 help_text=_tip,
             )
-        if comparing and color_by != UNIFORM_COLOR_FIELD:
+        if mode.compares and color_by != UNIFORM_COLOR_FIELD:
             # A column fills the markers, so A's colour is their outline.
             _compare_fix_color_picker(form.sub("Outline", _COMPARE_OUTLINE_HELP), 0)
         numeric_color = color_by in trial_fixations and pd.api.types.is_numeric_dtype(
@@ -7698,9 +7366,9 @@ def render_plot_controls(
         )
         # Size / opacity are per-scanpath in Compare (`cmp*_marker_size_range`
         # / `cmp*_opacity` override these there), so they carry its gate.
-        _dis, _reason = _mode_gate(animating, comparing, **_no_compare)
+        _dis, _reason = _mode_gate(mode, **_no_compare)
         size_text = "Smallest and largest marker diameter, in px."
-        if comparing:
+        if mode.compares:
             _compare_size_slider(0, size_text)
         else:
             size_help = _gated_help(size_text, _reason)
@@ -7714,7 +7382,7 @@ def render_plot_controls(
                 disabled=_dis,
                 help=size_help,
             )
-        if comparing:
+        if mode.compares:
             _compare_opacity_slider(0)
             # Scanpath B's group, straight under A's.
             _render_compare_fix_styles(uniform=color_by == UNIFORM_COLOR_FIELD)
@@ -7746,7 +7414,7 @@ def render_plot_controls(
         )
         # In Compare (and in a dual animation) the index labels are tinted to
         # each scanpath's own colour, so the global colour is inert there.
-        _dis, _reason = _mode_gate(animating, comparing, **_no_compare)
+        _dis, _reason = _mode_gate(mode, **_no_compare)
         _dis, _tip = form.grey(
             _dis or not show_order,
             _gated_help("Fixation-index label color.", _reason),
@@ -7809,7 +7477,7 @@ def render_plot_controls(
             # The outline round each filled marker — one for every figure, both
             # scanpaths of a comparison included. A hollow marker's ring is its
             # colour.
-            if comparing:
+            if mode.compares:
                 # Cross-dataset colouring falls back to uniform if the field
                 # is absent or has different types in the two readings.
                 shared_fill = color_by not in (None, UNIFORM_COLOR_FIELD, "line") and (
@@ -7833,7 +7501,7 @@ def render_plot_controls(
                 )
             else:
                 fixed_outline = bool(st.session_state.get("global_hollow_fixations"))
-            _render_marker_outline_row(comparing, identity_outline=fixed_outline)
+            _render_marker_outline_row(mode.compares, identity_outline=fixed_outline)
             position_text = (
                 "Put each index number above its fixation, inside it, or below it."
             )
@@ -7897,9 +7565,7 @@ def render_plot_controls(
             )
 
         with detail_section("Position on the text", key="plot_detail_fix_position"):
-            static_disabled, static_reason = _mode_gate(
-                animating, comparing, **_static_only
-            )
+            static_disabled, static_reason = _mode_gate(mode, **_static_only)
             snap_disabled = static_disabled or chart_axes or not primary_words
             snap_reason = screen_help if chart_axes else static_reason
             snapped, _ = form.check(
@@ -7979,7 +7645,7 @@ def render_plot_controls(
         window_active = (
             show_markers
             or line_visible
-            or (not chart_axes and not animating and show_heatmap)
+            or (not chart_axes and not mode.animates and show_heatmap)
         )
         with _layer_off(
             "Fixation index range",
@@ -7990,9 +7656,9 @@ def render_plot_controls(
         _mark_active_plot_filters(filter_status, windowed)
         _render_fixation_cleaning(
             disabled=not has_fixations
-            or not (show_markers or ((animating or sequence) and line_visible)),
+            or not (show_markers or ((mode.animates or sequence) and line_visible)),
             available=_available_fixation_rules(primary_fix, has_words=primary_words),
-            comparing=comparing,
+            comparing=mode.compares,
             show_markers=show_markers,
             secondary_available=_available_fixation_rules(b_fix, has_words=b_has_words)
             if show_fix and secondary_markers
@@ -8018,7 +7684,7 @@ def render_plot_controls(
         # is a `make_scanpath_figure` feature — the animation draws one
         # uniform saccade colour and the comparison overlay one colour per
         # scanpath — so the mode picker greys out in both.
-        class_disabled, class_reason = _mode_gate(animating, comparing, **_static_only)
+        class_disabled, class_reason = _mode_gate(mode, **_static_only)
         if sequence:
             class_disabled, class_reason = (
                 True,
@@ -8027,7 +7693,7 @@ def render_plot_controls(
         # The single uniform colour, style and width: honoured by the static
         # figure and the animation; Compare paints each scanpath in its own
         # colour and style instead (see `_render_compare_saccade_styles`).
-        _dis, _reason = _mode_gate(animating, comparing, **_no_compare)
+        _dis, _reason = _mode_gate(mode, **_no_compare)
         mode_text = _gated_help(
             "One color: all saccades alike. Forward / regression: two colors. By type: "
             "forward, skip, refixation, return sweep and regression.",
@@ -8041,16 +7707,16 @@ def render_plot_controls(
             form.sub(
                 "Color",
                 mode_text,
-                section=_COMPARE_SCANPATHS[0][1] if comparing else "Line",
+                section=_COMPARE_SCANPATHS[0][1] if mode.compares else "Line",
                 section_help=(
                     _COMPARE_SCANPATH_HELP[0] + " Color, style and width are set "
                     "per scanpath; opacity, shape and direction arrows are shared."
-                    if comparing
+                    if mode.compares
                     else "The line connects visible fixations in reading order."
                     if sequence
                     else "How saccades are drawn."
                 ),
-                section_share=_COMPARE_SECTION_SHARE if comparing else 0.45,
+                section_share=_COMPARE_SECTION_SHARE if mode.compares else 0.45,
             ),
             0.6,
             0.4,
@@ -8066,7 +7732,7 @@ def render_plot_controls(
         )
         # In Animate / Compare the class breakdown never draws, so the slot
         # keeps the uniform swatch rather than showing five dead class ones.
-        if comparing:
+        if mode.compares:
             _compare_saccade_color_picker(swatch_col, 0)
         elif color_mode == "One color" or class_disabled:
             swatch_disabled, swatch_help = form.grey(
@@ -8113,7 +7779,7 @@ def render_plot_controls(
                         persist_state="session",
                         disabled=swatch_disabled,
                     )
-        if comparing:
+        if mode.compares:
             _compare_saccade_line_rows(0)
         else:
             width_help = _gated_help(
@@ -8132,7 +7798,7 @@ def render_plot_controls(
                 disabled=_dis,
                 help=width_help,
             )
-        if comparing:
+        if mode.compares:
             _render_compare_saccade_styles()
         # `make_scanpath_animation` has an arrow layer of its own (each
         # arrowhead un-masks with the saccade it belongs to), so direction
@@ -8148,7 +7814,7 @@ def render_plot_controls(
         )
 
         with detail_section("Line and arrow appearance", key="plot_detail_sac_line"):
-            if not comparing:
+            if not mode.compares:
                 if (
                     st.session_state.get("global_saccade_style")
                     not in SACCADE_DASH_OPTIONS
@@ -8174,7 +7840,7 @@ def render_plot_controls(
             opacity_text = (
                 "Opacity of the saccade lines and direction arrows; lower it to bring "
                 "the fixations forward."
-                + (" Shared by both scanpaths." if comparing else "")
+                + (" Shared by both scanpaths." if mode.compares else "")
             )
             _numeric_slider(
                 form.sub("Opacity", opacity_text),
@@ -8232,7 +7898,7 @@ def render_plot_controls(
     # for. The static and comparison builders honour it (Compare per scanpath);
     # the animation has no classification to filter on, so the picker greys out
     # there rather than silently dropping the filter (see `RENDER_PATHS.md`).
-    _cls_dis, _cls_reason = _mode_gate(animating, comparing, in_animation=False)
+    _cls_dis, _cls_reason = _mode_gate(mode, in_animation=False)
     with (
         _rail_subsection(
             filter_sac_slot,
@@ -8538,7 +8204,7 @@ def render_plot_controls(
             help=metric_help,
             label_visibility="collapsed",
         )
-        if not comparing:
+        if not mode.compares:
             scale_text = _gated_help("Color scale for the heatmap.", heat_reason)
             _, scale_help = form.grey(heat_disabled, scale_text)
             _colorscale_picker(
@@ -8549,7 +8215,7 @@ def render_plot_controls(
                 help_text=scale_help,
             )
 
-        if comparing:
+        if mode.compares:
             # The per-scanpath groups, after the rows both share.
             for idx, _ in _COMPARE_SCANPATHS:
                 _compare_heatmap_colorscale_row(
@@ -8563,17 +8229,19 @@ def render_plot_controls(
             "Word boxes: color each word box by its fixations. Smoothed: "
             "the fixations blurred with a Gaussian (see Blur), scaled to the "
             "figure's peak. Compare always uses word boxes.",
-            "Comparison heatmaps use split word boxes." if comparing else heat_reason,
+            "Comparison heatmaps use split word boxes."
+            if mode.compares
+            else heat_reason,
         )
         style_disabled, style_help = form.grey(
-            heat_disabled or comparing or not has_positions, style_text
+            heat_disabled or mode.compares or not has_positions, style_text
         )
         heat_style = form.row("Draw as", style_text)[0].selectbox(
             "Style",
             options=choice("heatmap_style").values,
             key=(
                 "_effective_word_box_heatmap"
-                if (comparing or not has_positions)
+                if (mode.compares or not has_positions)
                 and st.session_state.get("global_heatmap_style") == "Smoothed"
                 else "global_heatmap_style"
             ),
@@ -8587,7 +8255,8 @@ def render_plot_controls(
         opacity_help = _gated_help(
             "Heatmap opacity. Auto: 0.5 for Word boxes (0.35 for a trial with "
             "no word boxes) and 0.45 for Smoothed. Untick to set one value "
-            "for both styles." + (" Shared by both scanpaths." if comparing else ""),
+            "for both styles."
+            + (" Shared by both scanpaths." if mode.compares else ""),
             heat_reason,
         )
         auto_col, opacity_col = _split(form.row("Opacity", opacity_help)[0], 0.4, 0.6)
@@ -8615,11 +8284,11 @@ def render_plot_controls(
                 trial_fixations,
                 words,
                 disabled=heat_disabled
-                or comparing
+                or mode.compares
                 or not has_positions
                 or heat_style != "Smoothed",
                 reason="Comparison heatmaps use split word boxes."
-                if comparing
+                if mode.compares
                 else heat_reason,
             )
             norm_text = _gated_help(
@@ -8666,7 +8335,9 @@ def render_plot_controls(
                 # The smoothed styles scale their density to their own
                 # peak, so a range does nothing there — greyed, and kept for Word
                 # boxes. Compare always draws word boxes, so it applies again.
-                self_scaled = not comparing and heat_style in SELF_SCALED_HEATMAP_STYLES
+                self_scaled = (
+                    not mode.compares and heat_style in SELF_SCALED_HEATMAP_STYLES
+                )
                 # Auto (per trial, like the API) until a range is chosen.
                 _render_color_range(
                     form.sub("Range", range_text),
@@ -8735,7 +8406,7 @@ def render_plot_controls(
             help=opacity_help,
         )
 
-        if comparing:
+        if mode.compares:
             for idx, _ in _COMPARE_SCANPATHS:
                 _compare_raw_gaze_color_row(
                     idx,
@@ -8793,7 +8464,7 @@ def render_plot_controls(
             "Keep the opacity low so the text, fixations and image under the "
             f"boxes stay visible; 0 draws outlines only. {_FILL_PICK_NOTE}"
         )
-        if comparing and not animating:
+        if mode.compares and not mode.animates:
             _render_compare_box_groups(
                 "Defaults to the figure's fill color. " + fill_text
             )
@@ -8940,9 +8611,9 @@ def render_plot_controls(
 
     with axes:
         axis_disabled, axis_help = _form().grey(
-            animating,
+            mode.animates,
             "Animation uses screen coordinates. Choose a static view to edit the axes."
-            if animating
+            if mode.animates
             else "Choose screen X and Y for the stimulus view, or select two numeric fields.",
         )
         presets = {
@@ -8982,7 +8653,7 @@ def render_plot_controls(
             or has_time
             or (field == "timestamp_ms" and has_sample_time)
         }
-        if comparing and b_fix is not None:
+        if mode.compares and b_fix is not None:
             reading_fields.intersection_update(numeric_field_options(b_fix, b_samples))
             if secondary.get("dataset"):
                 reading_fields.intersection_update(charts.COMPARISON_FIELDS)
@@ -9315,8 +8986,7 @@ def render_plot_controls(
         drawn = _legends_drawn(
             show_fix=show_fix and has_markers,
             show_saccades=show_saccades,
-            animating=animating,
-            comparing=comparing,
+            mode=mode,
             numeric_fields=numeric_fields,
             chart_axes=chart_axes,
             raw_available=has_raw_gaze and not raw_axis_off,
@@ -9328,7 +8998,7 @@ def render_plot_controls(
                 "The current layers have no legend. You can add one by coloring "
                 "fixations by a category or choosing a fixed marker-size scale."
             )
-        size_mismatch = comparing and tuple(
+        size_mismatch = mode.compares and tuple(
             st.session_state.get("cmp0_marker_size_range", DEFAULT_MARKER_SIZE_RANGE)
         ) != tuple(
             st.session_state.get("cmp1_marker_size_range", DEFAULT_MARKER_SIZE_RANGE)
@@ -9770,7 +9440,7 @@ def reset_viz_settings() -> None:
     st.session_state["_viz_before_reset"] = {
         key: deepcopy(st.session_state[key])
         for key in keys
-        if _is_design_key(key) and key in st.session_state
+        if presets.is_design_key(key) and key in st.session_state
     }
     pending = st.session_state.get(_PENDING_WRITES_KEY, {})
     for key in keys:

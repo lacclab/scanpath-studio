@@ -462,7 +462,7 @@ class TestRoundTripThroughTheApp:
     def test_existing_onestop_b_token_still_names_its_regime(
         self, public_corpora, monkeypatch
     ):
-        from scanpath_studio import compare_source
+        from scanpath_studio import data_source
         from scanpath_studio.constants import ONESTOP_REGIME_CHOICES
 
         checked = []
@@ -471,7 +471,7 @@ class TestRoundTripThroughTheApp:
             checked.append((label, refresh))
             return False, "Open OneStop as the main dataset to locate its files."
 
-        monkeypatch.setattr(compare_source, "public_dataset_readiness", missing)
+        monkeypatch.setattr(data_source, "public_dataset_readiness", missing)
         at = AppTest.from_file(APP_SCRIPT)
         at.query_params.update(
             {"source": "synthetic", "compare": "p:t", "cmp_source": "onestop_repeated"}

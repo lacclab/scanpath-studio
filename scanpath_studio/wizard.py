@@ -18,8 +18,11 @@ import json
 import math
 import os
 import re
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, replace
+from functools import partial
 from pathlib import Path
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple, assert_never
 
 import pandas as pd
 import streamlit as st
@@ -104,7 +107,12 @@ from .data import (
     word_ids_set_aside,
     words_with_several_boxes,
 )
-from .data_fields import PARTICIPANT_CANDIDATES, TEXT_ID_CANDIDATES, TRIAL_CANDIDATES
+from .data_fields import (
+    PARTICIPANT_CANDIDATES,
+    TEXT_ID_CANDIDATES,
+    TRIAL_CANDIDATES,
+    TableKind,
+)
 from .dataset_identity import (
     dataset_share_id,
     forget_dataset_identity,
@@ -140,6 +148,11 @@ from .tour import (
 )
 from .url_state import PLOT_CONFIG_SCHEMA, _seed_column_mapping
 
+if TYPE_CHECKING:
+    from streamlit.delta_generator import DeltaGenerator
+
+    from .datasets import MultiplEYEScreen
+
 
 class _UploadResult(NamedTuple):
     """Result of the grouped-upload flow.
@@ -157,6 +170,216 @@ class _UploadResult(NamedTuple):
     problems: list
 
 
+#: The word table's one name on the add and edit screens; every label and
+#: message reads it from here.
+WORDS_TABLE_LABEL = "Words (interest areas)"
+
+#: The columns detection proposes for a table's fields, ``None`` for none.
+_Proposal = dict[str, str | None]
+#: A table's mapping: each field's column, several for a composite ID, or
+#: ``None`` when unmapped.
+_Schema = dict[str, str | list[str] | None]
+
+
+@dataclass(frozen=True)
+class _TableSpec:
+    """What the add screen says and reads for one kind of table."""
+
+    #: ``col_map_<slug>`` names the table's widgets; `MAP_LINES` its lines.
+    slug: str
+    #: Its name in *Derive columns from text* (saved setups name a line's
+    #: table by it) and in the messages above ✅ Add dataset.
+    title: str
+    #: The row's own name, beside its uploader.
+    label: str
+    upload_label: str
+    #: What the row takes, before the formats note.
+    upload_help: str
+    noun: str
+    multi: bool
+    #: The report a zip's members are read for (`app.upload_zip_notes`).
+    read_kind: str | None
+    #: The line above the row, and what it must map until a file is in.
+    caption: str
+    needs: str
+    #: Its mapping form's rows, as `controls.column_mapping_ui` reads them.
+    field_specs: list[dict[str, str | bool]]
+    #: The extra columns it recognizes: ``(source, dest, kind, category)``.
+    optional_fields: list[tuple[str, str, str, str]]
+    propose: Callable[[pd.DataFrame], _Proposal]
+
+    @property
+    def prefix(self) -> str:
+        return f"col_map_{self.slug}"
+
+
+#: The three tables, in the store's order (words, fixations, raw gaze).
+_TABLES = {
+    TableKind.WORDS: _TableSpec(
+        slug="words",
+        title="Words table",
+        label=WORDS_TABLE_LABEL,
+        upload_label=f"{WORDS_TABLE_LABEL} table(s)",
+        upload_help="One row per word box (EyeLink Interest Area Report). You can "
+        "upload several files.",
+        noun="word",
+        multi=True,
+        read_kind="words",
+        caption="One row per word with its box, e.g. EyeLink's Interest Area Report.",
+        needs="Needs a Trial ID, a Word ID and each word's box.",
+        field_specs=WORD_FIELD_SPECS,
+        optional_fields=WORD_OPTIONAL_FIELDS,
+        propose=propose_word_schema,
+    ),
+    TableKind.FIXATIONS: _TableSpec(
+        slug="fix",
+        title="Fixations",
+        label="Fixations",
+        upload_label="Fixations table(s)",
+        upload_help="One row per fixation (EyeLink Fixation Report). You can "
+        "upload several files.",
+        noun="fixation",
+        multi=True,
+        read_kind="fixations",
+        caption="One row per fixation, e.g. EyeLink's Fixation Report.",
+        needs="Needs a Trial ID, a Duration, and X and Y or a Word ID.",
+        field_specs=FIX_FIELD_SPECS,
+        optional_fields=FIX_OPTIONAL_FIELDS,
+        propose=propose_fix_schema,
+    ),
+    TableKind.RAW_GAZE: _TableSpec(
+        slug="raw_gaze",
+        title="Raw gaze",
+        label="Raw gaze",
+        upload_label="Raw gaze table (optional)",
+        # Raw gaze can be the dataset's only table, not just an overlay — and
+        # nothing is derived from it, which is worth saying before someone
+        # uploads samples expecting fixations back.
+        upload_help="Gaze samples (one file), drawn under the fixations or as the "
+        "dataset's only table. The app does not detect fixations from it.",
+        noun="gaze point",
+        multi=False,
+        read_kind=None,
+        caption="One row per gaze sample, e.g. EyeLink's Sample Report.",
+        needs="Needs a Trial ID, X and Y.",
+        field_specs=RAW_GAZE_FIELD_SPECS,
+        optional_fields=[],
+        propose=propose_raw_gaze_schema,
+    ),
+}
+#: The order the add screen draws them in, and *Derive columns from text*
+#: offers them in.
+_SCREEN_ORDER = (TableKind.FIXATIONS, TableKind.WORDS, TableKind.RAW_GAZE)
+_KIND_BY_TITLE = {_TABLES[kind].title: kind for kind in _SCREEN_ORDER}
+_WIZARD_MAPPING_PREFIXES = tuple(spec.prefix for spec in _TABLES.values())
+
+
+@dataclass(frozen=True, eq=False)
+class TableDraft:
+    """One table on the add screen: the frame its upload gave, the mapping
+    detection proposes for it, and the mapping drawn for it.
+
+    ``schema`` fills in field by field as the screen draws the table's
+    pickers, in the order the stored mapping keeps; a table with no upload
+    keeps it empty."""
+
+    kind: TableKind
+    raw: pd.DataFrame
+    #: Whether the upload gave any rows. Read from the upload and kept when
+    #: ``raw`` is replaced: merging character boxes can leave no row, and the
+    #: table is still the one uploaded and mapped.
+    present: bool
+    proposal: _Proposal
+    schema: _Schema
+
+    @property
+    def spec(self) -> _TableSpec:
+        return _TABLES[self.kind]
+
+    def mapping(self) -> _Schema | None:
+        """The table's mapping, or ``None`` when it has no upload."""
+        return self.schema if self.present else None
+
+    def map_fields(self, host: DeltaGenerator, keys: list[str]) -> None:
+        """Draw the pickers for ``keys`` into ``host`` and record their picks."""
+        self.schema.update(
+            _map_section(
+                self.raw,
+                self.spec.field_specs,
+                self.proposal,
+                self.spec.prefix,
+                host,
+                keys,
+            )
+        )
+
+
+@dataclass(frozen=True, eq=False)
+class WizardDraft:
+    """The add screen's three tables."""
+
+    words: TableDraft
+    fixations: TableDraft
+    raw_gaze: TableDraft
+
+    def __getitem__(self, kind: TableKind) -> TableDraft:
+        match kind:
+            case TableKind.WORDS:
+                return self.words
+            case TableKind.FIXATIONS:
+                return self.fixations
+            case TableKind.RAW_GAZE:
+                return self.raw_gaze
+            case _:
+                assert_never(kind)
+
+    def __iter__(self) -> Iterator[TableDraft]:
+        """The tables in the store's order."""
+        return iter((self.words, self.fixations, self.raw_gaze))
+
+    @property
+    def core(self) -> list[TableDraft]:
+        """Fixations and Words, those with an upload, in screen order: the two
+        tables whose identity fields share rows."""
+        return [d for d in (self.fixations, self.words) if d.present]
+
+    @property
+    def nothing_uploaded(self) -> bool:
+        return not any(d.present for d in self)
+
+    def with_table(self, draft: TableDraft) -> WizardDraft:
+        match draft.kind:
+            case TableKind.WORDS:
+                return replace(self, words=draft)
+            case TableKind.FIXATIONS:
+                return replace(self, fixations=draft)
+            case TableKind.RAW_GAZE:
+                return replace(self, raw_gaze=draft)
+            case _:
+                assert_never(draft.kind)
+
+    def with_frames(self, frames: dict[TableKind, pd.DataFrame]) -> WizardDraft:
+        """The tables with these frames in place of the ones they hold."""
+        draft = self
+        for kind, raw in frames.items():
+            draft = draft.with_table(replace(draft[kind], raw=raw))
+        return draft
+
+
+@dataclass(frozen=True)
+class _TableRows:
+    """Where an uploaded table's pickers go, reserved under its upload."""
+
+    block: DeltaGenerator
+    #: ``{field: cell}`` over the table's mapping lines (`MAP_LINES`).
+    cells: dict[str, DeltaGenerator]
+    #: Its "Extra fields to keep" picker.
+    keep: DeltaGenerator
+    #: The Words table's two reading-measure lines, and its character-box line.
+    measures: tuple[list[DeltaGenerator], ...] = ()
+    extra: DeltaGenerator | None = None
+
+
 #: The dataset the wizard's `col_map_*` mapping describes. The 🗂️ Data
 #: page maps a built-in source under the same keys, keyed by its source, so
 #: this identity is what tells the two apart when the headers match: a pick
@@ -167,7 +390,6 @@ WIZARD_MAPPING_DATASET = "add-dataset wizard"
 #: The add screen's *Stimulus images* fields (part 4, local installs).
 WIZARD_IMAGES_FOLDER_KEY = "wizard_stimulus_folder"
 WIZARD_IMAGES_PATTERN_KEY = "wizard_stimulus_pattern"
-_WIZARD_MAPPING_PREFIXES = ("col_map_words", "col_map_fix", "col_map_raw_gaze")
 
 
 def upload_types_note() -> str:
@@ -791,7 +1013,7 @@ def case_only_matches(
 
 
 def case_only_hint(
-    raw_words, word_schema, raw_fix, fix_schema, *, lowercase_offered: bool
+    words: TableDraft, fixations: TableDraft, *, lowercase_offered: bool
 ) -> str | None:
     """The note above ✅ Add dataset when the two tables' Trial IDs (else their
     Text IDs) differ only in upper and lower case (`case_only_matches`).
@@ -799,8 +1021,8 @@ def case_only_hint(
     ``lowercase_offered`` is whether *Derive columns from text* has a regex
     line applied, whose **Lowercase** is then the fix to name."""
     for field, label in (("trial", "Trial ID"), ("text_id", "Text ID")):
-        fixation_ids = _id_values(raw_fix, fix_schema.get(field))
-        word_ids = _id_values(raw_words, word_schema.get(field))
+        fixation_ids = _id_values(fixations.raw, fixations.schema.get(field))
+        word_ids = _id_values(words.raw, words.schema.get(field))
         if not fixation_ids or not word_ids:
             continue
         count, example = case_only_matches(fixation_ids, word_ids)
@@ -823,18 +1045,18 @@ def case_only_hint(
 
 
 @st.cache_data(show_spinner="Detecting columns…")
-def _c_propose_word_schema(_raw, fingerprint: tuple) -> dict:
-    return propose_word_schema(_raw)
+def _c_propose_schema(kind: str, _raw: pd.DataFrame, fingerprint: tuple) -> _Proposal:
+    return _TABLES[TableKind(kind)].propose(_raw)
 
 
-@st.cache_data(show_spinner="Detecting columns…")
-def _c_propose_fix_schema(_raw, fingerprint: tuple) -> dict:
-    return propose_fix_schema(_raw)
-
-
-@st.cache_data(show_spinner="Detecting columns…")
-def _c_propose_raw_gaze_schema(_raw, fingerprint: tuple) -> dict:
-    return propose_raw_gaze_schema(_raw)
+def _proposed(draft: TableDraft) -> TableDraft:
+    """``draft`` with detection's mapping, once it has an upload."""
+    if not draft.present:
+        return draft
+    proposal = _c_propose_schema(
+        draft.kind.value, draft.raw, frame_fingerprint(draft.raw)
+    )
+    return replace(draft, proposal=proposal)
 
 
 @st.cache_data(show_spinner="Scanning fields…")
@@ -958,14 +1180,10 @@ def _render_identity_field(
     field_key: str,
     label: str,
     help_text: str,
-    cells,
-    raw_words,
-    raw_fix,
-    word_schema,
-    fix_schema,
-    has_words,
-    has_fix,
+    core: list[TableDraft],
+    rows: dict[TableKind, _TableRows],
     default_cols: list,
+    *,
     required: bool = False,
 ) -> None:
     """One identifier (trial / participant / text), **one picker per table**.
@@ -978,12 +1196,12 @@ def _render_identity_field(
     finds.
 
     Several columns compose an id (joined with ``_``, like the trial id). Writes
-    ``schema[field_key]`` (str / list / None) into ``word_schema`` /
-    ``fix_schema`` in place; the per-table ``col_map_<tbl>_<field>`` keys are the
-    stored values, which is what save/restore and deep links already carry.
+    ``schema[field_key]`` (str / list / None) into each draft's schema in
+    place; the per-table ``col_map_<tbl>_<field>`` keys are the stored values,
+    which is what save/restore and deep links already carry.
 
-    ``cells`` is one container per present table, in (fixations, words) order —
-    the caller lays the row out, because a theme's fields share one row.
+    Each picker goes in its table's cell for the field (``rows``) — the caller
+    lays the row out, because a theme's fields share one row.
     """
 
     def _mapping(chosen):
@@ -1003,16 +1221,15 @@ def _render_identity_field(
         if len(valid) != len(stored):
             st.session_state[key] = valid or [c for c in fallback if c in options]
 
-    tables = []
-    if has_fix:
-        tables.append(("fix", "Fixations", raw_fix, fix_schema))
-    if has_words:
-        tables.append(("words", WORDS_TABLE_LABEL, raw_words, word_schema))
-
     tinted: dict[str, list[str]] = {}
     derived = st.session_state.get(_DERIVED_ID_PROPOSALS_KEY) or {}
-    for cell, (slug, table_label, raw, schema) in zip(cells, tables):
-        key = f"col_map_{slug}_{field_key}"
+    for draft in core:
+        cell, raw, table_label = (
+            rows[draft.kind].cells[field_key],
+            draft.raw,
+            draft.spec.label,
+        )
+        key = f"{draft.spec.prefix}_{field_key}"
         # The file's real header, not `raw.columns`: the upload parses
         # only the columns an auto-detect + the optional-field registry +
         # whatever a `col_map_*` key already names decided to keep, and Trial
@@ -1021,7 +1238,7 @@ def _render_identity_field(
         # have left out. Same fallback as `controls.column_mapping_ui`: empty
         # outside a real upload (this function also renders for a *stored*
         # dataset's already-normalized frames, which have no header to ask).
-        full_header = st.session_state.get(f"col_map_{slug}_header")
+        full_header = st.session_state.get(f"{draft.spec.prefix}_header")
         options = list(full_header) if full_header else list(raw.columns)
         # What detection proposes for this table: the shared proposal, else
         # the column derived from text that is detected as this field
@@ -1056,7 +1273,7 @@ def _render_identity_field(
             on_change=_mark_field_touched,
             args=(key,),
         )
-        schema[field_key] = _mapping(chosen)
+        draft.schema[field_key] = _mapping(chosen)
         state = multi_field_flag(
             flag_col,
             state_key=key,
@@ -1092,29 +1309,8 @@ _FILENAME_DERIVE_LINE_COUNT_KEY = "wizard_filename_line_count"
 #: two stay in sync.
 _FILENAME_REGEX_EXAMPLE = r"(?P<session>\d+_\w+_ET\d)_.*_(?P<stimulus>.+)_scanpath"
 
-#: The three tables a derivation line can target, by the name the picker
-#: shows and saved setups carry, to the `col_map_*_header` prefix its derived columns publish into
-#: (`_wizard_filename_derive`'s "make it mappable below" step).
-_DERIVE_TABLE_PREFIX = {
-    "Fixations": "col_map_fix",
-    "Words table": "col_map_words",
-    "Raw gaze": "col_map_raw_gaze",
-}
-
-#: The word table's one name on the add and edit screens; every label and
-#: message reads it from here.
-WORDS_TABLE_LABEL = "Words (interest areas)"
-
 #: Under the upload step's intro on the hosted copy only.
 HOSTED_CONNECTION_NOTE = "The hosted demo needs a steady connection for larger files."
-
-#: The one-line caption above each upload row: what goes there, in
-#: EyeLink's terms.
-ROW_CAPTIONS = {
-    "fixations": "One row per fixation, e.g. EyeLink's Fixation Report.",
-    "words": "One row per word with its box, e.g. EyeLink's Interest Area Report.",
-    "raw_gaze": "One row per gaze sample, e.g. EyeLink's Sample Report.",
-}
 
 #: What each metadata table holds, beside its empty uploader.
 META_ROW_CAPTIONS = {
@@ -1123,30 +1319,23 @@ META_ROW_CAPTIONS = {
     "text": "One row per text, e.g. a genre or a difficulty rating.",
 }
 
-#: What each table must map, said under its caption until a file is in — the
-#: mapping fields themselves say it once one is.
-ROW_NEEDS = {
-    "fixations": "Needs a Trial ID, a Duration, and X and Y or a Word ID.",
-    "words": "Needs a Trial ID, a Word ID and each word's box.",
-    "raw_gaze": "Needs a Trial ID, X and Y.",
-}
 
+def _row_note(block: DeltaGenerator, spec: _TableSpec) -> DeltaGenerator:
+    """A caption line across the top of an upload row's mapping side, in
+    EyeLink's terms, returned so later notes for the row — a mixed ZIP's, a
+    file the readers refuse — land under it.
 
-def _row_note(block, table: str, prefix: str):
-    """A caption line across the top of an upload row's mapping side,
-    returned so later notes for the row — a mixed ZIP's, a file the readers
-    refuse — land under it.
-
-    Until a file is in it also says what the table must map (`ROW_NEEDS`):
-    the space beside an empty uploader would otherwise be blank. Read off the
-    uploader's own state, which holds last run's files before it renders.
+    Until a file is in it also says what the table must map (``spec.needs``):
+    the space beside an empty uploader would otherwise be blank, and once one
+    is the mapping fields say it. Read off the uploader's own state, which
+    holds last run's files before it renders.
 
     Drawn right of the row's name column: that column is an overlay spanning
     the whole block (`styles.py`), so a full-width line would sit under it."""
     note = block.columns(_META_ROW_W, gap="small")[1]
-    text = ROW_CAPTIONS[table]
-    if not st.session_state.get(f"{prefix}_upload"):
-        text += f"  \n{ROW_NEEDS[table]}"
+    text = spec.caption
+    if not st.session_state.get(f"{spec.prefix}_upload"):
+        text += f"  \n{spec.needs}"
     note.caption(text)
     return note
 
@@ -1183,7 +1372,7 @@ def _memo_derive(slot: tuple, key: tuple, compute):
     return result
 
 
-def _wizard_filename_derive(body, raw_words, raw_fix, raw_gaze):
+def _wizard_filename_derive(body: DeltaGenerator, draft: WizardDraft) -> WizardDraft:
     """Optional step: derive columns from an uploaded column's own text — the
     captured ``source_file`` by default, or any other column — so identity
     that lives only inside a string (a filename, or a structured value like
@@ -1203,9 +1392,9 @@ def _wizard_filename_derive(body, raw_words, raw_fix, raw_gaze):
     Words' own `page` column, say). Nothing is derived, and nothing becomes
     mappable below, until **Apply**, which commits every line at once — the
     settings here are a draft until then, so retyping a regex mid-thought
-    never silently changes the committed columns. Returns the (possibly
-    augmented) frames so the identifier pickers below see the new columns; a
-    no-op while the toggle is off.
+    never silently changes the committed columns. Returns the drafts with
+    their (possibly augmented) frames so the identifier pickers below see the
+    new columns; a no-op while the toggle is off.
     """
     toggle_col, controls_col = body.columns(
         [0.26, 0.74], gap="small", vertical_alignment="center"
@@ -1225,12 +1414,12 @@ def _wizard_filename_derive(body, raw_words, raw_fix, raw_gaze):
     )
     if not enabled:
         st.session_state.pop(_DERIVED_ID_PROPOSALS_KEY, None)
-        return raw_words, raw_fix, raw_gaze
+        return draft
 
     # Every table, always — including empty ones — so a line whose
     # saved config named a table that has since lost its upload still has a
     # defined (if inert) frame to look up below, no special-casing needed.
-    frames = {"Fixations": raw_fix, "Words table": raw_words, "Raw gaze": raw_gaze}
+    frames = {_TABLES[kind].title: draft[kind].raw for kind in _SCREEN_ORDER}
     table_options = [label for label, fr in frames.items() if not fr.empty] or [
         "Fixations"
     ]
@@ -1383,7 +1572,7 @@ def _wizard_filename_derive(body, raw_words, raw_fix, raw_gaze):
     applied = st.session_state.get(_FILENAME_DERIVE_APPLIED_KEY)
     if not applied:
         st.session_state.pop(_DERIVED_ID_PROPOSALS_KEY, None)
-        return raw_words, raw_fix, raw_gaze
+        return draft
     # An older saved setup commits one dict with no "table" key; Apply always
     # writes a list where every entry has one. Normalize so both process
     # through the same loop below.
@@ -1507,7 +1696,7 @@ def _wizard_filename_derive(body, raw_words, raw_fix, raw_gaze):
             # which is the *file's* header stashed at upload time — so a
             # column synthesized in memory afterwards, like these, would never
             # show up in the picker below even though the frame carries it.
-            header_key = f"{_DERIVE_TABLE_PREFIX[target_table]}_header"
+            header_key = f"{_TABLES[_KIND_BY_TITLE[target_table]].prefix}_header"
             header = list(st.session_state.get(header_key) or target.columns)
             missing = [c for c in new_cols if c not in header]
             if missing:
@@ -1531,10 +1720,9 @@ def _wizard_filename_derive(body, raw_words, raw_fix, raw_gaze):
     if apply_clicked:
         _map_derived_ids(proposals)
 
-    raw_fix = frames["Fixations"]
-    raw_words = frames["Words table"]
-    raw_gaze = frames["Raw gaze"]
-    return raw_words, raw_fix, raw_gaze
+    return draft.with_frames(
+        {_KIND_BY_TITLE[title]: frame for title, frame in frames.items()}
+    )
 
 
 #: The identity fields a derived column can fill, in the order they claim one.
@@ -1586,7 +1774,7 @@ def _derived_id_proposals(
             if column is not None and column not in fields.values():
                 fields[field] = column
         if fields:
-            proposals[_DERIVE_TABLE_PREFIX[table]] = fields
+            proposals[_TABLES[_KIND_BY_TITLE[table]].prefix] = fields
     return proposals
 
 
@@ -1634,23 +1822,21 @@ def _map_derived_ids(proposals: dict[str, dict[str, str]]) -> None:
             st.session_state[key] = column if single else [column]
 
 
+def _common_columns(core: list[TableDraft]) -> list[str]:
+    """The columns every one of ``core`` has, in the first table's order."""
+    return [c for c in core[0].raw.columns if all(c in d.raw.columns for d in core)]
+
+
+#: Each table's name in the warning that their Trial IDs share nothing.
+_TRIAL_COUNT_NAMES = {TableKind.FIXATIONS: "Fixations", TableKind.WORDS: "Words"}
+
+
 def _wizard_trial_step(
-    body,
-    raw_words,
-    raw_fix,
-    prop_w,
-    prop_f,
-    word_schema,
-    fix_schema,
-    has_words,
-    has_fix,
-    *,
-    cells=None,
+    core: list[TableDraft], rows: dict[TableKind, _TableRows]
 ) -> str | None:
     """Trial-identifier wizard step: one picker per table, plus the per-table
-    trial-count check that flags mismatches. Mutates ``word_schema`` /
-    ``fix_schema`` in place. ``cells`` are the row containers the caller built —
-    each table's count is a caption inside its own cell.
+    trial-count check that flags mismatches. Writes each draft's schema in
+    place; each table's count is a caption inside its own cell.
 
     Returns the one thing that is not a count — the warning that the two
     tables' trial ids do not line up at all — for the caller to draw once the
@@ -1658,23 +1844,15 @@ def _wizard_trial_step(
     stimulus-level and attaches by Text ID when the trial ids differ, and the
     wizard states that join (or refuses it) above Add dataset instead.
     """
-    # Core tables present (raw-gaze keeps its own mapping in its own step).
-    core = [f for f, present in ((raw_fix, has_fix), (raw_words, has_words)) if present]
-    common_cols = [c for c in core[0].columns if all(c in f.columns for f in core)]
-    prop_primary = prop_f if has_fix else prop_w
-    default_trial = _default_trial_columns(prop_primary, common_cols)
+    # Detection proposes from the first table on screen (Fixations, when it is in).
+    default_trial = _default_trial_columns(core[0].proposal, _common_columns(core))
     _render_identity_field(
         "trial",
         "Trial ID *",
         "The column that tells one participant's trials apart (e.g. TRIAL_INDEX), "
         "or several columns joined with `_`. Unique within a participant.",
-        cells if cells is not None else [body] * 2,
-        raw_words,
-        raw_fix,
-        word_schema,
-        fix_schema,
-        has_words,
-        has_fix,
+        core,
+        rows,
         default_trial,
         required=True,
     )
@@ -1683,35 +1861,28 @@ def _wizard_trial_step(
     # is usually benign (one table simply covers extra trials, e.g. words for a
     # paragraph with no fixations) → emphasise the difference without implying a
     # mapping error. Differing AND disjoint means the ids don't line up at all.
-    sets = {}
-    if has_fix:
-        sets["Fixations"] = _trial_id_values(raw_fix, fix_schema)
-    if has_words:
-        sets["Words"] = _trial_id_values(raw_words, word_schema)
+    #
     # The count is a caption under the picker it counts, not a banner: a box
     # per identifier would stack coloured boxes onto a screen whose whole point
     # is that the mapping fits on it, and put the number far from the menu that
     # produces it. Per *table*, too: each cell counts its own
     # column, so a mismatch is read by comparing two numbers side by side rather
     # than by parsing a sentence about it.
-    cell_by_table = dict(zip(sets, cells if cells is not None else []))
-    for table, values in sets.items():
-        cell = cell_by_table.get(table)
-        if values is None or cell is None:
-            continue
-        cell.caption(plural(len(values), "Trial ID"))
+    present = {}
+    for draft in core:
+        values = _trial_id_values(draft.raw, draft.schema)
+        if values is not None:
+            rows[draft.kind].cells["trial"].caption(plural(len(values), "Trial ID"))
+            present[_TRIAL_COUNT_NAMES[draft.kind]] = values
     # Only a real problem gets a box, and it renders with the other blockers:
     # directly above **Add dataset**.
-    present = {k: v for k, v in sets.items() if v is not None}
-    if len(present) > 1:
-        values = list(present.values())
+    if len(present) > 1 and not set.intersection(*present.values()):
         counts_str = ", ".join(f"{k}: **{len(v):,}**" for k, v in present.items())
-        if not set.intersection(*values):
-            return (
-                f"{ICONS['warning']} No trial ids are shared across tables "
-                f"({counts_str}). Check that each table's **Trial ID** is the "
-                "column that names the same trials."
-            )
+        return (
+            f"{ICONS['warning']} No trial ids are shared across tables "
+            f"({counts_str}). Check that each table's **Trial ID** is the "
+            "column that names the same trials."
+        )
     return None
 
 
@@ -1737,54 +1908,22 @@ def _wizard_participant_text_step(
     label: str,
     noun: str,
     help_text: str,
-    body,
-    raw_words,
-    raw_fix,
-    prop_w,
-    prop_f,
-    word_schema,
-    fix_schema,
-    has_words,
-    has_fix,
-    *,
-    cells=None,
-    extras_host=None,
+    core: list[TableDraft],
+    rows: dict[TableKind, _TableRows],
 ) -> None:
     """Optional participant- or text-identifier step: one picker per table,
     then a distinct-value count captioned under **each** table's own picker —
     every present table gets one, the same per-table shape `_wizard_trial_step`
-    uses. Mutates the schemas in place."""
-    core = [f for f, present in ((raw_fix, has_fix), (raw_words, has_words)) if present]
-    common_cols = [c for c in core[0].columns if all(c in f.columns for f in core)]
-    prop_primary = prop_f if has_fix else prop_w
-    default = prop_primary.get(field_key)
-    default_cols = [default] if default in common_cols else []
-    _render_identity_field(
-        field_key,
-        label,
-        help_text,
-        cells if cells is not None else [body] * 2,
-        raw_words,
-        raw_fix,
-        word_schema,
-        fix_schema,
-        has_words,
-        has_fix,
-        default_cols,
-    )
-    tables = []
-    if has_fix:
-        tables.append(("fix", raw_fix, fix_schema))
-    if has_words:
-        tables.append(("words", raw_words, word_schema))
-    cell_by_table = dict(zip((slug for slug, *_ in tables), cells)) if cells else {}
-    fallback_cell = extras_host if extras_host is not None else body
-    for slug, frame, schema in tables:
-        n = _distinct_id_count(frame, schema.get(field_key))
+    uses. Writes each draft's schema in place."""
+    default = core[0].proposal.get(field_key)
+    default_cols = [default] if default in _common_columns(core) else []
+    _render_identity_field(field_key, label, help_text, core, rows, default_cols)
+    for draft in core:
+        n = _distinct_id_count(draft.raw, draft.schema.get(field_key))
         if n is not None:
             # Under the picker that produced it, as small text
             # rather than a banner.
-            cell_by_table.get(slug, fallback_cell).caption(plural(n, noun))
+            rows[draft.kind].cells[field_key].caption(plural(n, noun))
 
 
 def _clean_multiselect_state(key: str, valid) -> None:
@@ -1819,12 +1958,8 @@ def _row_body(host):
     return body
 
 
-#: The table each upload row's prefix reads.
-_PREFIX_KIND = {"col_map_words": "words", "col_map_fix": "fixations"}
-
-
 def _wizard_table_keep_picker(
-    host, raw, schema, registry, prefix: str, *, noun: str
+    host: DeltaGenerator, draft: TableDraft
 ) -> tuple[set, list]:
     """One table's "fields to keep" decision — directly under that table's own
     mapping. Everything not mapped above and not kept here is dropped at
@@ -1838,8 +1973,10 @@ def _wizard_table_keep_picker(
     (a source column detected as a trial-level "meta" condition, e.g.
     Hunting/Gathering or difficulty — kept by default).
     """
-    if raw is None or raw.empty or schema is None:
+    if not draft.present:
         return set(), []
+    raw, schema, spec = draft.raw, draft.schema, draft.spec
+    prefix = spec.prefix
     # Categorize against the file's HEADER, not the frame — the frame
     # holds only the columns the plan parsed, and the whole job of the picker
     # below is to offer the ones it didn't. Naming one here adds it to the
@@ -1849,7 +1986,7 @@ def _wizard_table_keep_picker(
     cats = _c_categorize_columns(
         source,
         schema,
-        registry,
+        spec.optional_fields,
         tuple(header) or frame_fingerprint(raw),
         (prefix, _schema_key(schema)),
     )
@@ -1861,7 +1998,7 @@ def _wizard_table_keep_picker(
     # A column already mapped (TRIAL_INDEX as the Trial ID) is never
     # pre-kept, and an unmapped one that reads as a condition or an item id is.
     mapped = set(cats["mapped"])
-    sample = app.upload_sample(prefix, _PREFIX_KIND.get(prefix))
+    sample = app.upload_sample(prefix, spec.read_kind)
     if sample.empty:
         sample = raw
 
@@ -1897,7 +2034,7 @@ def _wizard_table_keep_picker(
 
     row_label(
         host,
-        f"Extra fields to keep — {noun}",
+        f"Extra fields to keep — {spec.label}",
         "Columns not used in the mapping above. Keep the ones you want to "
         "filter trials by, sort by, color by or show in the trial summary. "
         "Columns left out are dropped when the dataset is added.",
@@ -1909,7 +2046,7 @@ def _wizard_table_keep_picker(
     # that scrolls sideways, which hides most of a long default.
     chosen = set(
         host.multiselect(
-            f"Extra fields to keep — {noun}",
+            f"Extra fields to keep — {spec.label}",
             options=opts,
             format_func=lambda s: labels.get(s, s),
             key=key,
@@ -1939,26 +2076,21 @@ _RESTORE_UNDO_KEY = "_wizard_restore_undo"
 #: else — the column derivation and the kept fields — so *A dataset you added*
 #: can copy them too.
 WIZARD_CHOICES_FIELD = "wizard_choices"
-_TABLE_PREFIXES = {
-    "words": "col_map_words",
-    "fixations": "col_map_fix",
-    "raw_gaze": "col_map_raw_gaze",
-}
 
 
 def _mapping_keys_from_schemas(schemas: dict) -> dict:
     """A stored dataset's mapping (`source_recipe`'s schemas, in its files' own
     column names) as the add screen's ``col_map_*`` widget values."""
     keys: dict = {}
-    for table, schema in (schemas or {}).items():
-        prefix = _TABLE_PREFIXES.get(table)
-        if prefix is None or not isinstance(schema, dict):
+    for kind, spec in _TABLES.items():
+        schema, prefix = (schemas or {}).get(kind.value), spec.prefix
+        if not isinstance(schema, dict):
             continue
         for field, value in schema.items():
             # The identity pickers are multiselects: Trial ID everywhere, and
             # Participant / Text ID on the Fixations and Words table rows.
             if field == "trial" or (
-                table != "raw_gaze" and field in ("participant", "text_id")
+                kind is not TableKind.RAW_GAZE and field in ("participant", "text_id")
             ):
                 value = (
                     []
@@ -1968,7 +2100,7 @@ def _mapping_keys_from_schemas(schemas: dict) -> dict:
                     else list(value)
                 )
             keys[f"{prefix}_{field}"] = value
-        if table == "words":
+        if kind is TableKind.WORDS:
             if schema.get("left") or schema.get("right"):
                 keys[f"{prefix}_box_format"] = BOX_FORMAT_EDGES
             elif schema.get("width") or schema.get("height"):
@@ -2065,14 +2197,10 @@ def _applied_summary(config: dict) -> str:
     """What a setup filled in, in a phrase — for the line under *Start from*."""
     mapping = config.get("column_mapping") or {}
     tables = [
-        label
-        for prefix, label in (
-            ("col_map_fix", "Fixations"),
-            ("col_map_words", WORDS_TABLE_LABEL),
-            ("col_map_raw_gaze", "Raw gaze"),
-        )
+        _TABLES[kind].label
+        for kind in _SCREEN_ORDER
         if any(
-            key.startswith(f"{prefix}_")
+            key.startswith(f"{_TABLES[kind].prefix}_")
             and not key.endswith(("_header", "_upload", "_cell_confirm"))
             and value not in (None, "", [])
             for key, value in mapping.items()
@@ -2412,7 +2540,7 @@ def _keep_and_filter_section() -> dict | None:
     by_table = {
         # Raw gaze has its own keep-picker too.
         prefix: list(st.session_state[key])
-        for prefix in ("col_map_words", "col_map_fix", "col_map_raw_gaze")
+        for prefix in _WIZARD_MAPPING_PREFIXES
         if (key := f"wizard_keep_{prefix}") in st.session_state
         and st.session_state[key]
     }
@@ -3489,7 +3617,7 @@ def _c_multipleye_uploads(
     )
 
 
-def _multipleye_screen_from_uploads(files) -> object:
+def _multipleye_screen_from_uploads(files) -> MultiplEYEScreen:
     """The `datasets.MultiplEYEScreen` the uploaded config files describe."""
     from scanpath_studio.datasets import multipleye_screen_from_texts
 
@@ -3552,41 +3680,61 @@ def _multipleye_folder_field(host, active: bool) -> str:
     return resolved
 
 
-def _multipleye_from_folder(host, active: bool):
-    """The folder field, and what it reads: ``(words, fixations, screen,
-    recipe, problem)``. The loader reads ``scanpaths/``, where each fixation is
-    mapped to its word, falling back to ``fixations/``; question screens come
-    along whenever the session set has what they need."""
+@dataclass(frozen=True, eq=False)
+class _SessionSet:
+    """What part 2 read for a MultiplEYE session set."""
+
+    words: pd.DataFrame
+    fixations: pd.DataFrame
+    #: What the session set's config files say about the screen.
+    screen: MultiplEYEScreen
+    #: Where it came from, for ``source_recipe["multipleye"]``: its folder,
+    #: ``{"root": None}`` for uploads.
+    recipe: dict[str, str | None]
+    #: Why it cannot be added yet, or ``None``.
+    problem: str | None = None
+
+    @classmethod
+    def unread(
+        cls, screen: MultiplEYEScreen, recipe: dict[str, str | None], problem: str
+    ) -> _SessionSet:
+        """A session set with no tables, and why."""
+        return cls(pd.DataFrame(), pd.DataFrame(), screen, recipe, problem)
+
+
+def _multipleye_from_folder(host: DeltaGenerator, *, active: bool) -> _SessionSet:
+    """The folder field, and what it reads. The loader reads ``scanpaths/``,
+    where each fixation is mapped to its word, falling back to
+    ``fixations/``; question screens come along whenever the session set has
+    what they need."""
     from scanpath_studio.datasets import MultiplEYEScreen
 
     root = _multipleye_folder_field(host, active)
     recipe = {"root": root}
-    empty = (pd.DataFrame(), pd.DataFrame(), MultiplEYEScreen(), recipe)
+    unread = partial(_SessionSet.unread, MultiplEYEScreen(), recipe)
     if not root:
-        return (*empty, _MULTIPLEYE_FOLDER_PROMPT)
+        return unread(_MULTIPLEYE_FOLDER_PROMPT)
     if not Path(root).is_dir():
-        return (*empty, f"There is no folder at `{root}`.")
+        return unread(f"There is no folder at `{root}`.")
     try:
         words, fixations, screen = _c_multipleye_folder(
             root, _multipleye_folder_signature(root)
         )
     except (OSError, ValueError, KeyError) as exc:
-        return (*empty, f"Couldn't read a MultiplEYE session set from `{root}`: {exc}")
+        return unread(f"Couldn't read a MultiplEYE session set from `{root}`: {exc}")
     # The loader's own ID for these tables, so normalization is keyed on the
     # read they came from rather than hashing them on every rerun.
     adopt_source(words, fixations)
     if fixations.empty:
-        return (
-            *empty,
+        return unread(
             f"No MultiplEYE trial files under `{root}`. Open *Expected files* "
-            "for the layout it looks for.",
+            "for the layout it looks for."
         )
-    return words, fixations, screen, recipe, None
+    return _SessionSet(words, fixations, screen, recipe)
 
 
-def _multipleye_from_uploads(host, active: bool):
-    """The upload boxes, and what they read: ``(words, fixations, screen,
-    recipe, problem)``."""
+def _multipleye_from_uploads(host: DeltaGenerator, *, active: bool) -> _SessionSet:
+    """The upload boxes, and what they read."""
 
     fix_df = app._read_uploaded_frame(
         uploader_label="Scanpath or fixation CSVs",
@@ -3635,9 +3783,11 @@ def _multipleye_from_uploads(host, active: bool):
         "them the coordinates stay relative to the stimulus image.",
     )
     screen = _multipleye_screen_from_uploads(configs)
-    empty = (pd.DataFrame(), pd.DataFrame(), screen)
+    # Uploads have no folder for a script to read them back from.
+    recipe = {"root": None}
+    unread = partial(_SessionSet.unread, screen, recipe)
     if fix_df.empty:
-        return (*empty, {"root": None}, _MULTIPLEYE_UPLOAD_PROMPT)
+        return unread(_MULTIPLEYE_UPLOAD_PROMPT)
 
     def optional(frame):
         return frame if not frame.empty else None
@@ -3655,18 +3805,15 @@ def _multipleye_from_uploads(host, active: bool):
             screen,
         )
     except (ValueError, KeyError, TypeError) as exc:
-        return (*empty, {"root": None}, f"Couldn't read these MultiplEYE files: {exc}")
+        return unread(f"Couldn't read these MultiplEYE files: {exc}")
     adopt_source(words, fixations)
-    recipe = {"root": None}
     if fixations.empty:
-        return (
-            *empty,
-            recipe,
+        return unread(
             "No MultiplEYE file names recognized. Each should read "
             "`<session>_trial_<n>_<stimulus>_<scanpath|fixation>.csv`, e.g. "
-            "`001_ZH_CH_1_ET1_trial_1_Lit_Alchemist_4_scanpath.csv`.",
+            "`001_ZH_CH_1_ET1_trial_1_Lit_Alchemist_4_scanpath.csv`."
         )
-    return words, fixations, screen, recipe, None
+    return _SessionSet(words, fixations, screen, recipe)
 
 
 def _apply_multipleye_screen(screen) -> None:
@@ -3760,14 +3907,12 @@ def _render_multipleye_setup(body, s1, active: bool, part) -> _UploadResult:
             help=files_help,
             label_visibility="collapsed",
         )
-    if st.session_state.get(MULTIPLEYE_FROM_KEY) == MULTIPLEYE_FROM_FOLDER:
-        words_raw, fix_raw, screen, recipe, problem = _multipleye_from_folder(
-            s1, active
-        )
-    else:
-        words_raw, fix_raw, screen, recipe, problem = _multipleye_from_uploads(
-            s1, active
-        )
+    from_folder = st.session_state.get(MULTIPLEYE_FROM_KEY) == MULTIPLEYE_FROM_FOLDER
+    read = (_multipleye_from_folder if from_folder else _multipleye_from_uploads)(
+        s1, active=active
+    )
+    words_raw, fix_raw, screen = read.words, read.fixations, read.screen
+    problem = read.problem
 
     words_norm, fixations_norm = empty_words_frame(), empty_fixations_frame()
     has_words = not words_raw.empty
@@ -3919,7 +4064,7 @@ def _render_multipleye_setup(body, s1, active: bool, part) -> _UploadResult:
             "schemas": schemas,
             # Share → Code reads the session set's folder from here, and loads
             # it with `load_multipleye` (`code_snippet.multipleye_source`).
-            "source_recipe": {"schemas": {}, "steps": [], "multipleye": recipe},
+            "source_recipe": {"schemas": {}, "steps": [], "multipleye": read.recipe},
             # The loader-built frames' names: MultiplEYE's own files carry no
             # identity columns.
             "column_names": for_tables(
@@ -4142,8 +4287,7 @@ def _wizard_statuses() -> dict[str, wizard_shell.StepStatus]:
 
     S = wizard_shell.StepStatus
     ss = st.session_state
-    uploaded_core = bool(ss.get("col_map_fix_upload") or ss.get("col_map_words_upload"))
-    uploaded_any = uploaded_core or bool(ss.get("col_map_raw_gaze_upload"))
+    uploaded_any = _uploads_attached()
     # Default to "pending" so the mapping step doesn't claim to be done before a
     # single validation pass has run.
     problems = ss.get("_wizard_problems_last", ["pending"])
@@ -4156,8 +4300,7 @@ def _wizard_statuses() -> dict[str, wizard_shell.StepStatus]:
     # "fields" has no widgets of its own — it reads whichever per-table keep
     # picker(s) exist (`wizard_keep_<prefix>`, one per mapped table).
     fields_touched = any(
-        ss.get(f"wizard_keep_{prefix}")
-        for prefix in ("col_map_words", "col_map_fix", "col_map_raw_gaze")
+        ss.get(f"wizard_keep_{prefix}") for prefix in _WIZARD_MAPPING_PREFIXES
     )
 
     def required(done: bool) -> wizard_shell.StepStatus:
@@ -4191,6 +4334,376 @@ def _wizard_statuses() -> dict[str, wizard_shell.StepStatus]:
         else required(False)
     )
     return statuses
+
+
+#: The line between two upload blocks.
+_BLOCK_GAP = '<div class="sps-wiz-blockgap"></div>'
+
+
+def _uploads_attached() -> bool:
+    """Whether any of the three table uploaders holds a file."""
+    return any(
+        st.session_state.get(f"{prefix}_upload") for prefix in _WIZARD_MAPPING_PREFIXES
+    )
+
+
+def _upload_box(
+    host: DeltaGenerator,
+    spec: _TableSpec,
+    *,
+    active: bool,
+    notes_host: DeltaGenerator,
+) -> pd.DataFrame:
+    """One table's uploader, in its row's name column, and what it read."""
+    # The size/type line `st.file_uploader` prints under its own dropzone
+    # ("5GB per file • CSV, TSV, …") doesn't fit this narrow column —
+    # `styles.py` hides it there, so it is appended to the help text, which
+    # reaches both the title's hover tooltip and the uploader's own help.
+    help_text = f"{spec.upload_help} {upload_types_note()}"
+    # The title reads like every mapping field's — dotted underline, the
+    # description on hover (`.sps-fhelp`) — instead of Streamlit's own label +
+    # native (~1s) help tooltip. It shows the row's short name: the narrow
+    # row-name column is too tight for "Fixations table(s)", which would
+    # ellipsise. The accessible name and the uploader's own tooltip still carry
+    # the full label and help.
+    row_label(host, spec.label, help_text, emphasis=True)
+    frame = app._read_uploaded_frame(
+        uploader_label=spec.upload_label,
+        upload_help=help_text,
+        state_prefix=spec.prefix,
+        multi=spec.multi,
+        container=host,
+        kind=spec.read_kind,
+        label_visibility="collapsed",
+        messages=notes_host,
+    )
+    if frame.empty:
+        return frame
+    # The upload parses only the columns the mapping needs, so the frame's own
+    # width is the *plan*, not the file's. Count the header, which is what the
+    # user is being asked to check against their export.
+    n_columns = len(app._uploaded_header(spec.prefix)) or len(frame.columns)
+    # A small caption, like the metadata tables' own "✓ N identified", not a
+    # full-width banner. The preview trigger and the count sit in one `stats`
+    # container (`styles.py` turns it into a packed flex row, the same trick
+    # `railbtn_*` uses) rather than `st.columns` — a ratio-based column always
+    # reserves its ratio's share of the row even once its content is
+    # `width="content"`-sized, which would leave a gap between the icon-sized
+    # button and the text.
+    stats = host.container(key=f"wiz_upload_stats_{spec.prefix}")
+    if active:
+        # A popover, not a hover-only reveal: `st.dataframe`'s canvas grid
+        # (glide-data-grid) sizes itself once at mount via ResizeObserver and
+        # never recovers from mounting inside a zero-size/hidden box, so it
+        # would stay blank even once "shown". Streamlit doesn't render a
+        # popover's body at all until opened, so the grid always mounts
+        # visible. Icon-only trigger, matching the rail's other icon-only
+        # popovers (⇅, ✏️); its label names it for screen readers, and
+        # `styles.py` clips it.
+        preview = stats.popover(
+            "Preview the first rows",
+            icon=ICONS["preview"],
+            width="content",
+            wrap=True,
+            help="Preview — first rows",
+            key=f"iconpop_preview_{spec.prefix}",
+        )
+        preview.caption("First rows:")
+        preview.dataframe(frame.head(), width="stretch", hide_index=True)
+    # Two short lines, not one that has to wrap mid-count in this narrow
+    # column — and no leading "✓", which reads as a stray mark on a line of
+    # its own.
+    counts = stats.container(key=f"wiz_upload_counts_{spec.prefix}")
+    counts.caption(plural(len(frame), spec.noun))
+    counts.caption(plural(n_columns, "column"))
+    # A zip holding both EyeLink reports reads only the ones this row takes —
+    # say which, and where the rest go. Drawn beside the row (`notes_host`),
+    # not in this narrow column.
+    for note in app.upload_zip_notes(
+        st.session_state.get(f"{spec.prefix}_upload"), spec.read_kind
+    ):
+        notes_host.caption(f"{ICONS['info']} {note}")
+    return frame
+
+
+def _render_table_rows(
+    s2: DeltaGenerator, sections_host: DeltaGenerator, *, active: bool
+) -> tuple[WizardDraft, dict[TableKind, _TableRows]]:
+    """Each table's block, in screen order: its uploader in the first row's
+    name column and, once it holds a file, the rows its pickers fill in later.
+
+    Each table's uploader sits in its row-name column, so the row — and its
+    uploader — has to exist before we know whether that table has data. A
+    table's rows are reserved right under its upload (a table's rows stay
+    adjacent, not batched by kind) before the next table's begin; screen order
+    is creation order, so they stay there whatever fills them first.
+
+    All three uploads are read here, before *Derive columns from text*
+    (reserved at the top of ``s2``) fills in, so its Table picker can offer
+    each table that holds a file. Fixations and Words go in ``s2``; Raw gaze's
+    block follows it in ``sections_host``, the container ``s2`` sits in.
+    """
+    tables: dict[TableKind, TableDraft] = {}
+    rows: dict[TableKind, _TableRows] = {}
+    for kind in _SCREEN_ORDER:
+        spec = _TABLES[kind]
+        # The Fixations block always renders a visible block (its
+        # `min-height`, `styles.py`) even with nothing uploaded, so each
+        # later block needs the line above it.
+        if kind is TableKind.WORDS:
+            s2.markdown(_BLOCK_GAP, unsafe_allow_html=True)
+        # Each block is its own keyed container so the uploader —
+        # `position: absolute` inside it, see `styles.py` — can center against
+        # the *whole* block's height, not just row 1's (which the uploader
+        # itself is taller than, defeating `vertical_alignment="center"`).
+        host = sections_host if kind is TableKind.RAW_GAZE else s2
+        block = host.container(key=f"wiz_map_block_{spec.prefix}")
+        if kind is TableKind.RAW_GAZE:
+            block.markdown(_BLOCK_GAP, unsafe_allow_html=True)
+        # Which export goes in this row, in EyeLink's own terms.
+        note = _row_note(block, spec)
+        # Line 1: the identity line every table opens with (`MAP_LINES`).
+        first_row = block.columns(_MAP_ROW_W, gap="small", vertical_alignment="center")
+        raw = _upload_box(
+            first_row[0].container(key=f"wiz_map_upload_{spec.prefix}"),
+            spec,
+            active=active,
+            notes_host=note,
+        )
+        tables[kind] = TableDraft(
+            kind, raw, present=not raw.empty, proposal={}, schema={}
+        )
+        if raw.empty:
+            continue
+        cells = _map_cells(block, first_row, MAP_LINES[spec.slug])
+        measures, extra = (), None
+        if kind is TableKind.WORDS:
+            # The two measure lines and the character-box line, reserved here
+            # so they sit under the box row, whatever fills first.
+            measures = tuple(
+                block.columns(MEASURE_ROW_W, gap="small", vertical_alignment="bottom")
+                for _ in MEASURE_ROWS
+            )
+            extra = block.container()
+        # Last, the table's "Extra fields to keep" picker.
+        rows[kind] = _TableRows(
+            block, cells, keep=block.container(), measures=measures, extra=extra
+        )
+    draft = WizardDraft(
+        words=tables[TableKind.WORDS],
+        fixations=tables[TableKind.FIXATIONS],
+        raw_gaze=tables[TableKind.RAW_GAZE],
+    )
+    return draft, rows
+
+
+def _render_metadata_uploads(meta_host: DeltaGenerator, *, active: bool) -> None:
+    """The participant, trial and text metadata tables: three more rows of
+    the same "left = upload, right = mapping" format Fixations/AOI/Raw gaze
+    use above, under a small **Metadata** heading. Only while
+    `active`: the collapsed *Data & mapping* review panel would otherwise
+    build the same widget keys as the 🗂️ Data page's section.
+    """
+    if not active:
+        return
+    meta_host.markdown(_BLOCK_GAP, unsafe_allow_html=True)
+    # Its own keyed container, not just `meta_host` directly —
+    # `emphasis=True` alone would read as a fourth table name beside
+    # Fixations/AOI/Raw gaze above it, rather than the section heading
+    # for the three rows below it. `styles.py` gives this specific title
+    # its own, more prominent look instead of adding a third
+    # `row_label` style shared with (and so muddying) every
+    # other caller. Confined to the left column (`_META_ROW_W[0]`, same
+    # split `_row_body` uses) and centered within it, rather than
+    # spanning — and centering across — the whole row: this heading
+    # belongs to the Participants/Trials/Texts *titles* below it, which
+    # live in that same narrow column, not to the wide mapping side.
+    meta_heading_row = meta_host.columns(
+        [_META_ROW_W[0], 1 - _META_ROW_W[0]], gap="small"
+    )
+    meta_heading = meta_heading_row[0].container(key="wiz_map_meta_heading")
+    row_label(
+        meta_heading,
+        "Metadata",
+        "Optional tables with one row per participant, trial or text. "
+        "Their columns work like fields in the data, in filters, the trial "
+        "summary, trial sorting, inspection and export.",
+        emphasis=True,
+    )
+
+    from scanpath_studio import metadata as metadata_mod
+
+    for grain in metadata_mod.Grain:
+        if grain is not metadata_mod.Grain.PARTICIPANT:
+            meta_host.markdown(_BLOCK_GAP, unsafe_allow_html=True)
+        block = meta_host.container(key=f"wiz_map_block_meta_{grain}")
+        row = block.columns(_META_ROW_W, gap="small")
+        # What the table is for, until one is attached.
+        if not st.session_state.get(metadata_mod.upload_key(grain)):
+            row[1].caption(META_ROW_CAPTIONS[grain])
+        # The wizard matches metadata once, after normalization has settled
+        # composite IDs and the readings contributed by all three tables.
+        render_metadata_section(
+            grain,
+            None,
+            host=row[1],
+            live_join=False,
+            upload_host=row[0].container(key=f"wiz_map_upload_meta_{grain}"),
+        )
+
+
+#: The identity fields after Trial ID that Fixations and Words share a row
+#: for: ``(field, label, noun counted, help)``.
+_SHARED_IDS = (
+    (
+        "participant",
+        "Participant ID",
+        "participant",
+        "The participant column, or several columns combined. Leave empty for "
+        "a single participant (Fixations) or boxes shared by all participants "
+        "(Words).",
+    ),
+    (
+        "text_id",
+        "Text ID",
+        "text",
+        "The text column, or several columns combined. If trial order was "
+        "randomized, map your item column here, since `TRIAL_INDEX` only "
+        "orders a participant's trials. Leave empty to use the Trial ID (a "
+        "repeated trial keeps the same text). When the Trial IDs differ, a "
+        "Words table with no Participant ID is matched to trials by this "
+        "column.",
+    ),
+)
+
+#: Each table's own fields after the shared identity line, in the order its
+#: stored mapping keeps them. Word ID comes first in both: the fixations
+#: table's says which AOI a fixation hit, the Words table's which AOI a row
+#: *is* — different columns, same slot, both read as identity. Then the
+#: table's own id (Fixation ID, Word text) and its features; the box is a
+#: format radio plus four coordinate selects that lay themselves out on a line
+#: of their own.
+_OWN_FIELDS = {
+    TableKind.FIXATIONS: ("word_id", "fixation_id", "x", "y", "timestamp", "duration"),
+    TableKind.WORDS: ("word_id", "text", "line", "box"),
+}
+
+
+def _map_core_tables(
+    draft: WizardDraft,
+    rows: dict[TableKind, _TableRows],
+    counts_host: DeltaGenerator,
+) -> None:
+    """Fixations' and Words' pickers, into the cells reserved under each
+    upload: the identity line the two share, then each table's own fields.
+
+    No per-block validation warnings: a required field that is empty turns red
+    in place the moment ✅ Add dataset is pressed, and is listed above it — a
+    sentence below the row would be a third copy.
+    """
+    core = draft.core
+    # Line 1: Trial ID · Participant ID · Text ID · Screen ID.
+    disjoint_trials = _wizard_trial_step(core, rows)
+    # Screen ID (multipart trials) — a simple per-table field, not a
+    # composite like Trial/Participant/Text, so it goes straight through
+    # `_map_section` rather than `_render_identity_field`. Screen order
+    # (`screen_index`) has no field on this screen: order within a
+    # multipart trial comes from it when it is mapped and from first
+    # appearance when it is not (multipart.normalize_screen_identity), so
+    # the column stays auto-detected.
+    for table in core:
+        table.map_fields(rows[table.kind].cells["screen_id"], ["screen_id"])
+    for field_key, label, noun, help_text in _SHARED_IDS:
+        _wizard_participant_text_step(field_key, label, noun, help_text, core, rows)
+    # A Words table with no Participant ID is stimulus-level and
+    # attaches by Text ID when the trial ids differ, so disjoint trial ids
+    # are no mapping error there: the join is stated (or refused) above
+    # Add dataset instead.
+    if disjoint_trials and draft.words.schema.get("participant"):
+        counts_host.warning(disjoint_trials)
+    for table in core:
+        for key in _OWN_FIELDS[table.kind]:
+            table.map_fields(rows[table.kind].cells[key], [key])
+    if draft.words.present:
+        _map_word_extras(draft.words, rows[TableKind.WORDS])
+
+
+def _map_word_extras(words: TableDraft, rows: _TableRows) -> None:
+    """The Words table's lines under its box: the reading measures, then the
+    merge-characters switch."""
+    # The reading measures, two lines named once. Each is an optional field
+    # seeded from its EyeLink name, so an IA report maps them all without a
+    # click and a report without them leaves the lines empty rather than
+    # hiding them behind a switch. No name in the row's first column: on this
+    # screen it holds the AOI uploader, centred on the whole block, and a
+    # label there would print over the file card. Each field names its
+    # measure.
+    for row, keys in zip(rows.measures, MEASURE_ROWS):
+        for cell, key in zip(row[1:], keys):
+            words.map_fields(cell, [key])
+    # Line 3 of the AOI block. One row per *character* is a fact about this
+    # table, so the question sits with the fields that describe it, not in a
+    # later section the user reads after they have stopped thinking about the
+    # AOI file. Indented to where the pickers above start (`_row_body`), not
+    # the row-name label — this line has no name of its own, it describes the
+    # AOI table above it.
+    aoi_extra = _row_body(rows.extra)
+    if switch(
+        aoi_extra,
+        "toggle",
+        "Merge character boxes into word boxes",
+        key="wizard_aggregate_char_boxes",
+        help="For a Words table with one row per *character* (e.g. Chinese "
+        "or Japanese): merge the characters sharing a Trial ID and "
+        "Word ID into one word box.",
+    ):
+        # Only relevant once aggregating — a table whose rows are grouped into
+        # sub-screen blocks that each restart their own word numbering (e.g. a
+        # comprehension question's answer blocks) needs to say so, or two
+        # blocks' word 0 would silently merge into one box (see
+        # data.aggregate_char_boxes).
+        words.map_fields(aoi_extra, ["block"])
+        return
+    # Rows of one word at different positions are what the switch is for, so
+    # it says so when the table has them.
+    several = _c_words_with_several_boxes(
+        words.raw, words.schema, frame_fingerprint(words.raw), _schema_key(words.schema)
+    )
+    if several:
+        aoi_extra.caption(
+            merge_boxes_hint(several, screen_mapped=bool(words.schema.get("screen_id")))
+        )
+
+
+def _estimate_canvas(draft: WizardDraft) -> tuple[int, int]:
+    """The *Estimate from data* screen size for the mapped tables.
+
+    The estimate needs canonical coordinates, and nothing is normalized yet —
+    it projects the mapped geometry columns rather than hand over the raw
+    upload, whose `IA_LEFT` / `CURRENT_FIX_X` it cannot read."""
+    words = draft.words.raw if draft.words.present else None
+    fixations = draft.fixations.raw if draft.fixations.present else None
+    return _c_estimate_canvas(
+        words,
+        draft.words.mapping(),
+        fixations,
+        draft.fixations.mapping(),
+        (frame_fingerprint(words), frame_fingerprint(fixations)),
+        (
+            _geometry_key(draft.words.mapping(), _WORD_GEOMETRY_FIELDS),
+            _geometry_key(draft.fixations.mapping(), _FIX_GEOMETRY_FIELDS),
+        ),
+    )
+
+
+def _dropped_columns(table: TableDraft, keep: dict[str, set[str] | None]) -> list[str]:
+    """The source columns ``table`` loses at normalization: what its kept
+    columns leave out, or, for raw gaze, what its mapping does."""
+    if not table.present:
+        return []
+    if table.kind is TableKind.RAW_GAZE:
+        return dropped_columns(table.raw, schema=table.schema)
+    return dropped_columns(table.raw, keep=keep[table.kind.value])
 
 
 def _render_data_setup(active: bool) -> _UploadResult:
@@ -4346,25 +4859,12 @@ def _render_data_setup(active: bool) -> _UploadResult:
         return _render_multipleye_setup(body, s1, active, _part)
     if active:
         _render_start_from(s1)
-    # Uploading and mapping share the "data" part: the identity/geometry
-    # sections and each table's own upload+mapping row render straight into
-    # `s1`. `s_map` names the mapping half in the code that follows, even
-    # though the two share one heading.
-    s_map = s1
-
     # === Data tables & column mapping: intro note ======================================
     # The run-locally tip keeps its always-created container: a *conditional*
     # child here shifts the element tree mid-parse and Streamlit leaves a
     # greyed-out ghost of the whole upload group on screen.
     intro = s1.container()
-    core_uploaded = bool(
-        st.session_state.get("col_map_fix_upload")
-        or st.session_state.get("col_map_words_upload")
-    )
-    already_uploaded = core_uploaded or bool(
-        st.session_state.get("col_map_raw_gaze_upload")
-    )
-    if active and not already_uploaded:
+    if active and not _uploads_attached():
         # A small caption near the part title, not a boxed alert — the
         # three tables below say the same thing at their own titles' hover, this
         # is just the nudge to open with.
@@ -4406,183 +4906,22 @@ def _render_data_setup(active: bool) -> _UploadResult:
             # mid-upload (see `wizard_watch`).
             intro.caption(f"{ICONS['info']} {HOSTED_CONNECTION_NOTE}", width="content")
 
-    # The size/type line `st.file_uploader` prints under its own dropzone
-    # ("5GB per file • CSV, TSV, …") doesn't fit this narrow column —
-    # `styles.py` hides it there, so it needs to survive somewhere:
-    # appended to `help_text`, which already reaches both the title's hover
-    # tooltip and the uploader's own accessible help.
-    _upload_types_note = upload_types_note()
-
-    def upload_box(
-        host,
-        *,
-        label,
-        help_text,
-        prefix,
-        multi,
-        noun,
-        kind=None,
-        short_label=None,
-        notes_host=None,
-    ):
-        # The title reads like every mapping field's — dotted underline, the
-        # description on hover (`.sps-fhelp`) — instead of Streamlit's own
-        # label + native (~1s) help tooltip. `short_label` is what actually
-        # shows — the narrow row-name column this renders into is too tight
-        # for "Fixations table(s)", which would ellipsise. The accessible name
-        # and the uploader's own tooltip still carry the full
-        # `label`/`help_text`.
-        row_label(host, short_label or label, help_text, emphasis=True)
-        frame = app._read_uploaded_frame(
-            uploader_label=label,
-            upload_help=help_text,
-            state_prefix=prefix,
-            multi=multi,
-            container=host,
-            kind=kind,
-            label_visibility="collapsed",
-            messages=notes_host,
-        )
-        if not frame.empty:
-            # The upload parses only the columns the mapping needs, so the frame's
-            # own width is the *plan*, not the file's. Count the header, which
-            # is what the user is being asked to check against their export.
-            n_columns = len(app._uploaded_header(prefix)) or len(frame.columns)
-            # A small caption, like the metadata tables' own "✓ N identified",
-            # not a full-width banner. The preview trigger and the count sit in
-            # one `stats` container (`styles.py` turns it into a packed flex
-            # row, the same trick `railbtn_*` uses) rather than `st.columns` —
-            # a ratio-based column always reserves its ratio's share of the row
-            # even once its content is `width="content"`-sized, which would
-            # leave a gap between the icon-sized button and the text.
-            stats = host.container(key=f"wiz_upload_stats_{prefix}")
-            if active:
-                # A popover, not a hover-only reveal: `st.dataframe`'s canvas
-                # grid (glide-data-grid) sizes itself once at mount via
-                # ResizeObserver and never recovers from mounting inside a
-                # zero-size/hidden box, so it would stay blank even once
-                # "shown". Streamlit doesn't render a popover's body at all
-                # until opened, so the grid always mounts visible.
-                # Icon-only trigger, matching the rail's other icon-only
-                # popovers (⇅, ✏️); its label names it for screen readers, and
-                # `styles.py` clips it.
-                preview = stats.popover(
-                    "Preview the first rows",
-                    icon=ICONS["preview"],
-                    width="content",
-                    wrap=True,
-                    help="Preview — first rows",
-                    key=f"iconpop_preview_{prefix}",
-                )
-                preview.caption("First rows:")
-                preview.dataframe(frame.head(), width="stretch", hide_index=True)
-            # Two short lines, not one that has to wrap mid-count in this
-            # narrow column — and no leading "✓", which reads as a stray mark
-            # on a line of its own.
-            counts = stats.container(key=f"wiz_upload_counts_{prefix}")
-            counts.caption(plural(len(frame), noun))
-            counts.caption(plural(n_columns, "column"))
-            # A zip holding both EyeLink reports reads only the ones
-            # this row takes — say which, and where the rest go.
-            # Drawn beside the row (`notes_host`), not in this narrow column.
-            for note in app.upload_zip_notes(
-                st.session_state.get(f"{prefix}_upload"), kind
-            ):
-                (notes_host or host).caption(f"{ICONS['info']} {note}")
-        return frame
-
-    # None of the six tables upload at the top of this part — each has its own
-    # uploader further down, in its own mapping row (see
-    # `row_fix`/`row_words`/`rg_row1`/`_render_metadata_uploads` below), in
-    # place of that table's row-name label. `raw_fix`/`raw_words`/`raw_gaze`
-    # are placeholders until those rows render; the top of this part holds
-    # only the intro note.
-    raw_fix, raw_words, raw_gaze = pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
-
-    def _render_metadata_uploads() -> None:
-        """The participant, trial and text metadata tables: three more rows of
-        the same "left = upload, right = mapping" format Fixations/AOI/Raw gaze
-        use above, under a small **Metadata** heading. Only while
-        `active`: the collapsed *Data & mapping* review panel would otherwise
-        build the same widget keys as the 🗂️ Data page's section.
-        """
-        if not active:
-            return
-        meta_host.markdown(
-            '<div class="sps-wiz-blockgap"></div>', unsafe_allow_html=True
-        )
-        # Its own keyed container, not just `meta_host` directly —
-        # `emphasis=True` alone would read as a fourth table name beside
-        # Fixations/AOI/Raw gaze above it, rather than the section heading
-        # for the three rows below it. `styles.py` gives this specific title
-        # its own, more prominent look instead of adding a third
-        # `row_label` style shared with (and so muddying) every
-        # other caller. Confined to the left column (`_META_ROW_W[0]`, same
-        # split `_row_body` uses) and centered within it, rather than
-        # spanning — and centering across — the whole row: this heading
-        # belongs to the Participants/Trials/Texts *titles* below it, which
-        # live in that same narrow column, not to the wide mapping side.
-        meta_heading_row = meta_host.columns(
-            [_META_ROW_W[0], 1 - _META_ROW_W[0]], gap="small"
-        )
-        meta_heading = meta_heading_row[0].container(key="wiz_map_meta_heading")
-        row_label(
-            meta_heading,
-            "Metadata",
-            "Optional tables with one row per participant, trial or text. "
-            "Their columns work like fields in the data, in filters, the trial "
-            "summary, trial sorting, inspection and export.",
-            emphasis=True,
-        )
-
-        from scanpath_studio import metadata as metadata_mod
-
-        for grain in metadata_mod.Grain:
-            if grain is not metadata_mod.Grain.PARTICIPANT:
-                meta_host.markdown(
-                    '<div class="sps-wiz-blockgap"></div>', unsafe_allow_html=True
-                )
-            block = meta_host.container(key=f"wiz_map_block_meta_{grain}")
-            row = block.columns(_META_ROW_W, gap="small")
-            # What the table is for, until one is attached.
-            if not st.session_state.get(metadata_mod.upload_key(grain)):
-                row[1].caption(META_ROW_CAPTIONS[grain])
-            # The wizard matches metadata once, after normalization has settled
-            # composite IDs and the readings contributed by all three tables.
-            render_metadata_section(
-                grain,
-                None,
-                host=row[1],
-                live_join=False,
-                upload_host=row[0].container(key=f"wiz_map_upload_meta_{grain}"),
-            )
-
     # === Data tables & column mapping: per-table upload + mapping rows ================
 
     # This screen's dropdowns hold column names, so their option lists
     # get to be wider than the selects they drop from (see the docstring — it is
     # per-screen because the menu is portalled out of our DOM and cannot be
     # scoped any other way).
-    s_map.markdown(mapping_menu_css(), unsafe_allow_html=True)
+    s1.markdown(mapping_menu_css(), unsafe_allow_html=True)
 
-    # Reserve-then-fill, in reading order: the mapping sections, then the
-    # counts that have no picker cell of their own (`id_extras`), then the
-    # footer.
-    sections_host = s_map.container()
-    counts_host = s_map.container()
+    # Reserve-then-fill, in reading order: the tables' blocks, then under them
+    # the warning that Fixations and Words share no Trial ID
+    # (`_map_core_tables`).
+    sections_host = s1.container()
+    counts_host = s1.container()
 
     # No heading: the part title above already says what this is.
     s2 = sections_host.container()
-
-    # Each table's own uploader sits in its row-name column, so the row — and
-    # its uploader — has to exist before we know whether that table has data.
-    # Fixations then AOI always render, in that fixed order, each resolving
-    # `has_fix`/`has_words` and reserving its own feature/keep rows
-    # immediately (a table's rows stay adjacent, not batched by kind) before
-    # the next table's row begins.
-    cells = {}
-    extra_rows = {}
-    keep_rows = {}
 
     # "Derive columns from text" is the first thing in this part — reserved
     # here (screen order is creation order) and filled in further down, once
@@ -4590,134 +4929,32 @@ def _render_data_setup(active: bool) -> _UploadResult:
     # from.
     derive_host = s2.container()
     derive_gap = s2.container()
-
-    # Each table's own block (row 1 + row 2 + keep-picker) is wrapped in its
-    # own container so the uploader — `position: absolute` inside it, see
-    # `styles.py` — can center against the *whole* block's height, not just
-    # row 1's (which the uploader itself is taller than, defeating
-    # `vertical_alignment="center"` on row 1 alone).
-    fix_block = s2.container(key="wiz_map_block_col_map_fix")
-    # Which export goes in this row, in EyeLink's own terms.
-    fix_note = _row_note(fix_block, "fixations", "col_map_fix")
-    row_fix = fix_block.columns(_MAP_ROW_W, gap="small", vertical_alignment="center")
-    raw_fix = upload_box(
-        row_fix[0].container(key="wiz_map_upload_col_map_fix"),
-        label="Fixations table(s)",
-        short_label="Fixations",
-        help_text="One row per fixation (EyeLink Fixation Report). You can "
-        "upload several files. " + _upload_types_note,
-        prefix="col_map_fix",
-        multi=True,
-        noun="fixation",
-        kind="fixations",
-        notes_host=fix_note,
-    )
-    has_fix = not raw_fix.empty
-    if has_fix:
-        cells["fix"] = _map_cells(fix_block, row_fix, MAP_LINES["fix"])
-        keep_rows["fix"] = fix_block.container()
-
-    s2.markdown('<div class="sps-wiz-blockgap"></div>', unsafe_allow_html=True)
-    words_block = s2.container(key="wiz_map_block_col_map_words")
-    words_note = _row_note(words_block, "words", "col_map_words")
-    row_words = words_block.columns(
-        _MAP_ROW_W, gap="small", vertical_alignment="center"
-    )
-    raw_words = upload_box(
-        row_words[0].container(key="wiz_map_upload_col_map_words"),
-        label=f"{WORDS_TABLE_LABEL} table(s)",
-        short_label=WORDS_TABLE_LABEL,
-        help_text="One row per word box (EyeLink Interest Area Report). You can "
-        "upload several files. " + _upload_types_note,
-        prefix="col_map_words",
-        kind="words",
-        multi=True,
-        noun="word",
-        notes_host=words_note,
-    )
-    has_words = not raw_words.empty
-    if has_words:
-        cells["words"] = _map_cells(words_block, row_words, MAP_LINES["words"])
-        # The two measure lines, reserved here so they sit under the
-        # box row and above the character-AOI toggle, whatever fills first.
-        measure_rows = [
-            words_block.columns(MEASURE_ROW_W, gap="small", vertical_alignment="bottom")
-            for _ in MEASURE_ROWS
-        ]
-        extra_rows["words"] = words_block.container()
-        keep_rows["words"] = words_block.container()
-
-    # The raw-gaze block's upload, here rather than further down where its
-    # pickers are drawn: *Derive columns from text* runs before those pickers
-    # and has to see this table too, or its Table picker could never offer Raw
-    # gaze. `s3` is created after `s2`, so it draws below the Fixations and AOI
-    # blocks.
-    # The raw-gaze block: the same "name column + evenly split pickers" grid as
-    # the Fixations/AOI blocks above. Its uploader sits in row 1's name column,
-    # so — like Fixations/AOI above — row 1 always renders (there is nowhere
-    # else to upload); row 2 and everything below only once there is something
-    # to map. Keyed like `fix_block`/`words_block` above — the raw-gaze
-    # uploader centers against this whole block's height too.
-    s3 = sections_host.container(key="wiz_map_block_col_map_raw_gaze")
-    # Reserved here, right after `s3` (raw gaze) — a sibling of `s2`/
-    # `s3` in `sections_host`, so whatever `_render_metadata_uploads` fills
-    # into it later lands after all three main tables' rows in the DOM,
-    # regardless of how late in the script it actually runs.
+    draft, rows = _render_table_rows(s2, sections_host, active=active)
+    # After all three tables' blocks, so whatever `_render_metadata_uploads`
+    # fills into it later lands under them, however late it runs.
     meta_host = sections_host.container()
-    # Unconditional: the Fixations/AOI blocks above always render a visible
-    # block (their `min-height`, `styles.py`) even with nothing uploaded, so
-    # raw gaze is never the first block and always needs the line above it.
-    s3.markdown('<div class="sps-wiz-blockgap"></div>', unsafe_allow_html=True)
-    rg_note = _row_note(s3, "raw_gaze", "col_map_raw_gaze")
-    # Line 1: the identity line every table opens with (`MAP_LINES`).
-    rg_row1 = s3.columns(_MAP_ROW_W, gap="small", vertical_alignment="center")
-    raw_gaze = upload_box(
-        rg_row1[0].container(key="wiz_map_upload_col_map_raw_gaze"),
-        label="Raw gaze table (optional)",
-        short_label="Raw gaze",
-        # Raw gaze can be the dataset's only table, not just an
-        # overlay — and nothing is derived from it, which is worth saying
-        # before someone uploads samples expecting fixations back.
-        help_text="Gaze samples (one file), drawn under the fixations or as the "
-        "dataset's only table. The app does not detect fixations from it. "
-        + _upload_types_note,
-        prefix="col_map_raw_gaze",
-        multi=False,
-        noun="gaze point",
-        notes_host=rg_note,
-    )
 
-    # Everything below renders even with nothing uploaded — every
-    # `has_words`/`has_fix`/`raw_gaze.empty` guard tolerates all three tables
-    # being empty (the same guards the raw-gaze-only path needs), so there is
-    # nothing to special-case.
-    prop_w = (
-        _c_propose_word_schema(raw_words, frame_fingerprint(raw_words))
-        if has_words
-        else {}
-    )
-    prop_f = (
-        _c_propose_fix_schema(raw_fix, frame_fingerprint(raw_fix)) if has_fix else {}
-    )
-    word_schema: dict = {}
-    fix_schema: dict = {}
+    # Everything below renders even with nothing uploaded — every guard
+    # tolerates all three tables being empty (the same guards the
+    # raw-gaze-only path needs), so there is nothing to special-case.
+    #
+    # Fixations and Words are proposed from the files as uploaded: the columns
+    # *Derive columns from text* makes reach their identity fields through
+    # `_derived_id_proposals`.
+    draft = draft.with_table(_proposed(draft.words))
+    draft = draft.with_table(_proposed(draft.fixations))
+    # What the files themselves held — a mapped column outside it was made from
+    # the file names, which Share → Code has to name (its loader has no such
+    # step). Read before the derive step below adds its columns.
+    uploaded_columns = {d.kind.value: set(map(str, d.raw.columns)) for d in draft}
 
     # Column derivation must run *before* the identifier pickers so the
     # derived columns are mappable below. It renders inline, not behind a
     # popover, and any non-empty table is reason enough to offer it — it
-    # derives from any uploaded column. It needs the Fixations/AOI uploads
-    # above to already exist, which by this point in the script they do — but
-    # it *renders* above them, into `derive_host`/`derive_gap`, reserved before
-    # either row so screen order puts it first regardless of fill order.
-    # What the files themselves held — a mapped column outside it was made from
-    # the file names, which Share → Code has to name (its loader has no such
-    # step). Read before the derive step below adds its columns.
-    uploaded_columns = {
-        "words": set(map(str, raw_words.columns)),
-        "fixations": set(map(str, raw_fix.columns)),
-        "raw_gaze": set(map(str, raw_gaze.columns)),
-    }
-    if has_words or has_fix or not raw_gaze.empty:
+    # derives from any uploaded column. It *renders* above the uploads, into
+    # `derive_host`/`derive_gap`, reserved before either row so screen order
+    # puts it first regardless of fill order.
+    if not draft.nothing_uploaded:
         # The same nudge the top of the part shows before anything is
         # uploaded, repeated here above "Derive columns from text" — once one
         # table is in, this is the next thing on
@@ -4727,307 +4964,52 @@ def _render_data_setup(active: bool) -> _UploadResult:
         derive_host.caption(
             f"{ICONS['upload']} Each table is optional; the dataset needs at least one."
         )
-        raw_words, raw_fix, raw_gaze = _wizard_filename_derive(
-            derive_host,
-            raw_words,
-            raw_fix,
-            raw_gaze,
-        )
-        derive_gap.markdown(
-            '<div class="sps-wiz-blockgap"></div>', unsafe_allow_html=True
-        )
+        draft = _wizard_filename_derive(derive_host, draft)
+        derive_gap.markdown(_BLOCK_GAP, unsafe_allow_html=True)
 
-    if has_words or has_fix:
-        # `_render_identity_field` takes its cells in (fixations, AOI) order.
-        def _cells_for(field: str) -> list:
-            return [cells[s][field] for s in ("fix", "words") if s in cells]
+    if draft.core:
+        _map_core_tables(draft, rows, counts_host)
 
-        id_extras = counts_host
-        # Line 1: Trial ID · Participant ID · Text ID · Screen ID.
-        disjoint_trials = _wizard_trial_step(
-            s2,
-            raw_words,
-            raw_fix,
-            prop_w,
-            prop_f,
-            word_schema,
-            fix_schema,
-            has_words,
-            has_fix,
-            cells=_cells_for("trial"),
-        )
-        # Screen ID (multipart trials) — a simple per-table field, not a
-        # composite like Trial/Participant/Text, so it goes straight through
-        # `_map_section` rather than `_render_identity_field`. Screen order
-        # (`screen_index`) has no field on this screen: order within a
-        # multipart trial comes from it when it is mapped and from first
-        # appearance when it is not (multipart.normalize_screen_identity), so
-        # the column stays auto-detected.
-        screen_specs = (
-            ("fix", raw_fix, FIX_FIELD_SPECS, prop_f, fix_schema, has_fix),
-            ("words", raw_words, WORD_FIELD_SPECS, prop_w, word_schema, has_words),
-        )
-        for slug, raw, specs, proposal, schema, present in screen_specs:
-            if not present or slug not in cells:
-                continue
-            schema.update(
-                _map_section(
-                    raw,
-                    specs,
-                    proposal,
-                    f"col_map_{slug}",
-                    cells[slug]["screen_id"],
-                    ["screen_id"],
-                )
-            )
-        _wizard_participant_text_step(
-            "participant",
-            "Participant ID",
-            "participant",
-            "The participant column, or several columns combined. Leave empty for "
-            "a single participant (Fixations) or boxes shared by all participants "
-            "(Words).",
-            s2,
-            raw_words,
-            raw_fix,
-            prop_w,
-            prop_f,
-            word_schema,
-            fix_schema,
-            has_words,
-            has_fix,
-            cells=_cells_for("participant"),
-            extras_host=id_extras,
-        )
-        _wizard_participant_text_step(
-            "text_id",
-            "Text ID",
-            "text",
-            "The text column, or several columns combined. If trial order was "
-            "randomized, map your item column here, since `TRIAL_INDEX` only "
-            "orders a participant's trials. Leave empty to use the Trial ID (a "
-            "repeated trial keeps the same text). When the Trial IDs differ, a "
-            "Words table with no Participant ID is matched to trials by this "
-            "column.",
-            s2,
-            raw_words,
-            raw_fix,
-            prop_w,
-            prop_f,
-            word_schema,
-            fix_schema,
-            has_words,
-            has_fix,
-            cells=_cells_for("text_id"),
-            extras_host=id_extras,
-        )
-        # A Words table with no Participant ID is stimulus-level and
-        # attaches by Text ID when the trial ids differ, so disjoint trial ids
-        # are no mapping error there: the join is stated (or refused) above
-        # Add dataset instead.
-        if disjoint_trials and word_schema.get("participant"):
-            id_extras.warning(disjoint_trials)
-        # Word ID — the fixations table's own `word_id` says which AOI a
-        # fixation hit; the Words table's is which AOI a row *is*. Different
-        # columns, same slot: both tables read it as identity.
-        for slug, raw, specs, proposal, schema, present in screen_specs:
-            if not present or slug not in cells:
-                continue
-            schema.update(
-                _map_section(
-                    raw,
-                    specs,
-                    proposal,
-                    f"col_map_{slug}",
-                    cells[slug]["word_id"],
-                    ["word_id"],
-                )
-            )
-        # Each table's own id: Fixation ID for Fixations, Word text
-        # for AOI.
-        if has_fix:
-            fix_schema.update(
-                _map_section(
-                    raw_fix,
-                    FIX_FIELD_SPECS,
-                    prop_f,
-                    "col_map_fix",
-                    cells["fix"]["fixation_id"],
-                    ["fixation_id"],
-                )
-            )
-        if has_words:
-            word_schema.update(
-                _map_section(
-                    raw_words,
-                    WORD_FIELD_SPECS,
-                    prop_w,
-                    "col_map_words",
-                    cells["words"]["text"],
-                    ["text"],
-                )
-            )
+    # Raw gaze is proposed after the derivation, so a derived column named like
+    # one of its fields is proposed for it.
+    draft = draft.with_table(_proposed(draft.raw_gaze))
+    if draft.raw_gaze.present:
+        # Its lines (`MAP_LINES`), with no Duration: raw gaze has no such concept.
+        for key, cell in rows[TableKind.RAW_GAZE].cells.items():
+            draft.raw_gaze.map_fields(cell, [key])
 
-        # The table's own features, filled into the cells reserved above so
-        # they sit directly under that table's identity line.
-        # No per-block validation warnings here: a required field that is
-        # empty turns red in place the moment ✅ Add dataset is pressed, and is
-        # listed above it — a sentence below the row would be a third copy.
-        if has_fix:
-            for key in ("x", "y", "timestamp", "duration"):
-                fix_schema.update(
-                    _map_section(
-                        raw_fix,
-                        FIX_FIELD_SPECS,
-                        prop_f,
-                        "col_map_fix",
-                        cells["fix"][key],
-                        [key],
-                    )
-                )
-        if has_words:
-            # Line index beside the word's own ids; the box (a format radio
-            # plus four coordinate selects that lay themselves out) on a line
-            # of its own.
-            for key in ("line", "box"):
-                word_schema.update(
-                    _map_section(
-                        raw_words,
-                        WORD_FIELD_SPECS,
-                        prop_w,
-                        "col_map_words",
-                        cells["words"][key],
-                        [key],
-                    )
-                )
-            # The reading measures, two lines named once. Each is an
-            # optional field seeded from its EyeLink name, so an IA report maps
-            # them all without a click and a report without them leaves the
-            # lines empty rather than hiding them behind a switch.
-            # No name in the row's first column: on this screen it holds the
-            # AOI uploader, centred on the whole block, and a label there
-            # would print over the file card. Each field names its measure.
-            for row, keys in zip(measure_rows, MEASURE_ROWS):
-                for cell, key in zip(row[1:], keys):
-                    word_schema.update(
-                        _map_section(
-                            raw_words,
-                            WORD_FIELD_SPECS,
-                            prop_w,
-                            "col_map_words",
-                            cell,
-                            [key],
-                        )
-                    )
-            # Line 3 of the AOI block. One row per *character* is a fact about
-            # this table, so the question sits with the fields that describe
-            # it, not in a later section the user reads after they have stopped
-            # thinking about the AOI file. Indented to where the pickers above
-            # start (`_row_body`), not the row-name
-            # label — this line has no name of its own, it describes the AOI
-            # table above it.
-            aoi_extra = _row_body(extra_rows["words"])
-            aggregate_char_boxes_on = switch(
-                aoi_extra,
-                "toggle",
-                "Merge character boxes into word boxes",
-                key="wizard_aggregate_char_boxes",
-                help="For a Words table with one row per *character* (e.g. Chinese "
-                "or Japanese): merge the characters sharing a Trial ID and "
-                "Word ID into one word box.",
-            )
-            # Only relevant once aggregating — a table whose rows are
-            # grouped into sub-screen blocks that each restart their own word
-            # numbering (e.g. a comprehension question's answer blocks) needs
-            # to say so, or two blocks' word 0 would silently merge into one
-            # box (see data.aggregate_char_boxes).
-            if aggregate_char_boxes_on:
-                word_schema.update(
-                    _map_section(
-                        raw_words,
-                        WORD_FIELD_SPECS,
-                        prop_w,
-                        "col_map_words",
-                        aoi_extra,
-                        ["block"],
-                    )
-                )
-            else:
-                # Rows of one word at different positions are what the switch
-                # is for, so it says so when the table has them.
-                several = _c_words_with_several_boxes(
-                    raw_words,
-                    word_schema,
-                    frame_fingerprint(raw_words),
-                    _schema_key(word_schema),
-                )
-                if several:
-                    aoi_extra.caption(
-                        merge_boxes_hint(
-                            several, screen_mapped=bool(word_schema.get("screen_id"))
-                        )
-                    )
+    # Each table's "Extra fields to keep" decision sits directly under that
+    # table's own mapping, in the row reserved for it. Raw gaze's offers every
+    # unmapped column as a plain extra: there is no raw-gaze equivalent of
+    # `saccade_amplitude` common enough to earn a canonical name
+    # (`normalize_raw_gaze` carries the kept columns through,
+    # `data._carry_extra_columns`).
+    kept: dict[TableKind, set] = {d.kind: set() for d in draft}
+    filter_fields: list = []
+    for d in draft:
+        if d.present:
+            kept[d.kind], meta_fields = _wizard_table_keep_picker(rows[d.kind].keep, d)
+            filter_fields += meta_fields
+    # The same dest field (e.g. "difficulty") can legitimately come from two
+    # tables — `_wizard_table_keep_picker` decides per table, so de-dup here,
+    # order-preserving.
+    st.session_state["wizard_filter_fields"] = list(dict.fromkeys(filter_fields))
 
-    # The raw-gaze pickers and everything after render even with nothing
-    # uploaded — the guards below tolerate all three tables being empty.
-    nothing_uploaded = raw_words.empty and raw_fix.empty and raw_gaze.empty
-    prop_g = (
-        _c_propose_raw_gaze_schema(raw_gaze, frame_fingerprint(raw_gaze))
-        if not raw_gaze.empty
-        else {}
-    )
-    if not raw_gaze.empty:
-        # X · Y · Timestamp — no Duration, raw gaze has no such concept.
-        rg_cells = _map_cells(s3, rg_row1, MAP_LINES["raw_gaze"])
-        raw_gaze_schema: dict = {}
-        for key, cell in rg_cells.items():
-            raw_gaze_schema.update(
-                _map_section(
-                    raw_gaze,
-                    RAW_GAZE_FIELD_SPECS,
-                    prop_g,
-                    "col_map_raw_gaze",
-                    cell,
-                    [key],
-                )
-            )
-        # The same per-table "extra fields to keep" picker Fixations/AOI have
-        # (`normalize_raw_gaze` carries the kept columns through,
-        # `data._carry_extra_columns`), with no registry of known-optional
-        # fields to offer (there is no raw-gaze equivalent of
-        # `saccade_amplitude` common enough to earn a canonical name) —
-        # every unmapped column is offered as a plain extra to keep.
-        rg_kept, rg_meta = _wizard_table_keep_picker(
-            s3.container(),
-            raw_gaze,
-            raw_gaze_schema,
-            [],
-            "col_map_raw_gaze",
-            noun="Raw gaze",
-        )
-    else:
-        raw_gaze_schema = {}
-        rg_kept, rg_meta = set(), []
-
-    groups = []
-    if has_words:
-        groups.append(
-            ("Words table", "col_map_words", mapping_blockers("words", word_schema))
-        )
-    if has_fix:
-        groups.append(
-            ("Fixations", "col_map_fix", mapping_blockers("fixations", fix_schema))
-        )
-    raw_issues = (
-        mapping_blockers("raw_gaze", raw_gaze_schema) if not raw_gaze.empty else []
-    )
-    raw_gaze_problems = [issue.message for issue in raw_issues]
-    if not has_words and not has_fix and raw_issues:
-        groups.append(("Raw gaze", "col_map_raw_gaze", raw_issues))
+    issues = {
+        d.kind: mapping_blockers(d.kind.value, d.schema) for d in draft if d.present
+    }
+    # Raw gaze holds up the add only as the dataset's one table; beside the
+    # others a broken raw-gaze mapping leaves it out, with a warning.
+    raw_gaze_problems = [issue.message for issue in issues.get(TableKind.RAW_GAZE, [])]
+    groups = [
+        (d.spec.title, d.spec.prefix, issues[d.kind])
+        for d in draft
+        if d.present and (d.kind is not TableKind.RAW_GAZE or not draft.core)
+    ]
     problems = [
-        f"{label}: " + "; ".join(issue.message for issue in issues)
-        for label, _, issues in groups
-        if issues
+        f"{label}: " + "; ".join(issue.message for issue in found)
+        for label, _, found in groups
+        if found
     ]
     st.session_state["_wizard_problems_last"] = list(problems)
 
@@ -5036,47 +5018,12 @@ def _render_data_setup(active: bool) -> _UploadResult:
     # genuinely missing required field turns red and is listed above ✅ Add
     # dataset.
 
-    # Each table's "Extra fields to keep" decision sits directly under that
-    # table's own mapping (the `keep_rows[slug]` containers reserved above), so
-    # there is nothing left to render at this point except collect the
-    # tables' results.
-    keep_by_prefix: dict = {}
-    filter_fields: list = []
-    if has_words:
-        kept, meta = _wizard_table_keep_picker(
-            keep_rows["words"],
-            raw_words,
-            word_schema,
-            WORD_OPTIONAL_FIELDS,
-            "col_map_words",
-            noun=WORDS_TABLE_LABEL,
-        )
-        keep_by_prefix["col_map_words"] = kept
-        filter_fields += meta
-    if has_fix:
-        kept, meta = _wizard_table_keep_picker(
-            keep_rows["fix"],
-            raw_fix,
-            fix_schema,
-            FIX_OPTIONAL_FIELDS,
-            "col_map_fix",
-            noun="Fixations",
-        )
-        keep_by_prefix["col_map_fix"] = kept
-        filter_fields += meta
-    keep_by_prefix["col_map_raw_gaze"] = rg_kept
-    filter_fields += rg_meta
-    # The same dest field (e.g. "difficulty") can legitimately come from both
-    # tables — `_wizard_table_keep_picker` decides per table, so de-dup here,
-    # order-preserving.
-    st.session_state["wizard_filter_fields"] = list(dict.fromkeys(filter_fields))
-
     # The participant, trial and text metadata tables render as three more
     # rows of this same part — they are uploads, and they belong with the
     # others. Called down here, after the identity pickers have resolved the
     # real mapping, so the join report reads the up-to-date
     # schema rather than the `{}` an earlier call would have had to use.
-    _render_metadata_uploads()
+    _render_metadata_uploads(meta_host, active=active)
 
     # "Recording setup" is its own numbered part.
     s_setup = _part("setup")
@@ -5090,33 +5037,13 @@ def _render_data_setup(active: bool) -> _UploadResult:
             + ". Check it below."
         )
 
-    # The estimate needs canonical coordinates, and nothing is
-    # normalized yet — project the mapped geometry columns rather than hand over
-    # the raw upload, whose `IA_LEFT` / `CURRENT_FIX_X` it cannot read.
-    def _estimate() -> tuple[int, int]:
-        words = raw_words if has_words else None
-        fixations = raw_fix if has_fix else None
-        return _c_estimate_canvas(
-            words,
-            word_schema if has_words else None,
-            fixations,
-            fix_schema if has_fix else None,
-            (frame_fingerprint(words), frame_fingerprint(fixations)),
-            (
-                _geometry_key(
-                    word_schema if has_words else None, _WORD_GEOMETRY_FIELDS
-                ),
-                _geometry_key(fix_schema if has_fix else None, _FIX_GEOMETRY_FIELDS),
-            ),
-        )
-
     setup_snapshot = _wizard_setup_step(
         s_setup,
-        raw_words,
-        raw_fix,
-        has_boxes=has_words,
-        estimate=_estimate,
-        has_data=has_words or has_fix,
+        draft.words.raw,
+        draft.fixations.raw,
+        has_boxes=draft.words.present,
+        estimate=partial(_estimate_canvas, draft),
+        has_data=bool(draft.core),
     )
 
     # Part 4, *Stimulus images*: optional, last, and only on a local
@@ -5143,17 +5070,14 @@ def _render_data_setup(active: bool) -> _UploadResult:
     # `nothing_uploaded` is its own term (not folded into `problems`/
     # `setup_blockers`): a restored setup config can answer every group with
     # nothing uploaded, which must still block — there is nothing to add.
-    blocked = nothing_uploaded or bool(problems) or bool(setup_blockers)
+    blocked = draft.nothing_uploaded or bool(problems) or bool(setup_blockers)
+    both = draft.words.present and draft.fixations.present
 
-    if active and has_words and has_fix:
+    if active and both:
         # Ids that differ only in case attach nothing, and neither the join's
         # own line below nor the error that refuses it can say why.
         hint = case_only_hint(
-            raw_words,
-            word_schema,
-            raw_fix,
-            fix_schema,
-            lowercase_offered=_regex_derive_applied(),
+            draft.words, draft.fixations, lowercase_offered=_regex_derive_applied()
         )
         if hint:
             s6.warning(hint)
@@ -5204,17 +5128,15 @@ def _render_data_setup(active: bool) -> _UploadResult:
             empty_words_frame(),
             empty_fixations_frame(),
             pd.DataFrame(),
-            raw_words,
-            raw_fix,
+            draft.words.raw,
+            draft.fixations.raw,
             problems,
         )
 
     # Record the mapping so the Data Inspection tab shows it once the wizard is
     # collapsed (active=False) and the tabs render with this upload.
     wizard_schemas = {
-        "words": dict(word_schema) if has_words else None,
-        "fixations": dict(fix_schema) if has_fix else None,
-        "raw_gaze": dict(raw_gaze_schema) if not raw_gaze.empty else None,
+        d.kind.value: dict(d.schema) if d.present else None for d in draft
     }
     for table, schema in wizard_schemas.items():
         app._stash_active_mapping(table, schema)
@@ -5222,42 +5144,35 @@ def _render_data_setup(active: bool) -> _UploadResult:
     # Char→word aggregation: collapse character-level AOIs to one box per word
     # using the final word mapping, before normalization (which expects one row
     # per word box).
-    if has_words and st.session_state.get("wizard_aggregate_char_boxes"):
-        characters = raw_words
-        raw_words = _c_aggregate_char_boxes(
-            characters,
-            word_schema,
-            frame_fingerprint(characters),
-            _schema_key(word_schema),
+    aggregated = draft.words.present and bool(
+        st.session_state.get("wizard_aggregate_char_boxes")
+    )
+    if aggregated:
+        characters, word_key = draft.words.raw, _schema_key(draft.words.schema)
+        words_raw = _c_aggregate_char_boxes(
+            characters, draft.words.schema, frame_fingerprint(characters), word_key
         )
         # A fresh copy out of the cache each rerun, named by its input.
-        assign_derived(
-            raw_words, "aggregate_char_boxes", characters, _schema_key(word_schema)
-        )
+        assign_derived(words_raw, "aggregate_char_boxes", characters, word_key)
+        # Still the table uploaded and mapped when merging leaves no row (a
+        # Block column empty on every row): `present` keeps the upload's answer.
+        draft = draft.with_table(replace(draft.words, raw=words_raw))
 
-    keep_words = (
-        compute_keep_columns(
-            word_schema, keep_columns=keep_by_prefix.get("col_map_words", set())
-        )
-        if has_words
+    keep = {
+        d.kind.value: compute_keep_columns(d.schema, keep_columns=kept[d.kind])
+        if d.present
         else None
-    )
-    keep_fix = (
-        compute_keep_columns(
-            fix_schema, keep_columns=keep_by_prefix.get("col_map_fix", set())
-        )
-        if has_fix
-        else None
-    )
-    if has_words or has_fix:
+        for d in (draft.words, draft.fixations)
+    }
+    if draft.core:
         try:
             words_norm, fixations_norm = app._normalize_pair(
-                raw_words,
-                word_schema if has_words else None,
-                raw_fix,
-                fix_schema if has_fix else None,
-                keep_words=keep_words,
-                keep_fix=keep_fix,
+                draft.words.raw,
+                draft.words.mapping(),
+                draft.fixations.raw,
+                draft.fixations.mapping(),
+                keep_words=keep["words"],
+                keep_fix=keep["fixations"],
             )
         except Exception as exc:
             # The mapping is complete but the pipeline rejects the combination
@@ -5274,19 +5189,15 @@ def _render_data_setup(active: bool) -> _UploadResult:
                 empty_words_frame(),
                 empty_fixations_frame(),
                 pd.DataFrame(),
-                raw_words,
-                raw_fix,
+                draft.words.raw,
+                draft.fixations.raw,
                 [problem],
             )
     else:
         # Raw-gaze-only dataset — record composite-trial columns from the
         # raw-gaze mapping, as `app._normalize_pair` does for the other tables.
         words_norm, fixations_norm = empty_words_frame(), empty_fixations_frame()
-        rg_trial_cols = (
-            trial_mapping_columns(raw_gaze_schema["trial"])
-            if raw_gaze_schema and raw_gaze_schema.get("trial")
-            else []
-        )
+        rg_trial_cols = trial_mapping_columns(draft.raw_gaze.schema.get("trial") or [])
         st.session_state["_composite_trial_columns"] = (
             rg_trial_cols if len(rg_trial_cols) > 1 else None
         )
@@ -5302,21 +5213,21 @@ def _render_data_setup(active: bool) -> _UploadResult:
         # text column picked as a coordinate), a row with no trial id. The load
         # carries on without them, so say which and what was done, where the
         # other blockers are: directly above ✅ Add dataset.
-        tables = (
-            ("Words table", raw_words, word_schema, has_words),
-            ("Fixations", raw_fix, fix_schema, has_fix),
-        )
-        for table, raw, schema, present in tables:
-            if not present:
+        for d in (draft.words, draft.fixations):
+            if not d.present:
                 continue
             for line in _c_normalization_issues(
-                raw, schema, frame_fingerprint(raw), _schema_key(schema), table
+                d.raw,
+                d.schema,
+                frame_fingerprint(d.raw),
+                _schema_key(d.schema),
+                d.spec.title,
             ):
                 s6.warning(f"{ICONS['warning']} {line}")
         # Text Word IDs are matched across the two tables, so what the match
         # left on no word is said here too; the load's own warning reaches only
         # the terminal.
-        if has_words and has_fix:
+        if both:
             for line in _text_word_id_issues(words_norm, fixations_norm):
                 s6.warning(f"{ICONS['warning']} {line}")
 
@@ -5324,9 +5235,7 @@ def _render_data_setup(active: bool) -> _UploadResult:
     # of its texts, so say which key attached it — the trial ID or the Text
     # ID — and how many readings got boxes. A join that reaches none never
     # gets here: `_normalize_pair` raised, and the error above blocks the add.
-    join = (
-        st.session_state.get(app.STIMULUS_JOIN_KEY) if has_words and has_fix else None
-    )
+    join = st.session_state.get(app.STIMULUS_JOIN_KEY) if both else None
     if active and join is not None:
         # Anything worth acting on — readings without boxes, Text IDs that
         # disagree with their boxes' — is a warning, never the green caption.
@@ -5335,12 +5244,7 @@ def _render_data_setup(active: bool) -> _UploadResult:
         else:
             s6.caption(f"{ICONS['confirm']} {join.describe()}")
 
-    if (
-        active
-        and has_words
-        and has_fix
-        and _readers_do_not_line_up(words_norm, fixations_norm)
-    ):
+    if active and both and _readers_do_not_line_up(words_norm, fixations_norm):
         # The trial-id check above compares trial ids alone, so a pair of
         # tables that share every trial but spell the readers differently
         # passes it — and every scanpath would then draw over no text.
@@ -5352,14 +5256,16 @@ def _render_data_setup(active: bool) -> _UploadResult:
         )
 
     raw_gaze_norm = pd.DataFrame()
-    if not raw_gaze.empty:
+    if draft.raw_gaze.present:
         if raw_gaze_problems:
-            s3.warning("Raw gaze ignored: " + "; ".join(raw_gaze_problems))
+            rows[TableKind.RAW_GAZE].block.warning(
+                "Raw gaze ignored: " + "; ".join(raw_gaze_problems)
+            )
         else:
             raw_gaze_norm = normalize_raw_gaze(
-                raw_gaze,
-                raw_gaze_schema,
-                keep_columns=keep_by_prefix.get("col_map_raw_gaze", set()),
+                draft.raw_gaze.raw,
+                draft.raw_gaze.schema,
+                keep_columns=kept[TableKind.RAW_GAZE],
             )
 
     if active:
@@ -5387,23 +5293,13 @@ def _render_data_setup(active: bool) -> _UploadResult:
             # chosen here, in the files' own names, and what this screen did
             # that `load_scanpath_data` cannot replay.
             "source_recipe": _source_recipe(
-                wizard_schemas,
-                uploaded_columns,
-                aggregated=has_words
-                and bool(st.session_state.get("wizard_aggregate_char_boxes")),
+                wizard_schemas, uploaded_columns, aggregated=aggregated
             ),
             # Source columns discarded at normalization — surfaced as a note in
             # the Data Inspection remap editor (they can't be remapped without a
-            # re-upload). set(raw.columns) - keep is exactly the dropped set.
-            "dropped_columns": {
-                "words": dropped_columns(raw_words, keep=keep_words)
-                if has_words
-                else [],
-                "fixations": dropped_columns(raw_fix, keep=keep_fix) if has_fix else [],
-                "raw_gaze": dropped_columns(raw_gaze, schema=raw_gaze_schema)
-                if not raw_gaze.empty
-                else [],
-            },
+            # re-upload). set(raw.columns) - keep is exactly the dropped set;
+            # raw gaze's is what its mapping leaves out.
+            "dropped_columns": {d.kind.value: _dropped_columns(d, keep) for d in draft},
             # The geometry this dataset was set up with, plus how each group
             # came to be known — without it, switching to a stored upload would
             # leave the canvas on the previous source's monitor.
@@ -5422,13 +5318,13 @@ def _render_data_setup(active: bool) -> _UploadResult:
             "column_names": for_tables(
                 wizard_schemas,
                 {
-                    "words": raw_words,
-                    "fixations": raw_fix,
+                    "words": draft.words.raw,
+                    "fixations": draft.fixations.raw,
                     # Raw gaze the wizard ignored (a broken mapping) is not
                     # stored, so it gets no names either.
-                    "raw_gaze": raw_gaze if not raw_gaze_norm.empty else None,
+                    "raw_gaze": draft.raw_gaze.raw if not raw_gaze_norm.empty else None,
                 },
-                {"words": keep_words, "fixations": keep_fix},
+                keep,
                 # And the columns whose values the load changed.
                 rewrites=st.session_state.get(app.HARMONIZE_REWRITES_KEY),
             ),
@@ -5446,15 +5342,12 @@ def _render_data_setup(active: bool) -> _UploadResult:
         # already holds some, so the button's reason says what is really
         # wrong, and is said above it too: a disabled button's hover is easy
         # never to find.
-        rowless = nothing_uploaded and any(
-            st.session_state.get(f"{prefix}_upload")
-            for prefix in _WIZARD_MAPPING_PREFIXES
-        )
+        rowless = draft.nothing_uploaded and _uploads_attached()
         rowless_reason = (
             "None of the uploaded tables has any rows to add. The message beside "
             "each upload says why."
         )
-        if active and rowless:
+        if rowless:
             s6.warning(
                 f"{ICONS['warning']} **{ICONS['confirm']} Add dataset** is off: "
                 + rowless_reason
@@ -5470,7 +5363,7 @@ def _render_data_setup(active: bool) -> _UploadResult:
                 if rowless
                 else f"Upload a Fixations, {WORDS_TABLE_LABEL} or Raw gaze table "
                 "above to get started."
-                if nothing_uploaded
+                if draft.nothing_uploaded
                 else "Answer Recording setup first: " + ", ".join(setup_blockers)
                 if setup_blockers
                 else "Store this dataset and switch to it."
@@ -5478,7 +5371,12 @@ def _render_data_setup(active: bool) -> _UploadResult:
         )
 
     return _UploadResult(
-        words_norm, fixations_norm, raw_gaze_norm, raw_words, raw_fix, []
+        words_norm,
+        fixations_norm,
+        raw_gaze_norm,
+        draft.words.raw,
+        draft.fixations.raw,
+        [],
     )
 
 

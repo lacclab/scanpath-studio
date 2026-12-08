@@ -15,6 +15,7 @@ from scanpath_studio.figure_output import (
     PanelProof,
     PrintImage,
     Publication,
+    Sizes,
     Video,
     figure_output,
 )
@@ -70,7 +71,7 @@ def _flag(name: str) -> str:
     ],
 )
 def test_a_path_and_its_options_name_one_file(path, options, expected):
-    assert figure_output(path, **options) == expected
+    assert figure_output(path, Sizes(**options)) == expected
 
 
 @pytest.mark.parametrize(
@@ -85,6 +86,14 @@ def test_a_path_and_its_options_name_one_file(path, options, expected):
         ("f.gif", {"width": 800}, "own size; set {scale} to resize it"),
         ("f.gif", {"width_mm": 80.0}, "own size; set {scale} to resize it"),
         ("f.mp4", {"dpi": 300}, "own size; set {scale} to resize it"),
+        ("f.mp4", {"height": 600}, "own size; set {scale} to resize it"),
+        ("f.gif", {"width_in": 3.0}, "own size; set {scale} to resize it"),
+        (
+            "f.png",
+            {"width_mm": 80.0, "scale": 3.0},
+            "set the PNG's scale; leave out {scale}",
+        ),
+        ("figure", {}, "not 'figure'"),
         (
             "f.png",
             {"proof_width_mm": 180.0},
@@ -107,7 +116,7 @@ def test_each_conflict_is_refused_in_the_callers_spelling(path, options, words, 
         **{name: spell(name) for name in (*names, "width", "proof_width_mm")}
     )
     with pytest.raises(ValueError, match=re.escape(expected)):
-        figure_output(path, spell=spell, **options)
+        figure_output(path, Sizes(**options), spell=spell)
 
 
 def _render(monkeypatch, argv: list[str]) -> list[tuple[str, dict]]:

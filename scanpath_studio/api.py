@@ -94,6 +94,7 @@ from .figure_output import (  # noqa: E402
     PanelProof,
     PrintImage,
     Publication,
+    Sizes,
     Video,
     figure_output,
 )
@@ -120,6 +121,7 @@ from .plots import (  # noqa: E402
     FigureSettings,
     _resolve_trial_display_name,
     add_illustration_label,
+    animation_clip_frame_ms,
     category_vocabulary,
     make_comparison_figure,
     make_corpus_overview_figure,
@@ -4286,11 +4288,12 @@ def save_figure(
         scale: The render's scale factor: 2 for a static image and 1 (the
             on-screen size) for a GIF or MP4 unless given.
         width: The image width in px, overriding the figure's own. Ignored for
-            ``.html``.
+            ``.html``; a GIF or MP4 refuses it, keeping the replay's own size.
         height: The image height in px, likewise.
         width_mm: A PNG's print width in mm, as the app's Export → *Current figure* sets
             it: 180 mm at 600 dpi is a 4,252 px wide PNG, its height following the
-            figure's aspect, with the dpi written into the file. It replaces ``scale``.
+            figure's aspect, with the dpi written into the file. It replaces ``scale``,
+            which is refused beside it.
         width_in: The same in inches.
         dpi: The resolution for ``width_mm`` / ``width_in``. Default 300.
         proof_width_mm: Total manuscript width of a split comparison SVG, as in
@@ -4299,13 +4302,12 @@ def save_figure(
             under *Smaller PNG files*: the same pixels and metadata in a smaller file,
             for a little more time. Only for ``.png``.
         frame_cap: Render a GIF or MP4 from at most this many images, as the
-            app's Export → Replay *Frame cap* does; the clip lasts as long.
+            app's Export → Current figure *Frame cap* does; the clip lasts as long.
 
     Returns:
         The path written.
     """
-    spec = figure_output(
-        path,
+    sizes = Sizes(
         scale=scale,
         width=width,
         height=height,
@@ -4316,6 +4318,7 @@ def save_figure(
         compact_png=compact_png,
         frame_cap=frame_cap,
     )
+    spec = figure_output(path, sizes)
     match spec:
         case Publication(width_mm=mm, dpi=recipe_dpi):
             recipe = publication_figure(
@@ -4328,6 +4331,11 @@ def save_figure(
             return save_panel_proof(fig, path, width_mm=mm)
         case Video() if not fig.frames:
             raise ValueError("A GIF or MP4 is a replay, and this figure has no frames.")
+        case Video() if animation_clip_frame_ms(fig) is None:
+            raise ValueError(
+                "A GIF or MP4 keeps a replay's timing, and this figure carries "
+                "none: build it with animate_scanpath."
+            )
         case _:
             pass
     path = Path(path)
@@ -4480,9 +4488,8 @@ def save_figure_layers(
     Args:
         fig: A scanpath figure.
         directory: The folder to write ``<layer>.<fmt>`` into.
-        fmt: Any [`save_figure`][scanpath_studio.api.save_figure] extension without the
-            dot. ``svg`` and ``pdf`` are vector and the best to edit; ``png`` and
-            ``html`` work too.
+        fmt: ``svg``, ``pdf``, ``png`` or ``html``. ``svg`` and ``pdf`` are vector
+            and the best to edit.
         scale: Passed to [`save_figure`][scanpath_studio.api.save_figure].
         width: Passed to [`save_figure`][scanpath_studio.api.save_figure].
         height: Passed to [`save_figure`][scanpath_studio.api.save_figure].
@@ -4499,16 +4506,25 @@ def save_figure_layers(
     fmt = fmt.lstrip(".").lower()
     if fmt not in {"html", "png", "svg", "pdf"}:
         raise ValueError("Choose html, png, svg or pdf for the layer format.")
-    # Refuse a size option the format can't take before any layer renders.
+    if compact_png and fmt != "png":
+        raise ValueError("compact_png compresses PNG layers; choose fmt='png'.")
+    if (width_mm is not None or width_in is not None) and fmt != "png":
+        raise ValueError(
+            "width_mm / width_in size PNG layers; choose fmt='png', or size "
+            "the others with width, height and scale."
+        )
+    # Refuse the rest of what the format can't take before any layer renders.
     figure_output(
         f"layer.{fmt}",
-        scale=scale,
-        width=width,
-        height=height,
-        width_mm=width_mm,
-        width_in=width_in,
-        dpi=dpi,
-        compact_png=compact_png,
+        Sizes(
+            scale=scale,
+            width=width,
+            height=height,
+            width_mm=width_mm,
+            width_in=width_in,
+            dpi=dpi,
+            compact_png=compact_png,
+        ),
     )
     created = [path for path in (directory, *directory.parents) if not path.exists()]
     directory.mkdir(parents=True, exist_ok=True)

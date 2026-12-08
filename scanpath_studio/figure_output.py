@@ -15,7 +15,7 @@ from typing import Literal
 #: The scale a PNG, SVG or PDF is rendered at when none is given.
 IMAGE_SCALE = 2.0
 #: The scale a GIF or MP4 is rendered at when none is given: the on-screen size,
-#: as the app's Export → Replay sets it.
+#: as the app's Export → Current figure starts a replay at.
 VIDEO_SCALE = 1.0
 #: A publication figure's width when none is given.
 PUBLICATION_WIDTH_MM = 170.0
@@ -77,34 +77,55 @@ class Video:
 FigureOutput = Interactive | Image | PrintImage | PanelProof | Publication | Video
 
 
-def _publication(
-    *,
-    sized: bool,
-    width_mm: float | None,
-    width_in: float | None,
-    dpi: int | None,
-    spell: Callable[[str], str],
-) -> Publication:
-    """A publication figure; ``sized`` says a px size, scale or proof width was
-    given, which it has no use for."""
-    if sized:
+@dataclass(frozen=True, kw_only=True)
+class Sizes:
+    """The size options a figure file is saved with, as `api.save_figure` takes
+    them; ``None`` is "not given"."""
+
+    scale: float | None = None
+    width: int | None = None
+    height: int | None = None
+    width_mm: float | None = None
+    width_in: float | None = None
+    dpi: int | None = None
+    proof_width_mm: float | None = None
+    compact_png: bool = False
+    frame_cap: int | None = None
+
+    @property
+    def printed(self) -> bool:
+        """Is a print width given?"""
+        return self.width_mm is not None or self.width_in is not None
+
+    @property
+    def px_sized(self) -> bool:
+        """Is a px size or a scale given?"""
+        return any(v is not None for v in (self.scale, self.width, self.height))
+
+
+def _publication(sizes: Sizes, spell: Callable[[str], str]) -> Publication:
+    """A publication figure, which takes a print width and dpi and nothing else."""
+    if sizes.px_sized or sizes.proof_width_mm is not None:
         raise ValueError(
             f"Use {spell('width_mm')} or {spell('width_in')} to size a "
             "publication figure."
         )
-    mm = width_in * 25.4 if width_in is not None else width_mm
-    return Publication(width_mm=PUBLICATION_WIDTH_MM if mm is None else mm, dpi=dpi)
+    if sizes.width_in is not None:
+        mm = sizes.width_in * 25.4
+    else:
+        mm = PUBLICATION_WIDTH_MM if sizes.width_mm is None else sizes.width_mm
+    return Publication(width_mm=mm, dpi=sizes.dpi)
 
 
 def _panel_proof(
-    suffix: str, width_mm: float, *, sized: bool, spell: Callable[[str], str]
+    suffix: str, width_mm: float, sizes: Sizes, spell: Callable[[str], str]
 ) -> PanelProof:
-    """A panel proof; ``sized`` says another size option was given."""
+    """A panel proof, which takes its size from ``width_mm`` alone."""
     if suffix != ".svg":
         raise ValueError(
             f"{spell('proof_width_mm')} writes a comparison SVG; save as .svg."
         )
-    if sized:
+    if sizes.px_sized or sizes.printed or sizes.dpi is not None:
         raise ValueError(
             f"A panel proof takes its size from {spell('proof_width_mm')} alone."
         )
@@ -113,38 +134,54 @@ def _panel_proof(
     return PanelProof(width_mm=width_mm)
 
 
-def _sized_file(  # noqa: PLR0913 — the size options `figure_output` takes
-    suffix: str,
-    *,
-    scale: float | None,
-    width: int | None,
-    height: int | None,
-    width_mm: float | None,
-    width_in: float | None,
-    dpi: int | None,
-    compact_png: bool,
-    frame_cap: int | None,
-    spell: Callable[[str], str],
-) -> FigureOutput:
-    """An HTML, image or video file, once the size options agree with it."""
-    printed = width_mm is not None or width_in is not None
-    if suffix in (".gif", ".mp4"):
-        if printed or any(v is not None for v in (width, height, dpi)):
-            raise ValueError(
-                f"A GIF or MP4 keeps the replay's own size; set {spell('scale')} "
-                "to resize it."
-            )
-        return Video(
-            fmt="gif" if suffix == ".gif" else "mp4",
-            scale=VIDEO_SCALE if scale is None else scale,
-            frame_cap=frame_cap,
+def _video(suffix: str, sizes: Sizes, spell: Callable[[str], str]) -> Video:
+    """A GIF or MP4, which keeps the replay's own size times a scale."""
+    if sizes.printed or any(
+        v is not None for v in (sizes.width, sizes.height, sizes.dpi)
+    ):
+        raise ValueError(
+            f"A GIF or MP4 keeps the replay's own size; set {spell('scale')} "
+            "to resize it."
         )
-    if dpi is not None and not printed:
+    return Video(
+        fmt="gif" if suffix == ".gif" else "mp4",
+        scale=VIDEO_SCALE if sizes.scale is None else sizes.scale,
+        frame_cap=sizes.frame_cap,
+    )
+
+
+def _print_image(sizes: Sizes, spell: Callable[[str], str]) -> PrintImage:
+    """A PNG at a print width, which replaces the scale."""
+    if sizes.scale is not None:
+        raise ValueError(
+            f"{spell('width_mm')} / {spell('width_in')} set the PNG's scale; "
+            f"leave out {spell('scale')}."
+        )
+    if sizes.width_mm is not None:
+        unit: Literal["mm", "in"] = "mm"
+        width = sizes.width_mm
+    else:
+        unit, width = "in", sizes.width_in or 0.0
+    return PrintImage(
+        print_width=float(width),
+        unit=unit,
+        dpi=sizes.dpi,
+        width=sizes.width,
+        height=sizes.height,
+        compact=sizes.compact_png,
+    )
+
+
+def _sized_file(suffix: str, sizes: Sizes, spell: Callable[[str], str]) -> FigureOutput:
+    """An HTML, image or video file, once the size options agree with it."""
+    if suffix in (".gif", ".mp4"):
+        return _video(suffix, sizes, spell)
+    if sizes.dpi is not None and not sizes.printed:
         raise ValueError(
             f"{spell('dpi')} is the resolution of a print width: pass "
             f"{spell('width_mm')} or {spell('width_in')} too."
         )
-    if printed and suffix != ".png":
+    if sizes.printed and suffix != ".png":
         raise ValueError(
             f"{spell('width_mm')} / {spell('width_in')} size a PNG or a publication "
             f"figure; save as .png, or size other formats with {spell('width')}, "
@@ -153,26 +190,18 @@ def _sized_file(  # noqa: PLR0913 — the size options `figure_output` takes
     match suffix:
         case ".html":
             return Interactive()
-        case ".png" if printed:
-            unit: Literal["mm", "in"] = "mm" if width_mm is not None else "in"
-            return PrintImage(
-                print_width=float(width_mm if width_mm is not None else width_in or 0),
-                unit=unit,
-                dpi=dpi,
-                width=width,
-                height=height,
-                compact=compact_png,
-            )
+        case ".png" if sizes.printed:
+            return _print_image(sizes, spell)
         case ".png" | ".svg" | ".pdf":
             fmt: Literal["png", "svg", "pdf"] = (
                 "png" if suffix == ".png" else "svg" if suffix == ".svg" else "pdf"
             )
             return Image(
                 fmt=fmt,
-                width=width,
-                height=height,
-                scale=IMAGE_SCALE if scale is None else scale,
-                compact=compact_png,
+                width=sizes.width,
+                height=sizes.height,
+                scale=IMAGE_SCALE if sizes.scale is None else sizes.scale,
+                compact=sizes.compact_png,
             )
         case _:
             raise ValueError(
@@ -181,21 +210,10 @@ def _sized_file(  # noqa: PLR0913 — the size options `figure_output` takes
             )
 
 
-def figure_output(  # noqa: PLR0913 — save_figure's size keywords
-    path: str | Path,
-    *,
-    scale: float | None = None,
-    width: int | None = None,
-    height: int | None = None,
-    width_mm: float | None = None,
-    width_in: float | None = None,
-    dpi: int | None = None,
-    proof_width_mm: float | None = None,
-    compact_png: bool = False,
-    frame_cap: int | None = None,
-    spell: Callable[[str], str] = str,
+def figure_output(
+    path: str | Path, sizes: Sizes = Sizes(), *, spell: Callable[[str], str] = str
 ) -> FigureOutput:
-    """The file ``path`` names, sized by the options given.
+    """The file ``path`` names, sized by ``sizes``.
 
     ``spell`` writes an option's name as the caller's surface does — the CLI
     passes its flags — for the messages.
@@ -204,52 +222,35 @@ def figure_output(  # noqa: PLR0913 — save_figure's size keywords
         ValueError: The path names no figure format, or two options conflict.
     """
     name, suffix = Path(path).name.lower(), Path(path).suffix.lower()
+    if not suffix:
+        raise ValueError(
+            "A figure is written as .html, .png, .svg, .pdf, .gif or .mp4, "
+            f"not {Path(path).name!r}."
+        )
     conflicts = (
         (
-            width_mm is not None and width_in is not None,
+            sizes.width_mm is not None and sizes.width_in is not None,
             f"Pass {spell('width_mm')} or {spell('width_in')}, not both.",
         ),
         (
-            compact_png and suffix != ".png",
+            sizes.compact_png and suffix != ".png",
             f"{spell('compact_png')} compresses a PNG; save as .png.",
         ),
         (
-            frame_cap is not None and suffix not in (".gif", ".mp4"),
+            sizes.frame_cap is not None and suffix not in (".gif", ".mp4"),
             f"{spell('frame_cap')} caps a GIF's or an MP4's frames; save as .gif "
             "or .mp4.",
         ),
+        (
+            sizes.frame_cap is not None and sizes.frame_cap < 1,
+            f"{spell('frame_cap')} must be 1 or more.",
+        ),
     )
-    if frame_cap is not None and frame_cap < 1:
-        raise ValueError(f"{spell('frame_cap')} must be 1 or more.")
     for conflict, message in conflicts:
         if conflict:
             raise ValueError(message)
-    px_sized = any(v is not None for v in (scale, width, height))
     if name.endswith((".publication.json", ".publication.html")):
-        return _publication(
-            sized=px_sized or proof_width_mm is not None,
-            width_mm=width_mm,
-            width_in=width_in,
-            dpi=dpi,
-            spell=spell,
-        )
-    if proof_width_mm is not None:
-        printed = width_mm is not None or width_in is not None
-        return _panel_proof(
-            suffix,
-            proof_width_mm,
-            sized=px_sized or printed or dpi is not None,
-            spell=spell,
-        )
-    return _sized_file(
-        suffix,
-        scale=scale,
-        width=width,
-        height=height,
-        width_mm=width_mm,
-        width_in=width_in,
-        dpi=dpi,
-        compact_png=compact_png,
-        frame_cap=frame_cap,
-        spell=spell,
-    )
+        return _publication(sizes, spell)
+    if sizes.proof_width_mm is not None:
+        return _panel_proof(suffix, sizes.proof_width_mm, sizes, spell)
+    return _sized_file(suffix, sizes, spell)

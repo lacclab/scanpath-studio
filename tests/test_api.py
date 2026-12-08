@@ -1064,6 +1064,13 @@ def test_save_figure_refuses_a_static_figure_as_a_replay(tmp_path):
     assert not (tmp_path / "fig.gif").exists()
 
 
+def test_save_figure_refuses_frames_without_a_replay_clock(tmp_path):
+    fig = go.Figure(go.Scatter(x=[0], y=[0]), frames=[go.Frame(data=[go.Scatter()])])
+    with pytest.raises(ValueError, match="build it with animate_scanpath"):
+        sps.save_figure(fig, tmp_path / "fig.mp4")
+    assert not (tmp_path / "fig.mp4").exists()
+
+
 def test_save_figure_forwards_size(tmp_path, monkeypatch):
     """width/height/scale reach Kaleido for raster output (no Chrome needed)."""
     captured = {}

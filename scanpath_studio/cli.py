@@ -75,6 +75,7 @@ from .figure_output import (
     Interactive,
     PanelProof,
     Publication,
+    Sizes,
     Video,
     figure_output,
 )
@@ -1679,7 +1680,7 @@ def _render_parser() -> argparse.ArgumentParser:
         help="Compress a .png output, and its --separable-layers, losslessly: the "
         "same pixels and metadata in a smaller file, for a little more time.",
     )
-    # The app's Export → Replay → Frame cap.
+    # The app's Export → Current figure → Frame cap.
     viz.add_argument(
         "--frame-cap",
         type=int,
@@ -2997,7 +2998,7 @@ def _render_output(
     try:
         output = figure_output(
             args.output,
-            **_save_kwargs(args),
+            Sizes(**_save_kwargs(args)),
             spell=lambda name: "--" + name.replace("_", "-"),
         )
     except ValueError as exc:
@@ -4284,7 +4285,7 @@ def _corpus_parser() -> argparse.ArgumentParser:
         "--output",
         required=True,
         metavar="PATH",
-        help="Output file; any extension save_figure writes (.html, .png, .svg, .pdf).",
+        help="Output file: .html, .png, .svg or .pdf.",
     )
     parser.add_argument(
         "--measure-label",
@@ -4674,9 +4675,9 @@ _OPEN_SKIPPED_FLAGS = frozenset(
         "font_family",
         "font_size",
         "height",
+        "frame_cap",
         "print_code",
         "print_code_explicit",
-        "frame_cap",
         "proof_width_mm",
         "raw_gaze",
         "raw_gaze_schema",
@@ -5501,7 +5502,8 @@ _COMMANDS: tuple[_Command, ...] = (
         name="render",
         run=lambda argv: render(argv),
         usage="""\
-  scanpath-studio render …         render one trial to .html/.png/.svg/.pdf
+  scanpath-studio render …         render one trial to .html/.png/.svg/.pdf,
+                                   or its replay to .gif/.mp4
                                    (see `scanpath-studio render --help`)""",
     ),
     _Command(

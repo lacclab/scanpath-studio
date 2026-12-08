@@ -347,7 +347,7 @@ def check_gif_budget(
         f"a {n_frames}-frame GIF at {width}×{height} px and {scale:g}× is "
         f"{total / 1e6:,.0f} megapixels, over the "
         f"{budget / 1e6:,.0f}-megapixel limit for one GIF"
-        f"{' on this shared server' if shared else ''}. Export **MP4** instead, or "
+        f"{' on this shared server' if shared else ''}. Choose MP4 instead, or "
         f"{shorter}lower the resolution."
     )
 

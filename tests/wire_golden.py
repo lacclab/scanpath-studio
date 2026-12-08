@@ -323,6 +323,7 @@ def cache_session() -> dict[str, Any]:
         }
     )
     import scanpath_studio.annotations as annotations_mod
+    import scanpath_studio.metadata as md
     from scanpath_studio.column_names import for_tables
     from scanpath_studio.constants import DATASET_ALIASES_KEY
     from scanpath_studio.dataset_identity import DATASET_IDS_KEY
@@ -378,6 +379,25 @@ def cache_session() -> dict[str, Any]:
     session["trial_annotations"] = {
         ("p1", "t1"): {"star": True, "tags": ["Review"], "note": "regression?"}
     }
+    # A metadata table at each grain, each keyed in its own way: by reader, by
+    # reader and trial, and by a text id built from two columns.
+    md.activate_dataset(session, CACHE_DATASET)
+    session[md.Grain.PARTICIPANT.session_key] = md.Grain.PARTICIPANT.build(
+        pd.DataFrame({"Reader": ["p1", "p2"], "age": [31, 40], "L1": ["he", "en"]}),
+        "Reader",
+        source_name="readers.csv",
+    )
+    session[md.Grain.TRIAL.session_key] = md.Grain.TRIAL.build(
+        pd.DataFrame({"Reader": ["p1"], "Paragraph": ["t1"], "condition": ["easy"]}),
+        "Paragraph",
+        "Reader",
+        source_name="readings.csv",
+    )
+    session[md.Grain.TEXT.session_key] = md.Grain.TEXT.build(
+        pd.DataFrame({"item": ["t"], "list": [1], "genre": ["news"]}),
+        ["item", "list"],
+        source_name="texts.csv",
+    )
     return session
 
 
@@ -387,8 +407,10 @@ CACHE_DATASET = "Golden corpus"
 def read_cache(root: Path) -> dict[str, Any]:
     """What a fresh session restores from the cache at `root`: the keys the
     cache saves for the user, each dataset's own fields (its column names,
-    recording setup, filter fields), its annotations, and its frames."""
+    recording setup, filter fields), its annotations, its metadata tables, and
+    its frames."""
     import scanpath_studio.annotations as annotations_mod
+    import scanpath_studio.metadata as md
     from scanpath_studio.persistence import _SESSION_KEYS, restore_state
 
     restored: dict[str, Any] = {}
@@ -417,11 +439,30 @@ def read_cache(root: Path) -> dict[str, Any]:
         ),
         key=lambda row: (row["participant_id"], row["trial_id"]),
     )
+    md.activate_dataset(restored, CACHE_DATASET)
+    metadata = {
+        str(grain): {
+            "source_name": table.source_name,
+            "id_column": table.id_column,
+            "id_columns": list(table.id_columns),
+            "participant_column": table.participant_column,
+            # A field's dtype picks its filter control (a range or a list).
+            "fields": [[field.name, field.dtype] for field in table.fields],
+            "frame": jsonable(
+                table.frame.astype(object)
+                .where(table.frame.notna(), None)
+                .to_dict("list")
+            ),
+        }
+        for grain in md.Grain
+        if (table := restored.get(grain.session_key)) is not None
+    }
     state = snapshot({k: v for k, v in restored.items() if k in _SESSION_KEYS})
     return {
         "state": state,
         "datasets": fields,
         "annotations": notes,
+        "metadata": metadata,
         "frames": frames,
     }
 

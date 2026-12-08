@@ -953,6 +953,63 @@ def test_the_stimuli_table_never_folds_words_without_an_id(seen, seed):
     assert row["Text"].count("seen by") == (len(versions) if len(versions) > 1 else 0)
 
 
+class _RecordingHost:
+    """Stands in for a Streamlit container: keeps the weights a row asks for."""
+
+    def __init__(self) -> None:
+        self.weights: list[float] = []
+
+    def columns(self, weights, **_kwargs):
+        self.weights = list(weights)
+        return [self] * len(self.weights)
+
+    def markdown(self, *_args, **_kwargs) -> None:
+        pass
+
+
+@given(
+    st.floats(min_value=0.05, max_value=0.95),
+    st.lists(st.floats(min_value=0.01, max_value=100.0), min_size=1, max_size=6),
+)
+def test_a_rows_fields_share_what_its_title_leaves_in_its_split_s_proportions(
+    label_width, split
+):
+    """Every rail row's title column is the same width whatever its fields, so
+    a popover's fields line up under one another."""
+    from scanpath_studio.fields import row
+
+    host = _RecordingHost()
+    fields = row(host, "Title", label_width=label_width, split=split)
+    title, *weights = host.weights
+    assert len(fields) == len(split)
+    assert title == label_width
+    assert math.isclose(title + sum(weights), 1.0)
+    for weight, share in zip(weights, split, strict=True):
+        assert math.isclose(weight / (1.0 - label_width), share / sum(split))
+
+
+@given(
+    st.floats(min_value=0.05, max_value=0.95),
+    st.floats(min_value=0.05, max_value=0.95),
+)
+def test_a_grouped_rows_caption_and_group_title_share_the_title_column(
+    label_width, section_share
+):
+    """A titled group's row splits the title column between the group's title
+    and its caption, so its field lines up under the plain rows' fields."""
+    from scanpath_studio import controls
+
+    host = _RecordingHost()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(controls, "_HERE", host)
+        controls.Form(label_w=label_width).sub(
+            "Caption", section="Group", section_share=section_share
+        )
+    section, caption, field = host.weights
+    assert math.isclose(section + caption, label_width)
+    assert math.isclose(field, 1.0 - label_width)
+
+
 # --- ✏️ Edit dataset gives what ➕ Add dataset gives -----------------------------
 
 #: A reader's two fixations tables' worth of columns, and the Words table of a

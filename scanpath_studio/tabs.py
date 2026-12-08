@@ -197,17 +197,17 @@ from scanpath_studio.constants import (
     upload_limit_mb,
 )
 from scanpath_studio.controls import (
+    _SLIDER_W,
     FILTER_POPOVER_KEY,
     FIX_FIELD_SPECS,
     RAW_GAZE_FIELD_SPECS,
     SUMMARY_CHIP_FIELDS,
     TOUCHED_FIELDS_KEY,
     WORD_FIELD_SPECS,
-    _check_row,
     _collect_compare_styles,
     _drop_stale,
+    _form,
     _gated_help,
-    _labeled,
     _numeric_slider,
     _popover_rows,
     _text_field_and_frame,
@@ -3409,8 +3409,7 @@ def _render_compare_selector(
             help="Sort the comparison trials",
             key="iconpop_sort_compare",
         ):
-            sort_choice = _labeled(
-                st,
+            sort_choice = _form().field(
                 "selectbox",
                 "Sort trials by",
                 options=sort_options,
@@ -3419,8 +3418,7 @@ def _render_compare_selector(
                 "the same participant, then all remaining trials. Other choices "
                 "match the main trial picker's sort menu.",
             )
-            sort_desc = _labeled(
-                st,
+            sort_desc = _form().field(
                 "checkbox",
                 "Descending",
                 key="single_compare_sort_desc",
@@ -5079,6 +5077,9 @@ _ANIM_QUALITY_PRESETS = {
     # High-fidelity review/export: noticeably smoother than the 100 ms grid.
     "Fine": (40, 900),
 }
+#: A Playback-settings checkbox row: its sentence of a label ("Grow over its
+#: duration") takes the field, with the end of the line left empty.
+_ANIM_CHECK_W = (0.76, 0.24)
 
 
 def _render_anim_info(
@@ -7090,14 +7091,13 @@ def render_single_trial_tab(
                 on_change=plot_popover_on_change(),
                 help="Playback settings. Adjust speed, autoplay and frame timing.",
             )
-            with animation_settings, _popover_rows("animation"):
+            with animation_settings, _popover_rows("animation") as form:
                 st.session_state.setdefault(
                     "single_playback_speed", _ANIM_DEFAULT_SPEED
                 )
                 if anim_gate:
                     st.caption(anim_gate)
-                playback_speed = _labeled(
-                    st,
+                playback_speed = form.field(
                     "select_slider",
                     "Playback speed",
                     display="Speed",
@@ -7110,14 +7110,14 @@ def render_single_trial_tab(
                     disabled=anim_disabled,
                     help="At ×1 the replay follows the reading’s fixation timings.",
                 )
-                _check_row(
+                form.check(
                     "Autoplay",
-                    check_label="Play on load",
-                    check_share=0.76,
+                    "Start the replay when you open the reading.",
+                    label="Play on load",
+                    split=_ANIM_CHECK_W,
                     key="global_anim_autoplay",
                     persist_state="session",
                     disabled=anim_disabled,
-                    help="Start the replay when you open the reading.",
                 )
                 # Both restyle the fixation markers, so they do nothing while
                 # fixations are hidden or drawn as a glyph (♥, a text layer).
@@ -7129,20 +7129,29 @@ def render_single_trial_tab(
                     in FIXATION_GLYPH_SYMBOLS
                     else ""
                 )
-                _check_row(
+                form.check(
                     "Current fixation",
-                    check_label="Grow over its duration",
-                    check_share=0.76,
+                    "The current fixation starts small and reaches its "
+                    "full size when its duration has passed."
+                    + (f" {marks_reason}" if marks_reason else ""),
+                    label="Grow over its duration",
+                    split=_ANIM_CHECK_W,
                     key="global_anim_grow_fixations",
                     persist_state="session",
                     disabled=anim_disabled or bool(marks_reason),
-                    help="The current fixation starts small and reaches its "
-                    "full size when its duration has passed."
-                    + (f" {marks_reason}" if marks_reason else ""),
                 )
                 grow_off = not st.session_state.get("global_anim_grow_fixations")
+                grow_help = (
+                    "The share of its full size a fixation starts at: "
+                    "0.15 starts at 15 %."
+                    + (
+                        " Used only with **Grow over its duration** on."
+                        if grow_off
+                        else ""
+                    )
+                )
                 _numeric_slider(
-                    st,
+                    form.row("Start size", grow_help, split=_SLIDER_W),
                     "Start size",
                     key="global_anim_grow_start",
                     persist_state="session",
@@ -7151,29 +7160,27 @@ def render_single_trial_tab(
                     step=0.05,
                     slider_format="%.2f",
                     disabled=anim_disabled or bool(marks_reason) or grow_off,
-                    label_left=True,
-                    help="The share of its full size a fixation starts at: "
-                    "0.15 starts at 15 %."
-                    + (
-                        " Used only with **Grow over its duration** on."
-                        if grow_off
-                        else ""
-                    ),
+                    help=grow_help,
                 )
-                _check_row(
+                form.check(
                     "Earlier fixations",
-                    check_label="Fade",
-                    check_share=0.76,
+                    "Draw the fixations before the current one, their "
+                    "numbers and the saccades faded, so the current fixation "
+                    "stands out." + (f" {marks_reason}" if marks_reason else ""),
+                    label="Fade",
+                    split=_ANIM_CHECK_W,
                     key="global_anim_fade_fixations",
                     persist_state="session",
                     disabled=anim_disabled or bool(marks_reason),
-                    help="Draw the fixations before the current one, their "
-                    "numbers and the saccades faded, so the current fixation "
-                    "stands out." + (f" {marks_reason}" if marks_reason else ""),
                 )
                 fade_off = not st.session_state.get("global_anim_fade_fixations")
+                fade_help = (
+                    "The share of its opacity what has faded keeps: 0 "
+                    "hides it, 1 leaves it as it is."
+                    + (" Used only with **Fade** on." if fade_off else "")
+                )
                 _numeric_slider(
-                    st,
+                    form.row("Faded opacity", fade_help, split=_SLIDER_W),
                     "Faded opacity",
                     key="global_anim_fade_opacity",
                     persist_state="session",
@@ -7182,10 +7189,7 @@ def render_single_trial_tab(
                     step=0.05,
                     slider_format="%.2f",
                     disabled=anim_disabled or bool(marks_reason) or fade_off,
-                    label_left=True,
-                    help="The share of its opacity what has faded keeps: 0 "
-                    "hides it, 1 leaves it as it is."
-                    + (" Used only with **Fade** on." if fade_off else ""),
+                    help=fade_help,
                 )
                 # The duration depends on both readings when comparing.
                 anim_timing_slot = st.container() if animate else None
@@ -7242,8 +7246,7 @@ def render_single_trial_tab(
                 quality_options = [*_ANIM_QUALITY_PRESETS, "Custom"]
                 quality = st.session_state["global_anim_quality"]
                 quality_key = shadow_widget_key("anim_quality", quality, seed=False)
-                _labeled(
-                    st,
+                form.field(
                     "selectbox",
                     "Animation smoothness",
                     display="Smoothness",
@@ -7273,8 +7276,9 @@ def render_single_trial_tab(
                     expanded=st.session_state["global_anim_quality"] == "Custom",
                     track=True,
                 ):
+                    interval_help = "Milliseconds of reading time between frames."
                     _numeric_slider(
-                        st,
+                        form.row("Frame interval", interval_help, split=_SLIDER_W),
                         "Frame interval",
                         key="global_anim_grid_step_ms",
                         persist_state="session",
@@ -7285,11 +7289,13 @@ def render_single_trial_tab(
                         number_format="%d",
                         on_change=_mark_anim_quality_custom,
                         disabled=anim_disabled,
-                        label_left=True,
-                        help="Milliseconds of reading time between frames.",
+                        help=interval_help,
+                    )
+                    limit_help = (
+                        "Longer readings use a wider frame interval to fit this limit."
                     )
                     _numeric_slider(
-                        st,
+                        form.row("Frame limit", limit_help, split=_SLIDER_W),
                         "Frame limit",
                         key="global_anim_max_frames",
                         persist_state="session",
@@ -7300,8 +7306,7 @@ def render_single_trial_tab(
                         number_format="%d",
                         on_change=_mark_anim_quality_custom,
                         disabled=anim_disabled,
-                        label_left=True,
-                        help="Longer readings use a wider frame interval to fit this limit.",
+                        help=limit_help,
                     )
             with compare_host.container(
                 horizontal=True,
@@ -7359,7 +7364,7 @@ def render_single_trial_tab(
                             "side by side."
                         ),
                     ),
-                    _popover_rows("compare"),
+                    _popover_rows("compare") as form,
                 ):
                     # Animate does not hide this block: hidden, it would read
                     # as "Compare has almost no settings" and hide one control
@@ -7384,8 +7389,9 @@ def render_single_trial_tab(
                         st.session_state.get("global_y_field", "y"),
                     )
                     chart_layout = not animate and chart_fields != ("x", "y")
-                    _labeled(
-                        st,
+                    # The three segments need the room a narrower title column
+                    # leaves; at the popovers' width they wrap.
+                    replace(form, label_w=0.2).field(
                         "segmented_control",
                         "Layout",
                         options=["Overlay", "Side by side", "Stacked"],
@@ -7393,9 +7399,6 @@ def render_single_trial_tab(
                         format_func=lambda value: (
                             "Top & bottom" if value == "Stacked" else value
                         ),
-                        # The three segments need the room a narrower title
-                        # column leaves; at the popovers' width they wrap.
-                        label_width=0.2,
                         width="stretch",
                         key=SINGLE_COMPARE_LAYOUT,
                         persist_state="session",
@@ -7447,8 +7450,7 @@ def render_single_trial_tab(
                     # cross-dataset replay running B's trace over A's text),
                     # so this one is live under Animate rather than greyed.
                     st.session_state.setdefault(SINGLE_COMPARE_STIMULUS, "Both")
-                    _labeled(
-                        st,
+                    form.field(
                         "segmented_control",
                         "Stimulus from",
                         display="Overlay text",
@@ -7467,14 +7469,14 @@ def render_single_trial_tab(
                             cmp_gate,
                         ),
                     )
-                    _check_row(
+                    form.check(
                         "Trial arrows",
+                        "Move each trial picker by one reading when you use the arrows.",
+                        label="Step A and B together",
+                        split=(0.9, 0.1),
                         key=COMPARE_STEP_LINK_KEY,
                         persist_state="session",
-                        check_label="Step A and B together",
-                        check_share=0.9,
                         disabled=cmp_disabled,
-                        help="Move each trial picker by one reading when you use the arrows.",
                     )
                     # Both label previews use the fixation windows selected below.
                     compare_labels = detail_section(

@@ -66,7 +66,6 @@ from .controls import (
     _mark_field_touched,
     claim_mapping,
     column_mapping_ui,
-    inline_field_label,
     mark_cells,
     multi_field_flag,
     value_preview_tip,
@@ -1059,7 +1058,7 @@ def _render_identity_field(
         label_col, flag_col = cell.container().columns(
             _GRID_LABEL_W, gap=None, vertical_alignment="center"
         )
-        inline_field_label(label_col, label, f"{help_text} ({table_label} table)")
+        row_label(label_col, label, f"{help_text} ({table_label} table)")
         # A keyed wrapper so an empty *required* picker can be tinted the red
         # every other required field turns after a failed add. These
         # multiselects are the wizard's own — they do not go through
@@ -1915,7 +1914,7 @@ def _wizard_table_keep_picker(
         st.session_state[key] = list(default)
     _clean_multiselect_state(key, opts)
 
-    inline_field_label(
+    row_label(
         host,
         f"Extra fields to keep — {noun}",
         "Columns not used in the mapping above. Keep the ones you want to "
@@ -2707,7 +2706,7 @@ def _setup_row(host, label: str, help_text: str):
     label_col, value_col, how_col = host.columns(
         _SETUP_ROW_W, gap="small", vertical_alignment="center"
     )
-    inline_field_label(label_col, label, help_text)
+    row_label(label_col, label, help_text)
     return value_col, how_col
 
 
@@ -4114,7 +4113,7 @@ def _wizard_name_header(host, active: bool) -> None:
     name_help = "Shown in the dataset list so you can switch back to it."
     # Titled *Name* like ✏️ Edit dataset's field and the setup guide's card,
     # in the same dotted-underline form as *Description* below it.
-    inline_field_label(box, "Name", name_help)
+    row_label(box, "Name", name_help)
     box.text_input(
         "Name",
         key="wizard_dataset_name",
@@ -4131,7 +4130,7 @@ def _wizard_name_header(host, active: bool) -> None:
         "Management page."
     )
     # The title carries its help as the dotted underline, not a `?` icon.
-    inline_field_label(box, "Description", description_help)
+    row_label(box, "Description", description_help)
     box.text_area(
         "Description",
         key="wizard_dataset_description",
@@ -4453,7 +4452,7 @@ def _render_data_setup(active: bool) -> _UploadResult:
         # for "Fixations table(s)", which would ellipsise. The accessible name
         # and the uploader's own tooltip still carry the full
         # `label`/`help_text`.
-        inline_field_label(host, short_label or label, help_text, emphasis=True)
+        row_label(host, short_label or label, help_text, emphasis=True)
         frame = app._read_uploaded_frame(
             uploader_label=label,
             upload_help=help_text,
@@ -4537,7 +4536,7 @@ def _render_data_setup(active: bool) -> _UploadResult:
         # Fixations/AOI/Raw gaze above it, rather than the section heading
         # for the three rows below it. `styles.py` gives this specific title
         # its own, more prominent look instead of adding a third
-        # `inline_field_label` style shared with (and so muddying) every
+        # `row_label` style shared with (and so muddying) every
         # other caller. Confined to the left column (`_META_ROW_W[0]`, same
         # split `_row_body` uses) and centered within it, rather than
         # spanning — and centering across — the whole row: this heading
@@ -4547,7 +4546,7 @@ def _render_data_setup(active: bool) -> _UploadResult:
             [_META_ROW_W[0], 1 - _META_ROW_W[0]], gap="small"
         )
         meta_heading = meta_heading_row[0].container(key="wiz_map_meta_heading")
-        inline_field_label(
+        row_label(
             meta_heading,
             "Metadata",
             "Optional tables with one row per participant, trial or text. "

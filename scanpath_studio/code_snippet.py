@@ -157,11 +157,7 @@ class SnippetSource:
     cli_unsupported: tuple[str, ...] = ()
 
 
-#: The file a snippet saves to when the caller names none, per figure kind. An
-#: animation is interactive HTML — `render --animate` refuses anything else —
-#: while the static and comparison figures raster, so one default for every
-#: kind would give the animation a command that exits on its first line. The
-#: Share subtab keeps its own copy (`url_state._SNIPPET_OUTPUT`).
+#: The default files for a script or an app session with no export choice yet.
 DEFAULT_OUTPUT = {
     "static": "scanpath.png",
     "comparison": "comparison.png",
@@ -765,6 +761,8 @@ class FigureState:
     #: page drawn exactly there is written as ``show_stimulus_image=True``
     #: rather than as a path, which the reader's own data finds again.
     own_pages: dict = field(default_factory=dict)
+    #: The rendered replay's length determines whether Export offers a frame cap.
+    replay_frames: int = 0
 
     def __post_init__(self) -> None:
         if self.kind not in KINDS:

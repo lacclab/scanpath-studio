@@ -271,11 +271,12 @@ class FigureSettings:
     layout: str = "overlay"
     style_a: dict[str, object] | None = None
     style_b: dict[str, object] | None = None
-    # Scanpath B's own screen, honoured *only* by `_make_split_comparison_figure`
-    # (side-by-side / stacked). `None` means "the same screen as A", which is
-    # every same-dataset comparison. Overlay never needs these: a cross-dataset
-    # pair may overlay only when both screens are equal, so there is no second
-    # canvas for it to reconcile.
+    # Scanpath B's own screen, honoured *only* by `_split_comparison`'s
+    # `_split_geometry` / `_split_panel_images` (side-by-side / stacked).
+    # `None` means "the same screen as A", which is every same-dataset
+    # comparison. Overlay never needs these: a cross-dataset pair may overlay
+    # only when both screens are equal, so there is no second canvas for it to
+    # reconcile.
     canvas_b: tuple[int, int] | None = None
     background_image_b: str | None = None
     background_image_size_b: tuple[float, float] | None = None

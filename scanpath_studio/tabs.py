@@ -3544,6 +3544,19 @@ def _render_compare_selector(
     remembered = st.session_state.get(_COMPARE_IDENTITY_KEY)
     if isinstance(remembered, list):  # as the recovery cache stores it
         remembered = tuple(str(v) for v in remembered)
+    if (
+        current in label_to_trial
+        and isinstance(remembered, tuple)
+        and label_to_trial[current] != remembered
+    ):
+        # An explicit model write selects the label as last displayed. If A
+        # reassigned the same label on this run, it still names the previous B.
+        for label, participant, trial in st.session_state.get(
+            COMPARE_OPTIONS_SNAPSHOT_KEY, ()
+        ):
+            if label == current:
+                remembered = (participant, trial)
+                break
     if isinstance(remembered, tuple) and remembered in identity_to_label:
         current = identity_to_label[remembered]
     elif current not in label_to_trial or remembered is not None:

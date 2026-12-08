@@ -604,12 +604,15 @@ def _group_difference_app():
     )
     try:
         tabs.render_group_comparison_tab(
-            st.session_state["words"],
-            st.session_state["fix"],
-            viz_settings={},
-            canvas_width=700,
-            base_font_size=14,
-            font_family="Arial",
+            tabs.CorpusContext(
+                st.session_state["words"],
+                st.session_state["fix"],
+                {},
+                700,
+                460,
+                14,
+                "Arial",
+            )
         )
     finally:
         tabs._RECIPE_CONTEXT.reset(token)

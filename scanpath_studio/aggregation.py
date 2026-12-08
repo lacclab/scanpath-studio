@@ -5,13 +5,13 @@ words / fixations frames into the small summary tables the plot builders draw:
 the per-trial-index trend and per-text read counts first. The heavy work is
 plain pandas groupby; the tabs cache the results with ``@st.cache_data``.
 
-The lower block (from :data:`MEASURES` onward) backs the question-oriented
-analysis sections — *per text* (one text, many readers), *per reader* (one
-reader, many trials), *per group* (a cohort), and *group comparison* (two
-cohorts). Every section reads a single :class:`Measure` (the shared measure
-picker), an aggregation (mean/median/sum) and a spread (SD/IQR/SEM/bootstrap
-CI), and may z-score within reader — see :data:`MEASURES`,
-:func:`aggregate_value`, :func:`spread_bounds`, :func:`add_normalized_column`.
+The lower block backs the question-oriented analysis sections — *per text*
+(one text, many readers), *per reader* (one reader, many trials), *per group*
+(a cohort), and *group comparison* (two cohorts). Every section reads a single
+`data_fields.Measure` (the shared measure picker, :data:`MEASURES`), an
+aggregation (mean/median/sum) and a spread (SD/IQR/SEM/bootstrap CI), and may
+z-score within reader — see :func:`aggregate_value`, :func:`spread_bounds`,
+:func:`add_normalized_column`.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
+from .data_fields import MEASURES, Measure, TableKind
 from .measures import classify_saccades
 from .multipart import SCREEN_ID, SCREEN_INDEX, grouping_columns, has_screen_identity
 
@@ -82,148 +83,6 @@ def text_read_counts(words: pd.DataFrame, text_col: str) -> pd.DataFrame:
 # same numbers.
 
 
-@dataclass(frozen=True)
-class Measure:
-    """One selectable eye-movement measure (the shared measure picker).
-
-    ``frame`` is ``"words"`` (a per-word reading measure, keyed by ``word_id``)
-    or ``"fixations"`` (a per-fixation measure). ``per_word`` marks the
-    word-level measures that support the per-word *profile* views;
-    ``is_rate`` marks boolean flags aggregated as a 0–1 rate (skip / regression).
-    """
-
-    key: str
-    label: str
-    frame: str  # "words" | "fixations"
-    column: str
-    unit: str  # axis-label unit, e.g. "ms", "px", "" (rates)
-    per_word: bool
-    is_rate: bool = False
-
-    def value_label(self, normalize: bool) -> str:
-        if normalize and not self.is_rate:
-            return f"{self.label} (within-reader z-score, SD units)"
-        return self.axis_label
-
-    @property
-    def axis_label(self) -> str:
-        return f"{self.label} ({self.unit})" if self.unit else self.label
-
-
-# Registry — insertion order is the picker order. TFD is the default.
-MEASURES: dict[str, Measure] = {
-    m.key: m
-    for m in (
-        Measure(
-            "tfd",
-            "Total fixation duration — TFD",
-            "words",
-            "total_fixation_duration_ms",
-            "ms",
-            True,
-        ),
-        Measure(
-            "ffd",
-            "First fixation duration — FFD",
-            "words",
-            "first_fixation_ms",
-            "ms",
-            True,
-        ),
-        Measure(
-            "fprt",
-            "First-pass reading time — FPRT",
-            "words",
-            "first_pass_gaze_duration_ms",
-            "ms",
-            True,
-        ),
-        Measure(
-            "rpd",
-            "Regression-path duration — RPD",
-            "words",
-            "regression_path_duration_ms",
-            "ms",
-            True,
-        ),
-        Measure("nfix", "Fixations per word", "words", "n_fixations", "", True),
-        Measure("skip", "Skip rate", "words", "skip_flag", "", True, is_rate=True),
-        Measure(
-            "reg_in",
-            "Regression-in rate",
-            "words",
-            "regression_in_flag",
-            "",
-            True,
-            is_rate=True,
-        ),
-        Measure(
-            "reg_out",
-            "Regression-out rate",
-            "words",
-            "regression_out_flag",
-            "",
-            True,
-            is_rate=True,
-        ),
-        Measure(
-            "landing_position",
-            "Initial landing position",
-            "words",
-            "initial_landing_position",
-            "letters",
-            True,
-        ),
-        Measure(
-            "landing_distance",
-            "Centered landing distance",
-            "words",
-            "initial_landing_distance",
-            "letters",
-            True,
-        ),
-        Measure(
-            "reg_in_count",
-            "Regressions into word",
-            "words",
-            "number_of_regressions_in",
-            "",
-            True,
-        ),
-        Measure(
-            "second_pass",
-            "Second-pass duration",
-            "words",
-            "second_pass_duration_ms",
-            "ms",
-            True,
-        ),
-        Measure(
-            "single_fix",
-            "Single-fixation duration",
-            "words",
-            "single_fixation_duration_ms",
-            "ms",
-            True,
-        ),
-        Measure(
-            "fix_dur", "Fixation duration", "fixations", "duration_ms", "ms", False
-        ),
-        # "px" is right: `saccade_amplitude` is always the pixel
-        # distance between consecutive fixations. EyeLink's degree-valued
-        # amplitudes normalize to `next_/prev_saccade_amplitude_deg` and never
-        # reach this measure, so the axis label can't disagree with the data.
-        Measure(
-            "sacc_amp",
-            "Saccade amplitude",
-            "fixations",
-            "saccade_amplitude",
-            "px",
-            False,
-        ),
-    )
-}
-
 # Bundled per-word linguistic features. label → (column, is_categorical).
 LINGUISTIC_FEATURES: dict[str, tuple[str, bool]] = {
     "GPT-2 surprisal": ("gpt2_surprisal", False),
@@ -241,7 +100,7 @@ def available_measures(
     for m in MEASURES.values():
         if per_word_only and not m.per_word:
             continue
-        frame = words if m.frame == "words" else fixations
+        frame = words if m.frame == TableKind.WORDS else fixations
         if frame is not None and m.column in getattr(frame, "columns", []):
             out.append(m)
     return out
@@ -1948,7 +1807,7 @@ def paired_group_summary(
     rows = []
     for m in measures:
         src = (
-            (words if m.frame == "words" else fixations)
+            (words if m.frame == TableKind.WORDS else fixations)
             if (words is not None or fixations is not None)
             else frame
         )

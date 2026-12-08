@@ -29,7 +29,17 @@ _EVERY_LAYER = (
 def _ranges(**state) -> dict[str, tuple[float, float]]:
     """Each drawn slider and number box on a clamped key, by key: its range."""
     at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
-    for menu in ("labels", "legends", "grid"):
+    for menu in (
+        "labels",
+        "legends",
+        "grid",
+        "fix",
+        "sac",
+        "stim",
+        "heatmap",
+        "rawgaze",
+        "boxes",
+    ):
         at.session_state[f"plot_menu_{menu}"] = True
     for key in _EVERY_LAYER:
         at.session_state[key] = True

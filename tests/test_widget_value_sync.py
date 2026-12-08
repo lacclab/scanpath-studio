@@ -274,9 +274,8 @@ def test_canvas_settings_survive_a_corpus_analysis_round_trip():
     keys — and since `app.seed_canvas_state` seeds them with ``setdefault``, the
     *next* Corpus run would write the factory default over the user's settings
     and keep it (canvas 1234 → 700, font 33 → 16, text colour → #343a40),
-    including six keys that are share-link / saved-config wire format. Each of
-    those widgets takes ``persist_state="session"``, which is what keeps the
-    keys alive across a view that never renders them.
+    including the figure settings in links and saved files. The typography
+    model keeps the values when the text controls are unmounted.
 
     Two Corpus runs matter: the first is the one that prunes, the second is the
     one that would re-seed a default over the gap.

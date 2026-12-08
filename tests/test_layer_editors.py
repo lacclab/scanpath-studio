@@ -11,9 +11,11 @@ from scanpath_studio.constants import CUSTOM_PALETTE, DEFAULT_PALETTE, palette_s
 from tests.conftest import APP_SCRIPT, editor_key, editor_owners
 
 
-def _app(source: str = "synthetic"):
+def _app(source: str = "synthetic", *, menus=()):
     app = AppTest.from_file(APP_SCRIPT, default_timeout=60)
     app.query_params.update({"ui": "full", "source": source})
+    for menu in menus:
+        app.session_state[f"plot_menu_{menu}"] = True
     return app.run()
 
 
@@ -27,8 +29,55 @@ def _previews(app, layer):
     ]
 
 
-def test_each_layer_exposes_its_common_controls_before_the_details():
+def test_closed_layer_menus_only_build_controls_when_opened():
     app = _app()
+    for layer in ("fix", "sac", "stim", "heatmap", "rawgaze", "boxes"):
+        menu = _menu(app, layer)
+        assert not any((menu.slider, menu.checkbox, menu.selectbox, menu.color_picker))
+    app.session_state["plot_menu_stim"] = True
+    app.run()
+
+    def highlight_key():
+        return next(
+            w.key
+            for w in _menu(app, "stim").checkbox
+            if w.key.startswith("_highlight_span_on__w")
+        )
+
+    original = highlight_key()
+    app.session_state["plot_menu_stim"] = False
+    app.run()
+    assert not _menu(app, "stim").checkbox
+    app.session_state["plot_menu_stim"] = True
+    app.run()
+    assert highlight_key() == original
+    assert not app.exception
+
+
+def test_uploaded_stimulus_survives_closing_the_menu_until_removed():
+    from base64 import b64decode
+
+    app = _app(menus=("stim",))
+    key = "global_stimulus_image_upload"
+    image = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jFOQAAAAASUVORK5CYII="
+    app.file_uploader(key=key).upload("page.png", b64decode(image), "image/png").run()
+    app.checkbox(key="global_show_stimulus_image").check().run()
+    for opened in (False, True):
+        app.session_state["plot_menu_stim"] = opened
+        app.run()
+        assert (
+            app.session_state["_stimulus_image_upload_uri"]
+            == f"data:image/png;base64,{image}"
+        )
+        assert app.file_uploader(key=key).value.name == "page.png"
+        assert app.session_state["global_show_stimulus_image"]
+    app.file_uploader(key=key).clear().run()
+    assert app.session_state["_stimulus_image_upload_uri"] is None
+    assert not app.exception
+
+
+def test_each_layer_exposes_its_common_controls_before_the_details():
+    app = _app(menus=("fix", "sac", "stim", "heatmap", "rawgaze", "boxes"))
     assert not app.exception
     owners = editor_owners(app)
     menus = {menu.key: menu for menu in app.get("popover")}
@@ -82,7 +131,7 @@ def test_each_layer_exposes_its_common_controls_before_the_details():
 
 
 def test_undo_restores_marker_shape_inside_its_disclosure():
-    app = _app()
+    app = _app(menus=("fix",))
     shape = "global_fixation_symbol"
     app.selectbox(key=editor_key(app, shape)).set_value("diamond").run()
     assert app.session_state[shape] == "diamond"
@@ -94,7 +143,7 @@ def test_undo_restores_marker_shape_inside_its_disclosure():
 
 
 def test_saccade_style_previews_keep_the_same_choices_for_both_readings():
-    app = _app("demo")
+    app = _app("demo", menus=("sac",))
     style = app.selectbox(key=editor_key(app, "global_saccade_style"))
     previews = style.options
     assert previews == ["━━━━ Solid", "━ ━ ━ Dashed", "······ Dotted", "━·━·━ Dash-dot"]
@@ -112,7 +161,7 @@ def test_saccade_style_previews_keep_the_same_choices_for_both_readings():
 
 
 def test_only_active_color_scales_show_their_plotly_stops():
-    app = _app("demo")
+    app = _app("demo", menus=("fix", "heatmap"))
     assert _previews(app, "fix") == _previews(app, "heatmap") == []
     app.selectbox(key="global_color_by").set_value("duration_ms").run()
     app.toggle(key="global_show_heatmap").set_value(True).run()
@@ -136,7 +185,7 @@ def test_only_active_color_scales_show_their_plotly_stops():
 
 
 def test_compare_heatmap_scales_inherit_the_palette_until_a_reading_gets_its_own():
-    app = _app("demo")
+    app = _app("demo", menus=("heatmap",))
     app.button(key="viz_view_heatmap").click().run()
     app.toggle(key="single_compare_toggle").set_value(True).run()
     assert app.button(key="viz_view_heatmap").proto.type == "primary"

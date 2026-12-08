@@ -104,20 +104,21 @@ class TestTheLayerOffGate:
 #: layer off it must still RENDER (`in at.session_state` proves nothing — the
 #: `global_*` defaults are seeded whether or not the widget draws) and be greyed.
 _LAYER_CONTROLS = [
-    ("global_show_saccades", "slider", "global_saccade_width"),
-    ("global_show_heatmap", "selectbox", "global_heatmap_metric"),
-    ("global_show_raw_gaze", "slider", "global_raw_gaze_marker_size"),
-    ("global_show_words", "color_picker", "global_word_box_fill_color"),
+    ("sac", "global_show_saccades", "slider", "global_saccade_width"),
+    ("heatmap", "global_show_heatmap", "selectbox", "global_heatmap_metric"),
+    ("rawgaze", "global_show_raw_gaze", "slider", "global_raw_gaze_marker_size"),
+    ("boxes", "global_show_words", "color_picker", "global_word_box_fill_color"),
 ]
 
 
 @pytest.mark.timeout(180)
-@pytest.mark.parametrize("toggle_key, kind, setting_key", _LAYER_CONTROLS)
+@pytest.mark.parametrize("menu, toggle_key, kind, setting_key", _LAYER_CONTROLS)
 def test_the_rail_still_renders_a_layers_settings_with_the_layer_off(
-    toggle_key, kind, setting_key
+    menu, toggle_key, kind, setting_key
 ):
     """The real rail, not the helper: the popover body is not gated away."""
     at = AppTest.from_file(str(APP_SCRIPT), default_timeout=180)
+    at.session_state[f"plot_menu_{menu}"] = True
     at.session_state[toggle_key] = False
     at.run()
     assert not at.exception, at.exception
@@ -128,10 +129,13 @@ def test_the_rail_still_renders_a_layers_settings_with_the_layer_off(
 
 
 @pytest.mark.timeout(180)
-@pytest.mark.parametrize("toggle_key, kind, setting_key", _LAYER_CONTROLS)
-def test_the_same_controls_are_live_with_the_layer_on(toggle_key, kind, setting_key):
+@pytest.mark.parametrize("menu, toggle_key, kind, setting_key", _LAYER_CONTROLS)
+def test_the_same_controls_are_live_with_the_layer_on(
+    menu, toggle_key, kind, setting_key
+):
     """The other half: greying is the layer's doing, not a permanent state."""
     at = AppTest.from_file(str(APP_SCRIPT), default_timeout=180)
+    at.session_state[f"plot_menu_{menu}"] = True
     at.session_state[toggle_key] = True
     at.run()
     assert not at.exception, at.exception

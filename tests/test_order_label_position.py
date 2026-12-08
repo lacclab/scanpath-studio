@@ -145,6 +145,7 @@ class TestTheRail:
         from streamlit.testing.v1 import AppTest
 
         at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
+        at.session_state["plot_menu_fix"] = True
         at.query_params["ui"] = "full"
         at.run()
         control = at.segmented_control(key="global_order_label_position")

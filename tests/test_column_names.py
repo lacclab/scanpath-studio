@@ -611,6 +611,8 @@ def test_the_rail_shows_the_demos_own_column_names(demo_raw):
     _, fixations = demo_raw
     duration = data.propose_fix_schema(fixations)["duration"]
     at = streamlit_testing.AppTest.from_file(APP_SCRIPT, default_timeout=120)
+    at.session_state["plot_menu_fix"] = True
+    at.session_state["plot_menu_heatmap"] = True
     at.session_state["plot_menu_hover"] = True
     at.run()
     assert not at.exception, at.exception

@@ -231,6 +231,7 @@ def test_auto_leaves_the_heatmap_opacity_and_bar_length_unset():
     assert viz["heatmap_opacity"] is None
     assert viz["fixation_colorbar_length"] is None
     at = _rail(
+        plot_menu_heatmap=True,
         global_show_heatmap=True,
         global_heatmap_opacity_auto=False,
         global_heatmap_opacity=0.8,

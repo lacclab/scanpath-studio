@@ -105,6 +105,8 @@ def _rail_app():
 
 def _rail(**state) -> AppTest:
     at = AppTest.from_function(_rail_app)
+    at.session_state["plot_menu_fix"] = True
+    at.session_state["plot_menu_heatmap"] = True
     for key, value in state.items():
         at.session_state[key] = value
     return _rerun(at)

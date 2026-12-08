@@ -1062,12 +1062,12 @@ class TestSpotlightSelectorsResolve:
         at.run()
         assert not at.exception, at.exception
         for key in (
-            editor_key(at, "global_bg_choice"),
+            "global_bg_choice",
             "global_line_spacing",
             "global_base_font_size",
             "global_text_color",
         ):
-            assert "corpus_figure_style" in keys_around(at, key), key
+            assert "corpus_figure_style" in keys_around(at, editor_key(at, key)), key
 
     def test_reset_closes_the_rail_below_every_control_it_resets(self, scanpath_page):
         """Reset is the last thing in the rail, in a footer of its own.

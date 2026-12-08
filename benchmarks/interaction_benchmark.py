@@ -163,6 +163,9 @@ def profile_interactions(
         results = []
         kept_readers: list[str] = []
         for interaction in INTERACTIONS:
+            if interaction == "change_marker_color":
+                study.session_state["plot_menu_fix"] = True
+                run(study, "open_fixation_menu")
             counts.clear()
             hashed.clear()
             if interaction == "switch_trial":
@@ -204,6 +207,9 @@ def profile_interactions(
                     },
                 }
             )
+            if interaction == "change_marker_color":
+                study.session_state["plot_menu_fix"] = False
+                run(study, "close_fixation_menu")
         # Each further session holds what the server keeps per visitor; the
         # earlier ones stay open, as they would on a shared server.
         new_sessions = []

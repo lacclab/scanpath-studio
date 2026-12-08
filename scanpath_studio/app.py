@@ -394,7 +394,7 @@ from scanpath_studio.utils import (
 
 from .dataset_identity import dataset_share_id, unique_name
 from .reruns import rerun
-from .widget_model import begin_widget_render
+from .widget_model import begin_widget_render, edit_model
 
 try:
     # The desktop app's own *Update & restart* ships with the desktop bundle
@@ -7746,18 +7746,9 @@ def seed_canvas_state(
     ):
         _apply_dataset_values(override_token, values, frozenset(from_link))
 
-    # The remaining widget defaults, seeded here rather than beside their
-    # widgets so a caller can resolve the settings without rendering the panel.
-    #
-    # Seeding alone is NOT what keeps these alive. These widgets render only in
-    # the Scanpath rail, and Streamlit drops a widget's key from session state
-    # at the end of any run in which the widget did not render — so one trip
-    # through **Corpus Analysis** (no rail) would prune all fourteen and the
-    # next run would seed the factory default over the user's canvas, font,
-    # text colour and background, permanently. What prevents that is
-    # `persist_state="session"` on each of those widgets. Six of the fourteen
-    # are share-link / saved-config wire format, so this is not cosmetic.
-    # Pinned by `test_canvas_settings_survive_a_corpus_analysis_round_trip`.
+    # The figure also needs these defaults when its settings panel is closed.
+    # Typography controls edit the plain values below; navigating between
+    # Scanpath and Corpus keeps the same canvas and typeface.
     ss = st.session_state
     if ss.get("global_bg_choice") not in BG_CHOICES:
         ss.pop("global_bg_choice", None)
@@ -7967,20 +7958,20 @@ def _rail_text_rows(
             "dataset's Recording setup. Changes here affect only this figure.",
         )
         fit_col, spacing_cap_col, spacing_col = _split(fit, 0.55, 0.2, 0.25)
-        scale_text_to_boxes = fit_col.checkbox(
+        scale_text_to_boxes = edit_model(
+            fit_col.checkbox,
             "Fit to word boxes",
             key="global_scale_text_to_boxes",
-            persist_state="session",
             disabled=disabled,
         )
         row_label(spacing_cap_col, "Spacing", muted=True)
-        line_spacing = spacing_col.number_input(
+        line_spacing = edit_model(
+            spacing_col.number_input,
             "Line spacing",
             min_value=1.0,
             max_value=10.0,
             step=0.5,
             key="global_line_spacing",
-            persist_state="session",
             disabled=disabled or not scale_text_to_boxes,
             label_visibility="collapsed",
         )
@@ -7992,23 +7983,23 @@ def _rail_text_rows(
             "monitor width in the Recording setup, pt is read as px.",
         )
         unit_col, size_col, note_col = _split(size, 0.36, 0.34, 0.3)
-        use_pt = unit_col.segmented_control(
+        edit_model(
+            unit_col.segmented_control,
             "Font unit",
             options=[False, True],
             format_func=lambda use_pt: "pt" if use_pt else "px",
             key="global_use_stimulus_font_pt",
-            persist_state="session",
             disabled=scale_text_to_boxes,
             label_visibility="collapsed",
         )
-        if not scale_text_to_boxes and use_pt:
-            stimulus_font_pt = size_col.number_input(
+        if not scale_text_to_boxes and st.session_state["global_use_stimulus_font_pt"]:
+            stimulus_font_pt = edit_model(
+                size_col.number_input,
                 "Font size (pt)",
                 min_value=FONT_PT_RANGE[0],
                 max_value=FONT_PT_RANGE[1],
                 step=0.5,
                 key="global_stimulus_font_pt",
-                persist_state="session",
                 label_visibility="collapsed",
             )
             st.session_state["global_base_font_size"] = font_size_px(
@@ -8017,13 +8008,13 @@ def _rail_text_rows(
             base_font_size = int(st.session_state["global_base_font_size"])
             row_label(note_col, f"= {base_font_size} px", muted=True)
         else:
-            base_font_size = size_col.number_input(
+            base_font_size = edit_model(
+                size_col.number_input,
                 "Plot font size (px)" if scale_text_to_boxes else "Font size (px)",
                 min_value=FONT_PX_RANGE[0],
                 max_value=FONT_PX_RANGE[1],
                 step=1,
                 key="global_base_font_size",
-                persist_state="session",
                 label_visibility="collapsed",
             )
 
@@ -8039,10 +8030,10 @@ def _rail_text_rows(
             family_col, other_col, disabled=False, label_visibility="collapsed"
         )
 
-        st.color_picker(
+        edit_model(
+            st.color_picker,
             "Text color",
             key="global_text_color",
-            persist_state="session",
             disabled=disabled,
         )
 
@@ -8107,8 +8098,7 @@ def render_canvas_controls(
     # Text can be switched off while the caller still needs the resolved
     # canvas; it then has no text container, so return before the typography
     # rows. Do not move them into the Figure popover as a fallback: they belong
-    # to Stimulus → Text, and their session-persistent keys already keep the
-    # last values while that layer is hidden.
+    # to Stimulus → Text, and the typography model keeps its values while hidden.
     if not render_text:
         return (
             canvas_width,

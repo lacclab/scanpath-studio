@@ -104,7 +104,9 @@ def test_both_scanpaths_of_a_comparison_share_it(layout):
 
 
 def test_the_rail_row_drives_the_figure():
-    at = _rail(global_saccade_opacity=0.4, global_show_saccade_arrows=True)
+    at = _rail(
+        plot_menu_sac=True, global_saccade_opacity=0.4, global_show_saccade_arrows=True
+    )
     assert at.slider(
         key=editor_key(at, "global_saccade_opacity")
     ).value == pytest.approx(0.4)
@@ -130,7 +132,9 @@ def test_api_cli_rail_and_saved_file_support_the_same_opacity_interval(opacity):
         [x for flag in flags for x in (flag, str(opacity))]
     )
     state = _run(_restore_app, _config={"coloring": both}).session_state
-    rail = _rail(**{f"global_{name}": opacity for name in MARK_OPACITIES})
+    rail = _rail(
+        plot_menu_sac=True, **{f"global_{name}": opacity for name in MARK_OPACITIES}
+    )
     for name in MARK_OPACITIES:
         key = f"global_{name}"
         assert getattr(args, name) == state[key] == opacity

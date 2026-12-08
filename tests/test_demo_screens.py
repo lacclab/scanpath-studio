@@ -15,7 +15,7 @@ from scanpath_studio.update_sample_data import (
     match_screens,
     read_draw_list,
 )
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_key
 
 # l37_273's reading of 2_2_2_Adv: 7 fixations on its question preview, then
 # the paragraph's 92, numbered 8-99 over the whole trial.
@@ -45,7 +45,7 @@ def test_the_demo_opens_on_the_paragraph_and_keeps_a_screen_the_reader_picks():
 
 def test_a_demo_comparison_opens_b_on_its_paragraph():
     at = _open()
-    at.toggle(key="single_compare_toggle").set_value(True).run()
+    at.toggle(key=editor_key(at, "single_compare_toggle")).set_value(True).run()
     assert not at.exception, at.exception
     assert at.session_state["single_compare_screen_id"] == "Paragraph"
 

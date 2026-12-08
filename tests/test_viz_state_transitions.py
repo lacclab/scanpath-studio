@@ -447,7 +447,7 @@ def test_animate_says_why_layers_are_greyed():
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
     at.run()
     assert not at.toggle(key=editor_key(at, "global_show_heatmap")).help
-    at.toggle(key="single_animate").set_value(True).run()
+    at.toggle(key=editor_key(at, "single_animate")).set_value(True).run()
     assert not at.exception
     assert not at.toggle(key=editor_key(at, "global_show_fix")).disabled
     assert not at.toggle(key=editor_key(at, "global_show_raw_gaze")).disabled

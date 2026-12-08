@@ -62,7 +62,7 @@ def test_chart_axes_grey_the_frame_and_the_grid():
 def test_comparison_controls_follow_reading_b_even_when_a_has_only_one_trial():
     at = _app()
     at.button(key="viz_view_gaze_over_time").click().run()
-    at.toggle(key="single_compare_toggle").set_value(True).run()
+    at.toggle(key=editor_key(at, "single_compare_toggle")).set_value(True).run()
 
     def check_figure(kind):
         assert not at.exception
@@ -86,14 +86,18 @@ def test_comparison_controls_follow_reading_b_even_when_a_has_only_one_trial():
     share = at.session_state["_share_selection"]
     assert share["compare"]["trial_id"] == share["trial_id"]
 
-    at.selectbox(key=COMPARE_SOURCE_STATE_KEY).set_value(DEMO_CHOICE).run()
+    at.selectbox(key=editor_key(at, COMPARE_SOURCE_STATE_KEY)).set_value(
+        DEMO_CHOICE
+    ).run()
     check_figure("comparison")
     assert at.session_state["_share_selection"]["compare"]["source"] == DEMO_CHOICE
 
     at.checkbox(key=editor_key(at, "cmpfilter_favorites")).check().run()
     check_figure("static")
     assert "compare" not in at.session_state["_share_selection"]
-    assert at.selectbox(key=COMPARE_SOURCE_STATE_KEY).value == DEMO_CHOICE
+    assert (
+        at.selectbox(key=editor_key(at, COMPARE_SOURCE_STATE_KEY)).value == DEMO_CHOICE
+    )
     at.checkbox(key=editor_key(at, "cmpfilter_favorites")).uncheck().run()
     check_figure("comparison")
 
@@ -116,19 +120,23 @@ def test_conflicting_b_sample_canvas_keeps_the_dataset_and_mode_switches_availab
         }
     )
     at.button(key="viz_view_gaze_over_time").click().run()
-    at.toggle(key="single_compare_toggle").set_value(True).run()
-    at.selectbox(key=COMPARE_SOURCE_STATE_KEY).set_value("Conflicting screens").run()
+    at.toggle(key=editor_key(at, "single_compare_toggle")).set_value(True).run()
+    at.selectbox(key=editor_key(at, COMPARE_SOURCE_STATE_KEY)).set_value(
+        "Conflicting screens"
+    ).run()
     assert not at.exception
     assert any("conflicts across tables" in warning.value for warning in at.warning)
     assert "compare" not in at.session_state["_share_selection"]
-    assert at.toggle(key="single_compare_toggle").value
+    assert at.toggle(key=editor_key(at, "single_compare_toggle")).value
 
-    at.selectbox(key=COMPARE_SOURCE_STATE_KEY).set_value(DEMO_CHOICE).run()
+    at.selectbox(key=editor_key(at, COMPARE_SOURCE_STATE_KEY)).set_value(
+        DEMO_CHOICE
+    ).run()
     assert not at.exception
     assert not any("conflicts across tables" in warning.value for warning in at.warning)
     assert at.session_state[SNIPPET_STATE_KEY].mode.builder == "comparison"
     assert at.session_state["_share_selection"]["compare"]["source"] == DEMO_CHOICE
-    at.toggle(key="single_compare_toggle").set_value(False).run()
+    at.toggle(key=editor_key(at, "single_compare_toggle")).set_value(False).run()
     assert at.button(key="viz_view_gaze_over_time").proto.type == "primary"
 
 
@@ -213,7 +221,9 @@ def test_shared_highlight_marker_requires_the_rule_on_a_displayed_reading():
     )
     assert at.selectbox(key=editor_key(at, "cmp1_fixclass_blink_mode")).disabled
     assert at.color_picker(key=editor_key(at, "global_fixclass_blink_color")).disabled
-    at.selectbox(key=COMPARE_SOURCE_STATE_KEY).set_value("Blink events").run()
+    at.selectbox(key=editor_key(at, COMPARE_SOURCE_STATE_KEY)).set_value(
+        "Blink events"
+    ).run()
     assert not at.exception
     assert not at.selectbox(key=editor_key(at, "cmp1_fixclass_blink_mode")).disabled
     assert not at.color_picker(

@@ -147,7 +147,7 @@ from .tour import (
     render_wizard_guide_button,
 )
 from .url_state import PLOT_CONFIG_SCHEMA, _seed_column_mapping
-from .widget_model import commit_deferred_edits, edit_model
+from .widget_model import ModelMenu, commit_deferred_edits, dataset_owner, edit_model
 
 if TYPE_CHECKING:
     from streamlit.delta_generator import DeltaGenerator
@@ -461,20 +461,9 @@ def _reset_wizard_widgets() -> None:
         # from the same lab keeps the pre-filled values (`_wizard_setup_recall`,
         # deliberately NOT cleared here) but the user still has to assert that
         # the setup applies to this dataset too.
-        *(_SETUP_MODE_KEYS[g] for g in SETUP_GROUPS),
-        "wizard_setup_screen_w",
-        "wizard_setup_screen_h",
-        "wizard_setup_monitor_mm",
-        "wizard_setup_font_pt",
-        "wizard_setup_font_px",
-        "wizard_setup_font_unit",
-        "wizard_setup_line_spacing",
-        "wizard_setup_font_mode",
-        "wizard_setup_font_name",
-        "wizard_setup_font_other",
+        *_SETUP_RESTORE_WRITES,
         "_wizard_restored_setup",
         "_wizard_setup_restored_applied",
-        _SETUP_AUTO_KEY,
         "_wizard_problems_last",
     ):
         st.session_state.pop(key, None)
@@ -780,11 +769,7 @@ def _leave_prompt_dialog(destination: str) -> None:
     view is held here and the question is asked. Either answer closes it
     (`app.stay_in_wizard` / `app.discard_and_leave_wizard`).
 
-    It says the files will be lost because they will. Streamlit drops a widget's
-    key at the end of any run in which it did not render, and ``st.file_uploader``
-    is the one widget ``persist_state="session"`` cannot cover, so
-    "park it and come back" is not available to promise. The mapping answers
-    would survive; the uploads would not, which is the half that matters.
+    Leaving the wizard unmounts its uploaders and discards their files.
 
     A dialog rather than a bar inside the wizard: the question is raised by a
     click on the **nav**, at the top of the window, while a bar would appear
@@ -2713,10 +2698,21 @@ def _wizard_footer(
 # -----------------------------------------------------------------------------
 
 _SETUP_MODE_KEYS = {g: f"wizard_setup_{g}_mode" for g in SETUP_GROUPS}
+_SETUP_NUMBER_KEYS = {
+    "screen": ("wizard_setup_screen_w", "wizard_setup_screen_h"),
+    "geometry": ("wizard_setup_monitor_mm",),
+    "text": (
+        "wizard_setup_line_spacing",
+        "wizard_setup_font_px",
+        "wizard_setup_font_pt",
+        "wizard_setup_font_unit",
+    ),
+}
 #: The keys a restored setup's recording setup may write (`_apply_restored_setup`)
 #: — what *Start from*'s Undo has to put back.
 _SETUP_RESTORE_WRITES = (
     *_SETUP_MODE_KEYS.values(),
+    *(key for group in _SETUP_NUMBER_KEYS.values() for key in group),
     "_wizard_setup_auto",
     "wizard_setup_font_mode",
     "wizard_setup_font_name",
@@ -2842,16 +2838,17 @@ def _seed_setup_answer(key: str, value: str) -> None:
     st.session_state[_SETUP_AUTO_KEY] = auto
 
 
-def _setup_choice(host, label: str, options: list, key: str, persist: dict):
+def _setup_choice(host, label: str, options: list, key: str, editor: ModelMenu):
     """A line's answers, as one row of buttons."""
-    return host.segmented_control(
+    return editor.draw(
+        host.segmented_control,
         label,
-        options,
+        options=options,
+        vocabulary=tuple(options),
         key=key,
         required=True,
         format_func=lambda option: _SETUP_CHOICE_LABELS.get(option, option),
         label_visibility="collapsed",
-        **persist,
     )
 
 
@@ -2890,11 +2887,7 @@ def _wizard_setup_step(
     returns before the rail renders, so no widget on a ``global_*`` key exists
     this run.
     """
-    # ✏️ Edit dataset lives on the Data page, which runs only while it is the
-    # open view: without this a trip to the Scanpath view mid-edit would drop
-    # the setup draft (Streamlit forgets an unrendered widget's key) while the
-    # mapping fields beside it — `persist_state` too — keep theirs.
-    persist = {"persist_state": "session"} if initial is not None else {}
+    editor = ModelMenu(owner=dataset_owner)
     screen_key = f"{key_prefix}_setup_screen_mode"
     geom_key = f"{key_prefix}_setup_geometry_mode"
     text_key = f"{key_prefix}_setup_text_mode"
@@ -2950,7 +2943,7 @@ def _wizard_setup_step(
         SETUP_GROUP_LABELS["screen"],
         [_SCREEN_KNOW, _SCREEN_ESTIMATE, _SCREEN_DEFAULT],
         screen_key,
-        persist,
+        editor,
     )
     canvas_w = (
         initial.canvas_width if initial is not None else _recalled("canvas_width", 2560)
@@ -2964,24 +2957,24 @@ def _wizard_setup_step(
         w_col, x_col, h_col, badge_col = value_col.columns(
             [0.3, 0.06, 0.3, 0.34], gap="xsmall", vertical_alignment="center"
         )
-        canvas_w = w_col.number_input(
+        canvas_w = editor.draw(
+            w_col.number_input,
             "Width (px)",
-            100,
-            10000,
-            int(canvas_w),
+            min_value=100,
+            max_value=10000,
+            value=int(canvas_w),
             key=f"{key_prefix}_setup_screen_w",
             label_visibility="collapsed",
-            **persist,
         )
         x_col.markdown("×")
-        canvas_h = h_col.number_input(
+        canvas_h = editor.draw(
+            h_col.number_input,
             "Height (px)",
-            100,
-            10000,
-            int(canvas_h),
+            min_value=100,
+            max_value=10000,
+            value=int(canvas_h),
             key=f"{key_prefix}_setup_screen_h",
             label_visibility="collapsed",
-            **persist,
         )
         _setup_badge(badge_col, "entered")
     elif screen_mode == _SCREEN_ESTIMATE:
@@ -3059,7 +3052,7 @@ def _wizard_setup_step(
         SETUP_GROUP_LABELS["geometry"],
         [_GEOM_KNOW, _GEOM_DEFAULT, _GEOM_SKIP],
         geom_key,
-        persist,
+        editor,
     )
     mon_mm = float(
         initial.monitor_width_mm
@@ -3075,13 +3068,13 @@ def _wizard_setup_step(
         mon_col, badge_col = value_col.columns(
             [0.5, 0.5], gap="xsmall", vertical_alignment="bottom"
         )
-        mon_mm = mon_col.number_input(
+        mon_mm = editor.draw(
+            mon_col.number_input,
             "Monitor width (mm)",
-            50.0,
-            2000.0,
-            mon_mm,
+            min_value=50.0,
+            max_value=2000.0,
+            value=mon_mm,
             key=f"{key_prefix}_setup_monitor_mm",
-            **persist,
         )
         _setup_badge(badge_col, "entered")
     elif geom_mode == _GEOM_DEFAULT:
@@ -3127,7 +3120,7 @@ def _wizard_setup_step(
             auto = dict(st.session_state.get(_SETUP_AUTO_KEY) or {})
             auto[text_key] = _TEXT_DEFAULT
             st.session_state[_SETUP_AUTO_KEY] = auto
-    text_mode = _setup_choice(how_col, "Text size", text_options, text_key, persist)
+    text_mode = _setup_choice(how_col, "Text size", text_options, text_key, editor)
     scale_to_boxes = True
     base_font = int(
         initial.base_font_size
@@ -3153,15 +3146,15 @@ def _wizard_setup_step(
             [0.3, 0.22, 0.48], gap="xsmall", vertical_alignment="center"
         )
         cap_col.markdown("Line spacing", width="content")
-        line_spacing = spacing_col.number_input(
+        line_spacing = editor.draw(
+            spacing_col.number_input,
             "Line spacing",
-            1.0,
-            10.0,
-            min(max(line_spacing, 1.0), 10.0),
+            min_value=1.0,
+            max_value=10.0,
+            value=min(max(line_spacing, 1.0), 10.0),
             step=0.5,
             key=f"{key_prefix}_setup_line_spacing",
             label_visibility="collapsed",
-            **persist,
         )
         _setup_badge(
             badge_col,
@@ -3181,13 +3174,13 @@ def _wizard_setup_step(
         size_col, unit_col, note_col = value_col.columns(
             [0.26, 0.22, 0.52], gap="xsmall", vertical_alignment="center"
         )
-        unit = unit_col.segmented_control(
+        unit = editor.draw(
+            unit_col.segmented_control,
             "Font unit",
-            list(FONT_UNITS),
+            options=list(FONT_UNITS),
             key=unit_key,
             required=True,
             label_visibility="collapsed",
-            **persist,
         )
         if unit == "pt":
             initial_size = float(_recalled("stimulus_font_pt", 12.0))
@@ -3197,26 +3190,26 @@ def _wizard_setup_step(
                     if dpi
                     else float(initial.base_font_size)
                 )
-            size = size_col.number_input(
+            size = editor.draw(
+                size_col.number_input,
                 "Font size (pt)",
-                FONT_PT_RANGE[0],
-                FONT_PT_RANGE[1],
-                min(max(initial_size, FONT_PT_RANGE[0]), FONT_PT_RANGE[1]),
+                min_value=FONT_PT_RANGE[0],
+                max_value=FONT_PT_RANGE[1],
+                value=min(max(initial_size, FONT_PT_RANGE[0]), FONT_PT_RANGE[1]),
                 step=0.5,
                 key=f"{key_prefix}_setup_font_pt",
                 label_visibility="collapsed",
-                **persist,
             )
         else:
-            size = size_col.number_input(
+            size = editor.draw(
+                size_col.number_input,
                 "Font size (px)",
-                FONT_PX_RANGE[0],
-                FONT_PX_RANGE[1],
-                min(max(int(base_font), FONT_PX_RANGE[0]), FONT_PX_RANGE[1]),
+                min_value=FONT_PX_RANGE[0],
+                max_value=FONT_PX_RANGE[1],
+                value=min(max(int(base_font), FONT_PX_RANGE[0]), FONT_PX_RANGE[1]),
                 step=1,
                 key=f"{key_prefix}_setup_font_px",
                 label_visibility="collapsed",
-                **persist,
             )
         base_font = font_size_px(size, unit, dpi)
         note = note_col.container(
@@ -3263,7 +3256,7 @@ def _wizard_setup_step(
         font_key, _FONT_UNKNOWN if current == GENERIC_FONT else _FONT_KNOW
     )
     font_mode = _setup_choice(
-        how_col, "Font", [_FONT_KNOW, _FONT_UNKNOWN], font_key, persist
+        how_col, "Font", [_FONT_KNOW, _FONT_UNKNOWN], font_key, editor
     )
     if font_mode == _FONT_KNOW:
         name_key = f"{key_prefix}_setup_font_name"
@@ -3275,12 +3268,12 @@ def _wizard_setup_step(
         name_col, other_col, badge_col = value_col.columns(
             [0.4, 0.34, 0.26], gap="xsmall", vertical_alignment="center"
         )
-        picked = name_col.selectbox(
+        picked = editor.draw(
+            name_col.selectbox,
             "Font name",
-            _KNOWN_FONT_CHOICES,
+            options=_KNOWN_FONT_CHOICES,
             key=name_key,
             label_visibility="collapsed",
-            **persist,
         )
         typed = ""
         if picked == OTHER_FONT:
@@ -3288,12 +3281,12 @@ def _wizard_setup_step(
                 other_key,
                 font_other_text(font_family) if current == OTHER_FONT else "",
             )
-            typed = other_col.text_input(
+            typed = editor.draw(
+                other_col.text_input,
                 "Font name (other)",
                 key=other_key,
                 placeholder="e.g. Source Code Pro",
                 label_visibility="collapsed",
-                **persist,
             )
         font_family = font_choice_css(picked, typed)
         _setup_badge(
@@ -3479,6 +3472,11 @@ def _apply_restored_setup(snapshot: SetupSnapshot) -> None:
             continue
         label = by_prov.get(group, {}).get(provenance)
         if label is not None:
+            for key in _SETUP_NUMBER_KEYS[group]:
+                st.session_state.pop(key, None)
+            if label == _TEXT_FONT:
+                # A setup stores its measured font size in pixels.
+                st.session_state["wizard_setup_font_unit"] = "px"
             st.session_state[_SETUP_MODE_KEYS[group]] = label
             # The setup's answer, not the screen's own default: kept.
             auto.pop(_SETUP_MODE_KEYS[group], None)
@@ -4721,11 +4719,7 @@ def _render_data_setup(active: bool) -> _UploadResult:
     step as a plain heading (that panel is itself an expander, and Streamlit
     forbids nesting one inside another).
 
-    **Every step body renders on every run, open or closed.** Streamlit drops a
-    widget's key at the end of any run in which the widget did not render, and
-    `controls.column_mapping_ui` builds its `col_map_*` widgets without
-    `persist_state` — so gating a body on its expander being open would silently
-    discard that step's mapping. Collapsed-but-rendered is the contract.
+    The wizard draws closed steps too, so their uploaded files remain available.
     """
     statuses = _wizard_statuses()
     if active:

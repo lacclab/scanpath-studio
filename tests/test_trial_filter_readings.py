@@ -24,7 +24,7 @@ from scanpath_studio.data import (
     trial_filter_conflict_note,
 )
 from scanpath_studio.trial_filters import Membership, TrialFilters
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_key
 
 
 def _readings(frame: pd.DataFrame) -> list[tuple[str, str]]:
@@ -311,7 +311,9 @@ class TestTheApp:
             fixation_levels=levels if owner == "fixations" else None,
         )
         at = self._open(words, fixations, ["Adv"])
-        options = [str(o) for o in at.selectbox(key="single_trial_id").options]
+        options = [
+            str(o) for o in at.selectbox(key=editor_key(at, "single_trial_id")).options
+        ]
         assert any("adv" in o for o in options)
         assert not any("ele" in o for o in options), options
 
@@ -324,5 +326,7 @@ class TestTheApp:
         text = " ".join(w.value for w in at.warning)
         assert "in the Words table than in the Fixations table" in text
         assert "p_adv · adv" in text
-        options = [str(o) for o in at.selectbox(key="single_trial_id").options]
+        options = [
+            str(o) for o in at.selectbox(key=editor_key(at, "single_trial_id")).options
+        ]
         assert not any("adv" in o for o in options), options

@@ -18,6 +18,7 @@ from scanpath_studio.session_keys import (
     SINGLE_COMPARE_SCREEN_ID,
     SINGLE_SCREEN_ID,
 )
+from tests.conftest import editor_key
 
 
 def test_bs_trial_and_dataset_round_trip_through_the_cache(tmp_path):
@@ -65,7 +66,7 @@ def test_a_refresh_keeps_the_compared_trial(tmp_path):
     at.run(timeout=90)
     assert not at.exception, at.exception
     default_b = identity(at)
-    picker = at.selectbox(key="single_compare_trial")
+    picker = at.selectbox(key=editor_key(at, "single_compare_trial"))
     other = next(i for i in range(len(picker.options)) if i not in (picker.index, 0))
     at = picker.select_index(other).run(timeout=90)
     assert not at.exception, at.exception

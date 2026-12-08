@@ -22,7 +22,7 @@ from scanpath_studio.data import names_readings, trial_pool
 from scanpath_studio.data_fields import TableKind
 from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
 from scanpath_studio.utils import build_combo_options_for, combo_source
-from tests.conftest import APP_SCRIPT, picked_trial_id, picker_trial_id
+from tests.conftest import APP_SCRIPT, editor_key, picked_trial_id, picker_trial_id
 
 WORD_SCHEMA = {
     "participant": "participant_id",
@@ -248,11 +248,16 @@ def test_the_app_offers_and_draws_both_trials(mixed):
     at.session_state["data_source_choice"] = "Mixed"
     at.run()
     assert not at.exception, at.exception
-    picker = at.selectbox(key="single_trial_id")
+    picker = at.selectbox(key=editor_key(at, "single_trial_id"))
     by_id = {picker_trial_id(option): option for option in picker.options}
     assert set(by_id) == {"both", "fix_only", "words_only"}
     for trial in ("words_only", "fix_only"):
-        at.selectbox(key="single_trial_id").set_value(by_id[trial]).run()
+        at.selectbox(key=editor_key(at, "single_trial_id")).set_value(
+            by_id[trial]
+        ).run()
         assert not at.exception, at.exception
         assert not at.error, [e.value for e in at.error]
-        assert picked_trial_id(at.selectbox(key="single_trial_id").value) == trial
+        assert (
+            picked_trial_id(at.selectbox(key=editor_key(at, "single_trial_id")).value)
+            == trial
+        )

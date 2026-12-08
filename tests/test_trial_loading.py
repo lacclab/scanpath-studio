@@ -62,7 +62,7 @@ def test_the_keys_the_card_listens_on_are_the_trial_controls_keys():
     the card."""
     from streamlit.testing.v1 import AppTest
 
-    from tests.conftest import APP_SCRIPT
+    from tests.conftest import APP_SCRIPT, editor_key, keys_around
 
     at = AppTest.from_file(APP_SCRIPT, default_timeout=150)
     at.session_state["tour_seen"] = True
@@ -70,8 +70,11 @@ def test_the_keys_the_card_listens_on_are_the_trial_controls_keys():
     at.run()
     assert not at.exception, at.exception
     assert set(loading.TRIAL_STEP_KEYS) <= {b.key for b in at.button}
-    assert set(loading.TRIAL_PICKER_KEYS) <= {s.key for s in at.selectbox}
-    assert set(loading.TRIAL_SLIDER_KEYS) <= {s.key for s in at.select_slider}
+    for key in loading.TRIAL_PICKER_KEYS:
+        control = at.selectbox(key=editor_key(at, key))
+        assert key in keys_around(at, control.key)
+    slider = at.select_slider(key=editor_key(at, "single_trial_id", "__slider"))
+    assert set(loading.TRIAL_SLIDER_KEYS) <= set(keys_around(at, slider.key))
 
 
 def test_a_figure_tells_the_page_when_it_has_drawn():

@@ -487,12 +487,12 @@ def test_in_app_screen_navigator_keeps_parent_and_steps_in_recorded_order():
 
     at = AppTest.from_function(_multipart_navigator_app).run()
     assert not at.exception, at.exception
-    assert at.selectbox(key="single_screen_id").value == "intro"
+    assert at.selectbox(key=editor_key(at, "single_screen_id")).value == "intro"
     assert at.button(key="single_screen_previous").disabled
     assert not at.button(key="single_screen_next").disabled
 
     at.button(key="single_screen_next").click().run()
-    assert at.selectbox(key="single_screen_id").value == "question"
+    assert at.selectbox(key=editor_key(at, "single_screen_id")).value == "question"
     assert at.button(key="single_screen_next").disabled
 
 
@@ -517,14 +517,16 @@ def test_as_and_bs_screen_navigators_stay_independent():
 
     at = AppTest.from_function(_two_screen_navigators_app).run()
     assert not at.exception, at.exception
-    assert at.selectbox(key="single_screen_id").value == "intro"
-    assert at.selectbox(key="single_compare_screen_id").value == "intro"
+    assert at.selectbox(key=editor_key(at, "single_screen_id")).value == "intro"
+    assert at.selectbox(key=editor_key(at, "single_compare_screen_id")).value == "intro"
 
     at.button(key="single_compare_screen_next").click().run()
     assert not at.exception, at.exception
-    assert at.selectbox(key="single_compare_screen_id").value == "question"
+    assert (
+        at.selectbox(key=editor_key(at, "single_compare_screen_id")).value == "question"
+    )
     # A's own navigator is untouched by stepping B's.
-    assert at.selectbox(key="single_screen_id").value == "intro"
+    assert at.selectbox(key=editor_key(at, "single_screen_id")).value == "intro"
 
 
 def _single_screen_navigator_app():
@@ -546,11 +548,11 @@ def test_the_screen_navigator_steps_with_no_slider():
     at = AppTest.from_function(_multipart_navigator_app).run()
     assert not at.exception, at.exception
     assert len(at.select_slider) == 0
-    assert at.selectbox(key="single_screen_id").value == "intro"
+    assert at.selectbox(key=editor_key(at, "single_screen_id")).value == "intro"
     assert at.button(key="single_screen_previous").disabled
 
     at.button(key="single_screen_next").click().run()
-    assert at.selectbox(key="single_screen_id").value == "question"
+    assert at.selectbox(key=editor_key(at, "single_screen_id")).value == "question"
     assert not at.button(key="single_screen_previous").disabled
 
 
@@ -562,7 +564,7 @@ def test_single_screen_trial_renders_no_slider():
 
     at = AppTest.from_function(_single_screen_navigator_app).run()
     assert not at.exception, at.exception
-    assert at.selectbox(key="single_screen_id").value == "intro"
+    assert at.selectbox(key=editor_key(at, "single_screen_id")).value == "intro"
     assert len(at.select_slider) == 0
 
 

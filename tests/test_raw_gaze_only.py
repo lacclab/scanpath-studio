@@ -954,7 +954,7 @@ class TestScanpathView:
 
     def test_animate_on_replays_a_samples_only_recording(self, raw_gaze):
         at = self._open(raw_gaze, demo_first=False)
-        at.toggle(key="single_animate").set_value(True).run()
+        at.toggle(key=editor_key(at, "single_animate")).set_value(True).run()
         assert not at.exception, at.exception
         assert at.session_state[tabs.SNIPPET_STATE_KEY].mode.animates
         assert (
@@ -967,7 +967,7 @@ class TestScanpathView:
         at = self._open(
             raw_gaze.iloc[:3].assign(x=float("nan"), y=float("nan")), demo_first=False
         )
-        at.toggle(key="single_animate").set_value(True).run()
+        at.toggle(key=editor_key(at, "single_animate")).set_value(True).run()
         assert not at.exception, at.exception
         assert at.session_state[tabs.SNIPPET_STATE_KEY].mode.animates
         assert not at.selectbox(key=editor_key(at, "global_gaze_history")).disabled
@@ -1015,13 +1015,13 @@ class TestScanpathView:
         at.toggle(key=editor_key(at, LAYER)).set_value(False).run()
         assert not at.exception, at.exception
         assert at.session_state[tabs.SNIPPET_STATE_KEY].mode is Mode.REPLAY
-        assert at.selectbox(key=COMPARE_SOURCE_KEY).value == "B"
+        assert at.selectbox(key=editor_key(at, COMPARE_SOURCE_KEY)).value == "B"
 
     def test_gaze_playback_settings_survive_switching_the_display(self, raw_gaze):
         from urllib.parse import parse_qsl
 
         at = self._open(raw_gaze, demo_first=False)
-        at.toggle(key="single_animate").set_value(True).run()
+        at.toggle(key=editor_key(at, "single_animate")).set_value(True).run()
         history = "global_gaze_history"
         assert at.selectbox(key=editor_key(at, history)).value == "current"
         assert not at.checkbox(key=editor_key(at, "global_gaze_hold")).value
@@ -1042,8 +1042,8 @@ class TestScanpathView:
             "gaze_trail_ms": "500",
             "gaze_hold": "1",
         }
-        at.toggle(key="single_animate").set_value(False).run()
-        at.toggle(key="single_animate").set_value(True).run()
+        at.toggle(key=editor_key(at, "single_animate")).set_value(False).run()
+        at.toggle(key=editor_key(at, "single_animate")).set_value(True).run()
         assert at.selectbox(key=editor_key(at, history)).value == "all"
         at.selectbox(key=editor_key(at, history)).set_value("current").run()
         assert at.checkbox(key=editor_key(at, "global_gaze_hold")).value
@@ -1051,7 +1051,7 @@ class TestScanpathView:
 
     def test_every_samples_only_trial_is_pickable(self, two_trial_raw_gaze):
         at = self._open(two_trial_raw_gaze, demo_first=False)
-        trials = set(at.selectbox(key="single_trial_id").options)
+        trials = set(at.selectbox(key=editor_key(at, "single_trial_id")).options)
         assert len(trials) == 2
 
     def test_raw_gaze_beside_fixations_keeps_its_own_trials(self, raw_gaze):
@@ -1065,7 +1065,7 @@ class TestScanpathView:
             fixations=fixations,
             demo_first=False,
         )
-        options = at.selectbox(key="single_trial_id").options
+        options = at.selectbox(key=editor_key(at, "single_trial_id")).options
         assert any("samples_only" in str(option) for option in options)
         # A dataset with fixations keeps the factory default.
         assert at.session_state[LAYER] is False
@@ -1521,7 +1521,7 @@ class TestRound3App(TestScanpathView):
         _, tid = _key(raw_gaze)
         from tests.conftest import picker_trial_id
 
-        options = at.selectbox(key="single_trial_id").options
+        options = at.selectbox(key=editor_key(at, "single_trial_id")).options
         assert tid in {picker_trial_id(option) for option in options}
 
     def test_the_no_fixations_note_is_said_once_per_popover(self, raw_gaze):

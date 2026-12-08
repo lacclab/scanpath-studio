@@ -175,5 +175,5 @@ def test_the_last_layer_of_a_replay_cannot_be_switched_off():
     at.toggle(key=editor_key(at, "global_show_fix")).set_value(False).run()
     assert at.toggle(key=editor_key(at, "global_show_saccades")).disabled
     # A static figure may hide both.
-    at.toggle(key="single_animate").set_value(False).run()
+    at.toggle(key=editor_key(at, "single_animate")).set_value(False).run()
     assert not at.toggle(key=editor_key(at, "global_show_saccades")).disabled

@@ -1345,7 +1345,7 @@ def get_app_css() -> str:
     [class*="_screen_cell"] {
         flex-wrap: nowrap !important;
     }
-    [class*="_screen_cell"] > [data-testid="stElementContainer"] {
+    [class*="_screen_cell"] > [data-testid="stLayoutWrapper"]:has(> [class*="_screen_id"]) {
         flex: 1 1 0 !important;
         width: auto !important;
         min-width: 0 !important;
@@ -1382,7 +1382,7 @@ def get_app_css() -> str:
             min-width: 0 !important;
             max-width: 100%;
         }
-        [class*="_screen_cell"] > [class*="st-key-"][class*="_screen_id"] {
+        [class*="_screen_cell"] > [data-testid="stLayoutWrapper"]:has(> [class*="_screen_id"]) {
             display: none !important;
         }
         /* Without its dropdown the cell is only as wide as what it holds,

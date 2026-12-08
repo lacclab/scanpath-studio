@@ -1,0 +1,1 @@
+Changing the primary reading keeps the comparison on the selected participant, including when several readers share a trial ID. Restoring a recording setup uses the dimensions from the file even after earlier manual entries.

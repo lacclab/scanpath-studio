@@ -11,6 +11,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import utils
+from tests.conftest import editor_key
 
 _COMBOS = pd.DataFrame(
     {
@@ -90,6 +91,8 @@ class TestThePickerEndToEnd:
             for row in at.session_state[utils.COMPARE_OPTIONS_SNAPSHOT_KEY]
             if (row[1], row[2]) == a_identity
         )
-        at.selectbox(key=utils.COMPARE_TRIAL_KEY).set_value(label).run(timeout=90)
+        at.selectbox(key=editor_key(at, utils.COMPARE_TRIAL_KEY)).set_value(label).run(
+            timeout=90
+        )
         assert not at.exception, at.exception
         assert self._b_identity(at) == a_identity

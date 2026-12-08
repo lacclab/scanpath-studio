@@ -210,10 +210,6 @@ COLORSCALES = [
 ]
 
 # Both colour scales open in Blues: one hue, light to dark, colourblind-safe.
-# A keyed selectbox first-rendered inside a popover would otherwise display its
-# first option rather than a non-index-0 seeded value on first open — handled by
-# `controls._pin` + `persist_state`, so a non-index-0 default here still keeps
-# the picker and the figure in sync.
 DEFAULT_FIXATION_COLORSCALE = "Blues"
 DEFAULT_HEATMAP_COLORSCALE = "Blues"
 #: Heatmap styles that scale their smoothed density to each figure's own peak

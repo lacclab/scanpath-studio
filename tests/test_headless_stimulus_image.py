@@ -24,7 +24,7 @@ from scanpath_studio import api, cli, plots, tabs
 from scanpath_studio import code_snippet as cs
 from scanpath_studio.figure_mode import Mode
 from scanpath_studio.plots import _image_to_data_uri, _png_pixel_size
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_key
 
 #: Two demo readings of different texts — so of different pages.
 TRIAL = ("l37_273", "l37_273_2_2_1_Adv")
@@ -559,7 +559,7 @@ def _compare_on_another_text(**state):
         single_compare_stimulus="B",
         **state,
     )
-    picker = at.selectbox(key="single_compare_trial")
+    picker = at.selectbox(key=editor_key(at, "single_compare_trial"))
     other = next(option for option in picker.options if "2_2_2_Adv" in str(option))
     picker.set_value(other)
     at.run(timeout=120)

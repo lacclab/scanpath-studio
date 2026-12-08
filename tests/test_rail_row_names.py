@@ -28,7 +28,7 @@ def test_layers_pair_named_menus_with_their_own_visibility_switches():
 
 def test_filter_status_tracks_the_window_of_either_reading():
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90).run()
-    at.toggle(key="single_compare_toggle").set_value(True).run()
+    at.toggle(key=editor_key(at, "single_compare_toggle")).set_value(True).run()
 
     def active():
         row = next(

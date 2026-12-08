@@ -46,11 +46,10 @@ paths:
   only while its menu is open, seed it from the model and commit edits in its
   callback. `widget_model.ModelMenu` keeps delayed input from a previous
   selection or column vocabulary out of the model. See `tests/test_popover_echo.py`.
-- **`persist_state="session"` on widgets bound directly to persisted keys**, or a control that
-  renders only sometimes remounts at its default
+- **Keep saved settings in plain session keys.** Use `widget_model.edit_model` or
+  `ModelMenu.draw` for their controls. A panel can close and reopen with its saved
+  value, and late browser input cannot overwrite a restored setting
   (`tests/test_widget_value_sync.py`).
-- **Keep settings written from outside a popover in plain session keys.** Its widgets use
-  `widget_model.edit_model` so late browser input cannot change a restored value.
 - **Never pass `value=` / `index=` to a gated (disabled) widget**; disabling
   must not rewrite what a link or saved file carries.
 - **Anything drawn only sometimes above a view goes in a container drawn every

@@ -8535,12 +8535,7 @@ def _render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
     return words, fixations
 
 
-#: Preprocessing control defaults. These keys are a wire format — a deep link or
-#: a saved config writes them into session state via `url_state` *before* the
-#: widgets render, so the widgets must NOT also pass `value=`: Streamlit warns
-#: when a keyed widget is given both. A plain `setdefault` is enough here (the
-#: section renders every run, so these never mount late — unlike the
-#: `persist_state` cases above); see `controls._pin` for that distinction.
+#: A link or saved config can seed these preprocessing settings before the controls mount.
 #: Keep in sync with the fallbacks in `url_state._restore_plot_config` and
 #: `tabs._build_studio_config`.
 _PREPROC_DEFAULTS: dict = {
@@ -9286,11 +9281,7 @@ def _run_app() -> None:
     #
     # While the wizard is open the 🗂️ Data page is what renders, wherever the nav
     # says the user is — and the wizard asks whether to discard. It has to keep
-    # **rendering** for the question to be worth asking: Streamlit drops a
-    # widget's key at the end of any run in which it did not render, and
-    # `st.file_uploader` is the one widget `persist_state="session"` cannot
-    # cover, so a single run spent drawing Scanpath throws the uploaded files
-    # away before the user can be asked about them.
+    # rendering until the user answers, so the uploaders still hold their files.
     #
     # Deliberately **no navigation of our own** — not a `switch_to_view`, not a
     # `main_nav` write. Both end in `st.switch_page`, which aborts the run where

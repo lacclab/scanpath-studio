@@ -197,7 +197,7 @@ def discard_editor_value(key: str) -> None:
 
 
 def retire_model_editor(key: str) -> None:
-    """Reject delayed input when a reading has no editable range."""
+    """Reject delayed input when the choices of an existing editor change meaning."""
     st.session_state.get("_active_model_widgets", {}).pop(key, None)
     for slot in st.session_state.get("_model_widget_slots", {}).get(key, {}).values():
         slot.value = _MISSING
@@ -364,9 +364,9 @@ class ModelMenu:
         return result
 
 
-def _live_slot(key: str) -> _Slot | None:
+def _live_slot(key: str, view: str = "") -> _Slot | None:
     active = cast("_Drawn", st.session_state.get("_active_model_widgets", {}))
-    return active.get(None, {}).get((key, ""))
+    return active.get(None, {}).get((key, view))
 
 
 def live_editor_key(key: str) -> str | None:
@@ -375,10 +375,24 @@ def live_editor_key(key: str) -> str | None:
     return slot.key if slot is not None else None
 
 
-def commit_pending_choice(key: str) -> None:
+def submitted_choice(key: str, *views: str) -> object:
+    """The parent's selection, including a change sent with one of its child controls."""
+    model = st.session_state.get(key)
+    for view in views:
+        slot = _live_slot(key, view)
+        if slot is not None and slot.value == _snapshot(model):
+            value = st.session_state.get(slot.key, model)
+            if value != model and (
+                slot.read_owner is None or slot.read_owner() == slot.identity[0]
+            ):
+                return value
+    return model
+
+
+def commit_pending_choice(key: str, view: str = "") -> None:
     """Read a visible choice submitted in the same packet as a navigation click."""
-    control = (key, "")
-    slot = _live_slot(key)
+    control = (key, view)
+    slot = _live_slot(key, view)
     if slot is not None and st.session_state.get(slot.key, _MISSING) != slot.value:
         _commit(None, control, slot.key, None)
 

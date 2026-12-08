@@ -448,6 +448,7 @@ from scanpath_studio.utils import (
     at_list_end,
     build_combo_options_for,
     build_comparison_options,
+    commit_trial_choices,
     compare_step_linked,
     compute_trial_stats,
     extract_trial,
@@ -455,6 +456,8 @@ from scanpath_studio.utils import (
     qualified_participant,
     qualify_for_compare,
     reading_key,
+    reading_owner,
+    remember_compare_identity,
     row_tail,
     safe_summary,
     select_trial,
@@ -473,9 +476,12 @@ from scanpath_studio.utils import (
 from scanpath_studio.view_request import CompareTarget, ViewRequest
 from scanpath_studio.widget_model import (
     ModelMenu,
+    commit_pending_choice,
     dataset_owner,
     discard_editor_value,
     edit_model,
+    retire_model_editor,
+    submitted_choice,
 )
 
 if TYPE_CHECKING:
@@ -495,6 +501,7 @@ def _step_screen(key_prefix: str, options: tuple[str, ...], delta: int) -> None:
     if not options:
         return
     id_key = f"{key_prefix}_screen_id"
+    commit_pending_choice(id_key)
     current = str(st.session_state.get(id_key, options[0]))
     position = options.index(current) if current in options else 0
     st.session_state[id_key] = options[max(0, min(len(options) - 1, position + delta))]
@@ -555,16 +562,25 @@ def _render_screen_navigator(
         vertical_alignment="bottom",
         gap="small",
     )
-    selected = cell.selectbox(
-        # B's says whose screen it is, like the rest of B's row.
+
+    def owner() -> tuple:
+        if key_prefix == "single_compare":
+            return (
+                *reading_owner(),
+                st.session_state.get(_COMPARE_IDENTITY_KEY),
+                submitted_choice(COMPARE_SOURCE_KEY, ""),
+                submitted_choice("single_compare_trial", "", "__slider"),
+            )
+        return (*reading_owner(), submitted_choice(SINGLE_TRIAL_ID, "", "__slider"))
+
+    selected = ModelMenu(owner=owner).draw(
+        cell.container(key=id_key).selectbox,
         "**Screen B**" if key_prefix == "single_compare" else "**Screen**",
-        options,
+        options=options,
+        vocabulary=tuple(labels.items()),
         key=id_key,
-        format_func=labels.get,
+        format_func=labels.__getitem__,
         help="Which screen of this trial to draw. The trial stays selected.",
-        # The navigator is drawn only on the Scanpath view; a trip to another
-        # view must not drop the screen the reader was on.
-        persist_state="session",
     )
     # Narrow, but its menu opens as wide as the longest screen name.
     widen_menu(id_key, labels.values())
@@ -3020,15 +3036,12 @@ def _render_compare_dataset_cell(
             index += 1
     labels[THIS_DATASET] = same_label
 
-    host.selectbox(
+    ModelMenu(owner=reading_owner).draw(
+        host.container(key=COMPARE_SOURCE_KEY).selectbox,
         "Dataset B",
         options=names,
+        vocabulary=tuple(labels.items()),
         key=COMPARE_SOURCE_KEY,
-        # This widget renders only in Compare mode on the Scanpath view,
-        # and its key is deep-link-seeded (`?cmp_source=`). Without this, one
-        # trip through Corpus Analysis prunes the key and the link's choice is
-        # silently lost.
-        persist_state="session",
         # Streamlit has no per-option disabling, so an unready corpus is marked
         # in the label and explains itself below once picked — offered but
         # honest, rather than absent and mysterious.
@@ -3500,6 +3513,7 @@ def _render_compare_selector(
         # An old link may spell a composite id without escaping a `_` in a part.
         wanted = respell_reading(*wanted, identity_to_label)
         if wanted in identity_to_label:
+            st.session_state[_COMPARE_IDENTITY_KEY] = wanted
             st.session_state[sel_key] = identity_to_label[wanted]
         else:
             # A link or settings file named a B this pool cannot answer — say
@@ -3511,16 +3525,8 @@ def _render_compare_selector(
                 icon=ICONS["warning"],
             )
 
-    # The widget key holds a *label*, and the labels are rebuilt relative to A —
-    # the 📄 same-text and 👤 same-participant markers are computed against the
-    # selected trial. So the moment A moves to a different text, B's stored label
-    # names nothing in the new list, and the picker would silently fall back to
-    # the first candidate on *any* A step, linked or not.
-    #
-    # So B is remembered by identity and its label re-resolved each run.
-    # Order matters: the user's live pick (a label that is still valid) wins over
-    # the remembered identity, or selecting a new B would be undone by the
-    # previous one on the very next run.
+    # The same label can name a different participant when A changes text.
+    # Selections and step buttons record B's identity while the old labels still apply.
     current = st.session_state.get(sel_key)
     lost_identity = None
     # A's own trial is in B's list, so the two readouts count the same
@@ -3535,20 +3541,16 @@ def _render_compare_selector(
         ),
         labels[0],
     )
-    if current not in labels:
-        remembered = st.session_state.get(_COMPARE_IDENTITY_KEY)
-        if isinstance(remembered, list):  # as the recovery cache stores it
-            remembered = tuple(str(v) for v in remembered)
-        if isinstance(remembered, tuple) and remembered in identity_to_label:
-            current = identity_to_label[remembered]
-        elif remembered is not None and current is not None:
-            # Genuinely gone from the pool — B's filters or dataset no longer
-            # admit it. Say so rather than swapping the panel silently.
+    remembered = st.session_state.get(_COMPARE_IDENTITY_KEY)
+    if isinstance(remembered, list):  # as the recovery cache stores it
+        remembered = tuple(str(v) for v in remembered)
+    if isinstance(remembered, tuple) and remembered in identity_to_label:
+        current = identity_to_label[remembered]
+    elif current not in label_to_trial or remembered is not None:
+        if current is not None:
             lost_identity = remembered
-            current = default_label
-        else:
-            current = default_label
-        st.session_state[sel_key] = current
+        current = default_label
+    st.session_state[sel_key] = current
     st.session_state[_COMPARE_IDENTITY_KEY] = tuple(
         str(v) for v in label_to_trial[current]
     )
@@ -3560,37 +3562,20 @@ def _render_compare_selector(
 
     # Publish the candidates as rendered — label plus identity, because
     # the labels are rebuilt relative to A and only the identity survives A moving.
-    st.session_state[COMPARE_OPTIONS_SNAPSHOT_KEY] = [
-        (opt[2], str(opt[0]), str(opt[1])) for opt in options
-    ]
+    snapshot = [(opt[2], str(opt[0]), str(opt[1])) for opt in options]
+    if snapshot != st.session_state.get(COMPARE_OPTIONS_SNAPSHOT_KEY):
+        # A rerun can stop between publishing the new meanings and drawing B.
+        retire_model_editor(sel_key)
+    st.session_state[COMPARE_OPTIONS_SNAPSHOT_KEY] = snapshot
 
     if n > 1:
         idx_of = {lbl: i for i, lbl in enumerate(labels)}
-        # Mirror the slider to the current selection before it renders.
-        st.session_state[pos_key] = current
-
-        def _remember_compare_identity(label: str) -> None:
-            # B is re-resolved by *identity* every run (see above),
-            # because its labels are rebuilt relative to A and a stale label
-            # string stops matching the moment A's move changes a 📄/👤
-            # marker. That reconciliation reads `_COMPARE_IDENTITY_KEY` — so a
-            # write here that only sets `sel_key` (the label) leaves it
-            # pointing at the trial *before* the click, and the very next run
-            # silently snaps back to it while A has already moved. Both
-            # widget callbacks below write the identity alongside the label so
-            # the reconciliation always names where the click actually landed.
-            trial = label_to_trial.get(label)
-            if trial is not None:
-                st.session_state[_COMPARE_IDENTITY_KEY] = tuple(str(v) for v in trial)
-
-        def _on_compare_slider() -> None:
-            st.session_state[sel_key] = st.session_state[pos_key]
-            _remember_compare_identity(st.session_state[pos_key])
 
         def _step_compare(delta: int) -> None:
+            commit_trial_choices(SINGLE_TRIAL_ID)
             new_pos = step_within(labels, sel_key, delta)
             if new_pos is not None:
-                _remember_compare_identity(labels[new_pos])
+                remember_compare_identity()
             # The link works in both directions — B's ◀ ▶ move A too.
             # A's ids are stable (they don't depend on B), so this steps A's
             # canonical key straight from the list its picker last rendered.
@@ -3604,8 +3589,14 @@ def _render_compare_selector(
         current_idx = labels.index(current)
 
     # The label is shown, like A's *Select trial*, so its help "?" is there.
-    selected_compare_label = sel_col.selectbox(
+    editor = ModelMenu(
+        owner=lambda: (*reading_owner(), submitted_choice(COMPARE_SOURCE_KEY, ""))
+    )
+    selected_compare_label = editor.draw(
+        sel_col.container(key=sel_key).selectbox,
         "Trial B",
+        vocabulary=tuple(label_display.items()),
+        on_change=remember_compare_identity,
         options=labels,
         key=sel_key,
         format_func=lambda v: label_display.get(v, v),
@@ -3624,11 +3615,13 @@ def _render_compare_selector(
     widen_menu(sel_key, [label_display.get(v, v) for v in labels])
     if n > 1:
         with slider_col:
-            st.select_slider(
+            editor.draw(
+                st.container(key=pos_key).select_slider,
                 "Compare position",
+                vocabulary=tuple(label_to_id.items()),
                 options=labels,
-                key=pos_key,
-                on_change=_on_compare_slider,
+                key=(sel_key, "__slider"),
+                on_change=remember_compare_identity,
                 label_visibility="collapsed",
                 format_func=lambda v: (
                     f"{idx_of.get(v, 0) + 1}/{n} · {label_to_id.get(v, v)}"
@@ -6656,12 +6649,10 @@ def _render_chip_menu(host, words: pd.DataFrame, fixations: pd.DataFrame) -> Non
         wrap=True,
         key="iconpop_chip_fields",
     ):
-        st.toggle(
+        edit_model(
+            st.container(key=SINGLE_SHOW_CHIPS).toggle,
             "Show the trial summary above the plot",
             key=SINGLE_SHOW_CHIPS,
-            # Rendered on the Scanpath view only, and seeded by a link
-            # (`?show_chips=`), so it must survive a trip to another view.
-            persist_state="session",
             help="Hide it to give the plot more room. The fields you picked are kept.",
         )
         render_trial_chip_picker(words, fixations, host=st.container())
@@ -7136,10 +7127,10 @@ def render_single_trial_tab(
                 gap=None,
                 key="split_mode_animation",
             )
-            animation_row.toggle(
+            edit_model(
+                animation_row.container(key=SINGLE_ANIMATE, width="content").toggle,
                 f"{ICONS['animate']} Playback",
                 key=SINGLE_ANIMATE,
-                persist_state="session",
                 wrap=True,
                 on_change=on_animation_change,
                 help="Switch between the replay and the current static view.",
@@ -7440,10 +7431,10 @@ def render_single_trial_tab(
                     # On returning to an illustration, disabling the widget would
                     # discard the just-received click that switched comparison off.
                     st.session_state[SINGLE_COMPARE_TOGGLE] = False
-                st.toggle(
+                edit_model(
+                    st.container(key=SINGLE_COMPARE_TOGGLE, width="content").toggle,
                     f"{ICONS['compare']} Compare readings",
                     key=SINGLE_COMPARE_TOGGLE,
-                    persist_state="session",
                     wrap=True,
                     disabled=compare_unavailable,
                     help="Choose Scanpath, Animation or Heatmap to compare readings."
@@ -14367,14 +14358,19 @@ def render_multiple_comparison_tab(
     )
     match_help = "Shows the other trials that share the selected trial's value here."
     row_label(match_label_col, "Match field", match_help)
-    choice = match_col.selectbox(
+    choice = ModelMenu(owner=dataset_owner).draw(
+        match_col.selectbox,
         "Match field",
+        vocabulary=tuple((value, match_labels[value]) for value in match_options),
         options=match_options,
         format_func=match_labels.__getitem__,
         key="multi_gen_col",
         help=match_help,
         label_visibility="collapsed",
     )
+    # A required selectbox always has a choice from this nonempty list.
+    if choice is None:
+        choice = match_options[0]
     st.session_state[MATCH_SHARE_STATE_KEY] = match_link_value(
         choice, match_options, names
     )
@@ -14386,18 +14382,19 @@ def render_multiple_comparison_tab(
     # A deselected segment (or no choice yet) is the grid.
     if st.session_state.get(MULTI_VIEW) not in _COMPARISON_VIEWS:
         st.session_state[MULTI_VIEW] = _VIEW_GRID
-    view_col.segmented_control(
+    edit_model(
+        view_col.segmented_control,
         "View",
         options=list(_COMPARISON_VIEWS),
         key=MULTI_VIEW,
         help=view_help,
         label_visibility="collapsed",
-        persist_state="session",
     )
     overlay_chosen = st.session_state.get(MULTI_VIEW) == _VIEW_OVERLAY
     cols_help = "Panels per row, in the grid."
     row_label(cols_label_col, "Columns", cols_help)
-    n_cols = cols_col.slider(
+    n_cols = edit_model(
+        cols_col.slider,
         "Columns",
         min_value=1,
         max_value=4,
@@ -17043,9 +17040,7 @@ def _render_pending_change_preview(name: str, stored: dict, pending: dict) -> No
 
 #: ✏️ Edit dataset's own widget namespace — ``remap_<dataset>_…``: every
 #: mapping select, coordinate-format radio, aggregation toggle and table
-#: uploader on the screen. Its mapping widgets persist across runs
-#: (``persist_state="session"``, so a draft survives a visit to another view),
-#: which is exactly why a finished edit has to clear them.
+#: uploader on the screen. Clear the stored draft when the edit finishes.
 EDITOR_WIDGET_PREFIX = "remap_"
 
 

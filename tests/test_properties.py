@@ -30,6 +30,13 @@ from scanpath_studio.constants import (
     LEGEND_POSITIONS,
     RESERVED_SOURCE_NAMES,
 )
+from scanpath_studio.data_fields import (
+    BOX_ROW,
+    BROUGHT_MEASURES,
+    FIELDS,
+    Place,
+    TableKind,
+)
 from scanpath_studio.utils import extract_trial
 
 # No per-example deadline: under ``pytest -n auto`` on a busy CI runner a
@@ -1792,3 +1799,122 @@ def test_tables_built_from_shared_steps_match_tables_built_afresh(readings):
         ),
         reader_summary_table(words, enriched),
     )
+
+
+# ---------------------------------------------------------------------------
+# The column-mapping fields and reading measures (`data_fields`)
+# ---------------------------------------------------------------------------
+
+
+def test_a_table_kind_is_written_as_its_name():
+    """Wherever a table's name is written — a saved schema, a link, a CLI
+    message, JSON — a `TableKind` reads as the string it always was."""
+    for kind in TableKind:
+        assert f"{kind}" == str(kind) == kind.value
+        assert json.dumps({kind: [kind]}) == json.dumps({kind.value: [kind.value]})
+        assert TableKind(kind.value) is kind
+
+
+def test_the_mapping_form_asks_for_every_field_once():
+    """Each table's form rows, with the word box's edges, are the fields not
+    left off the form, each once and under its own name; and a schema key holds
+    the same kind of value in every table, so one preview and one number check
+    serve them all."""
+    specs = {
+        TableKind.WORDS: controls.WORD_FIELD_SPECS,
+        TableKind.FIXATIONS: controls.FIX_FIELD_SPECS,
+        TableKind.RAW_GAZE: controls.RAW_GAZE_FIELD_SPECS,
+    }
+    edges = [pair for pairs in controls._BOX_SUBFIELDS.values() for pair in pairs]
+    for table, rows in specs.items():
+        asked = [(s["key"], s["label"]) for s in rows if s["key"] != BOX_ROW]
+        if table is TableKind.WORDS:
+            asked += edges
+        fields = [(f.key, f.label) for f in FIELDS[table] if f.place is not Place.OFF]
+        assert sorted(asked) == sorted(fields), table
+        assert len(set(asked)) == len(asked), table
+    for key in {f.key for fields in FIELDS.values() for f in fields}:
+        kinds = {f.value for fields in FIELDS.values() for f in fields if f.key == key}
+        assert len(kinds) == 1, key
+
+
+_MAPPED_TO = st.one_of(st.none(), st.just(""), st.text(min_size=1, max_size=5))
+
+
+@given(table=st.sampled_from(list(TableKind)), pick=st.data())
+def test_a_mapping_is_blocked_by_exactly_what_it_lacks(table, pick):
+    """Words need a trial, a word ID and one whole box; fixations a trial, a
+    duration, and X and Y or a word ID; raw gaze a trial, X and Y. Each blocker
+    names only controls still unmapped."""
+    keys = [f.key for f in FIELDS[table]]
+    schema = pick.draw(st.dictionaries(st.sampled_from(keys), _MAPPED_TO))
+    have = {key for key, column in schema.items() if column}
+    required = {
+        TableKind.WORDS: (("trial", "Trial ID"), ("word_id", "Word ID")),
+        TableKind.FIXATIONS: (("trial", "Trial ID"), ("duration", "Duration")),
+        TableKind.RAW_GAZE: (("trial", "Trial ID"), ("x", "X"), ("y", "Y")),
+    }[table]
+    expected = [f"missing {name}" for key, name in required if key not in have]
+    origin, edges = {"x", "y", "width", "height"}, {"left", "right", "top", "bottom"}
+    if table is TableKind.WORDS and not (origin <= have or edges <= have):
+        expected.append("missing Word box (its edges, or x/y with width and height)")
+    if table is TableKind.FIXATIONS and not ({"x", "y"} <= have or "word_id" in have):
+        expected.append(
+            "missing X and Y, or a Word ID to place each fixation at its word's center"
+        )
+    blockers = data.mapping_blockers(table.value, schema)
+    assert [b.message for b in blockers] == expected
+    for blocker in blockers:
+        assert blocker.fields
+        assert set(blocker.fields) <= set(keys) - have
+
+
+_SPELLINGS = (str, str.upper, str.lower, lambda name: name.replace("_", " "))
+
+
+@given(table=st.sampled_from(list(TableKind)), pick=st.data())
+def test_a_column_named_like_a_candidate_is_proposed_for_its_field(table, pick):
+    """A table whose one column carries any name a field's auto-detection tries,
+    in any case and with spaces for underscores, has that column proposed for
+    the field."""
+    field = pick.draw(st.sampled_from([f for f in FIELDS[table] if f.candidates]))
+    name = pick.draw(st.sampled_from(field.candidates))
+    spelled = pick.draw(st.sampled_from(_SPELLINGS))(name)
+    frame = pd.DataFrame(columns=[spelled])
+    assert data.propose_table_schema(frame, table)[field.key] == spelled
+
+
+@settings(max_examples=40)
+@given(pick=st.data())
+def test_a_brought_measure_keeps_its_values_under_its_own_column(pick):
+    """A reading measure in a words table, under EyeLink's name or the app's
+    own, is found and loaded under its canonical column with its values (a 0/1
+    flag as a flag), and no measure the table lacks appears."""
+    chosen = pick.draw(
+        st.lists(st.sampled_from(BROUGHT_MEASURES), unique_by=lambda m: m.key)
+    )
+    words = pd.DataFrame(
+        {
+            "participant_id": ["p1"] * 3,
+            "trial_id": ["t1"] * 3,
+            "IA_ID": [1, 2, 3],
+            "IA_LABEL": ["a", "b", "c"],
+            "IA_LEFT": [0, 10, 20],
+            "IA_RIGHT": [10, 20, 30],
+            "IA_TOP": [0, 0, 0],
+            "IA_BOTTOM": [10, 10, 10],
+        }
+    )
+    wrote = {}
+    for measure in chosen:
+        name = pick.draw(st.sampled_from((measure.candidates[0], measure.column)))
+        cells = st.sampled_from([0, 1]) if measure.is_rate else st.integers(1, 500)
+        wrote[measure.column] = pick.draw(st.lists(cells, min_size=3, max_size=3))
+        words[name] = wrote[measure.column]
+    out = data.normalize_words(words, data.propose_word_schema(words))
+    for measure in BROUGHT_MEASURES:
+        if measure.column in wrote:
+            read = out[measure.column].astype(float).tolist()
+            assert read == [float(v) for v in wrote[measure.column]], measure.key
+        else:
+            assert measure.column not in out.columns, measure.key

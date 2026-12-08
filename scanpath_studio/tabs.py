@@ -264,7 +264,6 @@ from scanpath_studio.data import (
     AOI_TRIAL_ID,
     IDENTITY_SCHEMA_FIELDS,
     PLACEHOLDER_PARTICIPANTS,
-    READING_MEASURE_FIELDS,
     READING_MEASURE_KEYS,
     TEXT_ID_MAPPED,
     UNFIXATED_BLANK_MEASURES,
@@ -321,6 +320,7 @@ from scanpath_studio.data import (
     verbatim_text_plan,
     with_onset_provenance,
 )
+from scanpath_studio.data_fields import BROUGHT_MEASURES
 from scanpath_studio.debug_log import timed
 from scanpath_studio.export import (
     DEFAULT_PRINT_DPI,
@@ -11593,7 +11593,7 @@ def render_per_text_tab(
         _chart(
             make_small_multiples_figure(
                 per,
-                measure_label=measure.value_label(normalize),
+                measure_label=measure.value_label(normalize=normalize),
                 cohort=cohort,
                 aggregate=agg,
                 **fw,
@@ -11629,7 +11629,7 @@ def render_per_text_tab(
                 per,
                 row_col="participant_id",
                 row_label=active_all(st.session_state).field_label("participant_id"),
-                measure_label=measure.value_label(normalize),
+                measure_label=measure.value_label(normalize=normalize),
                 colorscale=viz_settings.get(
                     "heatmap_colorscale", DEFAULT_HEATMAP_COLORSCALE
                 ),
@@ -11693,9 +11693,9 @@ def render_per_text_tab(
             _chart(
                 make_word_profile_figure(
                     {
-                        f"Cohort ({measure.value_label(True) if normalize and not measure.is_rate else measure.label})": prof
+                        f"Cohort ({measure.value_label(normalize=True) if normalize and not measure.is_rate else measure.label})": prof
                     },
-                    measure_label=measure.value_label(normalize),
+                    measure_label=measure.value_label(normalize=normalize),
                     spread_label="95% bootstrap CI"
                     if effective_spread(spread, agg) == "Bootstrap CI"
                     else spread,
@@ -11963,7 +11963,7 @@ def render_per_text_tab(
         _chart(
             make_feature_scatter_figure(
                 df,
-                measure_label=measure.value_label(normalize),
+                measure_label=measure.value_label(normalize=normalize),
                 feature_label=feat_label,
                 categorical=categorical,
                 **fw,
@@ -12050,7 +12050,7 @@ def _render_reader_comparison(
     _chart(
         make_distribution_figure(
             {labels[name]: values for name, values in groups.items()},
-            metric_label=measure.value_label(normalize),
+            metric_label=measure.value_label(normalize=normalize),
             kind=kind,
             colors=colors if "This participant" in groups else colors[1:],
             **figure_settings,
@@ -12498,7 +12498,7 @@ def render_per_group_tab(
         _chart(
             make_distribution_figure(
                 {label: vals},
-                metric_label=measure.value_label(normalize),
+                metric_label=measure.value_label(normalize=normalize),
                 kind=kind,
                 colors=_corpus_series_colors(viz_settings),
                 **fw,
@@ -12848,7 +12848,7 @@ def render_group_comparison_tab(
         _chart(
             make_distribution_figure(
                 groups,
-                metric_label=measure.value_label(normalize),
+                metric_label=measure.value_label(normalize=normalize),
                 kind=kind,
                 colors=_corpus_series_colors(viz_settings),
                 **fw,
@@ -13004,7 +13004,7 @@ def render_group_comparison_tab(
         differences = table["difference_a_minus_b"].dropna()
         st.caption(
             f"**{view}** · A = {md_literal(label_a)}. B = {md_literal(label_b)}. Each cell is one participant’s "
-            f"mean for {measure.value_label(False)}. {len(differences)} complete pairs. "
+            f"mean for {measure.value_label(normalize=False)}. {len(differences)} complete pairs. "
             f"{table['value_a'].isna().sum()} missing A and {table['value_b'].isna().sum()} missing B."
         )
         if not differences.empty:
@@ -15260,8 +15260,7 @@ def _render_data_provenance() -> None:
 def _render_word_reading_measures(words: pd.DataFrame) -> None:
     measures = brought_reading_measures(words)
     if measures:
-        labels = {column: label for _, column, label, *_ in READING_MEASURE_FIELDS}
-        labels.update((m.column, m.label) for m in MEASURES.values())
+        labels = {m.column: m.label for m in MEASURES.values()}
         with st.expander(f"Reading measures in the Words table ({len(measures)})"):
             st.markdown("\n".join(f"- {labels[column]}" for column in measures))
 
@@ -15471,7 +15470,7 @@ _WORD_REMAP_CANON = {
     "width": "width",
     "height": "height",
     # Each reading measure is stored under its canonical column.
-    **{key: column for key, column, *_ in READING_MEASURE_FIELDS},
+    **{m.schema_key: m.column for m in BROUGHT_MEASURES},
 }
 _FIX_REMAP_CANON = {
     "participant": "participant_id",

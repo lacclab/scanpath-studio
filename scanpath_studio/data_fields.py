@@ -1,0 +1,1019 @@
+"""Each table, column-mapping field and reading measure, described once.
+
+A **field** (:class:`Field`) is one question the add-dataset form asks of one
+table — "which column is the Trial ID?" — keyed by its schema key, the name a
+saved mapping, the CLI's ``--word-schema`` and the API's ``word_schema=`` use.
+A **measure** (:class:`Measure`) is one quantity the Corpus Analysis pickers
+offer; a per-word one a dataset can bring is also an optional Words-table field.
+
+What the surfaces need is read from here: auto-detection
+(`data.propose_word_schema` and siblings), the mapping form
+(`controls.WORD_FIELD_SPECS` and siblings), what blocks a mapping
+(`data.mapping_blockers`) and the API's account of it, the value previews and
+number checks, and the measure pickers. Pure: no Streamlit, no pandas.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from enum import StrEnum
+from types import MappingProxyType
+
+
+class TableKind(StrEnum):
+    """The tables a dataset is made of."""
+
+    WORDS = "words"
+    FIXATIONS = "fixations"
+    RAW_GAZE = "raw_gaze"
+
+
+WORDS = TableKind.WORDS
+FIXATIONS = TableKind.FIXATIONS
+RAW_GAZE = TableKind.RAW_GAZE
+
+
+class Value(StrEnum):
+    """What a field's column holds: how the mapping form previews its first
+    values, and whether EyeLink's ``.`` reads as missing there (:attr:`numeric`)."""
+
+    #: An id spelled any way; a ``.`` is a label.
+    LABEL = "label"
+    #: An id that is a number (a Word ID may also be text, read as keys).
+    NUMBERED = "numbered"
+    #: A time, read in ms or converted from the unit its header names.
+    TIME = "time"
+    PIXELS = "pixels"
+    #: A line or screen number.
+    COUNT = "count"
+    #: A reading measure, which `data._apply_reading_measures` reads itself.
+    MEASURE = "measure"
+    #: A quantity in the tracker's own units, shown as written.
+    AMOUNT = "amount"
+    TEXT = "text"
+
+    @property
+    def numeric(self) -> bool:
+        return self in _NUMERIC_VALUES
+
+
+_NUMERIC_VALUES = frozenset(
+    {Value.NUMBERED, Value.TIME, Value.PIXELS, Value.COUNT, Value.AMOUNT}
+)
+
+
+class Place(StrEnum):
+    """Where the mapping form puts a field."""
+
+    MAIN = "main"
+    #: Only a multipart dataset (one trial over several screens) or a table of
+    #: sub-screen blocks that restart their numbering needs it: both optional and
+    #: inert for an ordinary corpus, so the group stays closed unless in use.
+    ADVANCED = "advanced"
+    #: The reading measures' own group, so thirteen optional fields never
+    #: stretch the required ones apart.
+    MEASURE = "measure"
+    #: One edge of the word box, drawn in the box's row (:data:`ALTERNATIVES`).
+    BOX = "box"
+    #: Resolved from auto-detection, never drawn: per-screen bookkeeping only a
+    #: multipart export carries, under the canonical names detection finds.
+    RESOLVED = "resolved"
+    #: Not on the form: auto-detection and an explicit mapping only.
+    OFF = "off"
+
+
+@dataclass(frozen=True)
+class Field:
+    """One column-mapping field of one table."""
+
+    table: TableKind
+    #: The schema key.
+    key: str
+    #: The field's name on the mapping form.
+    label: str = ""
+    #: The column names auto-detection tries, in priority order
+    #: (`data.pick_column`); none for a field it never proposes.
+    candidates: tuple[str, ...] = ()
+    value: Value = Value.TEXT
+    help: str = ""
+    #: What "missing …" calls the field when a mapping cannot do without it;
+    #: ``""`` for an optional field.
+    required: str = ""
+    #: Several columns can be picked and joined into one id.
+    multi: bool = False
+    #: What the column mapped to it should hold, said when most of its values
+    #: are not numbers.
+    holds: str = ""
+    place: Place = Place.MAIN
+    #: A table Scanpath Studio wrote keeps this field's text values in
+    #: ``word_key``, which auto-detection tries on its own first.
+    word_key: bool = False
+
+
+@dataclass(frozen=True)
+class Alternatives:
+    """A requirement that any one complete group of fields satisfies."""
+
+    label: str
+    groups: tuple[tuple[str, ...], ...]
+    #: The blocker's message when no group is complete.
+    missing: str
+    #: The mapping form's tooltip, where the requirement is one row.
+    help: str = ""
+
+
+@dataclass(frozen=True)
+class Measure:
+    """One eye-movement measure the Corpus Analysis pickers offer.
+
+    ``frame`` is the table it is read from: a per-word reading measure, keyed by
+    ``word_id``, or a per-fixation measure. ``is_rate`` marks a 0/1 flag
+    aggregated as a rate (skip, regression). A per-word measure a dataset can
+    bring also has the optional Words-table field's ``short`` label, its full
+    ``name`` and the column names auto-detection tries for it, EyeLink Data
+    Viewer's interest-area report name (``IA_*``) first.
+    """
+
+    key: str
+    label: str
+    frame: TableKind
+    column: str
+    #: The axis label's unit: "ms", "px", "letters", or "" (a count or rate).
+    unit: str
+    is_rate: bool = False
+    short: str = ""
+    name: str = ""
+    candidates: tuple[str, ...] = ()
+    #: A word nobody fixated has none: missing, never 0.
+    unfixated_blank: bool = False
+
+    @property
+    def per_word(self) -> bool:
+        """Whether it supports the per-word profile views."""
+        return self.frame is TableKind.WORDS
+
+    @property
+    def schema_key(self) -> str:
+        """The key of the Words-table field it is mapped from."""
+        return f"measure_{self.key}"
+
+    def value_label(self, *, normalize: bool) -> str:
+        if normalize and not self.is_rate:
+            return f"{self.label} (within-reader z-score, SD units)"
+        return self.axis_label
+
+    @property
+    def axis_label(self) -> str:
+        return f"{self.label} ({self.unit})" if self.unit else self.label
+
+
+#: Every measure, keyed by its picker key — insertion order is the picker
+#: order, and TFD is the default.
+MEASURES: Mapping[str, Measure] = MappingProxyType(
+    {
+        m.key: m
+        for m in (
+            Measure(
+                "tfd",
+                "Total fixation duration — TFD",
+                WORDS,
+                "total_fixation_duration_ms",
+                "ms",
+                short="TFD",
+                name="Total fixation duration (dwell time), ms",
+                candidates=(
+                    "IA_DWELL_TIME",
+                    "total_fixation_duration",
+                    "TFD",
+                    "dwell_time",
+                ),
+            ),
+            Measure(
+                "ffd",
+                "First fixation duration — FFD",
+                WORDS,
+                "first_fixation_ms",
+                "ms",
+                short="FFD",
+                name="First fixation duration, ms",
+                candidates=(
+                    "IA_FIRST_FIXATION_DURATION",
+                    "first_fixation_duration",
+                    "FFD",
+                ),
+                unfixated_blank=True,
+            ),
+            Measure(
+                "fprt",
+                "First-pass reading time — FPRT",
+                WORDS,
+                "first_pass_gaze_duration_ms",
+                "ms",
+                short="FPRT",
+                name="First-pass reading time (gaze duration), ms",
+                candidates=(
+                    "IA_FIRST_RUN_DWELL_TIME",
+                    "first_pass_gaze_duration",
+                    "gaze_duration",
+                    "FPRT",
+                ),
+                unfixated_blank=True,
+            ),
+            Measure(
+                "rpd",
+                "Regression-path duration — RPD",
+                WORDS,
+                "regression_path_duration_ms",
+                "ms",
+                short="RPD",
+                name="Regression-path (go-past) duration, ms",
+                candidates=(
+                    "IA_REGRESSION_PATH_DURATION",
+                    "regression_path_duration",
+                    "go_past",
+                    "RPD",
+                ),
+                unfixated_blank=True,
+            ),
+            Measure(
+                "nfix",
+                "Fixations per word",
+                WORDS,
+                "n_fixations",
+                "",
+                short="Fixation count",
+                name="Number of fixations on the word",
+                candidates=("IA_FIXATION_COUNT", "fixation_count", "n_fixations"),
+            ),
+            Measure(
+                "skip",
+                "Skip rate",
+                WORDS,
+                "skip_flag",
+                "",
+                is_rate=True,
+                short="Skip",
+                name="Skipped in first pass (0/1)",
+                candidates=("IA_SKIP", "skip_flag", "skipped"),
+            ),
+            Measure(
+                "reg_in",
+                "Regression-in rate",
+                WORDS,
+                "regression_in_flag",
+                "",
+                is_rate=True,
+                short="Regression in",
+                name="Regressed into (0/1)",
+                candidates=("IA_REGRESSION_IN", "regression_in_flag"),
+            ),
+            Measure(
+                "reg_out",
+                "Regression-out rate",
+                WORDS,
+                "regression_out_flag",
+                "",
+                is_rate=True,
+                short="Regression out",
+                name="Regressed out of (0/1)",
+                candidates=("IA_REGRESSION_OUT", "regression_out_flag"),
+            ),
+            Measure(
+                "landing_position",
+                "Initial landing position",
+                WORDS,
+                "initial_landing_position",
+                "letters",
+                short="Landing position",
+                name="Initial landing position, letters",
+                candidates=(
+                    "IA_FIRST_FIXATION_LANDING_POSITION",
+                    "initial_landing_position",
+                ),
+            ),
+            Measure(
+                "landing_distance",
+                "Centered landing distance",
+                WORDS,
+                "initial_landing_distance",
+                "letters",
+                short="Landing distance",
+                name="Centered initial landing distance, letters",
+                candidates=("initial_landing_distance", "landing_distance"),
+            ),
+            Measure(
+                "reg_in_count",
+                "Regressions into word",
+                WORDS,
+                "number_of_regressions_in",
+                "",
+                short="Regressions in (n)",
+                name="Number of regressions into the word",
+                candidates=(
+                    "IA_REGRESSION_IN_COUNT",
+                    "number_of_regressions_in",
+                    "regression_in_count",
+                ),
+            ),
+            Measure(
+                "second_pass",
+                "Second-pass duration",
+                WORDS,
+                "second_pass_duration_ms",
+                "ms",
+                short="Second pass",
+                name="Second-pass duration, ms",
+                candidates=("IA_SECOND_RUN_DWELL_TIME", "second_pass_duration"),
+            ),
+            Measure(
+                "single_fix",
+                "Single-fixation duration",
+                WORDS,
+                "single_fixation_duration_ms",
+                "ms",
+                short="Single fixation",
+                name="Single-fixation duration, ms",
+                candidates=(
+                    "IA_SINGLE_FIXATION_DURATION",
+                    "single_fixation_duration",
+                    "SFD",
+                ),
+                unfixated_blank=True,
+            ),
+            Measure("fix_dur", "Fixation duration", FIXATIONS, "duration_ms", "ms"),
+            # "px" is right: `saccade_amplitude` is always the pixel distance
+            # between consecutive fixations. EyeLink's degree-valued amplitudes
+            # normalize to `next_/prev_saccade_amplitude_deg` and never reach this
+            # measure, so the axis label can't disagree with the data.
+            Measure(
+                "sacc_amp", "Saccade amplitude", FIXATIONS, "saccade_amplitude", "px"
+            ),
+        )
+    }
+)
+
+#: The per-word measures a dataset *brings*, in the mapping form's order:
+#: the Corpus Analysis page shows these and computes none of them.
+BROUGHT_MEASURES: tuple[Measure, ...] = tuple(
+    MEASURES[key]
+    for key in (
+        "tfd",
+        "ffd",
+        "fprt",
+        "rpd",
+        "second_pass",
+        "single_fix",
+        "nfix",
+        "skip",
+        "reg_in",
+        "reg_out",
+        "reg_in_count",
+        "landing_position",
+        "landing_distance",
+    )
+)
+READING_MEASURE_KEYS: tuple[str, ...] = tuple(m.schema_key for m in BROUGHT_MEASURES)
+READING_MEASURE_COLUMNS: tuple[str, ...] = tuple(m.column for m in BROUGHT_MEASURES)
+UNFIXATED_BLANK_MEASURES: tuple[str, ...] = tuple(
+    m.column for m in BROUGHT_MEASURES if m.unfixated_blank
+)
+
+
+# --- Auto-detection candidates ----------------------------------------------
+#
+# Matching ignores case and separators and one trailing unit block (see
+# `data.pick_column`), so a list names only *distinct* conventions — no
+# ALL_CAPS / snake_case twins of the same name.
+
+PARTICIPANT_CANDIDATES = (
+    "participant_id",
+    "unique_participant_id",  # EyeGenBench's own harmonized column name
+    "subject_id",
+    "participant",  # also SMI BeGaze's event export
+    "participant_name",  # Tobii Pro Lab `Participant name` / Tobii Studio `ParticipantName`
+    "recording_session_label",
+    "reader_id",
+    "USER",  # Gazepoint
+    "recording_name",  # Tobii Pro Lab — one recording per participant session
+    "recording_id",  # Pupil Labs Neon
+)
+TRIAL_CANDIDATES = (
+    "unique_trial_id",
+    "trial_id",
+    "unique_paragraph_id",
+    "paragraph_id",
+    "text_id",
+    "trial",
+    "trial_index",
+    "trial_number",  # SMI BeGaze event export `Trial Number`
+    # One stimulus per trial is how Tobii, SMI and Gazepoint exports are
+    # shaped, so the stimulus name is the trial key when nothing above exists.
+    "presented_stimulus_name",  # Tobii Pro Lab
+    "media_name",  # Tobii Studio `MediaName` / Gazepoint `MEDIA_NAME`
+    "stimulus",  # SMI BeGaze
+)
+SCREEN_ID_CANDIDATES = ("screen_id", "part_id", "page_id", "screen", "page", "part")
+SCREEN_INDEX_CANDIDATES = (
+    "screen_index",
+    "part_index",
+    "page_index",
+    "screen_order",
+    "page_number",
+)
+CANVAS_WIDTH_CANDIDATES = ("canvas_width", "screen_width", "monitor_width")
+CANVAS_HEIGHT_CANDIDATES = ("canvas_height", "screen_height", "monitor_height")
+# Which *text* (passage) a row belongs to: the real-world conventions for the
+# canonical `text_id`.
+TEXT_ID_CANDIDATES = (
+    "unique_paragraph_id",
+    "paragraph_id",
+    "unique_text_id",
+    "text_id",
+    "presented_stimulus_name",  # Tobii Pro Lab — the stimulus *is* the text
+    "media_name",  # Tobii Studio / Gazepoint
+    "stimulus",  # SMI BeGaze
+    # An EyeLink export's own item column (`item`, `ITEM_ID`, …) —
+    # last, so a named text/paragraph column still wins.
+    "item",
+    "item_id",
+)
+TEXT_CANDIDATES = ("text", "IA_LABEL", "label", "word", "content", "token")
+FIX_WORD_ID_CANDIDATES = (
+    "word_id",
+    "IA_ID",
+    "ia_index",  # EyeGenBench's own harmonized column name
+    "CURRENT_FIX_INTEREST_AREA_ID",
+    "CURRENT_FIX_INTEREST_AREA_INDEX",
+    "word_index_in_text",
+    "word_index",
+    "word_idx",  # MultiplEYE word index (resets per page)
+    "char_idx",  # MultiplEYE character index
+)
+
+_TRIAL_HELP = (
+    "The column that identifies each trial. If none does alone, pick several "
+    "(e.g. participant + text + repeated reading); their values are joined "
+    "into one ID. Pick the same columns in every table so trials line up."
+)
+_CANVAS_WIDTH_HELP = (
+    "Recorded canvas width in pixels; must be constant within a screen."
+)
+_CANVAS_HEIGHT_HELP = (
+    "Recorded canvas height in pixels; must be constant within a screen."
+)
+
+
+def _shared(table: TableKind) -> tuple[Field, ...]:
+    """The participant, trial and screen fields, which every table opens with."""
+    return (
+        Field(
+            table,
+            "participant",
+            "Participant ID",
+            PARTICIPANT_CANDIDATES,
+            Value.LABEL,
+            {
+                WORDS: "Which participant produced this row. Omit for word boxes "
+                "shared by all participants.",
+                FIXATIONS: "Which participant produced this fixation. Leave empty "
+                "for a single participant.",
+                RAW_GAZE: "Which participant produced this gaze sample. Leave empty "
+                "for a single participant.",
+            }[table],
+        ),
+        Field(
+            table,
+            "trial",
+            "Trial ID",
+            TRIAL_CANDIDATES,
+            Value.LABEL,
+            _TRIAL_HELP,
+            required="Trial ID",
+            multi=True,
+        ),
+        Field(
+            table,
+            "screen_id",
+            "Screen ID",
+            SCREEN_ID_CANDIDATES,
+            Value.LABEL,
+            {
+                WORDS: "Which screen of a multi-screen trial this word is on. Leave "
+                "empty for one-screen trials.",
+                FIXATIONS: "Which screen of a multi-screen trial this fixation is "
+                "on. Map it in the Words table too.",
+                RAW_GAZE: "Which screen of a multi-screen trial this sample is on.",
+            }[table],
+            place=Place.ADVANCED,
+        ),
+    )
+
+
+def _canvas(table: TableKind, *, holds: bool) -> tuple[Field, ...]:
+    """The two per-screen canvas fields."""
+    return (
+        Field(
+            table,
+            "canvas_width",
+            "Screen canvas width",
+            CANVAS_WIDTH_CANDIDATES,
+            Value.PIXELS,
+            _CANVAS_WIDTH_HELP,
+            holds="screen widths in pixels" if holds else "",
+            place=Place.RESOLVED,
+        ),
+        Field(
+            table,
+            "canvas_height",
+            "Screen canvas height",
+            CANVAS_HEIGHT_CANDIDATES,
+            Value.PIXELS,
+            _CANVAS_HEIGHT_HELP,
+            holds="screen heights in pixels" if holds else "",
+            place=Place.RESOLVED,
+        ),
+    )
+
+
+def _box_edge(key: str, label: str, candidates: tuple[str, ...], holds: str) -> Field:
+    return Field(
+        WORDS, key, label, candidates, Value.PIXELS, holds=holds, place=Place.BOX
+    )
+
+
+_WORD_FIELDS = (
+    *_shared(WORDS),
+    Field(
+        WORDS,
+        "screen_index",
+        candidates=SCREEN_INDEX_CANDIDATES,
+        value=Value.COUNT,
+        place=Place.OFF,
+    ),
+    *_canvas(WORDS, holds=True),
+    Field(
+        WORDS,
+        "text_id",
+        "Text ID",
+        TEXT_ID_CANDIDATES,
+        Value.LABEL,
+        "Groups words by the text they belong to, for filtering and selection. If "
+        "empty, the trial ID is used.",
+    ),
+    Field(
+        WORDS,
+        "word_id",
+        "Word ID",
+        # `word_idx` / `char_idx` are MultiplEYE's word- and character-level
+        # indices (word_idx first so word-level boxes win over per-character ones).
+        ("word_id", "IA_ID", "ia_index", "word_index", "aoi", "word_idx", "char_idx"),
+        Value.NUMBERED,
+        "ID of each word (interest area): a number, or text such as w1. Fixations "
+        "are matched to words by it. A numeric ID sets the word order within a "
+        "trial; with text IDs, the table's row order does.",
+        required="Word ID",
+        holds="each word's ID",
+        word_key=True,
+    ),
+    Field(
+        WORDS,
+        "text",
+        "Word text",
+        TEXT_CANDIDATES,
+        help="The word's text; drawn on the stimulus and shown in tooltips.",
+    ),
+    Field(
+        WORDS,
+        "line",
+        "Line index",
+        ("line_idx", "line", "line_index", "IA_LINE_ID"),
+        Value.COUNT,
+        "The recorded line number, kept as metadata. Text-line colors and tooltips "
+        "use lines identified from the Y positions of word boxes.",
+        holds="each word's line number",
+    ),
+    # `top_left_x` / `top_left_y` are MultiplEYE's box origin (paired with
+    # width/height).
+    _box_edge(
+        "x",
+        "Box x (top-left)",
+        ("x", "left", "top_left_x"),
+        "each word box's left edge in pixels",
+    ),
+    _box_edge(
+        "y",
+        "Box y (top-left)",
+        ("y", "top", "top_left_y"),
+        "each word box's top edge in pixels",
+    ),
+    _box_edge("width", "Box width", ("width",), "each word box's width in pixels"),
+    _box_edge("height", "Box height", ("height",), "each word box's height in pixels"),
+    _box_edge(
+        "left",
+        "Box left",
+        ("IA_LEFT", "left", "start_x", "top_left_x"),
+        "each word box's left edge in pixels",
+    ),
+    _box_edge(
+        "right",
+        "Box right",
+        ("IA_RIGHT", "right", "end_x"),
+        "each word box's right edge in pixels",
+    ),
+    _box_edge(
+        "top",
+        "Box top",
+        ("IA_TOP", "top", "start_y", "top_left_y"),
+        "each word box's top edge in pixels",
+    ),
+    _box_edge(
+        "bottom",
+        "Box bottom",
+        ("IA_BOTTOM", "bottom", "end_y"),
+        "each word box's bottom edge in pixels",
+    ),
+    # Only meaningful alongside "Merge character boxes into word boxes" — a
+    # table whose rows are grouped into sub-blocks that each restart their own
+    # numbering (e.g. a comprehension question's stem / target / distractor
+    # answer blocks). Without it, two blocks' word 0 would aggregate into one
+    # merged box.
+    Field(
+        WORDS,
+        "block",
+        "AOI block",
+        value=Value.LABEL,
+        help="Groups word boxes whose numbering restarts within a screen (e.g. a "
+        "question's stem, target and distractor blocks). Leave empty for ordinary "
+        "screens. Used only when merging character boxes into word boxes.",
+        place=Place.ADVANCED,
+    ),
+    # A measure the dataset brings, one optional field each. Short labels, as
+    # they share two lines; the full name and the EyeLink column are the hover.
+    # The app's own canonical name is a candidate too, right after EyeLink's,
+    # so a table the app itself wrote (an exported words.csv, a normalized frame
+    # handed to the API) keeps its measures instead of having the key proposed
+    # empty — which `data._apply_reading_measures` reads as "absent".
+    *(
+        Field(
+            WORDS,
+            m.schema_key,
+            m.short,
+            (m.candidates[0], m.column, *m.candidates[1:]),
+            Value.MEASURE,
+            f"{m.name}. Detected from EyeLink's `{m.candidates[0]}` or a similarly "
+            "named column. Leave empty if your report doesn't have it.",
+            place=Place.MEASURE,
+        )
+        for m in BROUGHT_MEASURES
+    ),
+)
+
+# `location_x` / `location_y` are MultiplEYE's fixation pixel coordinates.
+# Tobii Pro Lab: `Fixation point X [DACS px]`; Tobii Studio: `FixationPointX
+# (MCSpx)`; SMI BeGaze: `Position X [px]` / `Fixation Position X`; Pupil Labs
+# Neon: `fixation x [px]`. Gazepoint's FPOGX and Pupil Core's `norm_pos_x` are
+# screen *fractions* (0–1), not pixels — matched so the column is found, and
+# reported as fractions by `data.screen_fraction_issues`, which is as far as the
+# load can go without knowing the screen size.
+_FIX_FIELDS = (
+    *_shared(FIXATIONS),
+    Field(
+        FIXATIONS,
+        "screen_index",
+        candidates=SCREEN_INDEX_CANDIDATES,
+        value=Value.COUNT,
+        place=Place.OFF,
+    ),
+    # No *Screen-local timestamp* on the form: it would be a second clock for the
+    # same fixations, and the parent-trial timestamp already orders every screen.
+    # Detection still carries it for the corpora that ship one.
+    Field(
+        FIXATIONS,
+        "screen_timestamp",
+        candidates=(
+            "screen_timestamp_ms",
+            "screen_time_ms",
+            "page_timestamp_ms",
+            "local_timestamp_ms",
+        ),
+        value=Value.TIME,
+        place=Place.OFF,
+    ),
+    Field(
+        FIXATIONS,
+        "screen_fixation_id",
+        "Screen-local fixation ID",
+        (
+            "screen_fixation_id",
+            "screen_fixation_index",
+            "page_fixation_id",
+            "local_fixation_id",
+        ),
+        Value.LABEL,
+        "Optional fixation number that restarts on each screen. The trial-wide "
+        "fixation ID is kept as well.",
+        place=Place.RESOLVED,
+    ),
+    *_canvas(FIXATIONS, holds=True),
+    Field(
+        FIXATIONS,
+        "text_id",
+        "Text ID",
+        TEXT_ID_CANDIDATES,
+        Value.LABEL,
+        "Groups fixations by the text/passage they belong to, for filtering and "
+        "selection.",
+    ),
+    Field(
+        FIXATIONS,
+        "fixation_id",
+        "Fixation ID",
+        (
+            "fixation_id",  # also Pupil Labs Neon `fixation id`
+            "CURRENT_FIX_INDEX",
+            "CURRENT_FIX_NUM",
+            "fixation_index",  # also Tobii Studio `FixationIndex`
+            "fix_index",  # EyeGenBench's own harmonized column name
+            "eye_movement_type_index",  # Tobii Pro Lab
+            "FPOGID",  # Gazepoint
+        ),
+        Value.NUMBERED,
+        "Sequential fixation number within a trial. Defaults to row order.",
+        holds="fixation numbers",
+    ),
+    Field(
+        FIXATIONS,
+        "timestamp",
+        "Timestamp (ms)",
+        (
+            "timestamp_ms",
+            "CURRENT_FIX_START",
+            "CURRENT_FIX_START_TIME",
+            "CURRENT_FIX_TIME",
+            "CURRENT_FIX_ONSET",
+            "onset",  # MultiplEYE fixation onset (ms)
+            "fixation_start",  # SMI BeGaze `Fixation Start [ms]`
+            "event_start_trial_time",  # SMI BeGaze `Event Start Trial Time [ms]`
+            "start_timestamp",  # Pupil Labs Core `start_timestamp` / Neon `start timestamp [ns]`
+            "recording_timestamp",  # Tobii Pro Lab `Recording timestamp [ms]` / Studio `RecordingTimestamp`
+            "FPOGS",  # Gazepoint — seconds
+        ),
+        Value.TIME,
+        "Fixation start time (ms), on one clock for the whole trial. Orders "
+        "fixations and times the replay. If empty, row order is used.",
+        holds="fixation start times",
+    ),
+    Field(
+        FIXATIONS,
+        "duration",
+        "Duration (ms)",
+        (
+            "duration_ms",
+            "CURRENT_FIX_DURATION",
+            "CURRENT_FIX_LEN",
+            "duration",  # also SMI `Duration [ms]`, Pupil Labs `duration [ms]` / `duration`
+            "fixation_duration",  # SMI BeGaze `Fixation Duration [ms]`
+            "fix_duration",  # EyeGenBench's own harmonized column name
+            "eye_movement_event_duration",  # Tobii Pro Lab (current name)
+            "gaze_event_duration",  # Tobii Pro Lab (older) / Tobii Studio `GazeEventDuration`
+            "FPOGD",  # Gazepoint — seconds, not ms (`time_unit_ms` converts)
+        ),
+        Value.TIME,
+        "Fixation length in milliseconds; sets marker size and the dwell-time heatmap.",
+        required="Duration",
+        holds="fixation durations",
+    ),
+    Field(
+        FIXATIONS,
+        "x",
+        "X coordinate",
+        (
+            "x",
+            "CURRENT_FIX_X",
+            "FPOGX",
+            "location_x",
+            "fixation_point_x",
+            "fixation_x",
+            "position_x",
+            "fixation_position_x",
+            "norm_pos_x",
+        ),
+        Value.PIXELS,
+        "Horizontal fixation position in pixels. If your data has word IDs but no"
+        " coordinates, leave X and Y empty and map Word ID to use word-box centers.",
+        holds="horizontal gaze positions in pixels",
+    ),
+    Field(
+        FIXATIONS,
+        "y",
+        "Y coordinate",
+        (
+            "y",
+            "CURRENT_FIX_Y",
+            "FPOGY",
+            "location_y",
+            "fixation_point_y",
+            "fixation_y",
+            "position_y",
+            "fixation_position_y",
+            "norm_pos_y",
+        ),
+        Value.PIXELS,
+        "Vertical fixation position in pixels. If your data has word IDs but no "
+        "coordinates, leave X and Y empty and map Word ID instead.",
+        holds="vertical gaze positions in pixels",
+    ),
+    Field(
+        FIXATIONS,
+        "word_id",
+        "Word ID",
+        FIX_WORD_ID_CANDIDATES,
+        Value.NUMBERED,
+        "The fixated word's ID, matching the number or text in the Words table "
+        "exactly. When mapped, this determines word assignment instead of position. "
+        "If your data has no X/Y coordinates, map Word ID to place fixations at "
+        "word-box centers.",
+        holds="the ID of the word fixated",
+        word_key=True,
+    ),
+)
+
+# Tobii Pro Lab `Gaze point X [DACS px]`, Tobii Studio `GazePointX`, Pupil Labs
+# Neon `gaze x [px]`, SMI raw IDF `L POR X [px]` (left eye first; the right eye
+# is the fallback when only it was recorded).
+_RAW_GAZE_FIELDS = (
+    *_shared(RAW_GAZE),
+    Field(
+        RAW_GAZE,
+        "screen_index",
+        "Screen number",
+        SCREEN_INDEX_CANDIDATES,
+        Value.COUNT,
+        "The order in which the screens appeared in this trial, starting at 1.",
+    ),
+    *_canvas(RAW_GAZE, holds=False),
+    # Text ID and Word ID round out the row to the identity fields the other
+    # tables map. Both optional: a raw-gaze-only dataset with no such column
+    # works without them (see `data.normalize_raw_gaze`).
+    Field(
+        RAW_GAZE,
+        "text_id",
+        "Text ID",
+        TEXT_ID_CANDIDATES,
+        Value.LABEL,
+        "Groups gaze samples by the text/passage they belong to. If unmapped, the "
+        "trial ID is used.",
+    ),
+    Field(
+        RAW_GAZE,
+        "word_id",
+        "Word ID",
+        FIX_WORD_ID_CANDIDATES,
+        Value.NUMBERED,
+        "Which word/AOI each gaze sample landed on, if your export has it. The app "
+        "does not assign gaze samples to words.",
+    ),
+    Field(
+        RAW_GAZE,
+        "text",
+        "Word text",
+        TEXT_CANDIDATES,
+        help="Optional word/label associated with the sample.",
+    ),
+    Field(
+        RAW_GAZE,
+        "x",
+        "X coordinate",
+        ("x", "FPOGX", "gaze_x", "gaze_point_x", "l_por_x", "r_por_x"),
+        Value.PIXELS,
+        "Gaze pixel X at this timepoint.",
+        required="X",
+    ),
+    Field(
+        RAW_GAZE,
+        "y",
+        "Y coordinate",
+        ("y", "FPOGY", "gaze_y", "gaze_point_y", "l_por_y", "r_por_y"),
+        Value.PIXELS,
+        "Gaze pixel Y at this timepoint.",
+        required="Y",
+    ),
+    Field(
+        RAW_GAZE,
+        "timestamp",
+        "Timestamp (ms)",
+        (
+            "timestamp",  # also Pupil Labs Neon `timestamp [ns]`
+            "time",  # also SMI raw IDF `Time`, Gazepoint `TIME`
+            "ms",
+            "timestamp_ms",
+            "time_ms",
+            "recording_timestamp",  # Tobii Pro Lab / Tobii Studio
+        ),
+        Value.TIME,
+        "Sample time (ms); orders the gaze path. If unmapped, samples keep their row "
+        "order and are numbered 1, 2, … per trial, with no time.",
+    ),
+    Field(
+        RAW_GAZE,
+        "eye",
+        "Tracked eye",
+        ("eye", "EYE_TRACKED", "EYE_USED"),
+        help="The eye that produced each sample.",
+    ),
+    Field(
+        RAW_GAZE,
+        "pupil_area",
+        "Pupil area",
+        ("pupil_area",),
+        Value.AMOUNT,
+        "Pupil area in the units reported by the tracker.",
+    ),
+    Field(
+        RAW_GAZE,
+        "pupil_diameter",
+        "Pupil diameter",
+        ("pupil_diameter",),
+        Value.AMOUNT,
+        "Pupil diameter in the units reported by the tracker.",
+    ),
+)
+
+#: Every table's fields, in the order auto-detection reports them.
+FIELDS: Mapping[TableKind, tuple[Field, ...]] = MappingProxyType(
+    {WORDS: _WORD_FIELDS, FIXATIONS: _FIX_FIELDS, RAW_GAZE: _RAW_GAZE_FIELDS}
+)
+FIELD: Mapping[tuple[TableKind, str], Field] = MappingProxyType(
+    {(f.table, f.key): f for table in FIELDS.values() for f in table}
+)
+#: A schema key's :class:`Value`, which is the same in every table.
+VALUES: Mapping[str, Value] = MappingProxyType(
+    {f.key: f.value for table in FIELDS.values() for f in table}
+)
+#: The schema keys whose values are numbers, and which therefore read
+#: EyeLink's ``.`` as missing.
+NUMERIC_SCHEMA_FIELDS = frozenset(key for key, value in VALUES.items() if value.numeric)
+
+#: The requirement a table meets with any one complete group of fields.
+ALTERNATIVES: Mapping[TableKind, Alternatives] = MappingProxyType(
+    {
+        WORDS: Alternatives(
+            "Word box",
+            (("x", "y", "width", "height"), ("left", "right", "top", "bottom")),
+            "missing Word box (its edges, or x/y with width and height)",
+            "Bounding box of each word/AOI. Edges: left/right/top/bottom (EyeLink "
+            "IA_*). Origin + size: x/y/width/height.",
+        ),
+        FIXATIONS: Alternatives(
+            "Fixation location",
+            (("x", "y"), ("word_id",)),
+            "missing X and Y, or a Word ID to place each fixation at its word's center",
+        ),
+    }
+)
+
+#: The word box's row on the mapping form, among :data:`FORM_ORDER`'s keys.
+BOX_ROW = "box"
+#: Each table's rows on the mapping form, in order.
+FORM_ORDER: Mapping[TableKind, tuple[str, ...]] = MappingProxyType(
+    {
+        WORDS: (
+            "participant",
+            "trial",
+            "screen_id",
+            "word_id",
+            "text",
+            "text_id",
+            "line",
+            "block",
+            "canvas_width",
+            "canvas_height",
+            BOX_ROW,
+            *READING_MEASURE_KEYS,
+        ),
+        FIXATIONS: (
+            "participant",
+            "trial",
+            "screen_id",
+            "x",
+            "y",
+            "duration",
+            "timestamp",
+            "fixation_id",
+            "screen_fixation_id",
+            "text_id",
+            "word_id",
+            "canvas_width",
+            "canvas_height",
+        ),
+        RAW_GAZE: tuple(f.key for f in _RAW_GAZE_FIELDS),
+    }
+)
+
+
+def keys_placed(place: Place) -> frozenset[str]:
+    """The schema keys any table puts in ``place``."""
+    return frozenset(
+        f.key for table in FIELDS.values() for f in table if f.place is place
+    )

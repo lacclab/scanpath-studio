@@ -1,0 +1,1 @@
+A built-in dataset opened with a changed mapping now marks the columns the app rewrote to match its words and fixations (a padded or shifted Word ID, positions filled from word boxes) as converted in their source labels and exports, as an uploaded dataset already did.

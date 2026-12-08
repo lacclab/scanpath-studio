@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from scanpath_studio.data_fields import TableKind
 from scanpath_studio.measures import (
     assign_fixations_to_words,
     fixation_in_text_mask,
@@ -360,11 +361,11 @@ class TestTheGlyphsStayWhereTheStimulusHadThem:
 
 def test_the_bundled_demo_is_recognised_as_a_tiling_layout():
     """The bundled demo is detected as tiling, with a 19 px space."""
-    from scanpath_studio.data import load_sample_data, normalize_words
+    from scanpath_studio.data import load_sample_data, normalize
     from tests.conftest import infer_word_schema
 
     words_raw, _ = load_sample_data()
-    words = normalize_words(words_raw, infer_word_schema(words_raw))
+    words = normalize(TableKind.WORDS, words_raw, infer_word_schema(words_raw)).frame
     assert word_box_space_px(words) == pytest.approx(19.0)
 
 

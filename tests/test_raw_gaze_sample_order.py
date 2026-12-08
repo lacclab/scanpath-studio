@@ -13,8 +13,9 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import api, data, plots
-from scanpath_studio.column_names import GENERATED, from_schema
+from scanpath_studio.column_names import GENERATED
 from scanpath_studio.constants import SAMPLE_INDEX
+from scanpath_studio.data_fields import TableKind
 
 SCHEMA = {"participant": "reader", "trial": "trial", "x": "x", "y": "y"}
 
@@ -33,7 +34,7 @@ def _samples(**extra) -> pd.DataFrame:
 
 @pytest.fixture
 def clockless() -> pd.DataFrame:
-    return data.normalize_raw_gaze(_samples(), SCHEMA)
+    return data.normalize(TableKind.RAW_GAZE, _samples(), SCHEMA).frame
 
 
 class TestNormalize:
@@ -42,17 +43,20 @@ class TestNormalize:
         assert clockless[SAMPLE_INDEX].tolist() == [1, 2, 3, 1, 2]
 
     def test_a_mapped_clock_is_unchanged(self):
-        frame = data.normalize_raw_gaze(
-            _samples(t=[10, 12, 14, 0, 2]), {**SCHEMA, "timestamp": "t"}
-        )
+        frame = data.normalize(
+            TableKind.RAW_GAZE,
+            _samples(t=[10, 12, 14, 0, 2]),
+            {**SCHEMA, "timestamp": "t"},
+        ).frame
         assert frame["timestamp_ms"].tolist() == [10, 12, 14, 0, 2]
         assert SAMPLE_INDEX not in frame.columns
 
     def test_a_clock_in_seconds_is_still_converted(self):
-        frame = data.normalize_raw_gaze(
+        frame = data.normalize(
+            TableKind.RAW_GAZE,
             _samples(**{"time [s]": [0.5, 0.502, 0.504, 1.0, 1.002]}),
             {**SCHEMA, "timestamp": "time [s]"},
-        )
+        ).frame
         assert frame["timestamp_ms"].round(3).tolist() == [
             500.0,
             502.0,
@@ -64,11 +68,12 @@ class TestNormalize:
     def test_a_kept_extra_named_timestamp_ms_is_not_read_as_a_clock(self):
         # The user cleared the Timestamp mapping (✏️ Edit dataset keeps every
         # stored column): the old column must not come back as the clock.
-        frame = data.normalize_raw_gaze(
+        frame = data.normalize(
+            TableKind.RAW_GAZE,
             _samples(timestamp_ms=[0, 1, 2, 0, 1]),
             SCHEMA,
             keep_columns={"timestamp_ms"},
-        )
+        ).frame
         assert "timestamp_ms" not in frame.columns
         assert frame[SAMPLE_INDEX].tolist() == [1, 2, 3, 1, 2]
 
@@ -78,7 +83,7 @@ class TestNormalize:
         assert "timestamp_ms" not in public.columns
 
     def test_column_names_say_it_was_made_and_is_no_time(self):
-        names = from_schema("raw_gaze", SCHEMA, ["reader", "trial", "x", "y"])
+        names = data.normalize(TableKind.RAW_GAZE, _samples(), SCHEMA).names
         assert names.kind_of(SAMPLE_INDEX) == GENERATED
         assert "timestamp_ms" not in names.entries
 
@@ -111,9 +116,11 @@ class TestPlot:
         assert list(trace.customdata) == [1, 2, 3, 1, 2]
 
     def test_a_real_clock_still_reads_as_time(self):
-        timed = data.normalize_raw_gaze(
-            _samples(t=[10, 12, 14, 0, 2]), {**SCHEMA, "timestamp": "t"}
-        )
+        timed = data.normalize(
+            TableKind.RAW_GAZE,
+            _samples(t=[10, 12, 14, 0, 2]),
+            {**SCHEMA, "timestamp": "t"},
+        ).frame
         fig = plots.make_scanpath_figure(
             pd.DataFrame(),
             data.empty_fixations_frame(),

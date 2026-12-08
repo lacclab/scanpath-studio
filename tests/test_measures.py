@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from scanpath_studio.data_fields import TableKind
 from scanpath_studio.measures import (
     assign_fixations_to_words,
     classify_saccades,
@@ -321,7 +322,9 @@ class TestEyeLinkAmplitudesStayInDegrees:
         )
         schema = infer_fix_schema(raw)
         keep = data_mod.compute_keep_columns(schema, optional_sources=list(raw.columns))
-        out = data_mod.normalize_fixations(raw, schema, keep_columns=keep)
+        out = data_mod.normalize(
+            TableKind.FIXATIONS, raw, schema, keep_columns=keep
+        ).frame
         assert out["next_saccade_amplitude_deg"].tolist() == [1.9, 2.1]
         assert out["prev_saccade_amplitude_deg"].tolist() == [0.8, 1.9]
         # The px column must NOT have been claimed by either of them.

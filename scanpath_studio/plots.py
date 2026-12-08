@@ -6063,7 +6063,7 @@ def _scanpath_anim_specs(
     Empty/None fixations are skipped. Onsets are the recorded ``timestamp_ms``
     rebased to each reading's first fixation, so multiple scanpaths share one
     *real reading-time* clock. When timestamps aren't real times — missing, or
-    the 0,1,2,… row index ``data.normalize_fixations`` synthesises when the
+    the 0,1,2,… row index ``data.normalize`` synthesises when the
     source has no timestamp column — fixations are instead laid out back-to-back
     by their durations. Marker sizes use the figure's duration scale; under the
     relative scale they span the COMBINED durations, so equal durations still

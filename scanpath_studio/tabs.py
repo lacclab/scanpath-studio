@@ -119,7 +119,6 @@ from scanpath_studio.column_names import (
     active_all,
     active_figure_labels,
     as_written,
-    from_schema,
     is_multipleye_entry,
     source_schema,
     stored_source_recipe,
@@ -281,9 +280,7 @@ from scanpath_studio.data import (
     has_explicit_trial_index,
     hashable_key,
     identity_text_plan,
-    normalize_fixations,
-    normalize_raw_gaze,
-    normalize_words,
+    normalize,
     propose_fix_schema,
     propose_raw_gaze_schema,
     propose_word_schema,
@@ -15453,7 +15450,7 @@ def _render_readonly_mapping_grid(rows: list[dict]) -> None:
 # Field-key → canonical post-normalization column for each table. The remap
 # editor seeds from these (the normalized frame's columns ARE these names) so it
 # opens showing the current mapping. The word box always seeds x/y/width/height
-# because normalize_words converts edge coordinates to origin+size.
+# because normalization converts edge coordinates to origin+size.
 _WORD_REMAP_CANON = {
     "participant": "participant_id",
     "trial": "trial_id",
@@ -15707,7 +15704,7 @@ def _apply_remap() -> None:
             continue
         schema = pending[table_key]
         try:
-            new_entry[table_key] = remap_normalized_frame(
+            remapped = remap_normalized_frame(
                 frame,
                 schema,
                 kind=table_key,
@@ -15727,15 +15724,15 @@ def _apply_remap() -> None:
                 table_key: [mapping_failure_problem(exc)]
             }
             return
+        new_entry[table_key] = remapped.frame
         new_schemas[table_key] = schema
         earlier = ColumnNames.from_payload(new_names.get(table_key))
         recipe_schemas[table_key], missing = source_schema(schema, earlier)
         unresolved[table_key] = list(missing)
         new_names[table_key] = (
-            from_schema(table_key, schema, frame.columns)
-            .through(earlier)
+            remapped.names.through(earlier)
             # A field the edit cleared left the frame; its name goes with it.
-            .restricted_to(new_entry[table_key].columns)
+            .restricted_to(remapped.frame.columns)
             .to_payload()
         )
     # …then the added ones, which are *raw*: they take the same normalization
@@ -15754,7 +15751,7 @@ def _apply_remap() -> None:
         schema = pending[table_key]
         try:
             if table_key == "raw_gaze":
-                fresh = normalize_raw_gaze(raw, schema)
+                fresh, added_names = normalize(TableKind.RAW_GAZE, raw, schema)
                 if problem := raw_gaze_identity_problem(fresh, new_entry):
                     st.session_state["_remap_problems"] = {"raw_gaze": [problem]}
                     return
@@ -15762,18 +15759,18 @@ def _apply_remap() -> None:
             elif table_key == "words":
                 # The add screen's aggregation, on the add-a-table
                 # path. Runs on the RAW frame before normalization, which is the
-                # only point it can: `normalize_words` expects one row per box.
+                # only point it can: normalization expects one row per box.
                 if st.session_state.get(aggregate_key(name)):
                     raw = aggregate_char_boxes(raw, schema)
                     steps.append("aggregate_char_boxes")
-                fresh = normalize_words(raw, schema)
+                fresh, added_names = normalize(TableKind.WORDS, raw, schema)
                 other = new_entry.get("fixations")
                 if not isinstance(other, pd.DataFrame) or other.empty:
                     other = empty_fixations_frame()
                 fresh, other = _harmonize_noting_join(fresh, other, rewrites)
                 new_entry["words"], new_entry["fixations"] = fresh, other
             else:
-                fresh = normalize_fixations(raw, schema)
+                fresh, added_names = normalize(TableKind.FIXATIONS, raw, schema)
                 other = new_entry.get("words")
                 if not isinstance(other, pd.DataFrame) or other.empty:
                     other = empty_words_frame()
@@ -15795,7 +15792,7 @@ def _apply_remap() -> None:
         recipe_schemas[table_key] = dict(schema)
         unresolved.pop(table_key, None)
         # An added table is raw: its names are its own.
-        new_names[table_key] = from_schema(table_key, schema, raw.columns).to_payload()
+        new_names[table_key] = added_names.to_payload()
     # The same cross-frame fixups for the tables this save *remapped*. A
     # remapped Words table with no Participant comes back stimulus-level (the
     # first reader's copy of each trial, on the "" placeholder reader), and
@@ -16471,7 +16468,7 @@ def _pending_field_values(
         if key == "participant":
             return pd.Series("(one participant)", index=frame.index)
         if key == "text_id":
-            # Normalization falls back to the trial id (`from_schema`).
+            # Normalization falls back to the trial id (`data.normalize`).
             return pd.Series("(the trial id)", index=frame.index)
         return pd.Series("(none)", index=frame.index)
     columns = [str(c) for c in trial_mapping_columns(column)]

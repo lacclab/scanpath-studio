@@ -730,8 +730,16 @@ class TestWizardWording:
 
 
 class TestEditShowsWhereAnEdgesBoxCameFrom:
+    @staticmethod
+    def _names(schema):
+        """What normalizing one row under ``schema`` read each column from."""
+        from scanpath_studio import data
+        from scanpath_studio.data_fields import TableKind
+
+        raw = pd.DataFrame({column: [1] for column in schema.values()})
+        return data.normalize(TableKind.WORDS, raw, schema).names
+
     def test_a_box_added_from_edges(self):
-        from scanpath_studio.column_names import from_schema
         from scanpath_studio.tabs import box_edges_note
 
         schema = {
@@ -742,7 +750,7 @@ class TestEditShowsWhereAnEdgesBoxCameFrom:
             "top": "IA_TOP",
             "bottom": "IA_BOTTOM",
         }
-        names = from_schema("words", schema, list(schema.values()))
+        names = self._names(schema)
         note = box_edges_note({"column_names": {"words": names.to_payload()}})
         assert note == (
             "Added from each box's edges (IA_LEFT, IA_RIGHT, IA_TOP, IA_BOTTOM). "
@@ -751,7 +759,6 @@ class TestEditShowsWhereAnEdgesBoxCameFrom:
         )
 
     def test_a_box_added_as_origin_and_size_says_nothing(self):
-        from scanpath_studio.column_names import from_schema
         from scanpath_studio.tabs import box_edges_note
 
         schema = {
@@ -762,6 +769,6 @@ class TestEditShowsWhereAnEdgesBoxCameFrom:
             "width": "W",
             "height": "H",
         }
-        names = from_schema("words", schema, list(schema.values()))
+        names = self._names(schema)
         assert box_edges_note({"column_names": {"words": names.to_payload()}}) is None
         assert box_edges_note({}) is None

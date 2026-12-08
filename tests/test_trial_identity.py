@@ -18,6 +18,7 @@ from scanpath_studio.data import (
     trial_identity_key,
     trial_identity_warning,
 )
+from scanpath_studio.data_fields import TableKind
 
 
 def _clean_words(n_trials=2):
@@ -182,8 +183,7 @@ class TestOnTheBundledDemo:
         from scanpath_studio.data import (
             harmonize_frames,
             load_sample_data,
-            normalize_fixations,
-            normalize_words,
+            normalize,
             propose_fix_schema,
             propose_word_schema,
         )
@@ -200,8 +200,8 @@ class TestOnTheBundledDemo:
         if trial_columns is not None:
             word_schema["trial"] = list(trial_columns)
             fix_schema["trial"] = list(trial_columns)
-        words = normalize_words(raw_words, word_schema)
-        fixations = normalize_fixations(raw_fixations, fix_schema)
+        words = normalize(TableKind.WORDS, raw_words, word_schema).frame
+        fixations = normalize(TableKind.FIXATIONS, raw_fixations, fix_schema).frame
         return harmonize_frames(words, fixations)
 
     def test_the_correct_mapping_is_clean(self):
@@ -362,8 +362,7 @@ def demo_dataset_app(trial_columns=None, *, words_trials_shifted: bool = False):
     from scanpath_studio.data import (
         harmonize_frames,
         load_sample_data,
-        normalize_fixations,
-        normalize_words,
+        normalize,
         propose_fix_schema,
         propose_word_schema,
     )
@@ -385,8 +384,8 @@ def demo_dataset_app(trial_columns=None, *, words_trials_shifted: bool = False):
         word_schema["trial"] = list(trial_columns)
         fix_schema["trial"] = list(trial_columns)
     words, fixations = harmonize_frames(
-        normalize_words(raw_words, word_schema),
-        normalize_fixations(raw_fixations, fix_schema),
+        normalize(TableKind.WORDS, raw_words, word_schema).frame,
+        normalize(TableKind.FIXATIONS, raw_fixations, fix_schema).frame,
     )
     if words_trials_shifted:
         words = words.assign(trial_id=words["trial_id"].astype(str) + "_elsewhere")

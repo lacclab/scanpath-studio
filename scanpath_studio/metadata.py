@@ -180,7 +180,7 @@ class Grain(StrEnum):
         ``id_column`` is a single column name, or **several** to build a unique
         id on the fly (joined with ``_``, like the Trial ID mapping the uploaded
         data itself uses — see :func:`data.trial_id_series`). The id is spelled
-        the way ``data.normalize_*`` spells the app's: a blank cell anywhere else
+        the way ``data.normalize`` spells the app's: a blank cell anywhere else
         in this file's id column is enough to read it as floats ("101.0")
         against the data's "101", and the join would silently match nothing.
 

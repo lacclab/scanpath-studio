@@ -23,6 +23,7 @@ from scanpath_studio.data import (
     read_table,
     read_table_columns,
 )
+from scanpath_studio.data_fields import TableKind
 
 CORE = {
     "RECORDING_SESSION_LABEL": ["p1"],
@@ -241,7 +242,7 @@ class TestWordTextIsReadVerbatim:
         table = self._table()
         table.loc[0, "IA_LABEL"] = None
         schema = propose_word_schema(table)
-        words = data_module.normalize_words(table, schema)
+        words = data_module.normalize(TableKind.WORDS, table, schema).frame
         assert words["text"].tolist()[0] == ""
         data_module.harmonize_frames(words, data_module.empty_fixations_frame())
 
@@ -429,7 +430,9 @@ class TestTheDelimiterIsReadOffTheHeader:
         )
         assert read_table_columns(path) == list(CORE)
         frame = read_table(path, plan=_plan(read_table_columns(path)))
-        words = data_module.normalize_words(frame, propose_word_schema(frame))
+        words = data_module.normalize(
+            TableKind.WORDS, frame, propose_word_schema(frame)
+        ).frame
         assert words["x"].tolist() == [10.5]
 
     def test_a_tab_separated_txt(self, tmp_path):

@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import pytest
 
+from scanpath_studio.data_fields import TableKind
+
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
 
@@ -77,11 +79,11 @@ class TestTrialMappingMultiselect:
         assert any("Trial" in p for p in validate_fix_schema(mapping))
 
     def test_composite_mapping_normalizes_end_to_end(self):
-        """The list mapping returned by the UI feeds normalize_fixations and
+        """The list mapping returned by the UI feeds `data.normalize` and
         yields the joined on-the-fly unique trial id."""
         import pandas as pd
 
-        from scanpath_studio.data import normalize_fixations
+        from scanpath_studio.data import normalize
 
         at = AppTest.from_function(_mapping_app)
         at.run(timeout=15)
@@ -100,7 +102,7 @@ class TestTrialMappingMultiselect:
                 "CURRENT_FIX_DURATION": [100, 90],
             }
         )
-        result = normalize_fixations(df, mapping)
+        result = normalize(TableKind.FIXATIONS, df, mapping).frame
         assert result["trial_id"].tolist() == ["p1_A_False", "p1_A_True"]
         assert (result["unique_trial_id"] == result["trial_id"]).all()
 

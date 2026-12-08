@@ -24,10 +24,10 @@ from scanpath_studio.constants import WORD_KEY
 from scanpath_studio.data import (
     harmonize_frames,
     harmonize_frames_reporting,
-    normalize_fixations,
-    normalize_words,
+    normalize,
     read_word_ids,
 )
+from scanpath_studio.data_fields import TableKind
 
 WORD_SCHEMA = {
     "participant": "reader",
@@ -136,24 +136,28 @@ class TestNumberingTheWords:
             ],
             ignore_index=True,
         )
-        words = normalize_words(raw, WORD_SCHEMA)
+        words = normalize(TableKind.WORDS, raw, WORD_SCHEMA).frame
         # The table's order, not the keys' sort order; restarted per trial.
         assert words["word_id"].tolist() == [1.0, 2.0, 3.0, 1.0, 2.0]
         assert words[WORD_KEY].tolist() == ["b", "a", "c", "x", "y"]
 
     def test_a_key_listed_twice_is_one_word(self):
-        words = normalize_words(_words(("w1", "w2", "w1", "w3")), WORD_SCHEMA)
+        words = normalize(
+            TableKind.WORDS, _words(("w1", "w2", "w1", "w3")), WORD_SCHEMA
+        ).frame
         assert words["word_id"].tolist() == [1.0, 2.0, 1.0, 3.0]
 
     def test_a_blank_key_has_no_number(self):
-        words = normalize_words(_words(("w1", None, "w2")), WORD_SCHEMA)
+        words = normalize(
+            TableKind.WORDS, _words(("w1", None, "w2")), WORD_SCHEMA
+        ).frame
         assert words["word_id"].tolist()[0] == 1.0
         assert np.isnan(words["word_id"].iloc[1])
         assert words["word_id"].tolist()[2] == 2.0
 
     def test_no_text_column_shows_the_key(self):
         schema = {**WORD_SCHEMA, "text": None}
-        words = normalize_words(_words(("Hello_1", "world_2")), schema)
+        words = normalize(TableKind.WORDS, _words(("Hello_1", "world_2")), schema).frame
         assert words["text"].tolist() == ["Hello_1", "world_2"]
 
     def test_one_key_is_one_number_for_every_reader_of_a_text(self):
@@ -167,7 +171,9 @@ class TestNumberingTheWords:
             ],
             ignore_index=True,
         ).assign(passage="P")
-        words = normalize_words(raw, {**WORD_SCHEMA, "text_id": "passage"})
+        words = normalize(
+            TableKind.WORDS, raw, {**WORD_SCHEMA, "text_id": "passage"}
+        ).frame
         number = dict(
             zip(zip(words["participant_id"], words[WORD_KEY]), words["word_id"])
         )
@@ -210,7 +216,9 @@ class TestNumberingTheWords:
             ],
             ignore_index=True,
         ).assign(passage=None)
-        words = normalize_words(raw, {**WORD_SCHEMA, "text_id": "passage"})
+        words = normalize(
+            TableKind.WORDS, raw, {**WORD_SCHEMA, "text_id": "passage"}
+        ).frame
         assert words["word_id"].tolist() == [1.0, 2.0, 1.0, 2.0, 3.0]
 
     def test_each_screen_numbers_its_own_words(self):
@@ -221,7 +229,9 @@ class TestNumberingTheWords:
             ],
             ignore_index=True,
         )
-        words = normalize_words(raw, {**WORD_SCHEMA, "screen_id": "page"})
+        words = normalize(
+            TableKind.WORDS, raw, {**WORD_SCHEMA, "screen_id": "page"}
+        ).frame
         assert words["word_id"].tolist() == [1.0, 2.0, 1.0, 2.0]
 
 
@@ -482,10 +492,10 @@ class TestLoadingItAgain:
         assert word_schema["word_id"] == fix_schema["word_id"] == WORD_KEY
         remapped_words = data_module.remap_normalized_frame(
             words, word_schema, kind="words"
-        )
+        ).frame
         remapped_fix = data_module.remap_normalized_frame(
             fixations, fix_schema, kind="fixations"
-        )
+        ).frame
         words_again, fixations_again = harmonize_frames(remapped_words, remapped_fix)
         assert words_again["word_id"].tolist() == words["word_id"].tolist()
         assert fixations_again["word_id"].tolist() == [3.0, 2.0]
@@ -579,7 +589,9 @@ class TestLoadingItAgain:
             "width": "width",
             "height": "height",
         }
-        remapped = data_module.remap_normalized_frame(stored, schema, kind="words")
+        remapped = data_module.remap_normalized_frame(
+            stored, schema, kind="words"
+        ).frame
         assert WORD_KEY not in remapped.columns
         assert remapped["word_id"].tolist() == [10, 20, 30]
 
@@ -596,8 +608,12 @@ class TestNumericIdsAreUnchanged:
     def test_the_demo_loads_without_keys_or_new_rewrites(self):
         raw_words, raw_fix = data_module.load_sample_data()
         words, fixations, _join, rewrites = harmonize_frames_reporting(
-            normalize_words(raw_words, data_module.propose_word_schema(raw_words)),
-            normalize_fixations(raw_fix, data_module.propose_fix_schema(raw_fix)),
+            normalize(
+                TableKind.WORDS, raw_words, data_module.propose_word_schema(raw_words)
+            ).frame,
+            normalize(
+                TableKind.FIXATIONS, raw_fix, data_module.propose_fix_schema(raw_fix)
+            ).frame,
         )
         assert WORD_KEY not in words.columns and WORD_KEY not in fixations.columns
         assert rewrites == ()

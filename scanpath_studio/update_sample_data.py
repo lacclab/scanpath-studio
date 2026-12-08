@@ -155,7 +155,7 @@ FIXATION_KEEP_COLUMNS = [
     "NEXT_SAC_DIRECTION",
     "NEXT_SAC_AMPLITUDE",
     "EYE_TRACKED",
-    "question_preview",  # needed by normalize_fixations so trial-level Hunting flag survives
+    "question_preview",  # needed by normalization so trial-level Hunting flag survives
 ]
 
 

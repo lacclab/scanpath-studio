@@ -2218,7 +2218,7 @@ class TestAnimationPlaybackTiming:
         assert play_ms == _ANIM_MIN_FRAME_MS
 
     def test_fake_index_timestamps_fall_back_to_durations(self, normalized_words_df):
-        # data.normalize_fixations synthesizes timestamp_ms = 0,1,2,... when the
+        # data.normalize synthesizes timestamp_ms = 0,1,2,... when the
         # source has no timestamp column. Those row indices must NOT be read as
         # milliseconds; the clock falls back to fixation durations laid out
         # back-to-back, so reading time ~ sum(durations), not a couple of ms.

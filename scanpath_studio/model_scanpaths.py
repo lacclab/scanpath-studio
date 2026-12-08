@@ -17,7 +17,7 @@ Design goals:
   non-seeded generator would reshuffle every panel on each click. Bump
   ``nonce`` to deliberately re-draw.
 - **Canonical output.** Frames carry the same columns
-  :func:`scanpath_studio.data.normalize_fixations` produces, so they drop
+  :func:`scanpath_studio.data.normalize` produces for fixations, so they drop
   straight into :func:`scanpath_studio.plots.make_scanpath_figure` and the
   similarity metrics without special-casing.
 """
@@ -79,7 +79,7 @@ SACCADE_GAP_MS = 25
 _MIN_DUR_MS = 50
 _MAX_DUR_MS = 800
 
-# Canonical fixation columns produced by data.normalize_fixations that the
+# Canonical fixation columns produced by data.normalize that the
 # figure builder and metrics rely on. Kept here so an empty frame still has the
 # right shape.
 _FIX_COLUMNS = [

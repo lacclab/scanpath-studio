@@ -16,6 +16,8 @@ import pathlib
 import pandas as pd
 import pytest
 
+from scanpath_studio.data_fields import TableKind
+
 REPO = pathlib.Path(__file__).resolve().parents[1]
 
 
@@ -141,7 +143,7 @@ class TestEyeLinkMeasuresWin:
     survive both normalization and the end of the pipeline."""
 
     def test_a_precomputed_column_survives_normalization_unchanged(self):
-        from scanpath_studio.data import normalize_words
+        from scanpath_studio.data import normalize
         from tests.conftest import infer_word_schema
 
         raw = pd.DataFrame(
@@ -158,7 +160,7 @@ class TestEyeLinkMeasuresWin:
                 "IA_DWELL_TIME": [4242.0, 7.0],
             }
         )
-        out = normalize_words(raw, infer_word_schema(raw))
+        out = normalize(TableKind.WORDS, raw, infer_word_schema(raw)).frame
         assert list(out["total_fixation_duration_ms"]) == [4242.0, 7.0]
 
     def test_compute_word_metrics_keeps_the_precomputed_values(self):

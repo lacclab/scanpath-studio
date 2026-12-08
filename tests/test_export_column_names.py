@@ -257,9 +257,21 @@ def test_an_alias_whose_values_differ_is_kept():
 
 
 def test_a_kept_unique_text_id_is_the_users_own_column():
-    raw = pd.DataFrame(columns=["T", "PARAGRAPH", "unique_text_id", "D", "X", "Y"])
+    from scanpath_studio import data
+    from scanpath_studio.data_fields import TableKind
+
+    raw = pd.DataFrame(
+        {
+            "T": ["t1"],
+            "PARAGRAPH": ["P1"],
+            "unique_text_id": ["U-A"],
+            "D": [100.0],
+            "X": [1.0],
+            "Y": [2.0],
+        }
+    )
     schema = {"trial": "T", "text_id": "PARAGRAPH", "duration": "D", "x": "X", "y": "Y"}
-    names = cn.from_schema("fixations", schema, raw.columns)
+    names = data.normalize(TableKind.FIXATIONS, raw, schema).names
     assert names.source("unique_text_id") is None
     assert names.source("text_id") == SourceName(("PARAGRAPH",))
 
@@ -318,10 +330,11 @@ class TestRewrites:
         }
 
     def test_the_demo_preserves_the_recorded_word_id_header(self):
-        from scanpath_studio.compare_source import _builtin_column_names
+        from scanpath_studio.compare_source import _load_builtin_frames
         from scanpath_studio.constants import DEMO_CHOICE
 
-        payload = _builtin_column_names(DEMO_CHOICE)["fixations"]
+        *_frames, payloads = _load_builtin_frames(DEMO_CHOICE)
+        payload = payloads["fixations"]
         names = ColumnNames.from_payload(payload)
         assert names.kind_of("word_id") == cn.MAPPED
         assert names.label("word_id") == "CURRENT_FIX_INTEREST_AREA_ID"

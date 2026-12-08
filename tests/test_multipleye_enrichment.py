@@ -616,7 +616,7 @@ def test_word_boxes_stay_stimulus_level_without_reading_measures(bare_tree):
     assert len(raw_words) == 5  # 4 Lit boxes + 1 Arg box, once each
 
     words, fixations = datasets.load_multipleye(bare_tree, names="canonical")
-    # normalize_words broadcasts the participant-less boxes onto the readers who
+    # Normalizing the words broadcasts the participant-less boxes onto the readers who
     # read each trial — same 9 rows as the per-reader path, no measures.
     assert len(words) == 9
     assert "first_fixation_ms" not in words.columns

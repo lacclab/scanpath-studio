@@ -58,6 +58,7 @@ from scanpath_studio.aggregation import (
     word_rate_profile,
 )
 from scanpath_studio.data import derive_trial_index, has_explicit_trial_index
+from scanpath_studio.data_fields import TableKind
 from scanpath_studio.measures import word_box_space_px
 
 # -----------------------------------------------------------------------------
@@ -726,7 +727,9 @@ class TestMissingIsNotFalse:
         from scanpath_studio import data
 
         raw = self._words().assign(x=100, y=100, width=50, height=20)
-        words = data.normalize_words(raw, data.propose_word_schema(raw))
+        words = data.normalize(
+            TableKind.WORDS, raw, data.propose_word_schema(raw)
+        ).frame
         assert words["skip_flag"].isna().tolist() == [False, True]
         assert words["regression_in_flag"].isna().tolist() == [False, True]
         out = word_rate_profile(words, "text_id", "text", min_readers=2)
@@ -1738,7 +1741,9 @@ class TestTimestampFreeReadingTime:
         _, fixations = self._load()
         schema = data.propose_fix_schema(fixations)
         assert schema["timestamp"] == "timestamp_ms"
-        remapped = data.remap_normalized_frame(fixations, schema, kind="fixations")
+        remapped = data.remap_normalized_frame(
+            fixations, schema, kind="fixations"
+        ).frame
         assert data.timestamps_synthesized(remapped)
 
 

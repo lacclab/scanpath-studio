@@ -2604,7 +2604,7 @@ class TestSampleReading:
         )
         monkeypatch.setattr(app, "load_sample_data", lambda: paragraphs)
         monkeypatch.setattr(
-            app, "normalized_sample_raw_gaze", lambda: (pd.DataFrame(), None, ())
+            app, "normalized_sample_raw_gaze", lambda: (pd.DataFrame(), None, None)
         )
 
         at = _make_apptest().run(timeout=45)

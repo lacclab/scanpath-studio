@@ -2660,20 +2660,26 @@ def test_what_the_loader_cannot_replay_is_named():
 def test_an_edited_mapping_is_restated_in_the_files_names():
     """✏️ Edit dataset stores a mapping onto the canonical columns; the
     snippet needs the columns of the files it reads."""
-    from scanpath_studio.column_names import from_schema, source_schema
+    import pandas as pd
 
-    names = from_schema(
-        "words",
+    from scanpath_studio import data
+    from scanpath_studio.column_names import source_schema
+    from scanpath_studio.data_fields import TableKind
+
+    columns = ["who", "episode", "wid", "L", "R", "T", "B", "extra"]
+    names = data.normalize(
+        TableKind.WORDS,
+        pd.DataFrame({column: [1] for column in columns}),
         {
             "participant": "who",
             "trial": ["who", "episode"],
+            "word_id": "wid",
             "left": "L",
             "right": "R",
             "top": "T",
             "bottom": "B",
         },
-        ["who", "episode", "L", "R", "T", "B", "extra"],
-    )
+    ).names
     edited = {
         "participant": "participant_id",
         "trial": "trial_id",

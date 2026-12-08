@@ -27,11 +27,8 @@ import pandas as pd
 import pytest
 
 from scanpath_studio.constants import SACCADE_CLASS_ORDER
-from scanpath_studio.data import (
-    load_sample_data,
-    normalize_fixations,
-    normalize_words,
-)
+from scanpath_studio.data import load_sample_data, normalize
+from scanpath_studio.data_fields import TableKind
 from scanpath_studio.measures import classify_saccades
 from scanpath_studio.plots import make_scanpath_figure
 from tests.conftest import infer_fix_schema, infer_word_schema
@@ -59,8 +56,8 @@ def trial():
     word_schema = infer_word_schema(words_raw)
     fix_schema = infer_fix_schema(fixations_raw)
     assert word_schema is not None and fix_schema is not None
-    words = normalize_words(words_raw, word_schema)
-    fix = normalize_fixations(fixations_raw, fix_schema)
+    words = normalize(TableKind.WORDS, words_raw, word_schema).frame
+    fix = normalize(TableKind.FIXATIONS, fixations_raw, fix_schema).frame
     pid = fix["participant_id"].iloc[0]
     tid = fix.loc[fix["participant_id"] == pid, "trial_id"].iloc[0]
     trial_words = words[(words["participant_id"] == pid) & (words["trial_id"] == tid)]

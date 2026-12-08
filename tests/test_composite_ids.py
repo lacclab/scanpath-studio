@@ -20,11 +20,11 @@ from scanpath_studio.data import (
     composite_respelling_map,
     harmonize_frames,
     mapping_value_preview,
-    normalize_fixations,
-    normalize_words,
+    normalize,
     respell_reading,
     trial_id_series,
 )
+from scanpath_studio.data_fields import TableKind
 
 TUPLES = [("block_A", "B"), ("block", "A_B")]
 
@@ -139,10 +139,14 @@ def test_harmonize_matches_an_old_and_a_new_spelling():
     words = words.iloc[[0]]
     fixations = fixations.iloc[[0]]
     schema = {"trial": ["session", "item"]}
-    words_n = normalize_words(words, api.propose_schema(words, "words") | schema)
-    fix_n = normalize_fixations(
-        fixations, api.propose_schema(fixations, "fixations") | schema
-    )
+    words_n = normalize(
+        TableKind.WORDS, words, api.propose_schema(words, "words") | schema
+    ).frame
+    fix_n = normalize(
+        TableKind.FIXATIONS,
+        fixations,
+        api.propose_schema(fixations, "fixations") | schema,
+    ).frame
     # the words half stored unescaped (an older recovery-cache dataset)
     words_n = words_n.assign(trial_id="block_A_B")
     words_h, fix_h = harmonize_frames(words_n, fix_n)

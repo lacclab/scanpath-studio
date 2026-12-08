@@ -49,7 +49,7 @@ def add_text_direction(words: pd.DataFrame) -> pd.DataFrame:
         # than materialising the whole trial's joined text on every row and then
         # scanning it per row — that is quadratic in trial length, and on an
         # ordinary upload it would be the slowest step of the load.
-        # `dropna`: a frame that did not come through `normalize_words` can
+        # `dropna`: a frame that did not come through `data.normalize` can
         # still carry a missing word, and `" ".join` raises on the float.
         out["right_to_left"] = out.groupby(keys, sort=False)["text"].transform(
             lambda values: detect_right_to_left(" ".join(values.dropna().astype(str)))

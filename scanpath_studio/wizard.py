@@ -31,7 +31,6 @@ from . import app, dataset_credit, dialogs, wizard_shell
 from .build_info import build_info
 from .column_names import (
     ColumnNames,
-    for_tables,
     is_multipleye_entry,
     stored_source_recipe,
 )
@@ -92,7 +91,7 @@ from .data import (
     looks_like_condition,
     mapping_blockers,
     normalization_issues,
-    normalize_raw_gaze,
+    normalize,
     pick_column,
     propose_fix_schema,
     propose_raw_gaze_schema,
@@ -3915,6 +3914,7 @@ def _render_multipleye_setup(body, s1, active: bool, part) -> _UploadResult:
     problem = read.problem
 
     words_norm, fixations_norm = empty_words_frame(), empty_fixations_frame()
+    column_names: dict[str, ColumnNames] = {}
     has_words = not words_raw.empty
     word_schema = multipleye_word_schema(words_raw) if has_words else None
     fix_schema = multipleye_fix_schema(fix_raw)
@@ -3968,7 +3968,7 @@ def _render_multipleye_setup(body, s1, active: bool, part) -> _UploadResult:
             else None
         )
         try:
-            words_norm, fixations_norm = app._normalize_pair(
+            pair = app._normalize_pair(
                 words_raw if has_words else empty_words_frame(),
                 word_schema,
                 fix_raw,
@@ -3976,6 +3976,8 @@ def _render_multipleye_setup(body, s1, active: bool, part) -> _UploadResult:
                 keep_words=keep_words,
                 keep_fix=keep_fix,
             )
+            words_norm, fixations_norm = pair.words, pair.fixations
+            column_names = pair.names
         except Exception as exc:
             # A rejected set is a blocked part, not a dead app: the fields above
             # stay on screen to fix it.
@@ -4048,12 +4050,8 @@ def _render_multipleye_setup(body, s1, active: bool, part) -> _UploadResult:
     filter_fields = ["genre", "session", "is_practice"]
     st.session_state["wizard_filter_fields"] = filter_fields
     schemas = {"words": word_schema, "fixations": fix_schema, "raw_gaze": None}
-    app._stash_active_mapping(
-        "words", word_schema, words_raw.columns, keep_columns=keep_words
-    )
-    app._stash_active_mapping(
-        "fixations", fix_schema, fix_raw.columns, keep_columns=keep_fix
-    )
+    app._stash_active_mapping("words", word_schema, column_names.get("words"))
+    app._stash_active_mapping("fixations", fix_schema, column_names.get("fixations"))
     if active:
         st.session_state["_wizard_finalize_payload"] = {
             "words": words_norm,
@@ -4067,12 +4065,9 @@ def _render_multipleye_setup(body, s1, active: bool, part) -> _UploadResult:
             "source_recipe": {"schemas": {}, "steps": [], "multipleye": read.recipe},
             # The loader-built frames' names: MultiplEYE's own files carry no
             # identity columns.
-            "column_names": for_tables(
-                schemas,
-                {"words": words_raw, "fixations": fix_raw},
-                {"words": keep_words, "fixations": keep_fix},
-                rewrites=st.session_state.get(app.HARMONIZE_REWRITES_KEY),
-            ),
+            "column_names": {
+                table: names.to_payload() for table, names in column_names.items()
+            },
             "dropped_columns": {
                 "words": dropped_columns(words_raw, keep=keep_words)
                 if has_words
@@ -4982,7 +4977,7 @@ def _render_data_setup(active: bool) -> _UploadResult:
     # table's own mapping, in the row reserved for it. Raw gaze's offers every
     # unmapped column as a plain extra: there is no raw-gaze equivalent of
     # `saccade_amplitude` common enough to earn a canonical name
-    # (`normalize_raw_gaze` carries the kept columns through,
+    # (`data.normalize` carries the kept columns through,
     # `data._carry_extra_columns`).
     kept: dict[TableKind, set] = {d.kind: set() for d in draft}
     filter_fields: list = []
@@ -5164,9 +5159,10 @@ def _render_data_setup(active: bool) -> _UploadResult:
         else None
         for d in (draft.words, draft.fixations)
     }
+    column_names: dict[str, ColumnNames] = {}
     if draft.core:
         try:
-            words_norm, fixations_norm = app._normalize_pair(
+            pair = app._normalize_pair(
                 draft.words.raw,
                 draft.words.mapping(),
                 draft.fixations.raw,
@@ -5174,6 +5170,8 @@ def _render_data_setup(active: bool) -> _UploadResult:
                 keep_words=keep["words"],
                 keep_fix=keep["fixations"],
             )
+            words_norm, fixations_norm = pair.words, pair.fixations
+            column_names = dict(pair.names)
         except Exception as exc:
             # The mapping is complete but the pipeline rejects the combination
             # (see app.mapping_failure_problem). Blocked exactly like an
@@ -5262,11 +5260,16 @@ def _render_data_setup(active: bool) -> _UploadResult:
                 "Raw gaze ignored: " + "; ".join(raw_gaze_problems)
             )
         else:
-            raw_gaze_norm = normalize_raw_gaze(
+            raw_gaze_norm, raw_gaze_names = normalize(
+                TableKind.RAW_GAZE,
                 draft.raw_gaze.raw,
                 draft.raw_gaze.schema,
                 keep_columns=kept[TableKind.RAW_GAZE],
             )
+            # Raw gaze the wizard ignored (a broken mapping) is not stored, so
+            # it gets no names either.
+            if not raw_gaze_norm.empty:
+                column_names["raw_gaze"] = raw_gaze_names
 
     if active:
         # Stash the assembled, already-normalized dataset so the finalize callback
@@ -5312,31 +5315,15 @@ def _render_data_setup(active: bool) -> _UploadResult:
                 "keep_and_filter": _keep_and_filter_section(),
             },
             # What each canonical column was called in these files —
-            # the record the app shows, exports and accepts names from. Built
-            # from exactly what normalization read: the tables after character
-            # aggregation, narrowed to the kept columns.
-            "column_names": for_tables(
-                wizard_schemas,
-                {
-                    "words": draft.words.raw,
-                    "fixations": draft.fixations.raw,
-                    # Raw gaze the wizard ignored (a broken mapping) is not
-                    # stored, so it gets no names either.
-                    "raw_gaze": draft.raw_gaze.raw if not raw_gaze_norm.empty else None,
-                },
-                keep,
-                # And the columns whose values the load changed.
-                rewrites=st.session_state.get(app.HARMONIZE_REWRITES_KEY),
-            ),
+            # the record the app shows, exports and accepts names from, as
+            # normalization read them, with the columns whose values the load
+            # changed marked.
+            "column_names": {
+                table: names.to_payload() for table, names in column_names.items()
+            },
         }
-        for table, names in st.session_state["_wizard_finalize_payload"][
-            "column_names"
-        ].items():
-            app._stash_active_mapping(
-                table,
-                wizard_schemas.get(table),
-                names=ColumnNames.from_payload(names),
-            )
+        for table, names in column_names.items():
+            app._stash_active_mapping(table, wizard_schemas.get(table), names)
         # Files attached, and none gave a row — each says why beside its own
         # upload. "Upload a table to get started" would contradict a page that
         # already holds some, so the button's reason says what is really

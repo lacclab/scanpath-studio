@@ -42,9 +42,9 @@ from scanpath_studio.data import (
     correct_word_id_offset,
     derive_trial_index,
     load_sample_data,
-    normalize_fixations,
-    normalize_words,
+    normalize,
 )
+from scanpath_studio.data_fields import TableKind
 from tests.conftest import infer_fix_schema, infer_word_schema
 
 # Canvas/font args every analysis builder takes.
@@ -64,8 +64,10 @@ def demo():
     screens scopes to one (the first, when none is named); these views are about
     the paragraph, so it is the only screen left."""
     words_raw, fixations_raw = load_sample_data()
-    words = normalize_words(words_raw, infer_word_schema(words_raw))
-    fixations = normalize_fixations(fixations_raw, infer_fix_schema(fixations_raw))
+    words = normalize(TableKind.WORDS, words_raw, infer_word_schema(words_raw)).frame
+    fixations = normalize(
+        TableKind.FIXATIONS, fixations_raw, infer_fix_schema(fixations_raw)
+    ).frame
     words = words[words["screen_id"] == "Paragraph"]
     fixations = fixations[fixations["screen_id"] == "Paragraph"]
     fixations = ensure_fixation_enrichment(fixations)

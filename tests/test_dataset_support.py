@@ -15,6 +15,7 @@ import scanpath_studio as sps
 from scanpath_studio import data as data_module
 from scanpath_studio import datasets as datasets_module
 from scanpath_studio import progress
+from scanpath_studio.data_fields import TableKind
 from scanpath_studio.plots import make_scanpath_figure
 from tests.multipleye_fixtures import IMAGE, MONITOR, OFF_X, OFF_Y, write_screen_config
 
@@ -144,7 +145,7 @@ def test_read_table_zip_same_stem_in_different_folders_stays_distinct():
     ]
     schema = data_module.propose_fix_schema(raw)
     schema["participant"] = data_module.SOURCE_FILE_COLUMN
-    normalized = data_module.normalize_fixations(raw, schema)
+    normalized = data_module.normalize(TableKind.FIXATIONS, raw, schema).frame
     readings = normalized[["participant_id", "trial_id"]].drop_duplicates()
     assert len(readings) == 3
 
@@ -871,8 +872,8 @@ def test_onestop_raw_frames_auto_detect_and_plot(onestop_offline, tmp_path):
     fs = data_module.propose_fix_schema(fixations)
     assert data_module.validate_word_schema(ws) == []
     assert data_module.validate_fix_schema(fs) == []
-    nw = data_module.normalize_words(words, ws)
-    nf = data_module.normalize_fixations(fixations, fs)
+    nw = data_module.normalize(TableKind.WORDS, words, ws).frame
+    nf = data_module.normalize(TableKind.FIXATIONS, fixations, fs).frame
     nw, nf = data_module.harmonize_frames(nw, nf)
     fig = sps.plot_scanpath(nw, nf)
     assert len(fig.data) > 0
@@ -1678,8 +1679,8 @@ def test_multipleye_raw_frames_auto_detect_path(multipleye_root):
     assert word_schema["screen_id"] == "page"
     assert fix_schema["screen_id"] == "page"
 
-    words = data_module.normalize_words(words_raw, word_schema)
-    fixations = data_module.normalize_fixations(fix_raw, fix_schema)
+    words = data_module.normalize(TableKind.WORDS, words_raw, word_schema).frame
+    fixations = data_module.normalize(TableKind.FIXATIONS, fix_raw, fix_schema).frame
     words, fixations = data_module.harmonize_frames(words, fixations)
     assert set(words["text_id"]) == {"Lit_Demo_1"}
     assert set(words["participant_id"]) == {"001_ZH_CH_1_ET1"}  # broadcast worked
@@ -2423,7 +2424,7 @@ def test_extract_columns_skips_existing_columns():
 
 
 def test_aggregate_char_boxes_feeds_normalize_words():
-    # The aggregation output must be consumable by normalize_words (same schema).
+    # The aggregation output must be consumable by `data.normalize` (same schema).
     chars = pd.DataFrame(
         {
             "trial_id": ["t"] * 4,
@@ -2444,9 +2445,9 @@ def test_aggregate_char_boxes_feeds_normalize_words():
         width="width",
         height="height",
     )
-    words = data_module.normalize_words(
-        data_module.aggregate_char_boxes(chars, schema), schema
-    )
+    words = data_module.normalize(
+        TableKind.WORDS, data_module.aggregate_char_boxes(chars, schema), schema
+    ).frame
     assert len(words) == 2
     w0 = words[words["word_id"] == 0].iloc[0]
     assert (w0["x"], w0["width"], w0["y"], w0["height"]) == (80, 40, 50, 30)
@@ -2465,10 +2466,11 @@ def test_extract_columns_feeds_trial_mapping():
     out = data_module.extract_columns_from_source_file(
         fix, r"(?P<pid>p\d+)_(?P<trial>t\d+)_scan"
     )
-    norm = data_module.normalize_fixations(
+    norm = data_module.normalize(
+        TableKind.FIXATIONS,
         out,
         dict(participant="pid", trial="trial", x="x", y="y", duration="duration_ms"),
-    )
+    ).frame
     assert set(norm["trial_id"]) == {"t1", "t2"}
     assert set(norm["participant_id"]) == {"p1"}
 
@@ -2643,7 +2645,7 @@ def test_keep_columns_prunes_normalized_frame():
     schema = data_module.propose_word_schema(words)
 
     # Default (keep_columns=None): all detected optional fields kept, junk dropped.
-    full = data_module.normalize_words(words, schema)
+    full = data_module.normalize(TableKind.WORDS, words, schema).frame
     assert "gpt2_surprisal" in full.columns
     assert "difficulty_level" in full.columns
     assert "junk" not in full.columns
@@ -2652,7 +2654,9 @@ def test_keep_columns_prunes_normalized_frame():
     keep = data_module.compute_keep_columns(
         schema, optional_sources=["gpt2_surprisal"], keep_columns=["junk"]
     )
-    thin = data_module.normalize_words(words, schema, keep_columns=keep)
+    thin = data_module.normalize(
+        TableKind.WORDS, words, schema, keep_columns=keep
+    ).frame
     assert "gpt2_surprisal" in thin.columns
     assert "junk" in thin.columns  # carried verbatim
     assert "difficulty_level" not in thin.columns  # detected but not chosen

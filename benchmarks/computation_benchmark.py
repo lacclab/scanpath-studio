@@ -262,13 +262,21 @@ def profile(
     words = profiler.run(
         "normalize_words",
         ["norm.words", "norm.box_edges", "norm.flags"],
-        lambda: data_module.normalize_words(words_raw, word_schema),
+        lambda: (
+            data_module.normalize(
+                data_fields.TableKind.WORDS, words_raw, word_schema
+            ).frame
+        ),
         rows_in=len(words_raw),
     )
     fixations = profiler.run(
         "normalize_fixations",
         ["norm.fixations", "norm.trial_id_composite"],
-        lambda: data_module.normalize_fixations(fixations_raw, fix_schema),
+        lambda: (
+            data_module.normalize(
+                data_fields.TableKind.FIXATIONS, fixations_raw, fix_schema
+            ).frame
+        ),
         rows_in=len(fixations_raw),
     )
     if words is None or fixations is None:

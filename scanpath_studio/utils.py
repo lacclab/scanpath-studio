@@ -161,7 +161,7 @@ def _combo_source_union(
         other_rows = other_rows[index.isin(extra)].copy()
         # The picker keys on the primary frame's trial and text columns; a row
         # that lacks one takes its own trial id / text id, which is what those
-        # columns mean for a normalized frame (`data.normalize_raw_gaze`).
+        # columns mean for a normalized frame (`data.normalize`).
         if "unique_trial_id" in rows.columns and "unique_trial_id" not in other_rows:
             other_rows["unique_trial_id"] = other_rows["trial_id"]
         for text_col in ("unique_text_id", "text_id", "unique_paragraph_id"):

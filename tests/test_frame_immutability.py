@@ -47,11 +47,12 @@ def captured_frames():
     real = app_module._normalize_pair
 
     def spy(*args, **kwargs):
-        words, fixations = real(*args, **kwargs)
+        pair = real(*args, **kwargs)
+        words, fixations = pair.words, pair.fixations
         captured.append(
             (words, _content_hash(words), fixations, _content_hash(fixations))
         )
-        return words, fixations
+        return pair
 
     with mock.patch.object(app_module, "_normalize_pair", side_effect=spy):
         yield captured

@@ -21,13 +21,22 @@ from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field, replace
 from importlib import resources
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, assert_never
+from typing import TYPE_CHECKING, Any, NamedTuple, assert_never
 
 import numpy as np
 import pandas as pd
 import streamlit as st
 
 from . import fixation_source, progress
+from .column_names import (
+    COMPOSITE,
+    COMPUTED,
+    CONVERTED,
+    GENERATED,
+    MAPPED,
+    ColumnNames,
+    SourceName,
+)
 from .constants import (
     DEFAULT_FIGURE_SIZE,
     DEFAULT_STIMULUS_IMAGE_PATTERN,
@@ -100,7 +109,7 @@ _LOGGER = logging.getLogger(__name__)
 #
 # THE ASSUMPTION: a fingerprinted frame is not mutated **in place** part-way
 # through a run. The frames the app fingerprints are built by
-# `normalize_*` / `filter_*` / `.copy()` and then only read; helpers that add
+# `normalize` / `filter_*` / `.copy()` and then only read; helpers that add
 # columns (`aggregation.py`) do it to a local copy. A frame with an *assigned*
 # fingerprint (`_STABLE_FINGERPRINTS` below) relies on the same thing for as
 # long as it lives, since its ID is never re-checked against its content.
@@ -1376,9 +1385,13 @@ def brought_reading_measures(words: pd.DataFrame | None) -> list[str]:
 
 
 def _apply_reading_measures(
-    df: pd.DataFrame, source: pd.DataFrame, schema: dict
+    df: pd.DataFrame,
+    source: pd.DataFrame,
+    schema: dict,
+    names: dict[str, SourceName],
 ) -> None:
-    """Write the mapped reading measures onto ``df``.
+    """Write the mapped reading measures onto ``df``, and what each was read
+    from into ``names``.
 
     A schema that names a measure key decides that measure outright: mapped, the
     column is copied under its canonical name (and wins over the optional-field
@@ -1395,8 +1408,11 @@ def _apply_reading_measures(
             df[measure.column] = (
                 coerce_measure_flag(values) if measure.is_rate else _to_number(values)
             )
-        elif measure.column in df.columns:
-            del df[measure.column]
+            names[measure.column] = SourceName((str(column),))
+        else:
+            names.pop(measure.column, None)
+            if measure.column in df.columns:
+                del df[measure.column]
 
 
 def _blank_unfixated_measures(df: pd.DataFrame) -> None:
@@ -1758,7 +1774,7 @@ def aggregate_char_boxes(
     trial commonly restarts word numbering per screen, so without it a shared
     word id on two screens of the same trial would silently merge into one box.
     Run this on the RAW frame *before*
-    :func:`normalize_words` (which expects one row per word box). ``schema`` is a
+    :func:`normalize` (which expects one row per word box). ``schema`` is a
     word schema dict (field → source column). Returns ``df`` unchanged when the
     trial or word-id column isn't mapped, or no box columns are.
 
@@ -3201,7 +3217,7 @@ def _warn_normalization_issues(
     """
     for issue in normalization_issues(raw, schema, table=table, fixations=fixations):
         plain = issue.replace("**", "").replace("`", "'")
-        warnings.warn(plain, UserWarning, stacklevel=3)
+        warnings.warn(plain, UserWarning, stacklevel=4)
 
 
 @dataclass(frozen=True)
@@ -3406,7 +3422,7 @@ def plan_table_read(
     text_column: str | None = None,
     identity_columns: Iterable[str] = (),
 ) -> ReadPlan:
-    """Narrow a read to the columns ``normalize_*`` keeps.
+    """Narrow a read to the columns ``normalize`` keeps.
 
     An EyeLink IA report ships 174 columns and a fixation report 300; the
     mapping plus ``*_OPTIONAL_FIELDS`` claim 27 and 17, and normalization drops
@@ -3463,7 +3479,7 @@ def plan_table_read(
 #: Schema fields that name *which* participant / trial / text / screen a row
 #: belongs to — read as text, never as numbers.
 IDENTITY_SCHEMA_FIELDS = ("participant", "trial", "text_id", "screen_id")
-#: The id columns `normalize_*` consults by name rather than through the schema.
+#: The id columns `normalize` consults by name rather than through the schema.
 _IDENTITY_SOURCES = ("unique_trial_id", "unique_paragraph_id")
 #: ...except an index that is also carried as a number: the trial picker sorts
 #: on `TRIAL_INDEX`, and as text 10 would sort before 2.
@@ -4781,8 +4797,11 @@ def read_sample_raw_gaze() -> pd.DataFrame:
     return _load_bundled("raw_gaze")
 
 
-def normalized_sample_raw_gaze() -> tuple[pd.DataFrame, dict | None, tuple[str, ...]]:
-    """The demo samples, mapping and original headers shared by both scanpaths.
+def normalized_sample_raw_gaze() -> tuple[
+    pd.DataFrame, dict | None, ColumnNames | None
+]:
+    """The demo samples, their mapping and what each column was read from,
+    shared by both scanpaths.
 
     The samples are read and normalized once per process: the demo is the same
     file for everyone, and a copy per session would cost each visitor ~54 MB.
@@ -4790,10 +4809,13 @@ def normalized_sample_raw_gaze() -> tuple[pd.DataFrame, dict | None, tuple[str, 
     buffers, so a column assigned, a value set or ``attrs`` edited by one
     session lands in its copy only (pandas copy-on-write). Every copy carries
     the shared frame's fingerprint, so caches keyed on it are shared too.
+
+    With no demo samples installed the mapping and the names are ``None``;
+    samples no mapping reads give an empty frame, no mapping and empty names.
     """
-    shared, schema, columns, ident = _shared_sample_raw_gaze()
-    if shared.empty:
-        return pd.DataFrame(), None, columns
+    shared, schema, names, ident = _shared_sample_raw_gaze()
+    if shared.empty or schema is None:
+        return pd.DataFrame(), None, names
 
     def own_copy() -> pd.DataFrame:
         frame = shared.copy(deep=False)
@@ -4803,111 +4825,98 @@ def normalized_sample_raw_gaze() -> tuple[pd.DataFrame, dict | None, tuple[str, 
     # Kept for the session rather than made per call: the trial index
     # `utils.extract_trial` reads is built once per frame object (~125 ms here).
     frame = frame_cache("demo_raw_gaze", ident, own_copy)
-    return frame, dict(schema), columns
+    return frame, dict(schema), names
 
 
 @st.cache_resource(show_spinner=False)
 def _shared_sample_raw_gaze() -> tuple[
-    pd.DataFrame, dict | None, tuple[str, ...], tuple[str, str]
+    pd.DataFrame, dict | None, ColumnNames | None, tuple[str, str]
 ]:
     """The one normalized demo frame, private to `normalized_sample_raw_gaze`."""
     # Drawn once per load, so no session hashes 400k rows to look it up.
     ident = ("source", uuid.uuid4().hex)
     sample = read_sample_raw_gaze()
     if sample.empty:
-        return sample, None, (), ident
+        return sample, None, None, ident
     schema = propose_raw_gaze_schema(sample)
     if validate_raw_gaze_schema(schema):
-        return pd.DataFrame(), None, tuple(sample.columns), ident
-    return normalize_raw_gaze(sample, schema), schema, tuple(sample.columns), ident
+        return pd.DataFrame(), None, ColumnNames({}), ident
+    frame, names = normalize(TableKind.RAW_GAZE, sample, schema)
+    return frame, schema, names, ident
 
 
-def normalize_raw_gaze(
+#: The raw gaze fields read as they are, when mapped, and how each is read. Raw
+#: gaze samples are never run through word assignment the way fixations are
+#: (there is no per-sample geometry step for it), so a ``word_id`` is carried
+#: only when the export already names one, not computed.
+_RAW_GAZE_READS: dict[str, Callable[[pd.Series], pd.Series]] = {
+    "text": lambda values: values.astype(str),
+    "word_id": lambda values: values,
+    "x": _to_number,
+    "y": _to_number,
+    "eye": lambda values: values,
+    "pupil_area": _to_number,
+    "pupil_diameter": _to_number,
+}
+#: The order a raw gaze map lists those fields in. A saved dataset holds its
+#: map as written, so this order is part of the saved form.
+_RAW_GAZE_NAMED = ("x", "y", "text", "word_id", "eye", "pupil_area", "pupil_diameter")
+
+
+def _normalize_raw_gaze(
     raw_gaze: pd.DataFrame,
     schema: dict,
     *,
-    keep_columns: set | None = None,
-    _renormalizing: bool = False,
-) -> pd.DataFrame:
-    """Normalize raw gaze data to canonical column names.
+    keep_columns: set | None,
+    renormalizing: bool,
+) -> Normalized:
+    """:func:`normalize` for raw gaze samples.
 
     Keep every identified sample, including tracking loss. Pupil measurements
-    retain their recorded units. ``keep_columns`` carries additional source
-    columns through verbatim, as it does for words and fixations.
-    """
+    retain their recorded units."""
     # Samples with no participant or trial id belong to no trial (the rule
     # the other two tables follow).
     blank, unkeyed = _rows_missing_identity(raw_gaze, schema)
     for issue in identity_issues(raw_gaze, schema, table="Raw gaze", unkeyed=unkeyed):
-        warnings.warn(issue.replace("`", "'"), UserWarning, stacklevel=2)
+        warnings.warn(issue.replace("`", "'"), UserWarning, stacklevel=3)
     if (blank | unkeyed).any():
         raw_gaze = raw_gaze.loc[~(blank | unkeyed)]
     df = pd.DataFrame(index=raw_gaze.index)
-    if schema.get("participant"):
-        # str or list (a composite participant id), joined like normalize_words —
-        # so a composite participant stays key-compatible with the fixations.
-        df["participant_id"] = trial_id_series(raw_gaze, schema["participant"])
-    else:
-        df["participant_id"] = SYNTHETIC_PARTICIPANT
-    trial_cols = trial_mapping_columns(schema["trial"])
-    if len(trial_cols) > 1:
-        # User-composed unique trial ID — see normalize_words.
-        df["trial_id"] = trial_id_series(raw_gaze, trial_cols)
-        df["unique_trial_id"] = df["trial_id"]
-    else:
-        trial_col = trial_cols[0]  # the mapped column
-        df["trial_id"] = stable_id(raw_gaze[trial_col])
-        if "unique_trial_id" in raw_gaze.columns:
-            # The mapped id *is* the unique trial id — never the raw
-            # column's own values, which the trial picker would otherwise key
-            # on (`utils.build_combo_options` prefers `unique_trial_id`).
-            df["unique_trial_id"] = df["trial_id"]
-    # Mapped when the export carries its own text/passage column;
-    # otherwise raw gaze has no text/passage concept of its own, so mirror
-    # trial_id — a raw-gaze-only dataset still needs *a* text_id column for
+    # With no Text ID mapped the text id mirrors the trial id: raw gaze has no
+    # text of its own, and a raw-gaze-only dataset still needs *a* text_id for
     # the trial picker (utils.build_combo_options).
-    if schema.get("text_id"):
-        df["text_id"] = trial_id_series(raw_gaze, schema["text_id"])
-    else:
-        df["text_id"] = df["trial_id"]
-    mapped = _text_id_mapped_flag(
-        raw_gaze, schema, renormalizing=_renormalizing, paragraph_fallback=False
+    df, names = _read_identity(
+        df, raw_gaze, schema, kind=TableKind.RAW_GAZE, renormalizing=renormalizing
     )
-    if mapped is not None:
-        df[TEXT_ID_MAPPED] = mapped
-    df = _copy_screen_fields(df, raw_gaze, schema)
-    if schema.get("text"):
-        df["text"] = raw_gaze[schema["text"]].astype(str)
-    else:
-        df["text"] = ""
-    # Raw gaze samples are never run through word assignment the way
-    # fixations are (there is no per-sample geometry step for it) — carried
-    # through only when the export already names one, not computed.
-    if schema.get("word_id"):
-        df["word_id"] = raw_gaze[schema["word_id"]]
-    df["x"] = _to_number(raw_gaze[schema["x"]])
-    df["y"] = _to_number(raw_gaze[schema["y"]])
-    if schema.get("eye"):
-        df["eye"] = raw_gaze[schema["eye"]]
-    for measurement in ("pupil_area", "pupil_diameter"):
-        if schema.get(measurement):
-            df[measurement] = _to_number(raw_gaze[schema[measurement]])
+    for key, read in _RAW_GAZE_READS.items():
+        if column := schema.get(key):
+            df[key] = read(raw_gaze[column])
+        elif key == "text":
+            df["text"] = ""
+    names |= {
+        key: SourceName((str(schema[key]),))
+        for key in _RAW_GAZE_NAMED
+        if schema.get(key)
+    }
     skip = _schema_source_columns(schema)
-    if schema.get("timestamp"):
-        onset = schema["timestamp"]
+    if onset := schema.get("timestamp"):
         df["timestamp_ms"] = _as_ms(_to_number(raw_gaze[onset]), onset)
+        names["timestamp_ms"] = _time_name(onset)
     else:
         # No clock: the samples keep their order (1, 2, … per trial) and no
         # time. Nothing says how far apart they were recorded, so a made-up
         # `timestamp_ms` would be a sampling rate the data never stated — and
         # it would reach the plot's colour scale, hover and the exports as ms.
         df[SAMPLE_INDEX] = df.groupby(list(PARENT_KEY), sort=False).cumcount() + 1
+        names[SAMPLE_INDEX] = SourceName(
+            (), GENERATED, "the sample's order in its trial (no time mapped)"
+        )
         # A kept extra named `timestamp_ms` would be read as that clock again.
         skip = skip | {"timestamp_ms"}
     if keep_columns is not None:
         _carry_extra_columns(df, raw_gaze, keep_columns, skip)
     df = _preserve_composite_columns(df, raw_gaze, schema["trial"])
-    return df
+    return Normalized(df, ColumnNames(names))
 
 
 # Placeholder participant id for stimulus-level Words tables (no participant
@@ -4941,12 +4950,12 @@ BASE_TRIAL_ID = "_base_trial_id"
 AOI_TRIAL_ID = "_aoi_trial_id"
 #: Whether this frame's `text_id` came from a mapped Text ID (a schema pick,
 #: auto-detected or not, or a literal `unique_paragraph_id`) rather than the
-#: trial-id fallback — written by `normalize_*` from the schema, so a mapped
+#: trial-id fallback — written by `normalize` from the schema, so a mapped
 #: Text ID whose values happen to equal the trial ids still counts.
 TEXT_ID_MAPPED = "_text_id_mapped"
 # A mapped blank Word ID is an explicit unassigned fixation.
 FIX_WORD_ID_MAPPED = "_fix_word_id_mapped"
-#: On a fixation: its `timestamp_ms` was made up by `normalize_fixations`
+#: On a fixation: its `timestamp_ms` was made up by `normalize`
 #: because the table mapped no onset — the reading order 0, 1, 2, …, kept so
 #: fixations still sort, but not a time. Anything that needs elapsed time
 #: (the summaries' reading time and speed, the replay clock) lays the
@@ -5265,11 +5274,11 @@ def _as_key(values: pd.Series) -> pd.Series:
 def _text_is_fallback(frame: pd.DataFrame) -> bool:
     """Whether ``text_id`` is only the trial-id fallback on this frame.
 
-    Read from ``_text_id_mapped``, which ``normalize_*`` write from the schema,
+    Read from ``_text_id_mapped``, which ``normalize`` writes from the schema,
     so a mapped Text ID is mapped even when its values equal the trial ids.
     Only a frame normalized without it (a dataset stored by an older version,
     frames built by hand) falls back to the values: with no Text ID mapped,
-    ``normalize_*`` copy the (unsuffixed) trial id into ``text_id``, so a
+    ``normalize`` copies the (unsuffixed) trial id into ``text_id``, so a
     ``text_id`` equal to that id on every row says nothing about texts.
     Compared over distinct pairs, so it is cheap on a million rows."""
     if TEXT_ID_MAPPED in frame.columns:
@@ -5653,7 +5662,7 @@ def match_text_word_ids(
     """Give each fixation with a text Word ID the number its word has.
 
     A text Word ID is a key. A fixation's ``word_id`` is the number
-    :func:`normalize_words` gave the word with exactly that key in the same
+    :func:`normalize` gave the word with exactly that key in the same
     trial (and screen) — never a near spelling — so a key its trial does not
     list leaves the fixation on no word, as a numeric id that names no box
     does. The fixation keeps its key.
@@ -6222,6 +6231,41 @@ def harmonize_frames(
     return words, fixations
 
 
+class NormalizedPair(NamedTuple):
+    """A (words, fixations) pair normalized and harmonized, with what each
+    mapped table's columns were read from.
+
+    A tuple, so `frame_cache` fingerprints the words as its part 0 and the
+    fixations as its part 1."""
+
+    words: pd.DataFrame
+    fixations: pd.DataFrame
+    #: Each mapped table's names, the fixups' rewrites applied; an absent
+    #: table has none.
+    names: dict[str, ColumnNames]
+    join: StimulusJoin | None
+    rewrites: tuple[Rewrite, ...]
+
+
+def harmonize_pair(
+    words: Normalized | None, fixations: Normalized | None
+) -> NormalizedPair:
+    """:func:`harmonize_frames_reporting` over two normalized tables, ``None``
+    for a table the dataset does not have (a canonical empty frame), and each
+    table's names marked with the values the fixups changed
+    (:meth:`ColumnNames.with_rewrites`)."""
+    words_frame, fixations_frame, join, rewrites = harmonize_frames_reporting(
+        words.frame if words is not None else empty_words_frame(),
+        fixations.frame if fixations is not None else empty_fixations_frame(),
+    )
+    names = {
+        table: part.names.with_rewrites(table, rewrites)
+        for table, part in (("words", words), ("fixations", fixations))
+        if part is not None
+    }
+    return NormalizedPair(words_frame, fixations_frame, names, join, rewrites)
+
+
 def _disambiguate_repeated_readings(
     df: pd.DataFrame,
     source: pd.DataFrame,
@@ -6611,9 +6655,9 @@ def dropped_columns(
 ) -> list[str]:
     """Original source columns discarded during normalization (sorted).
 
-    Pass ``keep`` (the set handed to ``normalize_words``/``normalize_fixations``,
+    Pass ``keep`` (the set handed to :func:`normalize` for words or fixations,
     i.e. a ``compute_keep_columns`` result) for the union-keep tables, or
-    ``schema`` for raw gaze (``normalize_raw_gaze`` keeps the schema-referenced
+    ``schema`` for raw gaze (:func:`normalize` keeps the schema-referenced
     columns plus any ``unique_trial_id`` it consults directly). With neither,
     returns ``[]``."""
     if keep is None and schema is not None:
@@ -6726,12 +6770,18 @@ def coerce_measure_flag(col: pd.Series) -> pd.Series:
 
 
 def _apply_optional_fields(
-    df: pd.DataFrame, source: pd.DataFrame, registry: list, keep: set | None
+    df: pd.DataFrame,
+    source: pd.DataFrame,
+    registry: list,
+    keep: set | None,
+    names: dict[str, SourceName],
 ) -> set:
     """Carry registry-listed optional source columns into ``df`` (renamed +
     dtype-coerced). ``keep`` is ``None`` (carry every detected field — the
     backward-compatible default) or a set of *source* column names to limit to.
-    Returns the set of source columns actually emitted."""
+    A renamed field goes into ``names`` under its new name; a later entry for
+    the same destination overwrites an earlier one, in the frame and in
+    ``names``. Returns the set of source columns actually emitted."""
     emitted: set = set()
     for src, dest, kind, category in registry:
         if src not in source.columns:
@@ -6739,6 +6789,8 @@ def _apply_optional_fields(
         if keep is not None and src not in keep:
             continue
         emitted.add(src)
+        if dest != src:
+            names[dest] = SourceName((src,))
         col = source[src]
         if kind == "numeric":
             df[dest] = _to_number(col)
@@ -6806,7 +6858,7 @@ def compute_keep_columns(
     for speed). Union of: schema-mapped sources, always-kept structural columns,
     chosen optional fields, chosen filter fields, and extra keep columns."""
     keep = set(_schema_source_columns(schema))
-    # Structural columns consulted directly by normalize_* (not via schema).
+    # Structural columns consulted directly by normalize (not via schema).
     for col in (
         SOURCE_FILE_COLUMN,
         "unique_trial_id",
@@ -6822,7 +6874,7 @@ def compute_keep_columns(
 
 
 def _copy_screen_fields(
-    df: pd.DataFrame, source: pd.DataFrame, schema: dict
+    df: pd.DataFrame, source: pd.DataFrame, schema: dict, names: dict[str, SourceName]
 ) -> pd.DataFrame:
     """Copy mapped part identity/metadata and normalize it in one place."""
     fields = (
@@ -6838,6 +6890,7 @@ def _copy_screen_fields(
         if not column:
             continue
         values = source[column]
+        names[destination] = SourceName((str(column),))
         if schema_key == "screen_timestamp":
             df[destination] = _as_ms(_to_number(values), column)
         else:
@@ -6865,53 +6918,174 @@ def _copy_screen_fields(
     return df
 
 
-def _text_id_values(
-    source: pd.DataFrame, schema: dict, unsuffixed: pd.Series
-) -> pd.Series:
-    """The canonical ``text_id`` ``normalize_words`` / ``normalize_fixations``
-    write: the mapped Text ID, else a literal ``unique_paragraph_id``, else the
-    trial id before any repeat suffix.
+def _id_name(mapping: str | Sequence[str]) -> SourceName:
+    """What an id field was read from: one column, or several joined into a
+    composite id (:func:`trial_id_series`)."""
+    columns = tuple(str(c) for c in trial_mapping_columns(mapping))
+    return SourceName(columns, COMPOSITE if len(columns) > 1 else MAPPED)
+
+
+def _time_name(column: str) -> SourceName:
+    """What a time column was read from: converted when :func:`_as_ms` changes
+    its unit, else as it is."""
+    if time_unit_ms(column) != 1.0:
+        return SourceName((str(column),), CONVERTED, f"{column}, in ms")
+    return SourceName((str(column),))
+
+
+#: What a table with no Participant ID calls its one reader.
+_ONE_PARTICIPANT = SourceName((), GENERATED, "one participant for the whole table")
+
+
+def _read_participant(
+    df: pd.DataFrame, source: pd.DataFrame, schema: dict, *, kind: TableKind
+) -> SourceName:
+    """Write ``participant_id`` onto ``df``; return what it was read from.
+
+    Without a Participant ID a Words table is stimulus-level — one row per word
+    per text, shared by every reading — which `broadcast_stimulus_words`
+    expands across the participants in the fixations; any other table is one
+    anonymous reader."""
+    participant = schema.get("participant")
+    if participant:
+        # str or list (a composite participant id, joined like the trial id).
+        df["participant_id"] = trial_id_series(source, participant)
+        return _id_name(participant)
+    if kind == TableKind.WORDS:
+        df["participant_id"] = STIMULUS_PARTICIPANT
+        df[STIMULUS_WORDS_FLAG] = True
+    else:
+        df["participant_id"] = SYNTHETIC_PARTICIPANT
+    return _ONE_PARTICIPANT
+
+
+def _read_trial(
+    df: pd.DataFrame, source: pd.DataFrame, schema: dict, *, kind: TableKind
+) -> tuple[pd.DataFrame, pd.Series]:
+    """``df`` with ``trial_id`` (and ``unique_trial_id``), and the trial id
+    before any repeat suffix — the id that names the text that was read.
+
+    The mapped column, always. If a literal ``unique_trial_id`` column won over
+    whatever the mapping named, a Trial ID picked by hand would be silently
+    replaced on any table that carried one — and a pair where only one side did
+    would join on nothing. Auto-detection proposes ``unique_trial_id`` first, so
+    it is used by default. A Trial ID mapped to several columns is a composite
+    id: authoritative, so it needs no repeated-reading suffix; a reader's
+    repeated readings of one column's id are suffixed on words and fixations
+    (:func:`_disambiguate_repeated_readings`)."""
+    trial = trial_mapping_columns(schema["trial"])
+    df["trial_id"] = trial_id_series(source, trial)
+    unsuffixed = df["trial_id"]
+    if len(trial) == 1 and schema.get("participant") and kind != TableKind.RAW_GAZE:
+        df = _disambiguate_repeated_readings(
+            df, source, trial[0], record_base=kind == TableKind.FIXATIONS
+        )
+    if len(trial) > 1 or "unique_trial_id" in source.columns:
+        # The mapped id *is* the unique trial id — never the raw column's own
+        # values, which the trial picker would otherwise key on
+        # (`utils.build_combo_options` prefers `unique_trial_id`).
+        df["unique_trial_id"] = df["trial_id"]
+    return df, unsuffixed
+
+
+def _text_ids(
+    source: pd.DataFrame, schema: dict, unsuffixed: pd.Series, *, paragraph: bool
+) -> tuple[pd.Series, dict[str, SourceName]]:
+    """The canonical ``text_id`` and what it, and ``unique_text_id``, were read
+    from (:func:`_text_id_names`): the mapped Text ID, else a literal
+    ``unique_paragraph_id`` (``paragraph``: words and fixations), else the trial
+    id before any repeat suffix — the text a stimulus-level Words table knows
+    it by.
 
     The mapped column, always — the Trial ID's rule, applied to the Text ID.
     If a literal ``unique_paragraph_id`` column won over whatever the mapping
     named, a Text ID picked by hand would be silently replaced on any table
     that carried one, and a stimulus-level Words table would join to its
     fixations on the wrong text. Auto-detection proposes
-    ``unique_paragraph_id`` first, so it is the text id by default, and it is
-    the fallback when no Text ID is mapped at all.
-    """
-    if schema.get("text_id"):
+    ``unique_paragraph_id`` first, so it is the text id by default."""
+    text = schema.get("text_id")
+    if text:
         # str or list (a composite text id, joined like the trial id).
-        return trial_id_series(source, schema["text_id"])
-    if "unique_paragraph_id" in source.columns:
-        return stable_id(source["unique_paragraph_id"])
-    # A repeated reading's text is the id it was suffixed from — the
-    # text a stimulus-level Words table knows it by.
-    return unsuffixed
+        values = trial_id_series(source, text)
+    elif paragraph:
+        values = stable_id(source["unique_paragraph_id"])
+    else:
+        values = unsuffixed
+    return values, _text_id_names(schema, source.columns, paragraph=paragraph)
+
+
+def _text_id_names(
+    schema: dict, columns: Iterable[Hashable], *, paragraph: bool
+) -> dict[str, SourceName]:
+    """What ``text_id`` and ``unique_text_id`` were read from, in a table of
+    ``columns`` (:func:`_text_ids`).
+
+    ``unique_text_id`` is named after the mapped Text ID even where the table
+    has no such column: a remap fills it from the mapped Text ID when the stored
+    frame held one (`remap_normalized_frame`), and an entry for an absent column
+    names nothing. A ``unique_text_id`` the table itself has is the user's own
+    column, under its own name."""
+    text = schema.get("text_id")
+    if text:
+        name = _id_name(text)
+    elif paragraph:
+        name = SourceName(("unique_paragraph_id",))
+    else:
+        name = SourceName((), GENERATED, "the trial ID")
+    names = {"text_id": name}
+    if paragraph or (text and "unique_text_id" not in set(columns)):
+        names["unique_text_id"] = name
+    return names
 
 
 def _text_id_mapped_flag(
-    source: pd.DataFrame,
-    schema: dict,
-    *,
-    renormalizing: bool,
-    paragraph_fallback: bool = True,
+    source: pd.DataFrame, schema: dict, *, renormalizing: bool, paragraph: bool
 ) -> bool | np.ndarray | None:
-    """What ``normalize_*`` write to ``_text_id_mapped`` (``None``: nothing).
+    """What ``normalize`` writes to ``_text_id_mapped`` (``None``: nothing).
 
     A schema Text ID — auto-detected or picked — or a literal
-    ``unique_paragraph_id`` fallback (Words and Fixations) is mapped. On ✏️ Edit dataset the proposal maps
-    Text ID to the stored ``text_id`` column itself, which says nothing new: the
-    stored frame's own flag is kept, and a frame stored without one gets none
-    (so its values decide)."""
+    ``unique_paragraph_id`` fallback (``paragraph``) is mapped. On ✏️ Edit
+    dataset the proposal maps Text ID to the stored ``text_id`` column itself,
+    which says nothing new: the stored frame's own flag is kept, and a frame
+    stored without one gets none (so its values decide)."""
     text = schema.get("text_id")
     if renormalizing and text and trial_mapping_columns(text) == ["text_id"]:
         if TEXT_ID_MAPPED in source.columns:
             return source[TEXT_ID_MAPPED].fillna(False).astype(bool).to_numpy()
         return None
-    return bool(text) or (
-        paragraph_fallback and "unique_paragraph_id" in source.columns
+    return bool(text) or paragraph
+
+
+def _read_identity(
+    df: pd.DataFrame,
+    source: pd.DataFrame,
+    schema: dict,
+    *,
+    kind: TableKind,
+    renormalizing: bool,
+) -> tuple[pd.DataFrame, dict[str, SourceName]]:
+    """``df`` with the ids every table has — participant, trial, text, screen —
+    and what each was read from."""
+    names = {"participant_id": _read_participant(df, source, schema, kind=kind)}
+    df, unsuffixed = _read_trial(df, source, schema, kind=kind)
+    names["trial_id"] = names["unique_trial_id"] = _id_name(schema["trial"])
+    paragraph = kind != TableKind.RAW_GAZE and "unique_paragraph_id" in source.columns
+    text_id, text_names = _text_ids(source, schema, unsuffixed, paragraph=paragraph)
+    names |= text_names
+    # The text id it resolved to, never the raw column's own values when
+    # another Text ID is mapped: `unique_text_id` is read ahead of `text_id`
+    # (`utils.build_combo_options`).
+    if paragraph and kind == TableKind.WORDS:
+        df["unique_text_id"] = text_id
+    df["text_id"] = text_id
+    mapped = _text_id_mapped_flag(
+        source, schema, renormalizing=renormalizing, paragraph=paragraph
     )
+    if mapped is not None:
+        df[TEXT_ID_MAPPED] = mapped
+    if paragraph and kind == TableKind.FIXATIONS:
+        df["unique_text_id"] = text_id
+    return _copy_screen_fields(df, source, schema, names), names
 
 
 def _drop_reserved_columns(
@@ -6955,7 +7129,7 @@ def read_word_ids(values: pd.Series) -> tuple[pd.Series, pd.Series | None]:
     that holds text and not one number (``w1``, ``Hello_3``) is a column of
     text ids: ``key`` is each cell's text, stripped — a blank cell or
     EyeLink's ``.`` is no id — and ``number`` is all blank, for
-    :func:`normalize_words` to number and :func:`match_text_word_ids` to look
+    :func:`normalize` to number and :func:`match_text_word_ids` to look
     up. The test is the same as :attr:`ColumnParse.holds_no_number`'s, so the
     warnings and the load read a column alike.
     """
@@ -7046,64 +7220,132 @@ def _number_word_keys(df: pd.DataFrame, keys: pd.Series) -> pd.Series:
     return pd.Series(number, index=df.index)
 
 
-def normalize_words(
-    words: pd.DataFrame,
-    schema: dict[str, str],
+class Normalized(NamedTuple):
+    """A table in canonical columns, and what each canonical column was read
+    from — decided in the one place that reads it.
+
+    A tuple, so `frame_cache` fingerprints the frame as its first part."""
+
+    frame: pd.DataFrame
+    names: ColumnNames
+
+
+def normalize(
+    kind: TableKind,
+    raw: pd.DataFrame,
+    schema: dict,
     *,
     keep_columns: set | None = None,
-    _renormalizing: bool = False,
-) -> pd.DataFrame:
-    if not _renormalizing:
+    keep_source_cells: bool = False,
+    renormalizing: bool = False,
+) -> Normalized:
+    """Read ``raw`` into canonical columns under its column mapping.
+
+    ``keep_columns`` is ``None`` (carry every detected optional field) or the
+    source columns to keep: the optional fields among them, and any other
+    column verbatim. ``keep_source_cells`` records each fixation's source row
+    and cells for the source-cell lookup (:mod:`fixation_source`).
+    ``renormalizing`` reads a frame this function already made, under a new
+    mapping (:func:`remap_normalized_frame`): its own bookkeeping columns are
+    read back, not dropped.
+
+    Unreadable cells are raised as ``UserWarning`` s; rows with no participant
+    or trial id are dropped."""
+    match kind:
+        case TableKind.WORDS:
+            return _normalize_words(
+                raw, schema, keep_columns=keep_columns, renormalizing=renormalizing
+            )
+        case TableKind.FIXATIONS:
+            return _normalize_fixations(
+                raw,
+                schema,
+                keep_columns=keep_columns,
+                keep_source_cells=keep_source_cells,
+                renormalizing=renormalizing,
+            )
+        case TableKind.RAW_GAZE:
+            return _normalize_raw_gaze(
+                raw, schema, keep_columns=keep_columns, renormalizing=renormalizing
+            )
+        case _:
+            assert_never(kind)
+
+
+def _read_word_boxes(
+    df: pd.DataFrame, words: pd.DataFrame, schema: dict, names: dict[str, SourceName]
+) -> None:
+    """Write each word's box — ``x`` / ``y`` / ``width`` / ``height`` — onto
+    ``df``, from its origin and size, or else from its four edges, and name
+    what each was read from."""
+    if all(schema.get(k) for k in _BOX_ORIGIN):
+        for key in ("x", "y", "width", "height"):
+            df[key] = _to_number(words[schema[key]])
+            names[key] = SourceName((str(schema[key]),))
+        return
+    edges = {edge: str(schema[edge]) for edge in ("left", "right", "top", "bottom")}
+    left, right, top, bottom = (_to_number(words[c]) for c in edges.values())
+    df["x"] = left
+    df["y"] = top
+    df["width"] = right - left
+    df["height"] = bottom - top
+    names["x"] = SourceName((edges["left"],))
+    names["y"] = SourceName((edges["top"],))
+    for size, (far, near) in (
+        ("width", ("right", "left")),
+        ("height", ("bottom", "top")),
+    ):
+        names[size] = SourceName(
+            (edges[far], edges[near]), CONVERTED, f"{edges[far]} − {edges[near]}"
+        )
+
+
+def _read_word_text(
+    df: pd.DataFrame,
+    words: pd.DataFrame,
+    schema: dict,
+    word_key: pd.Series | None,
+    names: dict[str, SourceName],
+) -> None:
+    """Write each word's ``text`` onto ``df``: the mapped Text, else a text
+    Word ID, else ``w`` and the word's number; whitespace runs folded to one
+    space."""
+    if schema.get("text"):
+        # A missing cell is an empty word, never NaN — pandas 3's
+        # `astype(str)` keeps NaN as NaN, and every " ".join over a trial's text
+        # downstream then raises on the float.
+        text = words[schema["text"]]
+        df["text"] = text.where(text.notna(), "").astype(str)
+        names["text"] = SourceName((str(schema["text"]),))
+    else:
+        if word_key is not None:
+            df["text"] = word_key.where(word_key.notna(), "").astype(str)
+        else:
+            df["text"] = df["word_id"].apply(
+                lambda v: f"w{int(v)}" if pd.notna(v) else ""
+            )
+        names["text"] = SourceName((), GENERATED, "w0, w1 … from the word id")
+    df["text"] = df["text"].str.replace(r"\s+", " ", regex=True).str.strip()
+
+
+def _normalize_words(
+    words: pd.DataFrame,
+    schema: dict,
+    *,
+    keep_columns: set | None,
+    renormalizing: bool,
+) -> Normalized:
+    """:func:`normalize` for a Words table."""
+    if not renormalizing:
         words = _drop_reserved_columns(words, schema, table="Words table")
     _warn_normalization_issues(words, schema, table="Words table")
     words = _drop_rows_missing_identity(words, schema)
     # The explicit index makes scalar assignments (e.g. the stimulus-level
     # participant placeholder) fill every row even when assigned first.
     df = pd.DataFrame(index=words.index)
-    if schema.get("participant"):
-        # str or list (a composite participant id, joined like the trial id).
-        df["participant_id"] = trial_id_series(words, schema["participant"])
-    else:
-        # Stimulus-level Words table (one row per word per text, shared by
-        # all participants) — broadcast_stimulus_words() expands it across the
-        # participants found in the fixations.
-        df["participant_id"] = STIMULUS_PARTICIPANT
-        df[STIMULUS_WORDS_FLAG] = True
-    trial_cols = trial_mapping_columns(schema["trial"])
-    if len(trial_cols) > 1:
-        # User-composed unique trial ID: authoritative, so it wins over a raw
-        # `unique_trial_id` column and needs no repeated-reading suffixing.
-        df["trial_id"] = trial_id_series(words, trial_cols)
-        df["unique_trial_id"] = df["trial_id"]
-        unsuffixed = df["trial_id"]
-    else:
-        # The mapped column, always. If a literal `unique_trial_id` column
-        # won over whatever the mapping named, a Trial ID picked by hand would
-        # be silently replaced on any table that carried one — and a pair where
-        # only one side did would join on nothing. Auto-detection proposes
-        # `unique_trial_id` first, so it is used by default.
-        trial_col = trial_cols[0]
-        df["trial_id"] = stable_id(words[trial_col])
-        # The id before any repeat suffix names the text that was read.
-        unsuffixed = df["trial_id"]
-        if schema.get("participant"):
-            df = _disambiguate_repeated_readings(df, words, trial_col)
-        if "unique_trial_id" in words.columns:
-            # The mapped id *is* the unique trial id — never the raw
-            # column's own values, which the trial picker would otherwise key
-            # on (`utils.build_combo_options` prefers `unique_trial_id`).
-            df["unique_trial_id"] = df["trial_id"]
-    text_id = _text_id_values(words, schema, unsuffixed)
-    if "unique_paragraph_id" in words.columns:
-        # The text id it resolved to, never the raw column's own values when
-        # another Text ID is mapped: `unique_text_id` is read ahead of
-        # `text_id` (`utils.build_combo_options`).
-        df["unique_text_id"] = text_id
-    df["text_id"] = text_id
-    mapped = _text_id_mapped_flag(words, schema, renormalizing=_renormalizing)
-    if mapped is not None:
-        df[TEXT_ID_MAPPED] = mapped
-    df = _copy_screen_fields(df, words, schema)
+    df, names = _read_identity(
+        df, words, schema, kind=TableKind.WORDS, renormalizing=renormalizing
+    )
     word_id, word_key = read_word_ids(words[schema["word_id"]])
     if word_key is None:
         df["word_id"] = word_id
@@ -7112,38 +7354,19 @@ def normalize_words(
         # word's place in its text, and the id itself is kept beside it.
         df["word_id"] = _number_word_keys(df, word_key)
         df[WORD_KEY] = word_key
-    if schema.get("text"):
-        # A missing cell is an empty word, never NaN — pandas 3's
-        # `astype(str)` keeps NaN as NaN, and every " ".join over a trial's text
-        # downstream then raises on the float.
-        text = words[schema["text"]]
-        df["text"] = text.where(text.notna(), "").astype(str)
-    elif word_key is not None:
-        df["text"] = word_key.where(word_key.notna(), "").astype(str)
-    else:
-        df["text"] = df["word_id"].apply(lambda v: f"w{int(v)}" if pd.notna(v) else "")
-    df["text"] = df["text"].str.replace(r"\s+", " ", regex=True).str.strip()
-    if schema.get("line"):
-        df["line_idx"] = _to_number(words[schema["line"]])
+    names["word_id"] = SourceName((str(schema["word_id"]),))
+    _read_word_text(df, words, schema, word_key, names)
+    if line := schema.get("line"):
+        df["line_idx"] = _to_number(words[line])
+        names["line_idx"] = SourceName((str(line),))
     else:
         df["line_idx"] = 1
+        names["line_idx"] = SourceName((), GENERATED, "1, a single line")
+    _read_word_boxes(df, words, schema, names)
 
-    if all(schema.get(k) for k in _BOX_ORIGIN):
-        df["x"] = _to_number(words[schema["x"]])
-        df["y"] = _to_number(words[schema["y"]])
-        df["width"] = _to_number(words[schema["width"]])
-        df["height"] = _to_number(words[schema["height"]])
-    else:
-        left = _to_number(words[schema["left"]])
-        right = _to_number(words[schema["right"]])
-        top = _to_number(words[schema["top"]])
-        bottom = _to_number(words[schema["bottom"]])
-        df["x"] = left
-        df["y"] = top
-        df["width"] = right - left
-        df["height"] = bottom - top
-
-    emitted = _apply_optional_fields(df, words, WORD_OPTIONAL_FIELDS, keep_columns)
+    emitted = _apply_optional_fields(
+        df, words, WORD_OPTIONAL_FIELDS, keep_columns, names
+    )
     if keep_columns is not None:
         # Never a `word_key` the mapping did not just read: a stored one
         # re-normalized under another Word ID would match by stale ids.
@@ -7155,22 +7378,91 @@ def normalize_words(
         )
     # After the passthrough and the extras, so the mapping has the last
     # word on every measure it names.
-    _apply_reading_measures(df, words, schema)
+    _apply_reading_measures(df, words, schema, names)
     _blank_unfixated_measures(df)
 
     df = _preserve_composite_columns(df, words, schema["trial"])
-    return df
+    return Normalized(df, ColumnNames(names))
 
 
-def normalize_fixations(
+def _read_fixation_times(
+    df: pd.DataFrame,
     fixations: pd.DataFrame,
-    schema: dict[str, str],
+    schema: dict,
+    names: dict[str, SourceName],
     *,
-    keep_columns: set | None = None,
-    keep_source_cells: bool = False,
-    _renormalizing: bool = False,
-) -> pd.DataFrame:
-    if not _renormalizing:
+    renormalizing: bool,
+) -> None:
+    """Write each fixation's ``duration_ms`` and ``timestamp_ms`` onto ``df``.
+
+    An unreadable duration / onset falls back to 0, but not silently:
+    `_warn_normalization_issues` names the column. A duration / onset in
+    seconds (Gazepoint), microseconds (Tobii) or nanoseconds (Pupil Labs Neon)
+    is read in milliseconds. With no onset mapped, a fixation's time is its
+    order in its trial."""
+    duration = schema["duration"]
+    duration_ms = _as_ms(_to_number(fixations[duration]), duration)
+    missing = duration_ms.isna()
+    if renormalizing and duration == "duration_ms" and DURATION_MISSING in fixations:
+        # Re-reading its own filled durations: the blanks are already 0 ms,
+        # so the stored mark is the only record of them.
+        missing |= fixations[DURATION_MISSING].fillna(False).astype(bool)
+    if missing.any():
+        df[DURATION_MISSING] = missing
+    df["duration_ms"] = duration_ms.fillna(0)
+    names["duration_ms"] = _time_name(duration)
+    if onset := schema.get("timestamp"):
+        df["timestamp_ms"] = _as_ms(_to_number(fixations[onset]), onset).fillna(0)
+        names["timestamp_ms"] = _time_name(onset)
+    else:
+        df["timestamp_ms"] = df.groupby(list(PARENT_KEY), sort=False).cumcount()
+        names["timestamp_ms"] = SourceName(
+            (), GENERATED, "the fixation's order in its trial"
+        )
+
+
+def _read_fixation_ids(
+    df: pd.DataFrame,
+    fixations: pd.DataFrame,
+    schema: dict,
+    names: dict[str, SourceName],
+) -> None:
+    """Write each fixation's ``fixation_id`` (and ``screen_fixation_id``) and
+    the ``word_id`` it was mapped to onto ``df``."""
+    if fixation := schema.get("fixation_id"):
+        df["fixation_id"] = fixations[fixation]
+        names["fixation_id"] = SourceName((str(fixation),))
+    else:
+        df["fixation_id"] = df.groupby(list(PARENT_KEY), sort=False).cumcount().add(1)
+        names["fixation_id"] = SourceName((), GENERATED, "1, 2, … per trial")
+
+    if SCREEN_ID in df.columns:
+        part_keys = grouping_columns(df)
+        if SCREEN_FIXATION_ID not in df.columns:
+            df[SCREEN_FIXATION_ID] = df.groupby(part_keys, sort=False).cumcount().add(1)
+
+    if word := schema.get("word_id"):
+        # Text ids are looked up in the Words table by harmonize_frames
+        # (`match_text_word_ids`), which numbers them; until then, no number.
+        df["word_id"], word_key = read_word_ids(fixations[word])
+        if word_key is not None:
+            df[WORD_KEY] = word_key
+        names["word_id"] = SourceName((str(word),))
+    else:
+        df["word_id"] = np.nan
+        names["word_id"] = SourceName((), COMPUTED, "assigned from the word boxes")
+
+
+def _normalize_fixations(
+    fixations: pd.DataFrame,
+    schema: dict,
+    *,
+    keep_columns: set | None,
+    keep_source_cells: bool,
+    renormalizing: bool,
+) -> Normalized:
+    """:func:`normalize` for a Fixations table."""
+    if not renormalizing:
         fixations = _drop_reserved_columns(fixations, schema, table="Fixations")
     _warn_normalization_issues(fixations, schema, table="Fixations", fixations=True)
     blank, unkeyed = _rows_missing_identity(fixations, schema)
@@ -7182,95 +7474,32 @@ def normalize_fixations(
     df = pd.DataFrame(index=fixations.index)
     if keep_source_cells:
         fixation_source.record_rows(
-            df, source, np.flatnonzero(keep), remap=_renormalizing
+            df, source, np.flatnonzero(keep), remap=renormalizing
         )
-    if schema.get("participant"):
-        # str or list (a composite participant id, joined like the trial id).
-        df["participant_id"] = trial_id_series(fixations, schema["participant"])
-    else:
-        # No participant column → a single anonymous reader.
-        df["participant_id"] = SYNTHETIC_PARTICIPANT
-    trial_cols = trial_mapping_columns(schema["trial"])
-    if len(trial_cols) > 1:
-        # User-composed unique trial ID — see normalize_words.
-        df["trial_id"] = trial_id_series(fixations, trial_cols)
-        df["unique_trial_id"] = df["trial_id"]
-        unsuffixed = df["trial_id"]
-    else:
-        trial_col = trial_cols[0]  # the mapped column
-        df["trial_id"] = stable_id(fixations[trial_col])
-        # The id before any repeat suffix names the text that was read.
-        unsuffixed = df["trial_id"]
-        if schema.get("participant"):
-            df = _disambiguate_repeated_readings(
-                df, fixations, trial_col, record_base=True
-            )
-        if "unique_trial_id" in fixations.columns:
-            # The mapped id *is* the unique trial id — never the raw
-            # column's own values, which the trial picker would otherwise key
-            # on (`utils.build_combo_options` prefers `unique_trial_id`).
-            df["unique_trial_id"] = df["trial_id"]
-    df["text_id"] = _text_id_values(fixations, schema, unsuffixed)  # see words
-    mapped = _text_id_mapped_flag(fixations, schema, renormalizing=_renormalizing)
-    if mapped is not None:
-        df[TEXT_ID_MAPPED] = mapped
-    if "unique_paragraph_id" in fixations.columns:
-        df["unique_text_id"] = df["text_id"]
-    df = _copy_screen_fields(df, fixations, schema)
+    df, names = _read_identity(
+        df, fixations, schema, kind=TableKind.FIXATIONS, renormalizing=renormalizing
+    )
     # X/Y may be unmapped for AOI-sequence datasets (no pixel coordinates) —
     # left NaN here and filled from word-box centers by harmonize_frames().
     for coord in ("x", "y"):
-        if schema.get(coord):
-            df[coord] = _to_number(fixations[schema[coord]])
+        if column := schema.get(coord):
+            df[coord] = _to_number(fixations[column])
+            names[coord] = SourceName((str(column),))
         else:
             df[coord] = np.nan
-    # An unreadable duration / onset falls back to 0, but not silently:
-    # `_warn_normalization_issues` above names the column. A duration / onset
-    # in seconds (Gazepoint), microseconds (Tobii) or nanoseconds (Pupil Labs
-    # Neon) is read in milliseconds.
-    duration = schema["duration"]
-    duration_ms = _as_ms(_to_number(fixations[duration]), duration)
-    missing = duration_ms.isna()
-    if _renormalizing and duration == "duration_ms" and DURATION_MISSING in fixations:
-        # Re-reading its own filled durations: the blanks are already 0 ms,
-        # so the stored mark is the only record of them.
-        missing |= fixations[DURATION_MISSING].fillna(False).astype(bool)
-    if missing.any():
-        df[DURATION_MISSING] = missing
-    df["duration_ms"] = duration_ms.fillna(0)
-
-    if schema.get("timestamp"):
-        onset = schema["timestamp"]
-        df["timestamp_ms"] = _as_ms(_to_number(fixations[onset]), onset).fillna(0)
-    else:
-        df["timestamp_ms"] = df.groupby(list(PARENT_KEY), sort=False).cumcount()
-
-    if schema.get("fixation_id"):
-        df["fixation_id"] = fixations[schema["fixation_id"]]
-    else:
-        df["fixation_id"] = df.groupby(list(PARENT_KEY), sort=False).cumcount().add(1)
-
-    if SCREEN_ID in df.columns:
-        part_keys = grouping_columns(df)
-        if SCREEN_FIXATION_ID not in df.columns:
-            df[SCREEN_FIXATION_ID] = df.groupby(part_keys, sort=False).cumcount().add(1)
-
-    if schema.get("word_id"):
-        # Text ids are looked up in the Words table by harmonize_frames
-        # (`match_text_word_ids`), which numbers them; until then, no number.
-        df["word_id"], word_key = read_word_ids(fixations[schema["word_id"]])
-        if word_key is not None:
-            df[WORD_KEY] = word_key
-    else:
-        df["word_id"] = np.nan
+            names[coord] = SourceName((), COMPUTED, "the fixated word's box center")
+    _read_fixation_times(df, fixations, schema, names, renormalizing=renormalizing)
+    _read_fixation_ids(df, fixations, schema, names)
 
     # pass_index / saccade_type / saccade_amplitude / eye are not schema
     # fields — they ride through _apply_optional_fields (FIX_OPTIONAL_FIELDS) when
     # the data carries them. saccade_amplitude is also recomputed from X/Y by
     # measures.enrich_fixations when absent.
-    emitted = _apply_optional_fields(df, fixations, FIX_OPTIONAL_FIELDS, keep_columns)
+    emitted = _apply_optional_fields(
+        df, fixations, FIX_OPTIONAL_FIELDS, keep_columns, names
+    )
     if keep_columns is not None:
-        _carry_extra_columns(  # never a stale `word_key` — see normalize_words
+        _carry_extra_columns(  # never a stale `word_key` — see _normalize_words
             df,
             fixations,
             keep_columns,
@@ -7281,16 +7510,16 @@ def normalize_fixations(
         )
 
     if keep_source_cells:
-        fixation_source.record_cells(df, fixations, schema, remap=_renormalizing)
+        fixation_source.record_cells(df, fixations, schema, remap=renormalizing)
     df = _preserve_composite_columns(df, fixations, schema["trial"])
     word_source = schema.get("word_id")
-    if _renormalizing and word_source == "word_id" and FIX_WORD_ID_MAPPED in fixations:
+    if renormalizing and word_source == "word_id" and FIX_WORD_ID_MAPPED in fixations:
         df[FIX_WORD_ID_MAPPED] = (
             fixations[FIX_WORD_ID_MAPPED].fillna(False).astype(bool)
         )
     else:
         df[FIX_WORD_ID_MAPPED] = bool(word_source)
-    synthesized = _synthesized_timestamps(fixations, schema, _renormalizing)
+    synthesized = _synthesized_timestamps(fixations, schema, renormalizing)
     df[TIMESTAMP_SYNTHESIZED] = False if synthesized is None else synthesized
 
     df["order_in_trial"] = (
@@ -7305,10 +7534,10 @@ def normalize_fixations(
             if SCREEN_TIMESTAMP in df
             else df
         ).groupby(grouping_columns(df), sort=False).cumcount() + 1
-    return df
+    return Normalized(df, ColumnNames(names))
 
 
-# Canonical columns produced by normalize_words / normalize_fixations. Used to
+# Canonical columns normalize produces for words / fixations. Used to
 # build typed empty frames when a dataset ships only one of the two reports,
 # so every downstream consumer can keep selecting columns unconditionally.
 WORDS_CANONICAL_COLUMNS: dict[str, str] = {
@@ -7476,19 +7705,20 @@ def remap_normalized_frame(
     kind: str,
     repeat_of: dict | None = None,
     stored_schema: dict | None = None,
-) -> pd.DataFrame:
+) -> Normalized:
     """Re-derive an already-normalized frame under a new column mapping.
 
     Stored datasets keep only their post-normalization frames — canonical column
     names (``duration_ms``, ``x``, ``word_id``, …) plus any kept extras; the
     original upload columns are gone. To change the mapping without re-uploading,
-    re-run the matching ``normalize_*`` over the *normalized* frame, treating its
+    re-run :func:`normalize` over the *normalized* frame, treating its
     current columns as the source universe. ``schema`` therefore references
     canonical/extra column names (e.g. ``{"duration": "duration_ms",
-    "trial": "trial_id", ...}``).
+    "trial": "trial_id", ...}``), and the names that come back name the stored
+    frame's columns (:meth:`ColumnNames.through` reads them back to the files').
 
     The precomputed identity columns (``unique_trial_id`` etc.) are dropped first
-    so the new Trial/Text mapping is authoritative: otherwise ``normalize_*``
+    so the new Trial/Text mapping is authoritative: otherwise :func:`normalize`
     would keep deriving ``trial_id`` from the existing ``unique_trial_id`` and
     silently ignore a changed Trial ID pick. A derived-id column the new schema
     *references* is NOT dropped, though: dropping a chosen component would make
@@ -7507,7 +7737,7 @@ def remap_normalized_frame(
     it, as adding the files with the new mapping holds it only as that field.
 
     A **words** frame remapped with no Participant is a stimulus-level
-    Words table, exactly as it was at import — ``normalize_words`` re-flags it for
+    Words table, exactly as it was at import — :func:`normalize` re-flags it for
     ``broadcast_stimulus_words``. But the stored frame was *already* broadcast
     (one copy of every trial's words per reader), so only the first reader's
     copy of each trial is kept here, and the caller must run
@@ -7588,25 +7818,14 @@ def remap_normalized_frame(
     # Last, after the collapse and the repeat ids above, which read
     # `participant_id`: a part named so would be the column itself.
     working = working.drop(columns=_composite_copies(working, stored_schema, schema))
-    keep = set(working.columns)
-    if kind == "words":
-        result = normalize_words(
-            working, schema, keep_columns=keep, _renormalizing=True
-        )
-    elif kind == "fixations":
-        result = normalize_fixations(
-            working,
-            schema,
-            keep_columns=keep,
-            keep_source_cells=fixation_source.SOURCE_ROW in working,
-            _renormalizing=True,
-        )
-    elif kind == "raw_gaze":
-        result = normalize_raw_gaze(
-            working, schema, keep_columns=keep, _renormalizing=True
-        )
-    else:
-        raise ValueError(f"unknown frame kind: {kind!r}")
+    result, names = normalize(
+        TableKind(kind),
+        working,
+        schema,
+        keep_columns=set(working.columns),
+        keep_source_cells=fixation_source.SOURCE_ROW in working,
+        renormalizing=True,
+    )
     # The ids the files themselves gave this frame, restored from the new
     # mapping's `trial_id` / `text_id` when the single-column path did not set
     # them. A composite Trial ID derives its own `unique_trial_id`, which the
@@ -7624,7 +7843,8 @@ def remap_normalized_frame(
             and plain in result
         ):
             result[unique] = result[plain]
-    return result
+            names = ColumnNames({**names.entries, unique: names.entries[plain]})
+    return Normalized(result, names)
 
 
 def _union_column_values(

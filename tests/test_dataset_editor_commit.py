@@ -21,9 +21,9 @@ def _editor_app(kind: str = "fixations") -> None:
         _close_dataset_editor,
         _edit_open_dataset,
     )
-    from scanpath_studio.column_names import from_schema
     from scanpath_studio.constants import DATASET_EDITOR_OPEN_KEY
-    from scanpath_studio.data import normalize_fixations, normalize_words
+    from scanpath_studio.data import normalize
+    from scanpath_studio.data_fields import TableKind
     from scanpath_studio.tabs import _apply_remap, _render_remap_editor
 
     name = "Probe"
@@ -46,16 +46,16 @@ def _editor_app(kind: str = "fixations") -> None:
             "y": "fy",
             "duration": "dwell",
         }
+        fixations = normalize(
+            TableKind.FIXATIONS,
+            fix_raw,
+            fix_schema,
+            keep_columns={"alternative", "block", "item"},
+        )
         entry = {
-            "fixations": normalize_fixations(
-                fix_raw, fix_schema, keep_columns={"alternative", "block", "item"}
-            ),
+            "fixations": fixations.frame,
             "schemas": {"fixations": fix_schema},
-            "column_names": {
-                "fixations": from_schema(
-                    "fixations", fix_schema, fix_raw.columns
-                ).to_payload()
-            },
+            "column_names": {"fixations": fixations.names.to_payload()},
             "composite_trial_columns": ["item", "block"],
         }
         if kind == "words":
@@ -84,9 +84,9 @@ def _editor_app(kind: str = "fixations") -> None:
                 "bottom": "B",
                 "measure_tfd": "IA_DWELL_TIME",
             }
-            entry["words"] = normalize_words(
-                word_raw, word_schema, keep_columns={"item", "block"}
-            )
+            entry["words"] = normalize(
+                TableKind.WORDS, word_raw, word_schema, keep_columns={"item", "block"}
+            ).frame
             entry["schemas"]["words"] = word_schema
         st.session_state["_datasets"] = {name: entry}
         st.session_state["data_source_choice"] = name
@@ -192,7 +192,8 @@ def _invalid_mapping_app() -> None:
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.data import normalize_fixations, normalize_words
+    from scanpath_studio.data import normalize
+    from scanpath_studio.data_fields import TableKind
     from scanpath_studio.tabs import _apply_remap, render_dataset_editor_footer
 
     if "_datasets" not in st.session_state:
@@ -246,12 +247,12 @@ def _invalid_mapping_app() -> None:
         }
         st.session_state["_datasets"] = {
             "Probe": {
-                "fixations": normalize_fixations(
-                    fix_raw, fix_schema, keep_columns={"block"}
-                ),
-                "words": normalize_words(
-                    word_raw, word_schema, keep_columns={"alt_text"}
-                ),
+                "fixations": normalize(
+                    TableKind.FIXATIONS, fix_raw, fix_schema, keep_columns={"block"}
+                ).frame,
+                "words": normalize(
+                    TableKind.WORDS, word_raw, word_schema, keep_columns={"alt_text"}
+                ).frame,
                 "schemas": {"fixations": fix_schema, "words": word_schema},
             }
         }
@@ -418,7 +419,8 @@ def _raw_gaze_app(content: bytes) -> None:
 
     from scanpath_studio.app import _close_dataset_editor, _edit_open_dataset
     from scanpath_studio.constants import DATASET_EDITOR_OPEN_KEY
-    from scanpath_studio.data import normalize_fixations
+    from scanpath_studio.data import normalize
+    from scanpath_studio.data_fields import TableKind
     from scanpath_studio.tabs import _apply_remap, _render_remap_editor
 
     class Upload(io.BytesIO):
@@ -446,7 +448,9 @@ def _raw_gaze_app(content: bytes) -> None:
         }
         st.session_state["_datasets"] = {
             name: {
-                "fixations": normalize_fixations(raw.astype({"x": int}), schema),
+                "fixations": normalize(
+                    TableKind.FIXATIONS, raw.astype({"x": int}), schema
+                ).frame,
                 "schemas": {"fixations": schema},
                 "setup": {
                     "canvas_width": 1280,

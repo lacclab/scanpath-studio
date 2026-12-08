@@ -21,11 +21,11 @@ from scanpath_studio.constants import HIGHLIGHTED_TEXT_COLOR, WORD_LABEL_COLOR
 from scanpath_studio.data import (
     compute_canvas_size,
     load_sample_data,
-    normalize_fixations,
-    normalize_words,
+    normalize,
     propose_fix_schema,
     propose_word_schema,
 )
+from scanpath_studio.data_fields import TableKind
 from scanpath_studio.plots import (
     make_comparison_figure,
     make_scanpath_animation,
@@ -51,8 +51,10 @@ SHARED = dict(
 
 def load_pair() -> tuple[pd.DataFrame, pd.DataFrame, tuple[float, float]]:
     words_raw, fix_raw = load_sample_data()
-    words = normalize_words(words_raw, propose_word_schema(words_raw))
-    fixations = normalize_fixations(fix_raw, propose_fix_schema(fix_raw))
+    words = normalize(TableKind.WORDS, words_raw, propose_word_schema(words_raw)).frame
+    fixations = normalize(
+        TableKind.FIXATIONS, fix_raw, propose_fix_schema(fix_raw)
+    ).frame
     trials = [A[1], B[1]]
     words_pair = words[words["trial_id"].isin(trials)]
     fix_pair = fixations[fixations["trial_id"].isin(trials)]

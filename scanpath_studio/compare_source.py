@@ -26,7 +26,7 @@ import pandas as pd
 import streamlit as st
 
 from . import progress
-from .column_names import ColumnNames, from_schema
+from .column_names import ColumnNames
 from .constants import (
     DEMO_CHOICE,
     ONESTOP_PUBLIC_DEFAULT_DIR,
@@ -292,8 +292,12 @@ def _load_public_frames(
 
 
 @st.cache_data(show_spinner=False)  # B's dataset card covers this.
-def _load_builtin_frames(name: str) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Normalized frames for the bundled demo / synthetic trial.
+def _load_builtin_frames(
+    name: str,
+) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, dict]]:
+    """Normalized frames for the bundled demo / synthetic trial, and their own
+    column names as payloads — what that load read each column from, with
+    the columns it rewrote marked.
 
     Both are small and packaged, so caching the *normalized* result here is the
     whole cost — the raw loaders they call are already cached themselves.
@@ -306,41 +310,11 @@ def _load_builtin_frames(name: str) -> tuple[pd.DataFrame, pd.DataFrame]:
 
     progress.report()
     raw = load_sample_data() if name == DEMO_CHOICE else load_synthetic_data()
-    words, fixations = api.load_scanpath_data(raw[0], raw[1], names="canonical")
-    return words, fixations
-
-
-@st.cache_data(show_spinner=False)
-def _builtin_column_names(name: str) -> dict[str, dict]:
-    """The demo's / synthetic trial's own column names, for a B drawn
-    from them — read from the same raw frames and auto-detected schemas
-    `_load_builtin_frames` normalizes, as payloads — with the columns that
-    load rewrites marked."""
-    from scanpath_studio.column_names import for_tables
-    from scanpath_studio.data import (
-        harmonize_frames_reporting,
-        load_sample_data,
-        normalize_fixations,
-        normalize_words,
-        propose_fix_schema,
-        propose_word_schema,
-    )
-    from scanpath_studio.synthetic import load_synthetic_data
-
-    words, fixations = (
-        load_sample_data() if name == DEMO_CHOICE else load_synthetic_data()
-    )
-    schemas = {
-        "words": propose_word_schema(words),
-        "fixations": propose_fix_schema(fixations),
+    loaded = api.load_scanpath_data(raw[0], raw[1], names="canonical")
+    payloads = {
+        table: names.to_payload() for table, names in loaded.column_names.items()
     }
-    *_frames, rewrites = harmonize_frames_reporting(
-        normalize_words(words, schemas["words"]),
-        normalize_fixations(fixations, schemas["fixations"]),
-    )
-    return for_tables(
-        schemas, {"words": words, "fixations": fixations}, rewrites=rewrites
-    )
+    return loaded.words, loaded.fixations, payloads
 
 
 def snapshot_for(
@@ -424,15 +398,15 @@ def load_secondary_dataset(name: str | None) -> SecondaryDataset | None:
                 for table, payload in payloads.items()
             }
         elif name in (DEMO_CHOICE, SYNTHETIC_CHOICE):
-            words, fixations = _load_builtin_frames(name)
+            words, fixations, payloads = _load_builtin_frames(name)
             column_names = {
                 table: ColumnNames.from_payload(payload)
-                for table, payload in _builtin_column_names(name).items()
+                for table, payload in payloads.items()
             }
             if name == DEMO_CHOICE:
-                raw_gaze, schema, columns = normalized_sample_raw_gaze()
-                if schema:
-                    column_names["raw_gaze"] = from_schema("raw_gaze", schema, columns)
+                raw_gaze, schema, raw_gaze_names = normalized_sample_raw_gaze()
+                if schema and raw_gaze_names is not None:
+                    column_names["raw_gaze"] = raw_gaze_names
         else:
             return None
         composite = ()

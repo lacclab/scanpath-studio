@@ -171,7 +171,7 @@ class TestCompositeTrialPicker:
                     "difficulty": ["Adv", "Ele", "Adv", "Ele"],
                 }
             )
-            # What `data.normalize_fixations` writes for a multi-column Text ID
+            # What `data.normalize` writes for a multi-column Text ID
             # mapping (`trial_id_series` joins it the same way as the trial id).
             fixations["text_id"] = (
                 fixations[text_cols].astype(str).agg("_".join, axis=1)

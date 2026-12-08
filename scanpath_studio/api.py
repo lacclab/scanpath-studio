@@ -99,8 +99,10 @@ from .export import ExportOptions, annotate_figure, figure_text_style  # noqa: E
 from .eyelink import import_eyelink, load_eyelink  # noqa: E402, F401
 from .figure_fields import (  # noqa: E402
     FIELDS,
+    ComparisonWindow,
     Context,
     accepted,
+    comparison_window,
     fixation_window,
     limits,
     parse,
@@ -3127,7 +3129,7 @@ def animate_scanpath(
     playback_speed: float = 1.0,
     autoplay: bool = True,
     fix_index_range: tuple[int, int] | None = None,
-    fix_index_range_b: tuple[int, int] | None = None,
+    fix_index_range_b: ComparisonWindow | None = None,
     illustration_label: str = "auto",
     title: str = "",
     caption: str = "",
@@ -3194,7 +3196,7 @@ def animate_scanpath(
         fix_index_range: ``(start, end)``: replay only that window of the trial's
             fixations, 1-based and inclusive. In a co-animation it windows A only, as in
             the app, where A's slider never cuts B.
-        fix_index_range_b: B's window, in a co-animation.
+        fix_index_range_b: B's window, in a co-animation. ``"all"`` keeps every fixation.
         illustration_label: As in [`plot_scanpath`][scanpath_studio.api.plot_scanpath].
         title: As in [`plot_scanpath`][scanpath_studio.api.plot_scanpath].
         caption: As in [`plot_scanpath`][scanpath_studio.api.plot_scanpath].
@@ -3412,9 +3414,10 @@ def animate_scanpath(
         order_b = pd.to_numeric(fixations_b["order_in_trial"], errors="coerce").dropna()
         if not order_b.empty:
             full_fix_range_b = (int(order_b.min()), int(order_b.max()))
-    fix_index_range_b = (
-        _requested_window(fix_index_range_b) if fixations_b is not None else None
+    requested_b = (
+        comparison_window(fix_index_range_b) if fixations_b is not None else None
     )
+    fix_index_range_b = None if requested_b == "all" else requested_b
     if fix_index_range_b is not None and fixations_b is not None:
         pid_b, tid_b = (str(v) for v in (trial_b or ("B", "B")))
         fixations_b = _apply_fix_index_range(
@@ -3955,7 +3958,7 @@ def compare_scanpaths(
     base_font_size: int = 16,
     font_family: str | None = None,
     fix_index_range: tuple[int, int] | None = None,
-    fix_index_range_b: tuple[int, int] | None = None,
+    fix_index_range_b: ComparisonWindow | None = None,
     drift_correction: str | None = None,
     title: str = "",
     caption: str = "",
@@ -4046,7 +4049,8 @@ def compare_scanpaths(
             its stimulus (OneStop's Lucida Sans Typewriter), else ``monospace``.
         fix_index_range: ``(start, end)``: draw only that window of both scanpaths'
             fixations.
-        fix_index_range_b: B's own window, as the app's B slider sets it.
+        fix_index_range_b: B's own window, as the app's B slider sets it. Pass
+            ``"all"`` to keep every fixation on B when A has a window.
         drift_correction: Experimental, as in
             [`plot_scanpath`][scanpath_studio.api.plot_scanpath].
         illustration_label: As in [`plot_scanpath`][scanpath_studio.api.plot_scanpath]. An authored reading on either side labels the comparison.
@@ -4272,11 +4276,12 @@ def compare_scanpaths(
             else pid_b
         )
     fix_index_range = _requested_window(fix_index_range)
-    fix_index_range_b = _requested_window(fix_index_range_b)
+    requested_b = comparison_window(fix_index_range_b)
+    b_window = fix_index_range if requested_b is None else requested_b
     trial_fix_a = _apply_fix_index_range(trial_fix_a, fix_index_range, pid_a, tid_a)
     trial_fix_b = _apply_fix_index_range(
         trial_fix_b,
-        fix_index_range if fix_index_range_b is None else fix_index_range_b,
+        None if b_window == "all" else b_window,
         pid_b,
         tid_b,
     )
@@ -5209,7 +5214,7 @@ def figure_code(
     title: str = "",
     caption: str = "",
     fix_index_range: tuple[int, int] | None = None,
-    fix_index_range_b: tuple[int, int] | None = None,
+    fix_index_range_b: ComparisonWindow | None = None,
     illustration_label: str = "auto",
     drift_correction: str | None = None,
     drift_connectors: bool = False,
@@ -5385,7 +5390,7 @@ def figure_code(
         title=title,
         caption=caption,
         fix_index_range=_requested_window(fix_index_range),
-        fix_index_range_b=_requested_window(fix_index_range_b)
+        fix_index_range_b=comparison_window(fix_index_range_b)
         if compare is not None and mode.compares
         else None,
         illustration_label=illustration_label,

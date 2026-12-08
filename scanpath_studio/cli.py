@@ -67,6 +67,7 @@ from .figure_fields import (
     Choice,
     Color,
     Column,
+    ComparisonWindow,
     Composite,
     Context,
     Many,
@@ -1093,8 +1094,8 @@ def _render_parser() -> argparse.ArgumentParser:
         metavar="START:END",
         help="Draw only fixations START to END, counting from 1, both "
         "included, e.g. --fix-index-range 1:40. --animate then replays only "
-        "that range. In a comparison it applies to both scanpaths, unless "
-        "--compare-fix-index-range sets B's.",
+        "that range. A saved comparison keeps B’s own window. In a new "
+        "comparison this range also applies to B unless you set --compare-fix-index-range.",
     )
     viz.add_argument(
         "--highlight-column",
@@ -1692,9 +1693,9 @@ def _render_parser() -> argparse.ArgumentParser:
         "--compare-fix-index-range",
         "--fix-index-range-b",
         dest="compare_fix_index_range",
-        metavar="START:END",
+        metavar="START:END|all",
         help="Draw only fixations START to END of scanpath B, counting from 1, "
-        "both included. Replaces --fix-index-range for B.",
+        "both included. Use all to keep B’s full reading when A has a window.",
     )
     cmp_group.add_argument(
         "--stimulus-image-b",
@@ -2268,6 +2269,10 @@ def _parse_fix_index_range(value: str | None) -> tuple | None:
         ) from exc
 
 
+def _parse_compare_window(value: str | None) -> ComparisonWindow | None:
+    return "all" if value == "all" else _parse_fix_index_range(value)
+
+
 def _parse_legend_layout(specs: list[str]) -> dict:
     """``["saccades=right,stacked,14"]`` → the ``legend_layout`` dict.
 
@@ -2530,7 +2535,7 @@ def _print_reproduction_code(
         # silently widen the window back to the whole trial.
         fix_index_range=_parse_fix_index_range(args.fix_index_range),
         # B's own window, which both builders that draw a B take.
-        fix_index_range_b=_parse_fix_index_range(args.compare_fix_index_range)
+        fix_index_range_b=_parse_compare_window(args.compare_fix_index_range)
         if compare is not None
         else None,
         playback_speed=args.playback_speed,
@@ -2877,7 +2882,7 @@ def _saved_render_args(
         ("compare_fix_index_range", view.fix_index_range_b),
     ):
         if window:
-            defaults[name] = f"{window[0]}:{window[1]}"
+            defaults[name] = "all" if window == "all" else f"{window[0]}:{window[1]}"
     if other := view.compare:
         defaults.update(
             compare_participant=other.participant,
@@ -3598,7 +3603,7 @@ def render(argv: list[str]) -> None:
                 anim_kwargs.update(_replay_label_overrides(args))
                 # B's own window.
                 if args.compare_fix_index_range:
-                    anim_kwargs["fix_index_range_b"] = _parse_fix_index_range(
+                    anim_kwargs["fix_index_range_b"] = _parse_compare_window(
                         args.compare_fix_index_range
                     )
             animation_options = dict(
@@ -3685,7 +3690,7 @@ def render(argv: list[str]) -> None:
                     # trials while the `--print-code` recipe said otherwise.
                     fix_index_range=_parse_fix_index_range(args.fix_index_range),
                     # B's own window, when given.
-                    fix_index_range_b=_parse_fix_index_range(
+                    fix_index_range_b=_parse_compare_window(
                         args.compare_fix_index_range
                     ),
                     # Each reading's samples under its scanpath.

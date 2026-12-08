@@ -71,6 +71,78 @@ def test_reproduce_both_windows_and_modes(sample, tmp_path, mode):
     assert actual.to_json() == expected.to_json()
 
 
+def test_an_unwindowed_b_stays_whole_beside_a_windowed_a(
+    sample, tmp_path, monkeypatch, capsys
+):
+    import shlex
+
+    config = _file("comparison")
+    config["data_source"] = "Bundled demo"
+    selection = config["selection"]
+    selection["fixation_window"] = [8, 9]
+    second = ("l7_183", "l7_183_2_2_2_Adv")
+    selection["compare"] = {
+        "participant_id": second[0],
+        "trial_id": second[1],
+        "screen_id": "Paragraph",
+        "fixation_window": None,
+    }
+
+    def marker_counts(fig):
+        return [len(t.x) for t in fig.data if t.mode == "markers" and t.name]
+
+    _, fixations = sample
+    full_b = fixations.loc[
+        (fixations.trial_id == second[1]) & (fixations.screen_id == "Paragraph")
+    ]
+    assert full_b.order_in_trial.min() > 9
+    expected = [2, len(full_b)]
+    assert marker_counts(api.figure_from_settings(*sample, config)) == expected
+    assert marker_counts(
+        api.figure_from_settings(*sample, config, fix_index_range_b=(13, 15))
+    ) == [2, 3]
+
+    path = tmp_path / "selection.json"
+    path.write_text(json.dumps(config))
+    counts = []
+    monkeypatch.setattr(
+        api,
+        "save_figure",
+        lambda fig, *_args, **_kwargs: counts.append(marker_counts(fig)),
+    )
+    args = ["--settings", str(path), "-o", str(tmp_path / "selection.html")]
+    cli.render([*args, "--print-code", "cli"])
+    recipe = capsys.readouterr().out
+    assert "--fix-index-range-b all" in recipe
+    cli.render(shlex.split(recipe.replace(chr(92) + chr(10), " "), comments=True)[2:])
+    cli.render([*args, "--compare-fix-index-range", "13:15"])
+    assert counts == [expected, expected, [2, 3]]
+
+    # A comparison newly requested from a single reading follows the direct
+    # API convention: its one window applies to both readings.
+    del selection["compare"]
+    selection["fixation_window"] = [25, 28]
+    config["rendered_view"] = {"mode": "static"}
+    for chosen_mode in ("static", "comparison"):
+        config["mode"] = chosen_mode
+        path.write_text(json.dumps(config))
+        promoted = api.figure_from_settings(
+            *sample, config, mode="comparison", trial_b=second, screen_b="Paragraph"
+        )
+        cli.render(
+            [
+                *args,
+                "--compare-participant",
+                second[0],
+                "--compare-trial",
+                second[1],
+                "--compare-screen",
+                "Paragraph",
+            ]
+        )
+        assert marker_counts(promoted) == counts[-1] == [4, 4]
+
+
 def test_saved_replay_labels_use_each_window_and_respect_literal_overrides(sample):
     config = _file("co_replay")
     config["data_source"] = "First dataset"

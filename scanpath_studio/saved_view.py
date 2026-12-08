@@ -417,7 +417,8 @@ def read_view(
     source = document.get("data_source")
     selection, _ = with_demo_screen(selection, demo=source == DEMO_CHOICE)
     rendered = _object(document.get("rendered_view"), "rendered_view")
-    mode = mode or Mode(str(rendered.get("mode", document.get("mode", "static"))))
+    recorded_mode = Mode(str(rendered.get("mode", document.get("mode", "static"))))
+    mode = mode or recorded_mode
     if animate:
         mode = Mode.from_flags(animate=True, compare=mode.compares)
     original_b = (
@@ -510,7 +511,14 @@ def read_view(
         title=str(text.get("title") or ""),
         caption=str(text.get("caption") or ""),
         fix_index_range=_window(selection),
-        fix_index_range_b=window_b,
+        # A captured comparison has two independent sliders. A single
+        # reading promoted to a comparison keeps the API’s shared window.
+        fix_index_range_b="all"
+        if mode is Mode.COMPARISON
+        and recorded_mode.compares
+        and original_b.get("trial_id") not in (None, "")
+        and window_b is None
+        else window_b,
         compare=other,
         drift_correction=None
         if str(algorithm).lower() in {"off", "none"}

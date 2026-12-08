@@ -1536,6 +1536,9 @@ def test_a_script_link_opens_its_dataset_reading_and_settings(
     from scanpath_studio.code_snippet import _comparable
     from scanpath_studio.constants import DATASET_ALIASES_KEY
 
+    # A name the app ships or downloads itself (the bundled demo, a public
+    # corpus) links to that source instead, as Share writes it.
+    assume(script_link.builtin_source_params(name) is None)
     values = _linkable_values()
     chosen = data.draw(st.sets(st.sampled_from(sorted(values)), max_size=12))
     options = {key: data.draw(st.sampled_from(values[key])) for key in chosen}

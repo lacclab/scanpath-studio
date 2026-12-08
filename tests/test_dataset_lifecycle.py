@@ -22,7 +22,7 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import api, app
+from scanpath_studio import api, app, dialogs
 from scanpath_studio.constants import (
     _VIEW_SCANPATH,
     DATA_LIBRARY,
@@ -102,7 +102,7 @@ def _remove(at: AppTest, token: str) -> None:
     assert len(_left_behind(at, token)) > 3, "the dataset never took hold"
     pin_data_view(at, section=DATA_LIBRARY)
     at.run()
-    at.session_state[app.PENDING_DELETE_KEY] = token
+    at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.RemoveDataset(token)
     at.run()
     at.button(key="dataset_delete_confirm").click().run()
     assert not at.exception, at.exception

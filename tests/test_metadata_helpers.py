@@ -17,7 +17,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import data
+from scanpath_studio import data_fields
 from scanpath_studio import metadata as md
 
 
@@ -82,16 +82,20 @@ class TestIdInference:
     @pytest.mark.parametrize(
         "metadata_list, data_list",
         [
-            (md.ID_CANDIDATES[md.Grain.PARTICIPANT], data.PARTICIPANT_CANDIDATES),
-            (md.ID_CANDIDATES[md.Grain.TRIAL], data.TRIAL_CANDIDATES),
-            (md.ID_CANDIDATES[md.Grain.TEXT], data.TEXT_ID_CANDIDATES),
+            (
+                md.ID_CANDIDATES[md.Grain.PARTICIPANT],
+                data_fields.PARTICIPANT_CANDIDATES,
+            ),
+            (md.ID_CANDIDATES[md.Grain.TRIAL], data_fields.TRIAL_CANDIDATES),
+            (md.ID_CANDIDATES[md.Grain.TEXT], data_fields.TEXT_ID_CANDIDATES),
         ],
     )
     def test_every_name_the_data_maps_keys_a_metadata_table(
         self, metadata_list, data_list
     ):
-        """The metadata id lists lead with `data`'s names, in its order, so they
-        cannot drift from it (a text list without `unique_paragraph_id`)."""
+        """The metadata id lists lead with the mapping fields' auto-detection
+        names, in their order, so they cannot drift from them (a text list
+        without `unique_paragraph_id`)."""
         assert list(metadata_list[: len(data_list)]) == list(data_list)
 
     def test_the_demo_text_id_keys_a_texts_table(self):

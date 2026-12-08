@@ -322,7 +322,7 @@ def test_the_toggle_reveals_the_panel():
 
 def test_debug_opens_from_about_not_the_help_menu():
     """About's App details tab opens the Debug drawer."""
-    from scanpath_studio import debug_log, menu
+    from scanpath_studio import dialogs, menu
 
     assert "help_debug" not in menu._HELP_PAGES
 
@@ -336,7 +336,7 @@ def test_debug_opens_from_about_not_the_help_menu():
     details = next(tab for tab in at.tabs if tab.label == "App details")
     details.button(key="about_open_debug").click().run()
     assert not at.exception, at.exception
-    assert at.session_state[debug_log._DEBUG_DIALOG_KEY] is True
+    assert at.session_state[dialogs.OPEN_DIALOG_KEY] == dialogs.Debug()
 
 
 def test_a_legacy_debug_url_param_still_arms_it():

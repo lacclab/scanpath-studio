@@ -24,7 +24,7 @@ from typing import NamedTuple
 import pandas as pd
 import streamlit as st
 
-from . import app, dataset_credit, wizard_shell
+from . import app, dataset_credit, dialogs, wizard_shell
 from .build_info import build_info
 from .column_names import (
     ColumnNames,
@@ -36,7 +36,6 @@ from .constants import (
     _VIEW_DATA,
     CITATION,
     DATA_RUN_SHEETS_KEY,
-    DATASET_ADDED_KEY,
     DATASET_DESCRIPTIONS_KEY,
     DATASET_NAME_MAX_CHARS,
     DATASET_STIMULUS_IMAGES_KEY,
@@ -44,8 +43,6 @@ from .constants import (
     DEMO_CHOICE,
     FONT_FAMILY,
     ICONS,
-    TRIAL_IDENTITY_CHECK_KEY,
-    WIZARD_LEAVE_KEY,
     WORD_KEY,
     multipleye_format_enabled,
     plural,
@@ -73,11 +70,8 @@ from .controls import (
 from .crash_report import guarded
 from .data import (
     FIX_OPTIONAL_FIELDS,
-    PARTICIPANT_CANDIDATES,
     READING_MEASURE_KEYS,
     SOURCE_FILE_COLUMN,
-    TEXT_ID_CANDIDATES,
-    TRIAL_CANDIDATES,
     WORD_OPTIONAL_FIELDS,
     adopt_source,
     aggregate_char_boxes,
@@ -110,6 +104,7 @@ from .data import (
     word_ids_set_aside,
     words_with_several_boxes,
 )
+from .data_fields import PARTICIPANT_CANDIDATES, TEXT_ID_CANDIDATES, TRIAL_CANDIDATES
 from .dataset_identity import (
     dataset_share_id,
     forget_dataset_identity,
@@ -447,10 +442,9 @@ def _finalize_wizard_dataset() -> None:
     # computes the report for the open dataset), so pressing ✅ Add dataset pays
     # for one sampled scan and hears about a Trial ID that under-specifies while
     # the mapping that produced it is still fresh — instead of a page-wide
-    # banner it will learn to ignore. See `app._trial_identity_alert_dialog`.
-    st.session_state[TRIAL_IDENTITY_CHECK_KEY] = "add"
-    # And confirm it, with its counts, once its frames are loaded.
-    st.session_state[DATASET_ADDED_KEY] = ds_name
+    # banner it will learn to ignore — and confirm it, with its counts. See
+    # `app._show_loaded_dialog`.
+    dialogs.arm(dialogs.DatasetAdded(ds_name))
     # On a deployment that saves nothing, the first upload says so.
     app.arm_backup_reminder()
 
@@ -550,13 +544,17 @@ def rename_dataset(token: str, requested: str) -> str | None:
     return label
 
 
-def _render_leave_prompt() -> None:
+@st.dialog("Leave setup?")
+@guarded()
+def _leave_prompt_dialog(destination: str) -> None:
     """Ask before abandoning a half-built dataset.
 
-    Raised by ``app.main`` when the user navigates away while the wizard is open:
-    rather than switching the app onto the unfinished upload — which would report
-    *"this dataset isn't set up yet"* over a session full of finished datasets —
-    the view is held here and the question is asked.
+    Armed (`dialogs.LeaveSetup`) by ``app.main`` when the user navigates away
+    while the wizard is open, and by the wizard's ✕ Cancel: rather than
+    switching the app onto the unfinished upload — which would report *"this
+    dataset isn't set up yet"* over a session full of finished datasets — the
+    view is held here and the question is asked. Either answer closes it
+    (`app.stay_in_wizard` / `app.discard_and_leave_wizard`).
 
     It says the files will be lost because they will. Streamlit drops a widget's
     key at the end of any run in which it did not render, and ``st.file_uploader``
@@ -564,30 +562,11 @@ def _render_leave_prompt() -> None:
     "park it and come back" is not available to promise. The mapping answers
     would survive; the uploads would not, which is the half that matters.
 
-    The question is a modal (:func:`_leave_prompt_dialog`), so it opens over
-    the page rather than inside the wizard's sticky bar.
-    """
-    destination = st.session_state.get(WIZARD_LEAVE_KEY)
-    if not destination:
-        return
-    _leave_prompt_dialog(destination)
-
-
-@st.dialog("Leave setup?")
-@guarded()
-def _leave_prompt_dialog(destination: str) -> None:
-    """The modal body. Opened by :func:`_render_leave_prompt`.
-
     A dialog rather than a bar inside the wizard: the question is raised by a
     click on the **nav**, at the top of the window, while a bar would appear
     inside a screen the user is already scrolled down in. It also has to
     interrupt — the run that asks it is the run that would otherwise have
     navigated away.
-
-    `WIZARD_LEAVE_KEY` arms it and either answer clears it (through
-    `app.stay_in_wizard` / `app.discard_and_leave_wizard`); a dialog is opened
-    by *calling* it, which :func:`_render_leave_prompt` does while the flag is
-    set.
 
     Handled by the button's *return value*, not `on_click` — an `st.dialog`
     body is a fragment, so an `on_click` callback here would rerun only the
@@ -621,14 +600,14 @@ def _leave_prompt_dialog(destination: str) -> None:
         width="stretch",
         type="primary",
     ):
-        app.stay_in_wizard()
+        app.stay_in_wizard(destination)
         rerun(scope="app")
     if leave_col.button(
         f"{ICONS['delete']} Discard and leave",
         key="wizard_leave_discard",
         width="stretch",
     ):
-        app.discard_and_leave_wizard()
+        app.discard_and_leave_wizard(destination)
         rerun(scope="app")
 
 
@@ -1560,8 +1539,8 @@ def _wizard_filename_derive(body, raw_words, raw_fix, raw_gaze):
 
 #: The identity fields a derived column can fill, in the order they claim one.
 #: A column named like a stimulus fits both the Trial ID and the Text ID
-#: (`data.TRIAL_CANDIDATES` and `TEXT_ID_CANDIDATES`), and the Trial ID takes it:
-#: an empty Text ID already reads as the Trial ID.
+#: (`data_fields.TRIAL_CANDIDATES` and `TEXT_ID_CANDIDATES`), and the Trial ID
+#: takes it: an empty Text ID already reads as the Trial ID.
 _DERIVED_ID_FIELDS = (
     ("trial", TRIAL_CANDIDATES),
     ("participant", PARTICIPANT_CANDIDATES),
@@ -4283,17 +4262,15 @@ def _render_data_setup(active: bool) -> _UploadResult:
         # The way out, on the row that stays on screen.
         #
         # Checked by return value, not `on_click` — arms the same leave-prompt
-        # the nav-triggered leave uses (`_render_leave_prompt` below reads it
-        # later in this same run), rather than calling
-        # `app.leave_add_data_wizard` straight away, which would discard an
-        # in-progress upload with no confirmation at all. It has to be the
-        # return-value form here: `app.main`'s hold-the-view prologue pops
-        # `WIZARD_LEAVE_KEY` at the top of every run whenever the nav is
-        # already on 🗂️ Data — true for the whole time the wizard is open — so
-        # an `on_click` callback (which runs *before* that prologue) would have
-        # its flag wiped before `_render_leave_prompt` ever saw it. Setting it
-        # here, after the prologue has already run this pass, is what makes it
-        # stick for the `_render_leave_prompt()` call three lines down.
+        # the nav-triggered leave uses (opened just below, in this same run),
+        # rather than calling `app.leave_add_data_wizard` straight away, which
+        # would discard an in-progress upload with no confirmation at all. It
+        # has to be the return-value form here: `app.main`'s hold-the-view
+        # prologue closes a `dialogs.LeaveSetup` at the top of every run
+        # whenever the nav is already on 🗂️ Data — true for the whole time the
+        # wizard is open — so an `on_click` callback (which runs *before* that
+        # prologue) would see it closed before it opened. Arming it here, after
+        # the prologue has already run this pass, is what makes it stick.
         if cancel_col.button(
             "✕ Cancel",
             key="cancel_add_data",
@@ -4303,8 +4280,9 @@ def _render_data_setup(active: bool) -> _UploadResult:
             help="Leave the wizard and go back to the dataset you were on.",
             width="content",
         ):
-            st.session_state[WIZARD_LEAVE_KEY] = _VIEW_DATA
-        _render_leave_prompt()
+            dialogs.arm(dialogs.LeaveSetup(_VIEW_DATA))
+        if isinstance(leave := dialogs.armed(), dialogs.LeaveSetup):
+            _leave_prompt_dialog(leave.destination)
         # No progress chips: the parts are linear, so there is nothing to flip
         # between and a chip row would be a menu with one path through it.
         body = st.container()

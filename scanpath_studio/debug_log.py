@@ -25,6 +25,7 @@ from typing import Any
 import streamlit as st
 from streamlit.runtime.scriptrunner import StopException
 
+from . import dialogs
 from .constants import ICONS
 from .crash_report import guarded
 from .reruns import rerun
@@ -447,22 +448,6 @@ def render_debug_panel(host=None) -> None:
         )
 
 
-#: About → App details sets this flag and reruns so the Debug drawer
-#: can open after About closes.
-_DEBUG_DIALOG_KEY = "_debug_dialog_requested"
-
-
-def _arm_debug() -> None:
-    """Request the Debug dialog. Called by About's Debug button."""
-    st.session_state[_DEBUG_DIALOG_KEY] = True
-
-
-def maybe_show_debug() -> None:
-    """Open the Debug dialog if About's Debug button armed it."""
-    if st.session_state.pop(_DEBUG_DIALOG_KEY, False):
-        _debug_dialog()
-
-
 @st.dialog(f"{ICONS['debug']} Debug", width="large", position="right")
 @guarded()
 def _debug_dialog() -> None:
@@ -479,7 +464,7 @@ def _debug_dialog() -> None:
     """
     render_debug_toggle()
     if st.session_state.pop(_DEBUG_FLIPPED_KEY, False):
-        _arm_debug()
+        dialogs.arm(dialogs.Debug())
         rerun()
     if debug_enabled():
         render_debug_panel()

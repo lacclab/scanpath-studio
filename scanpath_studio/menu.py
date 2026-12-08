@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING
 
 import streamlit as st
 
-from scanpath_studio import ui_mode
+from scanpath_studio import dialogs, ui_mode
 from scanpath_studio.build_info import build_info
 from scanpath_studio.constants import (
     _VIEW_CORPUS,
@@ -78,6 +78,13 @@ _HELP_PAGES = {
     "help_about": ("About & citation", ICONS["about"], "help-about"),
     # A hidden page keeps existing feedback bookmarks working.
     "help_feedback": ("Send feedback", ICONS["feedback"], "help-feedback"),
+}
+#: The dialog each of them opens.
+_HELP_DIALOGS: dict[str, dialogs.OpenDialog] = {
+    "help_tutorials": dialogs.TaskGuides(),
+    "help_faq": dialogs.Feedback(),
+    "help_about": dialogs.About(),
+    "help_feedback": dialogs.Feedback(),
 }
 
 #: The nav section heading the entries above collapse under.
@@ -154,24 +161,8 @@ def switch_to_view(view: str) -> None:
 
 
 def _arm_help_action(entry: str) -> None:
-    """Arm the dialog a nav *action* entry stands for.
-
-    This only sets the request flag each ``maybe_show_*`` serves in
-    ``app.main``; the dialog itself is drawn there. Imports are local because
-    ``app`` imports this module.
-    """
-    if entry == "help_tutorials":
-        from scanpath_studio import tour
-
-        tour._arm_tutorial_library()
-    elif entry == "help_about":
-        from scanpath_studio import app
-
-        app._arm_about()
-    elif entry in {"help_faq", "help_feedback"}:
-        from scanpath_studio import feedback
-
-        feedback._arm_feedback()
+    """Arm the dialog a nav *action* entry stands for; ``app.main`` opens it."""
+    dialogs.arm(_HELP_DIALOGS[entry])
 
 
 def render_nav() -> str:

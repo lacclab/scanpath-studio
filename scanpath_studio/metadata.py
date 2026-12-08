@@ -56,6 +56,7 @@ from .data import (
     trial_mapping_columns,
     zero_padding_map,
 )
+from .data_fields import PARTICIPANT_CANDIDATES, TEXT_ID_CANDIDATES, TRIAL_CANDIDATES
 from .dataset_store import PENDING_DATASET, DatasetStore
 
 Session = MutableMapping[Any, Any]
@@ -277,14 +278,16 @@ TEXT_RAW_SESSION_KEY: Final = Grain.TEXT.raw_key
 TEXT_FILE_SESSION_KEY: Final = Grain.TEXT.file_key
 
 
-def _with_data_candidates(data_candidates: list[str], *extras: str) -> tuple[str, ...]:
-    """``data``'s own candidate list, in its order, then the metadata-only
-    spellings it does not already hold (compared case-insensitively, as
-    :func:`infer_id_column` compares).
+def _with_data_candidates(
+    data_candidates: Sequence[str], *extras: str
+) -> tuple[str, ...]:
+    """A mapping field's auto-detection candidates, in their order, then the
+    metadata-only spellings they do not already hold (compared
+    case-insensitively, as :func:`infer_id_column` compares).
 
     Derived rather than hand-copied, so the lists cannot drift apart: a name
-    ``data`` learns is a name a metadata table is keyed by, and a table exported
-    beside the data needs no manual pick."""
+    the data's auto-detection learns is a name a metadata table is keyed by,
+    and a table exported beside the data needs no manual pick."""
     seen: set[str] = set()
     out: list[str] = []
     for name in (*data_candidates, *extras):
@@ -300,11 +303,11 @@ def _with_data_candidates(data_candidates: list[str], *extras: str) -> tuple[str
 #: First hit wins, and the user can always override the guess in the UI.
 ID_CANDIDATES: Final[Mapping[Grain, tuple[str, ...]]] = {
     Grain.PARTICIPANT: _with_data_candidates(
-        _data.PARTICIPANT_CANDIDATES, "participant", "subject", "reader", "pid"
+        PARTICIPANT_CANDIDATES, "participant", "subject", "reader", "pid"
     ),
-    Grain.TRIAL: _with_data_candidates(_data.TRIAL_CANDIDATES, "item_id"),
+    Grain.TRIAL: _with_data_candidates(TRIAL_CANDIDATES, "item_id"),
     Grain.TEXT: _with_data_candidates(
-        _data.TEXT_ID_CANDIDATES, "text", "item_id", "stimulus_id"
+        TEXT_ID_CANDIDATES, "text", "item_id", "stimulus_id"
     ),
 }
 

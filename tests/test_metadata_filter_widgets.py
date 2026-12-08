@@ -21,9 +21,7 @@ def _constant_field_app() -> None:
 
     from scanpath_studio import metadata as md
     from scanpath_studio.controls import (
-        _render_participant_metadata_filters,
-        _render_text_metadata_filters,
-        _render_trial_metadata_filters,
+        _render_metadata_filters,
     )
 
     grain = st.query_params.get("grain", "trial")
@@ -36,24 +34,21 @@ def _constant_field_app() -> None:
     }[case]
     ids = [f"t{i + 1}" for i in range(len(values))]
     if grain == "participant":
-        table = md.build_participant_metadata(
-            pd.DataFrame({"reader": ids, "value": values}), "reader", participants=ids
+        table = md.Grain.PARTICIPANT.build(
+            pd.DataFrame({"reader": ids, "value": values}), "reader", keys=ids
         )
-        render = _render_participant_metadata_filters
     elif grain == "trial":
-        table = md.build_trial_metadata(
+        table = md.Grain.TRIAL.build(
             pd.DataFrame({"trial": ids, "value": values}),
             "trial",
             keys={("p1", tid) for tid in ids},
         )
-        render = _render_trial_metadata_filters
     else:
-        table = md.build_text_metadata(
+        table = md.Grain.TEXT.build(
             pd.DataFrame({"text": ids, "value": values}), "text", keys=ids
         )
-        render = _render_text_metadata_filters
-    st.session_state[md.grain_keys(grain)[0]] = table
-    render(st, prefix="", on_change=lambda: None)
+    st.session_state[md.Grain(grain).session_key] = table
+    _render_metadata_filters(st, grain, prefix="", on_change=lambda: None)
 
 
 GRAINS = ("participant", "trial", "text")
@@ -89,12 +84,12 @@ def test_the_full_app_survives_a_one_row_trial_table():
     assert not at.exception, at.exception
     selection = at.session_state["_share_selection"]
     participant, trial = selection["participant_id"], selection["trial_id"]
-    table = md.build_trial_metadata(
+    table = md.Grain.TRIAL.build(
         pd.DataFrame({"trial": [trial], "difficulty_score": [20]}),
         "trial",
         keys={(participant, trial)},
     )
-    md.mark_restored(at.session_state, "trial", table)
+    md.mark_restored(at.session_state, table)
     at.run()
     assert not at.exception, [e.message for e in at.exception]
 
@@ -107,12 +102,12 @@ def test_the_full_app_can_leave_out_trials_the_table_does_not_describe():
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90).run()
     selection = at.session_state["_share_selection"]
     trial = selection["trial_id"]
-    table = md.build_trial_metadata(
+    table = md.Grain.TRIAL.build(
         pd.DataFrame({"trial": [trial], "difficulty_score": [20]}),
         "trial",
         keys={(selection["participant_id"], trial)},
     )
-    md.mark_restored(at.session_state, "trial", table)
+    md.mark_restored(at.session_state, table)
     at.run()
     key = "filter_keepunknown_trialmeta_difficulty_score"
     assert at.checkbox(key=key).value is True

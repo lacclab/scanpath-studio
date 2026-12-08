@@ -318,7 +318,7 @@ REGISTER: tuple[Computation, ...] = (
             "so no `groupby.first()` winner is ever invented. A field is "
             "projected onto the per-trial frame, never onto word/fixation rows."
         ),
-        code="scanpath_studio/metadata.py:build_participant_metadata",
+        code="scanpath_studio/metadata.py:Grain",
         output="One column per registered field, at participant grain",
         missing="A participant with no row reads as missing everywhere, never as a default.",
         precedence="A real recorded column of the same name always wins.",

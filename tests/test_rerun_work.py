@@ -39,7 +39,7 @@ from scanpath_studio.constants import (
     _VIEW_SCANPATH,
     DATA_INSPECTION_KEY,
 )
-from scanpath_studio.controls import trial_metadata_filter_key
+from scanpath_studio.controls import metadata_filter_key
 from scanpath_studio.session_keys import CORPUS_SUBTAB
 from tests.conftest import APP_SCRIPT, pin_view
 
@@ -92,7 +92,7 @@ def _trial_halves():
     ids = sorted(_FIXATIONS["trial_id"].astype(str).unique())
     halves = ["x" if i % 2 else "y" for i in range(len(ids))]
     frame = pd.DataFrame({"trial_id": ids, "half": halves})
-    return md.build_trial_metadata(frame, "trial_id", source_name="trials.csv")
+    return md.Grain.TRIAL.build(frame, "trial_id", source_name="trials.csv")
 
 
 def _subtab(name: str) -> str:
@@ -122,7 +122,7 @@ VIEWS = {
     "scanpath · trial metadata filter": (
         _VIEW_SCANPATH,
         {md.TRIAL_SESSION_KEY: _trial_halves()},
-        {trial_metadata_filter_key("half"): ["x"]},
+        {metadata_filter_key("half", grain="trial"): ["x"]},
     ),
     "replay": (_VIEW_SCANPATH, {"single_animate": True}),
     "compare": (_VIEW_SCANPATH, {"single_compare_toggle": True}),

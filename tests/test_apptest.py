@@ -4818,7 +4818,7 @@ class TestMetadataBelongsToItsDataset:
 
         at = _make_apptest(synthetic=True)
         at.run(timeout=60)
-        at.session_state[md.SESSION_KEY] = md.build_participant_metadata(
+        at.session_state[md.SESSION_KEY] = md.Grain.PARTICIPANT.build(
             pd.DataFrame({"participant_id": ["p1"], "age": [30]}),
             "participant_id",
             source_name="synthetic-readers.csv",

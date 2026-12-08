@@ -370,10 +370,10 @@ def _metadata_matches(grain, spec, supplied, words, fixations, raw_gaze):
         raise ValueError(f"The recipe has no predicate for {grain} metadata.")
     kwargs = dict(selections=values, ranges=ranges, keep_unknown=unknown)
     if grain == "participant":
-        table = md.build_participant_metadata(
-            frame, columns[0], participants=md.participant_ids(words, fixations)
+        table = md.Grain.PARTICIPANT.build(
+            frame, columns[0], keys=md.participant_ids(words, fixations)
         )
-        matches = md.participants_matching(table, **kwargs)
+        matches = md.matching(table, **kwargs)
     elif grain == "text":
         col = spec.get("column")
         if col not in ("text_id", "unique_text_id") or col not in {*words, *fixations}:
@@ -383,8 +383,8 @@ def _metadata_matches(grain, spec, supplied, words, fixations, raw_gaze):
                 "This recipe uses text IDs from the Raw gaze table. Supply --raw-gaze."
             )
         readings = md.recording_keys(fixations, words, raw_gaze)
-        table = md.build_text_metadata(frame, columns, keys=md.text_keys(readings))
-        texts = md.texts_matching(table, **kwargs)
+        table = md.Grain.TEXT.build(frame, columns, keys=md.text_keys(readings))
+        texts = md.matching(table, **kwargs)
         matches = None if texts is None else md.readings_for_texts(readings, texts)
     else:
         keys = data.trial_keys(words) | data.trial_keys(fixations)
@@ -394,8 +394,8 @@ def _metadata_matches(grain, spec, supplied, words, fixations, raw_gaze):
                     f"The trial metadata needs its participant column {reader!r}."
                 )
             reader = "participant_id"
-        table = md.build_trial_metadata(frame, columns, reader, keys=keys)
-        matches = md.trials_matching(table, keys=keys, **kwargs)
+        table = md.Grain.TRIAL.build(frame, columns, reader, keys=keys)
+        matches = md.matching(table, keys=keys, **kwargs)
     missing = (set(values) | set(ranges)) - set(table.names)
     if missing or matches is None:
         raise ValueError(

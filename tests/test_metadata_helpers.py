@@ -60,9 +60,9 @@ class TestIdInference:
     @pytest.mark.parametrize(
         "infer, column",
         [
-            (md.infer_trial_id_column, "trial_id"),
-            (md.infer_text_id_column, "text_id"),
-            (md.infer_participant_id_column, "participant_id"),
+            (md.Grain.TRIAL.infer_id_column, "trial_id"),
+            (md.Grain.TEXT.infer_id_column, "text_id"),
+            (md.Grain.PARTICIPANT.infer_id_column, "participant_id"),
         ],
     )
     def test_the_canonical_name_is_found(self, infer, column):
@@ -71,9 +71,9 @@ class TestIdInference:
     @pytest.mark.parametrize(
         "infer, column",
         [
-            (md.infer_trial_id_column, "TRIAL_ID"),
-            (md.infer_text_id_column, "Text_ID"),
-            (md.infer_participant_id_column, "Participant_ID"),
+            (md.Grain.TRIAL.infer_id_column, "TRIAL_ID"),
+            (md.Grain.TEXT.infer_id_column, "Text_ID"),
+            (md.Grain.PARTICIPANT.infer_id_column, "Participant_ID"),
         ],
     )
     def test_matching_ignores_case(self, infer, column):
@@ -82,9 +82,9 @@ class TestIdInference:
     @pytest.mark.parametrize(
         "metadata_list, data_list",
         [
-            (md.PARTICIPANT_ID_CANDIDATES, data.PARTICIPANT_CANDIDATES),
-            (md.TRIAL_ID_CANDIDATES, data.TRIAL_CANDIDATES),
-            (md.TEXT_ID_CANDIDATES, data.TEXT_ID_CANDIDATES),
+            (md.ID_CANDIDATES[md.Grain.PARTICIPANT], data.PARTICIPANT_CANDIDATES),
+            (md.ID_CANDIDATES[md.Grain.TRIAL], data.TRIAL_CANDIDATES),
+            (md.ID_CANDIDATES[md.Grain.TEXT], data.TEXT_ID_CANDIDATES),
         ],
     )
     def test_every_name_the_data_maps_keys_a_metadata_table(
@@ -97,14 +97,14 @@ class TestIdInference:
     def test_the_demo_text_id_keys_a_texts_table(self):
         """A Texts table keyed by the demo's own text id."""
         frame = pd.DataFrame({"unique_paragraph_id": ["t1"], "topic": ["x"]})
-        assert md.infer_text_id_column(frame) == "unique_paragraph_id"
+        assert md.Grain.TEXT.infer_id_column(frame) == "unique_paragraph_id"
 
     @pytest.mark.parametrize(
         "infer",
         [
-            md.infer_trial_id_column,
-            md.infer_text_id_column,
-            md.infer_participant_id_column,
+            md.Grain.TRIAL.infer_id_column,
+            md.Grain.TEXT.infer_id_column,
+            md.Grain.PARTICIPANT.infer_id_column,
         ],
     )
     def test_no_plausible_column_is_none_not_a_guess(self, infer):
@@ -114,7 +114,7 @@ class TestIdInference:
 
 
 def _participants():
-    return md.build_participant_metadata(
+    return md.Grain.PARTICIPANT.build(
         pd.DataFrame(
             {
                 "participant_id": ["p1", "p2"],
@@ -123,7 +123,7 @@ def _participants():
             }
         ),
         "participant_id",
-        participants=["p1", "p2"],
+        keys=["p1", "p2"],
     )
 
 
@@ -156,20 +156,20 @@ class TestTheFilterReaders:
     def test_a_constant_numeric_field_is_its_one_value(self):
         """min == max is not a range: the panel shows that value in place of a
         slider, which Streamlit refuses to draw with equal ends."""
-        table = md.build_participant_metadata(
+        table = md.Grain.PARTICIPANT.build(
             pd.DataFrame({"participant_id": ["p1", "p2"], "age": [30, 30]}),
             "participant_id",
-            participants=["p1", "p2"],
+            keys=["p1", "p2"],
         )
         assert md.numeric_extent(table, "age") == (30.0, 30.0)
 
     def test_options_come_from_the_loaded_readers_only(self):
         """A value belonging to a reader the report just called "not in the
         data" would build a filter that can only empty the pool."""
-        table = md.build_participant_metadata(
+        table = md.Grain.PARTICIPANT.build(
             pd.DataFrame({"participant_id": ["p1", "ghost"], "cohort": ["A", "Z"]}),
             "participant_id",
-            participants=["p1"],
+            keys=["p1"],
         )
         assert md.options_for(table, "cohort") == ["A"]
         assert "ghost" in set(table.report.only_in_table)
@@ -181,42 +181,35 @@ class TestThePayloadRoundTrip:
 
     def test_a_participant_table_survives(self):
         original = _participants()
-        restored = md.from_payload(md.to_payload(original))
+        restored = md.from_payload(md.Grain.PARTICIPANT, md.to_payload(original))
         assert restored is not None
         assert restored.names == original.names
         assert restored.values_for("p2") == original.values_for("p2")
 
     def test_a_trial_table_survives(self):
-        original = md.build_trial_metadata(
+        original = md.Grain.TRIAL.build(
             pd.DataFrame({"trial_id": ["t1", "t2"], "list_position": [1, 2]}),
             "trial_id",
             keys=md.trial_keys(_combos()),
         )
-        restored = md.trial_from_payload(md.trial_to_payload(original))
+        restored = md.from_payload(md.Grain.TRIAL, md.to_payload(original))
         assert restored is not None
         assert restored.names == original.names
         assert restored.keyed_by_participant == original.keyed_by_participant
 
     def test_a_text_table_survives(self):
-        original = md.build_text_metadata(
+        original = md.Grain.TEXT.build(
             pd.DataFrame({"text_id": ["x1", "x2"], "genre": ["news", "news"]}),
             "text_id",
             keys=md.text_keys(_combos()),
         )
-        restored = md.text_from_payload(md.text_to_payload(original))
+        restored = md.from_payload(md.Grain.TEXT, md.to_payload(original))
         assert restored is not None
         assert restored.names == original.names
         assert restored.values_for("x1") == original.values_for("x1")
 
-    @pytest.mark.parametrize(
-        "to_payload, from_payload",
-        [
-            (md.to_payload, md.from_payload),
-            (md.trial_to_payload, md.trial_from_payload),
-            (md.text_to_payload, md.text_from_payload),
-        ],
-    )
-    def test_no_table_round_trips_as_no_table(self, to_payload, from_payload):
-        assert to_payload(None) is None
-        assert from_payload(None) is None
-        assert from_payload({}) is None
+    @pytest.mark.parametrize("grain", list(md.Grain))
+    def test_no_table_round_trips_as_no_table(self, grain):
+        assert md.to_payload(None) is None
+        assert md.from_payload(grain, None) is None
+        assert md.from_payload(grain, {}) is None

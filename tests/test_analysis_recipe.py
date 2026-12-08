@@ -360,17 +360,17 @@ def test_trial_metadata_recipe_keeps_exact_id_columns_after_restore(
     csv = tmp_path / "trial.csv"
     source.to_csv(csv, index=False)
     keys = metadata.trial_keys(words)
-    attached = metadata.build_trial_metadata(source, mapping, keys=keys)
-    saved = metadata.trial_to_payload(attached)
-    restored = metadata.trial_from_payload(saved)
-    monkeypatch.setattr(metadata, "attached_for", lambda grain, prefix: restored)
+    attached = metadata.Grain.TRIAL.build(source, mapping, keys=keys)
+    saved = metadata.to_payload(attached)
+    restored = metadata.from_payload(metadata.Grain.TRIAL, saved)
+    monkeypatch.setattr(metadata, "active", lambda grain, prefix="": restored)
     monkeypatch.setattr(
         controls.st,
         "session_state",
-        {controls.trial_metadata_filter_key("group"): ["keep"]},
+        {controls.metadata_filter_key("group", grain="trial"): ["keep"]},
     )
     rules = {}
-    controls._trial_metadata_narrowing("", lambda: keys, rules)
+    controls._metadata_narrowing("trial", "", rules, lambda: keys)
     assert rules["trial"]["id_column"] == mapping
     recipe = _cohort_recipe(selection={"metadata": rules})
     for table in (csv, restored.frame):
@@ -380,8 +380,8 @@ def test_trial_metadata_recipe_keeps_exact_id_columns_after_restore(
         )
 
     del saved["id_columns"]  # Older attachments recorded only the displayed label.
-    restored = metadata.trial_from_payload(saved)
-    controls._trial_metadata_narrowing("", lambda: keys, rules)
+    restored = metadata.from_payload(metadata.Grain.TRIAL, saved)
+    controls._metadata_narrowing("trial", "", rules, lambda: keys)
     assert rules["trial"]["id_column"] == "A + B"
     for table in (csv, restored.frame):
         with pytest.raises(ValueError, match="ambiguous.*Reattach"):
@@ -524,13 +524,13 @@ def test_recipe_replays_text_ids_supplied_by_raw_gaze(tmp_path, monkeypatch):
     samples = api.load_raw_gaze(gaze, raw_gaze_schema=schema, names="canonical")
     words, fixations = api.load_scanpath_data(source, names="canonical")
     texts = pd.DataFrame({"text_id": ["a", "b"], "genre": ["poem", "story"]})
-    attached = metadata.build_text_metadata(texts, "text_id", keys={"a", "b"})
+    attached = metadata.Grain.TEXT.build(texts, "text_id", keys={"a", "b"})
     monkeypatch.setattr(
         controls.st,
         "session_state",
         {
             metadata.TEXT_SESSION_KEY: attached,
-            controls.text_metadata_filter_key("genre"): ["poem"],
+            controls.metadata_filter_key("genre", grain="text"): ["poem"],
         },
     )
     selection = controls._compute_trial_filters(words, fixations, samples)

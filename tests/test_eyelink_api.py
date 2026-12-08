@@ -112,7 +112,7 @@ def test_the_trial_variables_are_stored_as_its_trial_metadata(cache_dir, study):
     sps.add_eyelink_dataset("Pilot EDF", study, select=False)
     session = _restored(cache_dir)
     tables = session[metadata.DATASET_STORE_KEY]["Pilot EDF"]
-    restored = metadata.trial_from_payload(tables["trial"])
+    restored = metadata.from_payload(metadata.Grain.TRIAL, tables["trial"])
     assert "condition" in restored.names
     assert set(restored.frame["condition"]) == {"Adv", "Ele"}
 
@@ -131,7 +131,11 @@ def test_add_dataset_trial_metadata_replace_keeps_it(cache_dir, study):
 
     def stored_conditions() -> set:
         tables = _restored(cache_dir)[metadata.DATASET_STORE_KEY]["With trials"]
-        return set(metadata.trial_from_payload(tables["trial"]).frame["condition"])
+        return set(
+            metadata.from_payload(metadata.Grain.TRIAL, tables["trial"]).frame[
+                "condition"
+            ]
+        )
 
     assert stored_conditions() == {"Adv", "Ele"}
     # Replacing the tables alone keeps the stored trial table.
@@ -157,8 +161,8 @@ def test_trial_metadata_is_kept_apart_per_dataset(cache_dir, study):
         _trial_metadata=data.trial_metadata.assign(condition="Hard"),
     )
     store = _restored(cache_dir)[metadata.DATASET_STORE_KEY]
-    first = metadata.trial_from_payload(store["First"]["trial"]).frame
-    second = metadata.trial_from_payload(store["Second"]["trial"]).frame
+    first = metadata.from_payload(metadata.Grain.TRIAL, store["First"]["trial"]).frame
+    second = metadata.from_payload(metadata.Grain.TRIAL, store["Second"]["trial"]).frame
     assert set(first["condition"]) == {"Adv", "Ele"}
     assert set(second["condition"]) == {"Hard"}
 
@@ -192,7 +196,7 @@ def test_trial_metadata_restored_in_app(cache_dir, study):
     filters offer the TRIAL_VAR ``condition``."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio.controls import trial_metadata_filter_key
+    from scanpath_studio.controls import metadata_filter_key
 
     sps.add_eyelink_dataset("Pilot EDF", study)
     at = AppTest.from_file(APP_SCRIPT)
@@ -201,7 +205,7 @@ def test_trial_metadata_restored_in_app(cache_dir, study):
     assert at.session_state["data_source_choice"] == "Pilot EDF"
     attached = at.session_state[metadata.TRIAL_SESSION_KEY]
     assert "condition" in attached.names
-    key = trial_metadata_filter_key("condition")
+    key = metadata_filter_key("condition", grain="trial")
     widgets = [
         w
         for kind in ("multiselect", "selectbox", "pills", "segmented_control")
@@ -267,6 +271,6 @@ def test_trials_without_fixations_are_left_out_of_the_trial_table(cache_dir, tmp
     sps.add_eyelink_dataset("Readings", study_dir, select=False)
     session = _restored(cache_dir)
     tables = session[metadata.DATASET_STORE_KEY]["Readings"]
-    stored = metadata.trial_from_payload(tables["trial"]).frame
+    stored = metadata.from_payload(metadata.Grain.TRIAL, tables["trial"]).frame
     assert set(stored["condition"]) == {"Adv", "Ele"}
     assert "left out" not in session[DATASET_DESCRIPTIONS_KEY]["Readings"]

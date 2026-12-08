@@ -1003,11 +1003,11 @@ class TestRecoveryCachePanelFlow:
         _clean(at, "first session:")
         readers = list(at.multiselect(key="filter_participants").options)
         languages = ["Hebrew"] + ["English"] * (len(readers) - 1)
-        attached = md.build_participant_metadata(
+        attached = md.Grain.PARTICIPANT.build(
             pd.DataFrame({"participant_id": readers, "native_language": languages}),
             "participant_id",
             source_name="readers.csv",
-            participants=readers,
+            keys=readers,
         )
         # As the uploader leaves it: the table, its raw frame, the file's id.
         at.session_state[md.SESSION_KEY] = attached

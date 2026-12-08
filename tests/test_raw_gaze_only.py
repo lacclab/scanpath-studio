@@ -98,7 +98,7 @@ def test_raw_gaze_only_reader_and_text_reach_the_wizard_and_data_editor(
         ("trial", "trial_id", trial),
         ("text", "text_id", text_id),
     ):
-        _, raw, _ = metadata.grain_keys(grain)
+        raw = metadata.Grain(grain).raw_key
         state[raw] = pd.DataFrame({column: [value], "label": ["match"]})
         state[f"{grain}_metadata_id_column"] = (
             column if grain == "participant" else [column]
@@ -106,7 +106,7 @@ def test_raw_gaze_only_reader_and_text_reach_the_wizard_and_data_editor(
         state[f"{grain}_metadata_keep_fields"] = ["label"]
     metadata_editor.commit_deferred_metadata({"raw_gaze": raw_gaze})
     for grain in ("participant", "trial", "text"):
-        attached, _, _ = metadata.grain_keys(grain)
+        attached = metadata.Grain(grain).session_key
         assert len(state[attached].report.matched) == 1
         assert state[attached].report.is_clean
     readings = controls.metadata_readings(None, None, raw_gaze)

@@ -348,8 +348,6 @@ ignore = [
 "scanpath_studio/loading.py" = ["ANN", "PLR0913"]
 "scanpath_studio/measures.py" = ["ANN", "C901", "PLR0912", "PLR0913", "PLR0915"]
 "scanpath_studio/menu.py" = ["ANN"]
-"scanpath_studio/metadata.py" = ["ANN"]
-"scanpath_studio/metadata_editor.py" = ["ANN"]
 "scanpath_studio/model_scanpaths.py" = ["ANN", "PLR0913"]
 "scanpath_studio/multipart.py" = ["ANN", "C901", "PLR0912"]
 "scanpath_studio/onestop_shard.py" = ["FBT001"]
@@ -500,7 +498,6 @@ include = [
     "scanpath_studio/measures.py",
     "scanpath_studio/menu.py",
     "scanpath_studio/metadata.py",
-    "scanpath_studio/metadata_editor.py",
     "scanpath_studio/multipart.py",
     "scanpath_studio/panel_proof.py",
     "scanpath_studio/panel_proof_ui.py",

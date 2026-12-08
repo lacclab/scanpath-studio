@@ -247,11 +247,14 @@ Optional **separate** tables — one row per participant, per trial, or per text
 and siblings, `render --participant-metadata`). Their columns behave like fields
 in the data: trial filters (`filter_meta_*`, `filter_trialmeta_*`,
 `filter_textmeta_*` keys), chips, sorting, Data Inspection, and `metadata/*` in
-the export bundle.
+the export bundle. One implementation serves all three: a
+`metadata.MetadataTable` carries its `metadata.Grain`, and everything that
+differs by grain (its id candidates, session keys, loaded keys, join) hangs off
+the grain, so a caller loops over `Grain` instead of keeping three copies.
 
 **Never broadcast a metadata table onto the word/fixation frames.** A
 participant-grain constraint becomes a set of reader ids for the existing
-participant filter (`metadata.participants_matching`), and the only join is
+participant filter (`metadata.matching`), and the only join is
 `metadata.project` onto the small per-trial `combos` frame in `app.main`.
 Duplicate rows that *disagree* are dropped and reported, never resolved by
 taking the first. The tables belong to a dataset: the session keys hold the

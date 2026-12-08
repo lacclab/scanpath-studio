@@ -10355,9 +10355,17 @@ _FILTER_KEY_LABELS = {
     "filter_exc_tags": "Excluding tags",
 }
 
-#: The metadata filters' key stems (participant / trial / text grain), longest
-#: first so ``filter_meta_`` cannot claim a ``filter_metadata_…`` column.
-_METADATA_FILTER_STEMS = ("filter_trialmeta_", "filter_textmeta_", "filter_meta_")
+#: Each grain's metadata-filter key stem (:func:`metadata_filter_key`).
+_METADATA_FILTER_STEM = {
+    "participant": "filter_meta_",
+    "trial": "filter_trialmeta_",
+    "text": "filter_textmeta_",
+}
+#: The same stems, longest first so ``filter_meta_`` cannot claim a
+#: ``filter_metadata_…`` column.
+_METADATA_FILTER_STEMS = tuple(
+    sorted(_METADATA_FILTER_STEM.values(), key=len, reverse=True)
+)
 
 
 def active_filter_keys(trial_filters: dict, prefix: str = "") -> list[str]:
@@ -10618,19 +10626,13 @@ def _chip_field_options(words, fixations, trial_level: set) -> list[str]:
     for c in list(words.columns) + list(fixations.columns):
         if c in trial_level and c not in INTERNAL_COLUMNS:
             add(c)
-    # Participant-grain metadata is constant within a trial by
-    # construction, so it belongs in this list on exactly the same terms as a
-    # trial-level recorded column — no allowlist of its own.
-    for field in participant_metadata_fields():
-        add(field.name)
-    # And a trial-grain field is constant within a trial by
-    # definition, which is the property this list is for.
-    for field in trial_metadata_fields():
-        add(field.name)
-    # Text-grain metadata is constant within a trial by construction too — a
-    # text attribute (genre, difficulty) doesn't vary across the readers of it.
-    for field in text_metadata_fields():
-        add(field.name)
+    # Metadata at every grain is constant within a trial — a reader's, a
+    # trial's or a text's attribute does not vary inside one reading — so it
+    # belongs in this list on exactly the same terms as a trial-level recorded
+    # column, with no allowlist of its own.
+    for grain in _METADATA_FILTER_STEM:
+        for field in metadata_fields(grain):
+            add(field.name)
     cols.extend(SUMMARY_CHIP_FIELDS)
     return cols
 
@@ -10724,12 +10726,10 @@ def render_trial_chip_picker(
     signature = (
         tuple(words.columns),
         tuple(fixations.columns),
-        tuple(field.name for field in participant_metadata_fields()),
-        # Attaching or detaching the trial table changes the offered
-        # set the same way, so it belongs in the signature for the same reason.
-        tuple(field.name for field in trial_metadata_fields()),
-        # And the text table, the third grain — same reasoning again.
-        tuple(field.name for field in text_metadata_fields()),
+        *(
+            tuple(field.name for field in metadata_fields(grain))
+            for grain in _METADATA_FILTER_STEM
+        ),
     )
     available = _chip_field_options(
         words, fixations, cached_trial_level_columns(words, fixations)
@@ -11064,78 +11064,32 @@ def _numeric_filter_fields(
     return fields
 
 
-def metadata_filter_key(name: str, prefix: str = "") -> str:
-    """Session key of a participant-metadata filter.
+def metadata_filter_key(name: str, prefix: str = "", grain: str = "participant") -> str:
+    """Session key of a metadata filter, for one grain's field.
 
     Under the ``filter_`` prefix like every other trial filter, which is what
     gets it swept by *✕ Clear all filters*, mirrored into
     ``_trial_filters_raw``, and kept out of compare-mode B's namespace — all
     for free, rather than by teaching each of those about a new field kind.
+    Each grain has its own stem (``filter_meta_``, ``filter_trialmeta_``,
+    ``filter_textmeta_``): two tables may legitimately register the *same*
+    column name at different grains (a ``session`` column describing readers
+    and one describing trials), and a shared stem would collide them onto one
+    widget.
     """
-    return f"{prefix}filter_meta_{name}"
+    return f"{prefix}{_METADATA_FILTER_STEM[grain]}{name}"
 
 
-def trial_metadata_filter_key(name: str, prefix: str = "") -> str:
-    """Session key of a trial-metadata filter.
-
-    Its own ``filter_trialmeta_`` prefix rather than the participant table's
-    ``filter_meta_``:
-    the two tables may legitimately register the *same* column name at different
-    grains (a ``session`` column describing readers and one describing trials),
-    and a shared prefix would collide them onto one widget. Still under
-    ``filter_``, so *✕ Clear all filters*, the ``_trial_filters_raw`` mirror and
-    compare-mode B's namespace keep working without being taught about it.
-    """
-    return f"{prefix}filter_trialmeta_{name}"
-
-
-def text_metadata_filter_key(name: str, prefix: str = "") -> str:
-    """Session key of a text-metadata filter — the third grain.
-
-    Its own ``filter_textmeta_`` prefix, on the same reasoning as
-    ``trial_metadata_filter_key``: a table's column name may legitimately
-    collide with one at another grain, and a shared prefix would collide the
-    widgets. Still under ``filter_``, so the clear-all sweep, the
-    ``_trial_filters_raw`` mirror and compare-mode B's namespace keep working.
-    """
-    return f"{prefix}filter_textmeta_{name}"
-
-
-def participant_metadata_fields():
-    """The attached participant table's fields, or ``()`` when none."""
+def metadata_fields(grain: str) -> tuple:
+    """The attached ``grain`` table's fields, or ``()`` when none."""
     from scanpath_studio import metadata as md
 
-    attached = md.active()
-    return attached.fields if attached is not None else ()
-
-
-def trial_metadata_fields():
-    """The attached trial table's fields, or ``()`` when none."""
-    from scanpath_studio import metadata as md
-
-    attached = md.active_trials()
-    return attached.fields if attached is not None else ()
-
-
-def text_metadata_fields():
-    """The attached text table's fields, or ``()`` when none — third grain."""
-    from scanpath_studio import metadata as md
-
-    attached = md.active_texts()
+    attached = md.active(md.Grain(grain))
     return attached.fields if attached is not None else ()
 
 
 def _render_metadata_range(
-    host,
-    attached,
-    field,
-    key: str,
-    *,
-    noun: str,
-    table: str,
-    unknown: int,
-    prefix: str,
-    on_change,
+    host, field, key: str, summary: tuple, *, prefix: str, on_change
 ) -> None:
     """One numeric metadata field's filter, at any of the three grains.
 
@@ -11144,8 +11098,11 @@ def _render_metadata_range(
     Streamlit refuses a slider whose ends are equal, and the error would stop
     the whole Scanpath view (a one-row trial table, say) — so it is shown as
     that value, and its unknowns choice is the only narrowing it offers.
+    ``summary`` is the field's ``(extent, unknown count)``
+    (:func:`_metadata_numeric_summary`).
     """
-    extent = _metadata_numeric_summary(attached)[field.name][0]
+    extent, unknown = summary
+    noun = str(field.grain)
     if extent is None:
         st.session_state.pop(keep_unknown_key(key), None)
         return
@@ -11158,7 +11115,7 @@ def _render_metadata_range(
             max_value=high,
             key=key,
             on_change=on_change,
-            help=f"From your {table} table ({field.source}). Keep only {noun}s "
+            help=f"From your {noun} table ({field.source}). Keep only {noun}s "
             "whose value is in this range.",
         )
     else:
@@ -11193,31 +11150,45 @@ def _metadata_range_narrowing(attached, field, key: str, prefix: str):
     return None
 
 
-def _render_participant_metadata_filters(host, *, prefix: str, on_change) -> None:
-    """One control per registered participant-grain field.
+def _render_metadata_filters(
+    host, grain: str, frames: tuple | None = None, *, prefix: str, on_change
+) -> None:
+    """One control per registered field of ``grain``'s table.
 
-    A reader attribute narrows by **reader**, so these do not need the field to
-    exist on the words/fixations frames — `_compute_trial_filters` resolves the
-    selection to a set of participant ids and intersects it with the participant
-    filter. That is the whole reason the table never has to be broadcast.
+    A reader or text attribute narrows by **reader** or **text**, so these do
+    not need the field to exist on the words/fixations frames —
+    `_compute_trial_filters` resolves the selection to a set of ids and
+    intersects it with the participant filter or the "Narrow by → Text" slot.
+    That is the whole reason a table never has to be broadcast. A trial
+    attribute already *is* the grain the pool is keyed on, so its selection
+    resolves straight to ``(participant_id, trial_id)`` keys.
+
+    ``frames`` — the ``(words, fixations, raw_gaze)`` of the loaded pool —
+    make a trial table's *Keep unknown values* caption count readings; without
+    them the count is of the table's own keys.
     """
     from scanpath_studio import metadata as md
 
-    attached = md.attached_for("participant", prefix)
+    grain = md.Grain(grain)
+    attached = md.active(grain, prefix)
     if attached is None or not attached.fields:
         return
-    host.markdown("**By participant**")
+    keys = pool_key = None
+    if grain is md.Grain.TRIAL and frames is not None:
+
+        def keys() -> frozenset:
+            return metadata_reading_keys(*frames)
+
+        pool_key = tuple(frame_fingerprint(f) for f in frames)
+    host.markdown(f"**By {grain}**")
     for field in attached.fields:
-        key = metadata_filter_key(field.name, prefix)
+        key = metadata_filter_key(field.name, prefix, grain)
         if field.is_numeric:
             _render_metadata_range(
                 host,
-                attached,
                 field,
                 key,
-                noun="participant",
-                table="participant",
-                unknown=_metadata_numeric_summary(attached)[field.name][1],
+                _metadata_numeric_summary(attached, keys, pool_key)[field.name],
                 prefix=prefix,
                 on_change=on_change,
             )
@@ -11233,165 +11204,28 @@ def _render_participant_metadata_filters(host, *, prefix: str, on_change) -> Non
             options=options,
             key=key,
             on_change=on_change,
-            help=f"From your participant table ({field.source}).",
+            help=f"From your {grain} table ({field.source}).",
         )
 
 
-def _render_trial_metadata_filters(
-    host,
-    *,
-    prefix: str,
-    on_change,
-    keys: Callable[[], set] | None = None,
-    pool_key: tuple | None = None,
-) -> None:
-    """One control per registered trial-grain field.
+def _metadata_narrowing(
+    grain: str, prefix: str, recipe: dict, keys: Callable[[], set] | None = None
+) -> tuple:
+    """``(ids | None, widget keys)`` for ``grain``'s active metadata filters.
 
-    The mirror image of :func:`_render_participant_metadata_filters`, and
-    simpler: a trial attribute already *is* the grain
-    the pool is keyed on, so the selection resolves straight to
-    ``(participant_id, trial_id)`` keys with no reader indirection in between.
-
-    ``keys`` returns the loaded pool's ``(participant_id, trial_id)`` pairs, so
-    the *Keep unknown values* caption counts readings; without it the count is
-    of the table's own keys. ``pool_key`` identifies that pool (the frames'
-    fingerprints) for the cached count, so ``keys`` is called only on a miss.
+    The ids are reader ids, text ids, or ``(participant_id, trial_id)`` keys —
+    as the grain names its records. ``None`` means no constraint; an **empty
+    set** means a constraint nothing satisfies. The widget keys are the ones
+    that produced it, so the per-filter clear can reset the right controls.
+    ``keys`` returns the loaded pool's ``(participant_id, trial_id)`` pairs for
+    a trial table, called only when one is attached: it scans every frame, and
+    this runs on every rerun. A narrowing filter's predicates land in
+    ``recipe`` under the grain's name.
     """
     from scanpath_studio import metadata as md
 
-    attached = md.attached_for("trial", prefix)
-    if attached is None or not attached.fields:
-        return
-    host.markdown("**By trial**")
-    for field in attached.fields:
-        key = trial_metadata_filter_key(field.name, prefix)
-        if field.is_numeric:
-            _render_metadata_range(
-                host,
-                attached,
-                field,
-                key,
-                noun="trial",
-                table="trial",
-                unknown=_metadata_numeric_summary(attached, keys, pool_key)[field.name][
-                    1
-                ],
-                prefix=prefix,
-                on_change=on_change,
-            )
-            continue
-        options = md.trial_options_for(attached, field.name)
-        if len(options) <= 1:
-            continue
-        _seed_filter_widget(key, options, options, prefix=prefix)
-        _labeled(
-            host,
-            "multiselect",
-            field.label,
-            options=options,
-            key=key,
-            on_change=on_change,
-            help=f"From your trial table ({field.source}).",
-        )
-
-
-def _render_text_metadata_filters(host, *, prefix: str, on_change) -> None:
-    """One control per registered text-grain field — the third grain.
-
-    Flat, like :func:`_render_participant_metadata_filters` — a text attribute
-    narrows by **text**, so `_compute_trial_filters` resolves the selection to
-    a set of text ids and folds it into the existing "Narrow by → Text" slot
-    rather than a new one.
-    """
-    from scanpath_studio import metadata as md
-
-    attached = md.attached_for("text", prefix)
-    if attached is None or not attached.fields:
-        return
-    host.markdown("**By text**")
-    for field in attached.fields:
-        key = text_metadata_filter_key(field.name, prefix)
-        if field.is_numeric:
-            _render_metadata_range(
-                host,
-                attached,
-                field,
-                key,
-                noun="text",
-                table="text",
-                unknown=_metadata_numeric_summary(attached)[field.name][1],
-                prefix=prefix,
-                on_change=on_change,
-            )
-            continue
-        options = md.text_options_for(attached, field.name)
-        if len(options) <= 1:
-            continue
-        _seed_filter_widget(key, options, options, prefix=prefix)
-        _labeled(
-            host,
-            "multiselect",
-            field.label,
-            options=options,
-            key=key,
-            on_change=on_change,
-            help=f"From your text table ({field.source}).",
-        )
-
-
-def _text_metadata_narrowing(prefix: str, recipe: dict) -> tuple:
-    """``(text ids | None, widget keys)`` for the active text-metadata filters.
-
-    Flat-grain sibling of :func:`_participant_metadata_narrowing` — ``None``
-    means no constraint; an **empty set** means a constraint nothing satisfies.
-    """
-    from scanpath_studio import metadata as md
-
-    attached = md.attached_for("text", prefix)
-    if attached is None or not attached.fields:
-        return None, ()
-    selections: dict[str, list] = {}
-    ranges: dict[str, tuple] = {}
-    keep_unknown: dict[str, bool] = {}
-    keys: list = []
-    for field in attached.fields:
-        key = text_metadata_filter_key(field.name, prefix)
-        chosen = st.session_state.get(key)
-        if field.is_numeric:
-            narrowing = _metadata_range_narrowing(attached, field, key, prefix)
-            if narrowing is not None:
-                ranges[field.name], keep_unknown[field.name] = narrowing
-                keys.append(key)
-            continue
-        options = md.text_options_for(attached, field.name)
-        if chosen and len(chosen) < len(options):
-            selections[field.name] = list(chosen)
-            keys.append(key)
-    if keys:
-        recipe["text"] = {
-            "values": selections,
-            "ranges": ranges,
-            "keep_unknown": keep_unknown,
-            "id_column": list(attached.id_columns) or attached.text_column,
-        }
-    return (
-        md.texts_matching(attached, selections, ranges, keep_unknown=keep_unknown),
-        tuple(keys),
-    )
-
-
-def _trial_metadata_narrowing(prefix: str, keys, recipe: dict) -> tuple:
-    """``((participant_id, trial_id) keys | None, widget keys)``.
-
-    ``None`` means no constraint; an empty set means a constraint nothing
-    satisfies — the same three-way contract as
-    :func:`_participant_metadata_narrowing`, one grain down. ``keys`` is a
-    callable returning the loaded pool's keys, called only when a trial table
-    is attached: it scans every frame, and this runs on every rerun.
-    """
-    from scanpath_studio import metadata as md
-
-    attached = md.attached_for("trial", prefix)
+    grain = md.Grain(grain)
+    attached = md.active(grain, prefix)
     if attached is None or not attached.fields:
         return None, ()
     selections: dict[str, list] = {}
@@ -11399,7 +11233,7 @@ def _trial_metadata_narrowing(prefix: str, keys, recipe: dict) -> tuple:
     keep_unknown: dict[str, bool] = {}
     widget_keys: list = []
     for field in attached.fields:
-        key = trial_metadata_filter_key(field.name, prefix)
+        key = metadata_filter_key(field.name, prefix, grain)
         chosen = st.session_state.get(key)
         if field.is_numeric:
             narrowing = _metadata_range_narrowing(attached, field, key, prefix)
@@ -11407,24 +11241,41 @@ def _trial_metadata_narrowing(prefix: str, keys, recipe: dict) -> tuple:
                 ranges[field.name], keep_unknown[field.name] = narrowing
                 widget_keys.append(key)
             continue
-        options = md.trial_options_for(attached, field.name)
+        options = md.options_for(attached, field.name)
         if chosen and len(chosen) < len(options):
             selections[field.name] = list(chosen)
             widget_keys.append(key)
     if widget_keys:
-        recipe["trial"] = {
+        recipe[str(grain)] = {
             "values": selections,
             "ranges": ranges,
             "keep_unknown": keep_unknown,
-            "id_column": list(attached.id_columns) or attached.trial_column,
-            "participant_column": attached.participant_column,
+            **_recipe_id_columns(attached),
         }
     return (
-        md.trials_matching(
-            attached, selections, ranges, keys=keys(), keep_unknown=keep_unknown
+        md.matching(
+            attached,
+            selections,
+            ranges,
+            keys=keys() if keys is not None else None,
+            keep_unknown=keep_unknown,
         ),
         tuple(widget_keys),
     )
+
+
+def _recipe_id_columns(attached) -> dict:
+    """The id columns an analysis recipe names a metadata table's join by: one
+    participant column; the trial or text table's mapping, and the trial
+    table's reader column."""
+    from scanpath_studio import metadata as md
+
+    if attached.grain is md.Grain.PARTICIPANT:
+        return {"id_column": attached.id_column}
+    ids = {"id_column": list(attached.id_columns) or attached.id_column}
+    if attached.grain is md.Grain.TRIAL:
+        ids["participant_column"] = attached.participant_column
+    return ids
 
 
 def _seed_range_bounds(key: str, low: float, high: float, *, prefix: str) -> None:
@@ -11446,50 +11297,6 @@ def _seed_range_bounds(key: str, low: float, high: float, *, prefix: str) -> Non
         st.session_state[key] = (low, high)
 
 
-def _participant_metadata_narrowing(prefix: str, recipe: dict) -> tuple:
-    """``(reader ids | None, widget keys)`` for the active metadata filters.
-
-    ``None`` means no constraint; an **empty set** means a constraint nothing
-    satisfies. The keys are the widgets that produced it, so the per-filter
-    clear can reset the right controls.
-    """
-    from scanpath_studio import metadata as md
-
-    attached = md.attached_for("participant", prefix)
-    if attached is None or not attached.fields:
-        return None, ()
-    selections: dict[str, list] = {}
-    ranges: dict[str, tuple] = {}
-    keep_unknown: dict[str, bool] = {}
-    keys: list = []
-    for field in attached.fields:
-        key = metadata_filter_key(field.name, prefix)
-        chosen = st.session_state.get(key)
-        if field.is_numeric:
-            narrowing = _metadata_range_narrowing(attached, field, key, prefix)
-            if narrowing is not None:
-                ranges[field.name], keep_unknown[field.name] = narrowing
-                keys.append(key)
-            continue
-        options = md.options_for(attached, field.name)
-        if chosen and len(chosen) < len(options):
-            selections[field.name] = list(chosen)
-            keys.append(key)
-    if keys:
-        recipe["participant"] = {
-            "values": selections,
-            "ranges": ranges,
-            "keep_unknown": keep_unknown,
-            "id_column": attached.id_column,
-        }
-    return (
-        md.participants_matching(
-            attached, selections, ranges, keep_unknown=keep_unknown
-        ),
-        tuple(keys),
-    )
-
-
 def metadata_readings(words, fixations, raw_gaze=None) -> pd.DataFrame:
     """Recording identities for these frames, shared by metadata filters and tables."""
     from . import metadata as md
@@ -11502,6 +11309,21 @@ def metadata_readings(words, fixations, raw_gaze=None) -> pd.DataFrame:
         else "metadata_readings_without_samples",
         tuple(frame_fingerprint(f) for f in frames),
         lambda: md.recording_keys(*frames),
+        keep=2,
+    )
+
+
+def metadata_reading_keys(words, fixations, raw_gaze=None) -> frozenset:
+    """The ``(participant_id, trial_id)`` pairs of :func:`metadata_readings` —
+    the pool a trial table's filters resolve against, on every rerun."""
+    from . import metadata as md
+    from .data import frame_cache
+
+    frames = (fixations, words, raw_gaze)
+    return frame_cache(
+        "metadata_reading_keys",
+        tuple(frame_fingerprint(f) for f in frames),
+        lambda: frozenset(md.trial_keys(metadata_readings(words, fixations, raw_gaze))),
         keep=2,
     )
 
@@ -11522,7 +11344,7 @@ def _metadata_numeric_summary(
 
     names = tuple(f.name for f in attached.fields if f.is_numeric)
     table_key = (
-        type(attached).__name__,
+        str(attached.grain),
         frame_fingerprint(attached.frame),
         hash(attached.report),
         names,
@@ -11606,7 +11428,7 @@ def _compute_trial_filters(
     # replacement: an explicit reader pick still wins over the table.
     attachments = {}
     picked_participants = result["participants"]
-    by_metadata, meta_keys = _participant_metadata_narrowing(prefix, attachments)
+    by_metadata, meta_keys = _metadata_narrowing("participant", prefix, attachments)
     if by_metadata is not None:
         chosen = result["participants"]
         keep = by_metadata if chosen is None else by_metadata & {str(p) for p in chosen}
@@ -11628,10 +11450,11 @@ def _compute_trial_filters(
     # loaded pool so a trial-id-keyed table expands to every reading of that
     # trial, and so a numeric range keeps the trials the table never mentions
     # (the range filters' rule, one grain down).
-    by_trial, trial_keys_used = _trial_metadata_narrowing(
+    by_trial, trial_keys_used = _metadata_narrowing(
+        "trial",
         prefix,
-        lambda: md.trial_keys(metadata_readings(words, fixations, raw_gaze)),
         attachments,
+        lambda: metadata_reading_keys(words, fixations, raw_gaze),
     )
     if by_trial is not None:
         result["trial_keys"] = by_trial
@@ -11655,7 +11478,7 @@ def _compute_trial_filters(
         if by_picker is not None:
             result["metadata"][text_field] = by_picker
             result["metadata_keys"][text_field] = f"{prefix}filter_text_id"
-    by_text_meta, text_meta_keys = _text_metadata_narrowing(prefix, attachments)
+    by_text_meta, text_meta_keys = _metadata_narrowing("text", prefix, attachments)
     if by_text_meta is not None:
         allowed = md.readings_for_texts(
             metadata_readings(words, fixations, raw_gaze), by_text_meta
@@ -11899,8 +11722,6 @@ def render_trial_filters(
     sees it.
     """
 
-    from . import metadata as md
-
     def _apply() -> None:
         if _echoes_cleared_filter(prefix):
             return
@@ -11985,15 +11806,14 @@ def render_trial_filters(
                     help=field_help(col, names) or None,
                 )
 
-    _render_participant_metadata_filters(host, prefix=prefix, on_change=_apply)
-    _render_trial_metadata_filters(
-        host,
-        prefix=prefix,
-        on_change=_apply,
-        keys=lambda: md.trial_keys(metadata_readings(words, fixations, raw_gaze)),
-        pool_key=tuple(frame_fingerprint(f) for f in (words, fixations, raw_gaze)),
-    )
-    _render_text_metadata_filters(host, prefix=prefix, on_change=_apply)
+    for grain in ("participant", "trial", "text"):
+        _render_metadata_filters(
+            host,
+            grain,
+            (words, fixations, raw_gaze),
+            prefix=prefix,
+            on_change=_apply,
+        )
 
     # The annotation filters are trial level: they read the trial's own star
     # and tags, never a screen's (`annotations.select_keys`), so the picker
@@ -12076,11 +11896,11 @@ def render_trial_filters(
         + [_range_filter_key(c, prefix) for c in numeric_fields]
         # Mirrored like any other filter, so a metadata narrowing
         # survives a run where the popover didn't render.
-        + [metadata_filter_key(f.name, prefix) for f in participant_metadata_fields()]
-        # Same reason, one grain down.
-        + [trial_metadata_filter_key(f.name, prefix) for f in trial_metadata_fields()]
-        # And the text table, the third grain — same reasoning again.
-        + [text_metadata_filter_key(f.name, prefix) for f in text_metadata_fields()]
+        + [
+            metadata_filter_key(f.name, prefix, grain)
+            for grain in _METADATA_FILTER_STEM
+            for f in metadata_fields(grain)
+        ]
     )
     # Each range's *Keep unknown values* choice, for the same reason as the
     # range itself.

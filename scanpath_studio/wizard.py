@@ -135,12 +135,7 @@ from .experimental_setup import (
 )
 from .fields import row_label, switch, tooltip
 from .menu import view_label
-from .metadata_editor import (
-    commit_deferred_metadata,
-    render_participant_metadata_section,
-    render_text_metadata_section,
-    render_trial_metadata_section,
-)
+from .metadata_editor import commit_deferred_metadata, render_metadata_section
 from .persistence import is_loopback_url, persistence_enabled
 from .reruns import rerun
 from .styles import mapping_menu_css
@@ -4565,30 +4560,25 @@ def _render_data_setup(active: bool) -> _UploadResult:
 
         from scanpath_studio import metadata as metadata_mod
 
-        def _meta_row(slug, renderer):
-            block = meta_host.container(key=f"wiz_map_block_meta_{slug}")
+        for grain in metadata_mod.Grain:
+            if grain is not metadata_mod.Grain.PARTICIPANT:
+                meta_host.markdown(
+                    '<div class="sps-wiz-blockgap"></div>', unsafe_allow_html=True
+                )
+            block = meta_host.container(key=f"wiz_map_block_meta_{grain}")
             row = block.columns(_META_ROW_W, gap="small")
             # What the table is for, until one is attached.
-            if not st.session_state.get(metadata_mod.upload_key(slug)):
-                row[1].caption(META_ROW_CAPTIONS[slug])
+            if not st.session_state.get(metadata_mod.upload_key(grain)):
+                row[1].caption(META_ROW_CAPTIONS[grain])
             # The wizard matches metadata once, after normalization has settled
             # composite IDs and the readings contributed by all three tables.
-            renderer(
+            render_metadata_section(
+                grain,
                 None,
                 host=row[1],
                 live_join=False,
-                upload_host=row[0].container(key=f"wiz_map_upload_meta_{slug}"),
+                upload_host=row[0].container(key=f"wiz_map_upload_meta_{grain}"),
             )
-
-        _meta_row("participant", render_participant_metadata_section)
-        meta_host.markdown(
-            '<div class="sps-wiz-blockgap"></div>', unsafe_allow_html=True
-        )
-        _meta_row("trial", render_trial_metadata_section)
-        meta_host.markdown(
-            '<div class="sps-wiz-blockgap"></div>', unsafe_allow_html=True
-        )
-        _meta_row("text", render_text_metadata_section)
 
     # === Data tables & column mapping: per-table upload + mapping rows ================
 

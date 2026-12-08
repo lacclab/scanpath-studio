@@ -1889,24 +1889,22 @@ def _metadata_fields(attached, key: str, grain: str) -> tuple[str, ...] | None:
     return None if selection is None else tuple(current)
 
 
-def _render_metadata_field_picker(key_prefix: str):
+#: Each grain's stem in its export field picker's widget key.
+_FIELD_PICKER_STEMS = {
+    "participant": "meta",
+    "trial": "trial_meta",
+    "text": "text_meta",
+}
+
+
+def _render_metadata_field_picker(
+    key_prefix: str, grain: str
+) -> tuple[str, ...] | None:
+    """The export's field picker for one grain's attached metadata table."""
     from scanpath_studio import metadata as md
 
-    return _metadata_fields(md.active(), f"{key_prefix}_meta_fields", "participant")
-
-
-def _render_trial_metadata_field_picker(key_prefix: str):
-    from scanpath_studio import metadata as md
-
-    return _metadata_fields(
-        md.active_trials(), f"{key_prefix}_trial_meta_fields", "trial"
-    )
-
-
-def _render_text_metadata_field_picker(key_prefix: str):
-    from scanpath_studio import metadata as md
-
-    return _metadata_fields(md.active_texts(), f"{key_prefix}_text_meta_fields", "text")
+    key = f"{key_prefix}_{_FIELD_PICKER_STEMS[grain]}_fields"
+    return _metadata_fields(md.active(md.Grain(grain)), key, grain)
 
 
 def _render_naming_options(
@@ -2258,9 +2256,10 @@ def render_export_options(
             table_format = str(st.session_state.get(f"{key_prefix}_fmt", "csv"))
             combine_trials = bool(st.session_state.get(f"{key_prefix}_combine", False))
 
-        metadata_fields = _render_metadata_field_picker(key_prefix)
-        trial_metadata_fields = _render_trial_metadata_field_picker(key_prefix)
-        text_metadata_fields = _render_text_metadata_field_picker(key_prefix)
+        metadata_fields, trial_metadata_fields, text_metadata_fields = (
+            _render_metadata_field_picker(key_prefix, grain)
+            for grain in _FIELD_PICKER_STEMS
+        )
         naming_slot = st.container()
         if title_pattern or caption_pattern:
             st.caption(

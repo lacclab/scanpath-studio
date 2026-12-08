@@ -274,7 +274,7 @@ def is_restored(session, grain: str) -> bool:
     """Whether ``grain``'s attached metadata table came back with no uploaded
     file behind it (`metadata.mark_restored`). The membership form works on
     ``AppTest.session_state`` as well as on a dict."""
-    file_key = md.grain_keys(grain)[2]
+    file_key = md.Grain(grain).file_key
     return file_key in session and session[file_key] == md.RESTORED_FILE_SIGNATURE
 
 

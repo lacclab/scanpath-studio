@@ -318,7 +318,7 @@ class TestTrialFilterFlow:
         assert len(_trial_ids(at)) == DEMO_TRIALS_IN_PICKER
 
         # (1) Condition filter: keep only the advanced-level readings.
-        difficulty = at.multiselect(key="filter_difficulty_level")
+        difficulty = at.multiselect(key=editor_key(at, "filter_difficulty_level"))
         assert sorted(difficulty.options) == ["Adv", "Ele"]
         difficulty.set_value(["Adv"])
         at.run(timeout=60)
@@ -368,7 +368,7 @@ class TestTrialFilterFlow:
         saved_store = dict(store)
         at = _boot()
         at.session_state["trial_annotations"] = saved_store
-        at.checkbox(key="filter_favorites").check()
+        at.checkbox(key=editor_key(at, "filter_favorites")).check()
         at.run(timeout=60)
         _clean(at, "after the favorites filter:")
         assert at.session_state["_trial_filters"].annotations == {
@@ -387,7 +387,7 @@ class TestTrialFilterFlow:
         at = _boot(synthetic=True)
         assert _trial_ids(at) == ["synthetic_2line_demo"]
 
-        at.checkbox(key="filter_favorites").check()
+        at.checkbox(key=editor_key(at, "filter_favorites")).check()
         at.run(timeout=60)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         assert at.error == [], f"st.error calls: {[e.value for e in at.error]}"
@@ -416,7 +416,7 @@ class TestTrialFilterFlow:
 
     def test_clear_all_filters_resets_every_widget(self):
         at = _boot(synthetic=True)
-        at.checkbox(key="filter_favorites").check()
+        at.checkbox(key=editor_key(at, "filter_favorites")).check()
         at.run(timeout=60)
         clear = [b for b in at.button if b.key == "clear_all_trial_filters"]
         assert clear
@@ -474,7 +474,7 @@ class TestBulkExportFlow:
         at = _boot(subtab=SUBTAB_EXPORT)
         tabular = at.pills(key="bulk_export_tabular")
         assert "Mega-table" not in tabular.options
-        at.multiselect(key="filter_participants").set_value(["l7_183"])
+        at.multiselect(key=editor_key(at, "filter_participants")).set_value(["l7_183"])
         at.pills(key="bulk_export_figfmts").set_value([])
         tabular.set_value(["Fixations"])
         at.run(timeout=60)
@@ -558,7 +558,7 @@ class TestBulkExportFlow:
         )
 
         # Narrow to one reader — the export's default scope is the filtered pool.
-        participants = at.multiselect(key="filter_participants")
+        participants = at.multiselect(key=editor_key(at, "filter_participants"))
         participants.set_value(["l7_183"])
         at.run(timeout=60)
         _clean(at, "after narrowing to one participant:")
@@ -1029,7 +1029,9 @@ class TestRecoveryCachePanelFlow:
         at = AppTest.from_file(APP_SCRIPT)
         at.run(timeout=90)
         _clean(at, "first session:")
-        readers = list(at.multiselect(key="filter_participants").options)
+        readers = list(
+            at.multiselect(key=editor_key(at, "filter_participants")).options
+        )
         languages = ["Hebrew"] + ["English"] * (len(readers) - 1)
         attached = md.Grain.PARTICIPANT.build(
             pd.DataFrame({"participant_id": readers, "native_language": languages}),

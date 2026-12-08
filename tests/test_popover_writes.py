@@ -1,14 +1,4 @@
-"""A server-side write to a popover widget's key goes through `write_through`.
-
-A widget inside an ``st.popover`` is mounted in the browser only while its
-popover is open. Once it has been open, the browser sends back the value it
-last showed on every rerun, so a one-off write made while the popover is closed
-holds for one run and then snaps back (`controls.write_through`). A plain
-write is safe only when the script repeats it on every run before the widget
-draws, or when the widget is mounted as the write lands — and, for a widget
-with an ``on_change``, only when that callback cannot act on the echo: the
-browser's old value differs from the one the server wrote, so Streamlit runs
-the callback before the script re-derives anything.
+"""A late input from a closed popover cannot overwrite a programmatic change.
 
 Which keys live in a popover is read from the running app, in every view,
 subtab and mode that draws a popover. Every plain assignment to session state
@@ -83,11 +73,6 @@ def _states() -> list[tuple[str, dict, str]]:
 #: Plain writes to a popover key: ``module.function`` → the keys it writes,
 #: and why the browser's echo cannot undo them.
 ALLOWED = {
-    "controls.render_trial_filters": (
-        {"filter_favorites", "cmpfilter_favorites"},
-        "seeds the favorites switch only while its key is absent, so the "
-        "browser has no value of its own to send back",
-    ),
     "plot_navigation._open_setting": (
         {"plot_filter_readings"},
         "the setting finder's callback opens the menu and section holding the "
@@ -232,14 +217,18 @@ def _direct_writes(popover: frozenset[str]) -> dict[str, set[str]]:
 @pytest.mark.timeout(600)
 def test_a_write_to_a_popover_widget_holds_against_its_echo():
     """Every plain write to a popover widget's key is listed: with why the
-    browser's echo cannot undo it, or as a known hazard. Any other goes
-    through `write_through`."""
+    browser's echo cannot undo it, or as a known hazard. Other settings use a separate editor key."""
     popover = _popover_keys()
     # A broken walk would find no keys and pass everything below.
     assert any(key.startswith("_global_show_saccade_arrows_") for key in popover)
     assert any(key.startswith("_cmp0_") for key in popover)
     assert any(key.startswith("_anim_quality__w") for key in popover)
 
+    # A preset or a settings file writes the figure model directly. No
+    # popover may send a native widget value on one of those same keys.
+    from scanpath_studio.presets import is_design_key
+
+    assert not {key for key in popover if is_design_key(key)}
     writes = _direct_writes(popover)
     unlisted = {
         where: sorted(keys - _listed(where))
@@ -249,7 +238,7 @@ def test_a_write_to_a_popover_widget_holds_against_its_echo():
     assert not unlisted, (
         "these write a popover widget's key directly. Once its popover has "
         "been open, the browser sends the old value back on the next rerun, so "
-        "the write snaps back: use `controls.write_through`, or list the key in "
+        "the write snaps back: use a model editor, or list the key in "
         f"ALLOWED with why it holds: {unlisted}"
     )
     stale = sorted(

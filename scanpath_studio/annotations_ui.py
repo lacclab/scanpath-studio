@@ -41,7 +41,6 @@ from .annotations import (
 )
 from .constants import ICONS, md_literal, upload_limit_mb
 from .fields import PANEL_LABEL_W, panel_field, row_label
-from .reruns import rerun
 
 if TYPE_CHECKING:
     from streamlit.delta_generator import DeltaGenerator
@@ -467,11 +466,11 @@ def _review_import(dataset_name: str, open_trials: frozenset[tuple[str, str]]) -
         current.update(accepted)
         st.session_state.pop("_annotation_import_preview", None)
         _refresh_dataset_widgets(f"Imported {_plural(len(accepted), 'annotation')}.")
-        rerun()
+        st.rerun()
     if cancel.button("Cancel import", key=_dataset_widget_key("cancel")):
         st.session_state.pop("_annotation_import_preview", None)
         _refresh_dataset_widgets("Import canceled.")
-        rerun()
+        st.rerun()
 
 
 #: Cell text of a row's **Open** button — `ButtonColumn` takes its label from

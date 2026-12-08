@@ -15,7 +15,6 @@ import pandas as pd
 import streamlit as st
 from plotly.colors import get_colorscale
 from streamlit.errors import StreamlitAPIException
-from streamlit.runtime.scriptrunner import get_script_run_ctx
 from streamlit_sortables import sort_items
 
 from . import chart_axes as charts
@@ -160,7 +159,6 @@ from .figure_fields import bounds as field_bounds
 from .figure_fields import default as field_default
 from .figure_mode import Mode
 from .plot_navigation import detail_section, render_setting_finder
-from .reruns import rerun
 from .session_keys import (
     COMPARE_IDENTITY_STATE_KEY,
     COMPARE_SOURCE_STATE_KEY,
@@ -184,7 +182,6 @@ from .widget_model import (
     ModelMenu,
     begin_widget_render,
     edit_model,
-    model_keys,
     retire_model_editor,
 )
 
@@ -390,42 +387,10 @@ def _popover_rows(slug: str) -> Generator[Form]:
     for every popover.
     """
     with (
-        _menu_draws_pending_writes(slug),
         _using(replace(_form(), label_w=_POPOVER_LABEL_W)) as form,
         st.container(key=f"rail_rows_{slug}"),
     ):
         yield form
-
-
-@contextmanager
-def _menu_draws_pending_writes(slug: str):
-    """Remember which menu draws each pending value (`write_through`) inside.
-
-    The menu's open event and the user's first edit can reach the server
-    together on the next run, so `reassert_pending_writes` releases the value
-    of a menu that is open. `_popover_rows` does this for a menu's own rows;
-    rows drawn into a menu's container after its block has closed need it
-    around them too.
-    """
-    pending = st.session_state.get(_PENDING_WRITES_KEY)
-    ctx = get_script_run_ctx() if pending else None
-    drawn = ctx.shared.widget_user_keys_this_run if ctx else None
-    waiting = [key for key in pending if key not in drawn] if drawn is not None else []
-    yield
-    if waiting:
-        section = slug.split("_", 1)[0]
-        menu_key = (
-            "split_mode_compare_popover"
-            if section == "compare"
-            else f"plot_menu_{section}"
-        )
-        is_open = st.session_state.get(menu_key)
-        for key in waiting:
-            if key in drawn and key in pending:
-                if is_open:
-                    pending.pop(key)
-                else:
-                    pending[key].popover_key = menu_key
 
 
 def plot_popover_on_change() -> str:
@@ -1557,192 +1522,9 @@ def _apply_view_preset(
         raise ValueError(f"Unknown design preset: {name}")
 
     ss = st.session_state
-    before = design_state()
-    # Callbacks receive the browser's values before the script reconciles
-    # closed popovers. Snapshot the design that was actually on screen.
-    _reassert_in_callback()
     kept = {key: ss[key] for key in keep if key in ss}
-    try:
-        _apply_view_preset_state(ss, name, saved)
-        ss.update(kept)
-    finally:
-        _hold_view_writes(ss, before)
-
-
-def _hold_view_writes(
-    ss, before: dict, *, defaults_pending: bool = True, in_callback: bool = True
-) -> None:
-    """Hold every value a design preset changed in a popover (see `write_through`).
-
-    A popover widget the user has opened keeps echoing the value it last
-    showed, so a preset's write to it (Saccades ▾ → Arc, Fixations ▾ → Snap,
-    the defaults a preset resets to) would hold for one run and snap back. So
-    each changed value goes through `write_through`, against the value it
-    replaced: what the browser sent with the click.
-
-    Two kinds of key are left alone. The dataset-seeded keys: the rerun seeds
-    them from the data, and holding the static default would overwrite that.
-    And the keys drawn outside every popover (`_MOUNTED_VIEW_KEYS`): the
-    browser has those widgets on screen, so it takes the plain write, and a
-    hold would read the user flipping one back as that echo and undo it.
-    """
-    plain = _UNDRAWN_VIEW_KEYS | _MOUNTED_VIEW_KEYS | model_keys()
-    for key, old in before.items():
-        # No widget draws these keys, so nothing echoes them; a hold would
-        # only read a later pick equal to the old value as an echo and undo it.
-        if key in plain or key not in ss:
-            continue
-        if key in _SEEDED_VIEW_KEYS and defaults_pending:
-            continue  # a design callback has not re-seeded from the dataset yet
-        if _write_match_key(ss[key]) != _write_match_key(old):
-            write_through(key, ss[key], shown=old, in_callback=in_callback)
-        elif key in (pending := ss.get(_PENDING_WRITES_KEY, {})):
-            # The new design agrees with the browser. A hold for the
-            # previous design would overwrite it when the script starts.
-            pending.pop(key)
-
-
-def design_state() -> dict:
-    """The plot settings a design records (`presets.is_design_key`), as they are now:
-    what `hold_script_writes` compares against."""
-    ss = st.session_state
-    return {key: deepcopy(ss[key]) for key in list(ss) if presets.is_design_key(key)}
-
-
-def hold_script_writes(before: dict) -> None:
-    """Hold the plot settings the script changed since ``before`` (a
-    `design_state`) against a closed popover's echo (see `write_through`).
-
-    For writes made in the script before the widgets draw, such as a settings
-    file's. By then `reassert_pending_writes` has put back any held value, so
-    the browser shows what an earlier hold recorded, not what ``before`` has;
-    a key the script left as it was keeps its hold. The browser answers on the
-    next run; a rerun the script starts first goes through `reruns.rerun`,
-    which keeps the holds for it. Keys no widget draws, and keys drawn outside
-    every popover, are written plainly, as in `_hold_view_writes`.
-    """
-    ss = st.session_state
-    pending = ss.get(_PENDING_WRITES_KEY) or {}
-    plain = _UNDRAWN_VIEW_KEYS | _MOUNTED_VIEW_KEYS | model_keys()
-    for key, old in before.items():
-        if key in plain or key not in ss:
-            continue
-        if _write_match_key(ss[key]) == _write_match_key(old):
-            continue
-        earlier = pending.get(key)
-        shown = earlier.stale_echo if earlier is not None else old
-        write_through(key, ss[key], shown=shown, in_callback=False)
-
-
-def keep_holds_through_rerun() -> None:
-    """Keep the held writes through a rerun the script starts itself.
-
-    `reassert_pending_writes` reads a held key that still has its written value
-    as the browser having taken it, and ends the hold. A rerun the script
-    starts (`st.rerun()`, `st.switch_page`) brings no values from the browser,
-    so every hold would read that way and end before the browser's echo
-    arrives. Marked, the next run keeps a hold whose key has its written value
-    instead of ending it, and checks any other value as always: a value the
-    user picked ends the hold.
-
-    A dialog's or fragment's run is not marked: no hold was re-applied in it,
-    so the values in place are the browser's own, an echo or the written value
-    it already shows, and the next run's check reads them right."""
-    ctx = get_script_run_ctx()
-    if ctx is not None and ctx.fragment_ids_this_run:
-        return
-    for write in (st.session_state.get(_PENDING_WRITES_KEY) or {}).values():
-        write.through_rerun = True
-
-
-def _reassert_in_callback() -> None:
-    """`reassert_pending_writes`, for a callback about to write over the
-    browser's values. It puts each held value back; the run's own reassert,
-    with no newer values from the browser, would then read them as taken and
-    end every hold the callback does not write again, so they are kept for it
-    (`keep_holds_through_rerun`)."""
-    reassert_pending_writes()
-    keep_holds_through_rerun()
-
-
-#: Design keys no widget draws, which `_hold_view_writes` and
-#: `hold_script_writes` write plainly, never held. The
-#: palette name is derived from the colours (the rail's tiles hold no value);
-#: the highlight style, the replay's quality and the typeface are shown through
-#: shadows (`shadow_widget_key`), whose own keys move instead; the screen's
-#: size and geometry come from the dataset's recording setup, which no widget
-#: on the rail edits. `tests/test_viz_palette.py` checks that no widget draws
-#: them.
-_UNDRAWN_VIEW_KEYS = frozenset(
-    {
-        "global_palette",
-        "global_show_coordinate_grid",
-        "global_coordinate_grid_auto",
-        "global_coordinate_grid_spacing",
-        "global_coordinate_grid_font_size",
-        "global_show_title",
-        "global_show_caption",
-        "global_title_pattern",
-        "global_caption_pattern",
-        "global_show_credit",
-        "global_title_font_size",
-        "global_caption_font_size",
-        "global_caption_color",
-        "global_illustration_label",
-        "global_illustration_text",
-        "global_show_compare_legend",
-        "global_saccade_type_legend",
-        "global_show_color_legend",
-        "global_duration_size_legend",
-        "global_show_highlight_legend",
-        *(
-            f"global_legend_{kind}_{field}"
-            for kind in LEGEND_KINDS
-            for field in ("position", "arrangement", "size")
-        ),
-        "global_fixation_hover_fields",
-        "global_word_hover_fields",
-        "global_critical_span_style",
-        "global_anim_quality",
-        "global_font_family",
-        "global_canvas_width",
-        "global_canvas_height",
-        "global_monitor_width_mm",
-        "global_viewing_distance_mm",
-        "global_display_dpi",
-    }
-)
-
-#: Keys `app.seed_canvas_state` / the font and raw-gaze seeding refill after a
-#: preset clears their guards — see `_hold_view_writes`.
-_SEEDED_VIEW_KEYS = frozenset(
-    {
-        "global_canvas_width",
-        "global_canvas_height",
-        "global_base_font_size",
-        "global_font_family",
-        "global_scale_text_to_boxes",
-        "global_show_raw_gaze",
-    }
-)
-
-#: Plot settings whose widgets are drawn outside every popover: the rail's
-#: Animation and Compare switches and
-#: the preprocessing controls. They are mounted whenever a design is picked
-#: (Essentials hides the rail's rows with CSS, which keeps them mounted), so
-#: `_hold_view_writes` writes them plainly. `tests/test_viz_palette.py`
-#: checks the set against the widgets the app draws.
-_MOUNTED_VIEW_KEYS = frozenset(
-    {
-        SINGLE_ANIMATE,
-        SINGLE_COMPARE_TOGGLE,
-        "global_preproc_enabled",
-        "global_preproc_short_policy",
-        "global_preproc_short_threshold_ms",
-        "global_preproc_merge_distance_chars",
-        "global_preproc_blink_adjacent",
-    }
-)
+    _apply_view_preset_state(ss, name, saved)
+    ss.update(kept)
 
 
 def _apply_view_preset_state(ss, name: str, saved: dict) -> None:
@@ -1902,10 +1684,10 @@ def _design_delete_dialog(name: str) -> None:
     ):
         delete_design_preset(name)
         dialogs.close()
-        rerun(scope="app")
+        st.rerun(scope="app")
     if no.button("Cancel", key="design_delete_cancel", width="stretch"):
         dialogs.close()
-        rerun(scope="app")
+        st.rerun(scope="app")
 
 
 #: The 💾 dialog's name field and its *replace* pick — the draft that closing
@@ -2005,13 +1787,13 @@ def _design_save_dialog() -> None:
         )
     if cancel:
         _close_design_save_dialog()
-        rerun(scope="app")
+        st.rerun(scope="app")
     if save:
         if not save_design_preset(name or ""):
             st.error("Give the preset a name first.")
         else:
             _close_design_save_dialog()
-            rerun(scope="app")
+            st.rerun(scope="app")
 
 
 def _render_design_rename(row, name: str) -> None:
@@ -2252,7 +2034,7 @@ def _initial_plot_design(current: dict) -> str:
         if raw_default:
             expected[_RAW_GAZE_LAYER] = True
         if all(
-            _write_match_key(value) == _write_match_key(expected[key])
+            _palette_match_key(value) == _palette_match_key(expected[key])
             for key, value in current.items()
             if key in expected
             and key != "global_palette"
@@ -2685,7 +2467,7 @@ def apply_palette(name: str) -> None:
         return
     preset = presets.Preset.palette(name)
     ss = st.session_state
-    preset.apply(ss, write=write_through)
+    preset.apply(ss)
     # Picking colours on a stock view preserves the previous Custom snapshot.
     baseline = ss.get(_QUICK_VIEW_APPLIED_STATE)
     if ss.get(_QUICK_VIEW_SELECTION_KEY) in presets.VIEW_SETTINGS and isinstance(
@@ -2698,149 +2480,29 @@ def apply_palette(name: str) -> None:
         }
 
 
-@dataclass
-class _PendingWidgetWrite:
-    """A programmatic value held while its unmounted widget echoes an older value."""
-
-    value: object
-    stale_echo: object
-    fresh: bool  # The script run that made the write hasn't started yet.
-    popover_key: str | None = None
-    #: The next run is one the script started itself (`keep_holds_through_rerun`).
-    through_rerun: bool = False
-
-
-_PENDING_WRITES_KEY = "_pending_widget_writes"
-#: ``stale_echo`` when the key held no value as it was written — its widget
-#: was not drawn on the last run, or the same callback cleared the key first.
-#: The first value the browser sends after the write is taken as the echo.
-_ECHO_UNKNOWN = "\x00unknown"
-#: `write_through`'s default ``shown``: the value the key holds as it writes.
-_SHOWN_IN_STATE = object()
-
-
-def _write_match_key(value):
-    """Normalize a widget value for comparison: pickers hand back lowercase hex,
-    sliders tuples where the stored value is a list."""
-    if isinstance(value, tuple):
-        return [_write_match_key(v) for v in value]
-    if isinstance(value, list):
-        return [_write_match_key(v) for v in value]
-    return _palette_match_key(value)
-
-
-def write_through(
-    key: str, value, *, shown=_SHOWN_IN_STATE, in_callback: bool = True
-) -> None:
-    """Write ``value`` to a widget's key so that a closed popover cannot undo it.
-
-    A widget inside an ``st.popover`` is mounted in the browser only
-    while the popover is open. Once it has been open, the browser remembers the
-    value it showed and sends that value back on every rerun; a programmatic
-    write made while the popover is closed reaches no mounted widget, so it
-    holds for one run and the next rerun puts the remembered value back (a
-    palette applied after Fixations ▾ has been opened would not stick).
-
-    Record the value the browser last showed alongside the write. A callback
-    can read it from the key, or pass ``shown`` if it already changed the key.
-    `reassert_pending_writes` holds the write while the browser keeps echoing
-    that value from a closed menu. Opening a tracked menu mounts its widgets
-    with their restored values, so a click that returns to the old value is
-    accepted immediately. A widget that is always mounted takes a plain write.
-
-    A reset can resolve dataset defaults only in the script, before the
-    widgets render. In that case the next run is already the browser's reply.
-    """
-    ss = st.session_state
-    pending = dict(ss.get(_PENDING_WRITES_KEY) or {})
-    earlier = pending.get(key)
-    if earlier is not None and earlier.fresh:
-        # Written already in this run's callbacks: the browser's value is the
-        # one that write recorded, not the value it put in the key.
-        stale = earlier.stale_echo
-    elif shown is not _SHOWN_IN_STATE:
-        stale = deepcopy(shown)
-    else:
-        stale = deepcopy(ss[key]) if key in ss else _ECHO_UNKNOWN
-    ss[key] = value
-    pending[key] = _PendingWidgetWrite(deepcopy(value), stale, in_callback)
-    ss[_PENDING_WRITES_KEY] = pending
-
-
-def reassert_pending_writes() -> None:
-    """Re-apply `write_through` writes the browser has not taken yet.
-
-    Runs at the top of every script run, before any widget is built. While the
-    browser keeps sending a closed widget's value from before the write, the
-    write is repeated. Opening the menu or sending another value ends the hold.
-    A write with an unknown echo (`_ECHO_UNKNOWN`) takes the first value sent
-    after it.
-    """
-    ss = st.session_state
-    pending = ss.get(_PENDING_WRITES_KEY)
-    if not pending:
-        return
-    kept = {}
-    plain = model_keys()
-    for key, write in pending.items():
-        if key in plain:
-            continue
-        through_rerun, write.through_rerun = write.through_rerun, False
-        if write.fresh:
-            # The run the callback wrote in: the write itself is what reads
-            # back, and the browser has not answered yet.
-            write.fresh = False
-            kept[key] = write
-            continue
-        if write.popover_key and ss.get(write.popover_key):
-            # Opening mounts the value we sent. A click on that widget can
-            # arrive with the open event, even when it picks the old value.
-            continue
-        current = _write_match_key(ss.get(key))
-        if current == _write_match_key(write.value):
-            if through_rerun:
-                # A run the script started: nothing came from the browser,
-                # so the value in place is ours, not its answer.
-                kept[key] = write
-            continue  # otherwise the browser has it
-        if write.stale_echo == _ECHO_UNKNOWN:
-            write.stale_echo = deepcopy(ss.get(key))
-        elif current != _write_match_key(write.stale_echo):
-            continue  # the user picked something else
-        ss[key] = deepcopy(write.value)
-        kept[key] = write
-    if kept:
-        ss[_PENDING_WRITES_KEY] = kept
-    else:
-        ss.pop(_PENDING_WRITES_KEY, None)
-
-
-def echoes_a_held_write(*keys: str) -> bool:
-    """Whether a key's value is a closed popover's echo of what its widget
-    showed before a `write_through` that is still held, not the user's change.
-
-    A widget's ``on_change`` runs on that echo before the script starts, and
-    so before `reassert_pending_writes` puts the write back. A callback that
-    acted on the echo would undo the write by other means (a preset's name, a
-    derived setting), so it returns when this is true and the hold restores
-    the written value."""
-    ss = st.session_state
-    pending = ss.get(_PENDING_WRITES_KEY) or {}
-    for key in keys:
-        write = pending.get(key)
-        if write is None or write.fresh or write.stale_echo == _ECHO_UNKNOWN:
-            continue
-        if write.popover_key and ss.get(write.popover_key):
-            continue  # its menu is open: the widget is mounted, the value a pick
-        shown = _write_match_key(ss.get(key))
-        if shown == _write_match_key(write.stale_echo):
-            return True
-    return False
-
-
 def _palette_match_key(value):
-    """Normalize a colour for comparison — the pickers hand back lowercase hex."""
+    """Compare design values across JSON arrays, slider tuples and colour picker hex."""
+    if isinstance(value, (tuple, list)):
+        return tuple(_palette_match_key(item) for item in value)
     return value.lower() if isinstance(value, str) and value.startswith("#") else value
+
+
+_PALETTE_STYLE_KEYS = tuple(
+    sorted(
+        {
+            key
+            for name in PALETTES
+            for key in presets.palette_state(name, include_compare=True)
+        }
+    )
+)
+
+
+def _palette_style() -> tuple:
+    """All settings the palette picker would replace, including custom colours."""
+    return tuple(
+        _palette_match_key(st.session_state.get(key)) for key in _PALETTE_STYLE_KEYS
+    )
 
 
 def _active_palette() -> str | None:
@@ -4221,7 +3883,8 @@ def _drop_stale_multi(state_key: str, options: list) -> None:
     """Keep only still-valid values in a persisted multiselect list."""
     value = st.session_state.get(state_key)
     if isinstance(value, (list, tuple)):
-        filtered = [item for item in value if item in options]
+        allowed = set(options)
+        filtered = [item for item in value if item in allowed]
         if list(value) != filtered:
             st.session_state[state_key] = filtered
     elif value is not None:
@@ -4561,11 +4224,17 @@ def _colorscale_picker(
     pick_key = shadow_widget_key(f"{key}_pick", displayed, seed=False)
 
     def apply_scale() -> None:
-        if disabled or _shadow_key_missing(pick_key):
+        live = st.session_state.get(key)
+        if follow is not None and not live:
+            live = (
+                st.session_state.get("global_heatmap_colorscale")
+                or DEFAULT_HEATMAP_COLORSCALE
+            )
+        if disabled or _shadow_key_missing(pick_key) or live != shown:
             return
         picked = st.session_state[pick_key]
         if picked != displayed:
-            write_through(key, "" if picked == follow else picked)
+            st.session_state[key] = "" if picked == follow else picked
 
     host.selectbox(
         label,
@@ -6080,9 +5749,6 @@ def _seed_viz_state(
             ],
         )
     _set_aside(held)
-    before_reset = ss.pop("_viz_before_reset", None)
-    if before_reset is not None:
-        _hold_view_writes(ss, before_reset, defaults_pending=False, in_callback=False)
     return color_fields, numeric_fields, highlight_options
 
 
@@ -6728,21 +6394,12 @@ def corpus_style_controls(
         options = list(PALETTES) if active else [CUSTOM_PALETTE, *PALETTES]
         shown = active or CUSTOM_PALETTE
         st.session_state["global_palette"] = shown
-        # A shadow of the palette the colours make: a settings file or a
-        # design changes them without this control, and under the palette's
-        # own key a closed menu would send its last pick back and re-apply it.
-        palette_key = shadow_widget_key("corpus_palette", shown, seed=False)
-
-        def _pick_palette() -> None:
-            if palette_key in st.session_state:
-                _on_palette_change(st.session_state[palette_key])
-
-        st.selectbox(
+        ModelMenu(owner=_palette_style).draw(
+            st.selectbox,
             "Palette",
             options=options,
-            index=options.index(shown),
-            key=palette_key,
-            on_change=_pick_palette,
+            key="global_palette",
+            on_change=_on_palette_change,
             help="Same palette as the Scanpath View; designs and Share links keep it.",
         )
         columns = st.columns(2)
@@ -6882,10 +6539,10 @@ def _reset_viz_confirmation_dialog() -> None:
     ):
         reset_viz_settings()
         dialogs.close()
-        rerun(scope="app")
+        st.rerun(scope="app")
     if no.button("Cancel", key="reset_viz_cancel", width="stretch"):
         dialogs.close()
-        rerun(scope="app")
+        st.rerun(scope="app")
 
 
 _PLOT_HISTORY = "_plot_edit_history"
@@ -6962,14 +6619,11 @@ def _step_plot_history(redo: bool) -> None:
             else:
                 st.query_params.pop(param, None)
             keys.remove(key)
-    shown = {key: ss.get(key) for key in keys}
-    _reassert_in_callback()
     for key in keys:
         if key in values:
             ss[key] = deepcopy(values[key])
         else:
             ss.pop(key, None)
-            ss.get(_PENDING_WRITES_KEY, {}).pop(key, None)
     for window, user_set in presets.FIX_WINDOWS:
         if window in keys:
             ss[user_set] = window in values
@@ -6983,7 +6637,6 @@ def _step_plot_history(redo: bool) -> None:
         else:
             ss.pop(key, None)
     ss.pop(_QUICK_VIEW_APPLIED_STATE, None)
-    _hold_view_writes(ss, shown, defaults_pending=False)
 
 
 def render_viz_reset(host) -> None:
@@ -7554,32 +7207,18 @@ def render_plot_controls(
                     help=_tip,
                     label_visibility="collapsed",
                 )
-                # A shadow box (`__num`) writing the canonical key, as the slider boxes do:
-                # the rail's CSS drops a `__num` box's steppers, and the canonical key is
-                # what deep links, Share and restore read. Rounded, since a link or a
-                # restored config can hand back a float and the box has int bounds.
-                size_key = GLOBAL_ORDER_FONT_SIZE
-                size_num_key = f"{size_key}__num"
-                if size_key in st.session_state:
-                    st.session_state[size_num_key] = round(st.session_state[size_key])
-
-                def _apply_index_size() -> None:
-                    if _shadow_key_missing(size_num_key):
-                        return
-                    st.session_state[size_key] = st.session_state[size_num_key]
-
                 _dis, _tip = form.grey(
                     not show_order,
                     "Index label size, in px.",
                 )
                 row_label(size_cap_col, "Size", muted=True)
-                size_col.number_input(
+                ModelMenu().draw(
+                    size_col.number_input,
                     "Index label size",
-                    key=size_num_key,
+                    key=(GLOBAL_ORDER_FONT_SIZE, "__num_px"),
                     min_value=ORDER_FONT_SIZE_BOUNDS[0],
                     max_value=ORDER_FONT_SIZE_BOUNDS[1],
                     step=1,
-                    on_change=_apply_index_size,
                     disabled=_dis,
                     help=_tip,
                     label_visibility="collapsed",
@@ -8775,10 +8414,7 @@ def render_plot_controls(
         # The typography rows are greyed while *Text* is off
         # (`text_disabled`), at the popovers' label width. They belong to
         # 📄 Stimulus → Text and must never fall back into this one.
-        with (
-            _using(replace(_form(), label_w=_POPOVER_LABEL_W)),
-            _menu_draws_pending_writes("stim"),
-        ):
+        with _using(replace(_form(), label_w=_POPOVER_LABEL_W)):
             canvas_renderer(
                 screen_rows,
                 text_host=stim_text_slot,
@@ -9368,6 +9004,17 @@ def _column_present_bools(_df: pd.DataFrame, column: str, cache_key) -> frozense
     return frozenset(bool(v) for v in flags.unique())
 
 
+def _filter_owner(prefix: str) -> tuple:
+    state = st.session_state
+    return state.get("_filters_for"), state.get(
+        COMPARE_SOURCE_STATE_KEY
+    ) if prefix else None
+
+
+def _filter_editor(prefix: str) -> ModelMenu:
+    return ModelMenu(owner=partial(_filter_owner, prefix))
+
+
 def _bool_metadata_filter(
     label: str,
     col: str,
@@ -9377,6 +9024,7 @@ def _bool_metadata_filter(
     key: str,
     host,
     on_change=None,
+    prefix: str = "",
     help: str | None = None,
 ) -> None:
     """Render a friendly multiselect for a boolean metadata column.
@@ -9391,11 +9039,13 @@ def _bool_metadata_filter(
     options = [lbl for lbl, val in label_to_val.items() if val in present]
     if len(options) < 2:
         return
-    _seed_filter_widget(key, options, options)
+    _seed_filter_widget(key, options, options, prefix=prefix)
     _form().field(
         "multiselect",
         label,
         host=host,
+        editor=_filter_editor(prefix),
+        vocabulary=tuple(options),
         options=options,
         key=key,
         on_change=on_change,
@@ -9511,63 +9161,8 @@ def clear_trial_filters(prefix: str = "") -> None:
     st.session_state.pop(f"{prefix}_trial_filters_raw", None)
 
 
-#: The Scanpath funnel's popover, whose open state releases a held reset.
+#: Stable container for the trial funnel and its active-filter indicator.
 FILTER_POPOVER_KEY = "iconpop_filter_trials"
-#: The filter values the browser last showed, recorded by
-#: `clear_trial_filters_from_outside` for `hold_cleared_filters`.
-_CLEARED_FILTER_ECHOES_KEY = "_cleared_filter_echoes"
-
-
-def clear_trial_filters_from_outside(prefix: str = "") -> None:
-    """`clear_trial_filters` for a button drawn outside the filter popover.
-
-    A filter widget the user opened keeps echoing the value it last showed
-    while its popover is closed, so a bare reset would hold for one run and the
-    next rerun would put the filter back. This records those values for
-    `hold_cleared_filters`, which holds each reset once the widgets have
-    re-seeded their defaults. An ``on_click``.
-    """
-    ss = st.session_state
-    ss[_CLEARED_FILTER_ECHOES_KEY] = {
-        key: deepcopy(ss[key]) for key in _own_filter_keys(prefix)
-    }
-    clear_trial_filters(prefix)
-
-
-def hold_cleared_filters() -> None:
-    """Hold a `clear_trial_filters_from_outside` reset against the closed
-    popover's echo (`write_through`).
-
-    Call it after the filter widgets have rendered on the run after the click:
-    only they know their defaults (every value of a condition, for one), so
-    the value to hold is what they seeded. The widgets exist by then, so the
-    hold is recorded without writing their keys again (Streamlit refuses a
-    write to an instantiated widget); `reassert_pending_writes` applies it on
-    the runs that follow.
-    """
-    ss = st.session_state
-    shown = ss.pop(_CLEARED_FILTER_ECHOES_KEY, None)
-    pending = dict(ss.get(_PENDING_WRITES_KEY) or {})
-    for key, old in (shown or {}).items():
-        if key in ss and _write_match_key(ss[key]) != _write_match_key(old):
-            pending[key] = _PendingWidgetWrite(
-                deepcopy(ss[key]),
-                deepcopy(old),
-                fresh=False,
-                popover_key=FILTER_POPOVER_KEY,
-            )
-    if pending:
-        ss[_PENDING_WRITES_KEY] = pending
-
-
-def _echoes_cleared_filter(prefix: str) -> bool:
-    """Whether a filter's change is a closed popover echoing a held reset.
-
-    The echo reaches the filter's ``on_change`` before
-    `reassert_pending_writes` puts the reset back, so a callback that
-    recomputed the filters from it would apply the cleared filter for a run.
-    """
-    return echoes_a_held_write(*_own_filter_keys(prefix))
 
 
 def _own_filter_keys(prefix: str) -> list:
@@ -9637,16 +9232,7 @@ def reset_viz_settings() -> None:
     # the *view* back to defaults; the user's saved designs are a library, not
     # a view, and losing them to a reset button would be the kind of undoless
     # deletion nothing here offers.
-    # The reset dialog reruns the app. Once its dataset defaults are seeded,
-    # send them to closed popovers as well, superseding older design writes.
-    st.session_state["_viz_before_reset"] = {
-        key: deepcopy(st.session_state[key])
-        for key in keys
-        if presets.is_design_key(key) and key in st.session_state
-    }
-    pending = st.session_state.get(_PENDING_WRITES_KEY, {})
     for key in keys:
-        pending.pop(key, None)
         st.session_state.pop(key, None)
     # Re-seeding is source-driven for these two (see app.seed_canvas_state);
     # dropping the guard makes the canvas / font snap back to the source's
@@ -10193,22 +9779,16 @@ def render_trial_chip_picker(
 def _seed_filter_widget(
     key: str, options: list, default: list, *, prefix: str = ""
 ) -> None:
-    """Pre-seed a filter widget's state from the persistent mirror.
-
-    Filter controls live in the Scanpath tab body, which doesn't render on every
-    run (other views on the top nav). Streamlit clears a not-rendered
-    widget's key, so on return we re-seed it from ``_trial_filters_raw`` (the last
-    selections), dropping any value no longer in ``options`` (e.g. after a dataset
-    switch). Setting the key *before* the widget renders avoids the
-    default-plus-session-state warning."""
-    if key in st.session_state:
-        return
-    mirror = st.session_state.get(f"{prefix}_trial_filters_raw", {})
-    if key in mirror:
-        kept = [v for v in mirror[key] if v in options]
-        st.session_state[key] = kept if kept else list(default)
-    else:
-        st.session_state[key] = list(default)
+    """Restore a filter selection, keeping values available in the current dataset."""
+    state = st.session_state
+    if key in state:
+        _drop_stale_multi(key, options)
+        if key in state:
+            return
+    mirror = state.get(f"{prefix}_trial_filters_raw", {})
+    allowed = set(options)
+    kept = [v for v in mirror.get(key, ()) if v in allowed]
+    state[key] = kept or list(default)
 
 
 def _seed_range_widget(col: str, lo, hi, *, prefix: str = "") -> None:
@@ -10341,6 +9921,7 @@ def _render_keep_unknown(
         "checkbox",
         "Keep unknown values",
         host=host,
+        editor=_filter_editor(prefix),
         key=key,
         on_change=on_change,
         help=f"On: {noun}s with no value are kept whatever the range. "
@@ -10448,7 +10029,8 @@ def _render_metadata_range(
     low, high = extent
     if low < high:
         _seed_range_bounds(key, low, high, prefix=prefix)
-        host.slider(
+        _filter_editor(prefix).draw(
+            host.slider,
             field.label,
             min_value=low,
             max_value=high,
@@ -10540,6 +10122,8 @@ def _render_metadata_filters(
             "multiselect",
             field.label,
             host=host,
+            editor=_filter_editor(prefix),
+            vocabulary=tuple(options),
             options=options,
             key=key,
             on_change=on_change,
@@ -10987,8 +10571,6 @@ def render_narrow_by(
     Start empty = no narrowing; pick values to narrow."""
 
     def _apply() -> None:
-        if _echoes_cleared_filter(prefix):
-            return
         st.session_state[f"{prefix}_trial_filters"] = _compute_trial_filters(
             words, fixations, raw_gaze, prefix=prefix
         )
@@ -11005,9 +10587,11 @@ def render_narrow_by(
         )
         if len(text_vals) > 1:
             _seed_filter_widget(f"{prefix}filter_text_id", text_vals, [], prefix=prefix)
-            th.multiselect(
+            _filter_editor(prefix).draw(
+                th.multiselect,
                 "Text",
                 options=text_vals,
+                vocabulary=tuple(text_vals),
                 key=f"{prefix}filter_text_id",
                 on_change=_apply,
                 placeholder="All texts",
@@ -11021,9 +10605,11 @@ def render_narrow_by(
     )
     if len(parts) > 1:
         _seed_filter_widget(f"{prefix}filter_participants", parts, [], prefix=prefix)
-        ph.multiselect(
+        _filter_editor(prefix).draw(
+            ph.multiselect,
             "Participant",
             options=parts,
+            vocabulary=tuple(parts),
             key=f"{prefix}filter_participants",
             on_change=_apply,
             placeholder="All participants",
@@ -11083,8 +10669,6 @@ def render_trial_filters(
     """
 
     def _apply() -> None:
-        if _echoes_cleared_filter(prefix):
-            return
         st.session_state[f"{prefix}_trial_filters"] = _compute_trial_filters(
             words, fixations, raw_gaze, prefix=prefix
         )
@@ -11100,7 +10684,8 @@ def render_trial_filters(
     for col, (frame, lo, hi) in numeric_fields.items():
         label = labels[col]
         _seed_range_widget(col, lo, hi, prefix=prefix)
-        host.slider(
+        _filter_editor(prefix).draw(
+            host.slider,
             label,
             min_value=lo,
             max_value=hi,
@@ -11145,6 +10730,7 @@ def render_trial_filters(
                 spec.get("false", "No"),
                 f"{prefix}filter_{col}",
                 host,
+                prefix=prefix,
                 on_change=_apply,
                 help=field_help(col, names),
             )
@@ -11160,6 +10746,8 @@ def render_trial_filters(
                     "multiselect",
                     label,
                     host=host,
+                    editor=_filter_editor(prefix),
+                    vocabulary=tuple(values),
                     options=values,
                     key=f"{prefix}filter_{col}",
                     on_change=_apply,
@@ -11189,6 +10777,7 @@ def render_trial_filters(
         "checkbox",
         f"{ICONS['favorite']} Favorites only",
         host=host,
+        editor=_filter_editor(prefix),
         key=f"{prefix}filter_favorites",
         on_change=_apply,
         help="Keep trials starred as a whole trial. A star on a single screen "
@@ -11203,6 +10792,8 @@ def render_trial_filters(
             "multiselect",
             "With any of these tags",
             host=host,
+            editor=_filter_editor(prefix),
+            vocabulary=tuple(tags),
             options=tags,
             key=f"{prefix}filter_req_tags",
             on_change=_apply,
@@ -11213,6 +10804,8 @@ def render_trial_filters(
             "multiselect",
             "Excluding tags",
             host=host,
+            editor=_filter_editor(prefix),
+            vocabulary=tuple(tags),
             options=tags,
             key=f"{prefix}filter_exc_tags",
             on_change=_apply,
@@ -11238,13 +10831,8 @@ def render_trial_filters(
         help="Reset every filter in this panel.",
     )
 
-    # Mirror the rendered widget values so _seed_filter_widget can restore them on
-    # a run where this panel isn't shown (the keys get cleared); then publish the
-    # derived result for read_trial_filters (covers no-change runs).
-    # The range keys have to be listed explicitly. Without them a range
-    # silently resets on any run where this popover isn't rendered — a trip
-    # through Corpus Analysis is enough, since Streamlit drops the key and
-    # `_seed_range_widget` would then find nothing to restore.
+    # Snapshot these selections for per-dataset switching.
+
     keys = (
         [
             f"{prefix}filter_participants",

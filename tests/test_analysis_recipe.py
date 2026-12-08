@@ -23,7 +23,7 @@ from scanpath_studio.analysis_recipe import (
     recipe_file_name,
     result_counts,
 )
-from tests.conftest import APP_SCRIPT, pin_view
+from tests.conftest import APP_SCRIPT, editor_key, pin_view
 
 
 class TestAnalysisChoices:
@@ -237,7 +237,9 @@ def test_downloaded_filtered_profile_replays_through_cli_and_api(monkeypatch, tm
     pin_view(at, "Corpus Analysis")
     at.session_state["corpus_subtab"] = "Per text"
     at.run(timeout=90)
-    at.selectbox(key="ptext_view").select("Cohort profile").run(timeout=90)
+    at.selectbox(key=editor_key(at, "ptext_view")).select("Cohort profile").run(
+        timeout=90
+    )
     at.selectbox(key="ptext_agg").select("median").run(timeout=90)
     assert not at.exception, at.exception
     expected = captured["csv"]()

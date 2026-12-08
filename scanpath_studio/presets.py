@@ -204,19 +204,13 @@ class Preset:
     def palette(cls, name: str) -> Preset:
         return cls(palette_state(name, include_compare=True))
 
-    def apply(
-        self,
-        state: MutableMapping[str, object],
-        *,
-        write: Callable[[str, object], None] | None = None,
-    ) -> None:
+    def apply(self, state: MutableMapping[str, object]) -> None:
         if self.owns is not None:
             for key in list(state):
                 if self.owns(key):
                     del state[key]
-        put = state.__setitem__ if write is None else write
         for key, value in self.values.items():
-            put(key, deepcopy(value))
+            state[key] = deepcopy(value)
 
 
 #: The saved-design file: `{"kind": DESIGNS_FILE_KIND, "designs": {…}}` — the

@@ -13,6 +13,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from scanpath_studio import metadata as md
+from tests.conftest import editor_key
 
 
 def _constant_field_app() -> None:
@@ -110,10 +111,10 @@ def test_the_full_app_can_leave_out_trials_the_table_does_not_describe():
     md.mark_restored(at.session_state, table)
     at.run()
     key = "filter_keepunknown_trialmeta_difficulty_score"
-    assert at.checkbox(key=key).value is True
+    assert at.checkbox(key=editor_key(at, key)).value is True
     assert at.session_state["_trial_filters"].readings is None
 
-    at.checkbox(key=key).uncheck().run()
+    at.checkbox(key=editor_key(at, key)).uncheck().run()
     assert not at.exception, [e.message for e in at.exception]
     kept = at.session_state["_trial_filters"].readings
     assert kept and {tid for _pid, tid in kept} == {str(trial)}

@@ -398,103 +398,6 @@ class TestTheSelectorStopsClaimingAPalette:
         assert ("palette" in skipped) is expect_skipped
 
 
-class TestAPaletteSurvivesAClosedPopover:
-    """A colour picker inside a rail popover that has been opened once keeps
-    echoing the colour it last showed, on every rerun, even after a palette
-    wrote a new one while the popover was closed. Unless that echo is
-    discarded, the palette holds for one run and then snaps back, and the box
-    reads Custom."""
-
-    @pytest.fixture
-    def state(self, monkeypatch):
-        from scanpath_studio import controls
-
-        store: dict = {}
-        monkeypatch.setattr(controls.st, "session_state", store)
-        return store
-
-    @staticmethod
-    def _run(state, echo=None):
-        """One rerun: the browser's widget values land, then the script starts."""
-        from scanpath_studio.controls import reassert_pending_writes
-
-        state.update(echo or {})
-        reassert_pending_writes()
-
-    def test_a_stale_echo_does_not_undo_the_palette(self, state):
-        from scanpath_studio.controls import _active_palette, apply_palette
-
-        apply_palette("Print / grayscale")
-        grey = state["global_fixation_color"]
-        self._run(state)
-        self._run(state)
-        apply_palette("High contrast")  # the callback run
-        self._run(state)
-        for _ in range(4):  # the browser keeps sending greyscale's colour
-            self._run(state, {"global_fixation_color": grey.lower()})
-            assert _active_palette() == "High contrast"
-
-    def test_a_hand_picked_colour_still_wins(self, state):
-        from scanpath_studio.controls import _active_palette, apply_palette
-
-        apply_palette("Print / grayscale")
-        grey = state["global_fixation_color"]
-        apply_palette("High contrast")
-        self._run(state)
-        self._run(state, {"global_fixation_color": grey})  # stale echo
-        self._run(state, {"global_fixation_color": "#ff0000"})  # the user's pick
-        assert state["global_fixation_color"] == "#ff0000"
-        assert _active_palette() is None
-        self._run(state, {"global_fixation_color": "#ff0000"})
-        assert state["global_fixation_color"] == "#ff0000"
-
-    def test_the_write_lets_go_once_the_browser_has_it(self, state):
-        from scanpath_studio.controls import _PENDING_WRITES_KEY, apply_palette
-
-        apply_palette("High contrast")
-        self._run(state)
-        self._run(state)  # nothing stale: the value read back is the write
-        assert _PENDING_WRITES_KEY not in state
-
-    def test_the_first_pick_after_the_palette_is_the_users(self, state):
-        """The echo is the colour the browser sent with the click, so the first
-        rerun bringing a different one is a pick the user made in the picker
-        once it showed the palette's colour, and it stands."""
-        from scanpath_studio.controls import apply_palette
-
-        state["global_fixation_color"] = "#111111"  # what the browser sent
-        apply_palette("High contrast")  # the callback run
-        self._run(state)
-        self._run(state, {"global_fixation_color": "#ff0000"})  # the user's pick
-        assert state["global_fixation_color"] == "#ff0000"
-        self._run(state, {"global_fixation_color": "#ff0000"})
-        assert state["global_fixation_color"] == "#ff0000"
-
-    def test_a_second_write_in_one_callback_keeps_the_first_ones_echo(self, state):
-        """An Essentials view applies its design, then the palette, in one
-        callback: the browser's echo is still the colour from before both."""
-        from scanpath_studio.controls import write_through
-
-        state["global_fixation_color"] = "#111111"
-        write_through("global_fixation_color", "#222222")
-        write_through("global_fixation_color", "#333333")
-        self._run(state)
-        for _ in range(3):
-            self._run(state, {"global_fixation_color": "#111111"})
-            assert state["global_fixation_color"] == "#333333"
-
-    def test_a_key_cleared_before_the_write_learns_its_echo(self, state):
-        """A key the callback cleared first (a design's reset does) has no
-        value to record, so the first one sent after the write is the echo."""
-        from scanpath_studio.controls import write_through
-
-        write_through("global_text_color", "#222222")
-        self._run(state)
-        for _ in range(3):
-            self._run(state, {"global_text_color": "#999999"})
-            assert state["global_text_color"] == "#222222"
-
-
 class TestSaccadeDirectionMode:
     """Forward vs. regression, between Uniform and the five-way split."""
 
@@ -587,67 +490,6 @@ class TestDeepLinkAndCli:
         assert DEFAULT_PALETTE in PALETTES
 
 
-class TestADesignPresetSurvivesAClosedPopover:
-    """The same stale echo, for the design presets: Illustration writes
-    popover widgets (Saccades ▾ Shape, Fixations ▾ Snap, opacity); a stale echo
-    of the old value must not undo them, and the dataset-seeded keys are not
-    held."""
-
-    @pytest.fixture
-    def state(self, monkeypatch):
-        from scanpath_studio import controls
-
-        store: dict = {}
-        monkeypatch.setattr(controls.st, "session_state", store)
-        monkeypatch.setattr(controls.st, "query_params", {})
-        return store
-
-    def test_a_stale_echo_does_not_undo_the_preset(self, state):
-        from scanpath_studio.controls import (
-            _PENDING_WRITES_KEY,
-            _apply_view_preset,
-            reassert_pending_writes,
-        )
-
-        state["global_saccade_render_mode"] = "Straight"
-        state["global_canvas_width"] = 1234
-        _apply_view_preset("illustration")
-        assert state["global_saccade_render_mode"] == "Arc"
-        assert "global_canvas_width" not in state.get(_PENDING_WRITES_KEY, {})
-        reassert_pending_writes()  # the callback run
-        for _ in range(3):  # the opened popover keeps echoing "Straight"
-            state["global_saccade_render_mode"] = "Straight"
-            reassert_pending_writes()
-            assert state["global_saccade_render_mode"] == "Arc"
-
-
-def _design_keys_outside_popovers(at) -> set[str]:
-    """The plot-setting widget keys the last run drew outside every popover."""
-    from scanpath_studio import presets
-
-    found: set[str] = set()
-
-    def walk(node, in_popover: bool) -> None:
-        proto = getattr(node, "proto", None)
-        if (
-            getattr(getattr(proto, "DESCRIPTOR", None), "name", None) == "Block"
-            and proto.WhichOneof("type") == "popover"
-        ):
-            in_popover = True
-        key = getattr(node, "key", None)
-        if (
-            key
-            and not in_popover
-            and (presets.is_design_key(key) or key == "single_animate")
-        ):
-            found.add(key)
-        for child in getattr(node, "children", {}).values():
-            walk(child, in_popover)
-
-    walk(at._tree, False)
-    return found
-
-
 class TestALayerSwitchFlippedAfterAPreset:
     """The rail's layer switches are on screen whenever a design is picked, so
     the browser takes a preset's plain write to them. Held the way a closed
@@ -664,13 +506,6 @@ class TestALayerSwitchFlippedAfterAPreset:
         at.button(key="viz_view_heatmap").click().run()
         assert at.session_state["global_show_saccades"] is False
         assert at.session_state["global_show_fix"] is False
-        pending = (
-            at.session_state["_pending_widget_writes"]
-            if "_pending_widget_writes" in at.session_state
-            else {}
-        )
-        assert "global_show_saccades" not in pending
-        assert "global_show_fix" not in pending
 
         for key in ("global_show_saccades", "global_show_fix"):
             at.toggle(key=editor_key(at, key)).set_value(True).run()
@@ -706,60 +541,3 @@ class TestALayerSwitchFlippedAfterAPreset:
         assert len(warm) == 6
         assert cycle() == warm
         assert cycle() == warm
-
-    @pytest.mark.timeout(240)
-    def test_the_mounted_keys_are_the_ones_drawn_outside_a_popover(self):
-        """`controls._MOUNTED_VIEW_KEYS` is what `_hold_view_writes` leaves
-        unheld, so it must be exactly the plot settings drawn outside every
-        popover, in each of the rail's modes."""
-        from scanpath_studio import controls
-
-        streamlit_testing = pytest.importorskip("streamlit.testing.v1")
-
-        at = streamlit_testing.AppTest.from_file(APP_SCRIPT, default_timeout=120)
-        at.run()
-        drawn = _design_keys_outside_popovers(at)
-        at.toggle(key="single_compare_toggle").set_value(True).run()
-        drawn |= _design_keys_outside_popovers(at)
-        at.toggle(key="single_compare_toggle").set_value(False).run()
-        at.toggle(key="single_animate").set_value(True).run()
-        drawn |= _design_keys_outside_popovers(at)
-        assert not at.exception
-        assert drawn == controls._MOUNTED_VIEW_KEYS, (
-            f"drawn outside a popover but not listed: "
-            f"{sorted(drawn - controls._MOUNTED_VIEW_KEYS)}; listed but not "
-            f"drawn: {sorted(controls._MOUNTED_VIEW_KEYS - drawn)}"
-        )
-
-    @pytest.mark.timeout(240)
-    def test_no_widget_draws_a_key_listed_as_undrawn(self):
-        """`controls._UNDRAWN_VIEW_KEYS` are written plainly, never held, which
-        is right only while no widget in any view sends one of them back."""
-        from scanpath_studio import controls
-        from scanpath_studio.constants import _VIEW_CORPUS, _VIEW_DATA
-        from tests.conftest import pin_view
-
-        streamlit_testing = pytest.importorskip("streamlit.testing.v1")
-
-        def keys(node) -> set[str]:
-            key = getattr(node, "key", None)
-            found = {key} if isinstance(key, str) else set()
-            for child in getattr(node, "children", {}).values():
-                found |= keys(child)
-            return found
-
-        at = streamlit_testing.AppTest.from_file(APP_SCRIPT, default_timeout=120)
-        at.run()
-        drawn = keys(at._tree)
-        for toggle in ("single_compare_toggle", "single_animate"):
-            at.toggle(key=toggle).set_value(True).run()
-            drawn |= keys(at._tree)
-            at.toggle(key=toggle).set_value(False).run()
-        for view in (_VIEW_CORPUS, _VIEW_DATA):
-            pin_view(at, view)
-            at.run()
-            drawn |= keys(at._tree)
-        assert not at.exception
-        assert not drawn & controls._UNDRAWN_VIEW_KEYS, (
-            f"a widget draws these: {sorted(drawn & controls._UNDRAWN_VIEW_KEYS)}"
-        )

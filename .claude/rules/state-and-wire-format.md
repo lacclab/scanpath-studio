@@ -21,7 +21,7 @@ paths:
   - "scanpath_studio/publication_ui.py"
   - "scanpath_studio/panel_proof_ui.py"
   - "scanpath_studio/tour.py"
-  - "scanpath_studio/reruns.py"
+  - "scanpath_studio/widget_model.py"
   - "scanpath_studio/viz_history.py"
   - "tests/test_session_key_contract.py"
   - "tests/test_widget_value_sync.py"
@@ -49,8 +49,8 @@ paths:
 - **`persist_state="session"` on widgets bound directly to persisted keys**, or a control that
   renders only sometimes remounts at its default
   (`tests/test_widget_value_sync.py`).
-- **Write a widget key inside a popover with `controls.write_through`** — the
-  browser keeps echoing the value it last showed.
+- **Keep settings written from outside a popover in plain session keys.** Its widgets use
+  `widget_model.edit_model` so late browser input cannot change a restored value.
 - **Never pass `value=` / `index=` to a gated (disabled) widget**; disabling
   must not rewrite what a link or saved file carries.
 - **Anything drawn only sometimes above a view goes in a container drawn every

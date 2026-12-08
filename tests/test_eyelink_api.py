@@ -18,7 +18,7 @@ import scanpath_studio.api as sps
 from scanpath_studio import eyelink, metadata, persistence
 from scanpath_studio.constants import DATASET_DESCRIPTIONS_KEY
 from scanpath_studio.experimental_setup import SetupSnapshot
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_key
 from tests.eyelink_fixtures import write_experiment
 
 
@@ -205,7 +205,7 @@ def test_trial_metadata_restored_in_app(cache_dir, study):
     assert at.session_state["data_source_choice"] == "Pilot EDF"
     attached = at.session_state[metadata.TRIAL_SESSION_KEY]
     assert "condition" in attached.names
-    key = metadata_filter_key("condition", grain="trial")
+    key = editor_key(at, metadata_filter_key("condition", grain="trial"))
     widgets = [
         w
         for kind in ("multiselect", "selectbox", "pills", "segmented_control")

@@ -7,7 +7,13 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from scanpath_studio import data
-from tests.conftest import APP_SCRIPT, edit_builtin_mapping, pin_data_view, pin_view
+from tests.conftest import (
+    APP_SCRIPT,
+    edit_builtin_mapping,
+    editor_key,
+    pin_data_view,
+    pin_view,
+)
 
 
 def _profile_app():
@@ -83,9 +89,9 @@ def test_an_empty_cohort_profile_explains_the_cause_and_keeps_individual_reading
     options = next(
         p for p in at.get("popover") if p.proto.popover.label == "Chart settings"
     )
-    assert options.selectbox(key="ptext_view").value == "Cohort profile"
+    assert options.selectbox(key=editor_key(at, "ptext_view")).value == "Cohort profile"
     assert {s.key for s in options.selectbox} == {
-        "ptext_view",
+        editor_key(at, "ptext_view"),
         "ptext_agg",
         "ptext3_spread",
     }
@@ -170,7 +176,7 @@ def test_group_word_views_need_a_common_text_only_among_the_selected_readings(
     # One fallback reading is unambiguous, even if both groups include it.
     at.session_state["words"] = words
     key = "cmp_setB_participant_id" if comparison else "pgrp_set0_participant_id"
-    at.multiselect(key=key).set_value(["a"]).run()
+    at.multiselect(key=editor_key(at, key)).set_value(["a"]).run()
     assert not at.exception and at.get("plotly_chart")
     assert at.selectbox(key=f"{prefix}_text").options == ["1  (1 participant)"]
 
@@ -244,6 +250,8 @@ def test_filtering_out_existing_words_offers_mapping_for_the_dataset(
     assert not at.exception
     at.session_state["corpus_pool_popover"] = True
     at.run()
-    at.multiselect(key="filter_participants").set_value(["fixation-reader"]).run()
+    at.multiselect(key=editor_key(at, "filter_participants")).set_value(
+        ["fixation-reader"]
+    ).run()
     assert not at.exception
     assert at.button(key="corpus_map_measures").label == "Map reading measures"

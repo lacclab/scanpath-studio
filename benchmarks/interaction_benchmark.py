@@ -180,7 +180,9 @@ def profile_interactions(
                 current, _ = split_reading_key(study.session_state["single_trial_id"])
                 others = [r for r in readers if r != current]
                 kept_readers = [current, *others[: len(readers) // 6]]
-                study.multiselect(key="filter_participants").set_value(kept_readers)
+                next(
+                    m for m in study.multiselect if m.label == "Participant"
+                ).set_value(kept_readers)
             elapsed = run(study, interaction)
             if interaction == "filter_participants" and sorted(
                 study.session_state["_trial_filters"].select_params()[0] or ()

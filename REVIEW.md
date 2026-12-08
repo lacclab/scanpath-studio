@@ -33,9 +33,9 @@ cheaper than a reviewer and never forgets.
 3. **Trigger:** code writes a widget key that lives inside a popover, or a
    popover widget gains an `on_change` while its key is also written
    elsewhere.
-   **Check:** the write goes through `controls.write_through`, and the
-   callback cannot act on a closed popover's stale echo
-   (`controls.shadow_widget_key`). `tests/test_popover_writes.py` catches
+   **Check:** the widget edits a plain session value (`widget_model.edit_model`)
+   or derives its display with `controls.shadow_widget_key`. Check that delayed
+   input from its previous widget cannot change the restored value. `tests/test_popover_writes.py` catches
    plain assignments whose key the source names. Writes through a helper
    (`url_state._RestoreContext.put`), loops over keys, and callbacks are
    still this item's.

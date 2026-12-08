@@ -443,10 +443,10 @@ class Demo:
         self.click(target, wait=False, hold=0.35, park=False, blur=False)
 
     def choose(
-        self, key: str, option: str, step: str | None = None, *, hold: float = 0.6
+        self, label: str, option: str, step: str | None = None, *, hold: float = 0.6
     ) -> None:
-        """Pick ``option`` in the selectbox keyed ``key``: two clicks."""
-        self.open(self.page.locator(f".st-key-{key} [role=group]"))
+        """Choose an option in the labeled selectbox."""
+        self.open(self.page.get_by_role("combobox", name=label, exact=True))
         self.click(_option(self.page, option), step or option, hold=hold)
 
     def pad_page(self) -> None:
@@ -755,14 +755,14 @@ def corpus_analysis(d: Demo) -> None:
     )
     d.click(_button(page, "Open word profile"), "word profile", hold=1.0)
     d.open(_button(page, "Chart settings"))
-    d.choose("ptext_view", "Measure on the stimulus", "on the stimulus", hold=0.8)
+    d.choose("View", "Measure on the stimulus", "on the stimulus", hold=0.8)
     page.locator(".st-key-dl_ptext4_downloads").wait_for()
     d.close_popover()
     d.scroll(330)
     d.pause(2.0)
     d.scroll(-330)
     d.open(_button(page, "Chart settings"))
-    d.choose("ptext_view", "Measure vs feature", "vs surprisal", hold=0.8)
+    d.choose("View", "Measure vs feature", "vs surprisal", hold=0.8)
     page.locator(".st-key-ptext5_feat").wait_for()
     d.close_popover()
     d.scroll(330)
@@ -789,15 +789,23 @@ def trial_filtering(d: Demo) -> None:
         wait=False,
         hold=0.5,
     )
-    d.open(page.locator(".st-key-filter_difficulty_level [role=group]"))
-    d.click(_option(page, "Ele"), "Ele texts only", hold=0.6)
-    d.open(page.locator(".st-key-filter_participants [role=group]"))
+    d.click(
+        page.get_by_role("button", name="Remove Adv", exact=True),
+        "Ele texts only",
+        hold=0.6,
+    )
+    d.open(page.get_by_role("combobox", name="Participant", exact=True))
     d.click(_option(page, "l7_183"), "one participant", hold=0.6)
     d.close_popover()
     d.close_popover()
     d.pause(0.8)
     d.click(page.locator(".st-key-single_next_trial button"), "next trial", hold=1.4)
-    d.finish(f"24 trials narrowed to the {_trial_count(page)} you need")
+    remaining = _trial_count(page)
+    if remaining != 6:
+        raise RuntimeError(
+            f"Expected six elementary readings for this participant, found {remaining}"
+        )
+    d.finish(f"24 trials narrowed to the {remaining} you need")
 
 
 @workflow("favorites", "Star and tag trials, then come back to them")
@@ -825,7 +833,11 @@ def favorites(d: Demo) -> None:
         wait=False,
         hold=0.5,
     )
-    d.click(page.locator(".st-key-filter_favorites label"), "favorites only", hold=0.6)
+    d.click(
+        page.locator('[class*="st-key-_filter_favorites_"] label'),
+        "favorites only",
+        hold=0.6,
+    )
     d.close_popover()
     d.pause(0.8)
     d.click(

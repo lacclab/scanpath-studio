@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Generator, Hashable, KeysView, Mapping, Sequence
+from collections.abc import Callable, Generator, Hashable, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import TypeVar, cast
 
 import streamlit as st
+from streamlit.runtime.scriptrunner import get_script_run_ctx
 
 _MISSING = object()
 _T = TypeVar("_T")
@@ -22,6 +23,7 @@ class _Slot:
     identity: tuple[object, ...]
     generation: int = 0
     edited: bool = False
+    read_owner: Callable[[], tuple[object, ...]] | None = None
 
 
 # Widgets can send input while a new page is drawing. Keep the callbacks of the
@@ -32,17 +34,48 @@ _rendering: ContextVar[_Drawn | None] = ContextVar(
 )
 
 
+def _release_widget(key: str) -> None:
+    """Release a retired editor's native option tables and callback captures.
+
+    Streamlit keeps metadata for unmounted widget IDs, even after dropping
+    their values. Our temporary editors own those IDs exclusively. No future
+    callback should deserialize a delayed packet with their retired options.
+    """
+    ctx = get_script_run_ctx(suppress_warning=True)
+    if ctx is None:
+        return
+    safe = ctx.session_state
+    # The public lookup first lets a superseded script stop before it can
+    # discard state already used by its replacement.
+    has_value = key in safe
+    with safe._lock:
+        state = safe._state
+        widget_id = state.get_widget_id_from_key(key)
+        if widget_id is not None:
+            if has_value:
+                del safe[key]
+            state._new_widget_state.widget_metadata.pop(widget_id, None)
+
+
 @contextmanager
 def widget_render(*reading_controls: str) -> Generator[None]:
     """Publish this page's editors together once the render completes."""
     # A new reading can have the same bounds as the previous one. Accept its
     # range edits only after its slider and endpoint boxes register together.
+    previous = {
+        slot.key
+        for menu in st.session_state.get("_active_model_widgets", {}).values()
+        for slot in menu.values()
+    }
     begin_widget_render(*reading_controls)
     drawn: _Drawn = {}
     token = _rendering.set(drawn)
     try:
         yield
         st.session_state["_active_model_widgets"] = drawn
+        current = {slot.key for menu in drawn.values() for slot in menu.values()}
+        for retired in previous - current:
+            _release_widget(retired)
     finally:
         _rendering.reset(token)
 
@@ -52,17 +85,13 @@ def _snapshot(value: object) -> object:
 
 
 def _display_value(value: object, view: str) -> object:
+    # Older settings can store a fractional index-label size. Its editor
+    # displays whole pixels and preserves the stored size until an edit.
+    if view == "__num_px" and isinstance(value, (int, float)):
+        return round(value)
     if view in _ENDPOINTS and isinstance(value, (tuple, list)):
         return value[_ENDPOINTS[view]]
     return value
-
-
-def model_keys() -> KeysView[str]:
-    """Settings edited through temporary widgets in this session."""
-    slots = cast(
-        "dict[str, dict[str, _Slot]]", st.session_state.get("_model_widget_slots", {})
-    )
-    return slots.keys()
 
 
 def edit_model(
@@ -75,6 +104,27 @@ def edit_model(
 ) -> _T:
     """Edit a setting shared by several controls, links, files and history."""
     return ModelMenu().draw(widget, label, key=key, on_change=on_change, **options)
+
+
+def _multiselect_display(
+    widget: Callable[..., object],
+    options: Mapping[str, object],
+    displayed: object,
+    vocabulary: Hashable,
+) -> tuple[object, tuple[object, ...], bool]:
+    """Project a selection onto the available chips and remember its hidden fields."""
+    if (
+        getattr(widget, "__name__", "") != "multiselect"
+        or not vocabulary
+        or not isinstance(displayed, (list, tuple))
+    ):
+        return displayed, (), False
+    choices = set(cast("Sequence[Hashable]", options["options"]))
+    hidden = tuple(item for item in displayed if item not in choices)
+    visible = [item for item in displayed if item in choices] if hidden else displayed
+    # Streamlit maps each default back to an index with a linear search.
+    # Its session-value path serializes the selected labels in one pass.
+    return visible, hidden, len(visible) * len(choices) > 65536
 
 
 def _native_default(
@@ -130,11 +180,12 @@ class ModelMenu:
         self,
         menu_key: str | None = None,
         *,
-        owner: tuple[object, ...] | None = None,
+        owner: tuple[object, ...] | Callable[[], tuple[object, ...]] | None = None,
         paired: bool = False,
     ) -> None:
         self.key = menu_key
-        self.owner = owner
+        self.read_owner = None if isinstance(owner, tuple) else owner
+        self.owner = self.read_owner() if self.read_owner is not None else owner
         active = st.session_state.setdefault("_active_model_widgets", {})
         # Standalone controls share one callback registry for the render. A
         # named menu registers its own currently visible fields and endpoints.
@@ -164,19 +215,28 @@ class ModelMenu:
         # A slider and its number box edit one setting through separate views.
         control = (key, "") if isinstance(key, str) else key
         key, view = control
-        stem = f"_{key}{view}_{hash(vocabulary):x}"
+        vocab = hash(vocabulary)
+        stem = f"_{key}{view}_{vocab:x}"
         slots = ss.setdefault("_model_widget_slots", {}).setdefault(key, {})
         model = ss.get(key, _MISSING)
         value = _snapshot(model)
         displayed = _display_value(model, view)
+        displayed, hidden, send_selection = _multiselect_display(
+            widget, options, displayed, vocabulary
+        )
         identity = (
             self.owner,
+            vocab,
             options.get("min_value"),
             options.get("max_value"),
             options.get("step"),
         )
-        native_default = _native_default(widget, options, displayed)
-        slot = slots.get(stem)
+        if send_selection:
+            options.pop("default", None)
+        native_default = not send_selection and _native_default(
+            widget, options, displayed
+        )
+        slot = slots.get(view)
         changed = (
             slot is None
             or slot.value != value
@@ -190,7 +250,7 @@ class ModelMenu:
             )
         )
         if slot is None:
-            slot = slots[stem] = _Slot(stem + "_0", value, identity)
+            slot = slots[view] = _Slot(stem + "_0", value, identity)
         elif changed:
             # Streamlit also replaces a slider when its limits change, even
             # when the next trial can keep the same selected window.
@@ -199,8 +259,12 @@ class ModelMenu:
             # Switches and option pickers reuse identities for the same
             # displayed choice. Applying a preset repeatedly must not grow
             # Streamlit's widget metadata on every round trip.
+            _release_widget(slot.key)
             kind = getattr(widget, "__name__", None)
-            if kind in (
+            if self.owner is not None:
+                slot.generation += 1
+                slot.key = f"{stem}_{slot.generation}"
+            elif kind in (
                 "toggle",
                 "checkbox",
                 "radio",
@@ -208,7 +272,8 @@ class ModelMenu:
                 "select_slider",
                 "segmented_control",
                 "text_input",
-            ) or (kind == "multiselect" and not vocabulary):
+                "multiselect",
+            ):
                 # A widget that received an edit can still send that edit
                 # after Undo returns to the same choice. Its old ID cannot
                 # be used again, even when the displayed choice matches.
@@ -226,20 +291,21 @@ class ModelMenu:
                 slot.key = f"{stem}_{slot.generation}"
             slot.value = value
             slot.identity = identity
+        slot.read_owner = self.read_owner
         self.active[control] = slot
         if self.drawn is not None:
             self.drawn[control] = slot
         if (
             displayed is not _MISSING
             and not native_default
-            and (changed or ss.get(slot.key, _MISSING) != displayed)
+            and (send_selection or changed or ss.get(slot.key, _MISSING) != displayed)
         ):
             ss[slot.key] = displayed
         result = widget(
             label,
             key=slot.key,
             on_change=None if options.get("disabled") else _commit,
-            args=(self.key, control, slot.key, on_change),
+            args=(self.key, control, slot.key, on_change, hidden),
             **options,
         )
         if displayed is _MISSING:
@@ -253,6 +319,7 @@ def _commit(
     control: tuple[str, str],
     widget_key: str,
     callback: Callable[[], None] | None,
+    hidden: tuple[object, ...] = (),
 ) -> None:
     ss = st.session_state
     model_key, view = control
@@ -264,6 +331,7 @@ def _commit(
         or slot.key != widget_key
         or _snapshot(ss.get(model_key, _MISSING)) != slot.value
         or picked is _MISSING
+        or (slot.read_owner is not None and slot.read_owner() != slot.identity[0])
     ):
         return
     # All changes in the browser message are visible before any callback runs.
@@ -276,6 +344,14 @@ def _commit(
         if low is None or high is None:
             return
         picked = (min(low, high), max(low, high))
+    if hidden:
+        # Keep a field selected on readings where it has no available chip.
+        previous = ss[model_key]
+        retained = set(hidden).union(picked)
+        previous_fields = set(previous)
+        picked = [field for field in previous if field in retained] + [
+            field for field in picked if field not in previous_fields
+        ]
     if _snapshot(picked) != slot.value:
         slot.edited = True
     ss[model_key] = picked

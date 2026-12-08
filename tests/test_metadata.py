@@ -12,7 +12,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import metadata as md
-from tests.conftest import is_restored
+from tests.conftest import editor_key, is_restored
 
 
 @pytest.fixture
@@ -317,7 +317,9 @@ class TestTheAppSurfaces:
         at = AppTest.from_file(APP_SCRIPT)
         at.run(timeout=90)
         assert not at.exception, at.exception
-        readers = list(at.multiselect(key="filter_participants").options)
+        readers = list(
+            at.multiselect(key=editor_key(at, "filter_participants")).options
+        )
         assert len(readers) >= 2, f"demo should have several readers: {readers}"
         return at, readers
 
@@ -998,7 +1000,9 @@ class TestGroupingEndToEnd:
         at = AppTest.from_file(APP_SCRIPT)
         at.run(timeout=90)
         assert not at.exception, at.exception
-        readers = list(at.multiselect(key="filter_participants").options)
+        readers = list(
+            at.multiselect(key=editor_key(at, "filter_participants")).options
+        )
         assert len(readers) >= 2, readers
 
         # Half the cohort in each language, so the split has two real groups.
@@ -1010,7 +1014,7 @@ class TestGroupingEndToEnd:
         at.run(timeout=120)
         assert not at.exception, at.exception
 
-        fields = [s for s in at.selectbox if s.key and s.key.endswith("_field")]
+        fields = [s for s in at.selectbox if s.label == "Field"]
         assert fields, "no group field picker on the Corpus view"
         # `options` are the *rendered* labels (AppTest applies `format_func`),
         # which is the half that matters here: the picker has to say the field
@@ -1076,7 +1080,7 @@ class TestGroupingEndToEnd:
         offered = {
             label
             for picker in at.selectbox
-            if picker.key == "pgrp_field"
+            if picker.key == editor_key(at, "pgrp_field")
             for label in picker.options
         }
         mark = "📋" if grain == "trial" else "📄"

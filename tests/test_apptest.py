@@ -439,7 +439,9 @@ class TestAppLaunches:
         ], f"unexpected scope options: {scope_radios[0].options}"
 
         # Narrow to a single participant, pick "All" (whole dataset), build clean.
-        sel = [m for m in at.multiselect if m.key == "filter_participants"]
+        sel = [
+            m for m in at.multiselect if m.key == editor_key(at, "filter_participants")
+        ]
         assert sel, "participant filter missing"
         sel[0].set_value([sel[0].options[0]])
         at.session_state["bulk_export_scope"] = "All"
@@ -454,10 +456,12 @@ class TestAppLaunches:
         at.run(timeout=30)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         ms_keys = {m.key for m in at.multiselect if m.key}
-        assert "filter_participants" in ms_keys, (
+        assert editor_key(at, "filter_participants") in ms_keys, (
             "Narrow-by participant multiselect missing"
         )
-        assert "filter_text_id" in ms_keys, "Narrow-by text multiselect missing"
+        assert editor_key(at, "filter_text_id") in ms_keys, (
+            "Narrow-by text multiselect missing"
+        )
 
         def _trial_option_count(app):
             box = [s for s in app.selectbox if s.key == "single_trial_id"]
@@ -467,7 +471,9 @@ class TestAppLaunches:
         assert total > 1, "expected several trials in the demo"
 
         # Narrowing by participant shrinks the trial pool feeding the picker.
-        part = next(m for m in at.multiselect if m.key == "filter_participants")
+        part = next(
+            m for m in at.multiselect if m.key == editor_key(at, "filter_participants")
+        )
         part.set_value([part.options[0]])
         at.run(timeout=30)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
@@ -481,7 +487,9 @@ class TestAppLaunches:
         # Text" multiselect leaves only that text's trials in the picker.
         at = _make_apptest()  # bundled 2-reader demo
         at.run(timeout=30)
-        text_ms = [m for m in at.multiselect if m.key == "filter_text_id"]
+        text_ms = [
+            m for m in at.multiselect if m.key == editor_key(at, "filter_text_id")
+        ]
         assert text_ms, "Narrow-by text multiselect missing"
         trial_box = next(s for s in at.selectbox if s.key == "single_trial_id")
         total = len(trial_box.options)
@@ -2135,7 +2143,9 @@ class TestUnmappedRawDataView:
         at.session_state["public_dataset_choice"] = potec_key
         at.run(timeout=60)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
-        part = next(m for m in at.multiselect if m.key == "filter_participants")
+        part = next(
+            m for m in at.multiselect if m.key == editor_key(at, "filter_participants")
+        )
         part.set_value(["p1"])
         at.run(timeout=60)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
@@ -2579,7 +2589,7 @@ class TestSampleReading:
         if replaying:
             replay.click().run(timeout=45)
             assert at.button(key="tour_sp_next")
-        at.checkbox(key="filter_favorites").check().run(timeout=45)
+        at.checkbox(key=editor_key(at, "filter_favorites")).check().run(timeout=45)
         assert not at.exception, at.exception
         body = " ".join(m.value for m in at.markdown)
         assert "No trials match your filters" in body and "Favorites only" in body
@@ -3423,7 +3433,9 @@ class TestCorpusAnalysisTab:
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         assert at.error == [], f"st.error calls: {[e.value for e in at.error]}"
         keys = {s.key for s in at.selectbox}
-        assert view_key in keys, f"{view_key} view selector not found"
+        assert (
+            view_key if subtab == "Overview" else editor_key(at, view_key)
+        ) in keys, f"{view_key} view selector not found"
         # The Screen picker is offered only by a multipart corpus, and only
         # in Per text. The demo keeps every screen of each reading.
         assert ("ptext_screen" in keys) == (subtab == "Per text")
@@ -3680,7 +3692,9 @@ class TestNavRegressions:
         picker = [s for s in at.selectbox if s.key == "single_trial_id"]
         assert picker, "trial picker (single_trial_id) not found"
         n_before = len(picker[0].options)
-        fp = [m for m in at.multiselect if m.key == "filter_participants"]
+        fp = [
+            m for m in at.multiselect if m.key == editor_key(at, "filter_participants")
+        ]
         assert fp, "participant filter not found"
         assert len(fp[0].options) > 1
         # Interact (fires on_change) — not a bare session_state set.
@@ -4728,7 +4742,9 @@ class TestDeepLinkToAFilteredOutReader:
         at = _make_apptest()
         at.run(timeout=180)
         assert not at.exception, at.exception
-        part = next(m for m in at.multiselect if m.key == "filter_participants")
+        part = next(
+            m for m in at.multiselect if m.key == editor_key(at, "filter_participants")
+        )
         others = [p for p in part.options if p != participant]
         assert others, part.options
         part.set_value([others[0]])

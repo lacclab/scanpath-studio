@@ -143,7 +143,6 @@ from .figure_fields import limits as field_limits
 from .figure_fields import parse_text as parse_field_text
 from .link_fields import LINK_FIELDS
 from .presets import palette_state
-from .reruns import rerun
 from .session_keys import (
     COMPARE_CORPUS_PARAM,
     COMPARE_DATASET_DIGEST_PARAM,
@@ -3483,7 +3482,6 @@ def _apply_uploaded_plot_config(
         st.toast("That file isn't a settings file.", icon=ICONS["warning"])
         return
     from . import publication, publication_ui
-    from .controls import design_state, hold_script_writes
 
     if config.get("schema") == publication.SCHEMA:
         try:
@@ -3491,15 +3489,11 @@ def _apply_uploaded_plot_config(
         except ValueError as exc:
             st.toast(str(exc), icon=ICONS["warning"])
             return
-        rerun()
+        st.rerun()
 
-    # The file writes the rail's values before its widgets draw, and a menu the
-    # user had open sends back what it last showed on the next run.
-    before = design_state()
     try:
         applied, skipped = _restore_plot_config(config, combos, fixations, raw_gaze)
     except Exception as exc:  # backstop for an unexpectedly shaped config
-        hold_script_writes(before)
         # A `DocumentError` says on its own what the file is not.
         failed = f"Couldn't apply that settings file: {exc}"
         st.toast(
@@ -3510,13 +3504,12 @@ def _apply_uploaded_plot_config(
     st.session_state["_plot_config_skipped"] = skipped
     staged = st.session_state.get(PENDING_PREPROC_RESTORE_KEY) or {}
     restaged = any(st.session_state.get(k) != v for k, v in staged.items())
-    hold_script_writes(before)
     if restaged:
         # Preprocessing reshapes the frames this run already filtered and drew,
         # so run again with the restored values in place (the toast is replayed
         # by the next run's `_apply_uploaded_plot_config`).
         st.session_state[_PLOT_CONFIG_TOAST_KEY] = (applied, bool(skipped))
-        rerun()
+        st.rerun()
     st.session_state.pop(PENDING_PREPROC_RESTORE_KEY, None)
     _toast_restored(applied, bool(skipped))
 

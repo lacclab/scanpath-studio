@@ -397,7 +397,11 @@ class TestTrialFiltersKeepTheDesign:
         # unit test above covers that, since the demo has no such reader, so
         # this narrows by the demo's two readers.
         for participant in (["l37_273"], ["l7_183"], []):
-            box = next(m for m in at.multiselect if m.key == "filter_participants")
+            box = next(
+                m
+                for m in at.multiselect
+                if m.key == editor_key(at, "filter_participants")
+            )
             box.set_value(participant)
             self._run(at)
             assert at.session_state["_quick_view_selection"] == "scanpath", participant
@@ -406,7 +410,9 @@ class TestTrialFiltersKeepTheDesign:
         # filter does not draw; a condition filter with two values stands in.
         for pick_first in (True, False):
             level = next(
-                m for m in at.multiselect if m.key == "filter_difficulty_level"
+                m
+                for m in at.multiselect
+                if m.key == editor_key(at, "filter_difficulty_level")
             )
             picked = [level.options[0]] if pick_first else []
             level.set_value(picked)

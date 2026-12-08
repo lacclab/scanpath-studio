@@ -15,6 +15,7 @@ from __future__ import annotations
 import pandas as pd
 
 from scanpath_studio import metadata
+from tests.conftest import editor_key
 
 
 def _table(**overrides) -> pd.DataFrame:
@@ -197,7 +198,9 @@ class TestChips:
         at = AppTest.from_file(APP_SCRIPT)
         at.run(timeout=90)
         assert not at.exception, at.exception
-        texts = [str(t) for t in at.multiselect(key="filter_text_id").options]
+        texts = [
+            str(t) for t in at.multiselect(key=editor_key(at, "filter_text_id")).options
+        ]
         assert texts, "the demo should offer texts to narrow by"
         frame = pd.DataFrame({"text_id": texts, "genre": ["news"] * len(texts)})
         at.session_state[metadata.TEXT_SESSION_KEY] = metadata.Grain.TEXT.build(

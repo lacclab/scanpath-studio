@@ -19,7 +19,7 @@ import pytest
 
 from scanpath_studio import api, constants, controls, corpus_navigation, feedback, tabs
 from scanpath_studio.session_keys import CorpusSection
-from tests.conftest import APP_SCRIPT, SUBTAB_KEY, pin_view
+from tests.conftest import APP_SCRIPT, SUBTAB_KEY, editor_key, pin_view
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -385,7 +385,7 @@ class TestDerivedAnalysisTablesGate:
         # derived tables are built from the Scanpath pool, so this builds them
         # for its two readings rather than all 24 of the demo — the same
         # builders, at a twelfth of the cost.
-        at.multiselect(key="filter_text_id").set_value([DEMO_TEXT])
+        at.multiselect(key=editor_key(at, "filter_text_id")).set_value([DEMO_TEXT])
         at.run(timeout=60)
         at.session_state["data_inspection_panel"] = "Tables"
         at.session_state["data_derived_tables"] = True
@@ -546,7 +546,7 @@ class TestComputedMeasuresGate:
             at.session_state["groups_compare"] = False
         at.run(timeout=60)
         assert not at.exception, at.exception
-        views = set(at.selectbox(key=view_key).options)
+        views = set(at.selectbox(key=editor_key(at, view_key)).options)
         assert views, "no views offered"
         assert not views & _COMPUTED_VIEWS
 
@@ -571,7 +571,10 @@ class TestComputedMeasuresGate:
         at.session_state["prdr_view"] = "Reading summary"
         at.run(timeout=60)
         assert not at.exception, at.exception
-        assert at.selectbox(key="prdr_view").value == "Distribution vs cohort"
+        assert (
+            at.selectbox(key=editor_key(at, "prdr_view")).value
+            == "Distribution vs cohort"
+        )
 
     def test_fixation_duration_over_time_opens_on_a_fixation_measure(self):
         at = AppTest.from_file(APP_SCRIPT)

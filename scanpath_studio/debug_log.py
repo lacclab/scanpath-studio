@@ -28,7 +28,6 @@ from streamlit.runtime.scriptrunner import StopException
 from . import dialogs
 from .constants import ICONS
 from .crash_report import guarded
-from .reruns import rerun
 
 # Keep the buffer small: it lives in session_state and is re-rendered every run.
 _MAX_RECORDS = 500
@@ -374,7 +373,7 @@ def render_debug_panel(host=None) -> None:
                 _buffer().clear()
                 # The dialog body is a fragment: an app-scoped rerun would close
                 # the modal on the empty log it just asked for.
-                rerun(scope="fragment")
+                st.rerun(scope="fragment")
 
         threshold = _LEVELS.index(min_level)
         shown = [
@@ -465,7 +464,7 @@ def _debug_dialog() -> None:
     render_debug_toggle()
     if st.session_state.pop(_DEBUG_FLIPPED_KEY, False):
         dialogs.arm(dialogs.Debug())
-        rerun()
+        st.rerun()
     if debug_enabled():
         render_debug_panel()
 

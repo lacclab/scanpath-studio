@@ -10,7 +10,7 @@ from streamlit.util import calc_hash
 from scanpath_studio import api, dialogs
 from scanpath_studio.aggregation import MEASURES
 from scanpath_studio.data import TEXT_ID_MAPPED
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_key
 
 
 def _bookmarked(**query):
@@ -261,7 +261,9 @@ def test_the_chosen_stimulus_version_survives_another_view(experimental_off):
         assert not at.exception
         return at.selectbox(key="ptext_stimulus_revision")
 
-    at.selectbox(key="ptext_view").select("Measure on the stimulus").run()
+    at.selectbox(key=editor_key(at, "ptext_view")).select(
+        "Measure on the stimulus"
+    ).run()
     version = open_text(texts[0])
     assert version.value is None and len(version.options) == 2
     version.select(version.options[1]).run()

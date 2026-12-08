@@ -16,12 +16,14 @@ from scanpath_studio.figure_fields import (
     FIELDS,
     INDEX_LABEL_OPTIONS,
     MARK_OPACITIES,
+    REPLAY,
     Choice,
     FigureSettings,
     Number,
+    Pair,
+    Switch,
     accepted,
     bounds,
-    cli_choice,
     default,
     drawn_in,
     parse_all,
@@ -46,16 +48,60 @@ def render_parser():
 
 
 @pytest.mark.parametrize("name", FIELD_FLAGS)
-def test_a_generated_render_flag_takes_the_fields_values(name, render_parser):
+def test_a_generated_render_flag_reads_its_fields_values(name, render_parser):
+    """Left out, a generated flag hands the builder nothing. A switch's flag
+    hands the value its field does not default to; a choice's takes each value
+    as the field stores it (``Word boxes``) and each alias; a bounded number's
+    takes both ends of its range and refuses past them; any other takes its
+    field's default."""
     option = BY_NAME[name]
-    action = next(
-        a for a in render_parser._actions if field_flag(name) in a.option_strings
-    )
-    assert action.help == option.help
+    flag = field_flag(name)
+    replay_only = option.views <= REPLAY
+    value = default(name)
+
+    def handed(*argv: str) -> dict[str, object]:
+        args = render_parser.parse_args(list(argv))
+        return cli._field_flag_values(args, replay_only=replay_only)
+
     assert option.help
-    if isinstance(option, Choice):
-        assert tuple(action.choices) == tuple(map(cli_choice, option.values))
-    assert render_parser.parse_args([]).__dict__[name] is None
+    assert handed() == {}
+    match option:
+        case Switch():
+            assert handed(flag) == {name: value is not True}
+        case Choice(values=values, aliases=aliases):
+            for text, meant in {**dict(zip(values, values)), **aliases}.items():
+                assert handed(flag, text) == {name: meant}, text
+        case Number(bounds=(lo, hi)):
+            assert handed(flag, f"{lo:g}") == {name: lo}
+            assert handed(flag, f"{hi:g}") == {name: hi}
+            for outside in (lo - 1, hi + 1):
+                with pytest.raises(SystemExit):
+                    handed(flag, f"{outside:g}")
+        case Pair() if value is not None:
+            assert handed(flag, *map(str, value)) == {name: tuple(value)}
+        case _ if value not in (None, ""):
+            assert handed(flag, str(value)) == {name: value}
+
+
+@pytest.mark.parametrize(
+    ("argv", "dest", "expected"),
+    [
+        (["--title-size", "12.0"], "title_font_size", 12),
+        (["--caption-size", "9"], "caption_font_size", 9),
+        (["--heatmap-sigma", "4"], "heatmap_sigma", 4.0),
+        (["--snap-position", "-0.5"], "snap_position", -0.5),
+        (["--playback-speed", "2"], "playback_speed", 2.0),
+        (["--compare-layout", "Side by side"], "compare_layout", "side-by-side"),
+        (["--compare-layout", "side_by_side"], "compare_layout", "side-by-side"),
+        (["--compare-stimulus", "B"], "compare_stimulus", "b"),
+    ],
+)
+def test_a_hand_written_figure_flag_reads_its_value_as_its_field_does(
+    argv, dest, expected, render_parser
+):
+    value = getattr(render_parser.parse_args(argv), dest)
+    assert value == expected
+    assert type(value) is type(expected)
 
 
 def test_a_blank_generated_flag_leaves_the_default_or_asks_for_none(render_parser):
@@ -109,11 +155,14 @@ def test_a_style_flags_help_names_the_fields_default(name):
     assert f"(default: {shown})" in option.help
 
 
-def test_a_flag_outside_the_fields_bounds_is_refused(capsys):
+def test_a_flag_outside_the_fields_bounds_is_refused_quoting_what_was_typed(capsys):
     _, hi = bounds("fixation_opacity")
+    typed = f"{hi + 1:g}"
     with pytest.raises(SystemExit):
-        cli._render_parser().parse_args(["--fixation-opacity", str(hi + 1)])
-    assert "fixation_opacity" in capsys.readouterr().err
+        cli._render_parser().parse_args(["--fixation-opacity", typed])
+    assert (
+        f"fixation_opacity: expected 0 to 1, got {typed!r}" in capsys.readouterr().err
+    )
 
 
 def test_the_still_comparison_draws_no_raw_gaze_style_and_a_replay_no_heatmap():
@@ -133,10 +182,23 @@ def test_every_bounded_number_holds_its_default():
             assert lo <= default(option.name) <= hi, option.name
 
 
+@pytest.mark.parametrize(
+    "flag", ["--order-font-size", "--title-size", "--caption-size"]
+)
 @pytest.mark.parametrize("text", ["inf", "1e400", "nan", "12.5", "big"])
-def test_a_whole_number_flag_refuses_anything_but_a_whole_number(text):
+def test_a_whole_number_flag_refuses_anything_but_a_whole_number(flag, text):
     with pytest.raises(SystemExit):
-        cli._render_parser().parse_args(["--order-font-size", text])
+        cli._render_parser().parse_args([flag, text])
+
+
+@pytest.mark.parametrize(
+    "flag",
+    ["--saccade-width", "--heatmap-sigma", "--snap-position", "--playback-speed"],
+)
+@pytest.mark.parametrize("text", ["inf", "-inf", "nan", "big"])
+def test_a_number_flag_refuses_anything_but_a_finite_number(flag, text):
+    with pytest.raises(SystemExit):
+        cli._render_parser().parse_args([flag, text])
 
 
 @pytest.mark.parametrize(

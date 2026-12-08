@@ -24,6 +24,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from importlib import resources
 from pathlib import Path
+from typing import assert_never
 
 import pandas as pd
 
@@ -62,11 +63,18 @@ from .figure_fields import (
     REPLAY,
     STYLE_KEY_FIELDS,
     Choice,
+    Color,
+    Column,
+    Composite,
+    Context,
+    Many,
     Number,
     Pair,
     Switch,
+    Text,
     cli_choice,
 )
+from .figure_fields import choice as field_choice
 from .figure_fields import default as field_default
 from .figure_fields import help_text as field_help
 from .figure_fields import parse as parse_field
@@ -229,6 +237,11 @@ def _choice_type(name: str) -> Callable[[str], str]:
     return read
 
 
+def _cli_choices(name: str) -> list[str]:
+    """The choice option ``name``'s values as a command line spells them."""
+    return [cli_choice(value) for value in field_choice(name).values]
+
+
 #: A help string's "(default: …)": a figure option's default is given on its
 #: own, so its description leaves it out.
 _DEFAULT_NOTE = re.compile(r"\s*\(default: [^()]*\)")
@@ -325,11 +338,11 @@ def _add_field_flag(group: argparse._ArgumentGroup, name: str) -> None:
                 default=None,
                 help=option.help,
             )
-        case Choice(values=values):
+        case Choice():
             group.add_argument(
                 flag,
                 type=_choice_type(name),
-                choices=[cli_choice(value) for value in values],
+                choices=_cli_choices(name),
                 help=option.help,
             )
         case Pair():
@@ -344,13 +357,19 @@ def _add_field_flag(group: argparse._ArgumentGroup, name: str) -> None:
             group.add_argument(
                 flag, type=_field_type(name), metavar=option.metavar, help=option.help
             )
-        case _:
+        case Color() | Column() | Text():
             group.add_argument(
                 flag,
                 type=_FLAG_TYPES.get(name, str),
                 metavar=option.metavar,
                 help=option.help,
             )
+        case Many() | Composite() | Context():
+            raise TypeError(
+                f"No flag is generated for {name}, a {type(option).__name__}."
+            )
+        case _:
+            assert_never(option)
 
 
 def _add_field_flags(group: argparse._ArgumentGroup, *names: str) -> None:
@@ -1140,7 +1159,7 @@ def _render_parser() -> argparse.ArgumentParser:
     viz.add_argument(
         "--snap-position",
         dest="snap_position",
-        type=float,
+        type=_field_type("fixation_snap_position"),
         metavar="LINES",
         help="Where on its line a snapped fixation sits, in line heights from the "
         "line's middle: 0 centers it, -0.5 is the top edge, 0.5 the bottom edge "
@@ -1218,7 +1237,7 @@ def _render_parser() -> argparse.ArgumentParser:
     _add_field_flag(viz, "heatmap_style")
     viz.add_argument(
         "--heatmap-sigma",
-        type=float,
+        type=_field_type("heatmap_sigma_px"),
         metavar="PX",
         help="Blur of --heatmap-style smoothed, as a Gaussian σ in px "
         "(default: 2%% of the data's larger span, at least 8 px).",
@@ -1300,9 +1319,11 @@ def _render_parser() -> argparse.ArgumentParser:
     _add_field_flag(viz, "show_stimulus_image")
     # Every figure option has a flag, so the command the Share subtab prints
     # (`code_snippet._CLI_EMITTERS`) draws the figure rather than naming what
-    # it left out. The ones spelled after their option are generated from
+    # it left out. Those in `code_snippet.FIELD_FLAGS` are generated from
     # `figure_fields` (`_add_field_flag`) and handed to the builder by
-    # `_field_flag_values`; the rest by `_DIRECT_OPTION_FLAGS` /
+    # `_field_flag_values`. The rest are written by hand — the flags not
+    # spelled after their option, the composites, and the few whose value
+    # needs its own spelling — and handed on by `_DIRECT_OPTION_FLAGS` /
     # `_SWITCH_OPTION_FLAGS` and `_figure_overrides`.
     _add_field_flags(
         viz,
@@ -1528,14 +1549,14 @@ def _render_parser() -> argparse.ArgumentParser:
     viz.add_argument(
         "--title-size",
         dest="title_font_size",
-        type=int,
+        type=_field_type("title_font_size"),
         metavar="PX",
         help="Size of the --title text, 8–48 px (default: 20).",
     )
     viz.add_argument(
         "--caption-size",
         dest="caption_font_size",
-        type=int,
+        type=_field_type("caption_font_size"),
         metavar="PX",
         help="Size of the --caption text, 6–36 px (default: 13).",
     )
@@ -1557,7 +1578,7 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     viz.add_argument(
         "--playback-speed",
-        type=float,
+        type=_field_type("playback_speed"),
         default=1.0,
         metavar="X",
         help="Animation speed multiplier for --animate (default: 1.0 = real time).",
@@ -1631,7 +1652,8 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     cmp_group.add_argument(
         "--compare-layout",
-        choices=["overlay", "side-by-side", "stacked"],
+        type=_choice_type("layout"),
+        choices=_cli_choices("layout"),
         default="overlay",
         help="How A and B are arranged (default: overlay). Across two datasets, "
         "an overlay with a screen-position axis (x or y) needs canvases of the "
@@ -1641,7 +1663,8 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     cmp_group.add_argument(
         "--compare-stimulus",
-        choices=["both", "a", "b"],
+        type=_choice_type("compare_stimulus"),
+        choices=_cli_choices("compare_stimulus"),
         default="both",
         help="On an overlay, whose word boxes and text to draw (default: both). "
         "Two datasets' word boxes line up only when the text is the same. "
@@ -2605,11 +2628,14 @@ def _print_reproduction_code(
 
 
 def _parse_xy(value: str | None, flag: str = "--stimulus-image-origin") -> tuple | None:
-    """Parse an ``X,Y`` origin (--stimulus-image-origin) to floats."""
+    """Parse an ``X,Y`` origin (--stimulus-image-origin) to two finite floats."""
     if not value:
         return None
     try:
-        x, y = (float(part) for part in value.split(","))
+        x, y = (
+            parse_field_text("background_image_origin", part)
+            for part in value.split(",")
+        )
     except ValueError:
         raise SystemExit(f"{flag} expects X,Y (e.g. 305,44), got {value!r}")
     return (x, y)

@@ -1183,8 +1183,9 @@ def choice_key(value: object) -> str:
 
 def cli_choice(value: object) -> str:
     """A choice as a command line spells it: lower case, words joined by
-    hyphens (``Word boxes`` → ``word-boxes``)."""
-    return str(value).lower().replace(" ", "-")
+    hyphens (``Word boxes`` → ``word-boxes``, ``side_by_side`` →
+    ``side-by-side``)."""
+    return str(value).lower().replace(" ", "-").replace("_", "-")
 
 
 def _parse_choice(option: Choice, label: str, value: object) -> str:
@@ -1211,10 +1212,11 @@ def _as_float(value: object) -> float:
         return float("nan")
 
 
-def _parse_number(label: str, lo: float, hi: float, value: object) -> float:
-    number = _as_float(value)
+def _in_bounds(label: str, lo: float, hi: float, number: float, given: object) -> float:
+    """``number`` if it lies in ``lo``–``hi``; else a ``ValueError`` quoting
+    the value as it was ``given``."""
     if not lo <= number <= hi:
-        raise ValueError(f"{label}: expected {lo:g} to {hi:g}, got {value!r}")
+        raise ValueError(f"{label}: expected {lo:g} to {hi:g}, got {given!r}")
     return number
 
 
@@ -1223,7 +1225,7 @@ def _parse_as(name: str, label: str, value: object) -> object:
         case Choice() as option:
             return _parse_choice(option, label, value)
         case Number(bounds=(lo, hi)) if value is not None:
-            return _parse_number(label, lo, hi, value)
+            return _in_bounds(label, lo, hi, _as_float(value), value)
         case _:
             return value
 
@@ -1236,7 +1238,7 @@ def parse(name: str, value: object) -> object:
     return _parse_as(name, name, value)
 
 
-def _read_number(name: str, text: str, *, whole: bool) -> float:
+def _read_number(name: str, text: str, *, whole: bool) -> int | float:
     number = _as_float(text)
     if not math.isfinite(number):
         raise ValueError(f"{name}: expected a number, got {text!r}")
@@ -1248,13 +1250,14 @@ def _read_number(name: str, text: str, *, whole: bool) -> float:
 
 
 def parse_text(name: str, text: str) -> object:
-    """``text`` from a command line for the field ``name``, then `parse`d: a
-    number field's, or one of a pair's two numbers, read as a finite number
-    (an ``int`` for a whole-number field)."""
+    """``text`` from a command line for the field ``name``: a number field's,
+    or one of a pair's two numbers, read as a finite number (an ``int`` for a
+    whole-number field) and held to the field's bounds; any other field's
+    `parse`d. A refused number's error quotes ``text``."""
     match BY_NAME.get(name):
-        case Number(integer=whole):
-            return parse(name, _read_number(name, text, whole=whole))
-        case Pair(integer=whole):
+        case Number(integer=whole, bounds=(lo, hi)):
+            return _in_bounds(name, lo, hi, _read_number(name, text, whole=whole), text)
+        case Number(integer=whole) | Pair(integer=whole):
             return _read_number(name, text, whole=whole)
         case _:
             return parse(name, text)

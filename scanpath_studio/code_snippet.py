@@ -22,9 +22,10 @@ instead.
 
 The two back ends are not symmetric: the Python API takes every figure keyword
 as itself, while the CLI spells each one as a flag. :data:`_CLI_EMITTERS` is
-that mapping: generated from `figure_fields` for an option whose flag is
-spelled after it (:data:`FIELD_FLAGS`, which `cli` builds the same flags
-from), written by hand for the rest. Anything a snippet needs but the CLI
+that mapping: generated from `figure_fields` for the options in
+:data:`FIELD_FLAGS` (which `cli` builds the same flags from), written by hand
+for the rest — the flags not spelled after their option, the composites, and
+the few whose value needs its own spelling. Anything a snippet needs but the CLI
 cannot say comes back in :attr:`ReproductionCode.cli_unsupported` — a live
 audit of the four-surface rule rather than a silent drop. Every figure
 option has a flag, so the list is empty unless an option is added without one,
@@ -38,7 +39,7 @@ import shlex
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from types import CodeType
-from typing import Any
+from typing import Any, assert_never
 
 from .column_names import encode_field_list
 from .constants import FIXATION_DURATION_FLAGS
@@ -51,7 +52,10 @@ from .figure_fields import (
     Choice,
     Color,
     Column,
+    Composite,
+    Context,
     Field,
+    Many,
     Number,
     Pair,
     Switch,
@@ -1230,7 +1234,7 @@ def _valued(flag: str) -> Any:
 
 def _int_valued(flag: str) -> Any:
     """A whole-number flag, written as one (``12``, not the settings dict's
-    ``12.0``, which ``--title-size``'s ``type=int`` would refuse)."""
+    ``12.0``)."""
 
     def emit(value):
         return [] if value is None else [flag, str(int(value))]
@@ -1656,8 +1660,14 @@ def _field_emitter(option: Field) -> _Emit:
             return _choice(flag)
         case Pair(integer=whole):
             return _two_numbers(flag, whole=whole)
-        case _:
+        case Number() | Color() | Column() | Text():
             return _valued(flag)
+        case Many() | Composite() | Context():
+            raise TypeError(
+                f"No flag is generated for {option.name}, a {type(option).__name__}."
+            )
+        case _:
+            assert_never(option)
 
 
 #: figure-setting key → the ``render`` argv it becomes. A key **absent** from

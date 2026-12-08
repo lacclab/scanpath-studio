@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import plotly.graph_objects as go
 import pytest
-from hypothesis import given, settings
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from scanpath_studio import plots
@@ -848,7 +848,45 @@ def test_an_inside_box_with_no_room_keeps_its_spot_in_the_plot(placements):
     assert all(_within(box, plot_box) for _position, box in boxes)
 
 
+def test_a_box_pushed_out_by_its_own_move_keeps_its_spots_carry():
+    """The last box at a spot whose stack another spot already carried up would
+    leave the figure only by clearing a box elsewhere. It undoes just that move,
+    keeping the carry, so it never lands on the earlier boxes at its own spot."""
+    placements = [
+        ("bottom-center-inside", 100.0, 30.0, 0.0),
+        ("bottom-left-inside", 200.0, 20.0, 0.0),
+        ("bottom-left-inside", 20.0, 20.0, 0.0),
+        ("top-center-inside", 100.0, 200.0, 0.0),
+        ("bottom-left-inside", 300.0, 70.0, 0.0),
+    ]
+    boxes, _plot_box = _placed_boxes(placements, 400, 300)
+    last = boxes[-1][1]
+    own_spot = [box for position, box in boxes[:-1] if position == "bottom-left-inside"]
+    assert not any(_overlap(last, box) for box in own_spot), (last, own_spot)
+
+
 @settings(max_examples=300)
+@example(
+    # The first box at one inside spot clears the box at another, carrying the
+    # spot's stack; the next box at that spot would then run off the figure.
+    placements=[
+        ("left-inside", 20.0, 106.0, 0.0),
+        ("bottom-left-inside", 20.0, 90.0, 0.0),
+        ("bottom-left-inside", 20.0, 52.0, 0.0),
+    ],
+    plot=(400, 300),
+)
+@example(
+    # The same at a side spot: the carry alone takes the third box past the
+    # figure's left edge, so it goes back to its place in the stack.
+    placements=[
+        ("top-right-inside", 254.0, 108.0, 0.0),
+        ("right-inside", 55.0, 70.0, 0.0),
+        ("right-inside", 55.0, 16.0, 0.0),
+        ("right-inside", 55.0, 16.0, 0.0),
+    ],
+    plot=(400, 300),
+)
 @given(
     placements=st.lists(
         st.tuples(

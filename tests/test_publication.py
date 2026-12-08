@@ -289,7 +289,11 @@ def test_batch_raster_records_measured_physical_size(fmt):
 def test_heatmap_without_colorbar_keeps_the_same_units_and_values():
     import pandas as pd
 
-    from scanpath_studio.plots import _draw_word_value_heatmap
+    from scanpath_studio.plots import (
+        FigureSettings,
+        _draw_word_value_heatmap,
+        _WordMeasure,
+    )
 
     words = pd.DataFrame(
         {"x": [0, 20], "y": [0, 0], "width": [20, 20], "height": [15, 15]}
@@ -301,12 +305,15 @@ def test_heatmap_without_colorbar_keeps_the_same_units_and_values():
             fig,
             words,
             [100, 400],
-            heatmap_colorscale="Blues",
-            heatmap_range=None,
-            show_colorbars=visible,
-            heatmap_norm="Log",
-            colorbar_title="Dwell",
-            unit="ms",
+            FigureSettings(
+                canvas_width=1920,
+                canvas_height=1080,
+                base_font_size=12,
+                heatmap_colorscale="Blues",
+                show_heatmap_colorbar=visible,
+                heatmap_norm="Log",
+            ),
+            _WordMeasure("Dwell", "ms"),
         )
         return fig
 

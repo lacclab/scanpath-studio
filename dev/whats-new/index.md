@@ -47,6 +47,7 @@
 - A comparison built directly with the plotting module (make_comparison_figure) accepts its layout in any spelling ("Side by side", " STACKED ") and refuses an unknown one with a ValueError, instead of drawing an overlay on screen axes and side by side on chart axes.
 - Comparisons → View → Overlay draws each reading's name as written, so a name with \<, > or %{ no longer turns into formatting or breaks the hover.
 - Comparisons → View → Overlay: the colour bar follows the colour-bar switch and style controls, appears when the first reading has no fixations, and takes room beside or below the plot instead of shrinking it; relative marker sizes span every fixation drawn, including those the Hide options would drop elsewhere.
+- The setup guide's Done button on its last step now hides the card at once, as Close guide does, even while a busy upload is still being handled.
 
 ## Release v0.50.0
 

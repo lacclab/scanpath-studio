@@ -18,9 +18,8 @@ from __future__ import annotations
 import functools
 import json
 from dataclasses import dataclass
-from importlib.resources import files
 
-from scanpath_studio import loading
+from scanpath_studio import js_assets, loading
 from scanpath_studio.html_embed import embed_html_iframe
 
 
@@ -41,17 +40,6 @@ class PageScript:
         return f"(function () {{\n{self.body}\n}})();\n"
 
 
-@functools.cache
-def _read(name: str) -> str:
-    """``assets/page_scripts/<name>.js`` without its header comment, which
-    documents the file and is not sent to the browser."""
-    path = files("scanpath_studio") / "assets" / "page_scripts" / f"{name}.js"
-    text = path.read_text(encoding="utf-8")
-    if text.startswith("/*"):
-        text = text[text.index("*/") + 2 :]
-    return text.strip("\n")
-
-
 def load(name: str, **values: object) -> PageScript:
     """The script in ``assets/page_scripts/<name>.js``, installed as ``sps-<name>``.
 
@@ -59,7 +47,7 @@ def load(name: str, **values: object) -> PageScript:
     the few values Python owns as well, such as a selector the server's own
     code uses or a config the server computes.
     """
-    body = _read(name)
+    body = js_assets.read(f"page_scripts/{name}.js")
     for key, value in values.items():
         body = body.replace(f"__{key.upper()}__", json.dumps(value))
     return PageScript(id="sps-" + name.replace("_", "-"), body=body)
@@ -70,7 +58,7 @@ def always_on() -> tuple[PageScript, ...]:
 
     Built on every call, not cached: the trial card's config reads
     ``loading.DELAY_S``, which tests set. The file reads are cached in
-    :func:`_read`, and :func:`carrier_html` caches on the scripts' values.
+    :func:`js_assets.read`, and :func:`carrier_html` caches on the scripts' values.
     """
     return (
         load("force_ltr_locale"),

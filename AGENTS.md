@@ -70,6 +70,8 @@ scanpath_studio/
 │  ├─ viz_history.py     session-local undo and redo of plot edits
 │  ├─ page_scripts.py    the browser-only listeners (keyboard shortcuts, the trial-change card, tooltip
 │  │                     fixes, …) in `assets/page_scripts/*.js`, installed into the page once per load
+│  ├─ js_assets.py       reads the JavaScript shipped under `assets/` (page scripts, the replay player)
+│  │                     without its header comment
 │  ├─ wizard_watch.py    the wizard's browser guards: the lost-connection notice and the leave prompt
 │  └─ easter_egg.py      the About heading's triple-click easter egg
 ├─ Data

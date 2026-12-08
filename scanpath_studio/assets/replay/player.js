@@ -1,0 +1,355 @@
+/* The replay's clock, run after `newPlot` with `{plot_id}` replaced by a plain
+ * string replace (plotly.py's `post_script`, or the docs site's own loader), so
+ * the braces need no escaping.
+ *
+ * Plotly's own ▶ Play steps a frame on the first display tick *after* its
+ * duration and restarts the next frame's clock from there, so every hold rounds
+ * up to whole ticks and the rounding accumulates: on a 60 Hz screen a 40 ms
+ * frame lasts 50 ms, and a 20.8 s reading replays in 26 s. No duration can fix
+ * that from the figure, since the tick is the viewer's. So every HTML surface
+ * embeds this player, which shows whichever frame the wall clock has reached,
+ * reading the frame times, the speed and the autoplay intent off
+ * `layout.meta`, where `plots.make_scanpath_animation` stamps them.
+ * `plots.animation_player_post_script` documents what it does on the page.
+ *
+ * `__FRAME_AT_TIME__` becomes `frame_at_time.js`.
+ */
+(function () {
+  var gd = document.getElementById('{plot_id}');
+  if (!gd) { return; }
+  __FRAME_AT_TIME__
+  var terminal = gd._spsTerminal;
+  if (terminal) {
+    var clock = gd.layout.meta;
+    gd._spsFrameAt = function (i) {
+      return frameAtTime(terminal, clock.scanpath_fixation_steps, clock.scanpath_frame_times_ms[i], String(i));
+    };
+  }
+  var readFrame = gd._spsFrameAt;
+  var tries = 0;
+  // Plain Plotly HTML attaches named frames after newPlot resolves. Packed
+  // pages already have a reader and need no named frames.
+  (function init() {
+    var meta = gd.layout && gd.layout.meta;
+    var td = gd._transitionData;
+    if (typeof Plotly === 'undefined' || !gd.on || !meta ||
+        !(readFrame || (td && td._frames && td._frames.length))) {
+      if (++tries < 200) { setTimeout(init, 50); }
+      return;
+    }
+    run(meta);
+  })();
+
+  function run(meta) {
+    var times = meta.scanpath_frame_times_ms;
+    var speed = meta.scanpath_playback_speed;
+    if (!times || !times.length || !(speed > 0)) { return; }
+    var last = times.length - 1;
+    var jump = {mode: 'immediate', frame: {duration: 0, redraw: false},
+                transition: {duration: 0}};
+    // Restart and the time slider draw their frame in full, as the figure's
+    // own Restart button and slider steps do.
+    var leap = {mode: 'immediate', frame: {duration: 0, redraw: true},
+                transition: {duration: 0}};
+    var shown = 0, raf = null, t0 = 0, resume = false, bar = null;
+    var exactTime = null, eventIndex = -1;
+    var readings = meta.scanpath_fixation_steps || [], events = [];
+    readings.forEach(function (r, side) {
+      r.times.forEach(function (ms, index) { events.push({ms: ms, side: side, index: index}); });
+    });
+    events.sort(function (a, b) { return a.ms - b.ms || a.side - b.side || a.index - b.index; });
+    var template = terminal;
+
+    function frameAt(ms) {  // the last frame whose reading time has been reached
+      var lo = 0, hi = last;
+      while (lo < hi) {
+        var mid = (lo + hi + 1) >> 1;
+        if (times[mid] <= ms) { lo = mid; } else { hi = mid - 1; }
+      }
+      return lo;
+    }
+    // An 'immediate' animate drops every frame still queued, rejects each
+    // dropped draw's promise without a reason and then emits
+    // plotly_animationinterrupted. A draw rejected that way after such an
+    // event is expected; any other rejection (an error, or a frame Plotly
+    // could not find) still reaches the page as an unhandled rejection.
+    var interruptions = 0;
+    gd.on('plotly_animationinterrupted', function () { interruptions++; });
+    var pendingSeek = null;
+    function animate(frame, options) {
+      pendingSeek = null;  // a direct draw supersedes a seek not yet drawn
+      var before = interruptions;
+      Plotly.animate(gd, frame, options).catch(function (error) {
+        if (error !== undefined || interruptions === before) { throw error; }
+      });
+    }
+    function draw(k, options) {
+      animate(readFrame ? readFrame(k) : [String(k)], options);
+      if (readFrame) {
+        if (bar) { bar.at(k); }
+        else if (gd.layout.sliders && gd.layout.sliders[0] && gd.layout.sliders[0].active !== k) {
+          Plotly.relayout(gd, {'sliders[0].active': k});
+        }
+      }
+    }
+    function show(k) {
+      shown = k;
+      exactTime = null; eventIndex = -1;
+      draw(k, jump);
+    }
+    // A late tick skips frames rather than falling behind the clock.
+    function tick() {
+      if (!gd.isConnected) { raf = null; leave(); return; }
+      var k = frameAt((performance.now() - t0) * speed);
+      if (k !== shown) { show(k); }
+      raf = k < last ? requestAnimationFrame(tick) : null;
+    }
+    function stop() {
+      if (raf !== null) { cancelAnimationFrame(raf); raf = null; }
+    }
+    function play() {
+      if (raf !== null) { return; }  // already playing: keep the clock
+      var start = exactTime;
+      if (start === null) { show(shown < last ? shown : 0); start = times[shown]; }
+      t0 = performance.now() - start / speed;
+      raf = requestAnimationFrame(tick);
+    }
+    // Restart, and the toolbar's time slider. Seeks made before the running
+    // script returns (a script sending several input events at once) draw
+    // once, the last of them, rather than queueing frames that only replace
+    // each other.
+    function seek(k) {
+      stop();
+      exactTime = null; eventIndex = -1;
+      shown = k;
+      var queued = pendingSeek !== null;
+      pendingSeek = k;
+      if (queued) { return; }
+      Promise.resolve().then(function () {
+        var target = pendingSeek;
+        pendingSeek = null;
+        if (target !== null) { draw(target, leap); }
+      });
+    }
+    function step(direction) {
+      stop();
+      var i = eventIndex;
+      if (i < 0) {
+        // From a frame (playing, paused or scrubbed), step from the fixation
+        // it shows: the latest one whose onset it has reached.
+        var ms = times[shown];
+        i = -1;
+        while (i + 1 < events.length && events[i + 1].ms <= ms) { i++; }
+      }
+      i = Math.max(0, Math.min(i + direction, events.length - 1));
+      var e = events[i], r = readings[e.side], j = e.index;
+      eventIndex = i; exactTime = e.ms; shown = frameAt(e.ms);
+      if (!template) { template = readFrame ? readFrame(last) : gd._transitionData._frames[last]; }
+      var frame = frameAtTime(template, readings, e.ms, 'fixation-step');
+      animate(frame, leap);
+      var words = r.words[j], duration = r.durations[j];
+      var detail = (r.label ? r.label + ' · ' : '') + 'Fixation ' + (r.ids[j] || (j + 1)) +
+        ', ' + (r.recorded ? 'onset ' : 'estimated onset ') + e.ms + ' ms' +
+        (duration == null ? '' : ', duration ' + duration + ' ms') + (words ? ', ' + words : '');
+      bar.at(shown, detail);
+    }
+
+    // Whatever put a frame on screen — this clock, the slider, Restart — Play
+    // resumes from it.
+    gd.on('plotly_animatingframe', function (e) {
+      var k = parseInt(e && e.name, 10);
+      if (k >= 0 && k <= last) {
+        shown = k;
+        if (bar) { bar.at(k); }
+      }
+    });
+    gd.on('plotly_buttonclicked', function (e) {
+      var name = e && e.button && e.button.name;
+      if (name === 'play') { play(); }
+      else if (readFrame && name === 'restart') { seek(0); }
+      else { stop(); }
+    });
+    gd.on('plotly_sliderstart', stop);
+    gd.on('plotly_sliderchange', function (e) {
+      if (!e || !e.interaction) { return; }
+      if (readFrame && e.step) { seek(Number(e.step.args[0][0])); } else { stop(); }
+    });
+    // A background tab gets no ticks; carry on from the same frame on return.
+    function onVisibility() {
+      if (!gd.isConnected) { stop(); leave(); return; }
+      if (document.hidden) { resume = raf !== null; stop(); }
+      else if (resume) { resume = false; play(); }
+    }
+    // A page that swaps content without reloading (the docs site) can drop the
+    // plot; let go of the document then, so the plot can be collected.
+    function leave() {
+      document.removeEventListener('visibilitychange', onVisibility);
+    }
+    document.addEventListener('visibilitychange', onVisibility);
+
+    // A page whose figure has its own controls hidden (`plots.replay_page`)
+    // gets this toolbar above the figure instead, in the embedder's slot
+    // (`{plot_id}-transport`) when it has one.
+    if (meta.scanpath_toolbar > 0) { bar = toolbar(meta.scanpath_toolbar); }
+
+    // Plotly's ▶ Play button, where it is drawn: this clock takes over what it does.
+    var edit = {};
+    (gd.layout.updatemenus || []).forEach(function (menu, i) {
+      (menu.buttons || []).forEach(function (button, j) {
+        if (button.name === 'play') {
+          edit['updatemenus[' + i + '].buttons[' + j + '].execute'] = false;
+        }
+      });
+    });
+    Promise.resolve(Plotly.relayout(gd, edit)).then(function () {
+      if (meta.scanpath_autoplay) { play(); }
+    });
+
+    // The colour scheme of the page showing the replay. Inside the app the
+    // replay is a same-origin iframe, and Streamlit sets `color-scheme` on
+    // `.stApp` to the active theme; prefers-color-scheme would be the
+    // computer's setting instead, which can differ. A saved replay, or a page
+    // the frame can't read, is light, like the toolbar's buttons.
+    function pageScheme() {
+      try {
+        var host = window.parent;
+        if (!host || host === window) return 'light';
+        var app = host.document.querySelector('.stApp');
+        if (!app) return 'light';
+        var scheme = host.getComputedStyle(app).colorScheme || '';
+        return /\bdark\b/.test(scheme) && !/\blight\b/.test(scheme) ? 'dark' : 'light';
+      } catch (e) {
+        return 'light';
+      }
+    }
+
+    // One row: ▶ Play, ⏸ Pause, ⟲ Restart, the time slider and its readout.
+    // The labels, the readout's text and the font are the figure's own
+    // controls', so the two never disagree.
+    function toolbar(px) {
+      var menu = (gd.layout.updatemenus || [])[0] || {};
+      var slider = (gd.layout.sliders || [])[0] || {};
+      var steps = slider.steps || [];
+      var prefix = (slider.currentvalue && slider.currentvalue.prefix) || '';
+      var slot = document.getElementById(gd.id + '-transport');
+      if (!slot) {
+        slot = document.createElement('div');
+        slot.style.width = gd.style.width;
+        gd.parentNode.insertBefore(slot, gd);
+      }
+      slot.setAttribute('data-sps-transport', '');
+      slot.setAttribute('role', 'group');
+      slot.setAttribute('aria-label', 'Replay controls');
+      var st = slot.style;
+      st.display = 'flex';
+      st.alignItems = 'center';
+      st.gap = '6px';
+      st.boxSizing = 'border-box';
+      st.height = px + 'px';
+      st.fontFamily = (menu.font && menu.font.family) || 'sans-serif';
+      st.fontSize = '13px';
+      st.color = '#444';
+      function label(name, fallback) {
+        var found = (menu.buttons || []).filter(function (b) { return b.name === name; });
+        return (found[0] && found[0].label) || fallback;
+      }
+      function button(name, fallback, fn) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = label(name, fallback);
+        b.setAttribute('data-name', name);
+        if (name === 'previous' || name === 'next') {
+          b.title = name === 'previous' ? 'Previous fixation' : 'Next fixation';
+          b.setAttribute('aria-label', b.title);
+        }
+        var bs = b.style;
+        bs.height = (px - 8) + 'px';
+        bs.padding = '0 8px';
+        bs.font = 'inherit';
+        bs.color = 'inherit';
+        bs.background = '#fff';
+        bs.border = '1px solid #ccc';
+        bs.borderRadius = '4px';
+        bs.cursor = 'pointer';
+        bs.whiteSpace = 'nowrap';
+        b.addEventListener('click', fn);
+        slot.appendChild(b);
+      }
+      button('play', 'Play', play);
+      button('pause', 'Pause', stop);
+      button('restart', 'Restart', function () { seek(0); });
+      if (events.length) {
+        button('previous', '‹', function () { step(-1); });
+        button('next', '›', function () { step(1); });
+      }
+      var range = document.createElement('input');
+      range.type = 'range';
+      range.min = '0';
+      range.max = String(last);
+      range.step = '1';
+      range.setAttribute('aria-label', 'Replay time');
+      range.setAttribute('aria-keyshortcuts', 'Space');
+      range.title = 'Use the arrow keys to step one frame, Home or End to jump, and Space to play or pause.';
+      range.style.flex = '1 1 auto';
+      range.style.minWidth = '80px';
+      range.style.margin = '0 4px';
+      // Grabbing the handle stops the clock; dragging it shows each frame.
+      range.addEventListener('pointerdown', stop);
+      range.addEventListener('input', function () {
+        seek(parseInt(range.value, 10) || 0);
+      });
+      function togglePlayback() {
+        if (raf === null) { play(); } else { stop(); }
+      }
+      slot.addEventListener('sps-toggle-replay', togglePlayback);
+      range.addEventListener('keydown', function (e) {
+        if (e.defaultPrevented || e.isComposing ||
+            e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        if (e.key === ' ') {
+          e.preventDefault();
+          if (!e.repeat) togglePlayback();
+        } else if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
+                    'Home', 'End', 'PageUp', 'PageDown'].includes(e.key)) {
+          // Even at a limit, where the native slider emits no input event.
+          stop();
+        }
+      });
+      slot.appendChild(range);
+      var readout = document.createElement('span');
+      readout.setAttribute('aria-hidden', 'true');
+      readout.style.colorScheme = pageScheme();
+      readout.style.color = 'CanvasText';
+      readout.style.background = 'Canvas';
+      readout.style.borderRadius = '4px';
+      readout.style.padding = '2px 4px';
+      readout.style.whiteSpace = 'nowrap';
+      readout.style.fontVariantNumeric = 'tabular-nums';
+      var widest = prefix + ((steps[last] && steps[last].label) || '');
+      readout.style.minWidth = widest.length + 'ch';
+      readout.style.textAlign = 'right';
+      slot.appendChild(readout);
+      var detail = document.createElement('span');
+      detail.setAttribute('role', 'status');
+      detail.setAttribute('aria-live', 'polite');
+      detail.style.position = 'absolute';
+      detail.style.width = '1px';
+      detail.style.height = '1px';
+      detail.style.overflow = 'hidden';
+      detail.style.clipPath = 'inset(50%)';
+      slot.appendChild(detail);
+      function at(k, announcement) {
+        var text = prefix + ((steps[k] && steps[k].label) || '');
+        range.value = String(k);
+        range.setAttribute('aria-valuetext', text);
+        readout.textContent = announcement || text;
+        readout.title = readout.textContent;
+        readout.style.overflow = 'hidden';
+        readout.style.textOverflow = 'ellipsis';
+        readout.style.maxWidth = announcement ? '50%' : '';
+        detail.textContent = announcement || '';
+      }
+      at(shown);
+      return {at: at};
+    }
+  }
+})();

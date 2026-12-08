@@ -11,8 +11,6 @@ from scanpath_studio.build_info import INSTALL_KINDS, build_info, install_kind
 from scanpath_studio.constants import CITATION, ICONS, drift_correction_enabled
 from scanpath_studio.crash_report import guarded
 
-_REQUESTED_KEY = "_feedback_dialog_requested"
-
 
 def _storage_answer() -> str:
     """Describe this session's recovery state and the relevant next action."""
@@ -123,17 +121,6 @@ def environment_details() -> str:
             f"Python {platform.python_version()} · Streamlit {st.__version__}",
         )
     )
-
-
-def _arm_feedback() -> None:
-    """Request troubleshooting from Help or About before the next full rerun."""
-    st.session_state[_REQUESTED_KEY] = True
-
-
-def maybe_show_feedback() -> None:
-    """Open the requested dialog before the app draws the current plot."""
-    if st.session_state.pop(_REQUESTED_KEY, False):
-        _feedback_dialog()
 
 
 @st.dialog(f"{ICONS['feedback']} Troubleshooting & feedback", width="medium")

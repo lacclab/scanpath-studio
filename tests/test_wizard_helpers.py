@@ -50,7 +50,7 @@ class TestDefaultTrialColumns:
         ]
 
     def test_uses_canonical_participant_candidates(self):
-        # A non-standard participant name (reader_id) is in PARTICIPANT_CANDIDATES,
+        # A non-standard participant name (reader_id) is a Participant ID candidate,
         # so it still composes the default trial id (not paragraph-only).
         proposed = {"trial": "unique_paragraph_id"}
         present = ["reader_id", "unique_paragraph_id"]

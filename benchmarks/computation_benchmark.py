@@ -40,6 +40,7 @@ import psutil
 from scanpath_studio import (
     aggregation,
     alignment,
+    data_fields,
     experimental_setup,
     illustration,
     measures,
@@ -137,7 +138,7 @@ class Profiler:
 def _reader_column(path: Path) -> str | None:
     header = data_module.read_table_columns(path)
     return data_module.pick_column(
-        pd.DataFrame(columns=header), data_module.PARTICIPANT_CANDIDATES
+        pd.DataFrame(columns=header), data_fields.PARTICIPANT_CANDIDATES
     )
 
 

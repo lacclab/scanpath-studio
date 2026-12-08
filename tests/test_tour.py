@@ -6,6 +6,8 @@ import re
 
 import pytest
 
+from scanpath_studio import dialogs
+
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
 
@@ -376,7 +378,7 @@ class TestUseCaseTutorials:
         at.session_state["data_source_choice"] = SYNTHETIC_CHOICE
         at.session_state[SINGLE_COMPARE_TOGGLE] = True
         at.session_state[COMPARE_SOURCE_STATE_KEY] = DEMO_CHOICE
-        at.session_state["_tutorial_library_requested"] = True
+        at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.TaskGuides()
         at.run()
         assert not at.exception, at.exception
         assert at.session_state["_tutorial_context"]["n_trials"] == 1
@@ -471,7 +473,7 @@ class TestUseCaseTutorials:
         at = AppTest.from_file(str(script), default_timeout=60)
         at.query_params["ui"] = "essentials"
         at.query_params["embed"] = "true"
-        at.session_state["_tutorial_library_requested"] = True
+        at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.TaskGuides()
         at.session_state["main_nav"] = _VIEW_CORPUS
         at.session_state["corpus_subtab"] = "Groups"
         at.run()
@@ -509,7 +511,7 @@ class TestUseCaseTutorials:
         at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
         at.query_params["ui"] = "essentials"
         pin_data_view(at, section=DATA_STORAGE)
-        at.session_state["_tutorial_library_requested"] = True
+        at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.TaskGuides()
         at.run()
         assert at.session_state[DATA_WORKSPACE_KEY] == DATA_STORAGE
         at.button(key="tutorial_start_load_inspect").click().run()
@@ -557,7 +559,7 @@ class TestUseCaseTutorials:
         at.session_state[DATASET_EDITOR_OPEN_KEY] = editing
         if editing:
             at.session_state[EDITOR_NAME_FIELD_KEY] = "Unfinished edit"
-        at.session_state["_tutorial_library_requested"] = True
+        at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.TaskGuides()
         at.run()
         assert not at.exception, at.exception
         if editing:
@@ -745,6 +747,7 @@ class TestSpotlightSelectorsResolve:
         aims at a panel that never renders. The selector test above cannot see
         this — the container exists, just never on screen."""
         from scanpath_studio import tabs
+        from scanpath_studio.session_keys import CorpusSection
         from scanpath_studio.tour import TUTORIALS
 
         scanpath = {
@@ -757,9 +760,7 @@ class TestSpotlightSelectorsResolve:
         }
         steps = [step for tutorial in TUTORIALS for step in tutorial.steps]
         assert {s.subtab for s in steps if s.subtab} <= scanpath
-        assert {s.corpus_subtab for s in steps if s.corpus_subtab} <= set(
-            tabs.CORPUS_SUBTABS
-        )
+        assert {s.corpus_subtab for s in steps if s.corpus_subtab} <= set(CorpusSection)
 
     def test_the_first_import_step_highlights_the_control_that_imports_files(self):
         from scanpath_studio.constants import DATA_LIBRARY

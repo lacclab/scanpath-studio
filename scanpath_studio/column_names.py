@@ -21,6 +21,12 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 
 from .constants import SAMPLE_INDEX, WORD_KEY
+from .data_fields import (
+    ALTERNATIVES,
+    BROUGHT_MEASURES,
+    READING_MEASURE_COLUMNS,
+    TableKind,
+)
 
 
 def split_field_list(value: str) -> list[str]:
@@ -66,22 +72,10 @@ COMPUTED_COLUMNS: frozenset[str] = frozenset(
         "order_in_screen",
         "right_to_left",
         # measures.compute_per_word_measures
-        "first_fixation_ms",
-        "first_pass_gaze_duration_ms",
-        "regression_path_duration_ms",
-        "total_fixation_duration_ms",
+        *READING_MEASURE_COLUMNS,
         "gaze_duration_ms",
-        "n_fixations",
-        "skip_flag",
-        "regression_in_flag",
-        "regression_out_flag",
         "first_fix_x",
         "first_fix_y",
-        "initial_landing_position",
-        "initial_landing_distance",
-        "number_of_regressions_in",
-        "second_pass_duration_ms",
-        "single_fixation_duration_ms",
         # measures.enrich_fixations / materialize_runs
         "saccade_amplitude",
         "angle_incoming",
@@ -117,8 +111,8 @@ COMPUTED_SUFFIX = " (computed)"
 #: `app._stash_active_mapping`), one payload per table.
 ACTIVE_COLUMN_NAMES_KEY = "_active_column_names"
 
-#: Curated labels for columns the app makes. A reading measure's comes from
-#: `data.READING_MEASURE_FIELDS` (its full name) — see `canonical_label`.
+#: Curated labels for columns the app makes. A reading measure's is its full
+#: name (`data_fields.Measure.name`) — see `canonical_label`.
 _CANONICAL_LABELS: dict[str, str] = {
     "order_in_trial": "Fixation order",
     "order_in_screen": "Fixation order on screen",
@@ -252,12 +246,10 @@ def _text_word_id_entries(entry: SourceName | None, how: str) -> dict:
 
 def canonical_label(column) -> str:
     """A readable label for a column the app made (a measure, a run, an angle …)."""
-    from .data import READING_MEASURE_FIELDS
-
     column = str(column)
-    for _key, canonical, _short, full, *_ in READING_MEASURE_FIELDS:
-        if canonical == column:
-            return str(full)
+    for measure in BROUGHT_MEASURES:
+        if measure.column == column:
+            return measure.name
     if column in _CANONICAL_LABELS:
         return _CANONICAL_LABELS[column]
     text = column.replace("_", " ").strip()
@@ -665,7 +657,7 @@ def table_figure_labels(
     out = across_tables(drawn).figure_labels(
         [column for cols in columns.values() for column in cols]
     )
-    for table in ("words", "raw_gaze"):
+    for table in (TableKind.WORDS, TableKind.RAW_GAZE):
         if table not in drawn:
             continue
         for column, label in drawn[table].figure_labels(columns[table]).items():
@@ -683,7 +675,7 @@ def active_figure_labels(session: Mapping, **columns: Iterable) -> dict[str, str
 
 
 #: The tables a dataset's map covers, in the order their entries win.
-_TABLES = ("fixations", "words", "raw_gaze")
+_TABLES = (TableKind.FIXATIONS, TableKind.WORDS, TableKind.RAW_GAZE)
 
 
 def across_tables(maps: Mapping[str, ColumnNames]) -> ColumnNames:
@@ -774,7 +766,7 @@ def from_schema(
     )
     if trial := _id_entry(schema.get("trial")):
         out["trial_id"] = out["unique_trial_id"] = trial
-    paragraph = table != "raw_gaze" and "unique_paragraph_id" in present
+    paragraph = table != TableKind.RAW_GAZE and "unique_paragraph_id" in present
     if text_id := _id_entry(schema.get("text_id")):
         # The mapped Text ID wins over a literal `unique_paragraph_id`,
         # which `normalize_*` then fill `unique_text_id` from. A remap fills
@@ -794,14 +786,15 @@ def from_schema(
         if schema.get(key):
             out[canonical] = SourceName((str(schema[key]),))
 
-    if table == "words":
+    if table == TableKind.WORDS:
         out["word_id"] = _mapped_or(schema, "word_id", GENERATED, "the row order")
         out["text"] = _mapped_or(schema, "text", GENERATED, "w0, w1 … from the word id")
         out["line_idx"] = _mapped_or(schema, "line", GENERATED, "1, a single line")
-        if all(schema.get(k) for k in ("x", "y", "width", "height")):
-            for key in ("x", "y", "width", "height"):
+        box = ALTERNATIVES[TableKind.WORDS].groups
+        if all(schema.get(k) for k in box["origin"]):
+            for key in box["origin"]:
                 out[key] = SourceName((str(schema[key]),))
-        elif all(schema.get(k) for k in ("left", "right", "top", "bottom")):
+        elif all(schema.get(k) for k in box["edges"]):
             left, right = str(schema["left"]), str(schema["right"])
             top, bottom = str(schema["top"]), str(schema["bottom"])
             out["x"], out["y"] = SourceName((left,)), SourceName((top,))
@@ -810,15 +803,15 @@ def from_schema(
         _registry(out, data.WORD_OPTIONAL_FIELDS, present, keep)
         # A reading measure the schema names decides it (a cleared one is
         # absent), after the passthrough.
-        for key, canonical, *_ in data.READING_MEASURE_FIELDS:
-            if key not in schema:
+        for measure in BROUGHT_MEASURES:
+            if measure.schema_key not in schema:
                 continue
-            column = schema.get(key)
+            column = schema.get(measure.schema_key)
             if column and column in present:
-                out[canonical] = SourceName((str(column),))
+                out[measure.column] = SourceName((str(column),))
             else:
-                out.pop(canonical, None)
-    elif table == "fixations":
+                out.pop(measure.column, None)
+    elif table == TableKind.FIXATIONS:
         for coord in ("x", "y"):
             out[coord] = _mapped_or(
                 schema, coord, COMPUTED, "the fixated word's box center"

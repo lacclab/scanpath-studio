@@ -21,6 +21,7 @@ from streamlit_sortables import sort_items
 
 from . import chart_axes as charts
 from . import column_names as cn
+from . import dialogs
 from .alignment import ALGORITHMS as ALIGN_ALGORITHMS
 from .alignment import method_label as align_method_label
 from .annotations import has_screen_annotations, known_tags
@@ -123,14 +124,21 @@ from .crash_report import guarded
 from .data import (
     INTERNAL_COLUMNS,
     NUMERIC_SCHEMA_FIELDS,
-    READING_MEASURE_FIELDS,
-    READING_MEASURE_KEYS,
     carries_mapped_text,
     coerce_bool_or_na,
     frame_fingerprint,
     mapping_value_preview,
     user_columns,
     wrong_column_note,
+)
+from .data_fields import (
+    ALTERNATIVES,
+    BOX_ROW,
+    FIELD,
+    FORM_ORDER,
+    Place,
+    TableKind,
+    keys_placed,
 )
 from .export import (
     DEFAULT_CAPTION_PATTERN,
@@ -1340,10 +1348,6 @@ _CUSTOM_VIEW = "custom"
 DESIGN_PRESETS_KEY = _DESIGN_PRESETS_WIRE_KEY
 #: Which saved design the ✏️ button has open for editing, if any.
 _DESIGN_EDIT_KEY = "_design_preset_editing"
-#: Whether the 💾 "Save current preset" modal is open.
-_DESIGN_SAVE_PENDING_KEY = "_design_save_pending"
-#: Which saved design the 🗑️ confirmation is asking about, if any.
-_DESIGN_DELETE_PENDING_KEY = "_design_delete_pending"
 #: The 💾 dialog's two ways of saving, and the radio that picks between them.
 _SAVE_MODE_NEW = "new"
 _SAVE_MODE_REPLACE = "replace"
@@ -2103,20 +2107,25 @@ def _render_saved_designs(host) -> None:
                 args=(name,),
             )
         _render_design_file_row(st, saved)
-    if shell.button(
+    shell.button(
         spoken("Save the plot settings as a preset"),
         icon=ICONS["save"],
         wrap=True,
         key="design_save",
         help="Save the plot settings on screen now as a named preset.",
-    ):
-        st.session_state[_DESIGN_SAVE_PENDING_KEY] = True
-        st.session_state[_DESIGN_SAVE_MODE_KEY] = _SAVE_MODE_NEW
-    if st.session_state.get(_DESIGN_SAVE_PENDING_KEY):
-        _design_save_dialog()
-    pending_delete = st.session_state.get(_DESIGN_DELETE_PENDING_KEY)
-    if pending_delete in saved:
-        _design_delete_dialog(str(pending_delete))
+        on_click=_ask_save_design,
+    )
+    match dialogs.armed():
+        case dialogs.SavePreset():
+            _design_save_dialog()
+        case dialogs.DeletePreset(name=name) if name in saved:
+            _design_delete_dialog(name)
+
+
+def _ask_save_design() -> None:
+    """💾 arms the name-it dialog; it opens beside the button."""
+    dialogs.arm(dialogs.SavePreset())
+    st.session_state[_DESIGN_SAVE_MODE_KEY] = _SAVE_MODE_NEW
 
 
 def _ask_delete_design(name: str) -> None:
@@ -2124,19 +2133,14 @@ def _ask_delete_design(name: str) -> None:
 
     A design is a handful of choices the user made and cannot get back by
     undoing anything, so it gets the same confirm step ♻️ Reset
-    has — and for the same reason, an `on_click` that only sets a flag, because
+    has — and for the same reason, an `on_click` that only arms it, because
     a callback may not open a dialog.
     """
-    st.session_state[_DESIGN_DELETE_PENDING_KEY] = name
+    dialogs.arm(dialogs.DeletePreset(name))
     st.session_state.pop(_DESIGN_EDIT_KEY, None)
 
 
-def _close_design_delete_dialog() -> None:
-    """Disarm the 🗑️ confirmation. Also its ``on_dismiss`` hook."""
-    st.session_state.pop(_DESIGN_DELETE_PENDING_KEY, None)
-
-
-@st.dialog("Delete this preset?", on_dismiss=_close_design_delete_dialog)
+@st.dialog("Delete this preset?", on_dismiss=dialogs.close)
 @guarded()
 def _design_delete_dialog(name: str) -> None:
     """Confirm forgetting one saved design."""
@@ -2151,10 +2155,10 @@ def _design_delete_dialog(name: str) -> None:
         width="stretch",
     ):
         delete_design_preset(name)
-        _close_design_delete_dialog()
+        dialogs.close()
         rerun(scope="app")
     if no.button("Cancel", key="design_delete_cancel", width="stretch"):
-        _close_design_delete_dialog()
+        dialogs.close()
         rerun(scope="app")
 
 
@@ -2177,17 +2181,13 @@ def next_design_name(taken) -> str:
 
 
 def _close_design_save_dialog() -> None:
-    """Disarm the modal and drop its draft. Also the ``on_dismiss`` hook — see
-    below — so ✕ and Esc discard the draft exactly as *Cancel* does."""
-    st.session_state.pop(_DESIGN_SAVE_PENDING_KEY, None)
+    """Close the modal and drop its draft. Also its ``on_dismiss``, so ✕ and
+    Esc discard the draft exactly as *Cancel* does."""
+    dialogs.close()
     st.session_state.pop(_DESIGN_NEW_NAME_KEY, None)
     st.session_state.pop(_DESIGN_REPLACE_TARGET_KEY, None)
 
 
-# `on_dismiss` is what keeps a *flag*-driven dialog honest: ✕ and Esc close the
-# modal in the browser without running a line of the body, so without this the
-# flag would stay armed and the dialog reopen on the very next rerun — clicking
-# a preset, toggling a layer, anything.
 @st.dialog("Save current preset", on_dismiss=_close_design_save_dialog)
 @guarded()
 def _design_save_dialog() -> None:
@@ -2203,8 +2203,8 @@ def _design_save_dialog() -> None:
     emptied name would leave the dialog with no way out but ✕. A blank name
     is refused on Save instead, server-side.
 
-    Opened from a pending flag rather than the button's return value, and closed
-    with an explicit ``scope="app"`` rerun, for the same reason as
+    Opened from `dialogs.SavePreset` rather than the button's return value, and
+    closed with an explicit ``scope="app"`` rerun, for the same reason as
     `_reset_viz_confirmation_dialog`: a dialog body is a fragment.
     """
     saved = design_presets()
@@ -3152,32 +3152,16 @@ def _on_palette_change(name: str | None = None) -> None:
     apply_palette(name)
 
 
-# Help text for the (multi-capable) Trial ID mapping, shared by all tables.
-_TRIAL_MAPPING_HELP = (
-    "The column that identifies each trial. If none does alone, pick several "
-    "(e.g. participant + text + repeated reading); their values are joined "
-    "into one ID. Pick the same columns in every table so trials line up."
-)
-
 # Word-box geometry is one rectangle in two interchangeable encodings. The
 # mapping UI shows a format picker plus four fields instead of all eight at once;
 # both encodings normalize to canonical x/y/width/height in
 # ``data.normalize_words``, so the returned schema still carries all eight keys.
 BOX_FORMAT_EDGES = "Edges"
 BOX_FORMAT_ORIGIN = "Origin + size"
+_WORD_BOX = ALTERNATIVES[TableKind.WORDS]
 _BOX_SUBFIELDS: dict[str, list[tuple]] = {
-    BOX_FORMAT_EDGES: [
-        ("left", "Box left"),
-        ("right", "Box right"),
-        ("top", "Box top"),
-        ("bottom", "Box bottom"),
-    ],
-    BOX_FORMAT_ORIGIN: [
-        ("x", "Box x (top-left)"),
-        ("y", "Box y (top-left)"),
-        ("width", "Box width"),
-        ("height", "Box height"),
-    ],
+    fmt: [(key, FIELD[TableKind.WORDS, key].label) for key in _WORD_BOX.groups[group]]
+    for fmt, group in ((BOX_FORMAT_EDGES, "edges"), (BOX_FORMAT_ORIGIN, "origin"))
 }
 _ALL_BOX_KEYS = [key for fields in _BOX_SUBFIELDS.values() for key, _ in fields]
 
@@ -3199,341 +3183,41 @@ def _default_box_format(proposed: dict[str, str | None]) -> str:
     )
 
 
-# Mapping fields that only a **multipart** dataset needs (one logical trial
-# spread over several screens), or a table with sub-screen blocks that each
-# restart their own numbering (e.g. a comprehension question's answer blocks).
-# Both optional and inert for an ordinary single-screen corpus, so they sit in
-# an "advanced" group instead of padding the list everyone reads.
-_ADVANCED_MAPPING_KEYS = frozenset({"screen_id", "block"})
-#: The reading measures sit in a group of their own wherever every field is
-#: listed at once (no ``only_keys``), so thirteen optional fields never stretch
-#: the required ones apart.
-_MEASURE_MAPPING_KEYS = frozenset(READING_MEASURE_KEYS)
+# The groups the mapping form draws apart (`data_fields.Place`), and the
+# per-screen fields it resolves from auto-detection without drawing a row.
+_ADVANCED_MAPPING_KEYS = keys_placed(Place.ADVANCED)
+_MEASURE_MAPPING_KEYS = keys_placed(Place.MEASURE)
+_HIDDEN_MAPPING_KEYS = keys_placed(Place.RESOLVED)
 
-#: Mapping keys that are **resolved but never rendered**.
-#:
-#: `screen_fixation_id` and the two `canvas_*` fields are per-screen bookkeeping
-#: that only a multipart export carries, and when it does carry them the column
-#: names are the canonical ones auto-detection already finds — a choice nobody
-#: makes. `_assemble_mapping` still puts them in the schema straight from the
-#: proposal, so multipart datasets keep their per-screen canvas and nothing
-#: downstream sees a narrower schema; only the widget is missing. Anything
-#: genuinely unmappable this way is a column-name problem, and `data.py`'s
-#: candidate lists are where that gets fixed.
-#: `screen_index` is not a mapping field at all — not offered, not resolved
-#: from a proposal, and not written into any schema. The *column* is still
-#: load-bearing: `multipart.normalize_screen_identity` derives it from first
-#: appearance, and the public corpora in `datasets.py` stamp it straight onto
-#: the frames — neither goes through a mapping.
-_HIDDEN_MAPPING_KEYS = frozenset(
-    {"screen_fixation_id", "canvas_width", "canvas_height"}
-)
+
+def _form_spec(table: TableKind, key: str) -> dict:
+    """One row of the mapping form, as `column_mapping_ui` reads it."""
+    if key == BOX_ROW:
+        return {
+            "key": BOX_ROW,
+            "kind": "box",
+            "label": _WORD_BOX.label,
+            "required": True,
+            "help": _WORD_BOX.help,
+        }
+    entry = FIELD[table, key]
+    spec = {
+        "key": key,
+        "label": entry.label,
+        "required": entry.required is not None,
+        "help": entry.help,
+    }
+    return {**spec, "multi": True} if entry.multi else spec
+
 
 WORD_FIELD_SPECS: list[dict] = [
-    {
-        "key": "participant",
-        "label": "Participant ID",
-        "required": False,
-        "help": "Which participant produced this row. Omit for word boxes "
-        "shared by all participants.",
-    },
-    {
-        "key": "trial",
-        "label": "Trial ID",
-        "required": True,
-        "multi": True,
-        "help": _TRIAL_MAPPING_HELP,
-    },
-    {
-        "key": "screen_id",
-        "label": "Screen ID",
-        "required": False,
-        "help": "Which screen of a multi-screen trial this word is on. Leave "
-        "empty for one-screen trials.",
-    },
-    {
-        "key": "word_id",
-        "label": "Word ID",
-        "required": True,
-        "help": "ID of each word (interest area): a number, or text such as w1. "
-        "Fixations are matched to words by it. A numeric ID sets the word order "
-        "within a trial; with text IDs, the table's row order does.",
-    },
-    {
-        "key": "text",
-        "label": "Word text",
-        "required": False,
-        "help": "The word's text; drawn on the stimulus and shown in tooltips.",
-    },
-    {
-        "key": "text_id",
-        "label": "Text ID",
-        "required": False,
-        "help": "Groups words by the text they belong to, for filtering and "
-        "selection. If empty, the trial ID is used.",
-    },
-    {
-        "key": "line",
-        "label": "Line index",
-        "required": False,
-        "help": (
-            "The recorded line number, kept as metadata. Text-line colors and "
-            "tooltips use lines identified from the Y positions of word boxes."
-        ),
-    },
-    # Only meaningful alongside "Merge character boxes into word
-    # boxes" — a table whose rows are grouped into sub-blocks that each
-    # restart their own numbering (e.g. a comprehension question's stem /
-    # target / distractor answer blocks). Without it, two blocks' word 0
-    # would silently aggregate into one merged box.
-    {
-        "key": "block",
-        "label": "AOI block",
-        "required": False,
-        "help": "Groups word boxes whose numbering restarts within a screen "
-        "(e.g. a question's stem, target and distractor blocks). Leave empty "
-        "for ordinary screens. Used only when merging character boxes into "
-        "word boxes.",
-    },
-    {
-        "key": "canvas_width",
-        "label": "Screen canvas width",
-        "required": False,
-        "help": "Recorded canvas width in pixels; must be constant within a screen.",
-    },
-    {
-        "key": "canvas_height",
-        "label": "Screen canvas height",
-        "required": False,
-        "help": "Recorded canvas height in pixels; must be constant within a screen.",
-    },
-    {
-        "key": "box",
-        "kind": "box",
-        "label": "Word box",
-        "required": True,
-        "help": "Bounding box of each word/AOI. Edges: left/right/top/bottom "
-        "(EyeLink IA_*). Origin + size: x/y/width/height.",
-    },
-    # The reading measures a dataset brings, one optional field each —
-    # the Corpus Analysis page shows these and computes none. Short labels, as
-    # they share two lines; the full name and the EyeLink column are the hover.
-    *(
-        {
-            "key": key,
-            "label": label,
-            "help": f"{name}. Detected from EyeLink's `{candidates[0]}` or a "
-            "similarly named column. Leave empty if your report doesn't have it.",
-        }
-        for key, _column, label, name, _kind, candidates in READING_MEASURE_FIELDS
-    ),
+    _form_spec(TableKind.WORDS, key) for key in FORM_ORDER[TableKind.WORDS]
 ]
-
 FIX_FIELD_SPECS: list[dict] = [
-    {
-        "key": "participant",
-        "label": "Participant ID",
-        "required": False,
-        "help": "Which participant produced this fixation. Leave empty for a "
-        "single participant.",
-    },
-    {
-        "key": "trial",
-        "label": "Trial ID",
-        "required": True,
-        "multi": True,
-        "help": _TRIAL_MAPPING_HELP,
-    },
-    {
-        "key": "screen_id",
-        "label": "Screen ID",
-        "required": False,
-        "help": "Which screen of a multi-screen trial this fixation is on. Map "
-        "it in the Words table too.",
-    },
-    {
-        "key": "x",
-        "label": "X coordinate",
-        "required": False,
-        "help": (
-            "Horizontal fixation position in pixels. If your data has word IDs but no"
-            " coordinates, leave X and Y empty and map Word ID to use word-box "
-            "centers."
-        ),
-    },
-    {
-        "key": "y",
-        "label": "Y coordinate",
-        "required": False,
-        "help": (
-            "Vertical fixation position in pixels. If your data has word IDs but no "
-            "coordinates, leave X and Y empty and map Word ID instead."
-        ),
-    },
-    {
-        "key": "duration",
-        "label": "Duration (ms)",
-        "required": True,
-        "help": "Fixation length in milliseconds; sets marker size and the "
-        "dwell-time heatmap.",
-    },
-    {
-        "key": "timestamp",
-        "label": "Timestamp (ms)",
-        "required": False,
-        "help": "Fixation start time (ms), on one clock for the whole trial. "
-        "Orders fixations and times the replay. If empty, row order is used.",
-    },
-    # No *Screen-local timestamp* field: it would be a second clock for the same
-    # fixations, and the parent-trial timestamp above already orders every screen.
-    # `screen_timestamp_ms` is a passthrough column for the corpora that ship one
-    # (datasets.py stamps it), so nothing downstream loses it — it just is not a
-    # question every uploader has to answer.
-    {
-        "key": "fixation_id",
-        "label": "Fixation ID",
-        "required": False,
-        "help": "Sequential fixation number within a trial. Defaults to row order.",
-    },
-    {
-        "key": "screen_fixation_id",
-        "label": "Screen-local fixation ID",
-        "required": False,
-        "help": "Optional fixation number that restarts on each screen. The "
-        "trial-wide fixation ID is kept as well.",
-    },
-    {
-        "key": "text_id",
-        "label": "Text ID",
-        "required": False,
-        "help": "Groups fixations by the text/passage they belong to, for "
-        "filtering and selection.",
-    },
-    {
-        "key": "word_id",
-        "label": "Word ID",
-        "required": False,
-        "help": (
-            "The fixated word's ID, matching the number or text in the Words table "
-            "exactly. When mapped, this determines word assignment instead of "
-            "position. If your data has no X/Y coordinates, map Word ID to place "
-            "fixations at word-box centers."
-        ),
-    },
-    {
-        "key": "canvas_width",
-        "label": "Screen canvas width",
-        "required": False,
-        "help": "Recorded canvas width in pixels; must be constant within a screen.",
-    },
-    {
-        "key": "canvas_height",
-        "label": "Screen canvas height",
-        "required": False,
-        "help": "Recorded canvas height in pixels; must be constant within a screen.",
-    },
-    # pass_index / saccade_type / saccade_amplitude / eye are not explicit
-    # mapping fields — they're auto-detected and offered under "fields to keep"
-    # (see data.FIX_OPTIONAL_FIELDS), so they don't clutter the wizard and aren't
-    # hardcoded as schema; saccade_amplitude is recomputed from X/Y by measures.
-    # There is deliberately no noise-flag field: it would silently drop fixations
-    # with no UI to undo it.
+    _form_spec(TableKind.FIXATIONS, key) for key in FORM_ORDER[TableKind.FIXATIONS]
 ]
-
 RAW_GAZE_FIELD_SPECS: list[dict] = [
-    {
-        "key": "participant",
-        "label": "Participant ID",
-        "required": False,
-        "help": "Which participant produced this gaze sample. Leave empty for a "
-        "single participant.",
-    },
-    {
-        "key": "trial",
-        "label": "Trial ID",
-        "required": True,
-        "multi": True,
-        "help": _TRIAL_MAPPING_HELP,
-    },
-    {
-        "key": "screen_id",
-        "label": "Screen ID",
-        "required": False,
-        "help": "Which screen of a multi-screen trial this sample is on.",
-    },
-    {
-        "key": "screen_index",
-        "label": "Screen number",
-        "required": False,
-        "help": "The order in which the screens appeared in this trial, starting at 1.",
-    },
-    *[
-        field
-        for field in FIX_FIELD_SPECS
-        if field["key"] in ("canvas_width", "canvas_height")
-    ],
-    # text_id/word_id round out the row to the same six identity fields
-    # Fixations/AOI map (Trial · Screen · Participant · Text · Word ID
-    # · text-or-id). Both optional — a raw-gaze-only dataset with no such
-    # column works without them (see `data.normalize_raw_gaze`).
-    {
-        "key": "text_id",
-        "label": "Text ID",
-        "required": False,
-        "help": "Groups gaze samples by the text/passage they belong to. If "
-        "unmapped, the trial ID is used.",
-    },
-    {
-        "key": "word_id",
-        "label": "Word ID",
-        "required": False,
-        "help": "Which word/AOI each gaze sample landed on, if your export has "
-        "it. The app does not assign gaze samples to words.",
-    },
-    {
-        "key": "text",
-        "label": "Word text",
-        "required": False,
-        "help": "Optional word/label associated with the sample.",
-    },
-    {
-        "key": "x",
-        "label": "X coordinate",
-        "required": True,
-        "help": "Gaze pixel X at this timepoint.",
-    },
-    {
-        "key": "y",
-        "label": "Y coordinate",
-        "required": True,
-        "help": "Gaze pixel Y at this timepoint.",
-    },
-    {
-        "key": "timestamp",
-        "label": "Timestamp (ms)",
-        "required": False,
-        "help": "Sample time (ms); orders the gaze path. If unmapped, samples "
-        "keep their row order and are numbered 1, 2, … per trial, with no "
-        "time.",
-    },
-    {
-        "key": "eye",
-        "label": "Tracked eye",
-        "required": False,
-        "help": "The eye that produced each sample.",
-    },
-    {
-        "key": "pupil_area",
-        "label": "Pupil area",
-        "required": False,
-        "help": "Pupil area in the units reported by the tracker.",
-    },
-    {
-        "key": "pupil_diameter",
-        "label": "Pupil diameter",
-        "required": False,
-        "help": "Pupil diameter in the units reported by the tracker.",
-    },
+    _form_spec(TableKind.RAW_GAZE, key) for key in FORM_ORDER[TableKind.RAW_GAZE]
 ]
 
 
@@ -7397,18 +7081,7 @@ def _rail_subsection(host, label: str, *, note: str = "", first: bool = False):
     return box
 
 
-#: The ♻️ Reset button's confirmation flag.
-_RESET_VIZ_PENDING_KEY = "_reset_viz_pending"
-
-
-def _close_reset_viz_dialog() -> None:
-    """Disarm the confirmation. Also its ``on_dismiss`` hook, so ✕, Esc and a
-    click outside close it for good, as *Cancel* does, rather than leaving the
-    flag armed to reopen the dialog on the next rerun."""
-    st.session_state.pop(_RESET_VIZ_PENDING_KEY, None)
-
-
-@st.dialog("Reset visualization?", on_dismiss=_close_reset_viz_dialog)
+@st.dialog("Reset visualization?", on_dismiss=dialogs.close)
 @guarded()
 def _reset_viz_confirmation_dialog() -> None:
     """The modal body. Opened by ``render_viz_reset``.
@@ -7433,10 +7106,10 @@ def _reset_viz_confirmation_dialog() -> None:
         width="stretch",
     ):
         reset_viz_settings()
-        _close_reset_viz_dialog()
+        dialogs.close()
         rerun(scope="app")
     if no.button("Cancel", key="reset_viz_cancel", width="stretch"):
-        _close_reset_viz_dialog()
+        dialogs.close()
         rerun(scope="app")
 
 
@@ -7554,14 +7227,15 @@ def render_viz_reset(host) -> None:
             on_click=_step_plot_history,
             args=(action == "Redo",),
         )
-    if row.button(
+    row.button(
         f"{ICONS['reset']} Reset",
         key="reset_viz_settings_btn",
         help="Reset every plot setting, Filters & highlights included. Annotations, "
         "trial filters, data and the selected trial are kept.",
-    ):
-        st.session_state[_RESET_VIZ_PENDING_KEY] = True
-    if st.session_state.get(_RESET_VIZ_PENDING_KEY):
+        on_click=dialogs.arm,
+        args=(dialogs.ResetPlot(),),
+    )
+    if isinstance(dialogs.armed(), dialogs.ResetPlot):
         _reset_viz_confirmation_dialog()
 
 

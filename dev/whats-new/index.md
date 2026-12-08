@@ -18,6 +18,7 @@
 - `illustration=True` in the API and `render --illustration` now hide raw gaze over fixations and keep it on a dataset with only raw gaze, as the app's Illustration view does.
 - On a shared server, such as the hosted demo, one person turning a layer off no longer greys that layer's settings in another person's Scanpath rail.
 - The panel proof's settings-file help names the Share tab's Settings file view by its current label.
+- A legend or key stacked at an inside spot no longer runs off the figure's edge after an earlier one at that spot made room for a legend elsewhere.
 
 ## Release v0.50.0
 

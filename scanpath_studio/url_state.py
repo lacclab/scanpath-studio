@@ -2049,17 +2049,17 @@ def _restore_plot_config(
     # Raw gaze's own style. The section's `available` / `points`
     # describe the trial the config was saved on, not a setting. Absent in a
     # config saved before this existed, which keeps the seeded defaults.
-    raw_gaze = section("raw_gaze")
-    put_color("global_raw_gaze_color", raw_gaze.get("color"))
+    gaze_style = section("raw_gaze")
+    put_color("global_raw_gaze_color", gaze_style.get("color"))
     for cfg_key, state_key, label in (
         ("marker_size", "global_raw_gaze_marker_size", "raw gaze marker size"),
         ("opacity", "global_raw_gaze_opacity", "raw gaze opacity"),
     ):
-        if cfg_key in raw_gaze:
-            put_number(raw_gaze[cfg_key], state_key, label)
-    if "legend" in raw_gaze:
+        if cfg_key in gaze_style:
+            put_number(gaze_style[cfg_key], state_key, label)
+    if "legend" in gaze_style:
         try:
-            put("global_show_raw_gaze_legend", coerce_bool(raw_gaze["legend"]))
+            put("global_show_raw_gaze_legend", coerce_bool(gaze_style["legend"]))
         except ValueError:
             skipped.append("raw gaze legend")
 

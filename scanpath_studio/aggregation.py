@@ -16,8 +16,9 @@ z-score within reader — see :func:`aggregate_value`, :func:`spread_bounds`,
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Hashable, Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import cast
 
 import numpy as np
 import pandas as pd
@@ -267,6 +268,10 @@ ALL_READINGS = object()
 _READING = ["participant_id", "trial_id"]
 
 
+#: One reading: its ``(participant_id, trial_id)``.
+_Reading = tuple[Hashable, ...]
+
+
 def _text_subset(
     frame: pd.DataFrame, text_col: str, text_id, screen_id=None, version=None
 ) -> pd.DataFrame:
@@ -301,7 +306,9 @@ def _text_subset(
         version = versions[0]
     if not set(_READING) <= set(sub.columns):
         return sub
-    return sub[pd.MultiIndex.from_frame(sub[_READING]).isin(list(version))]
+    return cast(
+        "pd.DataFrame", sub[pd.MultiIndex.from_frame(sub[_READING]).isin(list(version))]
+    )
 
 
 def _text_screen_rows(
@@ -327,7 +334,7 @@ def _text_screen_rows(
 
 def word_versions(
     words: pd.DataFrame, text_col: str, text_id, screen_id=None
-) -> list[tuple[tuple, ...]]:
+) -> list[tuple[_Reading, ...]]:
     """The readings of one text's screen, grouped by the words they saw.
 
     Readings split only where they disagree: a word id that shows one word to
@@ -340,7 +347,7 @@ def word_versions(
     return _word_versions(_text_screen_rows(words, text_col, text_id, screen_id))
 
 
-def _word_versions(sub: pd.DataFrame) -> list[tuple[tuple, ...]]:
+def _word_versions(sub: pd.DataFrame) -> list[tuple[_Reading, ...]]:
     if sub.empty or not {*_READING, "word_id", "text"} <= set(sub.columns):
         return []
     shown = sub[[*_READING, "word_id"]].assign(
@@ -353,7 +360,7 @@ def _word_versions(sub: pd.DataFrame) -> list[tuple[tuple, ...]]:
     disputed = words_per_id.index[words_per_id > 1]
     if disputed.empty:
         return []
-    seen: dict[tuple, dict] = {}
+    seen: dict[_Reading, dict[Hashable, object]] = {}
     for *key, word_id, word in shown[shown["word_id"].isin(disputed)].itertuples(
         index=False, name=None
     ):
@@ -363,7 +370,7 @@ def _word_versions(sub: pd.DataFrame) -> list[tuple[tuple, ...]]:
     # missing a word there joins the largest version it contradicts nowhere.
     position = {key: i for i, key in enumerate(order)}
     founders = sorted(order, key=lambda key: (-len(seen.get(key, {})), position[key]))
-    versions: list[tuple[dict, list[tuple]]] = []
+    versions: list[tuple[dict[Hashable, object], list[_Reading]]] = []
     for key in founders:
         shows = seen.get(key, {})
         fits = [
@@ -1818,12 +1825,14 @@ def _shared_screen(words: pd.DataFrame, text_col: str, text_id, screen_id):
 
 
 def two_group_rows(
-    words: pd.DataFrame, spec_a: Mapping, spec_b: Mapping
+    words: pd.DataFrame,
+    spec_a: Mapping[str, Sequence[object]],
+    spec_b: Mapping[str, Sequence[object]],
 ) -> pd.DataFrame:
     """The rows of either cohort of a two-group comparison: what its text,
     screen and word version are chosen from, in the app and on replay."""
     rows = pd.concat([apply_group(words, spec_a), apply_group(words, spec_b)])
-    return rows[~rows.index.duplicated()]
+    return cast("pd.DataFrame", rows[~rows.index.duplicated()])
 
 
 def _shared_version(

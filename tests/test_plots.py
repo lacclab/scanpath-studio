@@ -1496,7 +1496,7 @@ class TestMakeScanpathAnimation:
     def test_animation_default_keeps_flat_color(
         self, normalized_words_df, normalized_fixations_df
     ):
-        from scanpath_studio.constants import COMPARISON_PALETTE
+        from scanpath_studio.constants import DEFAULT_FIXATION_COLOR
 
         fig = make_scanpath_animation(
             normalized_words_df,
@@ -1506,7 +1506,7 @@ class TestMakeScanpathAnimation:
             base_font_size=12,
             font_family="Arial",
         )
-        assert fig.data[1].marker.color == COMPARISON_PALETTE[0]
+        assert fig.data[1].marker.color == DEFAULT_FIXATION_COLOR
 
     def test_order_numbers_never_glide_in_from_corner(
         self, normalized_words_df, normalized_fixations_df
@@ -2240,9 +2240,9 @@ class TestAnimationPlaybackTiming:
         self, normalized_words_df, normalized_fixations_df
     ):
         # Degenerate direct call: only the second slot is populated. The lone
-        # trail must still be the canonical single-replay blue, never the red
+        # trail must still be the single-replay fixation colour, never the red
         # "B" colour.
-        from scanpath_studio.constants import COMPARISON_PALETTE
+        from scanpath_studio.constants import COMPARISON_PALETTE, DEFAULT_FIXATION_COLOR
 
         fig = make_scanpath_animation(
             normalized_words_df,
@@ -2258,7 +2258,7 @@ class TestAnimationPlaybackTiming:
             for t in fig.data
             if t.marker is not None and isinstance(t.marker.color, str)
         ]
-        assert COMPARISON_PALETTE[0] in marker_colors
+        assert DEFAULT_FIXATION_COLOR in marker_colors
         assert COMPARISON_PALETTE[1] not in marker_colors
 
     def test_animation_transitions_are_zero(

@@ -80,6 +80,8 @@ def comparison_fig(words, fixations):
         base_font_size=16,
         show_words=False,
         show_word_labels=True,
+        show_order=False,
+        color_by=None,
         layout="overlay",
         show_legend=True,
         trial_labels=(f"Reader {pa}", f"Reader {pb}"),

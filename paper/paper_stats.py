@@ -53,7 +53,6 @@ PRECOMPUTED = [
     "first_pass_gaze_duration_ms",
     "regression_path_duration_ms",
     "total_fixation_duration_ms",
-    "higher_pass_fixation_duration_ms",
     "last_run_dwell_time_ms",
     "n_fixations",
     "skip_flag",

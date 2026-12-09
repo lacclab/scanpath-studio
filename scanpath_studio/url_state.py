@@ -127,7 +127,7 @@ from .controls import (
     forget_design_selection,
     numeric_field_options,
 )
-from .data import composite_respelling_map, respell_reading, share_dataset_fingerprint
+from .data import share_dataset_fingerprint
 from .dataset_identity import (
     dataset_key_for_display_name,
     dataset_share_id,
@@ -1977,12 +1977,8 @@ def _match_selection(
     if combos is None or combos.empty:
         return None, "no trials pass the current filters"
     tid = str(tid)
-    participant_given = pid not in (None, "")
-    readings = list(zip(combos["participant_id"], combos["trial_id"], strict=True))
-    if participant_given:
-        # A link or config saved before composite ids escaped a `_` inside a
-        # part names the trial by its old spelling (`composite_respelling_map`).
-        pid, tid = respell_reading(str(pid), tid, readings)
+    if pid not in (None, ""):
+        pid = str(pid)
         match = combos[
             (combos["participant_id"].astype(str) == pid)
             & (combos["trial_id"].astype(str) == tid)
@@ -1992,9 +1988,6 @@ def _match_selection(
                 f"participant {pid}'s trial {tid} isn't in the filtered trials"
             )
         return match.iloc[0], ""
-    trial_ids = {str(t) for _, t in readings}
-    if tid not in trial_ids:
-        tid = composite_respelling_map([tid], trial_ids).get(tid, tid)
     match = combos[combos["trial_id"].astype(str) == tid]
     if match.empty:
         return None, f"trial {tid} isn't in the filtered trials"

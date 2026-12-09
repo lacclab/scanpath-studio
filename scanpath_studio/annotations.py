@@ -31,7 +31,6 @@ import pandas as pd
 import streamlit as st
 
 from . import documents
-from .data import respell_reading
 from .dataset_store import PENDING_DATASET, DatasetStore, Session
 
 ANNOTATIONS_STATE_KEY = "trial_annotations"
@@ -263,25 +262,6 @@ def merge_records(
     """
     keep = trial_set(trials)
     incoming = records_to_store(records)
-    # An older file may spell a composite trial id without escaping a `_`
-    # inside a part; read it the dataset's way when that is unambiguous
-    # (`data.respell_reading`).
-    if any(_trial_of(key) not in keep for key in incoming):
-        resolved = {}
-        origins = {}
-        for key, entry in incoming.items():
-            reading = (
-                key
-                if _trial_of(key) in keep
-                else (*respell_reading(*key[:2], keep), *key[2:])
-            )
-            if reading in resolved and resolved[reading] != entry:
-                raise AnnotationsFileError(
-                    f"{origins[reading]!r} and {key!r} resolve to the same reading but carry different annotations"
-                )
-            resolved[reading] = entry
-            origins[reading] = key
-        incoming = resolved
     applied = {key: entry for key, entry in incoming.items() if _trial_of(key) in keep}
     store.update(applied)
     return len(applied), len(incoming) - len(applied)
@@ -582,18 +562,13 @@ def resolve_readings(
     """Split ``incoming`` into the readings a dataset has and the ones it lacks.
 
     ``trials`` are its ``(participant, trial)`` pairs and ``screens`` its
-    ``(participant, trial, screen)`` triples. An id an older file spelled
-    without escaping a ``_`` inside a composite part is read the dataset's
-    way when that is unambiguous (`data.respell_reading`), as an import in
-    the app reads it.
+    ``(participant, trial, screen)`` triples.
     """
     known: dict[Key, Given] = {}
     unknown: list[Key] = []
     for key, given in incoming.items():
-        reading = (*respell_reading(key[0], key[1], trials), *key[2:])
-        found = reading in screens if len(reading) == 3 else reading in trials
-        if found:
-            _combine(known, reading, given, f"{' / '.join(key)}")
+        if (key in screens) if len(key) == 3 else (key in trials):
+            known[key] = given
         else:
             unknown.append(key)
     return known, sorted(unknown)

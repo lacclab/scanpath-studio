@@ -1996,19 +1996,6 @@ def list_parts(
         raw_gaze, gaze_names = _named_in(raw_gaze, "raw_gaze")
     names = _call_names(fixations=fix_names, words=word_names, raw_gaze=gaze_names)
     catalog = _data.dataset_part_catalog(words, fixations, raw_gaze)
-    if participant is not None or trial is not None:
-        # An id spelled before composite ids escaped a `_` inside a part.
-        participant, trial = (
-            None if participant is None else str(participant),
-            None if trial is None else str(trial),
-        )
-        respelled = _data.respell_reading(
-            participant or "",
-            trial or "",
-            zip(catalog["participant_id"], catalog["trial_id"], strict=True),
-        )
-        participant = respelled[0] if participant is not None else None
-        trial = respelled[1] if trial is not None else None
     if participant is not None:
         catalog = catalog[catalog["participant_id"].astype(str) == str(participant)]
     if trial is not None:
@@ -2027,13 +2014,7 @@ def _matching_trials(
             "The data holds no trial with both a participant and a trial id."
         )
     scoped = combos
-    # Ids written before composite ids escaped a `_` inside a part
-    # (`data.compose_id`) still find their reading when that is unambiguous.
-    readings = list(zip(combos["participant_id"], combos["trial_id"], strict=True))
     if participant is not None:
-        participant = _data.respell_reading(
-            participant, trial if trial is not None else "", readings
-        )[0]
         scoped = scoped[scoped["participant_id"] == str(participant)]
         if scoped.empty:
             raise ValueError(
@@ -2041,9 +2022,6 @@ def _matching_trials(
                 f"id is not in the data. {_value_hint(combos, 'participant_id', participant)}"
             )
     if trial is not None:
-        trial = _data.respell_reading(
-            participant if participant is not None else "", trial, readings
-        )[1]
         narrowed = scoped[scoped["trial_id"] == str(trial)]
         if narrowed.empty:
             if participant is None:
@@ -4154,10 +4132,8 @@ def compare_scanpaths(
                 f"('l37_273', 'l37_273_2_1_1_Ele'); got {pair!r}. "
                 "list_trials(words, fixations) lists the pairs."
             )
-    # Ids written before composite ids escaped a `_` inside a part still name
-    # their reading when that is unambiguous (`data.respell_reading`).
-    pid_a, tid_a = _data.respell_reading(*trial_a, _data.trial_keys(fixations))
-    pid_b, tid_b = _data.respell_reading(*trial_b, _data.trial_keys(fixations_b))
+    pid_a, tid_a = trial_a
+    pid_b, tid_b = trial_b
     # One screen per side, each resolved in its own frames — the same contract
     # as `plot_scanpath`'s `screen`. Extracting whole parent trials would pool
     # every page of a multipart reading into one scanpath, saccades across pages

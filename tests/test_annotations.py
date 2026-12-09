@@ -42,18 +42,6 @@ def test_records_store_roundtrip():
     assert again == store
 
 
-def test_conflicting_old_and_current_composite_spellings_are_atomic():
-    current, legacy = r"a\_b_c", "a_b_c"
-    records = [
-        {"participant_id": "p", "trial_id": tid, "note": note}
-        for tid, note in [(current, "First"), (legacy, "Second")]
-    ]
-    store = {("p", "unrelated"): {"star": True, "tags": [], "note": "Existing"}}
-    with pytest.raises(annotations_mod.AnnotationsFileError, match="same reading"):
-        annotations_mod.merge_records(store, records, {("p", current)})
-    assert list(store) == [("p", "unrelated")]
-
-
 def test_empty_entries_are_pruned():
     records = [
         {

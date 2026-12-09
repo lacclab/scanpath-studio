@@ -281,7 +281,6 @@ from scanpath_studio.data import (
     read_tables,
     remap_normalized_frame,
     repeat_bases,
-    respell_reading,
     schema_source_columns,
     select_trials_cached,
     set_digest,
@@ -3551,8 +3550,6 @@ def _render_compare_selector(
     pending = st.session_state.pop(PENDING_COMPARE_STATE_KEY, None)
     if isinstance(pending, dict):
         wanted = (str(pending.get("participant_id")), str(pending.get("trial_id")))
-        # An old link may spell a composite id without escaping a `_` in a part.
-        wanted = respell_reading(*wanted, identity_to_label)
         if wanted in identity_to_label:
             st.session_state[_COMPARE_IDENTITY_KEY] = wanted
             st.session_state[sel_key] = identity_to_label[wanted]

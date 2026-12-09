@@ -227,7 +227,6 @@ from scanpath_studio.data import (
     read_table_columns,
     read_table_sample,
     read_tables,
-    reset_fingerprint_memo,
     select_trials_cached,
     set_digest,
     stamp_source,
@@ -9050,10 +9049,6 @@ def _run_app() -> None:
     """
     configure_page()
     dialogs.start_run()
-    # The cache-key memo is scoped to ONE script run — drop last run's
-    # entries before anything fingerprints a frame, so a frame rebuilt this run
-    # is hashed afresh and last run's frames stop being kept alive.
-    reset_fingerprint_memo()
     from .publication_ui import apply_pending
 
     apply_pending()

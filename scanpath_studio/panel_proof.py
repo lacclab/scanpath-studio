@@ -5,9 +5,10 @@ from __future__ import annotations
 import math
 import re
 from copy import deepcopy
+from typing import Any
 
 
-def describe(figure, width_mm: float) -> dict:
+def describe(figure, width_mm: float) -> dict[str, Any]:
     """Measure the existing layout after uniform scaling to the total print width."""
     if not math.isfinite(width_mm) or not 1 <= width_mm <= 2000:
         raise ValueError("Choose a total print width between 1 and 2000 mm.")
@@ -47,7 +48,9 @@ def describe(figure, width_mm: float) -> dict:
     }
 
 
-def settings(config: dict, proof: dict, *, keep_limits: bool) -> dict:
+def settings(
+    config: dict[str, Any], proof: dict[str, Any], *, keep_limits: bool
+) -> dict[str, Any]:
     """Use the standard restorable settings format for both panel order and print width."""
     out = deepcopy(config)
     out.setdefault("export", {}).update(width=proof["width_mm"], unit="mm")

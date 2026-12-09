@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from typing import Any
 
 import streamlit as st
 
@@ -11,7 +12,9 @@ from . import panel_proof
 from .widget_model import edit_model
 
 
-def render(figure, print_size: dict, settings_for: Callable[[], dict]) -> None:
+def render(
+    figure, print_size: dict[str, Any], settings_for: Callable[[], dict[str, Any]]
+) -> None:
     """Offer a vector file and the standard restorable settings for its two panels."""
     group = st.expander("Manuscript panel proof", on_change="rerun")
     if not group.open:

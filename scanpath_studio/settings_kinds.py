@@ -9,7 +9,9 @@ design or the recovery cache is checked before it is seeded
 choices from `figure_fields.FIELDS`; the table spells out only the editor's
 own controls and the options whose control differs from the figure option.
 
-`LINK_PARAMS` maps every param a link can carry to the session key it sets,
+`LINK_FIELDS` is every setting a link carries, with the param it is released
+under and how its value is spelt there (`WireType`), which follows from the
+setting. `LINK_PARAMS` maps every param a link can carry to the session key it sets,
 in the order a link is read: when two params set one key, the first wins.
 """
 
@@ -19,15 +21,15 @@ import math
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from enum import Enum
+from enum import Enum, StrEnum
 from types import MappingProxyType
 from typing import cast
 
 from . import figure_fields as ff
-from .column_names import json_field_list, split_field_list
-from .controls import _ALIGN_OPTIONS, BG_CHOICES
-from .export import PRINT_DPI_BOUNDS, PRINT_WIDTH_BOUNDS
+from .alignment import OPTIONS as ALIGN_OPTIONS
+from .column_names import encode_field_list, json_field_list, split_field_list
 from .figure_style import (
+    BG_CHOICES,
     COLORSCALES,
     CROP_MARGIN_BOUNDS,
     CUSTOM_PALETTE,
@@ -37,10 +39,13 @@ from .figure_style import (
     FIXATION_FLAG_THRESHOLD_BOUNDS,
     HEATMAP_SIGMA_BOUNDS,
     LEGEND_ARRANGEMENTS,
+    LEGEND_KINDS,
     MARKER_DURATION_BOUNDS,
     NO_SACCADE_TYPES,
     ORDER_FONT_SIZE_BOUNDS,
     PALETTES,
+    PRINT_DPI_BOUNDS,
+    PRINT_WIDTH_BOUNDS,
     SACCADE_CLASS_EDITABLE,
     SACCADE_CLASS_ORDER,
     SACCADE_DASH_OPTIONS,
@@ -48,9 +53,7 @@ from .figure_style import (
     STIMULUS_IMAGE_OFFSET_BOUNDS,
     canonical_legend_position,
 )
-from .link_fields import LINK_FIELDS, LinkField, WireType
-from .session_keys import LEGEND_PARAMS
-from .settings_document import LAYER_STATE_KEYS
+from .link_names import LINK_ALIASES, option_name, state_key
 
 #: The spellings a link's on/off param is read as, case-insensitively. Share
 #: writes ``1`` / ``0``; the rest are the obvious hand-typed synonyms. Anything
@@ -417,13 +420,48 @@ def spell(choice: Choice, value: object, spelling: Spelling) -> str:
 
 # --- The table --------------------------------------------------------------
 
+# Figure options with no scalar control of their own: composite settings,
+# data the caller supplies, or drawing results. Compound settings such as
+# fixation flags have individual controls.
+_WITHOUT_SCALAR_CONTROL = frozenset(
+    {
+        "background_color",
+        "background_image",
+        "background_image_b",
+        "background_image_origin",
+        "background_image_origin_b",
+        "background_image_size",
+        "background_image_size_b",
+        "canvas_b",
+        "color_by_line",
+        "color_categories",
+        "column_labels",
+        "compare_stimulus",
+        "connector_y",
+        "fixation_flags",
+        "fixation_flags_b",
+        "illustration_reasons",
+        "label_a",
+        "label_b",
+        "layout",
+        "legend_layout",
+        "saccade_class_colors",
+        "show_connectors",
+        "show_legend",
+        "style_a",
+        "style_b",
+        "trial_labels",
+        "word_heatmap_col",
+        "word_heatmap_title",
+    }
+)
 
-def _link_setting(link: LinkField) -> Setting | None:
-    """A linked control's setting, where its wire kind or the figure option
-    it sets says what it is."""
-    if link.kind is WireType.TOGGLE:
-        return Toggle()
-    match option := ff.BY_NAME.get(link.name):
+
+def _figure_setting(option: ff.Field) -> Setting | None:
+    """A figure option's control, where the option's kind says what it is."""
+    match option:
+        case ff.Switch():
+            return Toggle()
         case ff.Color():
             return Color()
         case ff.Choice(values=values):
@@ -431,6 +469,17 @@ def _link_setting(link: LinkField) -> Setting | None:
         case ff.Number(bounds=(lo, hi)):
             return Bounded((lo, hi), field=option.name)
     return None
+
+
+#: The figure options' controls, in the figure registry's order. ``None``
+#: where `_settings` spells the control out.
+_FIGURE: Mapping[str, Setting | None] = MappingProxyType(
+    {
+        state_key(option.name): _figure_setting(option)
+        for option in ff.FIELDS
+        if option.name not in _WITHOUT_SCALAR_CONTROL
+    }
+)
 
 
 def _words(name: str, what: str) -> Choice:
@@ -442,110 +491,65 @@ _SIDES = ("cmp0", "cmp1")
 _BARS = ("fixation", "heatmap")
 
 
-def _settings() -> dict[str, Setting]:
-    figure = {
-        link.state_key: setting
-        for link in LINK_FIELDS
-        if (setting := _link_setting(link)) is not None
-    }
+def _settings() -> dict[str, Setting | None]:
+    """Every setting a link carries. The editor's own controls follow the
+    figure options; within each wire kind they are in the order a link
+    writes them."""
     flag_mode = Choice(
         tuple(FIXATION_FLAG_MODES), link=Spelling.WORDS, what="fixation-flag mode"
     )
     return {
-        **figure,
+        **_FIGURE,
+        # The editor's own controls.
         **dict.fromkeys(
-            (
-                *LAYER_STATE_KEYS.values(),
-                "single_animate",
-                "single_compare_toggle",
-                "single_fix_range_user_set",
-                "single_compare_fix_range_user_set",
+            map(
+                state_key,
+                [
+                    "heatmap_opacity_auto",
+                    "fixation_colorbar_length_auto",
+                    "heatmap_colorbar_length_auto",
+                    "show_stimulus",
+                    "drift_connectors",
+                    "heatmap_sigma_auto",
+                    "show_title",
+                    "show_caption",
+                    "coordinate_grid_auto",
+                    "crop_margin_auto",
+                    "preproc_enabled",
+                    "preproc_blink_adjacent",
+                    "show_legend",
+                    "use_stimulus_font_pt",
+                    "show_chips",
+                    "fix_range_all_trials",
+                    "cmp_a_hollow",
+                    "cmp_b_hollow",
+                ],
             ),
             Toggle(),
         ),
-        **dict.fromkeys(
-            (
-                "global_bg_custom",
-                *(f"global_saccade_color_{kind}" for kind in SACCADE_CLASS_EDITABLE),
-                *(f"global_fixclass_{c}_color" for c in FIXATION_FLAG_CATEGORIES),
-                *(
-                    f"{side}_{name}"
-                    for side in _SIDES
-                    for name in ("fix_color", "saccade_color")
-                ),
-            ),
-            Color(),
+        "export_figure_width_unit": Choice(
+            ("mm", "in"), link=Spelling.WORDS, what="width unit", stored=Spelling.WORDS
         ),
-        **{
-            f"{side}_{name}": Color(blank_ok=True)
-            for side in _SIDES
-            for name in ("box_color", "box_fill_color", "raw_gaze_color")
-        },
-        **dict.fromkeys(
-            (
-                "global_illustration_text",
-                "global_title_pattern",
-                "global_caption_pattern",
-                *(f"{side}_label_pattern" for side in _SIDES),
-            ),
-            Text(),
+        # A blank print width keeps the figure's own size.
+        "export_figure_width": Bounded(PRINT_WIDTH_BOUNDS, blank_ok=True),
+        "export_figure_dpi": Bounded(PRINT_DPI_BOUNDS),
+        # The picker matches case-insensitively, as `cli.render
+        # --drift-correction` does.
+        "global_drift_correction": Choice(
+            ALIGN_OPTIONS,
+            link=Spelling.TRIM,
+            what="drift-correction algorithm",
+            stored=Spelling.TRIM,
         ),
-        **dict.fromkeys(
-            (
-                "global_color_by",
-                "global_word_hover_measure",
-                "global_x_field",
-                "global_y_field",
-            ),
-            DataField(),
+        "global_palette": Choice((*PALETTES, CUSTOM_PALETTE)),
+        "global_bg_choice": Choice(BG_CHOICES),
+        "global_bg_custom": Color(),
+        "global_illustration_label": Choice(("Auto", "Show", "Hide")),
+        "global_preproc_short_policy": Choice(
+            ("Off", "Merge", "Merge then discard", "Discard")
         ),
-        **dict.fromkeys(("global_font_family", "global_highlight_column"), Custom()),
-        **dict.fromkeys(
-            ("global_word_hover_fields", "global_fixation_hover_fields"),
-            Custom(read=split_field_list),
-        ),
-        **dict.fromkeys(
-            ("global_saccade_classes", "cmp1_saccade_classes"),
-            Custom(check=_saccade_classes_value),
-        ),
-        **dict.fromkeys(
-            ("global_fixation_colorscale", "global_heatmap_colorscale"),
-            Custom(check=_colorscale_value),
-        ),
-        "single_playback_speed": Custom(check=parse_playback_speed),
-        **{
-            key: setting
-            for kind in LEGEND_PARAMS.values()
-            for key, setting in (
-                (f"global_legend_{kind}_position", Custom(check=_legend_position)),
-                (f"global_legend_{kind}_arrangement", Choice(LEGEND_ARRANGEMENTS)),
-                (f"global_legend_{kind}_size", Custom(check=legend_size)),
-            )
-        },
-        # Menus whose control differs from the figure option it sets.
-        "global_heatmap_style": Choice(
-            ff.choice("heatmap_style").values,
-            link=Spelling.EXACT,
-            stored=Spelling.EXACT,
-        ),
-        "global_saccade_style": Choice(tuple(SACCADE_DASH_OPTIONS)),
-        **{
-            f"{side}_saccade_style": Choice(
-                tuple(SACCADE_DASH_OPTIONS), link=Spelling.TRIM, what="line style"
-            )
-            for side in _SIDES
-        },
-        "global_marker_size_scale": _words("marker_size_scale", "marker size scale"),
-        "global_order_label_position": _words(
-            "order_label_position", "order label position"
-        ),
-        "global_gaze_history": _words("gaze_history", "gaze history"),
-        **{
-            f"global_{bar}_colorbar_orientation": _words(
-                f"{bar}_colorbar_orientation", "color bar orientation"
-            )
-            for bar in _BARS
-        },
+        "global_title_pattern": Text(),
+        "global_caption_pattern": Text(),
         "single_compare_layout": Choice(
             _COMPARE_LAYOUT_OPTIONS,
             link=Spelling.WORDS,
@@ -558,65 +562,55 @@ def _settings() -> dict[str, Setting]:
             what="compare stimulus source",
             stored=Spelling.WORDS,
         ),
-        "export_figure_width_unit": Choice(
-            ("mm", "in"), link=Spelling.WORDS, what="width unit", stored=Spelling.WORDS
-        ),
-        # The picker matches case-insensitively, as `cli.render
-        # --drift-correction` does.
-        "global_drift_correction": Choice(
-            tuple(_ALIGN_OPTIONS),
-            link=Spelling.TRIM,
-            what="drift-correction algorithm",
-            stored=Spelling.TRIM,
-        ),
-        "global_illustration_label": Choice(("Auto", "Show", "Hide")),
-        "global_preproc_short_policy": Choice(
-            ("Off", "Merge", "Merge then discard", "Discard")
-        ),
-        "global_heatmap_metric": Choice(("duration_ms", "counts")),
-        "global_bg_choice": Choice(BG_CHOICES),
-        "global_palette": Choice((*PALETTES, CUSTOM_PALETTE)),
-        # "" follows the figure's colour scale.
+        **{f"global_saccade_color_{kind}": Color() for kind in SACCADE_CLASS_EDITABLE},
         **{
-            f"{side}_heatmap_colorscale": Choice(
-                tuple(COLORSCALES),
-                link=Spelling.EXACT,
-                what="app's color scales",
-                blank_ok=True,
+            f"global_fixclass_{c}_{part}": setting
+            for c in FIXATION_FLAG_CATEGORIES
+            for part, setting in (
+                ("mode", flag_mode),
+                (
+                    "symbol",
+                    Choice(
+                        tuple(FIXATION_FLAG_MARKERS),
+                        link=Spelling.TRIM_EXACT,
+                        what="fixation-flag marker",
+                    ),
+                ),
+                ("color", Color()),
             )
+        },
+        # Each scanpath's style: "" follows the figure's colour or scale.
+        **{
+            f"{side}_{name}": setting
             for side in _SIDES
-        },
-        **{
-            f"{side}_fixclass_{c}_mode": flag_mode
-            for side in ("global", "cmp1")
-            for c in FIXATION_FLAG_CATEGORIES
-        },
-        **{
-            f"global_fixclass_{c}_symbol": Choice(
-                tuple(FIXATION_FLAG_MARKERS),
-                link=Spelling.TRIM_EXACT,
-                what="fixation-flag marker",
+            for name, setting in (
+                ("fix_color", Color()),
+                ("saccade_color", Color()),
+                (
+                    "saccade_style",
+                    Choice(
+                        tuple(SACCADE_DASH_OPTIONS),
+                        link=Spelling.TRIM,
+                        what="line style",
+                    ),
+                ),
+                ("label_pattern", Text()),
+                ("box_color", Color(blank_ok=True)),
+                ("box_fill_color", Color(blank_ok=True)),
+                ("raw_gaze_color", Color(blank_ok=True)),
+                (
+                    "heatmap_colorscale",
+                    Choice(
+                        tuple(COLORSCALES),
+                        link=Spelling.EXACT,
+                        what="app's color scales",
+                        blank_ok=True,
+                    ),
+                ),
             )
-            for c in FIXATION_FLAG_CATEGORIES
         },
-        # The controls' own ranges, for numbers the figure takes unbounded.
-        # Mirrors the widgets (`app.render_canvas_controls`, the rail, the
-        # Export subtab's boxes).
-        "global_preproc_short_threshold_ms": Bounded((1.0, 500.0)),
-        "global_preproc_merge_distance_chars": Bounded((0.25, 10.0)),
-        "global_heatmap_sigma_px": Bounded(HEATMAP_SIGMA_BOUNDS),
-        "global_line_spacing": Bounded((1.0, 10.0)),
-        "global_order_font_size": Bounded(ORDER_FONT_SIZE_BOUNDS),
-        "global_anim_grid_step_ms": Bounded((20, 500)),
-        "global_anim_max_frames": Bounded((30, 2000)),
-        "global_fixation_snap_position": Bounded(SNAP_POSITION_BOUNDS),
-        "global_background_image_opacity": figure["global_background_image_opacity"],
-        "global_stimulus_image_offset_x": Bounded(STIMULUS_IMAGE_OFFSET_BOUNDS),
-        "global_stimulus_image_offset_y": Bounded(STIMULUS_IMAGE_OFFSET_BOUNDS),
-        "global_stimulus_image_scale": Bounded((0.25, 3.0)),
-        "global_coordinate_grid_spacing": Bounded((10.0, 5000.0)),
-        "global_crop_margin": Bounded(CROP_MARGIN_BOUNDS),
-        **{f"global_{bar}_colorbar_tickfont_size": Bounded((6, 20)) for bar in _BARS},
+        "cmp1_saccade_classes": Custom(check=_saccade_classes_value),
+        **{f"cmp1_fixclass_{c}_mode": flag_mode for c in FIXATION_FLAG_CATEGORIES},
         **{
             f"{side}_fixclass_{kind}_threshold_ms": Bounded(
                 FIXATION_FLAG_THRESHOLD_BOUNDS
@@ -624,19 +618,20 @@ def _settings() -> dict[str, Setting]:
             for side in ("global", "cmp1")
             for kind in ("short", "long")
         },
-        "global_canvas_width": Bounded(_CANVAS_BOUNDS),
-        "global_canvas_height": Bounded(_CANVAS_BOUNDS),
-        "global_base_font_size": Bounded(_FONT_BOUNDS),
+        # The editor's own ranges. Mirrors the widgets
+        # (`app.render_canvas_controls`, the rail, the Export subtab's boxes).
+        "global_preproc_short_threshold_ms": Bounded((1.0, 500.0)),
+        "global_preproc_merge_distance_chars": Bounded((0.25, 10.0)),
+        "global_stimulus_image_offset_x": Bounded(STIMULUS_IMAGE_OFFSET_BOUNDS),
+        "global_stimulus_image_offset_y": Bounded(STIMULUS_IMAGE_OFFSET_BOUNDS),
+        "global_stimulus_image_scale": Bounded((0.25, 3.0)),
         "global_monitor_width_mm": Bounded((100.0, 3000.0)),
         "global_viewing_distance_mm": Bounded((100.0, 3000.0)),
         "global_display_dpi": Bounded((20.0, 1000.0)),
         "global_stimulus_font_pt": Bounded((4.0, 144.0)),
-        # A blank print width keeps the figure's own size.
-        "export_figure_width": Bounded(PRINT_WIDTH_BOUNDS, blank_ok=True),
-        "export_figure_dpi": Bounded(PRINT_DPI_BOUNDS),
         # Each scanpath's style keys, held as the figure option each stands for.
         **{
-            f"{side}_{key}": figure[f"global_{ff.STYLE_KEY_FIELDS.get(key, key)}"]
+            f"{side}_{key}": _FIGURE[f"global_{ff.STYLE_KEY_FIELDS.get(key, key)}"]
             for side in _SIDES
             for key in (
                 "saccade_width",
@@ -645,18 +640,100 @@ def _settings() -> dict[str, Setting]:
                 "box_fill_opacity",
             )
         },
-        "global_marker_size_range": Range(_MARKER_BOUNDS),
-        "global_marker_duration_range": Range(MARKER_DURATION_BOUNDS),
-        **{f"{side}_marker_size_range": Range(_MARKER_BOUNDS) for side in _SIDES},
-        "global_fixation_color_range": Range(),
-        "global_heatmap_range": Range(),
         "single_fix_range": Window(),
         "single_compare_fix_range": Window(),
+        **{f"{side}_marker_size_range": Range(_MARKER_BOUNDS) for side in _SIDES},
+        # Figure options whose control differs from the option.
+        "global_canvas_width": Bounded(_CANVAS_BOUNDS),
+        "global_canvas_height": Bounded(_CANVAS_BOUNDS),
+        "global_base_font_size": Bounded(_FONT_BOUNDS),
+        **dict.fromkeys(("global_font_family", "global_highlight_column"), Custom()),
+        **dict.fromkeys(
+            (
+                "global_color_by",
+                "global_word_hover_measure",
+                "global_x_field",
+                "global_y_field",
+            ),
+            DataField(),
+        ),
+        "global_illustration_text": Text(),
+        **dict.fromkeys(
+            ("global_word_hover_fields", "global_fixation_hover_fields"),
+            Custom(read=split_field_list),
+        ),
+        "global_saccade_classes": Custom(check=_saccade_classes_value),
+        **dict.fromkeys(
+            ("global_fixation_colorscale", "global_heatmap_colorscale"),
+            Custom(check=_colorscale_value),
+        ),
+        "single_playback_speed": Custom(check=parse_playback_speed),
+        "global_heatmap_style": Choice(
+            ff.choice("heatmap_style").values,
+            link=Spelling.EXACT,
+            stored=Spelling.EXACT,
+        ),
+        "global_saccade_style": Choice(tuple(SACCADE_DASH_OPTIONS)),
+        "global_marker_size_scale": _words("marker_size_scale", "marker size scale"),
+        "global_order_label_position": _words(
+            "order_label_position", "order label position"
+        ),
+        "global_gaze_history": _words("gaze_history", "gaze history"),
+        **{
+            f"global_{bar}_colorbar_orientation": _words(
+                f"{bar}_colorbar_orientation", "color bar orientation"
+            )
+            for bar in _BARS
+        },
+        "global_heatmap_metric": Choice(("duration_ms", "counts")),
+        # The controls' own ranges, for numbers the figure takes unbounded.
+        "global_heatmap_sigma_px": Bounded(HEATMAP_SIGMA_BOUNDS),
+        "global_line_spacing": Bounded((1.0, 10.0)),
+        "global_order_font_size": Bounded(ORDER_FONT_SIZE_BOUNDS),
+        "global_anim_grid_step_ms": Bounded((20, 500)),
+        "global_anim_max_frames": Bounded((30, 2000)),
+        "global_fixation_snap_position": Bounded(SNAP_POSITION_BOUNDS),
+        "global_coordinate_grid_spacing": Bounded((10.0, 5000.0)),
+        "global_crop_margin": Bounded(CROP_MARGIN_BOUNDS),
+        **{f"global_{bar}_colorbar_tickfont_size": Bounded((6, 20)) for bar in _BARS},
+        "global_marker_size_range": Range(_MARKER_BOUNDS),
+        "global_marker_duration_range": Range(MARKER_DURATION_BOUNDS),
+        "global_fixation_color_range": Range(),
+        "global_heatmap_range": Range(),
     }
 
 
+#: Settings a link carries in params of their own (each legend's
+#: ``legend_<kind>``, the figure mode) or not at all (whether a fixation
+#: window was set by hand).
+_UNLINKED: dict[str, Setting] = {
+    **dict.fromkeys(
+        (
+            "single_animate",
+            "single_compare_toggle",
+            "single_fix_range_user_set",
+            "single_compare_fix_range_user_set",
+        ),
+        Toggle(),
+    ),
+    **{
+        key: setting
+        for kind in LEGEND_KINDS
+        for key, setting in (
+            (f"global_legend_{kind}_position", Custom(check=_legend_position)),
+            (f"global_legend_{kind}_arrangement", Choice(LEGEND_ARRANGEMENTS)),
+            (f"global_legend_{kind}_size", Custom(check=legend_size)),
+        )
+    },
+}
+_LINKED = _settings()
+if None in _LINKED.values():
+    raise RuntimeError("a figure option has no setting in `_settings`")
+
 #: Every session key that holds a setting, and what that setting is.
-SETTINGS: Mapping[str, Setting] = MappingProxyType(_settings())
+SETTINGS: Mapping[str, Setting] = MappingProxyType(
+    cast("dict[str, Setting]", {**_LINKED, **_UNLINKED})
+)
 
 
 #: The settings whose control has a range: ``key → (lo, hi)``.
@@ -668,6 +745,103 @@ BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
         and (bounds := setting.bounds) is not None
     }
 )
+
+
+# --- The link ---------------------------------------------------------------
+
+
+class WireType(StrEnum):
+    """How a link spells a setting's value."""
+
+    TOGGLE = "toggle"
+    VALUE = "value"
+    INT = "int"
+    FLOAT = "float"
+    INT_RANGE = "int_range"
+    FLOAT_RANGE = "float_range"
+
+
+def _wire_type(setting: Setting) -> WireType:
+    """How a link spells ``setting``. A number's bounds decide it: int
+    literals are whole numbers on the wire, and the released-fields fixture
+    pins every param's group."""
+    match setting:
+        case Toggle():
+            return WireType.TOGGLE
+        case Bounded(bounds=bounds):
+            return WireType.INT if _whole(bounds) else WireType.FLOAT
+        case Range(bounds=bounds):
+            return WireType.INT_RANGE if _whole(bounds) else WireType.FLOAT_RANGE
+        case Window():
+            return WireType.INT_RANGE
+        # A replay speed is a number, which the slider snaps to its option.
+        case Custom(check=check) if check is parse_playback_speed:
+            return WireType.FLOAT
+    return WireType.VALUE
+
+
+@dataclass(frozen=True)
+class LinkField:
+    """One setting on the wire: the option it sets, its released param, its
+    session key and how its value is spelt."""
+
+    name: str
+    released: str
+    state_key: str
+    kind: WireType
+
+    def encode(self, value: object) -> tuple[str, str] | None:
+        """Encode a present editor value, including an explicitly disabled layer."""
+        key = self.released
+        match self.kind:
+            case WireType.TOGGLE:
+                return key, "1" if value else "0"
+            case WireType.INT_RANGE | WireType.FLOAT_RANGE:
+                return (
+                    (key, f"{value[0]},{value[1]}")
+                    if isinstance(value, (tuple, list)) and len(value) == 2
+                    else None
+                )
+            case WireType.VALUE | WireType.INT:
+                if isinstance(value, (tuple, list)):
+                    if key in ("word_hover_fields", "fixation_hover_fields"):
+                        fields, as_json = encode_field_list(value)
+                        return f"{key}_json" if as_json else key, fields
+                    return key, ",".join(map(str, value))
+                if value == "":
+                    return None
+        return None if value is None else (key, str(value))
+
+
+def _link_fields() -> tuple[LinkField, ...]:
+    released = {name: old for old, name in LINK_ALIASES.items()}
+    fields = (
+        LinkField(name, released.get(name, name), key, _wire_type(setting))
+        for key, setting in SETTINGS.items()
+        if key not in _UNLINKED
+        for name in (option_name(key),)
+    )
+    # A link writes the figure options first, then the editor's own controls
+    # grouped by wire kind; the sort is stable, so each keeps `SETTINGS` order.
+    kinds = list(WireType)
+    return tuple(
+        sorted(
+            fields,
+            key=lambda f: 0 if f.state_key in _FIGURE else 1 + kinds.index(f.kind),
+        )
+    )
+
+
+#: Every setting a link carries, in the order Share writes them.
+LINK_FIELDS = _link_fields()
+
+
+def released_fields(kind: WireType) -> Mapping[str, str]:
+    """The released parameters of one encoding, mapped to their editor controls."""
+    return MappingProxyType(
+        {field.released: field.state_key for field in LINK_FIELDS if field.kind is kind}
+    )
+
 
 #: Link params read by their own rule rather than their setting's.
 _LINK_READERS: Mapping[str, Callable[[str], object]] = MappingProxyType(

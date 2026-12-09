@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
+from typing import Any
 
 from .citation import CORPORA, bibtex_text, cite, corpus_for
 from .constants import DATASET_ALIASES_KEY
@@ -39,7 +40,7 @@ def form_credit(state, prefix: str) -> dict[str, str]:
     return clean_credit({key: state.get(f"{prefix}_{key}") for key in FIELDS})
 
 
-def save_credit(state, token: str, values: dict) -> None:
+def save_credit(state, token: str, values: dict[str, Any]) -> None:
     credits = dict(state.get(STORE_KEY) or {})
     if clean := clean_credit(values):
         credits[token] = clean
@@ -48,7 +49,9 @@ def save_credit(state, token: str, values: dict) -> None:
     state[STORE_KEY] = credits
 
 
-def credit_fields(host, state, prefix: str, initial: dict | None = None) -> None:
+def credit_fields(
+    host, state, prefix: str, initial: dict[str, Any] | None = None
+) -> None:
     """Edit a draft; Add dataset and Save changes decide when it is committed."""
     from .widget_model import edit_model
 
@@ -73,7 +76,7 @@ def credit_fields(host, state, prefix: str, initial: dict | None = None) -> None
                 edit_model(box.text_input, label, key=widget, on_change="ignore")
 
 
-def references(state) -> list[dict]:
+def references(state) -> list[dict[str, Any]]:
     """References for the dataset shown, and B only while a second source is shown."""
     first = state.get(DATA_SOURCE_CHOICE)
     comparison = (state.get("_share_selection") or {}).get("compare") or {}
@@ -99,7 +102,7 @@ def _bib_value(value: str) -> str:
     return bibtex_text("".join(escaped.get(c, c) for c in " ".join(value.split())))
 
 
-def reference_text(ref: dict, format: str) -> str:
+def reference_text(ref: dict[str, Any], format: str) -> str:
     if ref.get("corpus") in CORPORA:
         return getattr(CORPORA[ref["corpus"]], format)()
     fields = clean_credit(ref.get("fields"))
@@ -141,7 +144,7 @@ def reference_text(ref: dict, format: str) -> str:
     return text
 
 
-def cited_text(format: str, refs: list[dict]) -> str:
+def cited_text(format: str, refs: list[dict[str, Any]]) -> str:
     separator = " " if format == "credit" else "\n\n"
     texts = [cite(format)]
     for ref in refs:

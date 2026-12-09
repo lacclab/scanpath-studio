@@ -125,6 +125,7 @@
 - A settings file holding a list where the fixation marker shape, the marker size scale or a fixation flag's marker belongs now restores its other settings instead of stopping part-way with an error.
 - `figure_from_settings` and `render --settings` now say which setting must be a number when a settings file holds something else for the stimulus image scale, its offsets or the replay speed.
 - A Mermaid CDN outage no longer fails the docs build once the site has been built before.
+- A dataset stored and then removed again from a script (`scanpath-studio` or `api.remove_stored_dataset`) no longer makes app tabs opened before it reload before they can save.
 
 ## Release v0.50.0
 

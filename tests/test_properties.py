@@ -12,6 +12,7 @@ from __future__ import annotations
 import copy
 import functools
 import io
+import itertools
 import json
 import math
 import typing
@@ -2964,14 +2965,15 @@ def test_a_feather_head_of_one_record_batch_holds_its_rows_alone():
     assert len(data.read_table(source(), nrows=3)) == 3
 
 
-# --- Reading measures obey their own arithmetic ------------------------------
+# --- Reading measures follow from the fixations ------------------------------
 
 #: One line of five words, 50 px apart; a fixation is a word index, or None
 #: for one off the text, and a duration.
 _LINE_WORDS = 5
 _FIXATION_WALK = st.lists(
     st.tuples(
-        st.one_of(st.none(), st.integers(min_value=0, max_value=_LINE_WORDS - 1)),
+        # Mostly on the text, so walks go forward, back and forward again.
+        st.sampled_from([None, *range(_LINE_WORDS)]),
         st.integers(min_value=1, max_value=600),
     ),
     min_size=1,
@@ -2979,14 +2981,60 @@ _FIXATION_WALK = st.lists(
 )
 
 
+def _reading_oracle(walk):
+    """Each word's measures, worked out from the fixation sequence by the
+    definitions themselves rather than by the implementation's single walk.
+
+    A visit is an unbroken stretch of fixations on one word; a fixation off
+    the text ends it. Durations are whole milliseconds, so sums are exact."""
+    first = {}
+    visits: dict[int, list[list[int]]] = {}
+    previous = None
+    for i, (word, duration) in enumerate(walk):
+        if word is not None:
+            first.setdefault(word, i)
+            if previous != word:
+                visits.setdefault(word, []).append([])
+            visits[word][-1].append(duration)
+        previous = word
+    on_text = [(i, w, d) for i, (w, d) in enumerate(walk) if w is not None]
+    steps = list(itertools.pairwise(w for _, w, _ in on_text))
+    expected = {}
+    for w in range(_LINE_WORDS):
+        if w not in first:
+            expected[w] = dict(n=0, total=0, skip=True, reg_in=0, reg_out=False)
+            continue
+        start = first[w]
+        later = [i for i, v, _ in on_text if i > start and v > w]
+        end = later[0] if later else len(walk)
+        departures = [after for before, after in steps if before == w != after]
+        skip = any(first[v] < start for v in first if v > w)
+        expected[w] = dict(
+            n=sum(len(v) for v in visits[w]),
+            total=sum(map(sum, visits[w])),
+            ffd=visits[w][0][0],
+            fprt=sum(visits[w][0]),
+            second=sum(visits[w][1]) if len(visits[w]) > 1 else 0,
+            rpd=sum(d for i, _, d in on_text if start <= i < end),
+            skip=skip,
+            reg_in=sum(after == w < before for before, after in steps),
+            reg_out=not skip and bool(departures) and departures[0] < w,
+            single=visits[w][0][0] if len(visits[w][0]) == 1 else None,
+        )
+    return expected
+
+
 @given(_FIXATION_WALK)
-@settings(max_examples=150)
-def test_word_measures_nest_and_add_up(walk):
-    """For any order of fixations, on the text or off it: a word's first
-    fixation is part of its first run, which lies inside both its go-past
-    window and its total time; first and second pass never add up to more
-    than the total; the totals add up to the time spent on the text; and a
-    word nobody looked at has no first-pass measure and counts as skipped."""
+# A word left forwards and regressed from on a later visit: that regression
+# is not its first-pass regression out.
+@example([(0, 100), (1, 100), (2, 100), (1, 100), (0, 100)])
+@settings(max_examples=60)
+def test_word_measures_follow_from_the_fixations(walk):
+    """For any order of fixations, on the text or off it, each word's FFD,
+    first-pass and second-pass time, go-past time, total time, fixation
+    count, skip, regressions in and out and single-fixation duration are the
+    ones their definitions give — and so FFD ≤ FPRT ≤ RPD and first + second
+    pass ≤ total hold throughout."""
     from scanpath_studio import api
 
     words = pd.DataFrame(
@@ -3018,56 +3066,36 @@ def test_word_measures_nest_and_add_up(walk):
     words, fixations = api.load_scanpath_data(words, fixations, names="canonical")
     m = api.compute_word_metrics(words, fixations).set_index("word_id")
 
-    on_text = [(w, d) for w, d in walk if w is not None]
-    totals = {w: sum(d for v, d in on_text if v == w) for w in range(_LINE_WORDS)}
-    assert m["total_fixation_duration_ms"].to_dict() == {
-        float(w): float(t) for w, t in totals.items()
-    }
-    assert m["n_fixations"].sum() == len(on_text)
-    assert m["total_fixation_duration_ms"].sum() == sum(d for _, d in on_text)
-
-    read = m[m["n_fixations"] > 0]
-    ffd = read["first_fixation_ms"]
-    fprt = read["first_pass_gaze_duration_ms"]
-    assert (ffd <= fprt).all()
-    assert (fprt <= read["regression_path_duration_ms"]).all()
-    assert (fprt <= read["total_fixation_duration_ms"]).all()
-    assert (
-        fprt + read["second_pass_duration_ms"] <= read["total_fixation_duration_ms"]
-    ).all()
-    first_seen = {}
-    for w, d in on_text:
-        first_seen.setdefault(w, d)
-    assert ffd.to_dict() == {float(w): float(d) for w, d in first_seen.items()}
-
-    unread = m[m["n_fixations"] == 0]
-    assert unread["skip_flag"].all()
-    assert not unread["regression_in_flag"].any()
-    assert not unread["regression_out_flag"].any()
-    for column in (
-        "first_fixation_ms",
-        "first_pass_gaze_duration_ms",
-        "regression_path_duration_ms",
-    ):
-        assert unread[column].isna().all()
-    # A regression out is a first-pass event, so a skipped word makes none.
-    assert not (m["skip_flag"] & m["regression_out_flag"]).any()
-
-    # Skipped means a later word was fixated before this one first was.
-    assert m["skip_flag"].to_dict() == {
-        float(w): w not in _first_pass_words(on_text) for w in range(_LINE_WORDS)
-    }
-
-
-def _first_pass_words(on_text):
-    """The words entered before any later word was fixated."""
-    reached, seen, first_pass = -1, set(), set()
-    for w, _ in on_text:
-        if w not in seen and w > reached:
-            first_pass.add(w)
-        seen.add(w)
-        reached = max(reached, w)
-    return first_pass
+    for w, want in _reading_oracle(walk).items():
+        row = m.loc[float(w)]
+        got = dict(
+            n=int(row["n_fixations"]),
+            total=float(row["total_fixation_duration_ms"]),
+            skip=bool(row["skip_flag"]),
+            reg_in=int(row["number_of_regressions_in"]),
+            reg_out=bool(row["regression_out_flag"]),
+        )
+        assert bool(row["regression_in_flag"]) == (want["reg_in"] > 0), w
+        single = row["single_fixation_duration_ms"]
+        if want["n"]:
+            got |= dict(
+                ffd=float(row["first_fixation_ms"]),
+                fprt=float(row["first_pass_gaze_duration_ms"]),
+                second=float(row["second_pass_duration_ms"]),
+                rpd=float(row["regression_path_duration_ms"]),
+                single=None if np.isnan(single) else float(single),
+            )
+            assert want["ffd"] <= want["fprt"] <= want["rpd"]
+            assert want["fprt"] + want["second"] <= want["total"]
+        else:
+            for column in (
+                "first_fixation_ms",
+                "first_pass_gaze_duration_ms",
+                "regression_path_duration_ms",
+                "single_fixation_duration_ms",
+            ):
+                assert np.isnan(row[column]), (w, column)
+        assert got == want, w
 
 
 # --- A frame's fingerprint is its exact content ------------------------------
@@ -3091,9 +3119,9 @@ def _content_frames(draw):
 @given(_content_frames(), st.data())
 @settings(max_examples=150)
 def test_a_fingerprint_names_exactly_one_content(frame, draw):
-    """Two frames holding the same cells share a fingerprint, and a frame
-    with one cell changed, its rows in another order or a column renamed has
-    another — a cached result is never served for different data."""
+    """Two frames holding the same cells share a content fingerprint, and a
+    frame with one cell changed, its rows in another order, other index
+    labels or a column renamed has another."""
     from scanpath_studio.data import frame_fingerprint
 
     key = frame_fingerprint(frame)
@@ -3114,3 +3142,5 @@ def test_a_fingerprint_names_exactly_one_content(frame, draw):
 
     renamed = frame.rename(columns={column: f"{column}_"})
     assert frame_fingerprint(renamed) != key
+    relabelled = frame.set_axis(range(1, len(frame) + 1))
+    assert frame_fingerprint(relabelled) != key

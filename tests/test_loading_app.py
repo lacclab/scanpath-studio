@@ -421,7 +421,7 @@ def test_the_synthetic_sample_shows_its_view_until_edited(at, monkeypatch):
         import streamlit as st
 
         st.markdown("author-editor")
-        return app._manual_sample_frames()
+        return app._manual_sample_frames(app.MANUAL_SAMPLE_CHOICE)
 
     def _view(*_args, **_kwargs):
         import streamlit as st
@@ -1207,7 +1207,7 @@ def test_the_synthetic_sample_declares_its_own_canvas(at):
     at.session_state["data_source_choice"] = app.MANUAL_SAMPLE_CHOICE
     at.run()
     assert not at.exception, at.exception
-    width, height = app._manual_sample_canvas()
+    width, height = app._manual_sample_canvas(app.MANUAL_SAMPLE_CHOICE)
     assert (width, height) == (1200, 480)
     assert app.resolve_source_monitor(app.MANUAL_SAMPLE_CHOICE, None, None) == (
         1200,

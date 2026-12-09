@@ -25,7 +25,7 @@ output). Fix trivial failures (formatting) directly; report anything else.
    settings file or migration changed. CI runs the whole suite on the PR, so
    don't run it here as well — except when the diff changes machinery most
    tests go through (`conftest.py`, the session-state holds in `controls.py`,
-   normalization in `data.py`, `plots.FigureSettings`).
+   normalization in `data.py`, `figure_fields.FigureSettings`).
 4. **Changelog** — `git diff` + `git status` to see the pending work; if it
    is user-visible or a bug fix, it needs a fragment
    `changelog.d/<issue>.<group>.md` (or `<slug>.<group>.md` when there is no

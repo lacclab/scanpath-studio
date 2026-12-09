@@ -122,7 +122,9 @@ from scanpath_studio.constants import (
     DOWNLOAD_DIR_ENV,
     DOWNLOAD_DIR_KEY,
     FOCUS_MAPPING_KEY,
+    HEBREW_SAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICE,
+    MANUAL_SAMPLE_CHOICES,
     ONESTOP_CHOICE,
     ONESTOP_PUBLIC_DEFAULT_DIR,
     ONESTOP_REGIME_CHOICES,
@@ -381,6 +383,7 @@ from scanpath_studio.trial_picker import (
 )
 from scanpath_studio.upload_ui import say_read_error
 from scanpath_studio.url_state import (
+    AUTHORING_LINK_SOURCES,
     CORPUS_SOURCE_TOKEN,
     _apply_pending_trial_selection,
     _apply_uploaded_plot_config,
@@ -2553,7 +2556,7 @@ def picker_name_for(choice: str, registry: dict | None = None) -> str:
     """
     spec = (registry if registry is not None else public_dataset_registry()).get(choice)
     if spec is None:
-        return choice
+        return MANUAL_SAMPLE_CHOICES.get(choice, choice)
     return str(spec.get("short") or choice)
 
 
@@ -2777,6 +2780,10 @@ _BUILTIN_DATASET_ABOUT: dict[str, dict] = {
         language="English",
         description="A scanpath drawn by hand over a short English text, "
         "yours to edit.",
+    ),
+    HEBREW_SAMPLE_CHOICE: dict(
+        language="Hebrew",
+        description="An editable right-to-left scanpath over a short Hebrew text.",
     ),
     SYNTHETIC_CHOICE: dict(
         language="English",
@@ -4620,7 +4627,7 @@ def load_raw_gaze_data(data_choice: str, *, host=None, notices=None) -> pd.DataF
 BUILTIN_SOURCE_CHOICES = (
     ONESTOP_CHOICE,
     DEMO_CHOICE,
-    MANUAL_SAMPLE_CHOICE,
+    *MANUAL_SAMPLE_CHOICES,
     SYNTHETIC_CHOICE,
     AUTHOR_CHOICE,
     UPLOAD_CHOICE,
@@ -4630,7 +4637,13 @@ BUILTIN_SOURCE_CHOICES = (
 
 def reserved_source_names() -> frozenset[str]:
     """Every built-in data-source label: the fixed tokens and every corpus."""
-    return frozenset(BUILTIN_SOURCE_CHOICES) | frozenset(public_dataset_registry())
+    return frozenset(
+        (
+            *BUILTIN_SOURCE_CHOICES,
+            *MANUAL_SAMPLE_CHOICES.values(),
+            *public_dataset_registry(),
+        )
+    )
 
 
 def resolve_data_source() -> str:
@@ -4694,8 +4707,9 @@ def resolve_data_source() -> str:
         kinds[ONESTOP_CHOICE] = "🔒"
     entries.append(DEMO_CHOICE)
     kinds[DEMO_CHOICE] = "🧪"
-    entries.append(MANUAL_SAMPLE_CHOICE)
-    kinds[MANUAL_SAMPLE_CHOICE] = "✏️"
+    for sample in MANUAL_SAMPLE_CHOICES:
+        entries.append(sample)
+        kinds[sample] = "✏️"
     if (
         debug_enabled()
         or st.session_state.get("data_source_choice") == SYNTHETIC_CHOICE
@@ -4787,7 +4801,7 @@ def _on_data_source_pick() -> None:
 
 def _remember_authoring_return() -> None:
     source = st.session_state.get("data_source_choice", DEMO_CHOICE)
-    if source not in (AUTHOR_CHOICE, MANUAL_SAMPLE_CHOICE):
+    if source not in (AUTHOR_CHOICE, *MANUAL_SAMPLE_CHOICES):
         st.session_state["_author_return_source"] = source
 
 
@@ -4802,7 +4816,7 @@ def _authoring_editor_open(data_choice: str) -> bool:
     """Whether ``data_choice`` renders the authoring editor instead of a view."""
     return data_choice == AUTHOR_CHOICE or bool(
         st.session_state.get(_AUTHOR_EDITING_KEY) == data_choice
-        and (data_choice == MANUAL_SAMPLE_CHOICE or _stored_authoring(data_choice))
+        and (data_choice in MANUAL_SAMPLE_CHOICES or _stored_authoring(data_choice))
     )
 
 
@@ -4810,13 +4824,13 @@ def _stored_authoring(name: str) -> str | None:
     return st.session_state.get("_datasets", {}).get(name, {}).get("authoring")
 
 
-def _edit_authored_scanpath(token: str = MANUAL_SAMPLE_CHOICE) -> None:
+def _edit_authored_scanpath(token: str) -> None:
     """Open an authored dataset on its drawing canvas."""
     st.session_state[_AUTHOR_EDITING_KEY] = token
     st.session_state["main_nav"] = _VIEW_SCANPATH
 
 
-def _manual_sample_document() -> tuple[pd.DataFrame, pd.DataFrame, dict]:
+def _manual_sample_document(source: str) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
     """The synthetic sample's ``(words, events, layout)``, drawn from its draft.
 
     The seed text until it has been edited, the draft afterwards — the same
@@ -4824,25 +4838,23 @@ def _manual_sample_document() -> tuple[pd.DataFrame, pd.DataFrame, dict]:
     """
     from scanpath_studio.authoring import DEFAULT_LAYOUT, layout_text, sample_draft
 
-    draft = st.session_state.get("_manual_scanpath_drafts", {}).get(
-        MANUAL_SAMPLE_CHOICE
-    )
+    draft = st.session_state.get("_manual_scanpath_drafts", {}).get(source)
     if draft is None:
-        draft = sample_draft()
+        draft = sample_draft(source)
     text, layout, events = draft
     layout = {**DEFAULT_LAYOUT, **layout}
     return layout_text(text, **layout), events, layout
 
 
-def _manual_sample_frames() -> tuple[pd.DataFrame, pd.DataFrame]:
+def _manual_sample_frames(source: str) -> tuple[pd.DataFrame, pd.DataFrame]:
     """The synthetic sample's words and fixations (see `_manual_sample_document`)."""
     from scanpath_studio.authoring import authored_fixations
 
-    words, events, _layout = _manual_sample_document()
+    words, events, _layout = _manual_sample_document(source)
     return words, authored_fixations(words, events)
 
 
-def _manual_sample_canvas() -> tuple[int, int]:
+def _manual_sample_canvas(source: str) -> tuple[int, int]:
     """The canvas the authoring editor draws the sample on, as a figure size.
 
     The sample declares its own screen: without it the figure inherits the
@@ -4850,7 +4862,7 @@ def _manual_sample_canvas() -> tuple[int, int]:
     """
     from scanpath_studio.authoring import canvas_size
 
-    words, _events, layout = _manual_sample_document()
+    words, _events, layout = _manual_sample_document(source)
 
     return canvas_size(words, layout)
 
@@ -4956,7 +4968,11 @@ def _save_authored_dataset(
     from scanpath_studio.wizard import _new_dataset_token, _safe_dataset_name
 
     requested = (requested or "My saved scanpath").strip()
-    if requested in (AUTHOR_CHOICE, MANUAL_SAMPLE_CHOICE):
+    if requested in (
+        AUTHOR_CHOICE,
+        *MANUAL_SAMPLE_CHOICES,
+        *MANUAL_SAMPLE_CHOICES.values(),
+    ):
         requested += " (saved)"
     source = st.session_state.get("data_source_choice")
     stored = st.session_state.setdefault("_datasets", {})
@@ -4980,7 +4996,7 @@ def _save_authored_dataset(
         name = _new_dataset_token(_safe_dataset_name(requested))
         stored[name] = payload
     dataset_share_id(st.session_state, name)
-    if source == MANUAL_SAMPLE_CHOICE:
+    if source in MANUAL_SAMPLE_CHOICES:
         discard_editor_value(f"author_dataset_name_{source}")
     else:
         _forget_author_draft(source)
@@ -5196,7 +5212,7 @@ def _dataset_display_name(token: str, registry: dict | None = None) -> str:
     if alias:
         return str(alias)
     registry = public_dataset_registry() if registry is None else registry
-    return picker_name_for(token, registry) if token in registry else token
+    return picker_name_for(token, registry)
 
 
 # `DATASET_COUNT_FIELDS` — the table's count columns and the only names a
@@ -5938,7 +5954,7 @@ def render_dataset_inspection_head(token: str) -> None:
         row = st.container(horizontal=True, vertical_alignment="center")
         row.subheader(md_literal(name), anchor=False, width="stretch")
         actions = row.container(horizontal=True, width="content", gap="xsmall")
-        drawing = token == MANUAL_SAMPLE_CHOICE or _stored_authoring(token)
+        drawing = token in MANUAL_SAMPLE_CHOICES or _stored_authoring(token)
         actions.button(
             "Edit drawing" if drawing else "Edit dataset",
             icon=ICONS["edit"],
@@ -6682,12 +6698,12 @@ def _dataset_table_rows(
                 entry.get("fixations"),
                 entry.get("raw_gaze"),
             )
-        elif token == MANUAL_SAMPLE_CHOICE:
+        elif token in MANUAL_SAMPLE_CHOICES:
             # Built from the session's draft, not read from disk, so it is as
             # cheap to count as to open — and nothing else would ever count it
             # on a server with no recovery cache. Its frames change with each
             # edit, so it publishes no figures and is counted here instead.
-            frames = (*_manual_sample_frames(), None)
+            frames = (*_manual_sample_frames(token), None)
         else:
             frames = (None, None, None)
         about = dataset_about(token, registry)
@@ -6835,7 +6851,7 @@ def _edit_open_dataset(token: str, *, settings_only: bool = False) -> None:
     to edit: its editor is the authoring canvas.
     """
     if not settings_only and (
-        token == MANUAL_SAMPLE_CHOICE or _stored_authoring(token)
+        token in MANUAL_SAMPLE_CHOICES or _stored_authoring(token)
     ):
         _edit_authored_scanpath(token)
         return
@@ -7113,7 +7129,7 @@ def _render_dataset_table_row(grid, row: DatasetRow) -> None:
         on_click=_edit_dataset_row,
         args=(row.token,),
         help="Open the editor to change the text, drag fixations, or edit their timing."
-        if row.token == MANUAL_SAMPLE_CHOICE or _stored_authoring(row.token)
+        if row.token in MANUAL_SAMPLE_CHOICES or _stored_authoring(row.token)
         else f"Edit {short}: its name, description, column mapping, "
         "recording setup, location and metadata tables.",
     )
@@ -7268,8 +7284,8 @@ def resolve_source_monitor(
     # (Dell U2715H, 2560x1440) — cited once at `figure_style.DEFAULT_FIGURE_SIZE`.
     if data_choice in (ONESTOP_CHOICE, DEMO_CHOICE):
         return 2560, 1440, True
-    if data_choice == MANUAL_SAMPLE_CHOICE:
-        return (*_manual_sample_canvas(), True)
+    if data_choice in MANUAL_SAMPLE_CHOICES:
+        return (*_manual_sample_canvas(data_choice), True)
     if (monitor := _public_dataset_monitor(data_choice)) is not None:
         return monitor[0], monitor[1], True
     # A public corpus reached by its own registry *label* rather than through the
@@ -8264,8 +8280,8 @@ def _render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
             draft = (restored.text, restored.layout, restored.events)
             drafts[source] = draft
             st.session_state.setdefault("_author_history", {}).pop(source, None)
-        elif draft is None and source == MANUAL_SAMPLE_CHOICE:
-            draft = sample_draft()
+        elif draft is None and source in MANUAL_SAMPLE_CHOICES:
+            draft = sample_draft(source)
         elif draft is None:
             draft = ("", dict(DEFAULT_LAYOUT), default_events(pd.DataFrame()))
         flags = (
@@ -8277,13 +8293,11 @@ def _render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
         st.session_state.pop("_author_upload_error", None)
         st.session_state["_author_editor_source"] = source
     named = bool(_stored_authoring(source))
-    display_name = _dataset_display_name(source) if named else source
+    display_name = _dataset_display_name(source)
     header = st.container(horizontal=True, vertical_alignment="center")
     title = "Draw a scanpath"
-    if named:
+    if named or source in MANUAL_SAMPLE_CHOICES:
         title = f"Edit {display_name}"
-    elif source == MANUAL_SAMPLE_CHOICE:
-        title = "Edit the hand-drawn sample"
     header.subheader(f"{ICONS['author']} {title}")
     header.button(
         "Cancel" if named else "Back",
@@ -8545,8 +8559,8 @@ def _render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
         "Name for a copy" if named else "Dataset name",
         value=f"{display_name} (copy)"
         if named
-        else "Hand-drawn sample (edited)"
-        if source == MANUAL_SAMPLE_CHOICE
+        else f"{display_name} (edited)"
+        if source in MANUAL_SAMPLE_CHOICES
         else "My saved scanpath",
         key=name_key,
         required=True,
@@ -9259,12 +9273,10 @@ def _run_app() -> None:
         linked_choice = st.session_state.setdefault(
             "data_source_choice", SYNTHETIC_CHOICE
         )
-    elif url_source == "manual_sample":
+    elif url_source in AUTHORING_LINK_SOURCES:
         linked_choice = st.session_state.setdefault(
-            "data_source_choice", MANUAL_SAMPLE_CHOICE
+            "data_source_choice", AUTHORING_LINK_SOURCES[url_source]
         )
-    elif url_source == "author":
-        linked_choice = st.session_state.setdefault("data_source_choice", AUTHOR_CHOICE)
     elif url_source in ONESTOP_REGIME_TOKEN_CHOICES and public_datasets_enabled():
         # One public OneStop dataset per regime, each its own token.
         linked_choice = st.session_state.setdefault(
@@ -10626,7 +10638,7 @@ def _run_app() -> None:
             ) and data_choice not in (
                 UPLOAD_CHOICE,
                 AUTHOR_CHOICE,
-                MANUAL_SAMPLE_CHOICE,
+                *MANUAL_SAMPLE_CHOICES,
             ):
                 # A source with no mapping panels (the synthetic trial, a server
                 # bundle) still has a name, a description and metadata tables to

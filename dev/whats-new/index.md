@@ -92,6 +92,7 @@
 - Share reopens on the last selected section. The Per sentence summary remembers its measure and aggregation when you return to it.
 - Trial sorting, corpus analysis choices, panel proof settings and Share code preferences survive closing their panels. Saved import setups reopen all filename derivation lines, and reselecting a metadata ID keeps the chosen columns.
 - Saving a hand-drawn scanpath keeps text, reading direction and fixation edits submitted with Save.
+- ✅ Add dataset and ✅ Save changes keep a field changed just before the click, instead of saving its previous value.
 
 ## Release v0.50.0
 

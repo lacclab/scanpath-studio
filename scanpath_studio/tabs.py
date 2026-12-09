@@ -237,7 +237,6 @@ from scanpath_studio.data import (
     carries_mapped_text,
     coerce_bool_or_na,
     compute_canvas_size,
-    compute_word_metrics,
     declared_font_family,
     derive_trial_index,
     distinct_key_codes,
@@ -19187,37 +19186,22 @@ def _c_derived_tables(
     Reopening the derived tables reuses their results while the three frames
     and the recording setup's pixels-per-degree value agree.
     """
-    from scanpath_studio.measures import assign_fixations_to_words, enrich_fixations
-    from scanpath_studio.preprocessing import (
-        character_grid,
-        cleaning_report,
-        saccade_table,
-        sentence_measures,
-    )
+    from scanpath_studio.aggregation import derived_tables
 
-    measured_words = compute_word_metrics(_words, _fixations)
-    analysis_fixations = (
-        enrich_fixations(assign_fixations_to_words(_fixations, _words))
-        if not _fixations.empty and not _words.empty
-        else _fixations
+    derived = derived_tables(
+        _words,
+        _fixations,
+        raw_gaze=_raw_gaze,
+        pixels_per_degree=pixels_per_degree_value,
     )
-    # Built once: the participant summary totals the same per-trial rows.
-    trial_summary = trial_summary_table(measured_words, _fixations)
     return {
         "Stimuli": _build_stimuli_table_cached(_words, words_fingerprint),
-        "Sentences": sentence_measures(measured_words, _fixations),
-        "Saccades": saccade_table(
-            analysis_fixations,
-            pixels_per_degree=pixels_per_degree_value,
-            raw_gaze=_raw_gaze,
-            words=_words,
-        ),
-        "Trial summary": trial_summary,
-        "Participant summary": reader_summary_table(
-            measured_words, _fixations, trial_summary=trial_summary
-        ),
-        "Characters": character_grid(_words),
-        "Cleaning report": cleaning_report(_fixations),
+        "Sentences": derived["sentence_measures"],
+        "Saccades": derived["saccades"],
+        "Trial summary": derived["trial_summary"],
+        "Participant summary": derived["reader_summary"],
+        "Characters": derived["characters"],
+        "Cleaning report": derived["cleaning_qa"],
     }
 
 

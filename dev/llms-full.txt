@@ -5096,6 +5096,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - Corpus Analysis keeps its chart and reading selections when you switch panels. Either page selector now changes the same page of comparison results.
 - Dataset editing keeps draft text and column mappings when their controls close.
 - Designs exported from My presets store 18 plot settings under their option names; designs and recovery caches saved earlier still restore them, but an older version skips those settings in a design exported now or in a session saved now.
+- A file passed to the API as a `pathlib.Path` now gets the same reader label as the same file passed as a string, so files from several folders keep their folders (`r1/fixations`) instead of reading `fixations#1`; scripts that passed `Path`s from several folders get new reader IDs.
 - Opening a large dataset you added is faster: the Share link checks the dataset's contents only once you open Share.
 - The raw gaze samples no longer get a legend entry unless you turn on Raw gaze → Legend (`--show-raw-gaze-legend`, `show_raw_gaze_legend=True`); once on, the entry stays in the replay through blinks and tracking loss.
 - The experimental similarity table under Comparisons (with `SCANPATH_EXPERIMENTAL=1`) is no longer scored again on every click, and it and the Convergence curves are kept through a filter change that leaves the readings they compare as they are; a card shows while slow scoring runs.

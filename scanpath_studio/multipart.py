@@ -332,13 +332,17 @@ class ScreensWithoutFixationsWarning(UserWarning):
     the add-dataset wizard and ✏️ Edit dataset can show it on the page."""
 
 
-def _parts(frame: pd.DataFrame) -> set:
+#: A screen's ``(participant, trial, screen)`` key.
+Part = tuple[Any, ...]
+
+
+def _parts(frame: pd.DataFrame) -> set[Part]:
     return set(map(tuple, frame[list(PART_KEY)].drop_duplicates().to_numpy()))
 
 
 def _matching_parts(
     words: pd.DataFrame, fixations: pd.DataFrame
-) -> tuple[list, list] | None:
+) -> tuple[list[Part], list[Part]] | None:
     """``(screens with no words, screens with no fixations)``, or ``None`` when
     the pair carries no screen identity to compare."""
     if words.empty or fixations.empty:
@@ -354,13 +358,15 @@ def _matching_parts(
     return sorted(fixation_parts - word_parts), sorted(word_parts - fixation_parts)
 
 
-def screens_without_fixations(words: pd.DataFrame, fixations: pd.DataFrame) -> list:
+def screens_without_fixations(
+    words: pd.DataFrame, fixations: pd.DataFrame
+) -> list[Part]:
     """The ``(participant, trial, screen)`` keys only the Words table has."""
     found = _matching_parts(words, fixations)
     return found[1] if found else []
 
 
-def screens_without_fixations_notice(parts: list) -> str:
+def screens_without_fixations_notice(parts: list[Part]) -> str:
     """What the load says about screens with word boxes but no fixations."""
     more = f" and {len(parts) - 3} more" if len(parts) > 3 else ""
     if len(parts) == 1:

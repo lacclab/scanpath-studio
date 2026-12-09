@@ -139,7 +139,11 @@ from .figure_style import DEFAULT_LINE_SPACING, FONT_FAMILY
 from .icons import ICONS, spoken
 from .menu import view_label
 from .metadata_editor import commit_deferred_metadata, render_metadata_section
-from .multipart import screens_without_fixations, screens_without_fixations_notice
+from .multipart import (
+    Part,
+    screens_without_fixations,
+    screens_without_fixations_notice,
+)
 from .persistence import is_loopback_url, persistence_enabled
 from .settings_document import SETTINGS_FILE
 from .source_tables import (
@@ -1110,7 +1114,9 @@ def _readers_do_not_line_up(words: pd.DataFrame, fixations: pd.DataFrame) -> boo
     return frame_cache("wizard_readers_line_up", key, check)
 
 
-def _screens_without_fixations(words: pd.DataFrame, fixations: pd.DataFrame) -> list:
+def _screens_without_fixations(
+    words: pd.DataFrame, fixations: pd.DataFrame
+) -> list[Part]:
     """`multipart.screens_without_fixations` for the normalized pair, read once
     per pair — the load's own warning fires only on a cache miss, and reaches
     only the terminal."""

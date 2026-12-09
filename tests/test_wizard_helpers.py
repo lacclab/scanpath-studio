@@ -406,6 +406,18 @@ def _restore_then_words_app():
 
 
 class TestASetupAppliedBeforeTheWords:
+    def test_measured_resolution_replaces_a_hidden_manual_entry(self):
+        at = AppTest.from_function(_restore_then_words_app)
+        at.session_state["wizard_setup_screen_w"] = 1777
+        at.session_state["wizard_setup_screen_h"] = 1440
+        at.session_state["_has_words"] = True
+        at.run()
+        assert not at.exception
+        assert (
+            at.session_state["global_canvas_width"],
+            at.session_state["global_canvas_height"],
+        ) == (1920, 1080)
+
     def test_fit_to_the_boxes_comes_back_when_they_arrive(self):
         from scanpath_studio.wizard import _SETUP_MODE_KEYS, _TEXT_BOXES, _TEXT_DEFAULT
 

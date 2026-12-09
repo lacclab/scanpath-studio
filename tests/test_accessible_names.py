@@ -33,14 +33,18 @@ def test_the_main_pickers_have_plain_labels():
     markdown or icon for a screen reader to read out."""
     from streamlit.testing.v1 import AppTest
 
-    from tests.conftest import APP_SCRIPT
+    from tests.conftest import APP_SCRIPT, editor_key
 
     at = AppTest.from_file(APP_SCRIPT, default_timeout=150)
     at.session_state["tour_seen"] = True
     at.session_state["single_compare_toggle"] = True
     at.run()
     assert not at.exception, at.exception
-    for key in ("data_source_picker", "single_trial_id", "single_compare_trial"):
+    for key in (
+        "data_source_picker",
+        editor_key(at, "single_trial_id"),
+        editor_key(at, "single_compare_trial"),
+    ):
         label = at.selectbox(key=key).label
         assert label and accessible_name(label) == label, (key, label)
 

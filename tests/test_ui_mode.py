@@ -173,7 +173,7 @@ def _boot(
 def test_fresh_session_is_simple():
     at = _boot(mode=None)
     assert at.session_state["ui_mode"] == "essentials"
-    assert at.segmented_control(key=SWITCH).value == "essentials"
+    assert at.segmented_control(key=editor_key(at, SWITCH)).value == "essentials"
 
 
 def test_switch_flips_mode_and_keeps_every_value():
@@ -188,12 +188,12 @@ def test_switch_flips_mode_and_keeps_every_value():
 
     before = snapshot()
     assert before
-    at.segmented_control(key=SWITCH).set_value("full").run()
+    at.segmented_control(key=editor_key(at, SWITCH)).set_value("full").run()
     assert not at.exception
     assert at.session_state["ui_mode"] == "full"
     assert at.session_state["_ui_mode_chosen"] is True
     assert snapshot() == before
-    at.segmented_control(key=SWITCH).set_value("essentials").run()
+    at.segmented_control(key=editor_key(at, SWITCH)).set_value("essentials").run()
     assert at.session_state["ui_mode"] == "essentials"
 
 
@@ -216,7 +216,7 @@ def _switch_style(at: AppTest) -> str:
 def test_switch_is_drawn_on_every_view_but_shown_on_scanpath(view):
     at = _boot(view)
     # Drawn on every run, so nothing above a view shifts with the view.
-    assert at.segmented_control(key=SWITCH).value == "essentials"
+    assert at.segmented_control(key=editor_key(at, SWITCH)).value == "essentials"
     style = _switch_style(at)
     assert ("position: fixed" in style) == (view == _VIEW_SCANPATH)
     assert ("display: none !important" in style) == (view != _VIEW_SCANPATH)
@@ -315,7 +315,7 @@ def test_the_cookie_script_takes_no_room_in_the_switch_box():
     assert keys_around(at, ui_mode.COOKIE_BOX_KEY)[-1] == ui_mode.SWITCH_BOX_KEY
     cookie, _ = find_keyed(at, ui_mode.COOKIE_BOX_KEY)
     assert not list(page_nodes(cookie))
-    at.segmented_control(key=SWITCH).set_value("full").run()
+    at.segmented_control(key=editor_key(at, SWITCH)).set_value("full").run()
     assert not at.exception
     cookie, _ = find_keyed(at, ui_mode.COOKIE_BOX_KEY)
     assert any("sps_ui_mode" in doc for doc in iframe_sources(cookie))
@@ -329,7 +329,7 @@ def test_switch_is_hidden_outside_scanpath():
 
 def test_deselecting_the_switch_keeps_the_mode():
     at = _boot()
-    at.segmented_control(key=SWITCH).set_value(None).run()
+    at.segmented_control(key=editor_key(at, SWITCH)).set_value(None).run()
     assert not at.exception
     assert at.session_state["ui_mode"] == "essentials"
     assert "_ui_mode_chosen" not in at.session_state
@@ -342,7 +342,7 @@ def _has_cookie_embed(at: AppTest) -> bool:
 def test_cookie_iframe_is_drawn_only_after_a_click():
     at = _boot()
     assert not _has_cookie_embed(at)
-    at.segmented_control(key=SWITCH).set_value("full").run()
+    at.segmented_control(key=editor_key(at, SWITCH)).set_value("full").run()
     assert _has_cookie_embed(at)
 
 
@@ -380,7 +380,7 @@ def test_more_button_switches_to_advanced():
     assert not at.exception
     assert at.session_state["ui_mode"] == "full"
     assert at.session_state["_ui_mode_chosen"] is True
-    assert at.segmented_control(key=SWITCH).value == "full"
+    assert at.segmented_control(key=editor_key(at, SWITCH)).value == "full"
 
 
 @pytest.mark.parametrize("index", range(4))
@@ -388,7 +388,7 @@ def test_every_picker_tool_opens_full_mode(index):
     at = _boot()
     at.button(key=f"more_picker_tool_{index}").click().run()
     assert not at.exception
-    assert at.segmented_control(key=SWITCH).value == "full"
+    assert at.segmented_control(key=editor_key(at, SWITCH)).value == "full"
 
 
 def test_heatmap_range_and_position_preview_follow_the_selected_reading(monkeypatch):
@@ -431,7 +431,9 @@ def test_heatmap_range_and_position_preview_follow_the_selected_reading(monkeypa
 
 def test_simple_picker_keeps_every_widget_alive():
     at = _boot()
-    assert at.select_slider(key="single_trial_pos") is not None
+    assert (
+        at.select_slider(key=editor_key(at, "single_trial_id", "__slider")) is not None
+    )
     popovers = {p.key for p in at.get("popover")}
     assert {"iconpop_sort_trial_single", "iconpop_filter_trials"} <= popovers
     assert "iconpop_more_picker" in popovers
@@ -499,11 +501,11 @@ def test_animation_keeps_the_underlying_static_layers():
     assert not at.exception
     assert at.session_state["single_animate"] is True
     assert at.session_state["global_show_heatmap"] is True
-    assert at.toggle(key="single_animate").value
+    assert at.toggle(key=editor_key(at, "single_animate")).value
     assert at.toggle(key=editor_key(at, "global_show_fix")).value is True
     assert at.session_state["_quick_view_selection"] == "heatmap"
     assert _lit_tiles(at) == ["heatmap"]
-    at.toggle(key="single_animate").set_value(False).run()
+    at.toggle(key=editor_key(at, "single_animate")).set_value(False).run()
     assert not at.exception
     assert _lit_tiles(at) == ["heatmap"]
     assert at.toggle(key=editor_key(at, "global_show_heatmap")).value is True
@@ -516,7 +518,7 @@ def test_saccades_only_replay_keeps_a_hand_edited_scanpath():
     at.slider(key=editor_key(at, "global_saccade_width")).set_value(4.5).run()
     at.toggle(key=editor_key(at, "global_show_fix")).set_value(False).run()
     for replay in (True, False):
-        at.toggle(key="single_animate").set_value(replay).run()
+        at.toggle(key=editor_key(at, "single_animate")).set_value(replay).run()
         assert not at.exception
         assert _lit_tiles(at) == ["custom"]
         assert not at.toggle(key=editor_key(at, "global_show_fix")).value
@@ -540,7 +542,7 @@ def test_viz_view_static_tiles_turn_animate_off(name):
     else:
         assert at.session_state["global_fixation_snap_to_line"] is True
     assert _tile_type(at, name) == "primary"
-    assert not at.toggle(key="single_animate").value
+    assert not at.toggle(key=editor_key(at, "single_animate")).value
 
 
 @pytest.mark.parametrize("mode", ["essentials", "full"])
@@ -559,11 +561,13 @@ def test_both_modes_draw_one_grid_and_palette(mode):
         }
     ]
     assert names == ["Scanpath", "Heatmap", "Illustration", "Gaze over time", "Custom"]
-    replay_state = "on" if at.toggle(key="single_animate").value else "off"
+    replay_state = (
+        "on" if at.toggle(key=editor_key(at, "single_animate")).value else "off"
+    )
     assert at.button(key="viz_view_animation").label == f"Animation *{replay_state}*"
     assert at.button(key="viz_palette_default_colorblind_safe").proto.type == "primary"
     assert at.button(key="viz_palette_print_grayscale").label == "Grayscale"
-    assert at.toggle(key="single_compare_toggle") is not None
+    assert at.toggle(key=editor_key(at, "single_compare_toggle")) is not None
     assert at.toggle(key=editor_key(at, "global_show_fix")) is not None
     assert "iconpop_more_rail" in {p.key for p in at.get("popover")}
 
@@ -571,14 +575,14 @@ def test_both_modes_draw_one_grid_and_palette(mode):
 def test_animation_preserves_custom_scanpath_and_comparison_across_modes():
     at = _boot(mode="full", menus=("fix",))
     at.color_picker(key=editor_key(at, "global_fixation_color")).pick("#123456").run()
-    at.toggle(key="single_compare_toggle").set_value(True).run()
+    at.toggle(key=editor_key(at, "single_compare_toggle")).set_value(True).run()
     selection = at.session_state["single_compare_trial"]
-    at.toggle(key="single_animate").set_value(True).run()
+    at.toggle(key=editor_key(at, "single_animate")).set_value(True).run()
     at.select_slider(key=editor_key(at, "single_playback_speed")).set_value(2.0).run()
     for mode in ("essentials", "full"):
-        at.segmented_control(key=SWITCH).set_value(mode).run()
+        at.segmented_control(key=editor_key(at, SWITCH)).set_value(mode).run()
         assert not at.exception
-        assert at.toggle(key="single_animate").value
+        assert at.toggle(key=editor_key(at, "single_animate")).value
         assert _lit_tiles(at) == ["custom"]
         assert at.session_state["global_fixation_color"] == "#123456"
         assert at.session_state["global_palette"] == "Custom"
@@ -596,7 +600,7 @@ def test_replay_settings_leave_the_view_highlighted(mode):
     """How the replay plays is not part of the design: changing it keeps the
     view's tile lit, and Essentials does not list it as a setting from Full."""
     at = _boot(mode=mode)
-    at.toggle(key="single_animate").set_value(True).run()
+    at.toggle(key=editor_key(at, "single_animate")).set_value(True).run()
     assert _lit_tiles(at) == ["scanpath"]
     at.select_slider(key=editor_key(at, "single_playback_speed")).set_value(2.0).run()
     at.checkbox(key=editor_key(at, "global_anim_autoplay")).uncheck().run()
@@ -617,19 +621,19 @@ def test_the_custom_tile_leaves_compare_as_it_is(compare):
     """Compare is a way of viewing the figure: like every other tile, Custom
     brings back its own design without switching Compare on or off."""
     at = _boot(mode="full", menus=("fix",))
-    at.toggle(key="single_animate").set_value(False).run()
+    at.toggle(key=editor_key(at, "single_animate")).set_value(False).run()
     at.color_picker(key=editor_key(at, "global_fixation_color")).pick("#123456").run()
-    at.toggle(key="single_compare_toggle").set_value(not compare).run()
+    at.toggle(key=editor_key(at, "single_compare_toggle")).set_value(not compare).run()
     assert _lit_tiles(at) == ["custom"]
     at.button(key="viz_view_heatmap").click().run()
-    at.toggle(key="single_compare_toggle").set_value(compare).run()
+    at.toggle(key=editor_key(at, "single_compare_toggle")).set_value(compare).run()
     assert _lit_tiles(at) == ["heatmap"]
     at.button(key="viz_view_custom").click().run()
     assert not at.exception
     assert _lit_tiles(at) == ["custom"]
     assert at.session_state["global_fixation_color"] == "#123456"
     assert at.session_state["single_compare_toggle"] is compare
-    assert at.toggle(key="single_compare_toggle").value is compare
+    assert at.toggle(key=editor_key(at, "single_compare_toggle")).value is compare
 
 
 @pytest.mark.parametrize("cross_dataset", [False, True])
@@ -642,14 +646,14 @@ def test_comparison_highlights_its_scanpath_and_remembers_the_illustration(
         at.session_state[sk.COMPARE_SOURCE_STATE_KEY] = "Bundled demo"
         at.run()
     at.button(key="viz_view_illustration").click().run()
-    at.toggle(key="single_animate").set_value(True).run()
-    at.toggle(key="single_compare_toggle").set_value(True).run()
+    at.toggle(key=editor_key(at, "single_animate")).set_value(True).run()
+    at.toggle(key=editor_key(at, "single_compare_toggle")).set_value(True).run()
     if cross_dataset:
         assert at.session_state[sk.COMPARE_SOURCE_STATE_KEY] == "Bundled demo"
-    at.toggle(key="single_animate").set_value(False).run()
+    at.toggle(key=editor_key(at, "single_animate")).set_value(False).run()
     assert _lit_tiles(at) == ["scanpath"]
     assert at.button(key="viz_view_illustration").disabled
-    at.toggle(key="single_compare_toggle").set_value(False).run()
+    at.toggle(key=editor_key(at, "single_compare_toggle")).set_value(False).run()
     assert _lit_tiles(at) == ["illustration"]
 
 
@@ -709,11 +713,11 @@ def _assert_animation_keeps_the_static_tile(at: AppTest) -> None:
     draw: the static figure stays, and so does its tile."""
     requested = at.session_state["single_animate"]
     for expected in (not requested, requested):
-        at.toggle(key="single_animate").set_value(expected).run()
+        at.toggle(key=editor_key(at, "single_animate")).set_value(expected).run()
         assert not at.exception, at.exception
         assert at.session_state["single_animate"] == expected
         assert _tile_type(at, "scanpath") == "primary"
-        assert at.toggle(key="single_animate").value == expected
+        assert at.toggle(key=editor_key(at, "single_animate")).value == expected
         assert (_tile_type(at, "animation") == "primary") == expected
 
 
@@ -731,7 +735,7 @@ def test_raw_gaze_only_trial_in_simple_highlights_scanpath():
     first = gaze["trial_id"].eq(gaze["trial_id"].iloc[0])
     extra = gaze[first].assign(trial_id="samples_only", unique_trial_id="samples_only")
     at = _open_gaze_dataset(words, fixations, pd.concat([gaze, extra]))
-    picker = at.selectbox(key="single_trial_id")
+    picker = at.selectbox(key=editor_key(at, "single_trial_id"))
     picker.set_value(next(o for o in picker.options if "samples_only" in str(o)))
     at.run()
     assert not at.exception, at.exception
@@ -848,9 +852,9 @@ def test_simple_tile_keeps_the_palette():
     # It holds on the next run too, and through the replay tile.
     at.run()
     assert at.session_state["global_palette"] == HIGH_CONTRAST
-    at.toggle(key="single_animate").set_value(True).run()
+    at.toggle(key=editor_key(at, "single_animate")).set_value(True).run()
     assert at.session_state["global_palette"] == HIGH_CONTRAST
-    assert at.toggle(key="single_animate").value
+    assert at.toggle(key=editor_key(at, "single_animate")).value
     assert _lit_tiles(at) == ["heatmap"]
 
 
@@ -919,7 +923,7 @@ def test_switching_to_simple_from_a_hidden_subtab_falls_back():
     at.session_state["single_subtab"] = tabs.SUBTAB_COMPARISONS
     at.run()
     assert not at.exception
-    at.segmented_control(key=SWITCH).set_value("essentials").run()
+    at.segmented_control(key=editor_key(at, SWITCH)).set_value("essentials").run()
     assert not at.exception
     assert at.session_state["ui_mode"] == "essentials"
     assert at.session_state["single_subtab"] == tabs.SUBTAB_EXPORT
@@ -959,7 +963,7 @@ def test_select_share_in_advanced_stays_on_share_in_simple():
     at.session_state["single_subtab"] = tabs.SUBTAB_SHARE
     at.run()
     assert not at.exception
-    at.segmented_control(key=SWITCH).set_value("essentials").run()
+    at.segmented_control(key=editor_key(at, SWITCH)).set_value("essentials").run()
     assert not at.exception
     assert at.session_state["ui_mode"] == "essentials"
     assert at.session_state["single_subtab"] == tabs.SUBTAB_SHARE
@@ -982,7 +986,7 @@ def test_more_in_simple_falls_back_to_advanceds_first_subtab():
 def test_fresh_simple_session_opens_on_the_replay():
     at = _boot()
     assert at.session_state["single_animate"] is True
-    assert at.toggle(key="single_animate").value
+    assert at.toggle(key=editor_key(at, "single_animate")).value
     assert _tile_type(at, "scanpath") == "primary"
 
 
@@ -1027,7 +1031,7 @@ def test_simple_start_runs_once_per_session():
 def test_switch_to_simple_mid_session_does_not_start_animation():
     at = _boot(mode="full")
     assert at.session_state["single_animate"] is False
-    at.segmented_control(key=SWITCH).set_value("essentials").run()
+    at.segmented_control(key=editor_key(at, SWITCH)).set_value("essentials").run()
     assert not at.exception
     assert at.session_state["ui_mode"] == "essentials"
     assert at.session_state["single_animate"] is False
@@ -1120,10 +1124,10 @@ def test_shared_link_with_a_filter_shows_the_note():
 
 def test_simple_sort_order_shows_the_note():
     at = _boot()
-    at.selectbox(key="single_trial_sort").set_value("Trial ID").run()
+    at.selectbox(key=editor_key(at, "single_trial_sort")).set_value("Trial ID").run()
     assert not at.exception
     assert any("a sort order" in n for n in _notes(at))
-    at.selectbox(key="single_trial_sort").set_value("Data order").run()
+    at.selectbox(key=editor_key(at, "single_trial_sort")).set_value("Data order").run()
     assert not any("a sort order" in n for n in _notes(at))
 
 
@@ -1294,9 +1298,9 @@ def test_a_trip_through_essentials_keeps_every_export_choice():
     assert len(moved) >= 5, f"too few export controls found to test: {moved}"
     before = {key: at.session_state[key] for key in moved if key in at.session_state}
 
-    at.segmented_control(key=SWITCH).set_value("essentials").run()
+    at.segmented_control(key=editor_key(at, SWITCH)).set_value("essentials").run()
     assert not at.exception, at.exception
-    at.segmented_control(key=SWITCH).set_value("full").run()
+    at.segmented_control(key=editor_key(at, SWITCH)).set_value("full").run()
     at.session_state["single_subtab"] = tabs.SUBTAB_EXPORT
     at.run()
     assert not at.exception, at.exception

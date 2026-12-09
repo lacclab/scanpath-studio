@@ -22,6 +22,7 @@ from tests.conftest import (
     keys_in_screen_order,
     open_dataset_editor,
     page_nodes,
+    rendered_keys,
 )
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -175,7 +176,10 @@ class TestThePageItDraws:
     def test_the_recording_setup_body_still_renders(self):
         """The demo editor offers the recording setup controls under its heading."""
         at = self._data_page()
-        assert any(w.key.endswith("_setup_screen_mode") for w in at.segmented_control)
+        assert any(
+            key.endswith("_setup_screen_mode")
+            for key in rendered_keys(at, at.segmented_control)
+        )
 
 
 class TestTheSlotOrder:

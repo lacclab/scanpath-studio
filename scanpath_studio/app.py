@@ -4778,6 +4778,7 @@ AUTHORING_FILE_NAME = "scanpath.json"
 
 
 def _forget_author_draft(source: str) -> None:
+    discard_editor_value(f"author_dataset_name_{source}")
     for key in (
         "_manual_scanpath_drafts",
         "_author_history",
@@ -4848,14 +4849,13 @@ def _reset_author_fixations(source: str, words: pd.DataFrame) -> None:
     st.session_state.setdefault(_AUTHOR_STALE_TARGETS_KEY, {}).pop(source, None)
 
 
-def _save_authored_dataset(name_key: str, *, as_copy: bool = False) -> None:
+def _save_authored_dataset(
+    requested: str, payload: dict, *, as_copy: bool = False
+) -> None:
     from scanpath_studio.authoring import canvas_size, parse_authoring_document
     from scanpath_studio.wizard import _new_dataset_token, _safe_dataset_name
 
-    payload = st.session_state.pop("_author_save_payload", None)
-    if payload is None:
-        return
-    requested = str(st.session_state.get(name_key) or "My saved scanpath").strip()
+    requested = (requested or "My saved scanpath").strip()
     if requested in (AUTHOR_CHOICE, MANUAL_SAMPLE_CHOICE):
         requested += " (saved)"
     source = st.session_state.get("data_source_choice")
@@ -4879,7 +4879,9 @@ def _save_authored_dataset(name_key: str, *, as_copy: bool = False) -> None:
         name = _new_dataset_token(_safe_dataset_name(requested))
         stored[name] = payload
     dataset_share_id(st.session_state, name)
-    if source != MANUAL_SAMPLE_CHOICE:
+    if source == MANUAL_SAMPLE_CHOICE:
+        discard_editor_value(f"author_dataset_name_{source}")
+    else:
         _forget_author_draft(source)
         for key in ("_author_text_for_events", "_authored_events_frame", "author_text"):
             st.session_state.pop(key, None)
@@ -8202,11 +8204,12 @@ def _render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
     if error := st.session_state.get("_author_upload_error"):
         st.error(f"Couldn't restore this file: {error}")
     st.session_state.setdefault("author_text", "")
-    text = ModelMenu(
+    editor = ModelMenu(
         owner=partial(
             dataset_owner, "_author_editor_source", "_author_events_editor_revision"
         )
-    ).draw(
+    )
+    text = editor.draw(
         st.text_area,
         "Stimulus text",
         key="author_text",
@@ -8218,7 +8221,8 @@ def _render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
         "author_right_to_left", bool(layout.get("right_to_left"))
     )
     layout["right_to_left"] = int(
-        st.checkbox(
+        editor.draw(
+            st.checkbox,
             "Right-to-left text",
             key="author_right_to_left",
             help="Lay words out from right to left. Existing X/Y coordinates stay where you placed them.",
@@ -8433,7 +8437,10 @@ def _render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
             st.rerun()
 
     name_key = f"author_dataset_name_{source}"
-    st.text_input(
+    requested_name = ModelMenu(
+        owner=partial(dataset_owner, "_author_editor_source")
+    ).draw(
+        st.text_input,
         "Name for a copy" if named else "Dataset name",
         value=f"{display_name} (copy)"
         if named
@@ -8443,62 +8450,7 @@ def _render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
         key=name_key,
         required=True,
         max_chars=DATASET_NAME_MAX_CHARS,
-        # Read only by the Save dataset callback.
         on_change="ignore",
-    )
-    can_save = events_valid and not fixations.empty and not dropped
-    if can_save:
-        setup = SetupSnapshot.from_dict(
-            st.session_state.get("_datasets", {}).get(source, {}).get("setup") or {},
-            fallback=SetupSnapshot(),
-        )
-        setup = replace(
-            setup,
-            canvas_width=layout["canvas_width"],
-            canvas_height=canvas_height,
-            screen_provenance=Provenance.MEASURED,
-        )
-        st.session_state["_author_save_payload"] = {
-            "words": words,
-            "fixations": fixations,
-            "raw_gaze": pd.DataFrame(),
-            "authoring": authoring_json(text, effective_events, layout=layout),
-            "setup": setup.to_dict(),
-        }
-    else:
-        st.session_state.pop("_author_save_payload", None)
-    actions = st.container(horizontal=True, vertical_alignment="center")
-    actions.button(
-        "Save changes" if named else "Save dataset",
-        icon=ICONS["save"],
-        key="save_authored_dataset",
-        type="primary",
-        disabled=not can_save,
-        on_click=_save_authored_dataset,
-        args=(name_key,),
-    )
-    if named:
-        actions.button(
-            "Save as copy",
-            disabled=not can_save,
-            on_click=_save_authored_dataset,
-            args=(name_key,),
-            kwargs={"as_copy": True},
-        )
-    actions.download_button(
-        "Download draft (JSON)",
-        data=authoring_json(text, effective_events, layout=layout),
-        file_name=draft_filename(display_name) if named else AUTHORING_FILE_NAME,
-        mime="application/json",
-        icon=ICONS["download"],
-        key=f"author_download_{source}",
-        on_click="ignore",
-        disabled=not events_valid,
-        help=(
-            "The editable draft: text, layout, and every fixation with its id, "
-            "position, order and duration. Load it again with **Load a saved "
-            "draft**, or in a script with `load_authored_scanpath`."
-        ),
     )
     draft = (text, dict(layout), effective_events.copy())
     last = drafts.get(source)
@@ -8516,6 +8468,59 @@ def _render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
         st.session_state.setdefault("_author_draft_flags", {})[source] = dict(
             st.session_state.get(_AUTHOR_STALE_TARGETS_KEY, {}).get(source, {})
         )
+    can_save = events_valid and not fixations.empty and not dropped
+    actions = st.container(horizontal=True, vertical_alignment="center")
+    save = actions.button(
+        "Save changes" if named else "Save dataset",
+        icon=ICONS["save"],
+        key=f"save_authored_dataset_{source}_{editor_revision}",
+        type="primary",
+        disabled=not can_save,
+    )
+    as_copy = named and actions.button(
+        "Save as copy",
+        key=f"copy_authored_dataset_{source}_{editor_revision}",
+        disabled=not can_save,
+    )
+    document = authoring_json(text, effective_events, layout=layout)
+    if can_save and (save or as_copy):
+        setup = SetupSnapshot.from_dict(
+            st.session_state.get("_datasets", {}).get(source, {}).get("setup") or {},
+            fallback=SetupSnapshot(),
+        )
+        setup = replace(
+            setup,
+            canvas_width=layout["canvas_width"],
+            canvas_height=canvas_height,
+            screen_provenance=Provenance.MEASURED,
+        )
+        _save_authored_dataset(
+            requested_name,
+            {
+                "words": words,
+                "fixations": fixations,
+                "raw_gaze": pd.DataFrame(),
+                "authoring": document,
+                "setup": setup.to_dict(),
+            },
+            as_copy=as_copy,
+        )
+        st.rerun()
+    actions.download_button(
+        "Download draft (JSON)",
+        data=document,
+        file_name=draft_filename(display_name) if named else AUTHORING_FILE_NAME,
+        mime="application/json",
+        icon=ICONS["download"],
+        key=f"author_download_{source}",
+        on_click="ignore",
+        disabled=not events_valid,
+        help=(
+            "The editable draft: text, layout, and every fixation with its id, "
+            "position, order and duration. Load it again with **Load a saved "
+            "draft**, or in a script with `load_authored_scanpath`."
+        ),
+    )
     tools.button(
         "Undo",
         icon=ICONS["undo"],
@@ -8529,12 +8534,7 @@ def _render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
     return words, fixations
 
 
-#: Preprocessing control defaults. These keys are a wire format — a deep link or
-#: a saved config writes them into session state via `url_state` *before* the
-#: widgets render, so the widgets must NOT also pass `value=`: Streamlit warns
-#: when a keyed widget is given both. A plain `setdefault` is enough here (the
-#: section renders every run, so these never mount late — unlike the
-#: `persist_state` cases above); see `controls._pin` for that distinction.
+#: A link or saved config can seed these preprocessing settings before the controls mount.
 #: Keep in sync with the fallbacks in `url_state._restore_plot_config` and
 #: `tabs._build_studio_config`.
 _PREPROC_DEFAULTS: dict = {
@@ -9285,11 +9285,7 @@ def _run_app() -> None:
     #
     # While the wizard is open the 🗂️ Data page is what renders, wherever the nav
     # says the user is — and the wizard asks whether to discard. It has to keep
-    # **rendering** for the question to be worth asking: Streamlit drops a
-    # widget's key at the end of any run in which it did not render, and
-    # `st.file_uploader` is the one widget `persist_state="session"` cannot
-    # cover, so a single run spent drawing Scanpath throws the uploaded files
-    # away before the user can be asked about them.
+    # rendering until the user answers, so the uploaders still hold their files.
     #
     # Deliberately **no navigation of our own** — not a `switch_to_view`, not a
     # `main_nav` write. Both end in `st.switch_page`, which aborts the run where

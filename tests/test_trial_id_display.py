@@ -20,6 +20,7 @@ from scanpath_studio.utils import (
     trial_id_parts,
     trial_id_shown,
 )
+from tests.conftest import editor_key
 
 
 class TestTrialIdParts:
@@ -197,7 +198,7 @@ def test_the_scanpath_pickers_show_ids_by_part_and_explain_them():
     at.run()
     assert not at.exception, at.exception
 
-    picker = at.selectbox(key="single_trial_id")
+    picker = at.selectbox(key=editor_key(at, "single_trial_id"))
     # The value is still the id itself; only the option text is split.
     assert "_" in picker.value
     assert all(" · " in option for option in picker.options), picker.options
@@ -205,7 +206,7 @@ def test_the_scanpath_pickers_show_ids_by_part_and_explain_them():
     assert "participant · text" in picker.help
     assert not any(o.endswith(" · r0") for o in picker.options), picker.options
 
-    compare = at.selectbox(key="single_compare_trial")
+    compare = at.selectbox(key=editor_key(at, "single_compare_trial"))
     assert compare.label == "Trial B"
     assert "📄" in compare.help and "👤" in compare.help
     assert "participant · text" in compare.help

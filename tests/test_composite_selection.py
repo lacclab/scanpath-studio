@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import pytest
 
+from tests.conftest import editor_key, rendered_keys
+
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
 
@@ -72,7 +74,7 @@ class TestCompositeTrialPicker:
         at = AppTest.from_function(_picker_app)
         at.run(timeout=15)
         assert not at.exception
-        assert "single_trial_pos" in [s.key for s in at.select_slider]
+        assert "single_trial_id" in rendered_keys(at, at.select_slider)
         btn_keys = {b.key for b in at.button if b.key}
         assert {"single_prev_trial", "single_next_trial"} <= btn_keys, btn_keys
 
@@ -130,7 +132,7 @@ class TestCompositeTrialPicker:
         at = AppTest.from_function(_one_trial_app)
         at.run(timeout=15)
         assert not at.exception
-        assert "single_trial_pos" not in [s.key for s in at.select_slider]
+        assert "single_trial_id" not in rendered_keys(at, at.select_slider)
         assert at.session_state["_picked"][1] == "A_p1"
 
     def test_select_trial_takes_no_prune_list(self):
@@ -204,7 +206,9 @@ class TestCompositeTrialPicker:
     def test_selecting_a_composite_trial_id_resolves_it(self):
         at = AppTest.from_function(_picker_app)
         at.run(timeout=15)
-        at.selectbox(key="single_trial_id").set_value("B_p1_False").run(timeout=15)
+        at.selectbox(key=editor_key(at, "single_trial_id")).set_value("B_p1_False").run(
+            timeout=15
+        )
         assert not at.exception
         participant, trial, text = at.session_state["_picked"]
         assert trial == "B_p1_False"

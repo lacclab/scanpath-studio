@@ -31,7 +31,9 @@ from .data import (
     stable_id,
 )
 from .fields import labeled
+from .session_keys import COMPARE_IDENTITY_STATE_KEY
 from .styles import widen_menu
+from .widget_model import ModelMenu, commit_pending_choice, dataset_owner
 
 # Annotation markers shown beside a trial in the pickers. Independent of
 # the same-text/same-participant markers and of each other — a trial can
@@ -1256,10 +1258,13 @@ def _render_trial_sort_popover(
         help="Sort the trial list",
         key=f"iconpop_sort_trial_{key_prefix}",
     ):
+        editor = ModelMenu(owner=reading_owner)
         choice = labeled(
-            st,
+            st.container(key=state_key),
             "selectbox",
             "Sort trials by",
+            editor=editor,
+            vocabulary=tuple(options),
             options=options,
             key=state_key,
             help="Sort the trial list by a statistic or by a participant, text "
@@ -1269,6 +1274,7 @@ def _render_trial_sort_popover(
             st,
             "checkbox",
             "Descending",
+            editor=editor,
             key=f"{key_prefix}_trial_sort_desc",
             help="Reverse the order.",
         )
@@ -1313,6 +1319,38 @@ def compare_step_linked() -> bool:
         st.session_state.get("single_compare_toggle")
         and st.session_state.get(COMPARE_STEP_LINK_KEY)
     )
+
+
+def reading_owner() -> tuple[object, ...]:
+    """The source of a reading, including a dataset pick in the current browser message."""
+    state = st.session_state
+    return (
+        *dataset_owner(),
+        state.get("_pending_source_choice") or state.get("data_source_picker"),
+    )
+
+
+def remember_compare_identity() -> None:
+    """Record the reading behind the submitted label before A can relabel B's choices."""
+    current = st.session_state.get(COMPARE_TRIAL_KEY)
+    for label, participant, trial in st.session_state.get(
+        COMPARE_OPTIONS_SNAPSHOT_KEY, ()
+    ):
+        if label == current:
+            st.session_state[COMPARE_IDENTITY_STATE_KEY] = (participant, trial)
+            return
+
+
+def commit_trial_choices(primary: str) -> None:
+    """Apply choices sent with a step button before advancing either reading."""
+    # B's choices are relative to A. Read them before A's selection changes.
+    before = st.session_state.get(COMPARE_TRIAL_KEY)
+    commit_pending_choice(COMPARE_TRIAL_KEY)
+    commit_pending_choice(COMPARE_TRIAL_KEY, "__slider")
+    if st.session_state.get(COMPARE_TRIAL_KEY) != before:
+        remember_compare_identity()
+    commit_pending_choice(primary)
+    commit_pending_choice(primary, "__slider")
 
 
 def step_within(options: list[str], state_key: str, delta: int) -> int | None:
@@ -1543,13 +1581,13 @@ def _select_trial_none_mode(
 
     n_trials = len(trial_options)
     picker_label = "Select trial"
-    trial_id_key = f"{key_prefix}_trial_id" if key_prefix else None
+    trial_id_key = f"{key_prefix}_trial_id" if key_prefix else "_trial_picker_selection"
     slider_key = f"{key_prefix}_trial_pos" if key_prefix else "trial_pos"
 
     # The selectbox (`*_trial_id`) is the canonical selection — the deep-link /
     # Save-&-restore code seeds it (`_restore_selection`). The slider mirrors it
     # and ◀ ▶ step it; all stay in sync via the reading key.
-    raw_value = st.session_state.get(trial_id_key) if trial_id_key else None
+    raw_value = st.session_state.get(trial_id_key)
     # The trial each dataset was last on, so switching away and back returns
     # to it rather than to the first trial.
     dataset = annotations_dataset(st.session_state)
@@ -1572,32 +1610,22 @@ def _select_trial_none_mode(
         and current_label == remembered.get(f"{key_prefix}|{previous}")
     )
     back_to = remembered.get(f"{key_prefix}|{dataset}")
-    if trial_id_key and back_to in position and (carried or current_label is None):
-        current_label = back_to
+    if carried or current_label is None:
+        current_label = back_to if back_to in position else None
     # Seeded rather than chosen: re-seeded to the *sorted* list's first trial
     # once the ⇅ order is known (data order's first, not the id's).
     seeded = current_label is None
     if seeded:
         current_label = trial_options[0]
-    if trial_id_key:
-        st.session_state[trial_id_key] = current_label
+    st.session_state[trial_id_key] = current_label
 
     idx_of = {opt: i for i, opt in enumerate(trial_options)}
 
     if n_trials > 1:
-        # Mirror the slider to the current selection BEFORE it renders, so picking
-        # a trial in the dropdown moves the slider too; the drag callback writes
-        # the selectbox key, reconciling next run.
-        st.session_state[slider_key] = current_label
-
-        def _on_trial_slider() -> None:
-            if trial_id_key:
-                st.session_state[trial_id_key] = st.session_state[slider_key]
 
         def _step_trial(delta: int) -> None:
             # ◀ / ▶ : move the canonical selection one trial earlier/later.
-            if not trial_id_key:
-                return
+            commit_trial_choices(trial_id_key)
             step_within(trial_options, trial_id_key, delta)
             # While the link is armed, the same ±1 also moves scanpath B.
             if compare_step_linked():
@@ -1679,9 +1707,7 @@ def _select_trial_none_mode(
                 )
             if seeded:
                 current_label = trial_options[0]
-                if trial_id_key:
-                    st.session_state[trial_id_key] = current_label
-                st.session_state[slider_key] = current_label
+                st.session_state[trial_id_key] = current_label
         current_idx = trial_options.index(current_label)
     else:
         # A one-trial pool has no slider (`st.select_slider` throws on a single
@@ -1708,32 +1734,20 @@ def _select_trial_none_mode(
 
     # Publish the list as rendered (post-sort), so the *Compare To* picker's
     # linked ◀ ▶ can step this picker without rebuilding its ordering.
-    if trial_id_key:
-        st.session_state[trial_options_snapshot_key(key_prefix)] = list(trial_options)
-        # Written every run (as the slider is): the browser identifies the
-        # picked option by its *label*, and a label carries the trial's ★ 🏷️ 📝
-        # marks. Written only when it moved, the browser would keep the label
-        # from that run; a tag added later renames the option, the old label
-        # matches nothing, and the view falls back to trial 1. Written every
-        # run, the browser always holds the label it was last shown, which the
-        # next run can still read back.
-        st.session_state[trial_id_key] = current_label
-        remembered[f"{key_prefix}|{dataset}"] = current_label
-
+    st.session_state[trial_options_snapshot_key(key_prefix)] = list(trial_options)
+    remembered[f"{key_prefix}|{dataset}"] = current_label
     option_labels.update({opt: _option_label(opt) for opt in trial_options})
+    vocabulary = tuple(option_labels.items())
+    editor = ModelMenu(owner=reading_owner)
 
     # The label is shown so its help "?" icon (the type-to-search hint) is visible
     # — a collapsed label hides it.
-    selected_trial_label = sel_col.selectbox(
+    selected_trial_label = editor.draw(
+        sel_col.container(key=trial_id_key).selectbox,
         picker_label,
+        vocabulary=vocabulary,
         options=trial_options,
         key=trial_id_key,
-        # The picker renders only on the Scanpath view, and Streamlit drops an
-        # unrendered widget's key at the end of the run — without this a trip
-        # to Corpus Analysis or 🗂️ Data would come back on trial 1 (and, in
-        # Compare, leave A and B on different texts). A value the pool no
-        # longer holds is still reset above, before this renders.
-        persist_state="session",
         format_func=_format_option,
         help=" ".join(
             filter(
@@ -1747,19 +1761,17 @@ def _select_trial_none_mode(
             )
         ),
     )
-    if trial_id_key:
-        # The menu opens as wide as its longest trial id (+ marks / sort value).
-        widen_menu(trial_id_key, option_labels.values())
+    widen_menu(trial_id_key, option_labels.values())
 
     if n_trials > 1:
         slider_labels = {opt: _slider_label(opt) for opt in trial_options}
         with _advanced_part(slider_col, ui_mode.TRIAL_SLIDER, key_prefix):
-            st.select_slider(
+            editor.draw(
+                st.container(key=slider_key).select_slider,
                 "Trial",
+                vocabulary=vocabulary,
                 options=trial_options,
-                key=slider_key,
-                persist_state="session",
-                on_change=_on_trial_slider,
+                key=(trial_id_key, "__slider"),
                 help=f"Move through the {n_trials} trials. Each shows its "
                 "index/total and id, plus the sort value when the list is "
                 "sorted. To jump to an id, use the dropdown.",

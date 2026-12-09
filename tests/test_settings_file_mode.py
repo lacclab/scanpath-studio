@@ -25,7 +25,7 @@ from scanpath_studio.session_keys import (
 )
 from scanpath_studio.synthetic import make_multipart_synthetic_data
 from scanpath_studio.url_state import PLOT_CONFIG_SCHEMA, SHARE_SECTION_KEY
-from tests.conftest import APP_SCRIPT, SUBTAB_KEY, SUBTAB_SHARE
+from tests.conftest import APP_SCRIPT, SUBTAB_KEY, SUBTAB_SHARE, editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -171,7 +171,10 @@ class TestSettingsFileMode:
         if compare:
             assert _b(at) == ("synthetic", TRIAL)
             # B's second page survives, in B's own navigator.
-            assert at.selectbox(key=SINGLE_COMPARE_SCREEN_ID).value == "question"
+            assert (
+                at.selectbox(key=editor_key(at, SINGLE_COMPARE_SCREEN_ID)).value
+                == "question"
+            )
 
     def test_replay_reuses_the_selected_screens_canvas(self, monkeypatch, tmp_path):
         from scanpath_studio import api, cli
@@ -430,8 +433,8 @@ def test_share_file_keeps_the_labels_displayed_in_a_co_replay(monkeypatch):
     at = wire_golden._app(
         "v=2&source=demo&participant=l37_273&trial_id=l37_273_2_2_2_Adv&screen=Paragraph"
     )
-    at.toggle(key=SINGLE_COMPARE_TOGGLE).set_value(True).run()
-    at.toggle(key=SINGLE_ANIMATE).set_value(True).run()
+    at.toggle(key=editor_key(at, SINGLE_COMPARE_TOGGLE)).set_value(True).run()
+    at.toggle(key=editor_key(at, SINGLE_ANIMATE)).set_value(True).run()
     at.session_state["cmp0_label_pattern"] = "Reader {participant_id}"
     written = []
     real = tabs._current_figure_config

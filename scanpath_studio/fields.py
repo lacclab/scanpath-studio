@@ -228,7 +228,15 @@ def labeled(
     )
 
 
-def switch(host, kind: str, label: str, *, help: str | None = None, **kwargs):
+def switch(
+    host,
+    kind: str,
+    label: str,
+    *,
+    help: str | None = None,
+    editor: ModelMenu | None = None,
+    **kwargs,
+):
     """A toggle or checkbox titled like a field: its help on the title's hover.
 
     Streamlit draws a switch's ``help`` as a ``?`` icon after its label. Here
@@ -237,7 +245,9 @@ def switch(host, kind: str, label: str, *, help: str | None = None, **kwargs):
     other field on the add and edit screens carries. Returns the value.
     """
     row = host.container(horizontal=True, vertical_alignment="center", gap="xsmall")
-    value = getattr(row, kind)(
+    widget = getattr(row, kind)
+    draw = partial(editor.draw, widget) if editor else widget
+    value = draw(
         accessible_name(label), help=help, label_visibility="collapsed", **kwargs
     )
     row_label(row, label, help)

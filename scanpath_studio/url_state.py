@@ -3734,7 +3734,7 @@ def _build_share_query(
 
     params.update(settings_params(st.session_state))
     # The two compare-view params describe a comparison, so they only travel
-    # when one does. Both widgets carry `persist_state="session"`, so the
+    # when one does. Their settings survive closing Compare, so the
     # generic value sweep above would otherwise stamp `cmp_layout`/`cmp_stimulus`
     # onto every later link — including ones where `compare=` was withheld
     # (`include_trial=False` / `include_participant=False`) or dropped because
@@ -4319,14 +4319,16 @@ def _render_code_snippet_body(data_choice: str) -> None:
         "terminal to rebuild this plot without the app."
     )
     flavor_col, explicit_col = st.columns([2, 3], vertical_alignment="center")
-    flavor = flavor_col.segmented_control(
+    flavor = edit_model(
+        flavor_col.segmented_control,
         "Code language",
         options=_SNIPPET_FLAVORS,
         default=_SNIPPET_FLAVORS[0],
         key=SNIPPET_FLAVOR_KEY,
         label_visibility="collapsed",
     )
-    explicit = explicit_col.checkbox(
+    explicit = edit_model(
+        explicit_col.checkbox,
         "Show every option",
         key=SNIPPET_EXPLICIT_KEY,
         help="The compact code lists changes that apply to this view. "

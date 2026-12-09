@@ -131,12 +131,12 @@ def _trial_ids(at: AppTest) -> list[str]:
     Favorited trials are labelled ``<id> ★``. The options are the ids as shown;
     `picker_trial_id` gives each id back.
     """
-    from tests.conftest import picker_trial_id
+    from tests.conftest import picker_trial_id, rendered_keys
 
-    box = [s for s in at.selectbox if s.key == "single_trial_id"]
-    if not box:
+    if "single_trial_id" not in rendered_keys(at, at.selectbox):
         return []
-    return [picker_trial_id(o) for o in box[0].options]
+    picker = at.selectbox(key=editor_key(at, "single_trial_id"))
+    return [picker_trial_id(o) for o in picker.options]
 
 
 def _metric(at: AppTest, label: str) -> str | None:
@@ -365,7 +365,9 @@ class TestTrialFilterFlow:
         (_pid, starred_trial), entry = next(iter(store.items()))
         assert entry["star"] is True
         assert len(_trial_ids(at)) == DEMO_ADV_TRIALS_IN_PICKER
-        picker = next(s for s in at.selectbox if s.key == "single_trial_id")
+        picker = next(
+            s for s in at.selectbox if s.key == editor_key(at, "single_trial_id")
+        )
         assert any("★" in str(option) for option in picker.options)
 
         # (3) Favorites-only narrows to exactly the starred trial.
@@ -1146,10 +1148,14 @@ class TestAddDatasetMenu:
                 "My example text"
             ).run()
             at.button(key=f"author_reset_fixations_{source}").click().run()
-        at.text_input(key=f"author_dataset_name_{source}").set_value("My example").run(
-            timeout=60
-        )
-        at.button(key="save_authored_dataset").click().run(timeout=60)
+        at.text_input(key=editor_key(at, f"author_dataset_name_{source}")).set_value(
+            "My example"
+        ).run(timeout=60)
+        if source != AUTHOR_CHOICE:
+            stimulus = at.text_area(key=editor_key(at, "author_text"))
+            edited = stimulus.value + "!"
+            stimulus.set_value(edited)
+        next(b for b in at.button if b.label == "Save dataset").click().run(timeout=60)
         _clean(at)
         assert at.session_state["data_source_choice"] == "My example"
         saved = at.session_state["_datasets"]["My example"]
@@ -1158,6 +1164,13 @@ class TestAddDatasetMenu:
         assert saved["authoring"]
         assert at.selectbox(key="data_source_picker").value == "My example"
         assert not any(t.key == "author_text" for t in at.text_area)
+        if source == AUTHOR_CHOICE:
+            at.button(key="add_manual_dataset_btn").click().run(timeout=60)
+            name = at.text_input(key=editor_key(at, f"author_dataset_name_{source}"))
+            assert name.value == "My saved scanpath"
+            at.button(key="cancel_authoring").click().run(timeout=60)
+        else:
+            assert at.session_state["_manual_scanpath_drafts"][source][0] == edited
         _rerun(at, view=VIEW_DATA)
         assert "My example" in _dataset_names(at)
 
@@ -1438,7 +1451,7 @@ class TestCrossDatasetCompareFlow:
 
         # The picker offers the other built-in sources; the active one is not
         # offered (that is what "This dataset" already means).
-        picker = at.selectbox(key=COMPARE_SOURCE_KEY)
+        picker = at.selectbox(key=editor_key(at, COMPARE_SOURCE_KEY))
         assert "This dataset" in picker.options
         assert SYNTHETIC_SOURCE in picker.options
         assert "Bundled demo" not in picker.options
@@ -1449,7 +1462,7 @@ class TestCrossDatasetCompareFlow:
         assert [e.value for e in at.error] == []
 
         # B now comes out of the synthetic corpus, whose single trial is `t1`.
-        compare = at.selectbox(key="single_compare_trial")
+        compare = at.selectbox(key=editor_key(at, "single_compare_trial"))
         assert compare.value is not None
         assert at.session_state["_share_selection"]["compare"]["source"] == (
             SYNTHETIC_SOURCE
@@ -1473,7 +1486,7 @@ class TestCrossDatasetCompareFlow:
         }
         at.session_state["single_compare_toggle"] = True
         at.run(timeout=90)
-        picker = at.selectbox(key=COMPARE_SOURCE_KEY)
+        picker = at.selectbox(key=editor_key(at, COMPARE_SOURCE_KEY))
         assert {"Same dataset as A", "This dataset"} <= set(picker.options)
         picker.set_value("This dataset").run(timeout=90)
         _clean(at, "comparing with the similarly named upload:")
@@ -1648,12 +1661,12 @@ def test_raw_gaze_switch_left_on_can_be_turned_off_on_a_trial_without_samples():
     at.run(timeout=60)
     at.session_state["single_participant_id"] = "synthetic"
     at.session_state["global_show_raw_gaze"] = True
-    at.toggle(key="single_animate").set_value(True).run(timeout=60)
+    at.toggle(key=editor_key(at, "single_animate")).set_value(True).run(timeout=60)
     _clean(at, "with Raw gaze on, animating:")
     assert not at.toggle(key=editor_key(at, "global_show_raw_gaze")).disabled
     assert any("No raw-gaze samples" in w.value for w in at.warning)
 
-    at.toggle(key="single_animate").set_value(False).run(timeout=60)
+    at.toggle(key=editor_key(at, "single_animate")).set_value(False).run(timeout=60)
     _clean(at, "with Raw gaze on:")
     switch = at.toggle(key=editor_key(at, "global_show_raw_gaze"))
     assert switch.value is True
@@ -1684,7 +1697,7 @@ def test_raw_gaze_switch_greys_in_a_dataset_without_samples():
     at.session_state["data_source_choice"] = SYNTHETIC_SOURCE
     at.run(timeout=60)
     at.session_state["global_show_raw_gaze"] = True
-    at.toggle(key="single_animate").set_value(False).run(timeout=60)
+    at.toggle(key=editor_key(at, "single_animate")).set_value(False).run(timeout=60)
     _clean(at, "with Raw gaze on:")
     switch = at.toggle(key=editor_key(at, "global_show_raw_gaze"))
     assert switch.disabled

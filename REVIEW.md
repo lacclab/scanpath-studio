@@ -151,8 +151,8 @@ cheaper than a reviewer and never forgets.
 Rules that used to be items, now enforced by a test; no need to check them by
 hand.
 
-- A widget on a saved key passes `persist_state="session"` and no `value=` /
-  `index=`: `tests/test_widget_value_sync.py`.
+- A saved setting has its own model key independent of the visible control:
+  `tests/test_widget_value_sync.py`.
 - A cached function takes its DataFrames `_`-prefixed and draws nothing:
   `tests/test_cache_conventions.py`.
 - The Scanpath view draws its figures at true scale: `tests/test_true_scale_path.py`.

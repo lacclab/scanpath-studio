@@ -7,6 +7,7 @@ import pytest
 from scanpath_studio import plots, replay_frames
 from scanpath_studio.constants import DEFAULT_FADE_OPACITY, DEFAULT_GROW_START
 from scanpath_studio.synthetic import load_synthetic_data
+from tests.conftest import editor_key
 
 
 def _replay(**options):
@@ -100,14 +101,14 @@ def test_the_static_builder_refuses_the_replay_options():
 def test_the_playback_checkboxes_grey_when_they_would_do_nothing(state, greyed):
     from streamlit.testing.v1 import AppTest
 
-    from tests.conftest import APP_SCRIPT, editor_key
+    from tests.conftest import APP_SCRIPT
 
     at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
     at.query_params["ui"] = "full"
     for key, value in state.items():
         at.session_state[key] = value
     at.run()
-    at.toggle(key="single_animate").set_value(True).run()
+    at.toggle(key=editor_key(at, "single_animate")).set_value(True).run()
     assert not at.exception
     for key in ("global_anim_grow_fixations", "global_anim_fade_fixations"):
         assert at.checkbox(key=editor_key(at, key)).disabled is greyed

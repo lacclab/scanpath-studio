@@ -201,13 +201,13 @@ class TestTheLinkedStepEndToEnd:
         """Re-resolving by identity must not undo a fresh selection on the next
         run."""
         at = self._boot_compare()
-        picker = at.selectbox(key="single_compare_trial")
+        picker = at.selectbox(key=editor_key(at, "single_compare_trial"))
         before = picker.value
         # By index: the options are the labels as shown, not the values.
         other = next(i for i in range(len(picker.options)) if i != picker.index)
         at = picker.select_index(other).run(timeout=90)
         assert not at.exception, at.exception
-        assert at.selectbox(key="single_compare_trial").index == other
+        assert at.selectbox(key=editor_key(at, "single_compare_trial")).index == other
         assert at.session_state["single_compare_trial"] != before
 
     def test_the_link_works_from_the_compare_pickers_arrows_too(self):
@@ -221,6 +221,28 @@ class TestTheLinkedStepEndToEnd:
         at.button(key="single_compare_next").click().run(timeout=90)
         assert not at.exception, at.exception
         assert at.session_state["single_trial_id"] == expected_a
+
+    @pytest.mark.parametrize("arrow_first", [True, False])
+    @pytest.mark.parametrize("view", ["", "__slider"])
+    def test_b_steps_from_the_choice_submitted_with_its_arrow(self, arrow_first, view):
+        from streamlit.proto.WidgetStates_pb2 import WidgetStates
+
+        at = self._boot_compare()
+        snapshot = at.session_state[utils.COMPARE_OPTIONS_SNAPSHOT_KEY]
+        target = next(
+            i
+            for i, row in enumerate(snapshot[:-1])
+            if row[0] != at.session_state[utils.COMPARE_TRIAL_KEY]
+        )
+        picker = at.select_slider if view else at.selectbox
+        selection = picker(key=editor_key(at, utils.COMPARE_TRIAL_KEY, view))
+        picked = selection.set_value(snapshot[target][0])._widget_state
+        arrow = at.button(key="single_compare_next").click()._widget_state
+        at._run(
+            WidgetStates(widgets=[arrow, picked] if arrow_first else [picked, arrow])
+        )
+        assert not at.exception
+        assert self._compare_identity(at) == snapshot[target + 1][1:]
 
     def test_bs_own_arrow_never_silently_reverts_b(self):
         """B's own step moves B on every click; it never snaps back.
@@ -269,7 +291,9 @@ class TestTheLinkedStepEndToEnd:
         """The order A walks by default, so both step along one track —
         the same list as choosing ⇅ *Data order* by hand."""
         at = self._boot_compare()
-        at.selectbox(key="single_compare_order").set_value(utils.TRIAL_SORT_DATA_ORDER)
+        at.selectbox(key=editor_key(at, "single_compare_order")).set_value(
+            utils.TRIAL_SORT_DATA_ORDER
+        )
         at.run(timeout=90)
         chosen = [
             row[2] for row in at.session_state[utils.COMPARE_OPTIONS_SNAPSHOT_KEY]

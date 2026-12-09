@@ -7,6 +7,8 @@ import warnings
 import pandas as pd
 import pytest
 
+from tests.conftest import editor_key
+
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
 
@@ -442,7 +444,9 @@ class TestSortValueIsVisibleInThePicker:
     def test_sorting_puts_the_value_on_every_option_and_names_the_key(self):
         at = AppTest.from_function(_sortable_picker_app)
         at.run(timeout=20)
-        at.selectbox(key="single_trial_sort").set_value("Fixation count (computed)")
+        at.selectbox(key=editor_key(at, "single_trial_sort")).set_value(
+            "Fixation count (computed)"
+        )
         at.run(timeout=20)
         assert not at.exception, at.exception
         picker = self._picker(at)
@@ -457,9 +461,11 @@ class TestSortValueIsVisibleInThePicker:
     def test_descending_flips_the_order_and_the_arrow(self):
         at = AppTest.from_function(_sortable_picker_app)
         at.run(timeout=20)
-        at.selectbox(key="single_trial_sort").set_value("Fixation count (computed)")
+        at.selectbox(key=editor_key(at, "single_trial_sort")).set_value(
+            "Fixation count (computed)"
+        )
         at.run(timeout=20)
-        at.checkbox(key="single_trial_sort_desc").check()
+        at.checkbox(key=editor_key(at, "single_trial_sort_desc")).check()
         at.run(timeout=20)
         picker = self._picker(at)
         assert picker.label.endswith("↓")
@@ -473,7 +479,7 @@ class TestSortValueIsVisibleInThePicker:
         at = AppTest.from_function(_participant_scoped_metadata_picker_app)
         at.run(timeout=20)
         assert not at.exception, at.exception
-        sorter = at.selectbox(key="single_trial_sort")
+        sorter = at.selectbox(key=editor_key(at, "single_trial_sort"))
         assert "condition" in sorter.options
 
         sorter.set_value("condition")
@@ -514,7 +520,9 @@ class TestDataOrderIsTheDefault:
         at = AppTest.from_function(_numeric_ids_picker_app)
         at.run(timeout=20)
         assert not at.exception, at.exception
-        assert at.selectbox(key="single_trial_sort").value == "Data order"
+        assert (
+            at.selectbox(key=editor_key(at, "single_trial_sort")).value == "Data order"
+        )
         picker = self._picker(at)
         assert picker.label == "Select trial"
         assert list(picker.options) == [str(n) for n in range(1, 13)]
@@ -523,7 +531,9 @@ class TestDataOrderIsTheDefault:
     def test_trial_id_is_still_a_choice(self):
         at = AppTest.from_function(_numeric_ids_picker_app)
         at.run(timeout=20)
-        at.selectbox(key="single_trial_sort").set_value(TRIAL_SORT_DEFAULT)
+        at.selectbox(key=editor_key(at, "single_trial_sort")).set_value(
+            TRIAL_SORT_DEFAULT
+        )
         at.run(timeout=20)
         assert list(self._picker(at).options)[:3] == ["1", "10", "11"]
 

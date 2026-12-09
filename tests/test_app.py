@@ -251,15 +251,17 @@ def test_named_drawing_keeps_gaze_and_respects_screen_edits(
                     "setup": setup,
                 }
             },
-            "_author_save_payload": {
-                "words": pd.DataFrame(),
-                "fixations": updated,
-                "authoring": "new",
-                "setup": {**setup, "canvas_width": 1200, "canvas_height": 750},
-            },
         }
     )
-    app_module._save_authored_dataset("unused_copy_name")
+    app_module._save_authored_dataset(
+        "unused copy name",
+        {
+            "words": pd.DataFrame(),
+            "fixations": updated,
+            "authoring": "new",
+            "setup": {**setup, "canvas_width": 1200, "canvas_height": 750},
+        },
+    )
     saved = fake_st.session_state["_datasets"]["Class example"]
     assert saved["raw_gaze"] is original_gaze
     assert saved["setup"] == {**setup, "canvas_height": expected_height}

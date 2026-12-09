@@ -337,7 +337,7 @@ def secondary_dataset_options(
 @st.cache_data(show_spinner=False)
 def _comparison_frames(
     source: Demo | Synthetic | Public, root: str = ""
-) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
+) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]]:
     """Normalize a comparison's tables once per source and location."""
     from . import api, datasets
 

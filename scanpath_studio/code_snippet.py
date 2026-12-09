@@ -1465,16 +1465,11 @@ _EMITTERS_BY_HAND: dict[str, Any] = {
     "highlight_column": _highlight_column,
     "fixation_flags": _fixation_flags,
     "legend_layout": _legend_layout,
-    "heatmap_sigma_px": _valued("--heatmap-sigma-px"),
-    "title_font_size": _int_valued("--title-font-size"),
-    "caption_font_size": _int_valued("--caption-font-size"),
     "saccade_class_colors": _saccade_class_colors,
     "saccade_classes": _saccade_class_list("--saccade-classes"),
-    "fixation_snap_position": _valued("--fixation-snap-position"),
     "background_image": _valued("--background-image"),
     "background_image_size": _pair("--background-image-size", "x"),
     "background_image_origin": _pair("--background-image-origin", ","),
-    "background_image_opacity": _valued("--background-image-opacity"),
     "word_hover_measure": _optional_valued("--word-hover-measure"),
     # A flag of its own, not implied by `--canvas`: a figure cropped to its
     # data rather than framed on the full monitor has to say so, or it

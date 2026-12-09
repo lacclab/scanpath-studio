@@ -163,7 +163,7 @@ _FIELD_LABELS = {
 }
 
 
-def _screens(parts: list) -> str:
+def _screens(parts: list[Any]) -> str:
     """Up to three ``(participant, trial, screen)`` keys, as ``p01/3/page_2``."""
     return ", ".join("/".join(str(v) for v in part) for part in parts[:3])
 
@@ -374,7 +374,9 @@ def screen_rows(trial: pd.DataFrame, screen: str | None) -> pd.DataFrame:
     return trial.loc[trial[SCREEN_ID].astype(str).eq(str(screen))]
 
 
-def _manifest_trials(manifest: Mapping[str, Any] | Sequence[Mapping[str, Any]]) -> list:
+def _manifest_trials(
+    manifest: Mapping[str, Any] | Sequence[Mapping[str, Any]],
+) -> list[Any]:
     if isinstance(manifest, Mapping):
         trials = manifest.get("trials", manifest.get("multipart_trials", []))
     else:

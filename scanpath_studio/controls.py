@@ -21,7 +21,7 @@ from . import chart_axes as charts
 from . import column_names as cn
 from . import dialogs, presets
 from . import trial_filters as tf
-from .alignment import ALGORITHMS as ALIGN_ALGORITHMS
+from .alignment import OPTIONS as ALIGN_OPTIONS
 from .alignment import method_label as align_method_label
 from .annotations import has_screen_annotations, known_tags
 from .constants import (
@@ -76,6 +76,8 @@ from .figure_fields import default as field_default
 from .figure_mode import Mode
 from .figure_style import (
     BACKGROUND_PRESETS,
+    BG_CHOICES,
+    BG_CUSTOM_CHOICE,
     CAPTION_FONT_SIZE_BOUNDS,
     COLORBAR_LENGTH_BOUNDS,
     COLORBAR_THICKNESS_BOUNDS,
@@ -746,10 +748,6 @@ def _uploaded_image_data_uri(uploaded) -> str | None:
     return uri
 
 
-# Drift-correction picker options — "Off" + each algorithm title-cased.
-_ALIGN_OPTIONS = ["Off", *(a.title() for a in ALIGN_ALGORITHMS)]
-
-
 # --- which rail controls actually apply in Animate / Compare ------------------
 # One rail feeds the static, animation, and comparison renderers, but some layers
 # do not exist in every mode. Each affected control therefore declares which
@@ -1414,7 +1412,7 @@ def _import_designs() -> None:
         incoming = presets.designs_from_json(
             uploaded.getvalue().decode("utf-8"), report=report
         )
-    except (ValueError, UnicodeDecodeError, RecursionError) as exc:
+    except (ValueError, UnicodeDecodeError) as exc:
         # A file from an older version says so; anything else is not one.
         st.session_state[_DESIGN_IMPORT_NOTE_KEY] = "error:" + (
             str(exc)
@@ -5900,10 +5898,6 @@ def _collect_legend_layout(ss) -> dict | None:
     return layout or None
 
 
-#: The background choice that means "the colour in ``global_bg_custom``".
-BG_CUSTOM_CHOICE = "Custom…"
-#: Every value ``global_bg_choice`` can hold: the presets, then Custom….
-BG_CHOICES = (*BACKGROUND_PRESETS, BG_CUSTOM_CHOICE)
 #: The shadow behind the background swatch. The swatch always shows the
 #: colour the figure is drawn on (a preset's, or the custom one), so picking a
 #: colour in it simply applies it; only that pick writes the two wire keys.
@@ -7418,7 +7412,7 @@ def render_plot_controls(
                     align_algo = form.field(
                         "selectbox",
                         "Drift correction",
-                        options=_ALIGN_OPTIONS,
+                        options=ALIGN_OPTIONS,
                         format_func=align_method_label,
                         key="global_drift_correction",
                         editor=ModelMenu(),

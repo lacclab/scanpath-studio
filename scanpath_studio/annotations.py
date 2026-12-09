@@ -26,6 +26,7 @@ from __future__ import annotations
 import json
 import warnings
 from collections.abc import Iterable
+from typing import Any
 
 import pandas as pd
 import streamlit as st
@@ -91,13 +92,13 @@ def is_empty_entry(entry: Entry) -> bool:
     )
 
 
-def _record_key(record: dict) -> Key:
+def _record_key(record: dict[str, Any]) -> Key:
     key = (str(record["participant_id"]), str(record["trial_id"]))
     screen = record.get("screen_id")
     return (*key, str(screen)) if screen not in (None, "") else key
 
 
-def records_to_store(records: list[dict]) -> dict[Key, Entry]:
+def records_to_store(records: list[dict[str, Any]]) -> dict[Key, Entry]:
     """Build a ``{(pid, tid): entry}`` store from a list of flat records."""
     store: dict[Key, Entry] = {}
     for rec in records or []:
@@ -113,7 +114,7 @@ def records_to_store(records: list[dict]) -> dict[Key, Entry]:
     return store
 
 
-def store_to_records(store: dict[Key, Entry]) -> list[dict]:
+def store_to_records(store: dict[Key, Entry]) -> list[dict[str, Any]]:
     """Flatten a store into a sorted list of records for JSON export."""
     records = []
     for key, entry in sorted(store.items()):
@@ -145,8 +146,16 @@ def serialize(store: dict[Key, Entry], *, dataset: str | None = None) -> str:
 
 
 def _json_document(text: str | bytes) -> object:
-    """Accept exported bytes or text a caller has already decoded."""
-    return json.loads(text.removeprefix("\ufeff") if isinstance(text, str) else text)
+    """Accept exported bytes or text a caller has already decoded.
+
+    Raises ``ValueError`` for anything that is not JSON, nesting too deep for
+    `json.loads` to read included."""
+    try:
+        return json.loads(
+            text.removeprefix("\ufeff") if isinstance(text, str) else text
+        )
+    except RecursionError:
+        raise ValueError("the JSON is nested too deeply to read") from None
 
 
 def file_dataset(text: str | bytes) -> str | None:
@@ -234,7 +243,7 @@ def trial_set(trials: Iterable[tuple[object, object]]) -> frozenset[tuple[str, s
 
 def records_in(
     store: dict[Key, Entry], trials: Iterable[tuple[object, object]]
-) -> list[dict]:
+) -> list[dict[str, Any]]:
     """The records of ``store`` on the trials in ``trials``, sorted.
 
     ``trials`` is ``(participant_id, trial_id)`` pairs. Keeps what an Export
@@ -250,7 +259,7 @@ def records_in(
 
 def merge_records(
     store: dict[Key, Entry],
-    records: list[dict],
+    records: list[dict[str, Any]],
     trials: Iterable[tuple[object, object]],
 ) -> tuple[int, int]:
     """Add ``records`` on the trials in ``trials`` to ``store``, in place.
@@ -267,7 +276,7 @@ def merge_records(
     return len(applied), len(incoming) - len(applied)
 
 
-def drop_records(store: dict[Key, Entry], records: list[dict]) -> int:
+def drop_records(store: dict[Key, Entry], records: list[dict[str, Any]]) -> int:
     """Remove the entries ``records`` name from ``store``. Returns how many."""
     removed = 0
     for record in records:
@@ -465,7 +474,9 @@ def frame_entries(frame: pd.DataFrame) -> dict[Key, Given]:
     return entries
 
 
-def document_records(document: object, *, notes: list[str] | None = None) -> list[dict]:
+def document_records(
+    document: object, *, notes: list[str] | None = None
+) -> list[dict[str, Any]]:
     """Read the records from a file object or a legacy bare list.
 
     The import preview displays any format notice. A script receives it as a
@@ -623,7 +634,7 @@ def _unassigned(session: Session) -> dict[Key, Entry]:
     return dict(pool) if isinstance(pool, dict) else {}
 
 
-def _set_unassigned(session: Session, pool: dict) -> None:
+def _set_unassigned(session: Session, pool: dict[Key, Entry]) -> None:
     if pool:
         session[UNASSIGNED_KEY] = pool
     else:
@@ -810,7 +821,7 @@ def frame_readings(
     return upload_trials({"fixations": fixations, "words": words}), frozenset(screens)
 
 
-def dataset_records(session: Session) -> dict[str, list[dict]]:
+def dataset_records(session: Session) -> dict[str, list[dict[str, Any]]]:
     """Every dataset's annotations, the selected one's live: ``{name: records}``.
 
     What the recovery cache writes. The wizard's unnamed dataset is left out,
@@ -822,7 +833,7 @@ def dataset_records(session: Session) -> dict[str, list[dict]]:
     }
 
 
-def unassigned_records(session: Session) -> list[dict]:
+def unassigned_records(session: Session) -> list[dict[str, Any]]:
     """Entries no dataset owns yet — cached as such, so none is lost.
 
     The :data:`UNASSIGNED_KEY` pool, plus the session store itself while no
@@ -834,7 +845,7 @@ def unassigned_records(session: Session) -> list[dict]:
     return store_to_records(pool)
 
 
-def cache_payload(session: Session) -> dict:
+def cache_payload(session: Session) -> dict[str, Any]:
     """The recovery cache's ``annotations`` value: ``{"datasets": …}``."""
     payload: dict[str, object] = {"datasets": dataset_records(session)}
     unassigned = unassigned_records(session)
@@ -843,7 +854,7 @@ def cache_payload(session: Session) -> dict:
     return payload
 
 
-def store_signature(session: Session) -> list:
+def store_signature(session: Session) -> list[Any]:
     """A cheap fingerprint of every dataset's annotations, for the cache.
 
     The live store by content (the editor writes it directly), the rest by
@@ -858,7 +869,7 @@ def store_signature(session: Session) -> list:
     ]
 
 
-def _valid_records(records: object) -> list[dict]:
+def _valid_records(records: object) -> list[dict[str, Any]]:
     """One malformed record costs that record, not the rest."""
     return [
         record
@@ -894,7 +905,7 @@ def restore_payload(session: Session, payload: object) -> int:
     store = STORE.stored(session)
     restored = 0
 
-    def file_under(name: str, entries: dict) -> None:
+    def file_under(name: str, entries: dict[Key, Entry]) -> None:
         nonlocal live
         if name == owner:
             live = {**entries, **live}
@@ -1005,7 +1016,7 @@ def has_screen_annotations(prefix: str = "") -> bool:
     return any(len(key) > 2 for key in store)
 
 
-def current_records() -> list[dict]:
+def current_records() -> list[dict[str, Any]]:
     """The open dataset's annotations as records — the Export bundle's."""
     return store_to_records(live_store())
 

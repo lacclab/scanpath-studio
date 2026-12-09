@@ -45,6 +45,7 @@ import zipfile
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from packaging.version import InvalidVersion, Version
 
@@ -226,7 +227,7 @@ def asset_for(
     return check.latest.asset(name)
 
 
-def _read_json(path: Path) -> dict | None:
+def _read_json(path: Path) -> dict[str, Any] | None:
     try:
         data = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
@@ -234,7 +235,7 @@ def _read_json(path: Path) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
-def _write_json(path: Path, data: dict) -> None:
+def _write_json(path: Path, data: dict[str, Any]) -> None:
     """Write atomically: a reader sees the old file or the new, never half."""
     partial = path.with_name(path.name + ".tmp")
     partial.write_text(json.dumps(data), encoding="utf-8")
@@ -242,7 +243,7 @@ def _write_json(path: Path, data: dict) -> None:
 
 
 def _run(
-    run: Callable,
+    run: Callable[..., Any],
     argv: list[str],
     failure: str,
     *,
@@ -267,7 +268,7 @@ def _run(
     return (result.stdout or "") + (result.stderr or "")
 
 
-def team_id(app: Path, *, run: Callable = subprocess.run) -> str | None:
+def team_id(app: Path, *, run: Callable[..., Any] = subprocess.run) -> str | None:
     """The Developer ID team that signed ``app`` — ``None`` if ad-hoc or unsigned."""
     try:
         result = run(
@@ -292,7 +293,7 @@ def team_id(app: Path, *, run: Callable = subprocess.run) -> str | None:
     return found.group(1)
 
 
-def _pending(state: Path) -> dict | None:
+def _pending(state: Path) -> dict[str, Any] | None:
     """The attempt under way in ``state``, unless it is stale."""
     pending = _read_json(state / PENDING)
     if pending is None:
@@ -361,7 +362,7 @@ def refusal(
     install: Install | None,
     *,
     state: Path | None = None,
-    run: Callable = subprocess.run,
+    run: Callable[..., Any] = subprocess.run,
     machine: str | None = None,
 ) -> str | None:
     """Why this app can't update itself to ``check.latest`` — ``None`` if it can.
@@ -473,7 +474,7 @@ def download(
     folder: Path,
     *,
     allow_file: bool = False,
-    opener: Callable | None = None,
+    opener: Callable[..., Any] | None = None,
     timeout: float = 30.0,
 ) -> Path:
     """Fetch ``asset`` into ``folder`` and check it against its sha256 digest.
@@ -566,7 +567,7 @@ def download(
     return target
 
 
-def _stage_dmg(dmg: Path, target: Path, *, run: Callable) -> Path:
+def _stage_dmg(dmg: Path, target: Path, *, run: Callable[..., Any]) -> Path:
     """Copy the ``.app`` out of the disk image, read-only and unseen by Finder."""
     mount = target / "mount"
     mount.mkdir()
@@ -612,7 +613,7 @@ def _stage_dmg(dmg: Path, target: Path, *, run: Callable) -> Path:
 
 
 def verify_signature(
-    staged_app: Path, running_app: Path, *, run: Callable = subprocess.run
+    staged_app: Path, running_app: Path, *, run: Callable[..., Any] = subprocess.run
 ) -> None:
     """The staged ``.app`` must be intact, from this app's team, and pass Gatekeeper."""
     _run(
@@ -634,7 +635,11 @@ def verify_signature(
 
 
 def stage(
-    archive: Path, state: Path, install: Install, *, run: Callable = subprocess.run
+    archive: Path,
+    state: Path,
+    install: Install,
+    *,
+    run: Callable[..., Any] = subprocess.run,
 ) -> Path:
     """Unpack ``archive`` into ``<state>/staged``; return the new copy's root."""
     target = state / "staged"
@@ -662,7 +667,7 @@ def stage(
 
 
 def self_test(
-    staged_root: Path, system: str, *, run: Callable = subprocess.run
+    staged_root: Path, system: str, *, run: Callable[..., Any] = subprocess.run
 ) -> None:
     """Run the staged copy's ``--selfcheck``: it must load and draw before it replaces this one."""
     env = child_env()
@@ -1310,7 +1315,7 @@ def helper_command(script: Path, system: str) -> list[str]:
 def start_swap(
     plan: SwapPlan,
     *,
-    popen: Callable = subprocess.Popen,
+    popen: Callable[..., Any] = subprocess.Popen,
     handshake_timeout_s: float = HANDSHAKE_TIMEOUT_S,
 ) -> None:
     """Record the attempt and start the helper, detached; the caller then exits.
@@ -1335,7 +1340,9 @@ def start_swap(
             plan.lock.release()
 
 
-def _start_swap(plan: SwapPlan, *, popen: Callable, handshake_timeout_s: float) -> None:
+def _start_swap(
+    plan: SwapPlan, *, popen: Callable[..., Any], handshake_timeout_s: float
+) -> None:
     pending = plan.state / PENDING
     marker = plan.state / HELPER_STARTED
     windows = plan.install.system == "win32"
@@ -1577,8 +1584,8 @@ def prepare(
     install: Install | None,
     *,
     allow_file: bool = False,
-    run: Callable = subprocess.run,
-    opener: Callable | None = None,
+    run: Callable[..., Any] = subprocess.run,
+    opener: Callable[..., Any] | None = None,
     machine: str | None = None,
     on_step: Callable[[str], None] | None = None,
 ) -> SwapPlan:

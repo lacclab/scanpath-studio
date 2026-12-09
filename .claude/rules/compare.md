@@ -16,10 +16,13 @@ paths:
 
 # Compare
 
-- **Scanpath B's id is namespaced only in the throwaway compare frames**
-  (`trial_picker.qualify_for_compare`), since two corpora can share a
-  `(participant_id, trial_id)`; everything user-facing goes through
-  `trial_picker.unqualify_for_export`.
+- **Scanpath B's id is namespaced only in the frames handed to the figure
+  builders** (`trial_picker.qualify_for_compare`), since two corpora can share
+  a `(participant_id, trial_id)`. Inside a figure it is a label — B's legend
+  and panel names, a `participant_id` hover value. Anything that names B as
+  an identifier (share link, settings file, snippet, filename, chip, title
+  placeholder) takes the raw id (`compare_meta["raw_participant"]`, the API's
+  `participant_b`), and no table or file is written from the namespaced frames.
 - **Overlay and co-animation across datasets need equal canvases**
   (`experimental_setup.setups_comparable`): the app falls back to side by side,
   the API raises `IncomparableScreensError`, the CLI exits.

@@ -7205,7 +7205,7 @@ def render_single_trial_tab(
                     "Start the replay when you open the reading.",
                     label="Play on load",
                     split=_ANIM_CHECK_W,
-                    key="global_anim_autoplay",
+                    key="global_autoplay",
                     editor=ModelMenu(),
                     disabled=anim_disabled,
                 )
@@ -7274,7 +7274,7 @@ def render_single_trial_tab(
                     if not trial_has_fixations
                     and not (compare_meta and not compare_meta["fixations"].empty)
                     else "Turn on **Fixations** to use this."
-                    if not st.session_state.get("global_show_fix", True)
+                    if not st.session_state.get("global_show_fixations", True)
                     else "A glyph shape (♥) neither grows nor fades."
                     if st.session_state.get("global_fixation_symbol")
                     in FIXATION_GLYPH_SYMBOLS
@@ -7287,11 +7287,11 @@ def render_single_trial_tab(
                     + (f" {marks_reason}" if marks_reason else ""),
                     label="Grow over its duration",
                     split=_ANIM_CHECK_W,
-                    key="global_anim_grow_fixations",
+                    key="global_grow_fixations",
                     editor=ModelMenu(),
                     disabled=anim_disabled or bool(marks_reason),
                 )
-                grow_off = not st.session_state.get("global_anim_grow_fixations")
+                grow_off = not st.session_state.get("global_grow_fixations")
                 grow_help = (
                     "The share of its full size a fixation starts at: "
                     "0.15 starts at 15 %."
@@ -7304,7 +7304,7 @@ def render_single_trial_tab(
                 _numeric_slider(
                     form.row("Start size", grow_help, split=_SLIDER_W),
                     "Start size",
-                    key="global_anim_grow_start",
+                    key="global_grow_start",
                     min_value=field_bounds("grow_start")[0],
                     max_value=field_bounds("grow_start")[1],
                     step=0.05,
@@ -7319,11 +7319,11 @@ def render_single_trial_tab(
                     "stands out." + (f" {marks_reason}" if marks_reason else ""),
                     label="Fade",
                     split=_ANIM_CHECK_W,
-                    key="global_anim_fade_fixations",
+                    key="global_fade_fixations",
                     editor=ModelMenu(),
                     disabled=anim_disabled or bool(marks_reason),
                 )
-                fade_off = not st.session_state.get("global_anim_fade_fixations")
+                fade_off = not st.session_state.get("global_fade_fixations")
                 fade_help = (
                     "The share of its opacity what has faded keeps: 0 "
                     "hides it, 1 leaves it as it is."
@@ -7332,7 +7332,7 @@ def render_single_trial_tab(
                 _numeric_slider(
                     form.row("Faded opacity", fade_help, split=_SLIDER_W),
                     "Faded opacity",
-                    key="global_anim_fade_opacity",
+                    key="global_fade_opacity",
                     min_value=field_bounds("fade_opacity")[0],
                     max_value=field_bounds("fade_opacity")[1],
                     step=0.05,

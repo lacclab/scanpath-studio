@@ -96,7 +96,7 @@ def test_the_app_draws_the_figure_the_options_describe(color_by_line, monkeypatc
     off_figure = {
         "line_spacing": state.get("global_line_spacing"),
         "scale_text_to_boxes": state.get("global_scale_text_to_boxes"),
-        "background_image_opacity": state.get("global_stimulus_image_opacity"),
+        "background_image_opacity": state.get("global_background_image_opacity"),
         "anim_grid_step_ms": viz["anim_grid_step_ms"],
         "anim_max_frames": viz["anim_max_frames"],
         "grow_fixations": viz["anim_grow_fixations"],
@@ -177,7 +177,7 @@ def test_a_replay_without_fixations_reopens_without_them(monkeypatch):
     assert query["replay_fixations"] == "0"
     _, _, state = _rail_figure(query, monkeypatch)
     assert state["single_animate"] is True
-    assert state["global_show_fix"] is False
+    assert state["global_show_fixations"] is False
 
 
 def test_ids_are_spelled_as_the_app_spells_them():

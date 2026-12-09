@@ -26,9 +26,9 @@ from tests.conftest import editor_key
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
 
 FIX_KEY = "global_fixation_color_range"
-HEAT_KEY = "global_heatmap_color_range"
+HEAT_KEY = "global_heatmap_range"
 FIX_VIEW = "fixation_color_range_view"
-HEAT_VIEW = "heatmap_color_range_view"
+HEAT_VIEW = "heatmap_range_view"
 
 
 def _w(widgets, stem: str):
@@ -38,7 +38,7 @@ def _w(widgets, stem: str):
 
 
 FIX_AUTO = "fixation_color_range_auto"
-HEAT_AUTO = "heatmap_color_range_auto"
+HEAT_AUTO = "heatmap_range_auto"
 CANVAS = (2560, 1440)
 
 #: Every layer whose colour range is in play: a duration-weighted word-box

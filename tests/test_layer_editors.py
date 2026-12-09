@@ -99,7 +99,7 @@ def test_each_layer_exposes_its_common_controls_before_the_details():
         ),
         (
             "stim",
-            ("global_show_labels", "global_redact_text"),
+            ("global_show_word_labels", "global_redact_text"),
             (
                 "plot_detail_stim_text",
                 "plot_detail_stim_highlight",

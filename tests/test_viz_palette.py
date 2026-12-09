@@ -226,9 +226,9 @@ class TestPalettes:
 
         state = palette_state("Default (colorblind-safe)")
         assert state["global_fixation_color"] == "#0072B2"
-        assert state["global_saccade_class_color_regression"] == "#D55E00"
+        assert state["global_saccade_color_regression"] == "#D55E00"
         # `other` is not user-editable, so it gets no session key.
-        assert "global_saccade_class_color_other" not in state
+        assert "global_saccade_color_other" not in state
 
 
 class TestTheSelectorStopsClaimingAPalette:
@@ -273,7 +273,7 @@ class TestTheSelectorStopsClaimingAPalette:
         from scanpath_studio.controls import _active_palette, apply_palette
 
         apply_palette("High contrast")
-        state["global_saccade_class_color_regression"] = "#010203"
+        state["global_saccade_color_regression"] = "#010203"
         assert _active_palette() is None
 
     def test_putting_the_colour_back_restores_the_name(self, state):
@@ -505,15 +505,15 @@ class TestALayerSwitchFlippedAfterAPreset:
         assert not at.exception
         at.button(key="viz_view_heatmap").click().run()
         assert at.session_state["global_show_saccades"] is False
-        assert at.session_state["global_show_fix"] is False
+        assert at.session_state["global_show_fixations"] is False
 
-        for key in ("global_show_saccades", "global_show_fix"):
+        for key in ("global_show_saccades", "global_show_fixations"):
             at.toggle(key=editor_key(at, key)).set_value(True).run()
             assert not at.exception
             assert at.session_state[key] is True, key
         at.run()
         assert at.session_state["global_show_saccades"] is True
-        assert at.session_state["global_show_fix"] is True
+        assert at.session_state["global_show_fixations"] is True
         at.toggle(key=editor_key(at, "global_show_saccades")).set_value(False).run()
         assert at.session_state["global_show_saccades"] is False
 
@@ -530,7 +530,7 @@ class TestALayerSwitchFlippedAfterAPreset:
                 at.button(key=f"viz_view_{view}").click().run()
                 assert not at.exception
                 for key in (
-                    "global_show_fix",
+                    "global_show_fixations",
                     "global_show_heatmap",
                     "global_show_saccades",
                 ):

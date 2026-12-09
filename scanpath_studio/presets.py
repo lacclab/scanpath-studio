@@ -76,10 +76,10 @@ def is_design_key(key: object) -> bool:
 
 
 SCANPATH_SETTINGS: dict[str, object] = {
-    "global_show_fix": True,
+    "global_show_fixations": True,
     "global_show_saccades": True,
     "global_show_saccade_arrows": False,
-    "global_show_labels": True,
+    "global_show_word_labels": True,
     "global_show_stimulus": True,
     "global_show_order": False,
     "global_show_heatmap": False,
@@ -91,9 +91,9 @@ VIEW_SETTINGS: dict[str, dict[str, object]] = {
     "scanpath": SCANPATH_SETTINGS,
     "heatmap": {
         "global_show_heatmap": True,
-        "global_show_labels": True,
+        "global_show_word_labels": True,
         "global_show_stimulus": True,
-        "global_show_fix": False,
+        "global_show_fixations": False,
         "global_show_saccades": False,
         "global_show_order": False,
         "global_show_words": False,
@@ -112,7 +112,7 @@ VIEW_SETTINGS: dict[str, dict[str, object]] = {
     "gaze_over_time": {
         "global_x_field": charts.GAZE_OVER_TIME[0],
         "global_y_field": charts.GAZE_OVER_TIME[1],
-        "global_show_fix": True,
+        "global_show_fixations": True,
         # Duration is already drawn to scale along the time axis. Keep its
         # onset marker small enough to see the end of a short fixation.
         "global_marker_size_range": (4, 4),
@@ -155,7 +155,7 @@ def palette_state(name: str, *, include_compare: bool = False) -> dict[str, obje
     }
     for cls_name, color in settings.get("saccade_class_colors", {}).items():
         if cls_name in SACCADE_CLASS_EDITABLE:
-            state[f"global_saccade_class_color_{cls_name}"] = color
+            state[f"global_saccade_color_{cls_name}"] = color
     if include_compare:
         labels = {dash: label for label, dash in SACCADE_DASH_OPTIONS.items()}
         for idx in (0, 1):

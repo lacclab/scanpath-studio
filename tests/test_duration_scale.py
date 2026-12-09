@@ -435,7 +435,7 @@ def test_a_design_file_from_before_the_scale_keeps_the_relative_scale():
             "kind": presets.DESIGNS_FILE_KIND,
             "schema": 1,
             "designs": {
-                "Paper": {"global_show_fix": True},
+                "Paper": {"global_show_fixations": True},
                 "Chosen": {"global_marker_size_scale": "log"},
             },
         }
@@ -444,9 +444,11 @@ def test_a_design_file_from_before_the_scale_keeps_the_relative_scale():
     assert designs["Paper"]["global_marker_size_scale"] == "relative"
     assert designs["Chosen"]["global_marker_size_scale"] == "log"
     # A current file is read as written: a design saved now carries the key.
-    current = presets.designs_to_json({"New": {"global_show_fix": True}})
+    current = presets.designs_to_json({"New": {"global_show_fixations": True}})
     assert json.loads(current)["schema"] == presets.DESIGNS_FILE_SCHEMA == 2
-    assert presets.designs_from_json(current) == {"New": {"global_show_fix": True}}
+    assert presets.designs_from_json(current) == {
+        "New": {"global_show_fixations": True}
+    }
 
 
 def test_a_current_sparse_design_keeps_its_scale_through_recovery(tmp_path):
@@ -469,7 +471,7 @@ def test_a_cached_session_from_before_the_scale_keeps_the_relative_scale():
 
     restored = _restorable_session(
         {
-            "global_show_fix": True,
+            "global_show_fixations": True,
             DESIGN_PRESETS: {"Old": {"global_show_heatmap": True}},
         }
     )
@@ -573,7 +575,7 @@ def _round_trip_app():
     from scanpath_studio.url_state import _apply_url_preset, _build_share_query
 
     st.session_state["_share_selection"] = {"participant_id": "p1", "trial_id": "t1"}
-    st.session_state["global_show_fix"] = True
+    st.session_state["global_show_fixations"] = True
     st.session_state["global_marker_size_scale"] = "linear"
     st.session_state["global_marker_duration_range"] = (70, 800)
     st.session_state["global_duration_size_legend"] = True

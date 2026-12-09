@@ -696,7 +696,7 @@ class TestDriftCorrectionReachesEveryPath:
         # --- static -------------------------------------------------------
         words, raw_static = seen["static"][-1]
         seen["static"].clear()
-        at.session_state["global_align_algorithm"] = "Cluster"
+        at.session_state["global_drift_correction"] = "Cluster"
         at.run(timeout=90)
         assert not at.exception, at.exception
         _, corrected_static = seen["static"][-1]
@@ -707,7 +707,7 @@ class TestDriftCorrectionReachesEveryPath:
         self._assert_snapped(words, corrected_static["y"].to_numpy(dtype=float))
 
         # --- animation ----------------------------------------------------
-        at.session_state["global_align_algorithm"] = "Off"
+        at.session_state["global_drift_correction"] = "Off"
         at.session_state["single_animate"] = True
         at.run(timeout=90)
         assert not at.exception, at.exception
@@ -715,7 +715,7 @@ class TestDriftCorrectionReachesEveryPath:
         anim_words, raw_anim, raw_kwargs = seen["anim"][-1]
         seen["anim"].clear()
 
-        at.session_state["global_align_algorithm"] = "Cluster"
+        at.session_state["global_drift_correction"] = "Cluster"
         at.run(timeout=90)
         assert not at.exception, at.exception
         _, corrected_anim, corrected_kwargs = seen["anim"][-1]
@@ -729,7 +729,7 @@ class TestDriftCorrectionReachesEveryPath:
         assert corrected_kwargs["color_by_line"] is True
 
         # --- comparison ---------------------------------------------------
-        at.session_state["global_align_algorithm"] = "Off"
+        at.session_state["global_drift_correction"] = "Off"
         at.session_state["single_animate"] = False
         at.session_state["single_compare_toggle"] = True
         at.run(timeout=90)
@@ -738,7 +738,7 @@ class TestDriftCorrectionReachesEveryPath:
         cmp_words, raw_cmp, trial_a, trial_b = seen["compare"][-1]
         seen["compare"].clear()
 
-        at.session_state["global_align_algorithm"] = "Cluster"
+        at.session_state["global_drift_correction"] = "Cluster"
         at.run(timeout=90)
         assert not at.exception, at.exception
         _, corrected_cmp, trial_a2, trial_b2 = seen["compare"][-1]

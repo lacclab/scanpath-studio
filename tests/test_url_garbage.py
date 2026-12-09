@@ -183,7 +183,7 @@ def test_a_non_finite_or_garbage_link_opens_the_app_with_notices():
     assert at.session_state["global_show_heatmap"] is False
     assert at.session_state["global_redact_text"] is False
     # The scanpath still drew.
-    assert at.session_state["global_show_fix"] is True
+    assert at.session_state["global_show_fixations"] is True
 
 
 def test_an_out_of_range_number_is_clamped_with_a_notice():

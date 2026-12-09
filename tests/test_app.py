@@ -441,12 +441,12 @@ class TestBuildShareQuery:
             "global_saccade_color": "#123456",
             "global_saccade_width": 4.5,
             "global_saccade_color_mode": "By type",
-            "global_saccade_class_color_regression": "#010203",
+            "global_saccade_color_regression": "#010203",
             "global_saccade_render_mode": "Arc",
             "global_fixation_snap_to_line": True,
             "global_fixation_snap_position": 0.25,
-            "global_anim_autoplay": False,
-            "global_stimulus_image_opacity": 0.5,
+            "global_autoplay": False,
+            "global_background_image_opacity": 0.5,
             "global_text_color": "#0a0b0c",
             "global_highlight_text_color": "#fedcba",
             "global_color_by": "duration_ms",
@@ -495,12 +495,12 @@ class TestBuildShareQuery:
         assert ss["global_saccade_color"] == "#123456"
         assert ss["global_saccade_width"] == 4.5
         assert ss["global_saccade_color_mode"] == "By type"
-        assert ss["global_saccade_class_color_regression"] == "#010203"
+        assert ss["global_saccade_color_regression"] == "#010203"
         assert ss["global_saccade_render_mode"] == "Arc"
         assert ss["global_fixation_snap_to_line"] is True
         assert ss["global_fixation_snap_position"] == 0.25
-        assert ss["global_anim_autoplay"] is False
-        assert ss["global_stimulus_image_opacity"] == 0.5
+        assert ss["global_autoplay"] is False
+        assert ss["global_background_image_opacity"] == 0.5
         assert ss["global_text_color"] == "#0a0b0c"
         assert ss["global_highlight_text_color"] == "#fedcba"
         assert ss["global_color_by"] == "duration_ms"

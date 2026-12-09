@@ -180,7 +180,7 @@ def test_closing_during_a_guide_restores_original_view_and_keeps_user_edits(tmp_
         "main_nav": _VIEW_CORPUS,
         "single_animate": False,
         SINGLE_COMPARE_TOGGLE: True,
-        "global_anim_autoplay": False,
+        "global_autoplay": False,
     }
     session = original.copy()
     assert save_state(session, tmp_path)
@@ -190,7 +190,7 @@ def test_closing_during_a_guide_restores_original_view_and_keeps_user_edits(tmp_
             "main_nav": _VIEW_SCANPATH,
             "single_animate": True,
             SINGLE_COMPARE_TOGGLE: False,
-            "global_anim_autoplay": True,
+            "global_autoplay": True,
         }
     )
     assert not save_state(session, tmp_path)
@@ -1452,7 +1452,7 @@ class TestAMalformedCacheNeverStopsTheApp:
             self._manifest(
                 session={
                     "global_fixation_opacity": 7,
-                    "global_stimulus_image_opacity": -1,
+                    "global_background_image_opacity": -1,
                     "global_marker_size_range": "abc",
                     "global_order_font_color": "zzz",
                     "global_canvas_width": "wide",
@@ -1470,7 +1470,7 @@ class TestAMalformedCacheNeverStopsTheApp:
         session = {}
         assert restore_state(session, tmp_path)
         assert session["global_fixation_opacity"] == 1.0
-        assert session["global_stimulus_image_opacity"] == 0.1
+        assert session["global_background_image_opacity"] == 0.1
         for dropped in (
             "global_marker_size_range",
             "global_order_font_color",
@@ -1497,7 +1497,7 @@ class TestAMalformedCacheNeverStopsTheApp:
                 session={
                     DESIGN_PRESETS: {
                         "ok": {
-                            "global_show_fix": False,
+                            "global_show_fixations": False,
                             "global_fixation_opacity": "not-a-number",
                         },
                         "bad": "x",
@@ -1508,9 +1508,37 @@ class TestAMalformedCacheNeverStopsTheApp:
         session = {}
         assert restore_state(session, tmp_path)
         # A design's bad value is dropped, its good ones kept.
-        assert session[DESIGN_PRESETS]["ok"]["global_show_fix"] is False
+        assert session[DESIGN_PRESETS]["ok"]["global_show_fixations"] is False
         assert "global_fixation_opacity" not in session[DESIGN_PRESETS]["ok"]
         assert "bad" not in session[DESIGN_PRESETS]
+
+    def test_a_key_renamed_since_the_save_restores_under_its_new_name(self, tmp_path):
+        """In the session and in each saved design alike."""
+        old = {
+            "global_show_fix": False,
+            "global_anim_autoplay": False,
+            "global_heatmap_color_range": [10.0, 50.0],
+            "global_show_compare_legend": False,
+            "global_saccade_class_color_skip": "#010203",
+        }
+        self._write(
+            tmp_path,
+            self._manifest(session={**old, DESIGN_PRESETS: {"Mine": old}}),
+        )
+        session = {}
+        assert restore_state(session, tmp_path)
+        new = {
+            "global_show_fixations": False,
+            "global_autoplay": False,
+            "global_heatmap_range": (10.0, 50.0),
+            "global_show_legend": False,
+            "global_saccade_color_skip": "#010203",
+        }
+        assert {key: session.get(key) for key in new} == new
+        assert not old.keys() & session.keys()
+        design = session[DESIGN_PRESETS]["Mine"]
+        assert {key: design.get(key) for key in new} == new
+        assert not old.keys() & design.keys()
 
     @pytest.mark.parametrize("bad", [[], "x", None, 3])
     def test_a_malformed_credits_value_costs_only_the_credits(self, tmp_path, bad):

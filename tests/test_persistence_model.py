@@ -2,16 +2,23 @@
 
 `tests/test_persistence.py` pins hand-picked sequences. Here Hypothesis drives
 two or three tabs and a script over one cache folder, in any order: each tab
-opens (restores), annotates, adds or drops a dataset, saves, or crashes in the
-middle of a save; a script stores or removes a dataset, and the cache can be
-cleared. A small model says what each step must do, and after every step:
+opens (restores), annotates, changes a view setting, adds or drops a dataset,
+saves, or crashes in the middle of a save; a script stores or removes a
+dataset, and the cache can be cleared. A small model says what each step must
+do, and after every step:
 
 - the manifest parses, and every file it names exists;
 - a save either publishes this tab's work merged into what is on disk, or is
   refused and changes nothing — refused as a conflict exactly when another
   session changed the shared work since this tab last read it, or when two
-  sessions changed the same reading's annotation;
-- what a fresh session restores is the model's datasets and annotations.
+  sessions changed the same reading's annotation; a view setting is each
+  tab's own, and the last save wins it;
+- what a fresh session restores is the model's datasets, with the tables of
+  the write each came from, annotations and view setting.
+
+The shared work the model changes is the datasets and their share IDs. The
+other shared keys (display names, descriptions, designs, metadata tables) go
+through the same check and are not changed here.
 """
 
 from __future__ import annotations
@@ -39,7 +46,11 @@ import scanpath_studio.annotations as ann
 from scanpath_studio import persistence
 from scanpath_studio.annotations import ANNOTATIONS_STATE_KEY
 from scanpath_studio.constants import DATASET_ALIASES_KEY
-from scanpath_studio.dataset_identity import dataset_share_id
+from scanpath_studio.dataset_identity import (
+    DATASET_IDS_KEY,
+    dataset_share_id,
+    forget_dataset_identity,
+)
 
 # The dataset every tab has on screen, which owns its annotations.
 _SHOWN = "Pilot"
@@ -54,9 +65,13 @@ _ENTRIES = [
 # Datasets a tab adds in the app, and the one a script stores.
 _APP_DATASETS = ["A", "B"]
 _SCRIPT_DATASET = "Lab"
+# A view setting each tab keeps for itself.
+_VIEW_KEY = "global_base_font_size"
+_VIEW_VALUES = [12, 16]
 
 
 def _payload(seed: int) -> dict:
+    """A dataset's tables, told apart by ``seed``: the write they came from."""
     return {
         "words": pd.DataFrame({"trial_id": ["t1"], "word_id": [seed]}),
         "fixations": pd.DataFrame({"trial_id": ["t1"], "duration_ms": [120]}),
@@ -90,14 +105,21 @@ class _Tab:
         self.seen: tuple | None = None  # the shared work it last read
         self.base: dict = {}  # its annotations as last read or saved
         self.local: dict = {}
-        # Each dataset it holds → the write its tables came from (None: added
-        # in this tab, not saved yet).
-        self.datasets: dict[str, int | None] = {}
-        self.saved: tuple | None = None  # (local, datasets) at its last save
-        self.ids: bool = False  # whether its session holds a share-ID table
+        # Each dataset it holds → the write its tables came from.
+        self.datasets: dict[str, int] = {}
+        # Its share-ID table: the datasets it names, each with the add that
+        # minted its ID; None while the session has none.
+        self.ids: dict[str, int] | None = None
+        self.view: int | None = None
+        self.saved: tuple | None = None  # what it held at its last save
 
     def snapshot(self) -> tuple:
-        return (dict(self.local), frozenset(self.datasets.items()))
+        return (
+            dict(self.local),
+            frozenset(self.datasets.items()),
+            frozenset((self.ids or {}).items()),
+            self.view,
+        )
 
 
 class AnnotatingTabs(RuleBasedStateMachine):
@@ -110,15 +132,14 @@ class AnnotatingTabs(RuleBasedStateMachine):
         self.root = Path(tempfile.mkdtemp(prefix="scanpath-model-"))
         self.writes = itertools.count(1)
         # The model of the cache on disk. The work every tab shares is its
-        # datasets, each named with the write its tables came from: a save
-        # is stale when that differs from what the tab last read, whatever
-        # happened in between. None while there is no manifest.
+        # datasets, each named with the write its tables came from, and its
+        # share-ID table: a save is stale when they differ from what the tab
+        # last read, whatever happened in between.
         self.exists = False
         self.annotations: dict = {}
         self.datasets: dict[str, int] = {}
-        # A script's store gives the cache a table of share IDs, which
-        # outlives the dataset (empty once it is removed): shared work too.
-        self.ids = False
+        self.ids: dict[str, int] | None = None
+        self.view: int | None = None
         self.open: list[_Tab] = []
 
     def teardown(self) -> None:
@@ -134,7 +155,7 @@ class AnnotatingTabs(RuleBasedStateMachine):
         return {
             path.relative_to(self.root).as_posix()
             for path in self.root.rglob("*")
-            if path.is_file() and not path.name.startswith(".")
+            if path.is_file()
         }
 
     def _restore(self) -> tuple[dict, bool]:
@@ -145,14 +166,20 @@ class AnnotatingTabs(RuleBasedStateMachine):
 
     @property
     def revision(self) -> tuple | None:
+        """The shared work on disk; None while there is no manifest."""
         if not self.exists:
             return None
-        return frozenset(self.datasets.items()), self.ids
+        ids = None if self.ids is None else frozenset(self.ids.items())
+        return frozenset(self.datasets.items()), ids
 
     @staticmethod
-    def _names(session: dict) -> set[str]:
+    def _writes(session: dict) -> dict[str, int]:
+        """Each restored dataset's name → the write its tables came from."""
         aliases = session.get(DATASET_ALIASES_KEY) or {}
-        return {aliases.get(token, token) for token in session.get("_datasets", {})}
+        return {
+            aliases.get(token, token): int(payload["words"]["word_id"].iloc[0])
+            for token, payload in session.get("_datasets", {}).items()
+        }
 
     # --- tabs ----------------------------------------------------------------
 
@@ -187,14 +214,12 @@ class AnnotatingTabs(RuleBasedStateMachine):
         tab.base = dict(self.annotations)
         tab.local = dict(self.annotations)
         tab.datasets = dict(self.datasets)
-        tab.ids = self.ids
+        tab.ids = None if self.ids is None else dict(self.ids)
+        tab.view = self.view
         tab.saved = None
         assert dict(tab.state[ANNOTATIONS_STATE_KEY]) == self.annotations
-        assert self._names(tab.state) == set(self.datasets)
+        assert self._writes(tab.state) == self.datasets
 
-    # Annotating has two rules, and adding and dropping a dataset one, so
-    # tabs edit notes more often than they change the shared work: what
-    # makes their saves merge, or meet in a conflict.
     @rule(tab=tabs, entry=st.none() | st.sampled_from(_ENTRIES))
     def annotate_a_trial(self, tab, entry):
         self._annotate(tab, _TRIAL, entry)
@@ -212,13 +237,14 @@ class AnnotatingTabs(RuleBasedStateMachine):
             store[reading] = dict(entry)
             tab.local[reading] = dict(entry)
 
+    @rule(tab=tabs, value=st.sampled_from(_VIEW_VALUES))
+    def change_the_view(self, tab, value):
+        tab.state[_VIEW_KEY] = value
+        tab.view = value
+
     @rule(tab=tabs)
     def save(self, tab):
         self._save(tab)
-
-    # --- a script and the cache's own controls -------------------------------
-
-    # --- what holds after every step -----------------------------------------
 
     def _save(self, tab: _Tab) -> None:
         before = self._manifest_bytes()
@@ -242,16 +268,15 @@ class AnnotatingTabs(RuleBasedStateMachine):
         assert not stale, "a stale tab overwrote newer saved work"
         assert merged is not None, "a conflicting annotation was overwritten"
         self.annotations = merged
-        self.datasets = {
-            name: write if write is not None else next(self.writes)
-            for name, write in tab.datasets.items()
-        }
+        self.datasets = dict(tab.datasets)
+        self.ids = None if tab.ids is None else dict(tab.ids)
+        self.view = tab.view
         self.exists = True
-        self.ids = tab.ids
-        tab.datasets = dict(self.datasets)
         tab.seen = self.revision
         tab.base = dict(tab.local)
         tab.saved = tab.snapshot()
+
+    # --- what holds after every step -----------------------------------------
 
     @invariant()
     def the_manifest_parses_and_names_only_files_that_exist(self):
@@ -260,33 +285,65 @@ class AnnotatingTabs(RuleBasedStateMachine):
             return
         manifest = json.loads(text)
         assert isinstance(manifest, dict)
-        for relative in persistence._manifest_references(self.root, manifest):
+        # Read from the JSON itself, not with the code's own reference walker.
+        for relative in _file_names(manifest):
             assert (self.root / relative).is_file(), relative
 
     @invariant()
     def a_fresh_session_restores_the_model(self):
         session, restored = self._restore()
-        assert restored == (self.revision is not None) or not self.datasets
-        assert self._names(session) == set(self.datasets)
+        assert restored == self.exists
+        assert self._writes(session) == self.datasets
         assert dict(session[ANNOTATIONS_STATE_KEY]) == self.annotations
+        assert session.get(_VIEW_KEY) == self.view
+        assert (session.get(DATASET_IDS_KEY) is not None) == (self.ids is not None)
+
+
+def _file_names(node: object) -> set[str]:
+    """Every file a manifest names: each ``file`` value, at any depth."""
+    if isinstance(node, dict):
+        names = {node["file"]} if isinstance(node.get("file"), str) else set()
+        for value in node.values():
+            names |= _file_names(value)
+        return names
+    if isinstance(node, list):
+        return set().union(*(_file_names(value) for value in node))
+    return set()
 
 
 class RecoveryCache(AnnotatingTabs):
     """Every operation at once: tabs also add and drop datasets and crash
     mid-save, a script stores and removes one, and the cache is cleared."""
 
-    # Annotating has two rules and adding and dropping a dataset one, so
-    # tabs edit notes more often than they change the shared work.
+    # Annotating has two rules, and adding, dropping and editing a dataset
+    # two, so tabs edit notes as often as they change the shared work.
     @rule(tab=AnnotatingTabs.tabs, name=st.sampled_from(_APP_DATASETS))
     def add_or_drop_a_dataset(self, tab, name):
         if name in tab.datasets:
+            # As ✕ Remove does: the dataset goes, with its name and share ID.
             del tab.state["_datasets"][name]
+            forget_dataset_identity(tab.state, name)
             del tab.datasets[name]
+            if tab.ids is not None:
+                tab.ids.pop(name, None)
         else:
-            tab.state.setdefault("_datasets", {})[name] = _payload(len(name))
-            dataset_share_id(tab.state, name)  # as the Add-dataset wizard does
-            tab.datasets[name] = None
-            tab.ids = True
+            self._add(tab, name)
+
+    @rule(tab=AnnotatingTabs.tabs, name=st.sampled_from(_APP_DATASETS))
+    def edit_a_dataset(self, tab, name):
+        """As ✏️ Edit dataset does: new tables under the same name and ID."""
+        if name in tab.datasets:
+            write = next(self.writes)
+            tab.state["_datasets"][name] = _payload(write)
+            tab.datasets[name] = write
+
+    def _add(self, tab: _Tab, name: str) -> None:
+        """As the Add-dataset wizard does: the tables, and a share ID."""
+        write = next(self.writes)
+        tab.state.setdefault("_datasets", {})[name] = _payload(write)
+        dataset_share_id(tab.state, name)
+        tab.datasets[name] = write
+        tab.ids = {**(tab.ids or {}), name: write}
 
     @rule(tab=AnnotatingTabs.tabs)
     def crash_before_the_swap(self, tab):
@@ -294,10 +351,7 @@ class RecoveryCache(AnnotatingTabs):
         manifest: the cache is the old one, and the tables the save wrote are
         gone with it."""
         if "C" not in tab.datasets:
-            tab.state.setdefault("_datasets", {})["C"] = _payload(3)
-            dataset_share_id(tab.state, "C")
-            tab.datasets["C"] = None
-            tab.ids = True
+            self._add(tab, "C")
         real = persistence._atomic_text
 
         def dies(source, destination):
@@ -307,11 +361,14 @@ class RecoveryCache(AnnotatingTabs):
 
         before = self._manifest_bytes()
         files = self._files()
+        stale = tab.seen != self.revision
         with mock.patch.object(persistence, "_atomic_text", dies):
             try:
                 published = persistence.save_state(tab.state, self.root)
-            except (OSError, persistence.RecoveryConflictError):
+            except OSError:
                 pass
+            except persistence.RecoveryConflictError:
+                assert stale, "a tab that read the latest copy was refused"
             else:
                 assert not published, "a save that publishes nothing succeeded"
         assert self._manifest_bytes() == before
@@ -322,21 +379,28 @@ class RecoveryCache(AnnotatingTabs):
         if _SCRIPT_DATASET in self.datasets:
             persistence.remove_stored_dataset(_SCRIPT_DATASET, root=self.root)
             del self.datasets[_SCRIPT_DATASET]
+            # Its share ID goes with it; the table stays, empty.
+            if self.ids is not None:
+                self.ids.pop(_SCRIPT_DATASET, None)
         else:
-            persistence.store_dataset(_payload(7), _SCRIPT_DATASET, root=self.root)
-            self.datasets[_SCRIPT_DATASET] = next(self.writes)
-            self.exists = self.ids = True
+            write = next(self.writes)
+            persistence.store_dataset(_payload(write), _SCRIPT_DATASET, root=self.root)
+            self.datasets[_SCRIPT_DATASET] = write
+            self.ids = {**(self.ids or {}), _SCRIPT_DATASET: write}
+            self.exists = True
 
     @rule()
     def clear_the_cache(self):
         persistence.forget_state(self.root)
-        self.exists = self.ids = False
+        self.exists = False
+        self.ids = self.view = None
         self.annotations = {}
         self.datasets = {}
 
 
+# The weekly `thorough` profile draws more sequences than a PR's run.
 _MODEL_SETTINGS = settings(
-    max_examples=150,
+    max_examples=max(150, settings.default.max_examples * 3 // 2),
     stateful_step_count=25,
     deadline=None,
     suppress_health_check=[HealthCheck.too_slow],
@@ -395,4 +459,87 @@ def test_merging_without_an_edit_on_one_side_keeps_the_other(base, edited):
     assert (
         _store_of(merge(_payload_of(base), _payload_of(edited), _payload_of(base)))
         == edited
+    )
+
+
+def _replay(machine: AnnotatingTabs, *steps) -> None:
+    """Run ``steps`` on ``machine``, each followed by every invariant."""
+    try:
+        for step in steps:
+            step()
+            machine.the_manifest_parses_and_names_only_files_that_exist()
+            machine.a_fresh_session_restores_the_model()
+    finally:
+        machine.teardown()
+
+
+def test_a_tab_that_read_a_dataset_before_it_was_written_again_is_stale():
+    """A is dropped and added again, by name the same dataset: a tab that
+    read the first A must not write its tables over the second."""
+    cache = RecoveryCache()
+    one: list[_Tab] = []
+    two: list[_Tab] = []
+    _replay(
+        cache,
+        lambda: one.append(cache.first_tab()),
+        lambda: cache.add_or_drop_a_dataset(one[0], "A"),
+        lambda: cache.save(one[0]),
+        lambda: two.append(cache.another_tab()),
+        lambda: cache.add_or_drop_a_dataset(one[0], "A"),
+        lambda: cache.save(one[0]),
+        lambda: cache.add_or_drop_a_dataset(one[0], "A"),
+        lambda: cache.save(one[0]),
+        lambda: cache.annotate_a_trial(two[0], _ENTRIES[0]),
+        lambda: cache.save(two[0]),
+    )
+
+
+def test_a_dropped_dataset_takes_its_share_id_with_it():
+    """Removing a dataset forgets its share ID, so a tab that opened before
+    the add and the removal saves as if neither had happened."""
+    cache = RecoveryCache()
+    tabs: list[_Tab] = []
+    _replay(
+        cache,
+        lambda: tabs.append(cache.first_tab()),
+        cache.a_script_stores_or_removes_a_dataset,
+        lambda: cache.reload(tabs[0]),
+        lambda: cache.add_or_drop_a_dataset(tabs[0], "A"),
+        lambda: cache.add_or_drop_a_dataset(tabs[0], "A"),
+        lambda: tabs.append(cache.another_tab()),
+        lambda: cache.save(tabs[0]),
+        lambda: cache.save(tabs[1]),
+    )
+
+
+def test_a_view_setting_is_each_tabs_own():
+    """Another tab's saved view setting doesn't make this tab's save stale."""
+    cache = AnnotatingTabs()
+    tabs: list[_Tab] = []
+    _replay(
+        cache,
+        lambda: tabs.append(cache.first_tab()),
+        lambda: tabs.append(cache.another_tab()),
+        lambda: cache.change_the_view(tabs[0], _VIEW_VALUES[0]),
+        lambda: cache.save(tabs[0]),
+        lambda: cache.annotate_a_trial(tabs[1], _ENTRIES[1]),
+        lambda: cache.save(tabs[1]),
+    )
+
+
+def test_a_tab_that_read_a_dataset_before_an_edit_is_stale():
+    """✏️ Edit dataset keeps the name and the share ID: a tab that read the
+    tables before the edit must not write them back over it."""
+    cache = RecoveryCache()
+    tabs: list[_Tab] = []
+    _replay(
+        cache,
+        lambda: tabs.append(cache.first_tab()),
+        lambda: cache.add_or_drop_a_dataset(tabs[0], "A"),
+        lambda: cache.save(tabs[0]),
+        lambda: tabs.append(cache.another_tab()),
+        lambda: cache.edit_a_dataset(tabs[0], "A"),
+        lambda: cache.save(tabs[0]),
+        lambda: cache.annotate_a_trial(tabs[1], _ENTRIES[0]),
+        lambda: cache.save(tabs[1]),
     )

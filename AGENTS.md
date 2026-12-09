@@ -547,8 +547,9 @@ What else fails when a surface is missed:
 - `tests/test_widget_bounds.py`: a control's range differs from the link's
   clamp;
 - `tests/test_url_garbage.py`: a menu value a link would drop;
-- `tests/test_wire_golden.py`: a released link, settings file or cache that no
-  longer restores;
+- `tests/test_wire_golden.py`: a released link, settings file or cache, or a
+  captured annotations file, designs file or recipe, that no longer restores,
+  or an export bundle whose files or columns changed;
 - `tests/test_shape_matrix.py`: a data shape that misses a surface.
 
 ## Gotchas

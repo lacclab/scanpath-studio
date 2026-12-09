@@ -1,0 +1,1295 @@
+{
+ "export_bundle": {
+  "columns_json": {
+   "csv_files": {
+    "per_trial/l37_273__l37_273_2_2_2_Adv/screens/screen-002-Paragraph/fixations.csv": "1",
+    "per_trial/l37_273__l37_273_2_2_2_Adv/screens/screen-002-Paragraph/measures.csv": "2"
+   },
+   "csv_missing_values": {
+    "empty_field": "missing",
+    "text": "An empty string and a missing string share the same CSV representation.",
+    "zero": "observed zero"
+   },
+   "csv_schemas": {
+    "1": [
+     {
+      "canonical": "participant_id",
+      "column": "participant_id",
+      "identifier": true,
+      "r_type": "character",
+      "unit": null
+     },
+     {
+      "canonical": "trial_id",
+      "column": "unique_trial_id",
+      "identifier": true,
+      "r_type": "character",
+      "unit": null
+     },
+     {
+      "canonical": "text_id",
+      "column": "unique_paragraph_id",
+      "identifier": true,
+      "r_type": "character",
+      "unit": null
+     },
+     {
+      "canonical": "screen_id",
+      "column": "part",
+      "identifier": true,
+      "r_type": "character",
+      "unit": null
+     },
+     {
+      "canonical": "screen_index",
+      "column": "screen_index",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "x",
+      "column": "CURRENT_FIX_X",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": "px"
+     },
+     {
+      "canonical": "y",
+      "column": "CURRENT_FIX_Y",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": "px"
+     },
+     {
+      "canonical": "duration_ms",
+      "column": "CURRENT_FIX_DURATION",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": "ms"
+     },
+     {
+      "canonical": "timestamp_ms",
+      "column": "CURRENT_FIX_START",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": "ms"
+     },
+     {
+      "canonical": "fixation_id",
+      "column": "CURRENT_FIX_INDEX",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "screen_fixation_id",
+      "column": "screen_fixation_id",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "word_id",
+      "column": "CURRENT_FIX_INTEREST_AREA_ID",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "TRIAL_INDEX",
+      "column": "TRIAL_INDEX",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "trial_index",
+      "column": "trial_index",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "article_batch",
+      "column": "article_batch",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "article_id",
+      "column": "article_id",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "difficulty_level",
+      "column": "difficulty_level",
+      "identifier": false,
+      "r_type": "character",
+      "unit": null
+     },
+     {
+      "canonical": "article_title",
+      "column": "article_title",
+      "identifier": false,
+      "r_type": "character",
+      "unit": null
+     },
+     {
+      "canonical": "question",
+      "column": "question",
+      "identifier": false,
+      "r_type": "character",
+      "unit": null
+     },
+     {
+      "canonical": "selected_answer",
+      "column": "selected_answer",
+      "identifier": false,
+      "r_type": "character",
+      "unit": null
+     },
+     {
+      "canonical": "is_correct",
+      "column": "is_correct",
+      "identifier": false,
+      "r_type": "logical",
+      "unit": null
+     },
+     {
+      "canonical": "repeated_reading_trial",
+      "column": "repeated_reading_trial",
+      "identifier": false,
+      "r_type": "logical",
+      "unit": null
+     },
+     {
+      "canonical": "question_preview",
+      "column": "question_preview",
+      "identifier": false,
+      "r_type": "logical",
+      "unit": null
+     },
+     {
+      "canonical": "saccade_type",
+      "column": "NEXT_SAC_DIRECTION",
+      "identifier": false,
+      "r_type": "character",
+      "unit": null
+     },
+     {
+      "canonical": "next_saccade_amplitude_deg",
+      "column": "NEXT_SAC_AMPLITUDE",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": "degrees"
+     },
+     {
+      "canonical": "eye",
+      "column": "EYE_TRACKED",
+      "identifier": false,
+      "r_type": "character",
+      "unit": null
+     },
+     {
+      "canonical": "image_path",
+      "column": "image_path",
+      "identifier": false,
+      "r_type": "character",
+      "unit": null
+     },
+     {
+      "canonical": "image_x",
+      "column": "image_x",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "image_y",
+      "column": "image_y",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "order_in_trial",
+      "column": "order_in_trial",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "order_in_screen",
+      "column": "order_in_screen",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     }
+    ],
+    "2": [
+     {
+      "canonical": "participant_id",
+      "column": "participant_id",
+      "identifier": true,
+      "r_type": "character",
+      "unit": null
+     },
+     {
+      "canonical": "trial_id",
+      "column": "unique_trial_id",
+      "identifier": true,
+      "r_type": "character",
+      "unit": null
+     },
+     {
+      "canonical": "text_id",
+      "column": "unique_paragraph_id",
+      "identifier": true,
+      "r_type": "character",
+      "unit": null
+     },
+     {
+      "canonical": "screen_id",
+      "column": "part",
+      "identifier": true,
+      "r_type": "character",
+      "unit": null
+     },
+     {
+      "canonical": "screen_index",
+      "column": "screen_index",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "word_id",
+      "column": "IA_ID",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "text",
+      "column": "IA_LABEL",
+      "identifier": false,
+      "r_type": "character",
+      "unit": null
+     },
+     {
+      "canonical": "line_idx",
+      "column": "line_idx",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "x",
+      "column": "IA_LEFT",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": "px"
+     },
+     {
+      "canonical": "y",
+      "column": "IA_TOP",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": "px"
+     },
+     {
+      "canonical": "width",
+      "column": "width",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": "px"
+     },
+     {
+      "canonical": "height",
+      "column": "height",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": "px"
+     },
+     {
+      "canonical": "first_fixation_ms",
+      "column": "IA_FIRST_FIXATION_DURATION",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": "ms"
+     },
+     {
+      "canonical": "total_fixation_duration_ms",
+      "column": "IA_DWELL_TIME",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": "ms"
+     },
+     {
+      "canonical": "first_pass_gaze_duration_ms",
+      "column": "IA_FIRST_RUN_DWELL_TIME",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": "ms"
+     },
+     {
+      "canonical": "second_pass_duration_ms",
+      "column": "IA_SECOND_RUN_DWELL_TIME",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": "ms"
+     },
+     {
+      "canonical": "higher_pass_fixation_duration_ms",
+      "column": "higher_pass_fixation_duration_ms",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "last_run_dwell_time_ms",
+      "column": "IA_LAST_RUN_DWELL_TIME",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "n_fixations",
+      "column": "IA_FIXATION_COUNT",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "skip_flag",
+      "column": "IA_SKIP",
+      "identifier": false,
+      "r_type": "logical",
+      "unit": null
+     },
+     {
+      "canonical": "number_of_regressions_in",
+      "column": "IA_REGRESSION_IN_COUNT",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "regression_in_count",
+      "column": "regression_in_count",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "regression_out_count",
+      "column": "IA_REGRESSION_OUT_COUNT",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "regression_in_flag",
+      "column": "IA_REGRESSION_IN",
+      "identifier": false,
+      "r_type": "logical",
+      "unit": null
+     },
+     {
+      "canonical": "regression_out_flag",
+      "column": "IA_REGRESSION_OUT",
+      "identifier": false,
+      "r_type": "logical",
+      "unit": null
+     },
+     {
+      "canonical": "regression_path_duration_ms",
+      "column": "IA_REGRESSION_PATH_DURATION",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": "ms"
+     },
+     {
+      "canonical": "trial_dwell_time_ms",
+      "column": "TRIAL_DWELL_TIME",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "trial_fixation_count",
+      "column": "TRIAL_FIXATION_COUNT",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "trial_ia_count",
+      "column": "TRIAL_IA_COUNT",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "word_length",
+      "column": "word_length",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "word_length_no_punctuation",
+      "column": "word_length_no_punctuation",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "gpt2_surprisal",
+      "column": "gpt2_surprisal",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "wordfreq_frequency",
+      "column": "wordfreq_frequency",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "subtlex_frequency",
+      "column": "subtlex_frequency",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "universal_pos",
+      "column": "universal_pos",
+      "identifier": false,
+      "r_type": "character",
+      "unit": null
+     },
+     {
+      "canonical": "ptb_pos",
+      "column": "ptb_pos",
+      "identifier": false,
+      "r_type": "character",
+      "unit": null
+     },
+     {
+      "canonical": "reduced_pos",
+      "column": "Reduced_POS",
+      "identifier": false,
+      "r_type": "character",
+      "unit": null
+     },
+     {
+      "canonical": "dependency_relation",
+      "column": "dependency_relation",
+      "identifier": false,
+      "r_type": "character",
+      "unit": null
+     },
+     {
+      "canonical": "morphological_features",
+      "column": "morphological_features",
+      "identifier": false,
+      "r_type": "character",
+      "unit": null
+     },
+     {
+      "canonical": "entity_type",
+      "column": "entity_type",
+      "identifier": false,
+      "r_type": "character",
+      "unit": null
+     },
+     {
+      "canonical": "head_word_index",
+      "column": "head_word_index",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "distance_to_head",
+      "column": "distance_to_head",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "TRIAL_INDEX",
+      "column": "TRIAL_INDEX",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "trial_index",
+      "column": "trial_index",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "article_batch",
+      "column": "article_batch",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "article_id",
+      "column": "article_id",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "difficulty_level",
+      "column": "difficulty_level",
+      "identifier": false,
+      "r_type": "character",
+      "unit": null
+     },
+     {
+      "canonical": "article_title",
+      "column": "article_title",
+      "identifier": false,
+      "r_type": "character",
+      "unit": null
+     },
+     {
+      "canonical": "question",
+      "column": "question",
+      "identifier": false,
+      "r_type": "character",
+      "unit": null
+     },
+     {
+      "canonical": "question_preview",
+      "column": "question_preview",
+      "identifier": false,
+      "r_type": "logical",
+      "unit": null
+     },
+     {
+      "canonical": "selected_answer",
+      "column": "selected_answer",
+      "identifier": false,
+      "r_type": "character",
+      "unit": null
+     },
+     {
+      "canonical": "is_correct",
+      "column": "is_correct",
+      "identifier": false,
+      "r_type": "logical",
+      "unit": null
+     },
+     {
+      "canonical": "repeated_reading_trial",
+      "column": "repeated_reading_trial",
+      "identifier": false,
+      "r_type": "logical",
+      "unit": null
+     },
+     {
+      "canonical": "critical_span_indices",
+      "column": "critical_span_indices",
+      "identifier": false,
+      "r_type": "character",
+      "unit": null
+     },
+     {
+      "canonical": "distractor_span_indices",
+      "column": "distractor_span_indices",
+      "identifier": false,
+      "r_type": "character",
+      "unit": null
+     },
+     {
+      "canonical": "aspan_ind_start",
+      "column": "aspan_ind_start",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "aspan_ind_end",
+      "column": "aspan_ind_end",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "dspan_ind_start",
+      "column": "dspan_ind_start",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "dspan_ind_end",
+      "column": "dspan_ind_end",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "is_in_aspan",
+      "column": "is_in_aspan",
+      "identifier": false,
+      "r_type": "logical",
+      "unit": null
+     },
+     {
+      "canonical": "is_in_dspan",
+      "column": "is_in_dspan",
+      "identifier": false,
+      "r_type": "logical",
+      "unit": null
+     },
+     {
+      "canonical": "image_path",
+      "column": "image_path",
+      "identifier": false,
+      "r_type": "character",
+      "unit": null
+     },
+     {
+      "canonical": "image_x",
+      "column": "image_x",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "image_y",
+      "column": "image_y",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "stimulus_font_px",
+      "column": "stimulus_font_px",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "stimulus_font_family",
+      "column": "stimulus_font_family",
+      "identifier": false,
+      "r_type": "character",
+      "unit": null
+     },
+     {
+      "canonical": "right_to_left",
+      "column": "right_to_left",
+      "identifier": false,
+      "r_type": "logical",
+      "unit": null
+     }
+    ]
+   },
+   "schema": 1,
+   "tables": {
+    "fixations": [
+     {
+      "canonical": "participant_id",
+      "column": "participant_id",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "participant_id"
+      ]
+     },
+     {
+      "canonical": "trial_id",
+      "column": "unique_trial_id",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "unique_trial_id"
+      ]
+     },
+     {
+      "canonical": "text_id",
+      "column": "unique_paragraph_id",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "unique_paragraph_id"
+      ]
+     },
+     {
+      "canonical": "screen_id",
+      "column": "part",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "part"
+      ]
+     },
+     {
+      "canonical": "screen_index",
+      "column": "screen_index",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "screen_index"
+      ]
+     },
+     {
+      "canonical": "x",
+      "column": "CURRENT_FIX_X",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "CURRENT_FIX_X"
+      ]
+     },
+     {
+      "canonical": "y",
+      "column": "CURRENT_FIX_Y",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "CURRENT_FIX_Y"
+      ]
+     },
+     {
+      "canonical": "duration_ms",
+      "column": "CURRENT_FIX_DURATION",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "CURRENT_FIX_DURATION"
+      ]
+     },
+     {
+      "canonical": "timestamp_ms",
+      "column": "CURRENT_FIX_START",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "CURRENT_FIX_START"
+      ]
+     },
+     {
+      "canonical": "fixation_id",
+      "column": "CURRENT_FIX_INDEX",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "CURRENT_FIX_INDEX"
+      ]
+     },
+     {
+      "canonical": "word_id",
+      "column": "CURRENT_FIX_INTEREST_AREA_ID",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "CURRENT_FIX_INTEREST_AREA_ID"
+      ]
+     },
+     {
+      "canonical": "saccade_type",
+      "column": "NEXT_SAC_DIRECTION",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "NEXT_SAC_DIRECTION"
+      ]
+     },
+     {
+      "canonical": "next_saccade_amplitude_deg",
+      "column": "NEXT_SAC_AMPLITUDE",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "NEXT_SAC_AMPLITUDE"
+      ]
+     },
+     {
+      "canonical": "eye",
+      "column": "EYE_TRACKED",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "EYE_TRACKED"
+      ]
+     }
+    ],
+    "words": [
+     {
+      "canonical": "participant_id",
+      "column": "participant_id",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "participant_id"
+      ]
+     },
+     {
+      "canonical": "trial_id",
+      "column": "unique_trial_id",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "unique_trial_id"
+      ]
+     },
+     {
+      "canonical": "text_id",
+      "column": "unique_paragraph_id",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "unique_paragraph_id"
+      ]
+     },
+     {
+      "canonical": "screen_id",
+      "column": "part",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "part"
+      ]
+     },
+     {
+      "canonical": "screen_index",
+      "column": "screen_index",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "screen_index"
+      ]
+     },
+     {
+      "canonical": "word_id",
+      "column": "IA_ID",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "IA_ID"
+      ]
+     },
+     {
+      "canonical": "text",
+      "column": "IA_LABEL",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "IA_LABEL"
+      ]
+     },
+     {
+      "canonical": "line_idx",
+      "column": "line_idx",
+      "kind": "generated",
+      "note": "1, a single line",
+      "sources": []
+     },
+     {
+      "canonical": "x",
+      "column": "IA_LEFT",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "IA_LEFT"
+      ]
+     },
+     {
+      "canonical": "y",
+      "column": "IA_TOP",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "IA_TOP"
+      ]
+     },
+     {
+      "canonical": "width",
+      "column": "width",
+      "kind": "converted",
+      "note": "IA_RIGHT \u2212 IA_LEFT",
+      "sources": [
+       "IA_RIGHT",
+       "IA_LEFT"
+      ]
+     },
+     {
+      "canonical": "height",
+      "column": "height",
+      "kind": "converted",
+      "note": "IA_BOTTOM \u2212 IA_TOP",
+      "sources": [
+       "IA_BOTTOM",
+       "IA_TOP"
+      ]
+     },
+     {
+      "canonical": "first_fixation_ms",
+      "column": "IA_FIRST_FIXATION_DURATION",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "IA_FIRST_FIXATION_DURATION"
+      ]
+     },
+     {
+      "canonical": "total_fixation_duration_ms",
+      "column": "IA_DWELL_TIME",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "IA_DWELL_TIME"
+      ]
+     },
+     {
+      "canonical": "first_pass_gaze_duration_ms",
+      "column": "IA_FIRST_RUN_DWELL_TIME",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "IA_FIRST_RUN_DWELL_TIME"
+      ]
+     },
+     {
+      "canonical": "second_pass_duration_ms",
+      "column": "IA_SECOND_RUN_DWELL_TIME",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "IA_SECOND_RUN_DWELL_TIME"
+      ]
+     },
+     {
+      "canonical": "higher_pass_fixation_duration_ms",
+      "column": "higher_pass_fixation_duration_ms",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "IA_SECOND_RUN_DWELL_TIME"
+      ]
+     },
+     {
+      "canonical": "last_run_dwell_time_ms",
+      "column": "IA_LAST_RUN_DWELL_TIME",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "IA_LAST_RUN_DWELL_TIME"
+      ]
+     },
+     {
+      "canonical": "n_fixations",
+      "column": "IA_FIXATION_COUNT",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "IA_FIXATION_COUNT"
+      ]
+     },
+     {
+      "canonical": "skip_flag",
+      "column": "IA_SKIP",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "IA_SKIP"
+      ]
+     },
+     {
+      "canonical": "number_of_regressions_in",
+      "column": "IA_REGRESSION_IN_COUNT",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "IA_REGRESSION_IN_COUNT"
+      ]
+     },
+     {
+      "canonical": "regression_in_count",
+      "column": "regression_in_count",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "IA_REGRESSION_IN_COUNT"
+      ]
+     },
+     {
+      "canonical": "regression_out_count",
+      "column": "IA_REGRESSION_OUT_COUNT",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "IA_REGRESSION_OUT_COUNT"
+      ]
+     },
+     {
+      "canonical": "regression_in_flag",
+      "column": "IA_REGRESSION_IN",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "IA_REGRESSION_IN"
+      ]
+     },
+     {
+      "canonical": "regression_out_flag",
+      "column": "IA_REGRESSION_OUT",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "IA_REGRESSION_OUT"
+      ]
+     },
+     {
+      "canonical": "regression_path_duration_ms",
+      "column": "IA_REGRESSION_PATH_DURATION",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "IA_REGRESSION_PATH_DURATION"
+      ]
+     },
+     {
+      "canonical": "trial_dwell_time_ms",
+      "column": "TRIAL_DWELL_TIME",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "TRIAL_DWELL_TIME"
+      ]
+     },
+     {
+      "canonical": "trial_fixation_count",
+      "column": "TRIAL_FIXATION_COUNT",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "TRIAL_FIXATION_COUNT"
+      ]
+     },
+     {
+      "canonical": "trial_ia_count",
+      "column": "TRIAL_IA_COUNT",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "TRIAL_IA_COUNT"
+      ]
+     },
+     {
+      "canonical": "reduced_pos",
+      "column": "Reduced_POS",
+      "kind": "mapped",
+      "note": "",
+      "sources": [
+       "Reduced_POS"
+      ]
+     }
+    ]
+   }
+  },
+  "index": [
+   {
+    "artifact": "readme",
+    "format": "md",
+    "path": "README.md",
+    "status": "written"
+   },
+   {
+    "artifact": "citation",
+    "format": "bib",
+    "path": "CITATION.bib",
+    "status": "written"
+   },
+   {
+    "artifact": "figure",
+    "format": "html",
+    "path": "per_trial/l37_273__l37_273_2_2_2_Adv/screens/screen-002-Paragraph/figure.html",
+    "status": "written"
+   },
+   {
+    "artifact": "plot_config",
+    "format": "json",
+    "path": "per_trial/l37_273__l37_273_2_2_2_Adv/screens/screen-002-Paragraph/plot_config.json",
+    "status": "written"
+   },
+   {
+    "artifact": "fixations",
+    "format": "csv",
+    "path": "per_trial/l37_273__l37_273_2_2_2_Adv/screens/screen-002-Paragraph/fixations.csv",
+    "status": "written"
+   },
+   {
+    "artifact": "measures",
+    "format": "csv",
+    "path": "per_trial/l37_273__l37_273_2_2_2_Adv/screens/screen-002-Paragraph/measures.csv",
+    "status": "written"
+   },
+   {
+    "artifact": "annotations",
+    "format": "json",
+    "path": "annotations.json",
+    "status": "written"
+   },
+   {
+    "artifact": "r_import",
+    "format": "R",
+    "path": "read_csv.R",
+    "status": "written"
+   },
+   {
+    "artifact": "columns",
+    "format": "json",
+    "path": "columns.json",
+    "status": "written"
+   }
+  ],
+  "index_columns": [
+   "path",
+   "artifact",
+   "format",
+   "participant_id",
+   "trial_id",
+   "screen_id",
+   "status",
+   "note",
+   "width_mm",
+   "height_mm",
+   "dpi"
+  ],
+  "members": [
+   "CITATION.bib",
+   "README.md",
+   "annotations.json",
+   "columns.json",
+   "index.csv",
+   "per_trial/l37_273__l37_273_2_2_2_Adv/screens/screen-002-Paragraph/figure.html",
+   "per_trial/l37_273__l37_273_2_2_2_Adv/screens/screen-002-Paragraph/fixations.csv",
+   "per_trial/l37_273__l37_273_2_2_2_Adv/screens/screen-002-Paragraph/measures.csv",
+   "per_trial/l37_273__l37_273_2_2_2_Adv/screens/screen-002-Paragraph/plot_config.json",
+   "read_csv.R"
+  ],
+  "table_columns": {
+   "per_trial/l37_273__l37_273_2_2_2_Adv/screens/screen-002-Paragraph/fixations.csv": [
+    "participant_id",
+    "unique_trial_id",
+    "unique_paragraph_id",
+    "part",
+    "screen_index",
+    "CURRENT_FIX_X",
+    "CURRENT_FIX_Y",
+    "CURRENT_FIX_DURATION",
+    "CURRENT_FIX_START",
+    "CURRENT_FIX_INDEX",
+    "screen_fixation_id",
+    "CURRENT_FIX_INTEREST_AREA_ID",
+    "TRIAL_INDEX",
+    "trial_index",
+    "article_batch",
+    "article_id",
+    "difficulty_level",
+    "article_title",
+    "question",
+    "selected_answer",
+    "is_correct",
+    "repeated_reading_trial",
+    "question_preview",
+    "NEXT_SAC_DIRECTION",
+    "NEXT_SAC_AMPLITUDE",
+    "EYE_TRACKED",
+    "image_path",
+    "image_x",
+    "image_y",
+    "order_in_trial",
+    "order_in_screen"
+   ],
+   "per_trial/l37_273__l37_273_2_2_2_Adv/screens/screen-002-Paragraph/measures.csv": [
+    "participant_id",
+    "unique_trial_id",
+    "unique_paragraph_id",
+    "part",
+    "screen_index",
+    "IA_ID",
+    "IA_LABEL",
+    "line_idx",
+    "IA_LEFT",
+    "IA_TOP",
+    "width",
+    "height",
+    "IA_FIRST_FIXATION_DURATION",
+    "IA_DWELL_TIME",
+    "IA_FIRST_RUN_DWELL_TIME",
+    "IA_SECOND_RUN_DWELL_TIME",
+    "higher_pass_fixation_duration_ms",
+    "IA_LAST_RUN_DWELL_TIME",
+    "IA_FIXATION_COUNT",
+    "IA_SKIP",
+    "IA_REGRESSION_IN_COUNT",
+    "regression_in_count",
+    "IA_REGRESSION_OUT_COUNT",
+    "IA_REGRESSION_IN",
+    "IA_REGRESSION_OUT",
+    "IA_REGRESSION_PATH_DURATION",
+    "TRIAL_DWELL_TIME",
+    "TRIAL_FIXATION_COUNT",
+    "TRIAL_IA_COUNT",
+    "word_length",
+    "word_length_no_punctuation",
+    "gpt2_surprisal",
+    "wordfreq_frequency",
+    "subtlex_frequency",
+    "universal_pos",
+    "ptb_pos",
+    "Reduced_POS",
+    "dependency_relation",
+    "morphological_features",
+    "entity_type",
+    "head_word_index",
+    "distance_to_head",
+    "TRIAL_INDEX",
+    "trial_index",
+    "article_batch",
+    "article_id",
+    "difficulty_level",
+    "article_title",
+    "question",
+    "question_preview",
+    "selected_answer",
+    "is_correct",
+    "repeated_reading_trial",
+    "critical_span_indices",
+    "distractor_span_indices",
+    "aspan_ind_start",
+    "aspan_ind_end",
+    "dspan_ind_start",
+    "dspan_ind_end",
+    "is_in_aspan",
+    "is_in_dspan",
+    "image_path",
+    "image_x",
+    "image_y",
+    "stimulus_font_px",
+    "stimulus_font_family",
+    "right_to_left"
+   ]
+  }
+ }
+}

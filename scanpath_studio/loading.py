@@ -331,7 +331,7 @@ class Cancel:
 
     label: str
     on_click: Callable[..., None]
-    args: tuple = ()
+    args: tuple[Any, ...] = ()
 
 
 def session_id() -> str:
@@ -490,7 +490,7 @@ class Card:
         self._reveal_class = reveal_class
         self._reveal_on_work = reveal_on_work
         self._task: progress.Task | None = None
-        self._token: contextvars.Token | None = None
+        self._token: contextvars.Token[progress.Task | None] | None = None
         self._ticker: _Ticker | None = None
         self._revealed = False
         self._revealed_at: float | None = None

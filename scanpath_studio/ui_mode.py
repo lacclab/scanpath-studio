@@ -10,7 +10,7 @@ that decide take plain mappings, so they need no Streamlit runtime.
 from __future__ import annotations
 
 from collections.abc import Mapping, MutableMapping
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from scanpath_studio.icons import ICONS
 from scanpath_studio.session_keys import (
@@ -125,7 +125,11 @@ def resolve_mode(param: object, cookie: object) -> str:
     return parse_mode(param) or parse_mode(cookie) or SIMPLE
 
 
-def seed_mode(session: MutableMapping, query_params: Mapping, cookies: Mapping) -> str:
+def seed_mode(
+    session: MutableMapping[Any, Any],
+    query_params: Mapping[str, Any],
+    cookies: Mapping[str, Any],
+) -> str:
     """Fix the session's mode on its first run and return it.
 
     A mode already in the session wins: the header switch writes it, and a
@@ -149,7 +153,10 @@ def seed_mode(session: MutableMapping, query_params: Mapping, cookies: Mapping) 
 
 
 def seed_simple_start(
-    session: MutableMapping, query_params: Mapping, *, restored: bool
+    session: MutableMapping[Any, Any],
+    query_params: Mapping[str, Any],
+    *,
+    restored: bool,
 ) -> None:
     """Open a fresh Essentials session on the playing replay.
 
@@ -203,7 +210,7 @@ def cookie_script(mode: str) -> str:
     )
 
 
-def has_link_params(query_params: Mapping) -> bool:
+def has_link_params(query_params: Mapping[str, Any]) -> bool:
     """Whether the URL asks to open a view, beyond its UI mode and wire version."""
     return any(key not in (PARAM_UI, "v") for key in query_params)
 

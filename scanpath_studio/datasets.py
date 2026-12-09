@@ -43,7 +43,7 @@ import zipfile
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 import truststore
@@ -398,7 +398,7 @@ def _read_potec_ias(root: Path, text_id: str) -> pd.DataFrame:
 def _potec_fixations(
     root: Path,
     texts: Iterable[str],
-    readers: Iterable | None = None,
+    readers: Iterable[Any] | None = None,
 ) -> pd.DataFrame:
     """Concatenated per-trial fixation files with reconstructed coordinates.
 
@@ -492,7 +492,7 @@ POTEC_MONITOR = (1680, 1050)
 def potec_raw_frames(
     root,
     *,
-    readers: Iterable | None = None,
+    readers: Iterable[Any] | None = None,
     texts: Iterable[str] | None = None,
     download: bool = False,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -519,7 +519,7 @@ def potec_raw_frames(
 def load_potec(
     root: str | Path,
     *,
-    readers: Iterable | None = None,
+    readers: Iterable[Any] | None = None,
     texts: Iterable[str] | None = None,
     download: bool = False,
     names: str = "source",
@@ -797,7 +797,7 @@ def _onestop_part_paths(
 _ONESTOP_REPORT_NAMES = {"ia": "interest-area", "fixations": "fixation"}
 
 
-def _normalize_onestop_parts(parts: Iterable[str] | None) -> list:
+def _normalize_onestop_parts(parts: Iterable[str] | None) -> list[str]:
     """Validate + order a requested parts selection (defaults to Paragraph)."""
     if not parts:
         return list(ONESTOP_DEFAULT_PARTS)
@@ -1373,7 +1373,7 @@ def _config_assignment(text: str, name: str) -> str | None:
     return match.group(1) if match else None
 
 
-def _config_pair(value, cast=float) -> tuple | None:
+def _config_pair(value, cast=float) -> tuple[Any, ...] | None:
     numbers = _config_numbers(value)
     return (cast(numbers[0]), cast(numbers[1])) if len(numbers) >= 2 else None
 
@@ -1393,7 +1393,7 @@ def multipleye_screen_from_texts(
     Either may be ``None``. A lab configuration that is not valid JSON counts as
     absent."""
     py = config_text or ""
-    lab: dict = {}
+    lab: dict[str, Any] = {}
     if lab_configuration_text:
         try:
             parsed = json.loads(lab_configuration_text)
@@ -1568,7 +1568,7 @@ _MULTIPLEYE_TRIAL_RE = re.compile(
 )
 
 
-def _multipleye_parse_filename(stem: str) -> dict | None:
+def _multipleye_parse_filename(stem: str) -> dict[str, Any] | None:
     """Parse a per-trial file stem into its identity parts, or ``None``."""
     match = _MULTIPLEYE_TRIAL_RE.match(stem)
     return match.groupdict() if match else None
@@ -1617,7 +1617,7 @@ def _multipleye_font_css(font_file: str) -> str:
     return f"'{human}', {tail}" if human else tail
 
 
-def _multipleye_char_boxes(chars: pd.DataFrame, group: list) -> pd.DataFrame:
+def _multipleye_char_boxes(chars: pd.DataFrame, group: list[Any]) -> pd.DataFrame:
     """Aggregate character AOI rows to one bounding box per ``group``.
 
     Emits *edge* columns (``left/right/top/bottom``) in the stimulus image's
@@ -1703,7 +1703,7 @@ def _multipleye_versions_path(root: Path) -> Path | None:
     )
 
 
-def _multipleye_layout_versions(frame: pd.DataFrame | None) -> dict:
+def _multipleye_layout_versions(frame: pd.DataFrame | None) -> dict[int, int]:
     """``{bare pid -> question-image layout version}`` from a versions table.
 
     ``stimulus_order_versions_*.csv`` has one row per ``version_number`` with an
@@ -1719,7 +1719,7 @@ def _multipleye_layout_versions(frame: pd.DataFrame | None) -> dict:
     return {int(p): int(v) for p, v in zip(pid[keep], version[keep])}
 
 
-def _multipleye_read_layout_versions(root: Path) -> dict:
+def _multipleye_read_layout_versions(root: Path) -> dict[int, int]:
     """Read the versions table under ``root`` (empty map when absent/unreadable)."""
     path = _multipleye_versions_path(root)
     if path is None:
@@ -1816,7 +1816,7 @@ def _multipleye_question_boxes_from_frame(
 
 
 def _stamp_multipleye_fixations(
-    df: pd.DataFrame, info: dict, *, kinds: tuple[str, ...] = ("reading",)
+    df: pd.DataFrame, info: dict[str, Any], *, kinds: tuple[str, ...] = ("reading",)
 ) -> pd.DataFrame:
     """Filter to the wanted screen kinds and stamp identity parsed from a filename.
 
@@ -1888,7 +1888,7 @@ def _multipleye_fixations(
         else ("reading",)
     )
 
-    def _wanted(path: Path) -> dict | None:
+    def _wanted(path: Path) -> dict[str, Any] | None:
         info = _multipleye_parse_filename(path.stem)
         if info is None:
             return None
@@ -2010,7 +2010,7 @@ MULTIPLEYE_FIX_SCHEMA = dict(
 )
 
 
-def multipleye_fix_schema(fixations: pd.DataFrame) -> dict:
+def multipleye_fix_schema(fixations: pd.DataFrame) -> dict[str, Any]:
     """The fixation schema matching a raw MultiplEYE fixation frame.
 
     The word index comes only with the ``scanpaths`` export, and the screen only
@@ -2038,7 +2038,7 @@ MULTIPLEYE_WORD_SCHEMA_PER_READER = dict(
 )
 
 
-def multipleye_word_schema(words: pd.DataFrame) -> dict:
+def multipleye_word_schema(words: pd.DataFrame) -> dict[str, Any]:
     """The word schema matching a raw MultiplEYE word frame's shape.
 
     Per-reader boxes (reading measures and/or question screens attached) carry a
@@ -2116,7 +2116,7 @@ def _multipleye_question_image_dir(root: Path) -> tuple[Path, str] | None:
     return None
 
 
-def _multipleye_questions_from_frame(qs: pd.DataFrame) -> dict:
+def _multipleye_questions_from_frame(qs: pd.DataFrame) -> dict[str, Any]:
     """``{stimulus -> JSON list of comprehension questions}`` from a questions
     frame (workbook sheet 0), joined by ``stimulus_name + "_" + stimulus_id``."""
     if (
@@ -2126,7 +2126,7 @@ def _multipleye_questions_from_frame(qs: pd.DataFrame) -> dict:
     ):
         return {}
     sort_cols = [c for c in ("condition_no", "question_no") if c in qs.columns]
-    out: dict = {}
+    out: dict[str, Any] = {}
     for (name, sid), group in qs.groupby(["stimulus_name", "stimulus_id"]):
         if sort_cols:
             group = group.sort_values(sort_cols)
@@ -2156,7 +2156,7 @@ def _multipleye_questions_from_frame(qs: pd.DataFrame) -> dict:
     return out
 
 
-def _multipleye_questions_by_stimulus(xlsx_path: Path) -> dict:
+def _multipleye_questions_by_stimulus(xlsx_path: Path) -> dict[str, Any]:
     """Read the comprehension workbook and return ``{stimulus -> questions JSON}``.
 
     Comprehension questions are optional enrichment, a per-stimulus JSON
@@ -2247,7 +2247,7 @@ def _merge_multipleye_participant_meta(
 def _multipleye_read_reading_measures(
     root: Path,
     sessions: Iterable[str] | None,
-    stim_namemap: dict,
+    stim_namemap: dict[str, Any],
 ) -> pd.DataFrame:
     """Per-(reader, page, word) reading measures, columns renamed to IA_*.
 
@@ -2347,7 +2347,7 @@ def _multipleye_rm_frame(path: Path) -> pd.DataFrame | None:
 
 
 def _multipleye_rm_files(
-    base: Path, sessions: Iterable[str] | None, stim_namemap: dict
+    base: Path, sessions: Iterable[str] | None, stim_namemap: dict[str, Any]
 ) -> dict[tuple[str, str], list[tuple[bool, int, Path]]]:
     """``{(session, stimulus): [(practice, trial number, path), …]}``: every
     reading-measures file of each reader and stimulus in this load."""
@@ -2399,7 +2399,7 @@ def _multipleye_words_per_reader(
 
 
 def _multipleye_question_word_boxes(
-    aoi_source, fixations: pd.DataFrame, versions: dict
+    aoi_source, fixations: pd.DataFrame, versions: dict[int, int]
 ) -> pd.DataFrame:
     """Per-(reader, stimulus) question-screen word boxes.
 
@@ -2426,8 +2426,8 @@ def _multipleye_question_word_boxes(
     # DISTINCT layout version to every participant, so a per-(stimulus, version)
     # box cache almost never hits — but the file it parses is per stimulus and is
     # the expensive part (~15 MB each), so that read is memoized separately.
-    files: dict = {}
-    cache: dict = {}
+    files: dict[str, Any] = {}
+    cache: dict[tuple[str, Any], pd.DataFrame] = {}
     frames = []
     for (reader, stimulus), group in wanted.groupby(
         ["participant_id", "stimulus"], sort=False
@@ -2535,7 +2535,9 @@ def _multipleye_apply_screen_order(
     return words, fixations
 
 
-def _multipleye_stamp_questions(df: pd.DataFrame, questions: dict) -> pd.DataFrame:
+def _multipleye_stamp_questions(
+    df: pd.DataFrame, questions: dict[str, Any]
+) -> pd.DataFrame:
     """Stamp the per-stimulus comprehension-questions JSON onto a frame."""
     if df.empty or not questions or "stimulus" not in df.columns:
         return df
@@ -2567,7 +2569,7 @@ def _multipleye_stamp_image_path(
 
 
 def _multipleye_stamp_question_image_path(
-    df: pd.DataFrame, image_dir: Path, lang: str, versions: dict
+    df: pd.DataFrame, image_dir: Path, lang: str, versions: dict[int, int]
 ) -> pd.DataFrame:
     """Fill ``image_path`` for question screens from the reader's layout version.
 
@@ -2640,8 +2642,8 @@ def multipleye_inventory(
         base = root / next(
             (s for s in MULTIPLEYE_FIXATION_SOURCES if (root / s).is_dir()), ""
         )
-    sessions: set = set()
-    stimuli: set = set()
+    sessions: set[str] = set()
+    stimuli: set[str] = set()
     if base.is_dir():
         for session_dir in (p for p in base.iterdir() if p.is_dir()):
             for path in session_dir.glob("*.csv"):
@@ -2894,7 +2896,7 @@ def _multipleye_fixations_from_frame(
 
     if SOURCE_FILE_COLUMN not in fixations_df.columns:
         return pd.DataFrame()
-    groups: dict = {}
+    groups: dict[Any, Any] = {}
     for stem, group in fixations_df.groupby(SOURCE_FILE_COLUMN, sort=False):
         # A shared file name is qualified in its label (`data.source_labels`).
         info = _multipleye_parse_filename(source_file_name(stem))
@@ -2981,12 +2983,12 @@ def multipleye_frames_from_uploads(
         )
 
     # CamelCase canonical per lowercased stimulus, taken from the fixations.
-    casemap: dict = {}
+    casemap: dict[str, Any] = {}
     for stim in fixations["stimulus"].unique():
         casemap.setdefault(str(stim).lower(), str(stim))
 
     frames = []
-    question_aoi: dict = {}
+    question_aoi: dict[str, Any] = {}
     versions = _multipleye_layout_versions(versions_df)
     for stem, group in aoi_df.groupby(SOURCE_FILE_COLUMN, sort=False):
         stem = source_file_name(stem)

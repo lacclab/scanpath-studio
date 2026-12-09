@@ -7,6 +7,7 @@ import math
 from collections.abc import Callable, Generator
 from concurrent.futures import CancelledError
 from contextlib import contextmanager, suppress
+from typing import Any
 
 from anyio.from_thread import start_blocking_portal
 from kaleido import Kaleido
@@ -21,7 +22,7 @@ _MAX_BROWSER_FIGURES = 256
 _BROWSER_TIMEOUT = 90
 
 
-def _page_pixels(fig: Figure, opts: dict) -> int:
+def _page_pixels(fig: Figure, opts: dict[str, Any]) -> int:
     """Charge an embedded image, a dense plot or a WebGL scene a whole page."""
     pixels = math.ceil(opts["width"] * opts["height"] * opts["scale"] ** 2)
     if pixels >= MAX_RGBA_PIXELS or fig.layout.images:
@@ -58,7 +59,7 @@ class _BulkBrowser(Kaleido):
         self._tab = tab
         await self.tabs_ready.put(tab)
 
-    async def draw(self, fig: Figure, opts: dict) -> bytes:
+    async def draw(self, fig: Figure, opts: dict[str, Any]) -> bytes:
         pixels = _page_pixels(fig, opts)
         fmt = opts["format"]
         if self._tab is not None:
@@ -87,7 +88,9 @@ class _BulkBrowser(Kaleido):
 
 
 @contextmanager
-def bulk_renderer(browser_path: str) -> Generator[Callable[[Figure, dict], bytes]]:
+def bulk_renderer(
+    browser_path: str,
+) -> Generator[Callable[[Figure, dict[str, Any]], bytes]]:
     """Yield a synchronous draw call, including for callers running an event loop."""
 
     async def start():

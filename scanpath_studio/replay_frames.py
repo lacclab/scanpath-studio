@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from bisect import bisect_right
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -137,8 +138,8 @@ def sample_clocks(specs, samples_by_side, *, bounds_only=False):
 
 
 def reading(
-    spec: dict,
-    slots: dict,
+    spec: dict[str, Any],
+    slots: dict[int, int],
     *,
     redact: bool,
     comparing: bool,
@@ -147,7 +148,7 @@ def reading(
     order_colors: tuple[str, str] | None = None,
     grow_start: float = DEFAULT_GROW_START,
     fade_opacity: float = DEFAULT_FADE_OPACITY,
-) -> dict:
+) -> dict[str, Any]:
     """Trace positions and recorded details for stepping through one reading."""
     from .measures import assign_fixations_to_words
 
@@ -208,7 +209,7 @@ def reading(
     return run
 
 
-def growth(run: dict, i: int, time_ms: float) -> float:
+def growth(run: dict[str, Any], i: int, time_ms: float) -> float:
     """How far fixation ``i`` has grown at ``time_ms``: its elapsed share of its
     own duration, from the run's ``grow_start`` to 1."""
     duration = run["durations"][i] if i < len(run["durations"]) else None
@@ -218,7 +219,9 @@ def growth(run: dict, i: int, time_ms: float) -> float:
     return min(1.0, max(start, (time_ms - run["times"][i]) / duration))
 
 
-def _restyle_trail(trace: dict, i: int, frac: float, *, fade: float | None) -> dict:
+def _restyle_trail(
+    trace: dict[str, Any], i: int, frac: float, *, fade: float | None
+) -> dict[str, Any]:
     """The trail with fixation ``i`` grown to ``frac`` of its size and, with a
     ``fade`` share, every earlier fixation at that share of its opacity. One
     size for every point (a flag highlight's) is spread to one per point. A
@@ -229,7 +232,7 @@ def _restyle_trail(trace: dict, i: int, frac: float, *, fade: float | None) -> d
         sizes = [sizes] * len(trace["x"])
     if not isinstance(sizes, list):
         return trace
-    changes: dict = {}
+    changes: dict[str, Any] = {}
     if frac < 1.0:
         sizes = list(sizes)
         sizes[i] = sizes[i] * frac
@@ -307,7 +310,9 @@ def _sample_frame(run, time_ms):
     return trace
 
 
-def at_time(terminal: dict, readings: list[dict], time_ms: float, name: str) -> dict:
+def at_time(
+    terminal: dict[str, Any], readings: list[dict[str, Any]], time_ms: float, name: str
+) -> dict[str, Any]:
     """Reveal only the coordinates reached by this time, retaining every trace style."""
     if not terminal.get("data"):
         return {**terminal, "name": name}
@@ -342,7 +347,7 @@ def at_time(terminal: dict, readings: list[dict], time_ms: float, name: str) -> 
     return {"name": name, "traces": terminal["traces"], "data": data}
 
 
-def expand_figure(figure: dict) -> dict:
+def expand_figure(figure: dict[str, Any]) -> dict[str, Any]:
     """Materialize every native Plotly frame from a compact replay."""
     layout = figure.get("layout", {})
     meta = layout.get("meta") or {}

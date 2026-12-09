@@ -2184,6 +2184,7 @@ _VIZ_FIELDS = (
     "raw_gaze_color",
     "raw_gaze_marker_size",
     "raw_gaze_opacity",
+    "show_raw_gaze_legend",
     "word_box_color",
     "word_box_line_opacity",
     "word_box_fill_color",
@@ -5763,6 +5764,8 @@ def _plan_replay(
         # B's flags only matter to a replay that draws B — the same rule
         # as `fixations_b` below, so a lone replay's key never carries them.
         **({} if dual else {"fixation_flags_b": None}),
+        # Two readings name their samples with `show_legend` instead.
+        **({"show_raw_gaze_legend": False} if dual else {}),
         # A co-animation wears `style_a` / `style_b` (the rail always fills
         # every key), so the figure-wide look is never read — pinned, it can't
         # split the key over a value last set in another mode.

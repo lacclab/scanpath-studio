@@ -54,6 +54,7 @@ GLOBAL_FADE_OPACITY = "global_fade_opacity"
 GLOBAL_RAW_GAZE_COLOR = "global_raw_gaze_color"
 GLOBAL_RAW_GAZE_MARKER_SIZE = "global_raw_gaze_marker_size"
 GLOBAL_RAW_GAZE_OPACITY = "global_raw_gaze_opacity"
+GLOBAL_SHOW_RAW_GAZE_LEGEND = "global_show_raw_gaze_legend"
 # Each colour scale's bar — the fixations' and the heatmap's — has its own
 # switch and style.
 GLOBAL_SHOW_FIXATION_COLORBAR = "global_show_fixation_colorbar"

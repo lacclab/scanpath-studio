@@ -110,6 +110,7 @@ _SECTIONS = {
         color="raw_gaze_color",
         marker_size="raw_gaze_marker_size",
         opacity="raw_gaze_opacity",
+        legend="show_raw_gaze_legend",
     ),
     "compare_view": _fields(
         "", layout="layout", stimulus="compare_stimulus", legend="show_legend"

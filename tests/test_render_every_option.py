@@ -156,6 +156,7 @@ NON_DEFAULT = {
     "word_box_fill_color": "#888888",
     "word_box_fill_opacity": 0.3,
     "word_box_line_opacity": 0.4,
+    "show_raw_gaze_legend": True,
     "illustration_text": "Schematic",
     # The replay's own.
     "gaze_history": "trail",

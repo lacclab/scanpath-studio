@@ -3182,6 +3182,11 @@ def _restore_plot_config(
     ):
         if cfg_key in raw_gaze:
             put_float(raw_gaze[cfg_key], state_key, *_URL_BOUNDED[state_key], label)
+    if "legend" in raw_gaze:
+        try:
+            put("global_show_raw_gaze_legend", _coerce_bool(raw_gaze["legend"]))
+        except ValueError:
+            skipped.append("raw gaze legend")
 
     # ⬚ Word boxes' style. Absent in a config saved before the section had one,
     # which keeps the seeded defaults — additive, so no schema bump.

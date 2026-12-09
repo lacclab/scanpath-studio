@@ -244,7 +244,7 @@ a comparison it covers both scanpaths, each in its scanpath's color.
 dataset. With the bundled demo, `--sample-raw-gaze` draws the recorded samples
 for the selected reading. Add `--animate` to replay timestamped screen positions.
 The current point disappears during tracking loss unless you pass `--gaze-hold`.
-For a trail, use `--gaze-history trail --gaze-trail-ms 250`. For every position
+`--show-raw-gaze-legend` names the samples in the legend, which they leave out by default. For a trail, use `--gaze-history trail --gaze-trail-ms 250`. For every position
 reached so far, use `--gaze-history all`. Either history can use `--gaze-fade`.
 
 ```bash

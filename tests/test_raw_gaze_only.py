@@ -436,7 +436,7 @@ class TestApi:
         )
         fig = sps.animate_scanpath(raw_gaze=gaze, anim_grid_step_ms=5)
         assert [t.name for t in fig.data] == ["Raw gaze"]
-        assert fig.layout.legend.x <= 1 and fig.layout.legend.xanchor == "right"
+        assert not fig.data[0].showlegend
         assert list(fig.data[0].x) == [1]
         assert [list(frame.data[0].x) for frame in fig.frames] == [[1], [3], [4]]
         with pytest.raises(ValueError, match="timestamp"):
@@ -445,6 +445,22 @@ class TestApi:
         pid, tid = _key(raw_gaze)
         with pytest.raises(ValueError, match="no fixations to replay"):
             sps.animate_scanpath(words, None, pid, tid)
+
+    def test_the_raw_gaze_legend_entry_outlasts_tracking_loss(self, raw_gaze):
+        gaze = raw_gaze.iloc[:4].assign(
+            timestamp_ms=[100, 105, 110, 115], x=[1, None, None, 4], y=20
+        )
+        fig = sps.animate_scanpath(
+            raw_gaze=gaze, anim_grid_step_ms=5, show_raw_gaze_legend=True
+        )
+        entries = [i for i, t in enumerate(fig.data) if t.showlegend]
+        assert [fig.data[i].name for i in entries] == ["Raw gaze"]
+        # The frames empty the sample trace during the loss; the entry is a
+        # trace no frame touches, so Plotly keeps it in the legend.
+        assert [] in [list(frame.data[0].x) for frame in fig.frames]
+        assert not {i for frame in fig.frames for i in frame.traces} & set(entries)
+        assert fig.data[entries[0]].legendgroup == fig.data[0].legendgroup
+        assert fig.layout.legend.x <= 1 and fig.layout.legend.xanchor == "right"
 
     @pytest.mark.parametrize(
         ("mode", "hold", "expected"),

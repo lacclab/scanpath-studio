@@ -224,7 +224,7 @@ def test_comparison_link_reopens_both_uploads_from_the_recovery_cache(
 ):
     import pandas as pd
 
-    from scanpath_studio.constants import DATASET_ALIASES_KEY
+    from scanpath_studio.constants import DATASET_ALIASES_KEY, SUBTAB_SHARE
     from scanpath_studio.dataset_identity import DATASET_IDS_KEY
     from scanpath_studio.persistence import (
         PERSIST_ENV_VAR,
@@ -252,6 +252,8 @@ def test_comparison_link_reopens_both_uploads_from_the_recovery_cache(
     }
     sender.session_state["single_compare_toggle"] = True
     sender.session_state["cmp_dataset"] = "local-b"
+    # The link as copied from the open Share subtab, with the datasets' digests.
+    sender.session_state["single_subtab"] = SUBTAB_SHARE
     sender.run(timeout=90)
     assert not sender.exception, sender.exception
     query, notes = sender.session_state["_share_query_current"]
@@ -362,3 +364,68 @@ def test_legacy_same_dataset_comparison_overrides_the_previous_b(monkeypatch, tm
     selection = at.session_state["_share_selection"]["compare"]
     assert selection["source"] is None
     assert selection["trial_id"] == TRIAL
+
+
+def _drawn_share_links(at) -> list[str]:
+    """The Copy-link widgets in the element tree, open tab or not."""
+    found: list[str] = []
+
+    def walk(node) -> None:
+        text = str(getattr(node, "proto", ""))
+        if "sps-share-url" in text:
+            found.append(text)
+        children = getattr(node, "children", None)
+        for child in children.values() if isinstance(children, dict) else ():
+            walk(child)
+
+    walk(at._tree)
+    return found
+
+
+def test_a_closed_share_link_hashes_no_dataset_and_draws_nothing(monkeypatch):
+    """With Share closed, the link is built without the added datasets'
+    digests, which hash every table in full, and nothing is drawn that could
+    be copied without them. Opening Share reruns with both digests."""
+    import pandas as pd
+
+    from scanpath_studio import data
+    from scanpath_studio.constants import SUBTAB_SHARE
+    from scanpath_studio.synthetic import make_synthetic_fixations, make_synthetic_words
+
+    def dataset(trial):
+        return {
+            "words": make_synthetic_words().assign(trial_id=trial),
+            "fixations": make_synthetic_fixations().assign(trial_id=trial),
+            "raw_gaze": pd.DataFrame(),
+        }
+
+    a, b = dataset("reading A"), dataset("reading B")
+    digested: list = []
+    real = data.share_dataset_fingerprint
+
+    def counting(stored):
+        digested.append(stored)
+        return real(stored)
+
+    monkeypatch.setattr("scanpath_studio.url_state.share_dataset_fingerprint", counting)
+    at = AppTest.from_file(APP_SCRIPT)
+    at.session_state["_datasets"] = {"local-a": a, "local-b": b}
+    at.session_state["data_source_choice"] = "local-a"
+    at.session_state["single_compare_toggle"] = True
+    at.session_state["cmp_dataset"] = "local-b"
+    at.run(timeout=90)
+    assert not at.exception, at.exception
+    query = parse_qs(at.session_state["_share_query_current"][0])
+    assert "cmp_dataset" in query
+    assert "dataset_digest" not in query and "cmp_dataset_digest" not in query
+    assert digested == []
+    assert _drawn_share_links(at) == []
+
+    at.session_state["single_subtab"] = SUBTAB_SHARE
+    at.run(timeout=90)
+    assert not at.exception, at.exception
+    query = parse_qs(at.session_state["_share_query_current"][0])
+    assert query["dataset_digest"] == [real(a)]
+    assert query["cmp_dataset_digest"] == [real(b)]
+    (link,) = _drawn_share_links(at)
+    assert real(a) in link and real(b) in link

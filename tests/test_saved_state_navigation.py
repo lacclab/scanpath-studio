@@ -24,12 +24,13 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any, TypeAlias
 from urllib.parse import parse_qs, urlencode
 
 import pytest
 
-from scanpath_studio import controls, session_keys, tabs, url_state
+from scanpath_studio import controls, session_keys, tabs
 from scanpath_studio.constants import (
     _VIEW_CORPUS,
     _VIEW_DATA,
@@ -47,6 +48,7 @@ from scanpath_studio.figure_fields import FIELDS, Choice, Color
 from scanpath_studio.figure_style import PALETTES
 from scanpath_studio.link_fields import LINK_FIELDS, WireType
 from scanpath_studio.session_keys import CORPUS_GROUP_BY, CORPUS_SUBTAB, CorpusSection
+from scanpath_studio.settings_kinds import sanitize_session_value
 from tests.conftest import (
     APP_SCRIPT,
     NAV_KEY,
@@ -115,7 +117,7 @@ def _off_default(option, state_key: str, default) -> str | None:
     link's own parser accepts."""
     match option:
         case Choice(values=values):
-            parse = url_state._CHOICE_STATE_PARSERS.get(state_key, str)
+            parse = partial(sanitize_session_value, state_key)
             for value in reversed(values):
                 if value.casefold() == str(default).casefold():
                     continue

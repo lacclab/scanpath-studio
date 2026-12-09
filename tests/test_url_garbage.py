@@ -1,10 +1,10 @@
 """A hand-edited share link must never crash the app.
 
 Figure options outside their hard limits are skipped. Other bounded widgets clamp values on the way in
-(`url_state._URL_BOUNDED`), every colour param is read as ``#rrggbb`` or
+(`settings_kinds.BOUNDS`), every colour param is read as ``#rrggbb`` or
 dropped with the "Ignored the link's invalid …" notice (`_parse_hex_color`), and
 every param whose control offers a closed set of options is checked against
-that set (`_CHOICE_STATE_PARSERS`, the recovery cache's rule too). Without
+that set (its `settings_kinds.Choice`, the recovery cache's rule too). Without
 a bound, ``?raw_gaze_opacity=5`` would crash the slider; read as any string,
 ``?order_font_color=zzz`` would crash Plotly inside the figure builder. This boots
 the real app with garbage in *every* such param at once, so a param added later
@@ -23,12 +23,25 @@ AppTest = streamlit_testing.AppTest
 
 def _bounded_params() -> dict[str, tuple[str, tuple]]:
     """``url param → (session key, (lo, hi))`` for every clamped deep-link param."""
-    from scanpath_studio.url_state import _URL_BOUNDED, _URL_PRESETS
+    from scanpath_studio.settings_kinds import BOUNDS, LINK_PARAMS
 
     return {
-        url_key: (state_key, _URL_BOUNDED[state_key])
-        for url_key, (state_key, _coerce) in _URL_PRESETS.items()
-        if state_key in _URL_BOUNDED
+        url_key: (state_key, BOUNDS[state_key])
+        for url_key, state_key in LINK_PARAMS.items()
+        if state_key in BOUNDS
+    }
+
+
+def _checked_keys() -> set[str]:
+    """The session keys whose value is checked against what the control
+    offers: a closed choice, or a setting with a check of its own."""
+    from scanpath_studio.settings_kinds import SETTINGS, Choice, Custom
+
+    return {
+        key
+        for key, setting in SETTINGS.items()
+        if isinstance(setting, Choice)
+        or (isinstance(setting, Custom) and setting.check is not None)
     }
 
 
@@ -80,34 +93,33 @@ def test_the_link_rejects_invalid_figure_options_and_clamps_other_controls(side)
 
 
 def test_garbage_colours_are_dropped_with_a_warning():
-    from scanpath_studio.url_state import _SHARE_COLOR_PARAMS, _URL_PRESETS
+    from scanpath_studio.settings_kinds import LINK_PARAMS, SETTINGS, Color
 
-    at = _boot({param: "zzz" for param in _SHARE_COLOR_PARAMS})
+    colours = [p for p, key in LINK_PARAMS.items() if isinstance(SETTINGS[key], Color)]
+    at = _boot(dict.fromkeys(colours, "zzz"))
 
     assert not at.exception, [e.message for e in at.exception]
     warned = " ".join(w.value for w in at.warning)
-    for param in _SHARE_COLOR_PARAMS:
+    for param in colours:
         assert f"invalid {param}=zzz" in warned, param
-        state_key = _URL_PRESETS[param][0]
+        state_key = LINK_PARAMS[param]
         if state_key in at.session_state:
             assert at.session_state[state_key] != "zzz", param
 
 
 def _choice_params() -> dict[str, str]:
     """``url param → session key`` for every link param whose control offers a
-    closed set of options (`url_state._CHOICE_STATE_PARSERS`). A param of a
+    closed set of options (`_checked_keys`). A param of a
     feature this build has off is ignored silently, by design, so it is left
     out."""
-    from scanpath_studio.url_state import (
-        _CHOICE_STATE_PARSERS,
-        _GATED_URL_PARAMS,
-        _URL_PRESETS,
-    )
+    from scanpath_studio.settings_kinds import LINK_PARAMS
+    from scanpath_studio.url_state import _GATED_URL_PARAMS
 
+    checked = _checked_keys()
     return {
         url_key: state_key
-        for url_key, (state_key, _coerce) in _URL_PRESETS.items()
-        if state_key in _CHOICE_STATE_PARSERS
+        for url_key, state_key in LINK_PARAMS.items()
+        if state_key in checked
         and (url_key not in _GATED_URL_PARAMS or _GATED_URL_PARAMS[url_key]())
     }
 
@@ -216,26 +228,26 @@ class TestTheParsers:
         "raw", ["1", "true", "TRUE", "Yes", "on", " On ", "0", "false", "No", "OFF"]
     )
     def test_a_real_on_off_spelling_reads(self, raw):
-        from scanpath_studio.url_state import _coerce_bool
+        from scanpath_studio.settings_kinds import coerce_bool
 
-        assert _coerce_bool(raw) is (raw.strip().lower() in {"1", "true", "yes", "on"})
+        assert coerce_bool(raw) is (raw.strip().lower() in {"1", "true", "yes", "on"})
 
     @pytest.mark.parametrize("raw", ["maybe", "-1", "2", "", "y", "enabled"])
     def test_anything_else_raises(self, raw):
-        from scanpath_studio.url_state import _coerce_bool
+        from scanpath_studio.settings_kinds import coerce_bool
 
         with pytest.raises(ValueError):
-            _coerce_bool(raw)
+            coerce_bool(raw)
 
     def test_share_writes_only_spellings_the_reader_accepts(self):
-        from scanpath_studio.url_state import _coerce_bool
+        from scanpath_studio.settings_kinds import coerce_bool
 
-        assert _coerce_bool("1") is True
-        assert _coerce_bool("0") is False
+        assert coerce_bool("1") is True
+        assert coerce_bool("0") is False
 
     @pytest.mark.parametrize("raw", ["nan", "NaN", "inf", "-inf", "1e309", "x"])
     def test_numbers_must_be_finite(self, raw):
-        from scanpath_studio.url_state import (
+        from scanpath_studio.settings_kinds import (
             _parse_finite_float,
             _parse_float_range,
             _parse_int,
@@ -250,7 +262,7 @@ class TestTheParsers:
                 parse(f"1,{raw}")
 
     def test_whole_numbers_and_pairs_still_read(self):
-        from scanpath_studio.url_state import (
+        from scanpath_studio.settings_kinds import (
             _parse_float_range,
             _parse_int,
             _parse_int_range,
@@ -266,7 +278,10 @@ class TestTheParsers:
             _parse_int_range("1,2,3")
 
     def test_figure_text_is_capped(self):
-        from scanpath_studio.url_state import _MAX_LINK_TEXT_CHARS, _parse_figure_text
+        from scanpath_studio.settings_kinds import (
+            _MAX_LINK_TEXT_CHARS,
+            _parse_figure_text,
+        )
 
         fits = "a" * _MAX_LINK_TEXT_CHARS
         assert _parse_figure_text(fits) == fits
@@ -311,8 +326,9 @@ def test_every_value_a_menu_offers_survives_a_link(monkeypatch):
     from streamlit.delta_generator import DeltaGenerator
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import url_state
+    from scanpath_studio.settings_kinds import sanitize_session_value
 
+    checked = _checked_keys()
     offered: dict[str, list] = {}
     drawn: dict[str, list] = {}
     menus = ("selectbox", "radio", "segmented_control", "pills", "multiselect")
@@ -352,10 +368,10 @@ def test_every_value_a_menu_offers_survives_a_link(monkeypatch):
         owners = editor_owners(at)
         for widget, options in drawn.items():
             key = owners.get(widget, widget)
-            if key in url_state._CHOICE_STATE_PARSERS:
+            if key in checked:
                 seen = offered.setdefault(key, [])
                 seen.extend(option for option in options if option not in seen)
-    unseen = set(url_state._CHOICE_STATE_PARSERS) - set(offered)
+    unseen = checked - set(offered)
     assert unseen == set(_MENUS_NOT_DRAWN_HERE), (
         "every checked menu is drawn here or listed in _MENUS_NOT_DRAWN_HERE "
         f"with why: newly unseen {sorted(unseen - set(_MENUS_NOT_DRAWN_HERE))}, "
@@ -370,7 +386,7 @@ def test_every_value_a_menu_offers_survives_a_link(monkeypatch):
 
     refused = {}
     for key, options in offered.items():
-        parse = url_state._CHOICE_STATE_PARSERS[key]
+        parse = partial(sanitize_session_value, key)
         values = (
             [[option] for option in options] if key.endswith("_classes") else options
         )

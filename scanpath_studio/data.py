@@ -21,7 +21,7 @@ from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field, replace
 from importlib import resources
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, NamedTuple, assert_never
+from typing import TYPE_CHECKING, Any, NamedTuple, assert_never, cast
 
 import numpy as np
 import pandas as pd
@@ -8620,6 +8620,7 @@ def raw_gaze_in_pool(
     fixations_pool: pd.DataFrame,
     *,
     keep_unknown: bool = True,
+    slot: str = "raw_gaze_pool",
 ) -> pd.DataFrame:
     """The raw-gaze rows of the trials in the current pool.
 
@@ -8640,7 +8641,8 @@ def raw_gaze_in_pool(
     when nothing is dropped — always when the pools are those very frames (no
     filter set), with no scan at all — and otherwise the narrowed frame from a
     `frame_cache`, so a rerun under the same filters reuses it rather than
-    re-masking every sample.
+    re-masking every sample. ``slot`` is that cache's slot: scanpath B keeps its
+    pool in one of its own.
     """
     if raw_gaze is None or raw_gaze.empty:
         return pd.DataFrame()
@@ -8649,7 +8651,9 @@ def raw_gaze_in_pool(
     ):
         return raw_gaze
     if keep_unknown and words_pool is words_all and fixations_pool is fixations_all:
-        # Unfiltered: every raw-gaze trial is either pooled or unknown to them.
+        # Unfiltered: every raw-gaze trial is either pooled or unknown to them,
+        # and no narrowed copy is kept.
+        forget_frame_cache(slot)
         return raw_gaze
     key = (
         *(
@@ -8679,7 +8683,7 @@ def raw_gaze_in_pool(
         keep = {k for k in present if k in pooled or (keep_unknown and k not in known)}
         return raw_gaze if keep == present else filter_frame_to_keys(raw_gaze, keep)
 
-    return frame_cache("raw_gaze_pool", key, _build)
+    return cast("pd.DataFrame", frame_cache(slot, key, _build))
 
 
 @st.cache_data(show_spinner=False, max_entries=8)

@@ -597,10 +597,12 @@ class TestApi:
         assert [list(trace.x) for trace in fig.frames[0].data] == [[11], [31]]
         assert [list(trace.x) for trace in fig.frames[1].data] == [[11], [32]]
         assert [list(trace.x) for trace in fig.frames[2].data] == [[12], [32]]
-        with pytest.raises(ValueError, match="Scanpath B.*timestamps"):
-            sps.animate_scanpath(
+        # B's samples cannot be replayed without a clock: A is, with a warning.
+        with pytest.warns(UserWarning, match="only scanpath A is replayed"):
+            alone = sps.animate_scanpath(
                 raw_gaze=samples_a, raw_gaze_b=samples_b.drop(columns="timestamp_ms")
             )
+        assert [list(trace.x) for trace in alone.frames[-1].data] == [[12]]
         with pytest.raises(ValueError, match="different screens"):
             sps.animate_scanpath(
                 raw_gaze=samples_a,

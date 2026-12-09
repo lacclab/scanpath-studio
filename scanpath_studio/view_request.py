@@ -78,6 +78,9 @@ class CompareTarget:
     caveats: tuple[str, ...] = ()
     #: B supplies only sample rows, so its recipe can omit word and fixation files.
     samples_only: bool = False
+    #: B is a reading of A's own dataset that only its samples have, so the
+    #: recipe loads A's samples to find B even with the raw-gaze layer off.
+    found_in_samples: bool = False
 
 
 @dataclass(frozen=True)

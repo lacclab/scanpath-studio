@@ -157,6 +157,16 @@ VIEWS = {
         },
         {"cmpfilter_favorites": True},
     ),
+    # B's samples are narrowed with its pool (`tabs._narrow_secondary`).
+    "compare · B filtered · raw gaze": (
+        _VIEW_SCANPATH,
+        {
+            "single_compare_toggle": True,
+            "global_show_raw_gaze": True,
+            "trial_annotations": {_READING: _STAR, _demo_reading(1): _STAR},
+        },
+        {"cmpfilter_participants": [_READING[0]], "cmpfilter_favorites": True},
+    ),
     **{
         f"corpus · {name}": (_VIEW_CORPUS, {CORPUS_SUBTAB: name})
         for name in ("Overview", "Per text", "Per participant", "Groups")
@@ -327,6 +337,7 @@ REDRAWN = [
     "scanpath · Comparisons",
     "scanpath · trial metadata filter",
     "compare · B filtered",
+    "compare · B filtered · raw gaze",
 ]
 
 

@@ -4969,7 +4969,11 @@ def _save_authored_dataset(
     from scanpath_studio.wizard import _new_dataset_token, _safe_dataset_name
 
     requested = (requested or "My saved scanpath").strip()
-    if requested in (AUTHOR_CHOICE, *MANUAL_SAMPLE_CHOICES):
+    if requested in (
+        AUTHOR_CHOICE,
+        *MANUAL_SAMPLE_CHOICES,
+        *MANUAL_SAMPLE_CHOICES.values(),
+    ):
         requested += " (saved)"
     source = st.session_state.get("data_source_choice")
     stored = st.session_state.setdefault("_datasets", {})

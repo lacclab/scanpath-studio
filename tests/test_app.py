@@ -269,6 +269,17 @@ def test_named_drawing_keeps_gaze_and_respects_screen_edits(
     assert saved["fixations"] is updated and saved["authoring"] == "new"
 
 
+@pytest.mark.parametrize(
+    "requested", ["Hand-drawn sample", "Hand-drawn sample (Hebrew)", "My scanpath"]
+)
+def test_drawing_saved_under_a_sample_name_is_marked_saved(fake_st, requested):
+    fake_st.session_state["data_source_choice"] = HEBREW_SAMPLE_CHOICE
+    app_module._save_authored_dataset(
+        requested, {"words": pd.DataFrame(), "fixations": pd.DataFrame()}
+    )
+    assert list(fake_st.session_state["_datasets"]) == [f"{requested} (saved)"]
+
+
 class TestBuildShareQuery:
     """The Share button's deep-link builder (inverse of the URL preset parser)."""
 

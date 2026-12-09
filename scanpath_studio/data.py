@@ -179,15 +179,33 @@ def frames_held(*frames: pd.DataFrame | None) -> Generator[None]:
     edits before the next call is hashed afresh. A frame already known keeps
     its entry.
     """
-    added = [f for f in frames if isinstance(f, pd.DataFrame) and not _known(f)]
-    vouch_for_frames(added)
+    new = [f for f in frames if isinstance(f, pd.DataFrame) and not _known(f)]
+    if not new:
+        yield
+        return
+    held: dict[int, weakref.ref] = {}
+    with _STABLE_FINGERPRINTS_LOCK:
+        for frame in new:
+            if id(frame) not in held and not _known(frame):
+                held[id(frame)] = weakref.ref(frame)
+                _STABLE_FINGERPRINTS[id(frame)] = (held[id(frame)], None)
     try:
         yield
     finally:
         with _STABLE_FINGERPRINTS_LOCK:
-            for frame in added:
-                if _known(frame):
-                    del _STABLE_FINGERPRINTS[id(frame)]
+            for key, ref in held.items():
+                entry = _STABLE_FINGERPRINTS.get(key)
+                if entry is not None and entry[0] is ref:
+                    del _STABLE_FINGERPRINTS[key]
+        # Their reading codes go too: nothing will ask for them by this ID.
+        alive = {key: ref() for key, ref in held.items()}
+        with _KEY_CODES_LOCK:
+            for ident in [
+                ident
+                for ident, entry in _KEY_CODES_MEMO.items()
+                if alive.get(ident[0]) is not None and entry[0]() is alive[ident[0]]
+            ]:
+                del _KEY_CODES_MEMO[ident]
 
 
 def assign_fingerprint(frame: pd.DataFrame, ident: Hashable) -> None:

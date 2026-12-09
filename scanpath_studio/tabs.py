@@ -8052,8 +8052,13 @@ def render_single_trial_tab(
                     fields,
                     self_compare_figure_id,
                     str(selected_participant),
-                    float(chart_axes.origin_ms(plot_fixations)),
-                    float(chart_axes.origin_ms(plot_compare_fix)),
+                    *(
+                        None if pd.isna(origin) else float(origin)
+                        for origin in (
+                            chart_axes.origin_ms(plot_fixations),
+                            chart_axes.origin_ms(plot_compare_fix),
+                        )
+                    ),
                 ),
             )
         if cross_dataset:

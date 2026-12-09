@@ -203,6 +203,15 @@ class TestReadingCodes:
         with frames_held(frame):
             assert list(distinct_key_codes(frame)[1]) == [("x", "1"), ("y", "1")]
 
+    def test_a_hold_leaves_no_codes_behind(self):
+        from scanpath_studio import data
+
+        frame = pd.DataFrame({"participant_id": ["a", "b"], "trial_id": ["1", "1"]})
+        with frames_held(frame):
+            distinct_key_codes(frame)
+            assert any(key[0] == id(frame) for key in data._KEY_CODES_MEMO)
+        assert not any(key[0] == id(frame) for key in data._KEY_CODES_MEMO)
+
     def test_any_other_frame_edited_in_place_gets_its_new_keys(self):
         frame = pd.DataFrame({"participant_id": ["a", "b"], "trial_id": ["1", "1"]})
         distinct_key_codes(frame)

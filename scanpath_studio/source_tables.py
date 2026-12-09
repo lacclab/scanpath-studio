@@ -349,7 +349,7 @@ def table_from_record(record: Mapping[str, Any], path: Path) -> KeptTable:
         read_kind=None if read_kind is None else str(read_kind),
         keep=None if keep is None else frozenset(map(str, keep)),
         derive=tuple(DeriveLine(**line) for line in record["derive"]),
-        # A copy recorded before the add's text columns were: its mapping's.
+        # A record without ``as_text`` reads its mapping's ids alone as text.
         as_text=frozenset(map(str, record.get("as_text") or ())),
         path=path,
     )
@@ -393,12 +393,53 @@ def load_files(path: Path) -> tuple[PackedFile, ...]:
     try:
         table = pq.read_table(path)
         columns = [table.column(c).to_pylist() for c in ("name", "data", "size")]
-    except (pa.ArrowInvalid, KeyError) as exc:
+        return tuple(
+            PackedFile(str(name), bytes(data), int(size))
+            for name, data, size in zip(*columns, strict=True)
+        )
+    except FileNotFoundError:
+        raise
+    except (ValueError, KeyError, TypeError, OSError) as exc:
+        # Arrow raises a damaged file's thrift or page errors as an `OSError`
+        # without an ``errno``; a failure to read the disk carries one.
+        if isinstance(exc, OSError) and exc.errno is not None:
+            raise
         raise DamagedCopy(f"{path.name} is not a copy's files: {exc}") from exc
-    return tuple(
-        PackedFile(str(name), bytes(data), int(size))
-        for name, data, size in zip(*columns, strict=True)
+
+
+#: The rows a head read keeps (:func:`read_kept_table`), and the bytes of a
+#: delimited text file it decompresses and parses for them.
+HEAD_ROWS = 200
+_HEAD_BYTES = 1 << 20
+_DELIMITED = (".csv", ".tsv", ".tab", ".txt")
+
+
+def _head_file(file: PackedFile) -> KeptFile:
+    """The start of ``file`` as a file of its own: a delimited text file's
+    first lines, decompressed only that far, and a Parquet file's first rows;
+    any other file whole."""
+    name = file.name.lower()
+    if name.endswith(_DELIMITED):
+        try:
+            with pa.input_stream(pa.py_buffer(file.data), compression="zstd") as raw:
+                head = raw.read(_HEAD_BYTES)
+        except OSError as exc:  # the codec's own error: the bytes are damaged
+            raise DamagedCopy(f"{file.name} does not decompress: {exc}") from exc
+        # Cut at the last whole line: the read stops mid-row.
+        if len(head) == _HEAD_BYTES and b"\n" in head:
+            head = head[: head.rindex(b"\n") + 1]
+        return KeptFile(file.name, head)
+    whole = file.unpacked()
+    if not name.endswith(".parquet"):
+        return whole
+    parquet = pq.ParquetFile(pa.BufferReader(whole.data))
+    first = next(parquet.iter_batches(batch_size=HEAD_ROWS), None)
+    sink = pa.BufferOutputStream()
+    pq.write_table(
+        pa.Table.from_batches([] if first is None else [first], parquet.schema_arrow),
+        sink,
     )
+    return KeptFile(file.name, sink.getvalue().to_pybytes())
 
 
 class _NamedBytes(io.BytesIO):
@@ -449,6 +490,16 @@ class SourceTables:
         """Each table's frame, by table name."""
         return {str(kind): table.frame for kind, table in self.tables.items()}
 
+    def without_rows(self) -> SourceTables:
+        """These tables with no frames: what :func:`stored_entry` records of
+        them, the columns kept and derived."""
+        return replace(
+            self,
+            tables={
+                k: t._replace(frame=pd.DataFrame()) for k, t in self.tables.items()
+            },
+        )
+
     def cache_key(self, schemas: Schemas, kinds: Iterable[TableKind]) -> Hashable:
         """What converting ``kinds`` reads, as a cache key: each frame by its
         fingerprint, never by its content, and the character-box merge only
@@ -469,10 +520,18 @@ class SourceTables:
         )
 
 
-def read_kept_table(table: KeptTable, kind: TableKind, schema: Schema) -> SourceTable:
+def read_kept_table(
+    table: KeptTable, kind: TableKind, schema: Schema, *, head: bool = False
+) -> SourceTable:
     """``table``'s files read the way ➕ Add reads an upload, planned for
-    ``schema``, with the add's derived columns made again."""
-    files = [_NamedBytes(f) for f in table.load()]
+    ``schema``, with the add's derived columns made again. ``head`` reads the
+    first :data:`HEAD_ROWS` rows of the first file alone (:func:`_head_file`),
+    what ✏️ Edit dataset's fields and preview read."""
+    files = (
+        [_NamedBytes(_head_file(table.packed()[0]))]
+        if head
+        else [_NamedBytes(f) for f in table.load()]
+    )
 
     def plan_for(header: Sequence[str]) -> ReadPlan:
         return table.read_plan(kind, header, schema)
@@ -483,9 +542,11 @@ def read_kept_table(table: KeptTable, kind: TableKind, schema: Schema) -> Source
         (file,) = files
         header = read_table_columns(file, kind=table.read_kind)
         frame = read_table(file, plan=plan_for(header), kind=table.read_kind)
+    if head:
+        frame = frame.head(HEAD_ROWS)
     # The files and the plan decide the frame, so they are its ID.
     assign_fingerprint(
-        frame, ("kept_upload", table.token, kind, plan_key(table, kind, schema))
+        frame, ("kept_upload", table.token, kind, plan_key(table, kind, schema), head)
     )
     frame, derived = derive_columns(frame, table.derive)
     return SourceTable(frame, table.keep, frozenset(derived))
@@ -533,6 +594,9 @@ class Converted(NamedTuple):
     names: dict[str, ColumnNames]
     join: StimulusJoin | None
     rewrites: tuple[Rewrite, ...]
+    #: The tables converted, without their rows (:meth:`SourceTables.without_rows`),
+    #: for a conversion kept to be stored later.
+    sources: SourceTables | None = None
 
 
 def convert_pair(sources: SourceTables, schemas: Schemas) -> NormalizedPair:

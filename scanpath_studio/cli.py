@@ -4154,7 +4154,10 @@ def _add_parser() -> argparse.ArgumentParser:
         "as the app's Add dataset does, without opening the app. It is saved "
         "where a local run keeps its added datasets (see `cache`); the next "
         "`scanpath-studio` opens on it, and an app already open shows it once "
-        "its browser tab is reloaded. Same as api.add_dataset.",
+        "its browser tab is reloaded. A compressed copy of the files is saved "
+        "with it, so Edit dataset can read them again under another mapping; "
+        "it takes space in the cache and never leaves the app. Same as "
+        "api.add_dataset.",
     )
     parser.add_argument("name", help="The name the dataset list shows.")
     parser.add_argument(
@@ -4181,7 +4184,8 @@ def _add_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--trial-parts-manifest",
         metavar="PATH",
-        help="JSON manifest assigning source rows to ordered screens.",
+        help="JSON manifest assigning source rows to ordered screens. The "
+        "dataset then keeps no copy of its files.",
     )
     parser.add_argument(
         "--canvas",
@@ -5345,8 +5349,9 @@ def _cache_parser() -> argparse.ArgumentParser:
     parser = _ShortErrorParser(
         prog="scanpath-studio cache",
         description="Show what a local run has saved on this computer "
-        "(uploaded datasets, column mappings, view settings, saved designs, "
-        "metadata tables and annotations) and where, or delete it. A hosted "
+        "(uploaded datasets with a compressed copy of the files each was added "
+        "from, column mappings, view settings, saved designs, metadata tables "
+        "and annotations) and where, or delete it. A hosted "
         "app saves nothing by default. Set SCANPATH_STUDIO_STATE_DIR to keep "
         "it in another folder.",
     )

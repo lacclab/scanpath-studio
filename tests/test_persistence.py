@@ -2144,7 +2144,7 @@ class TestTheFilesADatasetKeptACopyOf:
         self, tmp_path
     ):
         """A copy the cache recorded without the columns the add read as text
-        reads the ids its mapping names as text, as it always did."""
+        reads the ids its mapping names as text, and nothing else."""
         from scanpath_studio.source_tables import (
             kept_upload,
             table_from_record,

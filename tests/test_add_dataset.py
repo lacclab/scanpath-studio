@@ -489,6 +489,34 @@ def test_a_copy_that_cannot_be_read_on_save_saves_nothing(cache_dir):
     assert "could not be read" in sentence and "not saved" in sentence
 
 
+def test_an_edit_keeps_the_columns_the_add_read_as_text(cache_dir, tmp_path):
+    """A column the add read as text, as Participant, and kept beyond the
+    mapping keeps its zeros once ✏️ Edit dataset maps Participant to another
+    column: the copy records what the add read as text, as the add screen's
+    does."""
+    from tests.test_remap import TestStimulusLevelWordsRemap
+
+    path = tmp_path / "fixations.csv"
+    pd.DataFrame(
+        {
+            "RECORDING_SESSION_LABEL": ["007", "007", "010", "010"],
+            "subject": ["a", "a", "b", "b"],
+            "TRIAL_INDEX": [1, 1, 1, 1],
+            "CURRENT_FIX_X": [10.0, 20.0, 30.0, 40.0],
+            "CURRENT_FIX_Y": [10.0, 10.0, 10.0, 10.0],
+            "CURRENT_FIX_DURATION": [100, 200, 300, 400],
+        }
+    ).to_csv(path, index=False)
+    sps.add_dataset("study", fixations=path, keep_columns=["RECORDING_SESSION_LABEL"])
+    entry = _restored(cache_dir)["_datasets"]["study"]
+    fixations = entry["schemas"]["fixations"]
+    assert fixations["participant"] == "RECORDING_SESSION_LABEL"
+    edited = {**fixations, "participant": "subject"}
+    problems, saved = TestStimulusLevelWordsRemap._apply(entry, {"fixations": edited})
+    assert not problems
+    assert set(saved["fixations"]["RECORDING_SESSION_LABEL"]) == {"007", "010"}
+
+
 def test_files_sharing_a_name_are_told_apart_by_their_folders(cache_dir, tmp_path):
     """Two readers' ``fixations.csv`` are named by the folders that differ, as
     `load_scanpath_data` labels them, so ✏️ Edit dataset reads the same

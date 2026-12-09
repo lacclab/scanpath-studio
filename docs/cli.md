@@ -408,6 +408,12 @@ links, description and recording setup (unless you give a new description or
 estimates one from the extent of the data. In Python, use
 [`add_dataset`][scanpath_studio.api.add_dataset].
 
+Like **Add dataset**, `add` saves a compressed copy of your files with the
+dataset, so **Edit dataset** can read them again under another mapping. The
+copy takes space in the cache folder and never leaves the app: exports, Share
+links and setup files never include it. A dataset added with
+`--trial-parts-manifest` keeps no copy.
+
 ```python exec="true"
 from docs_support import cli_reference
 
@@ -504,8 +510,9 @@ print(cli_reference("annotations import"))
 ## cache
 
 A local or desktop run saves your session on your computer, so a refresh or a
-restart resumes where you left off. It saves uploaded datasets, column
-mappings, view settings, saved designs, metadata tables and annotations.
+restart resumes where you left off. It saves uploaded datasets with a
+compressed copy of the files each was added from, column mappings, view
+settings, saved designs, metadata tables and annotations.
 `cache` shows what is stored and can delete it.
 
 ```bash

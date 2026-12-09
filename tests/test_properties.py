@@ -2758,9 +2758,9 @@ def test_saving_a_mapping_gives_what_loading_the_files_with_it_gives(
         )
         copy = api._kept_files(
             {
-                TableKind.WORDS: words_path,
-                TableKind.FIXATIONS: fixations_path,
-                TableKind.RAW_GAZE: None,
+                TableKind.WORDS: (words_path, _KEPT_WORDS_SCHEMA),
+                TableKind.FIXATIONS: (fixations_path, _KEPT_FIXATIONS_SCHEMA),
+                TableKind.RAW_GAZE: (None, None),
             },
             None,
             None,

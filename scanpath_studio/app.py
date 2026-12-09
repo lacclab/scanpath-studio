@@ -3271,6 +3271,10 @@ def _normalize_pair_uncached(
     return converted(_convert_pair_logged(sources, schemas), None)
 
 
+#: The `frame_cache` slot `convert_tables` keeps the raw gaze converted in.
+RAW_GAZE_SLOT = "normalized_raw_gaze"
+
+
 def convert_tables(sources: SourceTables, schemas: Schemas) -> Converted:
     """A dataset's tables converted to its frames (`source_tables.convert`),
     cached, with the bookkeeping the views and the add-dataset wizard read.
@@ -3318,7 +3322,7 @@ def convert_tables(sources: SourceTables, schemas: Schemas) -> Converted:
         # its slot keeps the last dataset's that had one.
         raw_gaze = (
             frame_cache(
-                "normalized_raw_gaze",
+                RAW_GAZE_SLOT,
                 sources.cache_key(schemas, (TableKind.RAW_GAZE,)),
                 lambda: convert_raw_gaze(sources, schemas),
             )
@@ -4050,9 +4054,16 @@ def _uploaded_file_key(uploaded) -> tuple:
     )
 
 
-# A few entries: each upload box's current read, and the one before a pick
-# that widened it.
-@st.cache_data(show_spinner="Reading uploaded data…", show_time=True, max_entries=4)
+#: The reads the upload caches keep. They are shared by every session of the
+#: app: enough for each upload box's current read and the one before a pick
+#: that widened it, in several sessions at once, without keeping every read a
+#: long-running app ever made.
+_UPLOAD_READS = 16
+
+
+@st.cache_data(
+    show_spinner="Reading uploaded data…", show_time=True, max_entries=_UPLOAD_READS
+)
 def _read_uploaded_table_cached(
     _uploaded, file_key, kind=None, chosen=(), text_column=None, identity=()
 ) -> pd.DataFrame:
@@ -4076,7 +4087,9 @@ def _read_uploaded_table_cached(
     return stamp_source(read_table(_uploaded, plan=plan, kind=kind))
 
 
-@st.cache_data(show_spinner="Reading uploaded data…", show_time=True)
+@st.cache_data(
+    show_spinner="Reading uploaded data…", show_time=True, max_entries=_UPLOAD_READS
+)
 def _read_uploaded_tables_cached(
     _uploaded_list, file_keys, kind=None, chosen=(), text_column=None, identity=()
 ) -> pd.DataFrame:

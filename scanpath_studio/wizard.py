@@ -88,6 +88,7 @@ from .data import (
     dropped_columns,
     empty_fixations_frame,
     empty_words_frame,
+    forget_frame_cache,
     frame_cache,
     frame_fingerprint,
     looks_like_condition,
@@ -624,6 +625,9 @@ def _finalize_wizard_dataset() -> None:
         dataset_credit.form_credit(st.session_state, "wizard_credit"),
     )
     store[ds_name] = payload
+    # The dataset holds its raw gaze now; kept in the wizard's slot too, it
+    # would outlive a later edit or removal of the dataset.
+    forget_frame_cache(app.RAW_GAZE_SLOT)
     dataset_share_id(st.session_state, ds_name)
     # Its recording setup is applied when it opens, on the next run, as every
     # added dataset's is (`app.seed_canvas_state`), and leaving it puts back
@@ -4790,9 +4794,10 @@ def _uploads(kind: TableKind) -> list | None:
 def _kept_upload(sources: SourceTables, draft: WizardDraft) -> KeptUpload | None:
     """How ✏️ Edit dataset will read the files behind ``sources`` again: each
     table's columns, what it keeps and the lines that derived columns from it.
-    Its files join it only when ✅ Add dataset is carried out
-    (`_with_copied_files`), so a rerun of the add screen never copies them.
-    ``None`` when a table has no upload to copy."""
+    Its files, and what their read took as text, join it only when ✅ Add
+    dataset is carried out (`_with_copied_files`), so a rerun of the add
+    screen neither copies them nor plans their reads again. ``None`` when a
+    table has no upload to copy."""
     tables = {}
     for kind, table in sources.tables.items():
         spec, files = _TABLES[kind], _uploads(kind)
@@ -4815,21 +4820,15 @@ def _kept_upload(sources: SourceTables, draft: WizardDraft) -> KeptUpload | None
             read_kind=spec.read_kind,
             keep=table.keep,
             derive=draft[kind].derive,
-            as_text=app.upload_text_columns(
-                files if spec.multi else files[0],
-                spec.prefix,
-                multi=spec.multi,
-                kind=spec.read_kind,
-                raw_gaze=spec.slug == "raw_gaze",
-            ),
         )
     return KeptUpload(tables, sources.aggregate_char_boxes) if tables else None
 
 
 def _with_copied_files(payload: dict) -> dict:
-    """``payload`` with its copy holding the uploaded files, compressed, under
-    a loading card that counts the files — or without a copy, when an upload
-    box no longer holds a table's files."""
+    """``payload`` with its copy holding the uploaded files, compressed, and
+    the columns their read took as text, under a loading card that counts the
+    files — or without a copy, when an upload box no longer holds a table's
+    files."""
     kept = kept_upload(payload)
     if kept is None:
         return payload
@@ -4843,14 +4842,22 @@ def _with_copied_files(payload: dict) -> dict:
         st.empty(), key="wizard_copy_files", title="Keeping a copy of the files"
     ):
         for kind, table in kept.tables.items():
+            spec, files = _TABLES[kind], uploads[kind] or []
+            as_text = app.upload_text_columns(
+                files if spec.multi else files[0],
+                spec.prefix,
+                multi=spec.multi,
+                kind=spec.read_kind,
+                raw_gaze=spec.slug == "raw_gaze",
+            )
             packed: list[PackedFile] = []
-            for upload in uploads[kind] or ():
+            for upload in files:
                 progress.report(done, total, detail=str(upload.name))
                 packed.extend(
                     pack_files((KeptFile(str(upload.name), upload.getvalue()),))
                 )
                 done += 1
-            tables[kind] = replace(table, files=tuple(packed))
+            tables[kind] = replace(table, as_text=as_text, files=tuple(packed))
         progress.report(total, total)
     return {**payload, KEPT_UPLOAD_KEY: replace(kept, tables=tables)}
 

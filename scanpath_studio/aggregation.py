@@ -268,12 +268,13 @@ ALL_READINGS = object()
 _READING = ["participant_id", "trial_id"]
 
 
-#: One reading: its ``(participant_id, trial_id)``.
 #: A group spec: each column, or tuple of columns (`READING_KEY`), mapped to
-#: the values a reading must have there. Its keys are `Any` because callers
-#: build specs keyed by column names, by tuples, or both, and a `Mapping`'s
-#: key type admits no other key type.
+#: the values a reading must have there. Its keys are `Any`: callers key specs
+#: by column names, by tuples, or both, and a `Mapping`'s key type is
+#: invariant, so a `dict[str, ...]` is not a `Mapping[str | tuple, ...]`.
 GroupSpec = Mapping[Any, Any]
+
+#: One reading: its ``(participant_id, trial_id)``.
 _Reading = tuple[Hashable, ...]
 
 

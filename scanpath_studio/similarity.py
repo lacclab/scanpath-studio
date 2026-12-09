@@ -28,8 +28,9 @@ be unit-tested against the hand-traced :mod:`scanpath_studio.synthetic` trial.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Hashable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import TypeVar
 
 import numpy as np
 import pandas as pd
@@ -235,9 +236,13 @@ def _context(fixations: pd.DataFrame, words: pd.DataFrame) -> dict:
     }
 
 
+#: A match's name: any hashable, such as a ``(participant_id, trial_id)`` reading.
+_Name = TypeVar("_Name", bound=Hashable)
+
+
 def compute_similarity_table(
     reference_fixations: pd.DataFrame,
-    model_fixations: dict[str, pd.DataFrame],
+    model_fixations: Mapping[_Name, pd.DataFrame],
     words: pd.DataFrame,
 ) -> pd.DataFrame:
     """Score every model scanpath against the reference, one row per model.

@@ -13990,6 +13990,79 @@ def _resolve_match(choice: str, fixations: pd.DataFrame) -> tuple[str, str | Non
     return choice, None
 
 
+_Scores = TypeVar("_Scores")
+
+
+def _scores(
+    compute: Callable[
+        [
+            pd.DataFrame,
+            pd.DataFrame,
+            dict[Hashable, pd.DataFrame],
+            tuple[FrameKey, FrameKey],
+            tuple[tuple[Hashable, FrameKey], ...],
+        ],
+        _Scores,
+    ],
+    trial_fixations: pd.DataFrame,
+    trial_words: pd.DataFrame,
+    gens: dict[Hashable, pd.DataFrame],
+    *,
+    key: str,
+    title: str,
+) -> _Scores:
+    """``compute``'s scores of each match against the selected reading, cached
+    on every frame's fingerprint, under a card (``key``, ``title``) that shows
+    only while they are being worked out."""
+    with loading.card(st.empty(), key=key, title=title, reveal_on_work=True):
+        return compute(
+            trial_fixations,
+            trial_words,
+            gens,
+            (frame_fingerprint(trial_fixations), frame_fingerprint(trial_words)),
+            tuple((name, frame_fingerprint(gen)) for name, gen in gens.items()),
+        )
+
+
+@st.cache_data(show_spinner=False, max_entries=8)
+def _c_similarity_table(
+    _trial_fixations: pd.DataFrame,
+    _trial_words: pd.DataFrame,
+    _gens: dict[Hashable, pd.DataFrame],
+    fingerprints: tuple[FrameKey, FrameKey],
+    gen_keys: tuple[tuple[Hashable, FrameKey], ...],
+) -> pd.DataFrame:
+    """`compute_similarity_table`, cached on ``fingerprints`` and ``gen_keys``."""
+    progress.report()  # a miss is work: the scoring card may show
+    return compute_similarity_table(_trial_fixations, _gens, _trial_words)
+
+
+@st.cache_data(show_spinner=False, max_entries=8)
+def _c_convergence(
+    _trial_fixations: pd.DataFrame,
+    _trial_words: pd.DataFrame,
+    _gens: dict[Hashable, pd.DataFrame],
+    fingerprints: tuple[FrameKey, FrameKey],
+    gen_keys: tuple[tuple[Hashable, FrameKey], ...],
+) -> tuple[
+    dict[Hashable, tuple[list[int], list[float]]],
+    dict[Hashable, tuple[list[float], list[float]]],
+]:
+    """Each match's cumulative NLD against the selected reading, by fixation
+    index and by time, cached on ``fingerprints`` and ``gen_keys``."""
+    progress.report()  # a miss is work: the scoring card may show
+    return (
+        {
+            name: nld_by_fixation_index(_trial_fixations, gen, _trial_words)
+            for name, gen in _gens.items()
+        },
+        {
+            name: nld_by_time(_trial_fixations, gen, _trial_words)
+            for name, gen in _gens.items()
+        },
+    )
+
+
 def _collect_generations(
     fixations_pool: pd.DataFrame,
     trial_fixations: pd.DataFrame,
@@ -14497,6 +14570,20 @@ def render_multiple_comparison_tab(
 
     # Masks and groups the whole pool, so the matches are kept until the pool,
     # the selected reading or the Match choice changes.
+    def _matches() -> dict:
+        found = _collect_generations(
+            fixations_filtered,
+            trial_fixations,
+            gen_col,
+            selected_participant,
+            selected_trial,
+            differ_col,
+        )
+        # Each match is named by its own rows, not by the pool it was cut
+        # from: a filter that keeps a reading keeps its scores (`_scores`).
+        vouch_for_frames(found)
+        return found
+
     candidates = frame_cache(
         "comparison_matches",
         (
@@ -14507,14 +14594,7 @@ def render_multiple_comparison_tab(
             str(selected_trial),
             differ_col,
         ),
-        lambda: _collect_generations(
-            fixations_filtered,
-            trial_fixations,
-            gen_col,
-            selected_participant,
-            selected_trial,
-            differ_col,
-        ),
+        _matches,
     )
     if not candidates:
         st.info(f"No other trial in the filters matches **{match_labels[choice]}**.")
@@ -14591,9 +14671,15 @@ def render_multiple_comparison_tab(
         scoring = bool(head) and _all_read_the_selected_text(
             trial_fixations, head.values(), text_col
         )
-        scored = head if scoring else {}
         table = (
-            compute_similarity_table(trial_fixations, scored, trial_words)
+            _scores(
+                _c_similarity_table,
+                trial_fixations,
+                trial_words,
+                head,
+                key="comparison_scores",
+                title="Scoring the matches",
+            )
             if scoring
             else pd.DataFrame()
         )
@@ -14765,49 +14851,24 @@ def render_multiple_comparison_tab(
             width="stretch",
         )
 
-        # Cumulative NLD convergence over the full scanpaths. Memoized on the
-        # selection + comparison column + set + a content fingerprint so unrelated
-        # reruns don't recompute the curves.
+        # Cumulative NLD convergence over the full scanpaths, for the page on
+        # screen: it matches the grid and stays bounded on a high-cardinality
+        # column.
         st.markdown("#### Convergence")
         st.caption("Cumulative NLD by fixation and time. Lower is more similar.")
-        if trial_fixations.empty:
-            fix_fingerprint: tuple = (0,)
-        else:
-            fix_fingerprint = (
-                len(trial_fixations),
-                len(trial_words),
-                round(float(pd.to_numeric(trial_fixations["x"]).sum()), 3),
-                round(float(pd.to_numeric(trial_fixations["y"]).sum()), 3),
-                round(float(pd.to_numeric(trial_fixations["duration_ms"]).sum()), 3),
-            )
-        # Convergence covers the page on screen, so it matches the grid and
-        # stays bounded on a high-cardinality column.
         conv_gens = {name: candidates[name] for name in grid_names}
-        conv_key = (
-            str(selected_participant),
-            str(selected_trial),
-            str(gen_col),
-            tuple(sorted(conv_gens, key=_reading_order)),
-            fix_fingerprint,
+        by_fixation, by_time = _scores(
+            _c_convergence,
+            trial_fixations,
+            trial_words,
+            conv_gens,
+            key="comparison_curves",
+            title="Drawing the convergence curves",
         )
-        if st.session_state.get("_multi_conv_key") != conv_key:
-            st.session_state["_multi_conv_key"] = conv_key
-            st.session_state["_multi_conv_fix"] = {
-                name: nld_by_fixation_index(trial_fixations, g, trial_words)
-                for name, g in conv_gens.items()
-            }
-            st.session_state["_multi_conv_time"] = {
-                name: nld_by_time(trial_fixations, g, trial_words)
-                for name, g in conv_gens.items()
-            }
         fix_curves = {
-            reading_labels[name]: curve
-            for name, curve in st.session_state["_multi_conv_fix"].items()
+            reading_labels[name]: curve for name, curve in by_fixation.items()
         }
-        time_curves = {
-            reading_labels[name]: curve
-            for name, curve in st.session_state["_multi_conv_time"].items()
-        }
+        time_curves = {reading_labels[name]: curve for name, curve in by_time.items()}
 
         conv_cols = st.columns(2)
         with conv_cols[0]:

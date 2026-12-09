@@ -14,10 +14,12 @@ import pytest
 from scanpath_studio.similarity import METRICS
 from scanpath_studio.tabs import (
     _best_model_indices,
+    _c_convergence,
     _collect_generations,
     _comparison_panel_settings,
     _comparison_trial_words,
     _generation_column_options,
+    _scores,
     _slice_fix_range,
     _style_similarity_table,
 )
@@ -1054,3 +1056,86 @@ def test_each_reading_keeps_its_legend_entry_with_fixations_hidden():
         show_fixations=False,
     )
     assert [t.name for t in fig.data if t.showlegend] == ["Selected", "Other"]
+
+
+def test_convergence_follows_the_fixations_not_their_sums():
+    """Two fixations trade x positions: every sum stays the same, the words
+    read change, and so do the curves."""
+    from scanpath_studio.similarity import nld_by_fixation_index, nld_by_time
+    from tests.synthetic_data import make_synthetic_fixations, make_synthetic_words
+
+    words = make_synthetic_words()
+    fix = make_synthetic_fixations()
+    swapped = fix.copy()
+    swapped.loc[[0, len(fix) - 1], "x"] = fix.loc[[len(fix) - 1, 0], "x"].to_numpy()
+    _scores(_c_convergence, fix, words, {"m": fix}, key="curves", title="Curves")
+    by_fixation, by_time = _scores(
+        _c_convergence, swapped, words, {"m": fix}, key="curves", title="Curves"
+    )
+    assert by_fixation == {"m": nld_by_fixation_index(swapped, fix, words)}
+    assert by_time == {"m": nld_by_time(swapped, fix, words)}
+    assert by_fixation["m"][1][0] == 1.0
+
+
+def _pool_app() -> None:
+    import pandas as pd
+    import streamlit as st
+
+    from scanpath_studio import tabs
+    from tests.test_mode_parity import _viz
+    from tests.test_multiple_comparison_ui import _lookalike_frames
+
+    words, fixations = _lookalike_frames()
+    if st.session_state.get("wider_pool"):
+        # A reading of another text joins the pool: it matches nothing here.
+        base = fixations["participant_id"] == "p0"
+        fixations = pd.concat(
+            [fixations, fixations[base].assign(participant_id="p9", text_id="other")]
+        )
+        base = words["participant_id"] == "p0"
+        words = pd.concat(
+            [words, words[base].assign(participant_id="p9", text_id="other")]
+        )
+    tabs.render_multiple_comparison_tab(
+        words[words["participant_id"] == "p0"],
+        fixations[fixations["participant_id"] == "p0"],
+        words,
+        fixations,
+        selected_participant="p0",
+        selected_trial="base",
+        canvas_width=400,
+        canvas_height=200,
+        base_font_size=14,
+        font_family="Arial",
+        viz_settings=_viz(),
+    )
+
+
+def test_a_filter_that_keeps_the_page_keeps_its_scores(monkeypatch):
+    """The pool changes, the matches and the selected reading don't: the
+    similarity table and the curves are not worked out again."""
+    from streamlit.testing.v1 import AppTest
+
+    from scanpath_studio import tabs
+
+    worked: list[str] = []
+    table, by_time = tabs.compute_similarity_table, tabs.nld_by_time
+    monkeypatch.setattr(
+        tabs,
+        "compute_similarity_table",
+        lambda *args: worked.append("table") or table(*args),
+    )
+    monkeypatch.setattr(
+        tabs, "nld_by_time", lambda *args: worked.append("curve") or by_time(*args)
+    )
+    tabs._c_similarity_table.clear()
+    tabs._c_convergence.clear()
+    at = AppTest.from_function(_pool_app).run(timeout=60)
+    assert not at.exception, at.exception
+    assert any(m.value == "#### Convergence" for m in at.markdown)
+    assert worked == ["table", "curve", "curve", "curve"]
+    at.session_state["wider_pool"] = True
+    at.run(timeout=60)
+    assert not at.exception, at.exception
+    assert any(m.value == "#### Convergence" for m in at.markdown)
+    assert worked == ["table", "curve", "curve", "curve"]

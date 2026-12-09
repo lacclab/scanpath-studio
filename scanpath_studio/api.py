@@ -3609,9 +3609,8 @@ def _second_reading(
 
     def one_reading(frame: pd.DataFrame | None, label: str) -> pd.DataFrame | None:
         # `extract_part` masks afresh, as `_select_trial` slices A. Not
-        # `utils.extract_trial`: its position cache is keyed by the frame's
-        # identity, so an in-place edit between two calls would hand back
-        # somebody else's rows.
+        # `utils.extract_trial`: it hashes the caller's whole table to check
+        # its position index, which one reading does not repay.
         if frame is None or frame.empty:
             return frame
         return extract_part(_require_normalized(frame, label), pid_b, tid_b)
@@ -4952,40 +4951,43 @@ def export_bundle(
 
     tables = _metadata_by_grain(metadata)
     _check_metadata_fields(options, tables)
-    width, height = _bundle_canvas(words, fixations, raw_gaze, canvas_size)
-    request = _export.ExportRequest(
-        _bundle_trials(words, fixations, raw_gaze, tables),
-        words,
-        fixations,
-        canvas_width=width,
-        canvas_height=height,
-        base_font_size=int(base_font_size),
-        font_family=_declared_font_family(words, font_family),
-        x_field=settings.pop("x_field", "x"),
-        y_field=settings.pop("y_field", "y"),
-        settings=settings,
-        raw_gaze=raw_gaze,
-        column_names=table_names,
-        metadata={
-            grain: table.frame
-            for grain, table in tables.items()
-            if not table.frame.empty
-        },
-        metadata_rows_for=partial(_metadata.pattern_rows, tables=tables),
-        annotation_records=records,
-        annotation_dataset=options.dataset_name or None,
-    )
-    if _export.scoped_trials(request.combos, options.scope).empty:
-        raise ValueError(f"No trial matches the bundle's scope, {options.scope}.")
-    with TemporaryDirectory(dir=path.parent, prefix=".scanpath-bundle-") as stage:
-        staged = Path(stage) / path.name
-        with zipfile.ZipFile(staged, "w", zipfile.ZIP_DEFLATED) as archive:
-            _, progress = _export.bulk_export(request, options, sink=archive)
-        if not progress.total_trials:
-            raise ValueError(
-                f"No trial shows the screens the bundle asks for, {options.screens}."
-            )
-        staged.replace(path)
+    # Every reading of the bundle is sliced out of these tables: each is
+    # hashed once for the call, not once per step that keys on it.
+    with _data.frames_held(words, fixations, raw_gaze):
+        width, height = _bundle_canvas(words, fixations, raw_gaze, canvas_size)
+        request = _export.ExportRequest(
+            _bundle_trials(words, fixations, raw_gaze, tables),
+            words,
+            fixations,
+            canvas_width=width,
+            canvas_height=height,
+            base_font_size=int(base_font_size),
+            font_family=_declared_font_family(words, font_family),
+            x_field=settings.pop("x_field", "x"),
+            y_field=settings.pop("y_field", "y"),
+            settings=settings,
+            raw_gaze=raw_gaze,
+            column_names=table_names,
+            metadata={
+                grain: table.frame
+                for grain, table in tables.items()
+                if not table.frame.empty
+            },
+            metadata_rows_for=partial(_metadata.pattern_rows, tables=tables),
+            annotation_records=records,
+            annotation_dataset=options.dataset_name or None,
+        )
+        if _export.scoped_trials(request.combos, options.scope).empty:
+            raise ValueError(f"No trial matches the bundle's scope, {options.scope}.")
+        with TemporaryDirectory(dir=path.parent, prefix=".scanpath-bundle-") as stage:
+            staged = Path(stage) / path.name
+            with zipfile.ZipFile(staged, "w", zipfile.ZIP_DEFLATED) as archive:
+                _, progress = _export.bulk_export(request, options, sink=archive)
+            if not progress.total_trials:
+                raise ValueError(
+                    f"No trial shows the screens the bundle asks for, {options.screens}."
+                )
+            staged.replace(path)
     summary = _export.summarize_export(progress, path.stat().st_size)
     if progress.errors:
         listed = "; ".join(progress.errors[:3])

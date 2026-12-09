@@ -73,6 +73,7 @@ from .constants import (
 from .data import (
     brought_reading_measures,
     frame_fingerprint,
+    frames_held,
     shareable_frame,
     vouch_for_frames,
     with_onset_provenance,
@@ -3126,19 +3127,22 @@ def bulk_export(
     Raises ``ValueError`` before any work when ``options.path_pattern`` is not
     a path that stays inside the ZIP (:func:`path_structure_error`).
     """
-    if resume is None:
-        return write_bundle(
-            request,
-            options,
-            sink=sink,
-            progress_callback=progress_callback,
-            status_callback=status_callback,
-        )
-    from .export_retry import retry_failed_figures
+    # Every reading is sliced out of the same tables: a caller's own frames
+    # (the API's, the CLI's) are hashed once for the whole bundle.
+    with frames_held(request.words, request.fixations, request.raw_gaze):
+        if resume is None:
+            return write_bundle(
+                request,
+                options,
+                sink=sink,
+                progress_callback=progress_callback,
+                status_callback=status_callback,
+            )
+        from .export_retry import retry_failed_figures
 
-    return retry_failed_figures(
-        request, options, resume, sink=sink, status_callback=status_callback
-    )
+        return retry_failed_figures(
+            request, options, resume, sink=sink, status_callback=status_callback
+        )
 
 
 def write_bundle(

@@ -24,7 +24,6 @@ from scanpath_studio.data import (
     propose_fix_schema,
     propose_raw_gaze_schema,
     propose_word_schema,
-    reset_fingerprint_memo,
     trial_id_series,
     trial_mapping_columns,
     validate_fix_schema,
@@ -2038,10 +2037,7 @@ class TestFrameFingerprint:
         rows = [{"span": {"a": 1}} for _ in range(3)]
         df = pd.DataFrame({"span": [frozenset({1}) | frozenset() for _ in rows]})
         df["span"] = [object() for _ in range(3)]  # unhashable-to-stringify path
-        # Reset between the two calls: the per-run memo would otherwise hand back
-        # the first answer for the same object and this would pass vacuously.
         first = frame_fingerprint(df)
-        reset_fingerprint_memo()
         second = frame_fingerprint(df)
         # Either it hashed fine (equal keys) or it failed closed (unique keys) —
         # what must NOT happen is a constant that other frames also produce.
@@ -2049,110 +2045,65 @@ class TestFrameFingerprint:
             assert frame_fingerprint(pd.DataFrame({"span": [1, 2, 3]})) != first
 
 
-class TestFingerprintMemo:
-    """The same frame OBJECT is hashed at most once per run.
+class TestUnregisteredFramesAreHashedEachCall:
+    """A frame with no assigned ID is hashed on every call, so a frame written
+    into between two calls — a script's own frame, given to the API — gets a
+    new key and is never served the old one's results."""
 
-    With the expensive subtabs lazy, the cache keys themselves are a large cost
-    in a rerun — many calls over the same handful of frames. Hashing one object
-    twice in a run cannot give two answers, so everything after the first is
-    waste.
-    """
-
-    def setup_method(self):
-        reset_fingerprint_memo()
-
-    teardown_method = setup_method
-
-    def _counted(self, monkeypatch):
-        calls = []
-        real = data_module._compute_frame_fingerprint
-
-        def spy(df):
-            calls.append(df.shape)
-            return real(df)
-
-        monkeypatch.setattr(data_module, "_compute_frame_fingerprint", spy)
-        return calls
-
-    def test_the_same_object_is_hashed_once(self, monkeypatch):
-        calls = self._counted(monkeypatch)
-        df = pd.DataFrame({"x": range(500)})
-        keys = [frame_fingerprint(df) for _ in range(5)]
-        assert len(calls) == 1
-        assert len(set(keys)) == 1
-
-    def test_an_equal_but_distinct_frame_still_gets_the_same_key(self, monkeypatch):
-        """The memo is an identity shortcut, never a substitute for the hash —
-        two separate frames with equal content must still share a cache entry."""
-        calls = self._counted(monkeypatch)
-        a = pd.DataFrame({"x": range(500)})
-        b = a.copy()
-        assert frame_fingerprint(a) == frame_fingerprint(b)
-        assert len(calls) == 2
-
-    def test_a_reset_makes_the_next_call_hash_again(self, monkeypatch):
-        """What bounds staleness to a single run: `app.main` resets at the top,
-        so a frame mutated between runs is re-hashed rather than remembered."""
-        calls = self._counted(monkeypatch)
+    def test_a_frame_edited_in_place_gets_a_new_key(self):
         df = pd.DataFrame({"x": range(500)})
         first = frame_fingerprint(df)
-        reset_fingerprint_memo()
         df.loc[250, "x"] = 999999
         assert frame_fingerprint(df) != first
-        assert len(calls) == 2
 
-    def test_the_memo_is_bounded_for_a_caller_that_never_resets(self, monkeypatch):
-        """Headless `api.py` / the CLI never reach `app.main`'s reset, so the memo
-        needs a ceiling of its own or a long script accumulates entries."""
-        self._counted(monkeypatch)
-        frames = [
-            pd.DataFrame({"x": [i]})
-            for i in range(data_module._FINGERPRINT_MEMO_MAX + 5)
-        ]
-        for frame in frames:
-            frame_fingerprint(frame)
-        assert (
-            len(data_module._FINGERPRINT_MEMO.cache)
-            <= data_module._FINGERPRINT_MEMO_MAX
-        )
+    def test_an_equal_but_distinct_frame_gets_the_same_key(self):
+        a = pd.DataFrame({"x": range(500)})
+        assert frame_fingerprint(a) == frame_fingerprint(a.copy())
 
-    def test_it_does_not_keep_a_frame_alive(self, monkeypatch):
-        """The entry is a *weak* ref, so memoizing must not pin the frame.
-
-        `st.cache_data` hands out a fresh object per call, so every run's corpus
-        frames are new objects. A strong memo would hold up to
-        `_FINGERPRINT_MEMO_MAX` of them from the end of one run until the top of
-        the next — a session's whole idle time — on frames that are otherwise
-        freed when `main()` returns.
-        """
-        import gc
-        import weakref
-
-        self._counted(monkeypatch)
+    def test_a_held_frame_is_hashed_once_then_forgotten(self, monkeypatch):
         df = pd.DataFrame({"x": range(500)})
-        frame_fingerprint(df)
-        ref = weakref.ref(df)
-        del df
-        gc.collect()
-        assert ref() is None, "the memo is pinning the frame"
+        calls = []
+        real = data_module._compute_frame_fingerprint
+        monkeypatch.setattr(
+            data_module,
+            "_compute_frame_fingerprint",
+            lambda frame: calls.append(1) or real(frame),
+        )
+        with data_module.frames_held(df):
+            first = frame_fingerprint(df)
+            assert frame_fingerprint(df) == first
+        assert len(calls) == 1
+        # Out of the call, the caller may write into it: the next call sees it.
+        df.loc[250, "x"] = 999999
+        with data_module.frames_held(df):
+            assert frame_fingerprint(df) != first
 
-    def test_eviction_drops_the_coldest_entry_not_everything(self, monkeypatch):
-        """A bulk export overflows the ceiling with per-trial temporaries. Clearing
-        the whole memo there would throw away the hot corpus frames to make room
-        for them, so the next `_c_*` call would re-hash from scratch."""
-        calls = self._counted(monkeypatch)
-        hot = pd.DataFrame({"x": range(500)})
-        frame_fingerprint(hot)
-        # Overflow the memo with short-lived frames, touching `hot` throughout —
-        # exactly the per-trial-loop shape.
-        cold = []
-        for i in range(data_module._FINGERPRINT_MEMO_MAX + 10):
-            frame = pd.DataFrame({"x": [i]})
-            cold.append(frame)  # keep alive, so eviction can't cheat via weakrefs
-            frame_fingerprint(frame)
-            frame_fingerprint(hot)
-        # `hot` was hashed once and has stayed memoized throughout.
-        assert calls.count((500, 1)) == 1
+    def test_a_hold_that_ends_while_hashing_is_not_put_back(self, monkeypatch):
+        df = pd.DataFrame({"x": range(500)})
+        real = data_module._compute_frame_fingerprint
+
+        def ending(frame):
+            # Another call's hold of the same frame ends meanwhile.
+            data_module._STABLE_FINGERPRINTS.pop(id(frame), None)
+            return real(frame)
+
+        with data_module.frames_held(df):
+            monkeypatch.setattr(data_module, "_compute_frame_fingerprint", ending)
+            frame_fingerprint(df)
+            assert not data_module._known(df)
+
+    def test_the_api_sees_durations_edited_in_place(self):
+        from scanpath_studio import api
+        from scanpath_studio.synthetic import load_synthetic_data
+
+        words, fixations = api.load_scanpath_data(
+            *load_synthetic_data(), names="canonical"
+        )
+        column = "total_fixation_duration_ms"
+        before = api.compute_word_metrics(words, fixations)[column].sum()
+        fixations["duration_ms"] = fixations["duration_ms"] * 2
+        after = api.compute_word_metrics(words, fixations)[column].sum()
+        assert after == pytest.approx(2 * before)
 
 
 # ---------------------------------------------------------------------------

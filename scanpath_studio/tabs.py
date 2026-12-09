@@ -5023,15 +5023,18 @@ def _build_compare_meta(
     if raw_gaze is not None and not raw_gaze.empty:
         compare_raw = extract_trial(raw_gaze, compare_participant, compare_trial)
         if compare_screen is not None:
+            reading_raw = compare_raw
             compare_raw = (
                 extract_part(
-                    compare_raw, compare_participant, compare_trial, compare_screen
+                    reading_raw, compare_participant, compare_trial, compare_screen
                 )
-                if SCREEN_ID in compare_raw.columns
+                if SCREEN_ID in reading_raw.columns
                 # No screen identity: hidden rather than concatenated across
                 # screens, as A's are.
                 else pd.DataFrame()
             )
+            # Named like A's screen, so its samples are not hashed per rerun.
+            assign_derived(compare_raw, "screen_rows", reading_raw, str(compare_screen))
     compare_words = extract_trial(words_filtered, compare_participant, compare_trial)
     compare_fix = extract_trial(fixations_filtered, compare_participant, compare_trial)
     compare_fix = with_onset_provenance(compare_fix)
@@ -8066,6 +8069,27 @@ def render_single_trial_tab(
             cmp_raw_gaze = pd.concat(
                 _align_compare_columns(chart_raw_a, chart_raw_b)[:2]
             )
+            # Named by what it is made from, so the comparison's key does not
+            # hash every sample of both readings on each rerun. Each reading's
+            # time origin is an input too: it is read off the whole reading
+            # (`chart_axes.origin_ms`), not the screen's rows.
+            assign_derived(
+                cmp_raw_gaze,
+                "comparison_raw_gaze",
+                (trial_raw_gaze, compare_raw_gaze, plot_fixations, plot_compare_fix),
+                (
+                    fields,
+                    self_compare_figure_id,
+                    str(selected_participant),
+                    *(
+                        None if pd.isna(origin) else float(origin)
+                        for origin in (
+                            chart_axes.origin_ms(plot_fixations),
+                            chart_axes.origin_ms(plot_compare_fix),
+                        )
+                    ),
+                ),
+            )
         if cross_dataset:
             shared_numeric = shared_fix
     else:
@@ -10695,8 +10719,8 @@ def _cohort_reading_keys(
     A reading only one table has is the cohort's too — so an AOI-only dataset's
     cohort does not read "0 readers" beside charts drawn from its readers — and
     a field only one table carries selects the same readers from both. Read off
-    the tables' distinct readings (`data.distinct_key_codes`, remembered per
-    frame), not their rows, once ``spec`` is resolved to the reading key
+    the tables' distinct readings (`data.distinct_key_codes`, remembered for
+    the app's frames), not their rows, once ``spec`` is resolved to the reading key
     (`_resolve_cohort`).
     """
     readings = None
@@ -12889,9 +12913,8 @@ def render_per_group_tab(ctx: CorpusContext, toolbar: Any = None) -> None:
         return
     words_g = apply_group(words_filtered, cohort.spec)
     # One `apply_group` call, not two: it returns `frame[mask]`, a new full-size
-    # copy, so calling it again just to compute the cache key would build a
-    # second corpus-sized frame that nothing else sees — and park it in the
-    # fingerprint memo for the rest of the run.
+    # copy, so calling it again just to compute the cache key would build and
+    # hash a second corpus-sized frame that nothing else sees.
     fix_in = apply_group(fixations_filtered, cohort.spec)
     # All three are new every rerun; each is named by what made it — both
     # tables, since the group's readings are decided across the two.

@@ -2502,7 +2502,8 @@ def test_a_bundle_scope_keeps_only_trials_it_names(combos, scope):
 
 
 #: The shapes `data.frame_fingerprint` returns, as nested tuples of plain
-#: values (a `data.FrameKey` is a named tuple, and JSON spells it as one):
+#: values (a `data.FrameKey` is a named tuple, which JSON writes as it
+#: writes any tuple, a list):
 #: ``Hashed(rows, columns, digest)``, ``EMPTY_KEY`` among them, or
 #: ``Assigned(ident)`` whose ident nests further, up to
 #: ``("derived", op, digest, label)``.

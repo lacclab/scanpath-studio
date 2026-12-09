@@ -8883,7 +8883,7 @@ def _c_export_unit_count(
     _words: pd.DataFrame,
     _fixations: pd.DataFrame,
     _raw_gaze: pd.DataFrame | None,
-    frame_keys: tuple[FrameKey | None, ...],
+    frame_keys: tuple[FrameKey, ...],
     scope: Scope,
     screens: tuple[str, ...] | None,
 ) -> tuple[int, int] | None:
@@ -8906,7 +8906,7 @@ def _c_bundle_contents(
     _request: ExportRequest,
     _options: ExportOptions,
     axes: tuple[str, str],
-    frame_keys: tuple[FrameKey | None, ...],
+    frame_keys: tuple[FrameKey, ...],
     key: tuple,
 ) -> BundleContents | str:
     """*Preview bundle contents*, which walks every reading and takes seconds
@@ -8927,7 +8927,7 @@ def _c_export_screen_choices(
     _words: pd.DataFrame,
     _fixations: pd.DataFrame,
     _raw_gaze: pd.DataFrame | None,
-    frame_keys: tuple[FrameKey | None, ...],
+    frame_keys: tuple[FrameKey, ...],
 ) -> list[str]:
     """The Export panel's *Screens* options, cached on the frames' fingerprints."""
     return screen_choices(_words, _fixations, _raw_gaze)

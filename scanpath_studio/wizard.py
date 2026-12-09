@@ -1723,10 +1723,9 @@ def _regex_derive_applied() -> bool:
     if not st.session_state.get("wizard_filename_split"):
         return False
     applied = st.session_state.get(_FILENAME_DERIVE_APPLIED_KEY)
-    configs = applied if isinstance(applied, list) else [applied]
-    return any(
+    return isinstance(applied, list) and any(
         isinstance(config, dict) and config.get("mode") == "Extract with a regex"
-        for config in configs
+        for config in applied
     )
 
 

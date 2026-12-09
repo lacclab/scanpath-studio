@@ -1900,7 +1900,7 @@ def parse_legend_spec(text: str) -> dict:
 
     The spelling shared by ``render --legend KIND=…``, the ``legend_<kind>``
     link parameters and the code snippet: a position first (``<spot>-outside``
-    or ``<spot>-inside``, or an old spelling such as ``above``), then an
+    or ``<spot>-inside``, or ``auto``), then an
     arrangement and a text size in either order, each recognised by its
     value. Raises ``ValueError`` on anything else.
     """
@@ -1916,7 +1916,7 @@ def parse_legend_spec(text: str) -> dict:
                 f"{part!r} is neither an arrangement "
                 f"({', '.join(LEGEND_ARRANGEMENTS[1:])}) nor a text size."
             )
-    # Validates the values, and spells an old position the new way.
+    # Validates the position against `LEGEND_POSITIONS`.
     spec["position"] = normalize_legend_layout({"compare": spec})["compare"]["position"]
     return spec
 

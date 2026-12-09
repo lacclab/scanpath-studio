@@ -859,11 +859,11 @@ def _warn_invalid_link_param(param: str, raw) -> None:
 def _link_replay_draws_fixations(qp) -> bool:
     """Whether a link that opens a replay with ``show_fixations=0`` draws them.
 
-    A replay draws fixations unless the link says ``replay_fixations=0``;
-    Share and `view_links` write that switch whenever the replay hides them."""
+    Released links without a replay switch always drew fixations. Version 2
+    honors the fixation switch in either mode."""
     raw = qp.get(REPLAY_FIXATIONS_PARAM)
     if raw is None:
-        return True
+        return qp.get("v") != "2"
     try:
         return _coerce_bool(raw)
     except (ValueError, TypeError):

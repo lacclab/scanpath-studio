@@ -71,6 +71,7 @@ COMPUTED_COLUMNS: frozenset[str] = frozenset(
         "right_to_left",
         # measures.compute_per_word_measures
         *READING_MEASURE_COLUMNS,
+        "gaze_duration_ms",
         "first_fix_x",
         "first_fix_y",
         # measures.enrich_fixations / materialize_runs
@@ -132,6 +133,7 @@ _CANONICAL_LABELS: dict[str, str] = {
     "right_to_left": "Right to left",
     "first_fix_x": "First fixation X",
     "first_fix_y": "First fixation Y",
+    "gaze_duration_ms": "Gaze duration (ms)",
     "run": "Run",
     "linerun": "Line run",
     "word_runid": "Word run ID",

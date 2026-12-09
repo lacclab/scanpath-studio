@@ -64,7 +64,11 @@ class DocumentFormat:
         # `decode` walks the migrations from `missing`, so it must be one of
         # the versions they start from.
         oldest = self.version - len(self.migrations)
-        assert self.missing is None or oldest <= self.missing <= self.version
+        if self.missing is not None and not oldest <= self.missing <= self.version:
+            raise ValueError(
+                f"{self.name}: missing={self.missing} is outside the versions "
+                f"{oldest}–{self.version} its migrations read"
+            )
 
 
 def envelope(

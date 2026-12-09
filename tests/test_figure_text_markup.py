@@ -68,7 +68,7 @@ def _config_app():
     phish = st.session_state["_phish"]
     _restore_plot_config(
         {
-            "labels": {"show_title_caption": True, "title_pattern": phish},
+            "labels": {"show_title": True, "title_pattern": phish},
             "compare": [{"label_pattern": phish}],
         },
         pd.DataFrame(),

@@ -139,7 +139,7 @@ def test_a_format_with_an_older_note_refuses_an_older_document():
 
 
 def test_missing_must_be_a_version_the_migrations_start_from():
-    with pytest.raises(AssertionError):
+    with pytest.raises(ValueError, match="missing"):
         DocumentFormat(
             name="toy file", version=4, not_this="", migrations=(_step(3),), missing=2
         )

@@ -6571,6 +6571,14 @@ WORD_OPTIONAL_FIELDS = [
         "numeric",
         "measure",
     ),
+    # Compatibility aliases kept for existing datasets/API consumers; the
+    # canonical field above is the one measure computation consults.
+    (
+        "IA_SECOND_RUN_DWELL_TIME",
+        "higher_pass_fixation_duration_ms",
+        "numeric",
+        "measure",
+    ),
     ("IA_LAST_RUN_DWELL_TIME", "last_run_dwell_time_ms", "numeric", "measure"),
     ("IA_FIXATION_COUNT", "n_fixations", "numeric", "measure"),
     ("IA_SKIP", "skip_flag", "boolean", "measure"),
@@ -6920,8 +6928,8 @@ def categorize_columns(raw: pd.DataFrame, schema: dict, registry: list) -> dict:
     A registry column mapped as a *reading measure* is not also a detected
     extra (otherwise `IA_DWELL_TIME` mapped as TFD would be offered again,
     pre-kept, as `total_fixation_duration_ms`), and a source the registry lists
-    twice (`IA_REGRESSION_IN_COUNT`) is detected once, under its first entry.
-    Only the measure mapping claims a column here: a registry column the Trial ID is
+    twice (a compatibility alias) is detected once, under its first entry. Only the
+    measure mapping claims a column here: a registry column the Trial ID is
     composed from (`repeated_reading_trial`) is still a detected trial
     condition, which is what offers it as a trial filter."""
     mapped = {c for c in schema_source_columns(schema) if c in raw.columns}
@@ -9259,6 +9267,7 @@ def _compute_word_metrics_cached(
         "first_pass_gaze_duration_ms",
         "regression_path_duration_ms",
         "total_fixation_duration_ms",
+        "higher_pass_fixation_duration_ms",
         "last_run_dwell_time_ms",
         "n_fixations",
         "skip_flag",
@@ -9271,6 +9280,7 @@ def _compute_word_metrics_cached(
         "trial_ia_count",
         "word_length",
         "word_length_no_punctuation",
+        "gaze_duration_ms",
         "initial_landing_position",
         "initial_landing_distance",
         "number_of_regressions_in",
@@ -9315,6 +9325,7 @@ def _compute_word_metrics_cached(
         "first_pass_gaze_duration_ms",
         "regression_path_duration_ms",
         "total_fixation_duration_ms",
+        "higher_pass_fixation_duration_ms",
         "last_run_dwell_time_ms",
         "trial_dwell_time_ms",
         "trial_fixation_count",
@@ -9323,6 +9334,7 @@ def _compute_word_metrics_cached(
         "regression_out_count",
         "word_length",
         "word_length_no_punctuation",
+        "gaze_duration_ms",
         "first_fix_x",
         "first_fix_y",
         "gpt2_surprisal",

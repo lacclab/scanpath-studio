@@ -24,9 +24,7 @@ def _open(monkeypatch, query: dict, state: dict | None = None) -> dict:
 
 
 @pytest.mark.parametrize("saccades", ["0", "1"])
-def test_a_replay_link_without_a_replay_switch_draws_its_fixations(
-    monkeypatch, saccades
-):
+def test_an_old_replay_link_draws_its_fixations(monkeypatch, saccades):
     query = {
         "show_fixations": "0",
         "show_saccades": saccades,

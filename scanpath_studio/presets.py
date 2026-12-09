@@ -227,9 +227,9 @@ def _design_values(values: Mapping[str, object]) -> dict[str, object]:
 #: A file from a newer version is read for the settings this version knows;
 #: one from an older schema, or with none, is refused.
 DESIGNS_FILE = DocumentFormat(
-    name="designs file",
+    name="presets file",
     version=DESIGNS_FILE_SCHEMA,
-    not_this="not a Scanpath Studio designs file",
+    not_this="not a Scanpath Studio presets file",
     kind=DESIGNS_FILE_KIND,
     newer_note=(
         "The file is from a newer version. This version applies the settings it recognizes"

@@ -417,7 +417,8 @@ _JSON_LEAF = st.one_of(
     st.floats(allow_nan=False, allow_infinity=False),
     st.text(max_size=6),
 )
-# Keys the migrations translate, so generated configs actually exercise them.
+# Keys released settings files hold, current and since dropped, so generated
+# configs exercise the reader on both.
 _CONFIG_KEYS = st.sampled_from(
     [
         "show_colorbars",

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -83,7 +84,7 @@ def _value(value) -> str:
     return "Blank" if pd.isna(value) else str(value)
 
 
-def source_location(row) -> dict:
+def source_location(row) -> dict[str, Any]:
     """The source record, with a file only when the reader recorded its name."""
     where = row.get(SOURCE_ROW)
     file = row.get(SOURCE_FILE)
@@ -114,8 +115,8 @@ def explain(
     words: pd.DataFrame,
     names: ColumnNames,
     *,
-    displayed: Mapping | None = None,
-) -> dict:
+    displayed: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
     """The parsed source of one point, its normalized values and its word assignment."""
     from .data import FIX_WORD_ID_MAPPED, time_unit_ms
     from .measures import assign_fixations_to_words

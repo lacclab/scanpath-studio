@@ -43,7 +43,7 @@ from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path, PurePosixPath
 from time import localtime, perf_counter
-from typing import TYPE_CHECKING, assert_never
+from typing import TYPE_CHECKING, Any, assert_never
 
 import pandas as pd
 
@@ -91,6 +91,8 @@ from .figure_style import (
     DEFAULT_PALETTE,
     DEFAULT_TITLE_FONT_SIZE,
     PLOTLY_CONFIG,
+    PRINT_DPI_BOUNDS,
+    PRINT_WIDTH_BOUNDS,
     UNIFORM_COLOR_FIELD,
 )
 from .file_citation import stamp as stamp_citation
@@ -138,11 +140,6 @@ def _local_stamp() -> str:
 PRINT_UNITS = {"mm": 1.0, "in": 25.4}
 #: The resolution a print width is drawn at when none is named.
 DEFAULT_PRINT_DPI = 300
-#: The print width and dpi every surface accepts: Export → Current figure's
-#: boxes, a link or settings file (clamped), `render` and `save_figure` (refused
-#: outside them).
-PRINT_WIDTH_BOUNDS = (1.0, 2000.0)
-PRINT_DPI_BOUNDS = (50, 2400)
 #: What the app's Export → Current figure PNG is drawn at without a print width
 #: (`tabs._PNG_EXPORT_SCALE`): three pixels per figure pixel.
 SCREEN_PNG_SCALE = 3
@@ -174,7 +171,7 @@ def print_scale(
 
 def png_save_kwargs(
     width: float | None, unit: str = "mm", dpi: int | None = None
-) -> dict:
+) -> dict[str, Any]:
     """The `api.save_figure` keywords that write the PNG Export → *Current
     figure* writes: the print width at its dpi, else the screen size at
     `SCREEN_PNG_SCALE` — so Share → Code writes the same pixel size."""
@@ -594,7 +591,7 @@ _PATTERN_EXTRA_FIELDS = (
 _PLACEHOLDER_RE = re.compile(r"\{([^{}]*)\}")
 
 
-def _settings_summary(settings: dict) -> str:
+def _settings_summary(settings: dict[str, Any]) -> str:
     """A one-line description of the settings that produced the figure."""
     layers = [
         name
@@ -674,12 +671,12 @@ _CORE_TABLE_COLUMNS = frozenset(
 )
 
 
-def _saved_table_fields(frame: pd.DataFrame | None) -> dict:
+def _saved_table_fields(frame: pd.DataFrame | None) -> dict[str, Any]:
     """A data table's saved fields that hold one value for the whole trial.
 
     A field that varies within the trial (a word's surprisal, a fixation's
     pupil size) has no single value to put in a title, so it is not offered."""
-    out: dict = {}
+    out: dict[str, Any] = {}
     if frame is None or getattr(frame, "empty", True):
         return out
     for column in frame.columns:
@@ -702,8 +699,8 @@ def _saved_table_fields(frame: pd.DataFrame | None) -> dict:
 def table_pattern_fields(
     trial_words: pd.DataFrame | None,
     trial_fixations: pd.DataFrame | None,
-    metadata_rows: dict | None = None,
-) -> dict[str, dict]:
+    metadata_rows: dict[str, Any] | None = None,
+) -> dict[str, dict[str, Any]]:
     """``{table: {"table.field": value}}`` for one trial.
 
     ``metadata_rows`` is this trial's row of each attached metadata table
@@ -711,7 +708,7 @@ def table_pattern_fields(
     saved fields that are constant within the trial. Grouped by table so the
     *Available fields* list can head each group; :func:`pattern_fields`
     flattens it."""
-    tables: dict[str, dict] = {}
+    tables: dict[str, dict[str, Any]] = {}
     for table, row in (metadata_rows or {}).items():
         if row:
             tables[table] = {f"{table}.{name}": value for name, value in row.items()}
@@ -727,13 +724,13 @@ def pattern_fields(
     trial: str,
     trial_words: pd.DataFrame,
     trial_fixations: pd.DataFrame,
-    settings: dict,
-    combo_row: dict | None = None,
+    settings: dict[str, Any],
+    combo_row: dict[str, Any] | None = None,
     dataset_name: str = "",
-    compare_row: dict | None = None,
-    metadata_rows: dict | None = None,
+    compare_row: dict[str, Any] | None = None,
+    metadata_rows: dict[str, Any] | None = None,
     column_names: ColumnNames | None = None,
-) -> dict:
+) -> dict[str, Any]:
     """Every value a filename / title / caption pattern can substitute.
 
     With ``column_names`` (the dataset's map), every field its file named is
@@ -765,7 +762,7 @@ def pattern_fields(
     """
     # The trial's row, less its bookkeeping (`_data_order`): a `_` column is the
     # app's, as `_saved_table_fields` already holds for the tables.
-    fields: dict = {
+    fields: dict[str, Any] = {
         name: value
         for name, value in (combo_row or {}).items()
         if not str(name).startswith("_")
@@ -837,7 +834,7 @@ def reading_label(
     return render_pattern(pattern, fields) or default
 
 
-def pattern_error(pattern: str, fields: dict) -> str | None:
+def pattern_error(pattern: str, fields: dict[str, Any]) -> str | None:
     """A human message naming any unknown placeholder, or ``None`` if valid.
 
     Validated up front (and shown live in the UI) rather than at export time —
@@ -915,10 +912,10 @@ def _portable_component(name: str) -> str:
 
 def render_pattern(
     pattern: str,
-    fields: dict,
+    fields: dict[str, Any],
     *,
     as_path: bool = False,
-    multi_segment_fields: tuple = (),
+    multi_segment_fields: tuple[Any, ...] = (),
 ) -> str:
     """Substitute ``fields`` into ``pattern``.
 
@@ -931,7 +928,7 @@ def render_pattern(
     becomes ``na`` rather than failing the whole export.
     """
 
-    def _sub(match: re.Match) -> str:
+    def _sub(match: re.Match[str]) -> str:
         name = match.group(1)
         value = fields.get(name, "")
         if value is None or (isinstance(value, float) and pd.isna(value)):
@@ -1080,7 +1077,7 @@ class ArchiveNames:
 
 def resolve_export_path(
     pattern: str,
-    fields: dict,
+    fields: dict[str, Any],
     *,
     artifact: str,
     ext: str,
@@ -1206,7 +1203,7 @@ def annotate_figure(
         )
 
 
-def figure_text_style(settings) -> dict:
+def figure_text_style(settings) -> dict[str, Any]:
     """``annotate_figure``'s text styling from a ``FigureSettings`` or a
     settings mapping (the app's ``viz_settings``); what is missing is the
     default."""
@@ -1443,8 +1440,8 @@ def render_static_figure_bytes(
 
 
 def _drift_corrected_for_figure(
-    fix: pd.DataFrame, words: pd.DataFrame, settings: dict
-) -> tuple[pd.DataFrame, tuple | None]:
+    fix: pd.DataFrame, words: pd.DataFrame, settings: dict[str, Any]
+) -> tuple[pd.DataFrame, tuple[Any, ...] | None]:
     """Drift correction for one exported figure.
 
     Returns ``(figure_fixations, connector_y)``. When no algorithm is selected
@@ -1484,14 +1481,14 @@ def _plot_config_dict(
     canvas_height: int,
     x_field: str,
     y_field: str,
-    settings: dict,
+    settings: dict[str, Any],
     *,
     screen_id: str | None = None,
     drift_applied: bool = False,
     base_font_size: int = 16,
     font_family: str = "monospace",
-    setup: dict | None = None,
-) -> dict:
+    setup: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """The same restorable settings file as Share, for one exported figure."""
     return render_plot_config(
         {
@@ -1526,7 +1523,7 @@ def _bundle_editor(st, grain: Grain | None = None, participant_key: str | None =
     """Retire a dataset's export controls when their source or parent changes."""
     from .widget_model import ModelMenu, dataset_owner
 
-    def owner() -> tuple:
+    def owner() -> tuple[Any, ...]:
         state = st.session_state
         source = dataset_owner()
         if grain is not None:
@@ -1690,13 +1687,13 @@ def _pick_text(st, active: pd.DataFrame, key_prefix: str) -> OneText:
 class NamingExample:
     """One selected file, under the trial's pattern or at a fixed bundle path."""
 
-    fields: dict
+    fields: dict[str, Any]
     artifact: str = ""
     ext: str = ""
     fixed_path: str = ""
 
 
-def _screen_folder(row: dict) -> str:
+def _screen_folder(row: dict[str, Any]) -> str:
     screen = row.get(SCREEN_ID)
     if pd.isna(screen):
         return ""
@@ -1753,18 +1750,18 @@ def _unit_frames(
 class UnitFiles:
     """Per-reading artifact names committed by the plan, before rendering."""
 
-    fields: dict
+    fields: dict[str, Any]
     paths: dict[tuple[str, str], str]
 
 
 @dataclass
 class _ExportReading:
-    row: dict
+    row: dict[str, Any]
     layout: UnitFiles | None
     frames: tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]
     width: int
     height: int
-    settings: dict
+    settings: dict[str, Any]
 
     def can_build_ahead(self, options: ExportOptions) -> bool:
         # Only the figure specification is built ahead. Build images and dense
@@ -1952,7 +1949,7 @@ def naming_example(
     fixations: pd.DataFrame | None = None,
     raw_gaze: pd.DataFrame | None = None,
     *,
-    settings: dict | None = None,
+    settings: dict[str, Any] | None = None,
     axes: tuple[str, str] = ("x", "y"),
     column_names: ColumnNames | None = None,
     metadata_rows_for=None,
@@ -2197,7 +2194,7 @@ def render_export_options(
     selected_participant: str | None = None,
     selected_trial: str | None = None,
     screen_options: list[str] | None = None,
-    example_for: Callable = naming_example,
+    example_for: Callable[..., Any] = naming_example,
 ) -> ExportOptions:
     """Render the bulk-export options UI and return a populated ExportOptions.
 
@@ -2573,7 +2570,7 @@ def _rows_in_scope(
     return None if kept.empty else kept
 
 
-def _unit_text_ids(combo_row: dict, *frames: pd.DataFrame) -> set[str]:
+def _unit_text_ids(combo_row: dict[str, Any], *frames: pd.DataFrame) -> set[str]:
     """Text metadata belonging to one export unit, using the recording tables' precedence."""
     from .metadata import recording_keys, text_keys
 
@@ -2603,7 +2600,7 @@ INVENTORY_COLUMNS = (
 
 
 def _write_inventory(
-    zf: zipfile.ZipFile, inventory: list[dict], path: str = "index.csv"
+    zf: zipfile.ZipFile, inventory: list[dict[str, Any]], path: str = "index.csv"
 ) -> None:
     """Write ``index.csv``: one row per file in the bundle, plus each requested
     file that failed and each reading skipped. ``status`` is ``written``,
@@ -2657,7 +2654,7 @@ def export_units(
         for frame in (words, fixations, raw_gaze)
     ):
         return (combos if screens is None else combos.iloc[0:0]).reset_index(drop=True)
-    rows: list[dict] = []
+    rows: list[dict[str, Any]] = []
     for combo in combos.to_dict("records"):
         participant, trial = combo["participant_id"], combo["trial_id"]
         parent_words = extract_trial(words, participant, trial)
@@ -2894,14 +2891,14 @@ class ExportRequest:
     font_family: str
     x_field: str
     y_field: str
-    settings: dict
+    settings: dict[str, Any]
     raw_gaze: pd.DataFrame | None = None
     column_names: Mapping[str, ColumnNames] | None = None
     metadata: Mapping[Grain, pd.DataFrame | None] = field(default_factory=dict)
-    metadata_rows_for: Callable[..., dict] | None = None
-    annotation_records: Sequence[dict] | None = None
+    metadata_rows_for: Callable[..., dict[str, Any]] | None = None
+    annotation_records: Sequence[dict[str, Any]] | None = None
     annotation_dataset: str | None = None
-    stimulus_image_resolver: Callable | None = None
+    stimulus_image_resolver: Callable[..., Any] | None = None
     color_categories: Sequence[str] | None = None
     setup: SetupSnapshot | None = None
 
@@ -2924,7 +2921,7 @@ class PreviousBundle:
 class BundleContents:
     """File paths, data columns and release notes shown before a bundle is built."""
 
-    files: list[dict] = field(default_factory=list)
+    files: list[dict[str, Any]] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
 
 
@@ -3071,8 +3068,8 @@ def _picked_metadata(
     }
 
 
-def _annotations_in_scope(units, screens, annotation_records) -> list[dict]:
-    annotations_kept: list[dict] = []
+def _annotations_in_scope(units, screens, annotation_records) -> list[dict[str, Any]]:
+    annotations_kept: list[dict[str, Any]] = []
     if annotation_records and not units.empty:
         from .annotations import records_in, records_to_store
 
@@ -3253,7 +3250,7 @@ def write_bundle(
     # The bundle's inventory, written last as `index.csv`: every file in it at
     # its actual path, and every requested file that failed, with the reading
     # and screen it belongs to.
-    inventory: list[dict] = []
+    inventory: list[dict[str, Any]] = []
 
     def _inventory(
         path, artifact, status, unit=None, note="", fmt=None, dimensions=None

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
 
 from .session_keys import (
     COMPARE_FIX_RANGE_PARAM,
@@ -22,8 +23,8 @@ _WINDOW_QUERY = {
 @dataclass(frozen=True)
 class Design:
     selection: str | None = None
-    custom: dict | None = None
-    drifted_from: tuple | None = None
+    custom: dict[str, Any] | None = None
+    drifted_from: tuple[Any, ...] | None = None
 
     def without_window(self, window: str) -> Design:
         def prune(settings):
@@ -46,8 +47,8 @@ class Design:
 class Edit:
     """Only changed settings. A missing key on one side means automatic."""
 
-    before: dict
-    after: dict
+    before: dict[str, Any]
+    after: dict[str, Any]
     designs: tuple[Design, Design]
     all_trials: tuple[bool, bool]
 
@@ -107,12 +108,14 @@ class PlotHistory:
     dataset: str
     past: list[Edit] = field(default_factory=list)
     future: list[Edit] = field(default_factory=list)
-    settings: dict | None = None
+    settings: dict[str, Any] | None = None
     design: Design = field(default_factory=Design)
-    readings: tuple = ()
+    readings: tuple[Any, ...] = ()
     restoring: bool = False
 
-    def observe(self, settings: dict, design: Design, readings: tuple) -> None:
+    def observe(
+        self, settings: dict[str, Any], design: Design, readings: tuple[Any, ...]
+    ) -> None:
         """Record one rendered edit. Moving to another reading only changes the baseline."""
         comparison_changed = self.settings is not None and (
             self.settings.get("single_compare_toggle")
@@ -168,7 +171,7 @@ class PlotHistory:
         self.settings, self.design, self.readings = settings, design, readings
         self.restoring = False
 
-    def step(self, *, redo: bool) -> tuple[set, dict, Design] | None:
+    def step(self, *, redo: bool) -> tuple[set[Any], dict[str, Any], Design] | None:
         source, destination = (
             (self.future, self.past) if redo else (self.past, self.future)
         )

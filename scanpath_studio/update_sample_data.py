@@ -29,7 +29,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import BinaryIO
+from typing import Any, BinaryIO
 
 import pandas as pd
 from PIL import Image
@@ -347,7 +347,7 @@ def pick_demo_slice(
     rng = pd.Series(candidates)
     best_score = -1
     best_participants: list[str] = []
-    best_articles: list = []
+    best_articles: list[Any] = []
     for trial in range(200):
         sample = rng.sample(n=n_participants, random_state=rng_seed + trial).tolist()
         sample_diffs = pa_diffs[pa_diffs["participant_id"].isin(sample)]

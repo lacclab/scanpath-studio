@@ -24,7 +24,7 @@ Scope is deliberately narrow. This module does **not** try to name all
 ~270 ``session_state`` keys in the app — a key with no external contract is just
 a local variable and can be renamed freely. Only the contract keys live here.
 
-Scalar link fields and their encodings come from ``link_fields``. The released
+Scalar link fields and their encodings come from ``settings_kinds``. The released
 field fixture pins which editor control each parameter restores.
 Changing the *meaning* or encoding of an existing key is the same kind of break
 as renaming it — take a new key instead.
@@ -36,7 +36,7 @@ from collections.abc import Mapping
 from enum import StrEnum
 from types import MappingProxyType
 
-from .link_fields import WireType, released_fields
+from .settings_kinds import WireType, released_fields
 
 # ---------------------------------------------------------------------------
 # Visualization settings — the `global_*` keys the plot rail's widgets own.

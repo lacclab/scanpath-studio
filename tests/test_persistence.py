@@ -1991,10 +1991,12 @@ class TestAMalformedCacheNeverStopsTheApp:
 class TestTheRestoreCrashLoopBreaker:
     """A restore that breaks the app must not break every launch.
 
-    Its marker is written before the cache is applied and cleared when a run
-    that applied it reaches the epilogue (`save_local_state`). A session that
-    finds it opens without the cache, keeps the files, pauses saving so they
-    stay, and clears the marker so the next reload tries again.
+    Each session writes its own marker before the cache is applied and clears
+    it when a run that applied it reaches the epilogue (`save_local_state`). A
+    session that finds a broken one — its run raised, its process is gone, or
+    it ran past the timeout — opens without the cache, keeps the files, pauses
+    saving so they stay, and clears the marker so the next reload tries again.
+    A marker whose session is still opening is another tab at work.
     """
 
     @pytest.fixture
@@ -2004,13 +2006,53 @@ class TestTheRestoreCrashLoopBreaker:
         save_state({"_datasets": {"Corpus": _dataset()}}, tmp_path)
         return tmp_path
 
+    @staticmethod
+    def _markers(cache):
+        return persistence._restore_markers(cache)
+
     def test_a_run_that_finishes_clears_the_marker(self, cache):
-        marker = cache / persistence.RESTORE_MARKER_NAME
         session = {}
         assert restore_local_state(session, "http://localhost:8501")
-        assert marker.is_file()  # applied, not yet known to render
+        assert len(self._markers(cache)) == 1  # applied, not yet known to render
         save_local_state(session, "http://localhost:8501")
-        assert not marker.exists()
+        assert not self._markers(cache)
+
+    def test_two_tabs_opening_at_once_both_restore(self, cache):
+        """The second tab finds the first one's marker while it is still
+        opening: that is a tab at work, not a crash."""
+        first, second = {}, {}
+        assert restore_local_state(first, "http://localhost:8501")
+        assert restore_local_state(second, "http://localhost:8501")
+        assert second["_datasets"]
+        assert not persistence_paused(second)
+        assert not persistence.consume_restore_skipped(second)
+        assert len(self._markers(cache)) == 2
+        save_local_state(first, "http://localhost:8501")
+        save_local_state(second, "http://localhost:8501")
+        assert not self._markers(cache)
+
+    @pytest.mark.parametrize(
+        "how", ["raised", "process gone", "timed out", "clock set back", "old build"]
+    )
+    def test_a_broken_session_s_marker_skips_the_next_restore(self, cache, how):
+        broken = {}
+        restore_local_state(broken, "http://localhost:8501")
+        (marker,) = self._markers(cache)
+        record = json.loads(marker.read_text("utf-8"))
+        if how == "raised":
+            persistence.abandon_restore(broken)
+        elif how == "process gone":
+            marker.write_text(json.dumps({**record, "pid": _a_dead_pid()}), "utf-8")
+        elif how in ("timed out", "clock set back"):
+            off = persistence._RESTORE_RUN_TIMEOUT_S + 1
+            started = record["started"] + (-off if how == "timed out" else off)
+            marker.write_text(json.dumps({**record, "started": started}), "utf-8")
+        else:
+            marker.write_text("2026-12-01T10:00:00", "utf-8")
+        session = {}
+        assert not restore_local_state(session, "http://localhost:8501")
+        assert persistence.consume_restore_skipped(session)
+        assert not self._markers(cache)
 
     def test_nothing_to_restore_leaves_no_marker(self, tmp_path, monkeypatch):
         monkeypatch.setenv("SCANPATH_STUDIO_PERSIST", "1")
@@ -2018,10 +2060,11 @@ class TestTheRestoreCrashLoopBreaker:
         assert not restore_local_state({}, "http://localhost:8501")
         assert not (tmp_path / persistence.RESTORE_MARKER_NAME).exists()
 
-    def test_a_launch_after_one_that_never_finished_skips_the_restore(self, cache):
+    def test_a_launch_after_one_whose_run_raised_skips_the_restore(self, cache):
         manifest = (cache / "manifest.json").read_text(encoding="utf-8")
         crashed = {}
-        restore_local_state(crashed, "http://localhost:8501")  # …and never saved
+        restore_local_state(crashed, "http://localhost:8501")
+        persistence.abandon_restore(crashed)  # its run raised
 
         session = {}
         assert not restore_local_state(session, "http://localhost:8501")
@@ -2039,10 +2082,72 @@ class TestTheRestoreCrashLoopBreaker:
         assert restore_local_state(again, "http://localhost:8501")
         assert again["_datasets"]
 
+    @pytest.mark.parametrize("ending", ["returns", "stops"])
+    def test_every_run_that_ends_without_an_error_clears_the_marker(
+        self, cache, monkeypatch, ending
+    ):
+        """`run_app` drops the marker whichever way a run ends cleanly, so a
+        run that returns before the epilogue's save leaves no marker behind."""
+        from types import SimpleNamespace
+
+        from streamlit.runtime.scriptrunner_utils.exceptions import StopException
+
+        from scanpath_studio import app, crash_report
+
+        session = {}
+
+        def main():
+            restore_local_state(session, "http://localhost:8501")
+            if ending == "stops":
+                raise StopException()
+
+        monkeypatch.setattr(app, "main", main)
+        monkeypatch.setattr(crash_report, "st", SimpleNamespace(session_state=session))
+        if ending == "stops":
+            with pytest.raises(StopException):
+                crash_report.run_app()
+        else:
+            crash_report.run_app()
+        assert session["_datasets"]
+        assert not self._markers(cache)
+
+    def test_a_folder_that_cannot_be_synced_still_saves(self, cache, monkeypatch):
+        """Some network and shared mounts refuse to sync a folder; the rename
+        has published the file by then, so the save stands."""
+        import os
+        import stat
+
+        real_fsync = os.fsync
+
+        def fsync(descriptor):
+            if stat.S_ISDIR(os.fstat(descriptor).st_mode):
+                raise OSError(5, "Input/output error")
+            real_fsync(descriptor)
+
+        session = {}
+        restore_local_state(session, "http://localhost:8501")
+        session["_datasets"] = {**session["_datasets"], "Lab 2": _dataset()}
+        with monkeypatch.context() as patch:
+            patch.setattr(persistence.os, "fsync", fsync)
+            assert save_local_state(session, "http://localhost:8501")
+        fresh = {}
+        assert restore_local_state(fresh, "http://localhost:8501")
+        assert "Lab 2" in fresh["_datasets"]
+
     def test_clearing_the_cache_takes_the_marker_with_it(self, cache):
         restore_local_state({}, "http://localhost:8501")
         clear_local_state({}, cache)
-        assert not (cache / persistence.RESTORE_MARKER_NAME).exists()
+        assert not self._markers(cache)
+
+
+def _a_dead_pid() -> int:
+    """The pid of a process that has exited."""
+    import subprocess
+    import sys
+
+    child = subprocess.Popen([sys.executable, "-c", "pass"])
+    child.wait()
+    return child.pid
 
 
 def test_a_restore_that_crashes_the_app_does_not_crash_the_next_launch(

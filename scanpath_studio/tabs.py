@@ -22,7 +22,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from dataclasses import fields as dataclass_fields
 from functools import partial
-from typing import TYPE_CHECKING, Any, Generic, NamedTuple, TypeVar, assert_never
+from typing import TYPE_CHECKING, Any, Generic, NamedTuple, TypeVar, assert_never, cast
 
 import numpy as np
 import pandas as pd
@@ -85,6 +85,7 @@ from scanpath_studio.aggregation import (
     word_box_aggregate,
     word_measure_vs_feature,
     word_rate_profile,
+    word_versions,
 )
 from scanpath_studio.analysis_recipe import (
     REPLAYABLE_VIEWS,
@@ -237,7 +238,6 @@ from scanpath_studio.data import (
     carries_mapped_text,
     coerce_bool_or_na,
     compute_canvas_size,
-    compute_word_metrics,
     declared_font_family,
     derive_trial_index,
     distinct_key_codes,
@@ -9747,7 +9747,16 @@ def _render_comparison_figure(
 
 @st.cache_data(show_spinner=False)
 def _c_per_reader_word(
-    _words, text_col, text_id, mkey, agg, normalize, fkey, screen=None
+    _words,
+    text_col,
+    text_id,
+    mkey,
+    agg,
+    normalize,
+    fkey,
+    screen=None,
+    version_index=None,
+    _version=None,
 ):
     return per_reader_word_measure(
         _words,
@@ -9757,6 +9766,7 @@ def _c_per_reader_word(
         agg=agg,
         normalize=normalize,
         screen_id=screen,
+        version=_version,
     )
 
 
@@ -9772,6 +9782,8 @@ def _c_cohort_profile(
     min_readers,
     fkey,
     screen=None,
+    version_index=None,
+    _version=None,
 ):
     return cohort_word_profile(
         _words,
@@ -9783,17 +9795,34 @@ def _c_cohort_profile(
         normalize=normalize,
         min_readers=min_readers,
         screen_id=screen,
+        version=_version,
     )
 
 
 @st.cache_data(show_spinner=False)
-def _c_stimulus_revisions(_words, text_col, text_id, fkey, screen=None):
-    return stimulus_revisions(_words, text_col, text_id, screen)
+def _c_stimulus_revisions(
+    _words, text_col, text_id, fkey, screen=None, version_index=None, _version=None
+):
+    return stimulus_revisions(_words, text_col, text_id, screen, _version)
+
+
+@st.cache_data(show_spinner=False)
+def _c_word_versions(_words, text_col, text_id, fkey, screen=None):
+    return word_versions(_words, text_col, text_id, screen)
 
 
 @st.cache_data(show_spinner=False)
 def _c_word_box_aggregate(
-    _words, text_col, text_id, mkey, agg, fkey, screen=None, readings=None
+    _words,
+    text_col,
+    text_id,
+    mkey,
+    agg,
+    fkey,
+    screen=None,
+    readings=None,
+    version_index=None,
+    _version=None,
 ):
     return word_box_aggregate(
         _words,
@@ -9803,12 +9832,23 @@ def _c_word_box_aggregate(
         agg=agg,
         screen_id=screen,
         readings=readings,
+        version=_version,
     )
 
 
 @st.cache_data(show_spinner=False)
 def _c_word_feature(
-    _words, text_col, text_id, mkey, feature_col, agg, normalize, fkey, screen=None
+    _words,
+    text_col,
+    text_id,
+    mkey,
+    feature_col,
+    agg,
+    normalize,
+    fkey,
+    screen=None,
+    version_index=None,
+    _version=None,
 ):
     return word_measure_vs_feature(
         _words,
@@ -9819,13 +9859,28 @@ def _c_word_feature(
         agg=agg,
         normalize=normalize,
         screen_id=screen,
+        version=_version,
     )
 
 
 @st.cache_data(show_spinner=False)
-def _c_word_rate(_words, text_col, text_id, min_readers, fkey, screen=None):
+def _c_word_rate(
+    _words,
+    text_col,
+    text_id,
+    min_readers,
+    fkey,
+    screen=None,
+    version_index=None,
+    _version=None,
+):
     return word_rate_profile(
-        _words, text_col, text_id, min_readers=min_readers, screen_id=screen
+        _words,
+        text_col,
+        text_id,
+        min_readers=min_readers,
+        screen_id=screen,
+        version=_version,
     )
 
 
@@ -11692,6 +11747,57 @@ def _screen_picker(words, text_col, text_id, *, key: str, text_key: str, host=No
     )
 
 
+def _word_version_picker(
+    words, text_col, text_id, screen_id, fkey, *, key: str, parents: tuple[str, ...]
+) -> tuple[int | None, tuple[tuple[Hashable, ...], ...] | None]:
+    """Pick which word version of a text's screen the per-text views pool.
+
+    Returns ``(index, readings)`` of the chosen :func:`word_versions` entry, or
+    ``(None, None)`` when every reading saw the same words, where no control
+    renders. A word id is one word only among readers who saw the same words
+    (an answer order drawn per reader, feedback on the reader's own answer),
+    so the views pool one version at a time, the most-read one first.
+    """
+    # The cache decorator hides the function's return type.
+    versions = cast(
+        "list[tuple[tuple[Hashable, ...], ...]]",
+        _c_word_versions(words, text_col, text_id, fkey, screen_id),
+    )
+    if len(versions) < 2:
+        return None, None
+    # A version is named by its text, screen and first reading, not by its
+    # place in the list: another screen's, or a re-ranked list's, second
+    # version is other readers.
+    options = [
+        json.dumps([str(text_id), str(screen_id), *map(str, readings[0])])
+        for readings in versions
+    ]
+
+    def label(option: str) -> str:
+        index = options.index(option)
+        readings = versions[index]
+        people = list(dict.fromkeys(str(reading[0]) for reading in readings))
+        named = ", ".join(people[:3]) + (
+            f" +{len(people) - 3}" if len(people) > 3 else ""
+        )
+        return f"Version {index + 1} · {len(readings)} reading(s) · {named}"
+
+    _drop_stale(key, options)
+    chosen = ModelMenu(owner=partial(dataset_owner, *parents)).draw(
+        st.selectbox,
+        "Word version",
+        options=options,
+        vocabulary=tuple((option, label(option)) for option in options),
+        format_func=label,
+        key=key,
+        help="Readers of this screen saw different words under the same word "
+        "ids, such as answers in an order drawn per reader. These views pool "
+        "the readers of one version at a time.",
+    )
+    index = options.index(chosen) if chosen in options else 0
+    return index, versions[index]
+
+
 def _participant_picker(words, fixations, *, key, host=None, label="Participant"):
     host = host or st
     options = sorted(_cohort_reader_ids(fixations, words))
@@ -11806,42 +11912,63 @@ class _TextScope:
     fkey: Any
     top: list
     options: Any
+    #: The word version chosen (``word_versions``' index and its readings),
+    #: or ``None`` where every reading saw the same words.
+    version_index: int | None = None
+    version: tuple[tuple[Hashable, ...], ...] | None = None
+
+    @property
+    def versioned(self) -> dict[str, Any]:
+        """The cached aggregations' word-version arguments."""
+        return {"version_index": self.version_index, "_version": self.version}
 
     def recipe(self, **choices: Any) -> dict[str, Any]:
-        """A table's recipe: the view, the text and screen, and ``choices``."""
+        """A table's recipe: the view, the text and screen, the word version
+        (by a reading that saw it) where readers saw different words, and
+        ``choices``."""
         return {
             "view": self.view,
             "text": (self.text_col, self.text_id),
             "screen": self.screen_id,
+            **({"word_version": self.version[0]} if self.version else {}),
             **choices,
         }
 
     def per_reader_word(self, m: _TextMeasure) -> pd.DataFrame:
-        return _c_per_reader_word(
-            self.ctx.words,
-            self.text_col,
-            self.text_id,
-            m.measure.key,
-            m.agg,
-            m.normalize,
-            self.fkey,
-            self.screen_id,
+        # The cache decorator hides the function's return type.
+        return cast(
+            "pd.DataFrame",
+            _c_per_reader_word(
+                self.ctx.words,
+                self.text_col,
+                self.text_id,
+                m.measure.key,
+                m.agg,
+                m.normalize,
+                self.fkey,
+                self.screen_id,
+                **self.versioned,
+            ),
         )
 
     def cohort_profile(
         self, m: _TextMeasure, spread: str, min_readers: int
     ) -> pd.DataFrame:
-        return _c_cohort_profile(
-            self.ctx.words,
-            self.text_col,
-            self.text_id,
-            m.measure.key,
-            m.agg,
-            spread,
-            m.normalize,
-            min_readers,
-            self.fkey,
-            self.screen_id,
+        return cast(
+            "pd.DataFrame",
+            _c_cohort_profile(
+                self.ctx.words,
+                self.text_col,
+                self.text_id,
+                m.measure.key,
+                m.agg,
+                spread,
+                m.normalize,
+                min_readers,
+                self.fkey,
+                self.screen_id,
+                **self.versioned,
+            ),
         )
 
     def contributions(self, m: _TextMeasure) -> pd.DataFrame:
@@ -11852,6 +11979,7 @@ class _TextScope:
             m.measure,
             normalize=m.normalize,
             screen_id=self.screen_id,
+            version=self.version,
         )
 
 
@@ -11915,7 +12043,9 @@ def _render_text_rates(t: _TextScope) -> None:
     ]
     t.top[1].markdown(" · ".join(rates))
     min_readers = _min_readers_input(t.options, key="ptext6_min")
-    rate = _c_word_rate(words, t.text_col, t.text_id, min_readers, t.fkey, t.screen_id)
+    rate = _c_word_rate(
+        words, t.text_col, t.text_id, min_readers, t.fkey, t.screen_id, **t.versioned
+    )
     rate = _apply_rate_min_readers(st, rate, min_readers)
     _chart(make_word_rate_figure(rate, **t.ctx.fonts))
     _download_tidy(
@@ -12093,7 +12223,10 @@ def _render_profile_revisions(
     context = _RECIPE_CONTEXT.get() or {}
     written = _tidy_csv(supported, active_all(st.session_state).identity())
     choices = analysis_choices(
-        text=(t.text_col, t.text_id), screen=t.screen_id, **choices
+        text=(t.text_col, t.text_id),
+        screen=t.screen_id,
+        word_version=t.version[0] if t.version else None,
+        **choices,
     )
     snapshot = profile_snapshot(
         t.contributions(m),
@@ -12139,12 +12272,12 @@ def _render_text_stimulus(t: _TextScope) -> None:
     ctx, measure = t.ctx, m.measure
     viz_settings = ctx.viz_settings
     revisions = _c_stimulus_revisions(
-        ctx.words, t.text_col, t.text_id, t.fkey, t.screen_id
+        ctx.words, t.text_col, t.text_id, t.fkey, t.screen_id, **t.versioned
     )
     chosen = None
     if len(revisions) > 1:
         st.warning(
-            "This text has different wording or word boxes across readings. Choose the version to include in the figure."
+            "This text's word boxes differ across readings. Choose the version to include in the figure."
         )
         # A version chosen for another text or screen names no option here.
         _drop_stale("ptext_stimulus_revision", list(revisions))
@@ -12169,6 +12302,7 @@ def _render_text_stimulus(t: _TextScope) -> None:
         t.fkey,
         t.screen_id,
         tuple(revisions[chosen]) if chosen else None,
+        **t.versioned,
     )
     if agg_words.empty:
         st.info("This text has no word geometry to tint.")
@@ -12277,6 +12411,7 @@ def _render_text_feature(t: _TextScope) -> None:
         m.normalize,
         t.fkey,
         t.screen_id,
+        **t.versioned,
     )
     _chart(
         make_feature_scatter_figure(
@@ -12335,10 +12470,30 @@ def render_per_text_tab(ctx: CorpusContext) -> None:
         if multipart
         else None
     )
+    version_index, version = _word_version_picker(
+        words,
+        text_col,
+        text_id,
+        screen_id,
+        fkey,
+        key="ptext_word_version",
+        parents=("ptext_text", "ptext_screen"),
+    )
     options = _chart_settings(top[-1])
     view = _view_menu(options, _TEXT_VIEWS, key="ptext_view")
     view.render(
-        _TextScope(ctx, view.name, text_col, text_id, screen_id, fkey, top, options)
+        _TextScope(
+            ctx,
+            view.name,
+            text_col,
+            text_id,
+            screen_id,
+            fkey,
+            top,
+            options,
+            version_index,
+            version,
+        )
     )
 
 
@@ -13014,20 +13169,25 @@ class _GroupsScope:
 
 @dataclass(frozen=True, eq=False)
 class _GroupsText:
-    """A two-group word view's text: the words it is read from, the text and
-    screen chosen, and the per-word measure."""
+    """A two-group word view's text: the words it is read from, the text,
+    screen and word version chosen, and the per-word measure."""
 
     words: pd.DataFrame
     text_col: str
     text_id: Any
     screen_id: Any
     measure: Measure
+    #: The readings of the word version both groups are compared on, or
+    #: ``None`` where every reading saw the same words.
+    version: tuple[tuple[Hashable, ...], ...] | None = None
 
     def choices(self) -> dict[str, Any]:
-        """The text, screen and measure, as a recipe records them."""
+        """The text, screen, word version and measure, as a recipe records
+        them."""
         return {
             "text": (self.text_col, self.text_id),
             "screen": self.screen_id,
+            **({"word_version": self.version[0]} if self.version else {}),
             "measure": self.measure,
         }
 
@@ -13066,6 +13226,16 @@ def _two_group_text(g: _GroupsScope) -> _GroupsText | None:
     screen_id = _screen_picker(
         words, text_col, text_id, key="cmp_screen", text_key="cmp_text"
     )
+    # One word version for both groups, as for the screen.
+    _index, version = _word_version_picker(
+        words,
+        text_col,
+        text_id,
+        screen_id,
+        frame_fingerprint(words),
+        key="cmp_word_version",
+        parents=("cmp_text", "cmp_screen"),
+    )
     measure = _measure_picker(
         words,
         g.ctx.fixations,
@@ -13075,7 +13245,7 @@ def _two_group_text(g: _GroupsScope) -> _GroupsText | None:
     )
     if measure is None:
         return None
-    return _GroupsText(words, text_col, text_id, screen_id, measure)
+    return _GroupsText(words, text_col, text_id, screen_id, measure, version)
 
 
 def _two_group_measure(g: _GroupsScope) -> Measure | None:
@@ -13144,6 +13314,7 @@ def _render_difference_profile(g: _GroupsScope) -> None:
         agg=agg,
         min_readers=min_readers,
         screen_id=w.screen_id,
+        version=w.version,
     )
     if "word_text_b" in diff:
         st.warning(
@@ -13383,6 +13554,7 @@ def _render_two_group_heatmap(g: _GroupsScope) -> None:
         label_a=g.label_a,
         label_b=g.label_b,
         screen_id=w.screen_id,
+        version=w.version,
     )
     _chart(
         make_word_matrix_heatmap(
@@ -18745,7 +18917,8 @@ def _editor_setup_config(name: str) -> dict:
     from datetime import datetime
 
     from scanpath_studio import __version__
-    from scanpath_studio.url_state import PLOT_CONFIG_SCHEMA
+    from scanpath_studio.documents import envelope
+    from scanpath_studio.settings_document import SETTINGS_FILE
 
     stored = _editor_entry(
         name, (st.session_state.get("_datasets") or {}).get(name) or {}
@@ -18775,16 +18948,18 @@ def _editor_setup_config(name: str) -> dict:
     ]
     if "words" in from_files and _aggregating(name, stored):
         steps.append(AGGREGATE_STEP)
-    return {
-        "schema": PLOT_CONFIG_SCHEMA,
-        "app": {"name": "Scanpath Studio", "version": __version__},
-        "exported_at": datetime.now().isoformat(timespec="seconds"),
-        "data_source": _dataset_label(name),
-        "column_mapping": mapping,
-        "column_mapping_notes": notes,
-        "experimental_setup": dict(setup) if isinstance(setup, dict) else None,
-        "steps": list(dict.fromkeys(steps)),
-    }
+    return envelope(
+        SETTINGS_FILE,
+        {
+            "exported_at": datetime.now().isoformat(timespec="seconds"),
+            "data_source": _dataset_label(name),
+            "column_mapping": mapping,
+            "column_mapping_notes": notes,
+            "experimental_setup": dict(setup) if isinstance(setup, dict) else None,
+            "steps": list(dict.fromkeys(steps)),
+        },
+        app=__version__,
+    )
 
 
 def render_dataset_editor_footer(host) -> None:
@@ -19184,37 +19359,22 @@ def _c_derived_tables(
     Reopening the derived tables reuses their results while the three frames
     and the recording setup's pixels-per-degree value agree.
     """
-    from scanpath_studio.measures import assign_fixations_to_words, enrich_fixations
-    from scanpath_studio.preprocessing import (
-        character_grid,
-        cleaning_report,
-        saccade_table,
-        sentence_measures,
-    )
+    from scanpath_studio.aggregation import derived_tables
 
-    measured_words = compute_word_metrics(_words, _fixations)
-    analysis_fixations = (
-        enrich_fixations(assign_fixations_to_words(_fixations, _words))
-        if not _fixations.empty and not _words.empty
-        else _fixations
+    derived = derived_tables(
+        _words,
+        _fixations,
+        raw_gaze=_raw_gaze,
+        pixels_per_degree=pixels_per_degree_value,
     )
-    # Built once: the participant summary totals the same per-trial rows.
-    trial_summary = trial_summary_table(measured_words, _fixations)
     return {
         "Stimuli": _build_stimuli_table_cached(_words, words_fingerprint),
-        "Sentences": sentence_measures(measured_words, _fixations),
-        "Saccades": saccade_table(
-            analysis_fixations,
-            pixels_per_degree=pixels_per_degree_value,
-            raw_gaze=_raw_gaze,
-            words=_words,
-        ),
-        "Trial summary": trial_summary,
-        "Participant summary": reader_summary_table(
-            measured_words, _fixations, trial_summary=trial_summary
-        ),
-        "Characters": character_grid(_words),
-        "Cleaning report": cleaning_report(_fixations),
+        "Sentences": derived["sentence_measures"],
+        "Saccades": derived["saccades"],
+        "Trial summary": derived["trial_summary"],
+        "Participant summary": derived["reader_summary"],
+        "Characters": derived["characters"],
+        "Cleaning report": derived["cleaning_qa"],
     }
 
 

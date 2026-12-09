@@ -214,6 +214,17 @@ class TestBulkExport:
             # reader summary, which has no per-trial form, is always there.
             assert "aggregate/all_saccades.csv" not in names
             assert "aggregate/all_reader_summary.csv" in names
+            readers = pd.read_csv(zf.open("aggregate/all_reader_summary.csv"))
+            trial = pd.read_csv(zf.open("per_trial/p1__t1/trial_summary.csv"))
+        # The bundle's family is `analyze`'s: the same builder, so the same
+        # columns, computed skip rate included.
+        from scanpath_studio.aggregation import derived_tables
+
+        words = minimal_words.assign(total_fixation_duration_ms=[200, 250, 220, 230])
+        built = derived_tables(words, minimal_fixations)
+        assert "skip_rate" in readers
+        assert list(readers.columns) == list(built["reader_summary"].columns)
+        assert list(trial.columns) == list(built["trial_summary"].columns)
 
     @pytest.mark.parametrize("table_format", ["csv", "both"])
     def test_every_zip_member_name_is_unique(
@@ -1703,7 +1714,7 @@ def test_chunked_csv_preserves_exact_bytes_headers_and_paths():
     )
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
-        count = _write_table(
+        _write_table(
             archive,
             "gaze.csv",
             frame,
@@ -1712,7 +1723,7 @@ def test_chunked_csv_preserves_exact_bytes_headers_and_paths():
         )
     with zipfile.ZipFile(out) as archive:
         assert archive.read("gaze.csv") == expected
-        assert count == len(expected) == archive.getinfo("gaze.csv").file_size
+        assert archive.getinfo("gaze.csv").file_size == len(expected)
 
 
 @pytest.mark.parametrize("screens", [("intro",), ("intro", "question"), None])

@@ -227,13 +227,16 @@ def test_a_flag_outside_the_fields_bounds_is_refused_quoting_what_was_typed(caps
     ],
 )
 def test_scripts_and_links_enforce_the_published_ranges(field, limits):
-    from scanpath_studio.url_state import _URL_PRESETS
+    from scanpath_studio.settings_kinds import read_link_value
 
     lo, hi = limits
     link_key = (
         "stimulus_image_opacity" if field == "background_image_opacity" else field
     )
-    _, read_link = _URL_PRESETS[link_key]
+
+    def read_link(text: str) -> object:
+        return read_link_value(link_key, text)[1]
+
     for value in (lo, hi):
         assert parse_all({field: value})[field] == read_link(str(value)) == value
     for outside in (lo - 1, hi + 1):

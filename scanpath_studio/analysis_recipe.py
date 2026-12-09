@@ -117,6 +117,7 @@ def analysis_choices(
     group_by: str | None = None,
     text: tuple[str, Any] | None = None,
     screen: Any = None,
+    word_version: Sequence[Any] | None = None,
     reader: Any = None,
     measure: Any = None,
     measures: Sequence[Any] | None = None,
@@ -146,6 +147,14 @@ def analysis_choices(
         out["text"] = {"field": str(text[0]), "id": jsonable(text[1])}
     if screen is not None:
         out["screen"] = jsonable(screen)
+    if word_version is not None:
+        # By one ``(participant_id, trial_id)`` reading that saw it: an index
+        # would name another version once the readings change.
+        participant, trial = word_version
+        out["word_version"] = {
+            "participant_id": jsonable(participant),
+            "trial_id": jsonable(trial),
+        }
     if reader is not None:
         out["reader"] = jsonable(reader)
     if measure is not None:
@@ -534,11 +543,30 @@ def analysis_recipe_table(
     return table
 
 
+def _recipe_word_version(spec, words, field, text_id, screen):
+    """The readings of the word version a recipe names by one reading that saw
+    it, or ``None`` (the most-read version) when it names none."""
+    from .aggregation import word_versions
+
+    if spec is None:
+        return None
+    spec = _object(spec, "word_version")
+    wanted = (str(spec.get("participant_id")), str(spec.get("trial_id")))
+    for version in word_versions(words, field, text_id, screen):
+        if any((str(p), str(t)) == wanted for p, t in version):
+            return version
+    raise ValueError(
+        f"No word version of text {text_id!r} was read by participant "
+        f"{wanted[0]!r} in trial {wanted[1]!r} after filtering."
+    )
+
+
 def _profile_table(a, words, fixations, measure):
     from .aggregation import (
         cohort_word_profile,
         group_word_difference,
         text_screen_options,
+        two_group_rows,
     )
 
     difference = a["view"] == "Difference word profile"
@@ -594,6 +622,14 @@ def _profile_table(a, words, fixations, measure):
                 "A difference word profile needs exactly two group definitions."
             )
         spec_a, spec_b = (_recipe_group(group, words, fixations) for group in groups)
+        # Chosen over the two cohorts' readings, as the app chose it.
+        version = _recipe_word_version(
+            a.get("word_version"),
+            two_group_rows(words, spec_a, spec_b),
+            field,
+            text_id,
+            screen,
+        )
         table = group_word_difference(
             words,
             field,
@@ -604,8 +640,12 @@ def _profile_table(a, words, fixations, measure):
             agg=agg,
             min_readers=minimum,
             screen_id=screen,
+            version=version,
         )
     else:
+        version = _recipe_word_version(
+            a.get("word_version"), words, field, text_id, screen
+        )
         table = cohort_word_profile(
             words,
             field,
@@ -616,6 +656,7 @@ def _profile_table(a, words, fixations, measure):
             normalize=norm != "none",
             min_readers=minimum,
             screen_id=screen,
+            version=version,
         )
     if minimum > 1 or not difference:
         table = table.loc[table["enough"].eq(True)]

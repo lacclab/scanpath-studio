@@ -2169,23 +2169,6 @@ def qualified_participant(dataset: str, participant: str) -> str:
     return f"{dataset}{COMPARE_DATASET_SEP}{participant}"
 
 
-def unqualify_for_export(frame: pd.DataFrame, participant: str) -> pd.DataFrame:
-    """Undo `qualify_for_compare`'s rename, restoring the corpus' own id.
-
-    The namespace exists so `make_comparison_figure` can slice two colliding
-    ``(participant, trial)`` pairs apart. An exported table must carry the id the
-    corpus actually uses, or it won't join back to anything. Remove the
-    figure-only label before the pair writer names both sides' columns.
-    """
-    if frame is None or frame.empty or "_comparison_added_dataset" not in frame.attrs:
-        return frame
-    out = frame.copy()
-    if out.attrs.pop("_comparison_added_dataset"):
-        out = out.drop(columns="dataset")
-    out["participant_id"] = str(participant)
-    return out
-
-
 def align_compare_columns(
     a: pd.DataFrame, b: pd.DataFrame
 ) -> tuple[pd.DataFrame, pd.DataFrame, frozenset]:

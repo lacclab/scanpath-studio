@@ -240,6 +240,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The debt check compares with the merge base on a PR.
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -267,11 +270,22 @@ jobs:
           enable-cache: true
           cache-dependency-glob: pyproject.toml
 
+      # With the optional EyeLink reader (`edf`), so ty checks the importer
+      # against pymovements' types.
       - name: Install package + ty
-        run: uv pip install --system -e . ty==1.2.0
+        run: uv pip install --system -e ".[edf]" ty==1.2.0
 
       - name: ty check
         run: ty check
+
+      # Ruff's per-file debt entries and ty's baseline only shrink: nothing
+      # stale on any run, and on a PR nothing added since the merge base and
+      # no new code in a debt-listed file let off the limits
+      # (scripts/lint_debt.py).
+      - name: Lint and type debt only shrink
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+        run: python scripts/lint_debt.py check ${BASE:+--base "$BASE"}
 
   docs:
     # The docs build runs code — the gallery's figures, the printed examples,
@@ -302,6 +316,18 @@ jobs:
 
       - name: Install package + docs deps
         run: uv pip install --system -e ".[docs]"
+
+      # The privacy plugin downloads the external assets (Mermaid from unpkg,
+      # fonts) at build time, and a CDN outage there aborts a strict build.
+      # Restoring its download cache serves them from the last good build;
+      # each run saves a fresh one, so assets a new Material release adds
+      # join the cache too.
+      - name: Restore the privacy plugin's downloads
+        uses: actions/cache@v6
+        with:
+          path: .cache/plugin/privacy
+          key: mkdocs-privacy-${{ github.run_id }}
+          restore-keys: mkdocs-privacy-
 
       - name: Build (strict)
         run: mkdocs build --strict

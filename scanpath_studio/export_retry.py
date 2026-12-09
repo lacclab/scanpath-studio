@@ -281,7 +281,6 @@ def retry_failed_figures(
             progress = replace(
                 previous.progress,
                 files_written=len(archive.namelist()),
-                bytes_written=sum(info.file_size for info in archive.infolist()),
                 figures_written=sum(
                     row["status"] == "written" and _figure_row(row) for row in inventory
                 ),

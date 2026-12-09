@@ -139,6 +139,14 @@ def profile_methods(recipe: dict) -> str:
                 f"The measure was {m.label} ({unit}). Normalization was {a['normalization']}. [analysis.measure, analysis.normalization]",
                 f"For each word we used the {agg} across a participant's finite observations and then the {agg} across those participants. [analysis.aggregation]",
                 f"Words required at least {a['min_readers']} contributing participants. The spread shown was {spread}. [analysis.min_readers, analysis.spread]",
+                *(
+                    [
+                        "Participants saw different words under the same word IDs on this screen, so only the readings that saw the same words as participant "
+                        f"{a['word_version']['participant_id']} in trial {a['word_version']['trial_id']} were combined. [analysis.word_version]"
+                    ]
+                    if a.get("word_version")
+                    else []
+                ),
                 f"The analysis used {filters}. [trial_filters]",
                 "Add the sampling procedure, study design and rationale for exclusions before submission.",
             ]

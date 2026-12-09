@@ -1629,7 +1629,7 @@ Attributes:
 - **`include_analysis_family`** (`bool`) – The app's computed measures, where they are enabled.
 - **`combine_trials`** (`bool`) – Write each table once, every exported trial in it, as aggregate/all\_<table>, instead of one file per trial.
 - **`separable_layers`** (`bool`) – Also write each layer of a figure (word boxes, fixations, saccades, heatmap, labels, stimulus image) as its own file under layers/, in the chosen formats other than HTML, or SVG when there are none.
-- **`table_format`** (`str`) – "csv", "parquet" or "both".
+- **`table_format`** (`ExportTableFormat`) – "csv", "parquet" or "both".
 - **`png_scale`** (`int`) – The PNG and TIFF scale factor, 1 to 4, when no print width is set.
 - **`path_pattern`** (`str`) – Where each file goes in the ZIP. {artifact} and {ext} name the file; every other placeholder is a trial's field, such as {participant_id}, or a metadata field, such as {trials.condition}.
 - **`title_pattern`** (`str`) – A title drawn on each figure, with the same placeholders. Empty for none.

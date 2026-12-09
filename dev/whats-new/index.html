@@ -2716,6 +2716,13 @@
 <li>An export bundle with metadata tables but no data table, built after the Table format choice was cleared, writes them as CSV files instead of files ending in .None.</li>
 <li>A colour range saved in a design or kept across a restart keeps its fractional ends instead of being rounded down to whole numbers.</li>
 <li>Figure text in an imported presets file (title, caption, Illustration label and legend labels) loses its markup, as a link's and a settings file's does, so a shared file cannot put a working link into your figure.</li>
+<li>Importing an annotations file whose JSON is nested too deeply to read now says it is not an annotations file, instead of stopping the app with an error.</li>
+<li>The EyeLink import reports a session whose ASC file has a cut-short EFIX, START or END line by quoting that line, instead of an unexplained "list index out of range".</li>
+<li><code>render --settings</code> and <code>figure_from_settings</code> now say a settings file is nested too deeply to read, instead of failing with a recursion error.</li>
+<li>A settings file, saved design or recovered session holding a whole number too large for the app (hundreds of digits) now skips that one setting instead of stopping with an error.</li>
+<li>A settings file whose short- or long-fixation flag threshold or a legend's size is infinite now restores its other settings instead of stopping part-way with an error.</li>
+<li>A settings file holding a list where the fixation marker shape, the marker size scale or a fixation flag's marker belongs now restores its other settings instead of stopping part-way with an error.</li>
+<li><code>figure_from_settings</code> and <code>render --settings</code> now say which setting must be a number when a settings file holds something else for the stimulus image scale, its offsets or the replay speed.</li>
 <li>A Mermaid CDN outage no longer fails the docs build once the site has been built before.</li>
 </ul>
 <h2 id="exec-18--release-v0500">Release v0.50.0<a class="headerlink" href="#exec-18--release-v0500" title="Permanent link">&para;</a></h2>

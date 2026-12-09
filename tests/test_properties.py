@@ -2962,3 +2962,155 @@ def test_a_head_of_no_rows_from_a_zip_of_several_files_gives_their_columns():
 def test_a_feather_head_of_one_record_batch_holds_its_rows_alone():
     source = _head_source([(12, frozenset())], "feather", labelled=False, batch=12)
     assert len(data.read_table(source(), nrows=3)) == 3
+
+
+# --- Reading measures obey their own arithmetic ------------------------------
+
+#: One line of five words, 50 px apart; a fixation is a word index, or None
+#: for one off the text, and a duration.
+_LINE_WORDS = 5
+_FIXATION_WALK = st.lists(
+    st.tuples(
+        st.one_of(st.none(), st.integers(min_value=0, max_value=_LINE_WORDS - 1)),
+        st.integers(min_value=1, max_value=600),
+    ),
+    min_size=1,
+    max_size=25,
+)
+
+
+@given(_FIXATION_WALK)
+@settings(max_examples=150)
+def test_word_measures_nest_and_add_up(walk):
+    """For any order of fixations, on the text or off it: a word's first
+    fixation is part of its first run, which lies inside both its go-past
+    window and its total time; first and second pass never add up to more
+    than the total; the totals add up to the time spent on the text; and a
+    word nobody looked at has no first-pass measure and counts as skipped."""
+    from scanpath_studio import api
+
+    words = pd.DataFrame(
+        dict(
+            participant_id="p",
+            trial_id="t",
+            word_id=range(_LINE_WORDS),
+            text=[f"w{i}" for i in range(_LINE_WORDS)],
+            x=[10.0 + 50 * i for i in range(_LINE_WORDS)],
+            y=100.0,
+            width=50.0,
+            height=20.0,
+            line_idx=1,
+        )
+    )
+    fixations = pd.DataFrame(
+        [
+            dict(
+                participant_id="p",
+                trial_id="t",
+                timestamp_ms=float(1000 * i),
+                duration_ms=float(duration),
+                x=35.0 + 50 * (word if word is not None else 20),
+                y=110.0 if word is not None else 400.0,
+            )
+            for i, (word, duration) in enumerate(walk)
+        ]
+    )
+    words, fixations = api.load_scanpath_data(words, fixations, names="canonical")
+    m = api.compute_word_metrics(words, fixations).set_index("word_id")
+
+    on_text = [(w, d) for w, d in walk if w is not None]
+    totals = {w: sum(d for v, d in on_text if v == w) for w in range(_LINE_WORDS)}
+    assert m["total_fixation_duration_ms"].to_dict() == {
+        float(w): float(t) for w, t in totals.items()
+    }
+    assert m["n_fixations"].sum() == len(on_text)
+    assert m["total_fixation_duration_ms"].sum() == sum(d for _, d in on_text)
+
+    read = m[m["n_fixations"] > 0]
+    ffd = read["first_fixation_ms"]
+    fprt = read["first_pass_gaze_duration_ms"]
+    assert (ffd <= fprt).all()
+    assert (fprt <= read["regression_path_duration_ms"]).all()
+    assert (fprt <= read["total_fixation_duration_ms"]).all()
+    assert (
+        fprt + read["second_pass_duration_ms"] <= read["total_fixation_duration_ms"]
+    ).all()
+    first_seen = {}
+    for w, d in on_text:
+        first_seen.setdefault(w, d)
+    assert ffd.to_dict() == {float(w): float(d) for w, d in first_seen.items()}
+
+    unread = m[m["n_fixations"] == 0]
+    assert unread["skip_flag"].all()
+    assert not unread["regression_in_flag"].any()
+    assert not unread["regression_out_flag"].any()
+    for column in (
+        "first_fixation_ms",
+        "first_pass_gaze_duration_ms",
+        "regression_path_duration_ms",
+    ):
+        assert unread[column].isna().all()
+    # A regression out is a first-pass event, so a skipped word makes none.
+    assert not (m["skip_flag"] & m["regression_out_flag"]).any()
+
+    # Skipped means a later word was fixated before this one first was.
+    assert m["skip_flag"].to_dict() == {
+        float(w): w not in _first_pass_words(on_text) for w in range(_LINE_WORDS)
+    }
+
+
+def _first_pass_words(on_text):
+    """The words entered before any later word was fixated."""
+    reached, seen, first_pass = -1, set(), set()
+    for w, _ in on_text:
+        if w not in seen and w > reached:
+            first_pass.add(w)
+        seen.add(w)
+        reached = max(reached, w)
+    return first_pass
+
+
+# --- A frame's fingerprint is its exact content ------------------------------
+
+_CELL = {
+    "n": st.integers(min_value=-(2**40), max_value=2**40),
+    "x": st.floats(allow_nan=False, allow_infinity=False, width=64),
+    "w": st.text(max_size=6),
+}
+
+
+@st.composite
+def _content_frames(draw):
+    rows = draw(st.integers(min_value=1, max_value=12))
+    columns = draw(st.lists(st.sampled_from(sorted(_CELL)), min_size=1, unique=True))
+    return pd.DataFrame(
+        {c: draw(st.lists(_CELL[c], min_size=rows, max_size=rows)) for c in columns}
+    )
+
+
+@given(_content_frames(), st.data())
+@settings(max_examples=150)
+def test_a_fingerprint_names_exactly_one_content(frame, draw):
+    """Two frames holding the same cells share a fingerprint, and a frame
+    with one cell changed, its rows in another order or a column renamed has
+    another — a cached result is never served for different data."""
+    from scanpath_studio.data import frame_fingerprint
+
+    key = frame_fingerprint(frame)
+    assert frame_fingerprint(frame.copy(deep=True)) == key
+
+    row = draw.draw(st.integers(min_value=0, max_value=len(frame) - 1))
+    column = draw.draw(st.sampled_from(list(frame.columns)))
+    value = draw.draw(_CELL[column])
+    if value != frame.at[row, column]:
+        changed = frame.copy()
+        changed.at[row, column] = value
+        assert frame_fingerprint(changed) != key
+
+    order = draw.draw(st.permutations(range(len(frame))))
+    shuffled = frame.iloc[list(order)]
+    if list(order) != sorted(order):
+        assert frame_fingerprint(shuffled) != key
+
+    renamed = frame.rename(columns={column: f"{column}_"})
+    assert frame_fingerprint(renamed) != key

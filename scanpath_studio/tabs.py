@@ -6891,7 +6891,10 @@ def render_single_trial_tab(
             panel_col, figure_col = figure_area.columns(
                 [1.35, 2.65], gap="small", vertical_alignment="top"
             )
-            data_panel_slot = panel_col.container(key="data_panel")
+            # Replaced by the panel once the reading is resolved; a run that
+            # stops before that (no reading, a screen error) says why it is empty.
+            data_panel_slot = panel_col.container(key="data_panel").empty()
+            data_panel_slot.caption("No reading to list.")
             figure_area = figure_col
         with figure_area:
             # Notes about the figure that come *before* it sit above the
@@ -8698,7 +8701,7 @@ def render_single_trial_tab(
     if data_panel_slot is not None:
         linkable = mode is Mode.STATIC
         data_panel.render_panel(
-            data_panel_slot,
+            data_panel_slot.container(),
             trial_words,
             plot_fixations if linkable else fig_fixations,
             data_panel.FigureLink(
@@ -8712,6 +8715,7 @@ def render_single_trial_tab(
                 selected_participant,
                 selected_trial,
                 selected_screen,
+                fix_range if windowed else None,
             ),
         )
 

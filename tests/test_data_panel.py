@@ -106,14 +106,29 @@ def test_a_link_opens_the_panel_and_a_figure_click_selects_its_row():
     n = len(frames[0].value)
     assert n > 2
 
-    # What the link component's `on_pick_change` callback does with a click
-    # on the third marker: select its row, and scroll the table to it.
+    # The selection a click in the figure leaves (`test_a_figure_click_*`).
     at.session_state[data_panel.TABLE_KEYS[data_panel.PANEL_FIXATIONS]] = {
         "selection": {"rows": [2], "columns": [], "cells": []}
     }
     at.run()
     assert not at.exception, at.exception
-    assert any(m.value.startswith("**Fixation") for m in at.markdown)
+    third = frames[0].value["#"].iloc[2]
+    assert any(m.value.startswith(f"**Fixation {third}**") for m in at.markdown)
+
+
+def test_a_figure_click_selects_its_row_and_scrolls_to_it(monkeypatch):
+    """`on_pick_change`: the component reports the row a click landed on."""
+    state: dict = {
+        data_panel.LINK_COMPONENT_KEY: {"pick": {"table": "AOIs", "row": 4, "nonce": 1}}
+    }
+    monkeypatch.setattr(data_panel.st, "session_state", state)
+    data_panel._on_pick()
+    assert state[data_panel.TABLE_KEYS["AOIs"]]["selection"]["rows"] == [4]
+    assert state[data_panel._SCROLL_KEY] is True
+    # A malformed report changes nothing.
+    state[data_panel.LINK_COMPONENT_KEY] = {"pick": {"table": "Saccades", "row": 1}}
+    data_panel._on_pick()
+    assert state[data_panel.TABLE_KEYS["AOIs"]]["selection"]["rows"] == [4]
 
 
 @pytest.mark.timeout(240)

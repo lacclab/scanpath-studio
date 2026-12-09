@@ -260,8 +260,10 @@ def _detail(table: str, frame: pd.DataFrame, row: int | None) -> str:
             f"{num(rec['Duration (ms)'], ' ms')} · "
             f"({num(rec['X'])}, {num(rec['Y'])}){word}"
         )
+    word = "(no text)" if pd.isna(rec["Word"]) else f"“{rec['Word']}”"
+    word_id = "–" if pd.isna(rec["Word ID"]) else rec["Word ID"]
     return (
-        f"**“{rec['Word']}”** · ID {rec['Word ID']} · "
+        f"**{word}** · ID {word_id} · "
         f"({num(rec['Left'])}, {num(rec['Top'])}) · "
         f"{num(rec['Width'])} × {num(rec['Height'])}"
     )

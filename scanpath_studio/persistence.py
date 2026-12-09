@@ -2336,6 +2336,19 @@ def _drop_metadata_tables(
     _write_metadata_tables(root, manifest, tables, written)
 
 
+def _drop_dataset_entries(values: dict[str, Any], token: str) -> None:
+    """``token``'s entry out of each per-dataset session table, a table it
+    empties dropped as if never written (`_manifest_base` reads both alike)."""
+    for key in _PER_DATASET_SESSION_KEYS:
+        entries = _session_map(values, key)
+        if entries.pop(token, None) is None:
+            continue
+        if entries:
+            values[key] = entries
+        else:
+            values.pop(key, None)
+
+
 def remove_stored_dataset(name: str, *, root: Path | None = None) -> str:
     """Remove a saved dataset from the recovery cache from outside the app.
 
@@ -2371,17 +2384,7 @@ def remove_stored_dataset(name: str, *, root: Path | None = None) -> str:
         if isinstance(counts, dict):
             counts.pop(token, None)
         values = manifest["session"]
-        for key in _PER_DATASET_SESSION_KEYS:
-            entries = _session_map(values, key)
-            if entries.pop(token, None) is None:
-                continue
-            # An emptied table goes, as if never written: left as `{}` it
-            # would differ from what every open tab last read, and mark each
-            # one stale on its next save.
-            if entries:
-                values[key] = entries
-            else:
-                values.pop(key, None)
+        _drop_dataset_entries(values, token)
         if values.get("data_source_choice") == token:
             for key in _OPEN_DATASET_SESSION_KEYS:
                 values.pop(key, None)

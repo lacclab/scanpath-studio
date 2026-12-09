@@ -10,6 +10,7 @@
 - Render a figure saved by Share → Settings file or an export bundle with the render command’s --settings option or the Python function figure_from_settings.
 - Replay timestamped raw gaze alone or alongside fixations. Choose the current point, a timed trail or full history, step through individual samples, and carry the display into shared replays and movie exports.
 - A reproducible benchmark compares CSV import results, diagnostics, time and peak memory with PyArrow.
+- Open and edit a right-to-left Hebrew scanpath alongside the English example in the dataset picker.
 
 ### Changed
 
@@ -47,6 +48,7 @@
 - The experimental similarity table under Comparisons (with `SCANPATH_EXPERIMENTAL=1`) is no longer scored again on every click, and it and the Convergence curves are kept through a filter change that leaves the readings they compare as they are; a card shows while slow scoring runs.
 - On Edit dataset, the screen size is estimated from the data only when Re-estimate is clicked, so the button is always offered for a screen saved as an estimate and no longer shows the size it would give; an estimate that matches the current screen says so.
 - Editing a dataset's column mapping now works from a copy of the files it was added from, which the app keeps with the dataset whether it was added in the app, with `add_dataset` or with `scanpath-studio add`, so every column in them can be chosen, including those not kept when it was added, and Merge character boxes into word boxes can be turned on or off; datasets added with an earlier version keep the old behaviour until added again, and running an earlier version on the same saved data removes every dataset's copy.
+- The original hand-drawn example is now listed as "Hand-drawn sample (English)", so figure titles and export file names built from the dataset name use the new label.
 - A dataset you added opens faster after a restart, because the app no longer reads through all its rows to recognize it. 📂 Available datasets also keeps its counts across the first restart after you add or edit it, unless it was counted while open with fixation preprocessing on or with stimulus images attached.
 
 ### Removed

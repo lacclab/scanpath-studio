@@ -700,7 +700,7 @@ Load your own data, open a public dataset, or try the bundled demo.
 Pick a dataset in **Select dataset** above the plot or open **Dataset library** on the **Data Management** page.
 
 - **Bundled demo** includes 24 readings by two L1 English readers of 12 OneStop texts. Each reading keeps every screen the reader saw: the article's title (first paragraph only), the question preview, the paragraph, the question, the answers and the feedback. Each screen shows the experiment's own stimulus image, placed where the experiment drew it. The 1,000 Hz EyeLink samples cover each screen from its onset to the response that ended it. Each sample keeps its timestamp, screen coordinates, pupil area in tracker units and tracked eye. During tracking loss the coordinates and the pupil area are blank.
-- **Hand-drawn sample**: a scanpath drawn by hand over a short English text, which you can edit.
+- **Hand-drawn sample (English)** and **Hand-drawn sample (Hebrew)** open directly in Scanpath View. The English text reads left to right and the Hebrew text reads right to left. To edit either example, select it, open **Data Management** and click **Edit drawing** beside its name. You can change the text, move a fixation or add a visit. **Save dataset** saves your version under its own name.
 - Public datasets: OneStop and PoTeC. In the desktop app or a pip install, each downloads the first time you open it.
 - **+** → **Import files**: your own tables.
 - **+** → **Draw a scanpath**: write a text and place its fixations by hand.
@@ -721,7 +721,7 @@ The bundled demo comes from [OneStop Eye Movements](https://github.com/lacclab/O
 
 Start with a Fixations, Words or Raw gaze table. You can add the other tables whenever you need them.
 
-To try a right-to-left passage, import the bundled `sample_data/mixed_script_words.csv` and `sample_data/mixed_script_fixations.csv`. The two synthetic lines combine Hebrew, Arabic, English, digits and punctuation. Use an 800 × 250 px canvas to see the recorded layout. The tenth fixation revisits the Arabic word on the second line.
+For a separate example of importing mixed-script tables, use the bundled `sample_data/mixed_script_words.csv` and `sample_data/mixed_script_fixations.csv`. The two synthetic lines combine Hebrew, Arabic, English, digits and punctuation. Use an 800 × 250 px canvas to see the recorded layout. The tenth fixation revisits the Arabic word on the second line.
 
 | Table                  | Contents                                                       |
 | ---------------------- | -------------------------------------------------------------- |
@@ -5063,6 +5063,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - Render a figure saved by Share → Settings file or an export bundle with the render command’s --settings option or the Python function figure_from_settings.
 - Replay timestamped raw gaze alone or alongside fixations. Choose the current point, a timed trail or full history, step through individual samples, and carry the display into shared replays and movie exports.
 - A reproducible benchmark compares CSV import results, diagnostics, time and peak memory with PyArrow.
+- Open and edit a right-to-left Hebrew scanpath alongside the English example in the dataset picker.
 
 ### Changed
 
@@ -5100,6 +5101,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - The experimental similarity table under Comparisons (with `SCANPATH_EXPERIMENTAL=1`) is no longer scored again on every click, and it and the Convergence curves are kept through a filter change that leaves the readings they compare as they are; a card shows while slow scoring runs.
 - On Edit dataset, the screen size is estimated from the data only when Re-estimate is clicked, so the button is always offered for a screen saved as an estimate and no longer shows the size it would give; an estimate that matches the current screen says so.
 - Editing a dataset's column mapping now works from a copy of the files it was added from, which the app keeps with the dataset whether it was added in the app, with `add_dataset` or with `scanpath-studio add`, so every column in them can be chosen, including those not kept when it was added, and Merge character boxes into word boxes can be turned on or off; datasets added with an earlier version keep the old behaviour until added again, and running an earlier version on the same saved data removes every dataset's copy.
+- The original hand-drawn example is now listed as "Hand-drawn sample (English)", so figure titles and export file names built from the dataset name use the new label.
 - A dataset you added opens faster after a restart, because the app no longer reads through all its rows to recognize it. 📂 Available datasets also keeps its counts across the first restart after you add or edit it, unless it was counted while open with fixation preprocessing on or with stimulus images attached.
 
 ### Removed

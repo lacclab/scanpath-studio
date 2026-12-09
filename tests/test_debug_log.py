@@ -460,14 +460,19 @@ def test_app_warnings_reach_the_terminal_once():
 
 
 def test_the_export_places_the_app_and_its_libraries():
-    """A bug report's JSON says which build ran, on which Python and libraries."""
+    """A bug report's JSON says which build ran, on which Python and
+    libraries, and names no path of the user's."""
+    import json
     import platform
+    from pathlib import Path
 
-    facts = debug_log.environment()
+    exported = json.loads(debug_log.export_json([], []))
+    facts = exported["environment"]
     assert facts["python"] == platform.python_version()
     assert facts["version"]
     for package in ("streamlit", "pandas", "plotly"):
         assert facts[package] not in ("", "not installed")
+    assert str(Path.home()) not in json.dumps(facts)
 
 
 def test_the_snapshot_gives_each_loaded_table_s_shape(monkeypatch):
@@ -476,7 +481,10 @@ def test_the_snapshot_gives_each_loaded_table_s_shape(monkeypatch):
     import pandas as pd
 
     session = {
-        "_datasets": {"Lab": {"words": pd.DataFrame({"a": [1, 2, 3]}), "note": "x"}},
+        "_datasets": {
+            "upload-1a2b": {"words": pd.DataFrame({"a": [1, 2, 3]}), "note": "x"}
+        },
+        "_dataset_display_aliases": {"upload-1a2b": "Lab"},
         "frame": pd.DataFrame({"a": [1], "b": [2]}),
     }
     monkeypatch.setattr(debug_log, "st", SimpleNamespace(session_state=session))

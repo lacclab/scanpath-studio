@@ -2272,16 +2272,17 @@ def test_runs_said_to_renumber_alike_do(readings):
 @settings(max_examples=12, suppress_health_check=[HealthCheck.too_slow])
 @given(_demo_readings())
 def test_tables_built_from_shared_steps_match_tables_built_afresh(readings):
-    """The analysis tables `api.analysis_tables` builds from one trial summary
-    and from the runs `measures.enrich_fixations` numbered are the tables each
-    would compute for itself."""
-    from scanpath_studio.aggregation import reader_summary_table, trial_summary_table
+    """The analysis tables `aggregation.derived_tables` builds from one trial
+    summary and from the runs `measures.enrich_fixations` numbered are the
+    tables each would compute for itself."""
+    from scanpath_studio.aggregation import (
+        reader_summary_table,
+        summary_inputs,
+        trial_summary_table,
+    )
     from scanpath_studio.preprocessing import sentence_measures
 
-    words, fixations = readings
-    enriched = measures.enrich_fixations(
-        measures.assign_fixations_to_words(fixations, words)
-    )
+    words, enriched = summary_inputs(*readings)
     pd.testing.assert_frame_equal(
         sentence_measures(words, enriched, runs_numbered=True),
         sentence_measures(words, enriched),

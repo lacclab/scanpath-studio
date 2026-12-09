@@ -48,7 +48,11 @@ from typing import TYPE_CHECKING, assert_never
 import pandas as pd
 
 from . import chart_axes, dataset_credit
-from .aggregation import reader_summary_table, trial_summary_table
+from .aggregation import (
+    derived_tables,
+    reader_summary_table,
+    summary_inputs,
+)
 from .citation import CORPORA, CREDIT_LINE, cite, corpus_for, software_apa
 from .column_names import (
     ColumnNames,
@@ -85,7 +89,6 @@ from .file_citation import stamp as stamp_citation
 from .file_citation import stamp_html
 from .icons import ICONS
 from .illustration import illustration_reasons, resolve_label_reasons
-from .measures import assign_fixations_to_words, enrich_fixations
 from .metadata import Grain
 from .multipart import (
     SCREEN_ID,
@@ -104,12 +107,6 @@ from .plots import (
     reading_stimulus_image,
     split_scanpath_layers,
     stimulus_image_settings,
-)
-from .preprocessing import (
-    character_grid,
-    cleaning_report,
-    saccade_table,
-    sentence_measures,
 )
 from .progress import report as report_progress
 from .trial_picker import extract_trial
@@ -3911,33 +3908,20 @@ def write_bundle(
             )
             family = {}
             if options.include_analysis_family and not combo.get(_UNASSIGNED):
-                measured = trial_words
-                enriched = not trial_fix.empty and not trial_words.empty
-                analysis_fix = (
-                    enrich_fixations(assign_fixations_to_words(trial_fix, trial_words))
-                    if enriched
-                    else trial_fix
+                derived = derived_tables(
+                    trial_words,
+                    trial_fix,
+                    raw_gaze=trial_raw_gaze,
+                    pixels_per_degree=settings.get("pixels_per_degree"),
+                    short_policy=(settings.get("preprocessing") or {}).get(
+                        "short_policy", "Off"
+                    ),
+                    reader_summary=False,
                 )
                 family = {
-                    "fixations": analysis_fix,
+                    "fixations": derived.pop("fixations"),
                     "word_measures": per_trial_measures,
-                    "saccades": saccade_table(
-                        analysis_fix,
-                        pixels_per_degree=settings.get("pixels_per_degree"),
-                        raw_gaze=trial_raw_gaze,
-                        words=trial_words,
-                    ),
-                    "sentence_measures": sentence_measures(
-                        measured, analysis_fix, runs_numbered=enriched
-                    ),
-                    "trial_summary": trial_summary_table(measured, analysis_fix),
-                    "characters": character_grid(trial_words),
-                    "cleaning_qa": cleaning_report(
-                        analysis_fix,
-                        short_policy=(settings.get("preprocessing") or {}).get(
-                            "short_policy", "Off"
-                        ),
-                    ),
+                    **derived,
                 }
 
             # The family's word-enriched fixations and its word_measures stand
@@ -3969,7 +3953,7 @@ def write_bundle(
                         )
                         _inventory(path, artifact, "written", unit_ids, fmt=fmt)
             if family:
-                family_words.append(measured)
+                family_words.append(summary_inputs(trial_words, trial_fix)[0])
                 family_fixations.append(family["fixations"])
 
             progress.finished_trials += 1

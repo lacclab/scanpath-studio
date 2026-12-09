@@ -1075,11 +1075,11 @@ def trial_summary_table(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.Data
         reading_ms = row.get("reading_time_ms")
         if n_words and reading_ms and reading_ms > 0:
             row["wpm"] = float(n_words / (reading_ms / 60000.0))
-        correct = _as_accuracy(
-            _first_present(
-                wd if not wd.empty else fx, ("is_correct", "question_correct")
-            )
-        )
+        # From the words where they carry it; the per-word measures keep no
+        # trial columns, so a measured words table leaves it to the fixations.
+        accuracy = ("is_correct", "question_correct")
+        has_accuracy = not wd.empty and any(c in wd.columns for c in accuracy)
+        correct = _as_accuracy(_first_present(wd if has_accuracy else fx, accuracy))
         if correct is not None:
             row["question_correct"] = correct
         rows.append(row)
@@ -1238,6 +1238,79 @@ def reader_summary_table(
     return cohort_summary_table(
         words, fixations, participants=participants, trial_summary=trial_summary
     )
+
+
+def summary_inputs(
+    words: pd.DataFrame, fixations: pd.DataFrame
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """``(measured words, analysis fixations)`` the derived tables are built
+    from: the per-word measures (`data.compute_word_metrics`: the ones the
+    words brought, the rest computed) and the fixations assigned to words,
+    with runs and saccades. Either is passed through as given when the other
+    table is empty."""
+    from .data import compute_word_metrics
+    from .measures import assign_fixations_to_words, enrich_fixations
+
+    if fixations.empty or words.empty:
+        return words, fixations
+    return (
+        compute_word_metrics(words, fixations),
+        enrich_fixations(assign_fixations_to_words(fixations, words)),
+    )
+
+
+def derived_tables(
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    *,
+    raw_gaze: pd.DataFrame | None = None,
+    pixels_per_degree: float | None = None,
+    short_policy: str = "Off",
+    reader_summary: bool = True,
+) -> dict[str, pd.DataFrame]:
+    """The derived analysis tables, one builder for every surface: the 🗂️ Data
+    page, ``api.analysis_tables`` / ``scanpath-studio analyze`` and the Export
+    bundle's analysis family.
+
+    Returns ``fixations`` (assigned to words, with runs and saccades),
+    ``saccades``, ``sentence_measures``, ``trial_summary``, ``reader_summary``
+    (left out with ``reader_summary=False``, for a caller that totals it over
+    more trials than these), ``characters`` and ``cleaning_qa``. The sentence
+    and summary tables are built from :func:`summary_inputs`, so a summary has
+    its skip and regression rates whether or not the dataset brought them.
+    """
+    from .preprocessing import (
+        character_grid,
+        cleaning_report,
+        saccade_table,
+        sentence_measures,
+    )
+
+    measured, analysis_fixations = summary_inputs(words, fixations)
+    enriched = analysis_fixations is not fixations
+    # Built once: the reader summary totals the same per-trial rows.
+    trial_summary = trial_summary_table(measured, analysis_fixations)
+    tables = {
+        "fixations": analysis_fixations,
+        "saccades": saccade_table(
+            analysis_fixations,
+            pixels_per_degree=pixels_per_degree,
+            raw_gaze=raw_gaze,
+            words=words,
+        ),
+        "sentence_measures": sentence_measures(
+            measured, analysis_fixations, runs_numbered=enriched
+        ),
+        "trial_summary": trial_summary,
+        "reader_summary": reader_summary_table(
+            measured, analysis_fixations, trial_summary=trial_summary
+        )
+        if reader_summary
+        else None,
+        "characters": character_grid(words),
+        "cleaning_qa": cleaning_report(analysis_fixations, short_policy=short_policy),
+    }
+    return {name: table for name, table in tables.items() if table is not None}
 
 
 def metric_over_time(

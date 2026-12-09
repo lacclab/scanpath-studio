@@ -16,15 +16,18 @@ leak the in-flight registry entry or hang a waiter forever.
 
 from __future__ import annotations
 
+import ast
 import contextlib
 import logging
 import threading
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import pandas as pd
 import pytest
 import streamlit as st
 
+import scanpath_studio
 from scanpath_studio import data as data_module
 from scanpath_studio import progress
 from scanpath_studio.data import _shared_build, frame_cache
@@ -373,6 +376,250 @@ class TestDerivedFingerprints:
         out = tuple(frame.iloc[1:] for frame in parents)
         data_module.assign_derived(out, "filter", parents, {"x": pd.Series([1])})
         assert isinstance(data_module.frame_fingerprint(out[0]), data_module.Hashed)
+
+
+def _assert_named(entry: dict) -> None:
+    """Every table of the dataset ``entry`` is in the fingerprint registry,
+    named or vouched for, so no run hashes it more than once in its life."""
+    for table in ("words", "fixations", "raw_gaze"):
+        frame = entry.get(table)
+        if isinstance(frame, pd.DataFrame) and not frame.empty:
+            assert data_module.registered(frame), table
+
+
+class TestEveryWayIntoTheStoreNamesItsTables:
+    """However a dataset's tables reach `_datasets`, they arrive named or
+    vouched for, so a session holding the dataset hashes each at most once."""
+
+    def test_adding_a_dataset(self, monkeypatch):
+        from tests.conftest import answer_setup_step
+        from tests.test_apptest import TestSetupWizard, _make_apptest
+
+        app = TestSetupWizard._inject(monkeypatch)
+        at = _make_apptest()
+        at.session_state["data_source_choice"] = app.UPLOAD_CHOICE
+        answer_setup_step(at)
+        at.run(timeout=60)
+        next(b for b in at.button if b.key == "wizard_finalize").click()
+        at.run(timeout=60)
+        assert not at.exception, at.exception
+        _assert_named(
+            at.session_state["_datasets"][at.session_state["data_source_choice"]]
+        )
+
+    def test_saving_a_drawing(self, monkeypatch):
+        from scanpath_studio import app, wizard
+        from scanpath_studio.authoring import authoring_json, layout_text, sample_draft
+        from tests.test_dataset_lifecycle import _FakeSt
+
+        session: dict = {"data_source_choice": app.AUTHOR_CHOICE}
+        monkeypatch.setattr(app, "st", _FakeSt(session))
+        monkeypatch.setattr(wizard, "st", _FakeSt(session))
+        text, layout, events = sample_draft()
+        app._save_authored_dataset(
+            "Pilot",
+            {
+                "words": layout_text(text, **layout),
+                "fixations": pd.DataFrame({"duration_ms": [200]}),
+                "authoring": authoring_json(text, events, layout=layout),
+                "setup": {"canvas_width": 800, "canvas_height": 400},
+            },
+        )
+        _assert_named(session["_datasets"][session["_pending_source_choice"]])
+
+    def test_saving_a_new_mapping(self):
+        from tests.test_remap import TestStimulusLevelWordsRemap as Remap
+
+        entry, pending = Remap()._entry_and_pending(*Remap()._stored())
+        pending["fixations"] = {**pending["fixations"], "x": "y"}
+        problems, saved = Remap._apply(entry, pending)
+        assert not problems and saved["fixations"] is not entry["fixations"]
+        _assert_named(saved)
+
+    def test_saving_a_mapping_again_makes_tables_known_by_their_content(self):
+        """A dataset stored without its upload is re-derived on every Save; a
+        Save that makes a table it made before gives it the same fingerprint,
+        so every cache the first Save's table filled serves the second's."""
+        from tests.test_remap import TestStimulusLevelWordsRemap as Remap
+
+        entry, pending = Remap()._entry_and_pending(*Remap()._stored())
+        pending["fixations"] = {**pending["fixations"], "x": "y"}
+        saved = [Remap._apply(entry, dict(pending))[1] for _ in range(2)]
+        assert saved[0]["fixations"] is not saved[1]["fixations"]
+        fingerprint = data_module.frame_fingerprint
+        assert fingerprint(saved[0]["fixations"]) == fingerprint(saved[1]["fixations"])
+
+    def test_saving_a_mapping_read_from_the_kept_files(self):
+        from tests.test_remap import TestEditingADatasetThatKeptItsUpload as Kept
+
+        raw_w, raw_f = Kept._raw()
+        entry = Kept()._entry(words=raw_w, fixations=raw_f)
+        fixations = {**Kept._FIXATIONS, "duration": "dur_alt"}
+        problems, saved = Kept._apply(entry, {"fixations": fixations})
+        assert not problems and saved["fixations"] is not entry["fixations"]
+        _assert_named(saved)
+
+    def test_saving_with_a_table_added(self):
+        from tests.test_remap import TestEditingADatasetThatKeptItsUpload as Kept
+
+        raw_w, raw_f = Kept._raw()
+        problems, saved = Kept._apply(
+            Kept()._entry(words=raw_w),
+            {"words": Kept._WORDS, "fixations": Kept._FIXATIONS},
+            added=["fixations"],
+            raws={"fixations": raw_f},
+        )
+        assert not problems and not saved["fixations"].empty
+        _assert_named(saved)
+
+    def test_repairing_a_stranded_dataset(self, monkeypatch):
+        from scanpath_studio import data_source
+        from tests.test_remap import TestStimulusLevelWordsRemap as Remap
+
+        _healthy, broken, fixations = Remap()._stranded()
+        # Named as a restore names them; a table the repair keeps keeps its name.
+        data_module.assign_fingerprint(broken, ("stored", "words"))
+        data_module.assign_fingerprint(fixations, ("stored", "fixations"))
+        session = {"_datasets": {"study": {"words": broken, "fixations": fixations}}}
+        monkeypatch.setattr(data_source.st, "session_state", session)
+        repaired = data_source.Stored("study").load()
+        assert repaired["words"] is not broken
+        _assert_named(repaired)
+
+    def test_restoring_a_dataset(self, tmp_path):
+        from scanpath_studio import persistence
+        from tests.test_persistence import _dataset
+
+        assert persistence.save_state({"_datasets": {"study": _dataset()}}, tmp_path)
+        session: dict = {}
+        assert persistence.restore_state(session, tmp_path)
+        _assert_named(session["_datasets"]["study"])
+
+    def test_retrying_a_held_back_dataset(self, tmp_path):
+        from scanpath_studio import persistence
+        from tests.test_persistence import _dataset, _frame_files
+
+        assert persistence.save_state({"_datasets": {"study": _dataset()}}, tmp_path)
+        path = _frame_files(tmp_path, "study")["fixations"]
+        backup = path.read_bytes()
+        path.unlink()
+        session: dict = {}
+        persistence.restore_state(session, tmp_path)
+        assert "study" not in session.get("_datasets", {})
+        path.write_bytes(backup)
+        assert persistence.retry_failed_datasets(session, tmp_path) == {}
+        _assert_named(session["_datasets"]["study"])
+
+    def test_adding_tables_no_cache_slot_named(self):
+        """A conversion superseded before it published reaches ✅ Add dataset
+        with tables no cache slot names; the add names them."""
+        from scanpath_studio import wizard
+        from tests.test_persistence import _dataset
+
+        tables = _dataset()
+        assert not any(data_module._known(tables[k]) for k in ("words", "fixations"))
+        wizard._enter_add_data_wizard()
+        st.session_state["_wizard_finalize_payload"] = {
+            "words": tables["words"],
+            "fixations": tables["fixations"],
+            "raw_gaze": pd.DataFrame(),
+        }
+        st.session_state["wizard_dataset_name"] = "Fresh"
+        wizard._finalize_wizard_dataset()
+        token = st.session_state["_pending_source_choice"]
+        _assert_named(st.session_state["_datasets"][token])
+
+    def test_every_write_into_the_store_is_one_of_these(self):
+        """Nothing names the store's tables on a run, so each function that
+        puts a dataset into `_datasets` is listed here with the test above
+        that shows it arrives named. A new one fails this until it names its
+        tables (`data.assign_new`, a `frame_cache` slot, a restore) and gets a
+        test of its own."""
+        writers = {
+            "app._save_authored_dataset": "test_saving_a_drawing",
+            "data_source.Stored.load": "test_repairing_a_stranded_dataset",
+            "persistence._restore_manifest": "test_restoring_a_dataset",
+            "persistence.retry_failed_datasets": "test_retrying_a_held_back_dataset",
+            "tabs._apply_remap": "test_saving_a_new_mapping",
+            # Drops the kept copy's record; the tables are the ones it held.
+            "tabs._drop_unreadable_copy": "test_saving_a_mapping_read_from_the_kept_files",
+            "wizard._finalize_wizard_dataset": "test_adding_tables_no_cache_slot_named",
+        }
+        assert _store_writers() == set(writers)
+        assert all(hasattr(self, test) for test in writers.values())
+
+
+_STORE_KEY = "_datasets"
+
+
+def _names_store(node: ast.AST) -> bool:
+    return any(
+        isinstance(n, ast.Constant) and n.value == _STORE_KEY for n in ast.walk(node)
+    )
+
+
+def _store_aliases(func: ast.AST) -> set[str]:
+    """Local names ``func`` binds to the store (``store = …["_datasets"]``)."""
+    return {
+        target.id
+        for n in ast.walk(func)
+        if isinstance(n, ast.Assign)
+        and isinstance(n.value, ast.Subscript | ast.Call)
+        and _names_store(n.value)
+        for target in n.targets
+        if isinstance(target, ast.Name)
+    }
+
+
+def _is_store(expr: ast.AST, aliases: set[str]) -> bool:
+    return (isinstance(expr, ast.Name) and expr.id in aliases) or (
+        isinstance(expr, ast.Subscript) and _names_store(expr.slice)
+    )
+
+
+def _writes_store(func: ast.AST) -> bool:
+    """Whether ``func`` assigns ``…["_datasets"]``, an entry of it or of a name
+    bound to it, or calls ``update`` / ``setdefault`` on it."""
+    aliases = _store_aliases(func)
+    for n in ast.walk(func):
+        if isinstance(n, ast.Assign | ast.AugAssign):
+            targets = n.targets if isinstance(n, ast.Assign) else [n.target]
+            if any(
+                isinstance(t, ast.Subscript)
+                and (
+                    (isinstance(t.slice, ast.Constant) and t.slice.value == _STORE_KEY)
+                    or _is_store(t.value, aliases)
+                )
+                for t in targets
+            ):
+                return True
+        elif (
+            isinstance(n, ast.Call)
+            and isinstance(n.func, ast.Attribute)
+            and n.func.attr in {"update", "setdefault"}
+            and _is_store(n.func.value, aliases)
+        ):
+            return True
+    return False
+
+
+def _store_writers() -> set[str]:
+    """Each package function that writes into `_datasets` (`_writes_store`),
+    as ``module.qualname``."""
+    found: set[str] = set()
+
+    def visit(node: ast.AST, module: str, prefix: str) -> None:
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef):
+                if not isinstance(child, ast.ClassDef) and _writes_store(child):
+                    found.add(f"{module}.{prefix}{child.name}")
+                visit(child, module, f"{prefix}{child.name}.")
+
+    package = Path(scanpath_studio.__file__).parent
+    for path in sorted(package.rglob("*.py")):
+        module = ".".join(path.relative_to(package).with_suffix("").parts)
+        visit(ast.parse(path.read_text(encoding="utf-8")), module, "")
+    return found
 
 
 @pytest.mark.timeout(_THREAD_TEST_TIMEOUT)

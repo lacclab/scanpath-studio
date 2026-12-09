@@ -1575,8 +1575,8 @@ def test_turning_the_character_box_merge_on_is_a_change_to_save():
 
 def test_a_rerun_with_the_counts_shown_hashes_no_table(monkeypatch):
     """With the counts shown and a participant table attached, a rerun hashes
-    no table in full: the conversions are cache entries, and the stored and
-    the attached tables are each hashed once, the first time a key asks."""
+    no table in full: the conversions are cache entries, the stored tables are
+    named, and the attached table is hashed once, the first time a key asks."""
     from types import SimpleNamespace
 
     from streamlit.testing.v1 import AppTest
@@ -1584,7 +1584,7 @@ def test_a_rerun_with_the_counts_shown_hashes_no_table(monkeypatch):
     from scanpath_studio import data
     from scanpath_studio import metadata as md
 
-    at = AppTest.from_function(_vouched_kept_upload_editor_app, default_timeout=60)
+    at = AppTest.from_function(_named_kept_upload_editor_app, default_timeout=60)
     at.session_state[md.SESSION_KEY] = SimpleNamespace(
         frame=pd.DataFrame({"participant_id": ["p1", "p2"], "age": [30, 40]}),
         source_name="participants.csv",
@@ -2363,17 +2363,17 @@ def _kept_upload_editor_app():
     render_dataset_editor_footer(st.container())
 
 
-def _vouched_kept_upload_editor_app():
-    """`_kept_upload_editor_app`, with every stored dataset's tables vouched
-    for at the start of each run, as `app.main` does."""
+def _named_kept_upload_editor_app():
+    """`_kept_upload_editor_app`, with the stored dataset's tables named, as
+    adding a dataset or restoring it names them."""
     import streamlit as st
 
-    from scanpath_studio.data import vouch_for_frames
+    from scanpath_studio.data import assign_new
     from tests.test_remap import _kept_upload_editor_app
 
     for stored in (st.session_state.get("_datasets") or {}).values():
-        vouch_for_frames(
-            tuple(stored.get(t) for t in ("words", "fixations", "raw_gaze"))
+        assign_new(
+            tuple(stored.get(t) for t in ("words", "fixations", "raw_gaze")), "added"
         )
     _kept_upload_editor_app()
 

@@ -28,6 +28,7 @@ from .constants import (
 from .data import (
     STIMULUS_WORDS_FLAG,
     adopt_source,
+    assign_derived,
     empty_fixations_frame,
     empty_words_frame,
     frame_fingerprint,
@@ -36,7 +37,6 @@ from .data import (
     normalized_sample_raw_gaze,
     repair_stranded_stimulus_words,
     stamp_source,
-    vouch_for_frames,
 )
 from .experimental_setup import Provenance, SetupSnapshot
 from .session_keys import (
@@ -143,13 +143,15 @@ class Stored:
                 if repaired is None:
                     failed[self.name] = version
                 else:
+                    assign_derived(
+                        repaired, "repair_stranded", (words, entry["fixations"])
+                    )
                     entry = store[self.name] = {
                         **entry,
                         "words": repaired[0],
                         "fixations": repaired[1],
                     }
                     failed.pop(self.name, None)
-        vouch_for_frames((entry["words"], entry["fixations"], entry.get("raw_gaze")))
         return entry
 
 

@@ -2501,12 +2501,18 @@ def test_a_bundle_scope_keeps_only_trials_it_names(combos, scope):
         )
 
 
-#: What `data.frame_fingerprint` returns: a content hash ``(rows, columns,
-#: digest)``, an assigned ID (``("assigned", ("derived", op, digest, 0))``),
-#: or the empty ``(0, ())`` — tuples of strings, ints and ``None``.
+#: The shapes `data.frame_fingerprint` returns, as nested tuples of plain
+#: values: ``(0, ())`` for an empty frame, a content hash ``(rows, columns,
+#: digest)``, or ``("assigned", ident)`` whose ident nests further, up to
+#: ``("derived", op, digest, label)``.
 _FINGERPRINT = st.recursive(
     st.none() | st.integers() | st.booleans() | st.text(max_size=8),
-    lambda inner: st.tuples(inner, inner) | st.tuples(inner, inner, inner),
+    lambda inner: (
+        st.tuples()
+        | st.tuples(inner, inner)
+        | st.tuples(inner, inner, inner)
+        | st.tuples(inner, inner, inner, inner)
+    ),
     max_leaves=12,
 )
 

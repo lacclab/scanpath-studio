@@ -48,6 +48,7 @@ from .constants import (
     eyelink_import_enabled,
     multipleye_format_enabled,
 )
+from .export_formats import TABLE_FORMATS
 from .figure_fields import BY_NAME as FIELDS_BY_NAME
 from .figure_fields import (
     REPLAY,
@@ -4850,7 +4851,7 @@ def _export_bundle_flags(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--table-format",
-        choices=("csv", "parquet", "both"),
+        choices=TABLE_FORMATS,
         default="csv",
         help="The tables' file format (default: csv).",
     )

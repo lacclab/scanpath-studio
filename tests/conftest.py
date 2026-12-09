@@ -51,14 +51,19 @@ def shard_of(nodeid: str, total: int) -> int:
 
 
 # Every property test runs without a per-example deadline: under
-# `pytest -n logical` on a busy CI runner a pandas call can take longer than
+# `pytest -n logical` on a busy machine a pandas call can take longer than
 # Hypothesis' 200 ms default, and a test that fails on timing alone would teach
 # a rerun, not a fix. A failure prints the blob that replays its example
-# (`@reproduce_failure`), since CI keeps no example database. The weekly run
-# (`HYPOTHESIS_PROFILE=thorough`) tries five times as many examples.
+# (`@reproduce_failure`). On CI the profile builds on Hypothesis' own `ci`
+# one, which draws the same examples on every run; the weekly run
+# (`HYPOTHESIS_PROFILE=thorough`) draws fresh ones instead, five times as many
+# for every test that does not set its own count.
 settings.register_profile("scanpath", deadline=None, print_blob=True)
 settings.register_profile(
-    "thorough", parent=settings.get_profile("scanpath"), max_examples=500
+    "thorough",
+    parent=settings.get_profile("scanpath"),
+    max_examples=500,
+    derandomize=False,
 )
 settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "scanpath"))
 

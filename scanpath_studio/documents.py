@@ -75,8 +75,12 @@ def envelope(
     fmt: DocumentFormat, body: Mapping[str, object], *, app: str | None = None
 ) -> Document:
     """``body`` behind ``fmt``'s kind and current version, and the ``app`` that
-    wrote it when given."""
-    return {
+    wrote it when given.
+
+    The header is the envelope's own: a body that supplies one of its keys
+    would silently replace it, writing a document that names another format
+    or version, so it raises :class:`ValueError` instead."""
+    header: dict[str, object] = {
         **({"kind": fmt.kind} if fmt.kind is not None else {}),
         fmt.version_key: fmt.version,
         **(
@@ -84,8 +88,10 @@ def envelope(
             if app is not None
             else {}
         ),
-        **body,
     }
+    if clash := sorted(header.keys() & body.keys()):
+        raise ValueError(f"{fmt.name}: the body supplies the header's {clash}")
+    return {**header, **body}
 
 
 def version_of(fmt: DocumentFormat, payload: Mapping[str, object]) -> int | None:

@@ -333,6 +333,7 @@ from scanpath_studio.tabs import (
     _REMAP_DIRTY_KEY,
     _TABLE_LABELS,
     EDITOR_NAME_FIELD_KEY,
+    REMAP_SAVE_KEY,
     STIMULUS_JOIN_NOTICE_KEY,
     _build_figure_settings,
     _render_column_mapping_section,
@@ -350,6 +351,7 @@ from scanpath_studio.tabs import (
     render_settings_file,
     render_single_trial_tab,
     render_trial_identity_section,
+    request_remap_save,
 )
 from scanpath_studio.tour import (
     build_tutorial_context,
@@ -3522,7 +3524,7 @@ def restore_builtin_mapping(source_key) -> None:
 
 def _save_builtin_mapping(mapping: bool = True) -> None:
     """✅ Save changes for a built-in source: adopt the draft mapping, name,
-    description and metadata tables.
+    description and metadata tables. Run from `_render_builtin_editor_footer`.
 
     A draft that leaves a required field empty is refused here, with the
     reasons shown above the button, rather than applied and then failing.
@@ -3552,7 +3554,9 @@ def _save_builtin_mapping(mapping: bool = True) -> None:
 
 
 def _render_builtin_editor_footer(host, *, mapping: bool = True) -> None:
-    """✅ Save changes at the foot of a built-in source's ✏️ Edit dataset screen.
+    """✅ Save changes at the foot of a built-in source's ✏️ Edit dataset screen,
+    and the save itself once the button has asked for it (`request_remap_save`),
+    after every field above has been read in this run.
 
     `tabs.render_dataset_editor_footer`'s row, for a dataset with no stored
     entry: the same divider, the same blockers, the button in the same column.
@@ -3562,6 +3566,10 @@ def _render_builtin_editor_footer(host, *, mapping: bool = True) -> None:
     """
     from scanpath_studio.wizard import _FOOTER_ROW_W
 
+    source = str(st.session_state.get("data_source_choice") or "")
+    if st.session_state.pop(REMAP_SAVE_KEY, None) == source:
+        _save_builtin_mapping(mapping)
+        st.rerun()
     box = host.container()
     box.container(key="wizard_footer_divider_edit").divider()
     for table_key, messages in (st.session_state.get("_remap_problems") or {}).items():
@@ -3576,8 +3584,8 @@ def _render_builtin_editor_footer(host, *, mapping: bool = True) -> None:
         f"{ICONS['confirm']} Save changes",
         type="primary",
         key="builtin_mapping_save",
-        on_click=_save_builtin_mapping,
-        args=(mapping,),
+        on_click=request_remap_save,
+        args=(source,),
         width="stretch",
         help="Save the name, description, column mapping, recording setup and "
         "metadata tables above."
@@ -8822,7 +8830,7 @@ BACKUP_GUIDE_URL = (
 def arm_backup_reminder() -> None:
     """Ask for the backup reminder after an upload, where nothing is saved.
 
-    Called from the wizard's ✅ Add dataset callback. *Saved work*
+    Called when the wizard's ✅ Add dataset stores a dataset. *Saved work*
     says the same thing under 🗂️ Data Management → Saved work, where a hosted user
     working in Scanpath may never look — so the first upload, the moment there
     is something to lose, says it in the notices strip on every view.
@@ -9416,6 +9424,11 @@ def _run_app() -> None:
     editing = (
         bool(st.session_state.get(DATASET_EDITOR_OPEN_KEY)) and not wizard_owns_page
     )
+    if not (data_view and editing):
+        # ✅ Save changes is carried out at the editor's foot; with the editor
+        # off screen, a request left by a late click is dropped, never kept
+        # for the next time it opens.
+        st.session_state.pop(REMAP_SAVE_KEY, None)
     workspace_open = data_view and not wizard_owns_page
     add_dataset_slot = None
     if workspace_open:
@@ -9709,7 +9722,8 @@ def _run_app() -> None:
                 icon=ICONS["success"],
             )
             # A save whose word boxes reached only some readings says
-            # so here — its warning was raised inside the button's callback.
+            # so here — its warning was raised in the run that saved, which
+            # reran before drawing anything.
             for notice in join_notices or []:
                 data_notices_slot.warning(notice, icon=ICONS["warning"])
         # Rendered *inside* the slot rather than handed it: the table is a

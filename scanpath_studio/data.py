@@ -5788,7 +5788,7 @@ def fill_fixation_xy_from_words(
     fill = (missing & fixations[keys].notna().all(axis=1)).to_numpy()
     if not fill.any():
         return fixations
-    from .measures import word_box_bounds
+    from .measures import word_box_bounds, word_char_counts, word_glyph_span
 
     # The interest area's own centre, which is inside the box the
     # assignment will then test it against.
@@ -5796,15 +5796,84 @@ def fill_fixation_xy_from_words(
     centers = words[keys].copy()
     centers["_word_cx"] = (x0 + x1) / 2.0
     centers["_word_cy"] = (y0 + y1) / 2.0
+    centers["_word_x0"] = x0
+    centers["_word_x1"] = x1
+    start, run = word_glyph_span(words)
+    centers["_glyph_start"] = start
+    centers["_glyph_run"] = run
+    centers["_letters"] = word_char_counts(words) if "text" in words.columns else np.nan
+    centers["_rtl"] = (
+        words["right_to_left"].fillna(False).astype(bool).to_numpy()
+        if "right_to_left" in words.columns
+        else False
+    )
     centers = centers.dropna(subset=keys).drop_duplicates(keys)
     merged = fixations[keys].merge(centers, on=keys, how="left")
+    x = merged["_word_cx"].to_numpy(dtype=float)
+    within = _within_word_x(fixations, merged)
+    if within is not None:
+        placed, fell_back = within
+        x = np.where(np.isnan(placed), x, placed)
+        fell_back &= fill & ~np.isnan(merged["_word_cx"].to_numpy(dtype=float))
+        if fell_back.any():
+            n = int(fell_back.sum())
+            warnings.warn(
+                f"Fixations: {n} fixation{'s' if n != 1 else ''} with a within-word "
+                "position that is blank or outside its word "
+                f"{'were' if n != 1 else 'was'} placed at the word's center.",
+                UserWarning,
+                stacklevel=3,
+            )
     fixations = fixations.copy()
     # A centre can be fractional, and an axis read as whole numbers (or as
     # float32) cannot hold it: positions written here are float64.
     fixations[["x", "y"]] = fixations[["x", "y"]].astype("float64")
-    fixations.loc[fill, "x"] = merged["_word_cx"].to_numpy()[fill]
+    fixations.loc[fill, "x"] = x[fill]
     fixations.loc[fill, "y"] = merged["_word_cy"].to_numpy()[fill]
     return fixations
+
+
+#: The within-word positions a fixation table can give for fixations placed
+#: by their Word ID alone: the landing letter (1 = the word's first letter, in
+#: reading order) and the offset in px from the box's left edge.
+LANDING_LETTER = "landing_letter"
+LANDING_OFFSET = "landing_offset_px"
+
+
+def _within_word_x(
+    fixations: pd.DataFrame, boxes: pd.DataFrame
+) -> tuple[np.ndarray, np.ndarray] | None:
+    """Each fixation's x within its word box, from the within-word column it
+    carries (``NaN`` where it gives none it can use), and which rows gave one
+    that is blank or outside the word; ``None`` when it carries neither.
+
+    A letter is placed at its centre on the word's glyph run
+    (``measures.word_glyph_span``), counted from the right on an RTL word; an
+    offset is read from the box's left edge. With both mapped, the letter is
+    used."""
+    if LANDING_LETTER in fixations.columns:
+        letter = pd.to_numeric(fixations[LANDING_LETTER], errors="coerce").to_numpy(
+            dtype=float
+        )
+        letters = boxes["_letters"].to_numpy(dtype=float)
+        advance = boxes["_glyph_run"].to_numpy(dtype=float) / letters
+        start = boxes["_glyph_start"].to_numpy(dtype=float)
+        rtl = boxes["_rtl"].fillna(False).to_numpy(dtype=bool)
+        into = (letter - 0.5) * advance
+        x = np.where(rtl, start + letters * advance - into, start + into)
+        usable = (letter >= 1) & (letter <= letters) & np.isfinite(x)
+    elif LANDING_OFFSET in fixations.columns:
+        offset = pd.to_numeric(fixations[LANDING_OFFSET], errors="coerce").to_numpy(
+            dtype=float
+        )
+        x0 = boxes["_word_x0"].to_numpy(dtype=float)
+        x1 = boxes["_word_x1"].to_numpy(dtype=float)
+        x = x0 + offset
+        # Half-open, as `word_box_contains`: the right edge is the next word's.
+        usable = (offset >= 0) & (x < x1) & np.isfinite(x)
+    else:
+        return None
+    return np.where(usable, x, np.nan), ~usable
 
 
 #: How the column-name map says a Word ID read as text was numbered
@@ -6378,9 +6447,16 @@ def harmonize_frames_reporting(
     # A fixation placed from its word takes both axes from the box, so both
     # columns say so, whichever one was blank.
     if blank is not None and (blank & fixations[["x", "y"]].notna().all(axis=1)).any():
+        within = (
+            ", within the word box by its landing letter"
+            if LANDING_LETTER in fixations.columns
+            else ", within the word box by its landing offset"
+            if LANDING_OFFSET in fixations.columns
+            else ", the word box's center"
+        )
         rewrites += [
-            ("fixations", axis, ", the word box's center where X or Y was blank")
-            for axis in ("x", "y")
+            ("fixations", "x", f"{within} where X or Y was blank"),
+            ("fixations", "y", ", the word box's center where X or Y was blank"),
         ]
     set_aside = word_ids_set_aside(keyed)
     if (
@@ -7673,6 +7749,32 @@ def _read_fixation_ids(
         names["word_id"] = SourceName((), COMPUTED, "assigned from the word boxes")
 
 
+def _placed_from(schema: dict[str, Any], coord: str) -> str:
+    """What an unmapped fixation ``coord`` is filled from (:func:`_within_word_x`)."""
+    if coord == "x" and schema.get("landing_letter"):
+        return "the fixated word's landing letter"
+    if coord == "x" and schema.get("landing_offset"):
+        return "the fixated word's box, at its landing offset"
+    return "the fixated word's box center"
+
+
+def _read_landing_positions(
+    df: pd.DataFrame,
+    fixations: pd.DataFrame,
+    schema: dict[str, Any],
+    names: dict[str, SourceName],
+) -> None:
+    """Write where in its word a fixation placed by Word ID alone landed
+    (:func:`_within_word_x`), for each such column the mapping names."""
+    for key, canonical in (
+        ("landing_letter", LANDING_LETTER),
+        ("landing_offset", LANDING_OFFSET),
+    ):
+        if column := schema.get(key):
+            df[canonical] = _to_number(fixations[column])
+            names[canonical] = SourceName((str(column),))
+
+
 def _normalize_fixations(
     fixations: pd.DataFrame,
     schema: dict,
@@ -7707,9 +7809,10 @@ def _normalize_fixations(
             names[coord] = SourceName((str(column),))
         else:
             df[coord] = np.nan
-            names[coord] = SourceName((), COMPUTED, "the fixated word's box center")
+            names[coord] = SourceName((), COMPUTED, _placed_from(schema, coord))
     _read_fixation_times(df, fixations, schema, names, renormalizing=renormalizing)
     _read_fixation_ids(df, fixations, schema, names)
+    _read_landing_positions(df, fixations, schema, names)
 
     # pass_index / saccade_type / saccade_amplitude / eye are not schema
     # fields — they ride through _apply_optional_fields (FIX_OPTIONAL_FIELDS) when
@@ -7726,6 +7829,9 @@ def _normalize_fixations(
             schema_source_columns(schema)
             | emitted
             | {WORD_KEY, DURATION_MISSING}
+            # Placement follows the mapping: an unmapped landing column of
+            # the same name is never carried into the frame that places.
+            | {LANDING_LETTER, LANDING_OFFSET}
             | fixation_source.PRIVATE_COLUMNS,
         )
 

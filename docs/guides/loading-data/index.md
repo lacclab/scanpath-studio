@@ -93,6 +93,11 @@ metadata field.
   fixations, and the replay gives each fixation 250 ms. Duration measures are
   left empty, while counts, skips, regressions and landing positions are
   still computed.
+- Fixations with a word ID and no x/y are drawn at the center of their word.
+  To place each one where it landed in the word, map **Landing letter** (1 is
+  the word's first letter) or **Landing offset (px)** (from the word box's
+  left edge). A blank or out-of-word value uses the center, and the import
+  says how many did.
 - Word boxes as `x/y/width/height` or EyeLink's `IA_LEFT/RIGHT/TOP/BOTTOM`
 - Word IDs as numbers, or as text such as `w1`. Text IDs must match exactly in
   the Fixations and Words tables. With text IDs, the order of the rows in the

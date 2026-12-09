@@ -259,12 +259,22 @@ REGISTER: tuple[Computation, ...] = (
         id="norm.aoi_center_placement",
         name="AoI-only fixation placement",
         category=CATEGORY_NORMALIZATION,
-        summary="Place a fixation with no x/y at its word box's center.",
-        formula="x = word.x + width/2 · y = word.y + height/2.",
+        summary=(
+            "Place a fixation with no x/y in its word box: at a mapped landing "
+            "letter or offset, else at the center."
+        ),
+        formula=(
+            "y = word.y + height/2. x = word.x + width/2; with a landing letter n "
+            "(1 = first letter), the centre of letter n on the word's glyph run "
+            "(`word_glyph_span`), counted from the right on an RTL word: "
+            "start + (n − ½)·advance; with a landing offset d px, word.x + d."
+        ),
         code="scanpath_studio/data.py:harmonize_frames",
         unit="px",
         precedence="Only when x/y are absent; recorded coordinates always win.",
         missing=(
+            "A landing letter outside 1..len(text), an offset outside the box, or a "
+            "blank one ⇒ the center, counted in a load warning. "
             "No matching word box, or no word id (blank, or a text id that names "
             "no word) ⇒ the fixation keeps no coordinates — a missing id never "
             "matches a box with none. No x/y, text Word IDs involved "
@@ -274,7 +284,11 @@ REGISTER: tuple[Computation, ...] = (
         tiers="A, C",
         status=STATUS_VERIFIED,
         consumers=(_UI, _API, _CLI),
-        tests=("tests/test_data.py", "tests/test_text_word_ids.py"),
+        tests=(
+            "tests/test_data.py",
+            "tests/test_text_word_ids.py",
+            "tests/test_within_word_placement.py",
+        ),
     ),
     Computation(
         id="norm.text_word_ids",

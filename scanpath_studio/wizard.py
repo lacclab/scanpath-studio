@@ -4153,6 +4153,7 @@ MAP_LINES = {
         ("trial", "participant", "text_id", "screen_id"),
         ("x", "y", "word_id"),
         ("timestamp", "duration", "fixation_id"),
+        ("landing_letter", "landing_offset"),
     ),
     "words": (
         ("trial", "participant", "text_id", "screen_id"),
@@ -4624,7 +4625,16 @@ _SHARED_IDS = (
 #: format radio plus four coordinate selects that lay themselves out on a line
 #: of their own.
 _OWN_FIELDS = {
-    TableKind.FIXATIONS: ("word_id", "fixation_id", "x", "y", "timestamp", "duration"),
+    TableKind.FIXATIONS: (
+        "word_id",
+        "fixation_id",
+        "x",
+        "y",
+        "timestamp",
+        "duration",
+        "landing_letter",
+        "landing_offset",
+    ),
     TableKind.WORDS: ("word_id", "text", "line", "box"),
 }
 

@@ -16012,6 +16012,8 @@ _FIX_REMAP_CANON = {
     "fixation_id": "fixation_id",
     "text_id": "text_id",
     "word_id": "word_id",
+    "landing_letter": "landing_letter",
+    "landing_offset": "landing_offset_px",
 }
 _RAW_GAZE_REMAP_CANON = {
     "participant": "participant_id",

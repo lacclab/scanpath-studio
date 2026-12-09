@@ -3284,3 +3284,44 @@ def test_a_declared_time_unit_wins_over_any_header(unit, header):
 
     expected = {"ms": 1.0, "s": 1000.0, "us": 1e-3, "ns": 1e-6}[unit]
     assert time_unit_ms(header, unit) == expected
+
+
+@given(
+    letters=st.integers(min_value=1, max_value=12),
+    advance=st.floats(min_value=4.0, max_value=30.0),
+    tiling=st.booleans(),
+    rtl=st.booleans(),
+    data=st.data(),
+)
+def test_a_landing_letter_is_read_back_by_the_landing_measure(
+    letters, advance, tiling, rtl, data
+):
+    """A fixation placed over letter n of its word, by Word ID alone, reads
+    landing position n + 0.5 (the letter's centre) — glyph-tight or tiling,
+    left to right or right to left."""
+    from scanpath_studio import api, measures
+
+    n = data.draw(st.integers(min_value=1, max_value=letters))
+    char = "ש" if rtl else "a"
+    text = [char * letters, char * 3]
+    width = [(letters + tiling) * advance, (3 + tiling) * advance]
+    words = pd.DataFrame(
+        {
+            "participant_id": "p",
+            "trial_id": "t",
+            "word_id": [1, 2],
+            "text": text,
+            "x": [0.0, width[0]],
+            "y": 0.0,
+            "width": width,
+            "height": 20.0,
+        }
+    )
+    fixations = pd.DataFrame(
+        {"participant_id": "p", "trial_id": "t", "word_id": [1], "landing_letter": [n]}
+    )
+    w, f = api.load_scanpath_data(words, fixations, names="canonical")
+    # The measure reads the direction the load gave the words.
+    base = w[[c for c in [*words.columns, "right_to_left"] if c in w.columns]]
+    out = measures.compute_per_word_measures(f, base).set_index("word_id")
+    assert out.loc[1, "initial_landing_position"] == pytest.approx(n + 0.5)

@@ -850,6 +850,27 @@ _FIX_FIELDS = (
         holds="the ID of the word fixated",
         word_key=True,
     ),
+    Field(
+        TableKind.FIXATIONS,
+        "landing_letter",
+        "Landing letter",
+        ("landing_letter", "landing_letter_index"),
+        Value.COUNT,
+        "Optional, for fixations placed by Word ID without X/Y: the letter of the "
+        "word the fixation landed on, 1 for its first letter. The fixation is "
+        "drawn over that letter instead of at the word's center.",
+        holds="letter positions within words",
+    ),
+    Field(
+        TableKind.FIXATIONS,
+        "landing_offset",
+        "Landing offset (px)",
+        ("landing_offset", "landing_offset_px"),
+        Value.PIXELS,
+        "Optional, for fixations placed by Word ID without X/Y: how far right of "
+        "the word box's left edge the fixation landed, in pixels.",
+        holds="horizontal offsets within word boxes in pixels",
+    ),
     # There is deliberately no noise-flag field: it would silently drop fixations
     # with no UI to undo it.
 )
@@ -1066,6 +1087,8 @@ FORM_ORDER: Mapping[TableKind, tuple[str, ...]] = MappingProxyType(
             "screen_fixation_id",
             "text_id",
             "word_id",
+            "landing_letter",
+            "landing_offset",
             "canvas_width",
             "canvas_height",
         ),

@@ -897,7 +897,7 @@ class TestUnreadableNumbers:
                     named += 1
                 else:
                     assert (name, holds) == (field.key, "")
-        assert named == 20
+        assert named == 22
 
     def test_values_that_cannot_be_right_are_said_at_import(self):
         raw = self._fixations(

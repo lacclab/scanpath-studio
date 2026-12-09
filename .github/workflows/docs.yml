@@ -57,12 +57,14 @@ jobs:
         run: pip install -e ".[docs,test]"
       # The privacy plugin downloads the external assets (Mermaid from unpkg,
       # fonts) at build time, and a CDN outage there aborts a strict build.
-      # Restoring its download cache serves them from the last good build.
+      # Restoring its download cache serves them from the last good build;
+      # each run saves a fresh one, so assets a new Material release adds
+      # join the cache too.
       - name: Restore the privacy plugin's downloads
         uses: actions/cache@v6
         with:
           path: .cache/plugin/privacy
-          key: mkdocs-privacy-${{ hashFiles('mkdocs.yml', 'pyproject.toml') }}
+          key: mkdocs-privacy-${{ github.run_id }}
           restore-keys: mkdocs-privacy-
 
       - name: Build (strict — fail on warnings / bad refs)

@@ -1,1 +1,1 @@
-The dataset table no longer recounts a dataset reopened after a restart, and a corpus that isn't on disk no longer keeps counts taken from the demo shown in its place.
+A dataset you added keeps its counts in the dataset table after a restart instead of being counted again, and a corpus that isn't on disk no longer shows counts taken from the demo shown in its place.

@@ -1349,32 +1349,65 @@ class TestRememberedDatasetCounts:
         assert persistence.restore_state(restored, tmp_path)
         st.session_state[DATASET_COUNTS_STORE_KEY] = restored[DATASET_COUNTS_STORE_KEY]
         calls = []
-        monkeypatch.setattr(app, "_dataset_counts", lambda *args: calls.append(args))
+        monkeypatch.setattr(
+            app, "_dataset_counts", lambda *args: calls.append(args) or {}
+        )
         assert app.remembered_dataset_counts("corpus", *self._frames())["Trials"] == 2
         assert not calls, "the restored entry did not match the same rows"
 
+    def test_another_build_counts_rows_named_alike_again(self, monkeypatch):
+        """An assigned fingerprint names rows by how this build made them, so
+        counts remembered by another version of the app are not reused."""
+        import streamlit as st
+
+        import scanpath_studio
+        from scanpath_studio import app
+        from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
+        from scanpath_studio.data import assign_fingerprint
+
+        st.session_state.pop(DATASET_COUNTS_STORE_KEY, None)
+        words, fixations = self._frames()
+        made = ("derived", "a step", "same name", 0)
+        assign_fingerprint(fixations, made)
+        monkeypatch.setattr(scanpath_studio, "__version__", "1.0.0", raising=False)
+        assert (
+            app.remembered_dataset_counts("corpus", words, fixations)["Fixations"] == 3
+        )
+        # The next version's step keeps two of the rows under the same name.
+        fewer = fixations.iloc[:2].copy()
+        assign_fingerprint(fewer, made)
+        monkeypatch.setattr(scanpath_studio, "__version__", "1.1.0", raising=False)
+        assert app.remembered_dataset_counts("corpus", words, fewer)["Fixations"] == 2
+
     def test_counts_taken_from_the_demo_standing_in_are_dropped(self):
         """A corpus that isn't on disk is shown as the demo; counts remembered
-        under its name from the demo's rows are not the corpus' counts."""
+        under its name from the demo's rows are not the corpus' counts, and
+        counts from a load of the real corpus are."""
         import streamlit as st
 
         from scanpath_studio import app
         from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
 
         corpus = "Some corpus"
-        st.session_state.pop(DATASET_COUNTS_STORE_KEY, None)
         words, fixations = self._frames()
+
+        def listed_with_the_demo_standing_in() -> dict:
+            st.session_state["_data_source_entries"] = [corpus]
+            st.session_state[app._PLACEHOLDER_SHOWN_KEY] = True
+            try:
+                app._dataset_table_rows(
+                    active=corpus, words=words, fixations=fixations, raw_gaze=None
+                )
+            finally:
+                st.session_state.pop("_data_source_entries", None)
+                st.session_state.pop(app._PLACEHOLDER_SHOWN_KEY, None)
+            return app.remembered_dataset_counts(corpus, None, None)
+
+        st.session_state.pop(DATASET_COUNTS_STORE_KEY, None)
+        app.remembered_dataset_counts(corpus, words, fixations.iloc[:2])
+        assert listed_with_the_demo_standing_in()["Fixations"] == 2
         app.remembered_dataset_counts(corpus, words, fixations)
-        st.session_state["_data_source_entries"] = [corpus]
-        st.session_state[app._PLACEHOLDER_SHOWN_KEY] = True
-        try:
-            app._dataset_table_rows(
-                active=corpus, words=words, fixations=fixations, raw_gaze=None
-            )
-        finally:
-            st.session_state.pop("_data_source_entries", None)
-            st.session_state.pop(app._PLACEHOLDER_SHOWN_KEY, None)
-        assert app.remembered_dataset_counts(corpus, None, None) == {}
+        assert listed_with_the_demo_standing_in() == {}
 
     def test_they_round_trip_through_the_recovery_cache(self, tmp_path):
         from scanpath_studio import persistence

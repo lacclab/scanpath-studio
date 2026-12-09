@@ -2499,3 +2499,36 @@ def test_a_bundle_scope_keeps_only_trials_it_names(combos, scope):
             all(str(row[c]) == v for c, v in zip(named, wanted, strict=True))
             for _, row in combos.iterrows()
         )
+
+
+#: What `data.frame_fingerprint` returns: a content hash ``(rows, columns,
+#: digest)``, an assigned ID (``("assigned", ("derived", op, digest, 0))``),
+#: or the empty ``(0, ())`` — tuples of strings, ints and ``None``.
+_FINGERPRINT = st.recursive(
+    st.none() | st.integers() | st.booleans() | st.text(max_size=8),
+    lambda inner: st.tuples(inner, inner) | st.tuples(inner, inner, inner),
+    max_leaves=12,
+)
+
+
+@settings(max_examples=40, suppress_health_check=[HealthCheck.too_slow])
+@given(st.tuples(_FINGERPRINT, _FINGERPRINT, _FINGERPRINT))
+def test_a_counts_key_comes_back_from_the_recovery_cache_unchanged(fingerprints):
+    """A dataset's remembered counts match the same rows after a restart: the
+    key the library stores is the key the recovery cache gives back."""
+    import tempfile
+    from pathlib import Path
+    from unittest import mock
+
+    from scanpath_studio import app, persistence
+    from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
+
+    with mock.patch.object(app, "frame_fingerprint", side_effect=fingerprints):
+        key = app._counts_key(None, None, None)
+    store = {"Data": {"key": key, "counts": {"Trials": 2}}}
+    with tempfile.TemporaryDirectory() as folder:
+        session = {"data_source_choice": "Data", DATASET_COUNTS_STORE_KEY: store}
+        persistence.save_state(session, Path(folder))
+        restored: dict = {}
+        assert persistence.restore_state(restored, Path(folder))
+    assert restored[DATASET_COUNTS_STORE_KEY]["Data"]["key"] == key

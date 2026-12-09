@@ -5190,11 +5190,19 @@ def _counts_key(
     fixations: pd.DataFrame | None,
     raw_gaze: pd.DataFrame | None,
 ) -> list:
-    """What a counts entry is remembered under: the frames' fingerprints and
-    the counts' version, spelled as JSON spells them, so an entry read back
-    from the recovery cache still matches."""
+    """What a counts entry is remembered under, spelled as JSON spells it so an
+    entry read back from the recovery cache still matches.
+
+    The frames' fingerprints, the counts' version, and the exact build of the
+    app and of pandas: an assigned fingerprint names a frame by how this build
+    made it (`data.assign_derived`), so another build may make other rows
+    under the same name.
+    """
+    from scanpath_studio import __version__
+
     fingerprints = [frame_fingerprint(f) for f in (words, fixations, raw_gaze)]
-    return json.loads(json.dumps([*fingerprints, _COUNTS_VERSION], default=str))
+    key = [*fingerprints, _COUNTS_VERSION, __version__, pd.__version__]
+    return json.loads(json.dumps(key, default=str))
 
 
 def remembered_dataset_counts(
@@ -5208,11 +5216,10 @@ def remembered_dataset_counts(
     Three cases, in order:
 
     1. **Frames in memory** (the open dataset, and every stored upload) — the
-       counts are keyed on the frames' fingerprints, so a remembered entry is
-       reused only while it still describes *these* rows. A remap, a re-upload
-       or any other edit changes the fingerprint and the counts are recomputed;
-       staleness is therefore not possible, which is what makes remembering them
-       safe at all.
+       counts are keyed on the frames' fingerprints and the build
+       (`_counts_key`), so a remembered entry is reused only while it still
+       describes *these* rows. A remap, a re-upload, any other edit or another
+       version of the app changes the key and the counts are recomputed.
     2. **Frames not loaded, but counted before** — the remembered row is shown.
        This is the case remembering is for: a public corpus you opened last
        week does not cost minutes to list.

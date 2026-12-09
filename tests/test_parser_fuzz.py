@@ -26,6 +26,7 @@ from hypothesis import strategies as st
 
 import scanpath_studio.annotations as annotations_mod
 from scanpath_studio import eyelink, presets, saved_view, settings_document, url_state
+from scanpath_studio import session_keys as sk
 from tests.wire_golden import fake_streamlit, format_dir, format_versions
 
 pytestmark = pytest.mark.usefixtures("experimental_off")
@@ -88,9 +89,15 @@ _LINK_VALUE = st.one_of(
 
 
 def _captured(name: str, *files: str) -> list:
-    """The files of a format's current version, as the golden tests hold
-    them: the seeds a fuzz test mangles."""
-    folder = format_dir(name, format_versions()[name])
+    """The files of a format's newest captured version, as the golden tests
+    hold them: the seeds a fuzz test mangles. A version bumped and not yet
+    captured falls back to the one before, and
+    `test_wire_golden.test_each_format_s_current_version_is_captured` says
+    which capture is missing."""
+    version = format_versions()[name]
+    while version > 1 and not format_dir(name, version).is_dir():
+        version -= 1
+    folder = format_dir(name, version)
     return [
         json.loads(path.read_text(encoding="utf-8"))
         for pattern in files
@@ -190,23 +197,30 @@ def test_a_compare_value_reads_as_a_reading_or_none(raw):
     assert parsed is None or all(isinstance(part, str) and part for part in parsed)
 
 
-#: Params the link reader handles outside `_URL_PRESETS`.
-_OTHER_LINK_PARAMS = (
-    "source",
-    "dataset",
-    "dataset_id",
-    "dataset_digest",
-    "participant",
-    "trial_id",
+#: Params the link reader reads by a name no `session_keys` constant holds.
+_SPELLED_OUT_PARAMS = (
     "screen",
-    "compare",
-    "compare_screen",
-    "tab",
     "view",
     "author",
     "author_text",
     "author_layout",
     "author_events",
+    "v",
+)
+
+
+#: Params the link reader handles outside `_URL_PRESETS`: every param
+#: `session_keys` names, and those the reader spells out where it reads them.
+_OTHER_LINK_PARAMS = tuple(
+    sorted(
+        {
+            value
+            for key, value in vars(sk).items()
+            if isinstance(value, str)
+            and (key.startswith("PARAM_") or key.endswith("_PARAM"))
+        }
+        | set(_SPELLED_OUT_PARAMS)
+    )
 )
 
 
@@ -367,6 +381,62 @@ def test_the_uploader_restores_a_settings_file_or_says_what_is_wrong(document):
             url_state._restore_plot_config(document, _COMBOS, _FIXATIONS)
 
 
+#: Wrong-shaped values a hand edit or another tool leaves in a settings file.
+_BAD_VALUES = ([], {}, [1], {"a": 1}, None, float("inf"), "x", "1e999")
+
+
+def _paths(node: object, prefix: tuple = ()) -> list[tuple]:
+    """Every key and index path in a JSON document, leaves and branches."""
+    items = (
+        node.items()
+        if isinstance(node, dict)
+        else enumerate(node)
+        if isinstance(node, list)
+        else ()
+    )
+    paths = []
+    for key, child in items:
+        paths.append((*prefix, key))
+        paths += _paths(child, (*prefix, key))
+    return paths
+
+
+def _replaced(document: object, path: tuple, value: object) -> object:
+    document = copy.deepcopy(document)
+    holder = document
+    for key in path[:-1]:
+        holder = holder[key]
+    holder[path[-1]] = value
+    return document
+
+
+@pytest.mark.parametrize("bad", _BAD_VALUES, ids=repr)
+def test_every_setting_holding_a_wrong_shaped_value_is_skipped_or_refused(bad):
+    """Each value of each captured settings file, replaced in turn by ``bad``:
+    the app's uploader and the API's reader still skip that one or refuse the
+    file. Random mangling rarely reaches a value four levels down; this
+    reaches every one."""
+    failures = []
+    for document in _SETTINGS_FILES:
+        for path in _paths(document):
+            mangled = _replaced(document, path, bad)
+            for reader in (_restore, saved_view.read_view):
+                try:
+                    with warnings.catch_warnings():
+                        warnings.simplefilter("ignore", UserWarning)
+                        reader(mangled)
+                except ValueError:
+                    pass
+                except Exception as exc:
+                    failures.append(f"{reader.__name__} {path}: {exc!r}")
+    assert not failures, "\n".join(failures[:20])
+
+
+def _restore(document: object) -> None:
+    with fake_streamlit():
+        url_state._restore_plot_config(document, _COMBOS, _FIXATIONS)
+
+
 # ---------------------------------------------------------------------------
 # Designs files (My presets → Import)
 # ---------------------------------------------------------------------------
@@ -375,6 +445,11 @@ def test_the_uploader_restores_a_settings_file_or_says_what_is_wrong(document):
 def test_a_designs_file_reads_or_is_refused(document):
     with contextlib.suppress(ValueError):
         presets.designs_from_json(json.dumps(document))
+
+
+def test_a_designs_file_nested_too_deeply_is_refused():
+    with pytest.raises(ValueError, match="nested too deeply"):
+        presets.designs_from_json("[" * _DEEP + "]" * _DEEP)
 
 
 # ---------------------------------------------------------------------------

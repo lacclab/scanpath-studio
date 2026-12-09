@@ -761,7 +761,9 @@ def read_designs_file(text: str) -> dict[str, Any]:
 
 def read_settings_view(config: dict) -> dict[str, Any]:
     """What `api.figure_from_settings` and ``render --settings`` read from
-    ``config``: the reading, the mode and the figure options."""
+    ``config``: the reading, the mode and each figure option as its own
+    ``settings.<option>`` entry, so an option read from a key the file
+    already holds is one more entry, not a changed one."""
     import dataclasses
     import warnings
 
@@ -773,6 +775,8 @@ def read_settings_view(config: dict) -> dict[str, Any]:
     fields = {
         field.name: getattr(view, field.name) for field in dataclasses.fields(view)
     }
+    options = fields.pop("settings")
+    fields |= {f"settings.{key}": value for key, value in options.items()}
     return snapshot(fields)
 
 

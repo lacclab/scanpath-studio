@@ -16,8 +16,10 @@ changelogged break deletes the keys it breaks from a capture (say so in the
 
 The settings file, the annotations file, the designs file and the analysis
 recipe are also captured once per format version, as that version writes them;
-a folder already there is never rewritten either. A change that bumps a
-format's version captures the new one before it is released:
+a folder already there is never rewritten either, once a release writes that
+version; until then a later change to the unreleased version re-captures it.
+A change that bumps a format's version captures the new one before it is
+released:
 
     uv run --extra test python scripts/capture_golden.py --formats
 

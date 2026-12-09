@@ -1026,6 +1026,13 @@ def _col_tokens(name) -> list[str]:
     return [tok.lower() for tok in _COL_SEPARATORS.split(text) if tok]
 
 
+#: The Words columns that declare the stimulus typeface, normalized
+#: (`with_stimulus_font`, `with_onestop_title_weight`).
+_TYPEFACE_COLUMNS = frozenset(
+    {"stimulusfontpx", "stimulusfontfamily", "stimulusfontweight"}
+)
+
+
 def pick_column(df: pd.DataFrame, candidates: Iterable[str]) -> str | None:
     """Return the first matching column name from a candidate list.
 
@@ -1054,7 +1061,11 @@ def pick_column(df: pd.DataFrame, candidates: Iterable[str]) -> str | None:
     the word-id candidate ``aoi``, but only ``AOI_ID``'s other token (``id``,
     from ``word_id`` / ``IA_ID``) belongs to the word-id list, while ``left``
     does not. The same uniqueness applies to what is left: one column, or
-    none."""
+    none.
+
+    A column that declares the stimulus typeface (``stimulus_font_px`` and
+    its siblings) counts toward that ambiguity but is never the answer: it is
+    its own column, not a decorated ``stimulus`` (a trial or text id)."""
     lookup: dict[str, str] = {}
     for col in df.columns:
         lookup.setdefault(_norm_col(col), col)
@@ -1069,7 +1080,7 @@ def pick_column(df: pd.DataFrame, candidates: Iterable[str]) -> str | None:
     if len(survivors) > 1:
         vocabulary = {tok for name in candidates for tok in _col_tokens(name)}
         survivors = [col for col in survivors if set(_col_tokens(col)) <= vocabulary]
-    if len(survivors) == 1:
+    if len(survivors) == 1 and _norm_col(survivors[0]) not in _TYPEFACE_COLUMNS:
         return survivors[0]
     return None
 
@@ -4897,7 +4908,30 @@ def read_sample_tables() -> tuple[pd.DataFrame, pd.DataFrame]:
 
 def _with_onestop_font(words: pd.DataFrame) -> pd.DataFrame:
     """OneStop's words, declaring the font its experiment drew them in."""
-    return with_stimulus_font(words, ONESTOP_FONT_PX, ONESTOP_FONT_FAMILY)
+    return with_onestop_title_weight(
+        with_stimulus_font(words, ONESTOP_FONT_PX, ONESTOP_FONT_FAMILY)
+    )
+
+
+#: The screen OneStop's experiment drew in bold: the article's title.
+ONESTOP_BOLD_PART = "Title"
+#: CSS font weights: regular and bold.
+FONT_WEIGHT_REGULAR, FONT_WEIGHT_BOLD = 400, 700
+
+
+def with_onestop_title_weight(words: pd.DataFrame) -> pd.DataFrame:
+    """OneStop's words declaring their weight (``stimulus_font_weight``): bold
+    on the Title screen, which the experiment drew in bold, regular on every
+    other. Words without OneStop's ``part`` column are returned as they are."""
+    if words.empty or "part" not in words.columns:
+        return words
+    words = words.copy()
+    words["stimulus_font_weight"] = np.where(
+        words["part"].astype(str).eq(ONESTOP_BOLD_PART),
+        FONT_WEIGHT_BOLD,
+        FONT_WEIGHT_REGULAR,
+    )
+    return words
 
 
 def declared_font_family(words: pd.DataFrame | None) -> str | None:
@@ -6668,6 +6702,10 @@ WORD_OPTIONAL_FIELDS = [
     # with — the app snaps its font controls to these so the reading text matches.
     ("stimulus_font_px", "stimulus_font_px", "numeric", "meta"),
     ("stimulus_font_family", "stimulus_font_family", "passthrough", "meta"),
+    # The weight each word was drawn in (a CSS weight, 400 regular and 700
+    # bold, or the words "normal" / "bold"): per word, since one screen of a
+    # trial can be bold where the rest are not (OneStop's article title).
+    ("stimulus_font_weight", "stimulus_font_weight", "passthrough", "meta"),
     ("genre", "genre", "string", "meta"),
     # Multipart screens: what a screen *is* (`reading` / `question` on
     # MultiplEYE — a trial mixes both, and their fixations have different

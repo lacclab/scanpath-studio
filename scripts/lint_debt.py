@@ -14,22 +14,24 @@ script is what holds them to it:
     would later let the same mistake back in.
 
 ``check --base REF``
-    Compares with the merge base of ``REF`` instead, as a pull request is
-    checked: a stale allowance fails only in a file the branch changes (two
-    branches that each clean half of one can both pass and still leave it
-    stale on main, which is not either one's to fix), and
+    Compares with the merge base of ``REF`` too, as a pull request is
+    checked. A stale Ruff entry fails only in a file the branch changes, since
+    Ruff's findings are per file; a stale baseline entry fails anywhere, since
+    a branch can fix a finding in a file it never touches by changing a type
+    that file uses. And
 
     - no Ruff allowance or global ignore is added, no selected rule dropped,
       and no other Ruff or ty setting changed that this script cannot tell
       only tightens;
-    - no finding is added to the baseline, unless the branch moves the lock
-      file or the ty pin, which changes what ty reports everywhere;
+    - no finding is added to the baseline, unless the branch changes no
+      Python file ty checks: a regeneration for a ty bump or a dependency
+      release, which change what ty reports without any new code;
     - inside the files still on the Ruff debt list, the lines the branch adds
       meet the per-line rules (annotations, boolean flags, unused arguments),
-      and a function it adds meets the size and complexity caps — code it
-      only moves or renames is not new;
+      and a function it adds meets the size and complexity caps — a line or a
+      function the same diff removes elsewhere is moved, not new;
     - no added comment switches a rule off for a whole file, or turns off a
-      debt rule or a ty rule without saying why.
+      debt rule or a type check without saying why.
 
 Run it with the pinned tools: ``uv run --extra lint python
 scripts/lint_debt.py check --base origin/main``.
@@ -169,15 +171,19 @@ _TY_READ = (
     ("analysis", "replace-imports-with-any"),
     ("baseline",),
 )
-# Limits a lower value only tightens.
-_CEILINGS = (
-    ("lint", "mccabe", "max-complexity"),
-    ("lint", "pylint", "max-args"),
-    ("lint", "pylint", "max-positional-args"),
-    ("lint", "pylint", "max-branches"),
-    ("lint", "pylint", "max-returns"),
-    ("lint", "pylint", "max-statements"),
-)
+# Limits a lower value only tightens, with the value Ruff uses when none is
+# set.
+_CEILINGS = {
+    ("lint", "mccabe", "max-complexity"): 10,
+    ("lint", "pylint", "max-args"): 5,
+    ("lint", "pylint", "max-positional-args"): 5,
+    ("lint", "pylint", "max-branches"): 12,
+    ("lint", "pylint", "max-returns"): 6,
+    ("lint", "pylint", "max-statements"): 50,
+}
+# Imports Ruff refuses (TID251): adding one or rewording its message only
+# tightens.
+_BANNED = ("lint", "flake8-tidy-imports", "banned-api")
 
 
 def _without(table: Mapping, paths: Iterable[tuple[str, ...]]) -> dict:
@@ -219,13 +225,8 @@ def unread_changes(head: Mapping, base: Mapping) -> list[str]:
     for name, read in (("ruff", _RUFF_READ), ("ty", _TY_READ)):
         now, before = head.get(name, {}), base.get(name, {})
         if name == "ruff":
-            for path in _CEILINGS:
-                old, new = _get(before, path), _get(now, path)
-                if old is not None and new is not None and new > old:
-                    problems.append(
-                        f"Ruff's {'.'.join(path)} rises from {old} to {new}."
-                    )
-            read = (*read, *_CEILINGS)
+            problems += _loosened_ruff_limits(now, before)
+            read = (*read, *_CEILINGS, _BANNED)
         rest_now, rest_before = (
             _leaves(_without(now, read)),
             _leaves(_without(before, read)),
@@ -235,6 +236,24 @@ def unread_changes(head: Mapping, base: Mapping) -> list[str]:
             "whether that loosens it (see scripts/lint_debt.py)."
             for path in sorted(set(rest_now) | set(rest_before))
             if rest_now.get(path) != rest_before.get(path)
+        ]
+    return problems
+
+
+def _loosened_ruff_limits(now: Mapping, before: Mapping) -> list[str]:
+    problems = []
+    for path, default in _CEILINGS.items():
+        old, new = _get(before, path), _get(now, path)
+        old = default if old is None else old
+        new = default if new is None else new
+        if new > old:
+            problems.append(f"Ruff's {'.'.join(path)} rises from {old} to {new}.")
+    banned_before, banned_now = _get(before, _BANNED), _get(now, _BANNED)
+    if isinstance(banned_before, Mapping):
+        kept = banned_now if isinstance(banned_now, Mapping) else {}
+        problems += [
+            f"Ruff no longer bans {api}."
+            for api in sorted(set(banned_before) - set(kept))
         ]
     return problems
 
@@ -464,6 +483,49 @@ def changed_files(base: str) -> set[str]:
     return set(git("diff", "-M", "--name-only", base).split("\n")) - {""}
 
 
+def diff_files(diff: str) -> list[tuple[str | None, str | None]]:
+    """Each file a ``git diff`` covers: its name before and after (None where
+    it was added or deleted)."""
+    files = []
+    old = None
+    for line in diff.splitlines():
+        if line.startswith("--- "):
+            old = line[6:] if line.startswith("--- a/") else None
+        elif line.startswith("+++ "):
+            files.append((old, line[6:] if line.startswith("+++ b/") else None))
+    return files
+
+
+def removed_lines(diff: str) -> Counter[str]:
+    """Every line a ``git diff -U0`` removes, stripped, counted."""
+    removed: Counter[str] = Counter()
+    in_hunk = False
+    for line in diff.splitlines():
+        if line.startswith("diff "):
+            in_hunk = False
+        elif line.startswith("@@"):
+            in_hunk = True
+        elif in_hunk and line.startswith("-"):
+            removed[line[1:].strip()] += 1
+    return removed
+
+
+def moved(
+    text: Mapping[str, Mapping[int, str]], removed: Counter[str]
+) -> dict[str, set[int]]:
+    """The added rows that only move a line the same diff removes: each
+    removed line answers for one added line, so a copy is new."""
+    left = removed.copy()
+    rows: dict[str, set[int]] = {}
+    for path in sorted(text):
+        for row, line in sorted(text[path].items()):
+            key = line.strip()
+            if key and left[key] > 0:
+                left[key] -= 1
+                rows.setdefault(path, set()).add(row)
+    return rows
+
+
 def added_text(diff: str) -> dict[str, dict[int, str]]:
     """The text of each line a ``git diff -U0`` adds, by file and line number."""
     lines: dict[str, dict[int, str]] = {}
@@ -536,23 +598,18 @@ def new_debt(
     return problems
 
 
-UPDATE_BASELINE = "uv run --extra lint ty check --update-baseline"
+UPDATE_BASELINE = "uv run --python 3.12 --extra lint ty check --update-baseline"
 
 
-def check_baseline(
-    committed: Mapping[str, Counter[Entry]], changed: set[str] | None = None
-) -> list[str]:
-    """The baseline holds exactly what ty reports now — when ``changed`` is
-    given, held stale only in those files."""
+def check_baseline(committed: Mapping[str, Counter[Entry]]) -> list[str]:
+    """The baseline holds exactly what ty reports now."""
     current = ty_now()
     problems = []
     fixed = baseline_difference(committed, current)
-    if changed is not None:
-        fixed = {path: e for path, e in fixed.items() if path in changed}
     if fixed:
         problems.append(
-            "ty-baseline.json lists findings ty no longer reports in files this "
-            f"change touches; regenerate it (`{UPDATE_BASELINE}`):"
+            "ty-baseline.json lists findings ty no longer reports; regenerate "
+            f"it (`{UPDATE_BASELINE}`):"
         )
         problems += [f"  {line}" for line in describe(fixed)]
     unlisted = baseline_difference(current, committed)
@@ -562,36 +619,38 @@ def check_baseline(
     return problems
 
 
-def _ty_pin(pyproject: str | None) -> str | None:
-    if pyproject is None:
-        return None
-    lint = tomllib.loads(pyproject).get("project", {}).get("optional-dependencies", {})
-    return next((d for d in lint.get("lint", []) if d.startswith("ty")), None)
-
-
-def toolchain_moved(merge_base: str) -> bool:
-    """Whether the branch changes what ty runs against: the lock file the
-    Lint job installs from, or the ty pin."""
-    if git("diff", "--name-only", merge_base, "--", "uv.lock").strip():
-        return True
-    pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    return _ty_pin(pyproject) != _ty_pin(git_show(merge_base, "pyproject.toml"))
+def checks_python(paths: Iterable[str], include: Iterable[str]) -> bool:
+    """Whether any of ``paths`` is a Python file ty checks (``include``)."""
+    folders = [prefix.strip("/") for prefix in include]
+    return any(
+        path.endswith(".py")
+        and any(
+            f in ("", ".") or path == f or path.startswith(f"{f}/") for f in folders
+        )
+        for path in paths
+    )
 
 
 def check_baseline_growth(
-    committed: Mapping[str, Counter[Entry]], merge_base: str, renames: Mapping[str, str]
+    committed: Mapping[str, Counter[Entry]],
+    merge_base: str,
+    renames: Mapping[str, str],
+    *,
+    changes_code: bool,
 ) -> list[str]:
     """The baseline holds nothing its merge base did not, unless the branch
-    moves the toolchain."""
+    changes no Python file ty checks."""
     text = git_show(merge_base, BASELINE)
     if text is None:
         return []  # the baseline arrives with this branch
     grown = baseline_difference(committed, baseline_entries(json.loads(text)), renames)
-    if not grown or toolchain_moved(merge_base):
+    if not grown or not changes_code:
         return []
     return [
         "ty-baseline.json gained findings; fix them instead (or, where ty is "
-        "wrong, a `# ty: ignore[rule]` with the reason beside it):",
+        "wrong, a `# ty: ignore[rule]` with the reason beside it). A ty bump "
+        "or a dependency release that changes what ty reports regenerates the "
+        "baseline in a branch of its own:",
         *(f"  {line}" for line in describe(grown)),
     ]
 
@@ -610,6 +669,37 @@ def python_diff(merge_base: str) -> str:
     )
 
 
+def _functions(source: str | None) -> Counter[tuple[str, str]]:
+    """Each function in ``source`` as ``(qualified name, body)``."""
+    if not source:
+        return Counter()
+    try:
+        names, bodies = function_names(source), function_bodies(source)
+    except SyntaxError:
+        return Counter()
+    return Counter((names[row], body) for row, body in bodies.items())
+
+
+def moved_bodies(diff: str, merge_base: str) -> Counter[str]:
+    """The bodies of functions the diff renames or moves: a function the base
+    had under a name or in a file it no longer has. A copy leaves the
+    original where it was, so it is new."""
+    before_all: Counter[tuple[str, str, str]] = Counter()
+    now_all: Counter[tuple[str, str, str]] = Counter()
+    for old, new in diff_files(diff):
+        if old:
+            for (name, body), n in _functions(git_show(merge_base, old)).items():
+                before_all[(new or old, name, body)] += n
+        if new:
+            source = (ROOT / new).read_text(encoding="utf-8")
+            for (name, body), n in _functions(source).items():
+                now_all[(new, name, body)] += n
+    gone: Counter[str] = Counter()
+    for (_, _, body), n in (before_all - now_all).items():
+        gone[body] += n
+    return gone
+
+
 def check_new_code(
     debt: Mapping[str, Iterable[str]],
     merge_base: str,
@@ -617,39 +707,27 @@ def check_new_code(
     diff: str,
 ) -> list[str]:
     """New work inside debt-listed files meets the limits. A line or a
-    function the base already had in a debt-listed file — moved, or renamed —
-    is not new."""
+    function the same diff removes somewhere is moved, not new; a copy is."""
     text = added_text(diff)
     touched = sorted(p for p in text if p in debt and (ROOT / p).is_file())
     if not touched:
         return []
-    before = {
-        path: git_show(merge_base, renames.get(path, path)) or ""
-        for path in sorted({*debt, *touched})
-    }
-    old_lines = {
-        line.strip() for source in before.values() for line in source.splitlines()
-    } - {""}
-    old_bodies = set()
-    for source in before.values():
-        try:
-            old_bodies |= set(function_bodies(source).values())
-        except SyntaxError:
-            continue
-    added = {
-        path: {row for row, line in text[path].items() if line.strip() not in old_lines}
-        for path in touched
-    }
+    moves = moved(text, removed_lines(diff))
+    added = {path: set(text[path]) - moves.get(path, set()) for path in touched}
+    gone = moved_bodies(diff, merge_base)
     functions_now, functions_before = {}, {}
     for path in touched:
         source = (ROOT / path).read_text(encoding="utf-8")
         functions_now[path] = function_names(source)
-        moved = {
-            functions_now[path][row]
-            for row, body in function_bodies(source).items()
-            if body in old_bodies
-        }
-        functions_before[path] = set(function_names(before[path]).values()) | moved
+        before = git_show(merge_base, renames.get(path, path)) or ""
+        functions_before[path] = set(function_names(before).values())
+        for row, body in sorted(function_bodies(source).items()):
+            if (
+                gone[body] > 0
+                and functions_now[path][row] not in functions_before[path]
+            ):
+                gone[body] -= 1
+                functions_before[path].add(functions_now[path][row])
     new = new_debt(
         ruff_without_debt(touched), debt, added, functions_now, functions_before
     )
@@ -662,9 +740,14 @@ def check_new_code(
     ]
 
 
-_NOQA = re.compile(r"#\s*noqa(?::\s*([A-Z]+[0-9]*(?:\s*,\s*[A-Z]+[0-9]*)*))?(.*)$")
-_TY_IGNORE = re.compile(r"#\s*ty:\s*ignore(\[[^\]]*\])?(.*)$")
-_FILE_NOQA = re.compile(r"^\s*#\s*ruff\s*:\s*noqa", re.IGNORECASE)
+# As Ruff and ty read them: any case, and flake8's file-wide spelling too.
+_NOQA = re.compile(
+    r"#\s*noqa(?::\s*([A-Z]+[0-9]*(?:\s*,\s*[A-Z]+[0-9]*)*))?(.*)$", re.IGNORECASE
+)
+_TYPE_IGNORE = re.compile(
+    r"#\s*(ty|type)\s*:\s*ignore(\[[^\]]*\])?(.*)$", re.IGNORECASE
+)
+_FILE_NOQA = re.compile(r"^\s*#\s*(ruff|flake8)\s*:\s*noqa", re.IGNORECASE)
 
 
 def comments(source: str) -> dict[int, str]:
@@ -682,25 +765,25 @@ def comments(source: str) -> dict[int, str]:
 
 def suppressions(comments_added: Mapping[str, Mapping[int, str]]) -> list[str]:
     """Added comments that switch a check off without the reason beside
-    them: any file-wide ``# ruff: noqa``, a bare ``# noqa``, a ``# noqa`` for
-    a debt rule, and a ``# ty: ignore``."""
+    them: any file-wide ``# ruff: noqa`` (or flake8's), a bare ``# noqa``, a
+    ``# noqa`` for a debt rule, and a ``# ty: ignore`` or ``# type: ignore``."""
     problems = []
     debt_rules = (*LINE_RULES, *FUNCTION_RULES)
     for path, lines in sorted(comments_added.items()):
         for row, comment in sorted(lines.items()):
             where = f"{path}:{row}"
             if _FILE_NOQA.match(comment):
-                problems.append(f"{where}: a file-wide `# ruff: noqa`.")
+                problems.append(f"{where}: a file-wide `# noqa`.")
             elif noqa := _NOQA.search(comment):
                 codes = [c.strip() for c in (noqa[1] or "").split(",") if c.strip()]
                 if not codes:
                     problems.append(f"{where}: a `# noqa` that names no rule.")
-                elif any(c.startswith(debt_rules) for c in codes) and not noqa[2].strip(
-                    " -—:"
-                ):
+                elif any(c.upper().startswith(debt_rules) for c in codes) and not noqa[
+                    2
+                ].strip(" -—:"):
                     problems.append(f"{where}: `# noqa: {noqa[1]}` without its reason.")
-            if (ignore := _TY_IGNORE.search(comment)) and not ignore[2].strip(" -—:"):
-                problems.append(f"{where}: `# ty: ignore` without its reason.")
+            if (ignore := _TYPE_IGNORE.search(comment)) and not ignore[3].strip(" -—:"):
+                problems.append(f"{where}: `# {ignore[1]}: ignore` without its reason.")
     return problems
 
 
@@ -731,6 +814,14 @@ def other_configs() -> list[str]:
         f"{path}: Ruff and ty are configured in pyproject.toml only."
         for path in sorted(set(tracked.split()))
     ]
+    for path in sorted(set(git("ls-files", "**/pyproject.toml").split())):
+        if path == "pyproject.toml":
+            continue
+        tool = tool_table((ROOT / path).read_text(encoding="utf-8"))
+        if {"ruff", "ty"} & tool.keys():
+            problems.append(
+                f"{path}: Ruff and ty are configured in the root pyproject.toml only."
+            )
     # Ruff and ty skip what .gitignore names, tracked or not.
     hidden = git("ls-files", "-ci", "--exclude-standard", "--", "*.py")
     problems += [
@@ -748,17 +839,22 @@ def check(base: str | None) -> list[str]:
         json.loads((ROOT / BASELINE).read_text(encoding="utf-8"))
     )
     problems = other_configs()
+    problems += check_baseline(committed)
     if base is None:
-        problems += stale_entries(debt, violations)
-        return problems + check_baseline(committed)
+        return problems + stale_entries(debt, violations)
     merge_base = git("merge-base", "HEAD", base).strip()
     renames = renamed_files(merge_base)
     changed = changed_files(merge_base)
     problems += stale_entries(debt, violations, changed)
-    problems += check_baseline(committed, changed)
     base_tool = tool_table(git("show", f"{merge_base}:pyproject.toml"))
     problems += widened(tool, base_tool, renames)
-    problems += check_baseline_growth(committed, merge_base, renames)
+    include = tool.get("ty", {}).get("src", {}).get("include", ["."])
+    problems += check_baseline_growth(
+        committed,
+        merge_base,
+        renames,
+        changes_code=checks_python(changed | set(renames.values()), include),
+    )
     diff = python_diff(merge_base)
     problems += check_new_code(debt, merge_base, renames, diff)
     problems += check_suppressions(diff)

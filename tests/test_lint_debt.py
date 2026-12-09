@@ -311,14 +311,22 @@ def test_a_suppression_names_its_rule_and_its_reason():
             6: "# ty: ignore[invalid-argument-type]",
             7: "# ty: ignore[invalid-argument-type] - pandas' stub is wrong",
             8: "# noqa: FBT002 -",
+            9: "# flake8: noqa",
+            10: "# NOQA",
+            11: "# type: ignore[arg-type]",
+            12: "# noqa: ann001",
         }
     }
     assert lint_debt.suppressions(added) == [
-        "a.py:1: a file-wide `# ruff: noqa`.",
+        "a.py:1: a file-wide `# noqa`.",
         "a.py:2: a `# noqa` that names no rule.",
         "a.py:3: `# noqa: ANN001` without its reason.",
         "a.py:6: `# ty: ignore` without its reason.",
         "a.py:8: `# noqa: FBT002` without its reason.",
+        "a.py:9: a file-wide `# noqa`.",
+        "a.py:10: a `# noqa` that names no rule.",
+        "a.py:11: `# type: ignore` without its reason.",
+        "a.py:12: `# noqa: ann001` without its reason.",
     ]
 
 
@@ -336,3 +344,67 @@ def test_a_function_renamed_or_moved_keeps_its_body():
     )
     changed = "def refusal(a):\n    return a + 1\n"
     assert lint_debt.function_bodies(changed) != lint_debt.function_bodies(before)
+
+
+def test_a_ceiling_ruff_sets_by_default_may_not_rise():
+    assert lint_debt.unread_changes(_ruff(mccabe={"max-complexity": 50}), _ruff()) == [
+        "Ruff's lint.mccabe.max-complexity rises from 10 to 50."
+    ]
+    assert lint_debt.unread_changes(_ruff(), _ruff(pylint={"max-args": 3})) == [
+        "Ruff's lint.pylint.max-args rises from 3 to 5."
+    ]
+
+
+def test_a_ban_may_be_added_but_not_lifted():
+    def banned(*apis: str) -> dict:
+        table = {api: {"msg": "no"} for api in apis}
+        return _ruff(**{"flake8-tidy-imports": {"banned-api": table}})
+
+    assert lint_debt.unread_changes(banned("a.b", "c.d"), banned("a.b")) == []
+    assert lint_debt.unread_changes(banned("a.b"), banned("a.b", "c.d")) == [
+        "Ruff no longer bans c.d."
+    ]
+
+
+_MOVE = """\
+diff --git a/pkg/a.py b/pkg/a.py
+--- a/pkg/a.py
++++ b/pkg/a.py
+@@ -3,3 +2,0 @@
+-def f(
+-    df,
+-    fig,
+diff --git a/pkg/b.py b/pkg/b.py
+--- a/pkg/b.py
++++ b/pkg/b.py
+@@ -1,0 +1,5 @@
++def f(
++    df,
++    fig,
++    df,
++    extra,
+"""
+
+
+def test_a_line_is_moved_only_where_the_diff_removes_it_once():
+    """A removed line answers for one added line: the second ``df,`` and a
+    line nothing removed are new."""
+    assert lint_debt.removed_lines(_MOVE) == {"def f(": 1, "df,": 1, "fig,": 1}
+    text = lint_debt.added_text(_MOVE)
+    assert lint_debt.moved(text, lint_debt.removed_lines(_MOVE)) == {
+        "pkg/b.py": {1, 2, 3}
+    }
+    assert lint_debt.diff_files(_MOVE) == [
+        ("pkg/a.py", "pkg/a.py"),
+        ("pkg/b.py", "pkg/b.py"),
+    ]
+
+
+def test_growth_needs_a_branch_that_changes_no_checked_python():
+    include = ["scanpath_studio", "desktop/desktop_update.py"]
+    assert lint_debt.checks_python({"scanpath_studio/x.py"}, include)
+    assert lint_debt.checks_python({"desktop/desktop_update.py"}, include)
+    assert not lint_debt.checks_python(
+        {"ty-baseline.json", "pyproject.toml", "tests/test_x.py"}, include
+    )
+    assert lint_debt.checks_python({"x.py"}, ["."])

@@ -50,18 +50,22 @@ uv run --extra lint python scripts/lint_debt.py check --base origin/main
   (`ty-baseline.json`), which only shrink. `scripts/lint_debt.py` fails on:
   - an allowance a branch adds, or a Ruff or ty setting it changes that the
     script cannot tell only tightens;
-  - a stale allowance in a file the branch changes;
-  - a new line or function in a debt-listed file that breaks the limits (code
-    only moved or renamed is not new);
-  - an added `# ruff: noqa`, a bare `# noqa`, or a `# noqa` for a debt rule or
-    `# ty: ignore` with no reason beside it.
+  - a stale baseline entry anywhere, or a stale Ruff entry in a file the
+    branch changes;
+  - a new line or function in a debt-listed file that breaks the limits (one
+    the same branch removes elsewhere is moved, not new; a copy is new);
+  - an added file-wide `# ruff: noqa`, a bare `# noqa`, or a `# noqa` for a
+    debt rule, `# ty: ignore` or `# type: ignore` with no reason beside it.
 
   ty's baseline matches findings by rule and columns, not line number, so
   re-indenting an old finding or renaming something to its left reports it
   again; fix it then. Fixed an old finding? Remove the rule from the file's
   Ruff entry in `pyproject.toml`, or regenerate the baseline with
-  `uv run --extra lint ty check --update-baseline`. Never edit the baseline by
-  hand: its entries carry no line numbers.
+  `uv run --python 3.12 --extra lint ty check --update-baseline` (CI's
+  Python: another resolves other numpy and pandas versions). Never edit the
+  baseline by hand: its entries carry no line numbers. The baseline grows only
+  in a branch that changes no checked Python file, one that regenerates it
+  after a ty bump or a dependency release changed what ty reports.
 - **Use the project's toolchain** (`uv run`), not a bare `python`/`ruff` on
   `PATH`: CI resolves the newest pandas the bounds allow and pins ruff exactly,
   so another interpreter can pass what CI rejects.

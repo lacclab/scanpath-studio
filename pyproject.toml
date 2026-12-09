@@ -96,10 +96,10 @@ test = [
 edf = [
     "pymovements>=0.28.0",
 ]
-# The linter and the type checker, pinned: CI's Lint job installs this extra
-# from uv.lock, so a local `uv run --extra lint` is what CI runs. An unpinned
-# one means a new release lands new rules and reds a branch that changed
-# nothing. Bump it deliberately, in its own change.
+# The linter and the type checker, pinned to exactly what CI runs
+# (.github/workflows/ci.yml). An unpinned one means a local run and CI can
+# disagree — a new release lands new rules and reds a branch that changed
+# nothing. Bump both places together.
 lint = [
     "ruff==0.17.6",
     "ty==1.2.0",
@@ -432,10 +432,11 @@ ignore = [
 # the code around it only moves up or down. Re-indenting it, renaming
 # something to its left or changing a type it depends on reports it afresh,
 # to be fixed then. `scripts/lint_debt.py` fails on an entry ty no longer
-# reports in a file a branch changes, and on one a branch adds, so the file
-# only shrinks: after fixing one, run `uv run --extra lint ty check
-# --update-baseline`. A branch that moves uv.lock or the ty pin may grow it
-# (baselines are a ty preview, and another version can count differently).
+# reports and on one a branch adds, so the file only shrinks: after fixing
+# one, run `uv run --python 3.12 --extra lint ty check --update-baseline` (CI's
+# Python; another resolves other numpy and pandas versions). Only a branch
+# that changes no checked Python file may grow it: one that regenerates it for
+# a ty bump or a dependency release, which change what ty reports.
 [tool.ty]
 baseline = "ty-baseline.json"
 

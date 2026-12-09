@@ -244,37 +244,48 @@ jobs:
           # The debt check compares with the merge base on a PR.
           fetch-depth: 0
 
-      # The Lint job installs from uv.lock, ruff and ty included at the
-      # versions the `lint` extra pins: the type baseline records what ty
-      # reports against exact dependency versions, so a new numpy or
-      # streamlit release must arrive as a lock change, not on its own on a
-      # branch that changed nothing. With the optional EyeLink reader
-      # (`edf`), so ty checks the importer against pymovements' types.
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      # Pinned deliberately: an unpinned linter turns a new ruff release into a
+      # red build on a branch that changed nothing. Bump it when you want the
+      # new rules — and bump the `lint` extra in pyproject.toml with it, so a
+      # local `ruff check` is the same ruff CI runs.
+      - name: Install ruff
+        run: pip install ruff==0.17.6
+
+      - name: ruff check
+        run: ruff check .
+
+      - name: ruff format check
+        run: ruff format --check .
+
+      # ty needs the package's dependencies installed to resolve its imports.
       - name: Install uv
         uses: astral-sh/setup-uv@v10.2.0
         with:
           enable-cache: true
-          cache-dependency-glob: uv.lock
+          cache-dependency-glob: pyproject.toml
 
-      - name: Install the locked lint environment
-        run: uv sync --locked --python 3.12 --extra lint --extra edf
-
-      - name: ruff check
-        run: uv run --no-sync ruff check .
-
-      - name: ruff format check
-        run: uv run --no-sync ruff format --check .
+      # With the optional EyeLink reader (`edf`), so ty checks the importer
+      # against pymovements' types.
+      - name: Install package + ty
+        run: uv pip install --system -e ".[edf]" ty==1.2.0
 
       - name: ty check
-        run: uv run --no-sync ty check
+        run: ty check
 
       # Ruff's per-file debt entries and ty's baseline only shrink: nothing
-      # stale, and on a PR nothing added since the merge base and no new code
-      # in a debt-listed file let off the limits (scripts/lint_debt.py).
+      # stale on any run, and on a PR nothing added since the merge base and
+      # no new code in a debt-listed file let off the limits
+      # (scripts/lint_debt.py).
       - name: Lint and type debt only shrink
         env:
           BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
-        run: uv run --no-sync python scripts/lint_debt.py check ${BASE:+--base "$BASE"}
+        run: python scripts/lint_debt.py check ${BASE:+--base "$BASE"}
 
   docs:
     # The docs build runs code — the gallery's figures, the printed examples,

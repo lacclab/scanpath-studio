@@ -303,5 +303,15 @@ jobs:
       - name: Install package + docs deps
         run: uv pip install --system -e ".[docs]"
 
+      # The privacy plugin downloads the external assets (Mermaid from unpkg,
+      # fonts) at build time, and a CDN outage there aborts a strict build.
+      # Restoring its download cache serves them from the last good build.
+      - name: Restore the privacy plugin's downloads
+        uses: actions/cache@v6
+        with:
+          path: .cache/plugin/privacy
+          key: mkdocs-privacy-${{ hashFiles('mkdocs.yml', 'pyproject.toml') }}
+          restore-keys: mkdocs-privacy-
+
       - name: Build (strict)
         run: mkdocs build --strict

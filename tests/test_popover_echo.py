@@ -134,7 +134,8 @@ def test_a_palette_restored_elsewhere_holds_against_the_corpus_menus_echo():
 def test_restoring_a_different_custom_palette_retires_the_old_choice():
     from streamlit.proto.WidgetStates_pb2 import WidgetStates
 
-    from scanpath_studio.constants import _VIEW_CORPUS, CUSTOM_PALETTE, PALETTES
+    from scanpath_studio.constants import _VIEW_CORPUS
+    from scanpath_studio.figure_style import CUSTOM_PALETTE, PALETTES
     from tests.conftest import pin_view
 
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90)

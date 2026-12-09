@@ -38,9 +38,7 @@ from .column_names import (
     SourceName,
 )
 from .constants import (
-    DEFAULT_FIGURE_SIZE,
     DEFAULT_STIMULUS_IMAGE_PATTERN,
-    DRAWABLE_PX_LIMIT,
     ONESTOP_FONT_FAMILY,
     ONESTOP_FONT_PX,
     PACKAGE_NAME,
@@ -63,6 +61,7 @@ from .data_fields import (
     TableKind,
     Value,
 )
+from .figure_style import DEFAULT_FIGURE_SIZE, DRAWABLE_PX_LIMIT
 from .multipart import (
     CANVAS_HEIGHT,
     CANVAS_WIDTH,
@@ -4059,7 +4058,15 @@ def _tag_and_concat(
         for df, name in zip(frames, names or labels)
         for note in pop_read_notes(df)
     ]
-    out = pd.concat(frames, ignore_index=True, sort=False)
+    # A file holding no rows reads every column as text, and concat would
+    # widen the other files' columns to match: only files with rows give
+    # the types, and every file's columns are kept.
+    with_rows = [df for df in frames if len(df)] or frames
+    out = pd.concat(with_rows, ignore_index=True, sort=False)
+    if len(with_rows) < len(frames):
+        out = out.reindex(
+            columns=list(dict.fromkeys(c for df in frames for c in df.columns))
+        )
     out.attrs[fixation_source.FILE_SPANS] = tuple(spans)
     if notes:
         out.attrs[READ_NOTES_ATTR] = notes
@@ -5009,7 +5016,7 @@ def normalized_sample_raw_gaze() -> tuple[
         return frame
 
     # Kept for the session rather than made per call: the trial index
-    # `utils.extract_trial` reads is built once per frame object (~125 ms here).
+    # `trial_picker.extract_trial` reads is built once per frame object (~125 ms here).
     frame = frame_cache("demo_raw_gaze", ident, own_copy)
     return frame, dict(schema), names
 
@@ -5070,7 +5077,7 @@ def _normalize_raw_gaze(
     df = pd.DataFrame(index=raw_gaze.index)
     # With no Text ID mapped the text id mirrors the trial id: raw gaze has no
     # text of its own, and a raw-gaze-only dataset still needs *a* text_id for
-    # the trial picker (utils.build_combo_options).
+    # the trial picker (trial_picker.build_combo_options).
     df, names = _read_identity(
         df, raw_gaze, schema, kind=TableKind.RAW_GAZE, renormalizing=renormalizing
     )
@@ -7174,7 +7181,7 @@ def _read_trial(
     if len(trial) > 1 or "unique_trial_id" in source.columns:
         # The mapped id *is* the unique trial id — never the raw column's own
         # values, which the trial picker would otherwise key on
-        # (`utils.build_combo_options` prefers `unique_trial_id`).
+        # (`trial_picker.build_combo_options` prefers `unique_trial_id`).
         df["unique_trial_id"] = df["trial_id"]
     return df, unsuffixed
 
@@ -7265,7 +7272,7 @@ def _read_identity(
     names |= text_names
     # The text id it resolved to, never the raw column's own values when
     # another Text ID is mapped: `unique_text_id` is read ahead of `text_id`
-    # (`utils.build_combo_options`).
+    # (`trial_picker.build_combo_options`).
     if paragraph and kind == TableKind.WORDS:
         df["unique_text_id"] = text_id
     df["text_id"] = text_id
@@ -8608,7 +8615,7 @@ def names_readings(frame: pd.DataFrame | None) -> bool:
 def trial_pool(*frames: pd.DataFrame | None) -> pd.DataFrame:
     """The ``(participant_id, trial_id)`` readings any of ``frames`` has.
 
-    **The one trial-pool rule** the app's picker (`utils.combo_source`), the
+    **The one trial-pool rule** the app's picker (`trial_picker.combo_source`), the
     API's `list_trials`, the CLI's ``render --list-trials`` and the export
     bundle share: a trial is listed when *any* table has it — words,
     fixations or raw gaze — once, however many tables have it; a table that

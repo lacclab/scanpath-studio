@@ -7,8 +7,8 @@ import pytest
 
 import scanpath_studio.api as sps
 from scanpath_studio import cli
-from scanpath_studio.constants import compare_palette_color
 from scanpath_studio.figure_mode import Mode
+from scanpath_studio.figure_style import compare_palette_color
 from scanpath_studio.tabs import _raw_gaze_missing_note
 
 PID = "l37_273"

@@ -3,7 +3,7 @@
 plotly.js 3 turns `showSendToCloud` on by default, which puts a modebar button
 on every figure that serializes it — words, coordinates, hover fields — and
 sends it to cloud.plotly.com. Every surface that draws a figure must pass
-``constants.PLOTLY_CONFIG``, which turns it off.
+``figure_style.PLOTLY_CONFIG``, which turns it off.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from pathlib import Path
 import plotly.graph_objects as go
 
 from scanpath_studio import api, tabs
-from scanpath_studio.constants import PLOTLY_CONFIG
+from scanpath_studio.figure_style import PLOTLY_CONFIG
 
 ROOT = Path(__file__).resolve().parents[1]
 _OFF = re.compile(r'"showSendToCloud":\s*false')

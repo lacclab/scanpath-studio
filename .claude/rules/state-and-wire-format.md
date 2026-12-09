@@ -28,7 +28,7 @@ paths:
   - "tests/test_session_key_contract.py"
   - "tests/test_widget_value_sync.py"
   - "tests/test_wire_golden.py"
-  - "scanpath_studio/utils.py"
+  - "scanpath_studio/trial_picker.py"
   - "scanpath_studio/export.py"
   - "scanpath_studio/dataset_credit.py"
   - "scanpath_studio/annotations.py"

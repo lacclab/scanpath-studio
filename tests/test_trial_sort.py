@@ -13,7 +13,7 @@ streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
 
 from scanpath_studio import progress  # noqa: E402
-from scanpath_studio.utils import (  # noqa: E402
+from scanpath_studio.trial_picker import (  # noqa: E402
     TRIAL_SORT_DEFAULT,
     _merge_trial_level_sources,
     format_sort_value,
@@ -377,7 +377,7 @@ def _sortable_picker_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.utils import build_combo_options, select_trial
+    from scanpath_studio.trial_picker import build_combo_options, select_trial
 
     rows = []
     for trial, n in (("t_a", 5), ("t_b", 12), ("t_c", 2)):
@@ -400,7 +400,7 @@ def _participant_scoped_metadata_picker_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.utils import build_combo_options, select_trial
+    from scanpath_studio.trial_picker import build_combo_options, select_trial
 
     fixations = pd.DataFrame(
         {
@@ -496,7 +496,7 @@ def _numeric_ids_picker_app():
     """Trials 1..12 recorded in numeric order — their ids sort 1, 10, 11, 12, 2."""
     import pandas as pd
 
-    from scanpath_studio.utils import build_combo_options, select_trial
+    from scanpath_studio.trial_picker import build_combo_options, select_trial
 
     fixations = pd.DataFrame(
         {

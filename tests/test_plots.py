@@ -7,7 +7,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import pytest
 
-from scanpath_studio.constants import (
+from scanpath_studio.figure_style import (
     DRAWABLE_PX_LIMIT,
     SACCADE_CLASS_COLORS,
     SACCADE_CLASS_LABELS,
@@ -252,7 +252,7 @@ class TestSaccadeColorByType:
         # The UI supplies a 5-key palette (no "other"). An off-text fixation
         # produces an "other" saccade; it must still render its fixed grey, not
         # fall back to the uniform line colour (parity with CLI/API).
-        from scanpath_studio.constants import SACCADE_CLASS_EDITABLE
+        from scanpath_studio.figure_style import SACCADE_CLASS_EDITABLE
 
         words = pd.DataFrame(
             {
@@ -1496,7 +1496,7 @@ class TestMakeScanpathAnimation:
     def test_animation_default_keeps_flat_color(
         self, normalized_words_df, normalized_fixations_df
     ):
-        from scanpath_studio.constants import COMPARISON_PALETTE
+        from scanpath_studio.figure_style import COMPARISON_PALETTE
 
         fig = make_scanpath_animation(
             normalized_words_df,
@@ -1964,7 +1964,7 @@ class TestDualScanpathAnimation:
         # The metric fills both trails on one shared scale, as in the comparison
         # figure; the flat A/B colours — the scanpath identity — move to the
         # marker outline, so the two readings stay distinguishable.
-        from scanpath_studio.constants import COMPARISON_PALETTE
+        from scanpath_studio.figure_style import COMPARISON_PALETTE
 
         fig = make_scanpath_animation(
             normalized_words_df,
@@ -2242,7 +2242,7 @@ class TestAnimationPlaybackTiming:
         # Degenerate direct call: only the second slot is populated. The lone
         # trail must still be the canonical single-replay blue, never the red
         # "B" colour.
-        from scanpath_studio.constants import COMPARISON_PALETTE
+        from scanpath_studio.figure_style import COMPARISON_PALETTE
 
         fig = make_scanpath_animation(
             normalized_words_df,
@@ -2313,7 +2313,7 @@ class TestMakeComparisonFigure:
         marker_traces = [t for t in fig.data if t.mode and "markers" in t.mode]
         assert len(marker_traces) == 2
         # Default per-scanpath colours come from the comparison palette.
-        from scanpath_studio.constants import COMPARISON_PALETTE
+        from scanpath_studio.figure_style import COMPARISON_PALETTE
 
         assert marker_traces[0].marker.color == COMPARISON_PALETTE[0]
         assert marker_traces[1].marker.color == COMPARISON_PALETTE[1]
@@ -2642,7 +2642,7 @@ class TestPlotEnhancements:
         # Plotly's own default for variable-size markers: "opacity at 1" really
         # renders fully opaque, and the builder's default is the rail's and the
         # API's.
-        from scanpath_studio.constants import DEFAULT_FIXATION_OPACITY
+        from scanpath_studio.figure_style import DEFAULT_FIXATION_OPACITY
 
         fig = self._figure(
             synthetic_words_df, synthetic_fixations_df, fixation_opacity=0.4

@@ -21,7 +21,7 @@ from scanpath_studio import api, cli
 from scanpath_studio.data import names_readings, trial_pool
 from scanpath_studio.data_fields import TableKind
 from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
-from scanpath_studio.utils import build_combo_options_for, combo_source
+from scanpath_studio.trial_picker import build_combo_options_for, combo_source
 from tests.conftest import APP_SCRIPT, editor_key, picked_trial_id, picker_trial_id
 
 WORD_SCHEMA = {

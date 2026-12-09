@@ -54,7 +54,7 @@ LABEL_GAP = "xsmall"
 #: punctuation.
 _MD_MARKS = re.compile(r"\*\*|`")
 _WHITESPACE_RUN = re.compile(r"\s+")
-#: A `constants.ICONS` shortcode — in the label, or in a gate reason
+#: An `icons.ICONS` shortcode — in the label, or in a gate reason
 #: folded into the help: drawn as the glyph in the visible title, but a
 #: tooltip is plain text and would spell it out.
 _ICON_CODE = re.compile(r":material/[a-z0-9_]+:\s*")

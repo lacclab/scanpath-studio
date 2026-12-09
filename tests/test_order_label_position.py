@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 
 import scanpath_studio as sps
-from scanpath_studio.constants import ORDER_LABEL_POSITIONS
+from scanpath_studio.figure_style import ORDER_LABEL_POSITIONS
 from tests.conftest import APP_SCRIPT, editor_key
 
 

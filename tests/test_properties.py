@@ -51,11 +51,7 @@ from scanpath_studio.column_names import (
     ColumnNames,
     encode_field_list,
 )
-from scanpath_studio.constants import (
-    LEGEND_ARRANGEMENTS,
-    LEGEND_POSITIONS,
-    RESERVED_SOURCE_NAMES,
-)
+from scanpath_studio.constants import RESERVED_SOURCE_NAMES
 from scanpath_studio.data_fields import (
     BOX_ROW,
     BROUGHT_MEASURES,
@@ -64,6 +60,7 @@ from scanpath_studio.data_fields import (
     TableKind,
 )
 from scanpath_studio.figure_mode import Mode
+from scanpath_studio.figure_style import LEGEND_ARRANGEMENTS, LEGEND_POSITIONS
 from scanpath_studio.trial_filters import (
     Filter,
     Membership,
@@ -72,7 +69,7 @@ from scanpath_studio.trial_filters import (
     Readings,
     TrialFilters,
 )
-from scanpath_studio.utils import extract_trial
+from scanpath_studio.trial_picker import extract_trial
 
 # No per-example deadline: under ``pytest -n auto`` on a busy CI runner a
 # pandas call can take longer than Hypothesis' 200 ms default, and a test that
@@ -2931,9 +2928,7 @@ def test_a_head_read_gives_the_whole_reads_first_rows(
     A head cannot decide what only later rows decide, so the layouts leave
     those out: row labels on the first records but not later ones, a record
     one field too long past the cut of a labelled file, and R's empty last
-    column read as no column at all. A zip's types can differ the same way:
-    a file holding no rows, read only by the whole read, turns its columns
-    to text, so their types are compared only when every file holds rows."""
+    column read as no column at all."""
     if layout != "zip":
         files = files[:1]
     labelled = labelled and layout != "feather"
@@ -2941,13 +2936,8 @@ def test_a_head_read_gives_the_whole_reads_first_rows(
     plan = data.ReadPlan(columns=_HEAD_HEADER)
     head = data.read_table(source(), plan=plan, nrows=nrows)
     full = data.read_table(source(), plan=plan)
-    every_file_has_rows = layout == "feather" or all(
-        rows > (0 if labelled else len(overlong)) for rows, overlong in files
-    )
     # A zip reads each of its files up to the cut, so its head can run past it.
-    pd.testing.assert_frame_equal(
-        head.head(nrows), full.head(nrows), check_dtype=every_file_has_rows
-    )
+    pd.testing.assert_frame_equal(head.head(nrows), full.head(nrows))
     written = [
         (int(n), float(x), w)
         for i, (rows, overlong) in enumerate(files)
@@ -2956,8 +2946,8 @@ def test_a_head_read_gives_the_whole_reads_first_rows(
     ]
     pd.testing.assert_frame_equal(
         full[list(_HEAD_HEADER)],
-        pd.DataFrame(written, columns=list(_HEAD_HEADER)),
-        check_dtype=False,
+        pd.DataFrame(written, columns=list(_HEAD_HEADER)).astype({"w": "str"}),
+        check_dtype=bool(written),
         check_index_type=False,
     )
 

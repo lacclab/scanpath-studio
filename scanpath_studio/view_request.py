@@ -206,7 +206,7 @@ class ViewRequest:
     def non_default_font(self) -> bool:
         """Whether the figure's font differs from what the builders draw unnamed:
         the data's declared stimulus font, else the generic monospace."""
-        from .constants import FONT_FAMILY
+        from .figure_style import FONT_FAMILY
 
         if self.font_named:
             return True

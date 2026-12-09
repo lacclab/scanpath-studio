@@ -426,7 +426,7 @@ def load_secondary_dataset(name: str | None) -> SecondaryDataset | None:
     ``None`` / `THIS_DATASET` / an unready name all return ``None`` — the caller
     then draws B out of A's own pool.
     """
-    from scanpath_studio.utils import build_combo_options_for, combo_source
+    from scanpath_studio.trial_picker import build_combo_options_for, combo_source
 
     if not name or name == THIS_DATASET:
         return None

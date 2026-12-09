@@ -16,7 +16,7 @@ import pandas as pd
 import plotly.graph_objects as go
 
 from .column_names import humanize_column
-from .constants import (
+from .figure_style import (
     COMPARISON_PALETTE,
     DEFAULT_FIXATION_COLOR,
     DEFAULT_HEATMAP_COLORSCALE,

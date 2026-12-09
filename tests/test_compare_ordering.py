@@ -6,7 +6,11 @@ import pandas as pd
 import pytest
 
 from scanpath_studio.tabs import _CMP_SORT_DEFAULT, _order_compare_options
-from scanpath_studio.utils import SAME_TEXT_MARKER, TRIAL_SORT_DEFAULT, reading_key
+from scanpath_studio.trial_picker import (
+    SAME_TEXT_MARKER,
+    TRIAL_SORT_DEFAULT,
+    reading_key,
+)
 
 
 @pytest.fixture
@@ -85,7 +89,7 @@ def test_comparison_labels_stay_unique_when_the_qualified_form_is_taken():
     """``x [p2]`` as a real trial id must not swallow p2's ``x``."""
     import pandas as pd
 
-    from scanpath_studio.utils import build_comparison_options
+    from scanpath_studio.trial_picker import build_comparison_options
 
     combos = pd.DataFrame(
         [
@@ -112,7 +116,7 @@ def test_comparison_labels_stay_unique_when_the_qualified_form_is_taken():
 
 
 def test_friendly_labels_stay_unique():
-    from scanpath_studio.utils import friendly_trial_label
+    from scanpath_studio.trial_picker import friendly_trial_label
 
     used: set[str] = set()
     labels = [
@@ -127,7 +131,7 @@ def test_a_label_names_the_text_and_reader_not_the_whole_trial_id():
     """The demo's trial ids hold the reader and the text, so repeating them in
     the legend only makes it long; what is left over (a repeat reading's tag)
     is written only when it tells two readings apart."""
-    from scanpath_studio.utils import friendly_trial_label
+    from scanpath_studio.trial_picker import friendly_trial_label
 
     used: set[str] = set()
     assert (

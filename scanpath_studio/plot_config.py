@@ -6,17 +6,17 @@ from collections.abc import Mapping
 from typing import Any
 
 from .analysis_recipe import jsonable
-from .constants import (
+from .constants import drift_correction_enabled
+from .figure_fields import COLORBAR_DEFAULTS
+from .figure_mode import Mode
+from .figure_style import (
     DEFAULT_CROP_MARGIN_PX,
     DEFAULT_HEATMAP_SIGMA_PX,
     DEFAULT_ORDER_FONT_SIZE,
     DEFAULT_PALETTE,
     SACCADE_CLASS_ORDER,
     SACCADE_DASH_OPTIONS,
-    drift_correction_enabled,
 )
-from .figure_fields import COLORBAR_DEFAULTS
-from .figure_mode import Mode
 from .link_fields import LINK_ALIASES
 from .plots import FigureSettings, normalize_legend_layout
 from .preprocessing import DEFAULT_PREPROCESSING

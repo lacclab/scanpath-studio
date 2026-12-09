@@ -30,7 +30,7 @@ from typing import Any
 
 import streamlit as st
 
-from .constants import ICONS
+from .icons import ICONS
 
 #: The component's widget key. Its element is hidden by ``styles.py``.
 WATCH_KEY = "wizard_watch"

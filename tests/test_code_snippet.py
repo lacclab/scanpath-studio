@@ -1026,7 +1026,7 @@ def test_a_palette_choice_reproduces_through_the_cli(
 def test_class_colours_a_uniform_figure_does_not_draw_are_not_emitted():
     """`--saccade-type-color` switches the mode, so it must never carry colours
     the figure is not drawing."""
-    from scanpath_studio.constants import palette_settings
+    from scanpath_studio.figure_style import palette_settings
 
     colors = palette_settings("High contrast")["saccade_class_colors"]
     colors["regression"] = "#abcdef"  # no palette matches this set
@@ -2260,7 +2260,7 @@ def test_the_materialized_rail_dicts_normalize_to_the_api_defaults():
     `api.figure_options` reports `None` for both — so unless they normalize, an
     untouched figure looks *changed* in both, and the CLI half carries a
     permanent "no flag for fixation_flags" warning about a setting nobody set."""
-    from scanpath_studio.constants import SACCADE_CLASS_COLORS
+    from scanpath_studio.figure_style import SACCADE_CLASS_COLORS
     from scanpath_studio.tabs import _snippet_settings_at_api_defaults
 
     stock = _snippet_settings_at_api_defaults(
@@ -2277,7 +2277,7 @@ def test_the_materialized_rail_dicts_normalize_to_the_api_defaults():
 
 
 def test_a_real_choice_survives_the_normalization():
-    from scanpath_studio.constants import SACCADE_CLASS_COLORS
+    from scanpath_studio.figure_style import SACCADE_CLASS_COLORS
     from scanpath_studio.tabs import _snippet_settings_at_api_defaults
 
     touched = _snippet_settings_at_api_defaults(
@@ -2869,7 +2869,7 @@ def test_cli_emits_as_own_empty_filter_and_bs_inherited_or_explicit_filter(
     import plotly.graph_objects as go
 
     from scanpath_studio import cli
-    from scanpath_studio.constants import SACCADE_CLASS_ORDER
+    from scanpath_studio.figure_style import SACCADE_CLASS_ORDER
 
     options = {"style_a": {"saccade_classes": iter([])}}
     if shared is not None:

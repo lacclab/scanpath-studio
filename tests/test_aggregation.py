@@ -1612,7 +1612,7 @@ def test_aoi_only_cohorts_count_their_readers():
     measures does not read "0 reader(s)" beside charts drawn from its readers."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio.constants import md_literal
+    from scanpath_studio.icons import md_literal
 
     at = AppTest.from_function(_aoi_only_groups_app).run(timeout=60)
     assert not at.exception, at.exception

@@ -16,7 +16,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from scanpath_studio import loading, page_scripts, tabs, tour, utils
+from scanpath_studio import loading, page_scripts, tabs, tour, trial_picker
 from scanpath_studio.styles import get_app_css
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,7 +52,7 @@ def test_the_card_is_raised_by_the_trial_controls_and_nothing_else():
     assert config["steps"] == list(loading.TRIAL_STEP_KEYS)
     assert config["pickers"] == list(loading.TRIAL_PICKER_KEYS)
     assert config["stage"] == loading.PLOT_STAGE_SELECTOR == ".st-key-tour_grp_plot"
-    assert utils.COMPARE_TRIAL_KEY in loading.TRIAL_PICKER_KEYS
+    assert trial_picker.COMPARE_TRIAL_KEY in loading.TRIAL_PICKER_KEYS
 
 
 @pytest.mark.timeout(180)

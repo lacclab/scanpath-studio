@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from scanpath_studio import plots, replay_frames
-from scanpath_studio.constants import DEFAULT_FADE_OPACITY, DEFAULT_GROW_START
+from scanpath_studio.figure_style import DEFAULT_FADE_OPACITY, DEFAULT_GROW_START
 from scanpath_studio.synthetic import load_synthetic_data
 from tests.conftest import editor_key
 

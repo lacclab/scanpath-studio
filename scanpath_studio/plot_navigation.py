@@ -5,7 +5,7 @@ from __future__ import annotations
 import streamlit as st
 from streamlit.delta_generator import DeltaGenerator
 
-from .constants import ICONS
+from .icons import ICONS
 
 # Search the terms researchers see on the figure as well as the menu names.
 # A destination without a tab lives beside the shared view controls.

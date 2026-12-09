@@ -1,17 +1,47 @@
-"""CSS styles for the Scanpath Studio Streamlit app."""
+"""The Scanpath Studio app's look: its Streamlit theme and the CSS injected over it."""
 
 from __future__ import annotations
 
 from scanpath_studio.constants import (
-    PALETTES,
     SELECTOR_ROW_FLOOR_CAPS,
     SELECTOR_ROW_FLOORS_REM,
     SELECTOR_ROW_WRAP_REM,
     SELECTOR_SCREEN_FLOOR_REM,
     SELECTOR_SCREEN_PICKER_REM,
     SELECTOR_STEPS_FLOOR_REM,
-    palette_tile_key,
 )
+from scanpath_studio.figure_style import PALETTES, palette_tile_key
+
+# --- App theme -----------------------------------------------------------------
+# The branded look. Streamlit only auto-loads ``.streamlit/config.toml`` relative
+# to the *launch* directory, so ``streamlit run streamlit_app.py`` from ``app/``
+# (Streamlit Cloud) picks it up but ``python -m scanpath_studio`` from anywhere
+# else — or a ``pip``-installed console script, which never ships that file —
+# falls back to Streamlit's default red accent. ``cli.launch_app`` injects these
+# as ``--theme.*`` flags so every launch path renders the same theme regardless
+# of the working directory. Kept in sync with ``app/.streamlit/config.toml`` —
+# ``tests/test_theme.py`` asserts parity so the two can't drift.
+APP_THEME = {
+    "base": "light",
+    "primaryColor": "#1f77b4",
+    "backgroundColor": "#ffffff",
+    "secondaryBackgroundColor": "#f5f7fa",
+    "textColor": "#212529",
+    "font": "sans-serif",
+    # No built-in gap under the last element (Streamlit's default is ~10rem of
+    # empty scroll), through Streamlit's own setting. Its top counterpart,
+    # `paddingTop`, is measured from *below* the header, so it cannot express
+    # the tighter `padding-top` in `get_app_css` — that one is CSS.
+    "paddingBottom": "0",
+}
+# Dark-variant overrides ([theme.dark] in config.toml). Users switch via the ☰
+# menu → Settings → Appearance, or follow their OS.
+APP_THEME_DARK = {
+    "primaryColor": "#5aa9e6",
+    "backgroundColor": "#0e1117",
+    "secondaryBackgroundColor": "#1c2030",
+    "textColor": "#e8eaed",
+}
 
 
 def get_app_css() -> str:
@@ -60,7 +90,7 @@ def get_app_css() -> str:
        the dataset table. Trimmed to a gutter that still keeps text off the
        window edge. `!important` because Streamlit's own padding rule carries
        higher specificity than a bare class selector. The bottom gap is the
-       theme's `paddingBottom` (constants.APP_THEME). */
+       theme's `paddingBottom` (`APP_THEME`, above). */
     .stMainBlockContainer {
         padding-top: 3rem;
         padding-left: 1.5rem !important;
@@ -449,7 +479,7 @@ def get_app_css() -> str:
         content: "⇅";
         content: "⇅" / "";
     }
-    /* An icon-only *button* names itself with `constants.spoken`, an
+    /* An icon-only *button* names itself with `icons.spoken`, an
        `<em>` in its label clipped the same way, so the glyph or icon stays
        all that is drawn. No button label uses emphasis for anything else
        (`tests/test_popover_names.py`). */
@@ -687,7 +717,7 @@ def get_app_css() -> str:
            Streamlit does set `color-scheme` on `.stApp` to match the active
            theme, and `light-dark()` resolves against it — so this follows a
            theme switch instantly, without a rerun. The two colors are
-           `constants.APP_THEME` / `APP_THEME_DARK`'s backgroundColor, pinned
+           `APP_THEME` / `APP_THEME_DARK`'s backgroundColor, pinned
            by tests/test_theme.py. */
         --sps-page-bg: light-dark(#ffffff, #0e1117);
     }
@@ -1156,7 +1186,7 @@ def get_app_css() -> str:
        plot. They are built in three different functions across two modules
        (the Narrow-by/More row and the chip strip's Details/✏️ in tabs.py, the
        comparison picker's ◀ ▶ ⇅ in tabs.py, and the main trial picker's ◀ ▶ ⇅
-       in utils.py), each with its own `st.columns` and its own width unit, so
+       in trial_picker.py), each with its own `st.columns` and its own width unit, so
        left alone they render at different heights and in two different shapes —
        square icon buttons beside pill-shaped labeled ones.
        Rather than hand-tuning each call site, every trigger in the block goes in
@@ -1324,7 +1354,7 @@ def get_app_css() -> str:
         /* A trial row with a screen cell splits its actions: ◀ ▶ stay by the
            slider on a narrow track of their own, and the row's last track
            (`SELECTOR_SCREEN_TRACK`) holds the screen dropdown + ◀ ▶ followed by
-           ⇅ 🔎 ✏️ (`utils.row_tail`). Both tracks keep the same floor on A's
+           ⇅ 🔎 ✏️ (`trial_picker.row_tail`). Both tracks keep the same floor on A's
            row and B's, so the two rows line up. Later than the actions floor
            above, which they override. */
         [data-testid="stColumn"]:has(> [data-testid="stVerticalBlock"]
@@ -2083,7 +2113,7 @@ def get_app_css() -> str:
     /* See `mapping_menu_css()` below: the option list is widened only
        on the two mapping surfaces, so this global sheet leaves dropdowns alone. */
 
-    /* `constants.icon_html`: a Material Symbols glyph inside raw HTML,
+    /* `icons.icon_html`: a Material Symbols glyph inside raw HTML,
        where a `:material/…:` shortcode is inert. Same font Streamlit loads for
        its own icons; the span's text is the ligature (the icon's name). */
     .sps-icon {

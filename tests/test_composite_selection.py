@@ -24,7 +24,7 @@ def _picker_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.utils import build_combo_options, select_trial
+    from scanpath_studio.trial_picker import build_combo_options, select_trial
 
     # Two texts, two participants, one repeated reading — trial id composed of
     # unique_paragraph_id + participant_id + repeated_reading_trial.
@@ -112,7 +112,7 @@ class TestCompositeTrialPicker:
             import pandas as pd
             import streamlit as st
 
-            from scanpath_studio.utils import build_combo_options, select_trial
+            from scanpath_studio.trial_picker import build_combo_options, select_trial
 
             fixations = pd.DataFrame(
                 {
@@ -143,7 +143,7 @@ class TestCompositeTrialPicker:
         # such input.
         import inspect
 
-        from scanpath_studio.utils import select_trial
+        from scanpath_studio.trial_picker import select_trial
 
         params = set(inspect.signature(select_trial).parameters)
         assert "filter_cols" not in params, params
@@ -158,7 +158,7 @@ class TestCompositeTrialPicker:
             import pandas as pd
             import streamlit as st
 
-            from scanpath_studio.utils import build_combo_options, select_trial
+            from scanpath_studio.trial_picker import build_combo_options, select_trial
 
             text_cols = ["paragraph_id", "article_id", "article_batch", "difficulty"]
             comp = ["participant_id", *text_cols]
@@ -222,7 +222,7 @@ class TestCompositeTrialPicker:
             import pandas as pd
             import streamlit as st
 
-            from scanpath_studio.utils import build_combo_options, select_trial
+            from scanpath_studio.trial_picker import build_combo_options, select_trial
 
             fixations = pd.DataFrame(
                 {
@@ -251,7 +251,7 @@ def test_annotation_markers_compose():
         import streamlit as st
 
         from scanpath_studio.annotations import set_entry
-        from scanpath_studio.utils import annotation_markers
+        from scanpath_studio.trial_picker import annotation_markers
 
         set_entry("p1", "t_star", star=True, tags=[], note="")
         set_entry("p1", "t_tag", star=False, tags=["Review"], note="")
@@ -284,7 +284,7 @@ def test_restore_selection_seeds_the_trial_id_for_a_composite_mapping(monkeypatc
     import pandas as pd
 
     from scanpath_studio import url_state as url_state_module
-    from scanpath_studio.utils import reading_key
+    from scanpath_studio.trial_picker import reading_key
 
     class _FakeSt:
         def __init__(self):
@@ -319,7 +319,7 @@ def test_restore_selection_seeds_the_trial_id_for_a_composite_mapping(monkeypatc
 def test_trial_display_label_prettifies_multipleye_pages():
     """MultiplEYE per-page ids read as 'stimulus · page N' (zero-pad dropped for
     display); other ids pass through unchanged."""
-    from scanpath_studio.utils import _trial_display_label
+    from scanpath_studio.trial_picker import _trial_display_label
 
     assert (
         _trial_display_label("Lit_Alchemist_4__page_01") == "Lit_Alchemist_4 · page 1"

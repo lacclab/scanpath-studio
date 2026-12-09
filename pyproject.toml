@@ -367,12 +367,12 @@ ignore = [
 "scanpath_studio/study_checks.py" = ["ANN", "C901", "PLR0912"]
 "scanpath_studio/styles.py" = ["ANN"]
 "scanpath_studio/tabs.py" = ["ANN", "ARG001", "C901", "FBT001", "FBT002", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
+"scanpath_studio/trial_picker.py" = ["ANN", "ARG001", "C901", "PLR0912", "PLR0913", "PLR0915"]
 "scanpath_studio/ui_mode.py" = ["FBT001"]
 "scanpath_studio/update_sample_data.py" = ["ANN", "C901", "PLR0912"]
 "scanpath_studio/updates.py" = ["ANN"]
 "scanpath_studio/upload_ui.py" = ["ANN"]
 "scanpath_studio/url_state.py" = ["ANN", "C901", "FBT001", "PLR0911", "PLR0912", "PLR0915"]
-"scanpath_studio/utils.py" = ["ANN", "ARG001", "C901", "PLR0912", "PLR0913", "PLR0915"]
 "scanpath_studio/viz_history.py" = ["ANN"]
 "scanpath_studio/wizard.py" = ["ANN", "ARG001", "C901", "FBT001", "FBT002", "PLR0912", "PLR0913", "PLR0915"]
 "scanpath_studio/wizard_shell.py" = ["ANN"]
@@ -519,11 +519,11 @@ include = [
     "scanpath_studio/study_checks.py",
     "scanpath_studio/synthetic.py",
     "scanpath_studio/tabs.py",
+    "scanpath_studio/trial_picker.py",
     "scanpath_studio/ui_mode.py",
     "scanpath_studio/update_sample_data.py",
     "scanpath_studio/updates.py",
     "scanpath_studio/url_state.py",
-    "scanpath_studio/utils.py",
     "scanpath_studio/viz_history.py",
     "scanpath_studio/wizard.py",
 ]

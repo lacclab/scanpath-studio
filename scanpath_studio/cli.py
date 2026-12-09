@@ -42,23 +42,11 @@ from .code_snippet import (
     source_canvas,
 )
 from .constants import (
-    DEFAULT_FIXATION_COLOR,
-    DEFAULT_SNAP_POSITION,
     DEFAULT_STIMULUS_IMAGE_PATTERN,
     DEMO_CHOICE,
-    FIXATION_FLAG_CATEGORIES,
-    FIXATION_FLAG_MARKERS,
-    FIXATION_FLAG_MODES,
-    FONT_FAMILY,
-    NO_SACCADE_TYPES,
-    SACCADE_CLASS_COLORS,
-    SACCADE_CLASS_EDITABLE,
-    SACCADE_CLASS_ORDER,
-    SACCADE_DASH_OPTIONS,
     drift_correction_enabled,
     eyelink_import_enabled,
     multipleye_format_enabled,
-    palette_settings,
 )
 from .figure_fields import BY_NAME as FIELDS_BY_NAME
 from .figure_fields import (
@@ -91,6 +79,20 @@ from .figure_output import (
     Sizes,
     Video,
     figure_output,
+)
+from .figure_style import (
+    DEFAULT_FIXATION_COLOR,
+    DEFAULT_SNAP_POSITION,
+    FIXATION_FLAG_CATEGORIES,
+    FIXATION_FLAG_MARKERS,
+    FIXATION_FLAG_MODES,
+    FONT_FAMILY,
+    NO_SACCADE_TYPES,
+    SACCADE_CLASS_COLORS,
+    SACCADE_CLASS_EDITABLE,
+    SACCADE_CLASS_ORDER,
+    SACCADE_DASH_OPTIONS,
+    palette_settings,
 )
 from .multipart import DatasetCanvas
 
@@ -610,8 +612,8 @@ def _theme_cli_flags() -> list[str]:
     directory, so ``python -m scanpath_studio`` from outside ``app/`` (or a
     ``pip``-installed console script) misses the bundled config and renders the
     default red accent. Passing the theme explicitly makes every launch path
-    match. Values live in ``constants`` (kept in sync with the config file)."""
-    from .constants import APP_THEME, APP_THEME_DARK
+    match. Values live in ``styles`` (kept in sync with the config file)."""
+    from .styles import APP_THEME, APP_THEME_DARK
 
     flags = [f"--theme.{key}={value}" for key, value in APP_THEME.items()]
     flags += [f"--theme.dark.{key}={value}" for key, value in APP_THEME_DARK.items()]

@@ -28,7 +28,7 @@ from scanpath_studio import (
     loading,
     progress,
     tabs,
-    utils,
+    trial_picker,
 )
 from scanpath_studio.constants import (
     _VIEW_CORPUS,
@@ -268,7 +268,7 @@ def test_the_trial_list_and_the_identity_check_report_on_a_miss():
     words, fixations = _normalized_synthetic()
     fresh = ("t", "gated-miss", uuid.uuid4().hex)  # a key nothing has cached
     assert _reports_on_a_miss(
-        lambda: utils._build_combo_options_cached(fixations, (), cache_key=fresh)
+        lambda: trial_picker._build_combo_options_cached(fixations, (), cache_key=fresh)
     )
     assert _reports_on_a_miss(
         lambda: app._cached_trial_identity_report(words, fixations, cache_key=fresh)

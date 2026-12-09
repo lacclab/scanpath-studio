@@ -44,13 +44,12 @@ from .constants import (
     DATASET_EDITOR_OPEN_KEY,
     DEMO_CHOICE,
     GUIDE_RETURN_KEY,
-    ICONS,
     SUBTAB_ANNOTATIONS,
     SUBTAB_EXPORT,
     SUBTAB_SHARE,
     preprocessing_enabled,
-    spoken,
 )
+from .icons import ICONS, spoken
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from collections.abc import Callable
@@ -450,7 +449,7 @@ def sample_replay_outside_scanpath(
     """Can the Scanpath selection replay when its trial picker is off screen?"""
     from .data import trial_keys
     from .multipart import PART_KEY, SCREEN_ID, extract_part
-    from .utils import extract_trial, split_reading_key
+    from .trial_picker import extract_trial, split_reading_key
 
     if fixations.empty or combos.empty:
         return False

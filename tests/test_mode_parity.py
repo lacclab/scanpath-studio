@@ -23,7 +23,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import alignment, plots, tabs
-from scanpath_studio.constants import DEFAULT_FIXATION_SYMBOL, WORD_LABEL_COLOR
+from scanpath_studio.figure_style import DEFAULT_FIXATION_SYMBOL, WORD_LABEL_COLOR
 from tests.conftest import APP_SCRIPT
 
 # The two text lines of the toy stimulus below sit at these y centers

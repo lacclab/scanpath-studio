@@ -117,16 +117,11 @@ from scanpath_studio.constants import (
     DATASET_NAME_MAX_CHARS,
     DATASET_SETUP_OVERRIDES_KEY,
     DATASET_STIMULUS_IMAGES_KEY,
-    DEFAULT_BACKGROUND_COLOR,
-    DEFAULT_FIGURE_SIZE,
-    DEFAULT_LINE_SPACING,
     DEFAULT_STIMULUS_IMAGE_PATTERN,
     DEMO_CHOICE,
     DOWNLOAD_DIR_ENV,
     DOWNLOAD_DIR_KEY,
     FOCUS_MAPPING_KEY,
-    FONT_FAMILY,
-    ICONS,
     MANUAL_SAMPLE_CHOICE,
     ONESTOP_CHOICE,
     ONESTOP_LEGACY_SOURCE_TOKEN,
@@ -148,13 +143,9 @@ from scanpath_studio.constants import (
     UPLOAD_CHOICE,
     UPLOAD_FILE_TYPES,
     WIZARD_STAY_KEY,
-    WORD_LABEL_COLOR,
     data_checks_enabled,
-    icon_html,
-    md_literal,
     plural,
     preprocessing_enabled,
-    spoken,
     upload_limit_mb,
 )
 from scanpath_studio.controls import (
@@ -275,7 +266,15 @@ from scanpath_studio.experimental_setup import (
 )
 from scanpath_studio.feedback import _feedback_dialog
 from scanpath_studio.fields import row_label
+from scanpath_studio.figure_style import (
+    DEFAULT_BACKGROUND_COLOR,
+    DEFAULT_FIGURE_SIZE,
+    DEFAULT_LINE_SPACING,
+    FONT_FAMILY,
+    WORD_LABEL_COLOR,
+)
 from scanpath_studio.html_embed import embed_html_iframe
+from scanpath_studio.icons import ICONS, icon_html, md_literal, spoken
 from scanpath_studio.menu import (
     render_nav,
     render_top_menu,
@@ -367,6 +366,20 @@ from scanpath_studio.tour import (
     sample_replay_outside_scanpath,
     stash_tutorial_context,
 )
+
+# NOTE: ``scanpath_studio.wizard`` is imported lazily inside the two functions
+# that use it (resolve_data_source, main), not here. wizard does
+# ``from . import app`` at module top, so a top-level import here forms a cycle:
+# under ``streamlit run app.py`` the script isn't registered as
+# ``scanpath_studio.app``, so wizard's ``from . import app`` re-imports app fresh,
+# re-entering this import while wizard is still half-loaded → ImportError.
+# Deferring it lets app finish loading before wizard is ever imported.
+from scanpath_studio.trial_picker import (
+    build_combo_options,
+    combo_source,
+    extract_trial,
+    trial_id_layout,
+)
 from scanpath_studio.upload_ui import say_read_error
 from scanpath_studio.url_state import (
     CORPUS_SOURCE_TOKEN,
@@ -386,20 +399,6 @@ from scanpath_studio.url_state import (
     resolve_link_compare_source,
     resolve_link_dataset,
     scope_link_setup,
-)
-
-# NOTE: ``scanpath_studio.wizard`` is imported lazily inside the two functions
-# that use it (resolve_data_source, main), not here. wizard does
-# ``from . import app`` at module top, so a top-level import here forms a cycle:
-# under ``streamlit run app.py`` the script isn't registered as
-# ``scanpath_studio.app``, so wizard's ``from . import app`` re-imports app fresh,
-# re-entering this import while wizard is still half-loaded → ImportError.
-# Deferring it lets app finish loading before wizard is ever imported.
-from scanpath_studio.utils import (
-    build_combo_options,
-    combo_source,
-    extract_trial,
-    trial_id_layout,
 )
 
 from .dataset_identity import dataset_share_id, unique_name
@@ -5379,7 +5378,7 @@ def _dataset_counts(
         logging.getLogger(__name__).warning("Screen count unavailable: %s", exc)
         screens = None
     # A trial is a **(participant, trial_id) pair** — the row the trial picker
-    # lists, since `utils.build_combo_options` de-duplicates on exactly that —
+    # lists, since `trial_picker.build_combo_options` de-duplicates on exactly that —
     # not a distinct `trial_id`. The two coincide only where a corpus numbers
     # its trials globally. PoTeC names them after the text, so all 75 readers
     # share the same twelve ids and counting ids would report **12 trials** for
@@ -7268,7 +7267,7 @@ def resolve_source_monitor(
     ):
         return override.canvas_width, override.canvas_height, True
     # OneStop local export + bundled demo share the same experimental setup
-    # (Dell U2715H, 2560x1440) — cited once at `constants.DEFAULT_FIGURE_SIZE`.
+    # (Dell U2715H, 2560x1440) — cited once at `figure_style.DEFAULT_FIGURE_SIZE`.
     if data_choice in (ONESTOP_CHOICE, DEMO_CHOICE):
         return 2560, 1440, True
     if data_choice == MANUAL_SAMPLE_CHOICE:
@@ -7657,7 +7656,7 @@ def seed_canvas_state(
         text true-to-scale: see `plots._word_label_font_px`.
     """
     # OneStop local export + bundled demo share the same experimental setup
-    # (Dell U2715H, 2560x1440 — cited at `constants.DEFAULT_FIGURE_SIZE`).
+    # (Dell U2715H, 2560x1440 — cited at `figure_style.DEFAULT_FIGURE_SIZE`).
     # Data-derived extents undershoot — text only fills part of the screen — so
     # hard-default to the real monitor here.
     # ``monitor_is_authoritative`` = the source declares a real presentation
@@ -10372,7 +10371,7 @@ def _run_app() -> None:
 
     # Build trial combinations for selection UI — from fixations normally, then
     # words (words-only datasets), then raw gaze (raw-gaze-only datasets), plus
-    # any trial only the raw gaze has (`utils.combo_source`).
+    # any trial only the raw gaze has (`trial_picker.combo_source`).
     if empty_pool:
         # A dataset can still be inspected and edited when the plot has no trials.
         combos = pd.DataFrame(columns=["participant_id", "trial_id", "text_id"])

@@ -11,7 +11,7 @@ paths:
   - "scanpath_studio/tour.py"
   - "scanpath_studio/publication_ui.py"
   - "scanpath_studio/data.py"
-  - "scanpath_studio/utils.py"
+  - "scanpath_studio/trial_picker.py"
   - "scanpath_studio/controls.py"
   - "scanpath_studio/corpus_overview.py"
   - "scanpath_studio/wizard.py"

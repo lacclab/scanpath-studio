@@ -8,13 +8,13 @@ from copy import deepcopy
 from dataclasses import dataclass
 
 from . import chart_axes as charts
-from .constants import (
+from .documents import DocumentFormat, decode, envelope
+from .figure_style import (
     SACCADE_CLASS_EDITABLE,
     SACCADE_DASH_OPTIONS,
     comparison_palette_style,
     palette_settings,
 )
-from .documents import DocumentFormat, decode, envelope
 from .session_keys import (
     COMPARE_B_FILTER_STATE_KEYS,
     SINGLE_COMPARE_FIX_RANGE,

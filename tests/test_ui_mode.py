@@ -456,15 +456,15 @@ def test_simple_css_collapses_the_slider_column():
 
 
 def test_compare_pickers_are_never_hidden_in_simple():
-    from scanpath_studio import utils
+    from scanpath_studio import trial_picker
 
     class Host:
         def container(self, key):
             return ("container", key)
 
     host = Host()
-    assert utils._advanced_part(host, "trial_sort", "single_compare") is host
-    assert utils._advanced_part(host, "trial_sort", "single") == (
+    assert trial_picker._advanced_part(host, "trial_sort", "single_compare") is host
+    assert trial_picker._advanced_part(host, "trial_sort", "single") == (
         "container",
         "adv_only_trial_sort",
     )

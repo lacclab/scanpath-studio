@@ -18,7 +18,7 @@ import pytest
 from streamlit.proto.LabelVisibility_pb2 import LabelVisibility
 
 from scanpath_studio.annotations_ui import widget_slug
-from scanpath_studio.constants import ICONS
+from scanpath_studio.icons import ICONS
 from tests.conftest import editor_key
 
 _SLUG = widget_slug("p1", "t1")
@@ -130,7 +130,7 @@ class TestConvertedFields:
             import streamlit as st
 
             from scanpath_studio.annotations_ui import render_trial_annotations
-            from scanpath_studio.utils import annotation_markers
+            from scanpath_studio.trial_picker import annotation_markers
 
             st.selectbox(
                 "Trial",

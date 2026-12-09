@@ -12,16 +12,16 @@ from scanpath_studio.app import (
     UPLOAD_CHOICE,
 )
 from scanpath_studio.data import compute_canvas_size
-from scanpath_studio.url_state import (
-    _apply_url_preset,
-    _apply_url_trial_selection,
-    _build_share_query,
-)
-from scanpath_studio.utils import (
+from scanpath_studio.trial_picker import (
     build_combo_options,
     build_comparison_options,
     compute_trial_stats,
     reading_key,
+)
+from scanpath_studio.url_state import (
+    _apply_url_preset,
+    _apply_url_trial_selection,
+    _build_share_query,
 )
 
 

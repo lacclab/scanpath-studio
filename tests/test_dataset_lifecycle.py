@@ -29,7 +29,7 @@ from scanpath_studio.constants import (
     DATASET_EDITOR_OPEN_KEY,
     DEMO_CHOICE,
 )
-from scanpath_studio.utils import reading_key
+from scanpath_studio.trial_picker import reading_key
 from tests.conftest import APP_SCRIPT, editor_key, pin_data_view, pin_view
 
 #: Distinctive, so no default name or label in the app matches it by chance.

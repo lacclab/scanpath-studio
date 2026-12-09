@@ -26,9 +26,9 @@ import pytest
 
 from scanpath_studio import api, cli
 from scanpath_studio import code_snippet as cs
-from scanpath_studio.constants import SACCADE_CLASS_COLORS
 from scanpath_studio.figure_fields import drawn_in
 from scanpath_studio.figure_mode import Mode
+from scanpath_studio.figure_style import SACCADE_CLASS_COLORS
 
 #: A 1x1 PNG, for the stimulus-image flags.
 _PNG_1x1 = bytes.fromhex(
@@ -263,7 +263,7 @@ def test_a_palette_is_named_only_when_the_figure_wears_it():
     assert "--palette" not in command
     assert "--text-color '#333333'" in command
 
-    from scanpath_studio.constants import palette_settings
+    from scanpath_studio.figure_style import palette_settings
 
     greyscale = palette_settings("Print / grayscale")
     settings = {
@@ -969,7 +969,7 @@ def test_a_words_only_first_screen_in_caller_frames_keeps_the_single_replay_styl
 def test_a_palette_with_one_class_colour_changed_round_trips(monkeypatch):
     """A palette with one class colour changed: the command spells the
     colours out, and `render` draws the same figure from it."""
-    from scanpath_studio.constants import palette_settings
+    from scanpath_studio.figure_style import palette_settings
 
     palette = palette_settings("High contrast")
     classes = {**palette["saccade_class_colors"], "regression": "#abcdef"}

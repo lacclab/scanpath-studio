@@ -74,7 +74,7 @@ GLOBAL_FIXATION_OPACITY = "global_fixation_opacity"
 GLOBAL_MARKER_SIZE_SCALE = "global_marker_size_scale"
 # Figure → Legends: where each legend sits. One key per legend and
 # part, ``global_legend_<kind>_{position,arrangement,size}``, for the kinds in
-# `constants.LEGEND_KINDS` (spelled out here, as everything in this file is).
+# `figure_style.LEGEND_KINDS` (spelled out here, as everything in this file is).
 LEGEND_KIND_NAMES = ("compare", "saccades", "colors", "size_key", "highlight")
 LEGEND_STATE_KEYS = frozenset(
     f"global_legend_{kind}_{part}"
@@ -161,16 +161,16 @@ EXPORT_FIGURE_WIDTH = "export_figure_width"
 EXPORT_FIGURE_WIDTH_UNIT = "export_figure_width_unit"
 EXPORT_FIGURE_DPI = "export_figure_dpi"
 
-# --- Trial-picker keys a link / config seeds (utils.select_trial owns them) --
+# --- Trial-picker keys a link / config seeds (trial_picker.select_trial owns them) --
 # `_SELECTION_PREFIXES` in url_state is ("single",); these are that prefix's
 # widget keys, seeded before the picker renders.
 SINGLE_SELECT_TRIAL_MODE = "single_select_trial_mode"
-#: The picked reading — ``utils.reading_key(participant, trial)``. A trial id
+#: The picked reading — ``trial_picker.reading_key(participant, trial)``. A trial id
 #: alone (an older recovery cache) still reopens its trial when one reader has
 #: it (`url_state._settle_picker_selection`).
 SINGLE_TRIAL_ID = "single_trial_id"
 #: One-shot: the trial a link or settings file chose, so the per-dataset
-#: trial memory never takes it for one carried over (`utils.select_trial`).
+#: trial memory never takes it for one carried over (`trial_picker.select_trial`).
 SINGLE_TRIAL_CHOSEN = "_single_trial_chosen"
 SINGLE_PARTICIPANT = "single_participant"
 SINGLE_SLIDER = "single_slider"
@@ -821,7 +821,7 @@ def keep_legacy_marker_scale(values: Mapping) -> dict:
     so its absence beside other ``global_*`` keys marks the old kind. A mapping
     with no plot settings at all is returned unchanged. Returns a copy.
     """
-    from .constants import LEGACY_MARKER_SIZE_SCALE
+    from .figure_style import LEGACY_MARKER_SIZE_SCALE
 
     out = dict(values)
     if GLOBAL_MARKER_SIZE_SCALE not in out and any(

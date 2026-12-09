@@ -17,7 +17,8 @@ from decimal import Decimal, InvalidOperation
 from types import MappingProxyType
 from typing import Any, Literal, SupportsFloat, assert_never
 
-from .constants import (
+from .figure_mode import Builder, Mode
+from .figure_style import (
     CAPTION_FONT_SIZE_BOUNDS,
     COLORBAR_LENGTH_BOUNDS,
     COLORBAR_THICKNESS_BOUNDS,
@@ -69,7 +70,6 @@ from .constants import (
     WORD_BOX_LINE_OPACITY,
     WORD_LABEL_COLOR,
 )
-from .figure_mode import Builder, Mode
 
 
 @dataclass(frozen=True)
@@ -126,7 +126,7 @@ class FigureSettings:
     heatmap_sigma_px: float | None = None
     marker_size_range: tuple[int, int] = DEFAULT_MARKER_SIZE_RANGE
     #: How duration maps onto ``marker_size_range`` — one of
-    #: ``constants.MARKER_SIZE_SCALES``. The fixed scales ("sqrt", "linear",
+    #: ``figure_style.MARKER_SIZE_SCALES``. The fixed scales ("sqrt", "linear",
     #: "log") map ``marker_duration_range`` (ms) onto it for every figure, so
     #: equal durations draw at equal sizes across trials, comparison sides,
     #: replays and exports; "relative" spans each figure's own durations.
@@ -142,7 +142,7 @@ class FigureSettings:
     order_font_size: int | None = DEFAULT_ORDER_FONT_SIZE
     order_font_color: str = DEFAULT_ORDER_FONT_COLOR
     #: Where the index number sits on its fixation: "above", "inside" or
-    #: "below" (``constants.ORDER_LABEL_POSITIONS``).
+    #: "below" (``figure_style.ORDER_LABEL_POSITIONS``).
     order_label_position: str = DEFAULT_ORDER_LABEL_POSITION
     #: Each colour scale's bar has its own switch and style: the fixations'
     #: (a numeric ``color_by``) and the heatmap's.

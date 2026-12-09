@@ -18,7 +18,7 @@ import scanpath_studio as sps
 from scanpath_studio import data as data_module
 from scanpath_studio.data import StimulusJoin, StimulusJoinError, normalize
 from scanpath_studio.data_fields import TableKind
-from scanpath_studio.utils import extract_trial
+from scanpath_studio.trial_picker import extract_trial
 
 
 def plan_stimulus_join(

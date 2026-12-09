@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio.utils import reading_key
+from scanpath_studio.trial_picker import reading_key
 from tests.conftest import APP_SCRIPT, editor_key
 
 pytestmark = pytest.mark.timeout(180)
@@ -74,7 +74,7 @@ def _two_dataset_picker_app():
     import streamlit as st
 
     from scanpath_studio.annotations import OWNER_KEY
-    from scanpath_studio.utils import select_trial
+    from scanpath_studio.trial_picker import select_trial
 
     st.session_state[OWNER_KEY] = st.session_state.get("_test_dataset", "A")
     combos = pd.DataFrame(

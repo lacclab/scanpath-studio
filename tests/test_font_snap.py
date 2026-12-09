@@ -231,7 +231,8 @@ class TestAnAddedDatasetsFont:
         assert session["global_font_family"] == "'Courier New', monospace"
 
     def test_leaving_it_puts_the_previous_font_back(self, session):
-        from scanpath_studio.constants import DEMO_CHOICE, FONT_FAMILY
+        from scanpath_studio.constants import DEMO_CHOICE
+        from scanpath_studio.figure_style import FONT_FAMILY
 
         self._add(session, "Mine", "'Courier New', monospace")
         _seed(DEMO_CHOICE, _WORDS)
@@ -242,7 +243,7 @@ class TestAnAddedDatasetsFont:
         assert session["global_font_family"] == FONT_FAMILY
 
     def test_one_with_no_font_answer_draws_the_default(self, session):
-        from scanpath_studio.constants import FONT_FAMILY
+        from scanpath_studio.figure_style import FONT_FAMILY
 
         self._add(session, "Mine A", "'Courier New', monospace")
         self._add(session, "Old", None)

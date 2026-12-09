@@ -26,8 +26,8 @@ import streamlit as st
 from streamlit.runtime.scriptrunner import StopException
 
 from . import dialogs
-from .constants import ICONS
 from .crash_report import guarded
+from .icons import ICONS
 
 # Keep the buffer small: it lives in session_state and is re-rendered every run.
 _MAX_RECORDS = 500

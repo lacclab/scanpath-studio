@@ -14,7 +14,7 @@ from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from scanpath_studio import plots
-from scanpath_studio.constants import LEGEND_POSITIONS
+from scanpath_studio.figure_style import LEGEND_POSITIONS
 from scanpath_studio.plots import (
     apply_legend_layout,
     legend_spec_text,
@@ -469,7 +469,7 @@ class TestStoredValues:
 
     def test_the_two_lists_of_kinds_agree(self):
         from scanpath_studio import session_keys
-        from scanpath_studio.constants import LEGEND_KINDS
+        from scanpath_studio.figure_style import LEGEND_KINDS
 
         assert session_keys.LEGEND_KIND_NAMES == LEGEND_KINDS
 

@@ -37,7 +37,6 @@ from scanpath_studio.aggregation import (
     word_measure_vs_feature,
     word_rate_profile,
 )
-from scanpath_studio.constants import DEFAULT_MARKER_SIZE_RANGE
 from scanpath_studio.data import (
     correct_word_id_offset,
     derive_trial_index,
@@ -45,6 +44,7 @@ from scanpath_studio.data import (
     normalize,
 )
 from scanpath_studio.data_fields import TableKind
+from scanpath_studio.figure_style import DEFAULT_MARKER_SIZE_RANGE
 from tests.conftest import infer_fix_schema, infer_word_schema
 
 # Canvas/font args every analysis builder takes.

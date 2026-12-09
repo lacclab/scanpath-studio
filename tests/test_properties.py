@@ -26,6 +26,7 @@ from hypothesis import HealthCheck, assume, example, given, settings
 from hypothesis import strategies as st
 
 from scanpath_studio import (
+    aggregation,
     analysis_recipe,
     authoring,
     cohort_audit,
@@ -2933,3 +2934,37 @@ def test_a_head_of_no_rows_from_a_zip_of_several_files_gives_their_columns():
 def test_a_feather_head_of_one_record_batch_holds_its_rows_alone():
     source = _head_source([(12, frozenset())], "feather", labelled=False, batch=12)
     assert len(data.read_table(source(), nrows=3)) == 3
+
+
+@given(
+    st.lists(
+        st.lists(st.sampled_from(["a", "b", ""]), min_size=3, max_size=3),
+        min_size=1,
+        max_size=6,
+    )
+)
+def test_word_versions_partition_readings_into_agreeing_groups(seen):
+    """Every reading is in exactly one word version, and within a version no
+    word id shows two different words."""
+    rows = [
+        {
+            "participant_id": f"p{r}",
+            "trial_id": "t",
+            "text_id": "x",
+            "word_id": w,
+            "text": word,
+        }
+        for r, words in enumerate(seen)
+        for w, word in enumerate(words)
+    ]
+    frame = pd.DataFrame(rows)
+    versions = aggregation.word_versions(frame, "text_id", "x")
+    readings = [(f"p{r}", "t") for r in range(len(seen))]
+    if not versions:
+        versions = [tuple(readings)]
+    assert sorted(k for v in versions for k in v) == sorted(readings)
+    for version in versions:
+        members = {int(p[1:]) for p, _ in version}
+        for w in range(3):
+            shown = {seen[r][w] for r in members} - {""}
+            assert len(shown) <= 1

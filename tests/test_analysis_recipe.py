@@ -695,3 +695,28 @@ def test_downloaded_group_difference_replays_from_source_files(tmp_path, monkeyp
     saved.write_text(payload, encoding="utf-8")
     cli.main(["recipe", str(saved), "--words", str(path), "-o", str(out)])
     assert out.read_bytes() == expected
+
+
+def test_cohort_recipe_replays_the_word_version_it_names():
+    from scanpath_studio import run_analysis_recipe
+
+    words = pd.DataFrame(
+        {
+            "participant_id": ["01", "02", "03"],
+            "trial_id": ["t1", "t1", "t2"],
+            "text_id": ["story"] * 3,
+            "word_id": [1, 1, 1],
+            "text": ["yes", "yes", "no"],
+            "total_fixation_duration_ms": [100.0, 50.0, 15.0],
+        }
+    )
+    recipe = _cohort_recipe()
+    assert run_analysis_recipe(recipe, words).iloc[0]["value"] == 75
+    recipe["analysis"] = dict(
+        recipe["analysis"], word_version={"participant_id": "03", "trial_id": "t2"}
+    )
+    replayed = run_analysis_recipe(recipe, words).iloc[0]
+    assert (replayed["value"], replayed["word_text"]) == (15, "no")
+    recipe["analysis"]["word_version"] = {"participant_id": "09", "trial_id": "t9"}
+    with pytest.raises(ValueError, match="No word version"):
+        run_analysis_recipe(recipe, words)

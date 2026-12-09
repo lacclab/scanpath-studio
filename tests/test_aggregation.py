@@ -1878,3 +1878,76 @@ def test_difference_preserves_one_sided_and_conflicting_word_labels():
             "old",
             "revised",
         }
+
+
+def _answer_words():
+    """Three readers of one screen: word 1 is "yes" for two of them and "no"
+    for the third (answers drawn per reader); word 2 is "the" for all."""
+    return pd.DataFrame(
+        {
+            "participant_id": ["p1", "p1", "p2", "p2", "p3", "p3"],
+            "trial_id": ["t", "t", "t", "t", "t", "t"],
+            "text_id": ["story"] * 6,
+            "word_id": [1, 2, 1, 2, 1, 2],
+            "text": ["yes", "the", "yes", "the", "no", "the"],
+            "total_fixation_duration_ms": [100.0, 10.0, 200.0, 20.0, 900.0, 30.0],
+        }
+    )
+
+
+def test_word_versions_split_only_readers_who_saw_different_words():
+    words = _answer_words()
+    assert agg.word_versions(words, "text_id", "story") == [
+        (("p1", "t"), ("p2", "t")),
+        (("p3", "t"),),
+    ]
+    same = words.assign(text=words["text"].replace("no", "yes"))
+    assert agg.word_versions(same, "text_id", "story") == []
+    # A reading missing a word, or with a blank cell, disagrees with no one.
+    fewer = same.drop(index=5).assign(text=lambda f: f["text"].mask(f.index == 4))
+    assert agg.word_versions(fewer, "text_id", "story") == []
+
+
+def test_cohort_word_profile_pools_one_word_version():
+    words, tfd = _answer_words(), MEASURES["tfd"]
+    profile = agg.cohort_word_profile(words, "text_id", "story", tfd)
+    first = profile.set_index("word_id")
+    assert first.loc[1, ["value", "n", "word_text"]].tolist() == [150.0, 2, "yes"]
+    other = agg.word_versions(words, "text_id", "story")[1]
+    second = agg.cohort_word_profile(
+        words, "text_id", "story", tfd, version=other
+    ).set_index("word_id")
+    assert second.loc[1, ["value", "n", "word_text"]].tolist() == [900.0, 1, "no"]
+    pooled = agg.cohort_word_profile(
+        words, "text_id", "story", tfd, version=agg.ALL_READINGS
+    )
+    assert pooled.set_index("word_id").loc[1, "n"] == 3
+
+
+def test_group_word_difference_compares_one_shared_word_version():
+    words = _answer_words().assign(group=["a", "a", "b", "b", "b", "b"])
+    diff = agg.group_word_difference(
+        words,
+        "text_id",
+        "story",
+        MEASURES["tfd"],
+        {"group": ["a"]},
+        {"group": ["b"]},
+    ).set_index("word_id")
+    # Group b's "no" reader saw the other version, so b is p2 alone.
+    assert diff.loc[1, ["a", "b", "n_b", "word_text"]].tolist() == [100, 200, 1, "yes"]
+
+
+def test_a_reading_missing_a_disputed_word_joins_the_version_it_agrees_with():
+    words = pd.DataFrame(
+        {
+            "participant_id": ["p1", "p1", "p2", "p2", "p3", "p3", "p4", "p4"],
+            "trial_id": ["t"] * 8,
+            "text_id": ["story"] * 8,
+            "word_id": [1, 2] * 4,
+            "text": ["yes", "a", "yes", "a", "no", "b", "yes", ""],
+        }
+    )
+    expected = [(("p1", "t"), ("p2", "t"), ("p4", "t")), (("p3", "t"),)]
+    assert agg.word_versions(words, "text_id", "story") == expected
+    assert agg.word_versions(words.drop(index=7), "text_id", "story") == expected

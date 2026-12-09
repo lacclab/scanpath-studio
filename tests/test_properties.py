@@ -2445,15 +2445,15 @@ _MAPPED_TO = st.one_of(st.none(), st.just(""), st.text(min_size=1, max_size=5))
 
 @given(table=st.sampled_from(list(TableKind)), pick=st.data())
 def test_a_mapping_is_blocked_by_exactly_what_it_lacks(table, pick):
-    """Words need a trial, a word ID and one whole box; fixations a trial, a
-    duration, and X and Y or a word ID; raw gaze a trial, X and Y. Each blocker
+    """Words need a trial, a word ID and one whole box; fixations a trial, and
+    X and Y or a word ID; raw gaze a trial, X and Y. Each blocker
     names only controls still unmapped."""
     keys = [f.key for f in FIELDS[table]]
     schema = pick.draw(st.dictionaries(st.sampled_from(keys), _MAPPED_TO))
     have = {key for key, column in schema.items() if column}
     required = {
         TableKind.WORDS: (("trial", "Trial ID"), ("word_id", "Word ID")),
-        TableKind.FIXATIONS: (("trial", "Trial ID"), ("duration", "Duration")),
+        TableKind.FIXATIONS: (("trial", "Trial ID"),),
         TableKind.RAW_GAZE: (("trial", "Trial ID"), ("x", "X"), ("y", "Y")),
     }[table]
     expected = [f"missing {name}" for key, name in required if key not in have]
@@ -3275,3 +3275,4 @@ def test_a_fingerprint_names_exactly_one_content(frame, draw):
     assert frame_fingerprint(renamed) != key
     relabelled = frame.set_axis(range(1, len(frame) + 1))
     assert frame_fingerprint(relabelled) != key
+

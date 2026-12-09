@@ -2078,6 +2078,20 @@ class TestUnregisteredFramesAreHashedEachCall:
         with data_module.frames_held(df):
             assert frame_fingerprint(df) != first
 
+    def test_a_hold_that_ends_while_hashing_is_not_put_back(self, monkeypatch):
+        df = pd.DataFrame({"x": range(500)})
+        real = data_module._compute_frame_fingerprint
+
+        def ending(frame):
+            # Another call's hold of the same frame ends meanwhile.
+            data_module._STABLE_FINGERPRINTS.pop(id(frame), None)
+            return real(frame)
+
+        with data_module.frames_held(df):
+            monkeypatch.setattr(data_module, "_compute_frame_fingerprint", ending)
+            frame_fingerprint(df)
+            assert not data_module._known(df)
+
     def test_the_api_sees_durations_edited_in_place(self):
         from scanpath_studio import api
         from scanpath_studio.synthetic import load_synthetic_data

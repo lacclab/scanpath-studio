@@ -652,7 +652,10 @@ def frame_fingerprint(df: pd.DataFrame | None) -> tuple:
     value = _compute_frame_fingerprint(df)
     if stable is not None:
         with _STABLE_FINGERPRINTS_LOCK:
-            _STABLE_FINGERPRINTS[key] = (stable[0], value)
+            # Only while the entry is still the one read: a hold that ended
+            # meanwhile (`frames_held`) has taken it out for good.
+            if _STABLE_FINGERPRINTS.get(key) is stable:
+                _STABLE_FINGERPRINTS[key] = (stable[0], value)
     return value
 
 

@@ -15805,9 +15805,9 @@ def _harmonize_noting_join(
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """``harmonize_frames``, keeping its ``StimulusJoinWarning`` for the page.
 
-    ✅ Save changes runs in an ``on_click``, where a warning only reaches the
-    server's terminal; this parks its text under ``STIMULUS_JOIN_NOTICE_KEY``
-    instead. Any other warning is re-raised as it was. The columns
+    ✅ Save changes reruns as soon as it saves, so a warning would only reach
+    the server's terminal; this parks its text under
+    ``STIMULUS_JOIN_NOTICE_KEY`` for the next run instead. Any other warning is re-raised as it was. The columns
     whose values it changed (``data.Rewrite``) go into ``rewrites``."""
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -15881,15 +15881,34 @@ def raw_gaze_identity_problem(raw_gaze: pd.DataFrame, entry: dict) -> str | None
     return None
 
 
+#: Set by ✅ Save changes' click to the dataset it saves; the save itself runs
+#: at the foot of the editor (`render_dataset_editor_footer`, and
+#: `app._render_builtin_editor_footer` for a built-in source). Dropped whenever
+#: the editor is not on screen (`app.main`), so a request never outlives it.
+REMAP_SAVE_KEY = "_remap_save_requested"
+
+
+def request_remap_save(name: str) -> None:
+    """✅ Save changes' ``on_click``. A callback runs before the page is drawn,
+    when the mapping and setup captured are the previous run's, so a field
+    changed in the same message as the click would be lost; the save waits
+    for the foot of the editor, by which point this run has read every field.
+
+    A click that lands after the editor closed (a second click while the
+    first save reloads the dataset) records nothing."""
+    if st.session_state.get(DATASET_EDITOR_OPEN_KEY):
+        st.session_state[REMAP_SAVE_KEY] = name
+
+
 def _apply_remap() -> None:
     """Re-derive the active stored dataset's frames under the edited mapping and
-    overwrite the entry in place (the "Apply remapping" button's ``on_click``).
+    overwrite the entry in place, once ✅ Save changes has asked for it.
 
     Reads the per-table schemas captured during render in
     ``_remap_pending_schemas``; validates each present table; on success
     re-normalizes via ``data.remap_normalized_frame`` and recomputes the
     composite trial components. ``app.main``'s stored-dataset branch then
-    re-publishes the new frames + mapping on the rerun this callback triggers."""
+    re-publishes the new frames + mapping on the rerun that follows."""
     st.session_state.pop(STIMULUS_JOIN_NOTICE_KEY, None)
     active = _active_stored_dataset()
     if active is None:
@@ -15954,10 +15973,11 @@ def _apply_remap() -> None:
         except Exception as exc:
             # A complete mapping the data does not fit (a Screen ID that maps
             # to two screen orders in one trial, say). Reported on the screen
-            # like the added tables' failures below, never raised from this
-            # `on_click`; nothing is saved — `new_entry` is only written back
-            # at the end, so the tables remapped before this one stay as they
-            # were too — and the draft stays open to be corrected.
+            # like the added tables' failures below, never raised, which would
+            # cut the page off at the editor's foot; nothing is saved —
+            # `new_entry` is only written back at the end, so the tables
+            # remapped before this one stay as they were too — and the draft
+            # stays open to be corrected.
             from scanpath_studio.app import mapping_failure_problem
 
             st.session_state["_remap_problems"] = {
@@ -16020,8 +16040,8 @@ def _apply_remap() -> None:
         except Exception as exc:
             # The mapping is complete but the pipeline rejects the combination
             # (`app.mapping_failure_problem` names the usual causes). Reported
-            # like any other blocker rather than raised: this runs in an
-            # `on_click`, where an exception is a red traceback over the page.
+            # like any other blocker rather than raised: this runs at the
+            # editor's foot, where an exception is a red traceback over the page.
             from scanpath_studio.app import mapping_failure_problem
 
             st.session_state["_remap_problems"] = {
@@ -16062,8 +16082,8 @@ def _apply_remap() -> None:
                 rewrites,
             )
         except Exception as exc:
-            # Same reason as the added tables above: an `on_click` must report,
-            # not raise — e.g. a changed Trial/Screen pick whose parts no longer
+            # Same reason as the added tables above: the save must report, not
+            # raise — e.g. a changed Trial/Screen pick whose parts no longer
             # match the stored fixations (`validate_matching_parts`).
             from scanpath_studio.app import mapping_failure_problem
 
@@ -16625,11 +16645,10 @@ def _render_remap_fields(
         for index, field in enumerate(rest):
             pending[table].update(_cell(row[1 + index % 5], table, field))
     # What `_apply_remap` has to treat differently: these frames are raw, so
-    # they are *normalized* rather than remapped. Recorded here rather than
-    # recomputed there because the callback runs before the next render, when
-    # the uploader's own state is the only other witness — and that answers a
-    # subtly different question ("is a file attached") than this one ("was it
-    # mapped on the screen the user just pressed Save on").
+    # they are *normalized* rather than remapped. Recorded here, where the
+    # mapping rows are drawn, rather than read from the uploader there: its
+    # state answers a subtly different question ("is a file attached") than
+    # this one ("was it mapped on the screen the user just pressed Save on").
     st.session_state["_remap_added_tables"] = sorted(added)
     return pending
 
@@ -17644,8 +17663,12 @@ def render_dataset_editor_footer(host) -> None:
 
     active = _active_stored_dataset()
     if active is None:
+        # A built-in source's editor: its own footer carries out the request.
         return
     name, _stored = active
+    if st.session_state.pop(REMAP_SAVE_KEY, None) == name:
+        _apply_remap()
+        st.rerun()
     problems = st.session_state.get("_remap_problems") or {}
     box = host.container()
     divider_host = box.container(key="wizard_footer_divider_edit")
@@ -17682,7 +17705,8 @@ def render_dataset_editor_footer(host) -> None:
         f"{ICONS['confirm']} Save changes",
         type="primary",
         key=f"remap_apply_{name}",
-        on_click=_apply_remap,
+        on_click=request_remap_save,
+        args=(name,),
         width="stretch",
         help="Save every change on this screen and reload the dataset with them.",
     )

@@ -15,8 +15,8 @@ script is what holds them to it:
 
 ``check --base REF``
     Compares with the merge base of ``REF`` too, as a pull request is
-    checked. A stale Ruff entry fails only in a file the branch changes, since
-    Ruff's findings are per file; a stale baseline entry fails anywhere, since
+    checked. A stale Ruff entry fails only in a file the branch changes, or
+    one that no longer exists, since Ruff's findings are per file; a stale baseline entry fails anywhere, since
     a branch can fix a finding in a file it never touches by changing a type
     that file uses. And
 
@@ -644,22 +644,31 @@ def finding_key(finding: Mapping, scope: str) -> tuple[str, ...]:
 
 
 def new_findings(
-    before: Iterable[tuple[str, ...]],
-    now: Iterable[tuple[tuple[str, ...], str, bool]],
+    before: Iterable[tuple[str | None, tuple[str, ...]]],
+    now: Iterable[tuple[str, tuple[str, ...], str, bool]],
 ) -> list[str]:
     """The findings ``now`` holds beyond ``before``, as ``where`` strings.
-    ``now`` pairs each key with where it is and whether its line is one the
-    branch adds; of findings that share a key, the added ones are new first."""
-    counts = Counter(before)
-    grouped: dict[tuple[str, ...], list[tuple[bool, str]]] = {}
-    for key, where, added in now:
-        grouped.setdefault(key, []).append((added, where))
+
+    ``before`` pairs each base finding's key with its file, or with None when
+    its function is gone from that file at the head (moved, or its file
+    deleted): such a finding may match one anywhere; the rest match only in
+    their own file. ``now`` gives each head finding's file, key, where it is
+    and whether its line is one the branch adds; of findings that share a
+    file and key, the added ones are new first."""
+    local: Counter[tuple[str | None, tuple[str, ...]]] = Counter(before)
+    pooled: Counter[tuple[str, ...]] = Counter(
+        key for path, key in before if path is None
+    )
+    grouped: dict[tuple[str, tuple[str, ...]], list[tuple[bool, str]]] = {}
+    for path, key, where, added in now:
+        grouped.setdefault((path, key), []).append((added, where))
     problems = []
-    for key, found in grouped.items():
-        extra = len(found) - counts[key]
-        if extra > 0:
-            found.sort(key=lambda item: not item[0])
-            problems += [where for _, where in found[:extra]]
+    for (path, key), found in sorted(grouped.items()):
+        found.sort(key=lambda item: not item[0])
+        extra = max(0, len(found) - local[(path, key)])
+        taken = min(extra, pooled[key])
+        pooled[key] -= taken
+        problems += [where for _, where in found[: extra - taken]]
     return sorted(problems, key=_where_order)
 
 
@@ -744,6 +753,32 @@ def python_diff(merge_base: str) -> str:
     )
 
 
+def base_findings(
+    source_before: Mapping[str, tuple[str, str]],
+    names_now: set[tuple[str, str]],
+    debt: Mapping[str, Iterable[str]],
+    base_debt: Mapping[str, Iterable[str]],
+) -> list[tuple[str | None, tuple[str, ...]]]:
+    """The findings the debt hid at the base, each keyed and paired with its
+    file at the head, or with None when its function is no longer there.
+    ``source_before`` maps each file's head name to its base name and text;
+    ``names_now`` holds each ``(file, function)`` the head has, and
+    ``(file, "<module>")`` for each of its files."""
+    before: list[tuple[str | None, tuple[str, ...]]] = []
+    for path, (old, text) in source_before.items():
+        rules = base_debt.get(old) or debt.get(path, ())
+        if not rules:
+            continue
+        scope = scopes(text)
+        for finding in ruff_source(text, old):
+            if not hidden_by_debt(finding, rules):
+                continue
+            name = scope(finding["location"]["row"])
+            stays = (path, name) in names_now
+            before.append((path if stays else None, finding_key(finding, name)))
+    return before
+
+
 def check_new_code(
     debt: Mapping[str, Iterable[str]],
     merge_base: str,
@@ -755,33 +790,30 @@ def check_new_code(
     covers hold more of it than they did at ``merge_base``, read under that
     base's debt list (``base_debt``, by default ``debt``). Findings are
     matched by function, so code that only moves, between files too, or a
-    function only renamed, is not new; a copy is."""
+    function only renamed, is not new; a copy is. A base finding matches in
+    another file only when its function left its own."""
     files = parse_diff(diff)
-    if not any(new in debt and added for _, new, added in files):
+    # Lines a branch only removes can break a rule too (an argument left
+    # unused), so every debt file the diff covers is read.
+    if not any(new in debt for _, new, _ in files):
         return []
     base_debt = debt if base_debt is None else base_debt
-    before: list[tuple[str, ...]] = []
     source_now: dict[str, str] = {}
-    functions_before: dict[str, set[tuple[str, str]]] = {}
+    source_before: dict[str, tuple[str, str]] = {}  # path → (old name, text)
     for old, new, _ in files:
         if new and (ROOT / new).is_file():
             source_now[new] = (ROOT / new).read_text(encoding="utf-8")
-        text = git_show(merge_base, old) if old else None
-        if text is None:
-            continue
-        functions_before[new or old] = functions(text)
-        rules = base_debt.get(old) or debt.get(new or old, ())
-        if rules:
-            scope = scopes(text)
-            before += [
-                finding_key(f, scope(f["location"]["row"]))
-                for f in ruff_source(text, old)
-                if hidden_by_debt(f, rules)
-            ]
+        if old and (text := git_show(merge_base, old)) is not None:
+            source_before[new or old] = (old, text)
+    functions_now = {path: functions(text) for path, text in source_now.items()}
     renamed = renamed_functions(
-        functions_before,
-        {path: functions(text) for path, text in source_now.items()},
+        {path: functions(text) for path, (_, text) in source_before.items()},
+        functions_now,
     )
+    names_now = {
+        (path, name) for path, found in functions_now.items() for name, _ in found
+    } | {(path, "<module>") for path in source_now}
+    before = base_findings(source_before, names_now, debt, base_debt)
     # Every debt file the diff covers, shrunk ones too: a finding a file
     # still holds must not stay unmatched and excuse a new one elsewhere.
     heads = sorted(path for path in source_now if path in debt)
@@ -795,7 +827,8 @@ def check_new_code(
         name = scope_of[path](row)
         name = renamed.get((path, name), name)
         where = f"{path}:{row}: {finding['code']} {finding['message']}"
-        now.append((finding_key(finding, name), where, row in added.get(path, ())))
+        key = finding_key(finding, name)
+        now.append((path, key, where, row in added.get(path, ())))
     new = new_findings(before, now)
     if not new:
         return []

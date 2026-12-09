@@ -355,20 +355,32 @@ def test_a_finding_is_its_function_code_and_message():
 
 def test_a_finding_is_new_only_beyond_what_the_base_had():
     df = ("f", "ANN001", "`df`")
-    before = [df, ("g", "C901")]
+    before = [("a.py", df), ("a.py", ("g", "C901"))]
     now = [
-        (df, "a.py:9: ANN001 `df`", False),  # moved down: the same one
-        (("g", "C901"), "a.py:20: C901 g", True),  # an old function, rewritten
-        (("f", "ANN001", "`fig`"), "a.py:10: ANN001 `fig`", True),
-        (("h", "ANN001", "`df`"), "b.py:3: ANN001 `df`", True),
+        ("a.py", df, "a.py:9: ANN001 `df`", False),  # moved down: the same one
+        ("a.py", ("g", "C901"), "a.py:20: C901 g", True),  # an old function grown
+        ("a.py", ("f", "ANN001", "`fig`"), "a.py:10: ANN001 `fig`", True),
+        ("b.py", ("h", "ANN001", "`df`"), "b.py:3: ANN001 `df`", True),
     ]
     assert lint_debt.new_findings(before, now) == [
         "a.py:10: ANN001 `fig`",
         "b.py:3: ANN001 `df`",
     ]
     # Two where the base had one: the one on an added line is new.
-    twice = [(df, "a.py:4: ANN001 `df`", False), (df, "a.py:30: ANN001 `df`", True)]
-    assert lint_debt.new_findings([df], twice) == ["a.py:30: ANN001 `df`"]
+    twice = [
+        ("a.py", df, "a.py:4: ANN001 `df`", False),
+        ("a.py", df, "a.py:30: ANN001 `df`", True),
+    ]
+    assert lint_debt.new_findings([("a.py", df)], twice) == ["a.py:30: ANN001 `df`"]
+
+
+def test_a_finding_matches_in_another_file_only_once_its_function_left():
+    key = ("render", "C901")
+    elsewhere = [("b.py", key, "b.py:1: C901 render", True)]
+    # `render` is still in a.py at the head (fixed there): b.py's is new.
+    assert lint_debt.new_findings([("a.py", key)], elsewhere) == ["b.py:1: C901 render"]
+    # `render` left a.py (moved, or a.py deleted): b.py's is the same one.
+    assert lint_debt.new_findings([(None, key)], elsewhere) == []
 
 
 def test_a_rename_or_a_move_keeps_a_functions_name_but_a_copy_does_not():
@@ -482,10 +494,14 @@ def test_renamed_and_changed_files_keep_their_names_as_written(tmp_path, monkeyp
     assert lint_debt.changed_files(base) == {"a b.py", "ñ.py"}
 
 
+_FAKE_MAX_BRANCHES = 2
+
+
 def _fake_ruff(source: str, path: str) -> list[dict]:
     """The findings the debt check reads, from a few lines of AST: each
-    unannotated argument (ANN001) and missing return annotation (ANN201 or
-    ANN202). The check's glue is under test here, not Ruff's rules, and the
+    unannotated argument (ANN001), unused argument (ARG001), missing return
+    annotation (ANN201 or ANN202) and function with more than two ``if``
+    (C901). The check's glue is under test here, not Ruff's rules, and the
     test job installs no Ruff."""
     import ast
 
@@ -504,6 +520,28 @@ def _fake_ruff(source: str, path: str) -> list[dict]:
                         "location": {"row": arg.lineno},
                     }
                 )
+        used = {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
+        findings += [
+            {
+                "filename": path,
+                "code": "ARG001",
+                "message": f"Unused function argument: `{arg.arg}`",
+                "location": {"row": arg.lineno},
+            }
+            for arg in node.args.args
+            if arg.arg not in used
+        ]
+        branches = sum(isinstance(child, ast.If) for child in ast.walk(node))
+        if branches > _FAKE_MAX_BRANCHES:
+            findings.append(
+                {
+                    "filename": path,
+                    "code": "C901",
+                    "message": f"`{node.name}` is too complex "
+                    f"({branches} > {_FAKE_MAX_BRANCHES})",
+                    "location": {"row": node.lineno},
+                }
+            )
         if node.returns is None:
             private = node.name.startswith("_")
             findings.append(
@@ -535,20 +573,27 @@ def repo(tmp_path, monkeypatch):
     run("config", "user.name", "t")
     monkeypatch.setattr(lint_debt, "ROOT", tmp_path)
     monkeypatch.setattr(lint_debt, "ruff_source", _fake_ruff)
-    monkeypatch.setattr(
-        lint_debt,
-        "ruff_without_debt",
-        lambda paths: [
+
+    def ruff_without_debt(paths=(".",)) -> list[dict]:
+        files = (
+            sorted(p.name for p in tmp_path.glob("*.py"))
+            if tuple(paths) == (".",)
+            else paths
+        )
+        return [
             f
-            for path in paths
+            for path in files
             for f in _fake_ruff((tmp_path / path).read_text(encoding="utf-8"), path)
-        ],
-    )
+        ]
+
+    monkeypatch.setattr(lint_debt, "ruff_without_debt", ruff_without_debt)
 
     def write(files: dict[str, str | None], *, commit: bool = True) -> str:
         for name, text in files.items():
             if text is None:
                 run("rm", "-q", name)
+            elif text.startswith("mv "):
+                run("mv", text[3:], name)
             else:
                 (tmp_path / name).write_text(text, encoding="utf-8")
                 run("add", name)
@@ -621,4 +666,104 @@ def test_a_debt_entry_for_a_file_that_no_longer_exists_is_stale(repo):
     violations = [("a.py", "ANN001")]
     assert lint_debt.stale_entries(debt, violations, changed=set()) == [
         "moved_away.py: ANN no longer fires; delete it from the debt list."
+    ]
+
+
+_BRANCHY = (
+    "def compare(a: int) -> int:\n"
+    "    if a:\n        a += 1\n"
+    "    if a > 1:\n        a += 1\n"
+    "    if a > 2:\n        a += 1\n"
+    "    return a\n"
+)
+_PLAIN = "def compare(a: int) -> int:\n    return a\n"
+
+
+def test_a_function_fixed_in_one_file_excuses_none_added_in_another(repo):
+    debt = {"a.py": ["C901"], "b.py": ["C901"]}
+    base = repo({"a.py": _OTHER, "b.py": _BRANCHY})
+    repo({"a.py": _OTHER + "\n\n" + _BRANCHY, "b.py": _PLAIN}, commit=False)
+    assert [line.strip() for line in _new_code(debt, base)[1:]] == [
+        "a.py:5: C901 `compare` is too complex (3 > 2)"
+    ]
+
+
+def test_a_function_grown_past_a_cap_is_new_but_one_already_over_may_grow(repo):
+    debt = {"a.py": ["C901"]}
+    base = repo({"a.py": _BRANCHY.replace("    if a > 2:\n        a += 1\n", "")})
+    repo({"a.py": _BRANCHY}, commit=False)
+    assert len(_new_code(debt, base)) == 2
+    base = repo({"a.py": _BRANCHY})
+    repo(
+        {
+            "a.py": _BRANCHY.replace(
+                "    return a", "    if a > 3:\n        a += 1\n    return a"
+            )
+        },
+        commit=False,
+    )
+    assert _new_code(debt, base) == []
+
+
+def _pyproject(debt: dict[str, list[str]]) -> str:
+    table = "\n".join(f'"{path}" = {json.dumps(rules)}' for path, rules in debt.items())
+    return (
+        f"[tool.ruff.lint]\nselect = []\n\n[tool.ruff.lint.per-file-ignores]\n{table}\n"
+    )
+
+
+@pytest.fixture
+def checked(repo, monkeypatch):
+    """``check`` on the repository, with ty's half stood in for."""
+    monkeypatch.setattr(lint_debt, "check_baseline", lambda committed: [])
+    monkeypatch.setattr(lint_debt, "check_baseline_growth", lambda *a, **k: [])
+    return repo
+
+
+def test_the_check_reads_a_deleted_files_code_by_the_bases_list(checked):
+    base = checked(
+        {
+            "pyproject.toml": _pyproject({"a.py": ["ANN"], "gone.py": ["ANN"]}),
+            lint_debt.BASELINE: '{"files": {}}',
+            "a.py": _RENDER,
+            "gone.py": _RENDER.replace("render", "draw"),
+        }
+    )
+    checked(
+        {
+            "pyproject.toml": _pyproject({"a.py": ["ANN"]}),
+            "a.py": _RENDER + "\n\n" + _RENDER.replace("render", "draw"),
+            "gone.py": None,
+        }
+    )
+    assert lint_debt.check(base) == []
+
+
+def test_the_check_finds_a_renamed_files_entry_left_behind(checked):
+    base = checked(
+        {
+            "pyproject.toml": _pyproject({"old.py": ["ANN"]}),
+            lint_debt.BASELINE: '{"files": {}}',
+            "old.py": _RENDER,
+        }
+    )
+    checked(
+        {
+            "pyproject.toml": _pyproject({"old.py": ["ANN"], "new.py": ["ANN"]}),
+            "new.py": "mv old.py",
+        }
+    )
+    assert "old.py: ANN no longer fires; delete it from the debt list." in (
+        lint_debt.check(base)
+    )
+
+
+def test_a_line_removed_can_break_a_rule_too(repo):
+    """Deleting the only use of an argument leaves it unused: new, though
+    the branch adds no line to the file."""
+    debt = {"a.py": ["ANN", "ARG"]}
+    base = repo({"a.py": "def use(df) -> None:\n    print(df)\n    pass\n"})
+    repo({"a.py": "def use(df) -> None:\n    pass\n"}, commit=False)
+    assert [line.strip() for line in _new_code(debt, base)[1:]] == [
+        "a.py:1: ARG001 Unused function argument: `df`"
     ]

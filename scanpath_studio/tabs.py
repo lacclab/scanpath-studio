@@ -17836,12 +17836,6 @@ def _metadata_census_rows(
 _PREVIEW_CENSUS_KEY = "_remap_preview_census"
 
 
-def remap_reading_changes(frames, pending, annotations) -> pd.DataFrame:
-    """Distinct current and proposed reading keys of stored frames, including
-    merges, splits and unmatched notes (`reading_changes`)."""
-    return reading_changes(_reading_pairs(frames, pending), annotations)
-
-
 def _reading_pairs(frames: dict, pending: dict) -> pd.DataFrame:
     """Each stored frame's reading keys now and under the pending mapping, row
     by row — ``old_``/``new_`` participant and trial — once per pair."""

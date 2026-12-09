@@ -8,10 +8,9 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import aggregation as agg
-from scanpath_studio import cohort_audit, study_checks, trial_picker
+from scanpath_studio import cohort_audit, study_checks, tabs, trial_picker
 from scanpath_studio.data import filter_to_keys
 from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
-from scanpath_studio.tabs import remap_reading_changes
 from tests.conftest import APP_SCRIPT, editor_key, pin_view
 
 
@@ -289,9 +288,8 @@ def test_stimulus_revisions_and_remap_identify_the_concrete_readings():
         ("01", "c"): [("01", "c")],
     }
     assert versions == agg.stimulus_revisions(words.iloc[::-1], "text_id", "pilot")
-    changes = remap_reading_changes(
-        {"words": words},
-        {"words": {"trial": "passage"}},
+    changes = tabs.reading_changes(
+        tabs._reading_pairs({"words": words}, {"words": {"trial": "passage"}}),
         {("01", "b"): {"note": "pilot note"}},
     )
     assert changes.change.to_list() == ["Merged"] * 3

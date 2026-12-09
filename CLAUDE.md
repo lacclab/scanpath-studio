@@ -70,7 +70,7 @@ uv run scanpath-studio                                      # the app, on 127.0.
   `annotations.json`, CLI flags and scripts calling `api.py`, export formats.
   Before changing one, work out what breaks for an existing user and say so in
   the PR. Keep it working when that is cheap — a settings-file migration
-  (`PLOT_CONFIG_SCHEMA_VERSION` + `url_state._PLOT_CONFIG_MIGRATIONS`), an old
+  (`PLOT_CONFIG_SCHEMA_VERSION` + `settings_document.MIGRATIONS`), an old
   URL value read as its new one, a deprecated alias for a CLI flag or API
   parameter. When it isn't worth the cost, break it on purpose and say so in the
   changelog fragment (`changed` / `removed`). Old code nothing a user saved or

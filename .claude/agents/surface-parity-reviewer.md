@@ -42,9 +42,12 @@ figure option has a `code_snippet` emitter (`tests/test_render_every_option.py`)
   params, or saved-config keys (they are a wire format — old share links and
   configs must keep working). Cross-check `session_keys.py` and
   `tests/test_session_key_contract.py` if keys changed.
-- `PLOT_CONFIG_SCHEMA_VERSION` bumped + a `_PLOT_CONFIG_MIGRATIONS` entry registered
-  if the saved-config layout changed shape (absent-tolerated additions are
-  fine without a bump).
+- `session_keys.PLOT_CONFIG_SCHEMA_VERSION` bumped + a `settings_document.MIGRATIONS`
+  entry registered if the saved-config layout changed shape (absent-tolerated
+  additions are fine without a bump). `tests/test_wire_golden.py` and
+  `tests/test_saved_state_contract.py` decide whether released files still
+  restore; your part is whether the change *should* break one, and whether
+  the changelog says so.
 
 ## 3. Render-path invariants
 

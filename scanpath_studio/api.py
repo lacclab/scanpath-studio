@@ -3964,7 +3964,8 @@ def compare_scanpaths(
     Two datasets can hold the same ``(participant_id, trial_id)``, so B's participant
     IDs are prefixed with ``dataset_b`` inside the merged frames. Without that, the
     figure could draw the wrong reading, or rows of both mixed into one. The frames you
-    pass in are not modified, and only the trace labels show the prefix.
+    pass in are not modified; the prefix shows only inside the figure, in B's trace
+    labels and in a ``participant_id`` hover field.
 
     **Numeric axes.** Set ``x_field`` and ``y_field`` to compare index, position,
     duration or other numeric fields on matching ranges: both readings in one

@@ -483,7 +483,6 @@ class ExportOptions:
 class ExportProgress:
     total_trials: int
     finished_trials: int = 0
-    bytes_written: int = 0
     errors: list[str] = field(default_factory=list)
     # What the build produced, for the summary under it — every file in
     # the zip, and the figure files (combined figures and per-layer files)
@@ -1289,7 +1288,7 @@ def _write_table(
     *,
     dictionary: CsvDictionary | None = None,
     table: str | None = None,
-) -> int:
+) -> None:
     # The pipeline's bookkeeping columns stay out of what is shared.
     df = strip_local_paths(shareable_frame(df, table=table))
     # And the columns the user's file named go out under those names.
@@ -1303,7 +1302,7 @@ def _write_table(
         df.to_parquet(buf, index=False)
         data = buf.getvalue()
         zf.writestr(path, data)
-        return len(data)
+        return
     # csv.writer sends complete rows to the member. Only a chunk of converted
     # values is kept in memory, even for a multi-gigabyte gaze table. A bare
     # name would date the member 1980-01-01; writestr dates the others now.
@@ -1316,7 +1315,6 @@ def _write_table(
         df.to_csv(text, index=False, chunksize=5000)
     if dictionary is not None:
         dictionary.record(path, canonical, df)
-    return zf.getinfo(path).file_size
 
 
 def _write_figure_file(zf: zipfile.ZipFile, path: str, data: bytes, fmt: str) -> None:
@@ -3811,7 +3809,6 @@ def write_bundle(
                             fmt=fmt,
                             dimensions=_print_dimensions(options, fmt, out_w, out_h),
                         )
-                        progress.bytes_written += len(data)
                         progress.figures_written += 1
 
                 if layer_formats and fig is not None:
@@ -3860,7 +3857,6 @@ def write_bundle(
                                         options, fmt, out_w, out_h
                                     ),
                                 )
-                                progress.bytes_written += len(data)
                                 progress.figures_written += 1
 
             if options.include_plot_config and not combo.get(_UNASSIGNED):
@@ -3899,7 +3895,6 @@ def write_bundle(
                 path = _path("plot_config", "json")
                 zf.writestr(path, data)
                 _inventory(path, "plot_config", "written", unit_ids)
-                progress.bytes_written += len(data)
 
             # The word table *is* the measures table — it carries
             # what the dataset brought, and nothing is computed. A trial with no
@@ -3958,7 +3953,7 @@ def write_bundle(
                 for fmt in options.table_formats():
                     for artifact, table in tables.items():
                         path = _path(artifact, fmt)
-                        progress.bytes_written += _write_table(
+                        _write_table(
                             zf,
                             path,
                             table,
@@ -4000,7 +3995,7 @@ def write_bundle(
     for fmt in options.table_formats():
         for artifact, table in stacked.items():
             path = members.own(f"aggregate/all_{artifact}.{fmt}")
-            progress.bytes_written += _write_table(
+            _write_table(
                 zf,
                 path,
                 table,
@@ -4022,7 +4017,7 @@ def write_bundle(
             continue
         for fmt in options.table_formats():
             path = members.own(f"metadata/{grain.plural}.{fmt}")
-            progress.bytes_written += _write_table(
+            _write_table(
                 zf, path, frame, fmt, dictionary=csv_dictionary, table="metadata"
             )
             _inventory(path, f"{grain}_metadata", "written")
@@ -4037,7 +4032,6 @@ def write_bundle(
         path = members.own("annotations.json")
         zf.writestr(path, data)
         _inventory(path, "annotations", "written")
-        progress.bytes_written += len(data)
     emit_status(
         status_callback,
         ExportStage.FINALIZING,

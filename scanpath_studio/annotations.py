@@ -145,8 +145,16 @@ def serialize(store: dict[Key, Entry], *, dataset: str | None = None) -> str:
 
 
 def _json_document(text: str | bytes) -> object:
-    """Accept exported bytes or text a caller has already decoded."""
-    return json.loads(text.removeprefix("\ufeff") if isinstance(text, str) else text)
+    """Accept exported bytes or text a caller has already decoded.
+
+    Raises ``ValueError`` for anything that is not JSON, nesting too deep for
+    `json.loads` to read included."""
+    try:
+        return json.loads(
+            text.removeprefix("\ufeff") if isinstance(text, str) else text
+        )
+    except RecursionError:
+        raise ValueError("the JSON is nested too deeply to read") from None
 
 
 def file_dataset(text: str | bytes) -> str | None:

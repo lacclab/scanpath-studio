@@ -550,6 +550,8 @@ What else fails when a surface is missed:
 - `tests/test_wire_golden.py`: a released link, settings file or cache, or a
   captured annotations file, designs file or recipe, that no longer restores,
   or an export bundle whose files or columns changed;
+- `tests/test_parser_fuzz.py`: a reader of a link or a user's file that fails
+  with anything but a `ValueError`;
 - `tests/test_shape_matrix.py`: a data shape that misses a surface.
 
 ## Gotchas

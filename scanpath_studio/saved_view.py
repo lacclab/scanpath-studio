@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import warnings
 from collections.abc import Mapping
@@ -234,6 +235,14 @@ def _object(value: object, name: str) -> dict[str, Any]:
     return value
 
 
+def _number(value: object, name: str) -> float:
+    """A saved option that must be a number, as ``float`` reads it."""
+    if isinstance(value, (int, float, str)):
+        with contextlib.suppress(ValueError):
+            return float(value)
+    raise ValueError(f"The settings file's {name} must be a number.")
+
+
 def _window(selection: Mapping[str, object]) -> tuple[int, int] | None:
     window = selection.get("fixation_window")
     return fixation_window(window) if window is not None else None
@@ -401,11 +410,14 @@ def read_view(
     animate: bool = False,
 ) -> SavedView:
     """Decode an app or bundle settings file without opening any referenced data."""
-    payload = (
-        json.loads(Path(settings).read_bytes())
-        if isinstance(settings, (str, Path))
-        else settings
-    )
+    try:
+        payload = (
+            json.loads(Path(settings).read_bytes())
+            if isinstance(settings, (str, Path))
+            else settings
+        )
+    except RecursionError:
+        raise ValueError("The settings file is nested too deeply to read.") from None
     notes: list[str] = []
     document = read_document(payload, notes)
     for note in notes:
@@ -489,7 +501,7 @@ def read_view(
             if options.get(f"show_{name}", False)
         },
         image_alignment={
-            key: float(options[key])
+            key: _number(options[key], key)
             for key, default in (
                 ("stimulus_image_scale", 1),
                 ("stimulus_image_offset_x", 0),
@@ -525,5 +537,5 @@ def read_view(
         else str(algorithm),
         drift_connectors=bool(options.get("drift_connectors")),
         autoplay=bool(options.get("autoplay", True)),
-        playback_speed=float(options.get("playback_speed", 1.0)),
+        playback_speed=_number(options.get("playback_speed", 1.0), "playback_speed"),
     )

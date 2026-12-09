@@ -2496,7 +2496,7 @@ def _restore_plot_config(
     symbol = coloring.get("fixation_symbol")
     if symbol is not None:
         put_valid(
-            symbol in FIXATION_SYMBOLS,
+            isinstance(symbol, str) and symbol in FIXATION_SYMBOLS,
             "global_fixation_symbol",
             symbol,
             "fixation marker shape",
@@ -2600,7 +2600,8 @@ def _restore_plot_config(
             put("global_marker_size_range", (min(lo, hi), max(lo, hi)))
     if "marker_size_scale" in sizing:
         put_valid(
-            sizing["marker_size_scale"] in MARKER_SIZE_SCALES,
+            isinstance(sizing["marker_size_scale"], str)
+            and sizing["marker_size_scale"] in MARKER_SIZE_SCALES,
             "global_marker_size_scale",
             sizing["marker_size_scale"],
             "marker size scale",
@@ -2913,7 +2914,7 @@ def _restore_plot_config(
                 except (TypeError, ValueError):
                     pass
             sym = spec.get("symbol")
-            if sym in FIXATION_FLAG_MARKERS:
+            if isinstance(sym, str) and sym in FIXATION_FLAG_MARKERS:
                 put(f"global_fixclass_{cat}_symbol", sym)
             col = spec.get("color")
             if isinstance(col, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", col):

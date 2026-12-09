@@ -305,27 +305,22 @@ def _scan_lines(lines: list[str]):
     """The facts pymovements does not keep: each EFIX line's position and
     duration, the START / END lines, the eyes each START line records (in
     order, each set once) and what the ``PUPIL`` line says the samples' pupil
-    values measure (``"area"`` / ``"diameter"``)."""
+    values measure (``"area"`` / ``"diameter"``).
+
+    Raises ``ValueError`` naming an ``EFIX``, ``START`` or ``END`` line that
+    lacks the fields it is read for, or holds no number where one is."""
     efix: dict[tuple[str, int], tuple[int, float, float]] = {}
     order: list[tuple[str, int]] = []
     eyes: list[tuple[str, ...]] = []
     pupil: str | None = None
     for line in lines:
-        if line.startswith("EFIX"):
-            f = line.split()
-            efix[(f[1], int(f[2]))] = (int(f[4]), float(f[5]), float(f[6]))
-        elif line.startswith("START"):
-            f = line.split()
-            time = int(f[1])
-            order.append(("start", time))
-            recorded = tuple(
-                _EYE_LETTER[t.lower()] for t in f[2:] if t.lower() in _EYE_LETTER
-            )
-            if recorded and recorded not in eyes:
-                eyes.append(recorded)
-        elif line.startswith("END"):
-            f = line.split()
-            order.append(("end", int(f[1])))
+        if line.startswith(("EFIX", "START", "END")):
+            try:
+                _scan_event_line(line, efix, order, eyes)
+            except (IndexError, ValueError):
+                raise ValueError(
+                    f"The ASC file has a line that cannot be read: {line.strip()[:80]!r}"
+                ) from None
         elif pupil is None and line.startswith("PUPIL"):
             f = line.split()
             if len(f) > 1 and f[1].lower() in ("area", "diameter"):
@@ -343,6 +338,27 @@ def _scan_lines(lines: list[str]):
     if open_start is not None:
         blocks.append((open_start, None))
     return efix, blocks, eyes, pupil
+
+
+def _scan_event_line(
+    line: str,
+    efix: dict[tuple[str, int], tuple[int, float, float]],
+    order: list[tuple[str, int]],
+    eyes: list[tuple[str, ...]],
+) -> None:
+    """Read one ``EFIX``, ``START`` or ``END`` line into `_scan_lines`' tables."""
+    f = line.split()
+    if line.startswith("EFIX"):
+        efix[(f[1], int(f[2]))] = (int(f[4]), float(f[5]), float(f[6]))
+    elif line.startswith("START"):
+        order.append(("start", int(f[1])))
+        recorded = tuple(
+            _EYE_LETTER[t.lower()] for t in f[2:] if t.lower() in _EYE_LETTER
+        )
+        if recorded and recorded not in eyes:
+            eyes.append(recorded)
+    else:
+        order.append(("end", int(f[1])))
 
 
 def _fixation_frame(events, efix) -> pd.DataFrame:
@@ -415,7 +431,9 @@ def _sample_frame(frame, eyes: tuple[str, ...]) -> pd.DataFrame:
 
 def read_asc(path: Path, *, samples: bool = False) -> AscRecording:
     """Read an EyeLink ASC file: its fixation events, messages, recording blocks
-    and display size, and with ``samples`` its raw gaze samples."""
+    and display size, and with ``samples`` its raw gaze samples.
+
+    Raises ``ValueError`` for an event line it cannot read (`_scan_lines`)."""
     _require_enabled("read_asc")
     path = Path(path)
     lines = _asc_lines(path, samples=samples)

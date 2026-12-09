@@ -218,11 +218,11 @@ class TestTheBlur:
 
 
 def test_a_link_names_one_of_the_two_heatmap_styles():
-    from scanpath_studio.url_state import _parse_heatmap_style
+    from scanpath_studio.settings_kinds import read_text
 
-    assert _parse_heatmap_style("Smoothed") == "Smoothed"
-    assert _parse_heatmap_style("Word boxes") == "Word boxes"
+    assert read_text("global_heatmap_style", "Smoothed") == "Smoothed"
+    assert read_text("global_heatmap_style", "Word boxes") == "Word boxes"
     with pytest.raises(ValueError):
-        _parse_heatmap_style("Duration mass")
+        read_text("global_heatmap_style", "Duration mass")
     with pytest.raises(ValueError):
-        _parse_heatmap_style("Contours")
+        read_text("global_heatmap_style", "Contours")

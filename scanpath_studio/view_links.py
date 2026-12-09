@@ -346,28 +346,31 @@ def options_state(options: Mapping[str, Any]) -> dict[str, Any]:
 
 def _check_link_values(params: Mapping[str, str]) -> None:
     """Refuse a value the app would ignore or clamp when it reads the link."""
-    from . import url_state as us
+    from .settings_kinds import (
+        _MAX_LINK_VALUE_CHARS,
+        BOUNDS,
+        LINK_PARAMS,
+        read_link_value,
+    )
+    from .url_state import _shown_link_value
 
     for param, raw in params.items():
         name = LINK_ALIASES.get(param, param)
-        if len(str(raw)) > us._MAX_LINK_VALUE_CHARS:
+        if len(str(raw)) > _MAX_LINK_VALUE_CHARS:
             raise ValueError(
                 f"{name} is {len(str(raw)):,} characters long; the app reads at "
-                f"most {us._MAX_LINK_VALUE_CHARS:,} from a link."
+                f"most {_MAX_LINK_VALUE_CHARS:,} from a link."
             )
-        if param not in us._URL_PRESETS:
+        if param not in LINK_PARAMS:
             continue
-        state_key, coerce = us._URL_PRESETS[param]
         try:
-            value = coerce(raw)
-            if value is not None and state_key in us._CHOICE_STATE_PARSERS:
-                value = us._CHOICE_STATE_PARSERS[state_key](value)
+            state_key, value, clamped = read_link_value(param, raw)
         except (ValueError, TypeError, OverflowError) as exc:
             raise ValueError(
-                f"The app can't read {name}={us._shown_link_value(raw)}: {exc}"
+                f"The app can't read {name}={_shown_link_value(raw)}: {exc}"
             ) from exc
-        if us._clamp_url_value(state_key, value) != value:
-            lo, hi = us._URL_BOUNDED[state_key]
+        if clamped != value:
+            lo, hi = BOUNDS[state_key]
             raise ValueError(f"{name}={raw} is outside the app's range {lo}–{hi}.")
 
 

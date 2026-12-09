@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio.url_state import _strip_markup
+from scanpath_studio.settings_kinds import strip_markup
 from tests.conftest import APP_SCRIPT
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -36,7 +36,7 @@ _PHISH = (
     ],
 )
 def test_strip_markup(raw, clean):
-    assert _strip_markup(raw) == clean
+    assert strip_markup(raw) == clean
 
 
 def _link_app():

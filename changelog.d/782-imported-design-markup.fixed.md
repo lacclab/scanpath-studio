@@ -1,0 +1,1 @@
+Figure text in an imported presets file (title, caption, Illustration label and legend labels) loses its markup, as a link's and a settings file's does, so a shared file cannot put a working link into your figure.

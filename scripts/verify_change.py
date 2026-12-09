@@ -44,7 +44,7 @@ def _check_app(
     from streamlit.testing.v1 import AppTest
 
     from scanpath_studio.constants import _VIEW_CORPUS, _VIEW_DATA, _VIEW_SCANPATH
-    from scanpath_studio.url_state import _URL_PRESETS
+    from scanpath_studio.settings_kinds import read_link_value
 
     results = []
     for view in (_VIEW_SCANPATH, _VIEW_CORPUS, _VIEW_DATA):
@@ -69,9 +69,8 @@ def _check_app(
         results.append((f"app: {view}", ok, detail))
         if view == _VIEW_SCANPATH:
             for param, raw in (options or {}).items():
-                key, parse = _URL_PRESETS[param]
                 try:
-                    expected = parse(raw)
+                    key, _value, expected = read_link_value(param, raw)
                 except (TypeError, ValueError, OverflowError) as exc:
                     results.append((f"app option: {param}", False, str(exc)))
                     continue

@@ -85,30 +85,30 @@ def _assert_frozen(actual: set, frozen: frozenset, *, what: str, where: str) -> 
 # ---------------------------------------------------------------------------
 def test_url_preset_params_match_frozen_list():
     """Every ``?param=`` a deep link can carry is pinned (and only those)."""
-    from scanpath_studio.url_state import _URL_PRESETS
+    from scanpath_studio.settings_kinds import LINK_PARAMS
 
     _assert_frozen(
-        set(_URL_PRESETS),
+        set(LINK_PARAMS),
         sk.URL_PRESET_PARAMS,
         what="URL deep-link params",
-        where="url_state._URL_PRESETS",
+        where="settings_kinds.LINK_PARAMS",
     )
 
 
 def test_url_preset_state_keys_match_frozen_list():
     """And every session key those params write is pinned."""
     _assert_frozen(
-        {state for state, _coerce in _url_preset_targets()},
+        set(_url_preset_targets()),
         frozenset(sk.SHARE_PARAMS.values()),
         what="session keys seeded by a deep link",
-        where="url_state._URL_PRESETS",
+        where="settings_kinds.LINK_PARAMS",
     )
 
 
 def _url_preset_targets():
-    from scanpath_studio.url_state import _URL_PRESETS
+    from scanpath_studio.settings_kinds import LINK_PARAMS
 
-    return list(_URL_PRESETS.values())
+    return list(LINK_PARAMS.values())
 
 
 @pytest.mark.parametrize(
@@ -165,10 +165,10 @@ def test_each_renamed_key_moves_to_a_current_control():
 def test_url_bounded_state_keys_frozen():
     """The clamped (slider/number_input-backed) deep-link targets are pinned.
 
-    A key that drops out of ``_URL_BOUNDED`` stops being clamped, and a
+    A key that drops out of ``BOUNDS`` stops being clamped, and a
     hand-crafted out-of-range link then crashes the widget on render.
     """
-    from scanpath_studio.url_state import _URL_BOUNDED
+    from scanpath_studio.settings_kinds import BOUNDS
 
     groups = _released_fields()
     numeric = {
@@ -185,10 +185,10 @@ def test_url_bounded_state_keys_frozen():
         "single_playback_speed",
     }
     _assert_frozen(
-        set(_URL_BOUNDED),
+        set(BOUNDS),
         frozenset(numeric - data_or_choice),
         what="URL-clamped session keys",
-        where="url_state._URL_BOUNDED",
+        where="settings_kinds.BOUNDS",
     )
 
 
@@ -344,9 +344,15 @@ def test_deep_link_seeds_frozen_state_keys():
         sk.COMPARE_STIMULUS_PARAM: "B",
     }
     # Colours are read as `#rrggbb` only, so a placeholder is rejected.
-    from scanpath_studio.url_state import _SHARE_COLOR_PARAMS
+    from scanpath_studio.settings_kinds import LINK_PARAMS, SETTINGS, Color
 
-    validated.update({param: "#123456" for param in _SHARE_COLOR_PARAMS})
+    validated.update(
+        {
+            param: "#123456"
+            for param, key in LINK_PARAMS.items()
+            if isinstance(SETTINGS[key], Color)
+        }
+    )
     # These figure settings are closed vocabularies too.
     validated["fixation_colorbar_orientation"] = "Horizontal"
     validated["heatmap_style"] = "Smoothed"
@@ -390,14 +396,14 @@ def test_deep_link_seeds_frozen_state_keys():
         )
     # Each number inside its control's range: one outside it is clamped with
     # a notice, which would fail the empty-warnings check below.
-    from scanpath_studio.url_state import _URL_PRESETS, _clamp_url_value
+    from scanpath_studio.settings_kinds import clamp
 
     for param in sk.SHARE_INT_PARAMS:
-        query[param] = str(_clamp_url_value(_URL_PRESETS[param][0], 50))
+        query[param] = str(clamp(LINK_PARAMS[param], 50))
     for param in sk.SHARE_FLOAT_PARAMS:
-        query[param] = str(_clamp_url_value(_URL_PRESETS[param][0], 1.0))
+        query[param] = str(clamp(LINK_PARAMS[param], 1.0))
     for param in (*sk.SHARE_INT_RANGE_PARAMS, *sk.SHARE_FLOAT_RANGE_PARAMS):
-        lo, hi = _clamp_url_value(_URL_PRESETS[param][0], (5, 10))
+        lo, hi = clamp(LINK_PARAMS[param], (5, 10))
         query[param] = f"{lo},{max(hi, lo + 1)}"
 
     at = AppTest.from_function(_deep_link_app)

@@ -1,0 +1,820 @@
+"""What each saved setting is, and the one reader every way in shares.
+
+A session key that holds a setting has one `Setting` in `SETTINGS`: a toggle,
+a colour, a closed choice, a bounded number, a range… From it follow how a
+link's text is read (`read_text`, `read_link_value`), how a link's number is
+held to its control's range (`clamp`), and how a value from a settings file, a
+design or the recovery cache is checked before it is seeded
+(`sanitize_session_value`). Figure options take their kind, bounds and
+choices from `figure_fields.FIELDS`; the table spells out only the editor's
+own controls and the options whose control differs from the figure option.
+
+`LINK_PARAMS` maps every param a link can carry to the session key it sets,
+in the order a link is read: when two params set one key, the first wins.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from enum import Enum
+from types import MappingProxyType
+from typing import cast
+
+from . import figure_fields as ff
+from .column_names import json_field_list, split_field_list
+from .controls import _ALIGN_OPTIONS, BG_CHOICES
+from .export import PRINT_DPI_BOUNDS, PRINT_WIDTH_BOUNDS
+from .figure_style import (
+    COLORSCALES,
+    CROP_MARGIN_BOUNDS,
+    CUSTOM_PALETTE,
+    FIXATION_FLAG_CATEGORIES,
+    FIXATION_FLAG_MARKERS,
+    FIXATION_FLAG_MODES,
+    FIXATION_FLAG_THRESHOLD_BOUNDS,
+    HEATMAP_SIGMA_BOUNDS,
+    LEGEND_ARRANGEMENTS,
+    MARKER_DURATION_BOUNDS,
+    NO_SACCADE_TYPES,
+    ORDER_FONT_SIZE_BOUNDS,
+    PALETTES,
+    SACCADE_CLASS_EDITABLE,
+    SACCADE_CLASS_ORDER,
+    SACCADE_DASH_OPTIONS,
+    SNAP_POSITION_BOUNDS,
+    STIMULUS_IMAGE_OFFSET_BOUNDS,
+    canonical_legend_position,
+)
+from .link_fields import LINK_FIELDS, LinkField, WireType
+from .session_keys import LEGEND_PARAMS
+from .settings_document import LAYER_STATE_KEYS
+
+#: The spellings a link's on/off param is read as, case-insensitively. Share
+#: writes ``1`` / ``0``; the rest are the obvious hand-typed synonyms. Anything
+#: else raises, so ``?show_heatmap=maybe`` is reported, not read as on.
+_LINK_TRUE = frozenset({"1", "true", "yes", "on"})
+_LINK_FALSE = frozenset({"0", "false", "no", "off"})
+
+#: The longest figure text (title, caption, Illustration label, legend label) a
+#: link may carry, and the longest value any other param may. Far beyond
+#: anything a figure shows; a longer value is a mangled or hostile link.
+_MAX_LINK_TEXT_CHARS = 500
+_MAX_LINK_VALUE_CHARS = 2000
+
+#: The exact option spellings the two compare `st.segmented_control`s hold.
+#: A segmented control raises when session state carries a value outside its
+#: options, so a link's spelling has to be checked before it is seeded.
+_COMPARE_LAYOUT_OPTIONS = ("Overlay", "Side by side", "Stacked")
+_COMPARE_STIMULUS_OPTIONS = ("Both", "A", "B")
+
+# Widget bounds of the recording setup and the marker sizes, mirrored from
+# `app.render_canvas_controls` and the rail's sliders.
+_CANVAS_BOUNDS = (100, 10000)
+_FONT_BOUNDS = (6, 72)
+_MARKER_BOUNDS = (4, 40)
+
+#: The one colour spelling every `st.color_picker` holds and every figure
+#: builder accepts. The saved-config reader and the deep link both check
+#: colours against it.
+_HEX_COLOR = re.compile(r"#[0-9A-Fa-f]{6}")
+
+#: A markup tag: `<` + a letter (or `/` + a letter) up to the next `>`. Plotly
+#: draws a small HTML subset in a figure's title and caption, and `<a href>` in
+#: it is a working link. Requiring a letter after `<` keeps a literal `<->` or
+#: `a < b` in a title intact.
+_MARKUP_TAG = re.compile(
+    r"</?(?:a|b|br|em|i|s|sub|sup|span|strong|u|img|iframe|script|style|svg)"
+    r"(?=[\s/>])[^<>]*>",
+    re.IGNORECASE,
+)
+
+
+def _coerce_bool(v: object) -> bool:
+    text = str(v).strip().lower()
+    if text in _LINK_TRUE:
+        return True
+    if text in _LINK_FALSE:
+        return False
+    raise ValueError(f"not an on/off value: {v!r}")
+
+
+def _parse_finite_float(v: object) -> float:
+    """A number, raising on ``nan``, ``inf`` and anything that overflows to it
+    (``1e309``) — no widget or figure can hold one."""
+    number = float(str(v).strip())
+    if not math.isfinite(number):
+        raise ValueError(f"not a finite number: {v!r}")
+    return number
+
+
+def _parse_int(v: object) -> int:
+    """A whole number; ``12.0`` reads as 12, ``12.5`` and non-finite values raise."""
+    number = _parse_finite_float(v)
+    if number != int(number):
+        raise ValueError(f"not a whole number: {v!r}")
+    return int(number)
+
+
+def _parse_pair(v: object, parse: Callable[[str], float]) -> tuple[float, float]:
+    parts = str(v).split(",")
+    if len(parts) != 2:
+        raise ValueError(f"not a lo,hi pair: {v!r}")
+    a, b = (parse(x) for x in parts)
+    return (min(a, b), max(a, b))
+
+
+def _parse_int_range(v: object) -> tuple[float, float]:
+    return _parse_pair(v, lambda x: int(_parse_finite_float(x)))
+
+
+def _parse_float_range(v: object) -> tuple[float, float]:
+    return _parse_pair(v, _parse_finite_float)
+
+
+def _parse_fixation_window(value: str) -> tuple[int, int]:
+    # Released links accept either order for the two positive endpoints.
+    return ff.fixation_window(value.split(","), order_bounds=True)
+
+
+def _parse_saccade_classes(v: object) -> list[str]:
+    """The saccade reading-class filter carried by a Share link.
+
+    Comma-separated class names (``regression,return_sweep``). An unknown name
+    raises, so a link written against a build with different classes surfaces the
+    reader's "Ignored the link's invalid …" warning instead of quietly showing a figure
+    with the wrong saccades in it. The result is ordered by
+    ``SACCADE_CLASS_ORDER`` to match what the multiselect writes.
+    """
+    names = [part.strip() for part in str(v).split(",") if part.strip()]
+    if names == [NO_SACCADE_TYPES]:
+        return names
+    unknown = [n for n in names if n not in SACCADE_CLASS_ORDER]
+    if unknown:
+        raise ValueError(f"unknown saccade class: {', '.join(unknown)}")
+    return [cls for cls in SACCADE_CLASS_ORDER if cls in set(names)]
+
+
+def _saccade_classes_value(value: object) -> list[str]:
+    """A stored class filter: the multiselect's list, or a link's text."""
+    if isinstance(value, (list, tuple)):
+        value = ",".join(str(item) for item in value)
+    return _parse_saccade_classes(value)
+
+
+def _parse_hex_color(v: object) -> str:
+    """A colour param → ``#rrggbb``, raising on anything else.
+
+    A colour reaches Plotly straight from session state on the render path, so
+    ``?order_font_color=zzz`` would raise inside the figure builder — before
+    the picker that would have coerced it ever renders. Raising here instead
+    turns a mangled link into the reader's "Ignored the link's invalid …" warning.
+    """
+    text = str(v).strip()
+    if not _HEX_COLOR.fullmatch(text):
+        raise ValueError(f"not a #rrggbb color: {text!r}")
+    return text
+
+
+def strip_markup(v: object) -> str:
+    """Remove active HTML tags from imported labels, preserving linguistic tags.
+
+    For figure text that arrives from someone else — a share link, a saved
+    config — which must not be able to put a clickable link to anywhere in the
+    recipient's figure (``?title_pattern=<a href="…">Session expired</a>``).
+    What a user types into the box themselves is theirs and is left alone. It
+    repeats until nothing changes, so a tag split around another
+    (``<<b>a href=…>``) cannot reassemble itself.
+    """
+    text = str(v)
+    while True:
+        stripped = _MARKUP_TAG.sub("", text)
+        if stripped == text:
+            return text
+        text = stripped
+
+
+def _parse_figure_text(v: object) -> str:
+    """Figure text from a link: at most `_MAX_LINK_TEXT_CHARS`, markup stripped.
+
+    A longer value raises, so a 20,000-character title becomes the reader's
+    "Ignored the link's invalid …" notice instead of text drawn across the plot.
+    """
+    text = str(v)
+    if len(text) > _MAX_LINK_TEXT_CHARS:
+        raise ValueError(f"longer than {_MAX_LINK_TEXT_CHARS} characters")
+    return strip_markup(text)
+
+
+def _parse_playback_speed(v: object) -> float:
+    """A replay speed → the ⚙ Playback slider's own option.
+
+    It is an `st.select_slider`, which raises on a value outside its options,
+    so ``?playback_speed=3.3`` is rejected here (the "Ignored the link's invalid …"
+    warning) rather than wedging the popover. The options belong to `tabs`,
+    which imports this module through `url_state` — hence the import at call
+    time.
+    """
+    from scanpath_studio.tabs import _ANIM_SPEED_OPTIONS
+
+    if not isinstance(v, (int, float, str)):
+        raise TypeError(f"not a playback speed: {v!r}")
+    speed = float(v)
+    for option in _ANIM_SPEED_OPTIONS:
+        if math.isclose(speed, option):
+            return option
+    raise ValueError(f"not a playback speed the slider offers: {v!r}")
+
+
+def _colorscale_value(value: object) -> str:
+    """A colour scale the figure can draw: one of the menu's, matched ignoring
+    case, or any other Plotly named scale (``Jet``, ``Viridis_r``), which a
+    link has always drawn and the CLI and API accept."""
+    text = str(value).strip()
+    for name in COLORSCALES:
+        if name.casefold() == text.casefold():
+            return name
+    from plotly.colors import get_colorscale
+    from plotly.exceptions import PlotlyError
+
+    try:
+        get_colorscale(text)
+    except PlotlyError as exc:
+        raise ValueError(f"not a colour scale: {value!r}") from exc
+    return text
+
+
+def _legend_size(value: object) -> int:
+    """A legend's text size, clamped to its box's 6–72 px (``None`` = Auto
+    passes before this is called)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise TypeError(f"not a text size: {value!r}")
+    return max(6, min(72, int(value)))
+
+
+def _legend_position(value: object) -> str:
+    """A legend's position, an old spelling (``above``, ``top-left`` …) read
+    as the spot it drew at."""
+    position = canonical_legend_position(value)
+    if position is None:
+        raise ValueError(f"not a legend position: {value!r}")
+    return position
+
+
+def _bounded_number(value: object, lo: float | None, hi: float | None) -> float:
+    """``value`` as a finite number of the bounds' type, clamped to them."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise TypeError(f"not a number: {value!r}")
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError(f"not a finite number: {value!r}")
+    if lo is not None:
+        number = max(lo, number)
+    if hi is not None:
+        number = min(hi, number)
+    return int(number) if _whole((lo, hi)) else number
+
+
+# --- The kinds of setting ---------------------------------------------------
+
+
+class Spelling(Enum):
+    """How a value is matched against a `Choice`'s options."""
+
+    #: An option as it is, or a string equal to one ignoring case.
+    CASE = "case"
+    #: An option exactly as it is spelt.
+    EXACT = "exact"
+    #: Text trimmed, hyphens read as spaces, matched ignoring case.
+    WORDS = "words"
+    #: Text trimmed, matched ignoring case.
+    TRIM = "trim"
+    #: Text trimmed, matched exactly.
+    TRIM_EXACT = "trim_exact"
+
+
+@dataclass(frozen=True)
+class Toggle:
+    """On or off: a link's ``1``/``0`` (`_coerce_bool`), stored as a bool."""
+
+
+@dataclass(frozen=True)
+class Color:
+    """``#rrggbb``. ``blank_ok``: a stored ``""`` (one scanpath's box, fill or
+    raw-gaze colour following the figure's) is kept; a link never carries it."""
+
+    blank_ok: bool = False
+
+
+@dataclass(frozen=True)
+class Text:
+    """Free text: a string. From a link at most `_MAX_LINK_TEXT_CHARS`, with
+    its markup stripped."""
+
+
+@dataclass(frozen=True)
+class DataField:
+    """A column of the data, or unset: the rail heals it against the data."""
+
+
+@dataclass(frozen=True)
+class Choice:
+    """One of ``options``, returned as the option is spelt.
+
+    ``link`` is how a link's text is matched and ``stored`` how a value from
+    a file or the cache is; ``what`` names the setting in a refused link's
+    error. ``blank_ok``: a stored ``""`` is kept (it follows the figure's own
+    value); a link never carries it."""
+
+    options: tuple[str, ...]
+    link: Spelling = Spelling.CASE
+    what: str = "widget's options"
+    stored: Spelling = Spelling.CASE
+    blank_ok: bool = False
+
+
+@dataclass(frozen=True)
+class Bounded:
+    """A number clamped to its control's ``bounds``: whole iff both bounds
+    are. ``field`` is the figure option whose hard limits a link's text is
+    held to (`figure_fields.parse_text`). ``blank_ok``: ``None`` is a value
+    the control takes (the print width's blank)."""
+
+    bounds: tuple[float, float]
+    field: str | None = None
+    blank_ok: bool = False
+
+
+@dataclass(frozen=True)
+class Range:
+    """Two numbers, sorted; ``bounds`` clamps both (whole numbers iff the
+    bounds are). Without bounds the rail draws the range as given."""
+
+    bounds: tuple[float, float] | None = None
+
+
+def _whole(bounds: tuple[float | None, float | None] | None) -> bool:
+    """Whether a control with these bounds takes whole numbers only: both
+    bounds are ints. A range with no bounds takes any number."""
+    return bounds is not None and all(isinstance(b, int) for b in bounds)
+
+
+@dataclass(frozen=True)
+class Window:
+    """The fixation window: two whole numbers, re-expanded to each reading."""
+
+
+@dataclass(frozen=True)
+class Custom:
+    """Where no other kind fits: ``read`` turns a link's text into the value,
+    and ``check`` (if any) holds the value, from a link or stored, to what
+    the control takes. Without ``check`` a stored value passes as it is."""
+
+    read: Callable[[str], object] = str
+    check: Callable[[object], object] | None = None
+
+
+Setting = Toggle | Color | Text | DataField | Choice | Bounded | Range | Window | Custom
+
+
+def spell(choice: Choice, value: object, spelling: Spelling) -> str:
+    """``value`` as one of ``choice``'s options, matched by ``spelling``."""
+    if spelling in (Spelling.CASE, Spelling.EXACT):
+        for option in choice.options:
+            if option == value:
+                return option
+        if spelling is Spelling.CASE and isinstance(value, str):
+            for option in choice.options:
+                if option.casefold() == value.casefold():
+                    return option
+        raise ValueError(f"not one of the {choice.what}: {value!r}")
+    # Raising rather than falling back to a default turns a mangled link into
+    # the reader's "Ignored the link's invalid …" warning instead of a wedged
+    # widget. Words read a hyphen as a space, so the CLI's
+    # `--compare-layout side-by-side` and the link agree on one spelling.
+    name = str(value).strip()
+    words = spelling is Spelling.WORDS
+    key = name.replace("-", " ") if words else name
+    for option in choice.options:
+        if (
+            option == key
+            if spelling is Spelling.TRIM_EXACT
+            else option.lower() == key.lower()
+        ):
+            return option
+    raise ValueError(f"unknown {choice.what} {str(value) if words else name!r}")
+
+
+# --- The table --------------------------------------------------------------
+
+
+def _link_setting(link: LinkField) -> Setting | None:
+    """A linked control's setting, where its wire kind or the figure option
+    it sets says what it is."""
+    if link.kind is WireType.TOGGLE:
+        return Toggle()
+    match option := ff.BY_NAME.get(link.name):
+        case ff.Color():
+            return Color()
+        case ff.Choice(values=values):
+            return Choice(values)
+        case ff.Number(bounds=(lo, hi)):
+            return Bounded((lo, hi), field=option.name)
+    return None
+
+
+def _words(name: str, what: str) -> Choice:
+    """The figure option ``name``'s menu, a link's text read as words."""
+    return Choice(ff.choice(name).values, link=Spelling.WORDS, what=what)
+
+
+_SIDES = ("cmp0", "cmp1")
+_BARS = ("fixation", "heatmap")
+
+
+def _settings() -> dict[str, Setting]:
+    figure = {
+        link.state_key: setting
+        for link in LINK_FIELDS
+        if (setting := _link_setting(link)) is not None
+    }
+    flag_mode = Choice(
+        tuple(FIXATION_FLAG_MODES), link=Spelling.WORDS, what="fixation-flag mode"
+    )
+    return {
+        **figure,
+        **dict.fromkeys(
+            (
+                *LAYER_STATE_KEYS.values(),
+                "single_animate",
+                "single_compare_toggle",
+                "single_fix_range_user_set",
+                "single_compare_fix_range_user_set",
+            ),
+            Toggle(),
+        ),
+        **dict.fromkeys(
+            (
+                "global_bg_custom",
+                *(f"global_saccade_color_{kind}" for kind in SACCADE_CLASS_EDITABLE),
+                *(f"global_fixclass_{c}_color" for c in FIXATION_FLAG_CATEGORIES),
+                *(
+                    f"{side}_{name}"
+                    for side in _SIDES
+                    for name in ("fix_color", "saccade_color")
+                ),
+            ),
+            Color(),
+        ),
+        **{
+            f"{side}_{name}": Color(blank_ok=True)
+            for side in _SIDES
+            for name in ("box_color", "box_fill_color", "raw_gaze_color")
+        },
+        **dict.fromkeys(
+            (
+                "global_illustration_text",
+                "global_title_pattern",
+                "global_caption_pattern",
+                *(f"{side}_label_pattern" for side in _SIDES),
+            ),
+            Text(),
+        ),
+        **dict.fromkeys(
+            (
+                "global_color_by",
+                "global_word_hover_measure",
+                "global_x_field",
+                "global_y_field",
+            ),
+            DataField(),
+        ),
+        **dict.fromkeys(("global_font_family", "global_highlight_column"), Custom()),
+        **dict.fromkeys(
+            ("global_word_hover_fields", "global_fixation_hover_fields"),
+            Custom(read=split_field_list),
+        ),
+        **dict.fromkeys(
+            ("global_saccade_classes", "cmp1_saccade_classes"),
+            Custom(check=_saccade_classes_value),
+        ),
+        **dict.fromkeys(
+            ("global_fixation_colorscale", "global_heatmap_colorscale"),
+            Custom(check=_colorscale_value),
+        ),
+        "single_playback_speed": Custom(check=_parse_playback_speed),
+        **{
+            key: setting
+            for kind in LEGEND_PARAMS.values()
+            for key, setting in (
+                (f"global_legend_{kind}_position", Custom(check=_legend_position)),
+                (f"global_legend_{kind}_arrangement", Choice(LEGEND_ARRANGEMENTS)),
+                (f"global_legend_{kind}_size", Custom(check=_legend_size)),
+            )
+        },
+        # Menus whose control differs from the figure option it sets.
+        "global_heatmap_style": Choice(
+            ff.choice("heatmap_style").values,
+            link=Spelling.EXACT,
+            stored=Spelling.EXACT,
+        ),
+        "global_saccade_style": Choice(tuple(SACCADE_DASH_OPTIONS)),
+        **{
+            f"{side}_saccade_style": Choice(
+                tuple(SACCADE_DASH_OPTIONS), link=Spelling.TRIM, what="line style"
+            )
+            for side in _SIDES
+        },
+        "global_marker_size_scale": _words("marker_size_scale", "marker size scale"),
+        "global_order_label_position": _words(
+            "order_label_position", "order label position"
+        ),
+        "global_gaze_history": _words("gaze_history", "gaze history"),
+        **{
+            f"global_{bar}_colorbar_orientation": _words(
+                f"{bar}_colorbar_orientation", "color bar orientation"
+            )
+            for bar in _BARS
+        },
+        "single_compare_layout": Choice(
+            _COMPARE_LAYOUT_OPTIONS,
+            link=Spelling.WORDS,
+            what="compare layout",
+            stored=Spelling.WORDS,
+        ),
+        "single_compare_stimulus": Choice(
+            _COMPARE_STIMULUS_OPTIONS,
+            link=Spelling.WORDS,
+            what="compare stimulus source",
+            stored=Spelling.WORDS,
+        ),
+        "export_figure_width_unit": Choice(
+            ("mm", "in"), link=Spelling.WORDS, what="width unit", stored=Spelling.WORDS
+        ),
+        # The picker matches case-insensitively, as `cli.render
+        # --drift-correction` does.
+        "global_drift_correction": Choice(
+            tuple(_ALIGN_OPTIONS),
+            link=Spelling.TRIM,
+            what="drift-correction algorithm",
+            stored=Spelling.TRIM,
+        ),
+        "global_illustration_label": Choice(("Auto", "Show", "Hide")),
+        "global_preproc_short_policy": Choice(
+            ("Off", "Merge", "Merge then discard", "Discard")
+        ),
+        "global_heatmap_metric": Choice(("duration_ms", "counts")),
+        "global_bg_choice": Choice(BG_CHOICES),
+        "global_palette": Choice((*PALETTES, CUSTOM_PALETTE)),
+        # "" follows the figure's colour scale.
+        **{
+            f"{side}_heatmap_colorscale": Choice(
+                tuple(COLORSCALES),
+                link=Spelling.EXACT,
+                what="app's color scales",
+                blank_ok=True,
+            )
+            for side in _SIDES
+        },
+        **{
+            f"{side}_fixclass_{c}_mode": flag_mode
+            for side in ("global", "cmp1")
+            for c in FIXATION_FLAG_CATEGORIES
+        },
+        **{
+            f"global_fixclass_{c}_symbol": Choice(
+                tuple(FIXATION_FLAG_MARKERS),
+                link=Spelling.TRIM_EXACT,
+                what="fixation-flag marker",
+            )
+            for c in FIXATION_FLAG_CATEGORIES
+        },
+        # The controls' own ranges, for numbers the figure takes unbounded.
+        # Mirrors the widgets (`app.render_canvas_controls`, the rail, the
+        # Export subtab's boxes).
+        "global_preproc_short_threshold_ms": Bounded((1.0, 500.0)),
+        "global_preproc_merge_distance_chars": Bounded((0.25, 10.0)),
+        "global_heatmap_sigma_px": Bounded(HEATMAP_SIGMA_BOUNDS),
+        "global_line_spacing": Bounded((1.0, 10.0)),
+        "global_order_font_size": Bounded(ORDER_FONT_SIZE_BOUNDS),
+        "global_anim_grid_step_ms": Bounded((20, 500)),
+        "global_anim_max_frames": Bounded((30, 2000)),
+        "global_fixation_snap_position": Bounded(SNAP_POSITION_BOUNDS),
+        "global_background_image_opacity": figure["global_background_image_opacity"],
+        "global_stimulus_image_offset_x": Bounded(STIMULUS_IMAGE_OFFSET_BOUNDS),
+        "global_stimulus_image_offset_y": Bounded(STIMULUS_IMAGE_OFFSET_BOUNDS),
+        "global_stimulus_image_scale": Bounded((0.25, 3.0)),
+        "global_coordinate_grid_spacing": Bounded((10.0, 5000.0)),
+        "global_crop_margin": Bounded(CROP_MARGIN_BOUNDS),
+        **{f"global_{bar}_colorbar_tickfont_size": Bounded((6, 20)) for bar in _BARS},
+        **{
+            f"{side}_fixclass_{kind}_threshold_ms": Bounded(
+                FIXATION_FLAG_THRESHOLD_BOUNDS
+            )
+            for side in ("global", "cmp1")
+            for kind in ("short", "long")
+        },
+        "global_canvas_width": Bounded(_CANVAS_BOUNDS),
+        "global_canvas_height": Bounded(_CANVAS_BOUNDS),
+        "global_base_font_size": Bounded(_FONT_BOUNDS),
+        "global_monitor_width_mm": Bounded((100.0, 3000.0)),
+        "global_viewing_distance_mm": Bounded((100.0, 3000.0)),
+        "global_display_dpi": Bounded((20.0, 1000.0)),
+        "global_stimulus_font_pt": Bounded((4.0, 144.0)),
+        # A blank print width keeps the figure's own size.
+        "export_figure_width": Bounded(PRINT_WIDTH_BOUNDS, blank_ok=True),
+        "export_figure_dpi": Bounded(PRINT_DPI_BOUNDS),
+        # Each scanpath's style keys, held as the figure option each stands for.
+        **{
+            f"{side}_{key}": figure[f"global_{ff.STYLE_KEY_FIELDS.get(key, key)}"]
+            for side in _SIDES
+            for key in (
+                "saccade_width",
+                "opacity",
+                "box_line_opacity",
+                "box_fill_opacity",
+            )
+        },
+        "global_marker_size_range": Range(_MARKER_BOUNDS),
+        "global_marker_duration_range": Range(MARKER_DURATION_BOUNDS),
+        **{f"{side}_marker_size_range": Range(_MARKER_BOUNDS) for side in _SIDES},
+        "global_fixation_color_range": Range(),
+        "global_heatmap_range": Range(),
+        "single_fix_range": Window(),
+        "single_compare_fix_range": Window(),
+    }
+
+
+#: Every session key that holds a setting, and what that setting is.
+SETTINGS: Mapping[str, Setting] = MappingProxyType(_settings())
+
+
+#: The settings whose control has a range: ``key → (lo, hi)``.
+BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
+    {
+        key: bounds
+        for key, setting in SETTINGS.items()
+        if isinstance(setting, (Bounded, Range))
+        and (bounds := setting.bounds) is not None
+    }
+)
+
+#: Link params read by their own rule rather than their setting's.
+_LINK_READERS: Mapping[str, Callable[[str], object]] = MappingProxyType(
+    {
+        "hide_fixation_numbers": lambda v: not _coerce_bool(v),
+        "word_hover_fields_json": json_field_list,
+        "fixation_hover_fields_json": json_field_list,
+    }
+)
+
+#: Every param a link can carry that sets a control, and the session key it
+#: sets, in reading order: ``hide_fixation_numbers`` before ``show_order``,
+#: and a hover list's plain spelling before its JSON one.
+LINK_PARAMS: Mapping[str, str] = MappingProxyType(
+    {
+        "hide_fixation_numbers": "global_show_order",
+        **{
+            link.released: link.state_key
+            for kind in WireType
+            for link in LINK_FIELDS
+            if link.kind is kind
+        },
+        "word_hover_fields_json": "global_word_hover_fields",
+        "fixation_hover_fields_json": "global_fixation_hover_fields",
+    }
+)
+
+
+def _read_number(setting: Bounded | Range, raw: str) -> object:
+    match setting:
+        case Bounded(field=str() as name):
+            return ff.parse_text(name, raw)
+        case Bounded():
+            whole = _whole(setting.bounds)
+            return _parse_int(raw) if whole else _parse_finite_float(raw)
+        case Range():
+            whole = _whole(setting.bounds)
+            return _parse_int_range(raw) if whole else _parse_float_range(raw)
+
+
+def read_text(key: str, raw: str) -> object:
+    """``raw``, a link's text, as the setting ``key`` holds it; ``ValueError``
+    (or ``TypeError`` / ``OverflowError``) when the control can't take it."""
+    value: object
+    match setting := SETTINGS[key]:
+        case Toggle():
+            value = _coerce_bool(raw)
+        case Color():
+            value = _parse_hex_color(raw)
+        case Text():
+            value = _parse_figure_text(raw)
+        case DataField():
+            value = str(raw)
+        case Choice():
+            value = spell(setting, spell(setting, raw, setting.link), setting.stored)
+        case Bounded() | Range():
+            value = _read_number(setting, raw)
+        case Window():
+            value = _parse_fixation_window(raw)
+        case Custom(read=read, check=check):
+            value = read(raw)
+            if check is not None and value is not None:
+                value = check(value)
+    return value
+
+
+def clamp(key: str, value: object) -> object:
+    """A value read from a link held to its control's range: a number, or
+    both ends of a range (sorted). Anything else is returned as it is."""
+    bounds = BOUNDS.get(key)
+    if bounds is None:
+        return value
+    lo, hi = bounds
+    if isinstance(value, (tuple, list)) and len(value) == 2:
+        a, b = max(lo, min(value[0], hi)), max(lo, min(value[1], hi))
+        return (min(a, b), max(a, b))
+    number = cast("float", value)
+    return max(lo, min(number, hi))
+
+
+def read_link_value(param: str, raw: str) -> tuple[str, object, object]:
+    """A link param's text read for its control: ``(session key, value,
+    value clamped to the control's range)``. ``ValueError`` (or ``TypeError``
+    / ``OverflowError``) when the control can't take it."""
+    if len(str(raw)) > _MAX_LINK_VALUE_CHARS:
+        raise ValueError(f"longer than {_MAX_LINK_VALUE_CHARS} characters")
+    key = LINK_PARAMS[param]
+    reader = _LINK_READERS.get(param)
+    value = reader(raw) if reader is not None else read_text(key, raw)
+    return key, value, clamp(key, value)
+
+
+def _pair(value: object) -> tuple[object, object]:
+    if not isinstance(value, (list, tuple)) or len(value) != 2:
+        raise TypeError(f"not a two-number range: {value!r}")
+    return value[0], value[1]
+
+
+def _check_pair(setting: Range | Window, value: object) -> object:
+    a, b = _pair(value)
+    match setting:
+        case Range(bounds=(lo, hi)):
+            a, b = _bounded_number(a, lo, hi), _bounded_number(b, lo, hi)
+            return (min(a, b), max(a, b))
+        case Range():
+            a, b = _bounded_number(a, None, None), _bounded_number(b, None, None)
+            return (min(a, b), max(a, b))
+    a, b = int(_bounded_number(a, None, None)), int(_bounded_number(b, None, None))
+    return (min(a, b), max(a, b))
+
+
+def _check_type(value: object, kind: tuple[type, ...], what: str) -> object:
+    if not isinstance(value, kind):
+        raise TypeError(f"not {what}: {value!r}")
+    return value
+
+
+#: What a stored toggle, text or data field must be.
+_STORED_TYPES: Mapping[type, tuple[tuple[type, ...], str]] = MappingProxyType(
+    {
+        Toggle: ((bool,), "a switch value"),
+        Text: ((str,), "text"),
+        DataField: ((str, type(None)), "a field name"),
+    }
+)
+
+
+def sanitize_session_value(key: str, value: object) -> object:
+    """A stored session value as it may be seeded, or ``ValueError``/``TypeError``.
+
+    For a settings file, a design and the recovery cache, which have no link
+    text to read: the caller drops a value this rejects rather than seeding
+    it, so one bad entry costs the user that one setting, never the launch.
+    Numbers and ranges are clamped to their widget's bounds (a range comes
+    back as a sorted tuple, the shape the widgets write); colours must be
+    ``#rrggbb``; toggles must be booleans; closed vocabularies must name an
+    option. A key with no setting — a trial id, a mapping — passes through
+    unchanged.
+    """
+    match setting := SETTINGS.get(key):
+        case Color(blank_ok=blank_ok):
+            text = _check_type(value, (str,), "a color")
+            value = text if blank_ok and text == "" else _parse_hex_color(text)
+        case Bounded(blank_ok=True) if value is None:
+            pass
+        case Bounded(bounds=(lo, hi)):
+            value = _bounded_number(value, lo, hi)
+        case Range() | Window() if value is not None or isinstance(setting, Range):
+            value = _check_pair(setting, value)
+        case Toggle() | Text() | DataField():
+            _check_type(value, *_STORED_TYPES[type(setting)])
+        case Choice(blank_ok=True) if value == "":
+            pass
+        case Choice() if value is not None:
+            value = spell(setting, value, setting.stored)
+        case Custom(check=check) if check is not None and value is not None:
+            value = check(value)
+    return value

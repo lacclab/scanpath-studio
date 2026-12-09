@@ -41,6 +41,7 @@ from scanpath_studio import (
     plots,
     presets,
     settings_document,
+    settings_kinds,
     url_state,
 )
 from scanpath_studio import metadata as md
@@ -149,7 +150,86 @@ def test_shared_hover_fields_preserve_exact_names_and_order(fields):
     value, as_json = encode_field_list(fields)
     for table in ("word", "fixation"):
         key = f"{table}_hover_fields" + ("_json" if as_json else "")
-        assert url_state._URL_PRESETS[key][1](value) == fields
+        assert settings_kinds.read_link_value(key, value)[1] == fields
+
+
+# The spellings a setting's own menu offers, and text that looks like each
+# kind a link carries: a switch, a number, a pair, a colour, a class list.
+_SETTING_OPTIONS = sorted(
+    {
+        str(option)
+        for setting in settings_kinds.SETTINGS.values()
+        if isinstance(setting, settings_kinds.Choice)
+        for option in setting.options
+    }
+)
+_LINK_TEXT = st.one_of(
+    st.text(max_size=20),
+    st.sampled_from(_SETTING_OPTIONS),
+    st.sampled_from(_SETTING_OPTIONS).map(lambda text: f" {text.upper()} "),
+    st.sampled_from(["1", "off", "#12abEF", "regression,forward", "Jet", "1.5"]),
+    st.integers(-(10**5), 10**5).map(str),
+    st.floats(allow_nan=False, allow_infinity=False).map(repr),
+    st.tuples(st.integers(-50, 5000), st.integers(-50, 5000)).map(
+        lambda pair: f"{pair[0]},{pair[1]}"
+    ),
+    st.tuples(st.floats(-50, 5000), st.floats(-50, 5000)).map(
+        lambda pair: f"{pair[0]},{pair[1]}"
+    ),
+)
+#: The colour ranges, which have no bounds: their ends stay fractional
+#: whichever way they arrive.
+_FREE_RANGES = frozenset(
+    key
+    for key, setting in settings_kinds.SETTINGS.items()
+    if setting == settings_kinds.Range()
+)
+
+
+@given(st.sampled_from(sorted(settings_kinds.LINK_PARAMS)), _LINK_TEXT)
+def test_a_link_value_is_one_a_stored_setting_keeps(param, raw):
+    """What a link seeds for a param is exactly what a settings file, a
+    design or the recovery cache would seed for its session key: the two
+    readers agree on every value either accepts from a link."""
+    try:
+        key, _value, clamped = settings_kinds.read_link_value(param, raw)
+    except (ValueError, TypeError, OverflowError):
+        return
+    assert settings_kinds.sanitize_session_value(key, clamped) == clamped
+
+
+_STORED_SCALAR = st.one_of(
+    st.none(),
+    st.booleans(),
+    st.integers(-(10**6), 10**6),
+    st.floats(allow_nan=False),
+    st.text(max_size=12),
+    st.sampled_from(_SETTING_OPTIONS),
+    st.sampled_from(["#12abEF", "", "regression", "top-left"]),
+)
+
+
+@given(
+    st.sampled_from(sorted(settings_kinds.SETTINGS)),
+    st.one_of(
+        _STORED_SCALAR,
+        st.lists(_STORED_SCALAR, max_size=3),
+        st.tuples(st.floats(allow_nan=False), st.floats(allow_nan=False)),
+    ),
+)
+def test_sanitizing_a_stored_setting_twice_changes_nothing(key, value):
+    """A value the stored-value check accepts comes back as one it accepts
+    unchanged, so a setting restored, saved and restored again holds."""
+    try:
+        once = settings_kinds.sanitize_session_value(key, value)
+    except (ValueError, TypeError, OverflowError):
+        return
+    assert settings_kinds.sanitize_session_value(key, once) == once
+
+
+@pytest.mark.parametrize("key", sorted(_FREE_RANGES))
+def test_a_restored_colour_range_keeps_its_fractional_ends(key):
+    assert settings_kinds.sanitize_session_value(key, [0.5, 2.5]) == (0.5, 2.5)
 
 
 @given(st.lists(st.integers(), min_size=1, max_size=50, unique=True))
@@ -396,7 +476,7 @@ def test_legend_spec_round_trips(position, arrangement, size):
 def test_float_range_param_is_ordered_and_exact(a, b):
     """A ``lo,hi`` link range reads back its two numbers, low first, in
     either written order."""
-    lo, hi = url_state._parse_float_range(f"{a!r},{b!r}")
+    lo, hi = settings_kinds._parse_float_range(f"{a!r},{b!r}")
     assert (lo, hi) == (min(a, b), max(a, b))
 
 
@@ -407,9 +487,9 @@ def test_float_range_param_is_ordered_and_exact(a, b):
 def test_strip_markup_leaves_no_tag_and_is_idempotent(text):
     """Figure text from a link can carry no markup tag, however the tags are
     nested or split around each other."""
-    stripped = url_state._strip_markup(text)
-    assert url_state._MARKUP_TAG.search(stripped) is None
-    assert url_state._strip_markup(stripped) == stripped
+    stripped = settings_kinds.strip_markup(text)
+    assert settings_kinds._MARKUP_TAG.search(stripped) is None
+    assert settings_kinds.strip_markup(stripped) == stripped
 
 
 _JSON_LEAF = st.one_of(
@@ -776,7 +856,7 @@ def test_word_metrics_name_every_word_once(readings, screened, draw):
 @pytest.mark.parametrize("value", ["1e309", "nan", "-inf"])
 def test_non_finite_range_is_refused(value):
     with pytest.raises(ValueError):
-        url_state._parse_float_range(f"0,{value}")
+        settings_kinds._parse_float_range(f"0,{value}")
 
 
 @given(st.text(min_size=1), st.text(min_size=1))

@@ -102,7 +102,6 @@ from .session_keys import (
     SINGLE_SHOW_CHIPS,
     SINGLE_TRIAL_CHOSEN,
     compare_state_keys,
-    keep_legacy_marker_scale,
     rename_legacy_keys,
 )
 from .source_tables import (
@@ -836,9 +835,7 @@ def _merge_saved_annotations(base, local, disk):
         return disk
 
     def entries(payload):
-        if isinstance(payload, list):
-            payload = {"unassigned": payload}
-        payload = payload or {}
+        payload = payload if isinstance(payload, dict) else {}
         by_dataset = {
             **(payload.get("datasets") or {}),
             None: payload.get("unassigned", []),
@@ -1365,7 +1362,7 @@ def _restore_manifest(
     try:
         stored_session = _restorable_session(
             manifest.get("session", {}),
-            designs_schema=manifest.get("designs_schema", 1),
+            designs_schema=manifest.get("designs_schema"),
         )
     except (ValueError, TypeError, AttributeError) as exc:
         # Settings are rewritten from this session on the next save; a block
@@ -1405,9 +1402,9 @@ def _restore_manifest(
             session.setdefault(key, value)
     for token in restored_datasets:
         dataset_share_id(session, token)
-    # Per dataset, `{"datasets": {name: [records]}}`. An older manifest
-    # holds one flat list naming no dataset; `restore_payload` files it
-    # under the datasets it belongs to, once — see its docstring. A
+    # Per dataset, `{"datasets": {name: [records]}}`, plus the `unassigned`
+    # records no dataset owned when they were saved, which `restore_payload`
+    # files under the datasets they belong to — see its docstring. A
     # held-back dataset's annotations restore too: they are filed under
     # its name and written back with it.
     try:
@@ -1707,7 +1704,7 @@ def _as_mapping(value: Any) -> dict:
     return value
 
 
-def _restorable_session(stored: Any, *, designs_schema: object = 1) -> dict:
+def _restorable_session(stored: Any, *, designs_schema: object = None) -> dict:
     """The manifest's ``session`` block, cut down to what is safe to seed.
 
     Only keys this module writes are restored — the durable settings and the
@@ -1718,6 +1715,8 @@ def _restorable_session(stored: Any, *, designs_schema: object = 1) -> dict:
     so an opacity of 7 or a colour of ``"zzz"`` would stop the app on every launch.
     Dropping it costs the user that one setting. Imported here, not at the top,
     because ``url_state`` pulls in Streamlit and the cache CLI must not.
+    The design library is read as a designs file of ``designs_schema``, the
+    current one when the manifest names none.
     """
     from .url_state import sanitize_session_value
 
@@ -1811,15 +1810,20 @@ def _restorable_session(stored: Any, *, designs_schema: object = 1) -> dict:
         if key == DESIGN_PRESETS:
             # The design library is the user's own work: keep every well-formed
             # design rather than all-or-nothing.
-            # One saved before the fixed duration scale keeps the relative one.
             if isinstance(value, dict):
-                from .presets import DESIGNS_FILE_KIND, read_designs
+                from .presets import (
+                    DESIGNS_FILE_KIND,
+                    DESIGNS_FILE_SCHEMA,
+                    read_designs,
+                )
 
                 try:
                     clean[key] = read_designs(
                         {
                             "kind": DESIGNS_FILE_KIND,
-                            "schema": designs_schema,
+                            "schema": DESIGNS_FILE_SCHEMA
+                            if designs_schema is None
+                            else designs_schema,
                             "designs": value,
                         }
                     )
@@ -1835,9 +1839,7 @@ def _restorable_session(stored: Any, *, designs_schema: object = 1) -> dict:
                 key,
                 value,
             )
-    # A session saved before the fixed duration scale reopens on the relative
-    # one it was drawn with, as an old design or Share link does.
-    return keep_legacy_marker_scale(clean)
+    return clean
 
 
 def _restore_metadata(session: MutableMapping[str, Any], root: Path, pointer) -> int:
@@ -2433,13 +2435,11 @@ def _stored_multipart(root: Path, entry: Any) -> bool:
 def _annotation_owners(manifest: dict) -> tuple[dict, dict]:
     """The manifest's ``annotations`` value, as ``(payload, {owner: records})``.
 
-    An older manifest's flat list is entries no dataset owns yet
-    (`annotations.restore_payload`), kept as ``unassigned``.
+    A value that is not an object holds no annotations, as
+    `annotations.restore_payload` reads it.
     """
     stored = manifest.get("annotations")
-    if isinstance(stored, list):
-        stored = {"datasets": {}, "unassigned": stored}
-    payload = dict(_as_mapping(stored or {}))
+    payload = dict(stored) if isinstance(stored, dict) else {}
     return payload, dict(_as_mapping(payload.get("datasets") or {}))
 
 

@@ -60,7 +60,7 @@ class TestTheLayoutValue:
     @pytest.mark.parametrize(
         "bad",
         [
-            {"sacades": {"position": "right"}},
+            {"sacades": {"position": "right-outside"}},
             {"saccades": {"position": "middle"}},
             {"saccades": {"arrangement": "diagonal"}},
             {"saccades": {"size": 0}},
@@ -95,23 +95,6 @@ class TestTheLayoutValue:
         assert set(plots.LEGEND_POSITIONS) == {"auto"} | {
             f"{spot}-{side}" for spot in spots for side in ("outside", "inside")
         }
-
-    @pytest.mark.parametrize(
-        ("old", "new"),
-        [
-            ("above", "top-right-outside"),
-            ("below", "bottom-left-outside"),
-            ("left", "left-outside"),
-            ("right", "right-outside"),
-            ("top-left", "top-left-inside"),
-            ("bottom-right", "bottom-right-inside"),
-        ],
-    )
-    def test_an_old_position_reads_as_its_spot(self, old, new):
-        """Links, settings files and scripts written before the eight spots."""
-        assert parse_legend_spec(old)["position"] == new
-        layout = normalize_legend_layout({"colors": {"position": old}})
-        assert layout["colors"]["position"] == new
 
 
 class TestMovingTraceLegends:
@@ -199,7 +182,7 @@ class TestMovingTraceLegends:
             fig,
             {
                 "saccades": {
-                    "position": "right",
+                    "position": "right-outside",
                     "arrangement": "side-by-side",
                     "size": 20,
                 }
@@ -401,7 +384,9 @@ def _cli_parse(argv):
 
 class TestTheCli:
     def test_a_spec_per_flag(self):
-        assert _cli_parse(["saccades=right-outside,stacked,14", "size-key=below"]) == {
+        assert _cli_parse(
+            ["saccades=right-outside,stacked,14", "size-key=bottom-left-outside"]
+        ) == {
             "saccades": {
                 "position": "right-outside",
                 "arrangement": "stacked",
@@ -480,7 +465,6 @@ class TestStoredValues:
             ("global_legend_saccades_size", 2, 6),
             ("global_legend_saccades_size", None, None),
             ("global_legend_compare_position", "left-inside", "left-inside"),
-            ("global_legend_compare_position", "left", "left-outside"),
             ("global_legend_size_key_arrangement", "stacked", "stacked"),
         ],
     )
@@ -493,6 +477,7 @@ class TestStoredValues:
         ("key", "value"),
         [
             ("global_legend_compare_position", "bogus"),
+            ("global_legend_compare_position", "left"),
             ("global_legend_colors_arrangement", "diagonal"),
             ("global_legend_colors_size", True),
         ],
@@ -513,7 +498,7 @@ class TestStoredValues:
             600,
             "x",
             "y",
-            {"legend_layout": {"saccades": {"position": "right"}}},
+            {"legend_layout": {"saccades": {"position": "right-outside"}}},
         )
         legends = record["settings"]["legend_layout"]
         assert set(legends) == set(plots.LEGEND_KINDS)
@@ -535,7 +520,7 @@ def test_a_linked_legend_counts_as_a_departure_from_the_design(monkeypatch):
     monkeypatch.setattr(controls.st, "session_state", store)
     stock = controls._capture_quick_view_state()
     assert controls._initial_plot_design(stock) == "scanpath"
-    store.update(_legend_state("saccades", parse_legend_spec("right")))
+    store.update(_legend_state("saccades", parse_legend_spec("right-outside")))
     linked = controls._capture_quick_view_state()
     assert controls._initial_plot_design(linked) == controls._CUSTOM_VIEW
 

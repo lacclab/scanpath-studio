@@ -2082,8 +2082,6 @@ def _compare_animation_frames(api, args, words, fixations, canvas) -> dict:
     refuses ``layout="overlay"``, reading a screen the flags don't state off its
     data.
     """
-    from .data import respell_reading, trial_keys
-
     participant_b, trial_b = args.compare_ids
     words_b, fixations_b, cross_dataset = _compare_second_dataset(
         api, args, words, fixations
@@ -2093,9 +2091,6 @@ def _compare_animation_frames(api, args, words, fixations, canvas) -> dict:
         words_b, fixations_b = words.iloc[:0], fixations.iloc[:0]
         cross_dataset = True
     samples_b = _load_compare_samples(api, args, cross_dataset)
-    participant_b, trial_b = respell_reading(
-        participant_b, trial_b, trial_keys(fixations_b)
-    )
     frames = {"trial_b": (participant_b, trial_b)}
     if cross_dataset:
         frames.update(words_b=words_b, fixations_b=fixations_b, raw_gaze_b=samples_b)
@@ -6039,7 +6034,7 @@ def main(argv: list[str] | None = None) -> None:
     elif not argv[0].startswith("-") and not argv[0].endswith(".py"):
         _refuse_unknown_command(argv[0])
     else:
-        # Backward compatibility: bare streamlit flags launch the app.
+        # Bare streamlit flags launch the app with them.
         launch_app(argv)
 
 

@@ -276,35 +276,6 @@ def _predicates(spec: Mapping, field: str) -> tuple[dict, dict]:
     return values, ranges
 
 
-def _legacy_selection(filters: list) -> dict:
-    """Only filter roles with an unambiguous interpretation in older recipes."""
-    selection = {}
-    annotation = {}
-    for rule in filters:
-        rule = _object(rule, "trial filter")
-        field = rule.get("field")
-        if field == "Participant" and set(rule) == {"field", "values"}:
-            selection["participants"] = rule["values"]
-        elif field == "Favorites only" and set(rule) == {"field"}:
-            annotation["favorites_only"] = True
-        elif field in ("With any of these tags", "Excluding tags") and set(rule) == {
-            "field",
-            "values",
-        }:
-            key = (
-                "required_tags"
-                if field == "With any of these tags"
-                else "excluded_tags"
-            )
-            annotation[key] = rule["values"]
-        else:
-            raise ValueError(
-                f"This older recipe lists {field!r} without its source field. Download the cohort profile recipe again from Corpus Analysis."
-            )
-    selection["annotations"] = annotation
-    return selection
-
-
 def _metadata_join_columns(grain, mapping, header):
     canonical = f"{grain}_id"
     if isinstance(mapping, list):
@@ -317,26 +288,6 @@ def _metadata_join_columns(grain, mapping, header):
             raise ValueError(f"Invalid ID columns for {grain} metadata.")
     elif isinstance(mapping, str) and mapping:
         columns = [mapping]
-        if grain != "participant" and " + " in mapping:
-            # Older attachments saved only a display label. A header can itself
-            # contain the separator, so splitting it can select a different key.
-            parts = mapping.split(" + ")
-            composite = all(c in header for c in parts)
-            wrapped = f" + {mapping} + "
-            nested = any(
-                isinstance(c, str)
-                and " + " in c
-                and c != mapping
-                and f" + {c} + " in wrapped
-                for c in header
-            )
-            if sum((mapping in header, composite, canonical in header)) > 1 or nested:
-                raise ValueError(
-                    f"The older {grain} metadata ID mapping {mapping!r} is ambiguous. "
-                    "Reattach the metadata with the original ID columns and download a fresh recipe."
-                )
-            if composite:
-                columns = parts
     else:
         raise ValueError(
             f"The recipe is missing the ID column of its {grain} metadata."
@@ -551,14 +502,15 @@ def analysis_recipe_table(
         raise ValueError(
             f"The Words table needs the recipe's mapped reading measure {key!r}."
         )
-    filters = recipe.get("trial_filters")
-    if not isinstance(filters, list):
+    if not isinstance(recipe.get("trial_filters"), list):
         raise ValueError("The recipe needs a trial_filters list.")
-    selection = (
-        _object(recipe["selection"], "selection")
-        if "selection" in recipe
-        else _legacy_selection(filters)
-    )
+    if "selection" not in recipe:
+        raise ValueError(
+            "This recipe was saved by an older version of Scanpath Studio and "
+            "has no trial selection. Download the cohort profile recipe again "
+            "from Corpus Analysis."
+        )
+    selection = _object(recipe["selection"], "selection")
     words = _select_words(words, fixations, selection, metadata, annotations, raw_gaze)
     if view == (CorpusSection.OVERVIEW, OVERVIEW_VIEW):
         if a.get("aggregation") != "mean" or set(a) - {

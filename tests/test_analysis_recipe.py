@@ -276,6 +276,7 @@ def _cohort_recipe(**overrides):
         ),
         table_file="profile.csv",
         counts={"rows": 1},
+        selection={},
     )
     return dict(recipe, **overrides)
 
@@ -381,22 +382,13 @@ def test_trial_metadata_recipe_keeps_exact_id_columns_after_restore(
             == expected
         )
 
-    del saved["id_columns"]  # Older attachments recorded only the displayed label.
-    restored = metadata.from_payload(metadata.Grain.TRIAL, saved)
-    controls._metadata_narrowing("trial", "", rules, lambda: keys)
-    assert rules["trial"]["id_column"] == "A + B"
-    for table in (csv, restored.frame):
-        with pytest.raises(ValueError, match="ambiguous.*Reattach"):
-            run_analysis_recipe(recipe, words, trial_metadata=table)
 
-
-def test_old_cohort_recipe_supports_participants_and_refuses_ambiguous_fields():
+def test_a_recipe_without_a_selection_is_refused():
     from scanpath_studio import run_analysis_recipe
 
     recipe = _cohort_recipe(trial_filters=[{"field": "Participant", "values": ["02"]}])
-    assert run_analysis_recipe(recipe, _profile_words()).iloc[0]["value"] == 50
-    recipe["trial_filters"] = [{"field": "Score", "range": [0, 2]}]
-    with pytest.raises(ValueError, match="without its source field"):
+    del recipe["selection"]
+    with pytest.raises(ValueError, match="older version.*Download the cohort"):
         run_analysis_recipe(recipe, _profile_words())
 
 
@@ -602,7 +594,7 @@ def _group_difference_app():
     from scanpath_studio import tabs
 
     token = tabs._RECIPE_CONTEXT.set(
-        {"dataset": {"source": "Lab"}, "section": "Groups"}
+        {"dataset": {"source": "Lab"}, "section": "Groups", "selection": {}}
     )
     try:
         tabs.render_group_comparison_tab(

@@ -1599,19 +1599,18 @@ class TestDatasetRename:
         assert _session[annotations_mod.ANNOTATIONS_STATE_KEY] == {}
         assert app.annotations_owner(corpus) == corpus
 
-    def test_a_missing_corpus_opened_first_leaves_old_entries_to_the_demo(
+    def test_a_missing_corpus_opened_first_leaves_unassigned_entries_to_the_demo(
         self, _session
     ):
-        """An old cache's unassigned entries are adopted only once the load has
-        said what is shown: a corpus that isn't there is shown as the demo, so
-        the demo takes them, not the corpus' name."""
+        """A cache's unassigned entries are adopted only once the load has said
+        what is shown: a corpus that isn't there is shown as the demo, so the
+        demo takes them, not the corpus' name."""
         import scanpath_studio.annotations as annotations_mod
         from scanpath_studio import app
 
         corpus = "Some corpus"
-        annotations_mod.restore_payload(
-            _session, [{"participant_id": "p1", "trial_id": "t1", "star": True}]
-        )
+        orphans = [{"participant_id": "p1", "trial_id": "t1", "star": True}]
+        annotations_mod.restore_payload(_session, {"unassigned": orphans})
         # `app.main`'s order: activate before the load, without adopting …
         annotations_mod.activate_dataset(
             _session, app.annotations_owner(corpus), adopt=False

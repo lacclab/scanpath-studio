@@ -72,12 +72,6 @@ from scanpath_studio.trial_filters import (
 )
 from scanpath_studio.trial_picker import extract_trial
 
-# No per-example deadline: under ``pytest -n auto`` on a busy CI runner a
-# pandas call can take longer than Hypothesis' 200 ms default, and a test that
-# fails on timing alone would teach a rerun, not a fix.
-settings.register_profile("scanpath", deadline=None)
-settings.load_profile("scanpath")
-
 # Ids as they arrive from a user's file: any text, with the two characters the
 # composite-id escaping cares about made common rather than rare.
 _ID_TEXT = st.text(
@@ -177,11 +171,9 @@ def test_plot_history_round_trips_the_last_thirty_edits(values):
 def test_composite_id_round_trips(parts):
     """``split_composite_id`` reads back exactly the parts ``compose_id``
     joined — the property that makes two different readings never share an
-    id — and ``legacy_composite_id`` gives the plain ``_`` join an older
-    version saved, so a stored id still finds its trial."""
+    id."""
     composed = data.compose_id(parts)
     assert data.split_composite_id(composed) == parts
-    assert data.legacy_composite_id(composed) == "_".join(parts)
 
 
 @given(st.lists(_ID_TEXT, max_size=3), _ID_TEXT, _ID_TEXT)
@@ -420,7 +412,8 @@ _JSON_LEAF = st.one_of(
     st.floats(allow_nan=False, allow_infinity=False),
     st.text(max_size=6),
 )
-# Keys the migrations translate, so generated configs actually exercise them.
+# Keys released settings files hold, current and since dropped, so generated
+# configs exercise the reader on both.
 _CONFIG_KEYS = st.sampled_from(
     [
         "show_colorbars",
@@ -441,9 +434,10 @@ _CONFIG = st.fixed_dictionaries(
     {},
     optional={
         # A schema this version reads, written each way a version may be; one
-        # that is not a whole number is refused (`documents.version_of`).
+        # that is not a whole number is refused (`documents.version_of`), and
+        # so is one older than schema 10.
         "schema": st.integers(
-            min_value=0, max_value=url_state.PLOT_CONFIG_SCHEMA + 2
+            min_value=10, max_value=url_state.PLOT_CONFIG_SCHEMA + 2
         ).flatmap(lambda n: st.sampled_from([n, str(n), float(n)])),
         "coloring": st.one_of(_SECTION, _JSON_LEAF),
         "labels": _SECTION,
@@ -472,55 +466,6 @@ def test_settings_migration_is_pure_and_idempotent(config):
         assert again == migrated
     # Whatever came in as JSON goes back out as JSON.
     json.dumps(migrated)
-
-
-@given(_CONFIG)
-@example({"layers": {"fixations": None}, "mode": {"animate": True}})
-@example({"layers": {"fixations": False}, "mode": {"animate": True, "x": 1}})
-def test_a_replay_saved_while_it_always_drew_fixations_draws_them(config):
-    """A schema-9 file that saved a replay opens it with fixations, as that
-    version drew it, and marks them on for the replay only (in the in-memory
-    ``mode``); nothing else in the file changes."""
-    config = {**config, "schema": 9}
-    migrated, note = url_state._migrate_plot_config(config)
-    assert note is None
-    mode, layers = config.get("mode"), config.get("layers")
-    replay = isinstance(mode, dict) and mode.get("animate") is True
-    turned_on = (
-        replay
-        and isinstance(layers, dict)
-        and "fixations" in layers
-        and not layers["fixations"]
-    )
-    if replay and isinstance(layers, dict) and "fixations" in layers:
-        assert migrated["layers"]["fixations"]
-    if isinstance(layers, dict):
-        if turned_on:
-            assert migrated["layers"] == {**layers, "fixations": True}
-        else:
-            assert migrated["layers"] == layers
-    if turned_on:
-        assert migrated["mode"] == {
-            **mode,
-            settings_document.REPLAY_ONLY_FIXATIONS: True,
-        }
-    else:
-        assert ("mode" in migrated) == ("mode" in config)
-        assert migrated.get("mode") == mode
-    untouched = ("layers", "schema", "mode")
-    assert {k: v for k, v in migrated.items() if k not in untouched} == {
-        k: v for k, v in config.items() if k not in untouched
-    }
-
-
-@given(_CONFIG)
-def test_annotations_only_file_gains_no_plot_section(config):
-    """A file with no plot section is not turned into a plot config by the
-    migrations — restoring notes must not reset the figure to defaults."""
-    for name in settings_document.PLOT_SECTIONS:
-        config.pop(name, None)
-    migrated, _ = url_state._migrate_plot_config(config)
-    assert not settings_document.has_plot_section(migrated)
 
 
 # Every versioned JSON file a user holds, as `documents.decode` reads it.
@@ -604,6 +549,32 @@ def test_a_document_from_a_newer_version_is_refused_or_flagged(fmt, body, ahead)
     else:
         assert documents.decode(fmt, payload, notes) == payload
         assert notes == [fmt.newer_note]
+
+
+@given(_DOCUMENT_FORMATS, _DOCUMENT_BODY, st.integers(min_value=1, max_value=10**6))
+def test_a_document_older_than_its_format_reads_is_refused_or_read_unversioned(
+    fmt, body, behind
+):
+    """A document from before the oldest version a format reads is refused as
+    older, with the format's advice, when the format has some; otherwise it is
+    read exactly like the same document without a version."""
+    oldest = fmt.version - len(fmt.migrations)
+    payload = {**body, **documents.envelope(fmt, {}), fmt.version_key: oldest - behind}
+    if fmt.older_note is not None:
+        with pytest.raises(documents.DocumentError, match="older version") as refused:
+            documents.decode(fmt, payload)
+        assert refused.value.older and fmt.older_note in str(refused.value)
+        return
+
+    def read(document):
+        try:
+            return documents.decode(fmt, document)
+        except documents.DocumentError as exc:
+            assert not exc.older
+            return str(exc)
+
+    unversioned = {k: v for k, v in payload.items() if k != fmt.version_key}
+    assert read(payload) == read(unversioned)
 
 
 @given(_DOCUMENT_FORMATS, st.integers(min_value=0, max_value=2**53))

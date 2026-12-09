@@ -115,6 +115,36 @@ def test_a_newer_document_is_refused_as_newer():
     assert refused.value.newer
 
 
+def test_a_format_with_an_older_note_refuses_an_older_document():
+    """A format that says what to do instead refuses a document older than it
+    reads, rather than reading it as ``missing``; an unversioned one still is."""
+    advised = DocumentFormat(
+        name="toy file",
+        version=4,
+        not_this="Not a toy file.",
+        kind="toy",
+        migrations=(_step(3),),
+        missing=3,
+        older_note="Save it again.",
+    )
+    with pytest.raises(DocumentError, match="older version") as refused:
+        decode(advised, {"kind": "toy", "schema": 2})
+    assert refused.value.older and not refused.value.newer
+    assert str(refused.value).endswith("Save it again.")
+    assert decode(advised, {"kind": "toy"}) == {
+        "kind": "toy",
+        "schema": 4,
+        "via_3": True,
+    }
+
+
+def test_missing_must_be_a_version_the_migrations_start_from():
+    with pytest.raises(ValueError, match="missing"):
+        DocumentFormat(
+            name="toy file", version=4, not_this="", migrations=(_step(3),), missing=2
+        )
+
+
 def test_a_document_nested_too_deep_to_migrate_is_refused():
     """`json.loads` reads nesting deeper than a migration's copy can take: the
     reader refuses the file rather than raise `RecursionError` at its caller.

@@ -44,8 +44,7 @@ from .link_fields import WireType, released_fields
 # config.
 # ---------------------------------------------------------------------------
 GLOBAL_SHOW_FIXATIONS = "global_show_fixations"
-# Snap to line and where on the line. The older "Snap above words" key,
-# `global_fixation_snap_to_word`, is still read — see `LEGACY_SESSION_KEYS`.
+# Snap to line and where on the line.
 GLOBAL_FIXATION_SNAP_TO_LINE = "global_fixation_snap_to_line"
 # How small a growing fixation starts, and how faint a faded one is.
 GLOBAL_GROW_START = "global_grow_start"
@@ -165,9 +164,7 @@ EXPORT_FIGURE_DPI = "export_figure_dpi"
 # `_SELECTION_PREFIXES` in url_state is ("single",); these are that prefix's
 # widget keys, seeded before the picker renders.
 SINGLE_SELECT_TRIAL_MODE = "single_select_trial_mode"
-#: The picked reading — ``trial_picker.reading_key(participant, trial)``. A trial id
-#: alone (an older recovery cache) still reopens its trial when one reader has
-#: it (`url_state._settle_picker_selection`).
+#: The picked reading — ``trial_picker.reading_key(participant, trial)``.
 SINGLE_TRIAL_ID = "single_trial_id"
 #: One-shot: the trial a link or settings file chose, so the per-dataset
 #: trial memory never takes it for one carried over (`trial_picker.select_trial`).
@@ -199,12 +196,6 @@ SINGLE_COMPARE_LAYOUT = "single_compare_layout"
 #: Which reading supplies an overlay's word boxes + text — "Both" / "A" / "B".
 #: Two datasets' AOIs coincide only when the text is identical.
 SINGLE_COMPARE_STIMULUS = "single_compare_stimulus"
-
-# --- Public-OneStop source options an older deep link carries --------------
-# Still seeded, never emitted — see `URL_LEGACY_PARAMS`.
-ONESTOP_VARIANT = "onestop_variant"
-ONESTOP_REGIME = "onestop_regime"
-ONESTOP_PARTS = "onestop_parts"
 
 # --- Infrastructure keys the URL / config paths read or stamp ---------------
 DEEPLINK_PARTICIPANT = "_deeplink_participant"
@@ -289,11 +280,10 @@ UI_MODE_COOKIE = "sps_ui_mode"
 
 # ---------------------------------------------------------------------------
 # URL query-parameter names that are NOT viz settings — the selection half of a
-# deep link, plus legacy aliases still read from old links.
+# deep link.
 # ---------------------------------------------------------------------------
 PARAM_SOURCE = "source"
 PARAM_PARTICIPANT = "participant"
-PARAM_TRIAL = "trial"  # slider index (read-only; Share emits `trial_id`)
 PARAM_TRIAL_ID = "trial_id"
 PARAM_TAB = "tab"
 # The Essentials / Full interface mode (`ui_mode.resolve_mode`). A viewer's own
@@ -306,22 +296,6 @@ PARAM_PREPARE = "prepare"
 PARAM_MATCH = "match"
 # Beside `match=`: the Comparisons subtab's *View*, `grid` or `overlay`.
 PARAM_MATCH_VIEW = "match_view"
-PARAM_ONESTOP_VARIANT = "onestop_variant"
-PARAM_ONESTOP_REGIME = "onestop_regime"
-PARAM_ONESTOP_PARTS = "onestop_parts"
-# Legacy inverse of `show_order`, still parsed so older links keep working.
-PARAM_HIDE_FIXATION_NUMBERS = "hide_fixation_numbers"
-# The one switch title and caption shared before each got its own; still read
-# (it turns both on or off), never written.
-PARAM_SHOW_TITLE_CAPTION = "show_title_caption"
-# The colour-bar settings the fixations and the heatmap shared before each had
-# its own; still read (each sets both bars), never written.
-PARAM_LEGACY_COLORBAR = (
-    "show_colorbars",
-    "colorbar_orientation",
-    "colorbar_tickangle",
-    "colorbar_tickfont_size",
-)
 
 # Every public corpus on the deep link.
 #
@@ -433,8 +407,8 @@ FIX_RANGE_ALL_TRIALS_PARAM = "fix_range_all_trials"
 #: Whether a linked replay draws fixations. Share writes ``replay_fixations=0``
 #: beside ``show_fixations=0`` when the link opens a replay with the fixations
 #: hidden. A link that opens a replay with ``show_fixations=0`` and no
-#: ``replay_fixations`` was shared while a replay always drew fixations, so it
-#: opens with them shown; ``show_fixations`` then sets the static figure's.
+#: ``replay_fixations`` opens it with them shown; ``show_fixations`` then sets
+#: the static figure's.
 REPLAY_FIXATIONS_PARAM = "replay_fixations"
 #: Where an arriving `compare=` selection waits until the candidate list exists.
 #: The picker's own key holds a *label* built at render time, so a link can't
@@ -491,12 +465,8 @@ URL_SELECTION_PARAMS = frozenset(
     {
         PARAM_SOURCE,
         PARAM_PARTICIPANT,
-        PARAM_TRIAL,
         PARAM_TRIAL_ID,
         PARAM_TAB,
-        PARAM_ONESTOP_VARIANT,
-        PARAM_ONESTOP_REGIME,
-        PARAM_ONESTOP_PARTS,
         PARAM_CORPUS,
         PARAM_DATASET,
         PARAM_DATASET_DIGEST,
@@ -603,43 +573,23 @@ URL_OPTIONAL_PARAMS = frozenset(
     }
 )
 
-# Params the reader still accepts from older links, and the writer never
-# emits. An older public-OneStop link (`source=onestop_public`) carried its
-# variant, regime and parts; each regime is its own dataset with its own
-# `?source=` token, holding every part from the public release, so a link has
-# nothing to add — but `onestop_public` + `onestop_regime` must keep opening
-# the regime it named.
-URL_LEGACY_PARAMS = frozenset(
-    {
-        PARAM_ONESTOP_VARIANT,
-        PARAM_ONESTOP_REGIME,
-        PARAM_ONESTOP_PARTS,
-        PARAM_SHOW_TITLE_CAPTION,
-        *PARAM_LEGACY_COLORBAR,
-    }
-)
-
 # The exact key set of `url_state._URL_PRESETS` — every param a deep link can
 # carry that presets a widget.
-URL_PRESET_PARAMS = frozenset(SHARE_PARAMS) | {PARAM_HIDE_FIXATION_NUMBERS}
+URL_PRESET_PARAMS = frozenset(SHARE_PARAMS)
 
 # The exact param set `_build_share_query` emits for a fully-populated session
-# on a shareable source. `trial` is absent on purpose: Share writes the
-# canonical `trial_id` instead of a slider index.
+# on a shareable source.
 SHARE_QUERY_PARAMS = (
-    (frozenset(SHARE_PARAMS) | (URL_SELECTION_PARAMS - {PARAM_TRIAL}))
-    - URL_OPTIONAL_PARAMS
-    - URL_LEGACY_PARAMS
-)
+    frozenset(SHARE_PARAMS) | URL_SELECTION_PARAMS
+) - URL_OPTIONAL_PARAMS
 
-# Session keys a deep link seeds beyond the viz settings: the trial picker, the
-# public-OneStop source options, and `_deeplink_participant`, the one-shot
-# capture the OneStop shard fast-path keys off.
+# Session keys a deep link seeds beyond the viz settings: the trial picker and
+# `_deeplink_participant`, the one-shot capture the OneStop shard fast-path
+# keys off.
 URL_SEEDED_STATE_KEYS = frozenset(
     {
         SINGLE_SELECT_TRIAL_MODE,
         SINGLE_PARTICIPANT,
-        SINGLE_SLIDER,
         SINGLE_ANIMATE,
         SINGLE_COMPARE_TOGGLE,
         COMPARE_SOURCE_STATE_KEY,
@@ -647,9 +597,6 @@ URL_SEEDED_STATE_KEYS = frozenset(
         # its candidate labels exist. Pinned because a deep link writes it, so a
         # rename here silently breaks `?compare=`.
         PENDING_COMPARE_STATE_KEY,
-        ONESTOP_VARIANT,
-        ONESTOP_REGIME,
-        ONESTOP_PARTS,
         DEEPLINK_PARTICIPANT,
         # The one-shot "leave these alone" handoff to the source snap.
         LINK_SETUP_STATE_KEY,
@@ -754,25 +701,6 @@ NOT_IN_SETTINGS_FILE: Mapping[str, str] = MappingProxyType(
 #: cache or saved design written before the rename still holds the old name.
 LEGACY_SESSION_KEYS: Mapping[str, tuple[str, ...]] = MappingProxyType(
     {
-        "global_show_title_caption": (GLOBAL_SHOW_TITLE, GLOBAL_SHOW_CAPTION),
-        "global_show_colorbars": (
-            GLOBAL_SHOW_FIXATION_COLORBAR,
-            GLOBAL_SHOW_HEATMAP_COLORBAR,
-        ),
-        "global_colorbar_orientation": (
-            GLOBAL_FIXATION_COLORBAR_ORIENTATION,
-            GLOBAL_HEATMAP_COLORBAR_ORIENTATION,
-        ),
-        "global_colorbar_tickangle": (
-            GLOBAL_FIXATION_COLORBAR_TICKANGLE,
-            GLOBAL_HEATMAP_COLORBAR_TICKANGLE,
-        ),
-        "global_colorbar_tickfont_size": (
-            GLOBAL_FIXATION_COLORBAR_TICKFONT_SIZE,
-            GLOBAL_HEATMAP_COLORBAR_TICKFONT_SIZE,
-        ),
-        # "Snap above words", now Snap to line.
-        "global_fixation_snap_to_word": (GLOBAL_FIXATION_SNAP_TO_LINE,),
         # Rail keys once spelled differently from their option's name.
         "global_anim_autoplay": ("global_autoplay",),
         "global_anim_grow_fixations": ("global_grow_fixations",),
@@ -808,24 +736,4 @@ def rename_legacy_keys(values: Mapping) -> dict:
             value = out.pop(old)
             for new in new_keys:
                 out.setdefault(new, value)
-    return out
-
-
-def keep_legacy_marker_scale(values: Mapping) -> dict:
-    """``values`` with the relative marker scale stamped in when it predates it.
-
-    Old work keeps its old look. A design or a recovery-cache session saved
-    before the fixed duration scale existed holds plot settings but no
-    ``GLOBAL_MARKER_SIZE_SCALE``; left alone it would re-render on the new
-    default. Anything saved since carries the key (it is seeded with the rest),
-    so its absence beside other ``global_*`` keys marks the old kind. A mapping
-    with no plot settings at all is returned unchanged. Returns a copy.
-    """
-    from .figure_style import LEGACY_MARKER_SIZE_SCALE
-
-    out = dict(values)
-    if GLOBAL_MARKER_SIZE_SCALE not in out and any(
-        str(key).startswith("global_") for key in out
-    ):
-        out[GLOBAL_MARKER_SIZE_SCALE] = LEGACY_MARKER_SIZE_SCALE
     return out

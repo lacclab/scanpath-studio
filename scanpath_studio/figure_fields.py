@@ -421,7 +421,7 @@ class Choice(_Field):
     """One of ``values``, read in any case and spacing, or by an alias."""
 
     values: tuple[str, ...]
-    aliases: Mapping[str, str] = _NO_ALIASES
+    aliases: Mapping[str, str] = field(default_factory=lambda: _NO_ALIASES)
 
 
 @dataclass(frozen=True, kw_only=True)

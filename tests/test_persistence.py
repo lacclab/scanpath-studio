@@ -1333,26 +1333,108 @@ class TestRememberedDatasetCounts:
         app.forget_dataset_counts()
         assert app.remembered_dataset_counts("other", None, None) == {}
 
-    def test_a_restart_reuses_the_counts_of_the_frames_it_restored(
+    @staticmethod
+    def _restart(session: dict, root) -> tuple[dict, tuple]:
+        """Save ``session`` and restore it as the next session does; the
+        restored session and its ``corpus`` frames."""
+        import streamlit as st
+
+        from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
+
+        assert persistence.save_state(session, root)
+        restored: dict = {}
+        assert persistence.restore_state(restored, root)
+        st.session_state[DATASET_COUNTS_STORE_KEY] = restored.get(
+            DATASET_COUNTS_STORE_KEY, {}
+        )
+        stored = restored["_datasets"]["corpus"]
+        return restored, (stored["words"], stored["fixations"], stored["raw_gaze"])
+
+    @staticmethod
+    def _named(origin: str, *frames) -> None:
+        """Name ``frames`` by a token of their own, as the session that made
+        them does."""
+        import uuid
+
+        from scanpath_studio.data import assign_fingerprint
+
+        token = uuid.uuid4().hex
+        for label, frame in enumerate(frames):
+            assign_fingerprint(frame, (origin, token, label))
+
+    @staticmethod
+    def _counted(monkeypatch) -> list:
+        """The counts taken from now on, one item each."""
+        from scanpath_studio import app
+
+        calls: list = []
+        real = app._dataset_counts
+        monkeypatch.setattr(
+            app, "_dataset_counts", lambda *args: calls.append(args) or real(*args)
+        )
+        return calls
+
+    def test_a_dataset_just_added_is_not_counted_again_after_restarts(
         self, monkeypatch, tmp_path
     ):
-        """Frames read back from the recovery cache are named by their content,
-        so their counts survive the next restart: the key goes through the
-        cache's JSON and still matches the frames that come back."""
+        """Before the first save a new dataset is named by how the session made
+        it; its counts are saved under the names its tables come back with."""
         import streamlit as st
 
         from scanpath_studio import app
         from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
 
-        def restart(session: dict) -> tuple[dict, tuple]:
-            assert persistence.save_state(session, tmp_path)
-            restored: dict = {}
-            assert persistence.restore_state(restored, tmp_path)
-            st.session_state[DATASET_COUNTS_STORE_KEY] = restored.get(
-                DATASET_COUNTS_STORE_KEY, {}
-            )
-            stored = restored["_datasets"]["corpus"]
-            return restored, (stored["words"], stored["fixations"], stored["raw_gaze"])
+        st.session_state.pop(DATASET_COUNTS_STORE_KEY, None)
+        words, fixations = self._frames()
+        self._named("added", words, fixations)
+        assert app.remembered_dataset_counts("corpus", words, fixations)["Trials"] == 2
+        session = {
+            "_datasets": {
+                "corpus": {**_dataset(), "words": words, "fixations": fixations}
+            },
+            DATASET_COUNTS_STORE_KEY: st.session_state[DATASET_COUNTS_STORE_KEY],
+        }
+        calls = self._counted(monkeypatch)
+        for _ in range(2):
+            session, frames = self._restart(session, tmp_path)
+            assert app.remembered_dataset_counts("corpus", *frames)["Trials"] == 2
+            assert not calls, "a restart counted the dataset again"
+
+    def test_a_dataset_saved_before_its_count_keeps_it_across_a_restart(
+        self, monkeypatch, tmp_path
+    ):
+        """Counted after an earlier save wrote it, and saved again without
+        being written again, it keeps its counts as well."""
+        import streamlit as st
+
+        from scanpath_studio import app
+        from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
+
+        st.session_state.pop(DATASET_COUNTS_STORE_KEY, None)
+        words, fixations = self._frames()
+        self._named("added", words, fixations)
+        session = {
+            "_datasets": {
+                "corpus": {**_dataset(), "words": words, "fixations": fixations}
+            }
+        }
+        assert persistence.save_state(session, tmp_path)
+        written = _manifest(tmp_path)["datasets"]["corpus"]
+        app.remembered_dataset_counts("corpus", words, fixations)
+        session[DATASET_COUNTS_STORE_KEY] = st.session_state[DATASET_COUNTS_STORE_KEY]
+        calls = self._counted(monkeypatch)
+        _, frames = self._restart(session, tmp_path)
+        assert _manifest(tmp_path)["datasets"]["corpus"] == written
+        assert app.remembered_dataset_counts("corpus", *frames)["Trials"] == 2
+        assert not calls, "a restart counted the dataset again"
+
+    def test_a_dataset_edited_after_a_restart_is_counted_again(
+        self, monkeypatch, tmp_path
+    ):
+        import streamlit as st
+
+        from scanpath_studio import app
+        from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
 
         words, fixations = self._frames()
         session = {
@@ -1360,10 +1442,69 @@ class TestRememberedDatasetCounts:
                 "corpus": {**_dataset(), "words": words, "fixations": fixations}
             }
         }
-        session, frames = restart(session)
+        session, (words, fixations, _) = self._restart(session, tmp_path)
+        app.remembered_dataset_counts("corpus", words, fixations)
+        # What ✏️ Edit dataset's ✅ Save changes stores: new tables, named once.
+        fewer = fixations.iloc[:2].copy()
+        self._named("edited", words, fewer)
+        calls = self._counted(monkeypatch)
+        assert app.remembered_dataset_counts("corpus", words, fewer)["Fixations"] == 2
+        assert len(calls) == 1
+        session["_datasets"]["corpus"] = {
+            **session["_datasets"]["corpus"],
+            "fixations": fewer,
+        }
+        session[DATASET_COUNTS_STORE_KEY] = st.session_state[DATASET_COUNTS_STORE_KEY]
+        _, frames = self._restart(session, tmp_path)
+        assert app.remembered_dataset_counts("corpus", *frames)["Fixations"] == 2
+        assert len(calls) == 1, "the edit's counts were taken again after a restart"
+
+    def test_counts_of_tables_since_replaced_are_not_carried_over(
+        self, monkeypatch, tmp_path
+    ):
+        """Counts remembered for tables the dataset no longer holds describe
+        other rows: the restored dataset is counted again."""
+        import streamlit as st
+
+        from scanpath_studio import app
+        from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
+
+        st.session_state.pop(DATASET_COUNTS_STORE_KEY, None)
+        words, fixations = self._frames()
+        self._named("added", words, fixations)
+        app.remembered_dataset_counts("corpus", words, fixations)
+        fewer = fixations.iloc[:2].copy()
+        self._named("edited", fewer)
+        session = {
+            "_datasets": {"corpus": {**_dataset(), "words": words, "fixations": fewer}},
+            DATASET_COUNTS_STORE_KEY: st.session_state[DATASET_COUNTS_STORE_KEY],
+        }
+        calls = self._counted(monkeypatch)
+        _, frames = self._restart(session, tmp_path)
+        assert app.remembered_dataset_counts("corpus", *frames)["Fixations"] == 2
+        assert len(calls) == 1, "the restored dataset took the old tables' counts"
+
+    def test_a_restart_reuses_the_counts_of_the_frames_it_restored(
+        self, monkeypatch, tmp_path
+    ):
+        """Frames read back from the recovery cache are named by their files,
+        so their counts survive the next restart: the key goes through the
+        cache's JSON and still matches the frames that come back."""
+        import streamlit as st
+
+        from scanpath_studio import app
+        from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
+
+        words, fixations = self._frames()
+        session = {
+            "_datasets": {
+                "corpus": {**_dataset(), "words": words, "fixations": fixations}
+            }
+        }
+        session, frames = self._restart(session, tmp_path)
         app.remembered_dataset_counts("corpus", *frames)
         session[DATASET_COUNTS_STORE_KEY] = st.session_state[DATASET_COUNTS_STORE_KEY]
-        _, frames = restart(session)
+        _, frames = self._restart(session, tmp_path)
         calls = []
         monkeypatch.setattr(
             app, "_dataset_counts", lambda *args: calls.append(args) or {}
@@ -1452,6 +1593,172 @@ class TestRememberedDatasetCounts:
         # …and forgetting the cache forgets them.
         persistence.clear_local_state(restored, tmp_path)
         assert DATASET_COUNTS_STORE_KEY not in restored
+
+
+class TestARestoredTableIsNamedByItsFile:
+    """A stored dataset's tables come back named by the files they are read
+    from, never hashed: every session restoring one manifest gives them one
+    name, and a dataset written again gets another, so nothing cached for its
+    old tables is served for the new."""
+
+    @staticmethod
+    def _restored(root) -> dict:
+        session: dict = {}
+        assert persistence.restore_state(session, root)
+        return session["_datasets"]["study"]
+
+    @staticmethod
+    def _names(entry: dict) -> list:
+        from scanpath_studio.data import frame_fingerprint
+
+        return [frame_fingerprint(entry[k]) for k in ("words", "fixations")]
+
+    def test_two_restores_give_one_name_and_hash_nothing(self, tmp_path, monkeypatch):
+        from scanpath_studio import data
+
+        assert save_state({"_datasets": {"study": _dataset()}}, tmp_path)
+        hashed: list = []
+        real = data._compute_frame_fingerprint
+        monkeypatch.setattr(
+            data, "_compute_frame_fingerprint", lambda f: hashed.append(f) or real(f)
+        )
+        first, second = self._restored(tmp_path), self._restored(tmp_path)
+        assert first["words"] is not second["words"]
+        assert self._names(first) == self._names(second)
+        assert all(isinstance(name, data.Assigned) for name in self._names(first))
+        assert not hashed, "a restored table was hashed"
+
+    def test_a_remapped_dataset_saved_again_is_new_to_every_cache(self, tmp_path):
+        """✏️ Edit dataset's ✅ Save changes, then a save and a restore: the
+        tables come back under new names, and a result cached on the old ones
+        is not served for them."""
+        import streamlit as st
+
+        from scanpath_studio.data import frame_fingerprint
+        from tests.test_remap import TestStimulusLevelWordsRemap as Remap
+
+        entry, pending = Remap()._entry_and_pending(*Remap()._stored())
+        assert save_state({"_datasets": {"study": entry}}, tmp_path)
+        session: dict = {}
+        assert restore_state(session, tmp_path)
+        before = session["_datasets"]["study"]
+        # Fixations X remapped onto their Y.
+        pending["fixations"] = {**pending["fixations"], "x": "y"}
+        problems, saved = Remap._apply(before, pending)
+        assert not problems
+        session["_datasets"]["study"] = saved
+        assert save_state(session, tmp_path)
+        after = self._restored(tmp_path)
+        assert self._names(after)[1] != self._names(before)[1]
+
+        @st.cache_data(show_spinner=False)
+        def x_total(name, _fixations: pd.DataFrame) -> float:
+            return float(_fixations["x"].sum())
+
+        totals = [
+            x_total(frame_fingerprint(e["fixations"]), e["fixations"])
+            for e in (before, after)
+        ]
+        assert totals == [before["fixations"]["x"].sum(), after["fixations"]["y"].sum()]
+        assert totals[0] != totals[1]
+
+    def test_the_legacy_clock_a_restore_drops_is_part_of_the_name(self, tmp_path):
+        """The same file read with and without its screen clock is two tables."""
+        entry = {
+            **_dataset(),
+            "fixations": pd.DataFrame(
+                {"trial_id": ["t1"], "duration_ms": [120], "screen_timestamp_ms": [3]}
+            ),
+            "schemas": {"fixations": {"trial": "trial_id"}},
+        }
+        assert save_state({"_datasets": {"study": entry}}, tmp_path)
+        dropped = self._restored(tmp_path)
+        manifest = _manifest(tmp_path)
+        schemas = manifest["datasets"]["study"]["metadata"]["schemas"]
+        schemas["fixations"]["screen_timestamp"] = "screen_timestamp_ms"
+        (tmp_path / "manifest.json").write_text(json.dumps(manifest), "utf-8")
+        kept = self._restored(tmp_path)
+        assert "screen_timestamp_ms" not in dropped["fixations"]
+        assert "screen_timestamp_ms" in kept["fixations"]
+        assert self._names(dropped)[0] == self._names(kept)[0]
+        assert self._names(dropped)[1] != self._names(kept)[1]
+
+    def test_a_file_replaced_where_it_was_is_another_table(self, tmp_path):
+        """Written under the name the manifest gives it, another table is not
+        taken for the one read from there before."""
+        assert save_state({"_datasets": {"study": _dataset()}}, tmp_path)
+        before = self._restored(tmp_path)
+        path = _frame_files(tmp_path, "study")["fixations"]
+        pd.DataFrame({"trial_id": ["t1", "t1"], "duration_ms": [90, 80]}).to_parquet(
+            path
+        )
+        after = self._restored(tmp_path)
+        assert after["fixations"]["duration_ms"].tolist() == [90, 80]
+        assert self._names(after)[0] == self._names(before)[0]
+        assert self._names(after)[1] != self._names(before)[1]
+
+    def test_a_file_rewritten_at_its_size_and_time_is_another_table(self, tmp_path):
+        """Rewritten from outside at the same size, with its old modification
+        time put back, a file still gives another table another name."""
+        import os
+
+        assert save_state({"_datasets": {"study": _dataset()}}, tmp_path)
+        before = self._restored(tmp_path)
+        path = _frame_files(tmp_path, "study")["fixations"]
+        old = path.stat()
+        # Written the way a save writes it, so only the value differs.
+        pd.DataFrame({"trial_id": ["t1"], "duration_ms": [121]}).to_parquet(
+            path, index=False
+        )
+        os.utime(path, ns=(old.st_atime_ns, old.st_mtime_ns))
+        assert (path.stat().st_size, path.stat().st_mtime_ns) == (
+            old.st_size,
+            old.st_mtime_ns,
+        )
+        after = self._restored(tmp_path)
+        assert after["fixations"]["duration_ms"].tolist() == [121]
+        assert self._names(after)[1] != self._names(before)[1]
+
+    def test_a_save_never_hashes_a_table_nobody_named(self, monkeypatch):
+        """Re-keying counts for the next session reads the tables'
+        fingerprints; a table outside the registry would be hashed on every
+        save, so its dataset's counts are left as they are."""
+        from scanpath_studio import data
+
+        tables = _dataset()
+        counts = {
+            "study": {
+                "key": persistence.counts_key(
+                    map(data.frame_fingerprint, (tables["words"], None, None))
+                ),
+                "counts": {"words": 1},
+            }
+        }
+        hashed: list = []
+        real = data._compute_frame_fingerprint
+        monkeypatch.setattr(
+            data, "_compute_frame_fingerprint", lambda f: hashed.append(f) or real(f)
+        )
+        session = {"_datasets": {"study": tables}}
+        entries = {"study": {"frames": {"words": "frames/x-words.parquet"}}}
+        rekeyed = persistence._counts_as_restored(session, Path(), entries, counts)
+        assert rekeyed == counts
+        assert not hashed
+
+    def test_two_restores_give_one_dataset_identity(self, tmp_path):
+        """What a save compares to decide a dataset is unchanged follows its
+        tables' names, not where they sit in memory, which a later table can
+        take over once they are freed."""
+        assert save_state({"_datasets": {"study": _dataset()}}, tmp_path)
+        identities = []
+        for _ in range(2):
+            session: dict = {}
+            assert restore_state(session, tmp_path)
+            [(_name, tables, _metadata)] = persistence._dataset_identity(session)
+            # The empty raw gaze table has no name, so it goes by its address.
+            identities.append([t for t in tables if t[0] != "raw_gaze"])
+        assert identities[0] == identities[1]
+        assert all(isinstance(table[1], str) for table in identities[0])
 
 
 class TestTheRecoveryToastPhrase:

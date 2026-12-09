@@ -112,7 +112,9 @@ EMPTY_KEY = Hashed(0, (), "")
 #:
 #: * **assigned** (`assign_fingerprint`): an ID from where the frame came from —
 #:   a loader's source token (`stamp_source` / `adopt_source`), a `frame_cache`
-#:   slot + key, or a derivation and its parents (`assign_derived`). Free, and
+#:   slot + key, a derivation and its parents (`assign_derived`), the files a
+#:   stored dataset was read from (`persistence._stored_versions`), or a token
+#:   of its own for a frame made once and kept (`assign_new`). Free, and
 #:   exact as long as the ID determines the content, which each producer
 #:   guarantees.
 #: * **vouched** (`vouch_for_frames`, value `None`): a long-lived frame nothing
@@ -182,8 +184,8 @@ def vouch_for_frames(value) -> None:
 
     Each is hashed in full the first time its fingerprint is asked for, and that
     answer is kept for as long as the frame lives — for a frame the app holds
-    run after run without knowing where it came from, such as a stored dataset
-    read back from the recovery cache.
+    run after run without knowing where it came from, such as a metadata table
+    attached to a dataset.
     """
     _register_fingerprints([(frame, None) for _, frame in _frame_parts(value)])
 
@@ -192,6 +194,21 @@ def _known(frame: pd.DataFrame) -> bool:
     """Whether ``frame`` has an entry in `_STABLE_FINGERPRINTS`."""
     entry = _STABLE_FINGERPRINTS.get(id(frame))
     return entry is not None and entry[0]() is frame
+
+
+def registered(frame: object) -> bool:
+    """Whether ``frame`` is in the fingerprint registry, named or vouched for,
+    so asking for its fingerprint hashes it at most once in its life."""
+    return isinstance(frame, pd.DataFrame) and _known(frame)
+
+
+def assigned_name(frame: object) -> Hashable | None:
+    """The ``ident`` ``frame`` was named by (`Assigned`), without hashing
+    anything; ``None`` for a frame nobody named."""
+    entry = _STABLE_FINGERPRINTS.get(id(frame))
+    if entry is None or entry[0]() is not frame or not isinstance(entry[1], Assigned):
+        return None
+    return entry[1].ident
 
 
 @contextlib.contextmanager
@@ -281,6 +298,24 @@ def adopt_source(*frames: pd.DataFrame | None) -> None:
         token = frame.attrs.pop(SOURCE_TOKEN_ATTR, None)
         if token is not None:
             assign_fingerprint(frame, ("source", token))
+
+
+def assign_new(value, origin: str) -> None:
+    """Name each frame in ``value`` that has no fingerprint yet by a token
+    drawn for this call, labelled by its position.
+
+    For frames made once and kept from then on, which no loader, cache slot or
+    derivation names: a dataset ✏️ Edit dataset saves, a drawing saved as a
+    dataset. The ID belongs to these objects alone, so it is exact; a frame
+    already known keeps its own.
+    """
+    token = uuid.uuid4().hex
+    _register_fingerprints(
+        [
+            (frame, Assigned((origin, token, label)))
+            for label, frame in _frame_parts(value)
+        ]
+    )
 
 
 def assign_derived(outputs, op: str, parents, params=None) -> None:

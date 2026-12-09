@@ -16109,6 +16109,12 @@ def _apply_remap() -> None:
     setup_payload = st.session_state.get("_remap_pending_setup")
     if isinstance(setup_payload, dict):
         new_entry["setup"] = dict(setup_payload)
+    # A table the save made is known by its content, hashed the first time
+    # it is asked for: a later Save that makes the same table again then hits
+    # every cache this one filled. One it kept keeps its name.
+    vouch_for_frames(
+        tuple(new_entry.get(k) for k in ("words", "fixations", "raw_gaze"))
+    )
     st.session_state["_datasets"][name] = new_entry
     if isinstance(setup_payload, dict):
         from scanpath_studio.app import _apply_dataset_values, upload_setup_values

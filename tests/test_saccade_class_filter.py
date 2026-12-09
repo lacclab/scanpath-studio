@@ -202,7 +202,7 @@ class TestComposesWithColourModes:
 class TestWireFormat:
     def test_share_link_round_trips_a_subset(self):
         """A "regressions only" figure has to survive being linked to."""
-        from scanpath_studio.url_state import _parse_saccade_classes
+        from scanpath_studio.settings_kinds import _parse_saccade_classes
 
         assert _parse_saccade_classes("regression") == ["regression"]
         # Ordered by SACCADE_CLASS_ORDER, not by how the link spelled it, so the
@@ -215,7 +215,7 @@ class TestWireFormat:
     def test_unknown_class_in_a_link_is_rejected(self):
         """The multiselect raises on a value outside its options, so the reader
         must reject the param (→ "Ignored bad URL param") rather than seed it."""
-        from scanpath_studio.url_state import _parse_saccade_classes
+        from scanpath_studio.settings_kinds import _parse_saccade_classes
 
         with pytest.raises(ValueError):
             _parse_saccade_classes("regression,microsaccade")

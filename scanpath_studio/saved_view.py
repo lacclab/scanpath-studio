@@ -238,7 +238,7 @@ def _object(value: object, name: str) -> dict[str, Any]:
 def _number(value: object, name: str) -> float:
     """A saved option that must be a number, as ``float`` reads it."""
     if isinstance(value, (int, float, str)):
-        with contextlib.suppress(ValueError):
+        with contextlib.suppress(ValueError, OverflowError):
             return float(value)
     raise ValueError(f"The settings file's {name} must be a number.")
 

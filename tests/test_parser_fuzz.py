@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import contextlib
 import copy
-import inspect
 import json
 import tempfile
 import warnings
@@ -25,7 +24,14 @@ from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 
 import scanpath_studio.annotations as annotations_mod
-from scanpath_studio import eyelink, presets, saved_view, settings_document, url_state
+from scanpath_studio import (
+    eyelink,
+    presets,
+    saved_view,
+    settings_document,
+    settings_kinds,
+    url_state,
+)
 from scanpath_studio import session_keys as sk
 from tests.wire_golden import fake_streamlit, format_dir, format_versions
 
@@ -133,61 +139,26 @@ def _mangled(draw, documents: list) -> object:
 # ---------------------------------------------------------------------------
 # Share links: every param's coercer, and the whole reader
 # ---------------------------------------------------------------------------
-def _read_link_value(url_key: str, raw: str):
-    """What `url_state._apply_url_preset` does with one param's value."""
-    state_key, coerce = url_state._URL_PRESETS[url_key]
-    if len(raw) > url_state._MAX_LINK_VALUE_CHARS:
-        return None
-    value = coerce(raw)
-    if value is not None and state_key in url_state._CHOICE_STATE_PARSERS:
-        value = url_state._CHOICE_STATE_PARSERS[state_key](value)
-    return url_state._clamp_url_value(state_key, value)
+#: What the link reader catches from `settings_kinds.read_link_value`, and
+#: turns into its "Ignored the link's invalid …" notice.
+_LINK_ERRORS = (ValueError, TypeError, OverflowError)
 
 
 @_FUZZ
-@given(url_key=st.sampled_from(sorted(url_state._URL_PRESETS)), raw=_LINK_VALUE)
-def test_every_link_param_reads_or_is_reported(url_key, raw):
-    """A link param reads as a value or raises the ``ValueError`` the reader
-    turns into its "Ignored the link's invalid …" notice."""
-    with contextlib.suppress(ValueError):
-        _read_link_value(url_key, raw)
+@given(param=st.sampled_from(sorted(settings_kinds.LINK_PARAMS)), raw=_LINK_VALUE)
+def test_every_link_param_reads_or_is_reported(param, raw):
+    with contextlib.suppress(*_LINK_ERRORS):
+        settings_kinds.read_link_value(param, raw)
 
 
-def _single_value_parsers() -> list:
-    """Every ``url_state._parse_*`` that reads one link value on its own."""
-    return sorted(
-        (
-            function
-            for name, function in vars(url_state).items()
-            if name.startswith("_parse_")
-            and callable(function)
-            and len(inspect.signature(function).parameters) == 1
-        ),
-        key=lambda function: function.__name__,
-    )
-
-
-@pytest.mark.parametrize(
-    "parse", _single_value_parsers(), ids=lambda function: function.__name__
-)
 @_FUZZ
-@given(raw=_LINK_VALUE)
-def test_each_link_value_parser_raises_only_value_error(parse, raw):
-    with contextlib.suppress(ValueError):
-        parse(raw)
-
-
-def test_the_parsers_fuzzed_one_by_one_are_the_link_readers():
-    """A new ``_parse_*`` that takes more than the value is listed here, so it
-    is fuzzed through `_URL_PRESETS` or on its own."""
-    several = {
-        name
-        for name, function in vars(url_state).items()
-        if name.startswith("_parse_")
-        and callable(function)
-        and len(inspect.signature(function).parameters) != 1
-    }
-    assert several == {"_parse_choice", "_parse_pair"}
+@given(key=st.sampled_from(sorted(settings_kinds.SETTINGS)), value=_JSON)
+@example(key="global_base_font_size", value=10**400)
+def test_every_stored_setting_is_seeded_or_refused(key, value):
+    """A settings file's, a design's or the recovery cache's value for any
+    setting is seeded or refused with the errors its readers catch."""
+    with contextlib.suppress(ValueError, TypeError):
+        settings_kinds.sanitize_session_value(key, value)
 
 
 @_FUZZ
@@ -209,7 +180,7 @@ _SPELLED_OUT_PARAMS = (
 )
 
 
-#: Params the link reader handles outside `_URL_PRESETS`: every param
+#: Params the link reader handles outside `LINK_PARAMS`: every param
 #: `session_keys` names, and those the reader spells out where it reads them.
 _OTHER_LINK_PARAMS = tuple(
     sorted(
@@ -228,7 +199,7 @@ _OTHER_LINK_PARAMS = tuple(
 @given(
     query=st.dictionaries(
         st.one_of(
-            st.sampled_from(sorted(url_state._URL_PRESETS)),
+            st.sampled_from(sorted(settings_kinds.LINK_PARAMS)),
             st.sampled_from(_OTHER_LINK_PARAMS),
             st.text(max_size=8),
         ),
@@ -382,7 +353,7 @@ def test_the_uploader_restores_a_settings_file_or_says_what_is_wrong(document):
 
 
 #: Wrong-shaped values a hand edit or another tool leaves in a settings file.
-_BAD_VALUES = ([], {}, [1], {"a": 1}, None, float("inf"), "x", "1e999")
+_BAD_VALUES = ([], {}, [1], {"a": 1}, None, float("inf"), 10**400, "x", "1e999")
 
 
 def _paths(node: object, prefix: tuple = ()) -> list[tuple]:
@@ -410,7 +381,7 @@ def _replaced(document: object, path: tuple, value: object) -> object:
     return document
 
 
-@pytest.mark.parametrize("bad", _BAD_VALUES, ids=repr)
+@pytest.mark.parametrize("bad", _BAD_VALUES, ids=lambda bad: repr(bad)[:12])
 def test_every_setting_holding_a_wrong_shaped_value_is_skipped_or_refused(bad):
     """Each value of each captured settings file, replaced in turn by ``bad``:
     the app's uploader and the API's reader still skip that one or refuse the

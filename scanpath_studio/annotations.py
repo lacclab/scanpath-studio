@@ -137,11 +137,11 @@ def serialize(store: dict[Key, Entry], *, dataset: str | None = None) -> str:
     ``dataset`` names the dataset the annotations were made on; the file says
     so, and :func:`deserialize` does not need it back.
     """
-    document: dict[str, object] = documents.envelope(_FORMAT, {})
-    if dataset:
-        document["dataset"] = str(dataset)
-    document["annotations"] = store_to_records(store)
-    return json.dumps(document, indent=2)
+    body = {
+        **({"dataset": str(dataset)} if dataset else {}),
+        "annotations": store_to_records(store),
+    }
+    return json.dumps(documents.envelope(_FORMAT, body), indent=2)
 
 
 def _json_document(text: str | bytes) -> object:

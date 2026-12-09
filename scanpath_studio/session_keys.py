@@ -3,7 +3,7 @@
 These strings are not local variable names. Each one appears in at least one of
 three places that outlive the running process:
 
-* the **deep link / Share URL** (``url_state._URL_PRESETS`` on the read side,
+* the **deep link / Share URL** (``settings_kinds.LINK_PARAMS`` on the read side,
   ``url_state._build_share_query`` on the write side) — links live in other
   people's bookmarks, papers, issue trackers and embedded review apps;
 * the **settings and setup files** (🔗 Share → Settings file, written by
@@ -573,7 +573,7 @@ URL_OPTIONAL_PARAMS = frozenset(
     }
 )
 
-# The exact key set of `url_state._URL_PRESETS` — every param a deep link can
+# The exact key set of `settings_kinds.LINK_PARAMS` — every param a deep link can
 # carry that presets a widget.
 URL_PRESET_PARAMS = frozenset(SHARE_PARAMS)
 

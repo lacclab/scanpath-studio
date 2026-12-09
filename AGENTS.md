@@ -56,6 +56,7 @@ scanpath_studio/
 │  ├─ dataset_table.py   the pure row model behind 📂 Available datasets
 │  ├─ url_state.py       deep links, 🔗 Share (Link · Code · File), settings-file save/restore + migrations
 │  ├─ link_fields.py     link parameter names, encodings and corresponding editor controls
+│  ├─ settings_kinds.py  what each saved setting is (toggle, colour, choice, bounded number…): link reading, clamping, stored-value checks
 │  ├─ view_links.py      the view request a script links to (`api.app_link`, `open`): figure keywords → link params
 │  ├─ session_keys.py    the session keys / URL params that are a wire format, as constants
 │  ├─ plot_config.py     the settings-file serializer shared by Share and the export bundle
@@ -505,9 +506,11 @@ toggle, option, or parameter) is only "done" when it reaches **all** of them:
 
 1. **Visual UI** — the Streamlit control (`controls.py` widget + a `global_*` /
    `single_*` / `filter_*` session key, read by `_collect_viz_settings`).
-2. **Deep link / Share** — the URL contract in `url_state.py`:
-   `_URL_PRESETS` + `_apply_url_preset` (read) and the inverse
-   `_build_share_query` (write), plus `_URL_BOUNDED` if it needs clamping, and
+2. **Deep link / Share** — the URL contract: the control's `Setting` in
+   `settings_kinds.SETTINGS` (a figure option's comes from
+   `figure_fields.FIELDS`; its kind decides how a link reads it, the range it
+   is clamped to and how a stored value is checked), `_apply_url_preset`
+   (read) and the inverse `_build_share_query` (write) in `url_state.py`, and
    the settings file if it is a plot setting.
 3. **CLI** — a `render` flag in `cli.py` (follow the per-layer `--no-*` pattern).
 4. **Headless API** — a parameter on the relevant `api.py` builder

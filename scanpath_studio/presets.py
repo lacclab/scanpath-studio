@@ -253,12 +253,12 @@ def sanitize_design(
 
     Keeps the keys :func:`is_design_key` names, each through the typed,
     bounded rule a link or the recovery cache is read with
-    (``url_state.sanitize_session_value``): numbers clamped to their widget's
+    (``settings_kinds.sanitize_session_value``): numbers clamped to their widget's
     bounds, colours ``#rrggbb``, switches booleans, choices from their
     vocabulary. A value that fails is left out and its key returned, so one bad
     setting never reaches a widget or ``_collect_viz_settings``.
     """
-    from .url_state import sanitize_session_value
+    from .settings_kinds import sanitize_session_value
 
     clean: dict[str, object] = {}
     skipped: list[str] = []
@@ -284,13 +284,22 @@ def designs_from_json(
     left out is appended to ``report`` as one line per design (and one for a
     file written by a newer version). Raises ``ValueError`` for anything that
     is not a designs file, nesting too deep for `json.loads` to read
-    included.
+    included. The file may come from someone else, so its figure text loses
+    any markup, as a settings file's and a link's does.
     """
+    from .settings_kinds import SETTINGS, Text, strip_markup
+
     try:
         document = json.loads(text)
     except RecursionError:
         raise ValueError("the JSON is nested too deeply to read") from None
-    return read_designs(document, report=report)
+    return {
+        name: {
+            key: strip_markup(value) if isinstance(SETTINGS.get(key), Text) else value
+            for key, value in design.items()
+        }
+        for name, design in read_designs(document, report=report).items()
+    }
 
 
 def read_designs(

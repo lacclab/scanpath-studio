@@ -137,7 +137,6 @@ def test_a_link_and_share_write_the_same_view_alike(monkeypatch):
     linked = _query(sps.app_link("D", "p1", "t1", **options))
     state = {
         **view_links.options_state(options),
-        "global_marker_size_scale": "sqrt",
         "_share_selection": {"participant_id": "p1", "trial_id": "t1"},
     }
     monkeypatch.setattr(st, "session_state", state)

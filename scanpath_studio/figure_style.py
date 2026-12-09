@@ -73,9 +73,6 @@ MARKER_SIZE_SCALES = {
 }
 DEFAULT_MARKER_SIZE_SCALE = "sqrt"
 DEFAULT_DURATION_SIZE_LEGEND = False
-#: What a figure saved before the fixed scale existed was drawn with — the
-#: migration target for old saved configs and Share links.
-LEGACY_MARKER_SIZE_SCALE = "relative"
 # 50–600 ms covers 99% of the bundled OneStop fixations (1st percentile 51 ms,
 # 99th 448 ms), sits below the 80 ms short-fixation flag, and leaves the long
 # tail distinguishable before it clamps. Durations outside it clamp to the
@@ -567,25 +564,12 @@ LEGEND_POSITION_LABELS = {
         for spot, label in LEGEND_SPOT_LABELS.items()
     },
 }
-#: The positions links, settings files and scripts wrote before the eight
-#: spots, read as the spot each one drew at.
-LEGEND_POSITION_ALIASES = {
-    "above": "top-right-outside",
-    "below": "bottom-left-outside",
-    "left": "left-outside",
-    "right": "right-outside",
-    "top-left": "top-left-inside",
-    "top-right": "top-right-inside",
-    "bottom-left": "bottom-left-inside",
-    "bottom-right": "bottom-right-inside",
-}
 
 
 def canonical_legend_position(value: object) -> str | None:
-    """``value`` as one of `LEGEND_POSITIONS` (an old spelling is read through
-    `LEGEND_POSITION_ALIASES`), or ``None`` when it is neither."""
+    """``value`` as one of `LEGEND_POSITIONS` (empty reads as ``auto``), or
+    ``None`` when it is not one."""
     text = str(value or "auto").strip().lower()
-    text = LEGEND_POSITION_ALIASES.get(text, text)
     return text if text in LEGEND_POSITIONS else None
 
 

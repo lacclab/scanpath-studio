@@ -23,7 +23,6 @@ from .session_keys import (
     SINGLE_COMPARE_TOGGLE,
     SINGLE_PLAYBACK_SPEED,
     compare_state_keys,
-    keep_legacy_marker_scale,
     rename_legacy_keys,
 )
 
@@ -225,31 +224,17 @@ def _design_values(values: Mapping[str, object]) -> dict[str, object]:
     return {str(key): value for key, value in values.items() if is_design_key(key)}
 
 
-def _designs_1_to_2(document: dict[str, object]) -> dict[str, object]:
-    """Schema 2 brought the fixed duration scale; a schema-1 design keeps the
-    relative marker scale it was drawn with (`keep_legacy_marker_scale`)."""
-    designs = document.get("designs")
-    if isinstance(designs, dict):
-        document["designs"] = {
-            name: keep_legacy_marker_scale(_design_values(values))
-            if isinstance(values, dict)
-            else values
-            for name, values in designs.items()
-        }
-    return document
-
-
-#: A file from a newer version is read for the settings this version knows.
+#: A file from a newer version is read for the settings this version knows;
+#: one from an older schema, or with none, is refused.
 DESIGNS_FILE = DocumentFormat(
-    name="designs file",
+    name="presets file",
     version=DESIGNS_FILE_SCHEMA,
-    not_this="not a Scanpath Studio designs file",
+    not_this="not a Scanpath Studio presets file",
     kind=DESIGNS_FILE_KIND,
-    migrations=(_designs_1_to_2,),
-    missing=1,
     newer_note=(
         "The file is from a newer version. This version applies the settings it recognizes"
     ),
+    older_note="Export the presets again from v0.48 or later.",
 )
 
 

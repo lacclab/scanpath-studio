@@ -539,20 +539,6 @@ class TestRoundTripThroughTheApp:
             f"silent no-op: {[w.value for w in at.warning]}"
         )
 
-    def test_an_old_public_onestop_link_opens_the_regime_it_names(self, public_corpora):
-        """`onestop_public` + `onestop_regime` lands on that regime's dataset."""
-        from scanpath_studio.constants import ONESTOP_REGIME_CHOICES
-
-        at = AppTest.from_file(APP_SCRIPT)
-        at.query_params["source"] = "onestop_public"
-        at.query_params["onestop_variant"] = "public"
-        at.query_params["onestop_regime"] = "repeated"
-        at.run(timeout=60)
-        assert not at.exception, at.exception
-        repeated = ONESTOP_REGIME_CHOICES["repeated"]
-        assert at.session_state["data_source_choice"] == repeated
-        assert at.session_state["public_dataset_choice"] == repeated
-
     def test_a_regime_link_opens_that_regime(self, public_corpora):
         from scanpath_studio.constants import ONESTOP_REGIME_CHOICES
 

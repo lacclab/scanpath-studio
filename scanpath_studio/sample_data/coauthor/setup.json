@@ -1,5 +1,5 @@
 {
-  "schema": 7,
+  "schema": 11,
   "app": {
     "name": "Scanpath Studio",
     "version": "0.37.0"

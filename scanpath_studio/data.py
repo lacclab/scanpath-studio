@@ -1267,76 +1267,6 @@ def split_composite_id(value: str) -> list[str]:
     return parts
 
 
-def legacy_composite_id(value: str) -> str:
-    """How a composite id was spelled before :func:`compose_id` escaped its
-    parts — plainly joined with ``_``. The same as ``value`` unless one of its
-    parts held a ``_`` or a backslash."""
-    value = str(value)
-    if _COMPOSITE_ESCAPE not in value:
-        return value
-    return COMPOSITE_SEPARATOR.join(split_composite_id(value))
-
-
-def composite_respelling_map(ids: Iterable, reference: Iterable) -> dict[str, str]:
-    r"""How each id in ``ids`` is spelled in ``reference``, when the only thing
-    keeping them apart is the escaping :func:`compose_id` added to composite ids.
-
-    An id saved before it — in a stored dataset, an annotations file, a link —
-    spells a composite id whose parts contain ``_`` without the escapes; one
-    composed since spells it with them. Returns ``{"block_A_B": "block\_A_B"}``
-    (or the reverse), for the ids of ``ids`` that ``reference`` lacks. An old
-    spelling two current ids share is left out: that old id named both readings
-    at once, and nothing here picks one. Nothing is renamed on a guess, as with
-    :func:`zero_padding_map`.
-    """
-    own = {str(v) for v in ids if pd.notna(v)}
-    other = {str(v) for v in reference if pd.notna(v)}
-    missing = own - other
-    if not missing or not other:
-        return {}
-    by_legacy: dict[str, str | None] = {}
-    for value in other:
-        legacy = legacy_composite_id(value)
-        if legacy != value:
-            by_legacy[legacy] = None if legacy in by_legacy else value
-    mapping: dict[str, str] = {}
-    for value in missing:
-        current = by_legacy.get(value)
-        if current is not None:
-            mapping[value] = current
-            continue
-        legacy = legacy_composite_id(value)
-        if legacy != value and legacy in other:
-            mapping[value] = legacy
-    # Two ids landing on one would merge them — leave both alone.
-    landed: dict[str, int] = {}
-    for target in mapping.values():
-        landed[target] = landed.get(target, 0) + 1
-    return {k: v for k, v in mapping.items() if landed[v] == 1}
-
-
-def respell_reading(participant, trial, readings: Iterable) -> tuple[str, str]:
-    """``(participant, trial)`` spelled the way ``readings`` — ``(participant,
-    trial)`` pairs — spell them, through :func:`composite_respelling_map`.
-
-    For an id saved before composite ids escaped a ``_`` inside a part: a link,
-    an annotations file or a script. Each half is respelled only when it is
-    missing as given and its other spelling is unambiguous; otherwise it comes
-    back unchanged and the caller's own "not found" applies.
-    """
-    pid, tid = str(participant), str(trial)
-    pairs = (
-        readings
-        if isinstance(readings, frozenset)  # already strings, e.g. a trial set
-        else frozenset((str(p), str(t)) for p, t in readings)
-    )
-    if (pid, tid) in pairs:
-        return pid, tid
-    pid = composite_respelling_map([pid], {p for p, _ in pairs}).get(pid, pid)
-    own = {t for p, t in pairs if p == pid} or {t for _, t in pairs}
-    return pid, composite_respelling_map([tid], own).get(tid, tid)
-
-
 def trial_id_series(source: pd.DataFrame, trial_mapping) -> pd.Series:
     """Trial-id values for a single-column or composite (multi-column) mapping.
 
@@ -5755,39 +5685,6 @@ def broadcast_stimulus_words(
     return _broadcast_stimulus_words(words, fixations)[0]
 
 
-def repair_stranded_stimulus_words(
-    words: pd.DataFrame, fixations: pd.DataFrame
-) -> tuple[pd.DataFrame, pd.DataFrame] | None:
-    """Re-broadcast a stored Words table whose words were never broadcast.
-
-    A stored Words table can hold every word on the ``""`` placeholder reader
-    with the ``_stimulus_words`` flag still set (an edit saved to a dataset
-    whose Words table has no participant column), so no trial finds its boxes.
-    ``broadcast_stimulus_words`` always drops that flag, so a *stored* frame
-    that still carries it is the diagnosis, and running the broadcast it
-    missed is the repair. Returns the
-    repaired ``(words, fixations)``, or ``None`` when there is nothing to repair
-    or the frames will not harmonize (the dataset is then left as it was).
-    """
-    if not isinstance(words, pd.DataFrame) or STIMULUS_WORDS_FLAG not in words.columns:
-        return None
-    has_fixations = isinstance(fixations, pd.DataFrame) and not fixations.empty
-    try:
-        repaired, harmonized = harmonize_frames(
-            words, fixations if has_fixations else empty_fixations_frame()
-        )
-    except Exception:  # a repair must never break the load
-        _LOGGER.warning(
-            "Could not repair a stored Words table left on the placeholder "
-            "participant; press Save changes on the Edit dataset screen to retry.",
-            exc_info=True,
-        )
-        return None
-    if repaired.empty:
-        return None
-    return repaired, (harmonized if has_fixations else fixations)
-
-
 def fill_fixation_xy_from_words(
     fixations: pd.DataFrame, words: pd.DataFrame
 ) -> pd.DataFrame:
@@ -6237,42 +6134,32 @@ def _restore_zero_padding(
     columns = ["trial_id", "text_id"]
     if STIMULUS_WORDS_FLAG not in words.columns:
         columns.insert(0, "participant_id")
-    # The second respelling: one table stored before composite ids escaped a
-    # `_` inside a part (`compose_id`), the other composed since — a table
-    # added on ✏️ Edit dataset to a dataset restored from the recovery cache.
-    respellings = (
-        (zero_padding_map, "without the zero-padding the other table uses"),
-        (composite_respelling_map, "with the other spelling of a composite id"),
-    )
     for column in columns:
         if column not in words.columns or column not in fixations.columns:
             continue
         w_ids, f_ids = words[column].unique(), fixations[column].unique()
-        for respell, how in respellings:
-            for frame_name, ids, reference in (
-                ("words", w_ids, f_ids),
-                ("fixations", f_ids, w_ids),
-            ):
-                mapping = respell(ids, reference)
-                if not mapping:
-                    continue
-                if frame_name == "words":
-                    words = _pad_ids(words, column, mapping)
-                else:
-                    fixations = _pad_ids(fixations, column, mapping)
-                if padded is not None:
-                    padded.append((frame_name, column))
-                _LOGGER.info(
-                    "The %s table spelled %d %s value(s) %s (e.g. %r for %r); "
-                    "matched them up.",
-                    frame_name,
-                    len(mapping),
-                    column,
-                    how,
-                    *next(iter(mapping.items()))[::-1],
-                )
-                w_ids, f_ids = words[column].unique(), fixations[column].unique()
-                break
+        for frame_name, ids, reference in (
+            ("words", w_ids, f_ids),
+            ("fixations", f_ids, w_ids),
+        ):
+            mapping = zero_padding_map(ids, reference)
+            if not mapping:
+                continue
+            if frame_name == "words":
+                words = _pad_ids(words, column, mapping)
+            else:
+                fixations = _pad_ids(fixations, column, mapping)
+            if padded is not None:
+                padded.append((frame_name, column))
+            _LOGGER.info(
+                "The %s table spelled %d %s value(s) without the zero-padding "
+                "the other table uses (e.g. %r for %r); matched them up.",
+                frame_name,
+                len(mapping),
+                column,
+                *next(iter(mapping.items()))[::-1],
+            )
+            break
     return words, fixations
 
 

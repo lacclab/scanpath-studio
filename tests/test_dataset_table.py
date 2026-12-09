@@ -205,3 +205,15 @@ def test_the_record_keeps_values_and_cells_apart():
     assert record["_cells"]["Screens"] == dt.NOT_REPORTED
     assert record["Counts"] == "Published"
     assert record["Status"] == dt.AVAILABLE
+
+
+def test_a_blank_count_cell_says_why_on_hover():
+    """The table's cell for a count it has no number for carries the reason
+    for that field as its hover title, quoted for the attribute."""
+    from scanpath_studio.app import _dataset_count_cell_html
+
+    row = _row("Demo", 0, source="loaded", counts={"Participants": 3})
+    cell = _dataset_count_cell_html(row, "Fixations")
+    assert f'title="{row.gap_explanation("Fixations")}"' in cell
+    assert dt.NOT_APPLICABLE in cell
+    assert "title=" not in _dataset_count_cell_html(row, "Participants")

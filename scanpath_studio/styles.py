@@ -367,7 +367,9 @@ def get_app_css() -> str:
         font-variant-numeric: tabular-nums;
         white-space: nowrap;
     }
-    .sps-ds-gap { opacity: 0.6; font-size: 0.85rem; }
+    /* A blank count says why on hover, like the name's tooltip: the text
+       takes the pointer, so a click on it does not open the row. */
+    .sps-ds-gap { opacity: 0.6; font-size: 0.85rem; pointer-events: auto; cursor: help; }
     .sps-ds-status { white-space: nowrap; font-size: 0.9rem; }
     /* Header labels are sort buttons; keep them quiet and on one line. */
     .st-key-dsrow_head button {

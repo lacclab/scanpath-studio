@@ -21,8 +21,8 @@ when the app is served as an ``st.App`` (a different, Starlette-based server),
 which none of our surfaces is.
 
 This module imports only the standard library, Streamlit, ``constants`` and
-``icons`` — both stdlib-only — so it still loads when the module that failed
-is one of ours.
+``icons`` — which need only the standard library, ``build_info`` and
+``packaging`` — so it still loads when the module that failed is one of ours.
 """
 
 from __future__ import annotations

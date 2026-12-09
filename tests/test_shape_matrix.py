@@ -122,6 +122,36 @@ def _raw_gaze_only() -> Shape:
     )
 
 
+def _mixed() -> Shape:
+    """The standard shape plus a reading its fixations lack: a third reading
+    with words and samples alone, listed last and drawn without a scanpath."""
+    words = _paragraph_screen("ia")
+    fixations = _paragraph_screen("fixations")
+    raw_gaze = _paragraph_screen("raw_gaze")
+    reader = fixations["participant_id"].iloc[0]
+    trials = fixations.loc[fixations["participant_id"] == reader, _READING[1]]
+    kept = trials.drop_duplicates().iloc[:3].tolist()
+
+    def three(frame: pd.DataFrame) -> pd.DataFrame:
+        mask = (frame["participant_id"] == reader) & frame[_READING[1]].isin(kept)
+        return frame[mask].reset_index(drop=True)
+
+    fixations = three(fixations)
+    fixations = fixations[fixations[_READING[1]] != kept[2]].reset_index(drop=True)
+    counts = fixations.groupby(_READING).size()
+    readings = {(str(p), str(t)): int(n) for (p, t), n in counts.items()}
+    readings[(str(reader), str(kept[2]))] = 0
+    return Shape(
+        three(words),
+        fixations,
+        three(raw_gaze),
+        readings=readings,
+        figures=3,
+        dwell="IA_DWELL_TIME",
+        reading_columns=tuple(_READING),
+    )
+
+
 def _multipart() -> Shape:
     """One trial over two screens; its figure is its first screen, "intro".
     The overview counts it as one reading, its dwell averaged over both."""
@@ -239,6 +269,7 @@ def _composite_trial_id() -> Shape:
 SHAPES = {
     "standard": _standard,
     "raw gaze only": _raw_gaze_only,
+    "mixed": _mixed,
     "multipart": _multipart,
     "text word ids": _text_word_ids,
     "composite trial id": _composite_trial_id,
@@ -301,7 +332,9 @@ def _compare(shape: Shape, tmp_path: Path) -> None:
     pool = _pool(words, fixations, raw_gaze)
     a, b = pool[0], pool[-1]
     fig = api.compare_scanpaths(words, fixations, a, b, raw_gaze=raw_gaze)
-    assert _drawn_fixations(fig) == [shape.readings[a], shape.readings[b]]
+    # A reading with no fixations draws no scanpath, and is still compared.
+    expected = [shape.readings[r] for r in (a, b) if shape.readings[r]]
+    assert _drawn_fixations(fig) == expected
 
 
 def _render(shape: Shape, tmp_path: Path, *extra: str) -> None:

@@ -2810,14 +2810,19 @@ def _windows_process_alive(pid: int) -> bool:
     if sys.platform != "win32":
         return True
     import ctypes
+    from ctypes import wintypes
 
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel32.GetExitCodeProcess.argtypes = (wintypes.HANDLE, wintypes.LPDWORD)
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
     query_limited_information, still_active, access_denied = 0x1000, 259, 5
     handle = kernel32.OpenProcess(query_limited_information, False, pid)
     if not handle:
         return ctypes.get_last_error() == access_denied
     try:
-        code = ctypes.c_ulong()
+        code = wintypes.DWORD()
         if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
             return True
         return code.value == still_active
@@ -2843,7 +2848,9 @@ def abandon_restore(session: MutableMapping[Any, Any]) -> None:
 def finish_restore(session: MutableMapping[Any, Any]) -> None:
     """This session's restore held (or never happened): drop its marker.
     `crash_report.run_app` calls it when a run ends without an error, on
-    every path, early returns included."""
+    every path, early returns included. A stopped run counts as clean, so a
+    tab closed on a hang that still calls Streamlit clears its marker; one
+    that never does is left to the timeout."""
     marker = session.pop(_RESTORE_PENDING_KEY, None)
     if marker:
         _unlink_quietly(Path(marker))

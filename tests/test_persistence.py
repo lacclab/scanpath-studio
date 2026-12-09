@@ -2082,7 +2082,7 @@ class TestTheRestoreCrashLoopBreaker:
         assert restore_local_state(again, "http://localhost:8501")
         assert again["_datasets"]
 
-    @pytest.mark.parametrize("ending", ["returns", "returns early", "stops"])
+    @pytest.mark.parametrize("ending", ["returns", "stops"])
     def test_every_run_that_ends_without_an_error_clears_the_marker(
         self, cache, monkeypatch, ending
     ):

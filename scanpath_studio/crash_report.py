@@ -34,7 +34,7 @@ from urllib.parse import urlencode
 
 import streamlit as st
 from streamlit.errors import FragmentHandledException
-from streamlit.runtime.scriptrunner_utils.exceptions import StopException
+from streamlit.runtime.scriptrunner import StopException
 
 from scanpath_studio.constants import CITATION
 from scanpath_studio.icons import ICONS

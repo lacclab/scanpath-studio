@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+from hypothesis import settings
 from streamlit.testing.v1 import AppTest
 
 from scanpath_studio import metadata as md
@@ -47,6 +48,19 @@ SHARD_ENV = "SCANPATH_TEST_SHARD"
 def shard_of(nodeid: str, total: int) -> int:
     """The 1-based share of ``total`` that the test ``nodeid`` belongs to."""
     return zlib.crc32(nodeid.encode("utf-8")) % total + 1
+
+
+# Every property test runs without a per-example deadline: under
+# `pytest -n logical` on a busy CI runner a pandas call can take longer than
+# Hypothesis' 200 ms default, and a test that fails on timing alone would teach
+# a rerun, not a fix. A failure prints the blob that replays its example
+# (`@reproduce_failure`), since CI keeps no example database. The weekly run
+# (`HYPOTHESIS_PROFILE=thorough`) tries five times as many examples.
+settings.register_profile("scanpath", deadline=None, print_blob=True)
+settings.register_profile(
+    "thorough", parent=settings.get_profile("scanpath"), max_examples=500
+)
+settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "scanpath"))
 
 
 def pytest_collection_modifyitems(config, items):

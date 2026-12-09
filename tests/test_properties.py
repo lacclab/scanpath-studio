@@ -71,12 +71,6 @@ from scanpath_studio.trial_filters import (
 )
 from scanpath_studio.trial_picker import extract_trial
 
-# No per-example deadline: under ``pytest -n auto`` on a busy CI runner a
-# pandas call can take longer than Hypothesis' 200 ms default, and a test that
-# fails on timing alone would teach a rerun, not a fix.
-settings.register_profile("scanpath", deadline=None)
-settings.load_profile("scanpath")
-
 # Ids as they arrive from a user's file: any text, with the two characters the
 # composite-id escaping cares about made common rather than rare.
 _ID_TEXT = st.text(

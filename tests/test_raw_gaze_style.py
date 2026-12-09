@@ -84,6 +84,34 @@ def test_the_raw_gaze_trace_is_drawn_in_that_style(
     assert trace.marker.opacity == 0.25
 
 
+@pytest.mark.parametrize("shown", [False, True])
+def test_the_raw_gaze_legend_entry_follows_its_switch(
+    normalized_words_df, normalized_fixations_df, shown
+):
+    raw = pd.DataFrame(
+        {
+            "participant_id": ["p1"] * 2,
+            "trial_id": ["t1"] * 2,
+            "x": [110.0, 120.0],
+            "y": [72.0, 74.0],
+        }
+    )
+    extra = {} if not shown else {"show_raw_gaze_legend": True}
+    settings = FigureSettings.from_mapping(
+        {
+            **_build_figure_settings(_viz_settings(**extra), True),
+            "canvas_width": 800,
+            "canvas_height": 600,
+            "base_font_size": 12,
+        }
+    )
+    fig = make_scanpath_figure(
+        normalized_words_df, normalized_fixations_df, settings=settings, raw_gaze=raw
+    )
+    trace = next(t for t in fig.data if t.name == "Raw gaze")
+    assert trace.showlegend is shown
+
+
 def test_the_recovery_cache_carries_them():
     # The cache writes `PLOT_CONFIG_STATE_KEYS`, so pinning them there is what
     # makes a restart keep the style.
@@ -91,6 +119,7 @@ def test_the_recovery_cache_carries_them():
         session_keys.GLOBAL_RAW_GAZE_COLOR,
         session_keys.GLOBAL_RAW_GAZE_MARKER_SIZE,
         session_keys.GLOBAL_RAW_GAZE_OPACITY,
+        session_keys.GLOBAL_SHOW_RAW_GAZE_LEGEND,
     }
     assert style_keys <= session_keys.PLOT_CONFIG_STATE_KEYS
     assert style_keys <= persistence._SESSION_KEYS

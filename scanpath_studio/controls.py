@@ -954,6 +954,7 @@ _VIZ_WIDGET_DEFAULTS = {
     "global_raw_gaze_color": "#888888",
     "global_raw_gaze_marker_size": 4.0,
     "global_raw_gaze_opacity": 0.6,
+    "global_show_raw_gaze_legend": False,
     # ⬚ Word boxes' own style.
     "global_word_box_color": WORD_BOX_COLOR,
     "global_word_box_line_opacity": WORD_BOX_LINE_OPACITY,
@@ -6128,6 +6129,7 @@ def _collect_viz_settings(
         raw_gaze_color=ss.get("global_raw_gaze_color") or "#888888",
         raw_gaze_marker_size=float(ss.get("global_raw_gaze_marker_size", 4.0)),
         raw_gaze_opacity=float(ss.get("global_raw_gaze_opacity", 0.6)),
+        show_raw_gaze_legend=bool(ss.get("global_show_raw_gaze_legend", False)),
         show_stimulus_image=show_stimulus
         and bool(ss.get("global_show_stimulus_image")),
         # Image-stimulus opacity (applies to dataset + uploaded images) and
@@ -8217,6 +8219,18 @@ def render_plot_controls(
                     number_format="%.2f",
                     disabled=raw_disabled,
                     help=opacity_help,
+                )
+                legend_off, legend_reason = _mode_gate(mode, in_compare=False)
+                form.check(
+                    "Legend",
+                    _gated_help(
+                        "Name the samples in the plot's legend. Compare names "
+                        "each reading's samples with its Legend switch.",
+                        legend_reason,
+                    ),
+                    key="global_show_raw_gaze_legend",
+                    editor=ModelMenu(),
+                    disabled=raw_disabled or legend_off,
                 )
 
                 if sample_color is None:

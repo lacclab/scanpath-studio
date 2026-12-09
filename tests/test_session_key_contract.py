@@ -688,7 +688,12 @@ def _restore_config_app():
             "caption_pattern": "{text_id} · {n_fixations} fixations",
         },
         # Raw gaze's own style (`available`/`points` are read-only).
-        "raw_gaze": {"color": "#445566", "marker_size": 6.0, "opacity": 0.4},
+        "raw_gaze": {
+            "color": "#445566",
+            "marker_size": 6.0,
+            "opacity": 0.4,
+            "legend": True,
+        },
         "word_boxes": {
             "color": "#112233",
             "line_opacity": 0.6,

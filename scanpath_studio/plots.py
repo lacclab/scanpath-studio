@@ -4415,8 +4415,9 @@ def _add_raw_gaze_layer(
 ) -> bool:
     """Add the raw-gaze sample-point scatter (time-coloured when available).
 
-    Returns ``True`` if a trace was added, so the caller can mark the legend
-    active (it reserves margin for the legend). ``raw_gaze`` is ``None`` when
+    Returns ``True`` if the trace was added with a legend entry
+    (``show_raw_gaze_legend``), so the caller can mark the legend active (it
+    reserves margin for the legend). ``raw_gaze`` is ``None`` when
     the samples are not drawn. ``raw_gaze_color`` is the flat colour used when
     the data carries no ``timestamp_ms`` — when it does, the samples stay
     time-mapped (Viridis) since that is the more informative default and a
@@ -4470,10 +4471,10 @@ def _add_raw_gaze_layer(
             legendgroup="raw_gaze" if legend_title else None,
             legendgrouptitle_text=legend_title,
             name="Raw gaze",
-            showlegend=True,
+            showlegend=settings.show_raw_gaze_legend,
         )
     )
-    return True
+    return settings.show_raw_gaze_legend
 
 
 # Fixation classification (viz-only): SHORT / LONG / OUTSIDE-THE-TEXT /
@@ -7314,7 +7315,14 @@ def _render_scanpath_animation(
             # still navigable, with no marker to place on the stimulus.
             name = f"{labels[side]} · raw gaze" if dual else "Raw gaze"
             fig.add_trace(
-                go.Scatter(x=[], y=[], mode="markers", name=name, showlegend=False)
+                go.Scatter(
+                    x=[],
+                    y=[],
+                    mode="markers",
+                    name=name,
+                    legendgroup=labels[side] if dual else None,
+                    showlegend=False,
+                )
             )
         elif dual:
             style = styles[side]
@@ -7336,6 +7344,24 @@ def _render_scanpath_animation(
         _add_replay_track(layers, spec, settings, dual=dual, own_entries=own_entries)
 
     # Legend and colour-bar traces sit outside the animated trace slots.
+    # A blink empties a sample trace, and Plotly drops an empty trace's legend
+    # entry, so raw gaze is named by a swatch no frame touches.
+    raw_gaze_entries = settings.show_legend if dual else settings.show_raw_gaze_legend
+    for clock, idx in zip(sample_clocks, sample_indices):
+        trace = fig.data[idx]
+        trace.showlegend = False
+        if raw_gaze_entries:
+            # Clicking the swatch hides the samples it names. A group is set
+            # only here: any group turns Plotly's legend order to "grouped",
+            # which spaces out every other entry.
+            trace.legendgroup = trace.legendgroup or "raw_gaze"
+            style = styles[clock["side"]]
+            color = (
+                style.get("raw_gaze_color") or style["fix_color"]
+                if dual
+                else _RAW_GAZE_LEGEND_COLOR
+            )
+            fig.add_trace(_raw_gaze_legend_entry(trace, color, settings))
     if show_fixations and dual and settings.show_legend and own_entries:
         for spec in specs:
             fig.add_trace(
@@ -7886,6 +7912,32 @@ def _add_track_raw_gaze(
         settings,
         row=cell.row,
         col=cell.col,
+    )
+
+
+# A single reading's samples are coloured by time on Viridis; their legend
+# swatch takes the ramp's middle.
+_RAW_GAZE_LEGEND_COLOR = "#21918c"
+
+
+def _raw_gaze_legend_entry(
+    trace: go.Scatter, color: str, settings: FigureSettings
+) -> go.Scatter:
+    """The legend swatch for a replay's raw-gaze trace, in its legend group so
+    clicking it still hides the samples."""
+    return go.Scatter(
+        x=[None],
+        y=[None],
+        mode="markers",
+        marker=dict(
+            size=settings.raw_gaze_marker_size,
+            color=color,
+            opacity=settings.raw_gaze_opacity,
+        ),
+        name=trace.name,
+        legendgroup=trace.legendgroup,
+        showlegend=True,
+        hoverinfo="skip",
     )
 
 

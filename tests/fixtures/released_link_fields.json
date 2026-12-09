@@ -116,6 +116,7 @@
     "show_order": "global_show_order",
     "show_plot_frame": "global_show_plot_frame",
     "show_raw_gaze": "global_show_raw_gaze",
+    "show_raw_gaze_legend": "global_show_raw_gaze_legend",
     "show_saccade_arrows": "global_show_saccade_arrows",
     "show_saccades": "global_show_saccades",
     "show_stimulus": "global_show_stimulus",

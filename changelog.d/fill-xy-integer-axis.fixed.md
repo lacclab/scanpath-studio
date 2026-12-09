@@ -1,1 +1,1 @@
-A column mapping that puts the fixations' Y on a column of whole numbers while X has blanks now loads, instead of failing with "Invalid value … for dtype 'int64'" where the blanks are filled from the word boxes.
+Fixations whose X or Y column holds whole numbers (or float32 values) now load when the other axis has blanks, instead of failing with "Invalid value … for dtype 'int64'"; those fixations are placed at their word's box centre, and both columns now say so.

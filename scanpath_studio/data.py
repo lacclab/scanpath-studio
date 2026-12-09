@@ -5635,24 +5635,24 @@ def fill_fixation_xy_from_words(
     missing = fixations["x"].isna() | fixations["y"].isna()
     if not missing.any() or "word_id" not in fixations.columns:
         return fixations
+    keys = grouping_columns(words, include_word=True)
+    fill = (missing & fixations[keys].notna().all(axis=1)).to_numpy()
+    if not fill.any():
+        return fixations
     from .measures import word_box_bounds
 
     # The interest area's own centre, which is inside the box the
     # assignment will then test it against.
     x0, y0, x1, y1 = word_box_bounds(words)
-    keys = grouping_columns(words, include_word=True)
     centers = words[keys].copy()
     centers["_word_cx"] = (x0 + x1) / 2.0
     centers["_word_cy"] = (y0 + y1) / 2.0
     centers = centers.dropna(subset=keys).drop_duplicates(keys)
     merged = fixations[keys].merge(centers, on=keys, how="left")
     fixations = fixations.copy()
-    for axis in ("x", "y"):
-        # A centre is fractional: an axis mapped to a column of whole numbers
-        # takes it as a float, as a position.
-        if pd.api.types.is_integer_dtype(fixations[axis]):
-            fixations[axis] = fixations[axis].astype("float64")
-    fill = (missing & fixations[keys].notna().all(axis=1)).to_numpy()
+    # A centre can be fractional, and an axis read as whole numbers (or as
+    # float32) cannot hold it: positions written here are float64.
+    fixations[["x", "y"]] = fixations[["x", "y"]].astype("float64")
     fixations.loc[fill, "x"] = merged["_word_cx"].to_numpy()[fill]
     fixations.loc[fill, "y"] = merged["_word_cy"].to_numpy()[fill]
     return fixations
@@ -6231,17 +6231,17 @@ def harmonize_frames_reporting(
     if offset:
         rewrites.append(("fixations", "word_id", f" − {offset}"))
     blank = (
-        fixations[["x", "y"]].isna().sum()
+        fixations[["x", "y"]].isna().any(axis=1)
         if {"x", "y"} <= set(fixations.columns)
         else None
     )
     fixations = fill_fixation_xy_from_words(fixations, words)
-    if blank is not None:
-        filled = blank - fixations[["x", "y"]].isna().sum()
+    # A fixation placed from its word takes both axes from the box, so both
+    # columns say so, whichever one was blank.
+    if blank is not None and (blank & fixations[["x", "y"]].notna().all(axis=1)).any():
         rewrites += [
-            ("fixations", axis, ", blanks filled from the word boxes")
+            ("fixations", axis, ", the word box's centre where X or Y was blank")
             for axis in ("x", "y")
-            if filled[axis] > 0
         ]
     set_aside = word_ids_set_aside(keyed)
     if (

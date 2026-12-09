@@ -1712,6 +1712,25 @@ class TestBuiltInRecordingSetupOverride:
         except KeyError:
             return {}
 
+    def test_save_reads_a_setup_change_made_with_the_click(self):
+        """✅ Save changes keeps a Recording setup change that reaches the app
+        in the same message as the click."""
+        from scanpath_studio.constants import DEMO_CHOICE
+        from scanpath_studio.wizard import _GEOM_KNOW
+
+        at = AppTest.from_file(APP_SCRIPT)
+        at.session_state["data_source_choice"] = DEMO_CHOICE
+        self._run(at)
+        self._open(at)
+        at.segmented_control(
+            key=editor_key(at, f"{self.PREFIX}_geometry_mode")
+        ).set_value(_GEOM_KNOW)
+        at.button(key="builtin_mapping_save").click()
+        self._run(at)
+        assert self._overrides(at)[DEMO_CHOICE]["provenance"]["geometry"] == (
+            "measured"
+        )
+
     def test_save_cancel_switch_and_reset(self):
         from scanpath_studio.constants import DEMO_CHOICE, SYNTHETIC_CHOICE
         from scanpath_studio.wizard import _GEOM_KNOW
@@ -2916,6 +2935,43 @@ class TestSetupWizard:
         entry = at.session_state["_datasets"][name]
         assert entry["schemas"]["words"]["text"] == "difficulty_level"
         assert list(entry["words"]["text"]) == ["Adv", "Adv", "Ele", "Ele"]
+
+    def test_a_save_request_left_after_the_editor_closed_never_fires(self, monkeypatch):
+        """A second click on ✅ Save changes that lands after the first save
+        closed the editor leaves nothing that saves the next edit on its own:
+        the click records nothing with the editor closed, and a request left
+        over is dropped while the editor is off screen."""
+        from scanpath_studio import tabs
+        from scanpath_studio.constants import DATASET_EDITOR_OPEN_KEY
+        from scanpath_studio.tabs import REMAP_SAVE_KEY, request_remap_save
+
+        app = self._inject(monkeypatch)
+        at = _make_apptest()
+        at.session_state["data_source_choice"] = app.UPLOAD_CHOICE
+        answer_setup_step(at)
+        at.run(timeout=60)
+        next(b for b in at.button if b.key == "wizard_finalize").click()
+        at.run(timeout=60)
+        name = at.session_state["data_source_choice"]
+        open_dataset_editor(at)
+        next(b for b in at.button if b.key == f"remap_apply_{name}").click()
+        at.run(timeout=60)
+        assert not at.exception, f"Streamlit exceptions: {at.exception}"
+        assert DATASET_EDITOR_OPEN_KEY not in at.session_state
+
+        with monkeypatch.context() as patch:
+            patch.setattr(tabs.st, "session_state", {})
+            request_remap_save(name)
+            assert REMAP_SAVE_KEY not in tabs.st.session_state
+
+        at.session_state[REMAP_SAVE_KEY] = name
+        pin_data_view(at)
+        at.run(timeout=60)
+        assert REMAP_SAVE_KEY not in at.session_state
+        open_dataset_editor(at)
+        assert not at.exception, f"Streamlit exceptions: {at.exception}"
+        assert at.session_state[DATASET_EDITOR_OPEN_KEY] is True
+        assert any(b.key == f"remap_apply_{name}" for b in at.button)
 
     def test_saving_a_text_level_aoi_table_keeps_every_trials_boxes(self, monkeypatch):
         """A Words table with no participant column (one row per word per

@@ -437,6 +437,7 @@ def _reset_wizard_widgets() -> None:
         WIZARD_IMAGES_PATTERN_KEY,
         "wizard_dataset_format",
         "wizard_config_restore",
+        _WIZARD_ADD_KEY,
         "_wizard_config_last",
         "_wizard_restored_meta",
         _RESTORE_UNDO_KEY,
@@ -602,8 +603,8 @@ def _finalize_wizard_dataset() -> None:
         return
     # The metadata tables' own join is deferred (`live_join=False`) while
     # this dataset is being assembled — do it now, against the
-    # pools this dataset actually ends up with. No UI here: a callback runs
-    # before the widgets that would host it exist for this run.
+    # pools this dataset actually ends up with. No UI here: a rerun follows
+    # at once, and the next run draws the dataset.
     commit_deferred_metadata(payload)
     ds_name = _new_dataset_token(
         _safe_dataset_name(st.session_state.get("wizard_dataset_name"))
@@ -2715,8 +2716,11 @@ def _request_wizard_add() -> None:
     while ``_wizard_finalize_payload`` is still the previous run's, so a field
     changed in the same message as the click would be lost. The request waits
     in session state instead, past any rerun an uploader causes, for the
-    footer of the next run that draws the whole wizard."""
-    st.session_state[_WIZARD_ADD_KEY] = True
+    footer of the next run that draws the whole wizard. A click that lands
+    after the wizard closed (a second click while the first add reloads)
+    records nothing."""
+    if not st.session_state.get("setup_complete", False):
+        st.session_state[_WIZARD_ADD_KEY] = True
 
 
 def _wizard_footer(
@@ -2724,12 +2728,12 @@ def _wizard_footer(
     *,
     disabled: bool,
     help_text: str,
-    on_click: Callable[[], None] | None = None,
+    on_add: Callable[[], None] | None = None,
     setup_file: bool = True,
 ) -> None:
     """⬇️ Download setup file · ✅ Add dataset, one line, matched widths.
 
-    ✅ Add dataset's click is carried out here, by this run's ``on_click``:
+    ✅ Add dataset's click is carried out here, by this run's ``on_add``:
     the add itself, or marking the empty required fields. It runs once this
     run has assembled the payload from every field on the page, and not at
     all if the button is disabled now.
@@ -2754,8 +2758,8 @@ def _wizard_footer(
     one commit for the *whole* wizard, not the end of the last part, and it
     should read as a clear break rather than one more row under it.
     """
-    if st.session_state.pop(_WIZARD_ADD_KEY, False) and on_click and not disabled:
-        on_click()
+    if st.session_state.pop(_WIZARD_ADD_KEY, False) and on_add and not disabled:
+        on_add()
         st.rerun()
     divider_host = host.container(key="wizard_footer_divider")
     divider_host.divider()
@@ -4185,7 +4189,7 @@ def _render_multipleye_setup(body, s1, active: bool, part) -> _UploadResult:
             s6,
             disabled=bool(setup_blockers),
             setup_file=False,
-            on_click=_finalize_wizard_dataset,
+            on_add=_finalize_wizard_dataset,
             help_text="Answer Recording setup first: " + ", ".join(setup_blockers)
             if setup_blockers
             else "Store this dataset and switch to it.",
@@ -5214,7 +5218,7 @@ def _render_data_setup(active: bool) -> _UploadResult:
             _wizard_footer(
                 s6,
                 disabled=False,
-                on_click=_mark_add_attempted,
+                on_add=_mark_add_attempted,
                 help_text="Some required fields are still empty. Click to mark "
                 "them in red.",
             )
@@ -5371,13 +5375,12 @@ def _render_data_setup(active: bool) -> _UploadResult:
                 column_names["raw_gaze"] = raw_gaze_names
 
     if active:
-        # Stash the assembled, already-normalized dataset so the finalize callback
-        # can store it. The callback (not an inline `if button:` handler) is what
-        # makes "Add dataset" reliable: a real st.file_uploader in the wizard can
-        # swallow an inline button click (the click reruns, the uploader
-        # re-renders, and the handler is never reached), so the dataset would
-        # never get stored. on_click runs as part of the click event, before the
-        # rerun — exactly like the "➕ Add data" button.
+        # Stash the assembled, already-normalized dataset for ✅ Add dataset,
+        # which the footer carries out once the button has asked for it
+        # (`_request_wizard_add`). A real st.file_uploader can swallow an inline
+        # `if button:` click (the click reruns, the uploader re-renders, and the
+        # handler is never reached); the request is session state, so it
+        # outlives that extra run.
         st.session_state["_wizard_finalize_payload"] = {
             "words": words_norm,
             "fixations": fixations_norm,
@@ -5443,7 +5446,7 @@ def _render_data_setup(active: bool) -> _UploadResult:
         _wizard_footer(
             s6,
             disabled=blocked,
-            on_click=_finalize_wizard_dataset,
+            on_add=_finalize_wizard_dataset,
             help_text=(
                 rowless_reason
                 if rowless

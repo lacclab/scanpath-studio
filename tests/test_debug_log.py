@@ -457,3 +457,30 @@ def test_app_warnings_reach_the_terminal_once():
     ]
     assert len(terminal) == 1
     assert terminal[0].level == _logging.WARNING
+
+
+def test_the_export_places_the_app_and_its_libraries():
+    """A bug report's JSON says which build ran, on which Python and libraries."""
+    import platform
+
+    facts = debug_log.environment()
+    assert facts["python"] == platform.python_version()
+    assert facts["version"]
+    for package in ("streamlit", "pandas", "plotly"):
+        assert facts[package] not in ("", "not installed")
+
+
+def test_the_snapshot_gives_each_loaded_table_s_shape(monkeypatch):
+    from types import SimpleNamespace
+
+    import pandas as pd
+
+    session = {
+        "_datasets": {"Lab": {"words": pd.DataFrame({"a": [1, 2, 3]}), "note": "x"}},
+        "frame": pd.DataFrame({"a": [1], "b": [2]}),
+    }
+    monkeypatch.setattr(debug_log, "st", SimpleNamespace(session_state=session))
+    rows = {row["key"]: row["value"] for row in debug_log._state_snapshot()}
+    assert rows["Lab · words (rows×cols)"] == "3 × 1"
+    assert rows["frame (rows×cols)"] == "1 × 2"
+    assert "Lab · note (rows×cols)" not in rows

@@ -338,14 +338,54 @@ def _state_snapshot() -> list[dict[str, str]]:
     add("Dataset / source", ss.get("data_source") or ss.get("_active_source_name"))
     add("Participant", ss.get("_deeplink_participant"))
 
-    # Frame shapes for any cached DataFrame-like objects in session_state.
+    # Frame shapes for any cached DataFrame-like objects in session_state,
+    # and for each loaded dataset's tables.
     for key, val in list(ss.items()):
-        shape = getattr(val, "shape", None)
-        if shape is not None and isinstance(shape, tuple) and len(shape) == 2:
-            add(f"{key} (rows×cols)", f"{shape[0]} × {shape[1]}")
+        if shape := _frame_shape(val):
+            add(f"{key} (rows×cols)", shape)
+    datasets = ss.get("_datasets")
+    if isinstance(datasets, dict):
+        for name, tables in datasets.items():
+            if not isinstance(tables, dict):
+                continue
+            for table, frame in tables.items():
+                if shape := _frame_shape(frame):
+                    add(f"{name} · {table} (rows×cols)", shape)
 
     rows.append({"key": "session_state keys", "value": str(len(ss))})
     return rows
+
+
+def _frame_shape(value: object) -> str | None:
+    """``rows × cols`` of a frame-like ``value``, else ``None``."""
+    shape = getattr(value, "shape", None)
+    if isinstance(shape, tuple) and len(shape) == 2:
+        return f"{shape[0]} × {shape[1]}"
+    return None
+
+
+def environment() -> dict[str, str]:
+    """What a bug report needs to place the app: its version and commit, and
+    the Python, platform and main libraries it runs on."""
+    import platform
+    from importlib.metadata import PackageNotFoundError, version
+
+    from .build_info import build_info
+
+    build = build_info()
+    facts = {
+        "version": build.version,
+        "commit": build.commit + (" (modified)" if build.dirty else ""),
+        "install": build.source,
+        "python": platform.python_version(),
+        "platform": platform.platform(terse=True),
+    }
+    for package in ("streamlit", "pandas", "numpy", "plotly", "pyarrow"):
+        try:
+            facts[package] = version(package)
+        except PackageNotFoundError:
+            facts[package] = "not installed"
+    return facts
 
 
 def render_debug_panel(host=None) -> None:
@@ -434,6 +474,7 @@ def render_debug_panel(host=None) -> None:
 
         export = {
             "exported_at": datetime.now().isoformat(timespec="seconds"),
+            "environment": environment(),
             "records": records,
             "state": snapshot,
         }

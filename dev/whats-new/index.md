@@ -43,6 +43,7 @@
 - Dataset editing keeps draft text and column mappings when their controls close.
 - Designs exported from My presets store 18 plot settings under their option names; designs and recovery caches saved earlier still restore them, but an older version skips those settings in a design exported now or in a session saved now.
 - Opening a large dataset you added is faster: the Share link checks the dataset's contents only once you open Share.
+- The raw gaze samples no longer get a legend entry unless you turn on Raw gaze → Legend (`--show-raw-gaze-legend`, `show_raw_gaze_legend=True`); once on, the entry stays in the replay through blinks and tracking loss.
 
 ### Removed
 

@@ -3748,7 +3748,7 @@ a comparison it covers both scanpaths, each in its scanpath's color.
 dataset. With the bundled demo, <code>--sample-raw-gaze</code> draws the recorded samples
 for the selected reading. Add <code>--animate</code> to replay timestamped screen positions.
 The current point disappears during tracking loss unless you pass <code>--gaze-hold</code>.
-For a trail, use <code>--gaze-history trail --gaze-trail-ms 250</code>. For every position
+<code>--show-raw-gaze-legend</code> names the samples in the legend, which they leave out by default. For a trail, use <code>--gaze-history trail --gaze-trail-ms 250</code>. For every position
 reached so far, use <code>--gaze-history all</code>. Either history can use <code>--gaze-fade</code>.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--sample<span class="w"> </span>-p<span class="w"> </span>l37_273<span class="w"> </span>-t<span class="w"> </span>l37_273_2_2_2_Adv<span class="w"> </span>--screen<span class="w"> </span>Paragraph<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span>--sample-raw-gaze<span class="w"> </span>--raw-gaze-opacity<span class="w"> </span><span class="m">0</span>.4<span class="w"> </span>-o<span class="w"> </span>raw_gaze.html
@@ -4644,6 +4644,12 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>O</code></td>
 <td>—</td>
 <td>Raw gaze sample opacity, 0.1–1.0 (default: 0.6).</td>
+</tr>
+<tr>
+<td><code>--show-raw-gaze-legend</code><br><code>--no-show-raw-gaze-legend</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Name the raw gaze samples in the legend (default: off).</td>
 </tr>
 </tbody>
 </table>

@@ -17,7 +17,8 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio.constants import _VIEW_SCANPATH, ICONS
+from scanpath_studio.constants import _VIEW_SCANPATH
+from scanpath_studio.icons import ICONS
 from tests.conftest import (
     APP_SCRIPT,
     edit_builtin_mapping,

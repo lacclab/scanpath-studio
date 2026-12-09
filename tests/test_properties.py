@@ -51,11 +51,7 @@ from scanpath_studio.column_names import (
     ColumnNames,
     encode_field_list,
 )
-from scanpath_studio.constants import (
-    LEGEND_ARRANGEMENTS,
-    LEGEND_POSITIONS,
-    RESERVED_SOURCE_NAMES,
-)
+from scanpath_studio.constants import RESERVED_SOURCE_NAMES
 from scanpath_studio.data_fields import (
     BOX_ROW,
     BROUGHT_MEASURES,
@@ -64,6 +60,7 @@ from scanpath_studio.data_fields import (
     TableKind,
 )
 from scanpath_studio.figure_mode import Mode
+from scanpath_studio.figure_style import LEGEND_ARRANGEMENTS, LEGEND_POSITIONS
 from scanpath_studio.trial_filters import (
     Filter,
     Membership,
@@ -72,7 +69,7 @@ from scanpath_studio.trial_filters import (
     Readings,
     TrialFilters,
 )
-from scanpath_studio.utils import extract_trial
+from scanpath_studio.trial_picker import extract_trial
 
 # No per-example deadline: under ``pytest -n auto`` on a busy CI runner a
 # pandas call can take longer than Hypothesis' 200 ms default, and a test that

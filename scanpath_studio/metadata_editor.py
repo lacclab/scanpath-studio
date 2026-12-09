@@ -10,7 +10,7 @@ import pandas as pd
 import streamlit as st
 
 from . import metadata as md
-from .constants import ICONS, UPLOAD_FILE_TYPES, md_literal, plural, upload_limit_mb
+from .constants import UPLOAD_FILE_TYPES, plural, upload_limit_mb
 from .data import (
     explain_read_error,
     header_only_error,
@@ -20,6 +20,7 @@ from .data import (
     trial_mapping_columns,
 )
 from .fields import row_label
+from .icons import ICONS, md_literal
 from .upload_ui import say_read_error
 from .widget_model import ModelMenu, commit_pending_choice
 

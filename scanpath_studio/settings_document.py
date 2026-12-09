@@ -5,10 +5,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from .constants import LEGACY_MARKER_SIZE_SCALE
 from .documents import Document, DocumentFormat, decode, version_of
 from .figure_fields import COLORBAR_DEFAULTS
 from .figure_mode import Mode
+from .figure_style import LEGACY_MARKER_SIZE_SCALE
 from .link_fields import LINK_FIELDS
 from .session_keys import (
     DESIGN_COLOR_PARAMS,

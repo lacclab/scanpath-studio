@@ -491,7 +491,7 @@ class TestStimulusLevelWordsRemap:
         )
 
     def test_every_reader_keeps_their_boxes_after_a_save(self):
-        from scanpath_studio.utils import extract_trial
+        from scanpath_studio.trial_picker import extract_trial
 
         words, fixations = self._stored()
         before = self._boxes(words)
@@ -634,7 +634,7 @@ class TestStimulusLevelWordsRemap:
         the (still empty) fixations *first* would stamp them with the synthetic
         reader and leave nothing to broadcast onto the added readers."""
         from scanpath_studio.data import harmonize_frames
-        from scanpath_studio.utils import extract_trial
+        from scanpath_studio.trial_picker import extract_trial
 
         words_only, _empty = harmonize_frames(
             normalize(
@@ -723,7 +723,7 @@ class TestStimulusLevelWordsRemap:
             _WORD_REMAP_CANON,
             _remap_proposed,
         )
-        from scanpath_studio.utils import extract_trial
+        from scanpath_studio.trial_picker import extract_trial
 
         word_schema = {**self._WORD_SCHEMA, "trial": "text", "text_id": "text"}
         fix_schema = {**self._FIX_SCHEMA, "text_id": "text"}
@@ -2817,7 +2817,7 @@ class TestStimulusProvenanceOnRemap:
 
     @staticmethod
     def _cells(words, reader, trial, column="text"):
-        from scanpath_studio.utils import extract_trial
+        from scanpath_studio.trial_picker import extract_trial
 
         return extract_trial(words, reader, trial)[column].tolist()
 
@@ -2940,7 +2940,7 @@ class TestLegacyStoredRepeats:
             _WORD_REMAP_CANON,
             _remap_proposed,
         )
-        from scanpath_studio.utils import extract_trial
+        from scanpath_studio.trial_picker import extract_trial
 
         word_schema = {
             "trial": "tr",

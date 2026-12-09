@@ -501,7 +501,7 @@ def run_node(tmp_path: Path, source: str):
 def picked_trial_id(value) -> str | None:
     """The trial id in the trial picker's value (``single_trial_id``), which
     names a reading — participant and trial."""
-    from scanpath_studio.utils import split_reading_key
+    from scanpath_studio.trial_picker import split_reading_key
 
     return split_reading_key(value)[1]
 

@@ -36,8 +36,8 @@ from scanpath_studio.constants import (
     _VIEW_SCANPATH,
     DATA_WORKSPACE_LAST,
     DATA_WORKSPACE_REQUEST,
-    ICONS,
 )
+from scanpath_studio.icons import ICONS
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from streamlit.delta_generator import DeltaGenerator

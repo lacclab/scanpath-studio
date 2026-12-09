@@ -8,8 +8,9 @@ import streamlit as st
 
 from scanpath_studio import persistence
 from scanpath_studio.build_info import INSTALL_KINDS, build_info, install_kind
-from scanpath_studio.constants import CITATION, ICONS, drift_correction_enabled
+from scanpath_studio.constants import CITATION, drift_correction_enabled
 from scanpath_studio.crash_report import guarded
+from scanpath_studio.icons import ICONS
 
 
 def _storage_answer() -> str:

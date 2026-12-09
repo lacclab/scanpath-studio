@@ -42,7 +42,7 @@ from scanpath_studio.data import (
 from scanpath_studio.data_fields import TableKind
 from scanpath_studio.figure_mode import Mode
 from scanpath_studio.illustration import illustration_reasons
-from scanpath_studio.utils import combo_source, reading_key
+from scanpath_studio.trial_picker import combo_source, reading_key
 from tests.conftest import APP_SCRIPT, editor_key
 
 LAYER = "global_show_raw_gaze"
@@ -788,7 +788,7 @@ def _snippet_source_script():
 
 def test_the_bundle_draws_and_writes_a_samples_only_trial(raw_gaze):
     from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
-    from scanpath_studio.utils import build_combo_options
+    from scanpath_studio.trial_picker import build_combo_options
 
     combos, _, _ = build_combo_options(raw_gaze)
     # The layer switch is all the batch needs; every other option takes the
@@ -832,7 +832,7 @@ def test_the_bundle_exports_multipart_samples_one_screen_at_a_time(
     with fixations beside it keeps its own screens."""
     from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
     from scanpath_studio.synthetic import make_multipart_synthetic_data
-    from scanpath_studio.utils import build_combo_options
+    from scanpath_studio.trial_picker import build_combo_options
 
     gaze = two_screen_raw_gaze.assign(
         canvas_width=[640 if s == "s1" else 800 for s in two_screen_raw_gaze.screen_id],

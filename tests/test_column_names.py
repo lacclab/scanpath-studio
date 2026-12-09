@@ -778,7 +778,7 @@ def test_a_chip_names_a_role_by_its_role_and_its_source_in_the_tooltip():
 
 
 def test_the_trial_sort_lists_the_datasets_columns_before_the_computed_stats():
-    from scanpath_studio.utils import trial_sort_keys
+    from scanpath_studio.trial_picker import trial_sort_keys
 
     fixations = pd.DataFrame(
         {
@@ -939,7 +939,7 @@ class TestFigureText:
 
 def test_the_trial_sort_offers_an_alias_of_the_same_column_once():
     """`text_id` and `unique_text_id` read from one column sort alike."""
-    from scanpath_studio.utils import trial_sort_keys
+    from scanpath_studio.trial_picker import trial_sort_keys
 
     combos = pd.DataFrame(
         {
@@ -979,7 +979,7 @@ def test_a_converted_duration_is_named_by_its_source_in_a_figure():
 
 
 def test_a_column_called_like_a_fixed_sort_option_names_its_column():
-    from scanpath_studio.utils import TRIAL_SORT_DEFAULT, trial_sort_keys
+    from scanpath_studio.trial_picker import TRIAL_SORT_DEFAULT, trial_sort_keys
 
     combos = pd.DataFrame(
         {

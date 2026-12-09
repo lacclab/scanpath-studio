@@ -65,12 +65,17 @@ scanpath_studio/
 │  ├─ progress.py        a Streamlit-free progress + cancel hook for loaders and builders
 │  ├─ widget_model.py    short-lived control keys for editing saved settings and trial filters
 │  ├─ dialogs.py         the one armed dialog (`OpenDialog`): `arm` / `armed` / `close`; a displaced post-load check waits for `start_run`
-│  ├─ constants.py       palette, defaults, `ICONS`, citation metadata, experimental-feature gates
-│  ├─ styles.py          injected CSS
+│  ├─ constants.py       column names, experimental-feature gates, upload limits, citation metadata,
+│  │                     data-source identity, view labels, session and layout keys
+│  ├─ icons.py           `ICONS`, the icon vocabulary, and the label helpers `icon_html`,
+│  │                     `md_literal` and `spoken`
+│  ├─ styles.py          the Streamlit theme (`APP_THEME`) and the injected CSS
 │  ├─ html_embed.py      same-origin HTML iframes; plotly.js served from the app's own server
 │  ├─ debug_log.py       in-app log + state inspector (❓ Help → About & citation → App details → Debug)
 │  ├─ crash_report.py    the "report this bug" note around every run
-│  ├─ utils.py           trial selection, statistics and labelling helpers shared by the views
+│  ├─ trial_picker.py    the trial picker: its options, selection, labels and sort keys, and
+│  │                     Compare's options; also `extract_trial`, the cross-dataset comparison
+│  │                     frames and per-trial statistics
 │  ├─ plot_navigation.py the rail's *Find a setting…*: which plot editor owns a setting
 │  ├─ widget_model.py    binds temporary plot controls to settings shared with history, files and links
 │  ├─ viz_history.py     session-local undo and redo of plot edits
@@ -131,6 +136,8 @@ scanpath_studio/
 │  ├─ view_request.py    the reading, mode and figure settings shared by the app, API and CLI
 │  ├─ figure_fields.py   `FigureSettings` (the render contract) and each field described once: its kind,
 │  │                     bounds or choices, the views it changes, its flag; `parse` reads a value
+│  ├─ figure_style.py    figure defaults: font, colours, scales, fixation and saccade styles, each
+│  │                     design setting's bounds, `PLOTLY_CONFIG`, the palettes, the legend layout
 │  ├─ plots.py           the Scanpath view's Plotly builders + layer split
 │  ├─ corpus_figures.py  the Corpus Analysis figures, which `api.plot_corpus_figure` draws headless
 │  ├─ code_snippet.py    the Python / CLI code that reproduces the figure on screen
@@ -411,12 +418,12 @@ badge are published with the docs site for each release tag.
 - Plotting: y-axis inverted (`y_range = [max, min]`) for screen coordinates.
   Word boxes + the word-level heatmap use `layout.shapes`. Saccades are a SINGLE
   trace with `None` separators (never one trace per saccade).
-- Centralized palette / sizing in `constants.py`. Marker sizes come from
+- Centralized palette / sizing in `figure_style.py`. Marker sizes come from
   `plots._compute_marker_sizes` so single-trial and comparison figures render
   identically.
 - Icons drawn as chrome (labels, `icon=`, headings, alerts) come from
-  `constants.ICONS` — Material Symbols, keyed by concept; inside raw HTML use
-  `constants.icon_html`. Never a literal emoji or `:material/…:` there
+  `icons.ICONS` — Material Symbols, keyed by concept; inside raw HTML use
+  `icons.icon_html`. Never a literal emoji or `:material/…:` there
   (`tests/test_icons.py`). Prose — help text, tour bodies, docstrings, `cli.py`
   — keeps its emoji ("the 🗂️ **Data** page"). The docs site names an app icon
   with the label's own shortcode, `:material/database: **Data**`, which

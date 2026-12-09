@@ -20,8 +20,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import Enum
 
-from .constants import ICONS, icon_html
 from .fields import tooltip
+from .icons import ICONS, icon_html
 
 
 class StepStatus(Enum):
@@ -37,7 +37,7 @@ class StepStatus(Enum):
     """Optional and untouched."""
 
 
-#: Status → its `constants.ICONS` concept. A concept rather than the
+#: Status → its `icons.ICONS` concept. A concept rather than the
 #: shortcode, because the badge is drawn two ways: as markdown on the review
 #: panel (:func:`badge`) and inside the part title's raw HTML (:func:`part`),
 #: where a shortcode is inert.

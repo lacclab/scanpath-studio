@@ -23,7 +23,7 @@ from matplotlib.text import Text
 from PIL import Image, ImageChops
 
 import scanpath_studio as sps
-from scanpath_studio import constants
+from scanpath_studio import figure_style
 from scanpath_studio.api import save_figure
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -119,7 +119,7 @@ def _render_views(workdir: Path) -> dict[str, View]:
             index=False
         )
     )
-    screen = {"canvas_size": constants.DEFAULT_FIGURE_SIZE, "fit_to_monitor": False}
+    screen = {"canvas_size": figure_style.DEFAULT_FIGURE_SIZE, "fit_to_monitor": False}
     reader_1 = {
         "fixation_color": READER_COLORS[0],
         "saccade_color": READER_COLORS[0],

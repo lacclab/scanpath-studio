@@ -11,7 +11,7 @@ The same holds for every other control drawn as a glyph or icon alone: the
 techniques, because Streamlit names the two differently:
 
 - a **button** is named by its content alone, so it appends
-  ``constants.spoken(name)`` to its label: an ``<em>`` that `styles.py` clips;
+  ``icons.spoken(name)`` to its label: an ``<em>`` that `styles.py` clips;
 - a **popover** also copies its raw label into its dialog's ``aria-label``, so
   an ``<em>`` would be read out with its asterisks. It takes a plain label,
   ``icon=`` for the icon, and a key `styles.py` clips the label by
@@ -24,7 +24,7 @@ import ast
 import re
 from pathlib import Path
 
-from scanpath_studio.constants import spoken
+from scanpath_studio.icons import spoken
 from scanpath_studio.styles import get_app_css
 
 PACKAGE = Path(__file__).resolve().parents[1] / "scanpath_studio"

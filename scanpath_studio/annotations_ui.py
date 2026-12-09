@@ -39,8 +39,9 @@ from .annotations import (
     store_to_records,
     trial_set,
 )
-from .constants import ICONS, md_literal, upload_limit_mb
+from .constants import upload_limit_mb
 from .fields import PANEL_LABEL_W, panel_field, row_label
+from .icons import ICONS, md_literal
 
 if TYPE_CHECKING:
     from streamlit.delta_generator import DeltaGenerator

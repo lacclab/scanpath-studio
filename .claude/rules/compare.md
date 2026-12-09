@@ -1,7 +1,7 @@
 ---
 paths:
   - "scanpath_studio/data_source.py"
-  - "scanpath_studio/utils.py"
+  - "scanpath_studio/trial_picker.py"
   - "scanpath_studio/similarity.py"
   - "scanpath_studio/controls.py"
   - "scanpath_studio/experimental_setup.py"
@@ -17,9 +17,9 @@ paths:
 # Compare
 
 - **Scanpath B's id is namespaced only in the throwaway compare frames**
-  (`utils.qualify_for_compare`), since two corpora can share a
+  (`trial_picker.qualify_for_compare`), since two corpora can share a
   `(participant_id, trial_id)`; everything user-facing goes through
-  `utils.unqualify_for_export`.
+  `trial_picker.unqualify_for_export`.
 - **Overlay and co-animation across datasets need equal canvases**
   (`experimental_setup.setups_comparable`): the app falls back to side by side,
   the API raises `IncomparableScreensError`, the CLI exits.

@@ -5,8 +5,9 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .constants import DRAWABLE_PX_LIMIT, SAMPLE_INDEX
+from .constants import SAMPLE_INDEX
 from .data import assign_derived, synthesized_onset_mask
+from .figure_style import DRAWABLE_PX_LIMIT
 
 # This axis is computed on a complete reading, before selecting a screen or window.
 ELAPSED = "@elapsed_seconds"

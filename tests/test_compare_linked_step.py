@@ -11,7 +11,7 @@ from __future__ import annotations
 import pytest
 import streamlit as st
 
-from scanpath_studio import utils
+from scanpath_studio import trial_picker
 from scanpath_studio.session_keys import PENDING_COMPARE_STATE_KEY
 from tests.conftest import editor_key
 
@@ -26,51 +26,51 @@ def clean_state():
 class TestStepWithin:
     def test_moves_one_place(self):
         st.session_state["k"] = "b"
-        assert utils.step_within(["a", "b", "c"], "k", 1) == 2
+        assert trial_picker.step_within(["a", "b", "c"], "k", 1) == 2
         assert st.session_state["k"] == "c"
 
     def test_clamps_at_each_end(self):
         st.session_state["k"] = "c"
-        assert utils.step_within(["a", "b", "c"], "k", 1) == 2
+        assert trial_picker.step_within(["a", "b", "c"], "k", 1) == 2
         assert st.session_state["k"] == "c"
         st.session_state["k"] = "a"
-        utils.step_within(["a", "b", "c"], "k", -1)
+        trial_picker.step_within(["a", "b", "c"], "k", -1)
         assert st.session_state["k"] == "a"
 
     def test_an_unknown_selection_starts_from_the_top(self):
         st.session_state["k"] = "gone"
-        utils.step_within(["a", "b", "c"], "k", 1)
+        trial_picker.step_within(["a", "b", "c"], "k", 1)
         assert st.session_state["k"] == "b"
 
     def test_an_empty_list_is_a_no_op(self):
-        assert utils.step_within([], "k", 1) is None
+        assert trial_picker.step_within([], "k", 1) is None
         assert "k" not in st.session_state
 
 
 class TestAtListEnd:
     def test_reports_each_end(self):
         st.session_state["k"] = "a"
-        assert utils.at_list_end(["a", "b"], "k", -1) is True
-        assert utils.at_list_end(["a", "b"], "k", 1) is False
+        assert trial_picker.at_list_end(["a", "b"], "k", -1) is True
+        assert trial_picker.at_list_end(["a", "b"], "k", 1) is False
 
     def test_an_unknown_list_answers_false_so_the_button_stays_live(self):
         """A click that turns out to be a no-op beats a button greyed out while
         the other scanpath could still move."""
         st.session_state["k"] = "a"
-        assert utils.at_list_end([], "k", 1) is False
+        assert trial_picker.at_list_end([], "k", 1) is False
         st.session_state["k"] = "not in the list"
-        assert utils.at_list_end(["a", "b"], "k", 1) is False
+        assert trial_picker.at_list_end(["a", "b"], "k", 1) is False
 
 
 class TestTheLinkIsArmedOnlyInCompareMode:
     def test_needs_both_the_toggle_and_the_checkbox(self):
-        assert utils.compare_step_linked() is False
-        st.session_state[utils.COMPARE_STEP_LINK_KEY] = True
+        assert trial_picker.compare_step_linked() is False
+        st.session_state[trial_picker.COMPARE_STEP_LINK_KEY] = True
         # Streamlit drops the checkbox's key only at end-of-run, so a stale True
         # must not steer the main picker once compare mode is off.
-        assert utils.compare_step_linked() is False
+        assert trial_picker.compare_step_linked() is False
         st.session_state["single_compare_toggle"] = True
-        assert utils.compare_step_linked() is True
+        assert trial_picker.compare_step_linked() is True
 
 
 class TestSteppingBWritesAnIdentity:
@@ -80,13 +80,13 @@ class TestSteppingBWritesAnIdentity:
     link already uses, and the rebuilt picker re-finds it."""
 
     def test_it_parks_the_next_candidates_identity(self):
-        st.session_state[utils.COMPARE_OPTIONS_SNAPSHOT_KEY] = [
+        st.session_state[trial_picker.COMPARE_OPTIONS_SNAPSHOT_KEY] = [
             ("📄 t1", "p1", "t1"),
             ("📄 t2", "p2", "t2"),
             ("t3", "p3", "t3"),
         ]
-        st.session_state[utils.COMPARE_TRIAL_KEY] = "📄 t2"
-        utils.step_linked_compare(1)
+        st.session_state[trial_picker.COMPARE_TRIAL_KEY] = "📄 t2"
+        trial_picker.step_linked_compare(1)
         assert st.session_state[PENDING_COMPARE_STATE_KEY] == {
             "participant_id": "p3",
             "trial_id": "t3",
@@ -95,19 +95,19 @@ class TestSteppingBWritesAnIdentity:
     def test_b_stays_put_at_the_end_of_its_own_list(self):
         """No clamping of the *pair* — the side that has run
         out simply stops while the other keeps stepping."""
-        st.session_state[utils.COMPARE_OPTIONS_SNAPSHOT_KEY] = [
+        st.session_state[trial_picker.COMPARE_OPTIONS_SNAPSHOT_KEY] = [
             ("t1", "p1", "t1"),
             ("t2", "p2", "t2"),
         ]
-        st.session_state[utils.COMPARE_TRIAL_KEY] = "t2"
-        utils.step_linked_compare(1)
+        st.session_state[trial_picker.COMPARE_TRIAL_KEY] = "t2"
+        trial_picker.step_linked_compare(1)
         assert st.session_state[PENDING_COMPARE_STATE_KEY] == {
             "participant_id": "p2",
             "trial_id": "t2",
         }
 
     def test_no_snapshot_is_a_no_op(self):
-        utils.step_linked_compare(1)
+        trial_picker.step_linked_compare(1)
         assert PENDING_COMPARE_STATE_KEY not in st.session_state
 
 
@@ -131,7 +131,7 @@ class TestTheLinkedStepEndToEnd:
         boxes = [
             c
             for c in at.checkbox
-            if c.key == editor_key(at, utils.COMPARE_STEP_LINK_KEY)
+            if c.key == editor_key(at, trial_picker.COMPARE_STEP_LINK_KEY)
         ]
         assert boxes, "the 'Step A + B' checkbox is missing"
         assert boxes[0].value is False, "the link must default off"
@@ -145,15 +145,15 @@ class TestTheLinkedStepEndToEnd:
     @staticmethod
     def _next_candidate(at, delta=1):
         """The candidate one place along in the list as currently rendered."""
-        snapshot = at.session_state[utils.COMPARE_OPTIONS_SNAPSHOT_KEY]
+        snapshot = at.session_state[trial_picker.COMPARE_OPTIONS_SNAPSHOT_KEY]
         labels = [row[0] for row in snapshot]
-        pos = labels.index(at.session_state[utils.COMPARE_TRIAL_KEY])
+        pos = labels.index(at.session_state[trial_picker.COMPARE_TRIAL_KEY])
         row = snapshot[max(0, min(pos + delta, len(snapshot) - 1))]
         return (row[1], row[2])
 
     def test_linked_the_main_step_moves_both(self):
         at = self._boot_compare()
-        at.checkbox(key=editor_key(at, utils.COMPARE_STEP_LINK_KEY)).set_value(
+        at.checkbox(key=editor_key(at, trial_picker.COMPARE_STEP_LINK_KEY)).set_value(
             True
         ).run(timeout=90)
         assert not at.exception, at.exception
@@ -212,10 +212,10 @@ class TestTheLinkedStepEndToEnd:
 
     def test_the_link_works_from_the_compare_pickers_arrows_too(self):
         at = self._boot_compare()
-        at.checkbox(key=editor_key(at, utils.COMPARE_STEP_LINK_KEY)).set_value(
+        at.checkbox(key=editor_key(at, trial_picker.COMPARE_STEP_LINK_KEY)).set_value(
             True
         ).run(timeout=90)
-        options = at.session_state[utils.trial_options_snapshot_key("single")]
+        options = at.session_state[trial_picker.trial_options_snapshot_key("single")]
         expected_a = options[options.index(at.session_state["single_trial_id"]) + 1]
 
         at.button(key="single_compare_next").click().run(timeout=90)
@@ -228,14 +228,14 @@ class TestTheLinkedStepEndToEnd:
         from streamlit.proto.WidgetStates_pb2 import WidgetStates
 
         at = self._boot_compare()
-        snapshot = at.session_state[utils.COMPARE_OPTIONS_SNAPSHOT_KEY]
+        snapshot = at.session_state[trial_picker.COMPARE_OPTIONS_SNAPSHOT_KEY]
         target = next(
             i
             for i, row in enumerate(snapshot[:-1])
-            if row[0] != at.session_state[utils.COMPARE_TRIAL_KEY]
+            if row[0] != at.session_state[trial_picker.COMPARE_TRIAL_KEY]
         )
         picker = at.select_slider if view else at.selectbox
-        selection = picker(key=editor_key(at, utils.COMPARE_TRIAL_KEY, view))
+        selection = picker(key=editor_key(at, trial_picker.COMPARE_TRIAL_KEY, view))
         picked = selection.set_value(snapshot[target][0])._widget_state
         arrow = at.button(key="single_compare_next").click()._widget_state
         at._run(
@@ -255,7 +255,7 @@ class TestTheLinkedStepEndToEnd:
         change one of B's markers, so it looks intermittent rather than broken.
         """
         at = self._boot_compare()
-        at.checkbox(key=editor_key(at, utils.COMPARE_STEP_LINK_KEY)).set_value(
+        at.checkbox(key=editor_key(at, trial_picker.COMPARE_STEP_LINK_KEY)).set_value(
             True
         ).run(timeout=90)
         assert not at.exception, at.exception
@@ -283,42 +283,46 @@ class TestTheLinkedStepEndToEnd:
 
     @staticmethod
     def _compare_position(at):
-        snapshot = at.session_state[utils.COMPARE_OPTIONS_SNAPSHOT_KEY]
+        snapshot = at.session_state[trial_picker.COMPARE_OPTIONS_SNAPSHOT_KEY]
         labels = [row[0] for row in snapshot]
-        return labels.index(at.session_state[utils.COMPARE_TRIAL_KEY])
+        return labels.index(at.session_state[trial_picker.COMPARE_TRIAL_KEY])
 
     def test_linked_puts_the_pool_in_data_order(self):
         """The order A walks by default, so both step along one track —
         the same list as choosing ⇅ *Data order* by hand."""
         at = self._boot_compare()
         at.selectbox(key=editor_key(at, "single_compare_order")).set_value(
-            utils.TRIAL_SORT_DATA_ORDER
+            trial_picker.TRIAL_SORT_DATA_ORDER
         )
         at.run(timeout=90)
         chosen = [
-            row[2] for row in at.session_state[utils.COMPARE_OPTIONS_SNAPSHOT_KEY]
+            row[2]
+            for row in at.session_state[trial_picker.COMPARE_OPTIONS_SNAPSHOT_KEY]
         ]
         at = self._boot_compare()
-        at.checkbox(key=editor_key(at, utils.COMPARE_STEP_LINK_KEY)).set_value(
+        at.checkbox(key=editor_key(at, trial_picker.COMPARE_STEP_LINK_KEY)).set_value(
             True
         ).run(timeout=90)
         assert not at.exception, at.exception
-        ids = [row[2] for row in at.session_state[utils.COMPARE_OPTIONS_SNAPSHOT_KEY]]
+        ids = [
+            row[2]
+            for row in at.session_state[trial_picker.COMPARE_OPTIONS_SNAPSHOT_KEY]
+        ]
         assert ids == chosen
-        assert ids != utils.sort_trial_options(ids, None)
+        assert ids != trial_picker.sort_trial_options(ids, None)
 
     def test_unlinked_the_relation_ranking_still_leads(self):
         """The pin is scoped to linking — 📄-first is what makes B easy to
         *pick*, and it stays the default the rest of the time."""
         at = self._boot_compare()
-        first_label = at.session_state[utils.COMPARE_OPTIONS_SNAPSHOT_KEY][0][0]
-        assert first_label.startswith(utils.SAME_TEXT_MARKER), first_label
+        first_label = at.session_state[trial_picker.COMPARE_OPTIONS_SNAPSHOT_KEY][0][0]
+        assert first_label.startswith(trial_picker.SAME_TEXT_MARKER), first_label
 
     def test_the_pin_does_not_rewrite_the_users_chosen_sort(self):
         """Same rule as a mode-gated control: resolve, never write back, or
         un-linking would silently leave the user on a sort they never picked."""
         at = self._boot_compare()
-        at.checkbox(key=editor_key(at, utils.COMPARE_STEP_LINK_KEY)).set_value(
+        at.checkbox(key=editor_key(at, trial_picker.COMPARE_STEP_LINK_KEY)).set_value(
             True
         ).run(timeout=90)
         from scanpath_studio.tabs import _CMP_SORT_DEFAULT
@@ -327,7 +331,7 @@ class TestTheLinkedStepEndToEnd:
 
     def test_bs_position_holds_still_while_a_walks_across_texts(self):
         at = self._boot_compare()
-        at.checkbox(key=editor_key(at, utils.COMPARE_STEP_LINK_KEY)).set_value(
+        at.checkbox(key=editor_key(at, trial_picker.COMPARE_STEP_LINK_KEY)).set_value(
             True
         ).run(timeout=90)
         before = self._compare_position(at)

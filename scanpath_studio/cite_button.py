@@ -15,7 +15,7 @@ import streamlit as st
 
 from . import dataset_credit
 from .citation import CORPORA
-from .constants import ICONS
+from .icons import ICONS
 
 
 def render_cite_button(host, *, key: str, what: str = "this figure") -> None:

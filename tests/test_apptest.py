@@ -17,8 +17,9 @@ import pytest
 
 from scanpath_studio import controls, dialogs
 from scanpath_studio import menu as menu_mod
-from scanpath_studio.constants import DATASET_NAME_MAX_CHARS, DEMO_CHOICE, ICONS
+from scanpath_studio.constants import DATASET_NAME_MAX_CHARS, DEMO_CHOICE
 from scanpath_studio.data import read_sample_raw_gaze
+from scanpath_studio.icons import ICONS
 from scanpath_studio.session_keys import CorpusSection
 from scanpath_studio.wizard import _SCREEN_KNOW, _SETUP_MODE_KEYS
 from tests.conftest import (
@@ -2673,7 +2674,7 @@ class TestSampleReading:
 
         from scanpath_studio import app, data, data_source
         from scanpath_studio.constants import _VIEW_CORPUS, _VIEW_SCANPATH
-        from scanpath_studio.utils import reading_key
+        from scanpath_studio.trial_picker import reading_key
         from tests.conftest import edit_builtin_mapping
 
         screen_columns = ["part", "screen_index"]
@@ -2983,7 +2984,7 @@ class TestSetupWizard:
 
         from scanpath_studio import app
         from scanpath_studio.constants import DATASET_EDITOR_OPEN_KEY
-        from scanpath_studio.utils import extract_trial
+        from scanpath_studio.trial_picker import extract_trial
 
         raw_words = pd.DataFrame(
             {

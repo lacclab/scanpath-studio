@@ -71,18 +71,11 @@ from .authoring import is_authored  # noqa: E402
 from .build_info import BuildInfo  # noqa: E402
 from .column_names import ColumnNames  # noqa: E402
 from .constants import (  # noqa: E402
-    DEFAULT_BACKGROUND_COLOR,
     DEFAULT_STIMULUS_IMAGE_PATTERN,
     EXPERIMENTAL_ENV_VAR,
-    FONT_FAMILY,
-    PLOTLY_CONFIG,
-    SACCADE_CLASS_ORDER,
-    UNIFORM_COLOR_FIELD,
-    comparison_palette_style,
     computed_measures_enabled,
     data_checks_enabled,
     drift_correction_enabled,
-    palette_settings,
 )
 from .corpus_figures import (  # noqa: E402
     make_corpus_overview_figure,
@@ -122,6 +115,15 @@ from .figure_output import (  # noqa: E402
     Sizes,
     Video,
     figure_output,
+)
+from .figure_style import (  # noqa: E402
+    DEFAULT_BACKGROUND_COLOR,
+    FONT_FAMILY,
+    PLOTLY_CONFIG,
+    SACCADE_CLASS_ORDER,
+    UNIFORM_COLOR_FIELD,
+    comparison_palette_style,
+    palette_settings,
 )
 from .file_citation import stamp_file  # noqa: E402
 from .file_lock import file_lock  # noqa: E402
@@ -2260,7 +2262,7 @@ def _figure_kwargs(overrides: dict, *, comparing: bool = False) -> dict:
 
 
 def resolve_palette(value: object) -> str:
-    """The `constants.PALETTES` name ``value`` stands for: the app's name
+    """The `figure_style.PALETTES` name ``value`` stands for: the app's name
     (``"Print / grayscale"``) or its short name (``"print"``), any case.
     Raises ``ValueError`` otherwise."""
     return normalize_palette(value)
@@ -3484,7 +3486,7 @@ def animate_scanpath(
     if dataset_b is not None:
         # As `compare_scanpaths` and the app do: B's readers carry their
         # dataset's name, so a hover says whose reader it is.
-        from .utils import qualify_for_compare
+        from .trial_picker import qualify_for_compare
 
         words_b, fixations_b = (
             None if frame is None else qualify_for_compare(frame, dataset_b)
@@ -3608,7 +3610,7 @@ def _second_reading(
 
     def one_reading(frame: pd.DataFrame | None, label: str) -> pd.DataFrame | None:
         # `extract_part` masks afresh, as `_select_trial` slices A. Not
-        # `utils.extract_trial`: it hashes the caller's whole table to check
+        # `trial_picker.extract_trial`: it hashes the caller's whole table to check
         # its position index, which one reading does not repay.
         if frame is None or frame.empty:
             return frame
@@ -4094,7 +4096,7 @@ def compare_scanpaths(
     """
     _check_canvas_size(canvas_size)
     from .experimental_setup import IncomparableScreensError, setups_comparable
-    from .utils import (
+    from .trial_picker import (
         align_compare_columns,
         qualify_for_compare,
         self_compare_participant,
@@ -5117,7 +5119,7 @@ def _bundle_trials(
     """The trial list the app's bundle starts from: every trial any table has,
     in the trial picker's order, with the metadata fields joined on."""
     from . import metadata as _metadata
-    from .utils import build_combo_options_for, combo_source
+    from .trial_picker import build_combo_options_for, combo_source
 
     source = combo_source(fixations, words, raw_gaze, composite_cols=())
     combos, _, _ = build_combo_options_for(source)

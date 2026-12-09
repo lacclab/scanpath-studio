@@ -21,7 +21,8 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from .constants import (
+from .figure_fields import BY_NAME, Context
+from .figure_style import (
     BACKGROUND_PRESETS,
     DEFAULT_MARKER_SIZE_SCALE,
     FIXATION_FLAG_CATEGORIES,
@@ -31,7 +32,6 @@ from .constants import (
     SACCADE_CLASS_ORDER,
     SACCADE_DASH_OPTIONS,
 )
-from .figure_fields import BY_NAME, Context
 from .link_fields import LINK_FIELDS
 from .session_keys import (
     PARAM_DATASET,

@@ -508,7 +508,7 @@ class TestCoAnimationDrawsOneSecondReading:
         return trace
 
     def test_trial_b_picks_one_reading_out_of_the_corpus(self):
-        from scanpath_studio.utils import extract_trial
+        from scanpath_studio.trial_picker import extract_trial
 
         words, fixations = api.load_sample_data(names="canonical")
         reading_b = extract_trial(fixations, *self._B)
@@ -548,7 +548,7 @@ class TestCoAnimationDrawsOneSecondReading:
         assert {round(float(y)) for y in trace.y if y is not None} == {300}
 
     def test_an_in_place_edit_between_calls_still_finds_bs_reading(self):
-        """B must be sliced fresh, as A is. Through `utils.extract_trial`'s
+        """B must be sliced fresh, as A is. Through `trial_picker.extract_trial`'s
         position cache — keyed by the frame's identity, which an in-place edit
         keeps — a second call after the rows are reordered in place would
         return the same *positions*: as many rows, from somebody else's

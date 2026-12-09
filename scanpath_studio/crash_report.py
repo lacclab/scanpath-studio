@@ -20,9 +20,9 @@ drawn. Streamlit 1.65's ``on_script_error`` hook covers callbacks too, but only
 when the app is served as an ``st.App`` (a different, Starlette-based server),
 which none of our surfaces is.
 
-This module imports only the standard library, Streamlit and ``constants`` —
-itself stdlib-only — so it still loads when the module that failed is one of
-ours.
+This module imports only the standard library, Streamlit, ``constants`` and
+``icons`` — both stdlib-only — so it still loads when the module that failed
+is one of ours.
 """
 
 from __future__ import annotations
@@ -35,7 +35,8 @@ from urllib.parse import urlencode
 import streamlit as st
 from streamlit.errors import FragmentHandledException
 
-from scanpath_studio.constants import CITATION, ICONS
+from scanpath_studio.constants import CITATION
+from scanpath_studio.icons import ICONS
 
 _LOGGER = logging.getLogger(__name__)
 

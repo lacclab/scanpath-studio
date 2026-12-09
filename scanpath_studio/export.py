@@ -59,17 +59,7 @@ from .column_names import (
     table_figure_labels,
     written_columns,
 )
-from .constants import (
-    CITATION,
-    DEFAULT_CAPTION_COLOR,
-    DEFAULT_CAPTION_FONT_SIZE,
-    DEFAULT_PALETTE,
-    DEFAULT_TITLE_FONT_SIZE,
-    ICONS,
-    PLOTLY_CONFIG,
-    UNIFORM_COLOR_FIELD,
-    computed_measures_enabled,
-)
+from .constants import CITATION, computed_measures_enabled
 from .data import (
     brought_reading_measures,
     frame_fingerprint,
@@ -83,8 +73,17 @@ from .export_png import MAX_RGBA_PIXELS, compact_png
 from .export_status import ExportStage, StatusCallback, emit_status
 from .fields import panel_field
 from .figure_fields import accepted
+from .figure_style import (
+    DEFAULT_CAPTION_COLOR,
+    DEFAULT_CAPTION_FONT_SIZE,
+    DEFAULT_PALETTE,
+    DEFAULT_TITLE_FONT_SIZE,
+    PLOTLY_CONFIG,
+    UNIFORM_COLOR_FIELD,
+)
 from .file_citation import stamp as stamp_citation
 from .file_citation import stamp_html
+from .icons import ICONS
 from .illustration import illustration_reasons, resolve_label_reasons
 from .measures import assign_fixations_to_words, enrich_fixations
 from .metadata import Grain
@@ -113,7 +112,7 @@ from .preprocessing import (
     sentence_measures,
 )
 from .progress import report as report_progress
-from .utils import extract_trial
+from .trial_picker import extract_trial
 
 if TYPE_CHECKING:
     from .experimental_setup import SetupSnapshot

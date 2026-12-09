@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Mapping, MutableMapping
 from typing import TYPE_CHECKING
 
-from scanpath_studio.constants import ICONS
+from scanpath_studio.icons import ICONS
 from scanpath_studio.session_keys import (
     PARAM_MATCH,
     PARAM_UI,

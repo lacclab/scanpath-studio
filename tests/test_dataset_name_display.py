@@ -15,7 +15,8 @@ import re
 import pandas as pd
 import pytest
 
-from scanpath_studio.constants import DATASET_NAME_MAX_CHARS, md_literal
+from scanpath_studio.constants import DATASET_NAME_MAX_CHARS
+from scanpath_studio.icons import md_literal
 from tests.conftest import APP_SCRIPT, editor_key, pin_data_view
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")

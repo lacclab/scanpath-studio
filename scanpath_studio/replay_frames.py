@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 
 from . import js_assets
-from .constants import DEFAULT_FADE_OPACITY, DEFAULT_GROW_START, DRAWABLE_PX_LIMIT
+from .figure_style import DEFAULT_FADE_OPACITY, DEFAULT_GROW_START, DRAWABLE_PX_LIMIT
 
 # Private layout keys shared by the player, publication editor and movie exports.
 READINGS = "scanpath_fixation_steps"

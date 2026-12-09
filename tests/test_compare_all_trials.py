@@ -10,7 +10,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import utils
+from scanpath_studio import trial_picker
 from tests.conftest import editor_key
 
 _COMBOS = pd.DataFrame(
@@ -24,7 +24,7 @@ _COMBOS = pd.DataFrame(
 
 class TestThePoolIncludesTheSelectedTrial:
     def test_by_default_every_trial_is_a_candidate(self):
-        options = utils.build_comparison_options(_COMBOS, "p1", "t1", "x")
+        options = trial_picker.build_comparison_options(_COMBOS, "p1", "t1", "x")
         assert {(o[0], o[1]) for o in options} == {
             ("p1", "t1"),
             ("p1", "t2"),
@@ -32,17 +32,17 @@ class TestThePoolIncludesTheSelectedTrial:
         }
 
     def test_the_selected_trial_keeps_its_relation_markers(self):
-        options = utils.build_comparison_options(_COMBOS, "p1", "t1", "x")
+        options = trial_picker.build_comparison_options(_COMBOS, "p1", "t1", "x")
         markers = {(o[0], o[1]): o[3] for o in options}
-        assert utils.SAME_TEXT_MARKER in markers[("p1", "t1")]
-        assert utils.SAME_PARTICIPANT_MARKER in markers[("p1", "t1")]
+        assert trial_picker.SAME_TEXT_MARKER in markers[("p1", "t1")]
+        assert trial_picker.SAME_PARTICIPANT_MARKER in markers[("p1", "t1")]
 
     def test_include_primary_false_answers_is_there_anything_else(self):
         """The Compare gate's question — one trial compared with itself is not a
         comparison, so a single-trial pool must still read as empty there."""
         only = _COMBOS.iloc[[0]]
-        assert utils.build_comparison_options(only, "p1", "t1", "x")
-        assert not utils.build_comparison_options(
+        assert trial_picker.build_comparison_options(only, "p1", "t1", "x")
+        assert not trial_picker.build_comparison_options(
             only, "p1", "t1", "x", include_primary=False
         )
 
@@ -74,8 +74,8 @@ class TestThePickerEndToEnd:
 
     def test_a_and_b_count_the_same_trials(self):
         at = self._boot_compare()
-        a_trials = at.session_state[utils.trial_options_snapshot_key("single")]
-        b_rows = at.session_state[utils.COMPARE_OPTIONS_SNAPSHOT_KEY]
+        a_trials = at.session_state[trial_picker.trial_options_snapshot_key("single")]
+        b_rows = at.session_state[trial_picker.COMPARE_OPTIONS_SNAPSHOT_KEY]
         assert len(b_rows) == len(a_trials)
         assert self._a_identity(at) in {(row[1], row[2]) for row in b_rows}
 
@@ -88,11 +88,11 @@ class TestThePickerEndToEnd:
         a_identity = self._a_identity(at)
         label = next(
             row[0]
-            for row in at.session_state[utils.COMPARE_OPTIONS_SNAPSHOT_KEY]
+            for row in at.session_state[trial_picker.COMPARE_OPTIONS_SNAPSHOT_KEY]
             if (row[1], row[2]) == a_identity
         )
-        at.selectbox(key=editor_key(at, utils.COMPARE_TRIAL_KEY)).set_value(label).run(
-            timeout=90
-        )
+        at.selectbox(key=editor_key(at, trial_picker.COMPARE_TRIAL_KEY)).set_value(
+            label
+        ).run(timeout=90)
         assert not at.exception, at.exception
         assert self._b_identity(at) == a_identity

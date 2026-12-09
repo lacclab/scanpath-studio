@@ -130,23 +130,8 @@ from scanpath_studio.constants import (
     DATA_INSPECTION_KEY,
     DATA_RUN_SHEETS_KEY,
     DATASET_EDITOR_OPEN_KEY,
-    DEFAULT_FADE_OPACITY,
-    DEFAULT_FIXATION_COLOR,
-    DEFAULT_GROW_START,
-    DEFAULT_HEATMAP_COLORSCALE,
-    DEFAULT_LINE_SPACING,
-    DEFAULT_MARKER_DURATION_RANGE,
-    DEFAULT_MARKER_SIZE_RANGE,
-    DEFAULT_SACCADE_WIDTH,
-    DEFAULT_SNAP_POSITION,
-    FIXATION_GLYPH_SYMBOLS,
     FOCUS_MAPPING_KEY,
-    ICONS,
     MANUAL_SAMPLE_CHOICE,
-    PLOTLY_CONFIG,
-    SACCADE_CLASS_COLORS,
-    SACCADE_COLOR,
-    SACCADE_DASH_OPTIONS,
     SELECTOR_ROW_GRID,
     SELECTOR_ROW_TRIO,
     SELECTOR_SCREEN_TRACK,
@@ -160,21 +145,15 @@ from scanpath_studio.constants import (
     SUBTAB_STIMULUS,
     SYNTHETIC_CHOICE,
     TRIAL_IDENTITY_FULL_KEY,
-    UNIFORM_COLOR_FIELD,
     UPLOAD_FILE_TYPES,
     WORD_KEY,
-    WORD_LABEL_COLOR,
-    compare_palette_color,
     computed_measures_enabled,
     data_checks_enabled,
     derived_analysis_tables_enabled,
     drift_correction_enabled,
-    icon_html,
-    md_literal,
     plural,
     preprocessing_enabled,
     similarity_enabled,
-    spoken,
     upload_limit_mb,
 )
 from scanpath_studio.controls import (
@@ -369,8 +348,28 @@ from scanpath_studio.figure_fields import bounds as field_bounds
 from scanpath_studio.figure_fields import default as field_default
 from scanpath_studio.figure_fields import parse as parse_field
 from scanpath_studio.figure_mode import Mode
+from scanpath_studio.figure_style import (
+    DEFAULT_FADE_OPACITY,
+    DEFAULT_FIXATION_COLOR,
+    DEFAULT_GROW_START,
+    DEFAULT_HEATMAP_COLORSCALE,
+    DEFAULT_LINE_SPACING,
+    DEFAULT_MARKER_DURATION_RANGE,
+    DEFAULT_MARKER_SIZE_RANGE,
+    DEFAULT_SACCADE_WIDTH,
+    DEFAULT_SNAP_POSITION,
+    FIXATION_GLYPH_SYMBOLS,
+    PLOTLY_CONFIG,
+    SACCADE_CLASS_COLORS,
+    SACCADE_COLOR,
+    SACCADE_DASH_OPTIONS,
+    UNIFORM_COLOR_FIELD,
+    WORD_LABEL_COLOR,
+    compare_palette_color,
+)
 from scanpath_studio.file_citation import png_text_chunks, stamp_html, svg_metadata
 from scanpath_studio.html_embed import embed_html_iframe, plotlyjs_script
+from scanpath_studio.icons import ICONS, icon_html, md_literal, spoken
 from scanpath_studio.illustration import illustration_reasons, resolve_label_reasons
 from scanpath_studio.multipart import (
     SCREEN_ID,
@@ -465,7 +464,7 @@ from scanpath_studio.source_tables import (
 )
 from scanpath_studio.styles import mapping_menu_css, widen_menu
 from scanpath_studio.trial_filters import TrialFilters
-from scanpath_studio.utils import (
+from scanpath_studio.trial_picker import (
     COMPARE_DATASET_SEP,
     COMPARE_OPTIONS_SNAPSHOT_KEY,
     COMPARE_STEP_LINK_KEY,
@@ -565,7 +564,7 @@ def _render_screen_navigator(
     """Pick/step navigator for one logical multipart trial.
 
     A compact cell at the trial row's right end — ``host`` is that cell,
-    reserved by ``utils.select_trial``'s ``trailing_renderer`` — so the screens
+    reserved by ``trial_picker.select_trial``'s ``trailing_renderer`` — so the screens
     do not cost the plot a row per scanpath. A trial has few screens, with
     short names, so a narrow dropdown + ◀ ▶ is enough, and the dropdown's menu
     opens wider than the control (`styles.py`), so the names are still read in
@@ -2839,7 +2838,7 @@ def _order_compare_options(
 
     The comparison-specific default preserves ``build_comparison_options``'s
     relation priority: same text, then same participant, then everything else.
-    Every other choice comes from ``utils.trial_sort_keys``, alongside its
+    Every other choice comes from ``trial_picker.trial_sort_keys``, alongside its
     normal ``Trial ID`` default.
     """
     if choice == _CMP_SORT_DEFAULT or len(options) < 2:
@@ -4888,7 +4887,7 @@ def render_settings_file(
 #: Separator between a dataset name and a participant id in the *throwaway*
 #: compare frames. Chosen to be visible in a label and absent from real ids;
 #: it never reaches an annotation key, an export slug or a deep link.
-#: Defined in `utils.py`; aliased here for this module's call sites.
+#: Defined in `trial_picker.py`; aliased here for this module's call sites.
 _COMPARE_DATASET_SEP = COMPARE_DATASET_SEP
 
 #: Metric names that are safe across any two corpora: canonical
@@ -4964,7 +4963,7 @@ def _compare_setups(
     return setups_comparable(setup_a, setup_b)
 
 
-# These three live in `utils.py`: the app, `api.compare_scanpaths` and
+# These three live in `trial_picker.py`: the app, `api.compare_scanpaths` and
 # `cli.render --compare-*` all build cross-dataset comparison frames, and the
 # participant-namespacing rule must have exactly one definition. The private
 # names are aliases for this module's call sites and its tests.
@@ -6548,7 +6547,7 @@ class ChipReading:
     words: pd.DataFrame
     fixations: pd.DataFrame
     participant: str | None
-    # `utils.trial_id_shown` — the id as the pickers show it; Compare's table
+    # `trial_picker.trial_id_shown` — the id as the pickers show it; Compare's table
     # leads with it, the Comparisons subtab's rows are named instead.
     trial_shown: str = ""
     raw_gaze: pd.DataFrame | None = None
@@ -10484,7 +10483,7 @@ _META_PREFIXES = (
     (_metadata_mod.Grain.TRIAL, "trialmeta:"),
     (_metadata_mod.Grain.TEXT, "textmeta:"),
 )
-#: The mark `_pretty_col` puts before a metadata field — the `constants.ICONS`
+#: The mark `_pretty_col` puts before a metadata field — the `icons.ICONS`
 #: concept each table already has (`participant` / `trial_metadata` /
 #: `text_metadata`), as the emoji a `format_func`'s plain-text label can carry.
 _META_GRAIN_MARKS = {
@@ -10559,7 +10558,7 @@ def _group_text_column(words, fixations) -> str:
     """The frame column a text-grain cohort narrows — the *By text* filter's.
 
     `controls._text_field_and_frame`'s order (``unique_text_id`` before
-    ``text_id``), which is also the id `utils.build_combo_options` copies into
+    ``text_id``), which is also the id `trial_picker.build_combo_options` copies into
     ``combos["text_id"]`` and so the one the text table was joined against.
     """
     empty = pd.DataFrame()

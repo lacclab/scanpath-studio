@@ -58,59 +58,20 @@ from .constants import (
     _VIEW_DATA,
     _VIEW_SCANPATH,
     AUTHOR_CHOICE,
-    BACKGROUND_PRESETS,
-    CAPTION_FONT_SIZE_BOUNDS,
-    COLORBAR_LENGTH_BOUNDS,
-    COLORBAR_THICKNESS_BOUNDS,
-    COLORSCALES,
-    CROP_MARGIN_BOUNDS,
-    CUSTOM_PALETTE,
     DATA_CURRENT,
     DATA_WORKSPACE_REQUEST,
-    DEFAULT_HEATMAP_SIGMA_PX,
     DEMO_CHOICE,
-    FIXATION_DURATION_FLAGS,
-    FIXATION_FLAG_CATEGORIES,
-    FIXATION_FLAG_MARKERS,
-    FIXATION_FLAG_MODES,
-    FIXATION_FLAG_THRESHOLD_BOUNDS,
-    FIXATION_OUTLINE_WIDTH_BOUNDS,
-    FIXATION_SYMBOLS,
-    GRID_FONT_SIZE_BOUNDS,
-    HEATMAP_OPACITY_BOUNDS,
-    HEATMAP_SIGMA_BOUNDS,
-    ICONS,
-    LEGACY_MARKER_SIZE_SCALE,
-    LEGEND_ARRANGEMENTS,
-    LEGEND_KIND_LABELS,
     MANUAL_SAMPLE_CHOICE,
-    MARKER_DURATION_BOUNDS,
-    MARKER_SIZE_SCALES,
-    NO_SACCADE_TYPES,
     ONESTOP_CHOICE,
     ONESTOP_PART_LABELS,
     ONESTOP_REGIME_CHOICES,
     ONESTOP_REGIME_LABELS,
     ONESTOP_REGIME_SOURCE_TOKENS,
     ONESTOP_VARIANT_LABELS,
-    ORDER_FONT_SIZE_BOUNDS,
-    PALETTES,
     PUBLIC_DATASETS_CHOICE,
-    SACCADE_ARROW_SIZE_BOUNDS,
-    SACCADE_CLASS_EDITABLE,
-    SACCADE_CLASS_ORDER,
-    SACCADE_COLOR_MODES,
-    SACCADE_DASH_OPTIONS,
-    SACCADE_WIDTH_BOUNDS,
     SETUP_OVERRIDE_SESSION_KEYS,
-    SNAP_POSITION_BOUNDS,
-    STIMULUS_IMAGE_OFFSET_BOUNDS,
     SYNTHETIC_CHOICE,
-    TITLE_FONT_SIZE_BOUNDS,
-    UNIFORM_COLOR_FIELD,
-    canonical_legend_position,
     drift_correction_enabled,
-    md_literal,
     onestop_regime_for_choice,
     plural,
     preprocessing_enabled,
@@ -141,6 +102,46 @@ from .figure_fields import bounds as field_bounds
 from .figure_fields import choice as field_choice
 from .figure_fields import limits as field_limits
 from .figure_fields import parse_text as parse_field_text
+from .figure_style import (
+    BACKGROUND_PRESETS,
+    CAPTION_FONT_SIZE_BOUNDS,
+    COLORBAR_LENGTH_BOUNDS,
+    COLORBAR_THICKNESS_BOUNDS,
+    COLORSCALES,
+    CROP_MARGIN_BOUNDS,
+    CUSTOM_PALETTE,
+    DEFAULT_HEATMAP_SIGMA_PX,
+    FIXATION_DURATION_FLAGS,
+    FIXATION_FLAG_CATEGORIES,
+    FIXATION_FLAG_MARKERS,
+    FIXATION_FLAG_MODES,
+    FIXATION_FLAG_THRESHOLD_BOUNDS,
+    FIXATION_OUTLINE_WIDTH_BOUNDS,
+    FIXATION_SYMBOLS,
+    GRID_FONT_SIZE_BOUNDS,
+    HEATMAP_OPACITY_BOUNDS,
+    HEATMAP_SIGMA_BOUNDS,
+    LEGACY_MARKER_SIZE_SCALE,
+    LEGEND_ARRANGEMENTS,
+    LEGEND_KIND_LABELS,
+    MARKER_DURATION_BOUNDS,
+    MARKER_SIZE_SCALES,
+    NO_SACCADE_TYPES,
+    ORDER_FONT_SIZE_BOUNDS,
+    PALETTES,
+    SACCADE_ARROW_SIZE_BOUNDS,
+    SACCADE_CLASS_EDITABLE,
+    SACCADE_CLASS_ORDER,
+    SACCADE_COLOR_MODES,
+    SACCADE_DASH_OPTIONS,
+    SACCADE_WIDTH_BOUNDS,
+    SNAP_POSITION_BOUNDS,
+    STIMULUS_IMAGE_OFFSET_BOUNDS,
+    TITLE_FONT_SIZE_BOUNDS,
+    UNIFORM_COLOR_FIELD,
+    canonical_legend_position,
+)
+from .icons import ICONS, md_literal
 from .link_fields import LINK_FIELDS
 from .presets import palette_state
 from .session_keys import (
@@ -208,7 +209,7 @@ from .settings_document import (
     read_document,
     uses_released_sections,
 )
-from .utils import (
+from .trial_picker import (
     combo_reading_keys,
     reading_key,
     readings_by_trial,
@@ -2080,7 +2081,7 @@ def _restore_selection(
     trial)``. Returns True when that reading is found in the current
     (filtered) data — see :func:`_match_selection` for what counts as found,
     and for the reason when it is not. Mirrors the key scheme of
-    ``utils.select_trial`` for the given ``key_prefix``, which is one scheme
+    ``trial_picker.select_trial`` for the given ``key_prefix``, which is one scheme
     for every dataset (a composite trial id gets no picker, or keys, of its
     own)."""
     row, _reason = _match_selection(selection, combos)
@@ -2088,7 +2089,7 @@ def _restore_selection(
         return False
     st.session_state[f"{key_prefix}_select_trial_mode"] = "Trial"
     # The picker renders a single dropdown keyed `<prefix>_trial_id` whose
-    # *options* are readings — `utils.reading_key` of the participant and the
+    # *options* are readings — `trial_picker.reading_key` of the participant and the
     # trial_field value (`unique_trial_id` when present) — so seed that
     # one key with this row's reading key, not a `<prefix>_<trial_field>` key,
     # which no widget reads. The slider (`<prefix>_trial_pos`) needs no
@@ -2099,7 +2100,7 @@ def _restore_selection(
     )
     key = reading_key(row["participant_id"], row[trial_field])
     st.session_state[f"{key_prefix}_trial_id"] = key
-    # Read once by `utils.select_trial`: a trial chosen here is never mistaken
+    # Read once by `trial_picker.select_trial`: a trial chosen here is never mistaken
     # for one carried over from another dataset that happens to share its id.
     st.session_state[f"_{key_prefix}_trial_chosen"] = key
     if selection.get("screen_id") not in (None, ""):
@@ -2231,7 +2232,7 @@ def _apply_pending_trial_selection(combos: pd.DataFrame) -> str | None:
 def _settle_picker_selection(combos: pd.DataFrame) -> str | None:
     """Turn a trial id alone in the picker's key into the reading it names.
 
-    ``{prefix}_trial_id`` holds a reading key (``utils.reading_key``); one from
+    ``{prefix}_trial_id`` holds a reading key (``trial_picker.reading_key``); one from
     an older version's recovery cache is a trial id alone. It becomes the one
     reading with that id. When several readers have the id it names none of
     them: the key is cleared, so the picker opens where it would without it,

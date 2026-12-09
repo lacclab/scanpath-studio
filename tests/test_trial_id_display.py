@@ -13,7 +13,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio.utils import (
+from scanpath_studio.trial_picker import (
     trial_id_display,
     trial_id_help,
     trial_id_layout,

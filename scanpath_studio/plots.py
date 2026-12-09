@@ -29,8 +29,14 @@ from plotly.validator_cache import ValidatorCache
 
 from . import chart_axes, js_assets, progress, replay_frames
 from .column_names import humanize_column
-from .constants import (
-    APP_THEME,
+from .constants import SAMPLE_INDEX, WORD_KEY
+
+# Re-exported: scripts copied from the gallery's "Across the experiment" recipe
+# import the trend chart from this module.
+from .corpus_figures import make_trend_figure  # noqa: F401
+from .figure_fields import FigureSettings, choice_key
+from .figure_fields import parse as parse_field
+from .figure_style import (
     CANVAS_PAD_FRACTION,
     CANVAS_PAD_MIN_PX,
     COMPARE_FIXATION_OPACITY,
@@ -71,24 +77,17 @@ from .constants import (
     SACCADE_DIRECTION_CLASSES,
     SACCADE_DIRECTION_FOLD,
     SACCADE_DIRECTION_LABELS,
-    SAMPLE_INDEX,
     UNIFORM_COLOR_FIELD,
     WORD_BOX_COLOR,
     WORD_BOX_FILL_COLOR,
     WORD_BOX_FILL_OPACITY,
     WORD_BOX_LINE_OPACITY,
-    WORD_KEY,
     canonical_legend_position,
     compare_palette_color,
 )
-
-# Re-exported: scripts copied from the gallery's "Across the experiment" recipe
-# import the trend chart from this module.
-from .corpus_figures import make_trend_figure  # noqa: F401
-from .figure_fields import FigureSettings, choice_key
-from .figure_fields import parse as parse_field
 from .illustration import MANUAL_LABEL_REASON
 from .multipart import SCREEN_ID
+from .styles import APP_THEME
 
 COLORBAR_LEN_FRACTION = 0.33
 
@@ -116,7 +115,7 @@ _PALETTE_ALIASES = {
 def normalize_palette(value: object) -> str:
     """The palette ``value`` names — its app name, short name (``print``) or
     any spelling of either — else ``ValueError`` listing them."""
-    from .constants import PALETTES
+    from .figure_style import PALETTES
 
     key = choice_key(value)
     for name in PALETTES:

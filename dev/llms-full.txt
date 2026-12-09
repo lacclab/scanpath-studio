@@ -5157,6 +5157,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - The experimental Convergence curves under Comparisons (with `SCANPATH_EXPERIMENTAL=1`) now update when the selected reading's fixations change while their totals stay the same (two fixations trading places, say), instead of showing the curves of the reading before.
 - A Raw gaze table that Add dataset leaves out because its mapping is incomplete no longer leaves that mapping on the dataset.
 - A Raw gaze table uploaded on the Add dataset screen keeps IDs such as `001` as written, so its samples find the readings they belong to.
+- A table read from several files, or from a zip of several, no longer turns its number and true/false columns into text when one of the files holds only its header.
 
 ## Release v0.50.0
 

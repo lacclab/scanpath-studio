@@ -223,8 +223,18 @@ jobs:
       - name: Install package + test deps + Playwright
         run: uv pip install --system -e ".[test]" playwright==1.63.0
 
+      # The browsers are cached by Playwright's version, which names their
+      # builds; the system libraries they need come from apt on every run.
+      - name: Restore Chromium and WebKit
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-1.63.0-chromium-webkit
+
       - name: Install Chromium and WebKit
-        run: playwright install --with-deps chromium webkit
+        run: |
+          playwright install-deps chromium webkit
+          playwright install chromium webkit
 
       - name: Run the browser smoke test and the download page's link checks
         run: pytest -q tests/test_browser_smoke.py tests/test_bundle_download_page.py

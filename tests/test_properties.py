@@ -2962,6 +2962,24 @@ def test_a_feather_head_of_one_record_batch_holds_its_rows_alone():
     assert len(data.read_table(source(), nrows=3)) == 3
 
 
+_PATH_PART = st.text(
+    alphabet=st.characters(categories=["L", "N"], include_characters="_-"),
+    min_size=1,
+    max_size=6,
+)
+
+
+@given(st.lists(st.lists(_PATH_PART, min_size=1, max_size=4), min_size=1, max_size=5))
+def test_a_path_and_its_str_get_the_same_source_label(paths):
+    """A file given as a `pathlib.Path` and the same file as a `str` are
+    labelled alike, so either spelling gives the same readers."""
+    as_str = ["/".join(parts) + ".csv" for parts in paths]
+    as_path = [Path(p) for p in as_str]
+    labels = [data.table_input_label(p) for p in as_path]
+    assert labels == [data.table_input_label(p) for p in as_str]
+    assert data.source_labels(labels) == data.source_labels(as_str)
+
+
 # --- Reading measures follow from the fixations ------------------------------
 
 #: One line of five words, 50 px apart; a fixation is a word index, or None

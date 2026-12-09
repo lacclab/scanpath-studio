@@ -1414,7 +1414,7 @@ def _import_designs() -> None:
         incoming = presets.designs_from_json(
             uploaded.getvalue().decode("utf-8"), report=report
         )
-    except (ValueError, UnicodeDecodeError, RecursionError) as exc:
+    except (ValueError, UnicodeDecodeError) as exc:
         # A file from an older version says so; anything else is not one.
         st.session_state[_DESIGN_IMPORT_NOTE_KEY] = "error:" + (
             str(exc)

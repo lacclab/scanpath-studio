@@ -283,17 +283,22 @@ def designs_from_json(
     :func:`sanitize_design`. Names are preserved across versions. What was
     left out is appended to ``report`` as one line per design (and one for a
     file written by a newer version). Raises ``ValueError`` for anything that
-    is not a designs file. The file may come from someone else, so its figure
-    text loses any markup, as a settings file's and a link's does.
+    is not a designs file, nesting too deep for `json.loads` to read
+    included. The file may come from someone else, so its figure text loses
+    any markup, as a settings file's and a link's does.
     """
     from .settings_kinds import SETTINGS, Text, strip_markup
 
+    try:
+        document = json.loads(text)
+    except RecursionError:
+        raise ValueError("the JSON is nested too deeply to read") from None
     return {
         name: {
             key: strip_markup(value) if isinstance(SETTINGS.get(key), Text) else value
             for key, value in design.items()
         }
-        for name, design in read_designs(json.loads(text), report=report).items()
+        for name, design in read_designs(document, report=report).items()
     }
 
 

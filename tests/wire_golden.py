@@ -682,3 +682,205 @@ def build_figure(kind: str, options: Mapping[str, Any]):
     return api.compare_scanpaths(
         words, fixations, TRIAL, OTHER, screen=SCREEN, screen_b=SCREEN, **options
     )
+
+
+# ---------------------------------------------------------------------------
+# The other files a user holds, one capture per format version
+# ---------------------------------------------------------------------------
+#: One folder per file format and version, ``<format>-v<version>``: the file
+#: as the version writing that format wrote it, and what it read as then. A
+#: format version is captured once and never rewritten, as a release is.
+FORMATS = GOLDEN / "formats"
+#: What the CLI writes now: re-captured when a change means to alter it.
+OUTPUTS = GOLDEN / "outputs.json"
+
+
+def format_versions() -> dict[str, int]:
+    """Each file format the captures pin, at the version written now."""
+    import scanpath_studio.annotations as annotations_mod
+    from scanpath_studio import analysis_recipe, presets
+
+    return {
+        "settings": sk.PLOT_CONFIG_SCHEMA_VERSION,
+        "annotations": annotations_mod.SCHEMA_VERSION,
+        "designs": presets.DESIGNS_FILE_SCHEMA,
+        "recipe": analysis_recipe.RECIPE_VERSION,
+    }
+
+
+def format_dir(name: str, version: int) -> Path:
+    return FORMATS / f"{name}-v{version}"
+
+
+def write_annotations_file() -> str:
+    """The annotations file 🗂️ Data → Annotations exports: favorites, tags
+    and notes on two demo readings, one of them on a screen of its own."""
+    import scanpath_studio.annotations as annotations_mod
+    from scanpath_studio.constants import DEMO_CHOICE
+
+    store = {
+        TRIAL: {"star": True, "tags": ["Review", "skim"], "note": "regression?"},
+        (*TRIAL, SCREEN): {"star": False, "tags": ["Paragraph"], "note": ""},
+        OTHER: {"star": True, "tags": [], "note": "clean reading"},
+    }
+    return annotations_mod.serialize(store, dataset=DEMO_CHOICE)
+
+
+def read_annotations_file(text: str) -> list[dict]:
+    """What importing ``text`` restores, as the records an export writes."""
+    import scanpath_studio.annotations as annotations_mod
+
+    return annotations_mod.store_to_records(annotations_mod.deserialize(text))
+
+
+def write_designs_file() -> str:
+    """The file My presets → Export writes for two saved designs: the
+    maximal settings, and a palette's."""
+    from scanpath_studio import presets
+
+    def design(state: Mapping[str, Any]) -> dict[str, Any]:
+        return {k: v for k, v in state.items() if presets.is_design_key(k)}
+
+    library = {
+        "Maximal": design(maximal_link_state()),
+        "Print": design(palette_link_states()["Print / grayscale"]),
+    }
+    return presets.designs_to_json(json.loads(json.dumps(library)))
+
+
+def read_designs_file(text: str) -> dict[str, Any]:
+    """What My presets → Import restores from ``text``, and its notes."""
+    from scanpath_studio import presets
+
+    notes: list[str] = []
+    designs = presets.designs_from_json(text, report=notes)
+    return {
+        "designs": {name: snapshot(values) for name, values in designs.items()},
+        "notes": notes,
+    }
+
+
+def read_settings_view(config: dict) -> dict[str, Any]:
+    """What `api.figure_from_settings` and ``render --settings`` read from
+    ``config``: the reading, the mode and each figure option as its own
+    ``settings.<option>`` entry, so an option read from a key the file
+    already holds is one more entry, not a changed one."""
+    import dataclasses
+    import warnings
+
+    from scanpath_studio.saved_view import read_view
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        view = read_view(config)
+    fields = {
+        field.name: getattr(view, field.name) for field in dataclasses.fields(view)
+    }
+    options = fields.pop("settings")
+    fields |= {f"settings.{key}": value for key, value in options.items()}
+    return snapshot(fields)
+
+
+def write_recipe() -> str:
+    """The recipe Corpus Analysis → Per text downloads beside a filtered
+    cohort profile of the demo."""
+    import functools
+
+    from scanpath_studio import tabs
+    from tests.conftest import editor_key, pin_view
+
+    captured: list[functools.partial] = []
+    real = tabs.partial
+
+    def recording(func, *args, **kwargs):
+        callback = real(func, *args, **kwargs)
+        if func is tabs._recipe_json and args[2].startswith("cohort_profile_"):
+            captured.append(callback)
+        return callback
+
+    tabs.partial = recording
+    try:
+        at = _app()
+        at.session_state["filter_participants"] = [OTHER[0]]
+        at.run()
+        pin_view(at, "Corpus Analysis")
+        at.session_state["corpus_subtab"] = "Per text"
+        at.run()
+        at.selectbox(key=editor_key(at, "ptext_view")).select("Cohort profile").run()
+        at.selectbox(key=editor_key(at, "ptext_agg")).select("median").run()
+        assert not at.exception, at.exception
+    finally:
+        tabs.partial = real
+    assert captured, "Corpus Analysis offered no cohort profile recipe"
+    return captured[-1]()
+
+
+def _cli(argv: list[str]) -> None:
+    import contextlib
+    import io
+
+    from scanpath_studio import cli
+
+    with contextlib.redirect_stdout(io.StringIO()):
+        cli.main(argv)
+
+
+def replay_recipe(path: Path) -> dict[str, Any]:
+    """What ``scanpath-studio recipe … --sample`` writes for the recipe at
+    ``path``: its columns and how many rows."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "profile.csv"
+        _cli(["recipe", str(path), "--sample", "-o", str(out)])
+        table = pd.read_csv(out)
+    return {"columns": list(table.columns), "rows": len(table)}
+
+
+def export_bundle_outputs(annotations: Path) -> dict[str, Any]:
+    """What ``scanpath-studio export`` writes for one demo reading, with its
+    tables and ``annotations``: every file's path, ``index.csv``'s columns and
+    rows, ``columns.json``, and each table's columns."""
+    import io
+    import tempfile
+    import zipfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        bundle = Path(tmp) / "bundle.zip"
+        _cli(
+            [
+                "export",
+                "--sample",
+                "-o",
+                str(bundle),
+                "--formats",
+                "html",
+                "--tables",
+                "fixations,word-measures",
+                "-p",
+                TRIAL[0],
+                "-t",
+                TRIAL[1],
+                "--screens",
+                SCREEN,
+                "--annotations",
+                str(annotations),
+            ]
+        )
+        with zipfile.ZipFile(bundle) as archive:
+            members = sorted(archive.namelist())
+            files = {name: archive.read(name) for name in members}
+    index = pd.read_csv(
+        io.BytesIO(files["index.csv"]), dtype=str, keep_default_na=False
+    )
+    return {
+        "members": members,
+        "index_columns": list(index.columns),
+        "index": index[["path", "artifact", "format", "status"]].to_dict("records"),
+        "columns_json": json.loads(files["columns.json"]),
+        "table_columns": {
+            name: list(pd.read_csv(io.BytesIO(data), nrows=0).columns)
+            for name, data in files.items()
+            if name.endswith(".csv") and name != "index.csv"
+        },
+    }

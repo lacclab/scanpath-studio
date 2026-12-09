@@ -221,7 +221,7 @@ def parse_playback_speed(v: object) -> float:
 
     if not isinstance(v, (int, float, str)):
         raise TypeError(f"not a playback speed: {v!r}")
-    speed = float(v)
+    speed = _float(v)
     for option in _ANIM_SPEED_OPTIONS:
         if math.isclose(speed, option):
             return option
@@ -262,11 +262,20 @@ def _legend_position(value: object) -> str:
     return position
 
 
+def _float(value: float | str) -> float:
+    """``float(value)``, with an integer too large for a float (a hand edit's
+    run of digits) refused as the ``ValueError`` every reader here catches."""
+    try:
+        return float(value)
+    except OverflowError:
+        raise ValueError("not a finite number: too large") from None
+
+
 def _bounded_number(value: object, lo: float | None, hi: float | None) -> float:
     """``value`` as a finite number of the bounds' type, clamped to them."""
     if isinstance(value, bool) or not isinstance(value, (int, float, str)):
         raise TypeError(f"not a number: {value!r}")
-    number = float(value)
+    number = _float(value)
     if not math.isfinite(number):
         raise ValueError(f"not a finite number: {value!r}")
     if lo is not None:

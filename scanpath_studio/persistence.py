@@ -491,6 +491,9 @@ def _state_fingerprint(
             # Resolving held-back metadata tables changes what the manifest
             # says, so it is a change worth saving.
             failed_metadata(session),
+            # So is a dataset counted for the first time: the library keeps
+            # its row after a restart without counting it again.
+            _json_safe(session.get(DATASET_COUNTS_STORE_KEY)),
         ],
         ensure_ascii=False,
         sort_keys=True,

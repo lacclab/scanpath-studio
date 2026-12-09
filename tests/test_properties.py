@@ -2801,3 +2801,42 @@ def test_saving_a_mapping_gives_what_loading_the_files_with_it_gives(
     assert saved["column_names"] == {
         table: names.to_payload() for table, names in loaded.column_names.items()
     }
+
+
+#: The shapes `data.frame_fingerprint` returns, as nested tuples of plain
+#: values: ``(0, ())`` for an empty frame, a content hash ``(rows, columns,
+#: digest)``, or ``("assigned", ident)`` whose ident nests further, up to
+#: ``("derived", op, digest, label)``.
+_FINGERPRINT = st.recursive(
+    st.none() | st.integers() | st.booleans() | st.text(max_size=8),
+    lambda inner: (
+        st.tuples()
+        | st.tuples(inner, inner)
+        | st.tuples(inner, inner, inner)
+        | st.tuples(inner, inner, inner, inner)
+    ),
+    max_leaves=12,
+)
+
+
+@settings(max_examples=40, suppress_health_check=[HealthCheck.too_slow])
+@given(st.tuples(_FINGERPRINT, _FINGERPRINT, _FINGERPRINT))
+def test_a_counts_key_comes_back_from_the_recovery_cache_unchanged(fingerprints):
+    """A dataset's remembered counts match the same rows after a restart: the
+    key the library stores is the key the recovery cache gives back."""
+    import tempfile
+    from pathlib import Path
+    from unittest import mock
+
+    from scanpath_studio import app, persistence
+    from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
+
+    with mock.patch.object(app, "frame_fingerprint", side_effect=fingerprints):
+        key = app._counts_key(None, None, None)
+    store = {"Data": {"key": key, "counts": {"Trials": 2}}}
+    with tempfile.TemporaryDirectory() as folder:
+        session = {"data_source_choice": "Data", DATASET_COUNTS_STORE_KEY: store}
+        persistence.save_state(session, Path(folder))
+        restored: dict = {}
+        assert persistence.restore_state(restored, Path(folder))
+    assert restored[DATASET_COUNTS_STORE_KEY]["Data"]["key"] == key

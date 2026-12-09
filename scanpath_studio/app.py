@@ -5281,6 +5281,26 @@ def _counts_store() -> dict:
     return store
 
 
+def _counts_key(
+    words: pd.DataFrame | None,
+    fixations: pd.DataFrame | None,
+    raw_gaze: pd.DataFrame | None,
+) -> list:
+    """What a counts entry is remembered under, spelled as JSON spells it so an
+    entry read back from the recovery cache still matches.
+
+    The frames' fingerprints, the counts' version, and the exact build of the
+    app and of pandas: an assigned fingerprint names a frame by how this build
+    made it (`data.assign_derived`), so another build may make other rows
+    under the same name.
+    """
+    from scanpath_studio import __version__
+
+    fingerprints = [frame_fingerprint(f) for f in (words, fixations, raw_gaze)]
+    key = [*fingerprints, _COUNTS_VERSION, __version__, pd.__version__]
+    return json.loads(json.dumps(key, default=str))
+
+
 def remembered_dataset_counts(
     token: str,
     words: pd.DataFrame | None,
@@ -5292,11 +5312,10 @@ def remembered_dataset_counts(
     Three cases, in order:
 
     1. **Frames in memory** (the open dataset, and every stored upload) — the
-       counts are keyed on the frames' fingerprints, so a remembered entry is
-       reused only while it still describes *these* rows. A remap, a re-upload
-       or any other edit changes the fingerprint and the counts are recomputed;
-       staleness is therefore not possible, which is what makes remembering them
-       safe at all.
+       counts are keyed on the frames' fingerprints and the build
+       (`_counts_key`), so a remembered entry is reused only while it still
+       describes *these* rows. A remap, a re-upload, any other edit or another
+       version of the app changes the key and the counts are recomputed.
     2. **Frames not loaded, but counted before** — the remembered row is shown.
        This is the case remembering is for: a public corpus you opened last
        week does not cost minutes to list.
@@ -5310,15 +5329,10 @@ def remembered_dataset_counts(
     if words is None and fixations is None and raw_gaze is None:
         counts = entry.get("counts") if isinstance(entry, dict) else None
         return dict(counts) if isinstance(counts, dict) else {}
-    key = [
-        frame_fingerprint(words),
-        frame_fingerprint(fixations),
-        frame_fingerprint(raw_gaze),
-        _COUNTS_VERSION,
-    ]
+    key = _counts_key(words, fixations, raw_gaze)
     if isinstance(entry, dict) and entry.get("key") == key:
         return dict(entry.get("counts") or {})
-    counts = _dataset_counts(words, fixations, raw_gaze, tuple(key))
+    counts = _dataset_counts(words, fixations, raw_gaze, json.dumps(key))
     store[token] = {"key": key, "counts": dict(counts)}
     return dict(counts)
 
@@ -6672,7 +6686,7 @@ def _dataset_table_rows(
     if placeholder and active:
         store = _counts_store()
         entry = store.get(active)
-        stand_in = [frame_fingerprint(f) for f in (words, fixations, raw_gaze)]
+        stand_in = _counts_key(words, fixations, raw_gaze)
         if isinstance(entry, dict) and entry.get("key") == stand_in:
             store.pop(active, None)
     rows: list[DatasetRow] = []

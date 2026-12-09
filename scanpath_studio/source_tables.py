@@ -22,7 +22,7 @@ import uuid
 from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import pandas as pd
 import pyarrow as pa
@@ -60,6 +60,9 @@ from .data import (
     trial_mapping_columns,
 )
 from .data_fields import TableKind
+
+if TYPE_CHECKING:
+    from _typeshed import WriteableBuffer
 
 #: The ``_datasets`` entry key the copy is kept under, a :class:`KeptUpload`.
 KEPT_UPLOAD_KEY = "kept_upload"
@@ -407,39 +410,9 @@ def load_files(path: Path) -> tuple[PackedFile, ...]:
         raise DamagedCopy(f"{path.name} is not a copy's files: {exc}") from exc
 
 
-#: The rows a head read keeps (:func:`read_kept_table`), and the bytes of a
-#: delimited text file it decompresses and parses for them.
+#: The rows a head read keeps (:func:`read_kept_table`), and the rows ✏️ Edit
+#: dataset's preview reads: enough to find a few distinct values.
 HEAD_ROWS = 200
-_HEAD_BYTES = 1 << 20
-_DELIMITED = (".csv", ".tsv", ".tab", ".txt")
-
-
-def _head_file(file: PackedFile) -> KeptFile:
-    """The start of ``file`` as a file of its own: a delimited text file's
-    first lines, decompressed only that far, and a Parquet file's first rows;
-    any other file whole."""
-    name = file.name.lower()
-    if name.endswith(_DELIMITED):
-        try:
-            with pa.input_stream(pa.py_buffer(file.data), compression="zstd") as raw:
-                head = raw.read(_HEAD_BYTES)
-        except OSError as exc:  # the codec's own error: the bytes are damaged
-            raise DamagedCopy(f"{file.name} does not decompress: {exc}") from exc
-        # Cut at the last whole line: the read stops mid-row.
-        if len(head) == _HEAD_BYTES and b"\n" in head:
-            head = head[: head.rindex(b"\n") + 1]
-        return KeptFile(file.name, head)
-    whole = file.unpacked()
-    if not name.endswith(".parquet"):
-        return whole
-    parquet = pq.ParquetFile(pa.BufferReader(whole.data))
-    first = next(parquet.iter_batches(batch_size=HEAD_ROWS), None)
-    sink = pa.BufferOutputStream()
-    pq.write_table(
-        pa.Table.from_batches([] if first is None else [first], parquet.schema_arrow),
-        sink,
-    )
-    return KeptFile(file.name, sink.getvalue().to_pybytes())
 
 
 class _NamedBytes(io.BytesIO):
@@ -448,6 +421,58 @@ class _NamedBytes(io.BytesIO):
     def __init__(self, file: KeptFile) -> None:
         super().__init__(file.data)
         self.name = file.name
+
+
+#: The kept files a head read decompresses whole: those a reader seeks about
+#: in. It still reads only the first rows of all but Feather.
+_READ_WHOLE = (".parquet", ".feather", ".xlsx", ".zip")
+
+
+class _Unpacking(io.RawIOBase):
+    """A kept file read as it decompresses, so a read that stops early
+    decompresses only what it read. A seek back starts the decompression
+    again: the readers seek only back to the start, after a look at the first
+    bytes."""
+
+    def __init__(self, file: PackedFile) -> None:
+        super().__init__()
+        self.name, self._file = file.name, file
+        self._restart()
+
+    def _restart(self) -> None:
+        self._stream = pa.input_stream(
+            pa.py_buffer(self._file.data), compression="zstd"
+        )
+        self._at = 0
+
+    def readable(self) -> bool:
+        return True
+
+    def seekable(self) -> bool:
+        return True
+
+    def tell(self) -> int:
+        return self._at
+
+    def readinto(self, buffer: WriteableBuffer) -> int:
+        view = memoryview(buffer).cast("B")
+        try:
+            data = self._stream.read(len(view))
+        except OSError as exc:
+            raise DamagedCopy(f"{self.name} does not decompress: {exc}") from exc
+        view[: len(data)] = data
+        self._at += len(data)
+        return len(data)
+
+    def seek(self, offset: int, whence: int = io.SEEK_SET) -> int:
+        target = offset + (0, self._at, self._file.size)[whence]
+        if target < self._at:
+            self._restart()
+        while self._at < target and self.readinto(
+            bytearray(min(target - self._at, 1 << 20))
+        ):
+            pass
+        return self._at
 
 
 def file_columns(files: Iterable[KeptFile], read_kind: str | None) -> tuple[str, ...]:
@@ -525,25 +550,33 @@ def read_kept_table(
 ) -> SourceTable:
     """``table``'s files read the way ➕ Add reads an upload, planned for
     ``schema``, with the add's derived columns made again. ``head`` reads the
-    first :data:`HEAD_ROWS` rows of the first file alone (:func:`_head_file`),
-    what ✏️ Edit dataset's fields and preview read."""
-    files = (
-        [_NamedBytes(_head_file(table.packed()[0]))]
-        if head
-        else [_NamedBytes(f) for f in table.load()]
-    )
+    first :data:`HEAD_ROWS` rows of the first file alone, the parser stopping
+    there, with every column the files read under the plan give (empty where
+    only a later file has one): what ✏️ Edit dataset's fields and preview
+    read. A text file is read as it decompresses (`_Unpacking`)."""
+    if not head:
+        files = [_NamedBytes(f) for f in table.load()]
+    elif (first := table.packed()[0]).name.lower().endswith(_READ_WHOLE):
+        files = [_NamedBytes(first.unpacked())]
+    else:
+        files = [io.BufferedReader(_Unpacking(first))]
+    nrows = HEAD_ROWS if head else None
 
     def plan_for(header: Sequence[str]) -> ReadPlan:
         return table.read_plan(kind, header, schema)
 
     if table.multi:
-        frame = read_tables(files, plan_for=plan_for, kind=table.read_kind)
+        frame = read_tables(files, plan_for=plan_for, kind=table.read_kind, nrows=nrows)
     else:
         (file,) = files
         header = read_table_columns(file, kind=table.read_kind)
-        frame = read_table(file, plan=plan_for(header), kind=table.read_kind)
+        frame = read_table(
+            file, plan=plan_for(header), kind=table.read_kind, nrows=nrows
+        )
     if head:
-        frame = frame.head(HEAD_ROWS)
+        planned = table.read_plan(kind, table.columns, schema).columns or table.columns
+        later = [c for c in planned if c not in frame.columns]
+        frame = frame.head(HEAD_ROWS).reindex(columns=[*frame.columns, *later])
     # The files and the plan decide the frame, so they are its ID.
     assign_fingerprint(
         frame, ("kept_upload", table.token, kind, plan_key(table, kind, schema), head)

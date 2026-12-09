@@ -5349,9 +5349,9 @@ def _cache_parser() -> argparse.ArgumentParser:
     parser = _ShortErrorParser(
         prog="scanpath-studio cache",
         description="Show what a local run has saved on this computer "
-        "(uploaded datasets with a compressed copy of the files each was added "
-        "from, column mappings, view settings, saved designs, metadata tables "
-        "and annotations) and where, or delete it. A hosted "
+        "(uploaded datasets, with a compressed copy of the files a dataset was "
+        "added from where it keeps one, column mappings, view settings, saved "
+        "designs, metadata tables and annotations) and where, or delete it. A hosted "
         "app saves nothing by default. Set SCANPATH_STUDIO_STATE_DIR to keep "
         "it in another folder.",
     )

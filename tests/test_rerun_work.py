@@ -40,6 +40,7 @@ from scanpath_studio import (
     persistence,
     plots,
     progress,
+    source_tables,
     tabs,
 )
 from scanpath_studio import metadata as md
@@ -77,6 +78,9 @@ DATA_WORK = [
     # The Comparisons subtab's options and matches, each a pass over the pool.
     (tabs, "_generation_column_options"),
     (tabs, "_collect_generations"),
+    # ✏️ Edit dataset's reads of a dataset's copy of its files, and its counts.
+    (source_tables, "read_kept_table"),
+    (tabs, "census_rows"),
 ]
 #: The figure builders: a plot setting may redraw, nothing else may.
 FIGURE_WORK = [
@@ -380,15 +384,13 @@ def test_a_rerun_hashes_or_groups_no_frame_larger_than_a_trial(view, monkeypatch
     _assert_nothing_large(sizes)
 
 
-@pytest.fixture()
-def counted_edit(tmp_path, monkeypatch) -> AppTest:
-    """The demo added with a copy of its files, as a restart restores it, and
-    ✏️ Edit dataset open on it with Fixations X changed and its counts shown."""
-    samples = Path(api.__file__).parent / "sample_data"
-    root = tmp_path / "cache"
+def _edited_with_counts(monkeypatch, root: Path, *tables, x: str, **more) -> AppTest:
+    """The dataset ``study`` added from ``tables`` and ``more``
+    (`api.add_dataset`), as a restart restores it, and ✏️ Edit dataset open on
+    it with Fixations X changed to ``x`` and its counts shown."""
     monkeypatch.setenv(persistence.STATE_DIR_ENV_VAR, str(root))
     monkeypatch.setenv(persistence.PERSIST_ENV_VAR, "1")
-    api.add_dataset("study", samples / "ia.csv", samples / "fixations.csv")
+    api.add_dataset("study", *tables, **more)
     session: dict = {}
     assert persistence.restore_state(session, root)
     monkeypatch.setenv(persistence.PERSIST_ENV_VAR, "0")
@@ -398,13 +400,26 @@ def counted_edit(tmp_path, monkeypatch) -> AppTest:
     at.session_state[DATASET_EDITOR_OPEN_KEY] = True
     pin_data_view(at)
     at.run()
-    at.selectbox(key=editor_key(at, "remap_study_fixations_x")).set_value(
-        "CURRENT_FIX_Y"
-    ).run()
+    at.selectbox(key=editor_key(at, "remap_study_fixations_x")).set_value(x).run()
     at.button(key="remap_preview_census_study").click().run()
     assert not at.exception, at.exception
     assert tabs._PREVIEW_CENSUS_KEY in at.session_state
     return at
+
+
+@pytest.fixture()
+def counted_edit(tmp_path, monkeypatch) -> AppTest:
+    """The demo added with a copy of its files, raw gaze included, and its
+    editor showing the counts of another Fixations X."""
+    samples = Path(api.__file__).parent / "sample_data"
+    return _edited_with_counts(
+        monkeypatch,
+        tmp_path / "cache",
+        samples / "ia.csv",
+        samples / "fixations.csv",
+        raw_gaze=samples / "raw_gaze.parquet",
+        x="CURRENT_FIX_Y",
+    )
 
 
 @pytest.mark.timeout(300)
@@ -423,9 +438,10 @@ def test_a_rerun_of_the_editor_showing_counts_does_no_work(
 
 
 @pytest.mark.timeout(300)
-def test_counts_are_let_go_when_the_editor_leaves_the_page(counted_edit):
+def test_counts_are_let_go_when_the_editor_leaves_the_page(counted_edit, monkeypatch):
     """Away from the 🗂️ Data page the counts and what they read are dropped,
-    so coming back asks for them again."""
+    so coming back asks for them again; the reading keys of the mapping in
+    force are kept, so counting again does not make them again."""
     from tests.test_remap import _held_conversions
 
     pin_view(counted_edit, _VIEW_SCANPATH)
@@ -436,4 +452,21 @@ def test_counts_are_let_go_when_the_editor_leaves_the_page(counted_edit):
     pin_data_view(counted_edit)
     counted_edit.run()
     assert not counted_edit.exception, counted_edit.exception
-    assert counted_edit.button(key="remap_preview_census_study") is not None
+    keyed: list = []
+    monkeypatch.setattr(tabs, "reading_keys", lambda *a: keyed.append(a))
+    counted_edit.button(key="remap_preview_census_study").click().run()
+    assert not counted_edit.exception, counted_edit.exception
+    assert keyed == []
+
+
+@pytest.mark.timeout(300)
+def test_the_counts_of_a_dataset_without_a_copy_stay_asked_for(tmp_path, monkeypatch):
+    """A dataset added from frames keeps no copy, and its counts come from its
+    stored frames: leaving the 🗂️ Data page keeps them asked for."""
+    at = _edited_with_counts(monkeypatch, tmp_path / "cache", _WORDS, _FIXATIONS, x="y")
+    pin_view(at, _VIEW_SCANPATH)
+    at.run()
+    pin_data_view(at)
+    at.run()
+    assert not at.exception, at.exception
+    assert tabs._PREVIEW_CENSUS_KEY in at.session_state

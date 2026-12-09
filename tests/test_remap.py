@@ -956,6 +956,18 @@ def kept_table(table: str, raw: pd.DataFrame, *, keep=()):
 def kept_upload_entry(raws: dict, schemas: dict, *, keep=()) -> dict:
     """A dataset entry as ➕ Add dataset stores it: ``raws`` written to CSV
     files, read and converted under ``schemas``, with a copy of the files."""
+    return kept_tables_entry(
+        {
+            TableKind(table): kept_table(table, raw, keep=keep)
+            for table, raw in raws.items()
+        },
+        schemas,
+    )
+
+
+def kept_tables_entry(tables: dict, schemas: dict) -> dict:
+    """A dataset entry as ➕ Add dataset stores it from the kept ``tables``,
+    read and converted under ``schemas``."""
     from scanpath_studio.source_tables import (
         KeptUpload,
         convert,
@@ -963,12 +975,7 @@ def kept_upload_entry(raws: dict, schemas: dict, *, keep=()) -> dict:
         stored_entry,
     )
 
-    kept = KeptUpload(
-        {
-            TableKind(table): kept_table(table, raw, keep=keep)
-            for table, raw in raws.items()
-        }
-    )
+    kept = KeptUpload(tables)
     full = {table: schemas.get(table) for table in ("words", "fixations", "raw_gaze")}
     sources = read_kept(kept, full)
     return stored_entry(sources, full, convert(sources, full), kept)
@@ -1652,50 +1659,43 @@ def _counting_copy_work(monkeypatch) -> dict:
 
 
 def test_the_editor_reads_heads_and_the_counts_read_each_plan_once(monkeypatch):
-    """Opening the editor reads the first rows of the files for the mapping
-    in force, and a pick that reads another column those of its table once
-    more. Only the counts read the files in full, once per plan, and ✅ Save
-    changes stores the conversion they made. One conversion is held for
-    Save: the counts of a second mapping replace the first's."""
+    """The editor reads only the first rows of the files until the counts are
+    asked for, which read each plan once. One conversion is held for ✅ Save
+    changes — a pick lets the last one go, and the counts of a second mapping
+    replace the first's — and Save stores it, reading and converting nothing
+    more."""
     from streamlit.testing.v1 import AppTest
 
     calls = _counting_copy_work(monkeypatch)
     at = AppTest.from_function(_kept_upload_editor_app, default_timeout=60).run()
-    assert not at.exception, at.exception
-    assert calls == {"head": 2, "full": 0, "convert": 0, "pairs": 0}
     at.selectbox(key=editor_key(at, "remap_study_fixations_x")).set_value("FPOGD").run()
     assert not at.exception, at.exception
-    assert calls == {"head": 3, "full": 0, "convert": 0, "pairs": 0}
+    assert calls["head"] and not calls["full"] and not calls["convert"]
     at.button(key="remap_preview_census_study").click().run()
     assert not at.exception, at.exception
-    # Both mappings read the words alike: one read serves the two.
-    assert calls == {"head": 3, "full": 3, "convert": 2, "pairs": 1}
+    # The words, read alike under both mappings, and each mapping's fixations.
+    assert calls["full"] == 3
     at.selectbox(key=editor_key(at, "remap_study_fixations_x")).set_value(
         "dur_alt"
     ).run()
     assert not at.exception, at.exception
+    assert _held_conversions(at) == 0
     at.button(key="remap_preview_census_study").click().run()
     assert not at.exception, at.exception
-    # The keys of the mapping in force are kept; the edited one is read again.
-    assert calls == {"head": 4, "full": 5, "convert": 3, "pairs": 2}
     assert _held_conversions(at) == 1
+    counted = dict(calls)
     at.run()
-    assert calls == {"head": 4, "full": 5, "convert": 3, "pairs": 2}
+    assert calls == counted
     at.button(key="remap_apply_study").click().run()
     assert not at.exception, at.exception
     assert at.session_state["_remap_applied"] == "study"
-    assert calls == {"head": 4, "full": 5, "convert": 3, "pairs": 2}
+    assert calls == counted
     saved = at.session_state["_datasets"]["study"]
     assert sorted(saved["fixations"]["x"]) == [190, 200, 220, 250]
 
 
-def test_the_estimate_reads_only_a_table_mapped_anew(monkeypatch):
-    """*Estimate from my data* measures a table whose geometry the edit maps
-    as saved from its stored frame: the editor opens on an estimated screen
-    without reading the files in full, and a coordinate picked anew reads its
-    own table's files, which the estimate then encloses."""
-    from streamlit.testing.v1 import AppTest
-
+def _full_reads(monkeypatch) -> list:
+    """The tables of a copy read in full from now on, in order."""
     from scanpath_studio import tabs
 
     full: list = []
@@ -1707,6 +1707,17 @@ def test_the_estimate_reads_only_a_table_mapped_anew(monkeypatch):
         return read(table, kind, schema, head=head)
 
     monkeypatch.setattr(tabs, "read_kept_table", counted_read)
+    return full
+
+
+def test_the_estimate_reads_the_files_once_the_mapping_changes(monkeypatch):
+    """*Estimate from my data* measures the stored frames while the edit maps
+    their tables as saved: the editor opens on an estimated screen without
+    reading the files in full. A coordinate picked anew reads the mapped
+    tables' files, which the estimate then encloses."""
+    from streamlit.testing.v1 import AppTest
+
+    full = _full_reads(monkeypatch)
     at = AppTest.from_function(_kept_upload_editor_app, default_timeout=60).run()
     at.segmented_control(key=editor_key(at, "edit_study_setup_screen_mode")).set_value(
         "Estimate from my data"
@@ -1719,7 +1730,36 @@ def test_the_estimate_reads_only_a_table_mapped_anew(monkeypatch):
         "dur_alt"
     ).run()
     assert not at.exception, at.exception
-    assert full == [TableKind.FIXATIONS]
+    assert sorted(full) == [TableKind.FIXATIONS, TableKind.WORDS]
+    assert at.session_state["_remap_pending_setup"]["canvas_width"] == 300
+
+
+def test_a_screen_saved_as_an_estimate_is_estimated_again_on_request(monkeypatch):
+    """A screen saved as an estimate keeps its size on ✏️ Edit dataset, and
+    nothing is measured for it: a coordinate picked anew reads no file in
+    full until *Re-estimate* is clicked."""
+    from streamlit.testing.v1 import AppTest
+
+    from scanpath_studio.experimental_setup import SetupSnapshot
+
+    Kept = TestEditingADatasetThatKeptItsUpload
+    entry = Kept()._entry(words=Kept._raw()[0], fixations=Kept._raw()[1])
+    setup = SetupSnapshot().to_dict()
+    setup.update(canvas_width=3000, canvas_height=2000)
+    setup["provenance"] = {**setup["provenance"], "screen": "estimated"}
+    full = _full_reads(monkeypatch)
+    at = AppTest.from_function(_kept_upload_editor_app, default_timeout=60)
+    at.session_state["_datasets"] = {"study": {**entry, "setup": setup}}
+    at.run()
+    at.selectbox(key=editor_key(at, "remap_study_fixations_x")).set_value(
+        "dur_alt"
+    ).run()
+    assert not at.exception, at.exception
+    assert full == []
+    assert at.session_state["_remap_pending_setup"]["canvas_width"] == 3000
+    at.button(key="edit_study_setup_reestimate_btn").click().run()
+    assert not at.exception, at.exception
+    assert sorted(full) == [TableKind.FIXATIONS, TableKind.WORDS]
     assert at.session_state["_remap_pending_setup"]["canvas_width"] == 300
 
 
@@ -1868,11 +1908,14 @@ def test_a_setup_only_save_keeps_a_copy_set_aside(monkeypatch):
 
 def test_raw_gaze_an_edit_maps_as_saved_is_neither_read_nor_converted(monkeypatch):
     """Counting and saving an edit of the fixations alone keeps the stored raw
-    gaze: its files are not read in full nor normalized, the saved raw gaze is
-    the stored one, with its names, dropped columns and recipe, and its
-    readings pair with themselves."""
+    gaze: its files are not read nor normalized, the saved raw gaze is the
+    stored one, with its names, dropped columns and recipe — a column its
+    mapping derives from text included — and its readings pair with
+    themselves."""
+    from dataclasses import replace
+
     from scanpath_studio import source_tables, tabs
-    from scanpath_studio.source_tables import kept_upload
+    from scanpath_studio.source_tables import DeriveLine, kept_upload
 
     Kept = TestEditingADatasetThatKeptItsUpload
     raw_w, raw_f = Kept._raw()
@@ -1884,19 +1927,26 @@ def test_raw_gaze_an_edit_maps_as_saved_is_neither_read_nor_converted(monkeypatc
             "gx": [10.0, 12.0, 20.0, 30.0],
             "gy": [5.0, 5.0, 5.0, 5.0],
             "pupil": [3.0, 3.1, 2.9, 3.0],
+            "code": ["t1-a", "t1-b", "t2-a", "t9-a"],
         }
     )
     gaze_schema = {
         "participant": "subj",
-        "trial": "tr",
+        "trial": "part",
         "timestamp": "time",
         "x": "gx",
         "y": "gy",
     }
-    entry = kept_upload_entry(
-        {"words": raw_w, "fixations": raw_f, "raw_gaze": gaze},
+    derive = DeriveLine("Extract with a regex", "code", pattern=r"(?P<part>t\d)")
+    entry = kept_tables_entry(
+        {
+            TableKind.WORDS: kept_table("words", raw_w),
+            TableKind.FIXATIONS: kept_table("fixations", raw_f),
+            TableKind.RAW_GAZE: replace(kept_table("raw_gaze", gaze), derive=(derive,)),
+        },
         {"words": Kept._WORDS, "fixations": Kept._FIXATIONS, "raw_gaze": gaze_schema},
     )
+    assert "part" in entry["source_recipe"]["derived"]
     read, normalize = tabs.read_kept_table, source_tables.normalize
     done: list = []
 
@@ -1921,8 +1971,7 @@ def test_raw_gaze_an_edit_maps_as_saved_is_neither_read_nor_converted(monkeypatc
     )
     problems, saved = Kept._apply(entry, pending)
     assert not problems
-    assert ("read", TableKind.RAW_GAZE) not in done
-    assert ("normalize", TableKind.RAW_GAZE) not in done
+    assert not [step for step in done if step[1] == TableKind.RAW_GAZE]
     assert saved["raw_gaze"] is entry["raw_gaze"]
     assert sorted(saved["fixations"]["duration_ms"]) == [190, 200, 220, 250]
     for key in ("column_names", "dropped_columns"):
@@ -1930,13 +1979,130 @@ def test_raw_gaze_an_edit_maps_as_saved_is_neither_read_nor_converted(monkeypatc
     assert saved["source_recipe"]["derived"] == entry["source_recipe"]["derived"]
 
 
+def _fixations_past_a_mebibyte(name: str):
+    """The fixations, repeated past a mebibyte, kept as the file ``name``: a
+    UTF-16 text export (``.txt``), else a CSV whose every row has a quoted
+    note of line breaks."""
+    from dataclasses import replace
+
+    from scanpath_studio.source_tables import KeptFile, pack_files
+
+    rows = pd.concat(
+        [TestEditingADatasetThatKeptItsUpload._raw()[1]] * 6000, ignore_index=True
+    )
+    if name.endswith(".txt"):
+        data = rows.to_csv(index=False, sep="\t").encode("utf-16")
+    else:
+        rows = rows.assign(note="line\n" * 40)
+        data = csv_bytes(rows)
+    assert len(data) > 1 << 20
+    table = kept_table("fixations", rows)
+    return replace(table, files=pack_files([KeptFile(name, data)]))
+
+
+@pytest.mark.parametrize("name", ["fixations.txt", "fixations.csv"])
+def test_a_head_read_is_the_first_rows_of_the_full_read(name):
+    """A copy's first rows are read by the parser stopping after them, so a
+    UTF-16 export and quoted fields holding line breaks read as in the full
+    read, however far past a mebibyte the file runs."""
+    from scanpath_studio.source_tables import HEAD_ROWS, read_kept_table
+
+    table = _fixations_past_a_mebibyte(name)
+    schema = TestEditingADatasetThatKeptItsUpload._FIXATIONS
+    head = read_kept_table(table, TableKind.FIXATIONS, schema, head=True).frame
+    full = read_kept_table(table, TableKind.FIXATIONS, schema).frame
+    pd.testing.assert_frame_equal(head, full.head(HEAD_ROWS))
+
+
+def test_a_utf16_export_opens_the_editor_on_its_copy():
+    """EyeLink Data Viewer's UTF-16 text export, past a mebibyte, opens the
+    editor on its copy, which is not set aside."""
+    from streamlit.testing.v1 import AppTest
+
+    from scanpath_studio.tabs import _KEPT_SET_ASIDE_KEY
+
+    Kept = TestEditingADatasetThatKeptItsUpload
+    at = AppTest.from_function(_kept_upload_editor_app, default_timeout=120)
+    at.session_state["_datasets"] = {
+        "study": kept_tables_entry(
+            {
+                TableKind.WORDS: kept_table("words", Kept._raw()[0]),
+                TableKind.FIXATIONS: _fixations_past_a_mebibyte("fixations.txt"),
+            },
+            {"words": Kept._WORDS, "fixations": Kept._FIXATIONS},
+        )
+    }
+    at.run()
+    assert not at.exception, at.exception
+    assert _KEPT_SET_ASIDE_KEY not in at.session_state
+    duration = at.selectbox(key=editor_key(at, "remap_study_fixations_duration"))
+    assert "FPOGD" in duration.options
+
+
+def test_a_column_only_a_later_file_holds_can_be_picked():
+    """The editor's first rows come from the first file, with every column
+    the files give under the plan: a field mapped to a column only a later
+    file holds keeps the pick."""
+    from streamlit.testing.v1 import AppTest
+
+    from scanpath_studio.source_tables import (
+        KeptFile,
+        KeptTable,
+        file_columns,
+        new_token,
+        pack_files,
+    )
+
+    Kept = TestEditingADatasetThatKeptItsUpload
+    raw_w, raw_f = Kept._raw()
+    files = [
+        KeptFile(
+            "p1.csv", csv_bytes(raw_f[raw_f["subj"] == "p1"].drop(columns="FPOGD"))
+        ),
+        KeptFile("p2.csv", csv_bytes(raw_f[raw_f["subj"] == "p2"])),
+    ]
+    fixations = KeptTable(
+        token=new_token(),
+        columns=file_columns(files, "fixations"),
+        multi=True,
+        read_kind="fixations",
+        keep=frozenset(),
+        files=pack_files(files),
+    )
+    at = AppTest.from_function(_kept_upload_editor_app, default_timeout=60)
+    at.session_state["_datasets"] = {
+        "study": kept_tables_entry(
+            {
+                TableKind.WORDS: kept_table("words", raw_w),
+                TableKind.FIXATIONS: fixations,
+            },
+            {"words": Kept._WORDS, "fixations": Kept._FIXATIONS},
+        )
+    }
+    at.run()
+    at.selectbox(key=editor_key(at, "remap_study_fixations_duration")).set_value(
+        "FPOGD"
+    ).run()
+    at.run()
+    assert not at.exception, at.exception
+    duration = at.selectbox(key=editor_key(at, "remap_study_fixations_duration"))
+    assert duration.value == "FPOGD"
+
+
 def test_a_copy_whose_bytes_do_not_decompress_is_damaged():
     """Compressed bytes that no longer decompress say the copy is damaged, as
-    a cache file that is not one does — never an error that may pass."""
-    from scanpath_studio.source_tables import DamagedCopy, PackedFile
+    a cache file that is not one does — never an error that may pass — read
+    whole or, for the first rows, as they decompress."""
+    from dataclasses import replace
 
+    from scanpath_studio.source_tables import DamagedCopy, PackedFile, read_kept_table
+
+    damaged = PackedFile("fixations.csv", b"not compressed", 100)
     with pytest.raises(DamagedCopy):
-        PackedFile("fixations.csv", b"not compressed", 100).unpacked()
+        damaged.unpacked()
+    table = replace(kept_table("fixations", pd.DataFrame({"a": [1]})), files=(damaged,))
+    with pytest.raises(DamagedCopy):
+        read_kept_table(table, TableKind.FIXATIONS, {}, head=True)
 
 
 def test_the_files_are_read_for_the_mapping_the_fields_hold():

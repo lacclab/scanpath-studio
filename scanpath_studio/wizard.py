@@ -3025,15 +3025,11 @@ def _wizard_setup_step(
         )
         _setup_badge(badge_col, "entered")
     elif screen_mode == _SCREEN_ESTIMATE:
-        est_w, est_h = (
-            estimate()
-            if estimate is not None
-            else compute_canvas_size(words_raw, fix_raw)
-        )
         # On ✏️ Edit dataset, a screen that was *saved* as an estimate
         # keeps the size it was saved with — a ✅ Save changes with nothing
         # touched must not rewrite the canvas of every figure. A fresh estimate
-        # is one click away, and says what it would be.
+        # is one click away, and is made only then: it can read every row of
+        # the files the dataset was added from.
         reestimate_key = f"{key_prefix}_setup_reestimate"
         keep_saved = (
             initial is not None
@@ -3043,7 +3039,11 @@ def _wizard_setup_step(
         if keep_saved:
             canvas_w, canvas_h = int(initial.canvas_width), int(initial.canvas_height)
         else:
-            canvas_w, canvas_h = est_w, est_h
+            canvas_w, canvas_h = (
+                estimate()
+                if estimate is not None
+                else compute_canvas_size(words_raw, fix_raw)
+            )
         line = value_col.container(
             horizontal=True, vertical_alignment="center", gap="small"
         )
@@ -3063,9 +3063,9 @@ def _wizard_setup_step(
             "rarely fills the whole screen, so the real screen is probably "
             "larger. Choose *I know it* to enter it.",
         )
-        if keep_saved and (est_w, est_h) != (canvas_w, canvas_h):
+        if keep_saved:
             line.button(
-                f"Re-estimate ({est_w} × {est_h} px)",
+                "Re-estimate",
                 key=f"{key_prefix}_setup_reestimate_btn",
                 type="tertiary",
                 icon=ICONS["refresh"],

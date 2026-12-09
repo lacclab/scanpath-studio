@@ -510,9 +510,10 @@ print(cli_reference("annotations import"))
 ## cache
 
 A local or desktop run saves your session on your computer, so a refresh or a
-restart resumes where you left off. It saves uploaded datasets with a
-compressed copy of the files each was added from, column mappings, view
-settings, saved designs, metadata tables and annotations.
+restart resumes where you left off. It saves uploaded datasets, with a
+compressed copy of the files a dataset was added from where it keeps one
+([which keep one](guides/loading-data/index.md#manage-datasets)), column
+mappings, view settings, saved designs, metadata tables and annotations.
 `cache` shows what is stored and can delete it.
 
 ```bash

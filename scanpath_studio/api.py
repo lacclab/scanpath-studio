@@ -5436,7 +5436,8 @@ def figure_code(
 def cache_status() -> dict:
     """Describe the recovery cache a local run keeps, without launching the app.
 
-    A local or desktop app stores completed uploaded datasets, column mappings, view
+    A local or desktop app stores completed uploaded datasets (with a compressed copy of
+    the files a dataset was added from, where it keeps one), column mappings, view
     settings, saved designs, metadata tables and annotations under your cache folder, so
     a refresh or a restart resumes where it left off. A hosted deployment, such as the
     online demo, keeps none. The same information is on the app's **Data Management**
@@ -5705,11 +5706,10 @@ def _kept_files(
 ) -> dict:
     """``{KEPT_UPLOAD_KEY: copy}`` — a copy of the files `add_dataset` read
     the tables from, by table with the caller's mapping, which ✏️ Edit dataset
-    reads again under an edited mapping into what `load_scanpath_data` loads
-    from them under it (a property `tests/test_properties.py` holds it to) —
-    or ``{}`` when a converted copy would not give the dataset: any table
-    given as a data frame, or the frames shaped by a trial parts manifest
-    after normalization."""
+    reads again as the add read them, under an edited mapping — or ``{}`` when
+    a converted copy would not give the dataset: any table given as a data
+    frame, or the frames shaped by a trial parts manifest after
+    normalization."""
     if trial_parts_manifest:
         return {}
     kept = {}

@@ -254,7 +254,6 @@ from scanpath_studio.data import (
     assign_derived,
     assign_fingerprint,
     brought_reading_measures,
-    canvas_geometry_frames,
     carries_mapped_text,
     coerce_bool_or_na,
     compute_canvas_size,
@@ -443,6 +442,7 @@ from scanpath_studio.similarity import (
 )
 from scanpath_studio.source_tables import (
     AGGREGATE_STEP,
+    HEAD_ROWS,
     KEPT_UPLOAD_KEY,
     Converted,
     DamagedCopy,
@@ -16427,6 +16427,8 @@ def _converted_entry(
     # A conversion of the copy carries the tables it converted.
     assert result.sources is not None
     entry = {**stored, **stored_entry(result.sources, schemas, result, copy)}
+    if _gaze_as_stored(stored, converting, schemas):
+        entry = _with_gaze_as_stored(entry, stored)
     if copy is None:
         entry.pop(KEPT_UPLOAD_KEY, None)
     return entry
@@ -16462,7 +16464,9 @@ def _added_kept_table(name: str, table_key: str) -> KeptTable | None:
 #: mapping in force (`_kept_keys_in_force`); the counts made from them
 #: (`_kept_census`); and the screen *Estimate from my data* measured
 #: (`_editor_canvas_estimate`). The files are read in full only for the last
-#: four, and never kept.
+#: four, and never kept. The heads and the counts go when the edit ends or
+#: leaves the screen (`forget_kept_reads`); the keys and the screen are small,
+#: their keys exact, and they stay for the edit's return.
 _KEPT_HEAD_SLOT = "kept_upload_head_{}"
 _KEPT_PREVIEW_SLOT = "kept_upload_preview"
 _KEPT_KEYS_SLOT = "kept_upload_keys_in_force"
@@ -16485,15 +16489,17 @@ def _read_copy(
         raise _UnreadableCopy from exc
 
 
-def _copy_reader() -> Callable[[KeptTable, TableKind, dict], SourceTable]:
+def _copy_reader(
+    reads: dict | None = None,
+) -> Callable[[KeptTable, TableKind, dict], SourceTable]:
     """A reader of a dataset's copy of its files in full (`_read_copy`) that
-    reads a table once for a plan (`source_tables.plan_key`) while it is held:
+    reads a table once for a plan (`_read_key`) while it is held in ``reads``:
     the mapping in force and the edited one share what they read alike. Each
     read reports, which shows the loading card around it (`_copy_card`)."""
-    reads: dict = {}
+    reads = {} if reads is None else reads
 
     def read(table: KeptTable, kind: TableKind, schema: dict) -> SourceTable:
-        key = (table.token, kind, plan_key(table, kind, schema))
+        key = _read_key(table, kind, schema)
         if key not in reads:
             progress.report(detail=_TABLE_LABELS.get(str(kind), str(kind)))
             reads[key] = _read_copy(table, kind, schema)
@@ -16502,35 +16508,50 @@ def _copy_reader() -> Callable[[KeptTable, TableKind, dict], SourceTable]:
     return read
 
 
+def _read_key(table: KeptTable, kind: TableKind, schema: dict) -> Hashable:
+    """What a read of ``table`` for ``schema`` is told apart by: its files and
+    its plan (`source_tables.plan_key`)."""
+    return (table.token, kind, plan_key(table, kind, schema))
+
+
 def _kept_head(table: KeptTable, kind: TableKind, schema: dict) -> SourceTable:
     """The first rows of ``kind``'s files read for ``schema``
     (`source_tables.read_kept_table`'s head), kept while the editor is open:
     what its fields and the preview's rows read, for the edited mapping and
-    the one in force."""
+    the one in force. A read reports, which shows the loading card around it
+    (`_copy_card`): a zip, a workbook or a Parquet or Feather file is
+    decompressed whole."""
+
+    def read() -> SourceTable:
+        progress.report(detail=_TABLE_LABELS.get(str(kind), str(kind)))
+        return _read_copy(table, kind, schema, head=True)
+
     return frame_cache(
         _KEPT_HEAD_SLOT.format(kind),
-        (table.token, kind, plan_key(table, kind, schema)),
-        lambda: _read_copy(table, kind, schema, head=True),
+        _read_key(table, kind, schema),
+        read,
         # The one in force, the edited one and the one picked before it.
         keep=3,
     )
 
 
 def forget_kept_reads() -> None:
-    """Drop what the editor read and made from a dataset's copy of its files,
-    and the request for the counts, once the edit ends or leaves the screen:
-    the counts are made again when asked for."""
+    """Drop the first rows the editor read from a dataset's copy of its files
+    and the counts made from it, once the edit ends or leaves the screen. The
+    request for the counts goes too when the dataset kept a copy, so coming
+    back does not read its files again unasked; the counts of one without a
+    copy come back from the cache."""
     for kind in TableKind:
         forget_frame_cache(_KEPT_HEAD_SLOT.format(kind))
-    for slot in (_KEPT_KEYS_SLOT, _KEPT_ESTIMATE_SLOT):
-        forget_frame_cache(slot)
-    _forget_counts()
+    active = _active_stored_dataset()
+    _forget_counts(request=active is not None and kept_upload(active[1]) is not None)
 
 
-def _forget_counts() -> None:
+def _forget_counts(*, request: bool = True) -> None:
     """Drop the counts the preview made, the conversion they were made from,
-    and the request for them."""
-    st.session_state.pop(_PREVIEW_CENSUS_KEY, None)
+    and, with ``request``, the request for them."""
+    if request:
+        st.session_state.pop(_PREVIEW_CENSUS_KEY, None)
     forget_frame_cache(_KEPT_PREVIEW_SLOT)
     forget_frame_cache(_KEPT_CENSUS_SLOT)
 
@@ -16903,7 +16924,10 @@ def _render_remap_fields(
     # A dataset that kept a copy of its files is mapped over them, in the
     # files' own column names, every column there; one stored without it over
     # its normalized frames' canonical columns.
-    uploaded = _kept_frames(name, stored)
+    with _copy_card(
+        "remap_kept_heads", f"Reading the files {_dataset_label(name)} was added from"
+    ):
+        uploaded = _kept_frames(name, stored)
     for table_key, _label, specs, canon in _REMAP_TABLES:
         frame = stored.get(table_key)
         if frame is None or getattr(frame, "empty", True):
@@ -17233,58 +17257,36 @@ def _pending_canvas_estimate(
 def _editor_canvas_estimate(
     name: str, stored: dict, pending: dict, added: dict
 ) -> tuple[int, int]:
-    """`_pending_canvas_estimate` over the frames ✏️ Edit dataset maps. For a
-    dataset that kept a copy of its files, a table whose geometry the edit
-    maps as saved is measured from its stored frame, which has the extent of
-    the data as it will be saved; one mapped anew is read from the files in
-    full, under a loading card. Only the screen is kept, while the mapped
-    geometry and the tables added hold."""
+    """`_pending_canvas_estimate` over the frames ✏️ Edit dataset maps. A
+    dataset that kept a copy of its files is measured from its stored frames
+    while the edit maps their tables as saved and adds none — they have the
+    extent of the data as it will be saved — and otherwise from its files read
+    in full, under a loading card. Only the screen is kept, while the mapping
+    and the tables added hold."""
     kept = kept_upload(stored)
     if kept is None:
         return _pending_canvas_estimate(stored, pending, added)
-    from scanpath_studio.wizard import (
-        _FIX_GEOMETRY_FIELDS,
-        _WORD_GEOMETRY_FIELDS,
-        _geometry_key,
-    )
-
     schemas, saved = _edited_schemas(stored, pending), stored.get("schemas") or {}
-    fields = {
-        TableKind.WORDS: _WORD_GEOMETRY_FIELDS,
-        TableKind.FIXATIONS: _FIX_GEOMETRY_FIELDS,
-    }
-    geometry = {kind: _geometry_key(schemas.get(kind), f) for kind, f in fields.items()}
-    mapped_anew = {
+    tables = {
         kind: table
         for kind, table in kept.tables.items()
-        if kind in fields
-        and schemas.get(kind)
-        and geometry[kind] != _geometry_key(saved.get(kind), fields[kind])
+        if kind in (TableKind.WORDS, TableKind.FIXATIONS) and schemas.get(kind)
     }
+    as_saved = not added and all(schemas[k] == saved.get(k) for k in tables)
 
     def estimate() -> tuple[int, int]:
+        if as_saved:
+            return compute_canvas_size(
+                stored.get("words", pd.DataFrame()),
+                stored.get("fixations", pd.DataFrame()),
+            )
         read = _copy_reader()
-        raw = {
-            str(kind): (read(table, kind, schemas[kind]).frame, schemas[kind])
-            for kind, table in mapped_anew.items()
-        } | {
-            table: (frame, pending.get(table))
-            for table, frame in added.items()
-            if isinstance(frame, pd.DataFrame) and not frame.empty
-        }
-        words, fixations = canvas_geometry_frames(
-            *raw.get("words", (None, None)), *raw.get("fixations", (None, None))
-        )
-        return compute_canvas_size(
-            words if "words" in raw else stored.get("words", pd.DataFrame()),
-            fixations
-            if "fixations" in raw
-            else stored.get("fixations", pd.DataFrame()),
-        )
+        frames = {str(k): read(t, k, schemas[k]).frame for k, t in tables.items()}
+        return _pending_canvas_estimate(frames, pending, added)
 
     key = (
-        tuple(table.token for table in kept.tables.values()),
-        *geometry.values(),
+        kept.signature(),
+        hashable_key({str(k): schemas[k] for k in tables}),
         tuple(frame_fingerprint(f) for f in added.values()),
     )
     try:
@@ -17316,8 +17318,6 @@ _PREVIEW_FIELD_LABELS = {
     "x": "X",
     "y": "Y",
 }
-#: The rows the preview reads: enough to find a few distinct values.
-_PREVIEW_HEAD = 200
 
 
 def _pending_field_values(
@@ -17361,8 +17361,8 @@ def pending_value_changes(
     says now. A field whose pending column is the one in force is unchanged
     and left out, so an untouched editor previews nothing.
     """
-    head = frame.head(_PREVIEW_HEAD)
-    current_head = head if current_frame is None else current_frame.head(_PREVIEW_HEAD)
+    head = frame.head(HEAD_ROWS)
+    current_head = head if current_frame is None else current_frame.head(HEAD_ROWS)
     rows: list[dict] = []
     for key, canonical, is_id in _PREVIEW_CHANGE_FIELDS:
         if key not in schema:
@@ -17824,23 +17824,29 @@ def _pending_changes(name: str, stored: dict, pending: dict) -> list[tuple[str, 
     its stored frames."""
     kept = kept_upload(stored)
     current = None if kept is None else stored.get("schemas") or {}
-    uploaded = _kept_frames(name, stored)
     changes = []
-    for table in ("fixations", "words", "raw_gaze"):
-        frame = uploaded[table][0] if table in uploaded else stored.get(table)
-        schema = pending.get(table)
-        if not isinstance(frame, pd.DataFrame) or frame.empty or not schema:
-            continue
-        in_force = None if current is None else current.get(table) or {}
-        changes.extend(
-            (table, row)
-            for row in pending_value_changes(
-                frame,
-                schema,
-                current=in_force,
-                current_frame=_kept_frame_in_force(kept, TableKind(table), in_force),
+    with _copy_card(
+        "remap_kept_heads_preview",
+        f"Reading the files {_dataset_label(name)} was added from",
+    ):
+        uploaded = _kept_frames(name, stored)
+        for table in ("fixations", "words", "raw_gaze"):
+            frame = uploaded[table][0] if table in uploaded else stored.get(table)
+            schema = pending.get(table)
+            if not isinstance(frame, pd.DataFrame) or frame.empty or not schema:
+                continue
+            in_force = None if current is None else current.get(table) or {}
+            changes.extend(
+                (table, row)
+                for row in pending_value_changes(
+                    frame,
+                    schema,
+                    current=in_force,
+                    current_frame=_kept_frame_in_force(
+                        kept, TableKind(table), in_force
+                    ),
+                )
             )
-        )
     return changes
 
 
@@ -17960,8 +17966,14 @@ def _kept_census(
     after_kept = kept.with_aggregate(aggregate=_aggregating(name, stored))
 
     def build() -> tuple[list[dict], pd.DataFrame]:
-        read = _copy_reader()
+        reads: dict = {}
+        read = _copy_reader(reads)
         in_force = _kept_keys_in_force(stored, kept, edited, read)
+        # A read the edited mapping plans otherwise goes once the keys are taken.
+        for key in set(reads) - {
+            _read_key(t, k, edited[k]) for k, t in kept.tables.items() if edited.get(k)
+        }:
+            del reads[key]
         after = _kept_conversion(stored, after_kept, edited, read)
         now_keys, after_keys = _census_keys(stored), _census_keys(after._asdict())
         census = (
@@ -18049,24 +18061,41 @@ def _converted_copy(
     """``kept``, with any tables ``added``, converted under ``schemas`` the way
     ➕ Add dataset converts an upload, with the tables converted
     (`Converted.sources`). Raw gaze mapped as saved is the stored one
-    (`_gaze_as_stored`), and only its first rows are read, for the columns it
-    keeps and derives. Raises `_UnreadableCopy` for a copy that does not read,
-    and what the conversion raises."""
+    (`_gaze_as_stored`), neither read nor converted. Raises `_UnreadableCopy`
+    for a copy that does not read, and what the conversion raises."""
     as_stored = _gaze_as_stored(stored, kept, schemas)
     reading = {k: s for k, s in schemas.items() if not (as_stored and k == "raw_gaze")}
     tables = {**read_kept(kept, reading, read=read).tables, **(added or {})}
     sources = SourceTables(tables, aggregate_char_boxes=kept.aggregate_char_boxes)
-    result = convert(sources, reading)
+    result = convert(sources, reading)._replace(sources=sources.without_rows())
     if not as_stored:
-        return result._replace(sources=sources.without_rows())
-    gaze = TableKind.RAW_GAZE
-    head = _read_copy(kept.tables[gaze], gaze, schemas[gaze], head=True)
+        return result
     names = (stored.get("column_names") or {}).get("raw_gaze")
     return result._replace(
         raw_gaze=stored["raw_gaze"],
         names={**result.names, "raw_gaze": ColumnNames.from_payload(names)},
-        sources=replace(sources, tables={**tables, gaze: head}).without_rows(),
     )
+
+
+def _with_gaze_as_stored(entry: dict, stored: dict) -> dict:
+    """``entry`` with what ``stored`` records of its raw gaze, for raw gaze the
+    edit maps as saved, which is not read again (`_converted_copy`): the
+    columns it left out, and those of its mapping derived from text."""
+    mapping = (stored.get("schemas") or {}).get("raw_gaze") or {}
+    mapped = {str(c) for v in mapping.values() if v for c in trial_mapping_columns(v)}
+    derived = (stored.get("source_recipe") or {}).get("derived") or []
+    recipe = entry["source_recipe"]
+    return {
+        **entry,
+        "dropped_columns": {
+            **entry["dropped_columns"],
+            "raw_gaze": (stored.get("dropped_columns") or {}).get("raw_gaze", []),
+        },
+        "source_recipe": {
+            **recipe,
+            "derived": sorted({*recipe["derived"], *mapped.intersection(derived)}),
+        },
+    }
 
 
 #: ✏️ Edit dataset's own widget namespace — ``remap_<dataset>_…``: every

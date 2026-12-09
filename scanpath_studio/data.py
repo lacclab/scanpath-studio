@@ -1880,6 +1880,7 @@ def _read_by_extension(
     sep: str | None = None,
     file_columns: Sequence[str] | None = None,
     reopen: Callable[[], contextlib.AbstractContextManager] | None = None,
+    nrows: int | None = None,
 ) -> pd.DataFrame:
     """Dispatch a buffer/path to a pandas reader by its (lowercased) name.
 
@@ -1887,7 +1888,7 @@ def _read_by_extension(
     text table when the caller already knows them (a zip member, which cannot
     be peeked at); otherwise they are read off the header line. ``reopen``
     opens a fresh copy of a text stream that cannot be rewound
-    (:func:`_read_delimited`).
+    (:func:`_read_delimited`). ``nrows`` reads only the first rows.
 
     ``plan`` narrows the read to the columns normalization keeps and
     declares EyeLink's ``.`` missing in the numeric ones. Delimited text and
@@ -1906,9 +1907,12 @@ def _read_by_extension(
     (``load_onestop_server_bundle``, ``onestop_shard``)."""
     columns = list(plan.columns) if plan is not None and plan.columns else None
     if name.endswith(".parquet"):
+        if nrows is not None:
+            buf = _parquet_head(buf, nrows)
         return pd.read_parquet(buf, columns=columns)
     if name.endswith(".feather"):
         return pd.read_feather(buf, columns=columns)
+    # ``nrows`` stops a text or workbook parser too; Feather is read whole.
     if name.endswith((".xlsx", ".xls")):
         if not _is_workbook(buf):
             # EyeLink Data Viewer's "Excel" export is tab-separated text
@@ -1919,12 +1923,13 @@ def _read_by_extension(
                 plan,
                 file_columns=file_columns,
                 reopen=reopen,
+                nrows=nrows,
             )
         # First sheet.
         with pd.ExcelFile(buf, engine=EXCEL_ENGINE) as book:
             sheet = book.sheet_names[0]
             frame = pd.read_excel(
-                book, sheet_name=sheet, **_excel_na_kwargs(book, plan)
+                book, sheet_name=sheet, nrows=nrows, **_excel_na_kwargs(book, plan)
             )
             frame.attrs["source_worksheet"] = sheet
         return frame[[c for c in columns if c in frame.columns]] if columns else frame
@@ -1934,7 +1939,26 @@ def _read_by_extension(
         plan,
         file_columns=file_columns,
         reopen=reopen,
+        nrows=nrows,
     )
+
+
+def _parquet_head(buf, nrows: int) -> io.BytesIO:
+    """The first ``nrows`` rows of a Parquet file as a Parquet file of their
+    own, read off its first row group alone: `pd.read_parquet` reads them as it
+    reads the whole file."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    parquet = pq.ParquetFile(buf)
+    first = next(parquet.iter_batches(batch_size=nrows), None)
+    head = io.BytesIO()
+    pq.write_table(
+        pa.Table.from_batches([] if first is None else [first], parquet.schema_arrow),
+        head,
+    )
+    head.seek(0)
+    return head
 
 
 #: The delimiters a text table is looked for with, and the one assumed when its
@@ -2100,7 +2124,7 @@ def _read_delimited(
     file_columns: Sequence[str] | None = None,
     filter_chunk: Callable[[pd.DataFrame], pd.DataFrame] | None = None,
     reopen: Callable[[], contextlib.AbstractContextManager] | None = None,
-    **extra,
+    nrows: int | None = None,
 ) -> pd.DataFrame:
     """``read_csv`` with the encoding fallback a non-UTF-8 export needs.
 
@@ -2128,10 +2152,12 @@ def _read_delimited(
     as a context manager; without one it is taken into memory first.
 
     A planned read needs the header (``file_columns``, else read off the file
-    first) to name every other column's NA spellings.
+    first) to name every other column's NA spellings. ``nrows`` stops the
+    parser after that many records, the ones it reads checked as in a whole
+    read.
     """
     rereadable = _can_reread(buf)
-    checked = plan is not None and "nrows" not in extra
+    checked = plan is not None
     if checked and not rereadable and (file_columns is None or reopen is None):
         data = buf.read()
         buf = io.BytesIO(data) if isinstance(data, bytes) else io.StringIO(data)
@@ -2143,7 +2169,9 @@ def _read_delimited(
     bom = _bom_encoding(head)
     if not bom and b"\x00" in head:
         raise _not_text_error(str(getattr(buf, "name", buf)), head)
-    kwargs = {**_read_kwargs(plan, file_columns), **extra}
+    kwargs = _read_kwargs(plan, file_columns)
+    if nrows is not None:
+        kwargs["nrows"] = nrows
     if not checked:
         return _parse_delimited(buf, sep, bom, kwargs, filter_chunk)
     header = list(file_columns)
@@ -4321,7 +4349,11 @@ def looks_like_condition(values: pd.Series) -> bool:
 
 
 def _read_zipped_table(
-    file_like_or_path, *, plan: ReadPlan | None = None, kind: str | None = None
+    file_like_or_path,
+    *,
+    plan: ReadPlan | None = None,
+    kind: str | None = None,
+    nrows: int | None = None,
 ) -> pd.DataFrame:
     """Read table(s) from a ``.zip`` archive (e.g. ``data.csv.zip``).
 
@@ -4374,7 +4406,9 @@ def _read_zipped_table(
                     if plan is not None and plan.columns:
                         member_plan = plan.narrowed_to(read_table_columns(buf))
                         buf.seek(0)
-                    frames.append(_read_by_extension(buf, name, member_plan))
+                    frames.append(
+                        _read_by_extension(buf, name, member_plan, nrows=nrows)
+                    )
                 else:
                     # One archive can hold members with different
                     # columns, and the plan is built from their union — narrow
@@ -4396,6 +4430,7 @@ def _read_zipped_table(
                                 reopen=functools.partial(
                                     _open_member, zf, info, member_budget, limit_label
                                 ),
+                                nrows=nrows,
                             )
                         )
                     except UnicodeDecodeError:
@@ -4409,7 +4444,12 @@ def _read_zipped_table(
                             buf = io.BytesIO(stream.read())
                         frames.append(
                             _read_by_extension(
-                                buf, name, member_plan, sep=sep, file_columns=header
+                                buf,
+                                name,
+                                member_plan,
+                                sep=sep,
+                                file_columns=header,
+                                nrows=nrows,
                             )
                         )
             remaining -= stream.consumed
@@ -4449,7 +4489,11 @@ def upload_exceeds_limit(
 
 
 def read_table(
-    file_like_or_path, *, plan: ReadPlan | None = None, kind: str | None = None
+    file_like_or_path,
+    *,
+    plan: ReadPlan | None = None,
+    kind: str | None = None,
+    nrows: int | None = None,
 ) -> pd.DataFrame:
     """Read a tabular file by extension: csv, tsv, parquet, feather, or a
     ``.zip`` wrapping one or more of those (e.g. ``data.csv.zip``). A
@@ -4458,12 +4502,16 @@ def read_table(
     ``plan`` is a :class:`ReadPlan` from :func:`plan_table_read`,
     narrowing the read to the columns normalization keeps. ``kind``
     (``"words"`` / ``"fixations"``) is the table being read: a zip that mixes
-    the two keeps only the members that fit it (:func:`zip_member_split`)."""
+    the two keeps only the members that fit it (:func:`zip_member_split`).
+    ``nrows`` stops the read after that many records, of each zip member; a
+    Feather file is read whole."""
     name = getattr(file_like_or_path, "name", str(file_like_or_path)).lower()
     try:
         if name.endswith(".zip"):
-            return _read_zipped_table(file_like_or_path, plan=plan, kind=kind)
-        return _read_by_extension(file_like_or_path, name, plan)
+            return _read_zipped_table(
+                file_like_or_path, plan=plan, kind=kind, nrows=nrows
+            )
+        return _read_by_extension(file_like_or_path, name, plan, nrows=nrows)
     except pd.errors.EmptyDataError as exc:
         raise _empty_file_error(name) from exc
 
@@ -4496,6 +4544,7 @@ def read_tables(
     *,
     plan_for=None,
     kind: str | None = None,
+    nrows: int | None = None,
 ) -> pd.DataFrame:
     """Read one or many tabular files and concatenate them into one frame.
 
@@ -4509,7 +4558,8 @@ def read_tables(
     datasets that key identity in the filename can recover it (the upload wizard
     maps ``source_file`` as the trial / participant id). Columns are aligned by
     name across files; fields absent from a file become NaN for its rows.
-    ``kind`` picks a mixed zip's members (:func:`zip_member_split`)."""
+    ``kind`` picks a mixed zip's members (:func:`zip_member_split`), and
+    ``nrows`` limits each file's read (:func:`read_table`)."""
     items = expand_table_inputs(inputs)
     frames, labels = [], []
     for item in items:
@@ -4524,7 +4574,7 @@ def read_tables(
                 if plan_for is not None
                 else None
             )
-            frames.append(read_table(item, plan=plan, kind=kind))
+            frames.append(read_table(item, plan=plan, kind=kind, nrows=nrows))
         except (ValueError, zipfile.BadZipFile) as exc:
             # Name the one file of several that failed.
             raise explain_read_error(label, exc) from exc

@@ -5974,14 +5974,36 @@ def _annotation_entries(annotations: Any) -> dict:
     )
 
 
+def _builtin_readings(
+    token: str,
+) -> tuple[frozenset[tuple[str, str]], frozenset[tuple[str, str, str]]] | None:
+    """A built-in dataset's readings, for ``write_annotations`` to check
+    against: the ones that ship in the package. A public corpus is not loaded
+    (it may not be downloaded, and is large), and a hand-drawn sample's
+    readings are whatever the app's editor made of it, so those give ``None``."""
+    from .annotations import frame_readings
+    from .constants import DEMO_CHOICE, SYNTHETIC_CHOICE
+
+    if token == DEMO_CHOICE:
+        return frame_readings(*load_sample_data(names=NAMES_CANONICAL))
+    if token == SYNTHETIC_CHOICE:
+        from .synthetic import load_synthetic_data
+
+        return frame_readings(
+            *load_scanpath_data(*load_synthetic_data(), names=NAMES_CANONICAL)
+        )
+    return None
+
+
 def read_annotations(dataset: str) -> pd.DataFrame:
     """Read the favorites, tags and notes saved on a dataset's readings.
 
-    What the 🗂️ **Data** page's **Annotations** shows for a dataset you added
-    (in the app or with [`add_dataset`][scanpath_studio.api.add_dataset]), read
-    from the app's saved work on this computer: what reviewers marked in the app,
-    for an analysis to use. An app that is open saves an edit within moments of
-    it being made.
+    What the 🗂️ **Data** page's **Annotations** shows for a dataset, read from
+    the app's saved work on this computer: what reviewers marked in the app,
+    for an analysis to use. The dataset is one you added (in the app or with
+    [`add_dataset`][scanpath_studio.api.add_dataset]), or a built-in or public
+    one such as ``"Bundled demo"`` or ``"PoTeC"``.
+    An app that is open saves an edit within moments of it being made.
 
     Args:
         dataset: The name the dataset list shows, ignoring case.
@@ -5996,9 +6018,8 @@ def read_annotations(dataset: str) -> pd.DataFrame:
         the same columns, when the dataset has no annotations.
 
     Raises:
-        StoredDatasetNotFoundError: No saved dataset has this name. The built-in
-            and public datasets' annotations are exported in the app. A
-            ``LookupError``.
+        StoredDatasetNotFoundError: No saved, built-in or public dataset has
+            this name. A ``LookupError``.
         ValueError: The saved work can't be read or was written by another version.
 
     Examples:
@@ -6025,9 +6046,10 @@ def write_annotations(
     A quality-control script can tag the readings it flags, and reviewers find
     them in the app — under the trial's **Annotations**, and with the ⭐ / tag trial
     filters. The dataset is one you added (in the app or with
-    [`add_dataset`][scanpath_studio.api.add_dataset]); the annotations are saved
-    with it on this computer, as the 🗂️ **Data** page's **Annotations → Import**
-    saves an imported file.
+    [`add_dataset`][scanpath_studio.api.add_dataset]), or a built-in or public
+    one such as ``"Bundled demo"``; the annotations are saved with it on this
+    computer, as the 🗂️ **Data** page's **Annotations → Import** saves an
+    imported file.
 
     In ``"merge"`` mode a reading's tags are added to the ones it has, and a
     favorite or note you give replaces its own; what a row leaves blank, an empty
@@ -6039,7 +6061,9 @@ def write_annotations(
 
     Each reading is looked up in the dataset's tables, as the trial picker lists
     it. One the dataset does not have is left out and listed in the result's
-    ``unknown``. A browser tab that has the app open shows the new annotations
+    ``unknown``. A public corpus, and a hand-drawn sample you may have edited,
+    are not loaded to check: every reading given is saved, and one the dataset
+    lacks is never shown. A browser tab that has the app open shows the new annotations
     once reloaded. Edits made in it in the meantime are kept beside them, except
     an edit of the same reading, which the tab reports as a conflict.
 
@@ -6062,8 +6086,8 @@ def write_annotations(
             ones the dataset does not have.
 
     Raises:
-        StoredDatasetNotFoundError: No saved dataset has this name. A
-            ``LookupError``.
+        StoredDatasetNotFoundError: No saved, built-in or public dataset has
+            this name. A ``LookupError``.
         ValueError: ``mode`` is neither ``"merge"`` nor ``"replace"``; the
             annotations are not in a form above (a missing id column, a favorite
             that is not true or false, two rows on one reading with different
@@ -6096,7 +6120,10 @@ def write_annotations(
         )
     incoming = _annotation_entries(annotations)
     shown, written, unknown, after = _persistence.write_stored_annotations(
-        dataset, incoming, replace=mode == "replace"
+        dataset,
+        incoming,
+        replace=mode == "replace",
+        builtin_readings=_builtin_readings,
     )
     unknown_frame = pd.DataFrame(
         [

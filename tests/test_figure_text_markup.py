@@ -1,7 +1,7 @@
 """A share link cannot put a clickable link in the recipient's figure.
 
 Plotly draws a small HTML subset in a figure's title and caption, and ``<a href>``
-is part of it, so ``?show_title_caption=1&title_pattern=<a href="https://…">Session
+is part of it, so ``?show_title=1&title_pattern=<a href="https://…">Session
 expired — sign in again</a>`` would draw a working link to anywhere across the top
 of the recipient's scanpath. Markup is stripped from figure text that arrives from
 someone else — a link or a saved config; what a user types into the box
@@ -99,7 +99,7 @@ def test_the_recipients_figure_carries_no_link(monkeypatch):
     monkeypatch.setattr(st, "iframe", spy)
     at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
     at.query_params["source"] = "demo"
-    at.query_params["show_title_caption"] = "1"
+    at.query_params["show_title"] = "1"
     at.query_params["title_pattern"] = _PHISH
     at.run()
     assert not at.exception, [e.message for e in at.exception]

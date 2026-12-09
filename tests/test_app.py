@@ -568,49 +568,19 @@ class TestBuildShareQuery:
         assert fake_st.session_state["global_anim_max_frames"] == 30
 
     def test_a_onestop_regime_shares_as_its_own_token(self, fake_st):
-        # Each OneStop regime is its own dataset and its own token;
-        # the session's leftover regime/parts keys don't ride along.
+        # Each OneStop regime is its own dataset and its own token.
         from scanpath_studio.constants import ONESTOP_REGIME_CHOICES
 
         fake_st.session_state = {
             "_share_selection": {"participant_id": "p1", "trial_id": "t1"},
-            "onestop_regime": "ordinary",
-            "onestop_parts": ["Paragraph", "Title"],
         }
         query, _ = _build_share_query(ONESTOP_REGIME_CHOICES["repeated"])
         parsed = parse_qs(query)
         assert parsed["source"] == ["onestop_repeated"]
-        assert "onestop_regime" not in parsed
-        assert "onestop_parts" not in parsed
 
         fake_st.session_state = {}
         fake_st.query_params = {k: v[0] for k, v in parsed.items()}
         assert _apply_url_preset() == "onestop_repeated"
-
-    def test_onestop_options_not_shared_for_other_sources(self, fake_st):
-        # The onestop_* params are emitted only when the source IS public OneStop.
-        fake_st.session_state = {
-            "onestop_variant": "public",
-            "onestop_regime": "repeated",
-        }
-        query, _ = _build_share_query(DEMO_CHOICE)
-        parsed = parse_qs(query)
-        assert "onestop_variant" not in parsed
-        assert "onestop_regime" not in parsed
-
-    def test_bad_onestop_url_options_ignored_on_apply(self, fake_st):
-        # A hand-edited link with junk options must not seed a bad widget value.
-        fake_st.query_params = {
-            "source": "onestop_public",
-            "onestop_variant": "bogus",
-            "onestop_regime": "nope",
-            "onestop_parts": "Paragraph,Garbage",
-        }
-        _apply_url_preset()  # must not raise
-        ss = fake_st.session_state
-        assert "onestop_variant" not in ss  # bogus variant dropped
-        assert "onestop_regime" not in ss  # bad regime dropped
-        assert ss["onestop_parts"] == ["Paragraph"]  # only the valid part kept
 
     def test_authored_link_restores_the_text_and_events_together(self, fake_st):
         events = [{"word_id": 2, "x": 123, "y": 45, "duration_ms": 456}]
@@ -798,38 +768,6 @@ class TestApplyUrlTrialSelection:
         assert _apply_url_trial_selection(combos) is None
         assert fake_st.session_state["single_trial_id"] == reading_key("p2", "t1")
         assert fake_st.session_state["_single_trial_chosen"] == reading_key("p2", "t1")
-
-
-class TestSettlePickerSelection:
-    """A trial id alone in the picker's key — as an older session saved it —
-    opens its reading only when one reader has that id."""
-
-    _COMBOS = pd.DataFrame(
-        {"participant_id": ["p1", "p2", "p1"], "trial_id": ["shared", "shared", "own"]}
-    )
-
-    def _settle(self, fake_st, value):
-        from scanpath_studio.url_state import _settle_picker_selection
-
-        fake_st.session_state = {"single_trial_id": value}
-        return _settle_picker_selection(self._COMBOS)
-
-    def test_an_unambiguous_trial_id_becomes_its_reading(self, fake_st):
-        assert self._settle(fake_st, "own") is None
-        assert fake_st.session_state["single_trial_id"] == reading_key("p1", "own")
-
-    def test_a_shared_trial_id_picks_no_reader_and_says_so(self, fake_st):
-        message = self._settle(fake_st, "shared")
-        assert message is not None
-        assert "trial shared belongs to 2 participants" in message
-        assert "single_trial_id" not in fake_st.session_state
-
-    def test_a_reading_key_and_a_trial_out_of_the_pool_are_left_alone(self, fake_st):
-        key = reading_key("p2", "shared")
-        assert self._settle(fake_st, key) is None
-        assert fake_st.session_state["single_trial_id"] == key
-        assert self._settle(fake_st, "gone") is None
-        assert fake_st.session_state["single_trial_id"] == "gone"
 
 
 class TestDatasetFont:

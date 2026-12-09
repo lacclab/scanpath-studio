@@ -564,25 +564,12 @@ LEGEND_POSITION_LABELS = {
         for spot, label in LEGEND_SPOT_LABELS.items()
     },
 }
-#: The positions links, settings files and scripts wrote before the eight
-#: spots, read as the spot each one drew at.
-LEGEND_POSITION_ALIASES = {
-    "above": "top-right-outside",
-    "below": "bottom-left-outside",
-    "left": "left-outside",
-    "right": "right-outside",
-    "top-left": "top-left-inside",
-    "top-right": "top-right-inside",
-    "bottom-left": "bottom-left-inside",
-    "bottom-right": "bottom-right-inside",
-}
 
 
 def canonical_legend_position(value: object) -> str | None:
-    """``value`` as one of `LEGEND_POSITIONS` (an old spelling is read through
-    `LEGEND_POSITION_ALIASES`), or ``None`` when it is neither."""
+    """``value`` as one of `LEGEND_POSITIONS` (empty reads as ``auto``), or
+    ``None`` when it is not one."""
     text = str(value or "auto").strip().lower()
-    text = LEGEND_POSITION_ALIASES.get(text, text)
     return text if text in LEGEND_POSITIONS else None
 
 

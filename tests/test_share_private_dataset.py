@@ -160,9 +160,8 @@ def test_shared_upload_opens_after_rename_or_independent_import(monkeypatch):
     assert url_state.resolve_link_dataset(set(), None) == "Independent"
 
 
-def test_digest_only_link_checks_the_display_name_when_the_old_key_has_other_data(
-    monkeypatch,
-):
+def test_a_link_whose_named_copy_holds_other_data_opens_nothing(monkeypatch):
+    """A link without an ID checks the dataset its name finds, and no other."""
     import pandas as pd
     import streamlit as st
 
@@ -181,7 +180,8 @@ def test_digest_only_link_checks_the_display_name_when_the_old_key_has_other_dat
         "query_params",
         {"dataset": "Study", "dataset_digest": share_dataset_fingerprint(recording)},
     )
-    assert url_state.resolve_link_dataset(set(), None) == "other-key"
+    assert url_state.resolve_link_dataset(set(), None) is None
+    assert "different data" in state[url_state.LINK_DATASET_MISSING_KEY]["message"]
 
 
 def test_compare_settings_resolve_named_upload_across_sessions(monkeypatch):

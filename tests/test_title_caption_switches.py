@@ -1,5 +1,5 @@
-"""Title and caption each have their own switch; the older shared one
-(`show_title_caption`) still reads, from a link or a saved config, as both."""
+"""Title and caption each have their own switch, and a link carries each one
+on its own."""
 
 from __future__ import annotations
 
@@ -24,10 +24,3 @@ def test_each_switch_rides_the_link_on_its_own():
     at = _open(show_title="1", title_pattern="T")
     assert at.session_state["global_show_title"] is True
     assert at.session_state["global_show_caption"] is False
-
-
-@pytest.mark.timeout(240)
-def test_the_old_shared_switch_turns_both_on():
-    at = _open(show_title_caption="1")
-    assert at.session_state["global_show_title"] is True
-    assert at.session_state["global_show_caption"] is True

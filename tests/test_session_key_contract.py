@@ -55,7 +55,7 @@ _BROKE_LINKS = (
     "there carries the old name, and neither fails loudly — the setting is just "
     "silently dropped. If the removal is deliberate, remove it from "
     "scanpath_studio/session_keys.py in the same commit (and consider keeping a "
-    "legacy alias, the way `hide_fixation_numbers` is kept)."
+    "legacy alias in `view_request.LINK_ALIASES`)."
 )
 _UNPINNED = (
     "It becomes part of the wire format the moment it ships, so pin it "
@@ -273,7 +273,7 @@ def test_selection_prefix_pinned():
     from scanpath_studio.url_state import _SELECTION_PREFIXES
 
     assert _SELECTION_PREFIXES == ("single",), (
-        "the trial-picker key prefix changed — every `?participant=`/`?trial=` "
+        "the trial-picker key prefix changed — every `?participant=` "
         "link seeds `<prefix>_*` keys before the widget exists, so a renamed "
         "prefix silently stops landing on the linked trial."
     )
@@ -305,22 +305,11 @@ def _deep_link_app():
 
 def test_deep_link_seeds_frozen_state_keys():
     """Opening a maximal deep link seeds exactly the pinned session keys."""
-    from scanpath_studio.constants import (
-        ONESTOP_PART_LABELS,
-        ONESTOP_REGIME_LABELS,
-        ONESTOP_VARIANT_LABELS,
-    )
-
     query = {
-        sk.PARAM_SOURCE: "onestop_public",
+        sk.PARAM_SOURCE: "onestop_ordinary",
         sk.PARAM_PARTICIPANT: "p1",
-        sk.PARAM_TRIAL: "3",
         sk.PARAM_TRIAL_ID: "t1",
         sk.PARAM_TAB: "animation",
-        sk.PARAM_HIDE_FIXATION_NUMBERS: "1",
-        sk.PARAM_ONESTOP_VARIANT: next(iter(ONESTOP_VARIANT_LABELS)),
-        sk.PARAM_ONESTOP_REGIME: next(iter(ONESTOP_REGIME_LABELS)),
-        sk.PARAM_ONESTOP_PARTS: ",".join(list(ONESTOP_PART_LABELS)[:2]),
         # Both halves are needed: the reader requires `<pid>:<trial>`,
         # and without them the two keys they seed (`single_compare_toggle`,
         # `cmp_dataset`) would never appear here — leaving the frozen-key
@@ -410,7 +399,7 @@ def test_deep_link_seeds_frozen_state_keys():
     assert [w.value for w in at.warning] == [], (
         "a pinned URL param no longer parses — see the warning text above"
     )
-    assert at.session_state["_source"] == "onestop_public"
+    assert at.session_state["_source"] == "onestop_ordinary"
 
     _assert_frozen(
         set(at.session_state["_seeded"]),
@@ -424,16 +413,8 @@ def _share_query_app():
     """Populate every shared setting, then build the Share link."""
     import streamlit as st
 
-    from scanpath_studio.constants import (
-        ONESTOP_PART_LABELS,
-        ONESTOP_REGIME_CHOICES,
-        ONESTOP_REGIME_LABELS,
-        ONESTOP_VARIANT_LABELS,
-    )
+    from scanpath_studio.constants import ONESTOP_REGIME_CHOICES
     from scanpath_studio.session_keys import (
-        ONESTOP_PARTS,
-        ONESTOP_REGIME,
-        ONESTOP_VARIANT,
         SHARE_FLOAT_PARAMS,
         SHARE_FLOAT_RANGE_PARAMS,
         SHARE_INT_PARAMS,
@@ -465,9 +446,6 @@ def _share_query_app():
         "compare": {"participant_id": "p2", "trial_id": "t2"},
     }
     st.session_state[SINGLE_ANIMATE] = True
-    st.session_state[ONESTOP_VARIANT] = next(iter(ONESTOP_VARIANT_LABELS))
-    st.session_state[ONESTOP_REGIME] = next(iter(ONESTOP_REGIME_LABELS))
-    st.session_state[ONESTOP_PARTS] = list(ONESTOP_PART_LABELS)[:2]
 
     query, caveats = _build_share_query(ONESTOP_REGIME_CHOICES["ordinary"])
     st.session_state["_query"] = query
@@ -528,8 +506,6 @@ def test_share_link_emits_frozen_params():
         what="params the Share link emits",
         where="url_state._build_share_query()",
     )
-    # Read from old links, never written to new ones.
-    assert not emitted & sk.URL_LEGACY_PARAMS
     accepted = sk.URL_PRESET_PARAMS | sk.URL_SELECTION_PARAMS | sk.URL_OPTIONAL_PARAMS
     assert emitted <= accepted, (
         "the Share link emits a param the deep-link reader doesn't parse: "
@@ -641,10 +617,21 @@ def _restore_config_app():
         },
         # Figure → Legends: every legend, as the writer saves them.
         "legends": {
-            "compare": {"position": "left", "arrangement": "stacked", "size": 14},
-            "saccades": {"position": "right", "arrangement": "auto", "size": None},
-            "colors": {"position": "below", "arrangement": "side-by-side"},
-            "size_key": {"position": "top-left", "arrangement": "stacked"},
+            "compare": {
+                "position": "left-outside",
+                "arrangement": "stacked",
+                "size": 14,
+            },
+            "saccades": {
+                "position": "right-outside",
+                "arrangement": "auto",
+                "size": None,
+            },
+            "colors": {
+                "position": "bottom-left-outside",
+                "arrangement": "side-by-side",
+            },
+            "size_key": {"position": "top-left-inside", "arrangement": "stacked"},
             "highlight": {"position": "bottom-center-outside", "size": 13},
         },
         # Export → Current figure's print size.

@@ -11566,8 +11566,7 @@ def _scanpath_trial_text(words: pd.DataFrame, text_col: str):
     if selected is None or st.session_state.get(_PTEXT_SEEDED_FROM) == selected:
         return None
     st.session_state[_PTEXT_SEEDED_FROM] = selected
-    # A reading key; a trial id alone (an older saved session) names no
-    # participant.
+    # A reading key, or a trial id alone, which names no participant.
     participant, trial = split_reading_key(selected)
     for col in ("unique_trial_id", "trial_id"):
         if col in words.columns:

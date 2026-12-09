@@ -1585,9 +1585,8 @@ def _select_trial_none_mode(
     last_dataset_key = f"{_TRIAL_BY_DATASET_KEY}_{key_prefix}"
     previous = st.session_state.get(last_dataset_key, dataset)
     st.session_state[last_dataset_key] = dataset
-    # A reading key names its reading; a trial id alone (an older saved value)
-    # names it only when one reader has that id — never the first of several
-    # (`url_state._settle_picker_selection` says so on the page).
+    # A reading key names its reading; a trial id alone names it only when one
+    # reader has that id — never the first of several.
     current_label = resolve_reading(raw_value, position, by_trial)[0]
     # A trial carried over from the dataset left behind is not a choice; one a
     # link or a restored settings file put there with the switch is.

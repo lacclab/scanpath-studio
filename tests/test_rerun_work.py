@@ -334,3 +334,24 @@ def test_a_plot_setting_only_redraws_the_figure(view, work):
     # The redraw is what puts a builder's own tables on the scale.
     assert work.keys() & {name for _module, name in FIGURE_WORK}, "nothing redrew"
     work.check_drawn_sizes()
+
+
+@pytest.mark.timeout(300)
+@pytest.mark.parametrize("view", VIEWS)
+def test_a_rerun_hashes_no_frame_larger_than_a_trial(view, monkeypatch):
+    """A corpus-sized frame is keyed by where it came from (its loader, its
+    cache slot, the step that derived it), never hashed on a rerun."""
+    at = _drawn(*VIEWS[view])
+    hashed: list[int] = []
+    real = data._compute_frame_fingerprint
+
+    def counting(frame):
+        hashed.append(len(frame))
+        return real(frame)
+
+    monkeypatch.setattr(data, "_compute_frame_fingerprint", counting)
+    at.run()
+    assert not at.exception, at.exception
+    assert max(hashed, default=0) <= TRIAL_ROWS, (
+        f"a rerun hashed frames of {sorted(hashed)[-3:]} rows"
+    )

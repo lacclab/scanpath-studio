@@ -770,26 +770,6 @@ def _pool_readings(
     return readings_by_trial(combo_reading_keys(combos, trial_field).unique())
 
 
-def _trial_level_sort_columns(
-    combos: pd.DataFrame,
-    trial_field: str,
-    words: pd.DataFrame | None,
-    fixations: pd.DataFrame | None,
-) -> dict[str, pd.Series]:
-    return _trial_level_sort_columns_cached(
-        combos,
-        words,
-        fixations,
-        trial_field,
-        cache_key=(
-            frame_fingerprint(combos),
-            frame_fingerprint(words),
-            frame_fingerprint(fixations),
-            trial_field,
-        ),
-    )
-
-
 def _per_reading_stats(
     frame: pd.DataFrame,
     trial_field: str,
@@ -867,8 +847,17 @@ def trial_sort_keys(
     has_combos = (
         combos is not None and not combos.empty and trial_field in combos.columns
     )
+    # One key for both caches below: the pool is hashed once a run, not twice.
+    frames_key = (
+        frame_fingerprint(combos) if has_combos else None,
+        frame_fingerprint(words),
+        frame_fingerprint(fixations),
+        trial_field,
+    )
     if has_combos:
-        discovered = _trial_level_sort_columns(combos, trial_field, words, fixations)
+        discovered = _trial_level_sort_columns_cached(
+            combos, words, fixations, trial_field, cache_key=frames_key
+        )
         ordered_cols = [c for c in _TRIAL_SORT_PREFERRED_COLS if c in discovered]
         ordered_cols.extend(
             sorted(set(discovered) - set(ordered_cols), key=str.casefold)
@@ -893,12 +882,7 @@ def trial_sort_keys(
             words,
             fixations,
             trial_field,
-            cache_key=(
-                frame_fingerprint(combos) if has_combos else None,
-                frame_fingerprint(words),
-                frame_fingerprint(fixations),
-                trial_field,
-            ),
+            cache_key=frames_key,
         )
     )
     return keys
@@ -2151,6 +2135,7 @@ def qualify_for_compare(frame: pd.DataFrame, dataset: str) -> pd.DataFrame:
     out["participant_id"] = (
         dataset + COMPARE_DATASET_SEP + out["participant_id"].astype(str)
     )
+    assign_derived(out, "qualify_for_compare", frame, dataset)
     return out
 
 

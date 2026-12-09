@@ -82,49 +82,6 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-# Per-run memo, `id(frame) -> (weakref, fingerprint)`.
-#
-# The cache keys themselves are a large share of a rerun: ~26 calls, on the
-# same handful of frame OBJECTS over and over — every `_c_*` wrapper
-# re-fingerprints the words and fixations frames `app.main` loaded once.
-# Hashing the same object twice in one run cannot produce two answers, so the
-# second hash onwards is pure waste.
-#
-# Entries hold a **weak** reference to the frame, and the `is` re-check below is
-# what makes an `id()` key safe: a collected frame's id may be reissued to
-# another object, but the entry's ref is dead by then, so the lookup misses. A
-# strong reference would pin every frame it has seen: `st.cache_data` hands out
-# a fresh object per call, so each run's corpus frames are new objects, and a
-# strong memo would keep up to `_FINGERPRINT_MEMO_MAX` of them alive from the
-# end of one run until the top of the next — i.e. for a session's whole idle
-# time, on frames that would otherwise be freed the moment `main()` returns.
-#
-# `threading.local` scopes it to the ScriptRunner thread — one per Streamlit
-# session — so two sessions never share entries and one session's reset can't
-# drop another's. `reset_fingerprint_memo()` at the top of `app.main` bounds the
-# staleness window to a single script run. (Widget callbacks run *before* the
-# script body, so the first fingerprints of a rerun — `controls._compute_trial_filters`
-# — still see the previous run's entries. Harmless: an id hit implies object
-# identity either way, and those frames are the ones about to be reused.)
-#
-# THE ASSUMPTION: a fingerprinted frame is not mutated **in place** part-way
-# through a run. The frames the app fingerprints are built by
-# `normalize` / `filter_*` / `.copy()` and then only read; helpers that add
-# columns (`aggregation.py`) do it to a local copy. A frame with an *assigned*
-# fingerprint (`_STABLE_FINGERPRINTS` below) relies on the same thing for as
-# long as it lives, since its ID is never re-checked against its content.
-# If you ever add an in-place `frame[col] = …` to a fingerprinted frame, either
-# copy instead or the caches downstream of it will serve pre-mutation results.
-_FINGERPRINT_MEMO = threading.local()
-#: Backstop for a non-Streamlit caller (headless `api.py`, the CLI) that never
-#: reaches `reset_fingerprint_memo`: keep the memo from growing without bound.
-#: A rerun makes ~26 calls, so the app never reaches this; a bulk export does
-#: (`compute_word_metrics` adds two entries per trial), which is why eviction is
-#: least-recently-used rather than clear-everything — the latter would throw
-#: away the hot corpus frames to make room for per-trial temporaries.
-_FINGERPRINT_MEMO_MAX = 64
-
-
 #: Fingerprints the app *knows* rather than computes, so a
 #: large frame is not re-hashed on every rerun. `id → (weakref, fingerprint |
 #: None)`; the weak ref is what makes the id key safe (a reissued id finds a
@@ -138,11 +95,15 @@ _FINGERPRINT_MEMO_MAX = 64
 #: * **vouched** (`vouch_for_frames`, value `None`): a long-lived frame nothing
 #:   writes into (tests/test_frame_immutability.py) — hashed in full once, the
 #:   first time it is asked for, then remembered.
-#: * anything else is hashed in full, once per run (`_FINGERPRINT_MEMO`).
+#: * anything else is hashed in full on every call, so a frame edited in place
+#:   between two calls (a script's own frame, given to the API) is seen.
 #:
 #: An entry is never overwritten: one object keeps one ID, so a frame a
 #: producer hands back unchanged (an input returned as is) keeps its own.
-#: Process-wide on purpose — every kind depends only on content.
+#: Process-wide on purpose — every kind depends only on content. An entry
+#: assumes its frame is never written into while it lives (no in-place
+#: ``frame[col] = …``): copy instead, or the caches downstream serve
+#: pre-mutation results.
 _STABLE_FINGERPRINTS: dict[int, tuple[weakref.ref, tuple | None]] = {}
 #: Dead entries are swept once the registry grows past this. Not a cap — an
 #: entry is only bookkeeping for a frame that is still alive.
@@ -619,11 +580,6 @@ def clear_frame_cache() -> None:
         pass  # No runtime: there is no cache to clear.
 
 
-def reset_fingerprint_memo() -> None:
-    """Drop the per-run fingerprint memo. Called once per script run."""
-    getattr(_FINGERPRINT_MEMO, "cache", {}).clear()
-
-
 def frame_fingerprint(df: pd.DataFrame | None) -> tuple:
     """Exact, content-sensitive identity for a DataFrame.
 
@@ -657,20 +613,10 @@ def frame_fingerprint(df: pd.DataFrame | None) -> tuple:
     when switching between two such frames. If even that fails the key becomes
     *unique* rather than zero — an unhashable frame must miss the cache, not
     match every other frame of its shape.
-
-    **The same frame object is only hashed once per run** — see the
-    ``_FINGERPRINT_MEMO`` note above for why that is safe and what it assumes.
     """
     if df is None or getattr(df, "empty", True):
         return (0, ())
-    memo = getattr(_FINGERPRINT_MEMO, "cache", None)
-    if memo is None:
-        memo = _FINGERPRINT_MEMO.cache = OrderedDict()
     key = id(df)
-    hit = memo.get(key)
-    if hit is not None and hit[0]() is df:
-        memo.move_to_end(key)
-        return hit[1]
     stable = _STABLE_FINGERPRINTS.get(key)
     if stable is not None and stable[0]() is not df:
         stable = None
@@ -680,14 +626,6 @@ def frame_fingerprint(df: pd.DataFrame | None) -> tuple:
     if stable is not None:
         with _STABLE_FINGERPRINTS_LOCK:
             _STABLE_FINGERPRINTS[key] = (stable[0], value)
-    # Drop entries whose frame has already been collected before evicting a live
-    # one — those are pure bookkeeping and cost nothing to lose.
-    if len(memo) >= _FINGERPRINT_MEMO_MAX:
-        for dead in [k for k, (ref, _) in memo.items() if ref() is None]:
-            del memo[dead]
-    while len(memo) >= _FINGERPRINT_MEMO_MAX:
-        memo.popitem(last=False)
-    memo[key] = (weakref.ref(df), value)
     return value
 
 
@@ -4830,7 +4768,9 @@ def with_stimulus_font(
 def load_sample_data() -> tuple[pd.DataFrame, pd.DataFrame]:
     """The bundled demo for app sessions, with its missing-installation message."""
     try:
-        return read_sample_tables()
+        # Labelled with the load, so the demo's tables are keyed on it rather
+        # than hashed on every run (`adopt_source` in `app.main`).
+        return stamp_source(read_sample_tables())
     except FileNotFoundError as exc:
         st.error(str(exc))
         return pd.DataFrame(), pd.DataFrame()
@@ -8001,9 +7941,9 @@ class TrialFilterResult:
 READING_KEY_COLUMNS = ("participant_id", "trial_id")
 
 #: `distinct_key_codes`' memo, ``(id(frame), columns) → (weak ref, codes,
-#: keys)``. Across reruns, unlike the per-run fingerprint memo: the
-#: frames on the rerun path are the same objects run after run (`frame_cache`,
-#: the stored datasets) and are never written in place
+#: keys)``, kept across reruns: the frames on the rerun path are the same
+#: objects run after run (`frame_cache`, the stored datasets) and are never
+#: written in place
 #: (tests/test_frame_immutability.py), so their codes cannot go stale. The weak
 #: ref makes the `id()` key safe — a collected frame's id may be reissued, but
 #: its ref is dead — and dead entries are swept before a live one is evicted.

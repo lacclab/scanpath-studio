@@ -44,8 +44,7 @@ from .link_fields import WireType, released_fields
 # config.
 # ---------------------------------------------------------------------------
 GLOBAL_SHOW_FIXATIONS = "global_show_fixations"
-# Snap to line and where on the line. The older "Snap above words" key,
-# `global_fixation_snap_to_word`, is still read — see `LEGACY_SESSION_KEYS`.
+# Snap to line and where on the line.
 GLOBAL_FIXATION_SNAP_TO_LINE = "global_fixation_snap_to_line"
 # How small a growing fixation starts, and how faint a faded one is.
 GLOBAL_GROW_START = "global_grow_start"
@@ -754,25 +753,6 @@ NOT_IN_SETTINGS_FILE: Mapping[str, str] = MappingProxyType(
 #: cache or saved design written before the rename still holds the old name.
 LEGACY_SESSION_KEYS: Mapping[str, tuple[str, ...]] = MappingProxyType(
     {
-        "global_show_title_caption": (GLOBAL_SHOW_TITLE, GLOBAL_SHOW_CAPTION),
-        "global_show_colorbars": (
-            GLOBAL_SHOW_FIXATION_COLORBAR,
-            GLOBAL_SHOW_HEATMAP_COLORBAR,
-        ),
-        "global_colorbar_orientation": (
-            GLOBAL_FIXATION_COLORBAR_ORIENTATION,
-            GLOBAL_HEATMAP_COLORBAR_ORIENTATION,
-        ),
-        "global_colorbar_tickangle": (
-            GLOBAL_FIXATION_COLORBAR_TICKANGLE,
-            GLOBAL_HEATMAP_COLORBAR_TICKANGLE,
-        ),
-        "global_colorbar_tickfont_size": (
-            GLOBAL_FIXATION_COLORBAR_TICKFONT_SIZE,
-            GLOBAL_HEATMAP_COLORBAR_TICKFONT_SIZE,
-        ),
-        # "Snap above words", now Snap to line.
-        "global_fixation_snap_to_word": (GLOBAL_FIXATION_SNAP_TO_LINE,),
         # Rail keys once spelled differently from their option's name.
         "global_anim_autoplay": ("global_autoplay",),
         "global_anim_grow_fixations": ("global_grow_fixations",),
@@ -808,24 +788,4 @@ def rename_legacy_keys(values: Mapping) -> dict:
             value = out.pop(old)
             for new in new_keys:
                 out.setdefault(new, value)
-    return out
-
-
-def keep_legacy_marker_scale(values: Mapping) -> dict:
-    """``values`` with the relative marker scale stamped in when it predates it.
-
-    Old work keeps its old look. A design or a recovery-cache session saved
-    before the fixed duration scale existed holds plot settings but no
-    ``GLOBAL_MARKER_SIZE_SCALE``; left alone it would re-render on the new
-    default. Anything saved since carries the key (it is seeded with the rest),
-    so its absence beside other ``global_*`` keys marks the old kind. A mapping
-    with no plot settings at all is returned unchanged. Returns a copy.
-    """
-    from .figure_style import LEGACY_MARKER_SIZE_SCALE
-
-    out = dict(values)
-    if GLOBAL_MARKER_SIZE_SCALE not in out and any(
-        str(key).startswith("global_") for key in out
-    ):
-        out[GLOBAL_MARKER_SIZE_SCALE] = LEGACY_MARKER_SIZE_SCALE
     return out

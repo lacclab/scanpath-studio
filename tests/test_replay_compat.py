@@ -1,8 +1,8 @@
-"""A replay shared or saved while it always drew fixations opens with them.
+"""A replay shared while it always drew fixations opens with them.
 
-The Fixation switch reaches the replay too, so a link or settings file saved
-with it off now means a replay without fixations. One saved before that drew
-them anyway; read as saved it would open an empty replay, or saccades alone.
+The Fixation switch reaches the replay too, so a link saved with it off now
+means a replay without fixations. One shared before that drew them anyway;
+read as saved it would open an empty replay, or saccades alone.
 """
 
 from __future__ import annotations
@@ -76,25 +76,6 @@ def _restored(config: dict) -> dict:
     st.session_state.clear()
     url_state._restore_plot_config(config, pd.DataFrame(), pd.DataFrame())
     return dict(st.session_state)
-
-
-def test_an_old_settings_file_draws_the_replays_fixations():
-    restored = _restored(
-        {
-            "schema": 9,
-            "mode": {"animate": True, "compare": False},
-            "layers": {"fixations": False, "saccades": False, "heatmap": True},
-        }
-    )
-    assert restored["single_animate"] is True
-    assert restored["global_show_fixations"] is True
-    # As with the old link, leaving the replay returns to the static figure
-    # the file described.
-    import streamlit as st
-
-    controls.leave_animation()
-    assert st.session_state["global_show_fixations"] is False
-    st.session_state.clear()
 
 
 def test_a_saccades_only_replay_file_stays_saccades_only():

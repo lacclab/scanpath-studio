@@ -132,7 +132,7 @@ def _full_config() -> dict:
             "color_by": "pass_index",
             "heatmap_metric": "counts",
             "heatmap_style": "Smoothed",
-            "show_colorbars": True,
+            "show_fixation_colorbar": True,
             "fixation_range": [150.0, 250.0],
             "heatmap_range": [120.0, 280.0],
             "fixation_colorscale": "Viridis",
@@ -197,11 +197,11 @@ class TestPlotConfigRestore:
         assert "col_map_fix_x" not in ss
 
     def test_restores_text_highlighting_but_not_annotations(self):
-        # A schema-2 file also carries text sizing and highlighting, which
-        # re-apply — and annotations, which do not (they are 🗂️ Data →
-        # Annotations' own file).
+        # A settings file carries text sizing and highlighting, which re-apply —
+        # and annotations, which do not (they are 🗂️ Data → Annotations' own
+        # file).
         config = dict(_full_config())
-        config["schema"] = 2
+        config["schema"] = 10
         config["coloring"] = dict(
             config["coloring"],
             color_by="line",  # synthetic opt
@@ -211,8 +211,7 @@ class TestPlotConfigRestore:
             stimulus_image_offset_y=-40.0,
             stimulus_image_scale=1.5,
             saccade_render_mode="Arc",
-            # Snap to line's key before schema 8 — migrated on read.
-            fixation_snap_to_word=True,
+            fixation_snap_to_line=True,
             saccade_style="Dashed",
             saccade_width=4.0,
             saccade_color_mode="By type",
@@ -463,6 +462,16 @@ class TestApplyUploadedPlotConfig:
         at = _run(_apply_app, _bytes=data)
         assert "global_show_heatmap" not in at.session_state
         assert [t.value for t in at.toast] == ["That file isn't a settings file."]
+
+    def test_a_file_from_before_schema_10_is_refused_as_older(self):
+        data = b'{"schema": 9, "layers": {"heatmap": false}}'
+        at = _run(_apply_app, _bytes=data)
+        assert "global_show_heatmap" not in at.session_state
+        assert [t.value for t in at.toast] == [
+            "This settings file was saved by an older version of Scanpath "
+            "Studio, which this version can no longer read. Save it again from "
+            "v0.48 or later, or set the options by hand."
+        ]
 
     def test_a_same_size_replacement_and_a_reupload_both_apply(self):
         """Deduped by upload identity, not name + size: a revised file of the
@@ -777,21 +786,30 @@ def test_a_released_file_cannot_opt_into_current_keys_by_accident():
 
 
 class TestConfigMigration:
-    """The Save & restore JSON is versioned. An older upload is upgraded
-    to the current schema before its fields are read; a newer upload restores
-    best-effort with a warning. These exercise the pure migration core directly
-    (no Streamlit runtime) plus two end-to-end restores."""
+    """The Save & restore JSON is versioned. A schema-10 upload is upgraded
+    to the current schema before its fields are read, an older one is refused,
+    and a newer one restores best-effort with a warning. These exercise the
+    pure migration core directly (no Streamlit runtime) plus end-to-end
+    restores."""
 
-    @pytest.mark.parametrize("schema", [0, -3])
-    def test_a_file_without_a_schema_or_below_1_reads_as_schema_1(self, schema):
-        # Schema 1 predates the `schema` key, so a file without one, or with
-        # one below 1, reads as schema 1 and keeps its plot settings.
-        from scanpath_studio.url_state import _migrate_plot_config
+    def test_a_file_without_a_schema_reads_as_schema_10(self):
+        from scanpath_studio.url_state import PLOT_CONFIG_SCHEMA, _migrate_plot_config
 
         plot = {"layers": {"words": False}}
-        assert _migrate_plot_config({"schema": schema, **plot}) == (
-            _migrate_plot_config(plot)
-        )
+        migrated, note = _migrate_plot_config(plot)
+        assert note is None
+        assert migrated["schema"] == PLOT_CONFIG_SCHEMA
+        assert migrated["layers"] == {"words": False}
+        assert (migrated, note) == _migrate_plot_config({"schema": 10, **plot})
+
+    @pytest.mark.parametrize("schema", [9, 1, 0, -3])
+    def test_a_file_from_before_schema_10_is_refused(self, schema):
+        from scanpath_studio.documents import DocumentError
+        from scanpath_studio.url_state import _migrate_plot_config
+
+        with pytest.raises(DocumentError, match="older version") as refused:
+            _migrate_plot_config({"schema": schema, "layers": {"words": False}})
+        assert refused.value.older and not refused.value.newer
 
     @pytest.mark.parametrize("write", [str, float])
     def test_a_schema_written_as_digits_or_a_float_is_that_schema(self, write):
@@ -816,16 +834,6 @@ class TestConfigMigration:
         with pytest.raises(DocumentError, match="isn't a settings file"):
             _migrate_plot_config({"schema": schema, "layers": {}})
 
-    def test_an_explicit_schema_is_where_the_migrations_start(self):
-        # Schema 5 is past the steps that stamp the grid (2 -> 3) and the
-        # relative marker scale (4 -> 5), so neither is added.
-        from scanpath_studio.url_state import _migrate_plot_config
-
-        migrated, note = _migrate_plot_config({"schema": 5, "layers": {}})
-        assert note is None
-        assert "axes" not in migrated
-        assert "sizing" not in migrated
-
     def test_migrate_deep_copies_nested_sections(self):
         # The migration contract is pure dict->dict: editing a nested section of
         # the returned config must not touch the caller's input dict.
@@ -839,19 +847,6 @@ class TestConfigMigration:
         assert original["layers"]["words"] is False  # input untouched
         assert original["coloring"]["color_by"] == "line"
 
-    def test_migrate_v1_stamps_current_schema_no_note(self):
-        from scanpath_studio.url_state import PLOT_CONFIG_SCHEMA, _migrate_plot_config
-
-        migrated, note = _migrate_plot_config({"layers": {"words": False}})
-        assert note is None
-        assert migrated["schema"] == PLOT_CONFIG_SCHEMA
-        assert migrated["layers"] == {"words": False}  # content preserved
-        assert migrated["axes"] == {
-            "coordinate_grid": False,
-            "coordinate_grid_auto": True,
-            "coordinate_grid_spacing": 100.0,
-        }
-
     def test_migrate_newer_schema_warns_and_preserves(self):
         from scanpath_studio.url_state import _migrate_plot_config
 
@@ -863,23 +858,8 @@ class TestConfigMigration:
         assert migrated["layers"] == {"words": True}
         assert migrated["future_only"] == 1
 
-    def test_a_schema_7_snap_above_words_still_snaps(self):
-        """Schema 7's "Snap above words" is read as Snap to line, so a file
-        that snapped restores snapped rather than silently unsnapped."""
-        from scanpath_studio.url_state import _migrate_plot_config
-
-        migrated, note = _migrate_plot_config(
-            {"schema": 7, "coloring": {"fixation_snap_to_word": True}}
-        )
-        assert note is None
-        assert migrated["coloring"] == {"fixation_snap_to_line": True}
-        # A file that never snapped gains nothing.
-        untouched, _ = _migrate_plot_config({"schema": 7, "coloring": {}})
-        assert untouched["coloring"] == {}
-
-    def test_schema1_config_still_restores_end_to_end(self):
-        # A schema-1 file (no `schema` key) applies its plot settings through the
-        # migration + reader unchanged — nothing regresses for old saved configs.
+    def test_a_config_without_a_schema_restores_end_to_end(self):
+        # A hand-written file (no `schema` key) applies its plot settings.
         config = _full_config()
         assert "schema" not in config
         ss = _run(_restore_app, _config=config).session_state
@@ -900,8 +880,8 @@ class TestConfigMigration:
         # the note -> st.toast wiring in _restore_plot_config, not just the return).
         assert any("newer version" in t.value for t in at.toast)
 
-    def test_schema1_config_fires_no_migration_warning(self):
-        # The common case (an old/current config) must NOT nag the user.
+    def test_a_current_config_fires_no_migration_warning(self):
+        # The common case must NOT nag the user.
         at = _run(_restore_app, _config=_full_config())
         assert not any("newer version" in t.value for t in at.toast)
 
@@ -1123,20 +1103,10 @@ def test_the_recovery_cache_keeps_compare_mode_and_the_replay_speed(tmp_path):
 # --- An annotations-only backup changes no view settings ---------------------
 
 
-def test_migrating_an_annotations_only_file_adds_no_plot_section():
-    from scanpath_studio.url_state import _migrate_plot_config
-
-    migrated, note = _migrate_plot_config({"schema": 2, "annotations": []})
-    assert note is None
-    assert "axes" not in migrated
-
-
 @pytest.mark.timeout(60)
 def test_restoring_annotations_leaves_the_view_settings_alone():
-    """The 2→3 migration must not stamp `axes` onto every v2 file: the reader
-    would then treat notes-only JSON as a full plot config and reset the grid,
-    illustration label, preprocessing and title to their defaults. The notes
-    themselves are not applied either — the file is a no-op."""
+    """A file of notes alone changes no view setting, and the notes are not
+    applied either — the file is a no-op."""
     seeded = {
         "global_show_coordinate_grid": True,
         "global_coordinate_grid_auto": False,
@@ -1146,7 +1116,7 @@ def test_restoring_annotations_leaves_the_view_settings_alone():
         "global_title_pattern": "Mine",
     }
     config = {
-        "schema": 2,
+        "schema": 10,
         "annotations": [{"participant_id": "p1", "trial_id": "t1", "star": True}],
     }
     ss = _run(_restore_app, _config=config, **seeded).session_state

@@ -73,9 +73,6 @@ MARKER_SIZE_SCALES = {
 }
 DEFAULT_MARKER_SIZE_SCALE = "sqrt"
 DEFAULT_DURATION_SIZE_LEGEND = False
-#: What a figure saved before the fixed scale existed was drawn with — the
-#: migration target for old saved configs and Share links.
-LEGACY_MARKER_SIZE_SCALE = "relative"
 # 50–600 ms covers 99% of the bundled OneStop fixations (1st percentile 51 ms,
 # 99th 448 ms), sits below the 80 ms short-fixation flag, and leaves the long
 # tail distinguishable before it clamps. Durations outside it clamp to the

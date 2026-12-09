@@ -53,6 +53,7 @@ from .data_fields import (
     TableKind,
     keys_placed,
 )
+from .documents import DocumentError
 from .export import (
     DEFAULT_CAPTION_PATTERN,
     DEFAULT_TITLE_PATTERN,
@@ -1413,9 +1414,12 @@ def _import_designs() -> None:
         incoming = presets.designs_from_json(
             uploaded.getvalue().decode("utf-8"), report=report
         )
-    except (ValueError, UnicodeDecodeError, RecursionError):
-        st.session_state[_DESIGN_IMPORT_NOTE_KEY] = (
-            "error:Choose a file saved with **My presets** → **Export**."
+    except (ValueError, UnicodeDecodeError, RecursionError) as exc:
+        # A file from an older version says so; anything else is not one.
+        st.session_state[_DESIGN_IMPORT_NOTE_KEY] = "error:" + (
+            str(exc)
+            if isinstance(exc, DocumentError) and exc.older
+            else "Choose a file saved with **My presets** → **Export**."
         )
         return
     st.session_state[DESIGN_PRESETS_KEY] = {**design_presets(), **incoming}
@@ -4342,7 +4346,7 @@ def _render_duration_scale_rows() -> None:
     scale_dis, scale_help = form.grey(False, _SCALE_HELP)
     # Keyless, like the colorscale picker: a keyed selectbox first painted in a
     # closed popover shows its first option rather than the seeded value — and a
-    # link or settings file that predates the fixed scale seeds "relative".
+    # link or settings file can seed any of them.
     options = list(MARKER_SIZE_SCALES)
     current = st.session_state.get("global_marker_size_scale")
     st.session_state["global_marker_size_scale"] = form.sub(

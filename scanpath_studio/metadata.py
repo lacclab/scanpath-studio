@@ -1053,7 +1053,7 @@ def from_payload(grain: Grain, payload: object) -> MetadataTable | None:
     else:
         table = grain.build(
             frame,
-            list(id_columns) or label,
+            list(id_columns),
             participant_column,
             source_name=source_name,
         )

@@ -18,7 +18,7 @@ from .figure_style import (
     SACCADE_CLASS_ORDER,
     SACCADE_DASH_OPTIONS,
 )
-from .link_fields import LINK_ALIASES
+from .link_names import LINK_ALIASES
 from .plots import FigureSettings, normalize_legend_layout
 from .preprocessing import DEFAULT_PREPROCESSING
 from .session_keys import (

@@ -31,6 +31,7 @@ The fixations dataframe is also enriched with:
 from __future__ import annotations
 
 from collections.abc import Iterable
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -832,7 +833,7 @@ def compute_per_word_measures(
     # (1.7 s on the demo, 22 s at 8×).
     word_num = pd.to_numeric(words["word_id"], errors="coerce").to_numpy(dtype=float)
     identity_cols = grouping_columns(enriched) if not enriched.empty else []
-    word_rows: dict[tuple, np.ndarray] = {}
+    word_rows: dict[tuple[Any, ...], np.ndarray] = {}
     if identity_cols and set(identity_cols) <= set(words.columns):
         grouped = words.groupby(identity_cols, sort=False).indices
         word_rows = {
@@ -889,18 +890,18 @@ def compute_per_word_measures(
             # about what a column is): validated against the bundled OneStop IA
             # report, which EyeLink Data Viewer produced from these fixations.
             first_run: dict[float, float] = {}  # IA_FIRST_RUN_DWELL_TIME
-            first_pass: set = set()  # not IA_SKIP
+            first_pass: set[Any] = set()  # not IA_SKIP
             regression_path: dict[float, float] = {}
-            regression_in: set = set()
-            regression_out: set = set()
+            regression_in: set[Any] = set()
+            regression_out: set[Any] = set()
             regression_in_count: dict[float, int] = {}
 
             running_max = -np.inf
             run_word: float | None = None
             run_duration = 0.0
-            seen: set = set()
+            seen: set[Any] = set()
             go_past_open: dict[float, float] = {}
-            left_forward: set = set()
+            left_forward: set[Any] = set()
 
             prev_word: float | None = None
             for row in trial_chunk.itertuples():

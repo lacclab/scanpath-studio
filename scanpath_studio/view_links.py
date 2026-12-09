@@ -24,6 +24,7 @@ from typing import Any
 from .figure_fields import BY_NAME, Context
 from .figure_style import (
     BACKGROUND_PRESETS,
+    BG_CUSTOM_CHOICE,
     FIXATION_FLAG_CATEGORIES,
     NO_SACCADE_TYPES,
     SACCADE_CLASS_COLORS,
@@ -31,7 +32,6 @@ from .figure_style import (
     SACCADE_CLASS_ORDER,
     SACCADE_DASH_OPTIONS,
 )
-from .link_fields import LINK_FIELDS
 from .session_keys import (
     PARAM_DATASET,
     PARAM_DATASET_DIGEST,
@@ -40,6 +40,7 @@ from .session_keys import (
     PARAM_MATCH_VIEW,
     REPLAY_FIXATIONS_PARAM,
 )
+from .settings_kinds import LINK_FIELDS
 from .view_request import LINK_ALIASES, ViewRequest, encode_link
 
 #: The host a link names: the app on this computer.
@@ -88,8 +89,6 @@ def _heatmap_metric(value: object) -> dict[str, Any]:
 
 
 def _background_color(value: object) -> dict[str, Any]:
-    from .controls import BG_CUSTOM_CHOICE
-
     color = str(value)
     preset = next(
         (name for name, c in BACKGROUND_PRESETS.items() if c.lower() == color.lower()),

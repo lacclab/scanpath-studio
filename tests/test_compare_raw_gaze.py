@@ -145,26 +145,43 @@ def test_the_cli_draws_raw_gaze_in_a_comparison(tmp_path, capsys):
     assert "no raw-gaze layer" not in capsys.readouterr().err
 
 
-def test_compare_raw_gaze_needs_a_second_dataset(tmp_path):
-    with pytest.raises(SystemExit, match="second dataset's raw gaze"):
-        cli.main(
-            [
-                "render",
-                "--sample",
-                "-p",
-                A[0],
-                "-t",
-                A[1],
-                "--compare-participant",
-                B[0],
-                "--compare-trial",
-                B[1],
-                "--compare-raw-gaze",
-                str(tmp_path / "gaze.csv"),
-                "-o",
-                str(tmp_path / "out.html"),
-            ]
-        )
+def test_compare_raw_gaze_alone_is_a_samples_only_b(tmp_path, demo, monkeypatch):
+    """B from a samples-only recording: its samples drawn, and no scanpath."""
+    _, _, raw = demo
+    gaze = tmp_path / "gaze.csv"
+    raw.loc[raw["trial_id"] == B[1]].to_csv(gaze, index=False)
+    out = tmp_path / "out.html"
+    built = []
+    real = sps.compare_scanpaths
+    monkeypatch.setattr(
+        sps,
+        "compare_scanpaths",
+        lambda *a, **k: built.append(real(*a, **k)) or built[-1],
+    )
+    cli.main(
+        [
+            "render",
+            "--sample",
+            "-p",
+            A[0],
+            "-t",
+            A[1],
+            "--compare-participant",
+            B[0],
+            "--compare-trial",
+            B[1],
+            "--compare-raw-gaze",
+            str(gaze),
+            "--compare-layout",
+            "side-by-side",
+            "-o",
+            str(out),
+        ]
+    )
+    (fig,) = built
+    in_b = [t.name or "" for t in fig.data if t.xaxis == "x2"]
+    assert any(name.endswith("raw gaze") for name in in_b)
+    assert not any("saccade" in name for name in in_b)
 
 
 @pytest.mark.parametrize(

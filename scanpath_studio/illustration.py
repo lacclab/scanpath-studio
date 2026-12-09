@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
+from typing import Any
 
 from .constants import AUTHOR_CHOICE, MANUAL_SAMPLE_CHOICES, SYNTHETIC_CHOICE
 
@@ -13,13 +14,13 @@ MANUAL_LABEL_REASON = "manual label"
 
 
 def illustration_reasons(
-    settings: dict,
+    settings: dict[str, Any],
     *,
     data_source: str | None = None,
     fix_index_range: Sequence[int] | None = None,
     full_fixation_range: Sequence[int] | None = None,
     synthetic: bool = False,
-    fixation_flags_b: dict | None = None,
+    fixation_flags_b: dict[str, Any] | None = None,
     fix_index_range_b: Sequence[int] | None = None,
     full_fixation_range_b: Sequence[int] | None = None,
     static: bool = True,

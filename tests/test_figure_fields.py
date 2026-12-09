@@ -89,8 +89,8 @@ def test_a_generated_render_flag_reads_its_fields_values(name, render_parser):
     [
         (["--title-size", "12.0"], "title_font_size", 12),
         (["--caption-size", "9"], "caption_font_size", 9),
-        (["--heatmap-sigma", "4"], "heatmap_sigma", 4.0),
-        (["--snap-position", "-0.5"], "snap_position", -0.5),
+        (["--heatmap-sigma", "4"], "heatmap_sigma_px", 4.0),
+        (["--snap-position", "-0.5"], "fixation_snap_position", -0.5),
         (["--playback-speed", "2"], "playback_speed", 2.0),
         (["--compare-layout", "Side by side"], "compare_layout", "side-by-side"),
         (["--compare-layout", "side_by_side"], "compare_layout", "side-by-side"),

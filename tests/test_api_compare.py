@@ -572,9 +572,9 @@ class TestCoAnimationDrawsOneSecondReading:
                 words, fixations, *self._A, words_b=words, fixations_b=fixations
             )
 
-    def test_a_trial_b_with_no_fixations_raises(self):
+    def test_a_trial_b_that_is_not_there_is_refused_by_name(self):
         words, fixations = api.load_sample_data(names="canonical")
-        with pytest.raises(ValueError, match="No fixations for the second scanpath"):
+        with pytest.raises(ValueError, match="nobody"):
             api.animate_scanpath(
                 words, fixations, *self._A, trial_b=("nobody", "nothing")
             )

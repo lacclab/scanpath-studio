@@ -10,6 +10,7 @@ from __future__ import annotations
 import itertools
 import math
 from collections.abc import Mapping, Sequence
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -173,7 +174,7 @@ def preprocess_fixations(
     fixations: pd.DataFrame,
     words: pd.DataFrame,
     *,
-    settings: Mapping | None = None,
+    settings: Mapping[str, Any] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Run the optional preprocessing stage and return ``(fixations, QA report)``.
 
@@ -583,7 +584,7 @@ def character_grid(words: pd.DataFrame) -> pd.DataFrame:
 
 def _word_letter_geometry(
     words: pd.DataFrame | None, keys: Sequence[str]
-) -> dict[tuple, tuple[float, float, float, bool]]:
+) -> dict[tuple[Any, ...], tuple[float, float, float, bool]]:
     """``(identity…, word_id) -> (x, glyph run, character advance, right_to_left)``.
 
     Built once per :func:`saccade_table` call so the per-saccade letter-position
@@ -609,7 +610,7 @@ def _word_letter_geometry(
     counts = word_char_counts(words) if has_text else None
     advances = word_char_advance(words, chars=counts) if has_text else None
     rtl = words.get("right_to_left", None)
-    geometry: dict[tuple, tuple[float, float, float, bool]] = {}
+    geometry: dict[tuple[Any, ...], tuple[float, float, float, bool]] = {}
     for position, word_id in enumerate(ids.to_numpy()):
         if pd.isna(word_id):
             continue
@@ -631,9 +632,9 @@ def _word_letter_geometry(
 
 
 def _letter_position_in_word(
-    event: dict,
-    geometry: dict[tuple, tuple[float, float, int, bool]],
-    identity: tuple,
+    event: dict[str, Any],
+    geometry: dict[tuple[Any, ...], tuple[float, float, int, bool]],
+    identity: tuple[Any, ...],
 ) -> float:
     """Which character of its word a fixation landed on, 1-based."""
     word_id = event.get("word_id")

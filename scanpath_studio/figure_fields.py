@@ -394,6 +394,9 @@ class _Field:
     #: The value name of the flag `cli` generates from this entry; a pair
     #: names each of its two values.
     metavar: str | tuple[str, str] | None = None
+    #: Released spellings of that flag, which it also takes, listed before
+    #: its own. A switch's spellings are `cli`'s ``--no-`` pair alone.
+    flags: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -421,7 +424,7 @@ class Choice(_Field):
     """One of ``values``, read in any case and spacing, or by an alias."""
 
     values: tuple[str, ...]
-    aliases: Mapping[str, str] = _NO_ALIASES
+    aliases: Mapping[str, str] = field(default_factory=lambda: _NO_ALIASES)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -609,7 +612,14 @@ FIELDS: tuple[Field, ...] = (
         "a trial with no word boxes; 0.45 for smoothed).",
         metavar="O",
     ),
-    Number("heatmap_sigma_px", views=STATIC_ONLY),
+    Number(
+        "heatmap_sigma_px",
+        views=STATIC_ONLY,
+        flags=("--heatmap-sigma",),
+        metavar="PX",
+        help="Blur of --heatmap-style smoothed, as a Gaussian σ in px "
+        "(default: 2%% of the data's larger span, at least 8 px).",
+    ),
     Pair(
         "marker_size_range",
         integer=True,
@@ -802,7 +812,15 @@ FIELDS: tuple[Field, ...] = (
         views=STATIC_ONLY,
         help="Move each fixation vertically to its word's line, or the nearest line. The snap position sets its height on that line.",
     ),
-    Number("fixation_snap_position", views=STATIC_ONLY),
+    Number(
+        "fixation_snap_position",
+        views=STATIC_ONLY,
+        flags=("--snap-position",),
+        metavar="LINES",
+        help="Where on its line a snapped fixation sits, in line heights from the "
+        "line's middle: 0 centers it, -0.5 is the top edge, 0.5 the bottom edge "
+        f"(default: {DEFAULT_SNAP_POSITION:g}). Used with --snap-fixations.",
+    ),
     Switch(
         "hollow_fixations",
         views=ONE_SCANPATH,
@@ -887,7 +905,14 @@ FIELDS: tuple[Field, ...] = (
     Text("background_image"),
     Pair("background_image_size"),
     Pair("background_image_origin"),
-    Number("background_image_opacity", bounds=(0.1, 1.0)),
+    Number(
+        "background_image_opacity",
+        bounds=(0.1, 1.0),
+        flags=("--stimulus-image-opacity",),
+        metavar="O",
+        help="Stimulus image opacity, 0.1–1.0 (default: 1.0 = opaque). Lower it "
+        "so the fixations, saccades and word boxes stand out on a busy image.",
+    ),
     Switch(
         "show_stimulus_image",
         help="Draw each trial's stimulus image under the scanpath, from the "
@@ -942,7 +967,12 @@ FIELDS: tuple[Field, ...] = (
         help="Color-bar title for --word-heatmap-col (default: Value).",
         metavar="TEXT",
     ),
-    Column("word_hover_measure"),
+    Column(
+        "word_hover_measure",
+        metavar="FIELD",
+        help="The reading measure a word's hover shows (default: "
+        "total_fixation_duration_ms; '' for none).",
+    ),
     Many("word_hover_fields"),
     Many("fixation_hover_fields"),
     Switch(
@@ -967,8 +997,22 @@ FIELDS: tuple[Field, ...] = (
         help='The Illustration label\'s text (default: "Illustration · <reasons>").',
         metavar="TEXT",
     ),
-    Number("title_font_size", integer=True, bounds=TITLE_FONT_SIZE_BOUNDS),
-    Number("caption_font_size", integer=True, bounds=CAPTION_FONT_SIZE_BOUNDS),
+    Number(
+        "title_font_size",
+        integer=True,
+        bounds=TITLE_FONT_SIZE_BOUNDS,
+        flags=("--title-size",),
+        metavar="PX",
+        help="Size of the title's text, 8–48 px (default: 20).",
+    ),
+    Number(
+        "caption_font_size",
+        integer=True,
+        bounds=CAPTION_FONT_SIZE_BOUNDS,
+        flags=("--caption-size",),
+        metavar="PX",
+        help="Size of the caption's text, 6–36 px (default: 13).",
+    ),
     Color(
         "caption_color",
         help="Color of the --caption text (default: #555555).",

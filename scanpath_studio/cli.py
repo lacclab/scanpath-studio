@@ -48,6 +48,7 @@ from .constants import (
     eyelink_import_enabled,
     multipleye_format_enabled,
 )
+from .export_formats import TABLE_FORMATS
 from .figure_fields import BY_NAME as FIELDS_BY_NAME
 from .figure_fields import (
     REPLAY,
@@ -82,7 +83,6 @@ from .figure_output import (
 )
 from .figure_style import (
     DEFAULT_FIXATION_COLOR,
-    DEFAULT_SNAP_POSITION,
     FIXATION_FLAG_CATEGORIES,
     FIXATION_FLAG_MARKERS,
     FIXATION_FLAG_MODES,
@@ -407,23 +407,26 @@ def _add_field_flag(group: argparse._ArgumentGroup, name: str) -> None:
     (`code_snippet.field_flag`): a switch accepts either polarity, a
     choice takes its values' command-line spellings, a number is read as a
     finite one (whole for an ``integer`` entry) and held to the entry's
-    ``bounds`` when it has them. `_field_flag_values` hands its value to the
+    ``bounds`` when it has them; a valued flag also takes the entry's
+    released ``flags``. `_field_flag_values` hands its value to the
     builder."""
     option = FIELDS_BY_NAME[name]
-    flag = field_flag(name)
+    flags = (*option.flags, field_flag(name))
     match option:
         case Switch():
             _add_switch(group, name, option.help)
         case Choice():
             group.add_argument(
-                flag,
+                *flags,
+                dest=name,
                 type=_choice_type(name),
                 choices=_cli_choices(name),
                 help=option.help,
             )
         case Pair():
             group.add_argument(
-                flag,
+                *flags,
+                dest=name,
                 nargs=2,
                 type=_field_type(name),
                 metavar=option.metavar,
@@ -431,11 +434,16 @@ def _add_field_flag(group: argparse._ArgumentGroup, name: str) -> None:
             )
         case Number():
             group.add_argument(
-                flag, type=_field_type(name), metavar=option.metavar, help=option.help
+                *flags,
+                dest=name,
+                type=_field_type(name),
+                metavar=option.metavar,
+                help=option.help,
             )
         case Color() | Column() | Text():
             group.add_argument(
-                flag,
+                *flags,
+                dest=name,
                 type=_FLAG_TYPES.get(name, str),
                 metavar=option.metavar,
                 help=option.help,
@@ -1157,17 +1165,7 @@ def _render_parser() -> argparse.ArgumentParser:
         help="Draw saccades as upward arcs instead of straight lines (the "
         "app's Shape: Arc).",
     )
-    _add_field_flag(viz, "fixation_snap_to_line")
-    viz.add_argument(
-        "--snap-position",
-        "--fixation-snap-position",
-        dest="snap_position",
-        type=_field_type("fixation_snap_position"),
-        metavar="LINES",
-        help="Where on its line a snapped fixation sits, in line heights from the "
-        "line's middle: 0 centers it, -0.5 is the top edge, 0.5 the bottom edge "
-        f"(default: {DEFAULT_SNAP_POSITION:g}). Used with --snap-fixations.",
-    )
+    _add_field_flags(viz, "fixation_snap_to_line", "fixation_snap_position")
     viz.add_argument(
         "--illustration",
         action="store_true",
@@ -1237,17 +1235,10 @@ def _render_parser() -> argparse.ArgumentParser:
         "duration column, under your file's name or as duration_ms, or counts "
         "for the fixation count. Default: duration_ms.",
     )
-    _add_field_flag(viz, "heatmap_style")
-    viz.add_argument(
-        "--heatmap-sigma",
-        "--heatmap-sigma-px",
-        type=_field_type("heatmap_sigma_px"),
-        metavar="PX",
-        help="Blur of --heatmap-style smoothed, as a Gaussian σ in px "
-        "(default: 2%% of the data's larger span, at least 8 px).",
-    )
     _add_field_flags(
         viz,
+        "heatmap_style",
+        "heatmap_sigma_px",
         "heatmap_colorscale",
         "heatmap_norm",
         "heatmap_opacity",
@@ -1304,14 +1295,7 @@ def _render_parser() -> argparse.ArgumentParser:
         "(default: 0,0). Use with --stimulus-image to line a centered crop up "
         "with the fixations.",
     )
-    viz.add_argument(
-        "--stimulus-image-opacity",
-        "--background-image-opacity",
-        type=_field_type("background_image_opacity"),
-        metavar="O",
-        help="Stimulus image opacity, 0.1–1.0 (default: 1.0 = opaque). Lower it "
-        "so the fixations, saccades and word boxes stand out on a busy image.",
-    )
+    _add_field_flag(viz, "background_image_opacity")
     # The trial's own page, which `--image-root` (or a dataset that
     # ships its pages, like --sample) put on its rows as `image_path`.
     _add_field_flag(viz, "show_stimulus_image")
@@ -1321,8 +1305,8 @@ def _render_parser() -> argparse.ArgumentParser:
     # `figure_fields` (`_add_field_flag`) and handed to the builder by
     # `_field_flag_values`. The rest are written by hand — the flags not
     # spelled after their option, the composites and the few whose value
-    # needs its own spelling — and handed on by `_DIRECT_OPTION_FLAGS` /
-    # `_figure_overrides`. The comparison's and
+    # needs its own spelling — and handed on by `_figure_overrides`. The
+    # comparison's and
     # the replay's own call arguments are passed by name where the builders
     # are called.
     _add_field_flags(
@@ -1345,15 +1329,16 @@ def _render_parser() -> argparse.ArgumentParser:
         "background_color",
     )
     _add_field_flag(viz, "show_plot_frame")
-    _add_field_flags(viz, "plot_frame_color", "line_spacing", "scale_text_to_boxes")
-    viz.add_argument(
-        "--word-hover-measure",
-        metavar="FIELD",
-        help="The reading measure a word's hover shows (default: "
-        "total_fixation_duration_ms; '' for none).",
-    )
     _add_field_flags(
-        viz, "word_heatmap_col", "word_heatmap_title", "x_field", "y_field"
+        viz,
+        "plot_frame_color",
+        "line_spacing",
+        "scale_text_to_boxes",
+        "word_hover_measure",
+        "word_heatmap_col",
+        "word_heatmap_title",
+        "x_field",
+        "y_field",
     )
     _add_field_flag(viz, "reverse_x_axis")
     _add_field_flag(viz, "reverse_y_axis")
@@ -1509,23 +1494,7 @@ def _render_parser() -> argparse.ArgumentParser:
         metavar="TEXT",
         help="A caption on the figure.",
     )
-    viz.add_argument(
-        "--title-size",
-        "--title-font-size",
-        dest="title_font_size",
-        type=_field_type("title_font_size"),
-        metavar="PX",
-        help="Size of the title's text, 8–48 px (default: 20).",
-    )
-    viz.add_argument(
-        "--caption-size",
-        "--caption-font-size",
-        dest="caption_font_size",
-        type=_field_type("caption_font_size"),
-        metavar="PX",
-        help="Size of the caption's text, 6–36 px (default: 13).",
-    )
-    _add_field_flag(viz, "caption_color")
+    _add_field_flags(viz, "title_font_size", "caption_font_size", "caption_color")
     _add_field_flag(viz, "show_credit")
     viz.add_argument(
         "--separable-layers",
@@ -1740,8 +1709,9 @@ def _render_parser() -> argparse.ArgumentParser:
         metavar="PATH",
         nargs="+",
         help="The Raw gaze table for the second dataset, drawn under B's "
-        "scanpath. Same formats as --raw-gaze. With no second dataset, "
-        "--raw-gaze already covers both scanpaths.",
+        "scanpath. Same formats as --raw-gaze. Alone, it is a samples-only "
+        "second dataset; with no second dataset, --raw-gaze already covers "
+        "both scanpaths.",
     )
     for flag, table, mirrors in (
         ("--compare-word-schema", "--compare-words", "--word-schema"),
@@ -1775,18 +1745,8 @@ def _render_parser() -> argparse.ArgumentParser:
     return parser
 
 
-#: Hand-written flags whose value *is* the figure option's value, stored under
-#: the option's name, so they reach the builder unchanged whenever given.
-_DIRECT_OPTION_FLAGS = (
-    "word_hover_measure",
-    "title_font_size",
-    "caption_font_size",
-)
-
 #: The options whose ``None`` is a choice, written ``''`` on the command line.
-_NONE_WHEN_EMPTY = frozenset(
-    {"word_hover_measure", "word_heatmap_col", "word_heatmap_title"}
-)
+_NONE_WHEN_EMPTY = frozenset({"word_heatmap_col", "word_heatmap_title"})
 
 #: The generated options a blank value leaves at their default rather than
 #: hands to the builder.
@@ -2760,8 +2720,6 @@ def _figure_overrides(args: argparse.Namespace) -> dict:
         overrides["palette"] = args.palette
     if args.heatmap_metric:
         overrides["heatmap_metric"] = args.heatmap_metric
-    if args.heatmap_sigma is not None:
-        overrides["heatmap_sigma_px"] = args.heatmap_sigma
     # Naming class colors selects By type unless the command names a mode.
     if args.saccade_type_colors and args.saccade_color_mode is None:
         overrides["saccade_color_mode"] = "By type"
@@ -2801,8 +2759,6 @@ def _figure_overrides(args: argparse.Namespace) -> dict:
             args.saccade_classes, "--saccade-classes"
         )
     # Linear-reading mode.
-    if args.snap_position is not None:
-        overrides["fixation_snap_position"] = args.snap_position
     if args.illustration:
         from .api import ILLUSTRATION_PRESET
 
@@ -2815,17 +2771,13 @@ def _figure_overrides(args: argparse.Namespace) -> dict:
     # so an explicit flag wins over the preset — the order `plot_scanpath`'s own
     # `illustration=True` applies them in.
     overrides.update(_field_flag_values(args, replay_only=False))
-    for key in _DIRECT_OPTION_FLAGS:
-        value = getattr(args, key)
-        if value is not None:
-            # `--word-hover-measure ''` is the real request "no measure on
-            # hover", the option's own `None` — the `--highlight-column ''` rule.
-            overrides[key] = None if value == "" and key in _NONE_WHEN_EMPTY else value
+    if (measure := args.word_hover_measure) is not None:
+        # `--word-hover-measure ''` is the real request "no measure on
+        # hover", the option's own `None` — the `--highlight-column ''` rule.
+        overrides["word_hover_measure"] = measure or None
     if args.crop_margin is not None and args.fit_to_monitor is None:
         # A margin is only drawn around a cropped view.
         overrides["fit_to_monitor"] = False
-    if args.stimulus_image_opacity is not None:
-        overrides["background_image_opacity"] = args.stimulus_image_opacity
     return overrides
 
 
@@ -3656,6 +3608,11 @@ def render(argv: list[str]) -> None:
             loaded_b, loaded_fix_b, cross_dataset = _compare_second_dataset(
                 api, args, words, fixations
             )
+            if args.compare_raw_gaze and not cross_dataset:
+                # A separate samples-only recording supplies B on its own, as
+                # in the co-animation: B is drawn without a scanpath.
+                loaded_b, loaded_fix_b = words.iloc[:0], fixations.iloc[:0]
+                cross_dataset = True
             raw_gaze_b = _load_compare_samples(api, args, cross_dataset)
             # None keeps `compare_scanpaths` on its same-dataset path, which is
             # what skips the namespacing.
@@ -4850,7 +4807,7 @@ def _export_bundle_flags(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--table-format",
-        choices=("csv", "parquet", "both"),
+        choices=TABLE_FORMATS,
         default="csv",
         help="The tables' file format (default: csv).",
     )

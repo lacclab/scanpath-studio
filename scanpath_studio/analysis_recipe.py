@@ -92,7 +92,7 @@ def jsonable(value: Any) -> Any:
     return str(value)
 
 
-def group_definition(label: str, spec: Mapping | None) -> dict:
+def group_definition(label: str, spec: Mapping[Any, Any] | None) -> dict[str, Any]:
     """One cohort as ``{"label", "constraints"}`` — the spec the views used.
 
     ``spec`` is ``aggregation.group_mask``'s ``{column: allowed values}``; a
@@ -127,8 +127,8 @@ def analysis_choices(
     min_readers: int | None = None,
     feature: str | None = None,
     x_axis: str | None = None,
-    groups: Sequence[dict] | None = None,
-) -> dict:
+    groups: Sequence[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     """The choices that made one table, with what does not apply left out.
 
     ``measure`` is a ``data_fields.Measure`` (anything with ``key`` / ``label``
@@ -136,7 +136,7 @@ def analysis_choices(
     aggregation helpers never z-score a 0–1 rate, so a rate reads ``none``
     whatever the toggle says.
     """
-    out: dict = {}
+    out: dict[str, Any] = {}
     if section:
         out["section"] = section
     if view:
@@ -185,11 +185,13 @@ def analysis_choices(
     return out
 
 
-def result_counts(table: pd.DataFrame | None, extra: Mapping | None = None) -> dict:
+def result_counts(
+    table: pd.DataFrame | None, extra: Mapping[str, Any] | None = None
+) -> dict[str, Any]:
     """What the table itself says about its size: rows, and readers when it
     names them. ``extra`` adds counts the view already computed (a cohort's
     readers and fixations), never recomputed here."""
-    out: dict = {"rows": 0 if table is None else len(table)}
+    out: dict[str, Any] = {"rows": 0 if table is None else len(table)}
     if table is not None and "participant_id" in table.columns:
         out["readers"] = int(table["participant_id"].astype(str).nunique())
     if extra:
@@ -200,16 +202,16 @@ def result_counts(table: pd.DataFrame | None, extra: Mapping | None = None) -> d
 def build_analysis_recipe(
     *,
     app_version: str,
-    dataset: Mapping,
-    trial_filters: Sequence[Mapping],
-    pool: Mapping,
-    analysis: Mapping,
+    dataset: Mapping[str, Any],
+    trial_filters: Sequence[Mapping[str, Any]],
+    pool: Mapping[str, Any],
+    analysis: Mapping[str, Any],
     table_file: str,
-    counts: Mapping,
+    counts: Mapping[str, Any],
     exported_at: str | None = None,
-    selection: Mapping | None = None,
-    inputs: Mapping | None = None,
-) -> dict:
+    selection: Mapping[str, Any] | None = None,
+    inputs: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
     """The recipe for one Corpus Analysis table.
 
     ``trial_filters`` is ``controls.active_filter_items`` — one
@@ -251,13 +253,13 @@ def recipe_file_name(table_file: str) -> str:
     return f"{stem}.recipe.json"
 
 
-def _object(value, what: str) -> Mapping:
+def _object(value, what: str) -> Mapping[str, Any]:
     if not isinstance(value, Mapping):
         raise ValueError(f"The recipe needs a JSON object for {what}.")
     return value
 
 
-def _list(value, what: str, *, strings: bool = True) -> list:
+def _list(value, what: str, *, strings: bool = True) -> list[Any]:
     if not isinstance(value, list) or any(
         not isinstance(item, str if strings else (str, int, float, bool))
         for item in value
@@ -266,7 +268,9 @@ def _list(value, what: str, *, strings: bool = True) -> list:
     return value
 
 
-def _predicates(spec: Mapping, field: str) -> tuple[dict, dict]:
+def _predicates(
+    spec: Mapping[str, Any], field: str
+) -> tuple[dict[str, Any], dict[str, Any]]:
     values = {}
     for name, allowed in _object(spec.get(field, {}), field).items():
         values[name] = _list(allowed, name, strings=False)
@@ -378,7 +382,12 @@ def _metadata_matches(grain, spec, supplied, words, fixations, raw_gaze):
 
 
 def _select_words(
-    words, fixations, selection: Mapping, metadata: Mapping, annotations, raw_gaze=None
+    words,
+    fixations,
+    selection: Mapping[str, Any],
+    metadata: Mapping[str, Any],
+    annotations,
+    raw_gaze=None,
 ):
     from pathlib import Path
 

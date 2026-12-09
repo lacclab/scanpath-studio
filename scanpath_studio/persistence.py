@@ -42,9 +42,11 @@ import hashlib
 import ipaddress
 import json
 import logging
+import math
 import os
 import re
 import secrets
+import sys
 import tempfile
 import threading
 import time
@@ -141,12 +143,17 @@ SAVE_FAILED_KEY = "_local_persistence_save_failed"
 _LAST_FINGERPRINT_KEY = "_local_persistence_fingerprint"
 _LAST_DATASET_IDENTITY_KEY = "_local_persistence_dataset_identity"
 _LAST_DATASET_ENTRIES_KEY = "_local_persistence_dataset_entries"
-#: The crash-loop breaker. Written beside the manifest just before a
-#: restore is applied, removed once a run that applied one reaches
-#: `save_local_state` (the epilogue, i.e. the run rendered). Finding it at the
-#: start of a session means the last session to restore this cache never got
-#: that far, so this one opens without it — see `restore_local_state`.
+#: The crash-loop breaker. Each session that applies the cache writes its own
+#: marker beside the manifest (this name, then a token) just before, and
+#: removes it once a run that applied it reaches `save_local_state` (the
+#: epilogue, i.e. the run rendered). A marker counts against the next session
+#: only when its session broke (`_marker_broke`); one whose session is still
+#: opening is another tab at work — see `restore_local_state`.
 RESTORE_MARKER_NAME = "restore-in-progress"
+#: How long a session's first run with the cache may take before its marker
+#: counts as a hang rather than a slow open. A first run slower than this (a
+#: huge corpus on a slow disk) makes a tab opened meanwhile skip the cache.
+_RESTORE_RUN_TIMEOUT_S = 600.0
 _RESTORE_PENDING_KEY = "_local_persistence_restore_pending"
 _RESTORE_SKIPPED_KEY = "_local_persistence_restore_skipped"
 #: Stored datasets this session could not read back, ``{name: {"entry": the
@@ -364,7 +371,7 @@ def server_bound_to_loopback() -> bool:
     return _is_loopback_host(address or "")
 
 
-def persistence_enabled(url: str = "", environ: dict | None = None) -> bool:
+def persistence_enabled(url: str = "", environ: dict[str, Any] | None = None) -> bool:
     """Return whether disk persistence is safe for this process.
 
     ``SCANPATH_STUDIO_PERSIST=1`` explicitly enables it and ``=0`` disables it.
@@ -397,7 +404,7 @@ def persistence_enabled(url: str = "", environ: dict | None = None) -> bool:
     return server_bound_to_loopback() if serving else is_loopback_url(url)
 
 
-def state_directory(environ: dict | None = None) -> Path:
+def state_directory(environ: dict[str, Any] | None = None) -> Path:
     env = os.environ if environ is None else environ
     configured = str(env.get(STATE_DIR_ENV_VAR, "")).strip()
     if configured:
@@ -420,7 +427,7 @@ def _json_safe(value: Any) -> Any:
     return str(value)
 
 
-def _metadata_signature(session: MutableMapping[str, Any]) -> list:
+def _metadata_signature(session: MutableMapping[str, Any]) -> list[Any]:
     """The attached metadata tables' content fingerprint.
 
     Imported here rather than at module level: `metadata` pulls in `data`, and
@@ -432,7 +439,7 @@ def _metadata_signature(session: MutableMapping[str, Any]) -> list:
     return metadata_mod.store_signature(session)
 
 
-def _dataset_identity(session: MutableMapping[str, Any]) -> list:
+def _dataset_identity(session: MutableMapping[str, Any]) -> list[Any]:
     """Cheap session identity for datasets whose frames are immutable objects.
 
     A table is known by the name it was given (`data.assigned_name`), which no
@@ -465,7 +472,7 @@ def _dataset_identity(session: MutableMapping[str, Any]) -> list:
     return datasets
 
 
-def _durable_settings(session: MutableMapping[str, Any]) -> dict:
+def _durable_settings(session: MutableMapping[str, Any]) -> dict[str, Any]:
     """Recover the viewer's own settings when the app closes during a guide."""
     values = {
         key: _json_safe(value)
@@ -479,7 +486,7 @@ def _durable_settings(session: MutableMapping[str, Any]) -> dict:
 
 
 def _state_fingerprint(
-    session: MutableMapping[str, Any], metadata_signature: list | None = None
+    session: MutableMapping[str, Any], metadata_signature: list[Any] | None = None
 ) -> str:
     """Cheap rerun fingerprint over datasets plus durable UI state."""
     if metadata_signature is None:
@@ -528,8 +535,10 @@ def _atomic_file(destination: Path, write: Callable[[Path], object]) -> None:
         ) as handle:
             temporary = Path(handle.name)
         write(temporary)
+        _sync_file(temporary)
         os.replace(temporary, destination)
         temporary = None
+        _sync_directory(destination.parent)
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
@@ -547,13 +556,40 @@ def _atomic_text(source: str, destination: Path) -> None:
             suffix=".tmp",
             delete=False,
         ) as handle:
-            handle.write(source)
             temporary = Path(handle.name)
+            handle.write(source)
+            handle.flush()
+            os.fsync(handle.fileno())
         os.replace(temporary, destination)
         temporary = None
+        _sync_directory(destination.parent)
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
+
+
+def _sync_file(path: Path) -> None:
+    """Flush ``path``'s bytes to the disk, so a rename never publishes a file
+    a power cut can leave empty."""
+    with path.open("rb+") as handle:
+        os.fsync(handle.fileno())
+
+
+def _sync_directory(path: Path) -> None:
+    """Flush ``path``'s entries (a rename into it) to the disk, as far as
+    its filesystem allows. Best effort: the rename has already published the
+    file, so a filesystem that cannot sync a folder (some network and shared
+    mounts) must not fail the write. Windows opens no folder handle to sync."""
+    if os.name == "nt":
+        return
+    try:
+        descriptor = os.open(path, os.O_RDONLY)
+        try:
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
+    except OSError:
+        _LOGGER.debug("Could not sync the folder %s", path, exc_info=True)
 
 
 def _new_token() -> str:
@@ -561,7 +597,9 @@ def _new_token() -> str:
     return secrets.token_hex(8)
 
 
-def _write_dataset(payload: dict, frames_dir: Path, written: list[Path]) -> dict:
+def _write_dataset(
+    payload: dict[str, Any], frames_dir: Path, written: list[Path]
+) -> dict[str, Any]:
     """Write one dataset's frames under a fresh token; its manifest entry.
 
     Each path goes into ``written`` before its write, so a save that fails
@@ -599,7 +637,9 @@ def _write_dataset(payload: dict, frames_dir: Path, written: list[Path]) -> dict
     return entry
 
 
-def _write_kept(kept: KeptUpload, frames_dir: Path, written: list[Path]) -> dict | None:
+def _write_kept(
+    kept: KeptUpload, frames_dir: Path, written: list[Path]
+) -> dict[str, Any] | None:
     """Write a dataset's copy of the files it was added from; its manifest
     record (`_read_kept`).
 
@@ -639,7 +679,7 @@ def _write_kept(kept: KeptUpload, frames_dir: Path, written: list[Path]) -> dict
 
 
 def _settle_copies(
-    session: MutableMapping[str, Any], root: Path, manifest: dict
+    session: MutableMapping[str, Any], root: Path, manifest: dict[str, Any]
 ) -> None:
     """Where each live dataset's copy of its files is read from, once this
     save's manifest is in place. A copy the manifest names is read from the
@@ -689,10 +729,10 @@ def copy_unsaved(kept: KeptUpload) -> bool:
 def _manifest_for(
     session: MutableMapping[str, Any],
     root: Path,
-    dataset_identity: list,
+    dataset_identity: list[Any],
     written: list[Path],
-    annotations: dict,
-) -> dict:
+    annotations: dict[str, Any],
+) -> dict[str, Any]:
     """The manifest this save writes, with the frames of every changed dataset
     written beside it under new names (``written`` lists them), and
     ``annotations`` — `{"datasets": {name: [records]}}`, each dataset's own.
@@ -762,9 +802,9 @@ def _manifest_for(
 def _save_metadata(
     session: MutableMapping[str, Any],
     root: Path,
-    signature: list,
+    signature: list[Any],
     written: list[Path],
-) -> tuple[dict | None, dict]:
+) -> tuple[dict[str, Any] | None, dict[str, Any]]:
     """Write the attached tables to a new sidecar if they changed.
 
     Returns the manifest's pointer to them (``None`` when nothing is attached)
@@ -887,14 +927,14 @@ def _cache_file_lock(root: Path, *, reading: bool = False):
     )
 
 
-def _digest(snapshot: dict) -> str:
+def _digest(snapshot: dict[str, Any]) -> str:
     encoded = json.dumps(snapshot, sort_keys=True, separators=(",", ":")).encode(
         "utf-8"
     )
     return hashlib.sha256(encoded).hexdigest()
 
 
-def _manifest_revision(manifest: dict) -> str:
+def _manifest_revision(manifest: dict[str, Any]) -> str:
     """Identify one saved copy: everything in it but its annotations.
 
     What removing a held-back dataset's or metadata tables' files checks: any
@@ -904,7 +944,7 @@ def _manifest_revision(manifest: dict) -> str:
     return _digest({k: v for k, v in manifest.items() if k != "annotations"})
 
 
-def _manifest_base(manifest: dict) -> str:
+def _manifest_base(manifest: dict[str, Any]) -> str:
     """Identify what a save may replace only from the copy it last read.
 
     That is the datasets, their metadata tables and the session keys that are
@@ -914,6 +954,10 @@ def _manifest_base(manifest: dict) -> str:
     page, the trial on screen, the view and plot settings — belongs to each
     tab, and the last tab to save wins it, as it does the dataset table's
     remembered counts.
+
+    An empty shared value counts as an absent one: the app's ✕ Remove leaves
+    an emptied table as ``{}`` and a script's removal drops it, and neither
+    is a change to anyone's work.
     """
     snapshot = {
         key: value
@@ -922,20 +966,26 @@ def _manifest_base(manifest: dict) -> str:
     }
     session = manifest.get("session")
     snapshot["session"] = (
-        {key: value for key, value in session.items() if key in _SHARED_SESSION_KEYS}
+        {
+            key: value
+            for key, value in session.items()
+            if key in _SHARED_SESSION_KEYS and value not in ({}, [], None)
+        }
         if isinstance(session, dict)
         else session
     )
     return _digest(snapshot)
 
 
-def _remember_saved_copy(session, manifest: dict) -> None:
+def _remember_saved_copy(session, manifest: dict[str, Any]) -> None:
     """Note the copy on disk this session has now read or written."""
     session[_MANIFEST_BASE_KEY] = _manifest_base(manifest)
     session[_MANIFEST_REVISION_KEY] = _manifest_revision(manifest)
 
 
-def _check_saved_copy(session, root: Path, *, exact: bool = False) -> dict | None:
+def _check_saved_copy(
+    session, root: Path, *, exact: bool = False
+) -> dict[str, Any] | None:
     """Read under the cache lock, before writing or removing any files.
 
     A save needs the copy's :func:`_manifest_base` to be the one this session
@@ -1009,7 +1059,7 @@ def save_state(session: MutableMapping[str, Any], root: Path) -> bool:
 def _publish_state(
     session: MutableMapping[str, Any],
     root: Path,
-    metadata_signature: list,
+    metadata_signature: list[Any],
     fingerprint: str,
 ) -> bool:
     """Write and retire files while the same disk revision stays exclusively ours."""
@@ -1093,7 +1143,7 @@ def _publish_state(
 COUNTS_VERSION = 2
 
 
-def counts_key(fingerprints: Iterable) -> list:
+def counts_key(fingerprints: Iterable[Any]) -> list[Any]:
     """What the dataset table remembers a dataset's counts under, for frames
     with these fingerprints (`data.frame_fingerprint`), spelled as JSON spells
     it so an entry read back from the recovery cache still matches.
@@ -1119,8 +1169,11 @@ def _restored_name(name: object) -> bool:
 
 
 def _counts_as_restored(
-    session: MutableMapping[str, Any], root: Path, entries: dict, counts: dict
-) -> dict:
+    session: MutableMapping[str, Any],
+    root: Path,
+    entries: dict[str, Any],
+    counts: dict[str, Any],
+) -> dict[str, Any]:
     """``counts`` as the next session finds them: each stored dataset's under
     the key its frames have once read back from its manifest entry in
     ``entries``, while its key is still that of the frames in memory.
@@ -1214,7 +1267,7 @@ def _plain_frame_file(relative: Any) -> str | None:
     return relative if folder == "datasets" and _FRAME_FILE_RE.match(name) else None
 
 
-def _entry_files(entry: object) -> list:
+def _entry_files(entry: object) -> list[Any]:
     """Every file a manifest entry names — its frames, then the tables its
     dataset keeps as uploaded — tolerant of any shape."""
     if not isinstance(entry, dict):
@@ -1232,7 +1285,7 @@ def _entry_files(entry: object) -> list:
     ]
 
 
-def _entry_files_present(root: Path, entry: dict) -> bool:
+def _entry_files_present(root: Path, entry: dict[str, Any]) -> bool:
     """Whether every file a reused entry names is still on disk."""
     if not isinstance(entry.get("frames"), dict):
         return False
@@ -1464,7 +1517,7 @@ def _frame_path(root: Path, relative: Any) -> Path:
     return path
 
 
-def _read_dataset(root: Path, entry: Any) -> dict:
+def _read_dataset(root: Path, entry: Any) -> dict[str, Any]:
     """One stored dataset's payload, frames read and named by the files they
     were read from (:func:`_stored_versions`) — or the exception that stopped it.
     """
@@ -1487,7 +1540,7 @@ def _read_dataset(root: Path, entry: Any) -> dict:
     return payload
 
 
-def _drops_screen_clock(metadata: dict) -> bool:
+def _drops_screen_clock(metadata: dict[str, Any]) -> bool:
     """Whether a restore drops the fixations' ``screen_timestamp_ms``: older
     imports assigned a screen-local row count to this clock when the user
     mapped no screen onset, and the saved mapping identifies those counts."""
@@ -1495,7 +1548,7 @@ def _drops_screen_clock(metadata: dict) -> bool:
     return isinstance(schema, dict) and not schema.get("screen_timestamp")
 
 
-def _stored_versions(root: Path, entry: dict) -> dict[str, tuple]:
+def _stored_versions(root: Path, entry: dict[str, Any]) -> dict[str, tuple[Any, ...]]:
     """The ID of each frame :func:`_read_dataset` reads for ``entry``, by what
     decides it: the file's resolved path, inode, size, ``st_mtime_ns`` and
     ``st_ctime_ns``, whether the read drops the fixations' legacy clock, and
@@ -1563,12 +1616,12 @@ def _read_kept(root: Path, record: object) -> KeptUpload | None:
     return kept
 
 
-def _failed(session: MutableMapping[str, Any]) -> dict:
+def _failed(session: MutableMapping[str, Any]) -> dict[str, Any]:
     value = session.get(_FAILED_DATASETS_KEY)
     return dict(value) if isinstance(value, dict) else {}
 
 
-def _set_failed(session: MutableMapping[str, Any], failed: dict) -> None:
+def _set_failed(session: MutableMapping[str, Any], failed: dict[str, Any]) -> None:
     if failed:
         session[_FAILED_DATASETS_KEY] = dict(failed)
     else:
@@ -1695,7 +1748,7 @@ def retry_cache_restore(session, url: str) -> bool:
     return restore_local_state(session, url)
 
 
-def _as_mapping(value: Any) -> dict:
+def _as_mapping(value: Any) -> dict[str, Any]:
     """``value`` if it is a JSON object, else ``ValueError``."""
     if not isinstance(value, dict):
         raise ValueError(
@@ -1704,7 +1757,9 @@ def _as_mapping(value: Any) -> dict:
     return value
 
 
-def _restorable_session(stored: Any, *, designs_schema: object = None) -> dict:
+def _restorable_session(
+    stored: Any, *, designs_schema: object = None
+) -> dict[str, Any]:
     """The manifest's ``session`` block, cut down to what is safe to seed.
 
     Only keys this module writes are restored — the durable settings and the
@@ -1968,7 +2023,8 @@ def forget_state(root: Path) -> None:
         manifest = root / "manifest.json"
         if manifest.exists():
             manifest.unlink()
-        (root / RESTORE_MARKER_NAME).unlink(missing_ok=True)
+        for marker in _restore_markers(root):
+            marker.unlink(missing_ok=True)
         for path in _metadata_files(root):
             path.unlink(missing_ok=True)
         frames_dir = root / "datasets"
@@ -1985,7 +2041,7 @@ class StoredDatasetExistsError(ValueError):
     """The recovery cache already holds a dataset of the requested name."""
 
 
-def _read_manifest_for_update(root: Path) -> dict:
+def _read_manifest_for_update(root: Path) -> dict[str, Any]:
     """The manifest a headless write adds to: a new one when none is stored.
 
     A manifest that exists but does not read, or that another version wrote,
@@ -2050,11 +2106,11 @@ def _manifest_update(root: Path):
             _remove_unreferenced(root, after, before - after, sweep=False)
 
 
-def _session_map(values: dict, key: str) -> dict:
+def _session_map(values: dict[str, Any], key: str) -> dict[str, Any]:
     return dict(_as_mapping(values.get(key) or {}))
 
 
-def _metadata_owners(manifest: dict) -> set[str]:
+def _metadata_owners(manifest: dict[str, Any]) -> set[str]:
     """The datasets the stored metadata tables belong to (``"name:grain"``)."""
     pointer = manifest.get("metadata")
     tables = pointer.get("tables") if isinstance(pointer, dict) else None
@@ -2064,7 +2120,7 @@ def _metadata_owners(manifest: dict) -> set[str]:
     }
 
 
-def _stored_tokens(manifest: dict, label: str) -> list[str]:
+def _stored_tokens(manifest: dict[str, Any], label: str) -> list[str]:
     """The store keys of the saved datasets the list shows as ``label``
     (ignoring case)."""
     aliases = _session_map(manifest["session"], DATASET_ALIASES_KEY)
@@ -2076,14 +2132,14 @@ def _stored_tokens(manifest: dict, label: str) -> list[str]:
 
 
 def store_dataset(
-    payload: dict,
+    payload: dict[str, Any],
     name: str,
     *,
     description: str | None = None,
     select: bool = True,
     replace: bool = False,
     keep_setup: bool = False,
-    trial_metadata: dict | None = None,
+    trial_metadata: dict[str, Any] | None = None,
     drop_trial_metadata: bool = False,
     root: Path | None = None,
 ) -> str:
@@ -2192,7 +2248,9 @@ def store_dataset(
 
 
 #: Session keys holding one entry per dataset, keyed by its store key: a
-#: removed dataset's entry goes with it, as ``wizard._remove_dataset`` drops it.
+#: removed dataset's entry goes with it, as ``wizard._remove_dataset`` drops
+#: it (which leaves an emptied table as ``{}``; `_manifest_base` reads that as
+#: no table).
 _PER_DATASET_SESSION_KEYS = (
     DATASET_ALIASES_KEY,
     DATASET_IDS_KEY,
@@ -2212,8 +2270,8 @@ _OPEN_DATASET_SESSION_KEYS = (
 
 
 def _stored_metadata_tables(
-    root: Path, manifest: dict, action: str, advice: str
-) -> dict:
+    root: Path, manifest: dict[str, Any], action: str, advice: str
+) -> dict[str, Any]:
     """The stored metadata tables, ``{dataset: {grain: payload}}``; a sidecar
     that does not read is an error naming what was not done (``action``) and
     what to do instead (``advice``)."""
@@ -2231,7 +2289,9 @@ def _stored_metadata_tables(
     return dict(_as_mapping(stored.get("datasets") or {}))
 
 
-def _write_metadata_tables(root: Path, manifest: dict, tables: dict, written) -> None:
+def _write_metadata_tables(
+    root: Path, manifest: dict[str, Any], tables: dict[str, Any], written
+) -> None:
     """Write ``tables`` to a new sidecar (listed in ``written``) and point the
     manifest at it, or drop the pointer when none is left; the old file goes
     once the manifest is swapped."""
@@ -2254,7 +2314,12 @@ def _write_metadata_tables(root: Path, manifest: dict, tables: dict, written) ->
 
 
 def _put_metadata_table(
-    root: Path, manifest: dict, token: str, grain: str, table: dict, written
+    root: Path,
+    manifest: dict[str, Any],
+    token: str,
+    grain: str,
+    table: dict[str, Any],
+    written,
 ) -> None:
     """Store ``table`` as ``token``'s ``grain`` table, keeping its others and
     every other dataset's."""
@@ -2269,7 +2334,7 @@ def _put_metadata_table(
 
 
 def _drop_metadata_table(
-    root: Path, manifest: dict, token: str, grain: str, written
+    root: Path, manifest: dict[str, Any], token: str, grain: str, written
 ) -> None:
     """Drop ``token``'s ``grain`` table, keeping its others and every other
     dataset's."""
@@ -2291,7 +2356,9 @@ def _drop_metadata_table(
     _write_metadata_tables(root, manifest, tables, written)
 
 
-def _drop_metadata_tables(root: Path, manifest: dict, token: str, written) -> None:
+def _drop_metadata_tables(
+    root: Path, manifest: dict[str, Any], token: str, written
+) -> None:
     """Write the stored metadata tables again without ``token``'s, to a new file
     (listed in ``written``); the old one goes once the manifest is swapped."""
     if token not in _metadata_owners(manifest):
@@ -2304,6 +2371,19 @@ def _drop_metadata_tables(root: Path, manifest: dict, token: str, written) -> No
     )
     tables.pop(token, None)
     _write_metadata_tables(root, manifest, tables, written)
+
+
+def _drop_dataset_entries(values: dict[str, Any], token: str) -> None:
+    """``token``'s entry out of each per-dataset session table, a table it
+    empties dropped as if never written (`_manifest_base` reads both alike)."""
+    for key in _PER_DATASET_SESSION_KEYS:
+        entries = _session_map(values, key)
+        if entries.pop(token, None) is None:
+            continue
+        if entries:
+            values[key] = entries
+        else:
+            values.pop(key, None)
 
 
 def remove_stored_dataset(name: str, *, root: Path | None = None) -> str:
@@ -2341,10 +2421,7 @@ def remove_stored_dataset(name: str, *, root: Path | None = None) -> str:
         if isinstance(counts, dict):
             counts.pop(token, None)
         values = manifest["session"]
-        for key in _PER_DATASET_SESSION_KEYS:
-            entries = _session_map(values, key)
-            if entries.pop(token, None) is not None:
-                values[key] = entries
+        _drop_dataset_entries(values, token)
         if values.get("data_source_choice") == token:
             for key in _OPEN_DATASET_SESSION_KEYS:
                 values.pop(key, None)
@@ -2355,7 +2432,7 @@ def remove_stored_dataset(name: str, *, root: Path | None = None) -> str:
     return token
 
 
-def _stored_dataset(manifest: dict, label: str) -> tuple[str, str]:
+def _stored_dataset(manifest: dict[str, Any], label: str) -> tuple[str, str]:
     """``(store key, shown name)`` of the saved dataset the list shows as
     ``label``, or :class:`StoredDatasetNotFoundError`."""
     tokens = _stored_tokens(manifest, label)
@@ -2432,7 +2509,9 @@ def _stored_multipart(root: Path, entry: Any) -> bool:
     return False
 
 
-def _annotation_owners(manifest: dict) -> tuple[dict, dict]:
+def _annotation_owners(
+    manifest: dict[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any]]:
     """The manifest's ``annotations`` value, as ``(payload, {owner: records})``.
 
     A value that is not an object holds no annotations, as
@@ -2445,7 +2524,7 @@ def _annotation_owners(manifest: dict) -> tuple[dict, dict]:
 
 def stored_annotations(
     name: str, *, root: Path | None = None
-) -> tuple[str, dict, bool]:
+) -> tuple[str, dict[tuple[str, ...], dict[str, object]], bool]:
     """A saved dataset's annotations, read from outside the app.
 
     Returns ``(shown name, store, multipart)``: the store as
@@ -2476,11 +2555,11 @@ def stored_annotations(
 
 def write_stored_annotations(
     name: str,
-    incoming: dict,
+    incoming: dict[tuple[str, ...], dict[str, object]],
     *,
     replace: bool = False,
     root: Path | None = None,
-) -> tuple[str, int, list, dict]:
+) -> tuple[str, int, list[tuple[str, ...]], dict[tuple[str, ...], dict[str, object]]]:
     """Write annotations into a saved dataset from outside the app.
 
     ``incoming`` is ``{reading key: given fields}``
@@ -2533,7 +2612,7 @@ def write_stored_annotations(
     return shown, len(known), unknown, after
 
 
-def _leave_dataset_values(values: dict, token: str) -> None:
+def _leave_dataset_values(values: dict[str, Any], token: str) -> None:
     """What leaving ``token`` does to the figure, done to the saved session
     since the app will not open it again: its recording setup comes off the
     ``global_*`` keys, which get back what they held before it
@@ -2595,31 +2674,24 @@ def restore_local_state(
     if session.get(_RESTORED_KEY):
         return False
     root = state_directory()
-    marker = root / RESTORE_MARKER_NAME
-    if marker.is_file():
-        # The last session that applied this cache never finished a run,
-        # and a restore that breaks the app breaks it before the Data page can
-        # offer a reset — so every launch would break again. Open
+    if _claim_restore(session, root):
+        # A session that applied this cache broke before its first run
+        # finished, and a restore that breaks the app breaks it before the Data
+        # page can offer a reset — so every launch would break again. Open
         # without it, once. The files stay, and saving is paused so this
         # session's (empty) state cannot overwrite them; the marker goes, so a
-        # reload tries again — one strike, because a tab closed mid-way through a
-        # slow first run leaves the marker too, and that must not cost the cache.
+        # reload tries again — one strike, because a tab closed mid-way through
+        # a slow first run can leave its marker too, and that must not cost the
+        # cache.
         session[_RESTORED_KEY] = True
         session[_RESTORE_SKIPPED_KEY] = True
         session[_PAUSED_KEY] = True
-        _unlink_quietly(marker)
         _LOGGER.warning(
             "The previous session never finished opening with the recovery cache "
             "at %s; opened without restoring it (the files are kept).",
             root,
         )
         return False
-    if (root / "manifest.json").is_file():
-        try:
-            marker.write_text(datetime.now().isoformat(timespec="seconds"), "utf-8")
-            session[_RESTORE_PENDING_KEY] = str(marker)
-        except OSError:
-            pass  # a cache we cannot write to simply goes without the breaker
 
     def protected_keys():
         protected = {"data_source_choice"} if protect_data_source else set()
@@ -2629,7 +2701,7 @@ def restore_local_state(
         return protected
 
     if not restore_state(session, root, skip_session_keys=protected_keys):
-        _finish_restore(session)
+        finish_restore(session)
         return False
     return restored_from_cache(session)
 
@@ -2705,8 +2777,122 @@ def _unlink_quietly(path: Path) -> None:
         _LOGGER.warning("Could not remove %s.", path)
 
 
-def _finish_restore(session) -> None:
-    """This session's restore held (or never happened): drop its marker."""
+def _claim_restore(session: MutableMapping[str, Any], root: Path) -> bool:
+    """Whether a session that applied the cache at ``root`` broke, its
+    markers then removed; otherwise, with a manifest to apply, this session's
+    own marker is written. Checked and written under the cache lock, so two
+    tabs opening at once each see the other's marker as at work."""
+    if not root.is_dir():
+        return False
+    try:
+        with _STATE_LOCK, _cache_file_lock(root):
+            now = time.time()
+            broken = [m for m in _restore_markers(root) if _marker_broke(m, now)]
+            for marker in broken:
+                _unlink_quietly(marker)
+            if broken or not (root / "manifest.json").is_file():
+                return bool(broken)
+            marker = root / f"{RESTORE_MARKER_NAME}.{secrets.token_hex(8)}"
+            _atomic_text(json.dumps({"pid": os.getpid(), "started": now}), marker)
+            session[_RESTORE_PENDING_KEY] = str(marker)
+    except OSError:
+        # A cache we cannot lock or write to goes without the breaker; the
+        # restore that follows reports why it cannot be read.
+        pass
+    return False
+
+
+def _restore_markers(root: Path) -> list[Path]:
+    """Every session's restore marker under ``root``."""
+    return sorted(
+        path for path in root.glob(f"{RESTORE_MARKER_NAME}*") if path.is_file()
+    )
+
+
+def _marker_broke(path: Path, now: float) -> bool:
+    """Whether the session that wrote ``path`` stopped before its first run
+    with the cache finished: its run raised (`abandon_restore`), its process
+    is gone, or it has run past `_RESTORE_RUN_TIMEOUT_S`. A marker that does
+    not read as one — an older build's, which held only a time — counts as
+    broken, as every marker did then."""
+    try:
+        record = json.loads(path.read_text("utf-8"))
+        pid = int(record["pid"])
+        started = float(record["started"])
+        crashed = record.get("crashed") is True
+    except (OSError, ValueError, TypeError, KeyError):
+        return True
+    return (
+        crashed
+        or not math.isfinite(started)
+        or abs(now - started) > _RESTORE_RUN_TIMEOUT_S  # a clock set back, too
+        or not _process_alive(pid)
+    )
+
+
+def _process_alive(pid: int) -> bool:
+    """Whether a process ``pid`` runs. On Windows, signal 0 would be Ctrl+C,
+    so the process is opened and its exit code read instead."""
+    if pid == os.getpid():
+        return True
+    if os.name == "nt":
+        return _windows_process_alive(pid)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True  # it runs, as another user
+    return True
+
+
+def _windows_process_alive(pid: int) -> bool:
+    """Whether Windows runs a process ``pid``: one it will not open for us
+    (another user's) counts as running."""
+    if sys.platform != "win32":
+        return True
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel32.GetExitCodeProcess.argtypes = (wintypes.HANDLE, wintypes.LPDWORD)
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    query_limited_information, still_active, access_denied = 0x1000, 259, 5
+    handle = kernel32.OpenProcess(query_limited_information, False, pid)
+    if not handle:
+        return ctypes.get_last_error() == access_denied
+    try:
+        code = wintypes.DWORD()
+        if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+            return True
+        return code.value == still_active
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def abandon_restore(session: MutableMapping[Any, Any]) -> None:
+    """This session's first run with the cache raised: mark its marker, so
+    the next session opens without the cache though this server still runs.
+    Nothing to do once the run that applied it has finished."""
+    marker = session.get(_RESTORE_PENDING_KEY)
+    if not marker:
+        return
+    path = Path(marker)
+    try:
+        record = json.loads(path.read_text("utf-8"))
+        _atomic_text(json.dumps({**record, "crashed": True}), path)
+    except (OSError, ValueError, TypeError):
+        _LOGGER.warning("Could not mark %s as a broken restore.", path)
+
+
+def finish_restore(session: MutableMapping[Any, Any]) -> None:
+    """This session's restore held (or never happened): drop its marker.
+    `crash_report.run_app` calls it when a run ends without an error, on
+    every path, early returns included. A stopped run counts as clean, so a
+    tab closed on a hang that still calls Streamlit clears its marker; one
+    that never does is left to the timeout."""
     marker = session.pop(_RESTORE_PENDING_KEY, None)
     if marker:
         _unlink_quietly(Path(marker))
@@ -2721,7 +2907,7 @@ def consume_restore_skipped(session) -> bool:
     return bool(session.pop(_RESTORE_SKIPPED_KEY, False))
 
 
-def restored_summary(session) -> dict:
+def restored_summary(session) -> dict[str, Any]:
     """How much of *what* this session got back from the cache, by kind.
 
     ``{"datasets": n, "annotations": n, "designs": n, "metadata": n}`` — what
@@ -2824,9 +3010,9 @@ def clear_saved_work(session) -> bool:
     return removed
 
 
-def _cache_files(root: Path) -> list:
+def _cache_files(root: Path) -> list[Any]:
     """The files this module owns under ``root`` (mirrors forget_state)."""
-    files = [root / "manifest.json", root / RESTORE_MARKER_NAME, *_metadata_files(root)]
+    files = [root / "manifest.json", *_restore_markers(root), *_metadata_files(root)]
     frames_dir = root / "datasets"
     if frames_dir.is_dir():
         files.extend(sorted(frames_dir.glob("*.parquet")))
@@ -2847,8 +3033,8 @@ def cache_status(
     root: Path | None = None,
     *,
     url: str = "",
-    environ: dict | None = None,
-) -> dict:
+    environ: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Describe the on-device recovery cache — the whole read-only surface.
 
     Streamlit-free on purpose: the same dict backs the in-app panel, the
@@ -2957,7 +3143,7 @@ def cache_status(
     return status
 
 
-def _metadata_file_problem(root: Path, pointer: dict) -> str:
+def _metadata_file_problem(root: Path, pointer: dict[str, Any]) -> str:
     """Why the manifest's metadata tables cannot restore, by a ``stat``; ``""``
     when nothing is wrong that one can see (a corrupt file shows only when the
     app reads it, as for datasets)."""
@@ -2970,7 +3156,7 @@ def _metadata_file_problem(root: Path, pointer: dict) -> str:
     return ""
 
 
-def _entry_bytes(root: Path, entry: dict) -> int:
+def _entry_bytes(root: Path, entry: dict[str, Any]) -> int:
     """The bytes of a sound entry's files, a ``stat`` each."""
     total = 0
     for relative in _entry_files(entry):
@@ -3000,7 +3186,7 @@ def save_local_state(session, url: str) -> bool:
     # Reaching the epilogue means this run rendered, so a restore it
     # applied is not the kind that breaks the app — before any early return, since
     # a paused save still ran to here.
-    _finish_restore(session)
+    finish_restore(session)
     if not persistence_enabled(url) or persistence_paused(session):
         return False
     try:

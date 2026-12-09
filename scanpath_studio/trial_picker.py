@@ -13,6 +13,7 @@ import threading
 import weakref
 from collections import deque
 from collections.abc import Callable, Iterable
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -290,13 +291,13 @@ def _build_combo_options_cached(
     return combos, combo_labels, label_to_combo
 
 
-_TRIAL_INDICES: dict = {}
+_TRIAL_INDICES: dict[int, Any] = {}
 _TRIAL_INDEX_LOCK = threading.Lock()
 #: Entries whose source frame was collected, as ``(identity, ref)``. A weakref
 #: callback can run during garbage collection while this thread holds the
 #: lock, so it only queues here (``deque.append`` is atomic) and code holding
 #: the lock drops them.
-_RELEASED_INDICES: deque = deque()
+_RELEASED_INDICES: deque[Any] = deque()
 
 
 def _drop_released_indices() -> None:
@@ -687,7 +688,7 @@ def _trial_level_columns_from_frame(
     return discovered
 
 
-def _single_valued_columns(grouped, columns: list) -> list:
+def _single_valued_columns(grouped, columns: list[str]) -> list[str]:
     """The ``columns`` with at most one value in every group, a missing cell
     counting as a value. One pass over all of them; nested/list-like event
     payloads fail it, and are then left out one column at a time."""
@@ -955,7 +956,7 @@ def sort_trial_options(
     return ranked + unranked
 
 
-def _series_lookup(series: pd.Series) -> dict:
+def _series_lookup(series: pd.Series) -> dict[str, Any]:
     """``series`` as a dict — through lists, which on a pandas-3 string index
     is several times faster than ``Series.to_dict``; the picker builds one for
     every trial in the pool on every rerun."""
@@ -1923,7 +1924,7 @@ def compute_trial_stats(
     )
 
 
-def safe_summary(series: pd.Series) -> dict:
+def safe_summary(series: pd.Series) -> dict[str, Any]:
     """Compute summary statistics for a series, handling empty data."""
     if series.empty:
         nan_val = float("nan")
@@ -2065,7 +2066,7 @@ def build_comparison_options(
     uniq = combos.drop_duplicates(subset=["participant_id", "trial_id"])
 
     foreign_store = store_for_prefix("cmp") if cross_dataset else None
-    rows: list[dict] = []
+    rows: list[dict[str, Any]] = []
     for row in uniq.itertuples():
         if (
             not include_primary
@@ -2176,7 +2177,7 @@ def qualified_participant(dataset: str, participant: str) -> str:
 
 def align_compare_columns(
     a: pd.DataFrame, b: pd.DataFrame
-) -> tuple[pd.DataFrame, pd.DataFrame, frozenset]:
+) -> tuple[pd.DataFrame, pd.DataFrame, frozenset[Any]]:
     """Reindex two frames onto their column **union**, and report shared numerics.
 
     A bare ``pd.concat`` of frames with disjoint columns warns and churns dtypes

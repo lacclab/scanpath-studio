@@ -266,11 +266,11 @@ def begin(
         return task
 
 
-def activate(task: Task) -> contextvars.Token:
+def activate(task: Task) -> contextvars.Token[Task | None]:
     return _ACTIVE.set(task)
 
 
-def deactivate(token: contextvars.Token) -> None:
+def deactivate(token: contextvars.Token[Task | None]) -> None:
     _ACTIVE.reset(token)
 
 

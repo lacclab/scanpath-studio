@@ -171,11 +171,28 @@ class TestEachTrialPlots:
         names = [trace.name for trace in api.plot_scanpath(*mixed, "p", "both").data]
         assert "words" in names and "saccades" in names
 
-    def test_the_replay_and_the_comparison_say_they_need_fixations(self, mixed):
+    def test_the_replay_and_scanpath_a_need_fixations(self, mixed):
         with pytest.raises(ValueError, match="no fixations to replay"):
             api.animate_scanpath(*mixed, "p", "words_only")
-        with pytest.raises(ValueError, match="each trial needs fixations"):
-            api.compare_scanpaths(*mixed, ("p", "both"), ("p", "words_only"))
+        with pytest.raises(ValueError, match="scanpath A needs fixations"):
+            api.compare_scanpaths(*mixed, ("p", "words_only"), ("p", "both"))
+
+    def test_a_words_only_b_is_drawn_without_a_scanpath(self, mixed, caplog):
+        """B's pool is every reading any table has, so a B with words alone is
+        drawn: its word boxes, and no trace of a scanpath."""
+        with caplog.at_level("WARNING", logger="scanpath_studio.api"):
+            fig = api.compare_scanpaths(
+                *mixed, ("p", "both"), ("p", "words_only"), layout="side_by_side"
+            )
+        assert "has no fixations" in caplog.text
+        # B's panel holds its word box and nothing else; A's has its scanpath.
+        assert [t.name for t in fig.data if t.xaxis == "x2"] == ["words"]
+        assert any(t.name != "words" for t in fig.data if t.xaxis == "x")
+
+    def test_a_replay_with_a_words_only_b_replays_a_with_a_warning(self, mixed):
+        with pytest.warns(UserWarning, match="only scanpath A is replayed"):
+            fig = api.animate_scanpath(*mixed, "p", "both", trial_b=("p", "words_only"))
+        assert fig.frames
 
 
 class TestStimulusLevelWords:

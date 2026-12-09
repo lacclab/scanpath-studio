@@ -20,7 +20,7 @@ from __future__ import annotations
 import pytest
 
 from scanpath_studio import controls
-from tests.conftest import APP_SCRIPT, editor_key
+from tests.conftest import APP_SCRIPT, editor_key, saved_keys
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -96,23 +96,6 @@ _NOT_VALUE_HOLDERS = {
 }
 
 
-def _saved_keys() -> frozenset[str]:
-    """Every key a user gets back: a share link, a settings file, the recovery
-    cache, a link's seeded selection, or a pinned viz default."""
-    from scanpath_studio import persistence, session_keys
-
-    return (
-        session_keys.LINK_STATE_KEYS
-        | session_keys.SETTINGS_FILE_STATE_KEYS
-        | persistence._SESSION_KEYS
-        | session_keys.URL_SEEDED_STATE_KEYS
-        | set(controls._VIZ_WIDGET_DEFAULTS)
-        | {"global_marker_size_range"}
-    ) - {
-        "global_stimulus_image_upload"
-    }  # The file picker supplies a separately stored image.
-
-
 def _saved_widgets():
     """``(where, keys)`` for each call, in every module, whose ``key=``
     can name a saved key: a Streamlit widget or a helper that draws one.
@@ -130,7 +113,7 @@ def _saved_widgets():
 
     import scanpath_studio
 
-    saved = _saved_keys()
+    saved = saved_keys()
     package = Path(scanpath_studio.__file__).parent
     for info in pkgutil.iter_modules([str(package)]):
         tree = ast.parse((package / f"{info.name}.py").read_text(encoding="utf-8"))
@@ -323,7 +306,6 @@ def test_seeded_highlight_column_follows_the_dataset(monkeypatch):
     import pandas as pd
     import streamlit
 
-    from scanpath_studio import controls
     from scanpath_studio.constants import DEMO_CHOICE
 
     fixations = pd.DataFrame({"x": [1.0], "y": [2.0], "duration_ms": [200.0]})

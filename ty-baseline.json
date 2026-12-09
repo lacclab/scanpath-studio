@@ -1257,18 +1257,6 @@
         "lineCount": 4
       },
       {
-        "rule": "unsound-assignment",
-        "startColumn": 14,
-        "endColumn": 51,
-        "lineCount": 1
-      },
-      {
-        "rule": "unsound-assignment",
-        "startColumn": 18,
-        "endColumn": 67,
-        "lineCount": 1
-      },
-      {
         "rule": "invalid-assignment",
         "startColumn": 21,
         "endColumn": 13,
@@ -1592,12 +1580,6 @@
         "rule": "unsound-return",
         "startColumn": 11,
         "endColumn": 48,
-        "lineCount": 1
-      },
-      {
-        "rule": "unsound-return",
-        "startColumn": 11,
-        "endColumn": 56,
         "lineCount": 1
       },
       {
@@ -5691,12 +5673,6 @@
         "lineCount": 1
       },
       {
-        "rule": "unsound-return",
-        "startColumn": 11,
-        "endColumn": 52,
-        "lineCount": 1
-      },
-      {
         "rule": "missing-type-argument",
         "startColumn": 63,
         "endColumn": 66,
@@ -5956,12 +5932,6 @@
         "rule": "unsound-return",
         "startColumn": 11,
         "endColumn": 42,
-        "lineCount": 1
-      },
-      {
-        "rule": "invalid-argument-type",
-        "startColumn": 40,
-        "endColumn": 80,
         "lineCount": 1
       }
     ],

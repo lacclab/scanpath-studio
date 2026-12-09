@@ -36,7 +36,7 @@ from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import TYPE_CHECKING, Any, assert_never
+from typing import TYPE_CHECKING, Any, assert_never, cast
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -2021,8 +2021,8 @@ def _matching_trials(
 
 
 def _resolve_trial(
-    words: pd.DataFrame,
-    fixations: pd.DataFrame,
+    words: pd.DataFrame | None,
+    fixations: pd.DataFrame | None,
     participant: str | None,
     trial: str | None,
     *,
@@ -3173,6 +3173,9 @@ def animate_scanpath(
         trial_b: B's ``(participant, trial)``. It is looked up in ``words_b`` /
             ``fixations_b`` when they are given, else in ``words`` / ``fixations``, as
             [`compare_scanpaths`][scanpath_studio.api.compare_scanpaths] takes it.
+            An id those frames lack raises. A reading with neither fixations nor
+            timestamped samples to replay leaves A's replay alone, with a
+            ``UserWarning``.
         dataset_b: The name of B's dataset, when it is another one. The pair is then
             checked as an overlay, and B's participant IDs are prefixed with it, so a
             hover says which dataset the participant is from.
@@ -3405,16 +3408,16 @@ def animate_scanpath(
             f"participant={pid!r}, trial={tid!r} has no fixations to replay. "
             "Enable raw gaze with recorded timestamps and screen positions."
         )
-    if (
-        trial_samples_b is not None
-        and not trial_samples_b.empty
-        and (fixations_b is None or fixations_b.empty)
-        and timed_b is None
-    ):
-        raise ValueError(
-            "Scanpath B has no fixations to replay. Enable raw gaze with recorded "
-            "timestamps and screen positions for its selected reading."
+    if wants_b and (fixations_b is None or fixations_b.empty) and timed_b is None:
+        # As the app does: a B with nothing to replay leaves A's replay alone,
+        # with a warning rather than an error, so a batch over pairs runs on.
+        warnings.warn(
+            "Scanpath B has no fixations or visible timed samples here, so only "
+            "scanpath A is replayed. Pass raw_gaze with recorded timestamps and "
+            "screen positions to replay B's samples.",
+            stacklevel=2,
         )
+        words_b = fixations_b = trial_samples_b = None
     if not show_events and timed_a is None and timed_b is None:
         raise ValueError(
             "show_fixations=False and show_saccades=False leave nothing to replay without timestamped raw gaze."
@@ -3562,9 +3565,18 @@ def _second_reading(
             )
         pid_b, tid_b = (str(value) for value in pairs.iloc[0])
     else:
-        pid_b, tid_b = str(trial_b[0]), str(trial_b[1])
         words_b = words if words_b is None else words_b
         fixations_b = fixations if fixations_b is None else fixations_b
+        # B is looked up as `compare_scanpaths` looks it up: an id B's frames
+        # do not have is refused by name; a reading they have without
+        # fixations is B's, and the caller decides what to draw of it.
+        pid_b, tid_b = _resolve_trial(
+            words_b,
+            fixations_b,
+            str(trial_b[0]),
+            str(trial_b[1]),
+            raw_gaze=raw_gaze,
+        )
 
     def one_reading(frame: pd.DataFrame | None, label: str) -> pd.DataFrame | None:
         # `extract_part` masks afresh, as `_select_trial` slices A. Not
@@ -3579,15 +3591,6 @@ def _second_reading(
     if trial_fix_b is not None:
         trial_fix_b = _data.with_onset_provenance(trial_fix_b)
     samples_b = _compare_raw_gaze(raw_gaze, pid_b, tid_b, None)
-    if (
-        trial_b is not None
-        and (trial_fix_b is None or trial_fix_b.empty)
-        and samples_b.empty
-    ):
-        raise ValueError(
-            f"No fixations for the second scanpath participant={pid_b!r}, "
-            f"trial={tid_b!r}. list_trials() shows what the frames contain."
-        )
     catalog = part_catalog(trial_words_b, trial_fix_b, samples_b)
     if catalog.empty:
         if screen_b is not None:
@@ -3940,6 +3943,10 @@ def compare_scanpaths(
     every screen is its own coordinate space, so pooling them would draw saccades across
     page boundaries. ``list_parts()`` lists the screens.
 
+    **A B without fixations.** B may be any reading ``list_trials`` lists: one only
+    the words or the raw gaze has is drawn without a scanpath (its word boxes and
+    samples), with a logged warning. Scanpath A needs fixations.
+
     **Two datasets.** ``words_b`` / ``fixations_b`` draw B from a *different* dataset.
     Two datasets can hold the same ``(participant_id, trial_id)``, so B's participant
     IDs are prefixed with ``dataset_b`` inside the merged frames. Without that, the
@@ -3991,14 +3998,16 @@ def compare_scanpaths(
             in [`plot_scanpath`][scanpath_studio.api.plot_scanpath].
         screen_b: B's screen, looked up in B's own frames, so it may be a later page or
             another dataset's.
-        words_b: B's words frame, to draw B from another dataset.
+        words_b: B's words frame, to draw B from another dataset. A table of B's
+            dataset that is not passed is empty, never A's.
         fixations_b: B's fixations frame, likewise.
         dataset_b: The name B's participant IDs are prefixed with.
         raw_gaze: Samples from [`load_raw_gaze`][scanpath_studio.api.load_raw_gaze],
             drawn under each reading's scanpath in its color. It serves both readings of
             one dataset; across datasets it is A's. Passing it turns the layer on;
             ``show_raw_gaze=False`` keeps it off.
-        raw_gaze_b: B's samples, across datasets.
+        raw_gaze_b: B's samples, across datasets. Alone, they are B's whole
+            dataset: a samples-only recording, drawn without a scanpath.
         layout: ``"overlay"``, ``"side_by_side"`` or ``"stacked"``, in any
             spelling the app's menu or a link takes (``"side-by-side"``,
             ``"Side by side"``).
@@ -4057,6 +4066,7 @@ def compare_scanpaths(
     from .experimental_setup import IncomparableScreensError, setups_comparable
     from .trial_picker import (
         align_compare_columns,
+        qualified_participant,
         qualify_for_compare,
         self_compare_participant,
         separate_self_compare,
@@ -4076,7 +4086,10 @@ def compare_scanpaths(
             "detect fixations from gaze samples; draw each reading's samples with "
             "plot_scanpath(..., raw_gaze=...)."
         )
-    cross_dataset = words_b is not None or fixations_b is not None
+    # B's samples alone are a dataset of their own, as in `animate_scanpath`.
+    cross_dataset = (
+        words_b is not None or fixations_b is not None or raw_gaze_b is not None
+    )
     # A's names name the figure's text and its options; every frame,
     # A's or B's, is processed under the internal names.
     carried = {
@@ -4099,8 +4112,24 @@ def compare_scanpaths(
         _cn.to_canonical_frame(frame)
         for frame in (words, fixations, words_b, fixations_b)
     )
-    words_b = words if words_b is None else words_b
-    fixations_b = fixations if fixations_b is None else fixations_b
+    # A table B's dataset does not have is empty, never A's: B's ids are
+    # another corpus' and would name A's rows.
+    b_words = cast(
+        "pd.DataFrame",
+        words
+        if not cross_dataset
+        else _data.empty_words_frame()
+        if words_b is None
+        else words_b,
+    )
+    b_fixations = cast(
+        "pd.DataFrame",
+        fixations
+        if not cross_dataset
+        else _data.empty_fixations_frame()
+        if fixations_b is None
+        else fixations_b,
+    )
     if raw_gaze is not None:
         raw_gaze = _require_normalized(raw_gaze, "raw_gaze")
     if raw_gaze_b is not None:
@@ -4132,8 +4161,8 @@ def compare_scanpaths(
         positions_needed=_draws_positions(fields),
     )
     trial_words_b, trial_fix_b, pid_b, tid_b, selected_b = _select_part(
-        words_b,
-        fixations_b,
+        b_words,
+        b_fixations,
         str(pid_b),
         str(tid_b),
         screen_b,
@@ -4144,14 +4173,22 @@ def compare_scanpaths(
     )
     trial_raw_a = _compare_raw_gaze(raw_gaze, pid_a, tid_a, selected_a)
     trial_raw_b = _compare_raw_gaze(raw_gaze_b, pid_b, tid_b, selected_b)
-    for frame, (pid, tid) in ((trial_fix_a, trial_a), (trial_fix_b, trial_b)):
-        if frame.empty:
-            raise ValueError(
-                f"No fixations for participant={pid!r}, trial={tid!r}: a "
-                "comparison draws two scanpaths, so each trial needs fixations. "
-                "list_trials() also lists the trials only the words or the raw "
-                "gaze has; draw one of those with plot_scanpath()."
-            )
+    if trial_fix_a.empty:
+        raise ValueError(
+            f"No fixations for participant={pid_a!r}, trial={tid_a!r}: scanpath A "
+            "needs fixations to compare. list_trials() also lists the trials only "
+            "the words or the raw gaze has; draw one of those with plot_scanpath(), "
+            "or pass it as trial_b."
+        )
+    if trial_fix_b.empty:
+        # B is listed because its words or samples have it (`list_trials`), so
+        # it is drawn without a scanpath, as the app draws it.
+        logging.getLogger(__name__).warning(
+            "compare_scanpaths: scanpath B (participant=%r, trial=%r) has no "
+            "fixations, so only its word boxes and samples are drawn.",
+            pid_b,
+            tid_b,
+        )
     # Either reading may carry the column (two corpora need not share them), so
     # it is looked for across both.
     _check_column_options(
@@ -4237,11 +4274,7 @@ def compare_scanpaths(
         trial_words_b = qualify_for_compare(trial_words_b, dataset_b)
         trial_fix_b = qualify_for_compare(trial_fix_b, dataset_b)
         trial_raw_b = qualify_for_compare(trial_raw_b, dataset_b)
-        figure_pid_b = (
-            str(trial_fix_b["participant_id"].iloc[0])
-            if not trial_fix_b.empty
-            else pid_b
-        )
+        figure_pid_b = qualified_participant(dataset_b, pid_b)
     fix_index_range = _requested_window(fix_index_range)
     requested_b = comparison_window(fix_index_range_b)
     b_window = fix_index_range if requested_b is None else requested_b
@@ -4307,7 +4340,7 @@ def compare_scanpaths(
             illustration_reasons(
                 settings,
                 static=False,
-                synthetic=is_authored(words, fixations, words_b, fixations_b),
+                synthetic=is_authored(words, fixations, b_words, b_fixations),
             ),
         )
     if raw_gaze is not None or raw_gaze_b is not None:

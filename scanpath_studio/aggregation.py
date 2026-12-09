@@ -262,10 +262,16 @@ def text_screen_options(frame: pd.DataFrame, text_col: str, text_id) -> list[str
     return [str(value) for value in sub[SCREEN_ID].astype(str).unique()]
 
 
+#: ``version=`` for every reading of the text, whatever words each saw.
+ALL_READINGS = object()
+_READING = ["participant_id", "trial_id"]
+
+
 def _text_subset(
-    frame: pd.DataFrame, text_col: str, text_id, screen_id=None
+    frame: pd.DataFrame, text_col: str, text_id, screen_id=None, version=None
 ) -> pd.DataFrame:
-    """One text's rows, scoped to **one screen** when the frame has screens.
+    """One text's rows, scoped to **one screen** when the frame has screens,
+    and to **one word version** when its readers saw different words.
 
     ``word_id`` is unique only *within* a screen (which is why
     :func:`multipart.grouping_columns` appends ``screen_id``), so a per-text
@@ -278,7 +284,30 @@ def _text_subset(
     that names no screen gets a coherent single-screen answer rather than a
     silently pooled one. Frames without screen identity ignore the argument
     entirely, which is every dataset that is not multipart.
+
+    A word id is one word only among readers who saw the same words: an answer
+    order drawn per reader, or feedback on the reader's own answer, puts
+    another word under it. ``version`` names the readings of one
+    :func:`word_versions` entry; ``None`` scopes to the version most readings
+    saw, and :data:`ALL_READINGS` keeps every reading.
     """
+    sub = _text_screen_rows(frame, text_col, text_id, screen_id)
+    if version is ALL_READINGS or screen_id is _ALL_SCREENS:
+        return sub
+    if version is None:
+        versions = _word_versions(sub)
+        if not versions:
+            return sub
+        version = versions[0]
+    if not set(_READING) <= set(sub.columns):
+        return sub
+    return sub[pd.MultiIndex.from_frame(sub[_READING]).isin(list(version))]
+
+
+def _text_screen_rows(
+    frame: pd.DataFrame, text_col: str, text_id, screen_id=None
+) -> pd.DataFrame:
+    """One text's rows on one screen (see :func:`_text_subset`)."""
     if frame is None or frame.empty:
         return pd.DataFrame()
     sub = frame
@@ -294,6 +323,65 @@ def _text_subset(
     else:
         wanted = str(screen_id)
     return sub[screens == wanted]
+
+
+def word_versions(
+    words: pd.DataFrame, text_col: str, text_id, screen_id=None
+) -> list[tuple[tuple, ...]]:
+    """The readings of one text's screen, grouped by the words they saw.
+
+    Readings split only where they disagree: a word id that shows one word to
+    some readers and another word to others. Each entry is the
+    ``(participant_id, trial_id)`` readings of one version, the one most
+    readings saw first (ties by the first reading). Empty when every reading
+    saw the same word under each id, which is every text whose stimulus does
+    not vary by reader.
+    """
+    return _word_versions(_text_screen_rows(words, text_col, text_id, screen_id))
+
+
+def _word_versions(sub: pd.DataFrame) -> list[tuple[tuple, ...]]:
+    if sub.empty or not {*_READING, "word_id", "text"} <= set(sub.columns):
+        return []
+    shown = sub[[*_READING, "word_id"]].assign(
+        _word=sub["text"].astype("string").str.strip()
+    )
+    # A blank cell shows no word, so it disagrees with none.
+    shown = shown[shown["_word"].fillna("").ne("") & shown["word_id"].notna()]
+    shown = shown.drop_duplicates([*_READING, "word_id"])
+    words_per_id = shown.groupby("word_id")["_word"].nunique()
+    disputed = words_per_id.index[words_per_id > 1]
+    if disputed.empty:
+        return []
+    seen: dict[tuple, dict] = {}
+    for *key, word_id, word in shown[shown["word_id"].isin(disputed)].itertuples(
+        index=False, name=None
+    ):
+        seen.setdefault(tuple(key), {})[word_id] = word
+    order = list(sub[_READING].drop_duplicates().itertuples(index=False, name=None))
+    # Readings showing the most disputed words found the versions; one
+    # missing a word there joins the largest version it contradicts nowhere.
+    position = {key: i for i, key in enumerate(order)}
+    founders = sorted(order, key=lambda key: (-len(seen.get(key, {})), position[key]))
+    versions: list[tuple[dict, list[tuple]]] = []
+    for key in founders:
+        shows = seen.get(key, {})
+        fits = [
+            (words, members)
+            for words, members in versions
+            if all(words.get(w, word) == word for w, word in shows.items())
+        ]
+        if fits:
+            words, members = max(fits, key=lambda fit: len(fit[1]))
+            words.update(shows)
+            members.append(key)
+        else:
+            versions.append((dict(shows), [key]))
+    ranked = sorted(
+        (sorted(members, key=position.__getitem__) for _words, members in versions),
+        key=lambda members: (-len(members), position[members[0]]),
+    )
+    return [tuple(readings) for readings in ranked]
 
 
 def _first_screen(sub: pd.DataFrame, screens: pd.Series) -> str | None:
@@ -403,9 +491,10 @@ def reading_word_contributions(
     *,
     normalize: bool = False,
     screen_id=None,
+    version=None,
 ) -> pd.DataFrame:
     """Each recorded word observation, including readings with a missing measure."""
-    sub = _text_subset(words, text_col, text_id, screen_id)
+    sub = _text_subset(words, text_col, text_id, screen_id, version)
     return _word_observations(sub, measure, normalize, include_source=True)
 
 
@@ -440,15 +529,16 @@ def per_reader_word_measure(
     agg: str = "mean",
     normalize: bool = False,
     screen_id=None,
+    version=None,
 ) -> pd.DataFrame:
     """Tidy ``[participant_id, word_id, value, word_text]`` for one text.
 
     One row per (reader, word). ``agg`` collapses any repeated readings; values
     are optionally z-scored within reader first. ``screen_id`` picks the
-    screen on a multipart text — see :func:`_text_subset` for why there is no
-    "all screens".
+    screen on a multipart text and ``version`` the word version — see
+    :func:`_text_subset` for why there is no "all screens".
     """
-    sub = _text_subset(words, text_col, text_id, screen_id)
+    sub = _text_subset(words, text_col, text_id, screen_id, version)
     return _reader_word_aggregate(sub, measure, agg, normalize)
 
 
@@ -475,15 +565,18 @@ def cohort_word_profile(
     normalize: bool = False,
     min_readers: int = 1,
     screen_id=None,
+    version=None,
 ) -> pd.DataFrame:
     """Per-word cohort centre + spread band across readers.
 
     Returns ``[word_id, value, lo, hi, n, enough, word_text]`` where ``value`` is
     the ``agg`` across readers of each reader's per-word value, ``lo``/``hi`` the
     ``spread`` band, ``n`` the contributing reader count and ``enough`` the
-    min-readers guard.
+    min-readers guard. Readers are pooled within one word version
+    (``version``, see :func:`_text_subset`), so a word's value and text are
+    one word's.
     """
-    sub = _text_subset(words, text_col, text_id, screen_id)
+    sub = _text_subset(words, text_col, text_id, screen_id, version)
     per = _reader_word_aggregate(sub, measure, agg, normalize)
     cols = ["word_id", "value", "lo", "hi", "n", "enough", "word_text"]
     if "word_id" not in sub or measure.column not in sub:
@@ -527,10 +620,13 @@ def cohort_word_profile(
 
 
 def stimulus_revisions(
-    words: pd.DataFrame, text_col: str, text_id, screen_id=None
+    words: pd.DataFrame, text_col: str, text_id, screen_id=None, version=None
 ) -> dict:
-    """Readings sharing word IDs, text and placement to within one screen pixel."""
-    sub = _text_subset(words, text_col, text_id, screen_id)
+    """Readings sharing word IDs, text and placement to within one screen pixel,
+    among every reading, or among those of one word ``version``
+    (see :func:`_text_subset`)."""
+    version = ALL_READINGS if version is None else version
+    sub = _text_subset(words, text_col, text_id, screen_id, version)
     if not {"participant_id", "trial_id", "word_id"} <= set(sub) or sub.empty:
         return {}
     coordinates = [c for c in ("x", "y", "width", "height") if c in sub]
@@ -567,6 +663,7 @@ def word_box_aggregate(
     agg: str = "mean",
     screen_id=None,
     readings=None,
+    version=None,
 ) -> pd.DataFrame:
     """One-row-per-word frame: word-box geometry + a ``value`` column = the
     ``measure`` aggregated across readers (the stimulus tint).
@@ -575,9 +672,13 @@ def word_box_aggregate(
     participant/trial so it feeds straight into ``plots.make_scanpath_figure``'s
     words-only path. One screen only: the boxes are measured against
     their own screen's origin, so two screens' geometry would draw on top of each
-    other however the values were keyed.
+    other however the values were keyed. ``readings`` picks the readings of
+    one stimulus revision (:func:`stimulus_revisions`), which saw one word
+    version; without them ``version`` picks it (see :func:`_text_subset`).
     """
-    sub = _text_subset(words, text_col, text_id, screen_id)
+    if readings is not None and version is None:
+        version = ALL_READINGS
+    sub = _text_subset(words, text_col, text_id, screen_id, version)
     if readings is not None:
         sub = sub[
             pd.MultiIndex.from_frame(sub[["participant_id", "trial_id"]]).isin(readings)
@@ -610,6 +711,7 @@ def word_measure_vs_feature(
     agg: str = "mean",
     normalize: bool = False,
     screen_id=None,
+    version=None,
 ) -> pd.DataFrame:
     """Per-word ``[word_id, value, feature, word_text]`` for a measure vs a
     bundled linguistic feature. ``value`` is the cross-reader aggregate;
@@ -622,8 +724,9 @@ def word_measure_vs_feature(
         agg=agg,
         normalize=normalize,
         screen_id=screen_id,
+        version=version,
     )
-    sub = _text_subset(words, text_col, text_id, screen_id)
+    sub = _text_subset(words, text_col, text_id, screen_id, version)
     if per.empty or feature_col not in sub.columns:
         return pd.DataFrame(columns=["word_id", "value", "feature", "word_text"])
     center_agg = {"value": ("value", lambda s: aggregate_value(s.to_numpy(), agg))}
@@ -659,8 +762,10 @@ def word_rate_profile(
     *,
     min_readers: int = 1,
     screen_id=None,
+    version=None,
 ) -> pd.DataFrame:
-    """Per-word skip / regression-in rates across readers.
+    """Per-word skip / regression-in rates across readers, within one word
+    version (see :func:`_text_subset`).
 
     Returns ``[word_id, skip_rate, regression_in_rate, n_skip, n_regression_in,
     enough_skip, enough_regression_in, word_text]``. Each rate has its own
@@ -669,7 +774,7 @@ def word_rate_profile(
     applies ``min_readers`` to that count alone, since a dataset can record
     skips for every word and regressions only for the ones read in first pass.
     """
-    sub = _text_subset(words, text_col, text_id, screen_id)
+    sub = _text_subset(words, text_col, text_id, screen_id, version)
     cols = ["word_id", *RATE_SERIES_COLUMNS, "word_text"]
     if sub.empty or "word_id" not in sub.columns:
         return pd.DataFrame(columns=cols)
@@ -1712,6 +1817,31 @@ def _shared_screen(words: pd.DataFrame, text_col: str, text_id, screen_id):
     return options[0] if options else None
 
 
+def two_group_rows(
+    words: pd.DataFrame, spec_a: Mapping, spec_b: Mapping
+) -> pd.DataFrame:
+    """The rows of either cohort of a two-group comparison: what its text,
+    screen and word version are chosen from, in the app and on replay."""
+    rows = pd.concat([apply_group(words, spec_a), apply_group(words, spec_b)])
+    return rows[~rows.index.duplicated()]
+
+
+def _shared_version(
+    words: pd.DataFrame, text_col: str, text_id, screen_id, version, specs
+):
+    """The one word version both cohorts of a word comparison describe,
+    resolved over both cohorts' rows before the split, as
+    :func:`_shared_screen` resolves the screen: each cohort's own most-read
+    version could be another, and a version only readers outside both
+    cohorts saw would leave them nothing."""
+    if version is not None:
+        return version
+    versions = word_versions(
+        two_group_rows(words, *specs), text_col, text_id, screen_id
+    )
+    return versions[0] if versions else ALL_READINGS
+
+
 def distinct_group_labels(label_a: str, label_b: str) -> tuple[str, str]:
     """The two cohorts' labels, told apart when they read the same.
 
@@ -1760,15 +1890,19 @@ def group_word_difference(
     agg: str = "mean",
     min_readers: int = 1,
     screen_id=None,
+    version=None,
 ) -> pd.DataFrame:
     """Per-word A−B difference profile for one text.
 
     On multipart data both cohorts describe ``screen_id`` — the text's first
-    screen when it is ``None``. Returns
+    screen when it is ``None`` — and both one word ``version``. Returns
     ``[word_id, a, b, diff, n_a, n_b, enough, word_text]``.
     """
     cols = ["word_id", "a", "b", "diff", "n_a", "n_b", "enough", "word_text"]
     screen_id = _shared_screen(words, text_col, text_id, screen_id)
+    version = _shared_version(
+        words, text_col, text_id, screen_id, version, (spec_a, spec_b)
+    )
     pa = cohort_word_profile(
         apply_group(words, spec_a),
         text_col,
@@ -1777,6 +1911,7 @@ def group_word_difference(
         agg=agg,
         min_readers=min_readers,
         screen_id=screen_id,
+        version=version,
     )
     pb = cohort_word_profile(
         apply_group(words, spec_b),
@@ -1786,6 +1921,7 @@ def group_word_difference(
         agg=agg,
         min_readers=min_readers,
         screen_id=screen_id,
+        version=version,
     )
     if pa.empty and pb.empty:
         return pd.DataFrame(columns=cols)
@@ -1823,12 +1959,17 @@ def two_group_word_profiles(
     label_a: str = "Group A",
     label_b: str = "Group B",
     screen_id=None,
+    version=None,
 ) -> pd.DataFrame:
     """Long ``[group, word_id, value]`` for the stacked two-group heatmap.
 
-    Both cohorts describe one screen, as in :func:`group_word_difference`."""
+    Both cohorts describe one screen and one word version, as in
+    :func:`group_word_difference`."""
     label_a, label_b = distinct_group_labels(label_a, label_b)
     screen_id = _shared_screen(words, text_col, text_id, screen_id)
+    version = _shared_version(
+        words, text_col, text_id, screen_id, version, (spec_a, spec_b)
+    )
     frames = []
     for spec, label in ((spec_a, label_a), (spec_b, label_b)):
         prof = cohort_word_profile(
@@ -1838,6 +1979,7 @@ def two_group_word_profiles(
             measure,
             agg=agg,
             screen_id=screen_id,
+            version=version,
         )
         if not prof.empty:
             frames.append(

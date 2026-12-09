@@ -3570,8 +3570,8 @@ def _build_share_query(
     view settings are unaffected either way.
 
     ``with_digest=False`` leaves out the content digest of an added dataset,
-    which hashes every table of it in full the first time. For a closed Share
-    subtab, whose link is built but not drawn: opening it reruns with the
+    which hashes every table of it in full the first time. A closed Share
+    subtab builds its link but does not draw it; opening Share reruns with the
     digest.
 
     Returns ``(query_string, caveats)`` — ``caveats`` holds human-readable notes

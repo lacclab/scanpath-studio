@@ -633,9 +633,8 @@ def test_the_whole_app_reopens_the_senders_comparison():
         sender.session_state[key] = value
     sender.run()
     assert not sender.exception, [e.message for e in sender.exception]
-    query, _caveats = sender.session_state["_share_query_current"]
-    captions = " ".join(c.value for c in sender.caption)
-    assert "aren't in the link" not in captions
+    query, caveats = sender.session_state["_share_query_current"]
+    assert caveats == []
     sent_state = sender.session_state["_snippet_state"]
     assert sent_state.mode.builder == "comparison"
 

@@ -63,6 +63,7 @@
 
 ### Fixed
 
+- The sentence, trial and participant summaries are now built the same way on the Data page, in the Export bundle's analysis tables, by `scanpath-studio analyze` and by the API's `analysis_tables`, `trial_summary` and `reader_summary`. Each now carries skip and regression-in rates for words that brought no reading measures, and the Data page's summaries gain saccade sizes, regression rate and question accuracy.
 - The dataset library and the current dataset's Overview show Unknown under Participants for a dataset with no participant column, instead of counting its placeholder reader as 1.
 - The Scanpath view no longer shakes back and forth at some window sizes in browsers whose scrollbars take room (Windows, Linux, a Mac set to always show scroll bars): the page keeps its scrollbar's room, so the figure's fit no longer flips as the scrollbar comes and goes.
 - Turning Debug mode on or off adds or removes the Synthetic test trial in the dataset list right away, with the Debug drawer kept open, instead of on your next click.

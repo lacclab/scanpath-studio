@@ -114,9 +114,16 @@ cheaper than a reviewer and never forgets.
 
 ## Compare
 
-19. **Trigger:** code that shows or exports a scanpath B id.
-    **Check:** it goes through `trial_picker.unqualify_for_export` — the namespaced id
-    exists only in the throwaway compare frames.
+19. **Trigger:** code that reads `participant_id` or `dataset` from a frame
+    `trial_picker.qualify_for_compare` returned (`compare_meta["words"]`,
+    `["fixations"]`, `["raw_gaze"]`, the merged `cmp_*` frames), or passes one
+    to a writer or a table.
+    **Check:** B's namespaced id (`"<dataset> · <participant>"`) is a label
+    inside a figure only — legend and panel names, hover values. Anything that
+    names B as an identifier (share link, settings file, snippet, filename,
+    chip, title placeholder) takes the raw id: `compare_meta["raw_participant"]`
+    in the app, the API's `trial_b`. No table or file is written from those
+    frames.
 20. **Trigger:** a scanpath-B counterpart of something A has: a `cmp*` key, a
     `--compare-*` flag, a `CompareTarget` field, a `*_b` keyword.
     **Check:** B's side carries everything A's does for it — saving and

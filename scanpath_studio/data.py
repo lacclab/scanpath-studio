@@ -6240,7 +6240,7 @@ def harmonize_frames_reporting(
     # columns say so, whichever one was blank.
     if blank is not None and (blank & fixations[["x", "y"]].notna().all(axis=1)).any():
         rewrites += [
-            ("fixations", axis, ", the word box's centre where X or Y was blank")
+            ("fixations", axis, ", the word box's center where X or Y was blank")
             for axis in ("x", "y")
         ]
     set_aside = word_ids_set_aside(keyed)

@@ -1039,7 +1039,8 @@ class TestTextWordIds:
         """X unmapped and Y mapped to a column that cannot hold the centre
         (whole numbers, float32): each fixation still lands on its word's
         centre, both axes from the box, and both columns say so."""
-        boxes = self._words(ids=(0, 1)).assign(width=[50.2, 50.2], height=[21, 21])
+        # Centres float32 cannot hold exactly, on both axes.
+        boxes = self._words(ids=(0, 1)).assign(width=[50.2, 50.2], height=[20.2, 20.2])
         recorded = self._fixations(ids=(0, 1)).assign(fy=pd.array([1, 0], dtype=dtype))
         words = normalize(TableKind.WORDS, boxes, self.WORD_SCHEMA).frame
         fixations = normalize(
@@ -1049,7 +1050,7 @@ class TestTextWordIds:
             words, fixations
         )
         assert placed["x"].tolist() == pytest.approx([25.1, 125.1])
-        assert placed["y"].tolist() == [10.5, 10.5]
+        assert placed["y"].tolist() == pytest.approx([10.1, 10.1])
         assert {(table, column) for table, column, _ in rewrites} >= {
             ("fixations", "x"),
             ("fixations", "y"),

@@ -3782,6 +3782,54 @@ def _fixated_screens(fixations: pd.DataFrame, pid: str, tid: str) -> set[str]:
     return set(frame.loc[own, SCREEN_ID].dropna().astype(str))
 
 
+def _chosen_screens(
+    screens: Sequence[str] | str | None, screen_ids: list[str], pid: str, tid: str
+) -> set[str] | None:
+    """The screens asked for, as IDs, or ``None`` for all; refuses one the
+    trial does not have."""
+    if screens is None:
+        return None
+    asked = [str(s) for s in ([screens] if isinstance(screens, str) else screens)]
+    if missing := [s for s in asked if s not in screen_ids]:
+        raise ValueError(
+            f"Trial {tid!r} of participant {pid!r} has no screen "
+            f"{', '.join(map(repr, missing))}; its screens are "
+            f"{', '.join(screen_ids)}."
+        )
+    return set(asked)
+
+
+def _leave_out_empty_replay(
+    exc: ValueError, screen: str, *, replayable: bool, named: bool
+) -> None:
+    """Warn that a screen with nothing to replay is left out, or raise.
+
+    A screen the recording missed loads with its word boxes and no fixations;
+    its replay has nothing to play, so the trial's other screens are still
+    drawn, and one asked for by name is refused. Any other failure is raised
+    as it was."""
+    if replayable or "no fixations to replay" not in str(exc):
+        raise exc
+    if named:
+        raise ValueError(f"{screen} has no fixations to replay.") from exc
+    warnings.warn(
+        f"{screen} has no fixations to replay; it was left out.",
+        UserWarning,
+        stacklevel=4,
+    )
+
+
+def _time_transition(previous: go.Figure, fig: go.Figure) -> None:
+    """Record on ``previous`` how long the recording ran before ``fig``'s
+    screen began, after its own last frame."""
+    start = getattr(fig, "_scanpath_recording_start_ms", None)
+    prev_meta = previous.layout.meta
+    prev_start = getattr(previous, "_scanpath_recording_start_ms", None)
+    times = prev_meta.get("scanpath_frame_times_ms")
+    if start is not None and prev_start is not None and times:
+        prev_meta["transition_after_ms"] = max(0.0, start - prev_start - times[-1])
+
+
 def _render_parent_trial(
     words: pd.DataFrame,
     fixations: pd.DataFrame,
@@ -3827,17 +3875,7 @@ def _render_parent_trial(
 
     screen_indices = dict(zip(catalog[SCREEN_ID].astype(str), catalog[SCREEN_INDEX]))
     screen_ids = list(screen_indices)
-    if isinstance(screens, str):
-        screens = [screens]
-    if screens is not None:
-        missing = [str(s) for s in screens if str(s) not in screen_ids]
-        if missing:
-            raise ValueError(
-                f"Trial {tid!r} of participant {pid!r} has no screen "
-                f"{', '.join(map(repr, missing))}; its screens are "
-                f"{', '.join(screen_ids)}."
-            )
-    chosen = None if screens is None else {str(s) for s in screens}
+    chosen = _chosen_screens(screens, screen_ids, pid, tid)
     # The screens drawn, in the trial's order; a recorded transition runs to
     # the next one *drawn*, and the last drawn has none.
     drawn = [s for s in screen_ids if chosen is None or s in chosen]
@@ -3857,22 +3895,12 @@ def _render_parent_trial(
                 **(options | (screen_options(screen_id) if screen_options else {})),
             )
         except ValueError as exc:
-            # A screen the recording missed loads with its word boxes and no
-            # fixations; its replay has nothing to play, so the trial's other
-            # screens are still drawn, and one asked for by name is refused.
-            if (
-                not animate
-                or screen_id in fixated
-                or "no fixations to replay" not in str(exc)
-            ):
-                raise
-            empty = (
-                f"Screen {screen_id!r} of trial {tid!r} (participant {pid!r}) "
-                "has no fixations to replay"
+            _leave_out_empty_replay(
+                exc,
+                f"Screen {screen_id!r} of trial {tid!r} (participant {pid!r})",
+                replayable=not animate or screen_id in fixated,
+                named=chosen is not None,
             )
-            if chosen is not None:
-                raise ValueError(f"{empty}.") from exc
-            warnings.warn(f"{empty}; it was left out.", UserWarning, stacklevel=3)
             skipped = True
             continue
         existing_meta = fig.layout.meta if isinstance(fig.layout.meta, dict) else {}
@@ -3888,14 +3916,7 @@ def _render_parent_trial(
             }
         )
         if animate and transition_mode == "recorded" and previous is not None:
-            start = getattr(fig, "_scanpath_recording_start_ms", None)
-            prev_meta = previous.layout.meta
-            prev_start = getattr(previous, "_scanpath_recording_start_ms", None)
-            times = prev_meta.get("scanpath_frame_times_ms")
-            if start is not None and prev_start is not None and times:
-                prev_meta["transition_after_ms"] = max(
-                    0.0, start - prev_start - times[-1]
-                )
+            _time_transition(previous, fig)
         previous = fig
         rendered[screen_id] = fig
     if skipped and not rendered:

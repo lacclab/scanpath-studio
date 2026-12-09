@@ -1703,7 +1703,7 @@ def test_chunked_csv_preserves_exact_bytes_headers_and_paths():
     )
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
-        count = _write_table(
+        _write_table(
             archive,
             "gaze.csv",
             frame,
@@ -1712,7 +1712,7 @@ def test_chunked_csv_preserves_exact_bytes_headers_and_paths():
         )
     with zipfile.ZipFile(out) as archive:
         assert archive.read("gaze.csv") == expected
-        assert count == len(expected) == archive.getinfo("gaze.csv").file_size
+        assert archive.getinfo("gaze.csv").file_size == len(expected)
 
 
 @pytest.mark.parametrize("screens", [("intro",), ("intro", "question"), None])

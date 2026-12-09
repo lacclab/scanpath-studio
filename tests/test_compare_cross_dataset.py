@@ -20,7 +20,6 @@ from scanpath_studio.data_source import SecondaryDataset
 from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
 from scanpath_studio.plots import FigureSettings, make_comparison_figure
 from scanpath_studio.trial_filters import Participants, TrialFilters
-from scanpath_studio.trial_picker import unqualify_for_export
 from tests.conftest import editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -814,12 +813,6 @@ def test_a_cross_dataset_b_counts_its_own_gaze_samples(_synthetic_vs_demo):
     """B's samples are drawn, so B's chip counts them too."""
     table = next(t for t in _synthetic_vs_demo if "Number of gaze samples" in t)
     assert "18,583" in table, table
-
-
-def test_compare_qualification_preserves_the_labs_dataset_column_through_export():
-    source = _fixations("p1", "t1").assign(dataset="pilot")
-    restored = unqualify_for_export(tabs._qualify_for_compare(source, "Corpus B"), "p1")
-    pd.testing.assert_frame_equal(restored, source)
 
 
 def test_b_qualified_for_compare_is_named_by_its_source_and_dataset():

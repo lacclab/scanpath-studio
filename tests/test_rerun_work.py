@@ -459,10 +459,32 @@ def test_counts_are_let_go_when_the_editor_leaves_the_page(counted_edit, monkeyp
     assert keyed == []
 
 
+def _cancelled(at: AppTest) -> AppTest:
+    """``at`` after ✕ Cancel on its changed editor, confirmed."""
+    at.button(key="dataset_editor_close").click().run()
+    at.button(key="dataset_editor_leave_confirm").click().run()
+    assert not at.exception, at.exception
+    return at
+
+
+@pytest.mark.timeout(300)
+def test_what_an_edit_made_from_the_copy_goes_when_it_ends(counted_edit):
+    """✕ Cancel ends the edit, and the reading keys of the mapping in force
+    and the screen estimated go with it: they are kept only for the edit's
+    return to the page."""
+    counted_edit.button(key="edit_study_setup_reestimate_btn").click().run()
+    assert not counted_edit.exception, counted_edit.exception
+    slots = (tabs._KEPT_KEYS_SLOT, tabs._KEPT_ESTIMATE_SLOT)
+    assert all(s in counted_edit.session_state[data._FRAME_CACHE_KEY] for s in slots)
+    held = _cancelled(counted_edit).session_state[data._FRAME_CACHE_KEY]
+    assert not any(slot in held for slot in slots)
+
+
 @pytest.mark.timeout(300)
 def test_the_counts_of_a_dataset_without_a_copy_stay_asked_for(tmp_path, monkeypatch):
     """A dataset added from frames keeps no copy, and its counts come from its
-    stored frames: leaving the 🗂️ Data page keeps them asked for."""
+    stored frames: leaving the 🗂️ Data page keeps them asked for, until the
+    edit ends."""
     at = _edited_with_counts(monkeypatch, tmp_path / "cache", _WORDS, _FIXATIONS, x="y")
     pin_view(at, _VIEW_SCANPATH)
     at.run()
@@ -470,3 +492,5 @@ def test_the_counts_of_a_dataset_without_a_copy_stay_asked_for(tmp_path, monkeyp
     at.run()
     assert not at.exception, at.exception
     assert tabs._PREVIEW_CENSUS_KEY in at.session_state
+    # The request names a mapping, not the dataset: it ends with the edit.
+    assert tabs._PREVIEW_CENSUS_KEY not in _cancelled(at).session_state

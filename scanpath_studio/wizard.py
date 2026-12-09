@@ -3041,13 +3041,14 @@ def _wizard_setup_step(
         # is one click away, and is made only then: it can read every row of
         # the files the dataset was added from.
         reestimate_key = f"{key_prefix}_setup_reestimate"
-        keep_saved = (
-            initial is not None
-            and initial.screen_provenance is Provenance.ESTIMATED
-            and not st.session_state.get(reestimate_key)
+        saved = (
+            (int(initial.canvas_width), int(initial.canvas_height))
+            if initial is not None and initial.screen_provenance is Provenance.ESTIMATED
+            else None
         )
+        keep_saved = saved is not None and not st.session_state.get(reestimate_key)
         if keep_saved:
-            canvas_w, canvas_h = int(initial.canvas_width), int(initial.canvas_height)
+            canvas_w, canvas_h = saved
         else:
             canvas_w, canvas_h = (
                 estimate()
@@ -3082,6 +3083,11 @@ def _wizard_setup_step(
                 on_click=lambda: st.session_state.__setitem__(reestimate_key, True),
                 help="Estimate the screen again from this dataset's mapped data. "
                 "Nothing changes until you save.",
+            )
+        elif has_data and (canvas_w, canvas_h) == saved:
+            line.caption(
+                f"Matches the saved screen of {canvas_w} × {canvas_h} px.",
+                width="content",
             )
     else:
         canvas_w, canvas_h = 2560, 1440

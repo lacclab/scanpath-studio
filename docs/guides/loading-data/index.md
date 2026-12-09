@@ -301,10 +301,9 @@ A dataset keeps a copy of the files it was added from, whether it was added in
 the app, with `add_dataset` or with `scanpath-studio add`. So the editor offers
 every column in them, including those not kept when it was added, and saving
 reads them again as they were read when the dataset was added, under the new
-mapping. The
-copy never leaves the app: exports, Share links, Share → Code and setup files
-never include it. The app on your computer saves it with the dataset,
-compressed; the hosted app holds it only while your session lasts.
+mapping. The copy never leaves the app: exports, Share links, Share → Code and
+setup files never include it. The app on your computer saves it with the
+dataset, compressed; the hosted app holds it only while your session lasts.
 
 These datasets have no copy, so their editor offers only the columns kept when
 they were added:

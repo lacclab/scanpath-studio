@@ -1939,8 +1939,10 @@ def _read_by_extension(
             buf = _parquet_head(buf, nrows)
         return pd.read_parquet(buf, columns=columns)
     if name.endswith(".feather"):
+        if nrows is not None:
+            buf = _feather_head(buf, nrows)
         return pd.read_feather(buf, columns=columns)
-    # ``nrows`` stops a text or workbook parser too; Feather is read whole.
+    # ``nrows`` stops a text or workbook parser too.
     if name.endswith((".xlsx", ".xls")):
         if not _is_workbook(buf):
             # EyeLink Data Viewer's "Excel" export is tab-separated text
@@ -1984,6 +1986,30 @@ def _parquet_head(buf, nrows: int) -> io.BytesIO:
     pq.write_table(
         pa.Table.from_batches([] if first is None else [first], parquet.schema_arrow),
         head,
+    )
+    head.seek(0)
+    return head
+
+
+def _feather_head(buf, nrows: int) -> io.BytesIO:
+    """The record batches holding a Feather file's first ``nrows`` rows, as a
+    Feather file of their own (`_parquet_head`); a version-1 file, which has
+    no batches, whole."""
+    import pyarrow as pa
+    from pyarrow import feather
+
+    try:
+        reader = pa.ipc.open_file(buf)
+    except pa.ArrowInvalid:
+        buf.seek(0)
+        return buf
+    batches, rows = [], 0
+    while rows < nrows and len(batches) < reader.num_record_batches:
+        batches.append(reader.get_batch(len(batches)))
+        rows += batches[-1].num_rows
+    head = io.BytesIO()
+    feather.write_feather(
+        pa.Table.from_batches(batches, reader.schema), head, compression="uncompressed"
     )
     head.seek(0)
     return head
@@ -2181,8 +2207,8 @@ def _read_delimited(
 
     A planned read needs the header (``file_columns``, else read off the file
     first) to name every other column's NA spellings. ``nrows`` stops the
-    parser after that many records, the ones it reads checked as in a whole
-    read.
+    parser after that many records, and the scan once it has seen them; the
+    records read are checked as in a whole read.
     """
     rereadable = _can_reread(buf)
     checked = plan is not None
@@ -2194,7 +2220,10 @@ def _read_delimited(
         file_columns = _header(buf, sep)
         _rewind(buf)
     head = _peek(buf, _BINARY_SNIFF_BYTES) if rereadable else b""
-    bom = _bom_encoding(head)
+    # A stream that cannot rewind (a zip member) can still show its mark.
+    bom = _bom_encoding(
+        head or (buf.peek(4)[:4] if isinstance(buf, io.BufferedReader) else b"")
+    )
     if not bom and b"\x00" in head:
         raise _not_text_error(str(getattr(buf, "name", buf)), head)
     kwargs = _read_kwargs(plan, file_columns)
@@ -2224,12 +2253,12 @@ def _read_delimited(
     with contextlib.ExitStack() as stack:
         if rereadable:
             _rewind(buf)
-            scan = _scan_records(buf, sep, len(header), bom)
+            scan = _scan_records(buf, sep, len(header), bom, nrows)
             source = buf
         else:
             scanned = stack.enter_context(reopen())
             scan = _scan_records(
-                scanned, sep, len(header), _bom_encoding(scanned.peek(4)[:4])
+                scanned, sep, len(header), _bom_encoding(scanned.peek(4)[:4]), nrows
             )
             source = stack.enter_context(reopen())
         if scan.row_labels:
@@ -2442,8 +2471,13 @@ class _RecordScan:
     row_labels: bool
 
 
-def _scan_records(buf, sep: str, n_fields: int, bom: str | None) -> _RecordScan:
+def _scan_records(
+    buf, sep: str, n_fields: int, bom: str | None, nrows: int | None = None
+) -> _RecordScan:
     """Each CSV record of ``buf`` checked against a header of ``n_fields``.
+    With ``nrows``, the scan stops once it has seen the first ``nrows`` rows a
+    read takes: the records that are not overlong, or every record while all
+    of them so far carry a row label.
 
     The parser's skiprows counts records, while a researcher opening the file
     sees physical lines. Quoted separators and newlines are data. Empty extra
@@ -2454,7 +2488,7 @@ def _scan_records(buf, sep: str, n_fields: int, bom: str | None) -> _RecordScan:
     """
     if isinstance(buf, (str, os.PathLike)):
         with open(buf, "rb") as source:
-            return _scan_records(source, sep, n_fields, bom)
+            return _scan_records(source, sep, n_fields, bom, nrows)
     # Only ASCII CSV syntax matters here. Latin-1 decodes every byte of both
     # UTF-8 and legacy exports without changing delimiters or quotes.
     text = isinstance(buf.read(0), str)
@@ -2476,6 +2510,8 @@ def _scan_records(buf, sep: str, n_fields: int, bom: str | None) -> _RecordScan:
             filled = filled or width == n_fields + 1
             if width > n_fields:
                 overlong.append((record, line, width))
+            if nrows is not None and nrows <= rows - (0 if labelled else len(overlong)):
+                break
     finally:
         if not text:
             lines.detach()
@@ -4391,12 +4427,14 @@ def _read_zipped_table(
     ``source_file`` (qualified by its folders when two members share a stem,
     :func:`source_labels`). With ``kind``, an archive that mixes fixation and
     interest-area reports keeps only the members that fit it
-    (:func:`zip_member_split`). pandas infers compression only from string
-    paths, not from uploaded file-like objects, so we open the archive
-    ourselves. Raises ``ValueError`` if the archive holds no data file (macOS
-    ``__MACOSX``/dotfile cruft is ignored), or if it would decompress past the
-    size limits (``ZIP_MAX_*``) — both the declared sizes and the bytes
-    actually read are bounded, so a forged header can't slip past."""
+    (:func:`zip_member_split`). With ``nrows``, members are read until the
+    rows read reach it, each labelled as in a read of them all. pandas infers
+    compression only from string paths, not from uploaded file-like objects,
+    so we open the archive ourselves. Raises ``ValueError`` if the archive
+    holds no data file (macOS ``__MACOSX``/dotfile cruft is ignored), or if
+    it would decompress past the size limits (``ZIP_MAX_*``) — both the
+    declared sizes and the bytes actually read are bounded, so a forged
+    header can't slip past."""
     with zipfile.ZipFile(file_like_or_path) as zf:
         infos = _zip_table_members(zf)
         if not infos:
@@ -4406,8 +4444,10 @@ def _read_zipped_table(
         _check_zip_limits(infos)
         infos = _zip_split(zf, infos, kind).used_infos
         remaining = ZIP_MAX_TOTAL_UNCOMPRESSED_BYTES
-        frames, labels = [], []
+        frames, names = [], []
         for info in infos:
+            if nrows is not None and sum(map(len, frames)) >= nrows:
+                break
             member = info.filename
             name = member.lower()
             member_budget = min(remaining, ZIP_MAX_MEMBER_UNCOMPRESSED_BYTES)
@@ -4481,9 +4521,13 @@ def _read_zipped_table(
                             )
                         )
             remaining -= stream.consumed
-            labels.append(member)
+            names.append(member)
     return _tag_and_concat(
-        frames, source_labels(labels), SOURCE_FILE_COLUMN, names=labels
+        frames,
+        source_labels([info.filename for info in infos]),
+        SOURCE_FILE_COLUMN,
+        always_tag=len(infos) > 1,
+        names=names,
     )
 
 

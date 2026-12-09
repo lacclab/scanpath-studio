@@ -1,1 +1,1 @@
-On Edit dataset, Re-estimate measures the screen only when clicked, so it is always offered for a screen saved as an estimate and no longer shows the size it would give.
+On Edit dataset, the screen size is estimated from the data only when Re-estimate is clicked, so the button is always offered for a screen saved as an estimate and no longer shows the size it would give; an estimate that matches the saved screen says so.

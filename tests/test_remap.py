@@ -11,6 +11,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio.data import (
+    compute_canvas_size,
     compute_keep_columns,
     dropped_columns,
     normalize,
@@ -1712,13 +1713,17 @@ def _full_reads(monkeypatch) -> list:
 
 def test_the_estimate_reads_the_files_once_the_mapping_changes(monkeypatch):
     """*Estimate from my data* measures the stored frames while the edit maps
-    their tables as saved: the editor opens on an estimated screen without
-    reading the files in full. A coordinate picked anew reads the mapped
-    tables' files, which the estimate then encloses."""
+    their geometry as saved, so the editor opens on an estimated screen
+    without reading the files in full, a Duration picked or not. A coordinate
+    picked anew reads the mapped tables' files, which the estimate then
+    encloses; a pick the screen does not depend on reads nothing again."""
     from streamlit.testing.v1 import AppTest
 
     full = _full_reads(monkeypatch)
     at = AppTest.from_function(_kept_upload_editor_app, default_timeout=60).run()
+    at.selectbox(key=editor_key(at, "remap_study_fixations_duration")).set_value(
+        "FPOGD"
+    ).run()
     at.segmented_control(key=editor_key(at, "edit_study_setup_screen_mode")).set_value(
         "Estimate from my data"
     ).run()
@@ -1732,6 +1737,36 @@ def test_the_estimate_reads_the_files_once_the_mapping_changes(monkeypatch):
     assert not at.exception, at.exception
     assert sorted(full) == [TableKind.FIXATIONS, TableKind.WORDS]
     assert at.session_state["_remap_pending_setup"]["canvas_width"] == 300
+    full.clear()
+    at.selectbox(key=editor_key(at, "remap_study_fixations_duration")).set_value(
+        "dur"
+    ).run()
+    assert not at.exception, at.exception
+    assert full == []
+    assert at.session_state["_remap_pending_setup"]["canvas_width"] == 300
+
+
+def test_the_estimate_follows_the_boxes_of_a_table_added_on_the_editor():
+    """A dataset that kept a copy of its fixations, with Words added on ✏️
+    Edit dataset: the screen estimated encloses the added table's boxes as
+    they are mapped now, not as they were the first time it was measured."""
+    import streamlit as st
+
+    from scanpath_studio import tabs
+
+    Kept = TestEditingADatasetThatKeptItsUpload
+    raw_w, raw_f = Kept._raw()
+    added = {"words": raw_w.assign(R2=[400.0, 900.0, 600.0])}
+    entry = kept_upload_entry({"fixations": raw_f}, {"fixations": Kept._FIXATIONS})
+    st.session_state.clear()
+    st.session_state["_datasets"] = {"study": entry}
+    pending = {"fixations": dict(Kept._FIXATIONS), "words": dict(Kept._WORDS)}
+    width, _ = tabs._editor_canvas_estimate("study", entry, pending, added)
+    pending["words"]["right"] = "R2"
+    assert tabs._editor_canvas_estimate("study", entry, pending, added) == (
+        tabs._pending_canvas_estimate({"fixations": raw_f}, pending, added)
+    )
+    assert tabs._editor_canvas_estimate("study", entry, pending, added)[0] > width
 
 
 def test_a_screen_saved_as_an_estimate_is_estimated_again_on_request(monkeypatch):
@@ -1761,6 +1796,30 @@ def test_a_screen_saved_as_an_estimate_is_estimated_again_on_request(monkeypatch
     assert not at.exception, at.exception
     assert sorted(full) == [TableKind.FIXATIONS, TableKind.WORDS]
     assert at.session_state["_remap_pending_setup"]["canvas_width"] == 300
+    assert not [c for c in at.caption if "Matches the saved screen" in c.value]
+
+
+def test_a_re_estimate_that_changes_nothing_says_so():
+    """*Re-estimate* on a screen saved as the estimate it gives says that it
+    matches, with the size, where the button was."""
+    from streamlit.testing.v1 import AppTest
+
+    from scanpath_studio.experimental_setup import SetupSnapshot
+
+    Kept = TestEditingADatasetThatKeptItsUpload
+    entry = Kept()._entry(words=Kept._raw()[0], fixations=Kept._raw()[1])
+    width, height = compute_canvas_size(entry["words"], entry["fixations"])
+    setup = SetupSnapshot().to_dict()
+    setup.update(canvas_width=width, canvas_height=height)
+    setup["provenance"] = {**setup["provenance"], "screen": "estimated"}
+    at = AppTest.from_function(_kept_upload_editor_app, default_timeout=60)
+    at.session_state["_datasets"] = {"study": {**entry, "setup": setup}}
+    at.run()
+    at.button(key="edit_study_setup_reestimate_btn").click().run()
+    assert not at.exception, at.exception
+    assert f"Matches the saved screen of {width} × {height} px." in [
+        c.value for c in at.caption
+    ]
 
 
 def test_counts_of_a_mapping_no_longer_picked_are_let_go():
@@ -2012,6 +2071,154 @@ def test_a_head_read_is_the_first_rows_of_the_full_read(name):
     head = read_kept_table(table, TableKind.FIXATIONS, schema, head=True).frame
     full = read_kept_table(table, TableKind.FIXATIONS, schema).frame
     pd.testing.assert_frame_equal(head, full.head(HEAD_ROWS))
+
+
+def _past_the_first_rows(layout: str):
+    """A fixations file of several mebibytes in ``layout``, kept: as it was
+    written, and damaged past its first rows."""
+    import zipfile
+    from dataclasses import replace
+
+    from scanpath_studio.source_tables import (
+        KeptFile,
+        KeptTable,
+        PackedFile,
+        file_columns,
+        new_token,
+        pack_files,
+    )
+
+    rows = pd.concat(
+        [TestEditingADatasetThatKeptItsUpload._raw()[1]] * 30000, ignore_index=True
+    )
+    if layout == "zip":
+
+        def zipped(tail: bytes) -> bytes:
+            archive = io.BytesIO()
+            with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as members:
+                members.writestr("a/fixations.csv", csv_bytes(rows))
+                members.writestr("b/fixations.csv", csv_bytes(rows.head(4)) + tail)
+            return archive.getvalue()
+
+        name, data = "fixations.zip", zipped(b"")
+        # The second member's last record opens a quote it never closes.
+        (damaged,) = pack_files([KeptFile(name, zipped(b'"unclosed\n'))])
+    elif layout == "zipped UTF-16":
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_STORED) as members:
+            text = rows.to_csv(index=False, sep="\t").encode("utf-16")
+            members.writestr("fixations.txt", text)
+        name, data = "fixations.zip", archive.getvalue()
+        # Its last row changed, so reading the file to its end fails its check.
+        last = data.rindex("p2".encode("utf-16-le"))
+        broken = data[:last] + "p9".encode("utf-16-le") + data[last + 4 :]
+        (damaged,) = pack_files([KeptFile(name, broken)])
+    elif layout == "feather":
+        frames = io.BytesIO()
+        rows.head(20000).to_feather(frames, chunksize=1000, compression="uncompressed")
+        name, data = "fixations.feather", frames.getvalue()
+        # The record batches of its middle half overwritten.
+        quarter = len(data) // 4
+        broken = data[:quarter] + b"\xff" * (2 * quarter) + data[3 * quarter :]
+        (damaged,) = pack_files([KeptFile(name, broken)])
+    else:
+        name = "fixations.csv"
+        if layout == "row labels":  # R's `write.table()`
+            data = rows.to_csv(index_label=False).encode()
+        else:
+            data = csv_bytes(rows)
+        if layout == "an overlong record":
+            lines = data.split(b"\n")
+            lines[5] += b",extra"
+            data = b"\n".join(lines)
+        # The first half compressed intact, then bytes that do not decompress.
+        (half,) = pack_files([KeptFile(name, data[: len(data) // 2])])
+        damaged = PackedFile(name, half.data + b"damaged", len(data))
+    files = [KeptFile(name, data)]
+    table = KeptTable(
+        token=new_token(),
+        columns=file_columns(files, "fixations"),
+        multi=False,
+        read_kind="fixations",
+        keep=frozenset(),
+        files=pack_files(files),
+    )
+    return table, replace(table, files=(damaged,))
+
+
+@pytest.mark.parametrize(
+    "layout",
+    ["plain", "row labels", "an overlong record", "zip", "zipped UTF-16", "feather"],
+)
+def test_a_head_read_reads_no_further_than_its_rows(layout):
+    """A copy's first rows read the same as the full read's, from the start
+    of the file alone: a copy damaged past them still gives them, whether its
+    first records hold a field the header does not name (row labels, or one
+    record too long), it is a zip of several files or of UTF-16 text, or it is
+    a Feather file."""
+    from scanpath_studio.source_tables import HEAD_ROWS, read_kept_table
+
+    whole, damaged = _past_the_first_rows(layout)
+    schema = TestEditingADatasetThatKeptItsUpload._FIXATIONS
+    head = read_kept_table(damaged, TableKind.FIXATIONS, schema, head=True).frame
+    full = read_kept_table(whole, TableKind.FIXATIONS, schema).frame
+    pd.testing.assert_frame_equal(head, full.head(HEAD_ROWS))
+
+
+def test_a_head_of_several_files_labels_its_rows_as_the_full_read():
+    """Files that share a name, as ``scanpath-studio add`` reads them from
+    their folders: the first rows carry the first file's label among them
+    all, as ✅ Save changes reads it."""
+    from scanpath_studio.source_tables import (
+        KeptFile,
+        KeptTable,
+        file_columns,
+        new_token,
+        pack_files,
+        read_kept_table,
+    )
+
+    Kept = TestEditingADatasetThatKeptItsUpload
+    raw_f = Kept._raw()[1]
+    files = [
+        KeptFile(f"/data/reader-{s}/fixations.csv", csv_bytes(raw_f[raw_f.subj == s]))
+        for s in ("p1", "p2")
+    ]
+    table = KeptTable(
+        token=new_token(),
+        columns=file_columns(files, "fixations"),
+        multi=True,
+        read_kind="fixations",
+        keep=frozenset(),
+        files=pack_files(files),
+    )
+    schema = {**Kept._FIXATIONS, "participant": "source_file"}
+    head = read_kept_table(table, TableKind.FIXATIONS, schema, head=True).frame
+    full = read_kept_table(table, TableKind.FIXATIONS, schema).frame
+    assert set(head["source_file"]) == {"reader-p1/fixations"}
+    pd.testing.assert_frame_equal(head, full.head(len(head)))
+
+
+def test_a_head_read_shows_its_card_as_it_starts(monkeypatch):
+    """A read of a copy's first rows reports before it starts, which shows
+    the loading card it runs under; the rows kept, a second read reports
+    nothing."""
+    import streamlit as st
+
+    from scanpath_studio import progress, tabs
+
+    done: list = []
+    read = tabs.read_kept_table
+    monkeypatch.setattr(progress, "report", lambda **kw: done.append(kw.get("detail")))
+    monkeypatch.setattr(
+        tabs, "read_kept_table", lambda *a, **kw: done.append("read") or read(*a, **kw)
+    )
+    st.session_state.clear()
+    Kept = TestEditingADatasetThatKeptItsUpload
+    table = kept_table("fixations", Kept._raw()[1])
+    for _ in range(2):
+        tabs._kept_head(table, TableKind.FIXATIONS, Kept._FIXATIONS)
+    assert done == [tabs._TABLE_LABELS["fixations"], "read"]
 
 
 def test_a_utf16_export_opens_the_editor_on_its_copy():

@@ -16529,9 +16529,9 @@ def _added_kept_table(name: str, table_key: str) -> KeptTable | None:
 #: mapping in force (`_kept_keys_in_force`); the counts made from them
 #: (`_kept_census`); and the screen *Estimate from my data* measured
 #: (`_editor_canvas_estimate`). The files are read in full only for the last
-#: four, and never kept. The heads and the counts go when the edit ends or
-#: leaves the screen (`forget_kept_reads`); the keys and the screen are small,
-#: their keys exact, and they stay for the edit's return.
+#: four, and never kept. The heads and the counts go when the edit leaves the
+#: screen (`forget_kept_reads`); the keys and the screen stay for its return,
+#: and go with the rest when the edit ends (`discard_editor_widgets`).
 _KEPT_HEAD_SLOT = "kept_upload_head_{}"
 _KEPT_PREVIEW_SLOT = "kept_upload_preview"
 _KEPT_KEYS_SLOT = "kept_upload_keys_in_force"
@@ -16554,14 +16554,12 @@ def _read_copy(
         raise _UnreadableCopy from exc
 
 
-def _copy_reader(
-    reads: dict | None = None,
-) -> Callable[[KeptTable, TableKind, dict], SourceTable]:
+def _copy_reader() -> Callable[[KeptTable, TableKind, dict], SourceTable]:
     """A reader of a dataset's copy of its files in full (`_read_copy`) that
-    reads a table once for a plan (`_read_key`) while it is held in ``reads``:
-    the mapping in force and the edited one share what they read alike. Each
-    read reports, which shows the loading card around it (`_copy_card`)."""
-    reads = {} if reads is None else reads
+    reads a table once for a plan (`_read_key`) while it is held: the mapping
+    in force and the edited one share what they read alike. Each read
+    reports, which shows the loading card around it (`_copy_card`)."""
+    reads: dict = {}
 
     def read(table: KeptTable, kind: TableKind, schema: dict) -> SourceTable:
         key = _read_key(table, kind, schema)
@@ -17289,12 +17287,7 @@ def _pending_canvas_estimate(
     screen's cached estimate (`wizard._c_estimate_canvas`), which projects just
     the mapped geometry columns rather than normalizing anything.
     """
-    from scanpath_studio.wizard import (
-        _FIX_GEOMETRY_FIELDS,
-        _WORD_GEOMETRY_FIELDS,
-        _c_estimate_canvas,
-        _geometry_key,
-    )
+    from scanpath_studio.wizard import _c_estimate_canvas
 
     frames: dict = {}
     for table in ("words", "fixations"):
@@ -17312,10 +17305,23 @@ def _pending_canvas_estimate(
         fixations,
         fix_schema,
         (frame_fingerprint(words), frame_fingerprint(fixations)),
-        (
-            _geometry_key(word_schema, _WORD_GEOMETRY_FIELDS),
-            _geometry_key(fix_schema, _FIX_GEOMETRY_FIELDS),
-        ),
+        _screen_geometry({"words": word_schema, "fixations": fix_schema}),
+    )
+
+
+def _screen_geometry(schemas: dict) -> tuple:
+    """The fields of the Words and Fixations mappings in ``schemas`` that
+    the screen estimate reads (`wizard._geometry_key`): what its caches key
+    on, so a pick of any other field does not estimate again."""
+    from scanpath_studio.wizard import (
+        _FIX_GEOMETRY_FIELDS,
+        _WORD_GEOMETRY_FIELDS,
+        _geometry_key,
+    )
+
+    return (
+        _geometry_key(schemas.get("words"), _WORD_GEOMETRY_FIELDS),
+        _geometry_key(schemas.get("fixations"), _FIX_GEOMETRY_FIELDS),
     )
 
 
@@ -17324,10 +17330,11 @@ def _editor_canvas_estimate(
 ) -> tuple[int, int]:
     """`_pending_canvas_estimate` over the frames ✏️ Edit dataset maps. A
     dataset that kept a copy of its files is measured from its stored frames
-    while the edit maps their tables as saved and adds none — they have the
-    extent of the data as it will be saved — and otherwise from its files read
-    in full, under a loading card. Only the screen is kept, while the mapping
-    and the tables added hold."""
+    while the edit maps their geometry as saved and adds no table — they have
+    the extent of the data as it will be saved — and otherwise from its files
+    read in full, under a loading card. Only the screen is kept, while the
+    mapped geometry of Words and Fixations, whichever table it comes from, and
+    the tables added hold."""
     kept = kept_upload(stored)
     if kept is None:
         return _pending_canvas_estimate(stored, pending, added)
@@ -17337,7 +17344,7 @@ def _editor_canvas_estimate(
         for kind, table in kept.tables.items()
         if kind in (TableKind.WORDS, TableKind.FIXATIONS) and schemas.get(kind)
     }
-    as_saved = not added and all(schemas[k] == saved.get(k) for k in tables)
+    as_saved = not added and _screen_geometry(schemas) == _screen_geometry(saved)
 
     def estimate() -> tuple[int, int]:
         if as_saved:
@@ -17351,7 +17358,7 @@ def _editor_canvas_estimate(
 
     key = (
         kept.signature(),
-        hashable_key({str(k): schemas[k] for k in tables}),
+        _screen_geometry(schemas),
         tuple(frame_fingerprint(f) for f in added.values()),
     )
     try:
@@ -18031,14 +18038,8 @@ def _kept_census(
     after_kept = kept.with_aggregate(aggregate=_aggregating(name, stored))
 
     def build() -> tuple[list[dict], pd.DataFrame]:
-        reads: dict = {}
-        read = _copy_reader(reads)
+        read = _copy_reader()
         in_force = _kept_keys_in_force(stored, kept, edited, read)
-        # A read the edited mapping plans otherwise goes once the keys are taken.
-        for key in set(reads) - {
-            _read_key(t, k, edited[k]) for k, t in kept.tables.items() if edited.get(k)
-        }:
-            del reads[key]
         after = _kept_conversion(stored, after_kept, edited, read)
         now_keys, after_keys = _census_keys(stored), _census_keys(after._asdict())
         census = (
@@ -18202,8 +18203,11 @@ def discard_editor_widgets() -> None:
         session[TOUCHED_FIELDS_KEY] = {
             key for key in touched if not str(key).startswith(EDITOR_WIDGET_PREFIX)
         }
-    # The files read and converted for the editor go with it.
+    # What the editor read and made from a dataset's copy of its files goes
+    # with it.
     forget_kept_reads()
+    forget_frame_cache(_KEPT_KEYS_SLOT)
+    forget_frame_cache(_KEPT_ESTIMATE_SLOT)
 
 
 def _render_mapping_source_note(name: str, stored: dict) -> None:

@@ -4,11 +4,10 @@ frames from them.
 ➕ Add dataset and ``api.add_dataset`` keep a copy of each table's files as
 uploaded — their names and bytes, and how the add read them — beside the
 dataset's normalized frames, under :data:`KEPT_UPLOAD_KEY`. ✏️ Edit dataset's
-✅ Save changes reads that copy again under the edited mapping
-(:func:`read_kept`) and converts it with :func:`convert`, the conversion the add
-ran, so a remapped dataset is the one adding its files with that mapping
-gives. A dataset stored without the copy is re-derived from its normalized
-frames instead (``data.remap_normalized_frame``).
+✅ Save changes reads that copy again as the add read it, under the edited
+mapping (:func:`read_kept`), and converts it with :func:`convert`, the
+conversion the add ran. A dataset stored without the copy is re-derived from
+its normalized frames instead (``data.remap_normalized_frame``).
 
 Nothing that leaves the app reads the copy: exports, Share, Share → Code, setup
 files and the share digest read the normalized frames and the mapping.
@@ -56,6 +55,7 @@ from .data import (
     read_table_columns,
     read_tables,
     schema_source_columns,
+    source_labels,
     split_named_columns,
     trial_mapping_columns,
 )
@@ -424,7 +424,7 @@ class _NamedBytes(io.BytesIO):
 
 
 #: The kept files a head read decompresses whole: those a reader seeks about
-#: in. It still reads only the first rows of all but Feather.
+#: in. It still reads only their first rows.
 _READ_WHOLE = (".parquet", ".feather", ".xlsx", ".zip")
 
 
@@ -551,12 +551,14 @@ def read_kept_table(
     """``table``'s files read the way ➕ Add reads an upload, planned for
     ``schema``, with the add's derived columns made again. ``head`` reads the
     first :data:`HEAD_ROWS` rows of the first file alone, the parser stopping
-    there, with every column the files read under the plan give (empty where
-    only a later file has one): what ✏️ Edit dataset's fields and preview
-    read. A text file is read as it decompresses (`_Unpacking`)."""
+    there, labelled as among the others and with every column the files read
+    under the plan give (empty where only a later file has one): what ✏️ Edit
+    dataset's fields and preview read. A text file is read as it decompresses
+    (`_Unpacking`)."""
+    packed = table.packed()
     if not head:
-        files = [_NamedBytes(f) for f in table.load()]
-    elif (first := table.packed()[0]).name.lower().endswith(_READ_WHOLE):
+        files = [_NamedBytes(f.unpacked()) for f in packed]
+    elif (first := packed[0]).name.lower().endswith(_READ_WHOLE):
         files = [_NamedBytes(first.unpacked())]
     else:
         files = [io.BufferedReader(_Unpacking(first))]
@@ -566,7 +568,15 @@ def read_kept_table(
         return table.read_plan(kind, header, schema)
 
     if table.multi:
-        frame = read_tables(files, plan_for=plan_for, kind=table.read_kind, nrows=nrows)
+        frame = read_tables(
+            files,
+            None if head else SOURCE_FILE_COLUMN,
+            plan_for=plan_for,
+            kind=table.read_kind,
+            nrows=nrows,
+        )
+        if head and SOURCE_FILE_COLUMN not in frame:
+            frame[SOURCE_FILE_COLUMN] = source_labels([f.name for f in packed])[0]
     else:
         (file,) = files
         header = read_table_columns(file, kind=table.read_kind)

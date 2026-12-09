@@ -1854,9 +1854,10 @@ _ROW_SPOTS = ("top-center", "bottom-center")
 def normalize_legend_layout(layout: Mapping | None) -> dict:
     """``{kind: {"position", "arrangement", "size"}}`` with every kind present.
 
-    Unknown kinds, positions and arrangements raise rather than being dropped,
-    so a typo in a script or a link can't quietly draw the default. ``size``
-    is the legend's text size in px, or ``None`` for the figure's own.
+    Unknown kinds, positions and arrangements, and a size that is not a
+    positive whole number, raise ``ValueError`` rather than being dropped, so
+    a typo in a script or a link can't quietly draw the default. ``size`` is
+    the legend's text size in px, or ``None`` for the figure's own.
     """
     out = {
         kind: {"position": "auto", "arrangement": "auto", "size": None}
@@ -1888,7 +1889,12 @@ def normalize_legend_layout(layout: Mapping | None) -> dict:
             )
         size = spec.get("size")
         if size is not None:
-            size = int(size)
+            try:
+                size = int(size)
+            except (TypeError, ValueError, OverflowError):
+                raise ValueError(
+                    f"Legend size {size!r} for {kind!r} must be a whole number."
+                ) from None
             if size <= 0:
                 raise ValueError(f"Legend size for {kind!r} must be positive.")
         out[kind] = {"position": position, "arrangement": arrangement, "size": size}

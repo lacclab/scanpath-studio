@@ -1,0 +1,29 @@
+[
+ {
+  "note": "regression?",
+  "participant_id": "l37_273",
+  "star": true,
+  "tags": [
+   "Review",
+   "skim"
+  ],
+  "trial_id": "l37_273_2_2_2_Adv"
+ },
+ {
+  "note": "",
+  "participant_id": "l37_273",
+  "screen_id": "Paragraph",
+  "star": false,
+  "tags": [
+   "Paragraph"
+  ],
+  "trial_id": "l37_273_2_2_2_Adv"
+ },
+ {
+  "note": "clean reading",
+  "participant_id": "l7_183",
+  "star": true,
+  "tags": [],
+  "trial_id": "l7_183_2_2_2_Adv"
+ }
+]

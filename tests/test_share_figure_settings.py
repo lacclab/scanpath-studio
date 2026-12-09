@@ -106,7 +106,7 @@ def _link_app():
     ("param", "value"),
     [
         ("playback_speed", "3.3"),  # not one of the slider's options
-        ("colorbar_orientation", "Diagonal"),
+        ("fixation_colorbar_orientation", "Diagonal"),
         ("fixclass_short_mode", "Bogus"),
         ("fixclass_short_symbol", "bogus"),
         ("fixclass_short_color", "zzz"),
@@ -124,15 +124,15 @@ def test_a_value_the_widget_refuses_is_ignored_with_a_warning(param, value):
 
 def test_invalid_colorbar_angle_is_skipped_and_widget_threshold_clamped():
     at = AppTest.from_function(_link_app)
-    at.query_params["colorbar_tickangle"] = "500"
+    at.query_params["fixation_colorbar_tickangle"] = "500"
     at.query_params["fixclass_short_threshold_ms"] = "0"
     at.query_params["playback_speed"] = "2"  # the writer's own spelling is "2.0"
-    at.query_params["colorbar_orientation"] = "horizontal"
+    at.query_params["fixation_colorbar_orientation"] = "horizontal"
     at.run(timeout=30)
     assert not at.exception, at.exception
     seeded = at.session_state["_seeded"]
     assert seeded["global_fixation_colorbar_tickangle"] is None
-    assert any("invalid colorbar_tickangle=500" in w.value for w in at.warning)
+    assert any("invalid fixation_colorbar_tickangle=500" in w.value for w in at.warning)
     assert seeded["global_fixclass_short_threshold_ms"] == 1
     assert seeded["single_playback_speed"] == 2.0
     assert seeded["global_fixation_colorbar_orientation"] == "Horizontal"

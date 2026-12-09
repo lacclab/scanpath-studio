@@ -301,7 +301,10 @@ def test_a_script_bundle_of_every_trial_says_it_holds_the_whole_dataset(tmp_path
             ),
             "would be empty",
         ),
-        (replace(_HTML_AND_FIXATIONS, table_format="xlsx"), "table_format"),
+        (
+            replace(_HTML_AND_FIXATIONS, table_format="xlsx"),
+            "table_format is .csv., .parquet. or .both.; got .xlsx.",
+        ),
         (replace(_HTML_AND_FIXATIONS, png_scale=8), "png_scale is 1 to 4"),
         (replace(_HTML_AND_FIXATIONS, print_dpi=10), "print_dpi is 50 to 1200"),
         (replace(_HTML_AND_FIXATIONS, metadata_fields=("group",)), "no participant"),

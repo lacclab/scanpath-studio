@@ -1232,76 +1232,6 @@ def split_composite_id(value: str) -> list[str]:
     return parts
 
 
-def legacy_composite_id(value: str) -> str:
-    """How a composite id was spelled before :func:`compose_id` escaped its
-    parts — plainly joined with ``_``. The same as ``value`` unless one of its
-    parts held a ``_`` or a backslash."""
-    value = str(value)
-    if _COMPOSITE_ESCAPE not in value:
-        return value
-    return COMPOSITE_SEPARATOR.join(split_composite_id(value))
-
-
-def composite_respelling_map(ids: Iterable, reference: Iterable) -> dict[str, str]:
-    r"""How each id in ``ids`` is spelled in ``reference``, when the only thing
-    keeping them apart is the escaping :func:`compose_id` added to composite ids.
-
-    An id saved before it — in a stored dataset, an annotations file, a link —
-    spells a composite id whose parts contain ``_`` without the escapes; one
-    composed since spells it with them. Returns ``{"block_A_B": "block\_A_B"}``
-    (or the reverse), for the ids of ``ids`` that ``reference`` lacks. An old
-    spelling two current ids share is left out: that old id named both readings
-    at once, and nothing here picks one. Nothing is renamed on a guess, as with
-    :func:`zero_padding_map`.
-    """
-    own = {str(v) for v in ids if pd.notna(v)}
-    other = {str(v) for v in reference if pd.notna(v)}
-    missing = own - other
-    if not missing or not other:
-        return {}
-    by_legacy: dict[str, str | None] = {}
-    for value in other:
-        legacy = legacy_composite_id(value)
-        if legacy != value:
-            by_legacy[legacy] = None if legacy in by_legacy else value
-    mapping: dict[str, str] = {}
-    for value in missing:
-        current = by_legacy.get(value)
-        if current is not None:
-            mapping[value] = current
-            continue
-        legacy = legacy_composite_id(value)
-        if legacy != value and legacy in other:
-            mapping[value] = legacy
-    # Two ids landing on one would merge them — leave both alone.
-    landed: dict[str, int] = {}
-    for target in mapping.values():
-        landed[target] = landed.get(target, 0) + 1
-    return {k: v for k, v in mapping.items() if landed[v] == 1}
-
-
-def respell_reading(participant, trial, readings: Iterable) -> tuple[str, str]:
-    """``(participant, trial)`` spelled the way ``readings`` — ``(participant,
-    trial)`` pairs — spell them, through :func:`composite_respelling_map`.
-
-    For an id saved before composite ids escaped a ``_`` inside a part: a link,
-    an annotations file or a script. Each half is respelled only when it is
-    missing as given and its other spelling is unambiguous; otherwise it comes
-    back unchanged and the caller's own "not found" applies.
-    """
-    pid, tid = str(participant), str(trial)
-    pairs = (
-        readings
-        if isinstance(readings, frozenset)  # already strings, e.g. a trial set
-        else frozenset((str(p), str(t)) for p, t in readings)
-    )
-    if (pid, tid) in pairs:
-        return pid, tid
-    pid = composite_respelling_map([pid], {p for p, _ in pairs}).get(pid, pid)
-    own = {t for p, t in pairs if p == pid} or {t for _, t in pairs}
-    return pid, composite_respelling_map([tid], own).get(tid, tid)
-
-
 def trial_id_series(source: pd.DataFrame, trial_mapping) -> pd.Series:
     """Trial-id values for a single-column or composite (multi-column) mapping.
 
@@ -6202,42 +6132,32 @@ def _restore_zero_padding(
     columns = ["trial_id", "text_id"]
     if STIMULUS_WORDS_FLAG not in words.columns:
         columns.insert(0, "participant_id")
-    # The second respelling: one table stored before composite ids escaped a
-    # `_` inside a part (`compose_id`), the other composed since — a table
-    # added on ✏️ Edit dataset to a dataset restored from the recovery cache.
-    respellings = (
-        (zero_padding_map, "without the zero-padding the other table uses"),
-        (composite_respelling_map, "with the other spelling of a composite id"),
-    )
     for column in columns:
         if column not in words.columns or column not in fixations.columns:
             continue
         w_ids, f_ids = words[column].unique(), fixations[column].unique()
-        for respell, how in respellings:
-            for frame_name, ids, reference in (
-                ("words", w_ids, f_ids),
-                ("fixations", f_ids, w_ids),
-            ):
-                mapping = respell(ids, reference)
-                if not mapping:
-                    continue
-                if frame_name == "words":
-                    words = _pad_ids(words, column, mapping)
-                else:
-                    fixations = _pad_ids(fixations, column, mapping)
-                if padded is not None:
-                    padded.append((frame_name, column))
-                _LOGGER.info(
-                    "The %s table spelled %d %s value(s) %s (e.g. %r for %r); "
-                    "matched them up.",
-                    frame_name,
-                    len(mapping),
-                    column,
-                    how,
-                    *next(iter(mapping.items()))[::-1],
-                )
-                w_ids, f_ids = words[column].unique(), fixations[column].unique()
-                break
+        for frame_name, ids, reference in (
+            ("words", w_ids, f_ids),
+            ("fixations", f_ids, w_ids),
+        ):
+            mapping = zero_padding_map(ids, reference)
+            if not mapping:
+                continue
+            if frame_name == "words":
+                words = _pad_ids(words, column, mapping)
+            else:
+                fixations = _pad_ids(fixations, column, mapping)
+            if padded is not None:
+                padded.append((frame_name, column))
+            _LOGGER.info(
+                "The %s table spelled %d %s value(s) without the zero-padding "
+                "the other table uses (e.g. %r for %r); matched them up.",
+                frame_name,
+                len(mapping),
+                column,
+                *next(iter(mapping.items()))[::-1],
+            )
+            break
     return words, fixations
 
 
@@ -6649,14 +6569,6 @@ WORD_OPTIONAL_FIELDS = [
         "numeric",
         "measure",
     ),
-    # Compatibility aliases kept for existing datasets/API consumers; the
-    # canonical field above is the one measure computation consults.
-    (
-        "IA_SECOND_RUN_DWELL_TIME",
-        "higher_pass_fixation_duration_ms",
-        "numeric",
-        "measure",
-    ),
     ("IA_LAST_RUN_DWELL_TIME", "last_run_dwell_time_ms", "numeric", "measure"),
     ("IA_FIXATION_COUNT", "n_fixations", "numeric", "measure"),
     ("IA_SKIP", "skip_flag", "boolean", "measure"),
@@ -7006,8 +6918,8 @@ def categorize_columns(raw: pd.DataFrame, schema: dict, registry: list) -> dict:
     A registry column mapped as a *reading measure* is not also a detected
     extra (otherwise `IA_DWELL_TIME` mapped as TFD would be offered again,
     pre-kept, as `total_fixation_duration_ms`), and a source the registry lists
-    twice (a compatibility alias) is detected once, under its first entry. Only the
-    measure mapping claims a column here: a registry column the Trial ID is
+    twice (`IA_REGRESSION_IN_COUNT`) is detected once, under its first entry.
+    Only the measure mapping claims a column here: a registry column the Trial ID is
     composed from (`repeated_reading_trial`) is still a detected trial
     condition, which is what offers it as a trial filter."""
     mapped = {c for c in schema_source_columns(schema) if c in raw.columns}
@@ -9345,7 +9257,6 @@ def _compute_word_metrics_cached(
         "first_pass_gaze_duration_ms",
         "regression_path_duration_ms",
         "total_fixation_duration_ms",
-        "higher_pass_fixation_duration_ms",
         "last_run_dwell_time_ms",
         "n_fixations",
         "skip_flag",
@@ -9358,7 +9269,6 @@ def _compute_word_metrics_cached(
         "trial_ia_count",
         "word_length",
         "word_length_no_punctuation",
-        "gaze_duration_ms",
         "initial_landing_position",
         "initial_landing_distance",
         "number_of_regressions_in",
@@ -9403,7 +9313,6 @@ def _compute_word_metrics_cached(
         "first_pass_gaze_duration_ms",
         "regression_path_duration_ms",
         "total_fixation_duration_ms",
-        "higher_pass_fixation_duration_ms",
         "last_run_dwell_time_ms",
         "trial_dwell_time_ms",
         "trial_fixation_count",
@@ -9412,7 +9321,6 @@ def _compute_word_metrics_cached(
         "regression_out_count",
         "word_length",
         "word_length_no_punctuation",
-        "gaze_duration_ms",
         "first_fix_x",
         "first_fix_y",
         "gpt2_surprisal",

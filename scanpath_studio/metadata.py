@@ -49,7 +49,6 @@ import pandas as pd
 
 from . import data as _data
 from .data import (
-    composite_respelling_map,
     stable_id,
     trial_id_series,
     trial_keys,
@@ -611,15 +610,9 @@ def field_label(name: str) -> str:
 def _respell_ids(ids: pd.Series, reference: set) -> pd.Series:
     """``ids`` spelled the way ``reference`` spells them, when the two differ
     only by zero-padding (a metadata CSV reads a reader ``007`` as the number 7
-    while the data kept "007") or by the escaping of a ``_`` inside a composite
-    id's part (``data.composite_respelling_map``: a dataset restored from an
-    older recovery cache keeps the unescaped ids it was stored with, while a
-    table attached now composes them escaped). Both maps refuse anything
+    while the data kept "007"). :func:`data.zero_padding_map` refuses anything
     ambiguous."""
-    unique = ids.unique()
-    mapping = zero_padding_map(unique, reference) or composite_respelling_map(
-        unique, reference
-    )
+    mapping = zero_padding_map(ids.unique(), reference)
     return ids.replace(mapping) if mapping else ids
 
 

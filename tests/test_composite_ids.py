@@ -3,9 +3,7 @@
 Joining the parts with a bare ``_`` would make ``("block_A", "B")`` and
 ``("block", "A_B")`` the same trial, ``block_A_B``. ``data.compose_id`` escapes
 a ``_`` or backslash inside a part, so the two stay distinct, while parts with
-neither — almost every id — compose as a plain ``_`` join. Ids saved under the
-unescaped spelling by older versions (a stored dataset, an annotations file, a
-link) still find their trial when that spelling is unambiguous.
+neither — almost every id — compose as a plain ``_`` join.
 """
 
 from __future__ import annotations
@@ -14,17 +12,11 @@ import pandas as pd
 
 from scanpath_studio import api
 from scanpath_studio import metadata as md
-from scanpath_studio.annotations import merge_records
 from scanpath_studio.data import (
     compose_id,
-    composite_respelling_map,
-    harmonize_frames,
     mapping_value_preview,
-    normalize,
-    respell_reading,
     trial_id_series,
 )
-from scanpath_studio.data_fields import TableKind
 
 TUPLES = [("block_A", "B"), ("block", "A_B")]
 
@@ -109,72 +101,6 @@ def test_trial_metadata_joins_the_composed_ids():
     assert not built.report.only_in_data
 
 
-def test_old_spellings_find_their_trial_when_unambiguous():
-    current = ["x\\_1_2", "p_q"]
-    assert composite_respelling_map(["x_1_2"], current) == {"x_1_2": "x\\_1_2"}
-    # and the reverse: a table composed with the escape against unescaped ids
-    assert composite_respelling_map(["x\\_1_2"], ["x_1_2"]) == {"x\\_1_2": "x_1_2"}
-    # an unescaped id the two readings shared stays unresolved — it named both
-    both = trial_id_series(_source(), ["session", "item"])
-    assert composite_respelling_map(["block_A_B"], both) == {}
-    # an id that is already right is left alone
-    assert composite_respelling_map(["p_q"], current) == {}
-
-
-def test_a_restored_dataset_joins_a_table_composed_today():
-    """Stored frames keep the ids they were saved with; a trial table attached
-    to them composes the escaped spelling and still matches."""
-    keys = {("r1", "lab_A_7")}  # stored unescaped
-    table = pd.DataFrame({"lab": ["lab_A"], "n": ["7"], "level": [3]})
-    built = md.Grain.TRIAL.build(table, ["lab", "n"], keys=keys)
-    assert built.report.matched == ("lab_A_7",)
-    texts = md.Grain.TEXT.build(
-        table.rename(columns={"level": "genre"}), ["lab", "n"], keys={"lab_A_7"}
-    )
-    assert texts.report.matched == ("lab_A_7",)
-
-
-def test_harmonize_matches_an_old_and_a_new_spelling():
-    words, fixations = _tables()
-    words = words.iloc[[0]]
-    fixations = fixations.iloc[[0]]
-    schema = {"trial": ["session", "item"]}
-    words_n = normalize(
-        TableKind.WORDS, words, api.propose_schema(words, "words") | schema
-    ).frame
-    fix_n = normalize(
-        TableKind.FIXATIONS,
-        fixations,
-        api.propose_schema(fixations, "fixations") | schema,
-    ).frame
-    # the words half stored unescaped (an older recovery-cache dataset)
-    words_n = words_n.assign(trial_id="block_A_B")
-    words_h, fix_h = harmonize_frames(words_n, fix_n)
-    assert set(words_h["trial_id"]) == set(fix_h["trial_id"])
-
-
-def test_annotations_file_from_before_lands_on_its_trial():
-    store: dict = {}
-    records = [{"participant_id": "r1", "trial_id": "x_1_2", "star": True}]
-    applied, skipped = merge_records(store, records, [("r1", "x\\_1_2")])
-    assert (applied, skipped) == (1, 0)
-    assert ("r1", "x\\_1_2") in store
-
-
-def test_api_accepts_the_old_spelling():
-    words, fixations = _tables()
-    words, fixations = words.iloc[[0]], fixations.iloc[[0]]
-    schema = {"trial": ["session", "item"]}
-    words_n, fix_n = api.load_scanpath_data(
-        words,
-        fixations,
-        word_schema=api.propose_schema(words, "words") | schema,
-        fix_schema=api.propose_schema(fixations, "fixations") | schema,
-    )
-    fig = api.plot_scanpath(words_n, fix_n, participant="r1", trial="block_A_B")
-    assert fig is not None
-
-
 def test_the_mapping_preview_shows_the_escape():
     preview = mapping_value_preview(_source(), "trial", ["session", "item"])
     assert "block_A + B → block\\_A_B" in preview
@@ -193,15 +119,10 @@ def _one_reading():
     )
 
 
-def test_compare_accepts_the_old_spelling():
+def test_the_api_finds_a_reading_by_its_escaped_id():
     words_n, fix_n = _one_reading()
-    old = ("r1", "block_A_B")
-    assert api.compare_scanpaths(words_n, fix_n, old, old) is not None
-
-
-def test_a_composite_participant_finds_its_old_spelling():
-    readings = [("lab\\_A_7", "t1")]
-    assert respell_reading("lab_A_7", "t1", readings) == ("lab\\_A_7", "t1")
-    store: dict = {}
-    records = [{"participant_id": "lab_A_7", "trial_id": "t1", "star": True}]
-    assert merge_records(store, records, readings) == (1, 0)
+    trial = compose_id(TUPLES[0])
+    fig = api.plot_scanpath(words_n, fix_n, participant="r1", trial=trial)
+    assert fig is not None
+    pair = ("r1", trial)
+    assert api.compare_scanpaths(words_n, fix_n, pair, pair) is not None

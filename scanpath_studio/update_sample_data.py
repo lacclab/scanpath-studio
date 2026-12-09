@@ -977,15 +977,6 @@ def main() -> None:
         raw_gaze=raw_gaze,
     )
 
-    # Remove any *_full CSVs an older build left behind, so they don't bloat
-    # the wheel.
-    for legacy in [
-        args.output_dir / "ia_full.csv",
-        args.output_dir / "fixations_full.csv",
-    ]:
-        if legacy.exists():
-            legacy.unlink()
-
     print(
         "Demo slice written:\n"
         f"  participants: {participants}\n"

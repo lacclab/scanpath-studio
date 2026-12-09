@@ -205,7 +205,7 @@ class TestAnimationParity:
             text_color=WORD_LABEL_COLOR,
             highlight_column=None,
             highlight_text_color=HIGHLIGHTED_TEXT_COLOR,
-            word_hover_measure=None,
+            word_hover_measure="total_fixation_duration_ms",
             fixation_colorbar_orientation="Vertical",
             heatmap_colorbar_orientation="Vertical",
             fixation_colorbar_tickangle=0,
@@ -217,7 +217,7 @@ class TestAnimationParity:
 
     def test_word_labels_keep_the_flat_base_colour_and_plain_hover(self):
         # The words frame carries `is_in_aspan`, but nothing asked for it.
-        label = _labels(_anim())[0]
+        label = _labels(_anim(word_hover_measure=None))[0]
         assert label.textfont.color == WORD_LABEL_COLOR  # one colour, not a list
         assert "Word #" in label.hovertemplate
         assert "TFD" not in label.hovertemplate

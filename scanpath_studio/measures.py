@@ -1025,13 +1025,6 @@ def compute_per_word_measures(
             second = pd.to_numeric(out["second_pass_duration_ms"], errors="coerce")
             out["second_pass_duration_ms"] = second.mask(known & second.isna(), 0.0)
 
-    # Canonical aliases used elsewhere in the app
-    if (
-        "first_pass_gaze_duration_ms" in out.columns
-        and "gaze_duration_ms" not in out.columns
-    ):
-        out["gaze_duration_ms"] = out["first_pass_gaze_duration_ms"]
-
     # Ensure dtypes
     for col in ["n_fixations"]:
         if col in out.columns:

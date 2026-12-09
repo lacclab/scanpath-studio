@@ -1,0 +1,1 @@
+The experimental Convergence curves under Comparisons (with `SCANPATH_EXPERIMENTAL=1`) now update when the selected reading's fixations change while their totals stay the same (two fixations trading places, say), instead of showing the curves of the reading before.

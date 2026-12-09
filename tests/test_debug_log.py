@@ -492,3 +492,17 @@ def test_the_snapshot_gives_each_loaded_table_s_shape(monkeypatch):
     assert rows["Lab · words (rows×cols)"] == "3 × 1"
     assert rows["frame (rows×cols)"] == "1 × 2"
     assert "Lab · note (rows×cols)" not in rows
+
+
+def test_each_app_run_logs_its_time(monkeypatch, caplog):
+    """`run_app` times the whole run for the Debug panel's log."""
+    import logging
+    from types import SimpleNamespace
+
+    from scanpath_studio import app, crash_report
+
+    monkeypatch.setattr(app, "main", lambda: None)
+    monkeypatch.setattr(crash_report, "st", SimpleNamespace(session_state={}))
+    with caplog.at_level(logging.INFO, logger="scanpath_studio"):
+        crash_report.run_app()
+    assert any(r.getMessage().startswith("rerun · ") for r in caplog.records)

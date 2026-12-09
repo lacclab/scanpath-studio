@@ -48,7 +48,7 @@ import secrets
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Iterable, MutableMapping
+from collections.abc import Callable, Iterable, Mapping, MutableMapping
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
@@ -67,14 +67,23 @@ from .constants import (
     DATASET_NAME_MAX_CHARS,
     DATASET_SETUP_OVERRIDES_KEY,
     DATASET_STIMULUS_IMAGES_KEY,
+    DEMO_CHOICE,
     DOWNLOAD_DIR_KEY,
     GUIDE_RETURN_KEY,
+    HEBREW_SAMPLE_CHOICE,
+    MANUAL_SAMPLE_CHOICE,
+    MANUAL_SAMPLE_CHOICES,
+    ONESTOP_CHOICE,
+    ONESTOP_REGIME_CHOICES,
+    ONESTOP_REGIME_LABELS,
+    POTEC_CHOICE,
     RAW_GAZE_SEEDED_FOR_KEY,
     RAW_GAZE_SNAP_RESTORE_KEY,
     RESERVED_SOURCE_NAMES,
     SETUP_OVERRIDE_FOR_KEY,
     SETUP_OVERRIDE_RESTORE_KEY,
     SETUP_OVERRIDE_SESSION_KEYS,
+    SYNTHETIC_CHOICE,
 )
 from .data_fields import TableKind
 from .dataset_identity import DATASET_IDS_KEY, dataset_share_id, forget_dataset_identity
@@ -2360,18 +2369,74 @@ def _stored_dataset(manifest: dict, label: str) -> tuple[str, str]:
     ``label``, or :class:`StoredDatasetNotFoundError`."""
     tokens = _stored_tokens(manifest, label)
     if not tokens:
-        hint = (
-            " A built-in or public dataset's annotations are exported and "
-            "imported in the app, on Data Management → Annotations."
-            if label.casefold() in {n.casefold() for n in RESERVED_SOURCE_NAMES}
-            else ""
-        )
         raise StoredDatasetNotFoundError(
-            f"No dataset named {label!r} is saved on this computer.{hint}"
+            f"No dataset named {label!r} is saved on this computer."
         )
     token = tokens[0]
     aliases = _session_map(manifest["session"], DATASET_ALIASES_KEY)
     return token, str(aliases.get(token) or token)
+
+
+#: The built-in and public datasets that keep annotations, by the key the app
+#: files them under (the dataset list's choice) → the name the list shows by
+#: default (`app.picker_name_for`: a public corpus' ``short``, a hand-drawn
+#: sample's language-marked name). A name is matched by either.
+BUILTIN_ANNOTATION_DATASETS: dict[str, str] = {
+    DEMO_CHOICE: DEMO_CHOICE,
+    SYNTHETIC_CHOICE: SYNTHETIC_CHOICE,
+    MANUAL_SAMPLE_CHOICE: MANUAL_SAMPLE_CHOICES[MANUAL_SAMPLE_CHOICE],
+    HEBREW_SAMPLE_CHOICE: MANUAL_SAMPLE_CHOICES[HEBREW_SAMPLE_CHOICE],
+    POTEC_CHOICE: "PoTeC",
+    ONESTOP_CHOICE: ONESTOP_CHOICE,
+    **{
+        ONESTOP_REGIME_CHOICES[regime]: f"OneStop · {label}"
+        for regime, label in ONESTOP_REGIME_LABELS.items()
+    },
+}
+
+#: The built-in datasets recorded over several screens, whose annotations
+#: list a ``screen_id`` even before any is on a screen.
+_MULTIPART_BUILTINS = frozenset(
+    {DEMO_CHOICE, ONESTOP_CHOICE, *ONESTOP_REGIME_CHOICES.values()}
+)
+
+
+def builtin_annotation_dataset(
+    label: str, aliases: Mapping[str, object] | None = None
+) -> tuple[str, str] | None:
+    """``(store key, shown name)`` of the built-in or public dataset named
+    ``label``, else ``None``. Case is ignored, and the dataset is found by its
+    key, its default name, or the name it was renamed to in the app
+    (``aliases``, the saved session's `DATASET_ALIASES_KEY`), which is then
+    the name shown."""
+    wanted = str(label or "").strip().casefold()
+    aliases = aliases or {}
+    for token, default in BUILTIN_ANNOTATION_DATASETS.items():
+        alias = str(aliases.get(token) or "")
+        if wanted in {token.casefold(), default.casefold(), alias.casefold()} - {""}:
+            return token, alias or default
+    return None
+
+
+def _annotation_dataset(
+    manifest: dict[str, Any] | None, label: str
+) -> tuple[str, str, bool]:
+    """``(store key, shown name, built in)`` of the dataset whose annotations
+    ``label`` names: a saved dataset first, then a built-in or public one, so
+    a saved dataset's shown name wins, as in the list. Raises
+    :class:`StoredDatasetNotFoundError` when neither has it."""
+    if manifest is not None and _stored_tokens(manifest, label):
+        token, shown = _stored_dataset(manifest, label)
+        return token, shown, False
+    aliases = (
+        _session_map(manifest["session"], DATASET_ALIASES_KEY) if manifest else None
+    )
+    builtin = builtin_annotation_dataset(label, aliases)
+    if builtin is None:
+        raise StoredDatasetNotFoundError(
+            f"No dataset named {label!r} is saved on this computer or built in."
+        )
+    return *builtin, True
 
 
 def _stored_readings(
@@ -2443,35 +2508,64 @@ def _annotation_owners(manifest: dict) -> tuple[dict, dict]:
     return payload, dict(_as_mapping(payload.get("datasets") or {}))
 
 
+def _owner_store(
+    owners: dict[str, Any], token: str
+) -> dict[annotations_mod.Key, annotations_mod.Entry]:
+    """The store of the annotations ``owners`` (`_annotation_owners`) files
+    under ``token``, as `annotations.records_to_store` builds it."""
+    records = owners.get(token)
+    return annotations_mod.records_to_store(
+        [
+            r
+            for r in (records if isinstance(records, list) else [])
+            if isinstance(r, dict)
+        ]
+    )
+
+
 def stored_annotations(
     name: str, *, root: Path | None = None
 ) -> tuple[str, dict, bool]:
-    """A saved dataset's annotations, read from outside the app.
+    """A dataset's annotations, read from outside the app: a saved dataset's,
+    or a built-in or public one's (`BUILTIN_ANNOTATION_DATASETS`).
 
     Returns ``(shown name, store, multipart)``: the store as
     `annotations.records_to_store` builds it. Raises
-    :class:`StoredDatasetNotFoundError` when no saved dataset has the name.
+    :class:`StoredDatasetNotFoundError` when no dataset has the name.
     """
     label = str(name or "").strip()
     root = state_directory() if root is None else Path(root)
     if not (root / "manifest.json").exists():
-        raise StoredDatasetNotFoundError(
-            f"No dataset named {label!r} is saved on this computer."
-        )
+        token, shown, _ = _annotation_dataset(None, label)
+        return shown, {}, token in _MULTIPART_BUILTINS
     with _cache_file_lock(root, reading=True):
         manifest = _read_manifest_for_update(root)
-        token, shown = _stored_dataset(manifest, label)
+        token, shown, builtin = _annotation_dataset(manifest, label)
         _, owners = _annotation_owners(manifest)
-        records = owners.get(token)
-        store = annotations_mod.records_to_store(
-            [
-                r
-                for r in (records if isinstance(records, list) else [])
-                if isinstance(r, dict)
-            ]
-        )
-        multipart = _stored_multipart(root, manifest["datasets"][token])
+        store = _owner_store(owners, token)
+        if builtin:
+            multipart = token in _MULTIPART_BUILTINS or any(len(k) > 2 for k in store)
+        else:
+            multipart = _stored_multipart(root, manifest["datasets"][token])
     return shown, store, multipart
+
+
+#: What `write_stored_annotations` asks for a built-in dataset's readings: its
+#: ``(trials, screens)`` as `_stored_readings` gives a saved one's, or ``None``
+#: when its tables are not to hand, which writes every reading given.
+BuiltinReadings = Callable[
+    [str], tuple[frozenset[tuple[str, str]], frozenset[tuple[str, str, str]]] | None
+]
+
+
+def _peek_manifest(root: Path) -> dict[str, Any] | None:
+    """The manifest as stored now, read without the lock, or ``None`` when
+    there is none or it does not read: only a guess, for work worth doing
+    before the lock is taken."""
+    try:
+        return _read_manifest_for_update(root)
+    except ValueError:
+        return None
 
 
 def write_stored_annotations(
@@ -2480,31 +2574,53 @@ def write_stored_annotations(
     *,
     replace: bool = False,
     root: Path | None = None,
+    builtin_readings: BuiltinReadings | None = None,
 ) -> tuple[str, int, list, dict]:
-    """Write annotations into a saved dataset from outside the app.
+    """Write annotations into a dataset from outside the app: a saved one, or
+    a built-in or public one (`BUILTIN_ANNOTATION_DATASETS`).
 
     ``incoming`` is ``{reading key: given fields}``
     (`annotations.frame_entries` / `record_entries`). The readings the
-    dataset's stored tables have are written — merged with its annotations
-    by `annotations.apply_entries`, or with ``replace`` in place of them —
+    dataset has are written — merged with its annotations by
+    `annotations.apply_entries`, or with ``replace`` in place of them —
     under the cache lock, the manifest swapped in one rename; the others are
-    left out. An app tab already open merges its own edits with these by
-    reading on its next save, and shows these once reloaded.
+    left out. A saved dataset's readings are read from its stored tables; a
+    built-in one's come from ``builtin_readings``, and where that gives
+    ``None`` every reading given is written. An app tab already open merges
+    its own edits with these by reading on its next save, and shows these
+    once reloaded.
 
     Returns ``(shown name, readings written, unknown keys, the dataset's
     store afterwards)``. Raises :class:`StoredDatasetNotFoundError` when no
-    saved dataset has the name.
+    dataset has the name.
     """
     label = str(name or "").strip()
     root = state_directory() if root is None else Path(root)
-    if not (root / "manifest.json").exists():
-        raise StoredDatasetNotFoundError(
-            f"No dataset named {label!r} is saved on this computer."
-        )
+    # A built-in dataset's readings are loaded before the cache lock is taken,
+    # so an open app's save does not wait on it; the name is resolved again
+    # under the lock, and the readings loaded there only if it changed.
+    loaded: dict[str, Any] = {}
+    try:
+        guess, _, builtin = _annotation_dataset(_peek_manifest(root), label)
+    except StoredDatasetNotFoundError:
+        if not (root / "manifest.json").exists():
+            raise
+        guess, builtin = "", False
+    if builtin and builtin_readings is not None:
+        loaded[guess] = builtin_readings(guess)
     with _manifest_update(root) as (manifest, _written):
-        token, shown = _stored_dataset(manifest, label)
-        trials, screens, _ = _stored_readings(root, manifest["datasets"][token])
-        known, unknown = annotations_mod.resolve_readings(incoming, trials, screens)
+        token, shown, builtin = _annotation_dataset(manifest, label)
+        if builtin:
+            if token not in loaded and builtin_readings is not None:
+                loaded[token] = builtin_readings(token)
+            readings = loaded.get(token)
+        else:
+            trials, screens, _ = _stored_readings(root, manifest["datasets"][token])
+            readings = (trials, screens)
+        if readings is None:
+            known, unknown = dict(incoming), []
+        else:
+            known, unknown = annotations_mod.resolve_readings(incoming, *readings)
         if replace and not known:
             # Replacing with nothing — an empty file, or one made for another
             # dataset — would delete every annotation the dataset has.
@@ -2516,14 +2632,7 @@ def write_stored_annotations(
                 "replaced."
             )
         payload, owners = _annotation_owners(manifest)
-        records = owners.get(token)
-        before = annotations_mod.records_to_store(
-            [
-                r
-                for r in (records if isinstance(records, list) else [])
-                if isinstance(r, dict)
-            ]
-        )
+        before = _owner_store(owners, token)
         after = annotations_mod.apply_entries(before, known, replace=replace)
         if after:
             owners[token] = annotations_mod.store_to_records(after)

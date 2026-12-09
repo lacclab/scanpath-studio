@@ -783,6 +783,33 @@ def upload_trials(entry: object) -> frozenset[tuple[str, str]]:
     return frozenset()
 
 
+def frame_readings(
+    words: pd.DataFrame, fixations: pd.DataFrame
+) -> tuple[frozenset[tuple[str, str]], frozenset[tuple[str, str, str]]]:
+    """A loaded dataset's readings, as annotations are keyed on them.
+
+    ``(trials, screens)``: the trial picker's ``(participant, trial)`` pairs
+    (`upload_trials`) and every ``(participant, trial, screen)`` either table
+    has.
+    """
+    screens: set[tuple[str, str, str]] = set()
+    for frame in (fixations, words):
+        trial_col = "unique_trial_id" if "unique_trial_id" in frame else "trial_id"
+        if not {"participant_id", trial_col, "screen_id"} <= set(frame.columns):
+            continue
+        rows = frame.loc[
+            frame["screen_id"].notna(), ["participant_id", trial_col, "screen_id"]
+        ].drop_duplicates()
+        screens.update(
+            zip(
+                rows["participant_id"].astype(str),
+                rows[trial_col].astype(str),
+                rows["screen_id"].astype(str),
+            )
+        )
+    return upload_trials({"fixations": fixations, "words": words}), frozenset(screens)
+
+
 def dataset_records(session: Session) -> dict[str, list[dict]]:
     """Every dataset's annotations, the selected one's live: ``{name: records}``.
 

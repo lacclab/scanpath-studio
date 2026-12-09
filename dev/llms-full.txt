@@ -5076,6 +5076,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - The export panel remembers print settings, bundle contents, and replay options when you switch views.
 - Corpus Analysis keeps its chart and reading selections when you switch panels. Either page selector now changes the same page of comparison results.
 - Dataset editing keeps draft text and column mappings when their controls close.
+- Designs exported from My presets store 18 plot settings under their option names; designs and recovery caches saved earlier still restore them, but an older version skips those settings in a design exported now or in a session saved now.
 
 ### Removed
 

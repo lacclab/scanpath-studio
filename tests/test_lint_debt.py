@@ -212,10 +212,6 @@ diff --git a/pkg/gone.py b/pkg/gone.py
 """
 
 
-def test_added_lines_follow_the_new_file():
-    assert lint_debt.added_lines(_DIFF) == {"pkg/a.py": {4, 5, 12}}
-
-
 def test_function_names_are_qualified():
     source = "def f():\n    def inner():\n        pass\n\nclass C:\n    def m(self):\n        pass\n"
     assert lint_debt.function_names(source) == {1: "f", 2: "f.inner", 6: "C.m"}
@@ -223,25 +219,6 @@ def test_function_names_are_qualified():
 
 def _finding(code: str, row: int, path: str = "a.py") -> dict:
     return {"filename": path, "code": code, "message": "m", "location": {"row": row}}
-
-
-def test_new_code_in_a_debt_file_meets_the_limits():
-    debt = {"a.py": ["ANN", "C901"]}
-    findings = [
-        _finding("ANN001", 4),  # on an added line
-        _finding("ANN001", 9),  # on an old line
-        _finding("C901", 20),  # a new function
-        _finding("C901", 30),  # an old function that grew
-        _finding("E501", 4),  # not hidden by debt: plain ruff reports it
-    ]
-    problems = lint_debt.new_debt(
-        findings,
-        debt,
-        {"a.py": {4, 21, 31}},
-        {"a.py": {20: "fresh", 30: "old"}},
-        {"a.py": {"old"}},
-    )
-    assert problems == ["a.py:4: ANN001 m", "a.py:20: C901 m"]
 
 
 def test_a_stale_entry_fails_only_in_a_file_the_branch_changes():
@@ -315,6 +292,7 @@ def test_a_suppression_names_its_rule_and_its_reason():
             10: "# NOQA",
             11: "# type: ignore[arg-type]",
             12: "# noqa: ann001",
+            13: "# noqa: E501 ANN001",
         }
     }
     assert lint_debt.suppressions(added) == [
@@ -327,6 +305,7 @@ def test_a_suppression_names_its_rule_and_its_reason():
         "a.py:10: a `# noqa` that names no rule.",
         "a.py:11: `# type: ignore` without its reason.",
         "a.py:12: `# noqa: ann001` without its reason.",
+        "a.py:13: `# noqa: E501 ANN001` without its reason.",
     ]
 
 
@@ -334,16 +313,6 @@ def test_added_text_is_each_new_lines_text():
     assert lint_debt.added_text(_DIFF) == {
         "pkg/a.py": {4: "    x = 1", 5: "    y = 2", 12: "    new"}
     }
-
-
-def test_a_function_renamed_or_moved_keeps_its_body():
-    before = "def refusal(a):\n    return a\n"
-    after = "\n\nclass C:\n    pass\n\ndef refusal_for(a):\n    return a\n"
-    assert set(lint_debt.function_bodies(before).values()) == set(
-        lint_debt.function_bodies(after).values()
-    )
-    changed = "def refusal(a):\n    return a + 1\n"
-    assert lint_debt.function_bodies(changed) != lint_debt.function_bodies(before)
 
 
 def test_a_ceiling_ruff_sets_by_default_may_not_rise():
@@ -386,25 +355,147 @@ diff --git a/pkg/b.py b/pkg/b.py
 """
 
 
-def test_a_line_is_moved_only_where_the_diff_removes_it_once():
-    """A removed line answers for one added line: the second ``df,`` and a
-    line nothing removed are new."""
-    assert lint_debt.removed_lines(_MOVE) == {"def f(": 1, "df,": 1, "fig,": 1}
-    text = lint_debt.added_text(_MOVE)
-    assert lint_debt.moved(text, lint_debt.removed_lines(_MOVE)) == {
-        "pkg/b.py": {1, 2, 3}
+def _finding(code: str, row: int, message: str = "m", path: str = "a.py") -> dict:
+    return {
+        "filename": path,
+        "code": code,
+        "message": message,
+        "location": {"row": row},
     }
-    assert lint_debt.diff_files(_MOVE) == [
-        ("pkg/a.py", "pkg/a.py"),
-        ("pkg/b.py", "pkg/b.py"),
+
+
+def test_a_finding_is_its_function_code_and_message():
+    ann = _finding("ANN001", 3, "Missing type annotation for `df`")
+    assert lint_debt.finding_key(ann, "f") == ("f", "ANN001", ann["message"])
+    # An old function that grew is the same finding, whatever its numbers.
+    c901 = _finding("C901", 1, "`f` is too complex (14 > 10)")
+    assert lint_debt.finding_key(c901, "f") == ("f", "C901")
+
+
+def test_a_finding_is_new_only_beyond_what_the_base_had():
+    df = ("f", "ANN001", "`df`")
+    before = [df, ("g", "C901")]
+    now = [
+        (df, "a.py:9: ANN001 `df`", False),  # moved down: the same one
+        (("g", "C901"), "a.py:20: C901 g", True),  # an old function, rewritten
+        (("f", "ANN001", "`fig`"), "a.py:10: ANN001 `fig`", True),
+        (("h", "ANN001", "`df`"), "b.py:3: ANN001 `df`", True),
+    ]
+    assert lint_debt.new_findings(before, now) == [
+        "a.py:10: ANN001 `fig`",
+        "b.py:3: ANN001 `df`",
+    ]
+    # Two where the base had one: the one on an added line is new.
+    twice = [(df, "a.py:4: ANN001 `df`", False), (df, "a.py:30: ANN001 `df`", True)]
+    assert lint_debt.new_findings([df], twice) == ["a.py:30: ANN001 `df`"]
+
+
+def test_a_rename_or_a_move_keeps_a_functions_name_but_a_copy_does_not():
+    body, other = "body", "edited"
+    before = {"a.py": {("refusal", body), ("keep", "k")}}
+    # Renamed, unchanged: the old name.
+    renamed = {"a.py": {("refusal_for", body), ("keep", "k")}}
+    assert lint_debt.renamed_functions(before, renamed) == {
+        ("a.py", "refusal_for"): "refusal"
+    }
+    # Moved to another file: the old name.
+    moved = {"a.py": {("keep", "k")}, "b.py": {("refusal", body)}}
+    assert lint_debt.renamed_functions(before, moved) == {
+        ("b.py", "refusal"): "refusal"
+    }
+    # Copied, the original kept, edited or not: the copy is new.
+    for original in (body, other):
+        copied = {"a.py": {("refusal", original), ("copy", body), ("keep", "k")}}
+        assert lint_debt.renamed_functions(before, copied) == {}
+    # Renamed and edited at once: new.
+    both = {"a.py": {("refusal_for", other), ("keep", "k")}}
+    assert lint_debt.renamed_functions(before, both) == {}
+
+
+def test_a_line_belongs_to_its_innermost_function():
+    source = (
+        "x = 1\n"
+        "@dec\n"
+        "def f(\n"
+        "    a,\n"
+        "):\n"
+        "    def g():\n"
+        "        pass\n"
+        "class C:\n"
+        "    def m(self):\n"
+        "        pass\n"
+    )
+    scope = lint_debt.scopes(source)
+    assert [scope(row) for row in range(1, 11)] == [
+        "<module>",
+        "f",
+        "f",
+        "f",
+        "f",
+        "f.g",
+        "f.g",
+        "<module>",
+        "C.m",
+        "C.m",
     ]
 
 
-def test_growth_needs_a_branch_that_changes_no_checked_python():
-    include = ["scanpath_studio", "desktop/desktop_update.py"]
-    assert lint_debt.checks_python({"scanpath_studio/x.py"}, include)
-    assert lint_debt.checks_python({"desktop/desktop_update.py"}, include)
-    assert not lint_debt.checks_python(
-        {"ty-baseline.json", "pyproject.toml", "tests/test_x.py"}, include
-    )
-    assert lint_debt.checks_python({"x.py"}, ["."])
+_SPACED = (
+    "diff --git a/a b.py b/a b.py\n"
+    "--- a/a b.py\t\n"
+    "+++ b/a b.py\t\n"
+    "@@ -1,0 +1,2 @@\n"
+    "+++ not a header\n"
+    "+x = 1\n"
+    "diff --git a/new.py b/new.py\n"
+    "new file mode 100644\n"
+    "--- /dev/null\n"
+    "+++ b/new.py\n"
+    "@@ -0,0 +1 @@\n"
+    "+y = 2\n"
+    "diff --git a/gone.py b/gone.py\n"
+    "--- a/gone.py\n"
+    "+++ /dev/null\n"
+    "@@ -1 +0,0 @@\n"
+    "-z = 3\n"
+)
+
+
+def test_the_diff_reads_paths_with_spaces_and_lines_that_look_like_headers():
+    assert lint_debt.parse_diff(_SPACED) == [
+        ("a b.py", "a b.py", {1: "++ not a header", 2: "x = 1"}),
+        (None, "new.py", {1: "y = 2"}),
+        ("gone.py", None, {}),
+    ]
+
+
+def test_only_a_branch_that_changes_no_python_may_grow_the_baseline():
+    assert lint_debt.changes_python({"scanpath_studio/x.py"})
+    assert lint_debt.changes_python({"scanpath_studio/zz.pyi"})
+    assert lint_debt.changes_python({"tests/test_x.py"})
+    assert not lint_debt.changes_python({"ty-baseline.json", "pyproject.toml"})
+
+
+def test_renamed_and_changed_files_keep_their_names_as_written(tmp_path, monkeypatch):
+    """git quotes a name with a space or a non-ASCII letter unless asked not
+    to: the debt check reads them as written."""
+    import subprocess
+
+    def run(*args: str) -> None:
+        subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
+
+    run("init", "-q", "-b", "main")
+    run("config", "user.email", "t@example.com")
+    run("config", "user.name", "t")
+    (tmp_path / "café.py").write_text("x = 1\n" * 20, encoding="utf-8")
+    run("add", ".")
+    run("commit", "-q", "-m", "base")
+    base = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=tmp_path, capture_output=True, text=True
+    ).stdout.strip()
+    run("mv", "café.py", "a b.py")
+    (tmp_path / "ñ.py").write_text("y = 2\n", encoding="utf-8")
+    run("add", ".")
+    monkeypatch.setattr(lint_debt, "ROOT", tmp_path)
+    assert lint_debt.renamed_files(base) == {"a b.py": "café.py"}
+    assert lint_debt.changed_files(base) == {"a b.py", "ñ.py"}

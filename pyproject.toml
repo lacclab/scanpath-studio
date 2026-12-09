@@ -433,10 +433,10 @@ ignore = [
 # something to its left or changing a type it depends on reports it afresh,
 # to be fixed then. `scripts/lint_debt.py` fails on an entry ty no longer
 # reports and on one a branch adds, so the file only shrinks: after fixing
-# one, run `uv run --python 3.12 --extra lint ty check --update-baseline` (CI's
-# Python; another resolves other numpy and pandas versions). Only a branch
-# that changes no checked Python file may grow it: one that regenerates it for
-# a ty bump or a dependency release, which change what ty reports.
+# one, run `uv run --upgrade --python 3.12 --extra lint --extra edf ty check
+# --update-baseline`, the versions CI installs. Only a branch that changes no
+# Python file may grow it: one that regenerates it for a ty bump or a
+# dependency release, which change what ty reports.
 [tool.ty]
 baseline = "ty-baseline.json"
 

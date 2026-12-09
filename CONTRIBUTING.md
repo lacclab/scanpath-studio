@@ -35,7 +35,7 @@ uv run --extra test pytest -n auto tests/test_<module>.py   # the tests for what
 uv run --extra lint ruff check .
 uv run --extra lint ruff format .
 uv run --extra lint ty check
-uv run --extra lint python scripts/lint_debt.py check --base origin/main
+uv run --python 3.12 --extra lint python scripts/lint_debt.py check --base origin/main
 ```
 
 - **Run the tests for what you changed**, not the whole suite: CI runs the
@@ -52,8 +52,10 @@ uv run --extra lint python scripts/lint_debt.py check --base origin/main
     script cannot tell only tightens;
   - a stale baseline entry anywhere, or a stale Ruff entry in a file the
     branch changes;
-  - a new line or function in a debt-listed file that breaks the limits (one
-    the same branch removes elsewhere is moved, not new; a copy is new);
+  - a new finding in a debt-listed file that the debt entry alone hides.
+    Findings are matched by function, code and message, so code that only
+    moves, or a function only renamed, is not new; a copy is, and so is a
+    function renamed and edited at once — touch it, fix it;
   - an added file-wide `# ruff: noqa`, a bare `# noqa`, or a `# noqa` for a
     debt rule, `# ty: ignore` or `# type: ignore` with no reason beside it.
 
@@ -61,11 +63,13 @@ uv run --extra lint python scripts/lint_debt.py check --base origin/main
   re-indenting an old finding or renaming something to its left reports it
   again; fix it then. Fixed an old finding? Remove the rule from the file's
   Ruff entry in `pyproject.toml`, or regenerate the baseline with
-  `uv run --python 3.12 --extra lint ty check --update-baseline` (CI's
-  Python: another resolves other numpy and pandas versions). Never edit the
-  baseline by hand: its entries carry no line numbers. The baseline grows only
-  in a branch that changes no checked Python file, one that regenerates it
-  after a ty bump or a dependency release changed what ty reports.
+  `uv run --upgrade --python 3.12 --extra lint --extra edf ty check
+  --update-baseline`: CI installs the newest versions on Python 3.12 with the
+  `edf` extra, and another Python or an older local lock reports other
+  findings. Never edit the baseline by hand: its entries carry no line
+  numbers. The baseline grows only in a branch that changes no Python file,
+  one that regenerates it after a ty bump or a dependency release changed
+  what ty reports.
 - **Use the project's toolchain** (`uv run`), not a bare `python`/`ruff` on
   `PATH`: CI resolves the newest pandas the bounds allow and pins ruff exactly,
   so another interpreter can pass what CI rejects.

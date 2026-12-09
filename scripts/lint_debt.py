@@ -24,17 +24,19 @@ script is what holds them to it:
       and no other Ruff or ty setting changed that this script cannot tell
       only tightens;
     - no finding is added to the baseline, unless the branch changes no
-      Python file ty checks: a regeneration for a ty bump or a dependency
-      release, which change what ty reports without any new code;
-    - inside the files still on the Ruff debt list, the lines the branch adds
-      meet the per-line rules (annotations, boolean flags, unused arguments),
-      and a function it adds meets the size and complexity caps — a line or a
-      function the same diff removes elsewhere is moved, not new;
+      Python file: a regeneration for a ty bump or a dependency release,
+      which change what ty reports without any new code;
+    - inside the files still on the Ruff debt list, the branch adds no
+      finding the list hides: no unannotated argument, boolean flag or unused
+      argument, and no function over the size and complexity caps. Findings
+      are matched by function, so code that only moves, or a function only
+      renamed, is not new; a copy, or a function renamed and edited at once,
+      is;
     - no added comment switches a rule off for a whole file, or turns off a
       debt rule or a type check without saying why.
 
-Run it with the pinned tools: ``uv run --extra lint python
-scripts/lint_debt.py check --base origin/main``.
+Run it with the pinned tools on CI's Python: ``uv run --python 3.12 --extra
+lint python scripts/lint_debt.py check --base origin/main``.
 """
 
 from __future__ import annotations
@@ -50,17 +52,18 @@ import tempfile
 import tokenize
 import tomllib
 from collections import Counter
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 BASELINE = "ty-baseline.json"
 
-# Rules a single line breaks: a line the branch adds must meet them.
+# Rules a single line breaks: new code meets them, matched by its function,
+# code and message.
 LINE_RULES = ("ANN", "FBT", "ARG")
 # Rules a whole function breaks, reported on its `def` line: a function the
-# branch adds must meet them. Growing an old function does not oblige the
-# author to split it.
+# branch adds meets them. Growing an old function does not oblige the author
+# to split it.
 FUNCTION_RULES = ("C901", "PLR0911", "PLR0912", "PLR0913", "PLR0915")
 
 # One ty baseline entry, without its file: the rule and where on its line it
@@ -362,7 +365,7 @@ def stale_entries(
     ]
 
 
-def ruff_without_debt(paths: Iterable[str] = (".",)) -> list[dict]:
+def _ruff(*args: str, source: str | None = None) -> list[dict]:
     """Ruff's findings with the debt entries removed (glob entries kept)."""
     lint = lint_table(tool_table((ROOT / "pyproject.toml").read_text(encoding="utf-8")))
     kept = {
@@ -384,14 +387,28 @@ def ruff_without_debt(paths: Iterable[str] = (".",)) -> list[dict]:
             f"lint.per-file-ignores = {{{table}}}",
             "--config",
             "lint.extend-per-file-ignores = {}",
-            *paths,
+            *args,
         ],
         cwd=ROOT,
+        input=source,
         capture_output=True,
         text=True,
         check=True,
     )
-    findings = json.loads(result.stdout)
+    return json.loads(result.stdout)
+
+
+def ruff_source(source: str, path: str) -> list[dict]:
+    """Ruff's findings, debt entries removed, on ``source`` read as ``path``."""
+    findings = _ruff("--stdin-filename", path, "-", source=source)
+    for finding in findings:
+        finding["filename"] = path
+    return findings
+
+
+def ruff_without_debt(paths: Iterable[str] = (".",)) -> list[dict]:
+    """Ruff's findings on the working tree with the debt entries removed."""
+    findings = _ruff(*paths)
     for finding in findings:
         finding["filename"] = Path(finding["filename"]).relative_to(ROOT).as_posix()
     return findings
@@ -452,95 +469,67 @@ def describe(extra: Mapping[str, Counter[Entry]]) -> list[str]:
     return lines
 
 
-def added_lines(diff: str) -> dict[str, set[int]]:
-    """The line numbers each file gains in a ``git diff -U0`` of Python files."""
-    lines: dict[str, set[int]] = {}
-    path = None
-    for line in diff.splitlines():
-        if line.startswith("+++ "):
-            target = line[4:]
-            path = target[2:] if target.startswith("b/") else None
-        elif line.startswith("@@") and path is not None:
-            match = re.match(r"@@ -\S+ \+(\d+)(?:,(\d+))? @@", line)
-            if match:
-                start, count = int(match[1]), int(match[2] or 1)
-                lines.setdefault(path, set()).update(range(start, start + count))
-    return lines
-
-
 def renamed_files(base: str) -> dict[str, str]:
     """Each file renamed since ``base``: new name → old name."""
+    fields = git("diff", "-M", "-z", "--name-status", base).split("\0")
     renames = {}
-    for row in git("diff", "-M", "--name-status", base).splitlines():
-        fields = row.split("\t")
-        if fields[0].startswith("R") and len(fields) == 3:
-            renames[fields[2]] = fields[1]
+    i = 0
+    while i < len(fields) - 1:
+        status = fields[i]
+        if status.startswith(("R", "C")):
+            if status.startswith("R"):
+                renames[fields[i + 2]] = fields[i + 1]
+            i += 3
+        else:
+            i += 2
     return renames
 
 
 def changed_files(base: str) -> set[str]:
     """The files the branch adds or changes since ``base``, by their names now."""
-    return set(git("diff", "-M", "--name-only", base).split("\n")) - {""}
+    return set(git("diff", "-M", "-z", "--name-only", base).split("\0")) - {""}
 
 
-def diff_files(diff: str) -> list[tuple[str | None, str | None]]:
-    """Each file a ``git diff`` covers: its name before and after (None where
-    it was added or deleted)."""
-    files = []
-    old = None
+def _header_path(line: str, side: str) -> str | None:
+    """The path a ``---`` / ``+++`` header names (git ends one with a tab
+    when the path has a space), or None for ``/dev/null``."""
+    target = line[4:].rstrip("\t")
+    return target[2:] if target.startswith(f"{side}/") else None
+
+
+def parse_diff(diff: str) -> list[tuple[str | None, str | None, dict[int, str]]]:
+    """Each file a ``git diff -U0`` covers: its name before and after (None
+    where it was added or deleted), and the text of each line it adds by
+    line number. Headers are read only before a file's
+    first hunk, so an added line that starts ``++`` is not one."""
+    files: list[tuple[str | None, str | None, dict[int, str]]] = []
+    old: str | None = None
+    in_header, row = False, 0
     for line in diff.splitlines():
-        if line.startswith("--- "):
-            old = line[6:] if line.startswith("--- a/") else None
-        elif line.startswith("+++ "):
-            files.append((old, line[6:] if line.startswith("+++ b/") else None))
+        if line.startswith("diff "):
+            in_header, old = True, None
+        elif in_header and line.startswith("--- "):
+            old = _header_path(line, "a")
+        elif in_header and line.startswith("+++ "):
+            files.append((old, _header_path(line, "b"), {}))
+        elif line.startswith("@@"):
+            in_header = False
+            match = re.match(r"@@ -\S+ \+(\d+)", line)
+            row = int(match[1]) if match else 0
+        elif not in_header and line.startswith("+") and files:
+            files[-1][2][row] = line[1:]
+            row += 1
     return files
 
 
-def removed_lines(diff: str) -> Counter[str]:
-    """Every line a ``git diff -U0`` removes, stripped, counted."""
-    removed: Counter[str] = Counter()
-    in_hunk = False
-    for line in diff.splitlines():
-        if line.startswith("diff "):
-            in_hunk = False
-        elif line.startswith("@@"):
-            in_hunk = True
-        elif in_hunk and line.startswith("-"):
-            removed[line[1:].strip()] += 1
-    return removed
-
-
-def moved(
-    text: Mapping[str, Mapping[int, str]], removed: Counter[str]
-) -> dict[str, set[int]]:
-    """The added rows that only move a line the same diff removes: each
-    removed line answers for one added line, so a copy is new."""
-    left = removed.copy()
-    rows: dict[str, set[int]] = {}
-    for path in sorted(text):
-        for row, line in sorted(text[path].items()):
-            key = line.strip()
-            if key and left[key] > 0:
-                left[key] -= 1
-                rows.setdefault(path, set()).add(row)
-    return rows
+def diff_files(diff: str) -> list[tuple[str | None, str | None]]:
+    """Each file a ``git diff`` covers: its name before and after."""
+    return [(old, new) for old, new, _ in parse_diff(diff)]
 
 
 def added_text(diff: str) -> dict[str, dict[int, str]]:
     """The text of each line a ``git diff -U0`` adds, by file and line number."""
-    lines: dict[str, dict[int, str]] = {}
-    path, row = None, 0
-    for line in diff.splitlines():
-        if line.startswith("+++ "):
-            target = line[4:]
-            path = target[2:] if target.startswith("b/") else None
-        elif line.startswith("@@"):
-            match = re.match(r"@@ -\S+ \+(\d+)", line)
-            row = int(match[1]) if match else 0
-        elif line.startswith("+") and path is not None:
-            lines.setdefault(path, {})[row] = line[1:]
-            row += 1
-    return lines
+    return {new: added for _, new, added in parse_diff(diff) if new and added}
 
 
 def function_names(source: str) -> dict[int, str]:
@@ -572,33 +561,112 @@ def function_bodies(source: str) -> dict[int, str]:
     }
 
 
-def new_debt(
-    findings: Iterable[Mapping],
-    debt: Mapping[str, Iterable[str]],
-    added: Mapping[str, set[int]],
-    functions_now: Mapping[str, Mapping[int, str]],
-    functions_before: Mapping[str, set[str]],
+def scopes(source: str) -> Callable[[int], str]:
+    """Which function a line falls in: its qualified name, or ``<module>``."""
+    spans: list[tuple[int, int, str]] = []
+
+    def visit(node: ast.AST, prefix: str) -> None:
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                name = f"{prefix}{child.name}"
+                start = min([child.lineno, *(d.lineno for d in child.decorator_list)])
+                spans.append((start, child.end_lineno or child.lineno, name))
+                visit(child, f"{name}.")
+            elif isinstance(child, ast.ClassDef):
+                visit(child, f"{prefix}{child.name}.")
+            else:
+                visit(child, prefix)
+
+    visit(ast.parse(source), "")
+
+    def scope(row: int) -> str:
+        inside = [(start, name) for start, end, name in spans if start <= row <= end]
+        return max(inside)[1] if inside else "<module>"
+
+    return scope
+
+
+def functions(source: str | None) -> set[tuple[str, str]]:
+    """Each function in ``source`` as ``(qualified name, body)``."""
+    if not source:
+        return set()
+    try:
+        names, bodies = function_names(source), function_bodies(source)
+    except SyntaxError:
+        return set()
+    return {(names[row], body) for row, body in bodies.items()}
+
+
+def renamed_functions(
+    before: Mapping[str, set[tuple[str, str]]],
+    now: Mapping[str, set[tuple[str, str]]],
+) -> dict[tuple[str, str], str]:
+    """``(file, name now)`` → the name the base gave a function the diff only
+    renames or moves, unchanged: the base had its body under a name, in a
+    file, that the head no longer has. A copy leaves the original where it
+    was, so it is new; so is a function renamed and edited at once."""
+    names_now = {(path, name) for path, found in now.items() for name, _ in found}
+    names_before = {(path, name) for path, found in before.items() for name, _ in found}
+    gone: dict[str, list[str]] = {}
+    for path, found in sorted(before.items()):
+        for name, body in sorted(found):
+            if (path, name) not in names_now:
+                gone.setdefault(body, []).append(name)
+    renamed = {}
+    for path, found in sorted(now.items()):
+        for name, body in sorted(found):
+            if (path, name) not in names_before and gone.get(body):
+                renamed[(path, name)] = gone[body].pop(0)
+    return renamed
+
+
+def finding_key(finding: Mapping, scope: str) -> tuple[str, ...]:
+    """What makes two findings the same, wherever their line moved: a
+    line-rule finding is its function, code and message; a function-rule
+    finding is its function and code, so an old function that grew is the
+    same finding."""
+    code = finding["code"]
+    if code.startswith(FUNCTION_RULES):
+        return (scope, code)
+    return (scope, code, finding["message"])
+
+
+def new_findings(
+    before: Iterable[tuple[str, ...]],
+    now: Iterable[tuple[tuple[str, ...], str, bool]],
 ) -> list[str]:
-    """Findings on new work in a debt-listed file that only its debt entry
-    hides: a line-rule finding on an added line, or a function-rule finding on
-    a function the base did not have."""
+    """The findings ``now`` holds beyond ``before``, as ``where`` strings.
+    ``now`` pairs each key with where it is and whether its line is one the
+    branch adds; of findings that share a key, the added ones are new first."""
+    counts = Counter(before)
+    grouped: dict[tuple[str, ...], list[tuple[bool, str]]] = {}
+    for key, where, added in now:
+        grouped.setdefault(key, []).append((added, where))
     problems = []
-    for finding in findings:
-        path, code = finding["filename"], finding["code"]
-        if not any(code.startswith(rule) for rule in debt.get(path, ())):
-            continue  # not hidden by debt: plain `ruff check` reports it
-        row = finding["location"]["row"]
-        where = f"{path}:{row}: {code} {finding['message']}"
-        if code.startswith(LINE_RULES) and row in added.get(path, ()):
-            problems.append(where)
-        elif code.startswith(FUNCTION_RULES):
-            name = functions_now.get(path, {}).get(row)
-            if name is not None and name not in functions_before.get(path, set()):
-                problems.append(where)
-    return problems
+    for key, found in grouped.items():
+        extra = len(found) - counts[key]
+        if extra > 0:
+            found.sort(key=lambda item: not item[0])
+            problems += [where for _, where in found[:extra]]
+    return sorted(problems, key=_where_order)
 
 
-UPDATE_BASELINE = "uv run --python 3.12 --extra lint ty check --update-baseline"
+def _where_order(where: str) -> tuple[str, int]:
+    path, row, _ = where.split(":", 2)
+    return path, int(row)
+
+
+def hidden_by_debt(finding: Mapping, rules: Iterable[str]) -> bool:
+    """Whether a debt entry alone lets this new-code rule's finding pass."""
+    code = finding["code"]
+    return code.startswith((*LINE_RULES, *FUNCTION_RULES)) and any(
+        code.startswith(rule) for rule in rules
+    )
+
+
+UPDATE_BASELINE = (
+    "uv run --upgrade --python 3.12 --extra lint --extra edf ty check --update-baseline"
+)
 
 
 def check_baseline(committed: Mapping[str, Counter[Entry]]) -> list[str]:
@@ -619,16 +687,11 @@ def check_baseline(committed: Mapping[str, Counter[Entry]]) -> list[str]:
     return problems
 
 
-def checks_python(paths: Iterable[str], include: Iterable[str]) -> bool:
-    """Whether any of ``paths`` is a Python file ty checks (``include``)."""
-    folders = [prefix.strip("/") for prefix in include]
-    return any(
-        path.endswith(".py")
-        and any(
-            f in ("", ".") or path == f or path.startswith(f"{f}/") for f in folders
-        )
-        for path in paths
-    )
+def changes_python(paths: Iterable[str]) -> bool:
+    """Whether any of ``paths`` is Python source or a stub: what a branch
+    regenerating the baseline for a ty bump or a dependency release never
+    needs to change."""
+    return any(path.endswith((".py", ".pyi")) for path in paths)
 
 
 def check_baseline_growth(
@@ -639,7 +702,7 @@ def check_baseline_growth(
     changes_code: bool,
 ) -> list[str]:
     """The baseline holds nothing its merge base did not, unless the branch
-    changes no Python file ty checks."""
+    changes no Python file."""
     text = git_show(merge_base, BASELINE)
     if text is None:
         return []  # the baseline arrives with this branch
@@ -669,68 +732,53 @@ def python_diff(merge_base: str) -> str:
     )
 
 
-def _functions(source: str | None) -> Counter[tuple[str, str]]:
-    """Each function in ``source`` as ``(qualified name, body)``."""
-    if not source:
-        return Counter()
-    try:
-        names, bodies = function_names(source), function_bodies(source)
-    except SyntaxError:
-        return Counter()
-    return Counter((names[row], body) for row, body in bodies.items())
-
-
-def moved_bodies(diff: str, merge_base: str) -> Counter[str]:
-    """The bodies of functions the diff renames or moves: a function the base
-    had under a name or in a file it no longer has. A copy leaves the
-    original where it was, so it is new."""
-    before_all: Counter[tuple[str, str, str]] = Counter()
-    now_all: Counter[tuple[str, str, str]] = Counter()
-    for old, new in diff_files(diff):
-        if old:
-            for (name, body), n in _functions(git_show(merge_base, old)).items():
-                before_all[(new or old, name, body)] += n
-        if new:
-            source = (ROOT / new).read_text(encoding="utf-8")
-            for (name, body), n in _functions(source).items():
-                now_all[(new, name, body)] += n
-    gone: Counter[str] = Counter()
-    for (_, _, body), n in (before_all - now_all).items():
-        gone[body] += n
-    return gone
-
-
 def check_new_code(
-    debt: Mapping[str, Iterable[str]],
-    merge_base: str,
-    renames: Mapping[str, str],
-    diff: str,
+    debt: Mapping[str, Iterable[str]], merge_base: str, diff: str
 ) -> list[str]:
-    """New work inside debt-listed files meets the limits. A line or a
-    function the same diff removes somewhere is moved, not new; a copy is."""
-    text = added_text(diff)
-    touched = sorted(p for p in text if p in debt and (ROOT / p).is_file())
+    """New work inside debt-listed files meets the limits the list lets old
+    code off: a finding the debt hides is new where the branch's debt files
+    hold more of it than the base's did. Findings are matched by function,
+    so code that only moves, or a function only renamed, is not new; a copy
+    is."""
+    files = parse_diff(diff)
+    touched = sorted(
+        new
+        for _, new, added in files
+        if new in debt and added and (ROOT / new).is_file()
+    )
     if not touched:
         return []
-    moves = moved(text, removed_lines(diff))
-    added = {path: set(text[path]) - moves.get(path, set()) for path in touched}
-    gone = moved_bodies(diff, merge_base)
-    functions_now, functions_before = {}, {}
-    for path in touched:
-        source = (ROOT / path).read_text(encoding="utf-8")
-        functions_now[path] = function_names(source)
-        before = git_show(merge_base, renames.get(path, path)) or ""
-        functions_before[path] = set(function_names(before).values())
-        for row, body in sorted(function_bodies(source).items()):
-            if (
-                gone[body] > 0
-                and functions_now[path][row] not in functions_before[path]
-            ):
-                gone[body] -= 1
-                functions_before[path].add(functions_now[path][row])
-    new = new_debt(
-        ruff_without_debt(touched), debt, added, functions_now, functions_before
+    source_before: dict[str, str] = {}
+    source_now: dict[str, str] = {}
+    for old, new, _ in files:
+        if old and (text := git_show(merge_base, old)) is not None:
+            source_before[new or old] = text
+        if new and (ROOT / new).is_file():
+            source_now[new] = (ROOT / new).read_text(encoding="utf-8")
+    renamed = renamed_functions(
+        {path: functions(text) for path, text in source_before.items()},
+        {path: functions(text) for path, text in source_now.items()},
     )
+    before = []
+    for path, text in source_before.items():
+        if path in debt:
+            scope = scopes(text)
+            before += [
+                finding_key(f, scope(f["location"]["row"]))
+                for f in ruff_source(text, path)
+                if hidden_by_debt(f, debt[path])
+            ]
+    added = {new: set(rows) for _, new, rows in files if new}
+    now = []
+    for finding in ruff_without_debt(touched):
+        path, row = finding["filename"], finding["location"]["row"]
+        if not hidden_by_debt(finding, debt.get(path, ())):
+            continue  # not hidden by debt: plain `ruff check` reports it
+        name = scopes(source_now[path])(row)
+        name = renamed.get((path, name), name)
+        where = f"{path}:{row}: {finding['code']} {finding['message']}"
+        now.append((finding_key(finding, name), where, row in added.get(path, ())))
+    new = new_findings(before, now)
     if not new:
         return []
     return [
@@ -742,7 +790,7 @@ def check_new_code(
 
 # As Ruff and ty read them: any case, and flake8's file-wide spelling too.
 _NOQA = re.compile(
-    r"#\s*noqa(?::\s*([A-Z]+[0-9]*(?:\s*,\s*[A-Z]+[0-9]*)*))?(.*)$", re.IGNORECASE
+    r"#\s*noqa(?::\s*([A-Z]+[0-9]+(?:[\s,]+[A-Z]+[0-9]+)*))?(.*)$", re.IGNORECASE
 )
 _TYPE_IGNORE = re.compile(
     r"#\s*(ty|type)\s*:\s*ignore(\[[^\]]*\])?(.*)$", re.IGNORECASE
@@ -775,7 +823,7 @@ def suppressions(comments_added: Mapping[str, Mapping[int, str]]) -> list[str]:
             if _FILE_NOQA.match(comment):
                 problems.append(f"{where}: a file-wide `# noqa`.")
             elif noqa := _NOQA.search(comment):
-                codes = [c.strip() for c in (noqa[1] or "").split(",") if c.strip()]
+                codes = re.split(r"[\s,]+", (noqa[1] or "").strip()) if noqa[1] else []
                 if not codes:
                     problems.append(f"{where}: a `# noqa` that names no rule.")
                 elif any(c.upper().startswith(debt_rules) for c in codes) and not noqa[
@@ -848,15 +896,14 @@ def check(base: str | None) -> list[str]:
     problems += stale_entries(debt, violations, changed)
     base_tool = tool_table(git("show", f"{merge_base}:pyproject.toml"))
     problems += widened(tool, base_tool, renames)
-    include = tool.get("ty", {}).get("src", {}).get("include", ["."])
     problems += check_baseline_growth(
         committed,
         merge_base,
         renames,
-        changes_code=checks_python(changed | set(renames.values()), include),
+        changes_code=changes_python(changed | set(renames.values())),
     )
     diff = python_diff(merge_base)
-    problems += check_new_code(debt, merge_base, renames, diff)
+    problems += check_new_code(debt, merge_base, diff)
     problems += check_suppressions(diff)
     return problems
 

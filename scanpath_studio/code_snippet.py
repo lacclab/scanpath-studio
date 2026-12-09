@@ -1894,6 +1894,8 @@ def python_snippet(
             args.append(f"trial_b={_py(state.second_ids)}")
     if other is not None:
         args += _second_dataset_kwargs(other)
+    if state.mode.compares and state.compare is not None and state.compare.extras:
+        args.append(f"extra_scanpaths={_extra_scanpaths_py(state.compare.extras)}")
     if _passes_raw_gaze(source, state):
         args.append("raw_gaze=raw_gaze")
     if raw_gaze_b is not None:
@@ -1945,6 +1947,34 @@ def _comment_lines(note: str, width: int = 79) -> list[str]:
 
     plain = note.replace("**", "").replace("`", "")
     return [f"# {line}" for line in textwrap.wrap(plain, width - 2)]
+
+
+def _extra_scanpaths_py(extras: tuple[tuple[str, str, str | None], ...]) -> str:
+    """``extra_scanpaths=``'s value: a bare pair for a single-screen reading,
+    a `CompareScanpath` naming the screen of a multipart one."""
+    items = [
+        _py((participant, trial))
+        if screen is None
+        else f"sps.CompareScanpath({_py((participant, trial))}, screen={_py(screen)})"
+        for participant, trial, screen in extras
+    ]
+    return f"[{', '.join(items)}]"
+
+
+def _extra_scanpaths_cli(extras: tuple[tuple[str, str, str | None], ...]) -> list[str]:
+    """``--compare-extra`` for each of C and D, and ``--compare-extra-screen``
+    up to the last one with a screen (an empty one keeps a reading's first)."""
+    from .url_state import compare_value
+
+    argv: list[str] = []
+    for participant, trial, _screen in extras:
+        argv += _id_argument("--compare-extra", compare_value(participant, trial))
+    screens = [screen or "" for _participant, _trial, screen in extras]
+    while screens and not screens[-1]:
+        screens.pop()
+    for screen in screens:
+        argv += _id_argument("--compare-extra-screen", screen)
+    return argv
 
 
 def _id_argument(flag: str, value: str) -> list[str]:
@@ -2024,6 +2054,8 @@ def cli_snippet(
         argv += _id_argument("--screen", state.screen)
     if state.names_screen_b:
         argv += _id_argument("--compare-screen", state.compare.screen)
+    if state.mode.compares and state.compare is not None:
+        argv += _extra_scanpaths_cli(state.compare.extras)
     if state.canvas:
         argv += ["--canvas", f"{int(state.canvas[0])}x{int(state.canvas[1])}"]
     if explicit or state.base_font_size != 16:

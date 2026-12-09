@@ -164,6 +164,12 @@ scanpath-studio render --sample -p l37_273 -t l37_273_2_1_1_Ele --screen Paragra
   --style-a fix_color=#D55E00,opacity=0.5 --style-b saccade_style=dash \
   -o compare_styled.html
 
+# Four scanpaths: B, then C and D from the loaded dataset
+scanpath-studio render --sample -p l37_273 -t l37_273_2_1_1_Ele --screen Paragraph \
+  --compare-participant l7_183 --compare-trial l7_183_2_1_1_Ele --compare-screen Paragraph \
+  --compare-extra l37_273:l37_273_2_1_2_Ele --compare-extra l7_183:l7_183_2_1_2_Ele \
+  --compare-layout side-by-side -o compare_four.html
+
 # B from a second dataset
 scanpath-studio render --words ia.csv --fixations fix.csv -p p1 -t t1 \
   --compare-participant p1 --compare-trial t1 \
@@ -176,9 +182,10 @@ scanpath-studio render --words ia.csv --fixations fix.csv -p p1 -t t1 \
 | Goal | Flags |
 | --- | --- |
 | pick B | `--compare-participant ID --compare-trial ID` |
-| pick each screen of a multipart trial | `--screen ID` (A), `--compare-screen ID` (B); each defaults to its trial's first screen |
+| add scanpaths C and D (up to four in all) | `--compare-extra PARTICIPANT:TRIAL`, once for C and again for D, from the loaded dataset; a colon inside the participant is written `\:` |
+| pick each screen of a multipart trial | `--screen ID` (A), `--compare-screen ID` (B), `--compare-extra-screen ID` (C, then D); each defaults to its trial's first screen |
 | arrange the panels | `--compare-layout {overlay,side-by-side,stacked}` (default `overlay`) |
-| choose whose stimulus an overlay draws | `--compare-stimulus {both,a,b}` (default `both`) |
+| choose whose stimulus an overlay draws | `--compare-stimulus {both,a,b,c,d}` (default `both`) |
 | name the two scanpaths | `--label-a TEXT --label-b TEXT` (both or neither) |
 | style each scanpath | `--style-a SPEC`, `--style-b SPEC` ([keys below](#style-keys)) |
 | leave out the A/B legend | `--no-compare-legend` |

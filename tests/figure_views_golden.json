@@ -232,7 +232,10 @@
    "background_image_b",
    "background_image_size_b",
    "background_image_origin_b",
-   "compare_stimulus"
+   "compare_stimulus",
+   "styles_extra",
+   "canvases_extra",
+   "background_images_extra"
   ],
   "animation": [
    "canvas_width",
@@ -332,7 +335,10 @@
    "anim_max_frames",
    "style_a",
    "style_b",
-   "compare_stimulus"
+   "compare_stimulus",
+   "labels_extra",
+   "styles_extra",
+   "fixation_flags_extra"
   ]
  },
  "drawn_in": {
@@ -457,10 +463,12 @@
    "background_image_origin_b",
    "background_image_size",
    "background_image_size_b",
+   "background_images_extra",
    "base_font_size",
    "canvas_b",
    "canvas_height",
    "canvas_width",
+   "canvases_extra",
    "caption_color",
    "caption_font_size",
    "color_by",
@@ -537,6 +545,7 @@
    "span_border_color",
    "style_a",
    "style_b",
+   "styles_extra",
    "text_color",
    "title_font_size",
    "trial_labels",
@@ -675,6 +684,7 @@
    "fixation_colorscale",
    "fixation_flags",
    "fixation_flags_b",
+   "fixation_flags_extra",
    "fixation_hover_fields",
    "fixation_outline_color",
    "fixation_outline_width",
@@ -691,6 +701,7 @@
    "illustration_text",
    "label_a",
    "label_b",
+   "labels_extra",
    "legend_layout",
    "line_spacing",
    "marker_duration_range",
@@ -724,6 +735,7 @@
    "span_border_color",
    "style_a",
    "style_b",
+   "styles_extra",
    "text_color",
    "title_font_size",
    "word_box_color",

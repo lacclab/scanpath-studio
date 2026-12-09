@@ -33,6 +33,7 @@ import zipfile
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, replace
+from dataclasses import field as dc_field
 from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -118,8 +119,10 @@ from .figure_output import (  # noqa: E402
     figure_output,
 )
 from .figure_style import (  # noqa: E402
+    COMPARE_SIDE_LETTERS,
     DEFAULT_BACKGROUND_COLOR,
     FONT_FAMILY,
+    MAX_COMPARE_SCANPATHS,
     PLOTLY_CONFIG,
     SACCADE_CLASS_ORDER,
     UNIFORM_COLOR_FIELD,
@@ -265,14 +268,28 @@ _FIGURE_CONTEXT_FIELDS = frozenset(
     {"canvas_width", "canvas_height", "base_font_size", "font_family"}
 )
 _STATIC_FIGURE_PARAMS = frozenset(accepted("static")) - _FIGURE_CONTEXT_FIELDS
+#: Scanpaths C and D's own settings, which `extra_scanpaths` sets (one
+#: `CompareScanpath` each), so they are not also loose keywords.
+_EXTRA_SCANPATH_FIELDS = frozenset(
+    {
+        "labels_extra",
+        "styles_extra",
+        "canvases_extra",
+        "background_images_extra",
+        "fixation_flags_extra",
+    }
+)
 #: `layout`, `compare_stimulus`, `trial_labels` and `canvas_b` are named
 #: parameters of `compare_scanpaths`, so they are not also loose keywords.
 _COMPARISON_FIGURE_PARAMS = frozenset(accepted("comparison")) - (
-    _FIGURE_CONTEXT_FIELDS | {"layout", "compare_stimulus", "trial_labels", "canvas_b"}
+    _FIGURE_CONTEXT_FIELDS
+    | _EXTRA_SCANPATH_FIELDS
+    | {"layout", "compare_stimulus", "trial_labels", "canvas_b"}
 )
 _ANIMATION_FIGURE_PARAMS = (
     frozenset(accepted("animation"))
     - _FIGURE_CONTEXT_FIELDS
+    - _EXTRA_SCANPATH_FIELDS
     - {"playback_speed", "autoplay"}
 ) | {"fixations_b", "words_b"}
 
@@ -2770,7 +2787,7 @@ def _draw_saved_view(
     setup_b: SetupSnapshot | None,
     overrides: dict[str, Any],
 ) -> go.Figure:
-    options = dict(view.call_arguments(explicit=False))
+    options: dict[str, Any] = dict(view.call_arguments(explicit=False))
     if isinstance(view.canvas, DatasetCanvas):
         options["canvas_size"] = view.canvas
     options.update(view.figure_options(overrides, view.mode))
@@ -3107,9 +3124,11 @@ def animate_scanpath(
     dataset_b: str | None = None,
     setup: SetupSnapshot | None = None,
     setup_b: SetupSnapshot | None = None,
+    extra_scanpaths: Sequence[CompareScanpath | tuple[str, str]] = (),
     **animation_overrides: Any,
 ) -> go.Figure:
-    """Build the animated replay of one trial's scanpath, or of two on one clock.
+    """Build the animated replay of one trial's scanpath, or of two to four on one
+    clock.
 
     Save it with [`save_figure`][scanpath_studio.api.save_figure]: as
     interactive HTML, whose page keeps the replay's timing, or as a GIF or MP4,
@@ -3131,6 +3150,13 @@ def animate_scanpath(
     them for ``--compare-participant`` / ``--compare-trial`` alone, and are not checked: two readings of one corpus
     can span different extents, and inferring a canvas from each would refuse pairs that
     shared a screen.
+
+    **More than two.** ``extra_scanpaths`` co-animates scanpaths C and D after B, each
+    a [`CompareScanpath`][scanpath_studio.api.CompareScanpath] or a
+    ``(participant, trial)`` pair in A's frames, checked as B is: one with its own
+    frames and a ``dataset`` or ``setup`` is held to A's screen. C and D replay their
+    fixations only, never their samples, and one without fixations is left out with a
+    ``UserWarning``.
 
     Args:
         words: As in [`plot_scanpath`][scanpath_studio.api.plot_scanpath].
@@ -3184,6 +3210,8 @@ def animate_scanpath(
             trial, which rarely spans the whole screen, so state both when you know
             them.
         setup_b: B's.
+        extra_scanpaths: Scanpaths C and D (at most two), co-animated after B, which
+            they need.
         **animation_overrides: Any figure option the replay takes. Also:
 
             - ``words_b`` / ``fixations_b``: B's frames. Without ``trial_b`` they must
@@ -3223,6 +3251,8 @@ def animate_scanpath(
         )
     valid = set(_ANIMATION_FIGURE_PARAMS)
     explicit = set(animation_overrides) - {"palette"}
+    extras = _compare_scanpaths(extra_scanpaths, "A co-animation replays")
+    styles_extra = _extra_styles(extras, animation_overrides.get("palette"))
     animation_overrides = _expand_palette(
         animation_overrides,
         comparing=trial_b is not None
@@ -3241,8 +3271,15 @@ def animate_scanpath(
             f"animate_scanpath() does not support: {', '.join(sorted(unknown))}. "
             "figure_options('animation') lists the options it takes."
         )
-    for side in ("style_a", "style_b"):
-        style = animation_overrides.get(side)
+    styles = [
+        ("style_a", animation_overrides.get("style_a")),
+        ("style_b", animation_overrides.get("style_b")),
+        *(
+            (f"extra_scanpaths[{position}].style", style)
+            for position, style in enumerate(styles_extra)
+        ),
+    ]
+    for side, style in styles:
         if isinstance(style, dict) and style.get("saccade_classes") is not None:
             raise ValueError(
                 f"{side}['saccade_classes'] filters a comparison figure's "
@@ -3349,8 +3386,7 @@ def animate_scanpath(
         _refuse_co_animation_across_screens(
             setup_a,
             setup_b,
-            words_b,
-            extent_b,
+            (words_b, extent_b),
             a_inferred=setup is None and canvas_size is None,
         )
     elif extent_b is not None and not extent_b.empty:
@@ -3375,7 +3411,7 @@ def animate_scanpath(
         )
         if same_b is not None:
             _refuse_co_animation_across_screens(
-                setup_a, same_b, words_b, extent_b, a_inferred=False
+                setup_a, same_b, (words_b, extent_b), a_inferred=False
             )
     full_fix_range_b = None
     if (
@@ -3453,6 +3489,26 @@ def animate_scanpath(
             None if frame is None else qualify_for_compare(frame, dataset_b)
             for frame in (words_b, fixations_b)
         )
+    if "compare_stimulus" in animation_overrides:
+        animation_overrides["compare_stimulus"] = _compare_stimulus(
+            animation_overrides["compare_stimulus"], 2 + len(extras)
+        )
+    if extras and not wants_b:
+        raise ValueError(
+            "extra_scanpaths co-animates scanpaths after B, but there is no "
+            "scanpath B. Pass trial_b=(participant, trial) too."
+        )
+    extra_readings = _co_animated_extras(
+        extras,
+        (words, fixations),
+        _ScreenA(
+            setup=setup_a,
+            known=setup is not None or canvas_size is not None,
+            inferred=setup is None and canvas_size is None,
+            dataset_canvas=dataset_canvas,
+        ),
+        (trial_words, extent_a),
+    )
     label_mode = str(illustration_label).capitalize()
     if label_mode not in {"Auto", "Show", "Hide"}:
         raise ValueError("illustration_label must be 'auto', 'show', or 'hide'.")
@@ -3461,7 +3517,16 @@ def animate_scanpath(
 
         reasons = illustration_reasons(
             {**animation_overrides, "playback_speed": playback_speed},
-            synthetic=is_authored(words, fixations, *passed_b),
+            synthetic=is_authored(
+                words,
+                fixations,
+                *passed_b,
+                *(
+                    frame
+                    for extra in extras
+                    for frame in (extra.words, extra.fixations)
+                ),
+            ),
             # The replay draws neither the snap nor the arcs.
             static=False,
             fix_index_range=fix_index_range,
@@ -3472,6 +3537,10 @@ def animate_scanpath(
             else None,
             fix_index_range_b=fix_index_range_b,
             full_fixation_range_b=full_fix_range_b,
+            extra_filters=[
+                (extra.fixation_flags, reading.window, reading.full_range)
+                for extra, reading in extra_readings
+            ],
         )
         animation_overrides["illustration_reasons"] = resolve_label_reasons(
             label_mode, reasons
@@ -3497,6 +3566,21 @@ def animate_scanpath(
             animation_overrides.get("color_by"),
             fixations,
             None if passed_b[1] is None else _cn.to_canonical_frame(passed_b[1]),
+            *(
+                _cn.to_canonical_frame(extra.fixations)
+                for extra in extras
+                if extra.fixations is not None
+            ),
+        ),
+        labels_extra=tuple(
+            extra.label or f"Scanpath {COMPARE_SIDE_LETTERS[position + 2]}"
+            for position, (extra, _reading) in enumerate(extra_readings)
+        ),
+        styles_extra=tuple(
+            styles_extra[reading.position] for _extra, reading in extra_readings
+        ),
+        fixation_flags_extra=tuple(
+            extra.fixation_flags for extra, _reading in extra_readings
         ),
     )
     fig = make_scanpath_animation(
@@ -3508,6 +3592,8 @@ def animate_scanpath(
         raw_gaze_b=timed_b,
         fixations_b=fixations_b,
         words_b=words_b,
+        fixations_extra=[reading.fixations for _extra, reading in extra_readings],
+        words_extra=[reading.words for _extra, reading in extra_readings],
     )
     add_illustration_label(
         fig,
@@ -3529,8 +3615,10 @@ def _second_reading(
     *,
     screen_b: str | None = None,
     raw_gaze: pd.DataFrame | None = None,
+    screen_param: str = "screen_b",
 ) -> tuple[pd.DataFrame | None, pd.DataFrame | None, pd.DataFrame | None]:
-    """Scanpath B's frames for a co-animation, cut to one reading.
+    """Scanpath B's frames for a co-animation, cut to one reading, or C's or
+    D's, whose screen parameter the messages name by ``screen_param``.
 
     The animation builder draws every row it is handed, so frames passed the
     way `compare_scanpaths` takes them — B's whole corpus — drew every fixation
@@ -3595,14 +3683,14 @@ def _second_reading(
     if catalog.empty:
         if screen_b is not None:
             raise ValueError(
-                "screen_b= was supplied for a single-screen trial "
+                f"{screen_param}= was supplied for a single-screen trial "
                 f"(participant={pid_b!r}, trial={tid_b!r})."
             )
     else:
         available = catalog[SCREEN_ID].astype(str).tolist()
         if screen_b is not None and str(screen_b) not in available:
             raise ValueError(
-                f"Unknown screen_b={str(screen_b)!r} for participant={pid_b!r}, "
+                f"Unknown {screen_param}={str(screen_b)!r} for participant={pid_b!r}, "
                 f"trial={tid_b!r}. "
                 f"Available: {', '.join(repr(value) for value in available)}."
             )
@@ -3614,7 +3702,13 @@ def _second_reading(
     return trial_words_b, trial_fix_b, screen_rows(samples_b, screen_b)
 
 
-def _inferred_screen_hint(*, a_inferred: bool, b_inferred: bool) -> str:
+def _inferred_screen_hint(
+    *,
+    a_inferred: bool,
+    b_inferred: bool,
+    side: str = "B",
+    setup_param: str = "setup_b",
+) -> str:
     """How to state a screen that a refusal only read off the data.
 
     `setups_comparable` says the readings were *recorded* on different screens,
@@ -3625,7 +3719,7 @@ def _inferred_screen_hint(*, a_inferred: bool, b_inferred: bool) -> str:
         return (
             " Neither screen was stated, so both were read off the data, which "
             "rarely spans the whole screen; if they were shown on one, pass it as "
-            "setup= and setup_b=."
+            f"setup= and {setup_param}=."
         )
     if a_inferred:
         return (
@@ -3634,8 +3728,8 @@ def _inferred_screen_hint(*, a_inferred: bool, b_inferred: bool) -> str:
         )
     if b_inferred:
         return (
-            " B's screen was read off its data, which rarely spans the whole "
-            "screen; if both were shown on one, pass B's as setup_b=."
+            f" {side}'s screen was read off its data, which rarely spans the whole "
+            f"screen; if both were shown on one, pass {side}'s as {setup_param}=."
         )
     return ""
 
@@ -3681,30 +3775,40 @@ def _same_dataset_setup_b(
 def _refuse_co_animation_across_screens(
     setup_a: SetupSnapshot,
     setup_b: SetupSnapshot | None,
-    words_b: pd.DataFrame | None,
-    fixations_b: pd.DataFrame,
+    frames_b: tuple[pd.DataFrame | None, pd.DataFrame],
     *,
     a_inferred: bool,
+    side: str = "B",
 ) -> None:
     """Refuse a co-animation of two datasets shown on different screens.
 
     A co-animation draws both readings on one clock in A's coordinates, which
     makes it an overlay, so it is held to `compare_scanpaths`'s overlay gate: the
     same `setups_comparable` predicate and the same error, with B's screen read
-    off its data when the caller did not state it.
+    off its data (``frames_b``: its words and fixations) when the caller did not
+    state it. ``side`` is the reading's letter, C or D for a later one.
     """
     from .experimental_setup import IncomparableScreensError, setups_comparable
 
+    words_b, fixations_b = frames_b
+    setup_param = _reading_params(
+        side, None if side == "B" else COMPARE_SIDE_LETTERS.index(side) - 2
+    )["setup"]
     resolved_b = _compare_setup(
         setup_b,
         None,
         words_b if words_b is not None else pd.DataFrame(),
         fixations_b,
-        side="setup_b",
+        side=setup_param,
     )
     comparable, note = setups_comparable(setup_a, resolved_b)
     if not comparable:
-        hint = _inferred_screen_hint(a_inferred=a_inferred, b_inferred=setup_b is None)
+        hint = _inferred_screen_hint(
+            a_inferred=a_inferred,
+            b_inferred=setup_b is None,
+            side=side,
+            setup_param=setup_param,
+        )
         raise IncomparableScreensError(
             f"{note} A co-animation replays both trials on one clock in one "
             "coordinate space, so none was drawn; compare them with "
@@ -3716,6 +3820,141 @@ def _refuse_co_animation_across_screens(
         # As in `compare_scanpaths`: matching canvases, but at least one screen
         # was never recorded — drawn, with the caveat where a script can see it.
         logging.getLogger(__name__).warning("animate_scanpath: %s", note)
+
+
+@dataclass(frozen=True)
+class _ExtraReplay:
+    """Scanpath C's or D's frames for a co-animation, cut to one reading and
+    window, with the window and the whole reading's fixation range the
+    Illustration label compares."""
+
+    words: pd.DataFrame | None
+    fixations: pd.DataFrame
+    window: tuple[int, int] | None
+    full_range: tuple[int, int] | None
+    position: int
+
+
+def _co_animated_extras(
+    extras: Sequence[CompareScanpath],
+    frames_a: tuple[pd.DataFrame | None, pd.DataFrame | None],
+    screen_a: _ScreenA,
+    reading_a: tuple[pd.DataFrame | None, pd.DataFrame],
+) -> list[tuple[CompareScanpath, _ExtraReplay]]:
+    """Scanpaths C and D for `animate_scanpath`, each looked up and checked as
+    B is: in its own frames when it has them, else A's (``frames_a``), and held
+    to A's screen when another dataset's. ``reading_a`` is A's trial words and
+    the extent its screen was read off. One without fixations is left out of
+    the replay with a warning, since C's and D's samples are not replayed."""
+    readings = []
+    for position, extra in enumerate(extras):
+        letter = COMPARE_SIDE_LETTERS[position + 2]
+        params = _reading_params(letter, position)
+        own = (
+            _cn.to_canonical_frame(extra.words),
+            _cn.to_canonical_frame(extra.fixations),
+        )
+        # Its samples alone make it another dataset's, as in
+        # `compare_scanpaths`; the replay draws no samples of C's or D's.
+        other = any(frame is not None for frame in (*own, extra.raw_gaze))
+        if other and all(frame is None for frame in own):
+            warnings.warn(
+                f"Scanpath {letter} has only samples, which the replay does not "
+                "draw for C or D, so it is left out of the replay.",
+                stacklevel=3,
+            )
+            continue
+        words_x, fixations_x, _samples = _second_reading(
+            *((None, None) if other else frames_a),
+            *own,
+            _trial_pair(extra.trial, params["trial"]),
+            screen_b=extra.screen,
+            screen_param=params["screen"],
+        )
+        if fixations_x is None or fixations_x.empty:
+            warnings.warn(
+                f"Scanpath {letter} has no fixations here, so it is left out of "
+                "the replay, which does not replay C's or D's samples.",
+                stacklevel=3,
+            )
+            continue
+        _check_extra_screen(extra, (words_x, fixations_x), screen_a, reading_a, letter)
+        replay = _windowed_extra(extra, words_x, fixations_x, qualify=other)
+        readings.append((extra, replace(replay, position=position)))
+    return readings
+
+
+def _check_extra_screen(
+    extra: CompareScanpath,
+    frames: tuple[pd.DataFrame | None, pd.DataFrame],
+    screen_a: _ScreenA,
+    reading_a: tuple[pd.DataFrame | None, pd.DataFrame],
+    letter: str,
+) -> None:
+    """Refuse a co-animated C or D on another screen than A's, as B is
+    refused: another dataset's whenever it names one, A's own only when both
+    screens are known and differ."""
+    words_x, fixations_x = frames
+    other = extra.words is not None or extra.fixations is not None
+    if other and (extra.dataset is not None or extra.setup is not None):
+        _refuse_co_animation_across_screens(
+            screen_a.setup,
+            extra.setup,
+            frames,
+            a_inferred=screen_a.inferred,
+            side=letter,
+        )
+        return
+    setup = extra.setup
+    if setup is None and screen_a.dataset_canvas is not None:
+        # As B within one dataset: its own screen's canvas, else the
+        # dataset's.
+        setup = SetupSnapshot.from_canvas(
+            (words_x is not None and screen_canvas_size(words_x))
+            or screen_canvas_size(fixations_x)
+            or screen_a.dataset_canvas
+        )
+    same = _same_dataset_setup_b(
+        screen_a.setup,
+        setup,
+        a_known=screen_a.known,
+        words_a=reading_a[0],
+        fixations_a=reading_a[1],
+        words_b=words_x,
+        fixations_b=fixations_x,
+    )
+    if same is not None:
+        _refuse_co_animation_across_screens(
+            screen_a.setup, same, frames, a_inferred=False, side=letter
+        )
+
+
+def _windowed_extra(
+    extra: CompareScanpath,
+    words: pd.DataFrame | None,
+    fixations: pd.DataFrame,
+    *,
+    qualify: bool,
+) -> _ExtraReplay:
+    """C's or D's reading cut to its own window, which A's never sets, and,
+    when it is another dataset's (``qualify``), namespaced by that dataset's
+    name when it gives one."""
+    order = pd.to_numeric(
+        fixations.get("order_in_trial", pd.Series(dtype=float)), errors="coerce"
+    ).dropna()
+    full_range = None if order.empty else (int(order.min()), int(order.max()))
+    requested = comparison_window(extra.fix_index_range)
+    window = None if requested == "all" else requested
+    if window is not None:
+        pid, tid = (str(value) for value in extra.trial)
+        fixations = _apply_fix_index_range(fixations, window, pid, tid)
+    if qualify and extra.dataset is not None:
+        from .trial_picker import qualify_for_compare
+
+        fixations = qualify_for_compare(fixations, extra.dataset)
+        if words is not None:
+            words = qualify_for_compare(words, extra.dataset)
+    return _ExtraReplay(words, fixations, window, full_range, position=0)
 
 
 def render_parent_trial(
@@ -3923,9 +4162,10 @@ def compare_scanpaths(
     setup: SetupSnapshot | None = None,
     setup_b: SetupSnapshot | None = None,
     canvas_size: tuple[int, int] | None = None,
-    labels: tuple[str, str] | None = None,
+    labels: Sequence[str] | None = None,
     style_a: dict | None = None,
     style_b: dict | None = None,
+    extra_scanpaths: Sequence[CompareScanpath | tuple[str, str]] = (),
     base_font_size: int = 16,
     font_family: str | None = None,
     fix_index_range: tuple[int, int] | None = None,
@@ -3937,7 +4177,7 @@ def compare_scanpaths(
     column_names: dict | None = None,
     **figure_overrides: Any,
 ) -> go.Figure:
-    """Build a figure comparing two scanpaths: the app's **Compare** mode.
+    """Build a figure comparing two to four scanpaths: the app's **Compare** mode.
 
     **Multipart trials.** Each scanpath is one screen, never a whole multipart trial:
     every screen is its own coordinate space, so pooling them would draw saccades across
@@ -3989,6 +4229,13 @@ def compare_scanpaths(
     For a replay of two scanpaths, see
     [`animate_scanpath`][scanpath_studio.api.animate_scanpath] for the supported styles.
 
+    **More than two.** ``extra_scanpaths`` adds scanpaths C and D, each a
+    [`CompareScanpath`][scanpath_studio.api.CompareScanpath] or a bare
+    ``(participant, trial)`` pair from A's dataset. Each is read as B is: its own
+    frames make it another dataset's, it may lack fixations, its style takes the keys
+    above, and an overlay holds its screen to A's too. An overlay splits a word-box
+    heatmap into one strip per reading; a split layout draws one panel each.
+
     Args:
         words: The words frame holding both trials, or A's when ``words_b`` is given.
         fixations: The fixations frame, likewise.
@@ -4011,17 +4258,21 @@ def compare_scanpaths(
         layout: ``"overlay"``, ``"side_by_side"`` or ``"stacked"``, in any
             spelling the app's menu or a link takes (``"side-by-side"``,
             ``"Side by side"``).
-        compare_stimulus: Whose word boxes and text an overlay draws: ``"both"``,
-            ``"a"`` or ``"b"``. Two datasets' boxes coincide only when the text is
-            identical. Split layouts ignore it, since each panel draws its own.
+        compare_stimulus: Whose word boxes and text an overlay draws: ``"both"``
+            (every reading's), or one reading's letter, ``"a"`` to ``"d"``. Two
+            datasets' boxes coincide only when the text is identical. Split layouts
+            ignore it, since each panel draws its own.
         setup: A's `experimental_setup.SetupSnapshot`, the screen the overlay gate
             reads.
         setup_b: B's.
         canvas_size: A's monitor size, when you only have a resolution. Left out with
             ``setup``, the canvas is read off the data.
-        labels: The two trace labels, when not the composed defaults.
+        labels: The trace labels, one per scanpath, when not the composed defaults.
         style_a: A's style, with the keys above.
         style_b: B's style.
+        extra_scanpaths: Scanpaths C and D (at most two), each a
+            [`CompareScanpath`][scanpath_studio.api.CompareScanpath] or a
+            ``(participant, trial)`` pair in A's frames.
         base_font_size: The base font size in px.
         font_family: The font family. Left out, the font the data declares for
             its stimulus (OneStop's Lucida Sans Typewriter), else ``monospace``.
@@ -4063,14 +4314,7 @@ def compare_scanpaths(
         TypeError: An unknown keyword. The message names the closest valid ones.
     """
     _check_canvas_size(canvas_size)
-    from .experimental_setup import IncomparableScreensError, setups_comparable
-    from .trial_picker import (
-        align_compare_columns,
-        qualified_participant,
-        qualify_for_compare,
-        self_compare_participant,
-        separate_self_compare,
-    )
+    from .trial_picker import align_compare_frames
 
     # Any spelling the app, a link or `render --compare-layout` takes.
     resolved_layout = parse("layout", layout)
@@ -4086,12 +4330,9 @@ def compare_scanpaths(
             "detect fixations from gaze samples; draw each reading's samples with "
             "plot_scanpath(..., raw_gaze=...)."
         )
-    # B's samples alone are a dataset of their own, as in `animate_scanpath`.
-    cross_dataset = (
-        words_b is not None or fixations_b is not None or raw_gaze_b is not None
-    )
-    # A's names name the figure's text and its options; every frame,
-    # A's or B's, is processed under the internal names.
+    extras = _compare_scanpaths(extra_scanpaths, "A comparison draws")
+    # A's names name the figure's text and its options; every frame, A's or a
+    # later reading's, is processed under the internal names.
     carried = {
         table: found[1]
         for table, frame in (
@@ -4108,223 +4349,105 @@ def compare_scanpaths(
         figure_overrides, names, words=word_side, raw_gaze=sample_side
     )
     fields = figure_overrides.get("x_field", "x"), figure_overrides.get("y_field", "y")
-    words, fixations, words_b, fixations_b = (
-        _cn.to_canonical_frame(frame)
-        for frame in (words, fixations, words_b, fixations_b)
-    )
-    # A table B's dataset does not have is empty, never A's: B's ids are
-    # another corpus' and would name A's rows.
-    b_words = cast(
-        "pd.DataFrame",
-        words
-        if not cross_dataset
-        else _data.empty_words_frame()
-        if words_b is None
-        else words_b,
-    )
-    b_fixations = cast(
-        "pd.DataFrame",
-        fixations
-        if not cross_dataset
-        else _data.empty_fixations_frame()
-        if fixations_b is None
-        else fixations_b,
-    )
+    canonical_words = cast("pd.DataFrame", _cn.to_canonical_frame(words))
+    canonical_fixations = cast("pd.DataFrame", _cn.to_canonical_frame(fixations))
     if raw_gaze is not None:
         raw_gaze = _require_normalized(raw_gaze, "raw_gaze")
-    if raw_gaze_b is not None:
-        raw_gaze_b = _require_normalized(raw_gaze_b, "raw_gaze_b")
-    if raw_gaze_b is None and not cross_dataset:
-        raw_gaze_b = raw_gaze
-
-    for side, pair in (("trial_a", trial_a), ("trial_b", trial_b)):
-        if isinstance(pair, str) or len(tuple(pair)) != 2:
-            raise ValueError(
-                f"{side} must be a (participant, trial) pair, e.g. "
-                f"('l37_273', 'l37_273_2_1_1_Ele'); got {pair!r}. "
-                "list_trials(words, fixations) lists the pairs."
-            )
-    pid_a, tid_a = trial_a
-    pid_b, tid_b = trial_b
-    # One screen per side, each resolved in its own frames — the same contract
-    # as `plot_scanpath`'s `screen`. Extracting whole parent trials would pool
-    # every page of a multipart reading into one scanpath, saccades across pages
-    # and all.
-    trial_words_a, trial_fix_a, pid_a, tid_a, selected_a = _select_part(
-        words,
-        fixations,
-        str(pid_a),
-        str(tid_a),
-        screen,
+    first = _CompareReading(
+        letter="A",
+        trial=trial_a,
+        params=_reading_params("A"),
+        words=canonical_words,
+        fixations=canonical_fixations,
         raw_gaze=raw_gaze,
-        elapsed_axis=chart_axes.ELAPSED in fields,
-        positions_needed=_draws_positions(fields),
+        screen=screen,
+        setup=setup,
+        window=_requested_window(fix_index_range),
     )
-    trial_words_b, trial_fix_b, pid_b, tid_b, selected_b = _select_part(
-        b_words,
-        b_fixations,
-        str(pid_b),
-        str(tid_b),
-        screen_b,
-        raw_gaze=raw_gaze_b,
-        screen_param="screen_b",
-        elapsed_axis=chart_axes.ELAPSED in fields,
-        positions_needed=_draws_positions(fields),
-    )
-    trial_raw_a = _compare_raw_gaze(raw_gaze, pid_a, tid_a, selected_a)
-    trial_raw_b = _compare_raw_gaze(raw_gaze_b, pid_b, tid_b, selected_b)
-    if trial_fix_a.empty:
+    # B and the extras read alike: their own frames make them another
+    # dataset's, namespaced by its name; without them they are A's dataset's.
+    later = [
+        CompareScanpath(
+            trial=trial_b,
+            words=words_b,
+            fixations=fixations_b,
+            dataset=dataset_b,
+            screen=screen_b,
+            raw_gaze=raw_gaze_b,
+            setup=setup_b,
+            fix_index_range=fix_index_range_b,
+        ),
+        *extras,
+    ]
+    readings = [first] + [
+        _later_reading(spec, COMPARE_SIDE_LETTERS[idx + 1], first)
+        for idx, spec in enumerate(later)
+    ]
+    # One screen per reading, each resolved in its own frames — the same
+    # contract as `plot_scanpath`'s `screen`. Extracting whole parent trials
+    # would pool every page of a multipart reading into one scanpath, saccades
+    # across pages and all.
+    for reading in readings:
+        _select_compare_reading(reading, fields)
+    if first.trial_fix.empty:
         raise ValueError(
-            f"No fixations for participant={pid_a!r}, trial={tid_a!r}: scanpath A "
-            "needs fixations to compare. list_trials() also lists the trials only "
-            "the words or the raw gaze has; draw one of those with plot_scanpath(), "
-            "or pass it as trial_b."
+            f"No fixations for participant={first.pid!r}, trial={first.tid!r}: "
+            "scanpath A needs fixations to compare. list_trials() also lists the "
+            "trials only the words or the raw gaze has; draw one of those with "
+            "plot_scanpath(), or pass it as trial_b."
         )
-    if trial_fix_b.empty:
-        # B is listed because its words or samples have it (`list_trials`), so
-        # it is drawn without a scanpath, as the app draws it.
-        logging.getLogger(__name__).warning(
-            "compare_scanpaths: scanpath B (participant=%r, trial=%r) has no "
-            "fixations, so only its word boxes and samples are drawn.",
-            pid_b,
-            tid_b,
-        )
-    # Either reading may carry the column (two corpora need not share them), so
-    # it is looked for across both.
+    for reading in readings[1:]:
+        if reading.trial_fix.empty:
+            # It is listed because its words or samples have it (`list_trials`),
+            # so it is drawn without a scanpath, as the app draws it.
+            logging.getLogger(__name__).warning(
+                "compare_scanpaths: scanpath %s (participant=%r, trial=%r) has no "
+                "fixations, so only its word boxes and samples are drawn.",
+                reading.letter,
+                reading.pid,
+                reading.tid,
+            )
+    # Any reading may carry the column (two corpora need not share them), so
+    # it is looked for across all of them.
     _check_column_options(
         figure_overrides,
-        words=pd.concat([trial_words_a, trial_words_b], ignore_index=True),
-        fixations=pd.concat([trial_fix_a, trial_fix_b], ignore_index=True),
+        words=pd.concat([r.trial_words for r in readings], ignore_index=True),
+        fixations=pd.concat([r.trial_fix for r in readings], ignore_index=True),
     )
 
-    own_a = (
-        screen_canvas_size(trial_words_a)
-        or screen_canvas_size(trial_fix_a)
-        or screen_canvas_size(trial_raw_a)
+    dataset_canvas = canvas_size if isinstance(canvas_size, DatasetCanvas) else None
+    if dataset_canvas is not None and first.selected is not None:
+        canvas_size = first.own or canvas_size
+    screen_a = _ScreenA(
+        setup=_compare_setup(
+            setup,
+            canvas_size or first.own,
+            first.trial_words,
+            first.trial_fix,
+            side="setup",
+        ),
+        known=setup is not None or canvas_size is not None or first.own is not None,
+        inferred=setup is None and canvas_size is None,
+        dataset_canvas=dataset_canvas,
     )
-    own_b = (
-        screen_canvas_size(trial_words_b)
-        or screen_canvas_size(trial_fix_b)
-        or screen_canvas_size(trial_raw_b)
-    )
-    if isinstance(canvas_size, DatasetCanvas):
-        if not cross_dataset:
-            own_b = own_b or canvas_size
-        if selected_a is not None:
-            canvas_size = own_a or canvas_size
-    setup_a = _compare_setup(
-        setup, canvas_size or own_a, trial_words_a, trial_fix_a, side="setup"
-    )
-    resolved_setup_b = _compare_setup(
-        setup_b, own_b, trial_words_b, trial_fix_b, side="setup_b"
-    )
-    gate = cross_dataset
-    if not cross_dataset:
-        same_b = _same_dataset_setup_b(
-            setup_a,
-            resolved_setup_b if own_b is not None else setup_b,
-            a_known=setup is not None or canvas_size is not None or own_a is not None,
-            words_a=trial_words_a,
-            fixations_a=trial_fix_a,
-            words_b=trial_words_b,
-            fixations_b=trial_fix_b,
+    first.resolved = screen_a.setup
+    gate_overlay = resolved_layout == "overlay" and chart_axes.in_screen_pixels(fields)
+    for reading in readings[1:]:
+        gated = _resolve_later_screen(reading, first, screen_a)
+        if gate_overlay and gated:
+            _gate_compare_overlay(reading, screen_a)
+
+    for reading in readings:
+        _finish_compare_reading(
+            reading, _requested_window(fix_index_range), fields, drift_correction
         )
-        gate = same_b is not None
-        if same_b is not None:
-            resolved_setup_b = same_b
-        elif setup_b is None:
-            # Not refused: B's split panel is drawn to its own screen's canvas,
-            # else A's known one, else (neither known) its own data's extent.
-            if own_b is None and (
-                setup is not None or canvas_size is not None or own_a is not None
-            ):
-                resolved_setup_b = setup_a
-            elif own_b is not None:
-                resolved_setup_b = replace(
-                    setup_a, canvas_width=int(own_b[0]), canvas_height=int(own_b[1])
-                )
-    if resolved_layout == "overlay" and gate and chart_axes.in_screen_pixels(fields):
-        comparable, note = setups_comparable(setup_a, resolved_setup_b)
-        if not comparable:
-            # The reason says why; this says what happened here and how
-            # to ask for the split in Python. `render` rewords it in its flags.
-            hint = (
-                _inferred_screen_hint(
-                    a_inferred=setup is None and canvas_size is None,
-                    b_inferred=setup_b is None,
-                )
-                if cross_dataset
-                else ""
-            )
-            raise IncomparableScreensError(
-                f"{note} So no overlay was drawn; pass layout='side_by_side' (or "
-                f"'stacked') to compare them in separate panels, each drawn to "
-                f"its own screen.{hint}",
-                reason=note,
-            )
-        if note:
-            # The canvases match but at least one corpus never recorded a screen,
-            # so the overlay is drawn with a caveat rather than refused. A script
-            # has no caption to read it in, so it goes to the logger — loud enough
-            # to appear in a pipeline's output, quiet enough not to be an error.
-            logging.getLogger(__name__).warning("compare_scanpaths: %s", note)
-
-    figure_pid_b = pid_b
-    if cross_dataset:
-        trial_words_b = qualify_for_compare(trial_words_b, dataset_b)
-        trial_fix_b = qualify_for_compare(trial_fix_b, dataset_b)
-        trial_raw_b = qualify_for_compare(trial_raw_b, dataset_b)
-        figure_pid_b = qualified_participant(dataset_b, pid_b)
-    fix_index_range = _requested_window(fix_index_range)
-    requested_b = comparison_window(fix_index_range_b)
-    b_window = fix_index_range if requested_b is None else requested_b
-    trial_fix_a = _apply_fix_index_range(trial_fix_a, fix_index_range, pid_a, tid_a)
-    trial_fix_b = _apply_fix_index_range(
-        trial_fix_b,
-        None if b_window == "all" else b_window,
-        pid_b,
-        tid_b,
-    )
-    if drift_correction:
-        # Same contract as plot_scanpath — raise, don't silently skip.
-        if not drift_correction_enabled():
-            raise ValueError(
-                "drift_correction is experimental and off by default. Set "
-                f"{EXPERIMENTAL_ENV_VAR}=1 to enable it, or pass "
-                "drift_correction=None."
-            )
-        from .alignment import correct
-
-        trial_fix_a, _ = correct(trial_fix_a, trial_words_a, drift_correction)
-        trial_fix_b, _ = correct(trial_fix_b, trial_words_b, drift_correction)
-
-    if not cross_dataset and (pid_a, tid_a) == (pid_b, tid_b):
-        # A trial compared with itself — rename B's copy apart, or the
-        # figure's (participant, trial) slice hands each side both copies.
-        # The renamed id is for slicing only, so B's default legend name is
-        # resolved here from the real one.
-        if not labels:
-            labels = tuple(
-                _resolve_trial_display_name(pid_a, tid_a, trial_words_a, None, idx)
-                for idx in (0, 1)
-            )
-        trial_words_b = separate_self_compare(trial_words_b, pid_b)
-        trial_fix_b = separate_self_compare(trial_fix_b, pid_b)
-        trial_raw_b = separate_self_compare(trial_raw_b, pid_b)
-        figure_pid_b = self_compare_participant(pid_b)
-    trial_fix_a, trial_raw_a = chart_axes.comparison_coordinates(
-        trial_fix_a, trial_raw_a, fields
-    )
-    trial_fix_b, trial_raw_b = chart_axes.comparison_coordinates(
-        trial_fix_b, trial_raw_b, fields
-    )
-    merged_words, merged_words_b, _ = align_compare_columns(
-        trial_words_a, trial_words_b
-    )
-    merged_fix, merged_fix_b, _ = align_compare_columns(trial_fix_a, trial_fix_b)
+    labels = _separate_repeated_readings(readings, labels)
+    merged_words, _ = align_compare_frames(*(r.trial_words for r in readings))
+    merged_fix, _ = align_compare_frames(*(r.trial_fix for r in readings))
+    raws = [r.trial_raw for r in readings]
     merged_raw = None
-    if not (trial_raw_a.empty and trial_raw_b.empty):
-        merged_raw = pd.concat(align_compare_columns(trial_raw_a, trial_raw_b)[:2])
+    if not all(raw.empty for raw in raws):
+        merged_raw = pd.concat(align_compare_frames(*raws)[0])
     settings = _figure_kwargs(
         dict(figure_overrides, style_a=style_a, style_b=style_b), comparing=True
     )
@@ -4340,44 +4463,51 @@ def compare_scanpaths(
             illustration_reasons(
                 settings,
                 static=False,
-                synthetic=is_authored(words, fixations, b_words, b_fixations),
+                synthetic=is_authored(
+                    *(frame for r in readings for frame in (r.words, r.fixations))
+                ),
             ),
         )
-    if raw_gaze is not None or raw_gaze_b is not None:
+    if any(r.raw_gaze is not None for r in readings):
         settings.setdefault("show_raw_gaze", True)
     render_settings = FigureSettings.from_mapping(
         {k: v for k, v in settings.items() if k in _COMPARISON_FIGURE_PARAMS},
-        canvas_width=int(setup_a.canvas_width),
-        canvas_height=int(setup_a.canvas_height),
+        canvas_width=int(screen_a.setup.canvas_width),
+        canvas_height=int(screen_a.setup.canvas_height),
         base_font_size=int(base_font_size),
-        font_family=_declared_font_family(words, font_family),
+        font_family=_declared_font_family(canonical_words, font_family),
         layout=resolved_layout,
-        compare_stimulus=parse("compare_stimulus", compare_stimulus),
+        compare_stimulus=_compare_stimulus(compare_stimulus, len(readings)),
         trial_labels=tuple(labels) if labels else None,
         column_labels=_column_labels(
             names,
-            trial_words_a,
-            trial_fix_a,
+            first.trial_words,
+            first.trial_fix,
             words=word_side,
             raw_gaze=merged_raw,
             sample_names=sample_side,
         ),
-        # Only the split layouts read this; an overlay that got here has two
+        # Only the split layouts read these; an overlay that got here has
         # equal canvases anyway, so it is the same value either way.
-        canvas_b=resolved_setup_b.canvas,
-        # Both datasets' labels: a category wears one colour on A and on B,
+        canvas_b=cast("SetupSnapshot", readings[1].resolved).canvas,
+        canvases_extra=tuple(
+            cast("SetupSnapshot", r.resolved).canvas for r in readings[2:]
+        ),
+        styles_extra=_extra_styles(extras, figure_overrides.get("palette")),
+        # Every dataset's labels: a category wears one colour on each reading,
         # and the same one in every comparison of these frames.
         color_categories=category_vocabulary(
             settings.get("color_by"),
-            fixations,
-            fixations_b if cross_dataset else None,
+            canonical_fixations,
+            *(r.fixations for r in readings[1:] if r.cross),
         ),
     )
     fig = make_comparison_figure(
-        pd.concat([merged_words, merged_words_b], ignore_index=True),
-        pd.concat([merged_fix, merged_fix_b], ignore_index=True),
-        (pid_a, tid_a),
-        (figure_pid_b, tid_b),
+        pd.concat(merged_words, ignore_index=True),
+        pd.concat(merged_fix, ignore_index=True),
+        (first.figure_pid, first.tid),
+        (readings[1].figure_pid, readings[1].tid),
+        extra_trials=[(r.figure_pid, r.tid) for r in readings[2:]],
         settings=render_settings,
         raw_gaze=merged_raw,
     )
@@ -4386,6 +4516,414 @@ def compare_scanpaths(
     )
     add_illustration_label(fig, reasons, text=render_settings.illustration_text)
     return fig
+
+
+@dataclass(frozen=True)
+class CompareScanpath:
+    """A scanpath after B in
+    [`compare_scanpaths`][scanpath_studio.api.compare_scanpaths] and
+    [`animate_scanpath`][scanpath_studio.api.animate_scanpath]: C or D.
+
+    Each field reads as B's counterpart does. Without ``words``, ``fixations``
+    and ``raw_gaze`` the reading is looked up in A's frames; with any of them it
+    is another dataset's, its participant IDs prefixed with ``dataset`` inside
+    the figure, and a table of that dataset left out is empty, never A's.
+
+    Attributes:
+        trial: The reading's ``(participant, trial)``.
+        words: Its dataset's words frame, when it is not A's dataset.
+        fixations: Its dataset's fixations frame, likewise.
+        dataset: The name its participant IDs are prefixed with across datasets;
+            ``"Dataset C"`` / ``"Dataset D"`` when left out.
+        screen: Its screen of a multipart trial, looked up in its own frames.
+        raw_gaze: Its samples, across datasets (one dataset's are ``raw_gaze``).
+            A co-animation does not replay them.
+        setup: Its `experimental_setup.SetupSnapshot`.
+        style: Its style, with the keys ``compare_scanpaths`` lists.
+        label: Its legend name in a co-animation, when not ``"Scanpath C"`` /
+            ``"Scanpath D"``. ``compare_scanpaths`` takes its names in ``labels``.
+        fix_index_range: Its own ``(start, end)`` fixation window, or ``"all"``.
+            Left out, ``compare_scanpaths`` applies A's window, as it does to B.
+        fixation_flags: Its own fixation flags in a co-animation.
+    """
+
+    trial: tuple[str, str]
+    words: pd.DataFrame | None = None
+    fixations: pd.DataFrame | None = None
+    dataset: str | None = None
+    screen: str | None = None
+    raw_gaze: pd.DataFrame | None = None
+    setup: SetupSnapshot | None = None
+    style: dict[str, object] | None = None
+    label: str | None = None
+    fix_index_range: ComparisonWindow | None = None
+    fixation_flags: dict[str, object] | None = None
+
+
+def _compare_scanpaths(
+    extra_scanpaths: Sequence[CompareScanpath | tuple[str, str]], what: str
+) -> list[CompareScanpath]:
+    """``extra_scanpaths`` as `CompareScanpath` records, a bare pair read as a
+    reading in A's frames. ``what`` opens the refusal of too many."""
+    if len(extra_scanpaths) > MAX_COMPARE_SCANPATHS - 2:
+        raise ValueError(
+            f"{what} at most {MAX_COMPARE_SCANPATHS} scanpaths, so "
+            f"extra_scanpaths takes at most {MAX_COMPARE_SCANPATHS - 2}; got "
+            f"{len(extra_scanpaths)}."
+        )
+    records = []
+    for position, extra in enumerate(extra_scanpaths):
+        if isinstance(extra, CompareScanpath):
+            records.append(extra)
+            continue
+        if isinstance(extra, str) or not isinstance(extra, (tuple, list)):
+            raise TypeError(
+                f"extra_scanpaths[{position}] must be a CompareScanpath or a "
+                f"(participant, trial) pair; got {extra!r}."
+            )
+        pid, tid = _trial_pair(extra, f"extra_scanpaths[{position}]")
+        records.append(CompareScanpath(trial=(pid, tid)))
+    return records
+
+
+def _compare_stimulus(value: object, count: int) -> str:
+    """``compare_stimulus`` read, refusing the letter of a scanpath past the
+    ``count`` drawn."""
+    parsed = str(parse("compare_stimulus", value))
+    if parsed != "both" and COMPARE_SIDE_LETTERS.index(parsed.upper()) >= count:
+        raise ValueError(
+            f"compare_stimulus={value!r} names scanpath {parsed.upper()}, but "
+            f"only {count} scanpaths are drawn."
+        )
+    return parsed
+
+
+def _extra_styles(
+    extras: Sequence[CompareScanpath], palette: object
+) -> tuple[dict[str, object] | None, ...]:
+    """C's and D's styles read as ``style_b`` is (`figure_fields.parse_all`),
+    each under its ``palette``'s colours for its letter, which the style's
+    own keys override."""
+    styles = parse_all({"styles_extra": tuple(extra.style for extra in extras)})[
+        "styles_extra"
+    ]
+    parsed = list(cast("Sequence[dict[str, object] | None]", styles))
+    if palette is None:
+        return tuple(parsed)
+    name = resolve_palette(palette)
+    return tuple(
+        {**comparison_palette_style(name, position + 2), **(style or {})}
+        for position, style in enumerate(parsed)
+    )
+
+
+def _trial_pair(pair: object, param: str) -> tuple[str, str]:
+    """``pair`` as a ``(participant, trial)`` of strings, or a refusal naming
+    ``param``."""
+    if isinstance(pair, str) or not isinstance(pair, Iterable):
+        values: tuple[object, ...] = ()
+    else:
+        values = tuple(pair)
+    if len(values) != 2:
+        raise ValueError(
+            f"{param} must be a (participant, trial) pair, e.g. "
+            f"('l37_273', 'l37_273_2_1_1_Ele'); got {pair!r}. "
+            "list_trials(words, fixations) lists the pairs."
+        )
+    return str(values[0]), str(values[1])
+
+
+def _reading_params(letter: str, position: int | None = None) -> dict[str, str]:
+    """The keywords a reading's own values came in, for its error messages."""
+    if letter == "A":
+        return {"trial": "trial_a", "screen": "screen", "setup": "setup"}
+    if position is None:
+        return {
+            key: f"{key}_b" if key != "trial" else "trial_b"
+            for key in ("trial", "screen", "setup", "raw_gaze")
+        }
+    return {
+        key: f"extra_scanpaths[{position}].{key}"
+        for key in ("trial", "screen", "setup", "raw_gaze")
+    }
+
+
+@dataclass
+class _CompareReading:
+    """One reading of a comparison, as `compare_scanpaths` walks them, A first:
+    what was asked for, then what was resolved for it."""
+
+    letter: str
+    trial: object
+    params: dict[str, str]
+    words: pd.DataFrame
+    fixations: pd.DataFrame
+    raw_gaze: pd.DataFrame | None = None
+    cross: bool = False
+    dataset: str | None = None
+    screen: str | None = None
+    setup: SetupSnapshot | None = None
+    window: ComparisonWindow | None = None
+    trial_words: pd.DataFrame = dc_field(default_factory=pd.DataFrame)
+    trial_fix: pd.DataFrame = dc_field(default_factory=pd.DataFrame)
+    trial_raw: pd.DataFrame = dc_field(default_factory=pd.DataFrame)
+    pid: str = ""
+    tid: str = ""
+    selected: str | None = None
+    own: tuple[int, int] | None = None
+    resolved: SetupSnapshot | None = None
+    figure_pid: str = ""
+
+
+@dataclass(frozen=True)
+class _ScreenA:
+    """Scanpath A's screen, as every later reading of a comparison is held to
+    it: resolved, whether the caller or its data knows it, whether it was only
+    read off the data, and a dataset canvas a same-dataset reading falls back
+    on."""
+
+    setup: SetupSnapshot
+    known: bool
+    inferred: bool
+    dataset_canvas: DatasetCanvas | None
+
+
+def _later_reading(
+    spec: CompareScanpath, letter: str, first: _CompareReading
+) -> _CompareReading:
+    """Reading ``letter`` (B, C, D) of a comparison, from its request."""
+    position = None if letter == "B" else COMPARE_SIDE_LETTERS.index(letter) - 2
+    params = _reading_params(letter, position)
+    # Its samples alone are a dataset of their own, as in `animate_scanpath`.
+    cross = any(
+        frame is not None for frame in (spec.words, spec.fixations, spec.raw_gaze)
+    )
+    own_words = _cn.to_canonical_frame(spec.words)
+    own_fixations = _cn.to_canonical_frame(spec.fixations)
+    # A table its dataset does not have is empty, never A's: its ids are
+    # another corpus' and would name A's rows.
+    if not cross:
+        words, fixations = first.words, first.fixations
+    else:
+        words = _data.empty_words_frame() if own_words is None else own_words
+        fixations = (
+            _data.empty_fixations_frame() if own_fixations is None else own_fixations
+        )
+    raw_gaze = spec.raw_gaze
+    if raw_gaze is not None:
+        raw_gaze = _require_normalized(raw_gaze, params["raw_gaze"])
+    elif not cross:
+        raw_gaze = first.raw_gaze
+    return _CompareReading(
+        letter=letter,
+        trial=spec.trial,
+        params=params,
+        words=cast("pd.DataFrame", words),
+        fixations=cast("pd.DataFrame", fixations),
+        raw_gaze=raw_gaze,
+        cross=cross,
+        dataset=spec.dataset or f"Dataset {letter}",
+        screen=spec.screen,
+        setup=spec.setup,
+        window=spec.fix_index_range,
+    )
+
+
+def _select_compare_reading(reading: _CompareReading, fields: tuple[str, str]) -> None:
+    """Cut ``reading``'s frames to its trial and screen."""
+    pid, tid = _trial_pair(reading.trial, reading.params["trial"])
+    (
+        reading.trial_words,
+        reading.trial_fix,
+        reading.pid,
+        reading.tid,
+        reading.selected,
+    ) = _select_part(
+        reading.words,
+        reading.fixations,
+        pid,
+        tid,
+        reading.screen,
+        raw_gaze=reading.raw_gaze,
+        screen_param=reading.params["screen"],
+        elapsed_axis=chart_axes.ELAPSED in fields,
+        positions_needed=_draws_positions(fields),
+    )
+    reading.trial_raw = _compare_raw_gaze(
+        reading.raw_gaze, reading.pid, reading.tid, reading.selected
+    )
+    reading.own = (
+        screen_canvas_size(reading.trial_words)
+        or screen_canvas_size(reading.trial_fix)
+        or screen_canvas_size(reading.trial_raw)
+    )
+    reading.figure_pid = reading.pid
+
+
+def _resolve_later_screen(
+    reading: _CompareReading, first: _CompareReading, screen_a: _ScreenA
+) -> bool:
+    """Resolve a later reading's screen into ``reading.resolved``, and say
+    whether an overlay must check it against A's.
+
+    Another dataset's reading always is. One of A's dataset is only when both
+    screens are known and differ: two readings of one corpus can span
+    different extents, and inferring a canvas from each would refuse pairs
+    that shared a screen. Not refused, its split panel is drawn to its own
+    screen's canvas, else A's known one, else its own data's extent."""
+    own = reading.own
+    if screen_a.dataset_canvas is not None and not reading.cross:
+        own = own or screen_a.dataset_canvas
+    resolved = _compare_setup(
+        reading.setup,
+        own,
+        reading.trial_words,
+        reading.trial_fix,
+        side=reading.params["setup"],
+    )
+    reading.resolved = resolved
+    if reading.cross:
+        return True
+    same = _same_dataset_setup_b(
+        screen_a.setup,
+        resolved if own is not None else reading.setup,
+        a_known=screen_a.known,
+        words_a=first.trial_words,
+        fixations_a=first.trial_fix,
+        words_b=reading.trial_words,
+        fixations_b=reading.trial_fix,
+    )
+    if same is not None:
+        reading.resolved = same
+        return True
+    if reading.setup is None:
+        if own is None and screen_a.known:
+            reading.resolved = screen_a.setup
+        elif own is not None:
+            reading.resolved = replace(
+                screen_a.setup, canvas_width=int(own[0]), canvas_height=int(own[1])
+            )
+    return False
+
+
+def _gate_compare_overlay(reading: _CompareReading, screen_a: _ScreenA) -> None:
+    """Refuse an overlay of ``reading`` on a screen of another size than A's."""
+    from .experimental_setup import IncomparableScreensError, setups_comparable
+
+    comparable, note = setups_comparable(
+        screen_a.setup, cast("SetupSnapshot", reading.resolved)
+    )
+    if not comparable:
+        # The reason says why; this says what happened here and how to ask
+        # for the split in Python. `render` rewords it in its flags.
+        hint = (
+            _inferred_screen_hint(
+                a_inferred=screen_a.inferred,
+                b_inferred=reading.setup is None,
+                side=reading.letter,
+                setup_param=reading.params["setup"],
+            )
+            if reading.cross
+            else ""
+        )
+        raise IncomparableScreensError(
+            f"{note} So no overlay was drawn; pass layout='side_by_side' (or "
+            f"'stacked') to compare them in separate panels, each drawn to "
+            f"its own screen.{hint}",
+            reason=note,
+        )
+    if note:
+        # The canvases match but at least one corpus never recorded a screen,
+        # so the overlay is drawn with a caveat rather than refused. A script
+        # has no caption to read it in, so it goes to the logger — loud enough
+        # to appear in a pipeline's output, quiet enough not to be an error.
+        logging.getLogger(__name__).warning("compare_scanpaths: %s", note)
+
+
+def _finish_compare_reading(
+    reading: _CompareReading,
+    window_a: tuple[int, int] | None,
+    fields: tuple[str, str],
+    drift_correction: str | None,
+) -> None:
+    """Namespace, window, drift-correct and place ``reading``'s frames as the
+    figure draws them."""
+    from .trial_picker import qualified_participant, qualify_for_compare
+
+    if reading.cross:
+        dataset = cast("str", reading.dataset)
+        reading.trial_words, reading.trial_fix, reading.trial_raw = (
+            qualify_for_compare(frame, dataset)
+            for frame in (reading.trial_words, reading.trial_fix, reading.trial_raw)
+        )
+        reading.figure_pid = qualified_participant(dataset, reading.pid)
+    if reading.letter == "A":
+        window = window_a
+    else:
+        requested = comparison_window(reading.window)
+        window = window_a if requested is None else requested
+    reading.trial_fix = _apply_fix_index_range(
+        reading.trial_fix,
+        None if window == "all" else window,
+        reading.pid,
+        reading.tid,
+    )
+    if drift_correction:
+        # Same contract as plot_scanpath — raise, don't silently skip.
+        if not drift_correction_enabled():
+            raise ValueError(
+                "drift_correction is experimental and off by default. Set "
+                f"{EXPERIMENTAL_ENV_VAR}=1 to enable it, or pass "
+                "drift_correction=None."
+            )
+        from .alignment import correct
+
+        reading.trial_fix, _ = correct(
+            reading.trial_fix, reading.trial_words, drift_correction
+        )
+    reading.trial_fix, samples = chart_axes.comparison_coordinates(
+        reading.trial_fix, reading.trial_raw, fields
+    )
+    reading.trial_raw = pd.DataFrame() if samples is None else samples
+
+
+def _separate_repeated_readings(
+    readings: list[_CompareReading], labels: Sequence[str] | None
+) -> Sequence[str] | None:
+    """Rename apart every copy of a reading drawn again (B as A's own trial,
+    say), or the figure's ``(participant, trial)`` slice hands each side every
+    copy. The renamed id is for slicing only, so when one is renamed the
+    default legend names are resolved here, from the real ids; returns the
+    labels to draw."""
+    from .trial_picker import self_compare_participant, separate_self_compare
+
+    defaults = [
+        _resolve_trial_display_name(r.figure_pid, r.tid, r.trial_words, None, idx)
+        for idx, r in enumerate(readings)
+    ]
+    seen: set[tuple[str, str]] = set()
+    renamed = False
+    for reading in readings:
+        if (reading.figure_pid, reading.tid) in seen:
+            reading.trial_words, reading.trial_fix, reading.trial_raw = (
+                separate_self_compare(frame, reading.figure_pid, reading.letter)
+                for frame in (
+                    reading.trial_words,
+                    reading.trial_fix,
+                    reading.trial_raw,
+                )
+            )
+            reading.figure_pid = self_compare_participant(
+                reading.figure_pid, reading.letter
+            )
+            renamed = True
+        seen.add((reading.figure_pid, reading.tid))
+    if not renamed:
+        return labels
+    # The labels given name the first readings; the renamed ids are for
+    # slicing only, so every reading they leave out takes its default.
+    given = list(labels or ())
+    return [*given, *defaults[len(given) :]]
 
 
 def _compare_raw_gaze(

@@ -15,7 +15,7 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import MISSING, dataclass, field, fields, replace
 from decimal import Decimal, InvalidOperation
 from types import MappingProxyType
-from typing import Any, Literal, SupportsFloat, assert_never
+from typing import Any, Literal, SupportsFloat, assert_never, cast
 
 from .figure_mode import Builder, Mode
 from .figure_style import (
@@ -304,6 +304,23 @@ class FigureSettings:
     # each panel owns its own stimulus, and hiding one panel's boxes would just
     # leave a blank half.
     compare_stimulus: str = "both"
+    #: The scanpaths after B (C, then D), each sequence aligned by position:
+    #: entry ``i`` is scanpath ``i + 2``'s, read as its B counterpart is.
+    #: ``labels_extra`` names a co-animation's trails (``label_b``),
+    #: ``styles_extra`` styles each (``style_b``), ``canvases_extra`` /
+    #: ``background_images_extra`` (``(path, size, origin)``) give a split
+    #: layout's panel its own screen and page (``canvas_b`` /
+    #: ``background_image*_b``), and ``fixation_flags_extra`` filters a
+    #: co-animation's trail (``fixation_flags_b``). A missing entry is unset.
+    labels_extra: tuple[str, ...] = ()
+    styles_extra: tuple[dict[str, object] | None, ...] = ()
+    canvases_extra: tuple[tuple[int, int] | None, ...] = ()
+    background_images_extra: tuple[
+        tuple[str | None, tuple[float, float] | None, tuple[float, float] | None]
+        | None,
+        ...,
+    ] = ()
+    fixation_flags_extra: tuple[dict[str, dict[str, object]] | None, ...] = ()
     # The dataset's own names for the columns the figure's text names
     # (hover rows, colour-bar and legend titles, non-spatial axis titles),
     # canonical column → label. Built by the caller (`tabs`); not a figure
@@ -1108,7 +1125,14 @@ FIELDS: tuple[Field, ...] = (
     Text("background_image_b", views=COMPARISON_ONLY),
     Pair("background_image_size_b", views=COMPARISON_ONLY),
     Pair("background_image_origin_b", views=COMPARISON_ONLY),
-    Choice("compare_stimulus", values=("both", "a", "b"), views=TWO_SCANPATHS),
+    Choice(
+        "compare_stimulus", values=("both", "a", "b", "c", "d"), views=TWO_SCANPATHS
+    ),
+    Context("labels_extra", views=CO_REPLAY),
+    Context("styles_extra", views=TWO_SCANPATHS),
+    Context("canvases_extra", views=COMPARISON_ONLY),
+    Context("background_images_extra", views=COMPARISON_ONLY),
+    Context("fixation_flags_extra", views=CO_REPLAY),
     Context("column_labels", views=NOWHERE),
     Context("color_categories", views=NOWHERE),
 )
@@ -1448,4 +1472,13 @@ def parse_all(options: Mapping[str, object]) -> dict[str, object]:
         style = out.get(side)
         if isinstance(style, Mapping):
             out[side] = parse_style(side, style)
+    if out.get("styles_extra"):
+        out["styles_extra"] = tuple(
+            parse_style(f"extra_scanpaths[{position}].style", style)
+            if isinstance(style, Mapping)
+            else style
+            for position, style in enumerate(
+                cast("Sequence[object]", out["styles_extra"])
+            )
+        )
     return out

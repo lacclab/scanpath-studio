@@ -2145,8 +2145,11 @@ def qualify_for_compare(frame: pd.DataFrame, dataset: str) -> pd.DataFrame:
     return out
 
 
-def separate_self_compare(frame: pd.DataFrame, participant: str) -> pd.DataFrame:
-    """A copy of B's single-trial ``frame`` renamed apart from A's.
+def separate_self_compare(
+    frame: pd.DataFrame, participant: str, letter: str = "B"
+) -> pd.DataFrame:
+    """A copy of B's single-trial ``frame`` renamed apart from A's, or of the
+    reading drawn as ``letter`` (C, D) apart from every earlier copy.
 
     B may be A's own trial. `plots.make_comparison_figure` slices its merged
     frame by ``(participant_id, trial_id)``, so two copies of one trial would hand
@@ -2157,12 +2160,13 @@ def separate_self_compare(frame: pd.DataFrame, participant: str) -> pd.DataFrame
     """
     if frame.empty:
         return frame
-    return frame.assign(participant_id=self_compare_participant(participant))
+    return frame.assign(participant_id=self_compare_participant(participant, letter))
 
 
-def self_compare_participant(participant: str) -> str:
-    """The id `separate_self_compare` gives B's copy of ``participant``."""
-    return f"{participant}{COMPARE_DATASET_SEP}B"
+def self_compare_participant(participant: str, letter: str = "B") -> str:
+    """The id `separate_self_compare` gives the ``letter`` copy of
+    ``participant``."""
+    return f"{participant}{COMPARE_DATASET_SEP}{letter}"
 
 
 def qualified_participant(dataset: str, participant: str) -> str:
@@ -2197,3 +2201,24 @@ def align_compare_columns(
         == pd.api.types.is_numeric_dtype(b[col])
     )
     return a_aligned, b_aligned, shared
+
+
+def align_compare_frames(
+    *frames: pd.DataFrame,
+) -> tuple[list[pd.DataFrame], frozenset[str]]:
+    """`align_compare_columns` for any number of readings: every frame on the
+    column union, and the columns all of them carry as the same kind."""
+    union = list(dict.fromkeys(col for frame in frames for col in frame.columns))
+    aligned = [
+        frame if list(frame.columns) == union else frame.reindex(columns=union)
+        for frame in frames
+    ]
+    common = set(union)
+    for frame in frames:
+        common &= set(frame.columns)
+    shared = frozenset(
+        str(col)
+        for col in common
+        if len({pd.api.types.is_numeric_dtype(frame[col]) for frame in frames}) == 1
+    )
+    return aligned, shared

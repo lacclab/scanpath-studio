@@ -2060,6 +2060,24 @@ class TestUnregisteredFramesAreHashedEachCall:
         a = pd.DataFrame({"x": range(500)})
         assert frame_fingerprint(a) == frame_fingerprint(a.copy())
 
+    def test_a_held_frame_is_hashed_once_then_forgotten(self, monkeypatch):
+        df = pd.DataFrame({"x": range(500)})
+        calls = []
+        real = data_module._compute_frame_fingerprint
+        monkeypatch.setattr(
+            data_module,
+            "_compute_frame_fingerprint",
+            lambda frame: calls.append(1) or real(frame),
+        )
+        with data_module.frames_held(df):
+            first = frame_fingerprint(df)
+            assert frame_fingerprint(df) == first
+        assert len(calls) == 1
+        # Out of the call, the caller may write into it: the next call sees it.
+        df.loc[250, "x"] = 999999
+        with data_module.frames_held(df):
+            assert frame_fingerprint(df) != first
+
     def test_the_api_sees_durations_edited_in_place(self):
         from scanpath_studio import api
         from scanpath_studio.synthetic import load_synthetic_data

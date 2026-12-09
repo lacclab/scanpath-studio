@@ -3599,9 +3599,8 @@ def _second_reading(
 
     def one_reading(frame: pd.DataFrame | None, label: str) -> pd.DataFrame | None:
         # `extract_part` masks afresh, as `_select_trial` slices A. Not
-        # `utils.extract_trial`: its position cache is keyed by the frame's
-        # identity, so an in-place edit between two calls would hand back
-        # somebody else's rows.
+        # `utils.extract_trial`: it hashes the caller's whole table to check
+        # its position index, which one reading does not repay.
         if frame is None or frame.empty:
             return frame
         return extract_part(_require_normalized(frame, label), pid_b, tid_b)

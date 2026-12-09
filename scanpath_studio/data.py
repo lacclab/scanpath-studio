@@ -16,7 +16,7 @@ import warnings
 import weakref
 import zipfile
 from collections import OrderedDict
-from collections.abc import Callable, Hashable, Iterable, Sequence
+from collections.abc import Callable, Generator, Hashable, Iterable, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field, replace
 from importlib import resources
@@ -161,6 +161,33 @@ def vouch_for_frames(value) -> None:
     read back from the recovery cache.
     """
     _register_fingerprints([(frame, None) for _, frame in _frame_parts(value)])
+
+
+def _known(frame: pd.DataFrame) -> bool:
+    """Whether ``frame`` has an entry in `_STABLE_FINGERPRINTS`."""
+    entry = _STABLE_FINGERPRINTS.get(id(frame))
+    return entry is not None and entry[0]() is frame
+
+
+@contextlib.contextmanager
+def frames_held(*frames: pd.DataFrame | None) -> Generator[None]:
+    """Treat a caller's ``frames`` as unchanging for one call, then forget them.
+
+    Inside, each is hashed in full at most once, however many steps key on it
+    (a bulk export slices every reading out of the same tables). On the way out
+    the ones this scope vouched for leave the registry, so a frame its caller
+    edits before the next call is hashed afresh. A frame already known keeps
+    its entry.
+    """
+    added = [f for f in frames if isinstance(f, pd.DataFrame) and not _known(f)]
+    vouch_for_frames(added)
+    try:
+        yield
+    finally:
+        with _STABLE_FINGERPRINTS_LOCK:
+            for frame in added:
+                if _known(frame):
+                    del _STABLE_FINGERPRINTS[id(frame)]
 
 
 def assign_fingerprint(frame: pd.DataFrame, ident: Hashable) -> None:
@@ -652,7 +679,7 @@ def _share_dataset_digest(keys: tuple, _tables: tuple) -> str:
 
 
 def _compute_frame_fingerprint(df: pd.DataFrame) -> tuple:
-    """The actual hash behind :func:`frame_fingerprint`, memo aside."""
+    """The full content hash behind :func:`frame_fingerprint`."""
     cols = tuple(map(str, df.columns))
     n = len(df)
 
@@ -7940,12 +7967,13 @@ class TrialFilterResult:
 #: The columns a reading is keyed by.
 READING_KEY_COLUMNS = ("participant_id", "trial_id")
 
-#: `distinct_key_codes`' memo, ``(id(frame), columns) → (weak ref, codes,
-#: keys)``, kept across reruns for the frames `_STABLE_FINGERPRINTS` knows:
-#: those are never written in place (tests/test_frame_immutability.py), so
-#: their codes cannot go stale. The weak ref makes the `id()` key safe — a
-#: collected frame's id may be reissued, but its ref is dead — and dead entries
-#: are swept before a live one is evicted.
+#: `distinct_key_codes`' memo, ``(id(frame), columns) → (weak ref,
+#: fingerprint, codes, keys)``, kept across reruns for the frames
+#: `_STABLE_FINGERPRINTS` knows. An entry answers only while its frame still
+#: has that fingerprint, so a frame held for one call (`frames_held`) and
+#: edited before the next is grouped again. The weak ref makes the `id()` key
+#: safe — a collected frame's id may be reissued, but its ref is dead — and
+#: dead entries are swept before a live one is evicted.
 _KEY_CODES_MEMO: OrderedDict = OrderedDict()
 _KEY_CODES_LOCK = threading.Lock()
 #: Live frames worth remembering at once: the pool and the filtered pool (two
@@ -7969,22 +7997,22 @@ def distinct_key_codes(
     on every call, so one edited in place between calls is seen.
     """
     columns = tuple(columns)
-    stable = _STABLE_FINGERPRINTS.get(id(frame))
-    if stable is None or stable[0]() is not frame:
+    if not _known(frame):
         return _group_key_codes(frame, columns)
+    fingerprint = frame_fingerprint(frame)
     ident = (id(frame), columns)
     with _KEY_CODES_LOCK:
         hit = _KEY_CODES_MEMO.get(ident)
-        if hit is not None and hit[0]() is frame:
+        if hit is not None and hit[0]() is frame and hit[1] == fingerprint:
             _KEY_CODES_MEMO.move_to_end(ident)
-            return hit[1], hit[2]
+            return hit[2], hit[3]
     codes, keys = _group_key_codes(frame, columns)
     with _KEY_CODES_LOCK:
         for dead in [k for k, entry in _KEY_CODES_MEMO.items() if entry[0]() is None]:
             del _KEY_CODES_MEMO[dead]
         while len(_KEY_CODES_MEMO) >= _KEY_CODES_MAX:
             _KEY_CODES_MEMO.popitem(last=False)
-        _KEY_CODES_MEMO[ident] = (weakref.ref(frame), codes, keys)
+        _KEY_CODES_MEMO[ident] = (weakref.ref(frame), fingerprint, codes, keys)
     return codes, keys
 
 

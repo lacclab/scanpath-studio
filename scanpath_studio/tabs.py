@@ -8041,12 +8041,20 @@ def render_single_trial_tab(
                 _align_compare_columns(chart_raw_a, chart_raw_b)[:2]
             )
             # Named by what it is made from, so the comparison's key does not
-            # hash every sample of both readings on each rerun.
+            # hash every sample of both readings on each rerun. Each reading's
+            # time origin is an input too: it is read off the whole reading
+            # (`chart_axes.origin_ms`), not the screen's rows.
             assign_derived(
                 cmp_raw_gaze,
                 "comparison_raw_gaze",
                 (trial_raw_gaze, compare_raw_gaze, plot_fixations, plot_compare_fix),
-                (fields, self_compare_figure_id, str(selected_participant)),
+                (
+                    fields,
+                    self_compare_figure_id,
+                    str(selected_participant),
+                    float(chart_axes.origin_ms(plot_fixations)),
+                    float(chart_axes.origin_ms(plot_compare_fix)),
+                ),
             )
         if cross_dataset:
             shared_numeric = shared_fix
@@ -10677,8 +10685,8 @@ def _cohort_reading_keys(
     A reading only one table has is the cohort's too — so an AOI-only dataset's
     cohort does not read "0 readers" beside charts drawn from its readers — and
     a field only one table carries selects the same readers from both. Read off
-    the tables' distinct readings (`data.distinct_key_codes`, remembered per
-    frame), not their rows, once ``spec`` is resolved to the reading key
+    the tables' distinct readings (`data.distinct_key_codes`, remembered for
+    the app's frames), not their rows, once ``spec`` is resolved to the reading key
     (`_resolve_cohort`).
     """
     readings = None

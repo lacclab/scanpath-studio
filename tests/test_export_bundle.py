@@ -474,3 +474,26 @@ def test_the_export_command_leaves_out_the_drift_correction(
             + ["--drift-correction", "chain"]
         )
     assert "--drift-correction: render's, not export's" in capsys.readouterr().err
+
+
+def test_a_bundle_hashes_the_callers_tables_once_not_per_reading(tmp_path, monkeypatch):
+    """Every reading is sliced out of the caller's own tables, which nothing
+    registered: they are hashed for the bundle, not again for each reading."""
+    from scanpath_studio import data as data_module
+
+    words, fixations = (frame.copy() for frame in sps.load_sample_data())
+    hashed: list[int] = []
+    real = data_module._compute_frame_fingerprint
+
+    def counting(frame):
+        hashed.append(len(frame))
+        return real(frame)
+
+    monkeypatch.setattr(data_module, "_compute_frame_fingerprint", counting)
+    path = sps.export_bundle(
+        words, fixations, tmp_path / "bundle.zip", options=_HTML_AND_FIXATIONS
+    )
+    readings = sum(name.endswith("figure.html") for name in _members(path.read_bytes()))
+    assert readings == 12
+    for table in (words, fixations):
+        assert hashed.count(len(table)) < readings

@@ -102,6 +102,30 @@ class TestHeterogeneousZipMembers:
         for column in planned.columns:
             pd.testing.assert_series_equal(planned[column], full[column])
 
+    @pytest.mark.parametrize("layout", ["zip", "files"])
+    def test_a_file_holding_no_rows_keeps_the_others_types(self, tmp_path, layout):
+        """A header-only file reads as text; the table keeps the types of the
+        files that hold rows, and the header-only file's own columns where a
+        read of all of them puts them."""
+        texts = {
+            "a.csv": ",".join([*CORE, "IA_DWELL_TIME"]) + "\n",
+            "b.csv": pd.DataFrame(CORE).to_csv(index=False),
+        }
+        if layout == "zip":
+            path = tmp_path / "pair.zip"
+            with zipfile.ZipFile(path, "w") as zf:
+                for name, text in texts.items():
+                    zf.writestr(name, text)
+            frame = read_table(path)
+        else:
+            for name, text in texts.items():
+                (tmp_path / name).write_text(text)
+            frame = data_module.read_tables([tmp_path / name for name in texts])
+        assert len(frame) == 1
+        assert list(frame.columns) == [*CORE, "IA_DWELL_TIME", "source_file"]
+        assert frame["IA_LEFT"].dtype == "int64"
+        assert frame["IA_DWELL_TIME"].isna().all()
+
 
 class TestZippedBinaryMembers:
     """A zipped workbook or columnar file passes the planned read.

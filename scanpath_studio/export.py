@@ -51,7 +51,6 @@ from . import chart_axes, dataset_credit
 from .aggregation import (
     derived_tables,
     reader_summary_table,
-    summary_inputs,
 )
 from .citation import CORPORA, CREDIT_LINE, cite, corpus_for, software_apa
 from .column_names import (
@@ -66,6 +65,7 @@ from .column_names import (
 from .constants import CITATION, computed_measures_enabled
 from .data import (
     brought_reading_measures,
+    compute_word_metrics,
     frame_fingerprint,
     frames_held,
     shareable_frame,
@@ -3953,7 +3953,13 @@ def write_bundle(
                         )
                         _inventory(path, artifact, "written", unit_ids, fmt=fmt)
             if family:
-                family_words.append(summary_inputs(trial_words, trial_fix)[0])
+                # The measured words `derived_tables` summarized: cached by
+                # fingerprint, so this is no second build.
+                family_words.append(
+                    compute_word_metrics(trial_words, trial_fix)
+                    if not trial_fix.empty and not trial_words.empty
+                    else trial_words
+                )
                 family_fixations.append(family["fixations"])
 
             progress.finished_trials += 1

@@ -871,12 +871,10 @@ ONESTOP_REGIME_CHOICES = {
 
 #: Each regime dataset's ``?source=`` token. Its own per regime, because the
 #: token also names Compare's dataset B (``cmp_source``), which carries no
-#: regime of its own. Older links' ``onestop_public`` token is still read:
-#: with its ``onestop_regime`` it names one of these four.
+#: regime of its own.
 ONESTOP_REGIME_SOURCE_TOKENS = {
     regime: f"onestop_{regime}" for regime in ONESTOP_REGIME_LABELS
 }
-ONESTOP_LEGACY_SOURCE_TOKEN = "onestop_public"
 
 #: Every built-in data-source label, which no added dataset may take: the
 #: fixed sources and every public corpus. ``app.reserved_source_names`` reads
@@ -902,24 +900,6 @@ def onestop_regime_for_choice(choice: str | None) -> str | None:
     return next((r for r, c in ONESTOP_REGIME_CHOICES.items() if c == choice), None)
 
 
-# OneStop trial parts (screens) → display label, in presentation order. Mirrors
-# datasets._ONESTOP_PARTS; the Parts multiselect + the parts URL/CLI contract
-# use these keys. Paragraph is the reading passage (the default).
-ONESTOP_PART_LABELS = {
-    "Title": "Title",
-    "Question_Preview": "Question preview",
-    "Paragraph": "Paragraph",
-    "Questions": "Question",
-    "Answers": "Answers",
-    "QA": "Question + answers combined (QA)",
-    "Feedback": "Feedback",
-}
-# OneStop source variants → display label. `public` downloads from OSF on demand;
-# `lacclab` reads a lab-processed local export (superset schema, no download).
-ONESTOP_VARIANT_LABELS = {
-    "public": "Public (OSF download)",
-    "lacclab": "LaCC lab (local export)",
-}
 _VIEW_SCANPATH = "Scanpath Visualization"
 _VIEW_CORPUS = "Corpus Analysis"
 # The third top-level view — everything about the dataset *itself* (source,
@@ -1438,25 +1418,12 @@ LEGEND_POSITION_LABELS = {
         for spot, label in LEGEND_SPOT_LABELS.items()
     },
 }
-#: The positions links, settings files and scripts wrote before the eight
-#: spots, read as the spot each one drew at.
-LEGEND_POSITION_ALIASES = {
-    "above": "top-right-outside",
-    "below": "bottom-left-outside",
-    "left": "left-outside",
-    "right": "right-outside",
-    "top-left": "top-left-inside",
-    "top-right": "top-right-inside",
-    "bottom-left": "bottom-left-inside",
-    "bottom-right": "bottom-right-inside",
-}
 
 
 def canonical_legend_position(value) -> str | None:
-    """``value`` as one of `LEGEND_POSITIONS` (an old spelling is read through
-    `LEGEND_POSITION_ALIASES`), or ``None`` when it is neither."""
+    """``value`` as one of `LEGEND_POSITIONS` (empty reads as ``auto``), or
+    ``None`` when it is not one."""
     text = str(value or "auto").strip().lower()
-    text = LEGEND_POSITION_ALIASES.get(text, text)
     return text if text in LEGEND_POSITIONS else None
 
 

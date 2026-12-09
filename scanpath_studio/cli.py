@@ -6037,7 +6037,7 @@ def main(argv: list[str] | None = None) -> None:
     elif not argv[0].startswith("-") and not argv[0].endswith(".py"):
         _refuse_unknown_command(argv[0])
     else:
-        # Backward compatibility: bare streamlit flags launch the app.
+        # Bare streamlit flags launch the app with them.
         launch_app(argv)
 
 

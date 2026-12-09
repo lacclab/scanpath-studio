@@ -4606,8 +4606,8 @@ def compare_style_defaults() -> dict:
                 f"cmp{idx}_marker_size_range": DEFAULT_MARKER_SIZE_RANGE,
                 # Per-scanpath marker alpha. Default 0.7 matches the single-trial
                 # default so overlapping fixations show through. `cmp{idx}_hollow`
-                # stays seeded for saved-config / deep-link backward compatibility
-                # (no widget renders it).
+                # has no widget: the palette (Print / grayscale draws B hollow),
+                # a link or a settings file sets it.
                 f"cmp{idx}_opacity": COMPARE_FIXATION_OPACITY,
                 f"cmp{idx}_hollow": False,
                 f"cmp{idx}_label_pattern": "",
@@ -8911,13 +8911,7 @@ def render_plot_controls(
                         shown = st.session_state[_LEGEND_SHOW_KEYS[kind]] and not (
                             kind == "size_key" and size_mismatch
                         )
-                        # Older links and files spelled some positions without a side.
                         pos_key = f"global_legend_{kind}_position"
-                        stored = st.session_state.get(pos_key)
-                        if stored is not None and stored not in LEGEND_POSITION_LABELS:
-                            st.session_state[pos_key] = (
-                                canonical_legend_position(stored) or "auto"
-                            )
                         editor.draw(
                             layout.selectbox,
                             f"{label} legend position",

@@ -129,7 +129,6 @@ from scanpath_studio.constants import (
     ICONS,
     MANUAL_SAMPLE_CHOICE,
     ONESTOP_CHOICE,
-    ONESTOP_LEGACY_SOURCE_TOKEN,
     ONESTOP_PUBLIC_DEFAULT_DIR,
     ONESTOP_REGIME_CHOICES,
     ONESTOP_REGIME_LABELS,
@@ -376,7 +375,6 @@ from scanpath_studio.url_state import (
     _go_data,
     _go_scanpath,
     _render_share_body,
-    _settle_picker_selection,
     apply_pending_preprocessing,
     corpus_choice_for_slug,
     link_dataset_notice,
@@ -9291,18 +9289,10 @@ def _run_app() -> None:
         )
     elif url_source == "author":
         linked_choice = st.session_state.setdefault("data_source_choice", AUTHOR_CHOICE)
-    elif (
-        url_source in ONESTOP_REGIME_TOKEN_CHOICES
-        or url_source == ONESTOP_LEGACY_SOURCE_TOKEN
-    ) and public_datasets_enabled():
-        # One public OneStop dataset per regime, each its own token; an older
-        # link's `onestop_public` token names its regime in `onestop_regime`
-        # (seeded by _apply_url_preset).
-        regime = st.session_state.get("onestop_regime")
+    elif url_source in ONESTOP_REGIME_TOKEN_CHOICES and public_datasets_enabled():
+        # One public OneStop dataset per regime, each its own token.
         linked_choice = st.session_state.setdefault(
-            "data_source_choice",
-            ONESTOP_REGIME_TOKEN_CHOICES.get(url_source)
-            or ONESTOP_REGIME_CHOICES.get(regime, ONESTOP_REGIME_CHOICES["ordinary"]),
+            "data_source_choice", ONESTOP_REGIME_TOKEN_CHOICES[url_source]
         )
     elif url_source == CORPUS_SOURCE_TOKEN:
         # `?source=corpus&corpus=<slug>` names ONE entry of
@@ -9352,9 +9342,9 @@ def _run_app() -> None:
         ):
             name = md_literal(_dataset_display_name(private_choice))
             match = (
-                f"This older link opened **{name}** without checking the recording tables."
+                f"This link opened **{name}** without checking the recording tables."
                 if st.query_params.get(PARAM_DATASET_ID)
-                else f"This older link matched **{name}** by name alone."
+                else f"This link matched **{name}** by name alone."
             )
             page_notices.info(f"{match} Check that you have the sender’s data.")
     if notice := link_dataset_notice(st.session_state.get("data_source_choice")):
@@ -10429,10 +10419,6 @@ def _run_app() -> None:
     # reported, never replaced by another reader's trial of the same name.
     if missed := _apply_pending_trial_selection(combos):
         notices.warning(missed, icon=ICONS["warning"])
-    # A trial id alone in the picker's key (from an older recovery cache) names
-    # its reading — or, when several readers share the id, none, which is said.
-    if ambiguous := _settle_picker_selection(combos):
-        notices.warning(ambiguous, icon=ICONS["warning"])
 
     # Restore settings from an uploaded settings file BEFORE the rail widgets
     # render, so they pick up the saved values (see _apply_url_preset for the

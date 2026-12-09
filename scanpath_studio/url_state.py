@@ -88,11 +88,8 @@ from .constants import (
     MARKER_SIZE_SCALES,
     NO_SACCADE_TYPES,
     ONESTOP_CHOICE,
-    ONESTOP_PART_LABELS,
     ONESTOP_REGIME_CHOICES,
-    ONESTOP_REGIME_LABELS,
     ONESTOP_REGIME_SOURCE_TOKENS,
-    ONESTOP_VARIANT_LABELS,
     ORDER_FONT_SIZE_BOUNDS,
     PALETTES,
     PUBLIC_DATASETS_CHOICE,
@@ -128,11 +125,7 @@ from .controls import (
     numeric_field_options,
 )
 from .data import composite_respelling_map, respell_reading, share_dataset_fingerprint
-from .dataset_identity import (
-    dataset_key_for_display_name,
-    dataset_share_id,
-    resolve_dataset_reference,
-)
+from .dataset_identity import dataset_share_id, resolve_dataset_reference
 from .documents import DocumentError
 from .experimental_setup import format_provenance_param, parse_provenance_param
 from .export import PRINT_DPI_BOUNDS, PRINT_WIDTH_BOUNDS
@@ -177,7 +170,6 @@ from .session_keys import (
     PARAM_MATCH,
     PARAM_MATCH_VIEW,
     PARAM_PREPARE,
-    PARAM_SHOW_TITLE_CAPTION,
     PENDING_COMPARE_STATE_KEY,
     PLOT_CONFIG_SCHEMA_VERSION,
     PUBLIC_DATASET_CHOICE,
@@ -208,13 +200,7 @@ from .settings_document import (
     read_document,
     uses_released_sections,
 )
-from .utils import (
-    combo_reading_keys,
-    reading_key,
-    readings_by_trial,
-    resolve_reading,
-    split_reading_key,
-)
+from .utils import reading_key
 from .view_request import LINK_ALIASES, ViewRequest, encode_link, link_params
 from .widget_model import edit_model
 
@@ -635,8 +621,7 @@ def _link_number(key: str, fallback):
 
 
 _URL_PRESETS = {
-    # Booleans (read side of SHARE_TOGGLE_PARAMS) + the legacy aliases.
-    "hide_fixation_numbers": ("global_show_order", lambda v: not _coerce_bool(v)),
+    # Booleans (read side of SHARE_TOGGLE_PARAMS).
     **{k: (s, _coerce_bool) for k, s in SHARE_TOGGLE_PARAMS.items()},
     # Strings / choices / colors.
     **{k: (s, str) for k, s in SHARE_VALUE_PARAMS.items()},
@@ -873,11 +858,11 @@ def _warn_invalid_link_param(param: str, raw) -> None:
 def _link_replay_draws_fixations(qp) -> bool:
     """Whether a link that opens a replay with ``show_fixations=0`` draws them.
 
-    Released links without a replay switch always drew fixations. Version 2
-    honors the fixation switch in either mode."""
+    A replay draws fixations unless the link says ``replay_fixations=0``;
+    Share and `view_links` write that switch whenever the replay hides them."""
     raw = qp.get(REPLAY_FIXATIONS_PARAM)
     if raw is None:
-        return qp.get("v") != "2"
+        return True
     try:
         return _coerce_bool(raw)
     except (ValueError, TypeError):
@@ -908,8 +893,7 @@ _SHAREABLE_SOURCES = {
     ONESTOP_CHOICE: "onestop",
     SYNTHETIC_CHOICE: "synthetic",
     # The public OneStop corpus (OSF download-on-demand) is shareable too: one
-    # dataset per regime, each its own token (`onestop_<regime>`). An older
-    # link (`onestop_public` + `onestop_regime`) is read by `app.main`.
+    # dataset per regime, each its own token (`onestop_<regime>`).
     **{
         ONESTOP_REGIME_CHOICES[regime]: token
         for regime, token in ONESTOP_REGIME_SOURCE_TOKENS.items()
@@ -1110,7 +1094,6 @@ def _apply_url_preset() -> str | None:
                                    Resolved in main(); an unresolvable slug
                                    leaves the picker alone and says so.
         &participant=p001        → preselect participant (Participant mode)
-        &trial=37                → preselect trial_index slider
         &trial_id=p001_3_Adv     → land on this exact trial id, any picker mode
                                    (applied after combos build — see
                                    _apply_url_trial_selection; emitted by Share)
@@ -1121,12 +1104,12 @@ def _apply_url_preset() -> str | None:
                                    or in an independent import by name
         &cmp_source=corpus&cmp_corpus=potec
                                  → open B from an installed public corpus
-        &tab=animation           → select Animation (legacy link)
+        &tab=animation           → open the replay
         &match=same_text         → open Comparisons on this Match field
                                    (checked there — see tabs.match_from_link)
         &match_view=overlay      → … in its Overlay view (only beside match)
         &heatmap_colorscale=Greens
-        &hide_fixation_numbers=1
+        &show_order=0
         &show_saccades=1
         &show_heatmap=1
         ...etc — see _URL_PRESETS above
@@ -1139,29 +1122,20 @@ def _apply_url_preset() -> str | None:
         return None
 
     # Seed selection state for every `select_trial` host (the prefixes in
-    # `_SELECTION_PREFIXES`). `?participant=` + `?trial=` map onto Participant mode
-    # with the matching participant / slider value. Seeding every prefix keeps a
-    # non-first picker from defaulting to "Trial" mode and landing on the
-    # alphabetically-first trial instead of the deep-linked one.
-    if "participant" in qp or "trial" in qp:
-        if "participant" in qp:
-            # Capture the deep-link participant ONCE, in a dedicated key the live
-            # selector never overwrites. The OneStop loader keys its per-pid shard
-            # fast-path off this — so it loads one pid for an embedded review deep
-            # link, while ordinary in-app participant switching just *filters*
-            # already-loaded data instead of re-invoking the loader.
-            st.session_state.setdefault("_deeplink_participant", str(qp["participant"]))
+    # `_SELECTION_PREFIXES`). `?participant=` maps onto Participant mode with
+    # the matching participant. Seeding every prefix keeps a non-first picker
+    # from defaulting to "Trial" mode and landing on the alphabetically-first
+    # trial instead of the deep-linked one.
+    if "participant" in qp:
+        # Capture the deep-link participant ONCE, in a dedicated key the live
+        # selector never overwrites. The OneStop loader keys its per-pid shard
+        # fast-path off this — so it loads one pid for an embedded review deep
+        # link, while ordinary in-app participant switching just *filters*
+        # already-loaded data instead of re-invoking the loader.
+        st.session_state.setdefault("_deeplink_participant", str(qp["participant"]))
         for prefix in _SELECTION_PREFIXES:
             st.session_state.setdefault(f"{prefix}_select_trial_mode", "Participant")
-            if "participant" in qp:
-                st.session_state.setdefault(
-                    f"{prefix}_participant", str(qp["participant"])
-                )
-            if "trial" in qp:
-                try:
-                    st.session_state.setdefault(f"{prefix}_slider", int(qp["trial"]))
-                except (ValueError, TypeError):
-                    _warn_invalid_link_param("trial", qp["trial"])
+            st.session_state.setdefault(f"{prefix}_participant", str(qp["participant"]))
 
     _apply_url_palette(qp)
     _apply_url_legends(qp)
@@ -1256,44 +1230,7 @@ def _apply_url_preset() -> str | None:
                 SETUP_PROVENANCE_STATE_KEY, {g: str(p) for g, p in arrived.items()}
             )
 
-    # The colour-bar settings the two bars shared before each had its own:
-    # each sets both.
-    for legacy, (suffix, coerce) in {
-        "show_colorbars": ("show_{bar}_colorbar", _coerce_bool),
-        "colorbar_orientation": (
-            "{bar}_colorbar_orientation",
-            _parse_colorbar_orientation,
-        ),
-        "colorbar_tickangle": (
-            "{bar}_colorbar_tickangle",
-            partial(parse_field_text, "fixation_colorbar_tickangle"),
-        ),
-        "colorbar_tickfont_size": ("{bar}_colorbar_tickfont_size", _parse_int),
-    }.items():
-        if legacy not in qp:
-            continue
-        try:
-            value = coerce(qp[legacy])
-        except (ValueError, TypeError, OverflowError):
-            _warn_invalid_link_param(legacy, qp[legacy])
-            continue
-        for bar in ("fixation", "heatmap"):
-            state_key = "global_" + suffix.format(bar=bar)
-            st.session_state.setdefault(state_key, _clamp_url_value(state_key, value))
-
-    # The switch title and caption shared before each had its own: both.
-    if PARAM_SHOW_TITLE_CAPTION in qp:
-        try:
-            both = _coerce_bool(qp[PARAM_SHOW_TITLE_CAPTION])
-        except (ValueError, TypeError):
-            _warn_invalid_link_param(
-                PARAM_SHOW_TITLE_CAPTION, qp[PARAM_SHOW_TITLE_CAPTION]
-            )
-        else:
-            st.session_state.setdefault("global_show_title", both)
-            st.session_state.setdefault("global_show_caption", both)
-
-    # Older links use the tab name to select Animation.
+    # `tab=animation` opens the replay.
     if (qp.get("tab") or "").lower() == "animation":
         st.session_state.setdefault("single_animate", True)
         if (
@@ -1339,7 +1276,7 @@ def _apply_url_preset() -> str | None:
             {"participant_id": participant_b, "trial_id": trial_b},
         )
         source_b = _source_choice_for_param(qp.get(COMPARE_SOURCE_PARAM))
-        # An older same-dataset link omits cmp_source. Seed that choice too,
+        # A same-dataset link carries no cmp_source. Seed that choice too,
         # before the recovery cache can substitute the recipient's last B.
         st.session_state.setdefault(COMPARE_SOURCE_STATE_KEY, source_b or SAME_DATASET)
         # B's own screen, for B's navigator — which keeps it only when B's
@@ -1348,20 +1285,6 @@ def _apply_url_preset() -> str | None:
             st.session_state.setdefault(
                 SINGLE_COMPARE_SCREEN_ID, str(qp[COMPARE_SCREEN_PARAM])
             )
-
-    # The public OneStop source options (variant / regime / parts) an older
-    # link carries, seeded before the loader's widgets render. Validate each
-    # against its known domain so a hand-edited link can't wedge the widget.
-    if qp.get("onestop_variant") in ONESTOP_VARIANT_LABELS:
-        st.session_state.setdefault("onestop_variant", qp["onestop_variant"])
-    if qp.get("onestop_regime") in ONESTOP_REGIME_LABELS:
-        st.session_state.setdefault("onestop_regime", qp["onestop_regime"])
-    if "onestop_parts" in qp:
-        parts = [
-            p for p in str(qp["onestop_parts"]).split(",") if p in ONESTOP_PART_LABELS
-        ]
-        if parts:
-            st.session_state.setdefault("onestop_parts", parts)
 
     author_source = (qp.get("source") or "").lower()
     if author_source in {"author", "manual_sample"} and any(
@@ -1485,16 +1408,6 @@ def resolve_link_dataset(seeded: Iterable[str], current: str | None) -> str | No
         uploads = state["_datasets"]
         if digest is None or share_dataset_fingerprint(uploads[token]) == digest:
             return token
-        # Digest-only links predate stable IDs. The old store key and the name
-        # shown in the picker can now belong to different recordings.
-        if not share_id and token == name:
-            displayed = dataset_key_for_display_name(state, name)
-            if (
-                displayed is not None
-                and displayed != token
-                and share_dataset_fingerprint(uploads[displayed]) == digest
-            ):
-                return displayed
     if token is None:
         message = missing_dataset_message(
             str(name), params.get("participant"), params.get("trial_id")
@@ -1777,8 +1690,7 @@ def _legend_size(value) -> int:
 
 
 def _legend_position(value) -> str:
-    """A legend's position, an old spelling (``above``, ``top-left`` …) read
-    as the spot it drew at."""
+    """A legend's position, one of `LEGEND_POSITIONS`."""
     position = canonical_legend_position(value)
     if position is None:
         raise ValueError(f"not a legend position: {value!r}")
@@ -2228,45 +2140,6 @@ def _apply_pending_trial_selection(combos: pd.DataFrame) -> str | None:
     return None
 
 
-def _settle_picker_selection(combos: pd.DataFrame) -> str | None:
-    """Turn a trial id alone in the picker's key into the reading it names.
-
-    ``{prefix}_trial_id`` holds a reading key (``utils.reading_key``); one from
-    an older version's recovery cache is a trial id alone. It becomes the one
-    reading with that id. When several readers have the id it names none of
-    them: the key is cleared, so the picker opens where it would without it,
-    and the sentence returned says why for the page notices, rather than the
-    picker opening the first reader's. A trial the filters left out is left to
-    the picker. ``None`` when nothing needed saying."""
-    if combos is None or combos.empty:
-        return None
-    trial_field = (
-        "unique_trial_id" if "unique_trial_id" in combos.columns else "trial_id"
-    )
-    message = None
-    pool = None
-    for prefix in _SELECTION_PREFIXES:
-        state_key = f"{prefix}_trial_id"
-        value = st.session_state.get(state_key)
-        participant, trial = split_reading_key(value)
-        if value is None or participant is not None:
-            continue
-        if pool is None:
-            keys = set(combo_reading_keys(combos, trial_field).tolist())
-            pool = (keys, readings_by_trial(keys))
-        key, readers = resolve_reading(value, *pool)
-        if key is not None:
-            st.session_state[state_key] = key
-        elif readers:
-            st.session_state.pop(state_key, None)
-            message = (
-                f"Couldn't reopen the last trial: trial {trial} belongs to "
-                f"{len(readers)} participants and the saved selection doesn't say "
-                "which. Pick one in the trial list."
-            )
-    return message
-
-
 def _seed_column_mapping(
     mapping, *, overwrite: bool = False, dataset: object = None
 ) -> None:
@@ -2274,8 +2147,7 @@ def _seed_column_mapping(
     so a restored setup pre-fills the wizard mapping + kept-field choices (and
     the user skips re-mapping). Stale values that don't match the current data are
     tolerated by the mapping widgets (selectbox index fallback / multiselect
-    cleanup). Old files used ``*_paragraph`` keys (now ``*_text_id``) — these
-    are translated for backward compatibility.
+    cleanup).
 
     ``overwrite`` controls the write semantics. Before any widget renders,
     ``setdefault`` (overwrite=False) is the safe write — it never clobbers a
@@ -2295,16 +2167,13 @@ def _seed_column_mapping(
     if not isinstance(mapping, dict):
         return
     written: set[str] = set()
-    for raw_key, value in mapping.items():
+    for key, value in mapping.items():
         if (
-            not isinstance(raw_key, str)
-            or not raw_key.startswith("col_map_")
-            or raw_key.endswith("_upload")
+            not isinstance(key, str)
+            or not key.startswith("col_map_")
+            or key.endswith("_upload")
         ):
             continue
-        key = raw_key
-        if key.endswith("_paragraph"):
-            key = key[: -len("_paragraph")] + "_text_id"
         if overwrite or key not in st.session_state:
             st.session_state[key] = value
             written.add(key)

@@ -17,8 +17,11 @@ Pick a dataset in **Select dataset** above the plot or open **Dataset library**
 on the :material/database: **Data Management** page.
 
 - **Bundled demo** includes 24 readings by two L1 English readers of 12 OneStop texts. Each reading keeps every screen the reader saw: the article's title (first paragraph only), the question preview, the paragraph, the question, the answers and the feedback. Each screen shows the experiment's own stimulus image, placed where the experiment drew it. The 1,000 Hz EyeLink samples cover each screen from its onset to the response that ended it. Each sample keeps its timestamp, screen coordinates, pupil area in tracker units and tracked eye. During tracking loss the coordinates and the pupil area are blank.
-- **Hand-drawn sample**: a scanpath drawn by hand over a short English text,
-  which you can edit.
+- **Hand-drawn sample (English)** and **Hand-drawn sample (Hebrew)** open directly
+  in Scanpath View. The English text reads left to right and the Hebrew text reads
+  right to left. To edit either example, select it, open **Data Management** and
+  click **Edit drawing** beside its name. You can change the text, move a fixation
+  or add a visit. **Save dataset** saves your version under its own name.
 - Public datasets: OneStop and PoTeC. In the desktop app or a pip install, each
   downloads the first time you open it.
 - **+** → :material/upload: **Import files**: your own tables.
@@ -57,7 +60,7 @@ is available as four public datasets: **OneStop · Ordinary reading**,
 Start with a Fixations, Words or Raw gaze table. You can add the other tables
 whenever you need them.
 
-To try a right-to-left passage, import the bundled
+For a separate example of importing mixed-script tables, use the bundled
 `sample_data/mixed_script_words.csv` and `sample_data/mixed_script_fixations.csv`.
 The two synthetic lines combine Hebrew, Arabic, English, digits and punctuation.
 Use an 800 × 250 px canvas to see the recorded layout. The tenth fixation revisits

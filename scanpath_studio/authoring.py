@@ -11,6 +11,7 @@ from typing import Any
 
 import pandas as pd
 
+from .constants import HEBREW_SAMPLE_CHOICE, MANUAL_SAMPLE_CHOICE
 from .documents import DocumentFormat, decode, envelope
 
 AUTHORING_SCHEMA = 2
@@ -158,7 +159,28 @@ def default_events(words: pd.DataFrame) -> pd.DataFrame:
     )
 
 
-def sample_draft() -> tuple[str, dict[str, int], pd.DataFrame]:
+def sample_draft(
+    source: str = MANUAL_SAMPLE_CHOICE,
+) -> tuple[str, dict[str, int], pd.DataFrame]:
+    """A fresh editable draft for the selected bundled drawing."""
+    if source == HEBREW_SAMPLE_CHOICE:
+        text = "החתול ישב\nעל השטיח."
+        layout = {**DEFAULT_LAYOUT, "right_to_left": 1, "canvas_width": 600}
+        # Two lines, with a second landing near the end of the last word.
+        landings = [
+            (1, 500, 82),
+            (2, 431, 89),
+            (3, 518, 141),
+            (4, 458, 147),
+            (4, 428, 142),
+        ]
+        events = pd.DataFrame(
+            [(i, i, word, x, y, 220) for i, (word, x, y) in enumerate(landings, 1)],
+            columns=EVENT_COLUMNS,
+        )
+        return text, layout, events
+    if source != MANUAL_SAMPLE_CHOICE:
+        raise ValueError(f"Unknown hand-drawn sample: {source}")
     return SAMPLE_TEXT, dict(DEFAULT_LAYOUT), default_events(layout_text(SAMPLE_TEXT))
 
 

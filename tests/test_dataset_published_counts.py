@@ -422,10 +422,11 @@ class TestTheTableItself:
         assert row["Counts"] == "Loaded"
         assert row["Participants"] == 2
 
-    def test_the_manual_sample_is_counted_without_being_opened(self, table):
+    @pytest.mark.parametrize("language", ["English", "Hebrew"])
+    def test_the_manual_sample_is_counted_without_being_opened(self, table, language):
         """It is built in memory, so it is counted even with no recovery cache
         to remember it — as on Streamlit Community Cloud."""
-        row = table.set_index("Dataset").loc["Hand-drawn sample"]
+        row = table.set_index("Dataset").loc[f"Hand-drawn sample ({language})"]
         assert row["Counts"] == "Loaded"
         assert row["Participants"] == 1
         assert row["Fixations"] > 0

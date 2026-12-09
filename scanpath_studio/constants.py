@@ -309,6 +309,11 @@ CITATION = {
 UPLOAD_CHOICE = "Upload tables"
 AUTHOR_CHOICE = "My scanpath"
 MANUAL_SAMPLE_CHOICE = "Hand-drawn sample"
+HEBREW_SAMPLE_CHOICE = "builtin:manual_sample_he"
+MANUAL_SAMPLE_CHOICES = {
+    MANUAL_SAMPLE_CHOICE: "Hand-drawn sample (English)",
+    HEBREW_SAMPLE_CHOICE: "Hand-drawn sample (Hebrew)",
+}
 DEMO_CHOICE = "Bundled demo"
 SYNTHETIC_CHOICE = "Synthetic test trial"
 PUBLIC_DATASETS_CHOICE = "Public datasets"
@@ -359,7 +364,8 @@ RESERVED_SOURCE_NAMES = frozenset(
     {
         UPLOAD_CHOICE,
         AUTHOR_CHOICE,
-        MANUAL_SAMPLE_CHOICE,
+        *MANUAL_SAMPLE_CHOICES,
+        *MANUAL_SAMPLE_CHOICES.values(),
         DEMO_CHOICE,
         SYNTHETIC_CHOICE,
         PUBLIC_DATASETS_CHOICE,

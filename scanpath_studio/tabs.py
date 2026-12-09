@@ -131,7 +131,7 @@ from scanpath_studio.constants import (
     DATA_RUN_SHEETS_KEY,
     DATASET_EDITOR_OPEN_KEY,
     FOCUS_MAPPING_KEY,
-    MANUAL_SAMPLE_CHOICE,
+    MANUAL_SAMPLE_CHOICES,
     SELECTOR_ROW_GRID,
     SELECTOR_ROW_TRIO,
     SELECTOR_SCREEN_TRACK,
@@ -6160,7 +6160,7 @@ def _render_export_panel(
     bulk_settings["dataset_references"] = dataset_credit.references(st.session_state)
     bulk_settings["synthetic_source"] = bulk_settings["data_source"] in (
         AUTHOR_CHOICE,
-        MANUAL_SAMPLE_CHOICE,
+        *MANUAL_SAMPLE_CHOICES,
         SYNTHETIC_CHOICE,
     )
     # The bulk export rebuilds every figure from scratch, so the drift
@@ -7946,7 +7946,7 @@ def render_single_trial_tab(
         static=not (animate or comparing),
         data_source=st.session_state.get("_active_data_source"),
         synthetic=any(
-            source in (SYNTHETIC_CHOICE, MANUAL_SAMPLE_CHOICE, AUTHOR_CHOICE)
+            source in (SYNTHETIC_CHOICE, *MANUAL_SAMPLE_CHOICES, AUTHOR_CHOICE)
             or st.session_state.get("_datasets", {}).get(source, {}).get("authoring")
             for source in source_names
         ),

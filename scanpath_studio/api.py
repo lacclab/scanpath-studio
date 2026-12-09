@@ -1510,34 +1510,36 @@ def compute_word_metrics(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.Dat
 
 
 def trial_summary(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.DataFrame:
-    """Exportable one-row-per-trial reading summary.
+    """Exportable one-row-per-trial reading summary, as
+    [`analysis_tables`][scanpath_studio.api.analysis_tables] builds it.
 
     Experimental: raises unless ``SCANPATH_EXPERIMENTAL=1``."""
     _require_computed_measures("trial_summary")
-    from .aggregation import trial_summary_table
+    from .aggregation import summary_inputs, trial_summary_table
 
     words, word_names = _named_in(words, "words", optional=True)
     fixations, fix_names = _named_in(fixations, "fixations", optional=True)
     names = _call_names(fixations=fix_names, words=word_names)
     return _named_out(
-        trial_summary_table(words, fixations),
+        trial_summary_table(*summary_inputs(words, fixations)),
         "trial_summary",
         names.identity() if names else None,
     )
 
 
 def reader_summary(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.DataFrame:
-    """Exportable one-row-per-reader reading summary.
+    """Exportable one-row-per-reader reading summary, as
+    [`analysis_tables`][scanpath_studio.api.analysis_tables] builds it.
 
     Experimental: raises unless ``SCANPATH_EXPERIMENTAL=1``."""
     _require_computed_measures("reader_summary")
-    from .aggregation import reader_summary_table
+    from .aggregation import reader_summary_table, summary_inputs
 
     words, word_names = _named_in(words, "words", optional=True)
     fixations, fix_names = _named_in(fixations, "fixations", optional=True)
     names = _call_names(fixations=fix_names, words=word_names)
     return _named_out(
-        reader_summary_table(words, fixations),
+        reader_summary_table(*summary_inputs(words, fixations)),
         "reader_summary",
         names.identity() if names else None,
     )
@@ -1606,49 +1608,26 @@ def analysis_tables(
     ``trial_summary``, ``reader_summary``, ``characters`` and ``cleaning_qa``.
 
     ``word_measures`` is the words table with the reading measures it
-    *brought*: none are computed here, and a words table that carries none
-    leaves ``word_measures`` out.
+    *brought*: none are computed into it, and a words table that carries none
+    leaves ``word_measures`` out. The sentence and summary tables are built
+    from the per-word measures, brought or computed, as the 🗂️ Data page
+    builds them (`aggregation.derived_tables`).
     """
     _require_computed_measures("analysis_tables")
-    from .aggregation import reader_summary_table, trial_summary_table
-    from .measures import assign_fixations_to_words, enrich_fixations
-    from .preprocessing import (
-        character_grid,
-        cleaning_report,
-        saccade_table,
-        sentence_measures,
-    )
+    from .aggregation import derived_tables
 
     words, word_names = _named_in(words, "words", optional=True)
     fixations, fix_names = _named_in(fixations, "fixations", optional=True)
     if raw_gaze is not None:
         raw_gaze, _gaze_names = _named_in(raw_gaze, "raw_gaze")
-    enriched = not fixations.empty and not words.empty
-    analysis_fixations = (
-        enrich_fixations(assign_fixations_to_words(fixations, words))
-        if enriched
-        else fixations
+    derived = derived_tables(
+        words, fixations, raw_gaze=raw_gaze, pixels_per_degree=pixels_per_degree
     )
-    # Built once: the reader summary totals the same per-trial rows.
-    trial_summary = trial_summary_table(words, analysis_fixations)
     tables = {
-        "fixations": analysis_fixations,
-        "saccades": saccade_table(
-            analysis_fixations,
-            pixels_per_degree=pixels_per_degree,
-            raw_gaze=raw_gaze,
-            words=words,
-        ),
+        "fixations": derived.pop("fixations"),
+        "saccades": derived.pop("saccades"),
         "word_measures": words,
-        "sentence_measures": sentence_measures(
-            words, analysis_fixations, runs_numbered=enriched
-        ),
-        "trial_summary": trial_summary,
-        "reader_summary": reader_summary_table(
-            words, analysis_fixations, trial_summary=trial_summary
-        ),
-        "characters": character_grid(words),
-        "cleaning_qa": cleaning_report(analysis_fixations),
+        **derived,
     }
     if not _data.brought_reading_measures(words):
         del tables["word_measures"]
@@ -3964,7 +3943,8 @@ def compare_scanpaths(
     Two datasets can hold the same ``(participant_id, trial_id)``, so B's participant
     IDs are prefixed with ``dataset_b`` inside the merged frames. Without that, the
     figure could draw the wrong reading, or rows of both mixed into one. The frames you
-    pass in are not modified, and only the trace labels show the prefix.
+    pass in are not modified; the prefix shows only inside the figure, in B's trace
+    labels and in a ``participant_id`` hover field.
 
     **Numeric axes.** Set ``x_field`` and ``y_field`` to compare index, position,
     duration or other numeric fields on matching ranges: both readings in one
@@ -5706,9 +5686,7 @@ def _kept_files(
         for item in items:
             # Named as `data.read_tables` labels the file it reads, so reading
             # the copy again tags its rows the same (`data.source_labels`).
-            file = KeptFile(
-                str(getattr(item, "name", str(item))), Path(item).read_bytes()
-            )
+            file = KeptFile(_data.table_input_label(item), Path(item).read_bytes())
             headers.append(file_columns((file,), read_kind))
             # Compressed at once: the copy holds a fifth of the file or less.
             files.extend(pack_files((file,)))

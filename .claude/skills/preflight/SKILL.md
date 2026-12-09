@@ -28,6 +28,14 @@ output). Fix trivial failures (formatting) directly; report anything else.
    don't run it here as well — except when the diff changes machinery most
    tests go through (`conftest.py`, the session-state holds in `controls.py`,
    normalization in `data.py`, `figure_fields.FigureSettings`).
+   On macOS, run it under `caffeinate -i` (`caffeinate -i uv run --extra test
+   pytest -n auto …`), and not with the lid closed on battery, which sleeps
+   regardless. `AppTest` times a script run by the wall clock, which keeps
+   counting while the Mac sleeps, so a sleep mid-run fails every app test in
+   flight at once with `AppTest script run timed out after 180(s)`, about one
+   per worker, while pytest, timing by a clock that pauses during sleep,
+   reports a short run. Such a burst is the sleep, not the code:
+   rerun awake.
 4. **Changelog** — `git diff` + `git status` to see the pending work; if it
    is user-visible or a bug fix, it needs a fragment
    `changelog.d/<issue>.<group>.md` (or `<slug>.<group>.md` when there is no

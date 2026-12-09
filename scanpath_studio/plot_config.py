@@ -7,6 +7,7 @@ from typing import Any
 
 from .analysis_recipe import jsonable
 from .constants import drift_correction_enabled
+from .documents import envelope
 from .figure_fields import COLORBAR_DEFAULTS
 from .figure_mode import Mode
 from .figure_style import (
@@ -25,13 +26,12 @@ from .session_keys import (
     DESIGN_FLOAT_PARAMS,
     DESIGN_INT_PARAMS,
     DESIGN_TOGGLE_PARAMS,
-    PLOT_CONFIG_SCHEMA_VERSION,
     SINGLE_COMPARE_FIX_RANGE,
     SINGLE_COMPARE_LAYOUT,
     SINGLE_COMPARE_STIMULUS,
     SINGLE_FIX_RANGE,
 )
-from .settings_document import PORTABLE_FIELDS
+from .settings_document import PORTABLE_FIELDS, SETTINGS_FILE
 from .view_request import ViewRequest
 
 
@@ -296,21 +296,23 @@ def _view_document(
                 if comparison.get(key)
             },
         }
-    return {
-        "schema": PLOT_CONFIG_SCHEMA_VERSION,
-        "app": {"name": "Scanpath Studio", "version": app_version},
-        "data_source": data_source,
-        "selection": selection,
-        "mode": view.mode.value,
-        **(
-            {"canvas_px": {"width": view.canvas[0], "height": view.canvas[1]}}
-            if view.canvas
-            else {}
-        ),
-        "compare": compare_styles,
-        "raw_gaze": {"available": gaze_points > 0, "points": gaze_points},
-        "settings": _portable_options(view, choices),
-    }
+    return envelope(
+        SETTINGS_FILE,
+        {
+            "data_source": data_source,
+            "selection": selection,
+            "mode": view.mode.value,
+            **(
+                {"canvas_px": {"width": view.canvas[0], "height": view.canvas[1]}}
+                if view.canvas
+                else {}
+            ),
+            "compare": compare_styles,
+            "raw_gaze": {"available": gaze_points > 0, "points": gaze_points},
+            "settings": _portable_options(view, choices),
+        },
+        app=app_version,
+    )
 
 
 def render_plot_config(

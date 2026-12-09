@@ -8796,7 +8796,8 @@ def render_single_trial_tab(
         if share_renderer is not None:
             # Whether the subtab is on screen. The Link keeps being
             # built every run (its query is read back through session state),
-            # but File's settings file is only worth building when visible.
+            # but an added dataset's digest and File's settings file are only
+            # worth building when visible.
             share_renderer(tab_share.open)
         else:
             st.caption("Sharing is unavailable in this context.")

@@ -3552,6 +3552,7 @@ def _build_share_query(
     *,
     include_participant: bool = True,
     include_trial: bool = True,
+    with_digest: bool = True,
 ) -> tuple[str, list]:
     """Build the deep-link query string that reproduces the current view.
 
@@ -3567,6 +3568,10 @@ def _build_share_query(
     trial when its id is unique in the recipient's pool: ``_restore_selection``
     looks a participant-free request up by trial id alone. The
     view settings are unaffected either way.
+
+    ``with_digest=False`` leaves out the content digest of an added dataset,
+    which hashes every table of it in full the first time: the link of a Share
+    subtab nobody has open is never seen, and opening it reruns with the digest.
 
     Returns ``(query_string, caveats)`` — ``caveats`` holds human-readable notes
     when the link can't fully reproduce the view (e.g. an uploaded data source
@@ -3617,7 +3622,8 @@ def _build_share_query(
 
             params[PARAM_DATASET] = _dataset_display_name(data_choice)
             params[PARAM_DATASET_ID] = dataset_share_id(st.session_state, data_choice)
-            params[PARAM_DATASET_DIGEST] = share_dataset_fingerprint(stored)
+            if with_digest:
+                params[PARAM_DATASET_DIGEST] = share_dataset_fingerprint(stored)
         if stored and stored.get("authoring"):
             gaze = stored.get("raw_gaze")
             restore_gaze = (
@@ -3703,9 +3709,12 @@ def _build_share_query(
                 if share_id := dataset_share_id(st.session_state, source_b):
                     params[COMPARE_DATASET_PARAM] = name_b
                     params[COMPARE_DATASET_ID_PARAM] = share_id
-                    params[COMPARE_DATASET_DIGEST_PARAM] = share_dataset_fingerprint(
-                        st.session_state["_datasets"][source_b]
-                    )
+                    if with_digest:
+                        params[COMPARE_DATASET_DIGEST_PARAM] = (
+                            share_dataset_fingerprint(
+                                st.session_state["_datasets"][source_b]
+                            )
+                        )
                     files = (
                         "MultiplEYE session set"
                         if is_multipleye_entry(st.session_state["_datasets"][source_b])
@@ -4479,7 +4488,7 @@ def _render_share_body(
             "Open Prepare figure for export with this link",
             key="share_prepare_figure",
         )
-    query, caveats = _build_share_query(data_choice)
+    query, caveats = _build_share_query(data_choice, with_digest=visible)
     # Keep the rendered value inspectable in AppTest without duplicating the
     # browser-only URL composition logic.
     st.session_state["_share_query_current"] = (query, caveats)

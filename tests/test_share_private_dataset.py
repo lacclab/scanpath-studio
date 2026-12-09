@@ -224,7 +224,7 @@ def test_comparison_link_reopens_both_uploads_from_the_recovery_cache(
 ):
     import pandas as pd
 
-    from scanpath_studio.constants import DATASET_ALIASES_KEY
+    from scanpath_studio.constants import DATASET_ALIASES_KEY, SUBTAB_SHARE
     from scanpath_studio.dataset_identity import DATASET_IDS_KEY
     from scanpath_studio.persistence import (
         PERSIST_ENV_VAR,
@@ -252,6 +252,8 @@ def test_comparison_link_reopens_both_uploads_from_the_recovery_cache(
     }
     sender.session_state["single_compare_toggle"] = True
     sender.session_state["cmp_dataset"] = "local-b"
+    # The link as copied from the open Share subtab, with the datasets' digests.
+    sender.session_state["single_subtab"] = SUBTAB_SHARE
     sender.run(timeout=90)
     assert not sender.exception, sender.exception
     query, notes = sender.session_state["_share_query_current"]
@@ -362,3 +364,43 @@ def test_legacy_same_dataset_comparison_overrides_the_previous_b(monkeypatch, tm
     selection = at.session_state["_share_selection"]["compare"]
     assert selection["source"] is None
     assert selection["trial_id"] == TRIAL
+
+
+def test_a_hidden_share_link_hashes_no_dataset_until_it_is_opened(monkeypatch):
+    """The link of a Share subtab nobody has open is never seen: it is built
+    without the added dataset's digest, which hashes every table in full, and
+    opening the subtab reruns with it."""
+    import pandas as pd
+
+    from scanpath_studio import data
+    from scanpath_studio.constants import SUBTAB_SHARE
+    from scanpath_studio.synthetic import make_synthetic_fixations, make_synthetic_words
+
+    entry = {
+        "words": make_synthetic_words(),
+        "fixations": make_synthetic_fixations(),
+        "raw_gaze": pd.DataFrame(),
+    }
+    expected = data.share_dataset_fingerprint(entry)
+    digests: list = []
+    real = data.share_dataset_fingerprint
+
+    def counting(stored):
+        digests.append(stored)
+        return real(stored)
+
+    monkeypatch.setattr("scanpath_studio.url_state.share_dataset_fingerprint", counting)
+    at = AppTest.from_file(APP_SCRIPT)
+    at.session_state["_datasets"] = {"local-a": entry}
+    at.session_state["data_source_choice"] = "local-a"
+    at.run(timeout=90)
+    assert not at.exception, at.exception
+    query, _ = at.session_state["_share_query_current"]
+    assert "dataset_digest" not in parse_qs(query)
+    assert digests == []
+
+    at.session_state["single_subtab"] = SUBTAB_SHARE
+    at.run(timeout=90)
+    assert not at.exception, at.exception
+    query, _ = at.session_state["_share_query_current"]
+    assert parse_qs(query)["dataset_digest"] == [expected]

@@ -1032,6 +1032,42 @@ class TestTextWordIds:
         assert filled["x"].isna().tolist() == [True, False]
         assert filled["x"].iloc[1] == 25.0
 
+    @pytest.mark.parametrize(
+        "dtype", ["int64", "Int64", "uint8", "int64[pyarrow]", "float32", "bool"]
+    )
+    def test_any_numeric_axis_takes_a_box_centre(self, dtype):
+        """X unmapped and Y mapped to a column that cannot hold the centre
+        (whole numbers, float32): each fixation still lands on its word's
+        centre, both axes from the box, and both columns say so."""
+        # Centres float32 cannot hold exactly, on both axes.
+        boxes = self._words(ids=(0, 1)).assign(width=[50.2, 50.2], height=[20.2, 20.2])
+        recorded = self._fixations(ids=(0, 1)).assign(fy=pd.array([1, 0], dtype=dtype))
+        words = normalize(TableKind.WORDS, boxes, self.WORD_SCHEMA).frame
+        fixations = normalize(
+            TableKind.FIXATIONS, recorded, {**self.FIX_SCHEMA, "y": "fy"}
+        ).frame
+        _, placed, _, rewrites = data_module.harmonize_frames_reporting(
+            words, fixations
+        )
+        assert placed["x"].tolist() == pytest.approx([25.1, 125.1])
+        assert placed["y"].tolist() == pytest.approx([10.1, 10.1])
+        assert {(table, column) for table, column, _ in rewrites} >= {
+            ("fixations", "x"),
+            ("fixations", "y"),
+        }
+
+    def test_an_axis_left_unfilled_keeps_its_type(self):
+        """Blank X only where there is no Word ID: nothing is placed, so the
+        recorded Y comes back as it was read."""
+        words = normalize(
+            TableKind.WORDS, self._words(ids=(0, 1)), self.WORD_SCHEMA
+        ).frame
+        fixations = normalize(
+            TableKind.FIXATIONS, self._fixations(ids=(np.nan, np.nan)), self.FIX_SCHEMA
+        ).frame.assign(y=pd.array([7, 9], dtype="int64"))
+        kept = data_module.fill_fixation_xy_from_words(fixations, words)
+        assert kept is fixations
+
     def test_a_few_unreadable_ids_leave_only_those_fixations_off(self):
         with pytest.warns(UserWarning, match="left off the plot"):
             _, fixations = self._load(

@@ -1474,8 +1474,8 @@ REGISTER: tuple[Computation, ...] = (
             "(f(hi) − f(lo))`, with `d` clamped to the duration bounds "
             "`[lo, hi]` (`marker_duration_range`, default 50–600 ms) and `f` "
             "= √, identity or ln. `relative`: linear between the drawn set's "
-            "own shortest and longest duration (the scale before the fixed one; "
-            "older saved configs and Share links keep it). **Display only** — "
+            "own shortest and longest duration, so sizes compare only within "
+            "one figure. **Display only** — "
             "never a recorded value."
         ),
         code="scanpath_studio/plots.py:_compute_marker_sizes",

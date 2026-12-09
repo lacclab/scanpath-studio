@@ -62,7 +62,7 @@ _LINK_FALSE = frozenset({"0", "false", "no", "off"})
 #: link may carry, and the longest value any other param may. Far beyond
 #: anything a figure shows; a longer value is a mangled or hostile link.
 _MAX_LINK_TEXT_CHARS = 500
-_MAX_LINK_VALUE_CHARS = 2000
+MAX_LINK_VALUE_CHARS = 2000
 
 #: The exact option spellings the two compare `st.segmented_control`s hold.
 #: A segmented control raises when session state carries a value outside its
@@ -79,7 +79,7 @@ _MARKER_BOUNDS = (4, 40)
 #: The one colour spelling every `st.color_picker` holds and every figure
 #: builder accepts. The saved-config reader and the deep link both check
 #: colours against it.
-_HEX_COLOR = re.compile(r"#[0-9A-Fa-f]{6}")
+HEX_COLOR = re.compile(r"#[0-9A-Fa-f]{6}")
 
 #: A markup tag: `<` + a letter (or `/` + a letter) up to the next `>`. Plotly
 #: draws a small HTML subset in a figure's title and caption, and `<a href>` in
@@ -92,7 +92,7 @@ _MARKUP_TAG = re.compile(
 )
 
 
-def _coerce_bool(v: object) -> bool:
+def coerce_bool(v: object) -> bool:
     text = str(v).strip().lower()
     if text in _LINK_TRUE:
         return True
@@ -134,7 +134,7 @@ def _parse_float_range(v: object) -> tuple[float, float]:
     return _parse_pair(v, _parse_finite_float)
 
 
-def _parse_fixation_window(value: str) -> tuple[int, int]:
+def parse_fixation_window(value: str) -> tuple[int, int]:
     # Released links accept either order for the two positive endpoints.
     return ff.fixation_window(value.split(","), order_bounds=True)
 
@@ -173,7 +173,7 @@ def _parse_hex_color(v: object) -> str:
     turns a mangled link into the reader's "Ignored the link's invalid …" warning.
     """
     text = str(v).strip()
-    if not _HEX_COLOR.fullmatch(text):
+    if not HEX_COLOR.fullmatch(text):
         raise ValueError(f"not a #rrggbb color: {text!r}")
     return text
 
@@ -208,7 +208,7 @@ def _parse_figure_text(v: object) -> str:
     return strip_markup(text)
 
 
-def _parse_playback_speed(v: object) -> float:
+def parse_playback_speed(v: object) -> float:
     """A replay speed → the ⚙ Playback slider's own option.
 
     It is an `st.select_slider`, which raises on a value outside its options,
@@ -246,7 +246,7 @@ def _colorscale_value(value: object) -> str:
     return text
 
 
-def _legend_size(value: object) -> int:
+def legend_size(value: object) -> int:
     """A legend's text size, clamped to its box's 6–72 px (``None`` = Auto
     passes before this is called)."""
     if isinstance(value, bool) or not isinstance(value, (int, float, str)):
@@ -255,8 +255,7 @@ def _legend_size(value: object) -> int:
 
 
 def _legend_position(value: object) -> str:
-    """A legend's position, an old spelling (``above``, ``top-left`` …) read
-    as the spot it drew at."""
+    """A legend's position, one of `LEGEND_POSITIONS`."""
     position = canonical_legend_position(value)
     if position is None:
         raise ValueError(f"not a legend position: {value!r}")
@@ -297,7 +296,7 @@ class Spelling(Enum):
 
 @dataclass(frozen=True)
 class Toggle:
-    """On or off: a link's ``1``/``0`` (`_coerce_bool`), stored as a bool."""
+    """On or off: a link's ``1``/``0`` (`coerce_bool`), stored as a bool."""
 
 
 @dataclass(frozen=True)
@@ -504,14 +503,14 @@ def _settings() -> dict[str, Setting]:
             ("global_fixation_colorscale", "global_heatmap_colorscale"),
             Custom(check=_colorscale_value),
         ),
-        "single_playback_speed": Custom(check=_parse_playback_speed),
+        "single_playback_speed": Custom(check=parse_playback_speed),
         **{
             key: setting
             for kind in LEGEND_PARAMS.values()
             for key, setting in (
                 (f"global_legend_{kind}_position", Custom(check=_legend_position)),
                 (f"global_legend_{kind}_arrangement", Choice(LEGEND_ARRANGEMENTS)),
-                (f"global_legend_{kind}_size", Custom(check=_legend_size)),
+                (f"global_legend_{kind}_size", Custom(check=legend_size)),
             )
         },
         # Menus whose control differs from the figure option it sets.
@@ -664,18 +663,15 @@ BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
 #: Link params read by their own rule rather than their setting's.
 _LINK_READERS: Mapping[str, Callable[[str], object]] = MappingProxyType(
     {
-        "hide_fixation_numbers": lambda v: not _coerce_bool(v),
         "word_hover_fields_json": json_field_list,
         "fixation_hover_fields_json": json_field_list,
     }
 )
 
 #: Every param a link can carry that sets a control, and the session key it
-#: sets, in reading order: ``hide_fixation_numbers`` before ``show_order``,
-#: and a hover list's plain spelling before its JSON one.
+#: sets, in reading order: a hover list's plain spelling before its JSON one.
 LINK_PARAMS: Mapping[str, str] = MappingProxyType(
     {
-        "hide_fixation_numbers": "global_show_order",
         **{
             link.released: link.state_key
             for kind in WireType
@@ -706,7 +702,7 @@ def read_text(key: str, raw: str) -> object:
     value: object
     match setting := SETTINGS[key]:
         case Toggle():
-            value = _coerce_bool(raw)
+            value = coerce_bool(raw)
         case Color():
             value = _parse_hex_color(raw)
         case Text():
@@ -718,7 +714,7 @@ def read_text(key: str, raw: str) -> object:
         case Bounded() | Range():
             value = _read_number(setting, raw)
         case Window():
-            value = _parse_fixation_window(raw)
+            value = parse_fixation_window(raw)
         case Custom(read=read, check=check):
             value = read(raw)
             if check is not None and value is not None:
@@ -744,8 +740,8 @@ def read_link_value(param: str, raw: str) -> tuple[str, object, object]:
     """A link param's text read for its control: ``(session key, value,
     value clamped to the control's range)``. ``ValueError`` (or ``TypeError``
     / ``OverflowError``) when the control can't take it."""
-    if len(str(raw)) > _MAX_LINK_VALUE_CHARS:
-        raise ValueError(f"longer than {_MAX_LINK_VALUE_CHARS} characters")
+    if len(str(raw)) > MAX_LINK_VALUE_CHARS:
+        raise ValueError(f"longer than {MAX_LINK_VALUE_CHARS} characters")
     key = LINK_PARAMS[param]
     reader = _LINK_READERS.get(param)
     value = reader(raw) if reader is not None else read_text(key, raw)

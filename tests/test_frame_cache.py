@@ -472,20 +472,6 @@ class TestEveryWayIntoTheStoreNamesItsTables:
         assert not problems and not saved["fixations"].empty
         _assert_named(saved)
 
-    def test_repairing_a_stranded_dataset(self, monkeypatch):
-        from scanpath_studio import data_source
-        from tests.test_remap import TestStimulusLevelWordsRemap as Remap
-
-        _healthy, broken, fixations = Remap()._stranded()
-        # Named as a restore names them; a table the repair keeps keeps its name.
-        data_module.assign_fingerprint(broken, ("stored", "words"))
-        data_module.assign_fingerprint(fixations, ("stored", "fixations"))
-        session = {"_datasets": {"study": {"words": broken, "fixations": fixations}}}
-        monkeypatch.setattr(data_source.st, "session_state", session)
-        repaired = data_source.Stored("study").load()
-        assert repaired["words"] is not broken
-        _assert_named(repaired)
-
     def test_restoring_a_dataset(self, tmp_path):
         from scanpath_studio import persistence
         from tests.test_persistence import _dataset
@@ -537,7 +523,6 @@ class TestEveryWayIntoTheStoreNamesItsTables:
         test of its own."""
         writers = {
             "app._save_authored_dataset": "test_saving_a_drawing",
-            "data_source.Stored.load": "test_repairing_a_stranded_dataset",
             "persistence._restore_manifest": "test_restoring_a_dataset",
             "persistence.retry_failed_datasets": "test_retrying_a_held_back_dataset",
             "tabs._apply_remap": "test_saving_a_new_mapping",

@@ -62,11 +62,8 @@ from .constants import (
     MANUAL_SAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICES,
     ONESTOP_CHOICE,
-    ONESTOP_PART_LABELS,
     ONESTOP_REGIME_CHOICES,
-    ONESTOP_REGIME_LABELS,
     ONESTOP_REGIME_SOURCE_TOKENS,
-    ONESTOP_VARIANT_LABELS,
     PUBLIC_DATASETS_CHOICE,
     SETUP_OVERRIDE_SESSION_KEYS,
     SYNTHETIC_CHOICE,
@@ -85,25 +82,19 @@ from .controls import (
     forget_design_selection,
     numeric_field_options,
 )
-from .data import composite_respelling_map, respell_reading, share_dataset_fingerprint
-from .dataset_identity import (
-    dataset_key_for_display_name,
-    dataset_share_id,
-    resolve_dataset_reference,
-)
+from .data import share_dataset_fingerprint
+from .dataset_identity import dataset_share_id, resolve_dataset_reference
 from .documents import DocumentError
 from .experimental_setup import format_provenance_param, parse_provenance_param
 from .figure_style import (
     BACKGROUND_PRESETS,
     COLORSCALES,
     CUSTOM_PALETTE,
-    DEFAULT_HEATMAP_SIGMA_PX,
     FIXATION_DURATION_FLAGS,
     FIXATION_FLAG_CATEGORIES,
     FIXATION_FLAG_MARKERS,
     FIXATION_FLAG_MODES,
     FIXATION_SYMBOLS,
-    LEGACY_MARKER_SIZE_SCALE,
     LEGEND_KIND_LABELS,
     MARKER_SIZE_SCALES,
     NO_SACCADE_TYPES,
@@ -148,7 +139,6 @@ from .session_keys import (
     PARAM_MATCH,
     PARAM_MATCH_VIEW,
     PARAM_PREPARE,
-    PARAM_SHOW_TITLE_CAPTION,
     PENDING_COMPARE_STATE_KEY,
     PLOT_CONFIG_SCHEMA_VERSION,
     PUBLIC_DATASET_CHOICE,
@@ -157,7 +147,6 @@ from .session_keys import (
     SETUP_PARAMS,
     SETUP_PROVENANCE_PARAM,
     SETUP_PROVENANCE_STATE_KEY,
-    SHARE_TOGGLE_PARAMS,
     SINGLE_ANIMATE,
     SINGLE_COMPARE_FIX_RANGE,
     SINGLE_COMPARE_SCREEN_ID,
@@ -174,30 +163,26 @@ from .settings_document import (
     uses_released_sections,
 )
 from .settings_kinds import (
-    _HEX_COLOR,
     BOUNDS,
+    HEX_COLOR,
     LINK_PARAMS,
     SETTINGS,
     Bounded,
     Choice,
     Color,
     Toggle,
-    _coerce_bool,
-    _legend_size,
-    _parse_fixation_window,
-    _parse_playback_speed,
     clamp,
+    coerce_bool,
+    legend_size,
+    parse_fixation_window,
+    parse_playback_speed,
     read_link_value,
     read_text,
     sanitize_session_value,
     strip_markup,
 )
 from .trial_picker import (
-    combo_reading_keys,
     reading_key,
-    readings_by_trial,
-    resolve_reading,
-    split_reading_key,
 )
 from .view_request import LINK_ALIASES, ViewRequest, encode_link, link_params
 from .widget_model import edit_model
@@ -340,7 +325,7 @@ def _link_replay_draws_fixations(qp) -> bool:
     if raw is None:
         return qp.get("v") != "2"
     try:
-        return _coerce_bool(raw)
+        return coerce_bool(raw)
     except (ValueError, TypeError):
         _warn_invalid_link_param(REPLAY_FIXATIONS_PARAM, raw)
         return True
@@ -361,8 +346,7 @@ _SHAREABLE_SOURCES = {
     ONESTOP_CHOICE: "onestop",
     SYNTHETIC_CHOICE: "synthetic",
     # The public OneStop corpus (OSF download-on-demand) is shareable too: one
-    # dataset per regime, each its own token (`onestop_<regime>`). An older
-    # link (`onestop_public` + `onestop_regime`) is read by `app.main`.
+    # dataset per regime, each its own token (`onestop_<regime>`).
     **{
         ONESTOP_REGIME_CHOICES[regime]: token
         for regime, token in ONESTOP_REGIME_SOURCE_TOKENS.items()
@@ -504,7 +488,7 @@ def _apply_url_legends(qp) -> None:
             _warn_invalid_link_param(param, qp[param])
             continue
         if spec.get("size") is not None:
-            spec["size"] = _legend_size(spec["size"])
+            spec["size"] = legend_size(spec["size"])
         for key, value in _legend_state(kind, spec).items():
             st.session_state.setdefault(key, value)
 
@@ -563,7 +547,6 @@ def _apply_url_preset() -> str | None:
                                    Resolved in main(); an unresolvable slug
                                    leaves the picker alone and says so.
         &participant=p001        → preselect participant (Participant mode)
-        &trial=37                → preselect trial_index slider
         &trial_id=p001_3_Adv     → land on this exact trial id, any picker mode
                                    (applied after combos build — see
                                    _apply_url_trial_selection; emitted by Share)
@@ -574,12 +557,12 @@ def _apply_url_preset() -> str | None:
                                    or in an independent import by name
         &cmp_source=corpus&cmp_corpus=potec
                                  → open B from an installed public corpus
-        &tab=animation           → select Animation (legacy link)
+        &tab=animation           → open the replay
         &match=same_text         → open Comparisons on this Match field
                                    (checked there — see tabs.match_from_link)
         &match_view=overlay      → … in its Overlay view (only beside match)
         &heatmap_colorscale=Greens
-        &hide_fixation_numbers=1
+        &show_order=0
         &show_saccades=1
         &show_heatmap=1
         ...etc — see settings_kinds.LINK_PARAMS
@@ -592,29 +575,20 @@ def _apply_url_preset() -> str | None:
         return None
 
     # Seed selection state for every `select_trial` host (the prefixes in
-    # `_SELECTION_PREFIXES`). `?participant=` + `?trial=` map onto Participant mode
-    # with the matching participant / slider value. Seeding every prefix keeps a
-    # non-first picker from defaulting to "Trial" mode and landing on the
-    # alphabetically-first trial instead of the deep-linked one.
-    if "participant" in qp or "trial" in qp:
-        if "participant" in qp:
-            # Capture the deep-link participant ONCE, in a dedicated key the live
-            # selector never overwrites. The OneStop loader keys its per-pid shard
-            # fast-path off this — so it loads one pid for an embedded review deep
-            # link, while ordinary in-app participant switching just *filters*
-            # already-loaded data instead of re-invoking the loader.
-            st.session_state.setdefault("_deeplink_participant", str(qp["participant"]))
+    # `_SELECTION_PREFIXES`). `?participant=` maps onto Participant mode with
+    # the matching participant. Seeding every prefix keeps a non-first picker
+    # from defaulting to "Trial" mode and landing on the alphabetically-first
+    # trial instead of the deep-linked one.
+    if "participant" in qp:
+        # Capture the deep-link participant ONCE, in a dedicated key the live
+        # selector never overwrites. The OneStop loader keys its per-pid shard
+        # fast-path off this — so it loads one pid for an embedded review deep
+        # link, while ordinary in-app participant switching just *filters*
+        # already-loaded data instead of re-invoking the loader.
+        st.session_state.setdefault("_deeplink_participant", str(qp["participant"]))
         for prefix in _SELECTION_PREFIXES:
             st.session_state.setdefault(f"{prefix}_select_trial_mode", "Participant")
-            if "participant" in qp:
-                st.session_state.setdefault(
-                    f"{prefix}_participant", str(qp["participant"])
-                )
-            if "trial" in qp:
-                try:
-                    st.session_state.setdefault(f"{prefix}_slider", int(qp["trial"]))
-                except (ValueError, TypeError):
-                    _warn_invalid_link_param("trial", qp["trial"])
+            st.session_state.setdefault(f"{prefix}_participant", str(qp["participant"]))
 
     _apply_url_palette(qp)
     _apply_url_legends(qp)
@@ -655,27 +629,6 @@ def _apply_url_preset() -> str | None:
             snapped_from_link.add(state_key)
         st.session_state.setdefault(state_key, clamped)
 
-    # A link carrying layer toggles but no `marker_size_scale` opens on the
-    # relative scale. Share writes the scale beside the toggles, so such a link
-    # predates the fixed duration scale and was drawn relative.
-    # `duration_size_legend` is left out of the check: it only travels with the
-    # scale. So are the chips and the window's scope, which are no part of the
-    # figure. A hand-written `?trial_id=` link carries no toggle and gets the
-    # current default.
-    if (
-        qp.get("v") != "2"
-        and "marker_size_scale" not in qp
-        and any(
-            k in qp
-            for k in SHARE_TOGGLE_PARAMS
-            if k
-            not in ("duration_size_legend", "show_chips", FIX_RANGE_ALL_TRIALS_PARAM)
-        )
-    ):
-        st.session_state.setdefault(
-            "global_marker_size_scale", LEGACY_MARKER_SIZE_SCALE
-        )
-
     # A source that declares its own monitor or typeface snaps the canvas
     # and font controls to it the first time it is seeded — on a recipient's
     # first run, that is, *after* this link has seeded them — so without a word
@@ -700,38 +653,7 @@ def _apply_url_preset() -> str | None:
                 SETUP_PROVENANCE_STATE_KEY, {g: str(p) for g, p in arrived.items()}
             )
 
-    # The colour-bar settings the two bars shared before each had its own:
-    # each sets both.
-    for legacy, suffix in {
-        "show_colorbars": "show_{bar}_colorbar",
-        "colorbar_orientation": "{bar}_colorbar_orientation",
-        "colorbar_tickangle": "{bar}_colorbar_tickangle",
-        "colorbar_tickfont_size": "{bar}_colorbar_tickfont_size",
-    }.items():
-        if legacy not in qp:
-            continue
-        keys = ["global_" + suffix.format(bar=bar) for bar in ("fixation", "heatmap")]
-        try:
-            value = read_text(keys[0], qp[legacy])
-        except (ValueError, TypeError, OverflowError):
-            _warn_invalid_link_param(legacy, qp[legacy])
-            continue
-        for state_key in keys:
-            st.session_state.setdefault(state_key, clamp(state_key, value))
-
-    # The switch title and caption shared before each had its own: both.
-    if PARAM_SHOW_TITLE_CAPTION in qp:
-        try:
-            both = _coerce_bool(qp[PARAM_SHOW_TITLE_CAPTION])
-        except (ValueError, TypeError):
-            _warn_invalid_link_param(
-                PARAM_SHOW_TITLE_CAPTION, qp[PARAM_SHOW_TITLE_CAPTION]
-            )
-        else:
-            st.session_state.setdefault("global_show_title", both)
-            st.session_state.setdefault("global_show_caption", both)
-
-    # Older links use the tab name to select Animation.
+    # `tab=animation` opens the replay.
     if (qp.get("tab") or "").lower() == "animation":
         st.session_state.setdefault("single_animate", True)
         if (
@@ -777,7 +699,7 @@ def _apply_url_preset() -> str | None:
             {"participant_id": participant_b, "trial_id": trial_b},
         )
         source_b = _source_choice_for_param(qp.get(COMPARE_SOURCE_PARAM))
-        # An older same-dataset link omits cmp_source. Seed that choice too,
+        # A same-dataset link carries no cmp_source. Seed that choice too,
         # before the recovery cache can substitute the recipient's last B.
         st.session_state.setdefault(COMPARE_SOURCE_STATE_KEY, source_b or SAME_DATASET)
         # B's own screen, for B's navigator — which keeps it only when B's
@@ -786,20 +708,6 @@ def _apply_url_preset() -> str | None:
             st.session_state.setdefault(
                 SINGLE_COMPARE_SCREEN_ID, str(qp[COMPARE_SCREEN_PARAM])
             )
-
-    # The public OneStop source options (variant / regime / parts) an older
-    # link carries, seeded before the loader's widgets render. Validate each
-    # against its known domain so a hand-edited link can't wedge the widget.
-    if qp.get("onestop_variant") in ONESTOP_VARIANT_LABELS:
-        st.session_state.setdefault("onestop_variant", qp["onestop_variant"])
-    if qp.get("onestop_regime") in ONESTOP_REGIME_LABELS:
-        st.session_state.setdefault("onestop_regime", qp["onestop_regime"])
-    if "onestop_parts" in qp:
-        parts = [
-            p for p in str(qp["onestop_parts"]).split(",") if p in ONESTOP_PART_LABELS
-        ]
-        if parts:
-            st.session_state.setdefault("onestop_parts", parts)
 
     author_source = (qp.get("source") or "").lower()
     if author_source in AUTHORING_LINK_SOURCES and any(
@@ -921,16 +829,6 @@ def resolve_link_dataset(seeded: Iterable[str], current: str | None) -> str | No
         uploads = state["_datasets"]
         if digest is None or share_dataset_fingerprint(uploads[token]) == digest:
             return token
-        # Digest-only links predate stable IDs. The old store key and the name
-        # shown in the picker can now belong to different recordings.
-        if not share_id and token == name:
-            displayed = dataset_key_for_display_name(state, name)
-            if (
-                displayed is not None
-                and displayed != token
-                and share_dataset_fingerprint(uploads[displayed]) == digest
-            ):
-                return displayed
     if token is None:
         message = missing_dataset_message(
             str(name), params.get("participant"), params.get("trial_id")
@@ -1158,12 +1056,8 @@ def _match_selection(
     if combos is None or combos.empty:
         return None, "no trials pass the current filters"
     tid = str(tid)
-    participant_given = pid not in (None, "")
-    readings = list(zip(combos["participant_id"], combos["trial_id"], strict=True))
-    if participant_given:
-        # A link or config saved before composite ids escaped a `_` inside a
-        # part names the trial by its old spelling (`composite_respelling_map`).
-        pid, tid = respell_reading(str(pid), tid, readings)
+    if pid not in (None, ""):
+        pid = str(pid)
         match = combos[
             (combos["participant_id"].astype(str) == pid)
             & (combos["trial_id"].astype(str) == tid)
@@ -1173,9 +1067,6 @@ def _match_selection(
                 f"participant {pid}'s trial {tid} isn't in the filtered trials"
             )
         return match.iloc[0], ""
-    trial_ids = {str(t) for _, t in readings}
-    if tid not in trial_ids:
-        tid = composite_respelling_map([tid], trial_ids).get(tid, tid)
     match = combos[combos["trial_id"].astype(str) == tid]
     if match.empty:
         return None, f"trial {tid} isn't in the filtered trials"
@@ -1204,7 +1095,7 @@ def _shift_linked_window(shift: int, raw: str | None, key: str) -> None:
     if not shift or raw is None:
         return
     try:
-        linked = _parse_fixation_window(raw)
+        linked = parse_fixation_window(raw)
     except ValueError:
         return  # The link reader already reported this value.
     if tuple(st.session_state.get(key) or ()) == linked:
@@ -1291,11 +1182,9 @@ def _restore_selection(
 def _apply_url_trial_selection(combos: pd.DataFrame) -> str | None:
     """Apply a ``?trial_id=`` deep link to the trial picker — exactly once.
 
-    Unlike ``?trial=`` (a slider *index*, seeded before any widget renders in
-    ``_apply_url_preset``), ``?trial_id=`` carries the canonical trial id, so it
-    lands on the exact trial regardless of which picker mode produced the share
-    link — but it needs the built ``combos``, so it runs from ``main()`` after
-    they exist. Reuses ``_restore_selection`` (the same seeding the plot-config
+    ``?trial_id=`` carries the canonical trial id, so it lands on the exact
+    trial whichever picker mode produced the share link; it needs the built
+    ``combos``, so it runs from ``main()`` after they exist. Reuses ``_restore_selection`` (the same seeding the plot-config
     restore uses), seeding *every* selection prefix so non-first tabs land on the
     trial too (mirrors the ``_SELECTION_PREFIXES`` loop in ``_apply_url_preset``).
     The Share button emits this param; see ``_build_share_query``.
@@ -1409,45 +1298,6 @@ def _apply_pending_trial_selection(combos: pd.DataFrame) -> str | None:
     return None
 
 
-def _settle_picker_selection(combos: pd.DataFrame) -> str | None:
-    """Turn a trial id alone in the picker's key into the reading it names.
-
-    ``{prefix}_trial_id`` holds a reading key (``trial_picker.reading_key``); one from
-    an older version's recovery cache is a trial id alone. It becomes the one
-    reading with that id. When several readers have the id it names none of
-    them: the key is cleared, so the picker opens where it would without it,
-    and the sentence returned says why for the page notices, rather than the
-    picker opening the first reader's. A trial the filters left out is left to
-    the picker. ``None`` when nothing needed saying."""
-    if combos is None or combos.empty:
-        return None
-    trial_field = (
-        "unique_trial_id" if "unique_trial_id" in combos.columns else "trial_id"
-    )
-    message = None
-    pool = None
-    for prefix in _SELECTION_PREFIXES:
-        state_key = f"{prefix}_trial_id"
-        value = st.session_state.get(state_key)
-        participant, trial = split_reading_key(value)
-        if value is None or participant is not None:
-            continue
-        if pool is None:
-            keys = set(combo_reading_keys(combos, trial_field).tolist())
-            pool = (keys, readings_by_trial(keys))
-        key, readers = resolve_reading(value, *pool)
-        if key is not None:
-            st.session_state[state_key] = key
-        elif readers:
-            st.session_state.pop(state_key, None)
-            message = (
-                f"Couldn't reopen the last trial: trial {trial} belongs to "
-                f"{len(readers)} participants and the saved selection doesn't say "
-                "which. Pick one in the trial list."
-            )
-    return message
-
-
 def _seed_column_mapping(
     mapping, *, overwrite: bool = False, dataset: object = None
 ) -> None:
@@ -1455,8 +1305,7 @@ def _seed_column_mapping(
     so a restored setup pre-fills the wizard mapping + kept-field choices (and
     the user skips re-mapping). Stale values that don't match the current data are
     tolerated by the mapping widgets (selectbox index fallback / multiselect
-    cleanup). Old files used ``*_paragraph`` keys (now ``*_text_id``) — these
-    are translated for backward compatibility.
+    cleanup).
 
     ``overwrite`` controls the write semantics. Before any widget renders,
     ``setdefault`` (overwrite=False) is the safe write — it never clobbers a
@@ -1476,16 +1325,13 @@ def _seed_column_mapping(
     if not isinstance(mapping, dict):
         return
     written: set[str] = set()
-    for raw_key, value in mapping.items():
+    for key, value in mapping.items():
         if (
-            not isinstance(raw_key, str)
-            or not raw_key.startswith("col_map_")
-            or raw_key.endswith("_upload")
+            not isinstance(key, str)
+            or not key.startswith("col_map_")
+            or key.endswith("_upload")
         ):
             continue
-        key = raw_key
-        if key.endswith("_paragraph"):
-            key = key[: -len("_paragraph")] + "_text_id"
         if overwrite or key not in st.session_state:
             st.session_state[key] = value
             written.add(key)
@@ -1545,7 +1391,7 @@ class _RestoreContext:
         """A ``#rrggbb`` colour, or a blank where the setting takes one;
         anything else leaves the setting as it is."""
         blank = value == "" and SETTINGS[key] == Color(blank_ok=True)
-        if isinstance(value, str) and (blank or _HEX_COLOR.fullmatch(value)):
+        if isinstance(value, str) and (blank or HEX_COLOR.fullmatch(value)):
             self.put(key, value)
 
     def put_option(self, key: str, value: object, skip_label: str) -> None:
@@ -1606,9 +1452,8 @@ def _restore_plot_config(
     before any widget renders (see ``_apply_uploaded_plot_config``); data-
     dependent fields are validated against the loaded data and skipped when they
     don't apply, so a config shared with a different dataset degrades gracefully."""
-    # Upgrade an older (or flag a newer) saved config to the current
-    # schema before reading its fields, so configs keep loading across versions.
-    current_fields = not uses_released_sections(config)
+    # Upgrade a schema-10 (or flag a newer) saved config to the current
+    # schema before reading its fields.
     config, migration_note = _migrate_plot_config(config)
     if migration_note:
         st.toast(migration_note, icon=ICONS["warning"])
@@ -1626,12 +1471,6 @@ def _restore_plot_config(
     put_number = restore.put_number
     put_option = restore.put_option
     skipped = restore.skipped
-
-    # Older valid configs predate the illustration/preprocessing sections. They
-    # still need deterministic defaults for the newly frozen state keys, while
-    # a document made entirely of wrong-typed sections must remain a true no-op.
-    has_valid_plot_section = has_plot_section(config)
-    use_legacy_defaults = not current_fields and has_valid_plot_section
 
     layers = section("layers")
     if (
@@ -1653,14 +1492,9 @@ def _restore_plot_config(
             illustration["label_mode"],
             "illustration label",
         )
-    elif "illustration" not in config and use_legacy_defaults:
-        put("global_illustration_label", "Auto")
-    # Figure text from a config is text, never markup. Absent in a
-    # config saved before it existed, which leaves the automatic wording.
+    # Figure text from a config is text, never markup.
     if isinstance(illustration.get("text"), str):
         put("global_illustration_text", strip_markup(illustration["text"]))
-    elif use_legacy_defaults:
-        put("global_illustration_text", "")
 
     preprocessing = section("preprocessing")
     if "enabled" in preprocessing:
@@ -1688,15 +1522,6 @@ def _restore_plot_config(
             "global_preproc_merge_distance_chars",
             "short-fixation merge distance",
         )
-    elif "preprocessing" not in config and use_legacy_defaults:
-        # Schema-1/2 configs have no preprocessing block; pin the same defaults
-        # used by the controls without treating a malformed explicit block as
-        # permission to overwrite live state.
-        put("global_preproc_enabled", False)
-        put("global_preproc_blink_adjacent", True)
-        put("global_preproc_short_policy", "Off")
-        put("global_preproc_short_threshold_ms", 80.0)
-        put("global_preproc_merge_distance_chars", 1.0)
 
     coloring = section("coloring")
     # The palette goes FIRST — it presets the individual colour keys, and
@@ -1719,16 +1544,11 @@ def _restore_plot_config(
         style = coloring["heatmap_style"]
         put_option("global_heatmap_style", style, "heatmap style")
     # The Smoothed blur: Auto, and the fixed σ (px) used when it is off.
-    # Absent from a file written before it existed: automatic, as then.
-    legacy_coloring = not current_fields and isinstance(config.get("coloring"), dict)
-    if "heatmap_sigma_auto" in coloring or legacy_coloring:
-        put(
-            "global_heatmap_sigma_auto",
-            bool(coloring.get("heatmap_sigma_auto", True)),
-        )
-    if "heatmap_sigma_px" in coloring or legacy_coloring:
+    if "heatmap_sigma_auto" in coloring:
+        put("global_heatmap_sigma_auto", bool(coloring["heatmap_sigma_auto"]))
+    if "heatmap_sigma_px" in coloring:
         put_number(
-            coloring.get("heatmap_sigma_px", DEFAULT_HEATMAP_SIGMA_PX),
+            coloring["heatmap_sigma_px"],
             "global_heatmap_sigma_px",
             "heatmap blur",
         )
@@ -1949,7 +1769,7 @@ def _restore_plot_config(
                 skipped.append(f"{LEGEND_KIND_LABELS[kind]} legend")
                 continue
             if spec["size"] is not None:
-                spec["size"] = _legend_size(spec["size"])
+                spec["size"] = legend_size(spec["size"])
             for key, value in _legend_state(kind, spec).items():
                 put(key, value)
     if "order_font_size" in sizing:
@@ -1980,7 +1800,7 @@ def _restore_plot_config(
     for key in ("gaze_hold", "gaze_fade"):
         if key in animation:
             try:
-                put("global_" + key, _coerce_bool(animation[key]))
+                put("global_" + key, coerce_bool(animation[key]))
             except ValueError:
                 skipped.append(key)
     if "grid_step_ms" in animation:
@@ -1998,7 +1818,7 @@ def _restore_plot_config(
         try:
             put(
                 "single_playback_speed",
-                _parse_playback_speed(animation["playback_speed"]),
+                parse_playback_speed(animation["playback_speed"]),
             )
         except (TypeError, ValueError):
             skipped.append("playback speed")
@@ -2029,31 +1849,23 @@ def _restore_plot_config(
         put_number(canvas["height"], "global_canvas_height", "canvas height")
 
     setup = section("experimental_setup")
-    # Write all five keys even for a pre-experimental-setup config. This
-    # keeps schema-1/2 restores deterministic and makes the saved-state contract
-    # explicit (rather than hiding the key names behind a dynamic loop).
-    #
-    # "All five" means all five of *this* section's keys, and only for a full
-    # plot config. The wizard's setup file also carries an
-    # `experimental_setup` — a `SetupSnapshot`, which has no `display_dpi` /
-    # `stimulus_font_pt` / `use_stimulus_font_pt` — and loading one through the
-    # settings-file uploader must not overwrite those three with the reader's
-    # own fallbacks. A section that never mentions a setting must not restate
-    # it.
-    full_config = not current_fields and isinstance(config.get("canvas_px"), dict)
-    setup_context = isinstance(config.get("experimental_setup"), dict) or full_config
+    # Only the settings the section states. The wizard's setup file also
+    # carries an `experimental_setup` — a `SetupSnapshot`, which has no
+    # `display_dpi` / `stimulus_font_pt` / `use_stimulus_font_pt` — and loading
+    # one through the settings-file uploader must not overwrite those three
+    # with the reader's own fallbacks.
 
     def _stated(key: str) -> bool:
         """Whether this config is entitled to write ``key``'s session state."""
-        return full_config or key in setup
+        return key in setup
 
-    if setup_context:
-        for key, default, label in (
-            ("monitor_width_mm", 597.0, "monitor width"),
-            ("viewing_distance_mm", 800.0, "viewing distance"),
+    if setup:
+        for key, label in (
+            ("monitor_width_mm", "monitor width"),
+            ("viewing_distance_mm", "viewing distance"),
         ):
-            if not current_fields or _stated(key):
-                put_number(setup.get(key, default), f"global_{key}", label)
+            if _stated(key):
+                put_number(setup[key], f"global_{key}", label)
         if _stated("display_dpi"):
             display_dpi = number(setup.get("display_dpi", 96.0))
             put_valid(
@@ -2128,11 +1940,8 @@ def _restore_plot_config(
     if isinstance(text.get("font_family"), str) and text["font_family"].strip():
         put("global_font_family", text["font_family"])
     put_color("global_text_color", text.get("text_color"))
-    # A file saved without the switch shows the words: it never redacted them.
     if "redact_text" in text:
         put("global_redact_text", bool(text["redact_text"]))
-    elif use_legacy_defaults:
-        put("global_redact_text", False)
     measure = text.get("word_hover_measure", "total_fixation_duration_ms")
     has_measure = "word_hover_measure" in text and (
         measure is None or isinstance(measure, str)
@@ -2140,11 +1949,7 @@ def _restore_plot_config(
     if has_measure:
         put("global_word_hover_measure", measure)
     word_hover_fields = text.get("word_hover_fields")
-    if word_hover_fields is None and (
-        has_measure
-        or "word_hover_fields" in text
-        or (use_legacy_defaults and isinstance(config.get("text"), dict))
-    ):
+    if word_hover_fields is None and (has_measure or "word_hover_fields" in text):
         word_hover_fields = ["text", "word_id", "line_idx"]
         if isinstance(measure, str) and measure:
             word_hover_fields.append(measure)
@@ -2153,10 +1958,7 @@ def _restore_plot_config(
     ):
         put("global_word_hover_fields", word_hover_fields)
     fixation_hover_fields = text.get("fixation_hover_fields")
-    if fixation_hover_fields is None and (
-        "fixation_hover_fields" in text
-        or (use_legacy_defaults and isinstance(config.get("text"), dict))
-    ):
+    if fixation_hover_fields is None and "fixation_hover_fields" in text:
         fixation_hover_fields = ["order_in_trial", "duration_ms", "word_id"]
     if isinstance(fixation_hover_fields, list) and all(
         isinstance(field, str) for field in fixation_hover_fields
@@ -2173,13 +1975,6 @@ def _restore_plot_config(
         put("global_title_pattern", strip_markup(labels["title_pattern"]))
     if isinstance(labels.get("caption_pattern"), str):
         put("global_caption_pattern", strip_markup(labels["caption_pattern"]))
-    elif "labels" not in config and use_legacy_defaults:
-        # Older configs have no labels block; pin the off defaults so the
-        # frozen state-key set is still fully written.
-        put("global_show_title", False)
-        put("global_show_caption", False)
-        put("global_title_pattern", "")
-        put("global_caption_pattern", "")
 
     highlighting = section("highlighting")
     if "critical_span_style" in highlighting:
@@ -2243,7 +2038,7 @@ def _restore_plot_config(
                 put(state_key, bool(value))
             case Color():
                 put_valid(
-                    isinstance(value, str) and _HEX_COLOR.fullmatch(value) is not None,
+                    isinstance(value, str) and HEX_COLOR.fullmatch(value) is not None,
                     state_key,
                     value,
                     label,
@@ -2264,7 +2059,7 @@ def _restore_plot_config(
             put_number(raw_gaze[cfg_key], state_key, label)
     if "legend" in raw_gaze:
         try:
-            put("global_show_raw_gaze_legend", _coerce_bool(raw_gaze["legend"]))
+            put("global_show_raw_gaze_legend", coerce_bool(raw_gaze["legend"]))
         except ValueError:
             skipped.append("raw gaze legend")
 
@@ -2286,8 +2081,7 @@ def _restore_plot_config(
     # The compare *view* (layout + whose stimulus an overlay draws).
     # Validated against the segmented controls' exact options for the same
     # reason the URL params are: seeding a value outside them makes the widget
-    # raise. An absent section keeps the seeded defaults, so an older config
-    # without it restores unchanged and no schema bump is needed.
+    # raise. An absent section leaves the current values alone.
     compare_view = config.get("compare_view")
     if isinstance(compare_view, dict):
         # The A/B legend switch rides in the same section.
@@ -2407,7 +2201,7 @@ def _restore_plot_config(
             compare, SINGLE_COMPARE_FIX_RANGE, "_compare_fix_range_trial", restore
         )
 
-    if has_valid_plot_section and restore.applied:
+    if has_plot_section(config) and restore.applied:
         forget_design_selection(st.session_state)
     return restore.applied, skipped
 
@@ -2459,7 +2253,7 @@ def _compare_b_problem(compare: object, combos: pd.DataFrame) -> tuple[str | Non
 def _restore_figure_mode(
     config: dict, selection: dict, combos: pd.DataFrame, put, skipped: list
 ) -> None:
-    """Schema 6: put the figure back in the mode it was saved in.
+    """Put the figure back in the mode it was saved in.
 
     ``mode`` is explicit both ways — a static file switches a running Animate
     or Compare *off*, so restoring a figure gives that figure. A comparison
@@ -2470,7 +2264,7 @@ def _restore_figure_mode(
     """
     mode = config.get("mode")
     if not isinstance(mode, dict):
-        return  # an older file: it never said, so nothing is guessed
+        return  # the file never said, so nothing is guessed
     if isinstance(mode.get("animate"), bool):
         put(SINGLE_ANIMATE, mode["animate"])
     if not isinstance(mode.get("compare"), bool):

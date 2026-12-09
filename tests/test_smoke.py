@@ -331,7 +331,10 @@ class TestPipelineFigures:
             )
             traces = [t for t in fig.data if str(t.name).endswith(f" · {pid}")]
             by_mode = {t.mode: len(t.x) for t in traces}
-            assert by_mode == {"markers": n, "lines": 3 * (n - 1)}, (pid, by_mode)
+            assert by_mode == {"markers+text": n, "lines": 3 * (n - 1)}, (
+                pid,
+                by_mode,
+            )
 
     def test_marker_sizes_consistent_across_figure_types(self, normalized_demo):
         """The same fixation should render at the same size in single-trial

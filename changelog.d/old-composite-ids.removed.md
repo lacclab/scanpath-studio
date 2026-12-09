@@ -1,0 +1,1 @@
+Composite trial and participant IDs in the pre-v0.33 spelling (a `_` inside a part left unescaped) are no longer found, and the `plots` replay and comparison builders called without `settings` use the standard figure defaults.

@@ -193,7 +193,6 @@ def main(argv: list[str] | None = None) -> int:
         sk.URL_PRESET_PARAMS
         | sk.URL_SELECTION_PARAMS
         | sk.URL_OPTIONAL_PARAMS
-        | sk.URL_LEGACY_PARAMS
         | {sk.PARAM_UI, "v", *LINK_ALIASES.values()}
     )
     query: dict[str, str] = {}

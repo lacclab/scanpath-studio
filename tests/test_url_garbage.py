@@ -228,22 +228,22 @@ class TestTheParsers:
         "raw", ["1", "true", "TRUE", "Yes", "on", " On ", "0", "false", "No", "OFF"]
     )
     def test_a_real_on_off_spelling_reads(self, raw):
-        from scanpath_studio.settings_kinds import _coerce_bool
+        from scanpath_studio.settings_kinds import coerce_bool
 
-        assert _coerce_bool(raw) is (raw.strip().lower() in {"1", "true", "yes", "on"})
+        assert coerce_bool(raw) is (raw.strip().lower() in {"1", "true", "yes", "on"})
 
     @pytest.mark.parametrize("raw", ["maybe", "-1", "2", "", "y", "enabled"])
     def test_anything_else_raises(self, raw):
-        from scanpath_studio.settings_kinds import _coerce_bool
+        from scanpath_studio.settings_kinds import coerce_bool
 
         with pytest.raises(ValueError):
-            _coerce_bool(raw)
+            coerce_bool(raw)
 
     def test_share_writes_only_spellings_the_reader_accepts(self):
-        from scanpath_studio.settings_kinds import _coerce_bool
+        from scanpath_studio.settings_kinds import coerce_bool
 
-        assert _coerce_bool("1") is True
-        assert _coerce_bool("0") is False
+        assert coerce_bool("1") is True
+        assert coerce_bool("0") is False
 
     @pytest.mark.parametrize("raw", ["nan", "NaN", "inf", "-inf", "1e309", "x"])
     def test_numbers_must_be_finite(self, raw):

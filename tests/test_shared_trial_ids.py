@@ -15,7 +15,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio.synthetic import make_synthetic_fixations, make_synthetic_words
-from scanpath_studio.trial_picker import reading_key, split_reading_key
+from scanpath_studio.trial_picker import reading_key
 from tests.conftest import APP_SCRIPT, editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -144,23 +144,6 @@ class TestTheApp:
         assert "trial t1 belongs to 2 participants" in _notices(at)
         # The link chose no reader: the picker is where it opens anyway.
         assert "_single_trial_chosen" not in at.session_state
-
-    def test_a_shared_id_saved_alone_is_reported_not_guessed(self):
-        """An older recovery cache holds a trial id alone."""
-        at = _app()
-        at.session_state["single_trial_id"] = "t2"
-        at.run()
-        assert not at.exception, at.exception
-        assert "Couldn't reopen the last trial: trial t2" in _notices(at)
-        # A trial id the pool lacks is not ambiguous: the picker opens as usual.
-        at = _app()
-        at.session_state["single_trial_id"] = "nowhere"
-        at.run()
-        assert "Couldn't reopen" not in _notices(at)
-        assert split_reading_key(at.session_state["single_trial_id"])[0] in {
-            "p1",
-            "p2",
-        }
 
 
 class TestHeadless:

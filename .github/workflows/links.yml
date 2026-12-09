@@ -16,6 +16,7 @@ permissions:
 jobs:
   lychee:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       # Pinned like the other CI tools (CLAUDE.md): the action and the lychee

@@ -199,8 +199,7 @@ def build_plot_config(
     The file describes a figure and nothing else. The annotations, the column
     mapping and the metadata tables each have their own file where they are
     edited — 🗂️ Data → Annotations → *Export*, ✏️ Edit dataset → *Download setup
-    file*, and the tables you attached. (Files older than schema 4 carried
-    them too; the reader ignores them.)"""
+    file*, and the tables you attached."""
     config = _view_document(
         view,
         _editor_choices(viz_settings, state),

@@ -55,7 +55,7 @@ _BROKE_LINKS = (
     "there carries the old name, and neither fails loudly — the setting is just "
     "silently dropped. If the removal is deliberate, remove it from "
     "scanpath_studio/session_keys.py in the same commit (and consider keeping a "
-    "legacy alias, the way `hide_fixation_numbers` is kept)."
+    "legacy alias in `view_request.LINK_ALIASES`)."
 )
 _UNPINNED = (
     "It becomes part of the wire format the moment it ships, so pin it "
@@ -223,10 +223,12 @@ def test_plot_config_schema_version_pinned():
         f"PLOT_CONFIG_SCHEMA moved to {PLOT_CONFIG_SCHEMA} but session_keys still "
         f"pins {sk.PLOT_CONFIG_SCHEMA_VERSION}. Bumping the schema means the "
         "saved-config layout changed: register the migration in "
-        "_PLOT_CONFIG_MIGRATIONS, update PLOT_CONFIG_SCHEMA_VERSION here, and "
+        "settings_document.MIGRATIONS, update PLOT_CONFIG_SCHEMA_VERSION here, and "
         "re-check the frozen key sets below."
     )
-    gaps = [v for v in range(1, PLOT_CONFIG_SCHEMA) if v not in MIGRATIONS]
+    gaps = [
+        v for v in range(min(MIGRATIONS), PLOT_CONFIG_SCHEMA) if v not in MIGRATIONS
+    ]
     assert not gaps, (
         f"no migration registered from config schema {gaps} — a config saved by "
         "an older build can't be walked forward and loses its settings."
@@ -271,7 +273,7 @@ def test_selection_prefix_pinned():
     from scanpath_studio.url_state import _SELECTION_PREFIXES
 
     assert _SELECTION_PREFIXES == ("single",), (
-        "the trial-picker key prefix changed — every `?participant=`/`?trial=` "
+        "the trial-picker key prefix changed — every `?participant=` "
         "link seeds `<prefix>_*` keys before the widget exists, so a renamed "
         "prefix silently stops landing on the linked trial."
     )
@@ -303,22 +305,11 @@ def _deep_link_app():
 
 def test_deep_link_seeds_frozen_state_keys():
     """Opening a maximal deep link seeds exactly the pinned session keys."""
-    from scanpath_studio.constants import (
-        ONESTOP_PART_LABELS,
-        ONESTOP_REGIME_LABELS,
-        ONESTOP_VARIANT_LABELS,
-    )
-
     query = {
-        sk.PARAM_SOURCE: "onestop_public",
+        sk.PARAM_SOURCE: "onestop_ordinary",
         sk.PARAM_PARTICIPANT: "p1",
-        sk.PARAM_TRIAL: "3",
         sk.PARAM_TRIAL_ID: "t1",
         sk.PARAM_TAB: "animation",
-        sk.PARAM_HIDE_FIXATION_NUMBERS: "1",
-        sk.PARAM_ONESTOP_VARIANT: next(iter(ONESTOP_VARIANT_LABELS)),
-        sk.PARAM_ONESTOP_REGIME: next(iter(ONESTOP_REGIME_LABELS)),
-        sk.PARAM_ONESTOP_PARTS: ",".join(list(ONESTOP_PART_LABELS)[:2]),
         # Both halves are needed: the reader requires `<pid>:<trial>`,
         # and without them the two keys they seed (`single_compare_toggle`,
         # `cmp_dataset`) would never appear here — leaving the frozen-key
@@ -414,7 +405,7 @@ def test_deep_link_seeds_frozen_state_keys():
     assert [w.value for w in at.warning] == [], (
         "a pinned URL param no longer parses — see the warning text above"
     )
-    assert at.session_state["_source"] == "onestop_public"
+    assert at.session_state["_source"] == "onestop_ordinary"
 
     _assert_frozen(
         set(at.session_state["_seeded"]),
@@ -428,16 +419,8 @@ def _share_query_app():
     """Populate every shared setting, then build the Share link."""
     import streamlit as st
 
-    from scanpath_studio.constants import (
-        ONESTOP_PART_LABELS,
-        ONESTOP_REGIME_CHOICES,
-        ONESTOP_REGIME_LABELS,
-        ONESTOP_VARIANT_LABELS,
-    )
+    from scanpath_studio.constants import ONESTOP_REGIME_CHOICES
     from scanpath_studio.session_keys import (
-        ONESTOP_PARTS,
-        ONESTOP_REGIME,
-        ONESTOP_VARIANT,
         SHARE_FLOAT_PARAMS,
         SHARE_FLOAT_RANGE_PARAMS,
         SHARE_INT_PARAMS,
@@ -469,9 +452,6 @@ def _share_query_app():
         "compare": {"participant_id": "p2", "trial_id": "t2"},
     }
     st.session_state[SINGLE_ANIMATE] = True
-    st.session_state[ONESTOP_VARIANT] = next(iter(ONESTOP_VARIANT_LABELS))
-    st.session_state[ONESTOP_REGIME] = next(iter(ONESTOP_REGIME_LABELS))
-    st.session_state[ONESTOP_PARTS] = list(ONESTOP_PART_LABELS)[:2]
 
     query, caveats = _build_share_query(ONESTOP_REGIME_CHOICES["ordinary"])
     st.session_state["_query"] = query
@@ -532,8 +512,6 @@ def test_share_link_emits_frozen_params():
         what="params the Share link emits",
         where="url_state._build_share_query()",
     )
-    # Read from old links, never written to new ones.
-    assert not emitted & sk.URL_LEGACY_PARAMS
     accepted = sk.URL_PRESET_PARAMS | sk.URL_SELECTION_PARAMS | sk.URL_OPTIONAL_PARAMS
     assert emitted <= accepted, (
         "the Share link emits a param the deep-link reader doesn't parse: "
@@ -645,10 +623,21 @@ def _restore_config_app():
         },
         # Figure → Legends: every legend, as the writer saves them.
         "legends": {
-            "compare": {"position": "left", "arrangement": "stacked", "size": 14},
-            "saccades": {"position": "right", "arrangement": "auto", "size": None},
-            "colors": {"position": "below", "arrangement": "side-by-side"},
-            "size_key": {"position": "top-left", "arrangement": "stacked"},
+            "compare": {
+                "position": "left-outside",
+                "arrangement": "stacked",
+                "size": 14,
+            },
+            "saccades": {
+                "position": "right-outside",
+                "arrangement": "auto",
+                "size": None,
+            },
+            "colors": {
+                "position": "bottom-left-outside",
+                "arrangement": "side-by-side",
+            },
+            "size_key": {"position": "top-left-inside", "arrangement": "stacked"},
             "highlight": {"position": "bottom-center-outside", "size": 13},
         },
         # Export → Current figure's print size.
@@ -765,26 +754,26 @@ def _restore_config_app():
         },
         "annotations": [],
     }
+    config["experimental_setup"] = {
+        "monitor_width_mm": 597,
+        "viewing_distance_mm": 800,
+        "display_dpi": 96,
+        "stimulus_font_pt": 12,
+        "use_stimulus_font_pt": False,
+    }
+    config["illustration"] = {"label_mode": "Auto", "text": ""}
+    config["preprocessing"] = {
+        "enabled": False,
+        "discard_blink_adjacent": True,
+        "short_policy": "Off",
+        "short_threshold_ms": 80,
+        "merge_distance_chars": 1.0,
+    }
+    config["text"].update(word_hover_fields=[], fixation_hover_fields=[])
+    config["coloring"].update(heatmap_sigma_auto=True, heatmap_sigma_px=20)
     if config["schema"] == 11:
         from scanpath_studio.settings_document import pack_settings
 
-        config["experimental_setup"] = {
-            "monitor_width_mm": 597,
-            "viewing_distance_mm": 800,
-            "display_dpi": 96,
-            "stimulus_font_pt": 12,
-            "use_stimulus_font_pt": False,
-        }
-        config["illustration"] = {"label_mode": "Auto", "text": ""}
-        config["preprocessing"] = {
-            "enabled": False,
-            "discard_blink_adjacent": True,
-            "short_policy": "Off",
-            "short_threshold_ms": 80,
-            "merge_distance_chars": 1.0,
-        }
-        config["text"].update(word_hover_fields=[], fixation_hover_fields=[])
-        config["coloring"].update(heatmap_sigma_auto=True, heatmap_sigma_px=20)
         config = pack_settings(config)
     before = set(st.session_state.keys())
     applied, skipped = _restore_plot_config(config, combos, fixations)
@@ -833,21 +822,6 @@ def test_saved_config_restore_writes_frozen_state_keys(schema):
         what="session keys a saved config restores",
         where="url_state._restore_plot_config()",
     )
-
-
-def test_saved_config_from_older_schema_still_restores():
-    """A schema-1 config (no ``schema`` key) still lands the same settings.
-
-    The migration chain is the reason an old file keeps working; if it stops
-    walking forward, the settings are silently dropped rather than erroring.
-    """
-    at = AppTest.from_function(_restore_config_app)
-    at.session_state["_fix"] = _FIX_COLUMNS
-    at.session_state["_schema"] = 1
-    at.run(timeout=30)
-    assert not at.exception, at.exception
-    assert at.session_state["_skipped"] == []
-    assert sk.PLOT_CONFIG_STATE_KEYS <= set(at.session_state["_written"])
 
 
 def _setup_prov_round_trip_app():

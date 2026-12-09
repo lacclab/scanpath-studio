@@ -24,7 +24,6 @@ from typing import Any
 from .figure_fields import BY_NAME, Context
 from .figure_style import (
     BACKGROUND_PRESETS,
-    DEFAULT_MARKER_SIZE_SCALE,
     FIXATION_FLAG_CATEGORIES,
     NO_SACCADE_TYPES,
     SACCADE_CLASS_COLORS,
@@ -347,19 +346,19 @@ def options_state(options: Mapping[str, Any]) -> dict[str, Any]:
 def _check_link_values(params: Mapping[str, str]) -> None:
     """Refuse a value the app would ignore or clamp when it reads the link."""
     from .settings_kinds import (
-        _MAX_LINK_VALUE_CHARS,
         BOUNDS,
         LINK_PARAMS,
+        MAX_LINK_VALUE_CHARS,
         read_link_value,
     )
     from .url_state import _shown_link_value
 
     for param, raw in params.items():
         name = LINK_ALIASES.get(param, param)
-        if len(str(raw)) > _MAX_LINK_VALUE_CHARS:
+        if len(str(raw)) > MAX_LINK_VALUE_CHARS:
             raise ValueError(
                 f"{name} is {len(str(raw)):,} characters long; the app reads at "
-                f"most {_MAX_LINK_VALUE_CHARS:,} from a link."
+                f"most {MAX_LINK_VALUE_CHARS:,} from a link."
             )
         if param not in LINK_PARAMS:
             continue
@@ -450,13 +449,7 @@ def link_query(
             raise ValueError("A screen belongs to a trial: pass trial= with screen=.")
         params["screen"] = view.screen
     params.update(_match_params(match, match_view))
-    state = options_state(view.settings)
-    if state:
-        # A link with layer switches and no duration scale is read as one
-        # written before the fixed scale existed (`_apply_url_preset`), so the
-        # scale always travels beside them, as Share writes it.
-        state.setdefault("global_marker_size_scale", DEFAULT_MARKER_SIZE_SCALE)
-    settings = settings_params(state)
+    settings = settings_params(options_state(view.settings))
     _check_link_values(settings)
     params.update(settings)
     if view.mode.animates:

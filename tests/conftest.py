@@ -316,6 +316,23 @@ NAV_MIRROR_KEY = "_nav_mirrored"
 VIEW_DATA = _VIEW_DATA
 
 
+def saved_keys() -> frozenset[str]:
+    """Every key a user gets back: a share link, a settings file, the recovery
+    cache, a link's seeded selection, or a pinned viz default."""
+    from scanpath_studio import controls, persistence, session_keys
+
+    return (
+        session_keys.LINK_STATE_KEYS
+        | session_keys.SETTINGS_FILE_STATE_KEYS
+        | persistence._SESSION_KEYS
+        | session_keys.URL_SEEDED_STATE_KEYS
+        | set(controls._VIZ_WIDGET_DEFAULTS)
+        | {"global_marker_size_range"}
+    ) - {
+        "global_stimulus_image_upload"
+    }  # The file picker supplies a separately stored image.
+
+
 def editor_owners(at) -> dict[str, str]:
     """Map live editor widget keys to the settings changed by those widgets."""
     if "_active_model_widgets" not in at.session_state:

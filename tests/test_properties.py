@@ -44,6 +44,7 @@ from scanpath_studio import (
     settings_document,
     url_state,
 )
+from scanpath_studio import annotations as annotations_file
 from scanpath_studio import metadata as md
 from scanpath_studio.column_names import (
     COMPOSITE,
@@ -478,6 +479,7 @@ _DOCUMENT_FORMATS = st.sampled_from(
         cohort_audit.COHORT_SNAPSHOT,
         persistence.RECOVERY_CACHE,
         eyelink.STUDY_MANIFEST,
+        annotations_file._FORMAT,
     ]
 )
 _JSON_VALUE = st.recursive(
@@ -506,6 +508,30 @@ def test_a_written_document_reads_back_as_written(fmt, body, app):
     document goes through no migration."""
     written = documents.envelope(fmt, body, app=app)
     assert documents.decode(fmt, json.loads(json.dumps(written))) == written
+
+
+@given(
+    _DOCUMENT_FORMATS,
+    _DOCUMENT_BODY,
+    st.sets(st.sampled_from(["kind", "schema", "version", "app"]), min_size=1),
+    _JSON_VALUE,
+    st.one_of(st.none(), st.text(max_size=6)),
+)
+def test_a_body_never_overwrites_the_envelope(fmt, body, keys, value, app):
+    """A body that supplies a header key the envelope writes is refused,
+    and the caller's body is left as it was; one that supplies only keys the
+    header leaves out is written beneath it."""
+    body = {**body, **dict.fromkeys(keys, value)}
+    before = copy.deepcopy(body)
+    header = {fmt.version_key} | ({"kind"} if fmt.kind is not None else set())
+    header |= {"app"} if app is not None else set()
+    if header & keys:
+        with pytest.raises(ValueError, match="header"):
+            documents.envelope(fmt, body, app=app)
+    else:
+        written = documents.envelope(fmt, body, app=app)
+        assert {k: written[k] for k in body} == body
+    assert body == before
 
 
 @given(

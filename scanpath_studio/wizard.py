@@ -116,6 +116,7 @@ from .dataset_identity import (
     forget_dataset_identity,
     unique_name,
 )
+from .documents import envelope
 from .experimental_setup import (
     FONT_CHOICES,
     FONT_PT_RANGE,
@@ -139,6 +140,7 @@ from .icons import ICONS, spoken
 from .menu import view_label
 from .metadata_editor import commit_deferred_metadata, render_metadata_section
 from .persistence import is_loopback_url, persistence_enabled
+from .settings_document import SETTINGS_FILE
 from .source_tables import (
     KEPT_UPLOAD_KEY,
     SPLIT_MODE,
@@ -162,7 +164,7 @@ from .tour import (
     render_spotlight_wizard_guide,
     render_wizard_guide_button,
 )
-from .url_state import PLOT_CONFIG_SCHEMA, _seed_column_mapping
+from .url_state import _seed_column_mapping
 from .widget_model import (
     ModelMenu,
     commit_deferred_edits,
@@ -2565,31 +2567,32 @@ def _wizard_setup_config() -> dict:
 
     from scanpath_studio import __version__
 
-    return {
-        # The settings file's format — this setup file can be loaded through
-        # 🔗 Share → Settings file's uploader too (which applies its setup, not its
-        # mapping), so it stamps the same single-source-of-truth schema version
-        # rather than a literal.
-        "schema": PLOT_CONFIG_SCHEMA,
-        "app": {"name": "Scanpath Studio", "version": __version__},
-        "exported_at": datetime.now().isoformat(timespec="seconds"),
-        "data_source": (st.session_state.get("wizard_dataset_name") or "").strip()
-        or None,
-        "column_mapping": _collect_column_mapping(),
-        # The recording setup + its provenance, so a
-        # re-applied setup file carries "the monitor was assumed" rather than
-        # quietly re-deriving a number the recipient would read as measured.
-        "experimental_setup": current_setup_section(),
-        "filename_derive": _filename_derive_section(),
-        "keep_and_filter": _keep_and_filter_section(),
-        # What runs on the uploaded tables before they are mapped, in
-        # `source_recipe["steps"]`'s codes.
-        "steps": (
-            ["aggregate_char_boxes"]
-            if st.session_state.get("wizard_aggregate_char_boxes")
-            else []
-        ),
-    }
+    # This setup file can be loaded through 🔗 Share → Settings file's uploader
+    # too (which applies its setup, not its mapping), so it is a settings file
+    # and carries that format's header.
+    return envelope(
+        SETTINGS_FILE,
+        {
+            "exported_at": datetime.now().isoformat(timespec="seconds"),
+            "data_source": (st.session_state.get("wizard_dataset_name") or "").strip()
+            or None,
+            "column_mapping": _collect_column_mapping(),
+            # The recording setup + its provenance, so a
+            # re-applied setup file carries "the monitor was assumed" rather than
+            # quietly re-deriving a number the recipient would read as measured.
+            "experimental_setup": current_setup_section(),
+            "filename_derive": _filename_derive_section(),
+            "keep_and_filter": _keep_and_filter_section(),
+            # What runs on the uploaded tables before they are mapped, in
+            # `source_recipe["steps"]`'s codes.
+            "steps": (
+                ["aggregate_char_boxes"]
+                if st.session_state.get("wizard_aggregate_char_boxes")
+                else []
+            ),
+        },
+        app=__version__,
+    )
 
 
 def current_setup_section() -> dict | None:

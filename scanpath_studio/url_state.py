@@ -629,10 +629,6 @@ def _link_number(key: str, fallback):
     prefix, _, field = key.partition("_")
     if prefix in ("cmp0", "cmp1"):
         field = STYLE_KEY_FIELDS.get(field, field)
-    if field == "stimulus_image_opacity":
-        field = "background_image_opacity"
-    if field in ("anim_grow_start", "anim_fade_opacity"):
-        field = field.removeprefix("anim_")
     if field_limits(field) is not None:
         return partial(parse_field_text, field)
     return fallback

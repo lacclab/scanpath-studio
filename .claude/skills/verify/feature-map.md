@@ -2,8 +2,9 @@
 
 The `/verify` skill's guide and rubric: each feature from the user's side, where
 it lives, the key a test or a link drives it by, and what counts as working.
-Keys are the wire format (`session_keys.py`); don't rename them. Add a row when
-a feature lands; fix a row when a check here turned out to be wrong.
+Keys are the wire format (`session_keys.py`): a renamed key keeps its old name
+in `session_keys.LEGACY_SESSION_KEYS`. Add a row when a feature lands; fix a row
+when a check here turned out to be wrong.
 
 ## Header and views
 

@@ -68,6 +68,8 @@ class Edit:
             "global_show_legend": "compare legend visibility",
             "global_heatmap_range": "heatmap color range",
             "global_background_image_opacity": "stimulus image opacity",
+            "global_grow_start": "replay start size",
+            "global_fade_opacity": "replay faded opacity",
             "global_x_field": "horizontal axis",
             "global_y_field": "vertical axis",
         }.get(key) or (

@@ -5761,7 +5761,7 @@ def _seed_viz_state(
     return color_fields, numeric_fields, highlight_options
 
 
-#: Each Legends row's *Show* — the legend's own switch, its key unchanged.
+#: Each Legends row's *Show*: the session key of that legend's own switch.
 _LEGEND_SHOW_KEYS = {
     "compare": "global_show_legend",
     "saccades": "global_saccade_type_legend",

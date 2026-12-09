@@ -27,6 +27,7 @@ from urllib.parse import parse_qs
 
 import pytest
 
+from scanpath_studio import controls
 from scanpath_studio import session_keys as sk
 from tests.conftest import editor_key
 
@@ -155,7 +156,12 @@ def _released_fields() -> dict[str, dict[str, str]]:
 def test_each_renamed_key_moves_to_a_current_control():
     """An old name is read back only under a name the app still uses, and the
     app no longer uses the old one itself."""
-    current = frozenset(sk.SHARE_PARAMS.values())
+    current = (
+        frozenset(sk.SHARE_PARAMS.values())
+        | sk.LINK_STATE_KEYS
+        | sk.PLOT_CONFIG_STATE_KEYS
+        | set(controls._VIZ_WIDGET_DEFAULTS)
+    )
     for old, new in sk.LEGACY_SESSION_KEYS.items():
         assert old not in current, old
         assert set(new) <= current, (old, new)

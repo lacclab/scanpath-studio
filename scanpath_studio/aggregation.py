@@ -1744,13 +1744,28 @@ def _shared_screen(words: pd.DataFrame, text_col: str, text_id, screen_id):
     return options[0] if options else None
 
 
-def _shared_version(words: pd.DataFrame, text_col: str, text_id, screen_id, version):
+def two_group_rows(
+    words: pd.DataFrame, spec_a: Mapping, spec_b: Mapping
+) -> pd.DataFrame:
+    """The rows of either cohort of a two-group comparison: what its text,
+    screen and word version are chosen from, in the app and on replay."""
+    rows = pd.concat([apply_group(words, spec_a), apply_group(words, spec_b)])
+    return rows[~rows.index.duplicated()]
+
+
+def _shared_version(
+    words: pd.DataFrame, text_col: str, text_id, screen_id, version, specs
+):
     """The one word version both cohorts of a word comparison describe,
-    resolved before the split as :func:`_shared_screen` resolves the screen:
-    each cohort's own most-read version could be another."""
+    resolved over both cohorts' rows before the split, as
+    :func:`_shared_screen` resolves the screen: each cohort's own most-read
+    version could be another, and a version only readers outside both
+    cohorts saw would leave them nothing."""
     if version is not None:
         return version
-    versions = word_versions(words, text_col, text_id, screen_id)
+    versions = word_versions(
+        two_group_rows(words, *specs), text_col, text_id, screen_id
+    )
     return versions[0] if versions else ALL_READINGS
 
 
@@ -1812,7 +1827,9 @@ def group_word_difference(
     """
     cols = ["word_id", "a", "b", "diff", "n_a", "n_b", "enough", "word_text"]
     screen_id = _shared_screen(words, text_col, text_id, screen_id)
-    version = _shared_version(words, text_col, text_id, screen_id, version)
+    version = _shared_version(
+        words, text_col, text_id, screen_id, version, (spec_a, spec_b)
+    )
     pa = cohort_word_profile(
         apply_group(words, spec_a),
         text_col,
@@ -1877,7 +1894,9 @@ def two_group_word_profiles(
     :func:`group_word_difference`."""
     label_a, label_b = distinct_group_labels(label_a, label_b)
     screen_id = _shared_screen(words, text_col, text_id, screen_id)
-    version = _shared_version(words, text_col, text_id, screen_id, version)
+    version = _shared_version(
+        words, text_col, text_id, screen_id, version, (spec_a, spec_b)
+    )
     frames = []
     for spec, label in ((spec_a, label_a), (spec_b, label_b)):
         prof = cohort_word_profile(

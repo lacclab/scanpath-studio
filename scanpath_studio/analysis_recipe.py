@@ -566,6 +566,7 @@ def _profile_table(a, words, fixations, measure):
         cohort_word_profile,
         group_word_difference,
         text_screen_options,
+        two_group_rows,
     )
 
     difference = a["view"] == "Difference word profile"
@@ -614,7 +615,6 @@ def _profile_table(a, words, fixations, measure):
         raise ValueError(
             f"Screen {screen!r} of text {text_id!r} is missing after filtering."
         )
-    version = _recipe_word_version(a.get("word_version"), words, field, text_id, screen)
     if difference:
         groups = a.get("groups")
         if not isinstance(groups, list) or len(groups) != 2:
@@ -622,6 +622,14 @@ def _profile_table(a, words, fixations, measure):
                 "A difference word profile needs exactly two group definitions."
             )
         spec_a, spec_b = (_recipe_group(group, words, fixations) for group in groups)
+        # Chosen over the two cohorts' readings, as the app chose it.
+        version = _recipe_word_version(
+            a.get("word_version"),
+            two_group_rows(words, spec_a, spec_b),
+            field,
+            text_id,
+            screen,
+        )
         table = group_word_difference(
             words,
             field,
@@ -635,6 +643,9 @@ def _profile_table(a, words, fixations, measure):
             version=version,
         )
     else:
+        version = _recipe_word_version(
+            a.get("word_version"), words, field, text_id, screen
+        )
         table = cohort_word_profile(
             words,
             field,

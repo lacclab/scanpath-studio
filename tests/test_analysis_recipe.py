@@ -720,3 +720,35 @@ def test_cohort_recipe_replays_the_word_version_it_names():
     recipe["analysis"]["word_version"] = {"participant_id": "09", "trial_id": "t9"}
     with pytest.raises(ValueError, match="No word version"):
         run_analysis_recipe(recipe, words)
+
+
+def test_a_difference_recipe_takes_the_version_its_two_groups_saw():
+    """A reader outside both groups who saw another word does not make the
+    groups' own words a version they are left out of."""
+    from scanpath_studio import run_analysis_recipe
+
+    words = pd.DataFrame(
+        {
+            "participant_id": ["p1", "p2", "p3", "p4", "p5"],
+            "trial_id": ["t"] * 5,
+            "text_id": ["story"] * 5,
+            "word_id": [1] * 5,
+            "text": ["yes", "yes", "no", "no", "no"],
+            "total_fixation_duration_ms": [100.0, 101.0, 500.0, 500.0, 500.0],
+        }
+    )
+    recipe = _cohort_recipe()
+    recipe["analysis"] = analysis_choices(
+        section="Groups",
+        view="Difference word profile",
+        text=("text_id", "story"),
+        measure=MEASURES["tfd"],
+        aggregation="mean",
+        groups=[
+            group_definition("A", {"participant_id": ["p1"]}),
+            group_definition("B", {"participant_id": ["p2"]}),
+        ],
+        min_readers=1,
+    )
+    row = run_analysis_recipe(recipe, words).iloc[0]
+    assert (row["a"], row["b"], row["word_text"]) == (100, 101, "yes")

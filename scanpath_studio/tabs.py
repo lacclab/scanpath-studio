@@ -69,7 +69,6 @@ from scanpath_studio.aggregation import (
     per_reader_word_measure,
     progressive_regressive_counts,
     reader_means,
-    reader_summary,
     reader_summary_table,
     reader_vs_cohort_values,
     reading_word_contributions,
@@ -9950,14 +9949,49 @@ def _c_word_rate(
 
 
 @st.cache_data(show_spinner=False)
-def _c_cohort_summary(_words, _fix, fwkey, ffkey):
-    return reader_summary_table(_words, _fix)
+def _c_cohort_summary(
+    _words: pd.DataFrame, _fix: pd.DataFrame, fwkey: object, ffkey: object
+) -> pd.DataFrame:
+    measured, analysis_fixations = _c_summary_inputs(_words, _fix, fwkey, ffkey)
+    return reader_summary_table(
+        measured,
+        analysis_fixations,
+        trial_summary=_c_trial_summary(_words, _fix, fwkey, ffkey),
+    )
+
+
+def _corpus_summary_tables(
+    words: pd.DataFrame, fixations: pd.DataFrame, *, key: str
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """``(participant summary, trial summary)`` of a pool, from the words and
+    fixations as loaded (`_c_summary_inputs` derives the rest, so every
+    subtab shares one cache entry), under a card that shows only while a new
+    pool's measures are being worked out."""
+    keys = frame_fingerprint(words), frame_fingerprint(fixations)
+    with loading.card(
+        st.empty(), key=key, title="Summarizing the readings", reveal_on_work=True
+    ):
+        return (
+            _c_cohort_summary(words, fixations, *keys),
+            _c_trial_summary(words, fixations, *keys),
+        )
+
+
+@st.cache_data(show_spinner=False, max_entries=2)
+def _c_summary_inputs(
+    _words: pd.DataFrame, _fix: pd.DataFrame, fwkey: object, ffkey: object
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """`aggregation.summary_inputs`, cached by the two frames' fingerprints:
+    what the summaries here are built from, as the Data page's, the Export
+    bundle's and ``analyze``'s are, so a summary has its computed skip and
+    regression rates whether or not the words brought them."""
+    from scanpath_studio.aggregation import summary_inputs
+
+    del fwkey, ffkey  # the cache's key for the two frames, not read
+    return summary_inputs(_words, _fix)
 
 
 # Per participant's views, each over one participant's rows of the pool.
-@st.cache_data(show_spinner=False, max_entries=32)
-def _c_reader_summary(_words, _fix, fwkey, ffkey, pid):
-    return reader_summary(_words, _fix, pid)
 
 
 @st.cache_data(show_spinner=False, max_entries=32)
@@ -9986,8 +10020,10 @@ def _c_participant_rows(_frame, fkey, pid):
 
 
 @st.cache_data(show_spinner=False)
-def _c_trial_summary(_words, _fix, fwkey, ffkey):
-    return trial_summary_table(_words, _fix)
+def _c_trial_summary(
+    _words: pd.DataFrame, _fix: pd.DataFrame, fwkey: object, ffkey: object
+) -> pd.DataFrame:
+    return trial_summary_table(*_c_summary_inputs(_words, _fix, fwkey, ffkey))
 
 
 @st.cache_data(show_spinner=False, max_entries=4)
@@ -11556,7 +11592,13 @@ def _c_sentence_measures(_words, _fix, fwkey, ffkey):
 
     # Derived from the fixations, not the supplied word measures — why the
     # subtab is behind the experimental flag.
-    return sentence_measures(_words, _fix)
+    measured, analysis_fixations = _c_summary_inputs(_words, _fix, fwkey, ffkey)
+    # `summary_inputs` numbers the runs unless it passed a table through.
+    return sentence_measures(
+        measured,
+        analysis_fixations,
+        runs_numbered=not (_words.empty or _fix.empty),
+    )
 
 
 #: Per sentence's measures, in picker order, with what each one says and its
@@ -12657,10 +12699,21 @@ def _render_reader_comparison(r: _ReaderScope) -> None:
 
 def _render_reading_summary(r: _ReaderScope) -> None:
     """Reading summary: this participant's headline numbers, ranked among the others."""
-    words, fix_e, pid = r.ctx.words, r.fixations, r.pid
-    keys = frame_fingerprint(words), frame_fingerprint(fix_e)
-    summary = _c_reader_summary(words, fix_e, *keys, pid)
-    cohort = _c_cohort_summary(words, fix_e, *keys)
+    pid = r.pid
+    cohort, trials = _corpus_summary_tables(
+        r.ctx.words, r.ctx.fixations, key="corpus_reader_summary"
+    )
+    # This participant's headline is their row of the table it is ranked in.
+    row = cohort[cohort["participant_id"].astype(str) == str(pid)]
+    summary = (
+        {
+            k: v
+            for k, v in row.iloc[0].items()
+            if not (pd.api.types.is_scalar(v) and pd.isna(v))
+        }
+        if not row.empty
+        else {}
+    )
     speed_estimated = summary.get("reading_time_source") == READING_TIME_ESTIMATED
     if speed_estimated:
         st.caption(
@@ -12707,7 +12760,6 @@ def _render_reading_summary(r: _ReaderScope) -> None:
         "lower value for that measure. The count includes only participants "
         "with a value; no percentile is shown when none are available."
     )
-    trials = _c_trial_summary(words, fix_e, *keys)
     trials = trials[trials["participant_id"].astype(str) == str(pid)]
     with st.expander("Summary tables", expanded=False):
         reader_table, trial_table = st.tabs(["Participant", "Trials"])
@@ -12926,6 +12978,9 @@ class _GroupScope:
     fixations: pd.DataFrame
     n_readers: int
     n_fixations: int
+    #: The group's fixations before the app's measures are derived from them,
+    #: which the summary tables derive their own way (`_c_summary_inputs`).
+    fixations_as_loaded: pd.DataFrame
 
     def recipe(self, **choices: Any) -> dict[str, Any]:
         """A table's recipe: the view, the group, ``choices`` and its counts."""
@@ -13047,12 +13102,12 @@ def _render_group_word_profile(g: _GroupScope) -> None:
 def _render_group_summary_table(g: _GroupScope) -> None:
     """Participant summary table: the group's participants and trials, one
     summary row each."""
-    keys = (frame_fingerprint(g.words), frame_fingerprint(g.fixations))
-    table = _c_cohort_summary(g.words, g.fixations, *keys)
+    table, trials = _corpus_summary_tables(
+        g.words, g.fixations_as_loaded, key="corpus_group_summary"
+    )
     if table.empty:
         st.info("No per-participant summaries for this group.")
         return
-    trials = _c_trial_summary(g.words, g.fixations, *keys)
     tables = (
         (table, "group_reader_summaries.csv", "dl_pgrp16"),
         (trials, "group_trial_summaries.csv", "dl_pgrp16_trials"),
@@ -13166,6 +13221,7 @@ def render_per_group_tab(ctx: CorpusContext, toolbar: Any = None) -> None:
             fix_g,
             n_readers,
             n_fix,
+            fix_in,
         )
     )
 

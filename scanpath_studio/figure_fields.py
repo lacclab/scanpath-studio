@@ -169,6 +169,7 @@ class FigureSettings:
     raw_gaze_color: str = "#888888"
     raw_gaze_marker_size: float = 4.0
     raw_gaze_opacity: float = 0.6
+    show_raw_gaze_legend: bool = False
     critical_span_style: str = "Mark text"
     highlight_column: str | None = None
     saccade_color: str = SACCADE_COLOR
@@ -711,6 +712,11 @@ FIELDS: tuple[Field, ...] = (
         bounds=(0.1, 1.0),
         help="Raw gaze sample opacity, 0.1–1.0 (default: 0.6).",
         metavar="O",
+    ),
+    Switch(
+        "show_raw_gaze_legend",
+        views=ONE_SCANPATH,
+        help="Name the raw gaze samples in the legend (default: off).",
     ),
     Choice(
         "critical_span_style",

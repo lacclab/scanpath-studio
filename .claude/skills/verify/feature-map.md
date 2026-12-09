@@ -38,6 +38,7 @@ a row when a check here turned out to be wrong.
 | Word boxes | Full → Layers → **Word boxes** | `global_show_words` | Boxes exactly as the data gave them (`x .. x + width`) |
 | Heatmap | Full → Layers → **Heatmap** | `global_show_heatmap` | Word-level shading on its own colour bar |
 | Raw gaze | Full → Layers → **Raw gaze** | `global_show_raw_gaze` | Samples drawn; on by default when raw gaze is the only table. In Playback, switch between Current point, Trail and Full history. Check hold during gaps, fading, sample and fixation steps, and exact export with Sampled preview on. |
+| Raw gaze legend | Full → Layers → **Raw gaze** menu → **Legend** | `global_show_raw_gaze_legend` | Off by default; on, the static figure and the replay name the samples. In Playback the entry must stay through a blink. |
 | Filters & highlights | Full → Layers → **Filters & highlights** | its popover's keys | Active marks a filtered or highlighted reading; the fixation range slices the trail |
 | Figure | Full → Figure | `global_legend_<kind>_*`, title and framing keys | Open each named menu. A title, framing change and legend position reach the plot. |
 | Sample charts | Full → Axes → Axis layout | `global_x_field`, `global_y_field`, `global_show_raw_gaze` | Pupil and position presets draw samples against the recorded clock or sample number. A screen covered only by samples is selectable and exportable. |

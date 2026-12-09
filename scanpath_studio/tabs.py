@@ -248,6 +248,7 @@ from scanpath_studio.data import (
     SOURCE_FILE_COLUMN,
     TEXT_ID_MAPPED,
     UNFIXATED_BLANK_MEASURES,
+    FrameKey,
     ReadPlan,
     StimulusJoinWarning,
     aggregate_char_boxes,
@@ -2217,6 +2218,7 @@ _VIZ_FIELDS = (
     "raw_gaze_color",
     "raw_gaze_marker_size",
     "raw_gaze_opacity",
+    "show_raw_gaze_legend",
     "word_box_color",
     "word_box_line_opacity",
     "word_box_fill_color",
@@ -2562,7 +2564,7 @@ def _c_category_vocabulary(
     column: str,
     _fixations: pd.DataFrame | None,
     _fixations_b: pd.DataFrame | None,
-    frame_keys: tuple,
+    frame_keys: tuple[FrameKey | None, ...],
 ) -> tuple[str, ...] | None:
     """`plots.category_vocabulary`, cached on the frames' fingerprints."""
     return category_vocabulary(column, _fixations, _fixations_b)
@@ -5796,6 +5798,8 @@ def _plan_replay(
         # B's flags only matter to a replay that draws B — the same rule
         # as `fixations_b` below, so a lone replay's key never carries them.
         **({} if dual else {"fixation_flags_b": None}),
+        # Two readings name their samples with `show_legend` instead.
+        **({"show_raw_gaze_legend": False} if dual else {}),
         # A co-animation wears `style_a` / `style_b` (the rail always fills
         # every key), so the figure-wide look is never read — pinned, it can't
         # split the key over a value last set in another mode.
@@ -8915,7 +8919,7 @@ def _c_export_unit_count(
     _words: pd.DataFrame,
     _fixations: pd.DataFrame,
     _raw_gaze: pd.DataFrame | None,
-    frame_keys: tuple,
+    frame_keys: tuple[FrameKey, ...],
     scope: Scope,
     screens: tuple[str, ...] | None,
 ) -> tuple[int, int] | None:
@@ -8938,7 +8942,7 @@ def _c_bundle_contents(
     _request: ExportRequest,
     _options: ExportOptions,
     axes: tuple[str, str],
-    frame_keys: tuple,
+    frame_keys: tuple[FrameKey, ...],
     key: tuple,
 ) -> BundleContents | str:
     """*Preview bundle contents*, which walks every reading and takes seconds
@@ -8959,7 +8963,7 @@ def _c_export_screen_choices(
     _words: pd.DataFrame,
     _fixations: pd.DataFrame,
     _raw_gaze: pd.DataFrame | None,
-    frame_keys: tuple,
+    frame_keys: tuple[FrameKey, ...],
 ) -> list[str]:
     """The Export panel's *Screens* options, cached on the frames' fingerprints."""
     return screen_choices(_words, _fixations, _raw_gaze)
@@ -17493,7 +17497,7 @@ def _c_pending_census(
     _frames: dict,
     _metadata: dict,
     pending_json: str,
-    fingerprints: tuple,
+    fingerprints: tuple[FrameKey | None, ...],
 ) -> list[dict]:
     """``pending_census``, cached on the frames' fingerprints and the mapping."""
     return pending_census(_frames, json.loads(pending_json), _metadata)

@@ -1413,6 +1413,7 @@ def _render_parser() -> argparse.ArgumentParser:
         "raw_gaze_color",
         "raw_gaze_marker_size",
         "raw_gaze_opacity",
+        "show_raw_gaze_legend",
     )
     viz.add_argument(
         "--width",

@@ -254,6 +254,7 @@ The **Raw gaze** switch draws the recorded gaze samples. Click **Raw gaze** to s
 | **Sample color** | A single reading uses sample time, or sample order when timestamps are missing. Choose the fallback color here. In Compare, each reading has its own color. |
 | **Dot size** | Set the raw gaze sample marker size. |
 | **Opacity** | Set the raw gaze sample opacity. |
+| **Legend** → **Show** | Name the samples in the plot's legend. Off by default. In playback the entry stays through blinks and tracking loss. |
 
 To inspect samples from one reading, open **Axes → Axis layout**. Choose **Horizontal gaze position over recorded time**, **Vertical gaze position over recorded time**, or a recorded pupil measurement. These presets turn on **Raw gaze**. A recording without timestamps offers sample number on the horizontal axis.
 

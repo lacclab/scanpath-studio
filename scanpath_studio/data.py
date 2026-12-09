@@ -82,6 +82,30 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
+
+class Hashed(NamedTuple):
+    """A frame named by its content (`frame_fingerprint`): its row count, its
+    column names and an ordered digest of every row — ``""`` for a frame with
+    no cells, whose shape and columns are then its whole content."""
+
+    rows: int
+    columns: tuple[str, ...]
+    digest: str
+
+
+class Assigned(NamedTuple):
+    """A frame named by where it came from (`assign_fingerprint`): ``ident``
+    determines its content."""
+
+    ident: Hashable
+
+
+#: A frame's fingerprint. Two frames share one only when they hold the same
+#: data; a tuple, so it is a cache key and spells itself as JSON.
+FrameKey = Assigned | Hashed
+#: No frame at all, keyed like a frame with neither rows nor columns.
+EMPTY_KEY = Hashed(0, (), "")
+
 #: Fingerprints the app *knows* rather than computes, so a
 #: large frame is not re-hashed on every rerun. `id → (weakref, fingerprint |
 #: None)`; the weak ref is what makes the id key safe (a reissued id finds a
@@ -104,7 +128,7 @@ _LOGGER = logging.getLogger(__name__)
 #: assumes its frame is never written into while it lives (no in-place
 #: ``frame[col] = …``): copy instead, or the caches downstream serve
 #: pre-mutation results.
-_STABLE_FINGERPRINTS: dict[int, tuple[weakref.ref, tuple | None]] = {}
+_STABLE_FINGERPRINTS: dict[int, tuple[weakref.ref, FrameKey | None]] = {}
 #: Dead entries are swept once the registry grows past this. Not a cap — an
 #: entry is only bookkeeping for a frame that is still alive.
 _STABLE_FINGERPRINTS_SWEEP = 64
@@ -137,7 +161,9 @@ def _frame_parts(value) -> list[tuple[object, pd.DataFrame]]:
     ]
 
 
-def _register_fingerprints(entries: list[tuple[pd.DataFrame, tuple | None]]) -> None:
+def _register_fingerprints(
+    entries: list[tuple[pd.DataFrame, FrameKey | None]],
+) -> None:
     """Record known fingerprints, never replacing one a frame already has."""
     with _STABLE_FINGERPRINTS_LOCK:
         if len(_STABLE_FINGERPRINTS) > _STABLE_FINGERPRINTS_SWEEP:
@@ -209,7 +235,7 @@ def frames_held(*frames: pd.DataFrame | None) -> Generator[None]:
 
 
 def assign_fingerprint(frame: pd.DataFrame, ident: Hashable) -> None:
-    """Give ``frame`` the fingerprint ``("assigned", ident)`` instead of a hash.
+    """Give ``frame`` the fingerprint ``Assigned(ident)`` instead of a hash.
 
     ``ident`` must determine the frame's content — two frames with the
     same ``ident`` are taken to be identical, which is exactly what makes the
@@ -217,7 +243,7 @@ def assign_fingerprint(frame: pd.DataFrame, ident: Hashable) -> None:
     keeps it.
     """
     if isinstance(frame, pd.DataFrame) and not frame.empty:
-        _register_fingerprints([(frame, ("assigned", ident))])
+        _register_fingerprints([(frame, Assigned(ident))])
 
 
 #: The `DataFrame.attrs` entry a cached loader labels its frames with.
@@ -586,7 +612,7 @@ def frame_cache(slot: str, key, build, *, keep: int = 1):
             # The key decides the value, so it is the value's ID too.
             _register_fingerprints(
                 [
-                    (frame, ("assigned", ("frame_cache", slot, key, label)))
+                    (frame, Assigned(("frame_cache", slot, key, label)))
                     for label, frame in _frame_parts(value)
                 ]
             )
@@ -625,7 +651,7 @@ def clear_frame_cache() -> None:
         pass  # No runtime: there is no cache to clear.
 
 
-def frame_fingerprint(df: pd.DataFrame | None) -> tuple:
+def frame_fingerprint(df: pd.DataFrame | None) -> FrameKey:
     """Exact, content-sensitive identity for a DataFrame.
 
     Used as an *explicit* ``@st.cache_data`` key for functions that take an
@@ -635,11 +661,11 @@ def frame_fingerprint(df: pd.DataFrame | None) -> tuple:
     **Two frames share a fingerprint only when they are the same data**. It is
     one of:
 
-    * the ID the app *assigned* the frame — from the loader that read it, the
-      ``frame_cache`` entry that holds it, or the step that derived it (see
-      ``_STABLE_FINGERPRINTS``). That is what keeps a corpus-sized frame from
-      being hashed on every rerun;
-    * otherwise ``(rows, columns, digest)`` over **every** row, never a
+    * `Assigned`: the ID the app gave the frame — from the loader that read
+      it, the ``frame_cache`` entry that holds it, or the step that derived it
+      (see ``_STABLE_FINGERPRINTS``). That is what keeps a corpus-sized frame
+      from being hashed on every rerun;
+    * otherwise `Hashed`: ``(rows, columns, digest)`` over **every** row, never a
       sample: a key from sampled rows lets a corrected re-upload of the same
       shape match the old file and be served its results — and its normalized
       tables, stored as the new dataset — without a word. A full hash costs
@@ -659,8 +685,10 @@ def frame_fingerprint(df: pd.DataFrame | None) -> tuple:
     *unique* rather than zero — an unhashable frame must miss the cache, not
     match every other frame of its shape.
     """
-    if df is None or getattr(df, "empty", True):
-        return (0, ())
+    if df is None:
+        return EMPTY_KEY
+    if df.empty:
+        return Hashed(len(df), tuple(map(str, df.columns)), "")
     key = id(df)
     stable = _STABLE_FINGERPRINTS.get(key)
     if stable is not None and stable[0]() is not df:
@@ -685,7 +713,7 @@ def share_dataset_fingerprint(entry: dict) -> str:
 
 
 @st.cache_data(show_spinner=False, max_entries=128)
-def _share_dataset_digest(keys: tuple, _tables: tuple) -> str:
+def _share_dataset_digest(keys: tuple[FrameKey, ...], _tables: tuple) -> str:
     # A cache key may describe a local loader or path. Only table contents
     # belong on a link another installation must be able to verify.
     parts = [
@@ -699,7 +727,7 @@ def _share_dataset_digest(keys: tuple, _tables: tuple) -> str:
     )
 
 
-def _compute_frame_fingerprint(df: pd.DataFrame) -> tuple:
+def _compute_frame_fingerprint(df: pd.DataFrame) -> Hashed:
     """The full content hash behind :func:`frame_fingerprint`."""
     cols = tuple(map(str, df.columns))
     n = len(df)
@@ -732,12 +760,12 @@ def _compute_frame_fingerprint(df: pd.DataFrame) -> tuple:
         return digest.hexdigest()
 
     try:
-        return (n, cols, _hash(df))
+        return Hashed(n, cols, _hash(df))
     except Exception:
         # Fail CLOSED: a key nothing else can equal, so this frame simply doesn't
         # share a cache entry. A constant such as `(n, cols, 0, 0)` would fail
         # *open* — every frame of the same shape would collide.
-        return (n, cols, uuid.uuid4().hex)
+        return Hashed(n, cols, uuid.uuid4().hex)
 
 
 # ---------------------------------------------------------------------------
@@ -2791,7 +2819,7 @@ _COLUMN_PARSE_SLOT = "numeric_column_parse"
 
 
 def column_parse(
-    raw: pd.DataFrame, column: str, *, fingerprint: tuple | None = None
+    raw: pd.DataFrame, column: str, *, fingerprint: FrameKey | None = None
 ) -> ColumnParse:
     """``raw[column]`` read as numbers (:class:`ColumnParse`).
 
@@ -2834,7 +2862,7 @@ def wrong_column_note(
     key: str,
     *,
     fixations: bool = True,
-    fingerprint: tuple | None = None,
+    fingerprint: FrameKey | None = None,
 ) -> str:
     """The mapping form's note under a numeric field mapped to the wrong column.
 
@@ -3233,7 +3261,7 @@ def normalization_issues(
     *,
     table: str,
     fixations: bool = False,
-    fingerprint: tuple | None = None,
+    fingerprint: FrameKey | None = None,
 ) -> list[str]:
     """Everything the load will do to ``raw`` under ``schema`` that the user
     should hear about: rows left out for want of an id, mapped numeric columns

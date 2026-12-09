@@ -185,6 +185,7 @@ from scanpath_studio.data import (
     PLACEHOLDER_PARTICIPANTS,
     TRIAL_IDENTITY_SAMPLE,
     WORD_OPTIONAL_FIELDS,
+    FrameKey,
     NormalizedPair,
     ReadPlan,
     adopt_source,
@@ -7589,7 +7590,9 @@ def _declared_setup_snapshot(choice: str | None) -> SetupSnapshot | None:
 
 
 @st.cache_data(show_spinner=False, max_entries=8)
-def _c_canvas_size(_words, _fixations, fingerprints: tuple) -> tuple[int, int]:
+def _c_canvas_size(
+    _words, _fixations, fingerprints: tuple[FrameKey, ...]
+) -> tuple[int, int]:
     """`compute_canvas_size`, cached on the frames' fingerprints."""
     return compute_canvas_size(_words, _fixations)
 

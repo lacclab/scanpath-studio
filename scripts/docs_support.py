@@ -380,6 +380,7 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "raw_gaze_color",
         "raw_gaze_marker_size",
         "raw_gaze_opacity",
+        "show_raw_gaze_legend",
     ),
     "Filters & highlights": ("fixation_flags", "saccade_classes"),
     "Screen & framing": (

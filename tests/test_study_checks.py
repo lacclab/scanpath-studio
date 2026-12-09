@@ -342,7 +342,7 @@ def test_a_trial_slice_is_named_by_its_source_and_reading(monkeypatch):
     """A rerun slices the reading again, so hashing the slice to key a cache
     would cost a full pass over its samples every time."""
     from scanpath_studio import data
-    from scanpath_studio.data import assign_fingerprint, frame_fingerprint
+    from scanpath_studio.data import Assigned, assign_fingerprint, frame_fingerprint
 
     frame = pd.DataFrame(
         {"participant_id": ["p", "p", "q"], "trial_id": ["a", "a", "a"], "x": [1, 2, 3]}
@@ -366,7 +366,7 @@ def test_a_trial_slice_is_named_by_its_source_and_reading(monkeypatch):
     }
     keys = {name: frame_fingerprint(rows) for name, rows in slices.items()}
     assert not hashed
-    assert keys["p"][0] == "assigned"
+    assert isinstance(keys["p"], Assigned)
     assert keys["p"] == keys["p again"]
     assert len({keys["p"], keys["q"], keys["q edited"]}) == 3
 

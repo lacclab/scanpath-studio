@@ -116,6 +116,7 @@ from .dataset_identity import (
     forget_dataset_identity,
     unique_name,
 )
+from .documents import envelope
 from .experimental_setup import (
     FONT_CHOICES,
     FONT_PT_RANGE,
@@ -139,6 +140,7 @@ from .icons import ICONS, spoken
 from .menu import view_label
 from .metadata_editor import commit_deferred_metadata, render_metadata_section
 from .persistence import is_loopback_url, persistence_enabled
+from .settings_document import SETTINGS_FILE
 from .source_tables import (
     KEPT_UPLOAD_KEY,
     SPLIT_MODE,
@@ -162,7 +164,7 @@ from .tour import (
     render_spotlight_wizard_guide,
     render_wizard_guide_button,
 )
-from .url_state import PLOT_CONFIG_SCHEMA, _seed_column_mapping
+from .url_state import _seed_column_mapping
 from .widget_model import (
     ModelMenu,
     commit_deferred_edits,
@@ -1299,8 +1301,7 @@ def _render_identity_field(
 #: below so editing the delimiter or regex doesn't silently change what is
 #: actually derived — only clicking Apply does.
 #: A list of one dict per derivation line (➕ Another adds lines; Apply commits
-#: all of them at once) — a plain dict is also accepted when read back (an
-#: older saved setup holds one), see the normalization where this is consumed.
+#: all of them at once).
 _FILENAME_DERIVE_APPLIED_KEY = "wizard_filename_applied"
 
 #: How many derivation lines are drawn (➕ Another increments it).
@@ -1458,8 +1459,8 @@ def _wizard_filename_derive(body: DeltaGenerator, draft: WizardDraft) -> WizardD
     ]
 
     # One to many lines. Line 0 keeps unsuffixed widget keys
-    # (`wizard_filename_column`, not `_0`) — an older saved setup seeds
-    # exactly those, and the single-line shape is the common case.
+    # (`wizard_filename_column`, not `_0`), as setup files name them; the
+    # single-line shape is the common case.
     # `another_col`/`apply_col` are reserved on line 0's own row and filled in
     # *after* every line has been drawn (the reserve-then-fill trick this
     # module uses throughout), since Apply's disabled state depends on every
@@ -1611,11 +1612,6 @@ def _wizard_filename_derive(body: DeltaGenerator, draft: WizardDraft) -> WizardD
     if not applied:
         st.session_state.pop(_DERIVED_ID_PROPOSALS_KEY, None)
         return draft
-    # An older saved setup commits one dict with no "table" key; Apply always
-    # writes a list where every entry has one. Normalize so both process
-    # through the same loop below.
-    applied_configs = applied if isinstance(applied, list) else [applied]
-
     # Seeded from the ORIGINAL upload, before any config in this pass
     # has run, then grown as each config below claims names for its table —
     # what makes a second split of the same column continue numbering rather
@@ -1626,20 +1622,10 @@ def _wizard_filename_derive(body: DeltaGenerator, draft: WizardDraft) -> WizardD
     # files to make them again (`source_tables.KeptTable.derive`).
     lines_by_table: dict[str, list[DeriveLine]] = {}
 
-    for line, config in enumerate(applied_configs):
-        # An older saved setup names no column — `source_file` was the only
-        # one it could derive from, so that's the correct fallback.
-        applied_column = config.get("column", SOURCE_FILE_COLUMN)
+    for line, config in enumerate(applied):
+        applied_column = config.get("column")
         target_table = config.get("table")
         if target_table not in frames:
-            # An older saved config records no table (it applied the same
-            # split/regex to every table that had the column); a derivation
-            # targets exactly one, so the first table with the column wins.
-            target_table = next(
-                (label for label, fr in frames.items() if applied_column in fr.columns),
-                None,
-            )
-        if target_table is None:
             continue
         target = frames[target_table]
         if target.empty or applied_column not in target.columns:
@@ -1739,10 +1725,9 @@ def _regex_derive_applied() -> bool:
     if not st.session_state.get("wizard_filename_split"):
         return False
     applied = st.session_state.get(_FILENAME_DERIVE_APPLIED_KEY)
-    configs = applied if isinstance(applied, list) else [applied]
-    return any(
+    return isinstance(applied, list) and any(
         isinstance(config, dict) and config.get("mode") == "Extract with a regex"
-        for config in configs
+        for config in applied
     )
 
 
@@ -2145,8 +2130,6 @@ def _restored_derive_widgets(derive: dict) -> dict:
     """Rebuild the editable lines. Older files saved only the first line's controls."""
     saved = derive.get("widgets") or {}
     applied = derive.get("applied")
-    if isinstance(applied, dict):
-        applied = [applied]
     lines = applied if isinstance(applied, list) else []
     saved_count = saved.get(_FILENAME_DERIVE_LINE_COUNT_KEY)
     count = (
@@ -2213,20 +2196,14 @@ def _setup_config_writes(config: dict) -> set:
             and key.startswith("col_map_")
             and not key.endswith("_upload")
         ):
-            keys.add(
-                key[: -len("_paragraph")] + "_text_id"
-                if key.endswith("_paragraph")
-                else key
-            )
+            keys.add(key)
     widgets = (config.get("filename_derive") or {}).get("widgets")
     if isinstance(widgets, dict):
         keys.update(widgets)
     if "steps" in config:
         keys.add("wizard_aggregate_char_boxes")
     by_table = (config.get("keep_and_filter") or {}).get("wizard_keep_by_table")
-    keys.update(
-        f"wizard_keep_{prefix}" for prefix in (by_table or _WIZARD_MAPPING_PREFIXES)
-    )
+    keys.update(f"wizard_keep_{prefix}" for prefix in by_table or {})
     return keys
 
 
@@ -2249,12 +2226,8 @@ def _applied_summary(config: dict) -> str:
     if kept:
         parts.append(plural(kept, "kept field"))
     applied = (config.get("filename_derive") or {}).get("applied")
-    if isinstance(applied, dict | list) and applied:
-        parts.append(
-            plural(
-                len(applied) if isinstance(applied, list) else 1, "column derivation"
-            )
-        )
+    if isinstance(applied, list) and applied:
+        parts.append(plural(len(applied), "column derivation"))
     if "aggregate_char_boxes" in (config.get("steps") or ()):
         parts.append("character-box merge")
     if isinstance(config.get("experimental_setup"), dict):
@@ -2287,9 +2260,7 @@ def _apply_setup_config(config: dict, *, source: str, kind: str) -> None:
     # sections are optional (older files lack them).
     if isinstance(config.get("filename_derive"), dict):
         fd = config["filename_derive"]
-        # An older setup holds one dict; the current writer always writes a
-        # list — accept either.
-        if isinstance(fd.get("applied"), (dict, list)):
+        if isinstance(fd.get("applied"), list):
             st.session_state[_FILENAME_DERIVE_APPLIED_KEY] = fd["applied"]
         widgets = fd.get("widgets")
         if isinstance(widgets, dict):
@@ -2305,13 +2276,6 @@ def _apply_setup_config(config: dict, *, source: str, kind: str) -> None:
             for prefix, cols in by_table.items():
                 if isinstance(cols, list):
                     st.session_state[f"wizard_keep_{prefix}"] = list(cols)
-        elif kf.get("wizard_keep_extra") is not None:
-            # An older setup has one flat list — offer it to every
-            # table; each picker prunes what it doesn't offer.
-            for prefix in _WIZARD_MAPPING_PREFIXES:
-                st.session_state[f"wizard_keep_{prefix}"] = list(
-                    kf["wizard_keep_extra"]
-                )
     # The steps run on the uploaded tables (a list, possibly empty). A file
     # without the section predates it and leaves the switch as it is.
     if isinstance(config.get("steps"), list):
@@ -2561,9 +2525,9 @@ def _keep_and_filter_section() -> dict | None:
     ``wizard_keep_by_table`` carries the per-table picks (one multiselect per
     table, ``wizard_keep_<prefix>``). Restoring them restores the trial filters
     too: the wizard derives those from the kept condition columns each time it
-    draws. The flat ``wizard_filter_by`` / ``wizard_keep_extra`` keys are
-    written for an older reader of this section. The section is optional and
-    read defensively, so it needs no schema version.
+    draws. ``wizard_keep_extra`` is every kept field in one list, which an
+    analysis result's recipe records. The section is optional and read
+    defensively, so it needs no schema version.
     """
     by_table = {
         # Raw gaze has its own keep-picker too.
@@ -2571,12 +2535,10 @@ def _keep_and_filter_section() -> dict | None:
         for prefix in _WIZARD_MAPPING_PREFIXES
         if (key := f"wizard_keep_{prefix}") in st.session_state
     }
-    filter_fields = st.session_state.get("wizard_filter_fields")
-    if not by_table and not filter_fields:
+    if not by_table:
         return None
     return {
-        "wizard_keep_by_table": by_table or None,
-        "wizard_filter_by": filter_fields,
+        "wizard_keep_by_table": by_table,
         "wizard_keep_extra": sorted({c for cols in by_table.values() for c in cols})
         or None,
     }
@@ -2605,31 +2567,32 @@ def _wizard_setup_config() -> dict:
 
     from scanpath_studio import __version__
 
-    return {
-        # The settings file's format — this setup file can be loaded through
-        # 🔗 Share → Settings file's uploader too (which applies its setup, not its
-        # mapping), so it stamps the same single-source-of-truth schema version
-        # rather than a literal.
-        "schema": PLOT_CONFIG_SCHEMA,
-        "app": {"name": "Scanpath Studio", "version": __version__},
-        "exported_at": datetime.now().isoformat(timespec="seconds"),
-        "data_source": (st.session_state.get("wizard_dataset_name") or "").strip()
-        or None,
-        "column_mapping": _collect_column_mapping(),
-        # The recording setup + its provenance, so a
-        # re-applied setup file carries "the monitor was assumed" rather than
-        # quietly re-deriving a number the recipient would read as measured.
-        "experimental_setup": current_setup_section(),
-        "filename_derive": _filename_derive_section(),
-        "keep_and_filter": _keep_and_filter_section(),
-        # What runs on the uploaded tables before they are mapped, in
-        # `source_recipe["steps"]`'s codes.
-        "steps": (
-            ["aggregate_char_boxes"]
-            if st.session_state.get("wizard_aggregate_char_boxes")
-            else []
-        ),
-    }
+    # This setup file can be loaded through 🔗 Share → Settings file's uploader
+    # too (which applies its setup, not its mapping), so it is a settings file
+    # and carries that format's header.
+    return envelope(
+        SETTINGS_FILE,
+        {
+            "exported_at": datetime.now().isoformat(timespec="seconds"),
+            "data_source": (st.session_state.get("wizard_dataset_name") or "").strip()
+            or None,
+            "column_mapping": _collect_column_mapping(),
+            # The recording setup + its provenance, so a
+            # re-applied setup file carries "the monitor was assumed" rather than
+            # quietly re-deriving a number the recipient would read as measured.
+            "experimental_setup": current_setup_section(),
+            "filename_derive": _filename_derive_section(),
+            "keep_and_filter": _keep_and_filter_section(),
+            # What runs on the uploaded tables before they are mapped, in
+            # `source_recipe["steps"]`'s codes.
+            "steps": (
+                ["aggregate_char_boxes"]
+                if st.session_state.get("wizard_aggregate_char_boxes")
+                else []
+            ),
+        },
+        app=__version__,
+    )
 
 
 def current_setup_section() -> dict | None:

@@ -23,11 +23,15 @@ Migration = Callable[[Document], Document]
 
 class DocumentError(ValueError):
     """A JSON document a format does not read; ``str()`` is what the user is
-    told, and ``newer`` is whether it is from a newer version."""
+    told, ``newer`` whether it is from a newer version and ``older`` whether it
+    is from one older than the format still reads."""
 
-    def __init__(self, message: str, *, newer: bool = False) -> None:
+    def __init__(
+        self, message: str, *, newer: bool = False, older: bool = False
+    ) -> None:
         super().__init__(message)
         self.newer = newer
+        self.older = older
 
 
 @dataclass(frozen=True)
@@ -38,11 +42,12 @@ class DocumentFormat:
     ``version_key``, and ``kind`` the value under ``"kind"`` that names the
     format, when it carries one. ``migrations`` run in order and end at
     ``version``, so the first one starts from the oldest version still read.
-    A document without a version, or with one older than the oldest read, is
-    read as ``missing``, or refused with ``not_this`` when that is ``None``.
-    ``newer_note`` is what the user is told when a document from a newer
-    version is read anyway, for what this version knows of it; ``None``
-    refuses one.
+    A document without a version is read as ``missing``, or refused with
+    ``not_this`` when that is ``None``. One with a version older than the
+    oldest read is refused as older when ``older_note`` says what to do
+    instead, and otherwise read like one without a version. ``newer_note`` is
+    what the user is told when a document from a newer version is read
+    anyway, for what this version knows of it; ``None`` refuses one.
     """
 
     name: str
@@ -53,14 +58,29 @@ class DocumentFormat:
     migrations: tuple[Migration, ...] = ()
     missing: int | None = None
     newer_note: str | None = None
+    older_note: str | None = None
+
+    def __post_init__(self) -> None:
+        # `decode` walks the migrations from `missing`, so it must be one of
+        # the versions they start from.
+        oldest = self.version - len(self.migrations)
+        if self.missing is not None and not oldest <= self.missing <= self.version:
+            raise ValueError(
+                f"{self.name}: missing={self.missing} is outside the versions "
+                f"{oldest}–{self.version} its migrations read"
+            )
 
 
 def envelope(
     fmt: DocumentFormat, body: Mapping[str, object], *, app: str | None = None
 ) -> Document:
     """``body`` behind ``fmt``'s kind and current version, and the ``app`` that
-    wrote it when given."""
-    return {
+    wrote it when given.
+
+    The header is the envelope's own: a body that supplies one of its keys
+    would silently replace it, writing a document that names another format
+    or version, so it raises :class:`ValueError` instead."""
+    header: dict[str, object] = {
         **({"kind": fmt.kind} if fmt.kind is not None else {}),
         fmt.version_key: fmt.version,
         **(
@@ -68,8 +88,12 @@ def envelope(
             if app is not None
             else {}
         ),
-        **body,
     }
+    if clash := sorted(header.keys() & body.keys()):
+        raise ValueError(
+            f"{fmt.name}: the body supplies the header's {', '.join(clash)}"
+        )
+    return {**header, **body}
 
 
 def version_of(fmt: DocumentFormat, payload: Mapping[str, object]) -> int | None:
@@ -106,8 +130,9 @@ def decode(
     edits the caller's payload, and the payload's own otherwise. Raises
     :class:`DocumentError` for a payload that is not a ``fmt`` document (not a
     JSON object, another ``kind``, a version that is not one (`version_of`),
-    none and no ``missing``, or nesting too deep to migrate) and for one from
-    a newer version when ``fmt`` refuses those. A newer one read anyway adds
+    none and no ``missing``, or nesting too deep to migrate), for one from a
+    newer version when ``fmt`` refuses those, and for one older than the oldest
+    read when ``fmt`` has an ``older_note``. A newer one read anyway adds
     ``fmt.newer_note`` to ``notes``.
     """
     if not isinstance(payload, Mapping) or (
@@ -116,6 +141,12 @@ def decode(
         raise DocumentError(fmt.not_this)
     oldest = fmt.version - len(fmt.migrations)
     found = version_of(fmt, payload)
+    if found is not None and found < oldest and fmt.older_note is not None:
+        raise DocumentError(
+            f"This {fmt.name} was saved by an older version of Scanpath Studio, "
+            f"which this version can no longer read. {fmt.older_note}",
+            older=True,
+        )
     version = found if found is not None and found >= oldest else fmt.missing
     if version is None:
         raise DocumentError(fmt.not_this)

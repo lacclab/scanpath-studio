@@ -1585,9 +1585,8 @@ def _select_trial_none_mode(
     last_dataset_key = f"{_TRIAL_BY_DATASET_KEY}_{key_prefix}"
     previous = st.session_state.get(last_dataset_key, dataset)
     st.session_state[last_dataset_key] = dataset
-    # A reading key names its reading; a trial id alone (an older saved value)
-    # names it only when one reader has that id — never the first of several
-    # (`url_state._settle_picker_selection` says so on the page).
+    # A reading key names its reading; a trial id alone names it only when one
+    # reader has that id — never the first of several.
     current_label = resolve_reading(raw_value, position, by_trial)[0]
     # A trial carried over from the dataset left behind is not a choice; one a
     # link or a restored settings file put there with the switch is.
@@ -2168,23 +2167,6 @@ def self_compare_participant(participant: str) -> str:
 def qualified_participant(dataset: str, participant: str) -> str:
     """The id `qualify_for_compare` gives ``participant`` inside ``dataset``."""
     return f"{dataset}{COMPARE_DATASET_SEP}{participant}"
-
-
-def unqualify_for_export(frame: pd.DataFrame, participant: str) -> pd.DataFrame:
-    """Undo `qualify_for_compare`'s rename, restoring the corpus' own id.
-
-    The namespace exists so `make_comparison_figure` can slice two colliding
-    ``(participant, trial)`` pairs apart. An exported table must carry the id the
-    corpus actually uses, or it won't join back to anything. Remove the
-    figure-only label before the pair writer names both sides' columns.
-    """
-    if frame is None or frame.empty or "_comparison_added_dataset" not in frame.attrs:
-        return frame
-    out = frame.copy()
-    if out.attrs.pop("_comparison_added_dataset"):
-        out = out.drop(columns="dataset")
-    out["participant_id"] = str(participant)
-    return out
 
 
 def align_compare_columns(

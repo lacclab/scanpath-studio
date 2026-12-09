@@ -1900,7 +1900,7 @@ def parse_legend_spec(text: str) -> dict:
 
     The spelling shared by ``render --legend KIND=…``, the ``legend_<kind>``
     link parameters and the code snippet: a position first (``<spot>-outside``
-    or ``<spot>-inside``, or an old spelling such as ``above``), then an
+    or ``<spot>-inside``, or ``auto``), then an
     arrangement and a text size in either order, each recognised by its
     value. Raises ``ValueError`` on anything else.
     """
@@ -1916,7 +1916,7 @@ def parse_legend_spec(text: str) -> dict:
                 f"{part!r} is neither an arrangement "
                 f"({', '.join(LEGEND_ARRANGEMENTS[1:])}) nor a text size."
             )
-    # Validates the values, and spells an old position the new way.
+    # Validates the position against `LEGEND_POSITIONS`.
     spec["position"] = normalize_legend_layout({"compare": spec})["compare"]["position"]
     return spec
 
@@ -9171,13 +9171,9 @@ def make_metric_convergence_figure(
 def _resolve_figure_settings(
     settings: FigureSettings | Mapping[str, Any] | None,
     overrides: Mapping[str, Any],
-    *,
-    legacy_defaults: Mapping[str, Any] | None = None,
 ) -> FigureSettings:
-    """Resolve a settings object; with none given, the builder's own defaults
-    (``legacy_defaults``) apply under the overrides."""
-    if settings is None and legacy_defaults:
-        return FigureSettings.from_mapping({**legacy_defaults, **overrides})
+    """Resolve a settings object, the overrides on top; with none given, the
+    canonical figure defaults apply under them."""
     return FigureSettings.from_mapping(settings, **dict(overrides))
 
 
@@ -9272,17 +9268,7 @@ def build_scanpath_replay(
     ``(figure, frame_step_ms)``: pass the step to :func:`set_replay_clock` to
     re-time the replay at another speed or autoplay without rebuilding a
     frame."""
-    resolved = _resolve_figure_settings(
-        settings,
-        overrides,
-        legacy_defaults={
-            "order_font_color": "#000000",
-            "color_by": None,
-            "fixation_color": None,
-            "highlight_column": None,
-            "word_hover_measure": None,
-        },
-    )
+    resolved = _resolve_figure_settings(settings, overrides)
     # The replay draws one page, under the text it draws: B's when
     # `compare_stimulus="b"` puts B's words on screen, else A's.
     raw_gaze = replay_frames.timed_samples(raw_gaze) if resolved.show_raw_gaze else None
@@ -9556,18 +9542,7 @@ def make_comparison_figure(
     multipart reading raises ``ValueError`` rather than pooling coordinate
     spaces (and drawing saccades across page boundaries)."""
     _require_one_screen_per_reading(words, fixations, (trial_a, trial_b))
-    resolved = _resolve_figure_settings(
-        settings,
-        overrides,
-        legacy_defaults={
-            "show_word_labels": False,
-            "show_order": False,
-            "order_font_size": None,
-            "color_by": None,
-            "highlight_column": None,
-            "heatmap_metric": "duration_ms",
-        },
-    )
+    resolved = _resolve_figure_settings(settings, overrides)
     resolved = replace(resolved, layout=str(parse_field("layout", resolved.layout)))
     if resolved.show_stimulus_image and (resolved.x_field, resolved.y_field) == (
         "x",

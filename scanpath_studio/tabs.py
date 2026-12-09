@@ -260,7 +260,6 @@ from scanpath_studio.data import (
     read_tables,
     remap_normalized_frame,
     repeat_bases,
-    respell_reading,
     schema_source_columns,
     select_trials_cached,
     set_digest,
@@ -3550,8 +3549,6 @@ def _render_compare_selector(
     pending = st.session_state.pop(PENDING_COMPARE_STATE_KEY, None)
     if isinstance(pending, dict):
         wanted = (str(pending.get("participant_id")), str(pending.get("trial_id")))
-        # An old link may spell a composite id without escaping a `_` in a part.
-        wanted = respell_reading(*wanted, identity_to_label)
         if wanted in identity_to_label:
             st.session_state[_COMPARE_IDENTITY_KEY] = wanted
             st.session_state[sel_key] = identity_to_label[wanted]
@@ -11566,8 +11563,7 @@ def _scanpath_trial_text(words: pd.DataFrame, text_col: str):
     if selected is None or st.session_state.get(_PTEXT_SEEDED_FROM) == selected:
         return None
     st.session_state[_PTEXT_SEEDED_FROM] = selected
-    # A reading key; a trial id alone (an older saved session) names no
-    # participant.
+    # A reading key, or a trial id alone, which names no participant.
     participant, trial = split_reading_key(selected)
     for col in ("unique_trial_id", "trial_id"):
         if col in words.columns:
@@ -18749,7 +18745,8 @@ def _editor_setup_config(name: str) -> dict:
     from datetime import datetime
 
     from scanpath_studio import __version__
-    from scanpath_studio.url_state import PLOT_CONFIG_SCHEMA
+    from scanpath_studio.documents import envelope
+    from scanpath_studio.settings_document import SETTINGS_FILE
 
     stored = _editor_entry(
         name, (st.session_state.get("_datasets") or {}).get(name) or {}
@@ -18779,16 +18776,18 @@ def _editor_setup_config(name: str) -> dict:
     ]
     if "words" in from_files and _aggregating(name, stored):
         steps.append(AGGREGATE_STEP)
-    return {
-        "schema": PLOT_CONFIG_SCHEMA,
-        "app": {"name": "Scanpath Studio", "version": __version__},
-        "exported_at": datetime.now().isoformat(timespec="seconds"),
-        "data_source": _dataset_label(name),
-        "column_mapping": mapping,
-        "column_mapping_notes": notes,
-        "experimental_setup": dict(setup) if isinstance(setup, dict) else None,
-        "steps": list(dict.fromkeys(steps)),
-    }
+    return envelope(
+        SETTINGS_FILE,
+        {
+            "exported_at": datetime.now().isoformat(timespec="seconds"),
+            "data_source": _dataset_label(name),
+            "column_mapping": mapping,
+            "column_mapping_notes": notes,
+            "experimental_setup": dict(setup) if isinstance(setup, dict) else None,
+            "steps": list(dict.fromkeys(steps)),
+        },
+        app=__version__,
+    )
 
 
 def render_dataset_editor_footer(host) -> None:

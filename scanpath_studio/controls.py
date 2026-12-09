@@ -53,6 +53,7 @@ from .data_fields import (
     TableKind,
     keys_placed,
 )
+from .documents import DocumentError
 from .export import (
     DEFAULT_CAPTION_PATTERN,
     DEFAULT_TITLE_PATTERN,
@@ -1413,9 +1414,12 @@ def _import_designs() -> None:
         incoming = presets.designs_from_json(
             uploaded.getvalue().decode("utf-8"), report=report
         )
-    except (ValueError, UnicodeDecodeError, RecursionError):
-        st.session_state[_DESIGN_IMPORT_NOTE_KEY] = (
-            "error:Choose a file saved with **My presets** → **Export**."
+    except (ValueError, UnicodeDecodeError, RecursionError) as exc:
+        # A file from an older version says so; anything else is not one.
+        st.session_state[_DESIGN_IMPORT_NOTE_KEY] = "error:" + (
+            str(exc)
+            if isinstance(exc, DocumentError) and exc.older
+            else "Choose a file saved with **My presets** → **Export**."
         )
         return
     st.session_state[DESIGN_PRESETS_KEY] = {**design_presets(), **incoming}
@@ -4342,7 +4346,7 @@ def _render_duration_scale_rows() -> None:
     scale_dis, scale_help = form.grey(False, _SCALE_HELP)
     # Keyless, like the colorscale picker: a keyed selectbox first painted in a
     # closed popover shows its first option rather than the seeded value — and a
-    # link or settings file that predates the fixed scale seeds "relative".
+    # link or settings file can seed any of them.
     options = list(MARKER_SIZE_SCALES)
     current = st.session_state.get("global_marker_size_scale")
     st.session_state["global_marker_size_scale"] = form.sub(
@@ -4604,8 +4608,8 @@ def compare_style_defaults() -> dict:
                 f"cmp{idx}_marker_size_range": DEFAULT_MARKER_SIZE_RANGE,
                 # Per-scanpath marker alpha. Default 0.7 matches the single-trial
                 # default so overlapping fixations show through. `cmp{idx}_hollow`
-                # stays seeded for saved-config / deep-link backward compatibility
-                # (no widget renders it).
+                # has no widget: the palette (Print / grayscale draws B hollow),
+                # a link or a settings file sets it.
                 f"cmp{idx}_opacity": COMPARE_FIXATION_OPACITY,
                 f"cmp{idx}_hollow": False,
                 f"cmp{idx}_label_pattern": "",
@@ -8909,13 +8913,7 @@ def render_plot_controls(
                         shown = st.session_state[_LEGEND_SHOW_KEYS[kind]] and not (
                             kind == "size_key" and size_mismatch
                         )
-                        # Older links and files spelled some positions without a side.
                         pos_key = f"global_legend_{kind}_position"
-                        stored = st.session_state.get(pos_key)
-                        if stored is not None and stored not in LEGEND_POSITION_LABELS:
-                            st.session_state[pos_key] = (
-                                canonical_legend_position(stored) or "auto"
-                            )
                         editor.draw(
                             layout.selectbox,
                             f"{label} legend position",

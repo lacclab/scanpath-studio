@@ -8,7 +8,6 @@ from typing import Any
 from .documents import Document, DocumentFormat, decode, version_of
 from .figure_fields import COLORBAR_DEFAULTS
 from .figure_mode import Mode
-from .figure_style import LEGACY_MARKER_SIZE_SCALE
 from .link_fields import LINK_FIELDS
 from .session_keys import (
     DESIGN_COLOR_PARAMS,
@@ -253,9 +252,7 @@ def editor_sections(document: Document, *, released: bool = False) -> Document:
 
 
 #: The sections that make a saved config a *plot* config, as opposed to a file
-#: that carries only annotations (or only a design library). Their presence is
-#: what licenses the reader — and the 2→3 migration — to fill in defaults for
-#: sections an older build did not write.
+#: that carries only annotations (or only a design library).
 PLOT_SECTIONS = (
     "layers",
     "coloring",
@@ -271,174 +268,32 @@ def has_plot_section(config: Document) -> bool:
     return any(isinstance(config.get(name), dict) for name in PLOT_SECTIONS)
 
 
-def _migrate_config_2_to_3(config: Document) -> Document:
-    """Upgrade to the optional coordinate-grid axes fields.
-
-    Stamp explicit defaults so a v1/v2 file restores the complete current
-    settings contract without changing its rendered result — but only a file
-    that *has* plot settings. An annotations-only backup
-    (``{"schema": 2, "annotations": [...]}``) must not come out of this with an
-    ``axes`` section: the reader would take it for a full plot config and pin
-    the defaults of every section it lacks, so restoring notes would reset the
-    grid, illustration label, preprocessing and title to factory settings.
-    """
-    migrated = dict(config)
-    if "axes" in config and not isinstance(config.get("axes"), dict):
-        return migrated
-    if not has_plot_section(config):
-        return migrated
-    previous = config.get("axes")
-    axes = previous.copy() if isinstance(previous, dict) else {}
-    axes.setdefault("coordinate_grid", False)
-    axes.setdefault("coordinate_grid_auto", True)
-    axes.setdefault("coordinate_grid_spacing", 100.0)
-    migrated["axes"] = axes
-    return migrated
-
-
-def _migrate_config_4_to_5(config: Document) -> Document:
-    """Keep an older figure on the scale it was drawn with.
-
-    Before schema 5 every figure sized its markers relative to its own
-    shortest and longest fixation; the default is a fixed duration scale.
-    Stamping ``marker_size_scale: "relative"`` makes an old file restore the
-    figure it saved rather than silently resizing it. Only a file with plot
-    settings is touched — an annotations-only backup gains no ``sizing``
-    section (the same rule as in the 2→3 step).
-    """
-    migrated = dict(config)
-    if not has_plot_section(config):
-        return migrated
-    if "sizing" in config and not isinstance(config.get("sizing"), dict):
-        return migrated
-    previous = config.get("sizing")
-    sizing = previous.copy() if isinstance(previous, dict) else {}
-    sizing.setdefault("marker_size_scale", LEGACY_MARKER_SIZE_SCALE)
-    migrated["sizing"] = sizing
-    return migrated
-
-
-def _migrate_config_5_to_6(config: Document) -> Document:
-    """Schema 6 *added* the figure mode and scanpath B; nothing to translate.
-
-    A schema-5 file never recorded whether it was saved in Animate or Compare,
-    nor which reading B was — so it gets no ``mode`` section here, and the
-    reader leaves the current mode alone rather than guessing a comparison the
-    file cannot name. Only a schema-6 file's explicit ``mode`` (including an
-    explicit static one) moves the switches.
-    """
-    migrated = dict(config)
-    migrated.pop("mode", None)
-    selection = migrated.get("selection")
-    if isinstance(selection, dict) and "compare" in selection:
-        migrated["selection"] = {k: v for k, v in selection.items() if k != "compare"}
-    return migrated
-
-
-def _migrate_config_6_to_7(config: Document) -> Document:
-    """Schema 7 split two shared settings: the fixations and the heatmap each
-    got their own colour bar (`coloring.show_colorbars` / `colorbar_*` →
-    `show_{bar}_colorbar` / `{bar}_colorbar_*`), and title and caption their
-    own switch (`labels.show_title_caption` → `show_title` + `show_caption`).
-    Each old value now sets both."""
-    migrated = dict(config)
-    coloring = migrated.get("coloring")
-    if isinstance(coloring, dict):
-        coloring = dict(coloring)
-        if "show_colorbars" in coloring:
-            value = coloring.pop("show_colorbars")
-            for bar in ("fixation", "heatmap"):
-                coloring.setdefault(f"show_{bar}_colorbar", value)
-        for name in ("orientation", "tickangle", "tickfont_size"):
-            if f"colorbar_{name}" in coloring:
-                value = coloring.pop(f"colorbar_{name}")
-                for bar in ("fixation", "heatmap"):
-                    coloring.setdefault(f"{bar}_colorbar_{name}", value)
-        migrated["coloring"] = coloring
-    labels = migrated.get("labels")
-    if isinstance(labels, dict) and "show_title_caption" in labels:
-        labels = dict(labels)
-        value = labels.pop("show_title_caption")
-        labels.setdefault("show_title", value)
-        labels.setdefault("show_caption", value)
-        migrated["labels"] = labels
-    return migrated
-
-
-def _migrate_config_7_to_8(config: Document) -> Document:
-    """Read "Snap above words" as Snap to line. The old switch moved a
-    fixation onto its word, sideways too; Snap to line moves it only up or
-    down, onto its line, and draws it where the old one did vertically by
-    default (its position, absent here, falls back to that). Without this an
-    old file that snapped would restore unsnapped, silently."""
-    migrated = dict(config)
-    coloring = migrated.get("coloring")
-    if isinstance(coloring, dict) and "fixation_snap_to_word" in coloring:
-        coloring = dict(coloring)
-        coloring.setdefault(
-            "fixation_snap_to_line", coloring.pop("fixation_snap_to_word")
-        )
-        migrated["coloring"] = coloring
-    return migrated
-
-
-def _migrate_config_9_to_10(config: Document) -> Document:
-    """Draw a saved replay's fixations. A replay drew them whatever the
-    Fixation switch said, so a file that saved a replay with the switch off
-    showed them; read as saved, it would open an empty replay, or saccades
-    alone. Fixation windows and their scope are left alone.
-
-    As with an old link, the fixations are on for the replay only: the
-    in-memory ``mode`` marks it, and leaving the replay hides them again."""
-    migrated = dict(config)
-    mode, layers = migrated.get("mode"), migrated.get("layers")
-    if (
-        isinstance(mode, dict)
-        and mode.get("animate") is True
-        and isinstance(layers, dict)
-        and "fixations" in layers
-        and not layers["fixations"]
-    ):
-        migrated["layers"] = {**layers, "fixations": True}
-        migrated["mode"] = {**mode, REPLAY_ONLY_FIXATIONS: True}
-    return migrated
-
-
-#: Set by `_migrate_config_9_to_10` on the migrated (never saved) config.
+#: Set on a restored config's in-memory ``mode`` (`editor_sections`) when the
+#: file's replay drew its fixations for the replay only; never saved.
 REPLAY_ONLY_FIXATIONS = "_replay_only_fixations"
 
 
 # version N -> callable that upgrades an N config to N+1, keyed by the
 # *source* version; `SETTINGS_FILE` runs them in order.
-MIGRATIONS = {
-    # Schema 2 only added sections; the reader keeps the default of one absent.
-    1: dict,
-    2: _migrate_config_2_to_3,
-    # Schema 4 only dropped sections; the reader ignores keys it does not know.
-    3: dict,
-    4: _migrate_config_4_to_5,
-    5: _migrate_config_5_to_6,
-    6: _migrate_config_6_to_7,
-    7: _migrate_config_7_to_8,
-    # Without an upload ID, a saved name still resolves by its original store key.
-    8: dict,
-    9: _migrate_config_9_to_10,
-    10: pack_settings,
-}
+MIGRATIONS = {10: pack_settings}
 
-#: Schema 1 predates the ``schema`` key, so a file without one, or with one
-#: below 1, is read as schema 1. A file from a newer version restores
-#: best-effort: the reader ignores the keys it does not know.
+#: Schema 10 is the oldest read: a file without a ``schema`` (a hand-written
+#: one) is read as schema 10, and a file with an older one is refused. A file
+#: from a newer version restores best-effort: the reader ignores the keys it
+#: does not know.
 SETTINGS_FILE = DocumentFormat(
     name="settings file",
     version=PLOT_CONFIG_SCHEMA_VERSION,
     not_this="That file isn't a settings file.",
-    migrations=tuple(MIGRATIONS[n] for n in range(1, PLOT_CONFIG_SCHEMA_VERSION)),
-    missing=1,
+    migrations=tuple(
+        MIGRATIONS[n] for n in range(min(MIGRATIONS), PLOT_CONFIG_SCHEMA_VERSION)
+    ),
+    missing=min(MIGRATIONS),
     newer_note=(
         "This settings file was saved by a newer version of Scanpath Studio. "
         "Settings this version doesn't recognize were ignored."
     ),
+    older_note="Save it again from v0.48 or later, or set the options by hand.",
 )
 
 

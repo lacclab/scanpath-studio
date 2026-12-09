@@ -31,7 +31,6 @@ import pandas as pd
 import streamlit as st
 
 from . import documents
-from .data import respell_reading
 from .dataset_store import PENDING_DATASET, DatasetStore, Session
 
 ANNOTATIONS_STATE_KEY = "trial_annotations"
@@ -138,11 +137,11 @@ def serialize(store: dict[Key, Entry], *, dataset: str | None = None) -> str:
     ``dataset`` names the dataset the annotations were made on; the file says
     so, and :func:`deserialize` does not need it back.
     """
-    document: dict[str, object] = documents.envelope(_FORMAT, {})
-    if dataset:
-        document["dataset"] = str(dataset)
-    document["annotations"] = store_to_records(store)
-    return json.dumps(document, indent=2)
+    body = {
+        **({"dataset": str(dataset)} if dataset else {}),
+        "annotations": store_to_records(store),
+    }
+    return json.dumps(documents.envelope(_FORMAT, body), indent=2)
 
 
 def _json_document(text: str | bytes) -> object:
@@ -263,25 +262,6 @@ def merge_records(
     """
     keep = trial_set(trials)
     incoming = records_to_store(records)
-    # An older file may spell a composite trial id without escaping a `_`
-    # inside a part; read it the dataset's way when that is unambiguous
-    # (`data.respell_reading`).
-    if any(_trial_of(key) not in keep for key in incoming):
-        resolved = {}
-        origins = {}
-        for key, entry in incoming.items():
-            reading = (
-                key
-                if _trial_of(key) in keep
-                else (*respell_reading(*key[:2], keep), *key[2:])
-            )
-            if reading in resolved and resolved[reading] != entry:
-                raise AnnotationsFileError(
-                    f"{origins[reading]!r} and {key!r} resolve to the same reading but carry different annotations"
-                )
-            resolved[reading] = entry
-            origins[reading] = key
-        incoming = resolved
     applied = {key: entry for key, entry in incoming.items() if _trial_of(key) in keep}
     store.update(applied)
     return len(applied), len(incoming) - len(applied)
@@ -582,18 +562,13 @@ def resolve_readings(
     """Split ``incoming`` into the readings a dataset has and the ones it lacks.
 
     ``trials`` are its ``(participant, trial)`` pairs and ``screens`` its
-    ``(participant, trial, screen)`` triples. An id an older file spelled
-    without escaping a ``_`` inside a composite part is read the dataset's
-    way when that is unambiguous (`data.respell_reading`), as an import in
-    the app reads it.
+    ``(participant, trial, screen)`` triples.
     """
     known: dict[Key, Given] = {}
     unknown: list[Key] = []
     for key, given in incoming.items():
-        reading = (*respell_reading(key[0], key[1], trials), *key[2:])
-        found = reading in screens if len(reading) == 3 else reading in trials
-        if found:
-            _combine(known, reading, given, f"{' / '.join(key)}")
+        if (key in screens) if len(key) == 3 else (key in trials):
+            known[key] = given
         else:
             unknown.append(key)
     return known, sorted(unknown)
@@ -625,9 +600,9 @@ DATASET_STORE_KEY = "_annotations_by_dataset"
 #: Which dataset :data:`ANNOTATIONS_STATE_KEY`'s store belongs to right now.
 #: Absent until the first :func:`activate_dataset`.
 OWNER_KEY = "_annotations_owner"
-#: Entries that belong to no dataset yet — an older recovery cache's (from
-#: before annotations were per dataset) that no upload's trials claimed
-#: (:func:`restore_payload`). The first *real*
+#: Entries that belong to no dataset yet — a session store saved while no
+#: dataset owned it (:func:`unassigned_records`) that no upload's trials
+#: claimed on restore (:func:`restore_payload`). The first *real*
 #: dataset activated adopts them; the add wizard's never does, since nothing
 #: of it is cached and they would be lost with it.
 UNASSIGNED_KEY = "_annotations_unassigned"
@@ -726,9 +701,10 @@ def activate_dataset(session: Session, dataset: str, *, adopt: bool = True) -> b
 def adopt_unassigned(session: Session) -> int:
     """Give the :data:`UNASSIGNED_KEY` pool to the dataset on screen; how many.
 
-    The pool holds an older cache's entries (from before annotations were per
-    dataset) that no restored upload's trials claimed (:func:`restore_payload`) — so they are on trials of a
-    built-in or public corpus, and only such a dataset may adopt them. Never
+    The pool holds restored entries that no dataset owned when they were saved
+    and that no restored upload's trials claimed (:func:`restore_payload`) — so
+    they are on trials of a built-in or public corpus, and only such a dataset
+    may adopt them. Never
     an upload (each was asked in the claim pass, and said no), and never the
     add wizard's unnamed dataset, which is not cached. The dataset's own entry
     wins a collision with an adopted one.
@@ -870,21 +846,17 @@ def restore_payload(session: Session, payload: object) -> int:
     A dataset this session already holds annotations for keeps its own — the
     restore's ``setdefault`` rule.
 
-    **The one-time migration.** An older manifest, from before annotations were
-    per dataset, stores one flat list of records naming no dataset; it is read
-    as ``unassigned``. Each
-    entry goes, first, to every upload whose trials include it — the uploads'
-    frames are back in ``_datasets`` by now (``persistence.restore_state``
-    restores them first), and an annotation on a trial only one dataset has is
-    that dataset's. An entry no upload claims (one on a built-in or public
-    corpus, which is not in memory to ask) waits in :data:`UNASSIGNED_KEY` for
-    the first real dataset the session opens — the one the manifest had
-    selected, unless a link names another. Nothing is dropped, and the next save
-    writes everything back per dataset, so the conversion happens once.
+    The ``unassigned`` records, which no dataset owned when they were saved,
+    go first to every upload whose trials include them — the uploads' frames
+    are back in ``_datasets`` by now (``persistence.restore_state`` restores
+    them first), and an annotation on a trial only one dataset has is that
+    dataset's. An entry no upload claims (one on a built-in or public corpus,
+    which is not in memory to ask) waits in :data:`UNASSIGNED_KEY` for the
+    first real dataset the session opens — the one the manifest had selected,
+    unless a link names another. Nothing is dropped, and the next save writes
+    everything back per dataset.
     """
-    if isinstance(payload, list):
-        datasets, unassigned = {}, payload
-    elif isinstance(payload, dict):
+    if isinstance(payload, dict):
         datasets = payload.get("datasets")
         datasets = datasets if isinstance(datasets, dict) else {}
         unassigned = payload.get("unassigned") or []
@@ -912,19 +884,19 @@ def restore_payload(session: Session, payload: object) -> int:
         file_under(name, entries)
         restored += len(entries)
 
-    legacy = records_to_store(_valid_records(unassigned))
-    if legacy:
+    orphans = records_to_store(_valid_records(unassigned))
+    if orphans:
         claimed: set[Key] = set()
         uploads = session.get("_datasets")
         for name, entry in (uploads if isinstance(uploads, dict) else {}).items():
             trials = upload_trials(entry)
-            mine = {k: e for k, e in legacy.items() if _trial_of(k) in trials}
+            mine = {k: e for k, e in orphans.items() if _trial_of(k) in trials}
             if mine:
                 file_under(str(name), mine)
                 claimed.update(mine)
-        rest = {k: e for k, e in legacy.items() if k not in claimed}
+        rest = {k: e for k, e in orphans.items() if k not in claimed}
         _set_unassigned(session, {**rest, **_unassigned(session)})
-        restored += len(legacy)
+        restored += len(orphans)
     session[ANNOTATIONS_STATE_KEY] = live
     if store:
         STORE.write(session, store)
@@ -934,9 +906,7 @@ def restore_payload(session: Session, payload: object) -> int:
 
 
 def payload_count(payload: object) -> int:
-    """How many annotations a cached ``annotations`` value holds, either shape."""
-    if isinstance(payload, list):
-        return len(payload)
+    """How many annotations a cached ``annotations`` value holds."""
     if not isinstance(payload, dict):
         return 0
     datasets = payload.get("datasets")

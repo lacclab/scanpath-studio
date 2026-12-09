@@ -142,7 +142,7 @@ def test_ui_param_alone_is_not_a_link():
     assert not ui_mode.has_link_params({"ui": "essentials"})
     assert not ui_mode.has_link_params({"ui": "essentials", "v": "2"})
     assert not ui_mode.has_link_params({"v": "2"})
-    assert ui_mode.has_link_params({"ui": "essentials", "trial": "3"})
+    assert ui_mode.has_link_params({"ui": "essentials", "trial_id": "t3"})
     assert not ui_mode.has_link_params({})
 
 
@@ -1000,8 +1000,8 @@ def test_advanced_session_keeps_the_static_start():
     [
         ({}, False, True),
         ({"ui": "essentials"}, False, True),
-        ({"trial": "3"}, False, False),
-        ({"ui": "essentials", "trial": "3"}, False, False),
+        ({"trial_id": "t3"}, False, False),
+        ({"ui": "essentials", "trial_id": "t3"}, False, False),
         ({}, True, False),
     ],
 )

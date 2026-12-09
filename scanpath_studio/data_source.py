@@ -26,16 +26,12 @@ from .constants import (
     onestop_regime_for_choice,
 )
 from .data import (
-    STIMULUS_WORDS_FLAG,
     adopt_source,
-    assign_derived,
     empty_fixations_frame,
     empty_words_frame,
-    frame_fingerprint,
     load_onestop_server_bundle,
     load_sample_data,
     normalized_sample_raw_gaze,
-    repair_stranded_stimulus_words,
     stamp_source,
 )
 from .experimental_setup import Provenance, SetupSnapshot
@@ -133,28 +129,8 @@ class Stored:
     name: str
 
     def load(self) -> dict[str, Any]:
-        """Open saved tables, repairing an old placeholder reader once per revision."""
-        store = st.session_state["_datasets"]
-        entry = store[self.name]
-        words = entry["words"]
-        if isinstance(words, pd.DataFrame) and STIMULUS_WORDS_FLAG in words.columns:
-            failed = st.session_state.setdefault("_data39_repair_failed", {})
-            version = frame_fingerprint(words)
-            if failed.get(self.name) != version:
-                repaired = repair_stranded_stimulus_words(words, entry["fixations"])
-                if repaired is None:
-                    failed[self.name] = version
-                else:
-                    assign_derived(
-                        repaired, "repair_stranded", (words, entry["fixations"])
-                    )
-                    entry = store[self.name] = {
-                        **entry,
-                        "words": repaired[0],
-                        "fixations": repaired[1],
-                    }
-                    failed.pop(self.name, None)
-        return entry
+        """The saved tables of this dataset."""
+        return st.session_state["_datasets"][self.name]
 
 
 DataSource = (

@@ -7,8 +7,7 @@ fixed scale (√ by default, EyeLink Data Viewer's convention of an absolute
 mapping) maps one duration range onto the size range for every figure. These
 tests pin that: same duration → same size across trials whose durations differ
 widely, across comparison sides, replay frames and bulk exports; clamping; the
-key; and the migration that keeps links and settings files from older
-versions on the relative scale.
+key; and how links, design files and the recovery cache carry the scale.
 """
 
 from __future__ import annotations
@@ -33,7 +32,6 @@ from scanpath_studio.figure_style import (
     DEFAULT_MARKER_SIZE_SCALE,
 )
 from scanpath_studio.plots import _compute_marker_sizes
-from scanpath_studio.url_state import PLOT_CONFIG_SCHEMA, _migrate_plot_config
 
 LO_SIZE, HI_SIZE = DEFAULT_MARKER_SIZE_RANGE
 
@@ -408,47 +406,23 @@ def test_the_illustration_stamp_sits_above_the_key(sample, contrasting_trials):
 # ---------------------------------------------------------------------------
 
 
-def test_an_older_settings_file_keeps_the_relative_scale():
-    old = {"schema": 4, "sizing": {"marker_size_range": [8, 24]}, "layers": {}}
-    migrated, note = _migrate_plot_config(old)
-    assert note is None
-    assert migrated["schema"] == PLOT_CONFIG_SCHEMA
-    assert migrated["sizing"]["marker_size_scale"] == "relative"
-    assert "marker_size_scale" not in old["sizing"]  # the caller's dict is untouched
-    # A schema-1 file walks the whole chain to the same answer.
-    v1, _ = _migrate_plot_config({"sizing": {"marker_size_range": [8, 24]}})
-    assert v1["sizing"]["marker_size_scale"] == "relative"
-
-
-def test_the_migration_leaves_current_and_annotation_only_files_alone():
-    current = {"schema": 5, "sizing": {"marker_size_scale": "log"}}
-    assert _migrate_plot_config(current)[0]["sizing"]["marker_size_scale"] == "log"
-    notes_only = {"schema": 4, "annotations": []}
-    assert "sizing" not in _migrate_plot_config(notes_only)[0]
-
-
-def test_a_design_file_from_before_the_scale_keeps_the_relative_scale():
+def test_a_design_file_is_read_as_written_and_an_older_one_refused():
     from scanpath_studio import presets
+    from scanpath_studio.documents import DocumentError
 
-    old = json.dumps(
-        {
-            "kind": presets.DESIGNS_FILE_KIND,
-            "schema": 1,
-            "designs": {
-                "Paper": {"global_show_fixations": True},
-                "Chosen": {"global_marker_size_scale": "log"},
-            },
-        }
-    )
-    designs = presets.designs_from_json(old)
-    assert designs["Paper"]["global_marker_size_scale"] == "relative"
-    assert designs["Chosen"]["global_marker_size_scale"] == "log"
-    # A current file is read as written: a design saved now carries the key.
     current = presets.designs_to_json({"New": {"global_show_fixations": True}})
     assert json.loads(current)["schema"] == presets.DESIGNS_FILE_SCHEMA == 2
     assert presets.designs_from_json(current) == {
         "New": {"global_show_fixations": True}
     }
+    designs = {"Paper": {"global_show_fixations": True}}
+    for envelope in ({"schema": 1}, {}):
+        old = json.dumps(
+            {"kind": presets.DESIGNS_FILE_KIND, **envelope, "designs": designs}
+        )
+        with pytest.raises(DocumentError) as refused:
+            presets.designs_from_json(old)
+        assert refused.value.older is ("schema" in envelope)
 
 
 def test_a_current_sparse_design_keeps_its_scale_through_recovery(tmp_path):
@@ -465,7 +439,9 @@ def test_a_current_sparse_design_keeps_its_scale_through_recovery(tmp_path):
     assert restored[DESIGN_PRESETS] == library
 
 
-def test_a_cached_session_from_before_the_scale_keeps_the_relative_scale():
+def test_a_cached_session_without_the_scale_gets_the_current_default():
+    """A session or design saved without a scale gains none, so it opens on
+    the current default; one saved with a scale keeps it."""
     from scanpath_studio.persistence import _restorable_session
     from scanpath_studio.session_keys import DESIGN_PRESETS
 
@@ -475,18 +451,13 @@ def test_a_cached_session_from_before_the_scale_keeps_the_relative_scale():
             DESIGN_PRESETS: {"Old": {"global_show_heatmap": True}},
         }
     )
-    assert restored["global_marker_size_scale"] == "relative"
-    assert restored[DESIGN_PRESETS]["Old"]["global_marker_size_scale"] == "relative"
-    # A session saved since carries its own scale; one with no plot settings
-    # gains none.
+    assert "global_marker_size_scale" not in restored
+    assert restored[DESIGN_PRESETS] == {"Old": {"global_show_heatmap": True}}
     assert (
-        _restorable_session({"global_marker_size_scale": "sqrt"})[
+        _restorable_session({"global_marker_size_scale": "log"})[
             "global_marker_size_scale"
         ]
-        == "sqrt"
-    )
-    assert "global_marker_size_scale" not in _restorable_session(
-        {"main_nav": "scanpath"}
+        == "log"
     )
 
 
@@ -516,9 +487,9 @@ def _open_link(params: dict, warnings: tuple[str, ...] = ()) -> dict:
     return at.session_state["_seen"]
 
 
-def test_a_link_that_predates_the_scale_reopens_relative():
+def test_a_link_without_the_scale_gets_the_default():
     seen = _open_link({"trial_id": "t1", "show_fixations": "1", "show_saccades": "1"})
-    assert seen["global_marker_size_scale"] == "relative"
+    assert seen["global_marker_size_scale"] is None  # left to the seeded default
 
 
 def test_a_v2_link_can_leave_the_current_scale_at_its_default():
@@ -540,14 +511,6 @@ def test_a_link_with_the_scale_reopens_on_it():
         "global_marker_duration_range": (80, 900),
         "global_duration_size_legend": False,
     }
-
-
-def test_the_size_key_toggle_alone_does_not_mark_an_old_link():
-    # `duration_size_legend` exists only alongside the scale, so a link that
-    # carries it cannot predate the scale.
-    seen = _open_link({"trial_id": "t1", "duration_size_legend": "0"})
-    assert seen["global_marker_size_scale"] is None  # the seeded default
-    assert seen["global_duration_size_legend"] is False
 
 
 def test_a_bare_trial_link_gets_the_new_default():

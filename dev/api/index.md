@@ -1736,6 +1736,8 @@ Add a dataset to the app's dataset list from a script.
 
 The tables load as load_scanpath_data and load_raw_gaze load them, and the dataset is saved where a local app keeps the datasets added with ➕ **Add dataset** (the recovery cache, see cache_status). Start the app with `scanpath-studio` and it is in the list, opened unless `select=False`. An app already open shows it once its browser tab is reloaded. The same as `scanpath-studio add`.
 
+A copy of the files the tables were read from is saved in the cache with the dataset, so ✏️ **Edit dataset** can read them again under another mapping, every column included. It never leaves the app. A dataset with any table given as a data frame, or with a `trial_parts_manifest`, keeps no copy: the editor then offers only the columns the dataset kept.
+
 It works for a local app only: the app on this computer, the desktop app, or a `scanpath-studio run` on this machine. A hosted app keeps no saved datasets.
 
 Parameters:
@@ -1975,7 +1977,7 @@ cache_status()
 
 Describe the recovery cache a local run keeps, without launching the app.
 
-A local or desktop app stores completed uploaded datasets, column mappings, view settings, saved designs, metadata tables and annotations under your cache folder, so a refresh or a restart resumes where it left off. A hosted deployment, such as the online demo, keeps none. The same information is on the app's **Data Management** page under *Saved work*, and in `scanpath-studio cache`.
+A local or desktop app stores completed uploaded datasets (with a compressed copy of the files a dataset was added from, where it keeps one), column mappings, view settings, saved designs, metadata tables and annotations under your cache folder, so a refresh or a restart resumes where it left off. A hosted deployment, such as the online demo, keeps none. The same information is on the app's **Data Management** page under *Saved work*, and in `scanpath-studio cache`.
 
 | Key                                              | What it holds                                                                                                                                |
 | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |

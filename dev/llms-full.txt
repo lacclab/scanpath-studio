@@ -743,7 +743,7 @@ The app recognizes column names from common eye-tracker exports. Check the mappi
 - Word IDs as numbers, or as text such as `w1`. Text IDs must match exactly in the Fixations and Words tables. With text IDs, the order of the rows in the Words table sets the word order.
 - Several files for one table, such as one file per trial, are stacked into one table, with each file's name in a `source_file` column. When an ID is only in the file name, use **Derive columns from text** to extract it into a column you can map. When you click **Apply**, a derived column named like an ID, such as `participant`, `trial` or `stimulus`, fills that ID field if it is empty.
 - Trial and Text IDs are matched exactly, so spell them the same way in both tables, including upper and lower case. The import screen says when they differ only in case.
-- Words tables with one box per character, as in Chinese or Japanese: turn on **Merge character boxes into word boxes**. The import screen suggests it when a word's rows are at different positions.
+- Words tables with one box per character, as in Chinese or Japanese: turn on **Merge character boxes into word boxes**. The import screen suggests it when a word's rows are at different positions. On a dataset that kept a copy of its files, **Edit dataset** can turn it on or off.
 
 ### Trials over several screens
 
@@ -860,7 +860,18 @@ To switch datasets, open **Dataset library**. Search by name or filter by source
 
 Use **Edit dataset** to change its name, column mapping, recording setup or metadata, then click **Save changes**. **Download setup file** saves the mapping, recording setup and character-box merge, so you can apply them to similar data.
 
-The editor offers only the columns kept when the dataset was added. To use a column that isn't listed, remove the dataset and add it again from its files, mapping the column or keeping it under **Extra fields to keep**.
+A dataset keeps a copy of the files it was added from, whether it was added in the app, with `add_dataset` or with `scanpath-studio add`. So the editor offers every column in them, including those not kept when it was added, and saving reads them again as they were read when the dataset was added, under the new mapping. The copy never leaves the app: exports, Share links, Share → Code and setup files never include it. The app on your computer saves it with the dataset, compressed; the hosted app holds it only while your session lasts.
+
+These datasets have no copy, so their editor offers only the columns kept when they were added:
+
+- datasets added with an earlier version of the app
+- every dataset, once an earlier version of the app has saved your work on this computer: it removes the copies it does not know
+- MultiplEYE session sets and drawn scanpaths
+- datasets added from a script with any table given as a data frame, or with a trial parts manifest, and EyeLink imports
+- a dataset whose copy could not be saved: one added in the app once the page is reloaded, and until then its editor says so; one added with `add_dataset` or `scanpath-studio add` from the start
+- a dataset whose copy was removed from the app's saved data, or whose copy the editor found damaged and dropped
+
+To use another column in one of them, remove the dataset and add it again from its files.
 
 Excel imports use the first worksheet and show its name. ID columns preserve literal labels such as `01` and `NA`. Leave a cell empty for a missing ID. On restoring a pilot setup, the wizard names files whose headers or time units differ from the saved mapping.
 
@@ -3148,6 +3159,8 @@ Add a dataset to the app's dataset list from a script.
 
 The tables load as load_scanpath_data and load_raw_gaze load them, and the dataset is saved where a local app keeps the datasets added with ➕ **Add dataset** (the recovery cache, see cache_status). Start the app with `scanpath-studio` and it is in the list, opened unless `select=False`. An app already open shows it once its browser tab is reloaded. The same as `scanpath-studio add`.
 
+A copy of the files the tables were read from is saved in the cache with the dataset, so ✏️ **Edit dataset** can read them again under another mapping, every column included. It never leaves the app. A dataset with any table given as a data frame, or with a `trial_parts_manifest`, keeps no copy: the editor then offers only the columns the dataset kept.
+
 It works for a local app only: the app on this computer, the desktop app, or a `scanpath-studio run` on this machine. A hosted app keeps no saved datasets.
 
 Parameters:
@@ -3387,7 +3400,7 @@ cache_status()
 
 Describe the recovery cache a local run keeps, without launching the app.
 
-A local or desktop app stores completed uploaded datasets, column mappings, view settings, saved designs, metadata tables and annotations under your cache folder, so a refresh or a restart resumes where it left off. A hosted deployment, such as the online demo, keeps none. The same information is on the app's **Data Management** page under *Saved work*, and in `scanpath-studio cache`.
+A local or desktop app stores completed uploaded datasets (with a compressed copy of the files a dataset was added from, where it keeps one), column mappings, view settings, saved designs, metadata tables and annotations under your cache folder, so a refresh or a restart resumes where it left off. A hosted deployment, such as the online demo, keeps none. The same information is on the app's **Data Management** page under *Saved work*, and in `scanpath-studio cache`.
 
 | Key                                              | What it holds                                                                                                                                |
 | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -4190,6 +4203,8 @@ scanpath-studio add "Pilot 3" --fixations fixations_v2.csv --replace
 
 A name that is already saved is an error unless you pass `--replace`, which swaps the dataset's tables and keeps its annotations, metadata tables, share links, description and recording setup (unless you give a new description or `--canvas`). Without `--canvas`, the app uses a screen the data records, or estimates one from the extent of the data. In Python, use add_dataset.
 
+Like **Add dataset**, `add` saves a compressed copy of your files with the dataset, so **Edit dataset** can read them again under another mapping. The copy takes space in the cache folder and never leaves the app: exports, Share links and setup files never include it. A dataset added with `--trial-parts-manifest` keeps no copy.
+
 **Positional arguments**
 
 | Option | Value  | Default  | Description                      |
@@ -4204,7 +4219,7 @@ A name that is already saved is an error unless you pass `--replace`, which swap
 | `--fixations`            | `PATH [PATH ...]`     | —       | Fixations table(s), as for render.                                                                                                                                                                                                                                                                                                                                  |
 | `--raw-gaze`             | `PATH [PATH ...]`     | —       | The Raw gaze table, as for render.                                                                                                                                                                                                                                                                                                                                  |
 | `--raw-gaze-schema`      | `JSON`                | —       | Column mapping for the `--raw-gaze` table, replacing auto-detection, in the form `--fix-schema` takes.                                                                                                                                                                                                                                                              |
-| `--trial-parts-manifest` | `PATH`                | —       | JSON manifest assigning source rows to ordered screens.                                                                                                                                                                                                                                                                                                             |
+| `--trial-parts-manifest` | `PATH`                | —       | JSON manifest assigning source rows to ordered screens. The dataset then keeps no copy of its files.                                                                                                                                                                                                                                                                |
 | `--canvas`               | `WxH`                 | —       | The recording's screen in px, e.g. 1920x1080. Without it, a screen the data records is used, else one estimated from the extent of the data; with `--replace`, the saved dataset's setup is kept.                                                                                                                                                                   |
 | `--description`          | `TEXT`                | —       | The sentence the Data Management page shows under its name.                                                                                                                                                                                                                                                                                                         |
 | `--replace`              | switch                | —       | Replace the tables of the saved dataset with this name, keeping its annotations, metadata tables, share links, and its description and recording setup unless `--description` or `--canvas` gives new ones. Without it, a name already saved is an error.                                                                                                           |
@@ -4308,7 +4323,7 @@ In Python, use write_annotations and read_annotations.
 
 ## cache
 
-A local or desktop run saves your session on your computer, so a refresh or a restart resumes where you left off. It saves uploaded datasets, column mappings, view settings, saved designs, metadata tables and annotations. `cache` shows what is stored and can delete it.
+A local or desktop run saves your session on your computer, so a refresh or a restart resumes where you left off. It saves uploaded datasets, with a compressed copy of the files a dataset was added from where it keeps one ([which keep one](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/#manage-datasets)), column mappings, view settings, saved designs, metadata tables and annotations. `cache` shows what is stored and can delete it.
 
 ```
 scanpath-studio cache            # datasets, rows, size, folder, last written
@@ -5021,7 +5036,7 @@ With the desktop app or a local install, your recordings stay on your computer a
 
 A local install (`scanpath-studio`) and the desktop app save your work on your computer, so a refresh or a restart picks up where you left off.
 
-- **What is saved:** the datasets you added, with their column mappings, your annotations, your saved designs, attached metadata tables, and your view, trial and plot settings. The bundled demo and public datasets are not copied, since they reload from their source.
+- **What is saved:** the datasets you added, with their column mappings and, for a dataset that keeps one, a compressed copy of the files it was added from, whole, columns it did not keep included ([which keep one](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/#manage-datasets)); your annotations, your saved designs, attached metadata tables, and your view, trial and plot settings. The bundled demo and public datasets are not copied, since they reload from their source.
 - **Where:** `~/.cache/scanpath-studio/session-v1` in your home folder (`C:\Users\<you>\.cache\scanpath-studio\session-v1` on Windows), or the folder set by `SCANPATH_STUDIO_STATE_DIR`. **Data Management** → **Saved work → Your session** lists the saved items. Open **Saved session details** for the folder. You can also check with `scanpath-studio cache`.
 - **How long:** until you clear it. Removing a dataset from the app removes its saved copy.
 - **To clear it:** **Clear saved session…** under **Saved session details**, or close the app and run `scanpath-studio cache --clear`.
@@ -5083,6 +5098,8 @@ Developed with AI assistance. Cross-check results before publishing.
 - Opening a large dataset you added is faster: the Share link checks the dataset's contents only once you open Share.
 - The raw gaze samples no longer get a legend entry unless you turn on Raw gaze → Legend (`--show-raw-gaze-legend`, `show_raw_gaze_legend=True`); once on, the entry stays in the replay through blinks and tracking loss.
 - The experimental similarity table under Comparisons (with `SCANPATH_EXPERIMENTAL=1`) is no longer scored again on every click, and it and the Convergence curves are kept through a filter change that leaves the readings they compare as they are; a card shows while slow scoring runs.
+- On Edit dataset, the screen size is estimated from the data only when Re-estimate is clicked, so the button is always offered for a screen saved as an estimate and no longer shows the size it would give; an estimate that matches the current screen says so.
+- Editing a dataset's column mapping now works from a copy of the files it was added from, which the app keeps with the dataset whether it was added in the app, with `add_dataset` or with `scanpath-studio add`, so every column in them can be chosen, including those not kept when it was added, and Merge character boxes into word boxes can be turned on or off; datasets added with an earlier version keep the old behaviour until added again, and running an earlier version on the same saved data removes every dataset's copy.
 
 ### Removed
 
@@ -5138,6 +5155,8 @@ Developed with AI assistance. Cross-check results before publishing.
 - The dataset table no longer recounts your added datasets each time the app restarts (one added or edited since the last restart is counted once more), and a corpus that isn't on disk no longer shows counts taken from the demo shown in its place.
 - Fixations whose X or Y column holds whole numbers (or float32 values) now load when the other axis has blanks, instead of failing with "Invalid value … for dtype 'int64'"; those fixations are placed at their word's box center, and both columns now say so.
 - The experimental Convergence curves under Comparisons (with `SCANPATH_EXPERIMENTAL=1`) now update when the selected reading's fixations change while their totals stay the same (two fixations trading places, say), instead of showing the curves of the reading before.
+- A Raw gaze table that Add dataset leaves out because its mapping is incomplete no longer leaves that mapping on the dataset.
+- A Raw gaze table uploaded on the Add dataset screen keeps IDs such as `001` as written, so its samples find the readings they belong to.
 
 ## Release v0.50.0
 

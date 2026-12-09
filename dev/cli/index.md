@@ -685,6 +685,8 @@ scanpath-studio add "Pilot 3" --fixations fixations_v2.csv --replace
 
 A name that is already saved is an error unless you pass `--replace`, which swaps the dataset's tables and keeps its annotations, metadata tables, share links, description and recording setup (unless you give a new description or `--canvas`). Without `--canvas`, the app uses a screen the data records, or estimates one from the extent of the data. In Python, use add_dataset.
 
+Like **Add dataset**, `add` saves a compressed copy of your files with the dataset, so **Edit dataset** can read them again under another mapping. The copy takes space in the cache folder and never leaves the app: exports, Share links and setup files never include it. A dataset added with `--trial-parts-manifest` keeps no copy.
+
 **Positional arguments**
 
 | Option | Value  | Default  | Description                      |
@@ -699,7 +701,7 @@ A name that is already saved is an error unless you pass `--replace`, which swap
 | `--fixations`            | `PATH [PATH ...]`     | —       | Fixations table(s), as for render.                                                                                                                                                                                                                                                                                                                                  |
 | `--raw-gaze`             | `PATH [PATH ...]`     | —       | The Raw gaze table, as for render.                                                                                                                                                                                                                                                                                                                                  |
 | `--raw-gaze-schema`      | `JSON`                | —       | Column mapping for the `--raw-gaze` table, replacing auto-detection, in the form `--fix-schema` takes.                                                                                                                                                                                                                                                              |
-| `--trial-parts-manifest` | `PATH`                | —       | JSON manifest assigning source rows to ordered screens.                                                                                                                                                                                                                                                                                                             |
+| `--trial-parts-manifest` | `PATH`                | —       | JSON manifest assigning source rows to ordered screens. The dataset then keeps no copy of its files.                                                                                                                                                                                                                                                                |
 | `--canvas`               | `WxH`                 | —       | The recording's screen in px, e.g. 1920x1080. Without it, a screen the data records is used, else one estimated from the extent of the data; with `--replace`, the saved dataset's setup is kept.                                                                                                                                                                   |
 | `--description`          | `TEXT`                | —       | The sentence the Data Management page shows under its name.                                                                                                                                                                                                                                                                                                         |
 | `--replace`              | switch                | —       | Replace the tables of the saved dataset with this name, keeping its annotations, metadata tables, share links, and its description and recording setup unless `--description` or `--canvas` gives new ones. Without it, a name already saved is an error.                                                                                                           |
@@ -803,7 +805,7 @@ In Python, use write_annotations and read_annotations.
 
 ## cache
 
-A local or desktop run saves your session on your computer, so a refresh or a restart resumes where you left off. It saves uploaded datasets, column mappings, view settings, saved designs, metadata tables and annotations. `cache` shows what is stored and can delete it.
+A local or desktop run saves your session on your computer, so a refresh or a restart resumes where you left off. It saves uploaded datasets, with a compressed copy of the files a dataset was added from where it keeps one ([which keep one](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/#manage-datasets)), column mappings, view settings, saved designs, metadata tables and annotations. `cache` shows what is stored and can delete it.
 
 ```
 scanpath-studio cache            # datasets, rows, size, folder, last written

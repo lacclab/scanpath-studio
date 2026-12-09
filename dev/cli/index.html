@@ -5873,6 +5873,11 @@ links, description and recording setup (unless you give a new description or
 <code>--canvas</code>). Without <code>--canvas</code>, the app uses a screen the data records, or
 estimates one from the extent of the data. In Python, use
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;add_dataset&lt;/span&gt;" href="../api/#scanpath_studio.api.add_dataset"><code>add_dataset</code></a>.</p>
+<p>Like <strong>Add dataset</strong>, <code>add</code> saves a compressed copy of your files with the
+dataset, so <strong>Edit dataset</strong> can read them again under another mapping. The
+copy takes space in the cache folder and never leaves the app: exports, Share
+links and setup files never include it. A dataset added with
+<code>--trial-parts-manifest</code> keeps no copy.</p>
 <p><strong>Positional arguments</strong></p>
 <div class="sps-reference-table sps-flag-table">
 <table>
@@ -5934,7 +5939,7 @@ estimates one from the extent of the data. In Python, use
 <td><code>--trial-parts-manifest</code></td>
 <td><code>PATH</code></td>
 <td>—</td>
-<td>JSON manifest assigning source rows to ordered screens.</td>
+<td>JSON manifest assigning source rows to ordered screens. The dataset then keeps no copy of its files.</td>
 </tr>
 <tr>
 <td><code>--canvas</code></td>
@@ -6245,7 +6250,9 @@ and left out. If the app is open, reload its browser tab to see the new ones.</p
 </div>
 <h2 id="cache">cache<a class="headerlink" href="#cache" title="Permanent link">&para;</a></h2>
 <p>A local or desktop run saves your session on your computer, so a refresh or a
-restart resumes where you left off. It saves uploaded datasets, column
+restart resumes where you left off. It saves uploaded datasets, with a
+compressed copy of the files a dataset was added from where it keeps one
+(<a href="../guides/loading-data/#manage-datasets">which keep one</a>), column
 mappings, view settings, saved designs, metadata tables and annotations.
 <code>cache</code> shows what is stored and can delete it.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>scanpath-studio<span class="w"> </span>cache<span class="w">            </span><span class="c1"># datasets, rows, size, folder, last written</span>

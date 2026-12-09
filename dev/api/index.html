@@ -10671,6 +10671,11 @@ dataset</strong> (the recovery cache, see
 <code>scanpath-studio</code> and it is in the list, opened unless <code>select=False</code>. An
 app already open shows it once its browser tab is reloaded. The same as
 <code>scanpath-studio add</code>.</p>
+<p>A copy of the files the tables were read from is saved in the cache with the
+dataset, so ✏️ <strong>Edit dataset</strong> can read them again under another mapping,
+every column included. It never leaves the app. A dataset with any table
+given as a data frame, or with a <code>trial_parts_manifest</code>, keeps no copy:
+the editor then offers only the columns the dataset kept.</p>
 <p>It works for a local app only: the app on this computer, the desktop app, or a
 <code>scanpath-studio run</code> on this machine. A hosted app keeps no saved datasets.</p>
 
@@ -11582,7 +11587,8 @@ trial). Empty when every reading was found.</p>
     <div class="doc doc-contents first">
 
         <p>Describe the recovery cache a local run keeps, without launching the app.</p>
-<p>A local or desktop app stores completed uploaded datasets, column mappings, view
+<p>A local or desktop app stores completed uploaded datasets (with a compressed copy of
+the files a dataset was added from, where it keeps one), column mappings, view
 settings, saved designs, metadata tables and annotations under your cache folder, so
 a refresh or a restart resumes where it left off. A hosted deployment, such as the
 online demo, keeps none. The same information is on the app's <strong>Data Management</strong>

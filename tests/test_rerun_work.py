@@ -494,3 +494,44 @@ def test_the_counts_of_a_dataset_without_a_copy_stay_asked_for(tmp_path, monkeyp
     assert tabs._PREVIEW_CENSUS_KEY in at.session_state
     # The request names a mapping, not the dataset: it ends with the edit.
     assert tabs._PREVIEW_CENSUS_KEY not in _cancelled(at).session_state
+
+
+def _restored_study(monkeypatch, root: Path) -> dict:
+    """The demo added as the dataset ``study`` (`api.add_dataset`), as the
+    next session restores it."""
+    samples = Path(api.__file__).parent / "sample_data"
+    monkeypatch.setenv(persistence.STATE_DIR_ENV_VAR, str(root))
+    monkeypatch.setenv(persistence.PERSIST_ENV_VAR, "1")
+    api.add_dataset("study", samples / "ia.csv", samples / "fixations.csv")
+    session: dict = {}
+    assert persistence.restore_state(session, root)
+    monkeypatch.setenv(persistence.PERSIST_ENV_VAR, "0")
+    return session
+
+
+@pytest.mark.timeout(300)
+@pytest.mark.parametrize("view", ["scanpath", "corpus · Overview", "data · Overview"])
+def test_a_restored_dataset_is_never_hashed(view, tmp_path, monkeypatch):
+    """A stored dataset's tables are named by the files they were read from:
+    neither its first run in a new session nor a rerun hashes them, or any
+    frame larger than a trial."""
+    session = _restored_study(monkeypatch, tmp_path / "cache")
+    stored = session["_datasets"]["study"]
+    tables = {id(stored[k]) for k in ("words", "fixations")}
+    hashed: dict[int, int] = {}
+    real = data._compute_frame_fingerprint
+
+    def counted(frame):
+        hashed[id(frame)] = len(frame)
+        return real(frame)
+
+    monkeypatch.setattr(data, "_compute_frame_fingerprint", counted)
+    page, state = VIEWS[view][:2]
+    at = _drawn(page, {**session, **state, "data_source_choice": "study"})
+    sizes = _hashed_and_grouped(monkeypatch)
+    at.run()
+    assert not at.exception, at.exception
+    assert at.session_state["_datasets"]["study"]["words"] is stored["words"]
+    assert not tables & set(hashed), "a restored table was hashed"
+    assert max(hashed.values(), default=0) <= TRIAL_ROWS, sorted(hashed.values())
+    _assert_nothing_large(sizes)

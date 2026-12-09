@@ -82,6 +82,7 @@ from .data import (
     adopt_source,
     aggregate_char_boxes,
     assign_derived,
+    assign_new,
     canvas_geometry_frames,
     categorize_columns,
     compute_canvas_size,
@@ -624,6 +625,11 @@ def _finalize_wizard_dataset() -> None:
         st.session_state,
         ds_name,
         dataset_credit.form_credit(st.session_state, "wizard_credit"),
+    )
+    # The conversion's cache slot names these tables; one whose build was
+    # superseded before it published gets a name of its own.
+    assign_new(
+        tuple(payload.get(k) for k in ("words", "fixations", "raw_gaze")), "added"
     )
     store[ds_name] = payload
     # The dataset holds its raw gaze now; kept in the wizard's slot too, it

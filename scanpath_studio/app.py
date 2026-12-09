@@ -190,6 +190,7 @@ from scanpath_studio.data import (
     ReadPlan,
     adopt_source,
     assign_derived,
+    assign_new,
     clear_frame_cache,
     compute_canvas_size,
     count_trials,
@@ -241,7 +242,6 @@ from scanpath_studio.data import (
     validate_fix_schema,
     validate_raw_gaze_schema,
     validate_word_schema,
-    vouch_for_frames,
     zip_member_split,
 )
 from scanpath_studio.data_fields import TableKind
@@ -292,6 +292,7 @@ from scanpath_studio.persistence import (
     clear_local_state,
     clear_saved_work,
     consume_restore_skipped,
+    counts_key,
     discard_failed_dataset,
     discard_failed_metadata,
     failed_datasets,
@@ -4962,6 +4963,7 @@ def _save_authored_dataset(
         requested += " (saved)"
     source = st.session_state.get("data_source_choice")
     stored = st.session_state.setdefault("_datasets", {})
+    assign_new(tuple(payload.get(k) for k in ("words", "fixations")), "drawing")
     if _stored_authoring(source) and not as_copy:
         name = source
         previous = stored[name]
@@ -5278,19 +5280,8 @@ def _counts_key(
     fixations: pd.DataFrame | None,
     raw_gaze: pd.DataFrame | None,
 ) -> list:
-    """What a counts entry is remembered under, spelled as JSON spells it so an
-    entry read back from the recovery cache still matches.
-
-    The frames' fingerprints, the counts' version, and the exact build of the
-    app and of pandas: an assigned fingerprint names a frame by how this build
-    made it (`data.assign_derived`), so another build may make other rows
-    under the same name.
-    """
-    from scanpath_studio import __version__
-
-    fingerprints = [frame_fingerprint(f) for f in (words, fixations, raw_gaze)]
-    key = [*fingerprints, _COUNTS_VERSION, __version__, pd.__version__]
-    return json.loads(json.dumps(key, default=str))
+    """What these frames' counts are remembered under (`persistence.counts_key`)."""
+    return counts_key(frame_fingerprint(f) for f in (words, fixations, raw_gaze))
 
 
 def remembered_dataset_counts(
@@ -5338,11 +5329,6 @@ def forget_dataset_counts(keep: set | None = None) -> None:
     store = _counts_store()
     for token in [t for t in store if keep is None or t not in keep]:
         store.pop(token, None)
-
-
-#: Part of every remembered count's key: bump it when :func:`_dataset_counts`
-#: counts differently, so counts remembered in a saved session are recomputed.
-_COUNTS_VERSION = 2
 
 
 @st.cache_data(show_spinner=False)
@@ -9143,15 +9129,6 @@ def _run_app() -> None:
     from .publication_ui import apply_pending
 
     apply_pending()
-    # Every stored dataset's tables, open or not — the Data page counts
-    # them all — are held run after run and never written into, so each is
-    # hashed once rather than on every rerun, however it entered the store
-    # (the wizard, ✏️ Edit dataset, the recovery cache, a repair).
-    for stored in (st.session_state.get("_datasets") or {}).values():
-        if isinstance(stored, dict):
-            vouch_for_frames(
-                tuple(stored.get(t) for t in ("words", "fixations", "raw_gaze"))
-            )
     st.session_state[_PLACEHOLDER_SHOWN_KEY] = False
     # The missing-corpus note describes the run that wrote it. It is consumed
     # later in that run, but a run that leaves before then — a mapping the demo

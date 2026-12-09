@@ -375,6 +375,112 @@ class TestDerivedFingerprints:
         assert isinstance(data_module.frame_fingerprint(out[0]), data_module.Hashed)
 
 
+def _assert_named(entry: dict) -> None:
+    """Every table of the dataset ``entry`` is known by an assigned name, so
+    no run ever hashes it."""
+    for table in ("words", "fixations", "raw_gaze"):
+        frame = entry.get(table)
+        if isinstance(frame, pd.DataFrame) and not frame.empty:
+            name = data_module.frame_fingerprint(frame)
+            assert isinstance(name, data_module.Assigned), f"{table}: {name}"
+
+
+class TestEveryWayIntoTheStoreNamesItsTables:
+    """However a dataset's tables reach `_datasets`, they arrive named, so a
+    session holding the dataset never hashes them."""
+
+    def test_adding_a_dataset(self, monkeypatch):
+        from tests.conftest import answer_setup_step
+        from tests.test_apptest import TestSetupWizard, _make_apptest
+
+        app = TestSetupWizard._inject(monkeypatch)
+        at = _make_apptest()
+        at.session_state["data_source_choice"] = app.UPLOAD_CHOICE
+        answer_setup_step(at)
+        at.run(timeout=60)
+        next(b for b in at.button if b.key == "wizard_finalize").click()
+        at.run(timeout=60)
+        assert not at.exception, at.exception
+        _assert_named(
+            at.session_state["_datasets"][at.session_state["data_source_choice"]]
+        )
+
+    def test_saving_a_drawing(self, monkeypatch):
+        from scanpath_studio import app, wizard
+        from scanpath_studio.authoring import authoring_json, layout_text, sample_draft
+        from tests.test_dataset_lifecycle import _FakeSt
+
+        session: dict = {"data_source_choice": app.AUTHOR_CHOICE}
+        monkeypatch.setattr(app, "st", _FakeSt(session))
+        monkeypatch.setattr(wizard, "st", _FakeSt(session))
+        text, layout, events = sample_draft()
+        app._save_authored_dataset(
+            "Pilot",
+            {
+                "words": layout_text(text, **layout),
+                "fixations": pd.DataFrame({"duration_ms": [200]}),
+                "authoring": authoring_json(text, events, layout=layout),
+                "setup": {"canvas_width": 800, "canvas_height": 400},
+            },
+        )
+        _assert_named(session["_datasets"][session["_pending_source_choice"]])
+
+    def test_saving_a_new_mapping(self):
+        from tests.test_remap import TestStimulusLevelWordsRemap as Remap
+
+        entry, pending = Remap()._entry_and_pending(*Remap()._stored())
+        pending["fixations"] = {**pending["fixations"], "x": "y"}
+        problems, saved = Remap._apply(entry, pending)
+        assert not problems and saved["fixations"] is not entry["fixations"]
+        _assert_named(saved)
+
+    def test_saving_a_mapping_read_from_the_kept_files(self):
+        from tests.test_remap import TestEditingADatasetThatKeptItsUpload as Kept
+
+        raw_w, raw_f = Kept._raw()
+        entry = Kept()._entry(words=raw_w, fixations=raw_f)
+        fixations = {**Kept._FIXATIONS, "duration": "dur_alt"}
+        problems, saved = Kept._apply(entry, {"fixations": fixations})
+        assert not problems and saved["fixations"] is not entry["fixations"]
+        _assert_named(saved)
+
+    def test_saving_with_a_table_added(self):
+        from tests.test_remap import TestEditingADatasetThatKeptItsUpload as Kept
+
+        raw_w, raw_f = Kept._raw()
+        problems, saved = Kept._apply(
+            Kept()._entry(words=raw_w),
+            {"words": Kept._WORDS, "fixations": Kept._FIXATIONS},
+            added=["fixations"],
+            raws={"fixations": raw_f},
+        )
+        assert not problems and not saved["fixations"].empty
+        _assert_named(saved)
+
+    def test_repairing_a_stranded_dataset(self, monkeypatch):
+        from scanpath_studio import data_source
+        from tests.test_remap import TestStimulusLevelWordsRemap as Remap
+
+        _healthy, broken, fixations = Remap()._stranded()
+        # Named as a restore names them; a table the repair keeps keeps its name.
+        data_module.assign_fingerprint(broken, ("stored", "words"))
+        data_module.assign_fingerprint(fixations, ("stored", "fixations"))
+        session = {"_datasets": {"study": {"words": broken, "fixations": fixations}}}
+        monkeypatch.setattr(data_source.st, "session_state", session)
+        repaired = data_source.Stored("study").load()
+        assert repaired["words"] is not broken
+        _assert_named(repaired)
+
+    def test_restoring_a_dataset(self, tmp_path):
+        from scanpath_studio import persistence
+        from tests.test_persistence import _dataset
+
+        assert persistence.save_state({"_datasets": {"study": _dataset()}}, tmp_path)
+        session: dict = {}
+        assert persistence.restore_state(session, tmp_path)
+        _assert_named(session["_datasets"]["study"])
+
+
 @pytest.mark.timeout(_THREAD_TEST_TIMEOUT)
 class TestSharedBuild:
     """A rerun joins a build already in flight instead of starting one.

@@ -254,6 +254,7 @@ from scanpath_studio.data import (
     aggregate_char_boxes,
     assign_derived,
     assign_fingerprint,
+    assign_new,
     brought_reading_measures,
     carries_mapped_text,
     coerce_bool_or_na,
@@ -16114,6 +16115,11 @@ def _apply_remap() -> None:
     setup_payload = st.session_state.get("_remap_pending_setup")
     if isinstance(setup_payload, dict):
         new_entry["setup"] = dict(setup_payload)
+    # A table the save made is named once, so it is never hashed; one it kept
+    # keeps its name.
+    assign_new(
+        tuple(new_entry.get(k) for k in ("words", "fixations", "raw_gaze")), "edited"
+    )
     st.session_state["_datasets"][name] = new_entry
     if isinstance(setup_payload, dict):
         from scanpath_studio.app import _apply_dataset_values, upload_setup_values

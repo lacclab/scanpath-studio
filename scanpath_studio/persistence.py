@@ -48,7 +48,7 @@ import secrets
 import tempfile
 import threading
 import time
-from collections.abc import Callable, MutableMapping
+from collections.abc import Callable, Iterable, MutableMapping
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
@@ -1039,7 +1039,9 @@ def _publish_state(
             # session state, not a frame on disk.
             counts = session.get(DATASET_COUNTS_STORE_KEY)
             if isinstance(counts, dict) and counts:
-                manifest["dataset_counts"] = _json_safe(counts)
+                manifest["dataset_counts"] = _json_safe(
+                    _counts_as_restored(session, root, manifest["datasets"], counts)
+                )
             encoded = json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2)
             # The commit point: before this rename the old manifest is the
             # cache, after it the new one is.
@@ -1079,6 +1081,70 @@ def _publish_state(
         )
         session[_SWEPT_KEY] = True
         return True
+
+
+#: Part of every remembered count's key: bump it when `app._dataset_counts`
+#: counts differently, so counts remembered in a saved session are recomputed.
+COUNTS_VERSION = 2
+
+
+def counts_key(fingerprints: Iterable) -> list:
+    """What the dataset table remembers a dataset's counts under, for frames
+    with these fingerprints (`data.frame_fingerprint`), spelled as JSON spells
+    it so an entry read back from the recovery cache still matches.
+
+    The fingerprints, the counts' version, and the exact build of the app and
+    of pandas: an assigned fingerprint names a frame by how this build made it
+    (`data.assign_derived`), so another build may make other rows under the
+    same name.
+    """
+    from . import __version__
+
+    key = [*fingerprints, COUNTS_VERSION, __version__, pd.__version__]
+    return json.loads(json.dumps(key, default=str))
+
+
+def _counts_as_restored(
+    session: MutableMapping[str, Any], root: Path, entries: dict, counts: dict
+) -> dict:
+    """``counts`` as the next session finds them: each stored dataset's under
+    the key its frames have once read back from its manifest entry in
+    ``entries``, while its key is still that of the frames in memory.
+
+    A dataset just added or edited is named by how this session made it, and
+    read back by its files (:func:`_stored_versions`); keyed as it is in
+    memory, its counts would be taken again after the first restart. The
+    session's own counts stay keyed on the frames it holds.
+    """
+    from .data import Assigned, frame_fingerprint
+
+    live = session.get("_datasets") or {}
+    restored = dict(counts)
+    for name, remembered in counts.items():
+        payload, entry = live.get(name), entries.get(name)
+        if not (
+            isinstance(payload, dict)
+            and isinstance(entry, dict)
+            and isinstance(remembered, dict)
+        ):
+            continue
+        frames = [payload.get(frame_key) for frame_key in _FRAME_KEYS]
+        if remembered.get("key") != counts_key(map(frame_fingerprint, frames)):
+            continue
+        versions = _stored_versions(root, entry)
+        restored[name] = {
+            **remembered,
+            "key": counts_key(
+                # A frame not written restores empty (`_read_dataset`).
+                Assigned(versions[frame_key])
+                if frame_key in versions
+                and isinstance(frame, pd.DataFrame)
+                and not frame.empty
+                else frame_fingerprint(frame if frame_key in versions else None)
+                for frame_key, frame in zip(_FRAME_KEYS, frames, strict=True)
+            ),
+        }
+    return restored
 
 
 def _manifest_references(root: Path, manifest: Any) -> set[str]:
@@ -1376,26 +1442,64 @@ def _frame_path(root: Path, relative: Any) -> Path:
 
 
 def _read_dataset(root: Path, entry: Any) -> dict:
-    """One stored dataset's payload, frames read — or the exception that stopped it."""
+    """One stored dataset's payload, frames read and named by the files they
+    were read from (:func:`_stored_versions`) — or the exception that stopped it.
+    """
+    from .data import assign_fingerprint
+
     entry = _as_mapping(entry)
     payload = dict(_as_mapping(entry.get("metadata", {})))
+    versions = _stored_versions(root, entry)
     for frame_key, relative in _as_mapping(entry.get("frames", {})).items():
         payload[frame_key] = pd.read_parquet(_frame_path(root, relative))
     for frame_key in _FRAME_KEYS:
         payload.setdefault(frame_key, pd.DataFrame())
     if (kept := _read_kept(root, entry.get("sources"))) is not None:
         payload[KEPT_UPLOAD_KEY] = kept
-    # Older imports assigned a screen-local row count to this clock when the
-    # user mapped no screen onset. The saved mapping identifies those counts.
-    schema = (payload.get("schemas") or {}).get("fixations")
     fixations = payload["fixations"]
-    if (
-        isinstance(schema, dict)
-        and not schema.get("screen_timestamp")
-        and "screen_timestamp_ms" in fixations
-    ):
+    if _drops_screen_clock(payload) and "screen_timestamp_ms" in fixations:
         payload["fixations"] = fixations.drop(columns="screen_timestamp_ms")
+    for frame_key, version in versions.items():
+        assign_fingerprint(payload[frame_key], version)
     return payload
+
+
+def _drops_screen_clock(metadata: dict) -> bool:
+    """Whether a restore drops the fixations' ``screen_timestamp_ms``: older
+    imports assigned a screen-local row count to this clock when the user
+    mapped no screen onset, and the saved mapping identifies those counts."""
+    schema = (metadata.get("schemas") or {}).get("fixations")
+    return isinstance(schema, dict) and not schema.get("screen_timestamp")
+
+
+def _stored_versions(root: Path, entry: dict) -> dict[str, tuple]:
+    """The ID of each frame :func:`_read_dataset` reads for ``entry``, by what
+    decides it: the file's resolved path, ``st_mtime_ns`` and size, whether
+    the read drops the fixations' legacy clock, and the Parquet reader's
+    version, since the ID outlives this process in a remembered count's key.
+
+    A save writes a changed dataset's frames to files under fresh names,
+    never into a file a manifest names, and keeps an unchanged dataset's entry
+    and files (:func:`_manifest_for`), so the ID changes exactly when the frame
+    does, and every session restoring one manifest gives a frame the same one.
+    """
+    import pyarrow
+
+    clock = _drops_screen_clock(_as_mapping(entry.get("metadata", {})))
+    versions = {}
+    for frame_key, relative in _as_mapping(entry.get("frames", {})).items():
+        path = _frame_path(root, relative)
+        stat = path.stat()
+        parts = (
+            str(path),
+            stat.st_mtime_ns,
+            stat.st_size,
+            clock and frame_key == "fixations",
+            pyarrow.__version__,
+        )
+        digest = hashlib.blake2b(repr(parts).encode(), digest_size=16).hexdigest()
+        versions[frame_key] = ("stored", digest)
+    return versions
 
 
 def _read_kept(root: Path, record: object) -> KeptUpload | None:

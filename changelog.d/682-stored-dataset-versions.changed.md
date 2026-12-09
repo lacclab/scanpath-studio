@@ -1,0 +1,1 @@
+A dataset you added opens faster after a restart, because the app no longer reads through all its rows to recognize it, and the counts 📂 Available datasets shows for it are no longer taken again after the first restart.

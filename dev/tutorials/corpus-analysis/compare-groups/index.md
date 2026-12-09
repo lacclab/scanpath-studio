@@ -9,6 +9,8 @@ To compare two reading conditions in the bundled demo, use the advanced (**Adv**
 
 For a different comparison, open **Chart settings** and choose a **View**. To explore Group A on its own, turn off **Compare two groups**.
 
+The word views (**Difference word profile** and **Two-group word heatmap**) compare both groups on the same words. If the groups' participants saw different words under the same word IDs, a **Word version** menu appears, as it does in [Analyze one text](https://lacclab.github.io/scanpath-studio/dev/tutorials/corpus-analysis/analyze-one-text/index.md).
+
 For each participant, **Group means & difference** averages the words with a recorded value across all their selected trials. A trial with more measured words has more weight in that participant's mean. The group mean then gives each participant equal weight. In **Participants**, each reading contributes one mean to the summary, so the two views can give different values.
 
 A participant who read both conditions contributes to both group means. The **Standardized difference** (Cohen's d) is available only for groups with no participants in common.

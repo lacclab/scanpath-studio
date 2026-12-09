@@ -63,6 +63,7 @@
 
 ### Fixed
 
+- Corpus Analysis's per-word views no longer average readers who saw different words under one word id (answers in an order drawn per reader, feedback on the reader's own answer): Per text and the Groups word views pool one word version at a time, the most-read one unless you pick another under **Word version**, and analysis recipes record and replay that version. A recipe saved before this from such a screen replays the most-read version.
 - The sentence, trial and participant summaries are now built the same way on the Data page, in the Export bundle's analysis tables, by `scanpath-studio analyze` and by the API's `analysis_tables`, `trial_summary` and `reader_summary`. Each now carries skip and regression-in rates for words that brought no reading measures, and the Data page's summaries gain saccade sizes, regression rate and question accuracy.
 - The dataset library and the current dataset's Overview show Unknown under Participants for a dataset with no participant column, instead of counting its placeholder reader as 1.
 - The Scanpath view no longer shakes back and forth at some window sizes in browsers whose scrollbars take room (Windows, Linux, a Mac set to always show scroll bars): the page keeps its scrollbar's room, so the figure's fit no longer flips as the scrollbar comes and goes.

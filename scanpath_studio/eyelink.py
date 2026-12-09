@@ -24,7 +24,7 @@ from collections.abc import Callable, Generator, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import NamedTuple
+from typing import IO, NamedTuple, cast
 
 import numpy as np
 import pandas as pd
@@ -298,7 +298,9 @@ def _parse_asc(lines: list[str], name: str):
     with warnings.catch_warnings():
         for pattern in _QUIET_PYMOVEMENTS:
             warnings.filterwarnings("ignore", message=pattern)
-        return pm.gaze.from_asc(_DecodedLines(lines, name), events=True, messages=True)
+        # A text stream, though not a `typing.IO`, which pymovements names.
+        stream = cast("IO[str]", _DecodedLines(lines, name))
+        return pm.gaze.from_asc(stream, events=True, messages=True)
 
 
 def _scan_lines(lines: list[str]):

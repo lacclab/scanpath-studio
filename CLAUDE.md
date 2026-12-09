@@ -33,8 +33,10 @@ uv run scanpath-studio                                      # the app, on 127.0.
   `uv run --extra lint ruff format .` and `uv run --extra lint ty check` — the
   pinned versions; the ones on PATH may be older. CI's Lint job gates on all
   three, so a missed format fails the build, even for a docs-only change. New
-  code meets the complexity and typing limits in `pyproject.toml`; the debt
-  lists there only shrink.
+  code meets the complexity and typing limits in `pyproject.toml`, even inside
+  an old file; Ruff's debt entries and `ty-baseline.json` only shrink, which
+  `uv run --python 3.12 --extra lint python scripts/lint_debt.py check --base origin/main`
+  (also in the Lint job) checks.
 - **Add a changelog fragment, never edit `CHANGELOG.md`.** Each item is one
   file, `changelog.d/<issue>.<group>.md` (`341.fixed.md`; several issues join
   with `+`), or `changelog.d/<slug>.<group>.md` when there is no issue — the

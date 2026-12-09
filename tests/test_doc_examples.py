@@ -121,4 +121,4 @@ def test_the_documented_smoothed_heatmap_flags_parse():
     fragment = re.search(r"`(--heatmap-style [^`]+)`", text).group(1)
     args = cli._render_parser().parse_args(["--sample", *shlex.split(fragment)])
     assert args.heatmap_style == "smoothed"
-    assert args.heatmap_sigma == 20
+    assert args.heatmap_sigma_px == 20

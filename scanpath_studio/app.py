@@ -9140,7 +9140,7 @@ def _run_app() -> None:
     announce_start_over()
     # Apply deep-link presets BEFORE any widget renders — see _apply_url_preset
     # for the full URL schema. External tools can deep-link into this app with
-    # `?source=...&participant=...&trial=...&...` to land on a specific trial
+    # `?source=...&participant=...&trial_id=...&...` to land on a specific trial
     # with the reviewer's preferred viz settings.
     private_link = bool(
         st.query_params.get(PARAM_DATASET) and not st.query_params.get("source")

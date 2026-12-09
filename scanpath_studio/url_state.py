@@ -1995,11 +1995,9 @@ def _restore_selection(
 def _apply_url_trial_selection(combos: pd.DataFrame) -> str | None:
     """Apply a ``?trial_id=`` deep link to the trial picker — exactly once.
 
-    Unlike ``?trial=`` (a slider *index*, seeded before any widget renders in
-    ``_apply_url_preset``), ``?trial_id=`` carries the canonical trial id, so it
-    lands on the exact trial regardless of which picker mode produced the share
-    link — but it needs the built ``combos``, so it runs from ``main()`` after
-    they exist. Reuses ``_restore_selection`` (the same seeding the plot-config
+    ``?trial_id=`` carries the canonical trial id, so it lands on the exact
+    trial whichever picker mode produced the share link; it needs the built
+    ``combos``, so it runs from ``main()`` after they exist. Reuses ``_restore_selection`` (the same seeding the plot-config
     restore uses), seeding *every* selection prefix so non-first tabs land on the
     trial too (mirrors the ``_SELECTION_PREFIXES`` loop in ``_apply_url_preset``).
     The Share button emits this param; see ``_build_share_query``.

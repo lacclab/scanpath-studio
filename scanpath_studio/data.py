@@ -5685,39 +5685,6 @@ def broadcast_stimulus_words(
     return _broadcast_stimulus_words(words, fixations)[0]
 
 
-def repair_stranded_stimulus_words(
-    words: pd.DataFrame, fixations: pd.DataFrame
-) -> tuple[pd.DataFrame, pd.DataFrame] | None:
-    """Re-broadcast a stored Words table whose words were never broadcast.
-
-    A stored Words table can hold every word on the ``""`` placeholder reader
-    with the ``_stimulus_words`` flag still set (an edit saved to a dataset
-    whose Words table has no participant column), so no trial finds its boxes.
-    ``broadcast_stimulus_words`` always drops that flag, so a *stored* frame
-    that still carries it is the diagnosis, and running the broadcast it
-    missed is the repair. Returns the
-    repaired ``(words, fixations)``, or ``None`` when there is nothing to repair
-    or the frames will not harmonize (the dataset is then left as it was).
-    """
-    if not isinstance(words, pd.DataFrame) or STIMULUS_WORDS_FLAG not in words.columns:
-        return None
-    has_fixations = isinstance(fixations, pd.DataFrame) and not fixations.empty
-    try:
-        repaired, harmonized = harmonize_frames(
-            words, fixations if has_fixations else empty_fixations_frame()
-        )
-    except Exception:  # a repair must never break the load
-        _LOGGER.warning(
-            "Could not repair a stored Words table left on the placeholder "
-            "participant; press Save changes on the Edit dataset screen to retry.",
-            exc_info=True,
-        )
-        return None
-    if repaired.empty:
-        return None
-    return repaired, (harmonized if has_fixations else fixations)
-
-
 def fill_fixation_xy_from_words(
     fixations: pd.DataFrame, words: pd.DataFrame
 ) -> pd.DataFrame:

@@ -79,14 +79,13 @@ def test_compare_settings_come_in_with_the_design():
     }
 
 
-@pytest.mark.parametrize("schema", [1, presets.DESIGNS_FILE_SCHEMA])
-def test_a_design_saved_under_a_renamed_key_keeps_the_setting(schema):
+def test_a_design_saved_under_a_renamed_key_keeps_the_setting():
     """A file exported while the rail spelled a control differently from its
     option still sets that control."""
     text = json.dumps(
         {
             "kind": presets.DESIGNS_FILE_KIND,
-            "schema": schema,
+            "schema": presets.DESIGNS_FILE_SCHEMA,
             "designs": {
                 "Old": {
                     "global_marker_size_scale": "relative",

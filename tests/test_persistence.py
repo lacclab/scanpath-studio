@@ -670,29 +670,30 @@ class TestAnnotationsPerDataset:
         manifest = json.loads((tmp_path / "manifest.json").read_text("utf-8"))
         assert set(manifest["annotations"]["datasets"]) == {"A", "B"}
 
-    def test_a_flat_annotations_manifest_migrates_to_the_dataset_it_had_open(
-        self, tmp_path
-    ):
-        """A manifest's one flat annotations list names no dataset. The session it
+    def test_unassigned_annotations_go_to_the_dataset_it_had_open(self, tmp_path):
+        """A manifest's unassigned annotations name no dataset. The session it
         restores opens on the dataset the manifest had selected, which adopts
         them; the next save writes them back under that name — once."""
         import scanpath_studio.annotations as annotations_mod
 
-        legacy = {
+        manifest = {
             "schema": persistence.SCHEMA_VERSION,
             "datasets": {},
             "session": {"data_source_choice": "Bundled demo"},
-            "annotations": [
-                {
-                    "participant_id": "p1",
-                    "trial_id": "t1",
-                    "star": True,
-                    "tags": ["Review"],
-                    "note": "kept",
-                }
-            ],
+            "annotations": {
+                "datasets": {},
+                "unassigned": [
+                    {
+                        "participant_id": "p1",
+                        "trial_id": "t1",
+                        "star": True,
+                        "tags": ["Review"],
+                        "note": "kept",
+                    }
+                ],
+            },
         }
-        (tmp_path / "manifest.json").write_text(json.dumps(legacy), "utf-8")
+        (tmp_path / "manifest.json").write_text(json.dumps(manifest), "utf-8")
         assert cache_status(tmp_path)["annotations"] == 1
 
         session: dict = {}
@@ -1536,7 +1537,9 @@ class TestAMalformedCacheNeverStopsTheApp:
 
     def test_malformed_annotation_records_are_skipped(self, tmp_path):
         good = {"participant_id": "p1", "trial_id": "t1", "star": True}
-        self._write(tmp_path, self._manifest(annotations=["x", 5, good]))
+        self._write(
+            tmp_path, self._manifest(annotations={"unassigned": ["x", 5, good]})
+        )
         session = {}
         assert restore_state(session, tmp_path)
         import scanpath_studio.annotations as annotations_mod
@@ -1544,10 +1547,13 @@ class TestAMalformedCacheNeverStopsTheApp:
         annotations_mod.activate_dataset(session, "Bundled demo")
         assert list(session[ANNOTATIONS_STATE_KEY]) == [("p1", "t1")]
 
-        self._write(tmp_path, self._manifest(annotations={"a": 1}))
-        session = {}
-        assert restore_state(session, tmp_path)
-        assert session[ANNOTATIONS_STATE_KEY] == {}
+        # Neither an object of something else nor a bare list of records
+        # restores anything.
+        for stored in ({"a": 1}, [good]):
+            self._write(tmp_path, self._manifest(annotations=stored))
+            session = {}
+            assert restore_state(session, tmp_path)
+            assert session[ANNOTATIONS_STATE_KEY] == {}
 
     def test_values_a_widget_refuses_are_clamped_or_dropped(self, tmp_path):
         self._write(

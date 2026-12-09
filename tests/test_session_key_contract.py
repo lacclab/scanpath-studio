@@ -223,10 +223,12 @@ def test_plot_config_schema_version_pinned():
         f"PLOT_CONFIG_SCHEMA moved to {PLOT_CONFIG_SCHEMA} but session_keys still "
         f"pins {sk.PLOT_CONFIG_SCHEMA_VERSION}. Bumping the schema means the "
         "saved-config layout changed: register the migration in "
-        "_PLOT_CONFIG_MIGRATIONS, update PLOT_CONFIG_SCHEMA_VERSION here, and "
+        "settings_document.MIGRATIONS, update PLOT_CONFIG_SCHEMA_VERSION here, and "
         "re-check the frozen key sets below."
     )
-    gaps = [v for v in range(1, PLOT_CONFIG_SCHEMA) if v not in MIGRATIONS]
+    gaps = [
+        v for v in range(min(MIGRATIONS), PLOT_CONFIG_SCHEMA) if v not in MIGRATIONS
+    ]
     assert not gaps, (
         f"no migration registered from config schema {gaps} — a config saved by "
         "an older build can't be walked forward and loses its settings."
@@ -759,26 +761,26 @@ def _restore_config_app():
         },
         "annotations": [],
     }
+    config["experimental_setup"] = {
+        "monitor_width_mm": 597,
+        "viewing_distance_mm": 800,
+        "display_dpi": 96,
+        "stimulus_font_pt": 12,
+        "use_stimulus_font_pt": False,
+    }
+    config["illustration"] = {"label_mode": "Auto", "text": ""}
+    config["preprocessing"] = {
+        "enabled": False,
+        "discard_blink_adjacent": True,
+        "short_policy": "Off",
+        "short_threshold_ms": 80,
+        "merge_distance_chars": 1.0,
+    }
+    config["text"].update(word_hover_fields=[], fixation_hover_fields=[])
+    config["coloring"].update(heatmap_sigma_auto=True, heatmap_sigma_px=20)
     if config["schema"] == 11:
         from scanpath_studio.settings_document import pack_settings
 
-        config["experimental_setup"] = {
-            "monitor_width_mm": 597,
-            "viewing_distance_mm": 800,
-            "display_dpi": 96,
-            "stimulus_font_pt": 12,
-            "use_stimulus_font_pt": False,
-        }
-        config["illustration"] = {"label_mode": "Auto", "text": ""}
-        config["preprocessing"] = {
-            "enabled": False,
-            "discard_blink_adjacent": True,
-            "short_policy": "Off",
-            "short_threshold_ms": 80,
-            "merge_distance_chars": 1.0,
-        }
-        config["text"].update(word_hover_fields=[], fixation_hover_fields=[])
-        config["coloring"].update(heatmap_sigma_auto=True, heatmap_sigma_px=20)
         config = pack_settings(config)
     before = set(st.session_state.keys())
     applied, skipped = _restore_plot_config(config, combos, fixations)
@@ -827,21 +829,6 @@ def test_saved_config_restore_writes_frozen_state_keys(schema):
         what="session keys a saved config restores",
         where="url_state._restore_plot_config()",
     )
-
-
-def test_saved_config_from_older_schema_still_restores():
-    """A schema-1 config (no ``schema`` key) still lands the same settings.
-
-    The migration chain is the reason an old file keeps working; if it stops
-    walking forward, the settings are silently dropped rather than erroring.
-    """
-    at = AppTest.from_function(_restore_config_app)
-    at.session_state["_fix"] = _FIX_COLUMNS
-    at.session_state["_schema"] = 1
-    at.run(timeout=30)
-    assert not at.exception, at.exception
-    assert at.session_state["_skipped"] == []
-    assert sk.PLOT_CONFIG_STATE_KEYS <= set(at.session_state["_written"])
 
 
 def _setup_prov_round_trip_app():

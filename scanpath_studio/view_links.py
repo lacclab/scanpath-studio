@@ -23,7 +23,6 @@ from typing import Any
 
 from .constants import (
     BACKGROUND_PRESETS,
-    DEFAULT_MARKER_SIZE_SCALE,
     FIXATION_FLAG_CATEGORIES,
     NO_SACCADE_TYPES,
     SACCADE_CLASS_COLORS,
@@ -447,13 +446,7 @@ def link_query(
             raise ValueError("A screen belongs to a trial: pass trial= with screen=.")
         params["screen"] = view.screen
     params.update(_match_params(match, match_view))
-    state = options_state(view.settings)
-    if state:
-        # A link with layer switches and no duration scale is read as one
-        # written before the fixed scale existed (`_apply_url_preset`), so the
-        # scale always travels beside them, as Share writes it.
-        state.setdefault("global_marker_size_scale", DEFAULT_MARKER_SIZE_SCALE)
-    settings = settings_params(state)
+    settings = settings_params(options_state(view.settings))
     _check_link_values(settings)
     params.update(settings)
     if view.mode.animates:

@@ -443,15 +443,18 @@ class TestCachePayload:
         session[KEY][("p1", "t1")] = dict(STAR)
         assert set(annotations_mod.dataset_records(session)) == {"A", "B"}
 
-    def test_a_flat_list_is_adopted_by_the_dataset_opened_first(self):
-        """The one-time migration: an old manifest's records name no dataset."""
-        legacy = [
-            {"participant_id": "p1", "trial_id": "t1", "star": True},
-            "not a record",
-        ]
-        assert annotations_mod.payload_count(legacy) == 2
+    def test_unassigned_entries_are_adopted_by_the_dataset_opened_first(self):
+        """Entries saved while no dataset owned the store name no dataset."""
+        orphans = {
+            "datasets": {},
+            "unassigned": [
+                {"participant_id": "p1", "trial_id": "t1", "star": True},
+                "not a record",
+            ],
+        }
+        assert annotations_mod.payload_count(orphans) == 2
         session: dict = {}
-        assert annotations_mod.restore_payload(session, legacy) == 1
+        assert annotations_mod.restore_payload(session, orphans) == 1
         # Before any dataset opens, a save keeps them unassigned — not lost.
         assert annotations_mod.cache_payload(session)["unassigned"]
         annotations_mod.activate_dataset(session, "The one it had selected")
@@ -472,11 +475,11 @@ class TestCachePayload:
 
     def test_the_add_wizard_never_adopts_unassigned_entries(self):
         """A session that opens on the add wizard (a `?source=upload` link)
-        must not take an old cache's entries into its uncached store — the
-        first save would then write none of them."""
-        legacy = [{"participant_id": "p1", "trial_id": "t1", "star": True}]
+        must not take a cache's unassigned entries into its uncached store —
+        the first save would then write none of them."""
+        orphans = [{"participant_id": "p1", "trial_id": "t1", "star": True}]
         session: dict = {}
-        annotations_mod.restore_payload(session, legacy)
+        annotations_mod.restore_payload(session, {"unassigned": orphans})
         annotations_mod.activate_dataset(session, annotations_mod.PENDING_DATASET)
         assert _live(session) == {}
         assert annotations_mod.cache_payload(session)["unassigned"] == [
@@ -494,8 +497,8 @@ class TestCachePayload:
 
     @staticmethod
     def _restored_with_upload() -> dict:
-        """An old, flat cache restored beside upload ``U``, whose trials do
-        not include the old star — so it is the demo's (or a corpus')."""
+        """A cache with an unassigned star restored beside upload ``U``, whose
+        trials do not include it — so it is the demo's (or a corpus')."""
         import pandas as pd
 
         session: dict = {
@@ -508,8 +511,8 @@ class TestCachePayload:
                 }
             }
         }
-        legacy = [{"participant_id": "p1", "trial_id": "t1", "star": True}]
-        annotations_mod.restore_payload(session, legacy)
+        orphans = [{"participant_id": "p1", "trial_id": "t1", "star": True}]
+        annotations_mod.restore_payload(session, {"unassigned": orphans})
         return session
 
     def test_an_upload_opened_first_does_not_swallow_unassigned_entries(self):
@@ -545,9 +548,9 @@ class TestCachePayload:
         assert set(_live(session)) == {("p1", "t1")}
         assert annotations_mod.adopt_unassigned(session) == 0
 
-    def test_the_migration_gives_an_entry_to_the_uploads_whose_trials_have_it(self):
-        """Old entries go by trial membership: to every upload that has the
-        trial, and only the unclaimed rest to the first dataset opened."""
+    def test_an_unassigned_entry_goes_to_the_uploads_whose_trials_have_it(self):
+        """Unassigned entries go by trial membership: to every upload that has
+        the trial, and only the unclaimed rest to the first dataset opened."""
         import pandas as pd
 
         def upload(*pairs, trial_column="trial_id"):
@@ -562,7 +565,7 @@ class TestCachePayload:
             }
 
         note = {"star": False, "tags": [], "note": "n"}
-        legacy = [
+        orphans = [
             {"participant_id": "p1", "trial_id": "t1", **note},
             {"participant_id": "p1", "trial_id": "t1", "screen_id": "s2", **note},
             {"participant_id": "p2", "trial_id": "t2", **note},
@@ -577,7 +580,7 @@ class TestCachePayload:
                 ),
             }
         }
-        assert annotations_mod.restore_payload(session, legacy) == 5
+        assert annotations_mod.restore_payload(session, {"unassigned": orphans}) == 5
         assert set(annotations_mod.store_for(session, "U1")) == {
             ("p1", "t1"),
             ("p1", "t1", "s2"),
@@ -624,7 +627,15 @@ class TestCachePayload:
         assert annotations_mod.store_for(session, "A") == {("p1", "t1"): STAR}
 
     def test_malformed_payloads_restore_nothing(self):
-        for payload in (None, 5, "x", {"datasets": [1]}, {"datasets": {"A": "x"}}):
+        flat = [{"participant_id": "p1", "trial_id": "t1", "star": True}]
+        for payload in (
+            None,
+            5,
+            "x",
+            flat,
+            {"datasets": [1]},
+            {"datasets": {"A": "x"}},
+        ):
             session: dict = {}
             assert annotations_mod.restore_payload(session, payload) == 0
             assert session[KEY] == {}

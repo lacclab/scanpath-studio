@@ -625,9 +625,9 @@ DATASET_STORE_KEY = "_annotations_by_dataset"
 #: Which dataset :data:`ANNOTATIONS_STATE_KEY`'s store belongs to right now.
 #: Absent until the first :func:`activate_dataset`.
 OWNER_KEY = "_annotations_owner"
-#: Entries that belong to no dataset yet — an older recovery cache's (from
-#: before annotations were per dataset) that no upload's trials claimed
-#: (:func:`restore_payload`). The first *real*
+#: Entries that belong to no dataset yet — a session store saved while no
+#: dataset owned it (:func:`unassigned_records`) that no upload's trials
+#: claimed on restore (:func:`restore_payload`). The first *real*
 #: dataset activated adopts them; the add wizard's never does, since nothing
 #: of it is cached and they would be lost with it.
 UNASSIGNED_KEY = "_annotations_unassigned"
@@ -726,9 +726,10 @@ def activate_dataset(session: Session, dataset: str, *, adopt: bool = True) -> b
 def adopt_unassigned(session: Session) -> int:
     """Give the :data:`UNASSIGNED_KEY` pool to the dataset on screen; how many.
 
-    The pool holds an older cache's entries (from before annotations were per
-    dataset) that no restored upload's trials claimed (:func:`restore_payload`) — so they are on trials of a
-    built-in or public corpus, and only such a dataset may adopt them. Never
+    The pool holds restored entries that no dataset owned when they were saved
+    and that no restored upload's trials claimed (:func:`restore_payload`) — so
+    they are on trials of a built-in or public corpus, and only such a dataset
+    may adopt them. Never
     an upload (each was asked in the claim pass, and said no), and never the
     add wizard's unnamed dataset, which is not cached. The dataset's own entry
     wins a collision with an adopted one.
@@ -870,21 +871,17 @@ def restore_payload(session: Session, payload: object) -> int:
     A dataset this session already holds annotations for keeps its own — the
     restore's ``setdefault`` rule.
 
-    **The one-time migration.** An older manifest, from before annotations were
-    per dataset, stores one flat list of records naming no dataset; it is read
-    as ``unassigned``. Each
-    entry goes, first, to every upload whose trials include it — the uploads'
-    frames are back in ``_datasets`` by now (``persistence.restore_state``
-    restores them first), and an annotation on a trial only one dataset has is
-    that dataset's. An entry no upload claims (one on a built-in or public
-    corpus, which is not in memory to ask) waits in :data:`UNASSIGNED_KEY` for
-    the first real dataset the session opens — the one the manifest had
-    selected, unless a link names another. Nothing is dropped, and the next save
-    writes everything back per dataset, so the conversion happens once.
+    The ``unassigned`` records, which no dataset owned when they were saved,
+    go first to every upload whose trials include them — the uploads' frames
+    are back in ``_datasets`` by now (``persistence.restore_state`` restores
+    them first), and an annotation on a trial only one dataset has is that
+    dataset's. An entry no upload claims (one on a built-in or public corpus,
+    which is not in memory to ask) waits in :data:`UNASSIGNED_KEY` for the
+    first real dataset the session opens — the one the manifest had selected,
+    unless a link names another. Nothing is dropped, and the next save writes
+    everything back per dataset.
     """
-    if isinstance(payload, list):
-        datasets, unassigned = {}, payload
-    elif isinstance(payload, dict):
+    if isinstance(payload, dict):
         datasets = payload.get("datasets")
         datasets = datasets if isinstance(datasets, dict) else {}
         unassigned = payload.get("unassigned") or []
@@ -912,19 +909,19 @@ def restore_payload(session: Session, payload: object) -> int:
         file_under(name, entries)
         restored += len(entries)
 
-    legacy = records_to_store(_valid_records(unassigned))
-    if legacy:
+    orphans = records_to_store(_valid_records(unassigned))
+    if orphans:
         claimed: set[Key] = set()
         uploads = session.get("_datasets")
         for name, entry in (uploads if isinstance(uploads, dict) else {}).items():
             trials = upload_trials(entry)
-            mine = {k: e for k, e in legacy.items() if _trial_of(k) in trials}
+            mine = {k: e for k, e in orphans.items() if _trial_of(k) in trials}
             if mine:
                 file_under(str(name), mine)
                 claimed.update(mine)
-        rest = {k: e for k, e in legacy.items() if k not in claimed}
+        rest = {k: e for k, e in orphans.items() if k not in claimed}
         _set_unassigned(session, {**rest, **_unassigned(session)})
-        restored += len(legacy)
+        restored += len(orphans)
     session[ANNOTATIONS_STATE_KEY] = live
     if store:
         STORE.write(session, store)
@@ -934,9 +931,7 @@ def restore_payload(session: Session, payload: object) -> int:
 
 
 def payload_count(payload: object) -> int:
-    """How many annotations a cached ``annotations`` value holds, either shape."""
-    if isinstance(payload, list):
-        return len(payload)
+    """How many annotations a cached ``annotations`` value holds."""
     if not isinstance(payload, dict):
         return 0
     datasets = payload.get("datasets")

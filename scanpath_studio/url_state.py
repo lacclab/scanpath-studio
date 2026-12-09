@@ -67,7 +67,6 @@ from .constants import (
     CUSTOM_PALETTE,
     DATA_CURRENT,
     DATA_WORKSPACE_REQUEST,
-    DEFAULT_HEATMAP_SIGMA_PX,
     DEMO_CHOICE,
     FIXATION_DURATION_FLAGS,
     FIXATION_FLAG_CATEGORIES,
@@ -80,7 +79,6 @@ from .constants import (
     HEATMAP_OPACITY_BOUNDS,
     HEATMAP_SIGMA_BOUNDS,
     ICONS,
-    LEGACY_MARKER_SIZE_SCALE,
     LEGEND_ARRANGEMENTS,
     LEGEND_KIND_LABELS,
     MANUAL_SAMPLE_CHOICE,
@@ -1210,27 +1208,6 @@ def _apply_url_preset() -> str | None:
         if state_key in _SOURCE_SNAPPED_KEYS and state_key not in st.session_state:
             snapped_from_link.add(state_key)
         st.session_state.setdefault(state_key, value)
-
-    # A link carrying layer toggles but no `marker_size_scale` opens on the
-    # relative scale. Share writes the scale beside the toggles, so such a link
-    # predates the fixed duration scale and was drawn relative.
-    # `duration_size_legend` is left out of the check: it only travels with the
-    # scale. So are the chips and the window's scope, which are no part of the
-    # figure. A hand-written `?trial_id=` link carries no toggle and gets the
-    # current default.
-    if (
-        qp.get("v") != "2"
-        and "marker_size_scale" not in qp
-        and any(
-            k in qp
-            for k in SHARE_TOGGLE_PARAMS
-            if k
-            not in ("duration_size_legend", "show_chips", FIX_RANGE_ALL_TRIALS_PARAM)
-        )
-    ):
-        st.session_state.setdefault(
-            "global_marker_size_scale", LEGACY_MARKER_SIZE_SCALE
-        )
 
     # A source that declares its own monitor or typeface snaps the canvas
     # and font controls to it the first time it is seeded — on a recipient's
@@ -2412,9 +2389,8 @@ def _restore_plot_config(
     before any widget renders (see ``_apply_uploaded_plot_config``); data-
     dependent fields are validated against the loaded data and skipped when they
     don't apply, so a config shared with a different dataset degrades gracefully."""
-    # Upgrade an older (or flag a newer) saved config to the current
-    # schema before reading its fields, so configs keep loading across versions.
-    current_fields = not uses_released_sections(config)
+    # Upgrade a schema-10 (or flag a newer) saved config to the current
+    # schema before reading its fields.
     config, migration_note = _migrate_plot_config(config)
     if migration_note:
         st.toast(migration_note, icon=ICONS["warning"])
@@ -2431,12 +2407,6 @@ def _restore_plot_config(
     put_int = restore.put_int
     put_float = restore.put_float
     skipped = restore.skipped
-
-    # Older valid configs predate the illustration/preprocessing sections. They
-    # still need deterministic defaults for the newly frozen state keys, while
-    # a document made entirely of wrong-typed sections must remain a true no-op.
-    has_valid_plot_section = has_plot_section(config)
-    use_legacy_defaults = not current_fields and has_valid_plot_section
 
     layers = section("layers")
     if (
@@ -2459,14 +2429,9 @@ def _restore_plot_config(
             illustration["label_mode"],
             "illustration label",
         )
-    elif "illustration" not in config and use_legacy_defaults:
-        put("global_illustration_label", "Auto")
-    # Figure text from a config is text, never markup. Absent in a
-    # config saved before it existed, which leaves the automatic wording.
+    # Figure text from a config is text, never markup.
     if isinstance(illustration.get("text"), str):
         put("global_illustration_text", _strip_markup(illustration["text"]))
-    elif use_legacy_defaults:
-        put("global_illustration_text", "")
 
     preprocessing = section("preprocessing")
     if "enabled" in preprocessing:
@@ -2500,15 +2465,6 @@ def _restore_plot_config(
             10.0,
             "short-fixation merge distance",
         )
-    elif "preprocessing" not in config and use_legacy_defaults:
-        # Schema-1/2 configs have no preprocessing block; pin the same defaults
-        # used by the controls without treating a malformed explicit block as
-        # permission to overwrite live state.
-        put("global_preproc_enabled", False)
-        put("global_preproc_blink_adjacent", True)
-        put("global_preproc_short_policy", "Off")
-        put("global_preproc_short_threshold_ms", 80.0)
-        put("global_preproc_merge_distance_chars", 1.0)
 
     coloring = section("coloring")
     # The palette goes FIRST — it presets the individual colour keys, and
@@ -2536,16 +2492,11 @@ def _restore_plot_config(
             "heatmap style",
         )
     # The Smoothed blur: Auto, and the fixed σ (px) used when it is off.
-    # Absent from a file written before it existed: automatic, as then.
-    legacy_coloring = not current_fields and isinstance(config.get("coloring"), dict)
-    if "heatmap_sigma_auto" in coloring or legacy_coloring:
-        put(
-            "global_heatmap_sigma_auto",
-            bool(coloring.get("heatmap_sigma_auto", True)),
-        )
-    if "heatmap_sigma_px" in coloring or legacy_coloring:
+    if "heatmap_sigma_auto" in coloring:
+        put("global_heatmap_sigma_auto", bool(coloring["heatmap_sigma_auto"]))
+    if "heatmap_sigma_px" in coloring:
         put_float(
-            coloring.get("heatmap_sigma_px", DEFAULT_HEATMAP_SIGMA_PX),
+            coloring["heatmap_sigma_px"],
             "global_heatmap_sigma_px",
             *HEATMAP_SIGMA_BOUNDS,
             "heatmap blur",
@@ -2923,33 +2874,23 @@ def _restore_plot_config(
         )
 
     setup = section("experimental_setup")
-    # Write all five keys even for a pre-experimental-setup config. This
-    # keeps schema-1/2 restores deterministic and makes the saved-state contract
-    # explicit (rather than hiding the key names behind a dynamic loop).
-    #
-    # "All five" means all five of *this* section's keys, and only for a full
-    # plot config. The wizard's setup file also carries an
-    # `experimental_setup` — a `SetupSnapshot`, which has no `display_dpi` /
-    # `stimulus_font_pt` / `use_stimulus_font_pt` — and loading one through the
-    # settings-file uploader must not overwrite those three with the reader's
-    # own fallbacks. A section that never mentions a setting must not restate
-    # it.
-    full_config = not current_fields and isinstance(config.get("canvas_px"), dict)
-    setup_context = isinstance(config.get("experimental_setup"), dict) or full_config
+    # Only the settings the section states. The wizard's setup file also
+    # carries an `experimental_setup` — a `SetupSnapshot`, which has no
+    # `display_dpi` / `stimulus_font_pt` / `use_stimulus_font_pt` — and loading
+    # one through the settings-file uploader must not overwrite those three
+    # with the reader's own fallbacks.
 
     def _stated(key: str) -> bool:
         """Whether this config is entitled to write ``key``'s session state."""
-        return full_config or key in setup
+        return key in setup
 
-    if setup_context:
-        for key, default, label in (
-            ("monitor_width_mm", 597.0, "monitor width"),
-            ("viewing_distance_mm", 800.0, "viewing distance"),
+    if setup:
+        for key, label in (
+            ("monitor_width_mm", "monitor width"),
+            ("viewing_distance_mm", "viewing distance"),
         ):
-            if not current_fields or _stated(key):
-                put_float(
-                    setup.get(key, default), f"global_{key}", 100.0, 3000.0, label
-                )
+            if _stated(key):
+                put_float(setup[key], f"global_{key}", 100.0, 3000.0, label)
         if _stated("display_dpi"):
             display_dpi = number(setup.get("display_dpi", 96.0))
             put_valid(
@@ -3033,11 +2974,8 @@ def _restore_plot_config(
     tc = text.get("text_color")
     if isinstance(tc, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", tc):
         put("global_text_color", tc)
-    # A file saved without the switch shows the words: it never redacted them.
     if "redact_text" in text:
         put("global_redact_text", bool(text["redact_text"]))
-    elif use_legacy_defaults:
-        put("global_redact_text", False)
     measure = text.get("word_hover_measure", "total_fixation_duration_ms")
     has_measure = "word_hover_measure" in text and (
         measure is None or isinstance(measure, str)
@@ -3045,11 +2983,7 @@ def _restore_plot_config(
     if has_measure:
         put("global_word_hover_measure", measure)
     word_hover_fields = text.get("word_hover_fields")
-    if word_hover_fields is None and (
-        has_measure
-        or "word_hover_fields" in text
-        or (use_legacy_defaults and isinstance(config.get("text"), dict))
-    ):
+    if word_hover_fields is None and (has_measure or "word_hover_fields" in text):
         word_hover_fields = ["text", "word_id", "line_idx"]
         if isinstance(measure, str) and measure:
             word_hover_fields.append(measure)
@@ -3058,10 +2992,7 @@ def _restore_plot_config(
     ):
         put("global_word_hover_fields", word_hover_fields)
     fixation_hover_fields = text.get("fixation_hover_fields")
-    if fixation_hover_fields is None and (
-        "fixation_hover_fields" in text
-        or (use_legacy_defaults and isinstance(config.get("text"), dict))
-    ):
+    if fixation_hover_fields is None and "fixation_hover_fields" in text:
         fixation_hover_fields = ["order_in_trial", "duration_ms", "word_id"]
     if isinstance(fixation_hover_fields, list) and all(
         isinstance(field, str) for field in fixation_hover_fields
@@ -3078,13 +3009,6 @@ def _restore_plot_config(
         put("global_title_pattern", _strip_markup(labels["title_pattern"]))
     if isinstance(labels.get("caption_pattern"), str):
         put("global_caption_pattern", _strip_markup(labels["caption_pattern"]))
-    elif "labels" not in config and use_legacy_defaults:
-        # Older configs have no labels block; pin the off defaults so the
-        # frozen state-key set is still fully written.
-        put("global_show_title", False)
-        put("global_show_caption", False)
-        put("global_title_pattern", "")
-        put("global_caption_pattern", "")
 
     highlighting = section("highlighting")
     if "critical_span_style" in highlighting:
@@ -3208,8 +3132,7 @@ def _restore_plot_config(
     # The compare *view* (layout + whose stimulus an overlay draws).
     # Validated against the segmented controls' exact options for the same
     # reason the URL params are: seeding a value outside them makes the widget
-    # raise. An absent section keeps the seeded defaults, so an older config
-    # without it restores unchanged and no schema bump is needed.
+    # raise. An absent section leaves the current values alone.
     compare_view = config.get("compare_view")
     if isinstance(compare_view, dict):
         # The A/B legend switch rides in the same section.
@@ -3356,7 +3279,7 @@ def _restore_plot_config(
             compare, SINGLE_COMPARE_FIX_RANGE, "_compare_fix_range_trial", restore
         )
 
-    if has_valid_plot_section and restore.applied:
+    if has_plot_section(config) and restore.applied:
         forget_design_selection(st.session_state)
     return restore.applied, skipped
 
@@ -3408,7 +3331,7 @@ def _compare_b_problem(compare: object, combos: pd.DataFrame) -> tuple[str | Non
 def _restore_figure_mode(
     config: dict, selection: dict, combos: pd.DataFrame, put, skipped: list
 ) -> None:
-    """Schema 6: put the figure back in the mode it was saved in.
+    """Put the figure back in the mode it was saved in.
 
     ``mode`` is explicit both ways — a static file switches a running Animate
     or Compare *off*, so restoring a figure gives that figure. A comparison
@@ -3419,7 +3342,7 @@ def _restore_figure_mode(
     """
     mode = config.get("mode")
     if not isinstance(mode, dict):
-        return  # an older file: it never said, so nothing is guessed
+        return  # the file never said, so nothing is guessed
     if isinstance(mode.get("animate"), bool):
         put(SINGLE_ANIMATE, mode["animate"])
     if not isinstance(mode.get("compare"), bool):

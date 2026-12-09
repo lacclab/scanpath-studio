@@ -5131,6 +5131,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - ✅ Add dataset and ✅ Save changes keep a field changed just before the click, instead of saving its previous value.
 - The headless API recomputes a result when a table you passed in was edited in place, instead of returning the result for its earlier values.
 - The dataset table no longer recounts your added datasets each time the app restarts (one added or edited since the last restart is counted once more), and a corpus that isn't on disk no longer shows counts taken from the demo shown in its place.
+- Fixations whose X or Y column holds whole numbers (or float32 values) now load when the other axis has blanks, instead of failing with "Invalid value … for dtype 'int64'"; those fixations are placed at their word's box center, and both columns now say so.
 
 ## Release v0.50.0
 

@@ -37,9 +37,13 @@ TEXT = "2_2_4_Ele"  # a four-line paragraph read by both demo readers
 READER = "l7_183"  # Reader 1, also the reader drawn alone
 OTHER = "l37_273"
 Rect = tuple[float, float, float, float]
-# The heatmap thumbnail shows the left end of the paragraph's first three lines,
-# at a size where the words can be read.
-ZOOM: dict[str, Rect] = {"heatmap": (0, 0.02, 0.6, 0.78)}
+# The overlay and heatmap thumbnails show the left end of the paragraph's first
+# three lines, at a size where the words can be read.
+DETAIL: Rect = (0, 0.02, 0.6, 0.78)
+ZOOM: dict[str, Rect] = {"compare": DETAIL, "heatmap": DETAIL}
+# compare_scanpaths' colors for the first and second reading.
+READER_COLORS = ("#1f77b4", "#e45756")
+MORE_VIEWS = "and more: replay, sentence schematic, raw gaze, custom axes"
 
 
 def _figures_dir() -> Path:
@@ -91,9 +95,8 @@ def _render_views(workdir: Path) -> dict[str, np.ndarray]:
             (READER, trial[READER]),
             (OTHER, trial[OTHER]),
             labels=("Reader 1", "Reader 2"),
-            layout="stacked",
             show_words=False,
-            base_font_size=22,
+            show_legend=False,
             **screen,
         ),
         "heatmap": sps.plot_scanpath(
@@ -203,18 +206,63 @@ def _strip(
     items: tuple[tuple[str, str], ...],
 ) -> None:
     """A short stage: its heading on the left, its items in columns."""
-    height = 0.62
-    canvas.card(top, height)
+    canvas.card(top, STRIP_H)
     canvas.heading(top + 0.22, *heading)
     x0 = 1.75
-    weights = [max(len(head), len(detail)) + 4 for head, detail in items]
+    weights = [
+        max(len(head), *map(len, detail.split("\n"))) + 4 for head, detail in items
+    ]
     unit = (WIDTH - MARGIN - PAD - x0) / sum(weights)
     for k, (head, detail) in enumerate(items):
         x = x0 + sum(weights[:k]) * unit
         canvas.text(
             x, top + 0.22, head, fontsize=8, weight="bold", color=INK, va="center"
         )
-        canvas.text(x, top + 0.41, detail, fontsize=7.3, color=MUTED, va="center")
+        canvas.text(
+            x, top + 0.34, detail, fontsize=7.3, color=MUTED, va="top", linespacing=1.35
+        )
+
+
+def _chips(
+    canvas: _Canvas, at: tuple[float, float], labels: tuple[str, ...], *, optional: bool
+) -> None:
+    """A row of rounded labels; an optional group's are dashed and muted."""
+    x, y = at
+    style = {
+        "boxstyle": "round,pad=0.35,rounding_size=0.5",
+        "fc": "white",
+        "ec": MUTED if optional else ACCENT,
+        "lw": 0.8,
+        "ls": (0, (2.5, 1.5)) if optional else "-",
+    }
+    renderer = canvas.fig.canvas.get_renderer()  # ty: ignore[unresolved-attribute]
+    for label in labels:
+        text = canvas.fig.text(
+            *canvas.xy(x, y),
+            label,
+            fontsize=7.5,
+            color=MUTED if optional else INK,
+            va="center",
+            bbox=style,
+        )
+        x += text.get_window_extent(renderer).width / canvas.fig.dpi + 0.12
+
+
+def _load_strip(canvas: _Canvas, top: float) -> None:
+    canvas.card(top, STRIP_H)
+    canvas.heading(top + 0.22, 1, "Load", "Data Management")
+    groups = (
+        (1.75, "Eye-tracking data", ("Fixations", "Words", "Raw gaze"), False),
+        (4.05, "Optional metadata", ("Participants", "Texts", "Trials"), True),
+    )
+    for x, title, labels, optional in groups:
+        canvas.text(
+            x, top + 0.22, title, fontsize=8, weight="bold", color=INK, va="center"
+        )
+        _chips(canvas, (x + 0.04, top + 0.48), labels, optional=optional)
+
+
+STRIP_H = 0.74  # in, the Load and Export cards
 
 
 def workflow_fig(views: dict[str, np.ndarray], out: Path) -> None:
@@ -230,22 +278,13 @@ def workflow_fig(views: dict[str, np.ndarray], out: Path) -> None:
     # One height for the row; each thumbnail as wide as its aspect asks.
     aspects = [views[name].shape[1] / views[name].shape[0] for name, _ in thumbs]
     thumb_h = (inner - 2 * thumb_gap) / sum(aspects)
-    strip_h, gap = 0.62, 0.24
-    inspect_h = 0.5 + hero_h + 0.32 + thumb_h + PAD
-    canvas = _Canvas(2 * strip_h + 2 * gap + inspect_h + 2 * MARGIN)
+    gap = 0.24
+    inspect_h = 0.5 + hero_h + 0.5 + thumb_h + PAD
+    canvas = _Canvas(2 * STRIP_H + 2 * gap + inspect_h + 2 * MARGIN)
 
     top = MARGIN
-    _strip(
-        canvas,
-        top,
-        (1, "Load", "Data Management"),
-        (
-            ("Fixations and words", "tracker or corpus exports"),
-            ("Raw gaze", "optional samples"),
-            ("Readings", "checked and selected"),
-        ),
-    )
-    top += strip_h
+    _load_strip(canvas, top)
+    top += STRIP_H
     canvas.arrow_down(top + 0.02, top + gap - 0.02)
     top += gap
 
@@ -258,14 +297,30 @@ def workflow_fig(views: dict[str, np.ndarray], out: Path) -> None:
         x + inner, top + 0.22, "One reading, fixations colored by duration",
         fontsize=7.3, color=MUTED, va="center", ha="right",
     )  # fmt: skip
-    y += hero_h + 0.3
+    y += hero_h + 0.2
+    canvas.text(
+        x, y, "Other views of the same data, for example:",
+        fontsize=7.3, color=MUTED, va="center",
+    )  # fmt: skip
+    canvas.text(
+        x + inner, y, MORE_VIEWS, fontsize=7.3, color=MUTED, va="center", ha="right"
+    )
+    y += 0.3
     tx = x
     for (name, label), aspect in zip(thumbs, aspects, strict=True):
+        w = thumb_h * aspect
         canvas.text(
             tx, y - 0.1, label, fontsize=7.5, weight="bold", color=INK, va="center"
         )
-        canvas.image(tx, y, (thumb_h * aspect, thumb_h), views[name])
-        tx += thumb_h * aspect + thumb_gap
+        if name == "compare":
+            # The overlay's own legend lies outside the detail, so name the readers here.
+            for k, color in enumerate(READER_COLORS):
+                canvas.text(
+                    tx + w - (1 - k) * 0.6, y - 0.1, f"● Reader {k + 1}",
+                    fontsize=6.8, color=color, va="center", ha="right",
+                )  # fmt: skip
+        canvas.image(tx, y, (w, thumb_h), views[name])
+        tx += w + thumb_gap
     top += inspect_h
     canvas.arrow_down(top + 0.02, top + gap - 0.02)
     top += gap
@@ -275,10 +330,10 @@ def workflow_fig(views: dict[str, np.ndarray], out: Path) -> None:
         top,
         (3, "Export", "Export and Share"),
         (
-            ("Figures", "PNG, SVG, PDF, HTML"),
+            ("Figures", "PNG, SVG,\nPDF, HTML"),
             ("Replays", "GIF, MP4"),
-            ("Link, settings", "reopen the view"),
-            ("Code", "Python or CLI"),
+            ("Link or settings file", "reopens the\nsame view"),
+            ("Code that redraws it", "Python script or\ncommand-line call"),
         ),
     )
     canvas.fig.savefig(out, dpi=600, metadata={"CreationDate": None})

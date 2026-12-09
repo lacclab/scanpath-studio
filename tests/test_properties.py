@@ -2922,7 +2922,8 @@ def test_a_head_read_gives_the_whole_reads_first_rows(
     files, layout, labelled, batch, nrows
 ):
     """A read stopped at ``nrows`` (✏️ Edit dataset's head of a copy) gives
-    the first rows a whole read gives: past records too long for the header,
+    the first rows a whole read gives, and the whole read gives the records
+    written, less those too long for the header: past such records,
     before the cut and after it, through R row labels on every record,
     through a zip of files of any length, the first shorter than the cut or
     holding no rows at all, and through a Feather file's record batches.
@@ -2946,6 +2947,18 @@ def test_a_head_read_gives_the_whole_reads_first_rows(
     # A zip reads each of its files up to the cut, so its head can run past it.
     pd.testing.assert_frame_equal(
         head.head(nrows), full.head(nrows), check_dtype=every_file_has_rows
+    )
+    written = [
+        (int(n), float(x), w)
+        for i, (rows, overlong) in enumerate(files)
+        for j, (n, x, w) in enumerate(_head_rows(rows, first=100 * i))
+        if labelled or layout == "feather" or j not in overlong
+    ]
+    pd.testing.assert_frame_equal(
+        full[list(_HEAD_HEADER)],
+        pd.DataFrame(written, columns=list(_HEAD_HEADER)),
+        check_dtype=False,
+        check_index_type=False,
     )
 
 

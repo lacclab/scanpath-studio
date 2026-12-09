@@ -3250,28 +3250,6 @@ def _convert_pair_logged(sources: SourceTables, schemas: Schemas) -> NormalizedP
         return convert_pair(sources, schemas)
 
 
-def _normalize_pair_uncached(
-    _words_df: pd.DataFrame,
-    _word_schema: dict | None,
-    _fixations_df: pd.DataFrame,
-    _fix_schema: dict | None,
-    _keep_words: set | None = None,
-    _keep_fix: set | None = None,
-) -> Converted:
-    """Pure normalize + harmonize of a (words, fixations) pair, uncached.
-
-    The result also holds what each mapped table's columns were read from,
-    and how a stimulus-level Words table attached to the readings — ``None``
-    for a per-reader one — which `convert_tables` publishes for the
-    add-dataset wizard to state.
-    """
-    sources = _pair_sources(
-        (_words_df, _word_schema, _keep_words), (_fixations_df, _fix_schema, _keep_fix)
-    )
-    schemas = {"words": _word_schema, "fixations": _fix_schema}
-    return converted(_convert_pair_logged(sources, schemas), None)
-
-
 #: The `frame_cache` slot `convert_tables` keeps the raw gaze converted in.
 RAW_GAZE_SLOT = "normalized_raw_gaze"
 

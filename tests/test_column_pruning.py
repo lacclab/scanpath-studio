@@ -100,8 +100,8 @@ class TestReadTableColumns:
             assert read_table_columns(path) == list(MAPPED) + list(CLAIMED)
 
     def test_reads_a_zipped_header_longer_than_its_first_read(self, tmp_path):
-        """A member's header line is read until it ends, however far past the
-        first bytes read for it."""
+        """A member's header line is read until it ends, past the first bytes
+        read for it (up to the most a header may take)."""
         columns = [f"column_{i:06d}" for i in range(12_000)]
         path = tmp_path / "wide.csv.zip"
         with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:

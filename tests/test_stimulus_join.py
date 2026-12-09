@@ -624,7 +624,7 @@ class TestZeroPadding:
 
         words = _aoi(["7"], ["7"], ["seven"])
         fixations = _fix(["p1"], ["007"], ["007"])
-        pair = app._normalize_pair_uncached(
+        pair = app._normalize_pair(
             words,
             {**_EDGE_SCHEMA, "trial": "trial"},
             fixations,

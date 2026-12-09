@@ -562,16 +562,18 @@ def read_kept_table(
     each later record (one without a label, or with a field more), or an R
     export (``write.table(na="")``) whose last column is empty in all of its
     rows, which reads their labels as the first column. ✅ Save changes reads
-    in full, so this shows in the editor's preview alone."""
+    in full, so this shows only in the editor (its fields and preview), never
+    in what Save stores."""
     packed = table.packed()
     names = [f.name for f in packed]
     if not head:
         files = [_NamedBytes(f.unpacked()) for f in packed]
-    elif (first := packed[0]).name.lower().endswith(_READ_WHOLE):
-        files = [_NamedBytes(first.unpacked())]
+    elif packed[0].name.lower().endswith(_READ_WHOLE):
+        files = [_NamedBytes(packed[0].unpacked())]
     else:
-        files = [io.BufferedReader(_Unpacking(first))]
-    # A copy read from disk is held compressed; it goes before the parse.
+        files = [io.BufferedReader(_Unpacking(packed[0]))]
+    # A copy read from disk is held compressed; it goes before the parse, but
+    # for the file a head streams, which `_Unpacking` reads from as it parses.
     del packed
     nrows = HEAD_ROWS if head else None
 

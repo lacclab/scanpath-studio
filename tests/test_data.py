@@ -2024,8 +2024,16 @@ class TestFrameFingerprint:
         assert frame_fingerprint(a) != frame_fingerprint(a.iloc[::-1])
 
     def test_an_empty_or_missing_frame_is_stable(self):
-        assert frame_fingerprint(None) == (0, ())
-        assert frame_fingerprint(pd.DataFrame()) == (0, ())
+        assert frame_fingerprint(None) == data_module.EMPTY_KEY
+        assert frame_fingerprint(pd.DataFrame()) == data_module.EMPTY_KEY
+
+    def test_an_empty_frame_is_keyed_by_its_columns(self):
+        """A header with no rows is all an empty frame holds, so two headers
+        are two keys (the mapping form keys a file's header this way)."""
+        one = frame_fingerprint(pd.DataFrame(columns=["a", "b"]))
+        assert one == frame_fingerprint(pd.DataFrame(columns=["a", "b"]))
+        assert one != frame_fingerprint(pd.DataFrame(columns=["a", "c"]))
+        assert one != data_module.EMPTY_KEY
 
     def test_a_large_frame_is_hashed_in_full(self):
         """Above 200,000 rows the key is still a full digest. A key of ~384
@@ -2037,7 +2045,7 @@ class TestFrameFingerprint:
         b = a.copy()
         b.loc[100, "duration_ms"] = 999.0
         assert frame_fingerprint(a) != frame_fingerprint(b)
-        assert len(frame_fingerprint(a)) == 3  # (rows, columns, full digest)
+        assert isinstance(frame_fingerprint(a), data_module.Hashed)
 
     def test_an_edited_frame_reaches_a_cached_consumer(self):
         """The same edit through a real cached consumer: the corrected frame gets

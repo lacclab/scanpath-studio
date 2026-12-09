@@ -23,6 +23,7 @@ from .constants import (
     spoken,
 )
 from .data import (
+    Assigned,
     assign_derived,
     assign_fingerprint,
     distinct_key_codes,
@@ -319,7 +320,7 @@ def _trial_positions(frame: pd.DataFrame) -> dict[tuple[str, str], np.ndarray]:
         cached = _TRIAL_INDICES.get(identity)
         if cached is not None and cached[0]() is frame and cached[1] == fingerprint:
             return cached[2]
-        if fingerprint[0] == "assigned":
+        if isinstance(fingerprint, Assigned):
             positions = next(
                 (
                     entry[2]

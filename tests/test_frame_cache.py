@@ -254,8 +254,8 @@ class TestFingerprintsOutliveTheRun:
         assert calls == []
         assert seen == {
             (
-                ("assigned", ("frame_cache", "t_fp_stable", "k", 0)),
-                ("assigned", ("frame_cache", "t_fp_stable", "k", 1)),
+                data.Assigned(("frame_cache", "t_fp_stable", "k", 0)),
+                data.Assigned(("frame_cache", "t_fp_stable", "k", 1)),
             )
         }
 
@@ -266,7 +266,7 @@ class TestFingerprintsOutliveTheRun:
         data.assign_fingerprint(source, "the source")
         out = frame_cache("t_fp_passthrough", "k", lambda: source)
         assert out is source
-        assert data.frame_fingerprint(out) == ("assigned", "the source")
+        assert data.frame_fingerprint(out) == data.Assigned("the source")
 
     def test_a_vouched_frame_is_hashed_once(self, monkeypatch):
         data, calls = self._counting(monkeypatch)
@@ -310,7 +310,7 @@ class TestSourceLabels:
         fp = data_module.frame_fingerprint
         assert [fp(f) for f in first] == [fp(f) for f in second]
         assert fp(first[0]) != fp(first[1])
-        assert fp(first[0])[0] == "assigned"
+        assert isinstance(fp(first[0]), data_module.Assigned)
 
     def test_another_load_of_the_same_content_is_a_new_source(self):
         """A re-upload must not match the old file — even when its content happens
@@ -327,12 +327,12 @@ class TestSourceLabels:
         assert data_module.SOURCE_TOKEN_ATTR not in frames[0].attrs
         derived = frames[0][frames[0]["a"] > 1]
         assert data_module.SOURCE_TOKEN_ATTR not in derived.attrs
-        assert data_module.frame_fingerprint(derived)[0] != "assigned"
+        assert isinstance(data_module.frame_fingerprint(derived), data_module.Hashed)
 
     def test_an_unlabelled_frame_is_left_to_the_hash(self):
         frame = _frame(4)
         data_module.adopt_source(frame, None)
-        assert data_module.frame_fingerprint(frame)[0] != "assigned"
+        assert isinstance(data_module.frame_fingerprint(frame), data_module.Hashed)
 
 
 class TestDerivedFingerprints:
@@ -366,13 +366,13 @@ class TestDerivedFingerprints:
     def test_a_step_with_nothing_to_do_keeps_the_parent(self):
         words, fixations = self._parents()
         data_module.assign_derived((words, fixations), "filter", (words, fixations))
-        assert data_module.frame_fingerprint(words) == ("assigned", "words")
+        assert data_module.frame_fingerprint(words) == data_module.Assigned("words")
 
     def test_unhashable_settings_fall_back_to_the_hash(self):
         parents = self._parents()
         out = tuple(frame.iloc[1:] for frame in parents)
         data_module.assign_derived(out, "filter", parents, {"x": pd.Series([1])})
-        assert data_module.frame_fingerprint(out[0])[0] != "assigned"
+        assert isinstance(data_module.frame_fingerprint(out[0]), data_module.Hashed)
 
 
 @pytest.mark.timeout(_THREAD_TEST_TIMEOUT)

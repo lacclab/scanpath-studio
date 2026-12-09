@@ -2300,16 +2300,17 @@ def test_runs_said_to_renumber_alike_do(readings):
 @settings(max_examples=12, suppress_health_check=[HealthCheck.too_slow])
 @given(_demo_readings())
 def test_tables_built_from_shared_steps_match_tables_built_afresh(readings):
-    """The analysis tables `api.analysis_tables` builds from one trial summary
-    and from the runs `measures.enrich_fixations` numbered are the tables each
-    would compute for itself."""
-    from scanpath_studio.aggregation import reader_summary_table, trial_summary_table
+    """The analysis tables `aggregation.derived_tables` builds from one trial
+    summary and from the runs `measures.enrich_fixations` numbered are the
+    tables each would compute for itself."""
+    from scanpath_studio.aggregation import (
+        reader_summary_table,
+        summary_inputs,
+        trial_summary_table,
+    )
     from scanpath_studio.preprocessing import sentence_measures
 
-    words, fixations = readings
-    enriched = measures.enrich_fixations(
-        measures.assign_fixations_to_words(fixations, words)
-    )
+    words, enriched = summary_inputs(*readings)
     pd.testing.assert_frame_equal(
         sentence_measures(words, enriched, runs_numbered=True),
         sentence_measures(words, enriched),
@@ -2995,6 +2996,24 @@ def test_word_versions_partition_readings_into_agreeing_groups(seen):
         for w in range(3):
             shown = {seen[r][w] for r in members} - {""}
             assert len(shown) <= 1
+
+
+_PATH_PART = st.text(
+    alphabet=st.characters(categories=["L", "N"], include_characters="_-"),
+    min_size=1,
+    max_size=6,
+)
+
+
+@given(st.lists(st.lists(_PATH_PART, min_size=1, max_size=4), min_size=1, max_size=5))
+def test_a_path_and_its_str_get_the_same_source_label(paths):
+    """A file given as a `pathlib.Path` and the same file as a `str` are
+    labelled alike, so either spelling gives the same readers."""
+    as_str = ["/".join(parts) + ".csv" for parts in paths]
+    as_path = [Path(p) for p in as_str]
+    labels = [data.table_input_label(p) for p in as_path]
+    assert labels == [data.table_input_label(p) for p in as_str]
+    assert data.source_labels(labels) == data.source_labels(as_str)
 
 
 # --- Reading measures follow from the fixations ------------------------------

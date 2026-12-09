@@ -309,11 +309,8 @@ def test_it_keeps_a_copy_of_the_files_for_edit_dataset(cache_dir):
     kept = kept_upload(entry)
     assert kept is not None
     assert {str(kind) for kind in kept.tables} == set(given)
-    names = {
-        "words": "ia.parquet",
-        "fixations": given["fixations"],
-        "raw_gaze": "raw_gaze.parquet",
-    }
+    # A `Path` and a `str` name the kept file alike: by the path as given.
+    names = {kind: str(path) for kind, path in given.items()}
     for kind, table in kept.tables.items():
         assert table.files is None
         ((name, data),) = [(f.name, f.data) for f in table.load()]

@@ -269,6 +269,11 @@ _READING = ["participant_id", "trial_id"]
 
 
 #: One reading: its ``(participant_id, trial_id)``.
+#: A group spec: each column, or tuple of columns (`READING_KEY`), mapped to
+#: the values a reading must have there. Its keys are `Any` because callers
+#: build specs keyed by column names, by tuples, or both, and a `Mapping`'s
+#: key type admits no other key type.
+GroupSpec = Mapping[Any, Any]
 _Reading = tuple[Hashable, ...]
 
 
@@ -871,7 +876,7 @@ def measure_values(
 def _group_values(
     frame: pd.DataFrame | None,
     measure: Measure,
-    specs: Sequence[Mapping[str, Any]],
+    specs: Sequence[GroupSpec],
     *,
     normalize: bool,
 ) -> list[np.ndarray]:
@@ -1666,7 +1671,7 @@ def per_participant_trend(
 # --- Groups + group comparison ----------------------------------------------
 
 
-def group_mask(frame: pd.DataFrame, spec: Mapping[str, Sequence[Any]]) -> pd.Series:
+def group_mask(frame: pd.DataFrame, spec: GroupSpec) -> pd.Series:
     """Boolean row mask for a group ``spec`` = ``{column: [allowed values]}``.
 
     Columns are AND-ed; within a column the row matches any listed value
@@ -1736,7 +1741,7 @@ class GroupResolution:
 
 
 def resolve_group_spec(
-    spec: Mapping[Any, Any] | None,
+    spec: GroupSpec | None,
     words: pd.DataFrame | None,
     fixations: pd.DataFrame | None,
 ) -> GroupResolution:
@@ -1805,7 +1810,7 @@ def _composite_mask(
     return keys.isin(allowed)[codes]
 
 
-def apply_group(frame: pd.DataFrame, spec: Mapping[str, Sequence[Any]]) -> pd.DataFrame:
+def apply_group(frame: pd.DataFrame, spec: GroupSpec) -> pd.DataFrame:
     """``frame`` rows selected by ``spec`` (see :func:`group_mask`)."""
     if frame is None or frame.empty:
         return frame
@@ -1868,8 +1873,8 @@ def distinct_group_labels(label_a: str, label_b: str) -> tuple[str, str]:
 def two_group_values(
     frame: pd.DataFrame,
     measure: Measure,
-    spec_a: Mapping[str, Any],
-    spec_b: Mapping[str, Any],
+    spec_a: GroupSpec,
+    spec_b: GroupSpec,
     *,
     label_a: str = "Group A",
     label_b: str = "Group B",
@@ -1895,8 +1900,8 @@ def group_word_difference(
     text_col: str,
     text_id,
     measure: Measure,
-    spec_a: Mapping[str, Any],
-    spec_b: Mapping[str, Any],
+    spec_a: GroupSpec,
+    spec_b: GroupSpec,
     *,
     agg: str = "mean",
     min_readers: int = 1,
@@ -1963,8 +1968,8 @@ def two_group_word_profiles(
     text_col: str,
     text_id,
     measure: Measure,
-    spec_a: Mapping[str, Any],
-    spec_b: Mapping[str, Any],
+    spec_a: GroupSpec,
+    spec_b: GroupSpec,
     *,
     agg: str = "mean",
     label_a: str = "Group A",
@@ -2004,8 +2009,8 @@ def two_group_word_profiles(
 def paired_group_summary(
     frame: pd.DataFrame,
     measures: Sequence[Measure],
-    spec_a: Mapping[str, Any],
-    spec_b: Mapping[str, Any],
+    spec_a: GroupSpec,
+    spec_b: GroupSpec,
     *,
     agg: str = "mean",
     label_a: str = "Group A",

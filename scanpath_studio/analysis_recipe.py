@@ -92,7 +92,7 @@ def jsonable(value: Any) -> Any:
     return str(value)
 
 
-def group_definition(label: str, spec: Mapping[str, Any] | None) -> dict[str, Any]:
+def group_definition(label: str, spec: Mapping[Any, Any] | None) -> dict[str, Any]:
     """One cohort as ``{"label", "constraints"}`` — the spec the views used.
 
     ``spec`` is ``aggregation.group_mask``'s ``{column: allowed values}``; a

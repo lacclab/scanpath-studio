@@ -59,8 +59,11 @@ paths:
   corpus** (`constants.DATASET_SETUP_OVERRIDES_KEY`); a share link elides it
   against the source's screen.
 - **Every fingerprint is exact** — a frame hashed in full or named by its source
-  (`data.stamp_source` / `adopt_source`, `frame_cache`, `assign_derived`), never
-  sampled. A new large per-rerun frame needs one, or it is hashed every run.
+  (`data.stamp_source` / `adopt_source`, `frame_cache`, `assign_derived`,
+  `assign_new`, the files a restore read), never sampled. A new large per-rerun
+  frame needs one, or it is hashed every run. A table put in `_datasets` arrives
+  named, since nothing names the store on a rerun: a new way in adds a case to
+  `TestEveryWayIntoTheStoreNamesItsTables` (`tests/test_frame_cache.py`).
 - The bundled `raw_gaze.parquet` (Parquet only: no CSV copy in the wheel)
   carries the two L1 readers' recorded EyeLink gaze positions for every screen
   of all 24 readings. Extract samples within each screen's interest period in

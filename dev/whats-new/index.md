@@ -47,6 +47,7 @@
 - The experimental similarity table under Comparisons (with `SCANPATH_EXPERIMENTAL=1`) is no longer scored again on every click, and it and the Convergence curves are kept through a filter change that leaves the readings they compare as they are; a card shows while slow scoring runs.
 - On Edit dataset, the screen size is estimated from the data only when Re-estimate is clicked, so the button is always offered for a screen saved as an estimate and no longer shows the size it would give; an estimate that matches the current screen says so.
 - Editing a dataset's column mapping now works from a copy of the files it was added from, which the app keeps with the dataset whether it was added in the app, with `add_dataset` or with `scanpath-studio add`, so every column in them can be chosen, including those not kept when it was added, and Merge character boxes into word boxes can be turned on or off; datasets added with an earlier version keep the old behaviour until added again, and running an earlier version on the same saved data removes every dataset's copy.
+- A dataset you added opens faster after a restart, because the app no longer reads through all its rows to recognize it. 📂 Available datasets also keeps its counts across the first restart after you add or edit it, unless it was counted while open with fixation preprocessing on or with stimulus images attached.
 
 ### Removed
 
@@ -99,7 +100,7 @@
 - Saving a hand-drawn scanpath keeps text, reading direction and fixation edits submitted with Save.
 - ✅ Add dataset and ✅ Save changes keep a field changed just before the click, instead of saving its previous value.
 - The headless API recomputes a result when a table you passed in was edited in place, instead of returning the result for its earlier values.
-- The dataset table no longer recounts your added datasets each time the app restarts (one added or edited since the last restart is counted once more), and a corpus that isn't on disk no longer shows counts taken from the demo shown in its place.
+- The dataset table no longer recounts your added datasets each time the app restarts, and a corpus that isn't on disk no longer shows counts taken from the demo shown in its place.
 - Fixations whose X or Y column holds whole numbers (or float32 values) now load when the other axis has blanks, instead of failing with "Invalid value … for dtype 'int64'"; those fixations are placed at their word's box center, and both columns now say so.
 - The experimental Convergence curves under Comparisons (with `SCANPATH_EXPERIMENTAL=1`) now update when the selected reading's fixations change while their totals stay the same (two fixations trading places, say), instead of showing the curves of the reading before.
 - A Raw gaze table that Add dataset leaves out because its mapping is incomplete no longer leaves that mapping on the dataset.

@@ -66,7 +66,7 @@ _SECTIONS = {
             "heatmap_norm heatmap_range fixation_colorscale heatmap_colorscale saccade_color "
             "saccade_style saccade_width saccade_opacity saccade_color_mode saccade_type_legend "
             "show_color_legend show_highlight_legend saccade_class_colors saccade_classes "
-            "saccade_render_mode fixation_snap_to_line fixation_snap_position drift_correction "
+            "saccade_render_mode saccade_source fixation_snap_to_line fixation_snap_position drift_correction "
             "drift_connectors hollow_fixations fixation_opacity fixation_color fixation_symbol "
             "palette stimulus_image_offset_x stimulus_image_offset_y stimulus_image_scale",
             fixation_range="fixation_color_range",

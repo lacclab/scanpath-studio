@@ -32,13 +32,27 @@ _UNITS = {
             "canvas_width",
             "canvas_height",
             "saccade_amplitude",
+            *(
+                f"{side}_{axis}"
+                for side in ("next_saccade_start", "next_saccade_end")
+                for axis in "xy"
+            ),
         ),
         "px",
     ),
-    **dict.fromkeys(("duration_ms", "timestamp_ms", "screen_timestamp_ms"), "ms"),
+    **dict.fromkeys(
+        (
+            "duration_ms",
+            "timestamp_ms",
+            "screen_timestamp_ms",
+            "next_saccade_duration_ms",
+        ),
+        "ms",
+    ),
     **dict.fromkeys(
         ("next_saccade_amplitude_deg", "prev_saccade_amplitude_deg"), "degrees"
     ),
+    "next_saccade_peak_velocity_deg_s": "degrees/s",
 }
 
 

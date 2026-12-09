@@ -29,6 +29,7 @@ from .constants import (
     RAW_GAZE_LINK_FOR_KEY,
     RAW_GAZE_SEEDED_FOR_KEY,
     RAW_GAZE_SNAP_RESTORE_KEY,
+    RECORDED_SACCADE_ENDS,
     WORD_KEY,
     drift_correction_enabled,
     upload_limit_mb,
@@ -898,6 +899,9 @@ _VIZ_WIDGET_DEFAULTS = {
     # straight connectors, and/or snap each fixation up or down onto its
     # text line, at a position on it in line heights.
     "global_saccade_render_mode": "Straight",
+    # Draw the recorded saccades (when the fixations carry them) or the
+    # derived ones (consecutive fixations).
+    "global_saccade_source": "Recorded",
     "global_fixation_snap_to_line": False,
     "global_fixation_snap_position": DEFAULT_SNAP_POSITION,
     "global_illustration_label": "Auto",
@@ -6239,6 +6243,7 @@ def _collect_viz_settings(
         saccade_classes=_ordered_saccade_classes("global_saccade_classes"),
         # Linear-reading mode (arced saccades + snap to line).
         saccade_render_mode=ss.get("global_saccade_render_mode") or "Straight",
+        saccade_source=ss.get("global_saccade_source") or "Recorded",
         fixation_snap_to_line=bool(ss.get("global_fixation_snap_to_line")),
         fixation_snap_position=float(
             ss.get("global_fixation_snap_position", DEFAULT_SNAP_POSITION)
@@ -6704,6 +6709,27 @@ def render_viz_reset(host) -> None:
         _reset_viz_confirmation_dialog()
 
 
+def _render_saccade_source(form: Form, *, disabled: bool, reason: str) -> None:
+    """The Saccades menu's *Source* row: derived or recorded saccades. Shown
+    only for fixations that carry recorded ones."""
+    text = _gated_help(
+        "**Derived**: each saccade runs from one fixation to the next. "
+        "**Recorded**: the tracker's own saccades, from their recorded start to "
+        "their recorded end point.",
+        reason,
+    )
+    source_disabled, source_help = form.grey(disabled, text)
+    edit_model(
+        form.sub("Source", text).segmented_control,
+        "Saccade source",
+        options=choice("saccade_source").values,
+        key="global_saccade_source",
+        disabled=source_disabled,
+        help=source_help,
+        label_visibility="collapsed",
+    )
+
+
 def render_plot_controls(
     trial_fixations: pd.DataFrame,
     *,
@@ -6824,6 +6850,11 @@ def render_plot_controls(
     has_fixations = has_fixations or (b_fix is not None and not b_fix.empty)
     # On a reading chart the Saccades layer joins the fixations in order.
     sequence = chart_axes
+    # The Saccades menu offers recorded saccades only when the fixations carry them.
+    recorded_saccades = any(
+        frame is not None and set(RECORDED_SACCADE_ENDS) <= set(frame.columns)
+        for frame in (trial_fixations, b_fix)
+    )
     screen_help = "Choose screen X and Y to draw this layer."
     # Why Fixations greys when the trial has fixations but none of them can be
     # placed on the chosen axes (a pupil-area chart, say).
@@ -7502,6 +7533,16 @@ def render_plot_controls(
                     class_disabled, class_reason = (
                         True,
                         "Saccade classes and arcs use screen coordinates.",
+                    )
+                if recorded_saccades:
+                    # Honoured by the static figure and Compare, not the replay.
+                    source_disabled, source_reason = _mode_gate(
+                        mode, in_animation=False
+                    )
+                    if sequence:
+                        source_disabled, source_reason = class_disabled, class_reason
+                    _render_saccade_source(
+                        form, disabled=source_disabled, reason=source_reason
                     )
                 # The single uniform colour, style and width: honoured by the static
                 # figure and the animation; Compare paints each scanpath in its own

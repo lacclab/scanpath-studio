@@ -203,6 +203,7 @@
     "saccade_color_return_sweep": "global_saccade_class_color_return_sweep",
     "saccade_color_skip": "global_saccade_class_color_skip",
     "saccade_render_mode": "global_saccade_render_mode",
+    "saccade_source": "global_saccade_source",
     "saccade_style": "global_saccade_style",
     "span_border_color": "global_span_border_color",
     "text_color": "global_text_color",

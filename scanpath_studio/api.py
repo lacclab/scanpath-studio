@@ -74,6 +74,7 @@ from .column_names import ColumnNames  # noqa: E402
 from .constants import (  # noqa: E402
     DEFAULT_STIMULUS_IMAGE_PATTERN,
     EXPERIMENTAL_ENV_VAR,
+    RECORDED_SACCADE_ENDS,
     computed_measures_enabled,
     data_checks_enabled,
     drift_correction_enabled,
@@ -2628,6 +2629,23 @@ def _apply_drift_correction(
     return corrected
 
 
+def _check_recorded_saccades(settings: FigureSettings, fixations: pd.DataFrame) -> None:
+    """Warn that an explicit ``saccade_source="Recorded"`` draws the derived
+    saccades for fixations that carry no recorded ones, as the default and the
+    app do without a word."""
+    if settings.saccade_source != "Recorded" or not settings.show_saccades:
+        return
+    missing = [c for c in RECORDED_SACCADE_ENDS if c not in fixations.columns]
+    if missing:
+        warnings.warn(
+            'saccade_source="Recorded": these fixations carry no recorded '
+            f"saccades (no {', '.join(missing)}, nor Data Viewer's "
+            "NEXT_SAC_START_X / _Y and NEXT_SAC_END_X / _Y), so the saccades are "
+            "drawn between consecutive fixations.",
+            stacklevel=3,
+        )
+
+
 def _check_canvas_size(canvas_size) -> None:
     """Require a ``(width, height)`` pair: a string such as ``"1920x1080"`` would
     be read character by character into a 1 x 9 px canvas and draw an empty
@@ -2660,6 +2678,7 @@ ILLUSTRATION_PRESET = {
     "color_by": UNIFORM_COLOR_FIELD,
     "saccade_color_mode": "One color",
     "saccade_render_mode": "Arc",
+    "saccade_source": "Derived",
     "fixation_snap_to_line": True,
     "fixation_opacity": 1.0,
 }
@@ -3069,6 +3088,8 @@ def plot_scanpath(
         # colour in every trial drawn from these frames, as in the app.
         color_categories=category_vocabulary(settings.get("color_by"), fixations),
     )
+    if "saccade_source" in figure_overrides:
+        _check_recorded_saccades(render_settings, trial_fixations)
     fig = make_scanpath_figure(
         trial_words,
         trial_fixations,

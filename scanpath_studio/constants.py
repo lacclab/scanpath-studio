@@ -22,6 +22,24 @@ PACKAGE_NAME = "scanpath_studio"
 #: number, so the plot can colour by order without calling it time.
 SAMPLE_INDEX = "sample_index"
 
+#: The recorded saccade leaving a fixation, on that fixation's row: its own
+#: start and end points (screen px, like ``x`` / ``y``), duration and peak
+#: velocity, as the tracker parsed it. Its amplitude is
+#: ``next_saccade_amplitude_deg``. A dataset brings them (Data Viewer's
+#: ``NEXT_SAC_*`` columns, the EyeLink import); the figure's "Recorded"
+#: saccades and `preprocessing.saccade_table` read them.
+RECORDED_SACCADE_ENDS = (
+    "next_saccade_start_x",
+    "next_saccade_start_y",
+    "next_saccade_end_x",
+    "next_saccade_end_y",
+)
+RECORDED_SACCADE_COLUMNS = (
+    *RECORDED_SACCADE_ENDS,
+    "next_saccade_duration_ms",
+    "next_saccade_peak_velocity_deg_s",
+)
+
 #: A Word ID the data spells as text (``w1``, ``Hello_3``) rather than as a
 #: number, as the file spells it. The numeric ``word_id`` every consumer joins
 #: on is then the word's position in its text, one number for every reader

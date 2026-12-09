@@ -104,6 +104,8 @@ VIEW_SETTINGS: dict[str, dict[str, object]] = {
     "illustration": {
         **SCANPATH_SETTINGS,
         "global_saccade_render_mode": "Arc",
+        # A schematic joins the markers, as the derived saccades do.
+        "global_saccade_source": "Derived",
         "global_fixation_snap_to_line": True,
         "global_saccade_color_mode": "One color",
         "global_fixation_opacity": 1.0,

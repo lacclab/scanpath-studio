@@ -881,7 +881,10 @@ REGISTER: tuple[Computation, ...] = (
         summary="One row per saccade, with amplitude, angle and class.",
         formula=(
             "Consecutive fixation pairs within a trial; amplitude in px, and in "
-            "degrees only when `pixels_per_degree` is supplied."
+            "degrees only when `pixels_per_degree` is supplied. When the fixations "
+            "carry the tracker's recorded saccades (`next_saccade_*`), each row "
+            "also holds the one leaving its first fixation as `recorded_*`, "
+            "copied as recorded."
         ),
         code="scanpath_studio/preprocessing.py:saccade_table",
         output="Saccades table",

@@ -1602,6 +1602,10 @@ def _restore_plot_config(
             coloring["saccade_render_mode"],
             "saccade line shape",
         )
+    if "saccade_source" in coloring:
+        put_option(
+            "global_saccade_source", coloring["saccade_source"], "saccade source"
+        )
     if "fixation_snap_to_line" in coloring:
         put("global_fixation_snap_to_line", bool(coloring["fixation_snap_to_line"]))
     if "fixation_snap_position" in coloring:

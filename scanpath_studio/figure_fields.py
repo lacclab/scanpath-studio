@@ -61,6 +61,7 @@ from .figure_style import (
     SACCADE_COLOR,
     SACCADE_COLOR_MODES,
     SACCADE_DASH_OPTIONS,
+    SACCADE_SOURCES,
     SACCADE_WIDTH_BOUNDS,
     TITLE_FONT_SIZE_BOUNDS,
     UNIFORM_COLOR_FIELD,
@@ -191,6 +192,10 @@ class FigureSettings:
     show_highlight_legend: bool = True
     saccade_classes: Iterable[str] | None = None
     saccade_render_mode: str = "Straight"
+    #: Where the saccade lines run: from each recorded saccade's own start to
+    #: its end ("Recorded", when the fixations carry `RECORDED_SACCADE_ENDS`;
+    #: else as derived), or between consecutive fixations ("Derived").
+    saccade_source: str = "Recorded"
     #: Move each fixation vertically onto its text line (it keeps its
     #: x), ``fixation_snap_position`` line heights from the line's middle.
     #: The static figure only, and only while ``show_fixations`` is on.
@@ -796,6 +801,15 @@ FIELDS: tuple[Field, ...] = (
         aliases={"arcs": "Arc"},
         views=STATIC_ONLY,
         help="Draw saccades as straight segments or upward arcs.",
+    ),
+    Choice(
+        "saccade_source",
+        values=SACCADE_SOURCES,
+        aliases={"fixations": "Derived", "tracker": "Recorded", "events": "Recorded"},
+        views=STILL,
+        help="Draw the tracker's recorded saccades, from their recorded start to "
+        "end point, when the fixations carry them (Recorded, the default), or "
+        "each saccade between consecutive fixations (Derived).",
     ),
     Switch(
         "fixation_snap_to_line",

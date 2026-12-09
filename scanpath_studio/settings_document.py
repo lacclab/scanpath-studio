@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Any
 
 from .documents import Document, DocumentFormat, decode, version_of
@@ -115,6 +116,9 @@ _SECTIONS = {
         "", layout="layout", stimulus="compare_stimulus", legend="show_legend"
     ),
 }
+
+#: Each released section of a settings file: its keys → the option each holds.
+SECTIONS: Mapping[str, Mapping[str, str]] = MappingProxyType(_SECTIONS)
 
 PORTABLE_FIELDS = frozenset(
     name for names in _SECTIONS.values() for name in names.values()

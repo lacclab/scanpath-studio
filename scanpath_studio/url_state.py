@@ -20,6 +20,7 @@ import streamlit as st
 from scanpath_studio.cite_button import render_cite_button
 from scanpath_studio.html_embed import embed_html_iframe
 
+from . import link_names
 from .authoring import (
     DEFAULT_LAYOUT,
     authoring_json,
@@ -94,9 +95,7 @@ from .figure_style import (
     FIXATION_FLAG_CATEGORIES,
     FIXATION_FLAG_MARKERS,
     FIXATION_FLAG_MODES,
-    FIXATION_SYMBOLS,
     LEGEND_KIND_LABELS,
-    MARKER_SIZE_SCALES,
     NO_SACCADE_TYPES,
     PALETTES,
     SACCADE_CLASS_EDITABLE,
@@ -156,6 +155,7 @@ from .session_keys import (
 from .settings_document import (
     LAYER_STATE_KEYS,
     REPLAY_ONLY_FIXATIONS,
+    SECTIONS,
     editor_sections,
     has_plot_section,
     read_document,
@@ -170,6 +170,7 @@ from .settings_kinds import (
     Bounded,
     Choice,
     Color,
+    Text,
     Toggle,
     clamp,
     coerce_bool,
@@ -1342,6 +1343,123 @@ def _seed_column_mapping(
             claim_mapping(prefix, dataset)
 
 
+#: The settings in each section of a settings file that read by their kind
+#: alone (`_RestoreContext.put_plain`), in reading order. A name's session key
+#: follows from `settings_document.SECTIONS`, or from ``name=option`` for a
+#: section that has no entry there.
+_PLAIN_SECTIONS = {
+    "illustration": "label_mode text",
+    "preprocessing": "enabled=preproc_enabled "
+    "discard_blink_adjacent=preproc_blink_adjacent short_policy=preproc_short_policy "
+    "short_threshold_ms=preproc_short_threshold_ms "
+    "merge_distance_chars=preproc_merge_distance_chars",
+    "coloring": "heatmap_style heatmap_sigma_auto heatmap_sigma_px heatmap_norm "
+    "heatmap_metric show_fixation_colorbar show_heatmap_colorbar saccade_color "
+    "saccade_style saccade_width saccade_opacity saccade_render_mode saccade_source "
+    "fixation_snap_to_line fixation_snap_position saccade_color_mode "
+    "saccade_type_legend show_color_legend show_highlight_legend fixation_symbol "
+    "fixation_color hollow_fixations fixation_opacity stimulus_image_opacity "
+    "stimulus_image_offset_x stimulus_image_offset_y stimulus_image_scale "
+    "fixation_colorbar_orientation fixation_colorbar_tickangle "
+    "fixation_colorbar_tickfont_size heatmap_colorbar_orientation "
+    "heatmap_colorbar_tickangle heatmap_colorbar_tickfont_size",
+    "sizing": "marker_size_scale duration_size_legend order_font_size "
+    "order_label_position order_font_color base_font_size",
+    "animation": "gaze_trail_ms grid_step_ms max_frames",
+    "export": "dpi=export_dpi",
+    "canvas_px": "width=canvas_width height=canvas_height",
+    "axes": "reverse_x reverse_y coordinate_grid coordinate_grid_auto "
+    "coordinate_grid_spacing crop_margin_auto crop_margin_px",
+    "text": "scale_text_to_boxes line_spacing text_color redact_text",
+    "labels": "show_title show_caption title_pattern caption_pattern",
+    "highlighting": "critical_span_style highlight_text_color span_border_color",
+    "raw_gaze": "color marker_size opacity",
+    "word_boxes": "color fill_color line_opacity fill_opacity",
+    "compare_view": "legend",
+}
+#: How a skipped setting is named, where its option's name won't do.
+_SKIP_LABELS: dict[str, str] = {
+    "preproc_short_policy": "short-fixation policy",
+    "preproc_short_threshold_ms": "short-fixation threshold",
+    "preproc_merge_distance_chars": "short-fixation merge distance",
+    "heatmap_sigma_px": "heatmap blur",
+    "heatmap_norm": "heatmap color scaling",
+    "saccade_style": "saccade line style",
+    "saccade_width": "saccade line width",
+    "saccade_render_mode": "saccade line shape",
+    "fixation_snap_position": "snap position",
+    "fixation_symbol": "fixation marker shape",
+    "background_image_opacity": "stimulus image opacity",
+    "stimulus_image_offset_x": "stimulus image X offset",
+    "stimulus_image_offset_y": "stimulus image Y offset",
+    **{
+        f"{bar}_colorbar_{part}": f"{bar} {label}"
+        for bar in ("fixation", "heatmap")
+        for part, label in (
+            ("orientation", "color bar orientation"),
+            ("tickangle", "tick angle"),
+            ("tickfont_size", "tick size"),
+        )
+    },
+    "base_font_size": "figure font size",
+    "gaze_trail_ms": "gaze trail",
+    "anim_grid_step_ms": "animation frame step",
+    "anim_max_frames": "animation frame cap",
+    "export_dpi": "DPI",
+    "critical_span_style": "text highlighting",
+}
+
+
+def _plain_fields(section: str, names: str) -> tuple[tuple[str, str, str], ...]:
+    known = SECTIONS.get(section)
+    fields: list[tuple[str, str, str]] = []
+    for spec in names.split():
+        name, _, option = spec.partition("=")
+        if known is not None:
+            option = known[name]
+        if not isinstance(SETTINGS.get(link_names.state_key(option)), _PLAIN_KINDS):
+            raise TypeError(f"{section}.{name} has no setting read by its kind")
+        label = _SKIP_LABELS.get(option, option.replace("_", " "))
+        fields.append((name, link_names.state_key(option), label))
+    return tuple(fields)
+
+
+_PLAIN_KINDS = (Toggle, Color, Text, Choice, Bounded)
+_PLAIN_FIELDS = {
+    section: _plain_fields(section, names) for section, names in _PLAIN_SECTIONS.items()
+}
+#: Settings whose ``null`` in a file says nothing, rather than being a value
+#: to check.
+_NULL_KEEPS = frozenset(
+    {
+        "global_saccade_color_mode",
+        "global_fixation_symbol",
+        "global_coordinate_grid_spacing",
+        "global_crop_margin",
+        *(
+            f"global_{bar}_colorbar_{part}"
+            for bar in ("fixation", "heatmap")
+            for part in ("orientation", "tickangle", "tickfont_size")
+        ),
+    }
+)
+#: One scanpath's style in a `compare` entry, and how a skipped one is named
+#: after the scanpath's number.
+_COMPARE_FIELDS = {
+    "fix_color": "fixation color",
+    "saccade_color": "saccade color",
+    "box_color": "word box color",
+    "box_fill_color": "word box fill color",
+    "raw_gaze_color": "raw gaze color",
+    "heatmap_colorscale": "heatmap color scale",
+    "saccade_style": "line style",
+    "saccade_width": "line width",
+    "hollow": "hollow",
+    "opacity": "opacity",
+    "label_pattern": "label",
+}
+
+
 @dataclass
 class _RestoreContext:
     """Validated writes and diagnostics for one plot-config restoration."""
@@ -1401,6 +1519,32 @@ class _RestoreContext:
             case Choice(options=options, blank_ok=blank_ok):
                 valid = value in options or (blank_ok and value == "")
                 self.put_valid(valid, key, value, skip_label)
+
+    def put_setting(self, key: str, value: object, skip_label: str) -> None:
+        """``value`` from a settings file for the setting ``key``, read by
+        the setting's kind."""
+        match SETTINGS[key]:
+            case Toggle():
+                self.put(key, bool(value))
+            case Color():
+                self.put_color(key, value)
+            # Figure text from a file is text, never markup.
+            case Text() if isinstance(value, str):
+                self.put(key, strip_markup(value))
+            case Choice():
+                self.put_option(key, value, skip_label)
+            case Bounded():
+                self.put_number(value, key, skip_label)
+            case Text():
+                pass
+            case setting:
+                raise TypeError(f"{key} ({setting}) is read by hand")
+
+    def put_plain(self, section: str, values: Mapping[str, object]) -> None:
+        """The settings of ``section`` that read by their kind alone."""
+        for name, key, label in _PLAIN_FIELDS[section]:
+            if name in values and (values[name] is not None or key not in _NULL_KEEPS):
+                self.put_setting(key, values[name], label)
 
     def put_number(self, value, key: str, skip_label: str) -> None:
         """A number for the bounded control ``key``, held to its range (a
@@ -1485,43 +1629,8 @@ def _restore_plot_config(
     if section("mode").get(REPLAY_ONLY_FIXATIONS) is True:
         st.session_state[_AUTO_REPLAY_FIXATIONS] = True
 
-    illustration = section("illustration")
-    if "label_mode" in illustration:
-        put_option(
-            "global_illustration_label",
-            illustration["label_mode"],
-            "illustration label",
-        )
-    # Figure text from a config is text, never markup.
-    if isinstance(illustration.get("text"), str):
-        put("global_illustration_text", strip_markup(illustration["text"]))
-
-    preprocessing = section("preprocessing")
-    if "enabled" in preprocessing:
-        put("global_preproc_enabled", bool(preprocessing["enabled"]))
-    if "discard_blink_adjacent" in preprocessing:
-        put(
-            "global_preproc_blink_adjacent",
-            bool(preprocessing["discard_blink_adjacent"]),
-        )
-    if "short_policy" in preprocessing:
-        put_option(
-            "global_preproc_short_policy",
-            preprocessing["short_policy"],
-            "short-fixation policy",
-        )
-    if "short_threshold_ms" in preprocessing:
-        put_number(
-            preprocessing["short_threshold_ms"],
-            "global_preproc_short_threshold_ms",
-            "short-fixation threshold",
-        )
-    if "merge_distance_chars" in preprocessing:
-        put_number(
-            preprocessing["merge_distance_chars"],
-            "global_preproc_merge_distance_chars",
-            "short-fixation merge distance",
-        )
+    for name in ("illustration", "preprocessing"):
+        restore.put_plain(name, section(name))
 
     coloring = section("coloring")
     # The palette goes FIRST — it presets the individual colour keys, and
@@ -1540,22 +1649,7 @@ def _restore_plot_config(
         # `Custom` is a legitimate saved value, not a bad one — it means the
         # config was written from hand-edited colours, which ride in the explicit
         # colour keys below. Nothing to preset, and nothing to warn about.
-    if "heatmap_style" in coloring:
-        style = coloring["heatmap_style"]
-        put_option("global_heatmap_style", style, "heatmap style")
-    # The Smoothed blur: Auto, and the fixed σ (px) used when it is off.
-    if "heatmap_sigma_auto" in coloring:
-        put("global_heatmap_sigma_auto", bool(coloring["heatmap_sigma_auto"]))
-    if "heatmap_sigma_px" in coloring:
-        put_number(
-            coloring["heatmap_sigma_px"],
-            "global_heatmap_sigma_px",
-            "heatmap blur",
-        )
-    if "heatmap_norm" in coloring:
-        put_option(
-            "global_heatmap_norm", coloring["heatmap_norm"], "heatmap color scaling"
-        )
+    restore.put_plain("coloring", coloring)
     if "color_by" in coloring:
         put_valid(
             coloring["color_by"] in color_field_options(fixations),
@@ -1563,13 +1657,6 @@ def _restore_plot_config(
             coloring["color_by"],
             "color-by field",
         )
-    if "heatmap_metric" in coloring:
-        put_option(
-            "global_heatmap_metric", coloring["heatmap_metric"], "heatmap metric"
-        )
-    for bar in ("fixation", "heatmap"):
-        if f"show_{bar}_colorbar" in coloring:
-            put(f"global_show_{bar}_colorbar", bool(coloring[f"show_{bar}_colorbar"]))
     for cfg_key, state_key in (
         ("fixation_colorscale", "global_fixation_colorscale"),
         ("heatmap_colorscale", "global_heatmap_colorscale"),
@@ -1582,38 +1669,6 @@ def _restore_plot_config(
                 val,
                 cfg_key.replace("_", " ").replace("colorscale", "color scale"),
             )
-    put_color("global_saccade_color", coloring.get("saccade_color"))
-    if "saccade_style" in coloring:
-        put_option(
-            "global_saccade_style", coloring["saccade_style"], "saccade line style"
-        )
-    if "saccade_width" in coloring:
-        put_number(
-            coloring["saccade_width"], "global_saccade_width", "saccade line width"
-        )
-    if "saccade_opacity" in coloring:
-        put_number(
-            coloring["saccade_opacity"], "global_saccade_opacity", "saccade opacity"
-        )
-    # Linear-reading mode (arced saccades + snap to line).
-    if "saccade_render_mode" in coloring:
-        put_option(
-            "global_saccade_render_mode",
-            coloring["saccade_render_mode"],
-            "saccade line shape",
-        )
-    if "saccade_source" in coloring:
-        put_option(
-            "global_saccade_source", coloring["saccade_source"], "saccade source"
-        )
-    if "fixation_snap_to_line" in coloring:
-        put("global_fixation_snap_to_line", bool(coloring["fixation_snap_to_line"]))
-    if "fixation_snap_position" in coloring:
-        put_number(
-            coloring["fixation_snap_position"],
-            "global_fixation_snap_position",
-            "snap position",
-        )
     # Vertical drift correction. Validated like the deep link — an algorithm
     # this build does not ship must not reach the selectbox. Skipped entirely
     # while the feature is gated off, silently, for the same reason the deep
@@ -1627,16 +1682,6 @@ def _restore_plot_config(
             )
         if "drift_connectors" in coloring:
             put("global_drift_connectors", bool(coloring["drift_connectors"]))
-    # Colour-by-reading-type mode + per-class palette + optional legend.
-    mode = coloring.get("saccade_color_mode")
-    if mode is not None:
-        put_option("global_saccade_color_mode", mode, "saccade color mode")
-    if "saccade_type_legend" in coloring:
-        put("global_saccade_type_legend", bool(coloring["saccade_type_legend"]))
-    if "show_color_legend" in coloring:
-        put("global_show_color_legend", bool(coloring["show_color_legend"]))
-    if "show_highlight_legend" in coloring:
-        put("global_show_highlight_legend", bool(coloring["show_highlight_legend"]))
     class_colors = coloring.get("saccade_class_colors")
     if isinstance(class_colors, dict):
         for cls_name in SACCADE_CLASS_EDITABLE:
@@ -1650,64 +1695,6 @@ def _restore_plot_config(
         kept = [cls for cls in SACCADE_CLASS_ORDER if cls in saccade_classes]
         if kept or not saccade_classes:
             put("global_saccade_classes", kept or [NO_SACCADE_TYPES])
-    # Marker shape · uniform fixation colour.
-    symbol = coloring.get("fixation_symbol")
-    if symbol is not None:
-        put_valid(
-            isinstance(symbol, str) and symbol in FIXATION_SYMBOLS,
-            "global_fixation_symbol",
-            symbol,
-            "fixation marker shape",
-        )
-    put_color("global_fixation_color", coloring.get("fixation_color"))
-    if "hollow_fixations" in coloring:
-        put("global_hollow_fixations", bool(coloring["hollow_fixations"]))
-    if "fixation_opacity" in coloring:
-        put_number(
-            coloring["fixation_opacity"], "global_fixation_opacity", "fixation opacity"
-        )
-    if "stimulus_image_opacity" in coloring:
-        put_number(
-            coloring["stimulus_image_opacity"],
-            "global_background_image_opacity",
-            "stimulus image opacity",
-        )
-    # Manual image alignment (origin nudge + size scale).
-    if "stimulus_image_offset_x" in coloring:
-        put_number(
-            coloring["stimulus_image_offset_x"],
-            "global_stimulus_image_offset_x",
-            "stimulus image X offset",
-        )
-    if "stimulus_image_offset_y" in coloring:
-        put_number(
-            coloring["stimulus_image_offset_y"],
-            "global_stimulus_image_offset_y",
-            "stimulus image Y offset",
-        )
-    if "stimulus_image_scale" in coloring:
-        put_number(
-            coloring["stimulus_image_scale"],
-            "global_stimulus_image_scale",
-            "stimulus image scale",
-        )
-    for bar in ("fixation", "heatmap"):
-
-        def _bar_value(name: str, bar: str = bar):
-            return coloring.get(f"{bar}_{name}")
-
-        co = _bar_value("colorbar_orientation")
-        if co is not None:
-            put_option(
-                f"global_{bar}_colorbar_orientation", co, f"{bar} color bar orientation"
-            )
-        for name, label in (
-            ("colorbar_tickangle", "tick angle"),
-            ("colorbar_tickfont_size", "tick size"),
-        ):
-            value = _bar_value(name)
-            if value is not None:
-                put_number(value, f"global_{bar}_{name}", f"{bar} {label}")
     # Store them even when their layer is off — the rail draws them as given
     # (`controls._explicit_pair`). A stored range means
     # *explicit*, so a config saved while the range was auto (`null`) restores
@@ -1741,14 +1728,6 @@ def _restore_plot_config(
         else:
             key = "global_marker_size_range"
             put(key, clamp(key, (int(lo), int(hi))))
-    if "marker_size_scale" in sizing:
-        put_valid(
-            isinstance(sizing["marker_size_scale"], str)
-            and sizing["marker_size_scale"] in MARKER_SIZE_SCALES,
-            "global_marker_size_scale",
-            sizing["marker_size_scale"],
-            "marker size scale",
-        )
     durations = sizing.get("marker_duration_range")
     if isinstance(durations, (list, tuple)) and len(durations) == 2:
         lo, hi = number(durations[0]), number(durations[1])
@@ -1759,8 +1738,7 @@ def _restore_plot_config(
                 "global_marker_duration_range",
                 clamp("global_marker_duration_range", (round(lo), round(hi))),
             )
-    if "duration_size_legend" in sizing:
-        put("global_duration_size_legend", bool(sizing["duration_size_legend"]))
+    restore.put_plain("sizing", sizing)
     legends = config.get("legends")
     if isinstance(legends, dict):
         from .plots import normalize_legend_layout
@@ -1777,18 +1755,6 @@ def _restore_plot_config(
                 spec["size"] = legend_size(spec["size"])
             for key, value in _legend_state(kind, spec).items():
                 put(key, value)
-    if "order_font_size" in sizing:
-        put_number(
-            sizing["order_font_size"], "global_order_font_size", "order font size"
-        )
-    if "order_label_position" in sizing:
-        position = sizing["order_label_position"]
-        put_option("global_order_label_position", position, "order label position")
-    put_color("global_order_font_color", sizing.get("order_font_color"))
-    if "base_font_size" in sizing:
-        put_number(
-            sizing["base_font_size"], "global_base_font_size", "figure font size"
-        )
 
     # The animation frame grid.
     animation = section("animation")
@@ -1800,24 +1766,13 @@ def _restore_plot_config(
             )
         except (TypeError, ValueError):
             skipped.append("gaze history")
-    if "gaze_trail_ms" in animation:
-        put_number(animation["gaze_trail_ms"], "global_gaze_trail_ms", "gaze trail")
     for key in ("gaze_hold", "gaze_fade"):
         if key in animation:
             try:
                 put("global_" + key, coerce_bool(animation[key]))
             except ValueError:
                 skipped.append(key)
-    if "grid_step_ms" in animation:
-        put_number(
-            animation["grid_step_ms"],
-            "global_anim_grid_step_ms",
-            "animation frame step",
-        )
-    if "max_frames" in animation:
-        put_number(
-            animation["max_frames"], "global_anim_max_frames", "animation frame cap"
-        )
+    restore.put_plain("animation", animation)
     # The replay speed, against the ⚙ Playback slider's own options.
     if "playback_speed" in animation:
         try:
@@ -1844,14 +1799,8 @@ def _restore_plot_config(
             )
         except (TypeError, ValueError):
             skipped.append("width unit")
-    if "dpi" in export:
-        put_number(export["dpi"], "export_figure_dpi", "DPI")
-
-    canvas = section("canvas_px")
-    if "width" in canvas:
-        put_number(canvas["width"], "global_canvas_width", "canvas width")
-    if "height" in canvas:
-        put_number(canvas["height"], "global_canvas_height", "canvas height")
+    for name in ("export", "canvas_px"):
+        restore.put_plain(name, section(name))
 
     setup = section("experimental_setup")
     # Only the settings the section states. The wizard's setup file also
@@ -1911,42 +1860,12 @@ def _restore_plot_config(
             val = axes.get(cfg_key)
             if val is not None:
                 put_valid(val in numeric, state_key, val, label)
-    # Additive: a file saved without them leaves the axes running as they do.
-    if "reverse_x" in axes:
-        put("global_reverse_x_axis", bool(axes["reverse_x"]))
-    if "reverse_y" in axes:
-        put("global_reverse_y_axis", bool(axes["reverse_y"]))
-    if "coordinate_grid" in axes:
-        put("global_show_coordinate_grid", bool(axes["coordinate_grid"]))
-    if "coordinate_grid_auto" in axes:
-        put("global_coordinate_grid_auto", bool(axes["coordinate_grid_auto"]))
-    if axes.get("coordinate_grid_spacing") is not None:
-        put_number(
-            axes["coordinate_grid_spacing"],
-            "global_coordinate_grid_spacing",
-            "coordinate grid spacing",
-        )
-    # Crop to data's margin. Additive: a config saved without it says
-    # nothing, and the margin stays as it is.
-    if "crop_margin_auto" in axes:
-        put("global_crop_margin_auto", bool(axes["crop_margin_auto"]))
-    if axes.get("crop_margin_px") is not None:
-        put_number(axes["crop_margin_px"], "global_crop_margin", "crop margin")
+    restore.put_plain("axes", axes)
 
     text = section("text")
-    if "scale_text_to_boxes" in text:
-        put("global_scale_text_to_boxes", bool(text["scale_text_to_boxes"]))
-    if "line_spacing" in text:
-        n = number(text["line_spacing"])
-        if n is None:
-            skipped.append("line spacing")
-        else:
-            put("global_line_spacing", max(1.0, min(float(n), 10.0)))
+    restore.put_plain("text", text)
     if isinstance(text.get("font_family"), str) and text["font_family"].strip():
         put("global_font_family", text["font_family"])
-    put_color("global_text_color", text.get("text_color"))
-    if "redact_text" in text:
-        put("global_redact_text", bool(text["redact_text"]))
     measure = text.get("word_hover_measure", "total_fixation_duration_ms")
     has_measure = "word_hover_measure" in text and (
         measure is None or isinstance(measure, str)
@@ -1970,21 +1889,10 @@ def _restore_plot_config(
     ):
         put("global_fixation_hover_fields", fixation_hover_fields)
 
-    # Title/caption on the figure.
-    labels = section("labels")
-    for cfg_key in ("show_title", "show_caption"):
-        if cfg_key in labels:
-            put(f"global_{cfg_key}", bool(labels[cfg_key]))
-    # A config can come from someone else, like a link — no markup.
-    if isinstance(labels.get("title_pattern"), str):
-        put("global_title_pattern", strip_markup(labels["title_pattern"]))
-    if isinstance(labels.get("caption_pattern"), str):
-        put("global_caption_pattern", strip_markup(labels["caption_pattern"]))
+    restore.put_plain("labels", section("labels"))
 
     highlighting = section("highlighting")
-    if "critical_span_style" in highlighting:
-        css = highlighting["critical_span_style"]
-        put_option("global_critical_span_style", css, "text highlighting")
+    restore.put_plain("highlighting", highlighting)
     if (
         isinstance(highlighting.get("highlight_column"), str)
         and highlighting["highlight_column"]
@@ -2011,7 +1919,6 @@ def _restore_plot_config(
             if isinstance(sym, str) and sym in FIXATION_FLAG_MARKERS:
                 put(f"global_fixclass_{cat}_symbol", sym)
             put_color(f"global_fixclass_{cat}_color", spec.get("color"))
-    put_color("global_highlight_text_color", highlighting.get("highlight_text_color"))
     bg = highlighting.get("background_color")
     if isinstance(bg, str) and bg:
         # Map a saved colour back to a preset name, else fall to the custom slot.
@@ -2024,7 +1931,6 @@ def _restore_plot_config(
         else:
             put("global_bg_choice", "Custom…")
             put("global_bg_custom", bg)
-    put_color("global_span_border_color", highlighting.get("span_border_color"))
 
     # The finer design choices. Additive: a file with no `design` section
     # changes none of them.
@@ -2051,13 +1957,7 @@ def _restore_plot_config(
     # describe the trial the config was saved on, not a setting. Absent in a
     # config saved before this existed, which keeps the seeded defaults.
     gaze_style = section("raw_gaze")
-    put_color("global_raw_gaze_color", gaze_style.get("color"))
-    for cfg_key, state_key, label in (
-        ("marker_size", "global_raw_gaze_marker_size", "raw gaze marker size"),
-        ("opacity", "global_raw_gaze_opacity", "raw gaze opacity"),
-    ):
-        if cfg_key in gaze_style:
-            put_number(gaze_style[cfg_key], state_key, label)
+    restore.put_plain("raw_gaze", gaze_style)
     if "legend" in gaze_style:
         try:
             put("global_show_raw_gaze_legend", coerce_bool(gaze_style["legend"]))
@@ -2066,18 +1966,7 @@ def _restore_plot_config(
 
     # ⬚ Word boxes' style. Absent in a config saved before the section had one,
     # which keeps the seeded defaults — additive, so no schema bump.
-    word_boxes = section("word_boxes")
-    for cfg_key, state_key in (
-        ("color", "global_word_box_color"),
-        ("fill_color", "global_word_box_fill_color"),
-    ):
-        put_color(state_key, word_boxes.get(cfg_key))
-    for cfg_key, state_key, label in (
-        ("line_opacity", "global_word_box_line_opacity", "word box line opacity"),
-        ("fill_opacity", "global_word_box_fill_opacity", "word box fill opacity"),
-    ):
-        if cfg_key in word_boxes:
-            put_number(word_boxes[cfg_key], state_key, label)
+    restore.put_plain("word_boxes", section("word_boxes"))
 
     # The compare *view* (layout + whose stimulus an overlay draws).
     # Validated against the segmented controls' exact options for the same
@@ -2086,8 +1975,7 @@ def _restore_plot_config(
     compare_view = config.get("compare_view")
     if isinstance(compare_view, dict):
         # The A/B legend switch rides in the same section.
-        if "legend" in compare_view:
-            put("global_show_legend", bool(compare_view["legend"]))
+        restore.put_plain("compare_view", compare_view)
         for field, label in (
             ("layout", "compare layout"),
             ("stimulus", "compare stimulus source"),
@@ -2108,13 +1996,14 @@ def _restore_plot_config(
         for idx, entry in enumerate(compare[:2]):
             if not isinstance(entry, dict):
                 continue
-            put_color(f"cmp{idx}_fix_color", entry.get("fix_color"))
-            put_color(f"cmp{idx}_saccade_color", entry.get("saccade_color"))
-            # "" is a real value — "follow the fixation colour" — and must
-            # clear an override the session already holds.
-            put_color(f"cmp{idx}_box_color", entry.get("box_color"))
-            # Likewise "" for the fill: follow the figure's.
-            put_color(f"cmp{idx}_box_fill_color", entry.get("box_fill_color"))
+            # A blank colour or colour scale is a real value (follow the
+            # scanpath's fixation colour, or the figure's) and clears an
+            # override the session already holds.
+            for name, label in _COMPARE_FIELDS.items():
+                if name in entry:
+                    restore.put_setting(
+                        f"cmp{idx}_{name}", entry[name], f"scanpath {idx + 1} {label}"
+                    )
             # The word-box opacities: null follows the figure's again.
             for part in ("line", "fill"):
                 name = f"box_{part}_opacity"
@@ -2129,27 +2018,6 @@ def _restore_plot_config(
                         f"cmp{idx}_{name}",
                         f"scanpath {idx + 1} word box {part} opacity",
                     )
-            # And for the raw-gaze samples: follow the fixation colour.
-            put_color(f"cmp{idx}_raw_gaze_color", entry.get("raw_gaze_color"))
-            # "" again follows: the figure's heatmap colour scale.
-            if "heatmap_colorscale" in entry:
-                put_option(
-                    f"cmp{idx}_heatmap_colorscale",
-                    entry["heatmap_colorscale"],
-                    f"scanpath {idx + 1} heatmap color scale",
-                )
-            if "saccade_style" in entry:
-                put_option(
-                    f"cmp{idx}_saccade_style",
-                    entry["saccade_style"],
-                    f"scanpath {idx + 1} line style",
-                )
-            if "saccade_width" in entry:
-                put_number(
-                    entry["saccade_width"],
-                    f"cmp{idx}_saccade_width",
-                    f"scanpath {idx + 1} line width",
-                )
             rng = entry.get("marker_size_range")
             if isinstance(rng, (list, tuple)) and len(rng) == 2:
                 lo, hi = number(rng[0]), number(rng[1])
@@ -2158,16 +2026,6 @@ def _restore_plot_config(
                 else:
                     key = f"cmp{idx}_marker_size_range"
                     put(key, clamp(key, (int(lo), int(hi))))
-            if "hollow" in entry:
-                put(f"cmp{idx}_hollow", bool(entry["hollow"]))
-            if "opacity" in entry:
-                put_number(
-                    entry["opacity"], f"cmp{idx}_opacity", f"scanpath {idx + 1} opacity"
-                )
-            # The A/B legend label override.
-            if isinstance(entry.get("label_pattern"), str):
-                # Legend text is figure text too.
-                put(f"cmp{idx}_label_pattern", strip_markup(entry["label_pattern"]))
             # Scanpath B's own filters ride its entry. A's are the
             # config's ordinary `fixation_flags` / `saccade_classes`, so an
             # entry-level copy on the first scanpath is not read.

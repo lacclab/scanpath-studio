@@ -1511,6 +1511,44 @@ def test_turning_the_character_box_merge_on_is_a_change_to_save():
     assert at.session_state["_remap_dirty"] is True
 
 
+def test_a_rerun_with_the_counts_shown_hashes_no_table(monkeypatch):
+    """With the counts shown and a participant table attached, a rerun hashes
+    no table in full: the conversions are cache entries, and the stored and
+    the attached tables are each hashed once, the first time a key asks."""
+    from types import SimpleNamespace
+
+    from streamlit.testing.v1 import AppTest
+
+    from scanpath_studio import data
+    from scanpath_studio import metadata as md
+
+    at = AppTest.from_function(_vouched_kept_upload_editor_app, default_timeout=60)
+    at.session_state[md.SESSION_KEY] = SimpleNamespace(
+        frame=pd.DataFrame({"participant_id": ["p1", "p2"], "age": [30, 40]}),
+        source_name="participants.csv",
+    )
+    at.run()
+    assert not at.exception, at.exception
+    at.selectbox(key=editor_key(at, "remap_study_fixations_x")).set_value("FPOGD")
+    at.run()
+    assert not at.exception, at.exception
+    at.button(key="remap_preview_census_study").click().run()
+    assert not at.exception, at.exception
+    hashed: list[int] = []
+    real = data._compute_frame_fingerprint
+
+    def counted(frame):
+        hashed.append(len(frame))
+        return real(frame)
+
+    monkeypatch.setattr(data, "_compute_frame_fingerprint", counted)
+    for _ in range(2):
+        at.run()
+        assert not at.exception, at.exception
+    assert any("trials" in m.value.lower() for m in at.markdown), "no counts shown"
+    assert hashed == []
+
+
 def test_the_editor_reads_and_converts_each_mapping_of_the_copy_once(monkeypatch):
     """Opening the editor reads the files for the mapping in force, and a pick
     that reads another column reads them once more; the preview, its counts
@@ -1695,6 +1733,21 @@ def _kept_upload_editor_app():
         return
     _render_remap_editor("study", stored)
     render_dataset_editor_footer(st.container())
+
+
+def _vouched_kept_upload_editor_app():
+    """`_kept_upload_editor_app`, with every stored dataset's tables vouched
+    for at the start of each run, as `app.main` does."""
+    import streamlit as st
+
+    from scanpath_studio.data import vouch_for_frames
+    from tests.test_remap import _kept_upload_editor_app
+
+    for stored in (st.session_state.get("_datasets") or {}).values():
+        vouch_for_frames(
+            tuple(stored.get(t) for t in ("words", "fixations", "raw_gaze"))
+        )
+    _kept_upload_editor_app()
 
 
 def _setup_file_raw_tables() -> tuple[pd.DataFrame, pd.DataFrame]:

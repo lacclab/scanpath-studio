@@ -298,6 +298,7 @@ from scanpath_studio.data import (
     validate_raw_gaze_schema,
     validate_word_schema,
     verbatim_text_plan,
+    vouch_for_frames,
     with_onset_provenance,
 )
 from scanpath_studio.data_fields import ALTERNATIVES, BROUGHT_MEASURES, FIELD, TableKind
@@ -17767,6 +17768,9 @@ def _preview_census(
         "participants": getattr(participant_table, "frame", None),
         "trials": getattr(trial_table, "frame", None),
     }
+    # Held run after run and never written into (joining or replacing a table
+    # makes a new frame), so the census key hashes each once, not every rerun.
+    vouch_for_frames(tuple(metadata.values()))
     try:
         if kept is None:
             return _stored_census(stored, pending, metadata)

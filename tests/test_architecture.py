@@ -443,7 +443,6 @@ PRIVATE_REFERENCES: dict[tuple[str, str], set[str]] = {
         "_go_data",
         "_go_scanpath",
         "_render_share_body",
-        "_settle_picker_selection",
     },
     ("app", "wizard"): {
         "_FOOTER_ROW_W",

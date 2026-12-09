@@ -34,6 +34,7 @@ from urllib.parse import urlencode
 
 import streamlit as st
 from streamlit.errors import FragmentHandledException
+from streamlit.runtime.scriptrunner_utils.exceptions import StopException
 
 from scanpath_studio.constants import CITATION
 from scanpath_studio.icons import ICONS
@@ -110,4 +111,17 @@ def run_app() -> None:
     with guarded():
         from scanpath_studio.app import main
 
-        main()
+        try:
+            main()
+        except StopException:
+            _finish_restore()
+            raise
+        _finish_restore()
+
+
+def _finish_restore() -> None:
+    """The run ended without an error: whatever it restored held
+    (`persistence.finish_restore`)."""
+    from scanpath_studio.persistence import finish_restore
+
+    finish_restore(st.session_state)

@@ -46,6 +46,7 @@ import math
 import os
 import re
 import secrets
+import sys
 import tempfile
 import threading
 import time
@@ -150,7 +151,8 @@ _LAST_DATASET_ENTRIES_KEY = "_local_persistence_dataset_entries"
 #: opening is another tab at work — see `restore_local_state`.
 RESTORE_MARKER_NAME = "restore-in-progress"
 #: How long a session's first run with the cache may take before its marker
-#: counts as a hang rather than a slow open.
+#: counts as a hang rather than a slow open. A first run slower than this (a
+#: huge corpus on a slow disk) makes a tab opened meanwhile skip the cache.
 _RESTORE_RUN_TIMEOUT_S = 600.0
 _RESTORE_PENDING_KEY = "_local_persistence_restore_pending"
 _RESTORE_SKIPPED_KEY = "_local_persistence_restore_skipped"
@@ -574,15 +576,20 @@ def _sync_file(path: Path) -> None:
 
 
 def _sync_directory(path: Path) -> None:
-    """Flush ``path``'s entries (a rename into it) to the disk. Windows has
-    no directory handle to flush; its renames are written through."""
+    """Flush ``path``'s entries (a rename into it) to the disk, as far as
+    its filesystem allows. Best effort: the rename has already published the
+    file, so a filesystem that cannot sync a folder (some network and shared
+    mounts) must not fail the write. Windows opens no folder handle to sync."""
     if os.name == "nt":
         return
-    descriptor = os.open(path, os.O_RDONLY)
     try:
-        os.fsync(descriptor)
-    finally:
-        os.close(descriptor)
+        descriptor = os.open(path, os.O_RDONLY)
+        try:
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
+    except OSError:
+        _LOGGER.debug("Could not sync the folder %s", path, exc_info=True)
 
 
 def _new_token() -> str:
@@ -2652,7 +2659,7 @@ def restore_local_state(
         return protected
 
     if not restore_state(session, root, skip_session_keys=protected_keys):
-        _finish_restore(session)
+        finish_restore(session)
         return False
     return restored_from_cache(session)
 
@@ -2756,9 +2763,7 @@ def _claim_restore(session: MutableMapping[str, Any], root: Path) -> bool:
 def _restore_markers(root: Path) -> list[Path]:
     """Every session's restore marker under ``root``."""
     return sorted(
-        path
-        for path in root.glob(f"{RESTORE_MARKER_NAME}*")
-        if path.is_file() and not path.name.startswith(".")
+        path for path in root.glob(f"{RESTORE_MARKER_NAME}*") if path.is_file()
     )
 
 
@@ -2778,16 +2783,18 @@ def _marker_broke(path: Path, now: float) -> bool:
     return (
         crashed
         or not math.isfinite(started)
-        or now - started > _RESTORE_RUN_TIMEOUT_S
+        or abs(now - started) > _RESTORE_RUN_TIMEOUT_S  # a clock set back, too
         or not _process_alive(pid)
     )
 
 
 def _process_alive(pid: int) -> bool:
-    """Whether a process ``pid`` runs. Windows has no harmless probe (signal
-    0 is Ctrl+C there), so it counts as running and the timeout decides."""
-    if pid == os.getpid() or os.name == "nt":
+    """Whether a process ``pid`` runs. On Windows, signal 0 would be Ctrl+C,
+    so the process is opened and its exit code read instead."""
+    if pid == os.getpid():
         return True
+    if os.name == "nt":
+        return _windows_process_alive(pid)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -2795,6 +2802,27 @@ def _process_alive(pid: int) -> bool:
     except OSError:
         return True  # it runs, as another user
     return True
+
+
+def _windows_process_alive(pid: int) -> bool:
+    """Whether Windows runs a process ``pid``: one it will not open for us
+    (another user's) counts as running."""
+    if sys.platform != "win32":
+        return True
+    import ctypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    query_limited_information, still_active, access_denied = 0x1000, 259, 5
+    handle = kernel32.OpenProcess(query_limited_information, False, pid)
+    if not handle:
+        return ctypes.get_last_error() == access_denied
+    try:
+        code = ctypes.c_ulong()
+        if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+            return True
+        return code.value == still_active
+    finally:
+        kernel32.CloseHandle(handle)
 
 
 def abandon_restore(session: MutableMapping[Any, Any]) -> None:
@@ -2812,8 +2840,10 @@ def abandon_restore(session: MutableMapping[Any, Any]) -> None:
         _LOGGER.warning("Could not mark %s as a broken restore.", path)
 
 
-def _finish_restore(session) -> None:
-    """This session's restore held (or never happened): drop its marker."""
+def finish_restore(session: MutableMapping[Any, Any]) -> None:
+    """This session's restore held (or never happened): drop its marker.
+    `crash_report.run_app` calls it when a run ends without an error, on
+    every path, early returns included."""
     marker = session.pop(_RESTORE_PENDING_KEY, None)
     if marker:
         _unlink_quietly(Path(marker))
@@ -3107,7 +3137,7 @@ def save_local_state(session, url: str) -> bool:
     # Reaching the epilogue means this run rendered, so a restore it
     # applied is not the kind that breaks the app — before any early return, since
     # a paused save still ran to here.
-    _finish_restore(session)
+    finish_restore(session)
     if not persistence_enabled(url) or persistence_paused(session):
         return False
     try:

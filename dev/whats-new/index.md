@@ -14,6 +14,7 @@
 
 ### Changed
 
+- Compare's scanpath B lists every reading any of its tables has, as A does: a reading with words or raw gaze but no fixations is offered and drawn without a scanpath, B's raw gaze follows B's filters, `compare_scanpaths` and `render --compare-raw-gaze` accept such a B, and a replay whose B has nothing to replay shows A alone with a warning instead of raising. In `compare_scanpaths`, a table of B's dataset left out (`fixations_b` beside `words_b`) is now empty rather than A's, and `raw_gaze_b` alone makes B a samples-only dataset of its own rather than a reading of A's.
 - The API and the render command now refuse an opacity outside 0–1 for every layer (word boxes, heatmap, raw gaze, stimulus image), not only for fixations and saccades.
 - Data checks are now experimental: the Data Management panel, `scanpath-studio check` and `check_data_health` need `SCANPATH_EXPERIMENTAL=1`. The Scanpath view still warns when most of a table looks wrong.
 - render --order-label-position also takes top, center, middle and bottom, as the API does.

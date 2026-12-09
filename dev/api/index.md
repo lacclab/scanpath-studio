@@ -772,7 +772,7 @@ Parameters:
 - **`title`** (`str`, default: `''` ) – As in plot_scanpath.
 - **`caption`** (`str`, default: `''` ) – As in plot_scanpath.
 - **`column_names`** (`dict | None`, default: `None` ) – As in plot_scanpath.
-- **`trial_b`** (`tuple[str, str] | None`, default: `None` ) – B's (participant, trial). It is looked up in words_b / fixations_b when they are given, else in words / fixations, as compare_scanpaths takes it.
+- **`trial_b`** (`tuple[str, str] | None`, default: `None` ) – B's (participant, trial). It is looked up in words_b / fixations_b when they are given, else in words / fixations, as compare_scanpaths takes it. An id those frames lack raises. A reading with neither fixations nor timestamped samples to replay leaves A's replay alone, with a UserWarning.
 - **`dataset_b`** (`str | None`, default: `None` ) – The name of B's dataset, when it is another one. The pair is then checked as an overlay, and B's participant IDs are prefixed with it, so a hover says which dataset the participant is from.
 - **`setup`** (`SetupSnapshot | None`, default: `None` ) – A's experimental_setup.SetupSnapshot, the screen the overlay check reads. A side without one is read off its data: the extent of that one trial, which rarely spans the whole screen, so state both when you know them.
 - **`setup_b`** (`SetupSnapshot | None`, default: `None` ) – B's.
@@ -829,6 +829,8 @@ Build a figure comparing two scanpaths: the app's **Compare** mode.
 
 **Multipart trials.** Each scanpath is one screen, never a whole multipart trial: every screen is its own coordinate space, so pooling them would draw saccades across page boundaries. `list_parts()` lists the screens.
 
+**A B without fixations.** B may be any reading `list_trials` lists: one only the words or the raw gaze has is drawn without a scanpath (its word boxes and samples), with a logged warning. Scanpath A needs fixations.
+
 **Two datasets.** `words_b` / `fixations_b` draw B from a *different* dataset. Two datasets can hold the same `(participant_id, trial_id)`, so B's participant IDs are prefixed with `dataset_b` inside the merged frames. Without that, the figure could draw the wrong reading, or rows of both mixed into one. The frames you pass in are not modified; the prefix shows only inside the figure, in B's trace labels and in a `participant_id` hover field.
 
 **Numeric axes.** Set `x_field` and `y_field` to compare index, position, duration or other numeric fields on matching ranges: both readings in one panel for an overlay, or one panel each. `reverse_x_axis` / `reverse_y_axis` run either axis the other way. With `show_saccades` each reading's fixations are joined in reading order. Elapsed seconds start at each full reading's first recorded fixation onset.
@@ -861,11 +863,11 @@ Parameters:
 - **`trial_b`** (`tuple[str, str]`) – B's (participant, trial).
 - **`screen`** (`str | None`, default: `None` ) – A's screen of a multipart trial. Left out, its first recorded screen, as in plot_scanpath.
 - **`screen_b`** (`str | None`, default: `None` ) – B's screen, looked up in B's own frames, so it may be a later page or another dataset's.
-- **`words_b`** (`DataFrame | None`, default: `None` ) – B's words frame, to draw B from another dataset.
+- **`words_b`** (`DataFrame | None`, default: `None` ) – B's words frame, to draw B from another dataset. A table of B's dataset that is not passed is empty, never A's.
 - **`fixations_b`** (`DataFrame | None`, default: `None` ) – B's fixations frame, likewise.
 - **`dataset_b`** (`str`, default: `'Dataset B'` ) – The name B's participant IDs are prefixed with.
 - **`raw_gaze`** (`DataFrame | None`, default: `None` ) – Samples from load_raw_gaze, drawn under each reading's scanpath in its color. It serves both readings of one dataset; across datasets it is A's. Passing it turns the layer on; show_raw_gaze=False keeps it off.
-- **`raw_gaze_b`** (`DataFrame | None`, default: `None` ) – B's samples, across datasets.
+- **`raw_gaze_b`** (`DataFrame | None`, default: `None` ) – B's samples, across datasets. Alone, they are B's whole dataset: a samples-only recording, drawn without a scanpath.
 - **`layout`** (`str`, default: `'overlay'` ) – "overlay", "side_by_side" or "stacked", in any spelling the app's menu or a link takes ("side-by-side", "Side by side").
 - **`compare_stimulus`** (`str`, default: `'both'` ) – Whose word boxes and text an overlay draws: "both", "a" or "b". Two datasets' boxes coincide only when the text is identical. Split layouts ignore it, since each panel draws its own.
 - **`setup`** (`SetupSnapshot | None`, default: `None` ) – A's experimental_setup.SetupSnapshot, the screen the overlay gate reads.

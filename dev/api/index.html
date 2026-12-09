@@ -6874,7 +6874,10 @@ the app, where A's slider never cuts B.</p>
           <div class="doc-md-description">
             <p>B's <code>(participant, trial)</code>. It is looked up in <code>words_b</code> /
 <code>fixations_b</code> when they are given, else in <code>words</code> / <code>fixations</code>, as
-<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;compare_scanpaths&lt;/span&gt;" href="#scanpath_studio.api.compare_scanpaths"><code>compare_scanpaths</code></a> takes it.</p>
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;compare_scanpaths&lt;/span&gt;" href="#scanpath_studio.api.compare_scanpaths"><code>compare_scanpaths</code></a> takes it.
+An id those frames lack raises. A reading with neither fixations nor
+timestamped samples to replay leaves A's replay alone, with a
+<code>UserWarning</code>.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -7038,6 +7041,9 @@ filter), or B frames holding several trials without <code>trial_b</code>.</p>
 <p><strong>Multipart trials.</strong> Each scanpath is one screen, never a whole multipart trial:
 every screen is its own coordinate space, so pooling them would draw saccades across
 page boundaries. <code>list_parts()</code> lists the screens.</p>
+<p><strong>A B without fixations.</strong> B may be any reading <code>list_trials</code> lists: one only
+the words or the raw gaze has is drawn without a scanpath (its word boxes and
+samples), with a logged warning. Scanpath A needs fixations.</p>
 <p><strong>Two datasets.</strong> <code>words_b</code> / <code>fixations_b</code> draw B from a <em>different</em> dataset.
 Two datasets can hold the same <code>(participant_id, trial_id)</code>, so B's participant
 IDs are prefixed with <code>dataset_b</code> inside the merged frames. Without that, the
@@ -7192,7 +7198,8 @@ another dataset's.</p>
 )
           –
           <div class="doc-md-description">
-            <p>B's words frame, to draw B from another dataset.</p>
+            <p>B's words frame, to draw B from another dataset. A table of B's
+dataset that is not passed is empty, never A's.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -7235,7 +7242,8 @@ one dataset; across datasets it is A's. Passing it turns the layer on;
 )
           –
           <div class="doc-md-description">
-            <p>B's samples, across datasets.</p>
+            <p>B's samples, across datasets. Alone, they are B's whole
+dataset: a samples-only recording, drawn without a scanpath.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">

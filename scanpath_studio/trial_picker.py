@@ -1905,8 +1905,13 @@ def compute_trial_stats(
         if len(dwell_values):
             total_time = float(dwell_values[0])
     if total_time is None:
+        # No duration at all sums to unknown, not to 0 ms.
         total_time = (
-            float(trial_fixations["duration_ms"].sum())
+            float(
+                pd.to_numeric(trial_fixations["duration_ms"], errors="coerce").sum(
+                    min_count=1
+                )
+            )
             if not trial_fixations.empty
             else 0.0
         )

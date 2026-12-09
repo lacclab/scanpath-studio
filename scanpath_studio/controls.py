@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import html
 import math
-from collections.abc import Callable, Generator, Iterator, Sequence
+from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from copy import deepcopy
@@ -157,6 +157,7 @@ from .figure_style import (
     palette_tile_key,
 )
 from .icons import ICONS, icon_html, icons_to_html, md_literal, spoken
+from .measures import has_durations
 from .plot_navigation import detail_section, render_setting_finder
 from .session_keys import (
     COMPARE_IDENTITY_STATE_KEY,
@@ -783,6 +784,19 @@ def _mode_gate(
         + " / ".join(modes)
         + " mode. Your value is kept."
     )
+
+
+def _compared_have_durations(
+    fixations: pd.DataFrame, compare_meta: Mapping[str, Any] | None
+) -> bool:
+    """Whether the drawn scanpaths all have durations: the heatmap of a pair
+    counts fixations when either side has none, so one scale serves both."""
+    if not has_durations(fixations):
+        return False
+    other = (compare_meta or {}).get("fixations")
+    if not isinstance(other, pd.DataFrame) or other.empty:
+        return True
+    return has_durations(other)
 
 
 def _gated_help(base: str | None, reason: str) -> str | None:
@@ -8022,8 +8036,16 @@ def render_plot_controls(
         heat_bar = detail_section("Color bar", key="plot_detail_heat_bar")
         if heatmap_grp.open:
             with primary:
+                # Fixations without durations have no dwell to add: the
+                # figure counts them, and the menu says so instead of offering
+                # a choice it would ignore.
+                untimed = has_fixations and not _compared_have_durations(
+                    trial_fixations, compare_meta if mode.compares else None
+                )
                 metric_text = _gated_help(
-                    "Dwell time adds fixation durations. Fixation count gives each fixation equal weight.",
+                    "These fixations have no durations, so the heatmap counts them."
+                    if untimed
+                    else "Dwell time adds fixation durations. Fixation count gives each fixation equal weight.",
                     heat_reason,
                 )
                 metric_disabled_h, metric_help = form.grey(heat_disabled, metric_text)
@@ -8039,7 +8061,7 @@ def render_plot_controls(
                     key="global_heatmap_metric",
                     # A pinned range is in the old metric's units: back to auto.
                     on_change=partial(forget_color_range, "global_heatmap_range"),
-                    disabled=metric_disabled_h,
+                    disabled=metric_disabled_h or untimed,
                     help=metric_help,
                     label_visibility="collapsed",
                 )

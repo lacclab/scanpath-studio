@@ -792,8 +792,9 @@ _FIX_FIELDS = (
             "FPOGD",  # Gazepoint — seconds, not ms (`time_unit_ms` converts)
         ),
         Value.TIME,
-        "Fixation length in milliseconds; sets marker size and the dwell-time heatmap.",
-        required="Duration",
+        "Fixation length in milliseconds; sets marker size and the dwell-time heatmap."
+        " If your data has no durations (a model's predicted scanpath, hand-placed"
+        " fixations), leave it empty: duration measures then read as missing.",
         holds="fixation durations",
     ),
     Field(

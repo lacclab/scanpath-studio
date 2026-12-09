@@ -30,6 +30,8 @@ The fixations dataframe is also enriched with:
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 import numpy as np
 import pandas as pd
 
@@ -537,6 +539,38 @@ def classify_saccades(fixations: pd.DataFrame, words: pd.DataFrame) -> pd.Series
     return pd.Series(classed, index=order, dtype=object).reindex(fixations.index)
 
 
+#: How long the replay shows a fixation whose reading has no durations at
+#: all (a model's predicted scanpath): a typical reading fixation, so the
+#: scanpath plays at a reading pace instead of in an instant.
+NOMINAL_FIXATION_MS = 250.0
+
+
+def has_durations(fixations: pd.DataFrame | None) -> bool:
+    """Whether any fixation has a duration. A scanpath without any (a model's
+    prediction, hand-placed fixations) draws every marker one size, counts
+    fixations on its heatmap and paces its replay :data:`NOMINAL_FIXATION_MS`."""
+    return (
+        fixations is not None
+        and "duration_ms" in fixations.columns
+        and bool(pd.to_numeric(fixations["duration_ms"], errors="coerce").notna().any())
+    )
+
+
+def paced_durations(ordered_fixations: pd.DataFrame) -> pd.Series:
+    """Each fixation's duration on the replay's clock, aligned to its rows.
+
+    A recorded duration as it is; a blank one as 0 ms, as it loaded. A table
+    with no duration at all paces every fixation :data:`NOMINAL_FIXATION_MS`
+    — a stand-in for timing only, never shown or measured as data."""
+    index = ordered_fixations.index
+    if "duration_ms" not in ordered_fixations.columns:
+        return pd.Series(0.0, index=index)
+    dur = pd.to_numeric(ordered_fixations["duration_ms"], errors="coerce")
+    if len(dur) and dur.isna().all():
+        return pd.Series(NOMINAL_FIXATION_MS, index=index)
+    return pd.Series(dur.fillna(0).to_numpy(dtype=float), index=index)
+
+
 def fixation_clock(ordered_fixations: pd.DataFrame) -> tuple[np.ndarray, bool]:
     """Fixation onset times (ms) rebased so the first fixation is t=0, and
     whether they are the recorded ones.
@@ -552,14 +586,7 @@ def fixation_clock(ordered_fixations: pd.DataFrame) -> tuple[np.ndarray, bool]:
     """
     if ordered_fixations.empty:
         return np.array([], dtype=float), False
-    if "duration_ms" in ordered_fixations.columns:
-        dur = (
-            pd.to_numeric(ordered_fixations["duration_ms"], errors="coerce")
-            .fillna(0)
-            .to_numpy(dtype=float)
-        )
-    else:
-        dur = np.zeros(len(ordered_fixations))
+    dur = paced_durations(ordered_fixations).to_numpy(dtype=float)
     contiguous = np.concatenate(([0.0], np.cumsum(dur)[:-1])) if len(dur) else dur
     from .data import timestamps_synthesized
 
@@ -705,6 +732,51 @@ def assign_fixation_lines(fixations: pd.DataFrame, words: pd.DataFrame) -> pd.Se
         return result
 
     return pd.to_numeric(_groupwise(fixations, words, _nearest_line), errors="coerce")
+
+
+#: The computed per-word measures that are times: missing, not 0, on a
+#: reading whose fixations have no durations.
+_TIME_MEASURES = (
+    "_first_fixation_ms",
+    "_first_pass_gaze_ms",
+    "_regression_path_ms",
+    "_total_fixation_ms",
+    "_second_pass_duration",
+    "_single_fixation_duration",
+)
+
+
+def untimed_readings(fixations: pd.DataFrame) -> pd.DataFrame:
+    """The readings whose fixations have no duration at all, as their
+    grouping keys — a model's predicted scanpath, or hand-placed fixations."""
+    if fixations.empty or "duration_ms" not in fixations.columns:
+        return pd.DataFrame()
+    keys = grouping_columns(fixations)
+    timed = (
+        pd.to_numeric(fixations["duration_ms"], errors="coerce")
+        .notna()
+        .groupby([fixations[k] for k in keys], sort=False)
+        .any()
+    )
+    return pd.DataFrame(timed[~timed].reset_index(), columns=keys)
+
+
+def blank_untimed(
+    table: pd.DataFrame, fixations: pd.DataFrame, columns: Iterable[str]
+) -> pd.DataFrame:
+    """``table`` with ``columns`` missing on the rows of the readings
+    :func:`untimed_readings` names: a sum of no durations is unknown, not 0."""
+    untimed = untimed_readings(fixations)
+    keys = [k for k in untimed.columns if k in table.columns]
+    if untimed.empty or not keys:
+        return table
+    flags = untimed[keys].drop_duplicates().assign(_untimed=True)
+    hit = table[keys].merge(flags, how="left")["_untimed"].notna().to_numpy()
+    table = table.copy()
+    for col in columns:
+        if col in table.columns:
+            table.loc[hit, col] = np.nan
+    return table
 
 
 def compute_per_word_measures(
@@ -975,6 +1047,7 @@ def compute_per_word_measures(
                     )
                     updated = updated.drop(columns=default_col)
             computed = updated
+        computed = blank_untimed(computed, analysis_fixations, _TIME_MEASURES)
 
     out = out.merge(computed, on=key_cols, how="left")
 
@@ -1022,6 +1095,12 @@ def compute_per_word_measures(
         # covers every word — one measure, two meanings, depending on the upload.
         if "second_pass_duration_ms" in out.columns:
             known = pd.to_numeric(out["n_fixations"], errors="coerce").notna()
+            if "total_fixation_duration_ms" in out.columns:
+                # Every word has a total, 0 when unfixated, unless its reading
+                # was never timed (`blank_untimed`).
+                known &= pd.to_numeric(
+                    out["total_fixation_duration_ms"], errors="coerce"
+                ).notna()
             second = pd.to_numeric(out["second_pass_duration_ms"], errors="coerce")
             out["second_pass_duration_ms"] = second.mask(known & second.isna(), 0.0)
 

@@ -4216,13 +4216,15 @@ def table_kind_of_columns(columns: Iterable[str]) -> str | None:
     table — ``"fixations"``, ``"words"`` or ``None`` when it is neither or both.
 
     Reuses the mapping's own detection: a fixation table has a duration column
-    and no word box, a word table has a word box and no fixation duration. An
-    EyeLink Fixation Report and Interest Area Report land on opposite sides.
+    — or, without durations (a predicted scanpath), a fixation number — and no
+    word box; a word table has a word box and no fixation duration. An EyeLink
+    Fixation Report and Interest Area Report land on opposite sides.
     """
     frame = pd.DataFrame(columns=list(dict.fromkeys(map(str, columns))))
     has_box = _WORD_BOX.met_by(propose_word_schema(frame))
-    has_duration = bool(propose_fix_schema(frame).get("duration"))
-    if has_duration and not has_box:
+    proposed = propose_fix_schema(frame)
+    has_duration = bool(proposed.get("duration"))
+    if (has_duration or proposed.get("fixation_id")) and not has_box:
         return "fixations"
     if has_box and not has_duration:
         return "words"
@@ -7510,7 +7512,14 @@ def _read_fixation_times(
     seconds (Gazepoint), microseconds (Tobii) or nanoseconds (Pupil Labs Neon)
     is read in milliseconds. With no onset mapped, a fixation's time is its
     order in its trial."""
-    duration = schema["duration"]
+    duration = schema.get("duration")
+    if not duration:
+        # No durations at all (a predicted or hand-placed scanpath): every
+        # duration stays missing, never 0 ms, so nothing reads it as data.
+        df["duration_ms"] = np.nan
+        names["duration_ms"] = SourceName((), GENERATED, "not in the data")
+        _read_fixation_onsets(df, fixations, schema, names)
+        return
     duration_ms = _as_ms(_to_number(fixations[duration]), duration)
     missing = duration_ms.isna()
     if renormalizing and duration == "duration_ms" and DURATION_MISSING in fixations:
@@ -7521,6 +7530,16 @@ def _read_fixation_times(
         df[DURATION_MISSING] = missing
     df["duration_ms"] = duration_ms.fillna(0)
     names["duration_ms"] = _time_name(duration)
+    _read_fixation_onsets(df, fixations, schema, names)
+
+
+def _read_fixation_onsets(
+    df: pd.DataFrame,
+    fixations: pd.DataFrame,
+    schema: dict[str, Any],
+    names: dict[str, SourceName],
+) -> None:
+    """Write each fixation's ``timestamp_ms``: its mapped onset, or its order."""
     if onset := schema.get("timestamp"):
         df["timestamp_ms"] = _as_ms(_to_number(fixations[onset]), onset).fillna(0)
         names["timestamp_ms"] = _time_name(onset)

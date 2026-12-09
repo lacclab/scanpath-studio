@@ -156,7 +156,12 @@ REGISTER: tuple[Computation, ...] = (
         code="scanpath_studio/data.py:normalize",
         output="participant_id, trial_id, x, y, duration_ms, timestamp_ms, …",
         grouping="(participant_id, trial_id[, screen_id])",
-        missing="Rows with no coordinates survive when a word/AoI id is mapped.",
+        missing=(
+            "Rows with no coordinates survive when a word/AoI id is mapped. With "
+            "no Duration mapped every `duration_ms` is missing (not 0), and every "
+            "time measure of that reading with it; a blank cell in a mapped "
+            "Duration reads as 0 ms and is flagged."
+        ),
         tiers="C, D",
         status=STATUS_PARTIAL,
         consumers=(_UI, _API, _CLI, _EXPORT),

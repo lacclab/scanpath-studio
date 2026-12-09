@@ -4292,9 +4292,11 @@ def _span_fixated_note(
     n = int(mask.sum())
     if n == 0:
         return ' <span style="color:#dc3545;">— not fixated</span>'
-    dwell = float(pd.to_numeric(trial_fixations.loc[mask, "duration_ms"]).sum())
-    fixed = plural(n, "fixation")
-    return f' <span style="color:#198754;">— {fixed}, {dwell:.0f} ms</span>'
+    dwell = float(
+        pd.to_numeric(trial_fixations.loc[mask, "duration_ms"]).sum(min_count=1)
+    )
+    fixed = plural(n, "fixation") + (f", {dwell:.0f} ms" if pd.notna(dwell) else "")
+    return f' <span style="color:#198754;">— {fixed}</span>'
 
 
 def _render_paragraph_panel(
@@ -4595,7 +4597,7 @@ def _summary_rows(
         )
     )
     rows = []
-    if recorded_dwell or has_fixations:
+    if (recorded_dwell or has_fixations) and pd.notna(stats["total_reading_time_s"]):
         rows.append(
             {
                 "Field": SUMMARY_CHIP_FIELDS["@reading_time_s"],

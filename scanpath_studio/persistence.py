@@ -918,6 +918,10 @@ def _manifest_base(manifest: dict[str, Any]) -> str:
     page, the trial on screen, the view and plot settings — belongs to each
     tab, and the last tab to save wins it, as it does the dataset table's
     remembered counts.
+
+    An empty shared value counts as an absent one: the app's ✕ Remove leaves
+    an emptied table as ``{}`` and a script's removal drops it, and neither
+    is a change to anyone's work.
     """
     snapshot = {
         key: value
@@ -926,7 +930,11 @@ def _manifest_base(manifest: dict[str, Any]) -> str:
     }
     session = manifest.get("session")
     snapshot["session"] = (
-        {key: value for key, value in session.items() if key in _SHARED_SESSION_KEYS}
+        {
+            key: value
+            for key, value in session.items()
+            if key in _SHARED_SESSION_KEYS and value not in ({}, [], None)
+        }
         if isinstance(session, dict)
         else session
     )
@@ -2203,7 +2211,9 @@ def store_dataset(
 
 
 #: Session keys holding one entry per dataset, keyed by its store key: a
-#: removed dataset's entry goes with it, as ``wizard._remove_dataset`` drops it.
+#: removed dataset's entry goes with it, as ``wizard._remove_dataset`` drops
+#: it (which leaves an emptied table as ``{}``; `_manifest_base` reads that as
+#: no table).
 _PER_DATASET_SESSION_KEYS = (
     DATASET_ALIASES_KEY,
     DATASET_IDS_KEY,
@@ -2326,6 +2336,19 @@ def _drop_metadata_tables(
     _write_metadata_tables(root, manifest, tables, written)
 
 
+def _drop_dataset_entries(values: dict[str, Any], token: str) -> None:
+    """``token``'s entry out of each per-dataset session table, a table it
+    empties dropped as if never written (`_manifest_base` reads both alike)."""
+    for key in _PER_DATASET_SESSION_KEYS:
+        entries = _session_map(values, key)
+        if entries.pop(token, None) is None:
+            continue
+        if entries:
+            values[key] = entries
+        else:
+            values.pop(key, None)
+
+
 def remove_stored_dataset(name: str, *, root: Path | None = None) -> str:
     """Remove a saved dataset from the recovery cache from outside the app.
 
@@ -2361,10 +2384,7 @@ def remove_stored_dataset(name: str, *, root: Path | None = None) -> str:
         if isinstance(counts, dict):
             counts.pop(token, None)
         values = manifest["session"]
-        for key in _PER_DATASET_SESSION_KEYS:
-            entries = _session_map(values, key)
-            if entries.pop(token, None) is not None:
-                values[key] = entries
+        _drop_dataset_entries(values, token)
         if values.get("data_source_choice") == token:
             for key in _OPEN_DATASET_SESSION_KEYS:
                 values.pop(key, None)

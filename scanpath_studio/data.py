@@ -5647,6 +5647,11 @@ def fill_fixation_xy_from_words(
     centers = centers.dropna(subset=keys).drop_duplicates(keys)
     merged = fixations[keys].merge(centers, on=keys, how="left")
     fixations = fixations.copy()
+    for axis in ("x", "y"):
+        # A centre is fractional: an axis mapped to a column of whole numbers
+        # takes it as a float, as a position.
+        if pd.api.types.is_integer_dtype(fixations[axis]):
+            fixations[axis] = fixations[axis].astype("float64")
     fill = (missing & fixations[keys].notna().all(axis=1)).to_numpy()
     fixations.loc[fill, "x"] = merged["_word_cx"].to_numpy()[fill]
     fixations.loc[fill, "y"] = merged["_word_cy"].to_numpy()[fill]

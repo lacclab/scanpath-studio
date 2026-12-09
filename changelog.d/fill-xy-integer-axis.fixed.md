@@ -1,0 +1,1 @@
+A column mapping that puts the fixations' Y on a column of whole numbers while X has blanks now loads, instead of failing with "Invalid value … for dtype 'int64'" where the blanks are filled from the word boxes.

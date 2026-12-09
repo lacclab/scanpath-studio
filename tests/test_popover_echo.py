@@ -314,15 +314,15 @@ def test_a_colour_range_a_settings_file_sets_holds_against_the_menus_echo(before
     """A heatmap range on Auto, or set to another range, and a settings file
     that sets one. The closed Heatmap menu sends back *Auto* and the range it
     showed, under the keys the browser knew; the file's range stays."""
-    state = "global_heatmap_color_range"
+    state = "global_heatmap_range"
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
     at.session_state["plot_menu_heatmap"] = True
     at.session_state["global_show_heatmap"] = True
     if before is not None:
         at.session_state[state] = before
     at.run()
-    auto = _shadow(at.checkbox, "heatmap_color_range_auto")
-    view = _shadow(at.slider, "heatmap_color_range_view")
+    auto = _shadow(at.checkbox, "heatmap_range_auto")
+    view = _shadow(at.slider, "heatmap_range_view")
     assert auto.value is (before is None)
     shown = {auto.key: auto.value, view.key: tuple(view.value)}
     at.session_state["plot_config_upload"] = _SettingsFile(
@@ -346,8 +346,8 @@ def test_a_colour_range_a_settings_file_sets_holds_against_the_menus_echo(before
     at.run()
     assert not at.exception, at.exception
     assert at.session_state[state] == (10.0, 50.0)
-    assert _shadow(at.checkbox, "heatmap_color_range_auto").value is False
-    assert tuple(_shadow(at.slider, "heatmap_color_range_view").value) == (10.0, 50.0)
+    assert _shadow(at.checkbox, "heatmap_range_auto").value is False
+    assert tuple(_shadow(at.slider, "heatmap_range_view").value) == (10.0, 50.0)
 
 
 @pytest.mark.timeout(180)

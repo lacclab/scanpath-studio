@@ -53,7 +53,7 @@ DEFAULT_PORT = 8501
 _AUTO_VALUE = {
     "heatmap_sigma_px": ("global_heatmap_sigma_auto", "global_heatmap_sigma_px"),
     "heatmap_opacity": ("global_heatmap_opacity_auto", "global_heatmap_opacity"),
-    "crop_margin": ("global_crop_margin_auto", "global_crop_margin_px"),
+    "crop_margin": ("global_crop_margin_auto", "global_crop_margin"),
     "coordinate_grid_spacing": (
         "global_coordinate_grid_auto",
         "global_coordinate_grid_spacing",
@@ -149,7 +149,7 @@ def _saccade_class_colors(value: Mapping[str, str] | None) -> dict[str, Any]:
             f"a link carries {', '.join(SACCADE_CLASS_EDITABLE)}."
         )
     return {
-        f"global_saccade_class_color_{cls}": str(colors[cls])
+        f"global_saccade_color_{cls}": str(colors[cls])
         for cls in SACCADE_CLASS_EDITABLE
     }
 
@@ -211,7 +211,7 @@ _CONVERTED: dict[str, Callable[[Any], dict[str, Any]]] = {
     # Word labels and the stimulus page are drawn under the 📄 Stimulus
     # switch, so asking for one asks for the switch too.
     "show_word_labels": lambda v: {
-        "global_show_labels": bool(v),
+        "global_show_word_labels": bool(v),
         **({"global_show_stimulus": True} if v else {}),
     },
     "show_stimulus_image": lambda v: {

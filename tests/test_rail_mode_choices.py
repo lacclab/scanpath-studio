@@ -119,7 +119,7 @@ def _span_outlines(fig) -> list:
 
 BORDER = {
     "global_show_stimulus": True,
-    "global_show_labels": False,
+    "global_show_word_labels": False,
     "global_show_words": False,
     "global_highlight_column": "flag",
     "global_critical_span_style": "Mark border",
@@ -154,7 +154,7 @@ def test_stimulus_master_switch_suppresses_and_restores_the_border():
 def test_label_highlight_stays_inactive_while_text_is_hidden(style):
     at = _rail(**{**BORDER, "global_critical_span_style": style})
     assert at.session_state["_viz"]["highlight_column"] is None
-    at.session_state["global_show_labels"] = True
+    at.session_state["global_show_word_labels"] = True
     _rerun(at)
     assert at.session_state["_viz"]["highlight_column"] == "flag"
 

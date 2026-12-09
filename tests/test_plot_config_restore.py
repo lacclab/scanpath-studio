@@ -158,7 +158,7 @@ class TestPlotConfigRestore:
         assert ss["global_show_saccade_arrows"] is True
         assert ss["global_show_order"] is False
         assert ss["global_show_stimulus_image"] is True  # round-trips like raw_gaze
-        assert ss["global_anim_autoplay"] is False  # autoplay round-trips
+        assert ss["global_autoplay"] is False  # autoplay round-trips
         # coloring
         assert ss["global_heatmap_style"] == "Smoothed"
         assert ss["global_color_by"] == "pass_index"
@@ -167,7 +167,7 @@ class TestPlotConfigRestore:
         assert ss["global_fixation_colorscale"] == "Viridis"
         assert ss["global_heatmap_colorscale"] == "Plasma"
         assert ss["global_fixation_color_range"] == (150.0, 250.0)
-        assert ss["global_heatmap_color_range"] == (120.0, 280.0)
+        assert ss["global_heatmap_range"] == (120.0, 280.0)
         # sizing
         assert ss["global_marker_size_range"] == (10, 30)
         assert ss["global_order_font_size"] == 40
@@ -294,13 +294,13 @@ class TestPlotConfigRestore:
         assert ss["global_saccade_width"] == 4.0
         assert ss["global_saccade_render_mode"] == "Arc"
         assert ss["global_fixation_snap_to_line"] is True
-        assert ss["global_stimulus_image_opacity"] == 0.4
+        assert ss["global_background_image_opacity"] == 0.4
         assert ss["global_stimulus_image_offset_x"] == 25.0
         assert ss["global_stimulus_image_offset_y"] == -40.0
         assert ss["global_stimulus_image_scale"] == 1.5
         assert ss["global_saccade_color_mode"] == "By type"
         assert ss["global_saccade_type_legend"] is False
-        assert ss["global_saccade_class_color_regression"] == "#010203"
+        assert ss["global_saccade_color_regression"] == "#010203"
         assert ss["global_hollow_fixations"] is True
         assert ss["global_text_color"] == "#010203"
         assert ss["global_highlight_text_color"] == "#fedcba"
@@ -770,10 +770,10 @@ def test_a_released_file_cannot_opt_into_current_keys_by_accident():
         _restore_app,
         _config={"schema": 10, "mode": "replay", "settings": {"show_fixations": False}},
         single_animate=False,
-        global_show_fix=True,
+        global_show_fixations=True,
     )
     assert at.session_state["single_animate"] is False
-    assert at.session_state["global_show_fix"] is True
+    assert at.session_state["global_show_fixations"] is True
 
 
 class TestConfigMigration:
@@ -1078,7 +1078,7 @@ class TestSavedStateCoverage:
                 "heatmap_metric": "duration_ms",
                 "show_compare_legend": True,
             },
-            _clear=[SINGLE_PLAYBACK_SPEED, "global_show_compare_legend"],
+            _clear=[SINGLE_PLAYBACK_SPEED, "global_show_legend"],
             **{SINGLE_PLAYBACK_SPEED: 4.0},
         )
         ss = at.session_state
@@ -1087,7 +1087,7 @@ class TestSavedStateCoverage:
         assert ss["_config"]["settings"]["playback_speed"] == 4.0
         assert ss["_config"]["settings"]["show_legend"] is True
         assert ss[SINGLE_PLAYBACK_SPEED] == 4.0
-        assert ss["global_show_compare_legend"] is True
+        assert ss["global_show_legend"] is True
         assert ss["global_fixclass_blink_mode"] == "Hide"
         assert ss["global_fixclass_blink_symbol"] == "star"
         assert ss["global_fixclass_blink_color"] == "#123456"

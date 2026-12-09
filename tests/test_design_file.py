@@ -17,7 +17,10 @@ AppTest = streamlit_testing.AppTest
 
 def test_the_file_round_trips_a_library():
     library = {
-        "Paper figure": {"global_show_fix": True, "global_font_family": "Courier New"},
+        "Paper figure": {
+            "global_show_fixations": True,
+            "global_font_family": "Courier New",
+        },
         "Heatmap only": {"global_show_heatmap": True},
     }
     text = presets.designs_to_json(library)
@@ -37,16 +40,16 @@ def test_only_plot_settings_come_in():
             "schema": presets.DESIGNS_FILE_SCHEMA,
             "designs": {
                 "  Mine  ": {
-                    "global_show_fix": False,
+                    "global_show_fixations": False,
                     "global_image_upload": "x",
                     "data_source_choice": "Upload",
                 },
-                "": {"global_show_fix": True},
+                "": {"global_show_fixations": True},
                 "Not a dict": [1, 2],
             },
         }
     )
-    assert presets.designs_from_json(text) == {"Mine": {"global_show_fix": False}}
+    assert presets.designs_from_json(text) == {"Mine": {"global_show_fixations": False}}
 
 
 def test_compare_settings_come_in_with_the_design():
@@ -61,7 +64,7 @@ def test_compare_settings_come_in_with_the_design():
                     "cmp0_box_color": "",
                     "cmp1_fix_color": "#123456",
                     "single_playback_speed": 2.0,
-                    "global_show_fix": True,
+                    "global_show_fixations": True,
                 }
             },
         }
@@ -71,7 +74,43 @@ def test_compare_settings_come_in_with_the_design():
             "cmp0_box_color": "",
             "cmp1_fix_color": "#123456",
             "single_playback_speed": 2.0,
-            "global_show_fix": True,
+            "global_show_fixations": True,
+        }
+    }
+
+
+@pytest.mark.parametrize("schema", [1, presets.DESIGNS_FILE_SCHEMA])
+def test_a_design_saved_under_a_renamed_key_keeps_the_setting(schema):
+    """A file exported while the rail spelled a control differently from its
+    option still sets that control."""
+    text = json.dumps(
+        {
+            "kind": presets.DESIGNS_FILE_KIND,
+            "schema": schema,
+            "designs": {
+                "Old": {
+                    "global_marker_size_scale": "relative",
+                    "global_show_fix": False,
+                    "global_show_labels": False,
+                    "global_anim_grow_start": 0.4,
+                    "global_crop_margin_px": 12.0,
+                    "global_align_algorithm": "Warp",
+                    "global_saccade_class_color_regression": "#010203",
+                    "global_stimulus_image_opacity": 0.5,
+                }
+            },
+        }
+    )
+    assert presets.designs_from_json(text) == {
+        "Old": {
+            "global_marker_size_scale": "relative",
+            "global_show_fixations": False,
+            "global_show_word_labels": False,
+            "global_grow_start": 0.4,
+            "global_crop_margin": 12.0,
+            "global_drift_correction": "Warp",
+            "global_saccade_color_regression": "#010203",
+            "global_background_image_opacity": 0.5,
         }
     }
 
@@ -111,8 +150,8 @@ def _import_app():
             return self._data
 
     st.session_state[controls.DESIGN_PRESETS_KEY] = {
-        "Kept": {"global_show_fix": True},
-        "Replaced": {"global_show_fix": True},
+        "Kept": {"global_show_fixations": True},
+        "Replaced": {"global_show_fixations": True},
     }
     st.session_state[controls._DESIGN_IMPORT_KEY] = _Upload(st.session_state["_text"])
     controls._import_designs()
@@ -120,7 +159,10 @@ def _import_app():
 
 def test_import_merges_and_replaces_by_name():
     text = presets.designs_to_json(
-        {"Replaced": {"global_show_fix": False}, "New": {"global_show_heatmap": True}}
+        {
+            "Replaced": {"global_show_fixations": False},
+            "New": {"global_show_heatmap": True},
+        }
     )
     at = AppTest.from_function(_import_app)
     at.session_state["_text"] = text
@@ -128,8 +170,8 @@ def test_import_merges_and_replaces_by_name():
     assert not at.exception, at.exception
     library = at.session_state[controls.DESIGN_PRESETS_KEY]
     assert library == {
-        "Kept": {"global_show_fix": True},
-        "Replaced": {"global_show_fix": False},
+        "Kept": {"global_show_fixations": True},
+        "Replaced": {"global_show_fixations": False},
         "New": {"global_show_heatmap": True},
     }
     assert at.session_state[controls._DESIGN_IMPORT_NOTE_KEY] == "Imported 2 presets."
@@ -154,7 +196,7 @@ def test_invalid_values_are_skipped_and_reported():
             "designs": {
                 "Broken": {
                     "global_fixation_opacity": "not-a-number",
-                    "global_show_fix": "yes",
+                    "global_show_fixations": "yes",
                     "global_fixation_color": "red",
                     "global_marker_size_range": [1],
                     "global_heatmap_norm": "Bogus",

@@ -939,7 +939,7 @@ class TestScanpathView:
         assert "Raw gaze only" in captions
         assert "does not detect fixations" in captions
         # The fixation layers grey with the reason, keeping their values.
-        assert at.toggle(key=editor_key(at, "global_show_fix")).disabled
+        assert at.toggle(key=editor_key(at, "global_show_fixations")).disabled
         assert at.toggle(key=editor_key(at, "global_show_saccades")).disabled
 
         # The user's own choice wins: off stays off across reruns…
@@ -958,8 +958,8 @@ class TestScanpathView:
         assert not at.exception, at.exception
         assert at.session_state[tabs.SNIPPET_STATE_KEY].mode.animates
         assert (
-            not at.toggle(key=editor_key(at, "global_show_fix")).value
-            or at.toggle(key=editor_key(at, "global_show_fix")).disabled
+            not at.toggle(key=editor_key(at, "global_show_fixations")).value
+            or at.toggle(key=editor_key(at, "global_show_fixations")).disabled
         )
         assert any("Playback" in c.value and "Trial" in c.value for c in at.caption)
 
@@ -1025,7 +1025,7 @@ class TestScanpathView:
         history = "global_gaze_history"
         assert at.selectbox(key=editor_key(at, history)).value == "current"
         assert not at.checkbox(key=editor_key(at, "global_gaze_hold")).value
-        assert at.checkbox(key=editor_key(at, "global_anim_grow_fixations")).disabled
+        assert at.checkbox(key=editor_key(at, "global_grow_fixations")).disabled
         at.checkbox(key=editor_key(at, "global_gaze_hold")).set_value(True).run()
         at.selectbox(key=editor_key(at, history)).set_value("trail").run()
         assert at.number_input(key=editor_key(at, "global_gaze_trail_ms")).value == 250
@@ -1124,7 +1124,7 @@ class TestScanpathView:
         ]
         at = self._open(raw_gaze, words=trial_words, demo_first=False)
         assert not at.toggle(key=editor_key(at, "global_show_heatmap")).disabled
-        assert at.toggle(key=editor_key(at, "global_show_fix")).disabled
+        assert at.toggle(key=editor_key(at, "global_show_fixations")).disabled
 
 
 # -----------------------------------------------------------------------------

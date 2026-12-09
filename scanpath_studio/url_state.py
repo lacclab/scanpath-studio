@@ -162,7 +162,7 @@ from .session_keys import (
     EXPORT_PARAMS,
     FIX_RANGE_ALL_TRIALS_PARAM,
     FIX_RANGE_PARAM,
-    GLOBAL_SHOW_FIX,
+    GLOBAL_SHOW_FIXATIONS,
     LEGEND_PARAMS,
     LINK_SETUP_STATE_KEY,
     MATCH_LINK_STATE_KEY,
@@ -555,8 +555,8 @@ _DESIGN_PARAMS = {
     "plot_frame_color": ("global_plot_frame_color", "color"),
     "saccade_arrow_size": ("global_saccade_arrow_size", SACCADE_ARROW_SIZE_BOUNDS),
     # How small the replay's growing fixation starts, and how faint it fades.
-    "anim_grow_start": ("global_anim_grow_start", field_bounds("grow_start")),
-    "anim_fade_opacity": ("global_anim_fade_opacity", field_bounds("fade_opacity")),
+    "anim_grow_start": ("global_grow_start", field_bounds("grow_start")),
+    "anim_fade_opacity": ("global_fade_opacity", field_bounds("fade_opacity")),
     "fixation_outline_width": (
         "global_fixation_outline_width",
         FIXATION_OUTLINE_WIDTH_BOUNDS,
@@ -629,10 +629,6 @@ def _link_number(key: str, fallback):
     prefix, _, field = key.partition("_")
     if prefix in ("cmp0", "cmp1"):
         field = STYLE_KEY_FIELDS.get(field, field)
-    if field == "stimulus_image_opacity":
-        field = "background_image_opacity"
-    if field in ("anim_grow_start", "anim_fade_opacity"):
-        field = field.removeprefix("anim_")
     if field_limits(field) is not None:
         return partial(parse_field_text, field)
     return fallback
@@ -657,7 +653,7 @@ _URL_PRESETS = {
     # Validated choice (must come after the generic `str` sweep above, which
     # covers the same param): the drift-correction picker rejects any value
     # outside its options, so the link's spelling is checked here.
-    "align_algorithm": ("global_align_algorithm", _parse_align_algorithm),
+    "align_algorithm": ("global_drift_correction", _parse_align_algorithm),
     "gaze_history": (
         "global_gaze_history",
         partial(
@@ -778,13 +774,13 @@ _URL_BOUNDED = {
     "global_marker_size_range": (4, 40),
     "global_marker_duration_range": MARKER_DURATION_BOUNDS,
     "global_fixation_snap_position": SNAP_POSITION_BOUNDS,
-    "global_stimulus_image_opacity": (0.1, 1.0),
+    "global_background_image_opacity": (0.1, 1.0),
     # Image-alignment nudge — clamp a hand-crafted link to sane ranges.
     "global_stimulus_image_offset_x": STIMULUS_IMAGE_OFFSET_BOUNDS,
     "global_stimulus_image_offset_y": STIMULUS_IMAGE_OFFSET_BOUNDS,
     "global_stimulus_image_scale": (0.25, 3.0),
     "global_coordinate_grid_spacing": (10.0, 5000.0),
-    "global_crop_margin_px": CROP_MARGIN_BOUNDS,
+    "global_crop_margin": CROP_MARGIN_BOUNDS,
     # Raw gaze's style — unclamped, `?raw_gaze_opacity=5` would crash the
     # slider. Mirrors controls.py's widgets.
     "global_raw_gaze_marker_size": field_bounds("raw_gaze_marker_size"),
@@ -1173,7 +1169,7 @@ def _apply_url_preset() -> str | None:
     snapped_from_link: set[str] = set()
     # Whether this run seeds the fixation layer from the link (it re-applies
     # on every rerun, as `setdefault`), for the replay check below.
-    fixations_unseeded = GLOBAL_SHOW_FIX not in st.session_state
+    fixations_unseeded = GLOBAL_SHOW_FIXATIONS not in st.session_state
     for url_key, (state_key, coerce) in _URL_PRESETS.items():
         if url_key not in qp:
             continue
@@ -1303,12 +1299,12 @@ def _apply_url_preset() -> str | None:
         if (
             fixations_unseeded
             and st.session_state.get(SINGLE_ANIMATE)
-            and st.session_state.get(GLOBAL_SHOW_FIX) is False
+            and st.session_state.get(GLOBAL_SHOW_FIXATIONS) is False
             and _link_replay_draws_fixations(qp)
         ):
             # The replay draws the fixations, and leaving it returns to the
             # static figure without them, as the switch's own replay does.
-            st.session_state[GLOBAL_SHOW_FIX] = True
+            st.session_state[GLOBAL_SHOW_FIXATIONS] = True
             st.session_state[_AUTO_REPLAY_FIXATIONS] = True
     if qp.get("screen") not in (None, ""):
         st.session_state.setdefault("single_screen_id", str(qp["screen"]))
@@ -1707,7 +1703,7 @@ _BOOL_STATE_KEYS = frozenset(
         *SHARE_TOGGLE_PARAMS.values(),
         *LAYER_STATE_KEYS.values(),
         "global_use_stimulus_font_pt",
-        "global_show_compare_legend",
+        "global_show_legend",
         "single_animate",
         "single_compare_toggle",
         "cmp0_hollow",
@@ -1735,7 +1731,7 @@ _FIELD_STATE_KEYS = frozenset(
 #: drawn as given by the rail (its slider widens to hold them), so they only
 #: have to be numbers.
 _FREE_RANGE_STATE_KEYS = frozenset(
-    {"global_fixation_color_range", "global_heatmap_color_range"}
+    {"global_fixation_color_range", "global_heatmap_range"}
 )
 
 
@@ -1807,7 +1803,7 @@ _LEGEND_STATE_PARSERS = {
 #: passes (a deselected segmented control stores it, and the rail coerces it).
 _CHOICE_STATE_PARSERS = {
     **_LEGEND_STATE_PARSERS,
-    "global_align_algorithm": _parse_align_algorithm,
+    "global_drift_correction": _parse_align_algorithm,
     "export_figure_width_unit": _parse_print_unit,
     **{
         key: lambda v: _parse_saccade_classes(
@@ -2642,12 +2638,12 @@ def _restore_plot_config(
         if "drift_correction" in coloring:
             put_valid(
                 coloring["drift_correction"] in _ALIGN_OPTIONS,
-                "global_align_algorithm",
+                "global_drift_correction",
                 coloring["drift_correction"],
                 "drift correction",
             )
         if "drift_connectors" in coloring:
-            put("global_align_connectors", bool(coloring["drift_connectors"]))
+            put("global_drift_connectors", bool(coloring["drift_connectors"]))
     # Colour-by-reading-type mode + per-class palette + optional legend.
     mode = coloring.get("saccade_color_mode")
     if mode is not None:
@@ -2668,7 +2664,7 @@ def _restore_plot_config(
         for cls_name in SACCADE_CLASS_EDITABLE:
             col = class_colors.get(cls_name)
             if isinstance(col, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", col):
-                put(f"global_saccade_class_color_{cls_name}", col)
+                put(f"global_saccade_color_{cls_name}", col)
     # The reading-class filter. Unknown names are dropped rather than
     # rejecting the whole config — a class this build does not classify would
     # crash the multiselect, and silently widening the filter is the safe way to
@@ -2702,7 +2698,7 @@ def _restore_plot_config(
     if "stimulus_image_opacity" in coloring:
         put_float(
             coloring["stimulus_image_opacity"],
-            "global_stimulus_image_opacity",
+            "global_background_image_opacity",
             0.1,
             1.0,
             "stimulus image opacity",
@@ -2765,7 +2761,7 @@ def _restore_plot_config(
     }
     for cfg_key, state_key, label in (
         ("fixation_range", "global_fixation_color_range", "fixation color range"),
-        ("heatmap_range", "global_heatmap_color_range", "heatmap color range"),
+        ("heatmap_range", "global_heatmap_range", "heatmap color range"),
     ):
         rng = coloring.get(cfg_key)
         if isinstance(rng, (list, tuple)) and len(rng) == 2:
@@ -3018,7 +3014,7 @@ def _restore_plot_config(
     if axes.get("crop_margin_px") is not None:
         put_float(
             axes["crop_margin_px"],
-            "global_crop_margin_px",
+            "global_crop_margin",
             *CROP_MARGIN_BOUNDS,
             "crop margin",
         )
@@ -3213,7 +3209,7 @@ def _restore_plot_config(
     if isinstance(compare_view, dict):
         # The A/B legend switch rides in the same section.
         if "legend" in compare_view:
-            put("global_show_compare_legend", bool(compare_view["legend"]))
+            put("global_show_legend", bool(compare_view["legend"]))
         for field, options, label in (
             ("layout", _COMPARE_LAYOUT_OPTIONS, "compare layout"),
             ("stimulus", _COMPARE_STIMULUS_OPTIONS, "compare stimulus source"),

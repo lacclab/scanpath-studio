@@ -19,6 +19,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import plotly.graph_objects as go
 from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
+from matplotlib.text import Text
 from PIL import Image, ImageChops
 
 import scanpath_studio as sps
@@ -183,7 +184,7 @@ class _Canvas:
     def text(self, x: float, y: float, s: str, **kw: object) -> None:
         self.fig.text(*self.xy(x, y), s, **kw)  # ty: ignore[invalid-argument-type]
 
-    def box(self, rect: Rect, **style: object) -> None:
+    def box(self, rect: Rect, zorder: float = -1, **style: object) -> None:
         x, top, w, h = rect
         self.fig.add_artist(
             FancyBboxPatch(
@@ -192,7 +193,7 @@ class _Canvas:
                 h / self.height,
                 boxstyle="round,pad=0,rounding_size=0.01",
                 transform=self.fig.transFigure,
-                zorder=-1,
+                zorder=zorder,
                 **style,  # ty: ignore[invalid-argument-type]
             )
         )
@@ -288,8 +289,9 @@ def _chips(
     *,
     optional: bool,
     joiner: str = "",
-) -> None:
-    """A row of rounded labels; an optional group's are dashed and muted."""
+) -> list[Text]:
+    """A row of rounded labels; an optional group's are dashed and muted.
+    Returns the row's texts, joiners included."""
     x, y = at
     style = {
         "boxstyle": "round,pad=0.35,rounding_size=0.5",
@@ -299,6 +301,7 @@ def _chips(
         "ls": (0, (2.5, 1.5)) if optional else "-",
     }
     renderer = canvas.fig.canvas.get_renderer()  # ty: ignore[unresolved-attribute]
+    texts = []
     for label in labels:
         text = canvas.fig.text(
             *canvas.xy(x, y),
@@ -308,12 +311,36 @@ def _chips(
             va="center",
             bbox=style,
         )
+        texts.append(text)
         x += text.get_window_extent(renderer).width / canvas.fig.dpi + 0.12
         if joiner and label != labels[-1]:
-            canvas.text(
-                x - 0.02, y, joiner, fontsize=8, color=MUTED, va="center", ha="center"
-            )
+            texts.append(
+                canvas.fig.text(*canvas.xy(x - 0.02, y), joiner, fontsize=8, color=MUTED,
+                                va="center", ha="center")
+            )  # fmt: skip
             x += 0.1
+    return texts
+
+
+def _extent(canvas: _Canvas, artists: list[Text]) -> tuple[float, float, float, float]:
+    """The inches box (left, top, right, bottom) around ``artists``, label boxes included."""
+    renderer = canvas.fig.canvas.get_renderer()  # ty: ignore[unresolved-attribute]
+    boxes = []
+    for artist in artists:
+        patch = artist.get_bbox_patch()
+        artist.update_bbox_position_size(renderer)
+        boxes.append(
+            (patch or artist).get_window_extent(renderer)
+            if patch is None
+            else patch.get_window_extent(renderer)
+        )
+    dpi = canvas.fig.dpi
+    return (
+        min(b.x0 for b in boxes) / dpi,
+        canvas.height - max(b.y1 for b in boxes) / dpi,
+        max(b.x1 for b in boxes) / dpi,
+        canvas.height - min(b.y0 for b in boxes) / dpi,
+    )
 
 
 def _load_strip(canvas: _Canvas, top: float) -> None:
@@ -330,30 +357,36 @@ def _load_strip(canvas: _Canvas, top: float) -> None:
         _chips(canvas, (x + 0.04, top + 0.42), labels, optional=optional)
 
 
-def _export_strip(canvas: _Canvas, top: float, *, parity: bool) -> None:
-    """Stage 3. With ``parity``, the code column becomes the GUI = Python = CLI
-    statement: one pipeline behind three interfaces."""
+def _export_strip(canvas: _Canvas, top: float) -> None:
+    """Stage 3: the outputs, and a box saying the GUI, Python and the CLI draw the
+    same figure (one pipeline behind three interfaces)."""
     outputs = (
         ("Figures", "PNG, SVG,\nPDF, HTML"),
         ("Replays", "GIF, MP4"),
         ("Link or settings file", "reopens the\nsame view"),
     )
-    if not parity:
-        code = ("Code that redraws it", "Python script or\ncommand-line call")
-        _strip(canvas, top, (3, "Export", "Export and Share"), (*outputs, code))
-        return
-    _strip(canvas, top, (3, "Export", "Export and Share"), outputs, right=4.45)
-    x = 4.62
-    canvas.box((x - 0.1, top + 0.07, WIDTH - MARGIN - PAD - x + 0.16, STRIP_H - 0.14),
-               fc="white", ec=ACCENT, lw=0.8)  # fmt: skip
-    canvas.text(x, top + 0.2, "Same figure from", fontsize=8, weight="bold", color=INK,
-                va="center")  # fmt: skip
-    _chips(
+    x = 4.7
+    title = canvas.fig.text(*canvas.xy(x, top + 0.2), "Same figure from", fontsize=8,
+                            weight="bold", color=INK, va="center")  # fmt: skip
+    row = _chips(canvas, (x + 0.04, top + 0.43), ("GUI", "Python", "CLI"),
+                 optional=False, joiner="=")  # fmt: skip
+    # Fit the frame to its contents, then move both to the card's right edge.
+    left, upper, right, lower = _extent(canvas, [title, *row])
+    inset = 0.07
+    shift = (WIDTH - MARGIN - PAD) - (right + inset)
+    for artist in (title, *row):
+        ax, ay = artist.get_position()
+        artist.set_position((ax + shift / WIDTH, ay))
+    canvas.box(
+        (left + shift - inset, upper - inset, right - left + 2 * inset, lower - upper + 2 * inset),
+        fc="white", ec=ACCENT, lw=0.8, zorder=-0.5,
+    )  # fmt: skip
+    _strip(
         canvas,
-        (x + 0.02, top + 0.44),
-        ("GUI", "Python", "CLI"),
-        optional=False,
-        joiner="=",
+        top,
+        (3, "Export", "Export and Share"),
+        outputs,
+        right=left + shift - 0.2,
     )
 
 
@@ -409,7 +442,7 @@ def _thumb_height(views: dict[str, View]) -> float:
     )
 
 
-def workflow_fig(views: dict[str, View], out: Path, *, parity: bool = False) -> None:
+def workflow_fig(views: dict[str, View], out: Path) -> None:
     plt.rcParams["font.family"] = "DejaVu Sans"
     plt.rcParams["pdf.fonttype"] = 42
     inner = WIDTH - 2 * (MARGIN + PAD)
@@ -427,15 +460,14 @@ def workflow_fig(views: dict[str, View], out: Path, *, parity: bool = False) -> 
     top += inspect_h
     canvas.arrow_down(top)
     top += GAP
-    _export_strip(canvas, top, parity=parity)
+    _export_strip(canvas, top)
     canvas.save(out)
 
 
 def main() -> None:
     out = _figures_dir() / "fig_scanpath_studio_workflow.pdf"
-    parity = os.environ.get("PAPER_FIG1_PARITY") == "1"
     with tempfile.TemporaryDirectory() as tmp:
-        workflow_fig(_render_views(Path(tmp)), out, parity=parity)
+        workflow_fig(_render_views(Path(tmp)), out)
     print(f"wrote {out}")
 
 

@@ -44,6 +44,7 @@
 - Designs exported from My presets store 18 plot settings under their option names; designs and recovery caches saved earlier still restore them, but an older version skips those settings in a design exported now or in a session saved now.
 - Opening a large dataset you added is faster: the Share link checks the dataset's contents only once you open Share.
 - The raw gaze samples no longer get a legend entry unless you turn on Raw gaze → Legend (`--show-raw-gaze-legend`, `show_raw_gaze_legend=True`); once on, the entry stays in the replay through blinks and tracking loss.
+- The experimental similarity table under Comparisons (with `SCANPATH_EXPERIMENTAL=1`) is no longer scored again on every click, and it and the Convergence curves are kept through a filter change that leaves the readings they compare as they are; a card shows while slow scoring runs.
 
 ### Removed
 
@@ -98,6 +99,7 @@
 - The headless API recomputes a result when a table you passed in was edited in place, instead of returning the result for its earlier values.
 - The dataset table no longer recounts your added datasets each time the app restarts (one added or edited since the last restart is counted once more), and a corpus that isn't on disk no longer shows counts taken from the demo shown in its place.
 - Fixations whose X or Y column holds whole numbers (or float32 values) now load when the other axis has blanks, instead of failing with "Invalid value … for dtype 'int64'"; those fixations are placed at their word's box center, and both columns now say so.
+- The experimental Convergence curves under Comparisons (with `SCANPATH_EXPERIMENTAL=1`) now update when the selected reading's fixations change while their totals stay the same (two fixations trading places, say), instead of showing the curves of the reading before.
 
 ## Release v0.50.0
 

@@ -829,7 +829,7 @@ Build a figure comparing two scanpaths: the app's **Compare** mode.
 
 **Multipart trials.** Each scanpath is one screen, never a whole multipart trial: every screen is its own coordinate space, so pooling them would draw saccades across page boundaries. `list_parts()` lists the screens.
 
-**Two datasets.** `words_b` / `fixations_b` draw B from a *different* dataset. Two datasets can hold the same `(participant_id, trial_id)`, so B's participant IDs are prefixed with `dataset_b` inside the merged frames. Without that, the figure could draw the wrong reading, or rows of both mixed into one. The frames you pass in are not modified, and only the trace labels show the prefix.
+**Two datasets.** `words_b` / `fixations_b` draw B from a *different* dataset. Two datasets can hold the same `(participant_id, trial_id)`, so B's participant IDs are prefixed with `dataset_b` inside the merged frames. Without that, the figure could draw the wrong reading, or rows of both mixed into one. The frames you pass in are not modified; the prefix shows only inside the figure, in B's trace labels and in a `participant_id` hover field.
 
 **Numeric axes.** Set `x_field` and `y_field` to compare index, position, duration or other numeric fields on matching ranges: both readings in one panel for an overlay, or one panel each. `reverse_x_axis` / `reverse_y_axis` run either axis the other way. With `show_saccades` each reading's fixations are joined in reading order. Elapsed seconds start at each full reading's first recorded fixation onset.
 

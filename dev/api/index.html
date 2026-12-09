@@ -7042,7 +7042,8 @@ page boundaries. <code>list_parts()</code> lists the screens.</p>
 Two datasets can hold the same <code>(participant_id, trial_id)</code>, so B's participant
 IDs are prefixed with <code>dataset_b</code> inside the merged frames. Without that, the
 figure could draw the wrong reading, or rows of both mixed into one. The frames you
-pass in are not modified, and only the trace labels show the prefix.</p>
+pass in are not modified; the prefix shows only inside the figure, in B's trace
+labels and in a <code>participant_id</code> hover field.</p>
 <p><strong>Numeric axes.</strong> Set <code>x_field</code> and <code>y_field</code> to compare index, position,
 duration or other numeric fields on matching ranges: both readings in one
 panel for an overlay, or one panel each. <code>reverse_x_axis</code> /

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -43,13 +44,13 @@ class HealthFinding:
     total_rows: int
     trials: int
     breakdown: dict[str, int] = field(default_factory=dict)
-    examples: tuple[dict, ...] = ()
+    examples: tuple[dict[str, Any], ...] = ()
     consequence: str = ""
     #: ``"warning"``, or ``"note"`` for what is ordinary in such data (raw-gaze
     #: samples whose only gap is a missing position: blinks, track loss).
     severity: str = "warning"
 
-    def to_record(self) -> dict:
+    def to_record(self) -> dict[str, Any]:
         """A flat row for a table (`api.check_data_health`)."""
         return {
             "table": self.table,
@@ -65,7 +66,7 @@ class HealthFinding:
             "examples": list(self.examples),
         }
 
-    def to_json_record(self) -> dict:
+    def to_json_record(self) -> dict[str, Any]:
         """Keep missing cells and signed infinity distinguishable in a JSON report."""
 
         def cell(value):
@@ -274,7 +275,7 @@ CHECKS: tuple[_Check, ...] = (
 )
 
 
-def _examples(frame: pd.DataFrame, mask: pd.Series, columns, n: int) -> tuple:
+def _examples(frame: pd.DataFrame, mask: pd.Series, columns, n: int) -> tuple[Any, ...]:
     keys = [c for c in _EXAMPLE_KEYS if c in frame.columns]
     shown = frame.loc[mask, [*keys, *columns]].head(n)
     return tuple(shown.to_dict("records"))
@@ -297,7 +298,7 @@ def affected_rows(frame: pd.DataFrame, finding: HealthFinding) -> pd.DataFrame:
     )
 
 
-def applicable_checks(frames: dict) -> list[_Check]:
+def applicable_checks(frames: dict[str, Any]) -> list[_Check]:
     """Checks for which the dataset supplies rows and all required columns."""
     return [
         check

@@ -4600,7 +4600,7 @@ def table_input_label(item) -> str:
     of one file keep the folders :func:`source_labels` may need; anything else
     (an upload, an open file) by its ``.name``."""
     if isinstance(item, (str, os.PathLike)):
-        return os.fspath(item)
+        return os.fsdecode(item)
     return str(getattr(item, "name", item))
 
 

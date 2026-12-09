@@ -67,6 +67,7 @@ from . import chart_axes  # noqa: E402
 from . import column_names as _cn  # noqa: E402
 from . import data as _data  # noqa: E402
 from . import export as _export  # noqa: E402
+from . import export_formats as _export_formats  # noqa: E402
 from .authoring import is_authored  # noqa: E402
 from .build_info import BuildInfo  # noqa: E402
 from .column_names import ColumnNames  # noqa: E402
@@ -5027,9 +5028,9 @@ def _bundle_options(
                 f"options.{name} is a tuple of names, such as ({value!r},); got "
                 f"the string {value!r}."
             )
-    if options.table_format not in {"csv", "parquet", "both"}:
+    if options.table_format not in _export_formats.TABLE_FORMATS:
         raise ValueError(
-            "options.table_format is 'csv', 'parquet' or 'both'; got "
+            f"options.table_format is {_export_formats.described()}; got "
             f"{options.table_format!r}."
         )
     for name, value, low, high in (

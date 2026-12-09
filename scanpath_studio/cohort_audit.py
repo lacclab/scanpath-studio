@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -38,8 +39,8 @@ def _records(table):
 
 
 def profile_snapshot(
-    rows: pd.DataFrame, table: pd.DataFrame, csv: bytes, choices: dict
-) -> dict:
+    rows: pd.DataFrame, table: pd.DataFrame, csv: bytes, choices: dict[str, Any]
+) -> dict[str, Any]:
     """A data-bearing snapshot, written separately from the portable analysis recipe."""
     body = {
         "choices": jsonable(choices),
@@ -50,7 +51,9 @@ def profile_snapshot(
     return envelope(COHORT_SNAPSHOT, body)
 
 
-def compare_profiles(before: dict, after: dict) -> tuple[pd.DataFrame, str]:
+def compare_profiles(
+    before: dict[str, Any], after: dict[str, Any]
+) -> tuple[pd.DataFrame, str]:
     """Compare observations at their recorded grain, ignoring source row order."""
 
     def group(snapshot):
@@ -107,7 +110,7 @@ def compare_profiles(before: dict, after: dict) -> tuple[pd.DataFrame, str]:
     return pd.DataFrame(changes), " ".join(notes)
 
 
-def profile_methods(recipe: dict) -> str:
+def profile_methods(recipe: dict[str, Any]) -> str:
     """Editable methods for a cohort profile, with the corresponding recipe fields."""
     a = recipe["analysis"]
     m = MEASURES[a["measure"]["key"]]

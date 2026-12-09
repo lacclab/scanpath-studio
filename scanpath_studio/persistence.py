@@ -1112,6 +1112,15 @@ def counts_key(fingerprints: Iterable) -> list:
     return json.loads(json.dumps(key, default=str))
 
 
+#: The label of every name :func:`_stored_versions` gives a table.
+_STORED = "stored"
+
+
+def _restored_name(name: object) -> bool:
+    """Whether ``name`` is one :func:`_read_dataset` gave a table."""
+    return isinstance(name, tuple) and len(name) == 2 and name[0] == _STORED
+
+
 def _counts_as_restored(
     session: MutableMapping[str, Any], root: Path, entries: dict, counts: dict
 ) -> dict:
@@ -1123,8 +1132,12 @@ def _counts_as_restored(
     read back by its files (:func:`_stored_versions`); keyed as it is in
     memory, its counts would be taken again after the first restart. The
     session's own counts stay keyed on the frames it holds.
+
+    A dataset whose tables were all read from the cache already has the
+    restored key. One holding a table nobody named or vouched for is left as
+    it is: fingerprinting that table would hash it on every save.
     """
-    from .data import Assigned, frame_fingerprint
+    from .data import Assigned, assigned_name, frame_fingerprint, registered
 
     live = session.get("_datasets") or {}
     restored = dict(counts)
@@ -1137,6 +1150,11 @@ def _counts_as_restored(
         ):
             continue
         frames = [payload.get(frame_key) for frame_key in _FRAME_KEYS]
+        tables = [f for f in frames if isinstance(f, pd.DataFrame) and not f.empty]
+        if not all(map(registered, tables)) or all(
+            _restored_name(assigned_name(f)) for f in tables
+        ):
+            continue
         if remembered.get("key") != counts_key(map(frame_fingerprint, frames)):
             continue
         versions = _stored_versions(root, entry)
@@ -1511,7 +1529,7 @@ def _stored_versions(root: Path, entry: dict) -> dict[str, tuple]:
             pyarrow.__version__,
         )
         digest = hashlib.blake2b(repr(parts).encode(), digest_size=16).hexdigest()
-        versions[frame_key] = ("stored", digest)
+        versions[frame_key] = (_STORED, digest)
     return versions
 
 

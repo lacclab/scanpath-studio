@@ -1718,6 +1718,32 @@ class TestARestoredTableIsNamedByItsFile:
         assert after["fixations"]["duration_ms"].tolist() == [121]
         assert self._names(after)[1] != self._names(before)[1]
 
+    def test_a_save_never_hashes_a_table_nobody_named(self, monkeypatch):
+        """Re-keying counts for the next session reads the tables'
+        fingerprints; a table outside the registry would be hashed on every
+        save, so its dataset's counts are left as they are."""
+        from scanpath_studio import data
+
+        tables = _dataset()
+        counts = {
+            "study": {
+                "key": persistence.counts_key(
+                    map(data.frame_fingerprint, (tables["words"], None, None))
+                ),
+                "counts": {"words": 1},
+            }
+        }
+        hashed: list = []
+        real = data._compute_frame_fingerprint
+        monkeypatch.setattr(
+            data, "_compute_frame_fingerprint", lambda f: hashed.append(f) or real(f)
+        )
+        session = {"_datasets": {"study": tables}}
+        entries = {"study": {"frames": {"words": "frames/x-words.parquet"}}}
+        rekeyed = persistence._counts_as_restored(session, Path(), entries, counts)
+        assert rekeyed == counts
+        assert not hashed
+
     def test_two_restores_give_one_dataset_identity(self, tmp_path):
         """What a save compares to decide a dataset is unchanged follows its
         tables' names, not where they sit in memory, which a later table can

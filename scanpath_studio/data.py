@@ -196,6 +196,12 @@ def _known(frame: pd.DataFrame) -> bool:
     return entry is not None and entry[0]() is frame
 
 
+def registered(frame: object) -> bool:
+    """Whether ``frame`` is in the fingerprint registry, named or vouched for,
+    so asking for its fingerprint hashes it at most once in its life."""
+    return isinstance(frame, pd.DataFrame) and _known(frame)
+
+
 def assigned_name(frame: object) -> Hashable | None:
     """The ``ident`` ``frame`` was named by (`Assigned`), without hashing
     anything; ``None`` for a frame nobody named."""

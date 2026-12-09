@@ -379,18 +379,17 @@ class TestDerivedFingerprints:
 
 
 def _assert_named(entry: dict) -> None:
-    """Every table of the dataset ``entry`` is known by an assigned name, so
-    no run ever hashes it."""
+    """Every table of the dataset ``entry`` is in the fingerprint registry,
+    named or vouched for, so no run hashes it more than once in its life."""
     for table in ("words", "fixations", "raw_gaze"):
         frame = entry.get(table)
         if isinstance(frame, pd.DataFrame) and not frame.empty:
-            name = data_module.frame_fingerprint(frame)
-            assert isinstance(name, data_module.Assigned), f"{table}: {name}"
+            assert data_module.registered(frame), table
 
 
 class TestEveryWayIntoTheStoreNamesItsTables:
-    """However a dataset's tables reach `_datasets`, they arrive named, so a
-    session holding the dataset never hashes them."""
+    """However a dataset's tables reach `_datasets`, they arrive named or
+    vouched for, so a session holding the dataset hashes each at most once."""
 
     def test_adding_a_dataset(self, monkeypatch):
         from tests.conftest import answer_setup_step
@@ -436,6 +435,19 @@ class TestEveryWayIntoTheStoreNamesItsTables:
         problems, saved = Remap._apply(entry, pending)
         assert not problems and saved["fixations"] is not entry["fixations"]
         _assert_named(saved)
+
+    def test_saving_a_mapping_again_makes_tables_known_by_their_content(self):
+        """A dataset stored without its upload is re-derived on every Save; a
+        Save that makes a table it made before gives it the same fingerprint,
+        so every cache the first Save's table filled serves the second's."""
+        from tests.test_remap import TestStimulusLevelWordsRemap as Remap
+
+        entry, pending = Remap()._entry_and_pending(*Remap()._stored())
+        pending["fixations"] = {**pending["fixations"], "x": "y"}
+        saved = [Remap._apply(entry, dict(pending))[1] for _ in range(2)]
+        assert saved[0]["fixations"] is not saved[1]["fixations"]
+        fingerprint = data_module.frame_fingerprint
+        assert fingerprint(saved[0]["fixations"]) == fingerprint(saved[1]["fixations"])
 
     def test_saving_a_mapping_read_from_the_kept_files(self):
         from tests.test_remap import TestEditingADatasetThatKeptItsUpload as Kept

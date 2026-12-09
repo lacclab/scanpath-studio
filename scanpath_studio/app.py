@@ -9721,7 +9721,8 @@ def _run_app() -> None:
                 icon=ICONS["success"],
             )
             # A save whose word boxes reached only some readings says
-            # so here — its warning was raised inside the button's callback.
+            # so here — its warning was raised in the run that saved, which
+            # reran before drawing anything.
             for notice in join_notices or []:
                 data_notices_slot.warning(notice, icon=ICONS["warning"])
         # Rendered *inside* the slot rather than handed it: the table is a

@@ -15805,9 +15805,9 @@ def _harmonize_noting_join(
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """``harmonize_frames``, keeping its ``StimulusJoinWarning`` for the page.
 
-    ✅ Save changes runs in an ``on_click``, where a warning only reaches the
-    server's terminal; this parks its text under ``STIMULUS_JOIN_NOTICE_KEY``
-    instead. Any other warning is re-raised as it was. The columns
+    ✅ Save changes reruns as soon as it saves, so a warning would only reach
+    the server's terminal; this parks its text under
+    ``STIMULUS_JOIN_NOTICE_KEY`` for the next run instead. Any other warning is re-raised as it was. The columns
     whose values it changed (``data.Rewrite``) go into ``rewrites``."""
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -15974,9 +15974,10 @@ def _apply_remap() -> None:
             # A complete mapping the data does not fit (a Screen ID that maps
             # to two screen orders in one trial, say). Reported on the screen
             # like the added tables' failures below, never raised, which would
-            # cut the page off at the editor's foot; nothing is saved — `new_entry` is only written back
-            # at the end, so the tables remapped before this one stay as they
-            # were too — and the draft stays open to be corrected.
+            # cut the page off at the editor's foot; nothing is saved —
+            # `new_entry` is only written back at the end, so the tables
+            # remapped before this one stay as they were too — and the draft
+            # stays open to be corrected.
             from scanpath_studio.app import mapping_failure_problem
 
             st.session_state["_remap_problems"] = {
@@ -16644,11 +16645,10 @@ def _render_remap_fields(
         for index, field in enumerate(rest):
             pending[table].update(_cell(row[1 + index % 5], table, field))
     # What `_apply_remap` has to treat differently: these frames are raw, so
-    # they are *normalized* rather than remapped. Recorded here rather than
-    # recomputed there because the callback runs before the next render, when
-    # the uploader's own state is the only other witness — and that answers a
-    # subtly different question ("is a file attached") than this one ("was it
-    # mapped on the screen the user just pressed Save on").
+    # they are *normalized* rather than remapped. Recorded here, where the
+    # mapping rows are drawn, rather than read from the uploader there: its
+    # state answers a subtly different question ("is a file attached") than
+    # this one ("was it mapped on the screen the user just pressed Save on").
     st.session_state["_remap_added_tables"] = sorted(added)
     return pending
 

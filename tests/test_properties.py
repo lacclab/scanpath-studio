@@ -522,7 +522,8 @@ def test_a_body_never_overwrites_the_envelope(fmt, body, keys, value, app):
     header leaves out is written beneath it."""
     body = {**body, **dict.fromkeys(keys, value)}
     before = copy.deepcopy(body)
-    header = set(documents.envelope(fmt, {}, app=app))
+    header = {fmt.version_key} | ({"kind"} if fmt.kind is not None else set())
+    header |= {"app"} if app is not None else set()
     if header & keys:
         with pytest.raises(ValueError, match="header"):
             documents.envelope(fmt, body, app=app)

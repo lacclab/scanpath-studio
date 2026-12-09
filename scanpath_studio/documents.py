@@ -90,7 +90,9 @@ def envelope(
         ),
     }
     if clash := sorted(header.keys() & body.keys()):
-        raise ValueError(f"{fmt.name}: the body supplies the header's {clash}")
+        raise ValueError(
+            f"{fmt.name}: the body supplies the header's {', '.join(clash)}"
+        )
     return {**header, **body}
 
 

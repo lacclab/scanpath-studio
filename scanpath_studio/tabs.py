@@ -18745,7 +18745,8 @@ def _editor_setup_config(name: str) -> dict:
     from datetime import datetime
 
     from scanpath_studio import __version__
-    from scanpath_studio.url_state import PLOT_CONFIG_SCHEMA
+    from scanpath_studio.documents import envelope
+    from scanpath_studio.settings_document import SETTINGS_FILE
 
     stored = _editor_entry(
         name, (st.session_state.get("_datasets") or {}).get(name) or {}
@@ -18775,16 +18776,18 @@ def _editor_setup_config(name: str) -> dict:
     ]
     if "words" in from_files and _aggregating(name, stored):
         steps.append(AGGREGATE_STEP)
-    return {
-        "schema": PLOT_CONFIG_SCHEMA,
-        "app": {"name": "Scanpath Studio", "version": __version__},
-        "exported_at": datetime.now().isoformat(timespec="seconds"),
-        "data_source": _dataset_label(name),
-        "column_mapping": mapping,
-        "column_mapping_notes": notes,
-        "experimental_setup": dict(setup) if isinstance(setup, dict) else None,
-        "steps": list(dict.fromkeys(steps)),
-    }
+    return envelope(
+        SETTINGS_FILE,
+        {
+            "exported_at": datetime.now().isoformat(timespec="seconds"),
+            "data_source": _dataset_label(name),
+            "column_mapping": mapping,
+            "column_mapping_notes": notes,
+            "experimental_setup": dict(setup) if isinstance(setup, dict) else None,
+            "steps": list(dict.fromkeys(steps)),
+        },
+        app=__version__,
+    )
 
 
 def render_dataset_editor_footer(host) -> None:

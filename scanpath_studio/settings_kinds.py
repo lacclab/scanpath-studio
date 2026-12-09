@@ -549,6 +549,12 @@ def _settings() -> dict[str, Setting]:
             what="compare stimulus source",
             stored=Spelling.WORDS,
         ),
+        "single_data_panel": Choice(
+            ("Off", "Fixations", "AOIs"),
+            link=Spelling.WORDS,
+            what="data panel",
+            stored=Spelling.WORDS,
+        ),
         "export_figure_width_unit": Choice(
             ("mm", "in"), link=Spelling.WORDS, what="width unit", stored=Spelling.WORDS
         ),

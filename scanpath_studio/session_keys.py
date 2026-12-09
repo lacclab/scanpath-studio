@@ -175,6 +175,9 @@ SINGLE_ANIMATE = "single_animate"
 #: Show the chips above the plot (default on). Hiding keeps the field
 #: selection (`trial_chip_fields`), so showing them again restores the row.
 SINGLE_SHOW_CHIPS = "single_show_chips"
+#: The data panel beside the plot: "Off", or the table it shows ("Fixations",
+#: "AOIs"). View chrome, like the chips; on the link as ``data_panel=``.
+SINGLE_DATA_PANEL = "single_data_panel"
 #: The Comparisons subtab's view: its matches in a grid of panels, or overlaid
 #: with the selected trial on one figure.
 MULTI_VIEW = "multi_view"
@@ -686,6 +689,10 @@ NOT_IN_SETTINGS_FILE: Mapping[str, str] = MappingProxyType(
     {
         SINGLE_SHOW_CHIPS: (
             "The trial summary is view chrome above the plot, not part of the "
+            "figure the file restores; the recovery cache keeps it."
+        ),
+        SINGLE_DATA_PANEL: (
+            "The data panel beside the plot is view chrome, not part of the "
             "figure the file restores; the recovery cache keeps it."
         ),
         "global_word_hover_measure": (

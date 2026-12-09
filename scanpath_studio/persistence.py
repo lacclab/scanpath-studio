@@ -96,6 +96,7 @@ from .session_keys import (
     SINGLE_COMPARE_SCREEN_ID,
     SINGLE_COMPARE_STIMULUS,
     SINGLE_COMPARE_TOGGLE,
+    SINGLE_DATA_PANEL,
     SINGLE_FIX_RANGE,
     SINGLE_PLAYBACK_SPEED,
     SINGLE_SCREEN_ID,
@@ -248,9 +249,11 @@ _SESSION_KEYS = frozenset(PLOT_CONFIG_STATE_KEYS) | {
     EXPORT_FIGURE_WIDTH,
     EXPORT_FIGURE_WIDTH_UNIT,
     EXPORT_FIGURE_DPI,
-    # Two view preferences a link carries: whether the trial summary shows
-    # above the plot, and "keep this fixation range across trials".
+    # View preferences a link carries: whether the trial summary shows above
+    # the plot, the data panel beside it, and "keep this fixation range across
+    # trials".
     SINGLE_SHOW_CHIPS,
+    SINGLE_DATA_PANEL,
     "single_fix_range_all_trials",
     # The descriptions the user wrote: their own words, like the design
     # library. A plain session key so editing one never touches the stored

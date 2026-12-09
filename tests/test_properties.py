@@ -3275,3 +3275,32 @@ def test_a_fingerprint_names_exactly_one_content(frame, draw):
     assert frame_fingerprint(renamed) != key
     relabelled = frame.set_axis(range(1, len(frame) + 1))
     assert frame_fingerprint(relabelled) != key
+
+
+@given(
+    st.lists(
+        st.one_of(
+            st.none(),
+            st.floats(allow_nan=True, allow_infinity=True),
+            st.integers(),
+            st.text(max_size=8),
+            st.sampled_from(["bold", "BOLD", " normal ", "700"]),
+        ),
+        min_size=1,
+        max_size=12,
+    )
+)
+def test_a_declared_font_weight_is_always_one_plotly_draws(values):
+    """Whatever a words table declares, the labels' weights are one per word
+    and accepted by Plotly's own validator."""
+    import plotly.graph_objects as go
+
+    words = pd.DataFrame({"stimulus_font_weight": pd.Series(values, dtype=object)})
+    weights = plots.word_font_weights(words)
+    if weights is None:
+        return
+    assert len(weights) == len(values)
+    trace = go.Scatter(
+        mode="text", text=[""] * len(values), textfont={"weight": weights}
+    )
+    assert list(trace.textfont.weight) == weights

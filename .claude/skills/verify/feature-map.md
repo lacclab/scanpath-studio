@@ -30,6 +30,7 @@ a row when a check here turned out to be wrong.
 | Fixation charts | Full → Axes → Axis layout | `global_x_field`, `global_y_field` | Index ticks are integers. Elapsed seconds stay relative to the complete reading. Screen Y increases downward. Raw samples appear only on supported coordinates. |
 | Reversed chart axes | Full → Axes → Reverse horizontal / vertical axis | `global_reverse_x_axis`, `global_reverse_y_axis` | Flips a chart axis from its usual direction (`reverse_x` / `reverse_y` link params, `--reverse-x` / `--reverse-y`, `reverse_x_axis` / `reverse_y_axis`). Greyed on the screen view and in the replay. |
 | The spatial plot | Centre | — (drawn by `tabs._render_true_scale_chart`) | Word labels keep their px size at any column width; never `st.plotly_chart` |
+| Declared font weight | Spatial plot's word labels | A Words column `stimulus_font_weight` (`700` / `bold`); the demo's Title screen (`l37_273`, `2_2_1_Adv`, screen Title) | The Title labels draw bold over the bold image and every other screen regular; `render --sample --screen Title` and `plot_scanpath` carry `textfont.weight` 700 |
 | Fixations | Full → Layers → **Fixations** | `global_show_fixations` + its popover's `global_*` keys | Markers sized by duration; colour-by / scale / range honoured |
 | Saccades | Full → Layers → **Saccades** | `global_show_saccades` | One trace with `None` separators; arrows, colour, style, width |
 | Stimulus image | Full → Layers → **Stimulus** | `global_show_stimulus` | Page image behind the words at its offset / scale / opacity |

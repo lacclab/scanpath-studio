@@ -1148,9 +1148,10 @@ def onestop_raw_frames(
     if len(part_list) > 1:
         words, fixations = _onestop_drop_unmatched_screens(words, fixations)
     from .constants import ONESTOP_FONT_FAMILY, ONESTOP_FONT_PX
-    from .data import with_stimulus_font
+    from .data import with_onestop_title_weight, with_stimulus_font
 
     words = with_stimulus_font(words, ONESTOP_FONT_PX, ONESTOP_FONT_FAMILY)
+    words = with_onestop_title_weight(words)
     return _onestop_parts_as_screens(words, fixations)
 
 

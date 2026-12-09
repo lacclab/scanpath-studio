@@ -3870,6 +3870,9 @@ def _word_label_traces(
                 color=label_color,
                 size=font_px,
                 family=font_family,
+                # The weight each word declares it was drawn in, so a bold
+                # stimulus line (OneStop's title) is labelled in bold too.
+                weight=word_font_weights(words),
                 lineposition=np.where(underline, "under", "none").tolist()
                 if underline is not None
                 else None,
@@ -3887,6 +3890,29 @@ def _word_label_traces(
         **drawn,
     )
     return [*traces, trace]
+
+
+#: A weight given by name, as CSS spells it.
+_NAMED_FONT_WEIGHTS = {"normal": 400, "bold": 700}
+
+
+def word_font_weights(words: pd.DataFrame) -> list[int] | None:
+    """Each word's declared font weight (``stimulus_font_weight``), as Plotly's
+    ``textfont.weight`` takes it, or ``None`` when no word declares one.
+
+    A number is a CSS weight, held to 1–1000; ``"normal"`` and ``"bold"`` are
+    400 and 700. A word with a blank or unreadable value is regular (400):
+    Plotly's per-word weights take no blank."""
+    if words.empty or "stimulus_font_weight" not in words.columns:
+        return None
+    raw = words["stimulus_font_weight"]
+    text = raw.astype(str).str.strip().str.casefold()
+    named = text.map(_NAMED_FONT_WEIGHTS)
+    numeric = pd.to_numeric(raw, errors="coerce").clip(1, 1000).round()
+    weights = numeric.where(numeric.notna(), named)
+    if weights.isna().all():
+        return None
+    return [int(w) for w in weights.fillna(_NAMED_FONT_WEIGHTS["normal"])]
 
 
 def _marked_words(words: pd.DataFrame, settings: FigureSettings) -> np.ndarray | None:

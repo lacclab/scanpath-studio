@@ -31,6 +31,7 @@ from scanpath_studio.plots import (
     make_scanpath_animation,
     make_scanpath_figure,
     split_scanpath_layers,
+    word_font_weights,
 )
 
 # A valid 1x1 RGBA PNG — header lets _png_pixel_size + base64 encoding work.
@@ -3383,6 +3384,69 @@ class TestCategoryColors:
         legend = [t.marker.color for t in fig.data if t.showlegend]
         assert len(legend) >= 3
         assert self._closest(legend) >= 23
+
+
+def sps_text_id(words):
+    from scanpath_studio import api
+
+    return api.propose_schema(words, "words").get("text_id")
+
+
+class TestDeclaredFontWeight:
+    """The weight each word declares (`stimulus_font_weight`) is its label's."""
+
+    @staticmethod
+    def _words(weights):
+        return pd.DataFrame(
+            {
+                "participant_id": ["p"] * len(weights),
+                "trial_id": ["t"] * len(weights),
+                "word_id": list(range(len(weights))),
+                "text": [f"w{i}" for i in range(len(weights))],
+                "x": [100.0 * i for i in range(len(weights))],
+                "y": [10.0] * len(weights),
+                "width": [90.0] * len(weights),
+                "height": [30.0] * len(weights),
+                "stimulus_font_weight": weights,
+            }
+        )
+
+    def test_numbers_and_css_names_are_read_and_a_blank_is_regular(self):
+        words = self._words([700, "bold", "Normal", None, "heavy", 1200, 0])
+        assert word_font_weights(words) == [700, 700, 400, 400, 400, 1000, 1]
+        # Plotly takes the list as the labels' weights.
+        go.Scatter(mode="text", textfont=dict(weight=word_font_weights(words)))
+
+    def test_no_declaration_draws_the_default_weight(self):
+        assert word_font_weights(self._words([None, ""])) is None
+        assert (
+            word_font_weights(self._words([1]).drop(columns="stimulus_font_weight"))
+            is None
+        )
+
+    def test_an_uploaded_column_reaches_the_labels(self):
+        """It is kept as its own column, not read as a decorated ``stimulus``
+        (a text id)."""
+        from scanpath_studio import api
+
+        words = self._words(["bold", None])
+        fixations = pd.DataFrame(
+            {
+                "participant_id": ["p"],
+                "trial_id": ["t"],
+                "x": [10.0],
+                "y": [20.0],
+                "duration": [200.0],
+            }
+        )
+        data = api.load_scanpath_data(words, fixations, names="canonical")
+        assert data.words["stimulus_font_weight"].tolist()[0] == "bold"
+        assert sps_text_id(words) is None
+        fig = api.plot_scanpath(*data)
+        assert next(t for t in fig.data if t.name == "words").textfont.weight == (
+            700,
+            400,
+        )
 
 
 class TestDeclaredStimulusFont:

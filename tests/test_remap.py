@@ -1090,6 +1090,31 @@ class TestEditingADatasetThatKeptItsUpload:
         assert merged.tables == kept_upload(entry).tables
         assert merged.signature() != kept_upload(entry).signature()
 
+    def test_the_character_box_switch_alone_is_a_change_saved(self):
+        """✅ Save changes with only the character-box switch turned, no
+        mapping changed: the dataset is converted again, its copy merging the
+        Words table's boxes from now on."""
+        import streamlit as st
+
+        from scanpath_studio import tabs
+        from scanpath_studio.source_tables import AGGREGATE_STEP, kept_upload
+
+        raw_w, raw_f = self._raw()
+        entry = self._entry(words=raw_w, fixations=raw_f)
+        st.session_state.clear()
+        st.session_state["data_source_choice"] = "study"
+        st.session_state["_datasets"] = {"study": entry}
+        st.session_state["_remap_pending_schemas"] = {
+            "words": self._WORDS,
+            "fixations": self._FIXATIONS,
+        }
+        st.session_state[tabs.aggregate_key("study")] = True
+        tabs._apply_remap()
+        assert not st.session_state.get("_remap_problems")
+        saved = st.session_state["_datasets"]["study"]
+        assert kept_upload(saved).aggregate_char_boxes
+        assert saved["source_recipe"]["steps"] == [AGGREGATE_STEP]
+
     def test_a_table_added_on_the_edit_screen_is_kept_with_the_others(self):
         from scanpath_studio.source_tables import kept_upload
 
@@ -1289,9 +1314,27 @@ def added_through_the_upload_read(monkeypatch, uploads=None) -> dict:
 @pytest.mark.timeout(300)
 def test_the_copy_is_held_compressed_until_the_cache_saves_it(monkeypatch):
     """With the recovery cache off, ➕ Add dataset holds the uploaded files
-    compressed, and reading them gives back the bytes uploaded."""
+    compressed, under a loading card that counts them, and reading them gives
+    back the bytes uploaded. The copy records the columns the add read as
+    text: the ids auto-detection proposed, and the word text."""
+    from scanpath_studio import progress
+
+    reported: list = []
+    report = progress.report
+
+    def recorded(*args, **kwargs):
+        reported.append(kwargs.get("detail"))
+        report(*args, **kwargs)
+
+    monkeypatch.setattr(progress, "report", recorded)
     entry = added_through_the_upload_read(monkeypatch)
+    assert {"words.csv", "fixations.csv"} <= set(reported)
     kept = entry[KEPT_UPLOAD_KEY]
+    assert kept.tables[TableKind.FIXATIONS].as_text == {"RECORDING_SESSION_LABEL"}
+    assert kept.tables[TableKind.WORDS].as_text == {
+        "RECORDING_SESSION_LABEL",
+        "IA_LABEL",
+    }
     uploaded = {
         "fixations": csv_bytes(_UPLOADED_FIXATIONS),
         "words": csv_bytes(_UPLOADED_WORDS),
@@ -1351,6 +1394,64 @@ def test_raw_gaze_uploaded_on_the_add_screen_keeps_its_ids_as_written(monkeypatc
     assert entry["schemas"]["raw_gaze"]["trial"] == "trial_id"
     assert set(entry["fixations"]["trial_id"]) == {"007", "008"}
     assert set(entry["raw_gaze"]["trial_id"]) == {"007", "008"}
+
+
+def test_raw_gaze_fields_that_come_to_hold_the_proposed_ids_read_nothing_again(
+    monkeypatch,
+):
+    """The add screen reads a Raw gaze table once: its fields taking the ids
+    auto-detection proposed, as they do when they first draw, plan the same
+    read."""
+    import uuid
+
+    from streamlit.testing.v1 import AppTest
+
+    from scanpath_studio import app
+
+    gaze = pd.DataFrame(
+        {
+            "RECORDING_SESSION_LABEL": ["p1", "p2"],
+            "trial_id": ["007", "007"],
+            "TIMESTAMP": [0, 4],
+            "RIGHT_GAZE_X": [10.0, 12.0],
+            "RIGHT_GAZE_Y": [5.0, 5.0],
+        }
+    )
+    reads = {"n": 0}
+    real = app.read_table
+
+    def counted(*args, **kwargs):
+        reads["n"] += 1
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(app, "read_table", counted)
+
+    def screen():
+        import streamlit as st
+
+        from scanpath_studio import app
+
+        app._read_upload(
+            st.session_state["upload"],
+            "col_map_raw_gaze",
+            multi=False,
+            kind=None,
+            raw_gaze=True,
+        )
+
+    at = AppTest.from_function(screen, default_timeout=60)
+    at.session_state["upload"] = Upload(f"{uuid.uuid4().hex}.csv", csv_bytes(gaze))
+    at.run()
+    assert not at.exception, at.exception
+    assert reads["n"] == 1
+    # The fields draw one by one: the Trial ID's first, then the reader's.
+    at.session_state["col_map_raw_gaze_trial"] = "trial_id"
+    at.run()
+    assert not at.exception, at.exception
+    at.session_state["col_map_raw_gaze_participant"] = "RECORDING_SESSION_LABEL"
+    at.run()
+    assert not at.exception, at.exception
+    assert reads["n"] == 1
 
 
 @pytest.mark.timeout(300)
@@ -1418,6 +1519,8 @@ def test_the_editor_reads_and_converts_each_mapping_of_the_copy_once(monkeypatch
     from streamlit.testing.v1 import AppTest
 
     from scanpath_studio import tabs
+    from scanpath_studio.data import _FRAME_CACHE_KEY
+    from scanpath_studio.source_tables import Converted
 
     calls = {"read": 0, "convert": 0, "pairs": 0}
 
@@ -1445,6 +1548,20 @@ def test_the_editor_reads_and_converts_each_mapping_of_the_copy_once(monkeypatch
     at.button(key="remap_preview_census_study").click().run()
     assert not at.exception, at.exception
     assert calls == {"read": 3, "convert": 2, "pairs": 1}
+    # The mapping in force's conversion is let go once its reading keys are
+    # taken: only the edited mapping's is held, for ✅ Save changes.
+    store = at.session_state[_FRAME_CACHE_KEY]
+    held = [
+        entry[1]
+        for slot, entry in store.items()
+        if isinstance(slot, str) and isinstance(entry, tuple) and len(entry) == 2
+    ] + [
+        value
+        for slot, earlier in store.items()
+        if isinstance(slot, tuple) and isinstance(earlier, list)
+        for _key, value in earlier
+    ]
+    assert sum(isinstance(value, Converted) for value in held) == 1
     at.run()
     assert calls == {"read": 3, "convert": 2, "pairs": 1}
     at.button(key="remap_apply_study").click().run()
@@ -1453,6 +1570,81 @@ def test_the_editor_reads_and_converts_each_mapping_of_the_copy_once(monkeypatch
     assert calls == {"read": 3, "convert": 2, "pairs": 1}
     saved = at.session_state["_datasets"]["study"]
     assert sorted(saved["fixations"]["x"]) == [0.29, 0.3, 0.32, 0.35]
+
+
+def test_a_save_that_changes_no_mapping_keeps_the_frames_and_the_copy(monkeypatch):
+    """✅ Save changes after only a recording-setup number changed: the stored
+    frames stay the same objects, and the copy too, and nothing is read or
+    converted again."""
+    from streamlit.testing.v1 import AppTest
+
+    from scanpath_studio import tabs
+
+    calls = {"read": 0, "convert": 0}
+
+    def counted(name, original):
+        def call(*args, **kwargs):
+            calls[name] += 1
+            return original(*args, **kwargs)
+
+        return call
+
+    monkeypatch.setattr(tabs, "read_kept_table", counted("read", tabs.read_kept_table))
+    monkeypatch.setattr(tabs, "convert", counted("convert", tabs.convert))
+    at = AppTest.from_function(_kept_upload_editor_app, default_timeout=60).run()
+    assert not at.exception, at.exception
+    before = dict(at.session_state["_datasets"]["study"])
+    number = next(w for w in at.number_input if "setup" in str(w.key))
+    number.set_value(number.value + 1).run()
+    assert not at.exception, at.exception
+    calls.update(read=0, convert=0)
+    at.button(key="remap_apply_study").click().run()
+    assert not at.exception, at.exception
+    assert at.session_state["_remap_applied"] == "study"
+    saved = at.session_state["_datasets"]["study"]
+    for table in ("words", "fixations", "raw_gaze", KEPT_UPLOAD_KEY):
+        assert saved[table] is before[table]
+    assert saved.get("setup") != before.get("setup")
+    assert calls == {"read": 0, "convert": 0}
+
+
+def test_a_copy_that_may_read_again_is_set_aside_not_dropped(monkeypatch):
+    """The copy's files that cannot be read for a reason that may pass — the
+    app out of memory — leave the dataset its copy: the editor says so, and
+    edits from the stored frames until the app restarts without trying the
+    files again."""
+    from streamlit.testing.v1 import AppTest
+
+    from scanpath_studio import tabs
+    from scanpath_studio.source_tables import kept_upload
+
+    tries = {"n": 0}
+
+    def out_of_memory(*_args, **_kwargs):
+        tries["n"] += 1
+        raise MemoryError
+
+    monkeypatch.setattr(tabs, "read_kept_table", out_of_memory)
+    at = AppTest.from_function(_kept_upload_editor_app, default_timeout=60).run()
+    assert not at.exception, at.exception
+    assert kept_upload(at.session_state["_datasets"]["study"]) is not None
+    assert any("ran out of memory" in w.value for w in at.warning)
+    duration = at.selectbox(key=editor_key(at, "remap_study_fixations_duration"))
+    assert duration.value == "duration_ms"
+    seen = tries["n"]
+    at.run()
+    assert not at.exception, at.exception
+    assert tries["n"] == seen
+    assert any("until the app restarts" in w.value for w in at.warning)
+
+
+def test_a_copy_whose_bytes_do_not_decompress_is_damaged():
+    """Compressed bytes that no longer decompress say the copy is damaged, as
+    a cache file that is not one does — never an error that may pass."""
+    from scanpath_studio.source_tables import DamagedCopy, PackedFile
+
+    with pytest.raises(DamagedCopy):
+        PackedFile("fixations.csv", b"not compressed", 100).unpacked()
 
 
 def test_the_files_are_read_for_the_mapping_the_fields_hold():
@@ -2344,7 +2536,11 @@ def test_a_reading_the_edited_mapping_leaves_out_lists_its_annotations():
     the edited one leaves out is listed, with the annotations losing it; one
     that keeps some rows keeps its reading."""
     from scanpath_studio.source_tables import Converted
-    from scanpath_studio.tabs import converted_reading_pairs, reading_changes
+    from scanpath_studio.tabs import (
+        converted_reading_pairs,
+        reading_changes,
+        reading_keys,
+    )
 
     def converted(fixations: pd.DataFrame) -> Converted:
         return Converted(pd.DataFrame(), fixations, pd.DataFrame(), {}, None, ())
@@ -2354,7 +2550,7 @@ def test_a_reading_the_edited_mapping_leaves_out_lists_its_annotations():
     )
     # Rows 1 and 3 left out: p1's reading keeps row 0, p2's reading c has none.
     after = now.loc[[0, 2]].assign(trial_id=["a", "b"])
-    pairs = converted_reading_pairs(converted(now), converted(after))
+    pairs = converted_reading_pairs(reading_keys(converted(now)), converted(after))
     changes = reading_changes(
         pairs, {("p2", "c"): {"note": "check"}, ("p1", "a"): {"note": "kept"}}
     )

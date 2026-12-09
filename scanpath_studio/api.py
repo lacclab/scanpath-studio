@@ -5510,8 +5510,8 @@ def add_dataset(
     A copy of the files the tables were read from is saved in the cache with the
     dataset, so ✏️ **Edit dataset** can read them again under another mapping,
     every column included. It never leaves the app. A dataset with any table
-    given as a data frame or an open file, or with a ``trial_parts_manifest``,
-    keeps no copy: the editor then offers only the columns the dataset kept.
+    given as a data frame, or with a ``trial_parts_manifest``, keeps no copy:
+    the editor then offers only the columns the dataset kept.
 
     It works for a local app only: the app on this computer, the desktop app, or a
     ``scanpath-studio run`` on this machine. A hosted app keeps no saved datasets.
@@ -5694,8 +5694,8 @@ def _kept_files(
     the tables from, which ✏️ Edit dataset reads again under an edited mapping
     into what `load_scanpath_data` loads from them under it (a property
     `tests/test_properties.py` holds it to) — or ``{}`` when a converted copy
-    would not give the dataset: any table given as a frame or a file-like, or
-    the frames shaped by a trial parts manifest after normalization."""
+    would not give the dataset: any table given as a data frame, or the
+    frames shaped by a trial parts manifest after normalization."""
     if trial_parts_manifest:
         return {}
     kept = {}

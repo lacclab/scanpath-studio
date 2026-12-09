@@ -327,6 +327,7 @@ from scanpath_studio.source_tables import (
     convert_pair,
     convert_raw_gaze,
     converted,
+    read_as_text,
 )
 from scanpath_studio.styles import compact_css, get_app_css, widen_menu
 from scanpath_studio.tabs import (
@@ -424,6 +425,7 @@ except ModuleNotFoundError as exc:
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from desktop_update import Install, UpdateResult
     from streamlit.delta_generator import DeltaGenerator
+    from streamlit.runtime.uploaded_file_manager import UploadedFile
 
 
 def public_datasets_enabled() -> bool:
@@ -3313,10 +3315,16 @@ def convert_tables(sources: SourceTables, schemas: Schemas) -> Converted:
             # switching back to it is instant.
             keep=2,
         )
-        raw_gaze = frame_cache(
-            "normalized_raw_gaze",
-            sources.cache_key(schemas, (TableKind.RAW_GAZE,)),
-            lambda: convert_raw_gaze(sources, schemas),
+        # Without a mapped Raw gaze table there is nothing to convert, and
+        # its slot keeps the last dataset's that had one.
+        raw_gaze = (
+            frame_cache(
+                "normalized_raw_gaze",
+                sources.cache_key(schemas, (TableKind.RAW_GAZE,)),
+                lambda: convert_raw_gaze(sources, schemas),
+            )
+            if TableKind.RAW_GAZE in sources.tables and schemas.get(TableKind.RAW_GAZE)
+            else None
         )
     # Which key a stimulus-level Words table joined through, for the
     # add-dataset wizard to say — written on a cache hit too, so it always
@@ -4043,7 +4051,9 @@ def _uploaded_file_key(uploaded) -> tuple:
     )
 
 
-@st.cache_data(show_spinner="Reading uploaded data…", show_time=True)
+# A few entries: each upload box's current read, and the one before a pick
+# that widened it.
+@st.cache_data(show_spinner="Reading uploaded data…", show_time=True, max_entries=4)
 def _read_uploaded_table_cached(
     _uploaded, file_key, kind=None, chosen=(), text_column=None, identity=()
 ) -> pd.DataFrame:
@@ -4054,11 +4064,8 @@ def _read_uploaded_table_cached(
     if kind is None:
         return stamp_source(read_table(_uploaded))
     if kind == "raw_gaze":
-        # Every column, the identity columns picked and those auto-detection
-        # proposes read as text.
-        proposed = identity_text_plan(read_table_columns(_uploaded), kind=kind)
-        plan = ReadPlan(identity=tuple(dict.fromkeys([*proposed.identity, *identity])))
-        return stamp_source(read_table(_uploaded, plan=plan))
+        # Every column, ``identity`` as text (`_upload_read`).
+        return stamp_source(read_table(_uploaded, plan=ReadPlan(identity=identity)))
     # Parse only the columns the mapping, the registry and the user's
     # own picks need. `kind` and `chosen` are part of the cache key, so naming
     # a new column simply re-reads the file under the new plan. `kind` also
@@ -4386,6 +4393,81 @@ def _read_uploaded_frame(
     return frame
 
 
+class _UploadRead(NamedTuple):
+    """What one upload box's read is planned from (`upload_read_plan`): the
+    files' header, and the columns the user named, picked as the word text and
+    picked as ids. A Raw gaze table's has no header — its fields offer the
+    frame's own columns — and ``identity`` is every column read as text."""
+
+    header: list
+    chosen: tuple
+    text_column: str | None
+    identity: tuple
+
+
+def _upload_read(
+    uploaded: UploadedFile | list[UploadedFile],
+    state_prefix: str,
+    *,
+    multi: bool,
+    kind: str | None,
+    raw_gaze: bool = False,
+) -> _UploadRead:
+    """What the upload box ``state_prefix`` reads its files for now."""
+    if raw_gaze:
+        # The ids picked and those auto-detection proposes, resolved here, so
+        # fields that come to hold the proposals read nothing again.
+        header = _upload_header(uploaded, multi=False, kind=kind)
+        proposed = identity_text_plan(header, kind="raw_gaze").identity
+        picked = _picked_columns(state_prefix, IDENTITY_SCHEMA_FIELDS, header)
+        return _UploadRead([], (), None, tuple(sorted({*proposed, *picked})))
+    if kind is None:
+        return _UploadRead([], (), None, ())
+    header = _upload_header(uploaded, multi=multi, kind=kind)
+    # The word-text column the user mapped by hand (the mapping widget's own
+    # key) is the one to read verbatim, not the proposed one.
+    picked = st.session_state.get(f"{state_prefix}_text")
+    return _UploadRead(
+        header,
+        tuple(sorted(_columns_chosen_in_state(st.session_state, header))),
+        picked
+        if kind == "words" and isinstance(picked, str) and picked in header
+        else None,
+        # Likewise the id columns picked by hand, read as text so a
+        # zero-padded id keeps its zeros.
+        _picked_columns(state_prefix, IDENTITY_SCHEMA_FIELDS, header),
+    )
+
+
+def upload_text_columns(
+    uploaded: UploadedFile | list[UploadedFile],
+    state_prefix: str,
+    *,
+    multi: bool,
+    kind: str | None,
+    raw_gaze: bool = False,
+) -> frozenset[str]:
+    """The columns the upload box ``state_prefix`` reads as text — its ids and
+    its word text — over every file's own header, as a copy of the files
+    records them (`source_tables.KeptTable.as_text`)."""
+    read = _upload_read(
+        uploaded, state_prefix, multi=multi, kind=kind, raw_gaze=raw_gaze
+    )
+    if raw_gaze or kind is None:
+        return frozenset(read.identity)
+    files = list(uploaded) if multi else [uploaded]
+    return read_as_text(
+        upload_read_plan(
+            _upload_columns_cached(f, _uploaded_file_key(f), kind),
+            kind,
+            chosen=read.chosen,
+            text_column=read.text_column,
+            identity=read.identity,
+        )
+        for f in files
+    )
+
+
 def _read_upload(
     uploaded, state_prefix: str, *, multi: bool, kind, raw_gaze: bool = False
 ) -> pd.DataFrame:
@@ -4395,33 +4477,15 @@ def _read_upload(
     those picked, and those auto-detection proposes — as text, as
     ``api.load_raw_gaze`` reads one: a zero-padded id keeps its zeros, so its
     samples find the readings they belong to."""
+    read = _upload_read(
+        uploaded, state_prefix, multi=multi, kind=kind, raw_gaze=raw_gaze
+    )
+    header, chosen, text_column, identity = read
+    st.session_state[f"{state_prefix}_header"] = header
     if raw_gaze:
-        # Its fields offer the frame's own columns, as for a table read whole.
-        st.session_state[f"{state_prefix}_header"] = []
-        identity = _picked_columns(
-            state_prefix,
-            IDENTITY_SCHEMA_FIELDS,
-            _upload_header(uploaded, multi=False, kind=kind),
-        )
         return _read_uploaded_table_cached(
             uploaded, _uploaded_file_key(uploaded), kind="raw_gaze", identity=identity
         )
-    header: list = []
-    chosen: tuple = ()
-    text_column = None
-    identity: tuple = ()
-    if kind is not None:
-        header = _upload_header(uploaded, multi=multi, kind=kind)
-        chosen = tuple(sorted(_columns_chosen_in_state(st.session_state, header)))
-        # The word-text column the user mapped by hand (the mapping
-        # widget's own key) is the one to read verbatim, not the proposed one.
-        picked = st.session_state.get(f"{state_prefix}_text")
-        if kind == "words" and isinstance(picked, str) and picked in header:
-            text_column = picked
-        # Likewise the id columns picked by hand, read as text so a
-        # zero-padded id keeps its zeros.
-        identity = _picked_columns(state_prefix, IDENTITY_SCHEMA_FIELDS, header)
-    st.session_state[f"{state_prefix}_header"] = header
     if multi:
         return _read_uploaded_tables_cached(
             uploaded,

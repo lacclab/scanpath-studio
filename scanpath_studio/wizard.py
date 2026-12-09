@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING, NamedTuple, assert_never
 import pandas as pd
 import streamlit as st
 
-from . import app, dataset_credit, dialogs, wizard_shell
+from . import app, dataset_credit, dialogs, loading, progress, wizard_shell
 from .build_info import build_info
 from .column_names import (
     ColumnNames,
@@ -145,6 +145,7 @@ from .source_tables import (
     KeptFile,
     KeptTable,
     KeptUpload,
+    PackedFile,
     Schemas,
     SourceTable,
     SourceTables,
@@ -4814,25 +4815,43 @@ def _kept_upload(sources: SourceTables, draft: WizardDraft) -> KeptUpload | None
             read_kind=spec.read_kind,
             keep=table.keep,
             derive=draft[kind].derive,
+            as_text=app.upload_text_columns(
+                files if spec.multi else files[0],
+                spec.prefix,
+                multi=spec.multi,
+                kind=spec.read_kind,
+                raw_gaze=spec.slug == "raw_gaze",
+            ),
         )
     return KeptUpload(tables, sources.aggregate_char_boxes) if tables else None
 
 
 def _with_copied_files(payload: dict) -> dict:
-    """``payload`` with its copy holding the uploaded files, compressed — or
-    without a copy, when an upload box no longer holds a table's files."""
+    """``payload`` with its copy holding the uploaded files, compressed, under
+    a loading card that counts the files — or without a copy, when an upload
+    box no longer holds a table's files."""
     kept = kept_upload(payload)
     if kept is None:
         return payload
+    uploads = {kind: _uploads(kind) for kind in kept.tables}
+    if any(files is None for files in uploads.values()):
+        return {k: v for k, v in payload.items() if k != KEPT_UPLOAD_KEY}
+    total = sum(len(files or ()) for files in uploads.values())
+    done = 0
     tables = {}
-    for kind, table in kept.tables.items():
-        files = _uploads(kind)
-        if files is None:
-            return {k: v for k, v in payload.items() if k != KEPT_UPLOAD_KEY}
-        tables[kind] = replace(
-            table,
-            files=pack_files(KeptFile(str(f.name), f.getvalue()) for f in files),
-        )
+    with loading.card(
+        st.empty(), key="wizard_copy_files", title="Keeping a copy of the files"
+    ):
+        for kind, table in kept.tables.items():
+            packed: list[PackedFile] = []
+            for upload in uploads[kind] or ():
+                progress.report(done, total, detail=str(upload.name))
+                packed.extend(
+                    pack_files((KeptFile(str(upload.name), upload.getvalue()),))
+                )
+                done += 1
+            tables[kind] = replace(table, files=tuple(packed))
+        progress.report(total, total)
     return {**payload, KEPT_UPLOAD_KEY: replace(kept, tables=tables)}
 
 

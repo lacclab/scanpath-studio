@@ -1998,10 +1998,20 @@ class TestTheFilesADatasetKeptACopyOf:
         return {table: path.stat().st_mtime_ns for table, path in files.items()}
 
     def test_they_restore_unread_and_the_dataset_can_still_be_edited(self, tmp_path):
-        from scanpath_studio.source_tables import kept_upload
+        from dataclasses import replace
+
+        from scanpath_studio.source_tables import KEPT_UPLOAD_KEY, kept_upload
         from tests.test_remap import TestEditingADatasetThatKeptItsUpload as Kept
 
         entry = self._entry()
+        copy = kept_upload(entry)
+        entry[KEPT_UPLOAD_KEY] = replace(
+            copy,
+            tables={
+                kind: replace(table, as_text=frozenset({"tr"}))
+                for kind, table in copy.tables.items()
+            },
+        )
         assert save_state({"_datasets": {"study": entry}}, tmp_path)
         restored = {}
         assert restore_state(restored, tmp_path)
@@ -2014,10 +2024,11 @@ class TestTheFilesADatasetKeptACopyOf:
             # Left on disk until a read needs them.
             assert again.files is None and again.path is not None
             assert again.load() == table.load()
-            assert (again.columns, again.keep, again.derive) == (
+            assert (again.columns, again.keep, again.derive, again.as_text) == (
                 table.columns,
                 table.keep,
                 table.derive,
+                table.as_text,
             )
 
         problems, saved = Kept._apply(
@@ -2025,6 +2036,22 @@ class TestTheFilesADatasetKeptACopyOf:
         )
         assert not problems
         assert sorted(saved["fixations"]["duration_ms"]) == [190, 200, 220, 250]
+
+    def test_one_recorded_before_the_columns_read_as_text_reads_its_mappings(
+        self, tmp_path
+    ):
+        """A copy the cache recorded without the columns the add read as text
+        reads the ids its mapping names as text, as it always did."""
+        from scanpath_studio.source_tables import (
+            kept_upload,
+            table_from_record,
+            table_record,
+        )
+
+        table = next(iter(kept_upload(self._entry()).tables.values()))
+        record = table_record(table)
+        del record["as_text"]
+        assert table_from_record(record, tmp_path / "files.parquet").as_text == set()
 
     def test_once_saved_they_are_read_from_the_cache_not_held_in_memory(self, tmp_path):
         """The live dataset's copy is read from the cache's files as soon as

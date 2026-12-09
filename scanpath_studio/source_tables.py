@@ -151,6 +151,11 @@ class KeptFile:
 _CODEC = pa.Codec("zstd", compression_level=3)
 
 
+class DamagedCopy(Exception):
+    """A kept table's files no longer decode: the recovery cache's file of
+    them, or their compressed bytes, is damaged."""
+
+
 @dataclass(frozen=True)
 class PackedFile:
     """A kept file compressed (:func:`pack_files`): its name, its bytes
@@ -161,11 +166,15 @@ class PackedFile:
     size: int
 
     def unpacked(self) -> KeptFile:
-        """The file as uploaded."""
-        return KeptFile(
-            self.name,
-            _CODEC.decompress(self.data, decompressed_size=self.size, asbytes=True),
-        )
+        """The file as uploaded. Raises :class:`DamagedCopy` when the bytes do
+        not decompress."""
+        try:
+            data = _CODEC.decompress(
+                self.data, decompressed_size=self.size, asbytes=True
+            )
+        except OSError as exc:  # the codec's own error: the bytes are damaged
+            raise DamagedCopy(f"{self.name} does not decompress: {exc}") from exc
+        return KeptFile(self.name, data)
 
 
 def pack_files(files: Iterable[KeptFile]) -> tuple[PackedFile, ...]:
@@ -199,6 +208,10 @@ class KeptTable:
     keep: frozenset[str] | None = None
     #: The applied *Derive columns from text* lines that read this table.
     derive: tuple[DeriveLine, ...] = ()
+    #: The columns the add read as text, its ids and its word text, whatever
+    #: the mapping: read as text again, so the mapping saved untouched reads
+    #: the files as the add did.
+    as_text: frozenset[str] = frozenset()
     files: tuple[PackedFile, ...] | None = None
     path: Path | None = None
 
@@ -230,9 +243,19 @@ class KeptTable:
     ) -> ReadPlan:
         """How to read files with ``header`` for ``schema``: what the mapping,
         the kept columns and the derived columns' sources need — every column,
-        for raw gaze — the mapping's ids as text, and its word text verbatim."""
+        for raw gaze — the mapping's ids and those the add read as text
+        (:attr:`as_text`) as text, and its word text verbatim."""
+        as_text = sorted(self.as_text)
         if kind is TableKind.RAW_GAZE:
-            return identity_text_plan(header, schema, kind="raw_gaze")
+            plan = identity_text_plan(header, schema, kind="raw_gaze")
+            present = set(header)
+            return ReadPlan(
+                identity=tuple(
+                    dict.fromkeys(
+                        [*plan.identity, *(c for c in as_text if c in present)]
+                    )
+                )
+            )
         registry = (
             WORD_OPTIONAL_FIELDS if kind is TableKind.WORDS else FIX_OPTIONAL_FIELDS
         )
@@ -241,7 +264,14 @@ class KeptTable:
             schema,
             registry,
             keep_columns={*(self.keep or ()), *(line.column for line in self.derive)},
+            identity_columns=as_text,
         )
+
+
+def read_as_text(plans: Iterable[ReadPlan]) -> frozenset[str]:
+    """The columns ``plans`` read as text — ids and word text — as a copy
+    records them (:attr:`KeptTable.as_text`)."""
+    return frozenset(c for plan in plans for c in (*plan.identity, *plan.verbatim))
 
 
 def new_token() -> str:
@@ -301,6 +331,7 @@ def table_record(table: KeptTable) -> dict[str, Any]:
         "read_kind": table.read_kind,
         "keep": None if table.keep is None else sorted(table.keep),
         "derive": [line._asdict() for line in table.derive],
+        "as_text": sorted(table.as_text),
     }
 
 
@@ -318,6 +349,8 @@ def table_from_record(record: Mapping[str, Any], path: Path) -> KeptTable:
         read_kind=None if read_kind is None else str(read_kind),
         keep=None if keep is None else frozenset(map(str, keep)),
         derive=tuple(DeriveLine(**line) for line in record["derive"]),
+        # A copy recorded before the add's text columns were: its mapping's.
+        as_text=frozenset(map(str, record.get("as_text") or ())),
         path=path,
     )
 
@@ -354,16 +387,17 @@ def save_files(files: Sequence[PackedFile], destination: Path) -> None:
 
 
 def load_files(path: Path) -> tuple[PackedFile, ...]:
-    """The files :func:`save_files` wrote."""
-    table = pq.read_table(path)
+    """The files :func:`save_files` wrote. Raises ``FileNotFoundError`` once
+    the file is gone, and :class:`DamagedCopy` when it is not what
+    :func:`save_files` writes."""
+    try:
+        table = pq.read_table(path)
+        columns = [table.column(c).to_pylist() for c in ("name", "data", "size")]
+    except (pa.ArrowInvalid, KeyError) as exc:
+        raise DamagedCopy(f"{path.name} is not a copy's files: {exc}") from exc
     return tuple(
         PackedFile(str(name), bytes(data), int(size))
-        for name, data, size in zip(
-            table.column("name").to_pylist(),
-            table.column("data").to_pylist(),
-            table.column("size").to_pylist(),
-            strict=True,
-        )
+        for name, data, size in zip(*columns, strict=True)
     )
 
 

@@ -17,7 +17,7 @@ import re
 import warnings
 import zlib
 from collections import Counter
-from collections.abc import Callable, Hashable
+from collections.abc import Callable, Hashable, Mapping
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from dataclasses import fields as dataclass_fields
@@ -442,6 +442,7 @@ from scanpath_studio.source_tables import (
     AGGREGATE_STEP,
     KEPT_UPLOAD_KEY,
     Converted,
+    DamagedCopy,
     KeptFile,
     KeptTable,
     KeptUpload,
@@ -15782,10 +15783,33 @@ _REMAP_VALIDATORS = {
 
 def _active_stored_dataset() -> tuple | None:
     """``(name, entry)`` for the active source when it's a stored upload, else
-    ``None`` — gates the editable remap form to stored datasets only."""
+    ``None`` — gates the editable remap form to stored datasets only. The
+    entry is the one the editor works on (`_editor_entry`)."""
     name = st.session_state.get("data_source_choice")
     entry = st.session_state.get("_datasets", {}).get(name)
-    return (name, entry) if entry is not None else None
+    return (name, _editor_entry(str(name), entry)) if entry is not None else None
+
+
+#: ``{dataset: copy signature}`` for the datasets whose copy of their files
+#: could not be read this session for a reason that may pass — memory, a busy
+#: disk: the editor works on their stored frames until the app restarts, and
+#: the entry keeps its copy (`_drop_unreadable_copy`).
+_KEPT_SET_ASIDE_KEY = "_kept_upload_set_aside"
+
+
+def _copy_set_aside(name: str, entry: dict) -> bool:
+    """Whether ``entry``'s copy of its files is set aside this session."""
+    kept = kept_upload(entry)
+    aside = st.session_state.get(_KEPT_SET_ASIDE_KEY) or {}
+    return kept is not None and aside.get(name) == kept.signature()
+
+
+def _editor_entry(name: str, entry: dict) -> dict:
+    """The stored dataset ``name``, ``entry``, as ✏️ Edit dataset works on it:
+    without its copy of its files while that is set aside (`_copy_set_aside`)."""
+    if _copy_set_aside(name, entry):
+        return {k: v for k, v in entry.items() if k != KEPT_UPLOAD_KEY}
+    return entry
 
 
 def _remap_proposed(schema: dict | None, frame_columns, canon: dict) -> dict:
@@ -16292,13 +16316,24 @@ def _converted_entry(
     added or the character-box switch changed, so the recovery cache never
     writes its files again. A table added from files that cannot be copied
     leaves the dataset without one. With no table added, the conversion the
-    preview counted from is the one stored (`_kept_conversion`).
+    preview counted from is the one stored (`_kept_conversion`). A mapping
+    saved as it was, with the switch as it was and no table added, keeps the
+    stored frames themselves.
 
-    A copy that can no longer be read saves nothing: it is dropped, and the
-    editor goes on from the dataset's stored frames (`_drop_unreadable_copy`).
+    A copy that cannot be read saves nothing, and the editor goes on from the
+    dataset's stored frames (`_drop_unreadable_copy`).
     """
     schemas = _edited_schemas(stored, pending)
     aggregate = _aggregating(name, stored)
+    if (
+        not added
+        and schemas == (stored.get("schemas") or {})
+        and aggregate == kept.aggregate_char_boxes
+    ):
+        # Nothing the frames are made from changed: they stay the same
+        # objects, so the recovery cache writes none of them again and
+        # nothing made from them is made again.
+        return dict(stored)
     copy: KeptUpload | None = kept.with_aggregate(aggregate=aggregate)
     converting = copy
     added_tables = {}
@@ -16312,11 +16347,11 @@ def _converted_entry(
         copy = copy.with_table(kind, files) if copy and files else None
     try:
         read = read_kept(kept, schemas, read=_kept_reader(stored))
-    except Exception:  # an unreadable copy costs the copy, never the dataset
+    except Exception as exc:  # an unreadable copy never costs the dataset
         _LOGGER.warning(
             "Could not read the files dataset %r was added from", name, exc_info=True
         )
-        _drop_unreadable_copy(name, stored, _UNREADABLE, saving=True)
+        _drop_unreadable_copy(name, stored, exc, saving=True)
         return None
     sources = SourceTables(
         {**read.tables, **added_tables}, aggregate_char_boxes=aggregate
@@ -16377,11 +16412,13 @@ def _added_kept_table(name: str, table_key: str) -> KeptTable | None:
 #: Where the editor keeps what it read from a dataset's copy of its files:
 #: each table read for the mapping in force, and read for the edited mapping
 #: when that reads it differently (`_kept_reader`); the dataset converted
-#: under each (`_kept_conversion`); and the counts made from them
-#: (`_kept_census`).
+#: under the edited mapping (`_kept_conversion`); the reading keys of the one
+#: converted under the mapping in force (`_kept_keys_in_force`); and the
+#: counts made from them (`_kept_census`).
 _KEPT_IN_FORCE_SLOT = "kept_upload_in_force_{}"
 _KEPT_READ_SLOT = "kept_upload_read_{}"
 _KEPT_PREVIEW_SLOT = "kept_upload_preview"
+_KEPT_KEYS_SLOT = "kept_upload_keys_in_force"
 _KEPT_CENSUS_SLOT = "kept_upload_census"
 
 
@@ -16425,6 +16462,7 @@ def forget_kept_reads() -> None:
         forget_frame_cache(_KEPT_IN_FORCE_SLOT.format(kind))
         forget_frame_cache(_KEPT_READ_SLOT.format(kind))
     forget_frame_cache(_KEPT_PREVIEW_SLOT)
+    forget_frame_cache(_KEPT_KEYS_SLOT)
     forget_frame_cache(_KEPT_CENSUS_SLOT)
 
 
@@ -16980,8 +17018,8 @@ def _kept_frames(name: str, stored: dict) -> dict[str, tuple[pd.DataFrame, list]
     column of the files, then what the read made (the file names, derived
     columns).
 
-    A copy that cannot be read is dropped from the dataset, which is then
-    edited from its stored frames (`_drop_unreadable_copy`)."""
+    A copy that cannot be read leaves the dataset to be edited from its
+    stored frames (`_drop_unreadable_copy`)."""
     kept = kept_upload(stored)
     if kept is None:
         return {}
@@ -16994,11 +17032,11 @@ def _kept_frames(name: str, stored: dict) -> dict[str, tuple[pd.DataFrame, list]
             and not held.empty
             and (schema := _editor_read_schema(name, stored, kind))
         }
-    except Exception:  # an unreadable copy costs the copy, never the dataset
+    except Exception as exc:  # an unreadable copy never costs the dataset
         _LOGGER.warning(
             "Could not read the files dataset %r was added from", name, exc_info=True
         )
-        _drop_unreadable_copy(name, stored, _UNREADABLE)
+        _drop_unreadable_copy(name, stored, exc)
         return {}
     return {
         table: (
@@ -17010,25 +17048,45 @@ def _kept_frames(name: str, stored: dict) -> dict[str, tuple[pd.DataFrame, list]
 
 
 #: ``(dataset, sentence)`` once a dataset's copy of its files could not be
-#: read and was dropped (`_drop_unreadable_copy`): the editor says the sentence.
+#: read (`_drop_unreadable_copy`): the editor says the sentence.
 _KEPT_UNREADABLE_KEY = "_remap_kept_unreadable"
-#: Why a copy is dropped, as `_drop_unreadable_copy` words it.
-_UNREADABLE = "could not be read"
-_GONE = "is no longer in the app's cache"
+
+
+def _copy_failure(problem: Exception | None) -> tuple[str, bool]:
+    """Why a dataset's copy of its files could not be read, as the editor
+    words it, and whether for good: its files gone from the cache (``None``,
+    or ``FileNotFoundError``) or no longer decoding are; anything else — the
+    app out of memory, a busy disk — may pass."""
+    if problem is None or isinstance(problem, FileNotFoundError):
+        return "is no longer in the app's cache", True
+    if isinstance(problem, DamagedCopy):
+        return "could not be read", True
+    if isinstance(problem, MemoryError):
+        return "could not be read just now, as the app ran out of memory", False
+    return "could not be read just now", False
 
 
 def _drop_unreadable_copy(
-    name: str, stored: dict, reason: str, *, saving: bool = False
+    name: str, stored: dict, problem: Exception | None, *, saving: bool = False
 ) -> None:
-    """Edit ``name`` from its stored frames from now on, and rerun: its copy
-    of its files is dropped, the fields that named the files' columns go, so
-    that they start again from the stored frames' own, and the editor says
-    why. A ✅ Save changes being carried out (``saving``), or waiting for this
-    run's footer, saves nothing, and the editor says that too."""
-    st.session_state["_datasets"][name] = {
-        k: v for k, v in stored.items() if k != KEPT_UPLOAD_KEY
-    }
+    """Edit ``name`` from its stored frames, and rerun: the fields that named
+    the files' columns go, so that they start again from the stored frames'
+    own, and the editor says why (`_copy_failure`). A copy whose files are
+    gone or damaged is dropped from the dataset; one that may read again is
+    set aside until the app restarts, the dataset keeping it. A ✅ Save
+    changes being carried out (``saving``), or waiting for this run's footer,
+    saves nothing, and the editor says that too."""
+    reason, for_good = _copy_failure(problem)
     kept = kept_upload(stored)
+    if for_good:
+        st.session_state["_datasets"][name] = {
+            k: v for k, v in stored.items() if k != KEPT_UPLOAD_KEY
+        }
+    elif kept is not None:
+        st.session_state[_KEPT_SET_ASIDE_KEY] = {
+            **(st.session_state.get(_KEPT_SET_ASIDE_KEY) or {}),
+            name: kept.signature(),
+        }
     prefixes = tuple(
         f"{marker}remap_{name}_{kind}"
         for kind in (kept.tables if kept is not None else ())
@@ -17045,14 +17103,21 @@ def _drop_unreadable_copy(
     st.session_state[_KEPT_UNREADABLE_KEY] = (
         name,
         f"The copy of the files this dataset was added from {reason}, so "
+        + ("the changes were not saved, and " if saving else "")
         + (
-            "the changes were not saved. The dataset is now edited from the "
-            "columns it kept: map the fields again, then save."
-            if saving
-            else "the dataset is edited from the columns it kept."
-        ),
+            "the dataset is now"
+            if for_good
+            else "until the app restarts the dataset is"
+        )
+        + " edited from the columns it kept"
+        + (": map the fields again, then save." if saving else ".")
+        + ("" if for_good else f" {_SET_ASIDE_SAVE}"),
     )
     st.rerun()
+
+
+#: What saving does to a copy set aside, as the editor says it.
+_SET_ASIDE_SAVE = "The dataset keeps the copy unless you save changes before then."
 
 
 def _editor_read_schema(name: str, stored: dict, kind: TableKind) -> dict:
@@ -17450,22 +17515,32 @@ def _c_reading_pairs(_frames: dict, key: str) -> pd.DataFrame:
     return _reading_pairs(_frames, json.loads(key)["pending"])
 
 
-def converted_reading_pairs(now: Converted, after: Converted) -> pd.DataFrame:
-    """The reading keys of two conversions of the same files, row by row: a
-    row normalization keeps carries its read row's label in both. A reading
-    whose every row the edited mapping leaves out pairs with no key (``NaN``);
-    a row only the edited mapping keeps has no pair. The readings are the
-    fixations' and the raw gaze's — the words' only without fixations, since a
-    Words table shared by the readings repeats its rows once per reader."""
-    reading = "words" if now.fixations.empty else "fixations"
+def reading_keys(converted: Converted) -> dict[str, pd.DataFrame]:
+    """A conversion's reading keys, row by row, by table: the fixations' and
+    the raw gaze's — the words' only without fixations, since a Words table
+    shared by the readings repeats its rows once per reader."""
+    reading = "words" if converted.fixations.empty else "fixations"
+    return {
+        kind: _current_keys(frame, _TRIAL_FIELDS)
+        for kind in (reading, "raw_gaze")
+        if {"participant_id", "trial_id"} <= set(frame := getattr(converted, kind))
+    }
+
+
+def converted_reading_pairs(
+    now: Mapping[str, pd.DataFrame], after: Converted
+) -> pd.DataFrame:
+    """The reading keys of two conversions of the same files, row by row —
+    ``now``'s (`reading_keys`) and ``after``'s: a row normalization keeps
+    carries its read row's label in both. A reading whose every row the
+    edited mapping leaves out pairs with no key (``NaN``); a row only the
+    edited mapping keeps has no pair."""
     transitions = [
-        _current_keys(old, _TRIAL_FIELDS)
-        .add_prefix("old_")
+        old.add_prefix("old_")
         .join(_current_keys(new, _TRIAL_FIELDS).add_prefix("new_"), how="left")
         .drop_duplicates()
-        for kind in (reading, "raw_gaze")
-        if {"participant_id", "trial_id"} <= set(old := getattr(now, kind))
-        and {"participant_id", "trial_id"} <= set(new := getattr(after, kind))
+        for kind, old in now.items()
+        if {"participant_id", "trial_id"} <= set(new := getattr(after, kind))
     ]
     pairs = _distinct_pairs(transitions)
     if pairs.empty:
@@ -17750,13 +17825,15 @@ def _kept_census(
 
     The mapping in force is converted again rather than paired from the
     stored frames: the recovery cache stores those without their row labels,
-    and the pairs go row by row."""
+    and the pairs go row by row. Only that conversion's reading keys are kept
+    (`_kept_keys_in_force`), and they are taken before the edited mapping's
+    conversion is made, so the two are never held at once."""
     schemas = stored.get("schemas") or {}
     edited = _edited_schemas(stored, pending)
     after_kept = kept.with_aggregate(aggregate=_aggregating(name, stored))
 
     def build() -> tuple[list[dict], pd.DataFrame]:
-        now = _kept_conversion(stored, kept, schemas)
+        in_force = _kept_keys_in_force(stored, kept)
         after = _kept_conversion(stored, after_kept, edited)
         now_keys, after_keys = _census_keys(stored), _census_keys(after._asdict())
         census = (
@@ -17764,7 +17841,7 @@ def _kept_census(
             if now_keys is not None and after_keys is not None
             else []
         )
-        return census, converted_reading_pairs(now, after)
+        return census, converted_reading_pairs(in_force, after)
 
     frames = [stored.get(t) for t in ("words", "fixations", "raw_gaze")]
     return frame_cache(
@@ -17784,13 +17861,27 @@ def _kept_census(
 
 
 def _kept_conversion(stored: dict, kept: KeptUpload, schemas: dict) -> Converted:
-    """The dataset converted from its copy under ``schemas``, kept while the
-    editor is open (two: the mapping in force and the edited one)."""
+    """The dataset converted from its copy under the edited mapping
+    ``schemas``, kept while the editor is open: the one ✅ Save changes
+    stores."""
     return frame_cache(
         _KEPT_PREVIEW_SLOT,
         (kept.signature(), hashable_key(schemas)),
         lambda: convert(read_kept(kept, schemas, read=_kept_reader(stored)), schemas),
-        keep=2,
+    )
+
+
+def _kept_keys_in_force(stored: dict, kept: KeptUpload) -> dict[str, pd.DataFrame]:
+    """The reading keys (`reading_keys`) of the dataset converted from its
+    copy under the mapping in force, kept while the editor is open; the
+    conversion itself goes once they are taken."""
+    schemas = stored.get("schemas") or {}
+    return frame_cache(
+        _KEPT_KEYS_SLOT,
+        (kept.signature(), hashable_key(schemas)),
+        lambda: reading_keys(
+            convert(read_kept(kept, schemas, read=_kept_reader(stored)), schemas)
+        ),
     )
 
 
@@ -17837,6 +17928,52 @@ def discard_editor_widgets() -> None:
     forget_kept_reads()
 
 
+def _render_mapping_source_note(name: str, stored: dict) -> None:
+    """Say where the editor's columns come from: a MultiplEYE session set, the
+    copy of the files the dataset was added from, or only the columns kept
+    when it was added — and why, when a copy could not be read."""
+    if is_multipleye_entry(stored):
+        st.caption(
+            "These tables were created from a MultiplEYE session set. Changes here "
+            "apply within the app. Code copied from Share → Code reloads the original"
+            " session set."
+        )
+    elif (kept := kept_upload(stored)) is not None:
+        from scanpath_studio.persistence import copy_unsaved
+
+        if kept.missing_files():
+            # Removed from the cache folder since (by another session sharing
+            # it, say): said now, before a field draws from a read of them.
+            _drop_unreadable_copy(name, stored, None)
+        st.caption(
+            "Choose which columns contain the IDs, positions and other values the app"
+            " needs. Every column of the files the dataset was added from is "
+            "available, including those not kept then: the app keeps a copy of "
+            "those files with the dataset, which never leaves the app."
+            + (
+                " The copy could not be saved, so it lasts until the app closes."
+                if copy_unsaved(kept)
+                else ""
+            )
+        )
+    else:
+        unreadable = st.session_state.get(_KEPT_UNREADABLE_KEY)
+        if isinstance(unreadable, tuple) and unreadable[0] == name:
+            st.warning(unreadable[1], icon=ICONS["warning"])
+        elif _copy_set_aside(name, st.session_state["_datasets"].get(name) or {}):
+            st.warning(
+                "The copy of the files this dataset was added from could not be "
+                "read earlier, so until the app restarts the dataset is edited "
+                f"from the columns it kept. {_SET_ASIDE_SAVE}",
+                icon=ICONS["warning"],
+            )
+        st.caption(
+            "Choose which columns contain the IDs, positions and other values the app"
+            " needs. Only columns kept during import are available. To use a column "
+            "that is missing, remove the dataset and add it again from its files."
+        )
+
+
 def _render_remap_editor(
     name: str, stored: dict, uploads_host=None, setup_host=None
 ) -> None:
@@ -17853,6 +17990,7 @@ def _render_remap_editor(
     editor's own numbered part, so this function draws mapping and nothing
     else. Without a host the setup renders here, under a ``##### `` heading
     after a rule."""
+    stored = _editor_entry(name, stored)
     if _REMAP_BASELINE_KEY not in st.session_state:
         # A fresh edit (the baseline is captured at the end of its first
         # render): start every field from the saved dataset, whatever an
@@ -17865,39 +18003,7 @@ def _render_remap_editor(
         st.info(
             f"Editing **{md_literal(_dataset_label(name))}**. Its mapping and saved tables are below."
         )
-    if is_multipleye_entry(stored):
-        st.caption(
-            "These tables were created from a MultiplEYE session set. Changes here "
-            "apply within the app. Code copied from Share → Code reloads the original"
-            " session set."
-        )
-    elif (kept := kept_upload(stored)) is not None:
-        from scanpath_studio.persistence import copy_unsaved
-
-        if kept.missing_files():
-            # Removed from the cache folder since (by another session sharing
-            # it, say): said now, before a field draws from a read of them.
-            _drop_unreadable_copy(name, stored, _GONE)
-        st.caption(
-            "Choose which columns contain the IDs, positions and other values the app"
-            " needs. Every column of the files the dataset was added from is "
-            "available, including those not kept then: the app keeps a copy of "
-            "those files with the dataset, which never leaves the app."
-            + (
-                " The copy could not be saved, so it lasts until the app closes."
-                if copy_unsaved(kept)
-                else ""
-            )
-        )
-    else:
-        unreadable = st.session_state.get(_KEPT_UNREADABLE_KEY)
-        if isinstance(unreadable, tuple) and unreadable[0] == name:
-            st.warning(unreadable[1], icon=ICONS["warning"])
-        st.caption(
-            "Choose which columns contain the IDs, positions and other values the app"
-            " needs. Only columns kept during import are available. To use a column "
-            "that is missing, remove the dataset and add it again from its files."
-        )
+    _render_mapping_source_note(name, stored)
     # The same wide option lists the add-dataset screen gets — this is
     # the same mapping, in the same shape.
     st.markdown(mapping_menu_css(), unsafe_allow_html=True)
@@ -18360,7 +18466,9 @@ def _editor_setup_config(name: str) -> dict:
     from scanpath_studio import __version__
     from scanpath_studio.url_state import PLOT_CONFIG_SCHEMA
 
-    stored = (st.session_state.get("_datasets") or {}).get(name) or {}
+    stored = _editor_entry(
+        name, (st.session_state.get("_datasets") or {}).get(name) or {}
+    )
     added = set(st.session_state.get("_remap_added_tables") or ())
     kept = kept_upload(stored)
     from_files = added | {str(kind) for kind in (kept.tables if kept else ())}

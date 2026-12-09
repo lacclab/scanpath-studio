@@ -2588,6 +2588,137 @@ def test_saving_an_unchanged_mapping_changes_no_frame(fixations, keep):
     assert saved["dropped_columns"] == entry["dropped_columns"]
 
 
+# A fixation report whose zero-padded session label auto-detection proposes as
+# the participant, beside another column that could be.
+_RELABELED_FIXATIONS = st.lists(
+    st.tuples(
+        st.sampled_from(["007", "010", "0012"]),
+        st.sampled_from(["a", "b"]),
+        st.integers(min_value=1, max_value=3),
+        st.floats(min_value=2, max_value=500, allow_nan=False),
+        st.floats(min_value=2, max_value=500, allow_nan=False),
+        st.integers(min_value=1, max_value=900),
+        st.integers(min_value=1, max_value=900),
+    ),
+    min_size=1,
+    max_size=8,
+).map(
+    lambda rows: pd.DataFrame(
+        rows,
+        columns=[
+            "RECORDING_SESSION_LABEL",
+            "subject",
+            "TRIAL_INDEX",
+            "CURRENT_FIX_X",
+            "CURRENT_FIX_Y",
+            "CURRENT_FIX_DURATION",
+            "DUR_ALT",
+        ],
+    ).assign(X_ALT=lambda f: f["CURRENT_FIX_X"] + 1)
+)
+
+
+def _as_added(report: bytes, schema: dict, extra: set[str]) -> dict:
+    """The entry ➕ Add dataset stores for a fixation report uploaded as
+    ``report`` and mapped by ``schema``, keeping ``extra``: read by the add
+    screen's plan (`app.upload_read_plan`) with the mapped columns named and
+    the mapped ids picked, a copy recording what that read took as text."""
+    from scanpath_studio import app
+    from scanpath_studio.source_tables import (
+        KeptFile,
+        KeptTable,
+        KeptUpload,
+        SourceTable,
+        SourceTables,
+        convert,
+        new_token,
+        pack_files,
+        read_as_text,
+        stored_entry,
+    )
+    from tests.test_remap import Upload
+
+    named = set(data.schema_source_columns(schema))
+    picks = tuple(
+        sorted(
+            c
+            for field in data.IDENTITY_SCHEMA_FIELDS
+            if schema.get(field)
+            for c in data.trial_mapping_columns(schema[field])
+        )
+    )
+    plans = []
+
+    def plan_for(header):
+        plans.append(
+            app.upload_read_plan(
+                header,
+                "fixations",
+                chosen=tuple(sorted(named | extra)),
+                identity=picks,
+            )
+        )
+        return plans[-1]
+
+    frame = data.stamp_source(
+        data.read_tables(
+            [Upload("fixations.csv", report)], plan_for=plan_for, kind="fixations"
+        )
+    )
+    keep = frozenset(data.compute_keep_columns({}, keep_columns=extra))
+    sources = SourceTables({TableKind.FIXATIONS: SourceTable(frame, keep)})
+    schemas = {"words": None, "fixations": schema, "raw_gaze": None}
+    copy = KeptUpload(
+        {
+            TableKind.FIXATIONS: KeptTable(
+                token=new_token(),
+                columns=tuple(frame.columns.drop(data.SOURCE_FILE_COLUMN)),
+                multi=True,
+                read_kind="fixations",
+                keep=keep,
+                as_text=read_as_text(plans),
+                files=pack_files([KeptFile("fixations.csv", report)]),
+            )
+        }
+    )
+    return stored_entry(sources, schemas, convert(sources, schemas), copy)
+
+
+@settings(
+    max_examples=30,
+    deadline=None,
+    suppress_health_check=[HealthCheck.too_slow],
+)
+@given(
+    _RELABELED_FIXATIONS,
+    st.booleans(),
+    st.sampled_from(
+        [{}, {"duration": "DUR_ALT"}, {"x": "X_ALT"}, {"participant": "subject"}]
+    ),
+)
+def test_an_id_column_the_add_read_as_text_is_read_as_text_when_saved(
+    fixations, keep_label, change
+):
+    """A participant mapped away from the column auto-detection proposed, that
+    column kept: the add reads it as text, and ✅ Save changes under another
+    mapping reads it as adding the files with that mapping would — a
+    zero-padded label keeps its zeros."""
+    report = fixations.to_csv(index=False).encode()
+    proposed = data.propose_fix_schema(pd.DataFrame(columns=fixations.columns))
+    assert proposed["participant"] == "RECORDING_SESSION_LABEL"
+    schema = {**proposed, "participant": "subject"}
+    extra = {"RECORDING_SESSION_LABEL"} if keep_label else set()
+    entry = _as_added(report, schema, extra)
+    edited = {**schema, **change}
+    saved = _save_edit(entry, {"fixations": edited})
+    expected = _as_added(report, edited, extra)
+    pd.testing.assert_frame_equal(saved["fixations"], expected["fixations"])
+    assert saved["column_names"] == expected["column_names"]
+    if keep_label:
+        labels = set(saved["fixations"]["RECORDING_SESSION_LABEL"])
+        assert labels == set(fixations["RECORDING_SESSION_LABEL"])
+
+
 @settings(
     max_examples=40,
     deadline=None,
@@ -2642,6 +2773,9 @@ def test_saving_a_mapping_gives_what_loading_the_files_with_it_gives(
                 "words": _KEPT_WORDS_SCHEMA,
                 "fixations": _KEPT_FIXATIONS_SCHEMA,
                 "raw_gaze": None,
+            },
+            "column_names": {
+                table: names.to_payload() for table, names in added.column_names.items()
             },
             **copy,
         }

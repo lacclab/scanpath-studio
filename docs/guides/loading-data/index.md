@@ -309,8 +309,8 @@ they were added:
 - datasets added with an earlier version of the app, and datasets an earlier
   version opened and saved again
 - MultiplEYE session sets and drawn scanpaths
-- datasets added from a script with any table given as a data frame or an
-  open file, or with a trial parts manifest, and EyeLink imports
+- datasets added from a script with any table given as a data frame, or with
+  a trial parts manifest, and EyeLink imports
 - a dataset whose copy could not be saved, once the app closes; until then its
   editor says so
 - a dataset whose copy was removed from the app's saved data; its editor says

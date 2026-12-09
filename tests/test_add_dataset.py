@@ -473,9 +473,11 @@ def test_a_copy_that_cannot_be_read_on_save_saves_nothing(cache_dir):
     before = _restored(cache_dir)["_datasets"]["study"]
     for table in kept_upload(before).tables.values():
         table.path.write_bytes(b"not a parquet file")
+    # A changed mapping: one saved as it was reads nothing.
+    fixations = before["schemas"]["fixations"]
     pending = {
-        table: {**before["schemas"][table], "x": before["schemas"][table].get("x")}
-        for table in ("words", "fixations")
+        "words": before["schemas"]["words"],
+        "fixations": {**fixations, "x": fixations["y"]},
     }
     problems, saved = TestStimulusLevelWordsRemap._apply(dict(before), pending)
     assert not problems

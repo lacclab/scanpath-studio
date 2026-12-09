@@ -366,41 +366,66 @@ def test_legacy_same_dataset_comparison_overrides_the_previous_b(monkeypatch, tm
     assert selection["trial_id"] == TRIAL
 
 
-def test_a_hidden_share_link_hashes_no_dataset_until_it_is_opened(monkeypatch):
-    """The link of a Share subtab nobody has open is never seen: it is built
-    without the added dataset's digest, which hashes every table in full, and
-    opening the subtab reruns with it."""
+def _drawn_share_links(at) -> list[str]:
+    """The Copy-link widgets in the element tree, open tab or not."""
+    found: list[str] = []
+
+    def walk(node) -> None:
+        text = str(getattr(node, "proto", ""))
+        if "sps-share-url" in text:
+            found.append(text)
+        children = getattr(node, "children", None)
+        for child in children.values() if isinstance(children, dict) else ():
+            walk(child)
+
+    walk(at._tree)
+    return found
+
+
+def test_a_closed_share_link_hashes_no_dataset_and_draws_nothing(monkeypatch):
+    """With Share closed, the link is built without the added datasets'
+    digests, which hash every table in full, and nothing is drawn that could
+    be copied without them. Opening Share reruns with both digests."""
     import pandas as pd
 
     from scanpath_studio import data
     from scanpath_studio.constants import SUBTAB_SHARE
     from scanpath_studio.synthetic import make_synthetic_fixations, make_synthetic_words
 
-    entry = {
-        "words": make_synthetic_words(),
-        "fixations": make_synthetic_fixations(),
-        "raw_gaze": pd.DataFrame(),
-    }
-    expected = data.share_dataset_fingerprint(entry)
-    digests: list = []
+    def dataset(trial):
+        return {
+            "words": make_synthetic_words().assign(trial_id=trial),
+            "fixations": make_synthetic_fixations().assign(trial_id=trial),
+            "raw_gaze": pd.DataFrame(),
+        }
+
+    a, b = dataset("reading A"), dataset("reading B")
+    digested: list = []
     real = data.share_dataset_fingerprint
 
     def counting(stored):
-        digests.append(stored)
+        digested.append(stored)
         return real(stored)
 
     monkeypatch.setattr("scanpath_studio.url_state.share_dataset_fingerprint", counting)
     at = AppTest.from_file(APP_SCRIPT)
-    at.session_state["_datasets"] = {"local-a": entry}
+    at.session_state["_datasets"] = {"local-a": a, "local-b": b}
     at.session_state["data_source_choice"] = "local-a"
+    at.session_state["single_compare_toggle"] = True
+    at.session_state["cmp_dataset"] = "local-b"
     at.run(timeout=90)
     assert not at.exception, at.exception
-    query, _ = at.session_state["_share_query_current"]
-    assert "dataset_digest" not in parse_qs(query)
-    assert digests == []
+    query = parse_qs(at.session_state["_share_query_current"][0])
+    assert "cmp_dataset" in query
+    assert "dataset_digest" not in query and "cmp_dataset_digest" not in query
+    assert digested == []
+    assert _drawn_share_links(at) == []
 
     at.session_state["single_subtab"] = SUBTAB_SHARE
     at.run(timeout=90)
     assert not at.exception, at.exception
-    query, _ = at.session_state["_share_query_current"]
-    assert parse_qs(query)["dataset_digest"] == [expected]
+    query = parse_qs(at.session_state["_share_query_current"][0])
+    assert query["dataset_digest"] == [real(a)]
+    assert query["cmp_dataset_digest"] == [real(b)]
+    (link,) = _drawn_share_links(at)
+    assert real(a) in link and real(b) in link

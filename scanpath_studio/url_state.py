@@ -3570,8 +3570,9 @@ def _build_share_query(
     view settings are unaffected either way.
 
     ``with_digest=False`` leaves out the content digest of an added dataset,
-    which hashes every table of it in full the first time: the link of a Share
-    subtab nobody has open is never seen, and opening it reruns with the digest.
+    which hashes every table of it in full the first time. For a closed Share
+    subtab, whose link is built but not drawn: opening it reruns with the
+    digest.
 
     Returns ``(query_string, caveats)`` — ``caveats`` holds human-readable notes
     when the link can't fully reproduce the view (e.g. an uploaded data source
@@ -4492,6 +4493,11 @@ def _render_share_body(
     # Keep the rendered value inspectable in AppTest without duplicating the
     # browser-only URL composition logic.
     st.session_state["_share_query_current"] = (query, caveats)
+    if not visible:
+        # The browser shows a closed tab's last content the moment it is
+        # clicked, before the rerun: a link drawn now, without its digest,
+        # could be copied in that moment.
+        return
     for note in caveats:
         st.caption(f"{ICONS['warning']} " + note)
     _render_share_link_widget(query)

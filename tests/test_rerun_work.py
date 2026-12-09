@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import sys
 from collections import Counter
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -31,17 +32,28 @@ from streamlit.runtime.caching import cache_utils
 from streamlit.testing.v1 import AppTest
 
 import scanpath_studio.app  # noqa: F401 — every importer exists before the patch
-from scanpath_studio import aggregation, api, data, measures, plots, progress, tabs
+from scanpath_studio import (
+    aggregation,
+    api,
+    data,
+    measures,
+    persistence,
+    plots,
+    progress,
+    source_tables,
+    tabs,
+)
 from scanpath_studio import metadata as md
 from scanpath_studio.constants import (
     _VIEW_CORPUS,
     _VIEW_DATA,
     _VIEW_SCANPATH,
     DATA_INSPECTION_KEY,
+    DATASET_EDITOR_OPEN_KEY,
 )
 from scanpath_studio.controls import metadata_filter_key
 from scanpath_studio.session_keys import CORPUS_SUBTAB
-from tests.conftest import APP_SCRIPT, pin_view
+from tests.conftest import APP_SCRIPT, editor_key, pin_data_view, pin_view
 
 #: The data work a rerun must not redo outside a cache.
 DATA_WORK = [
@@ -66,6 +78,9 @@ DATA_WORK = [
     # The Comparisons subtab's options and matches, each a pass over the pool.
     (tabs, "_generation_column_options"),
     (tabs, "_collect_generations"),
+    # ✏️ Edit dataset's reads of a dataset's copy of its files, and its counts.
+    (source_tables, "read_kept_table"),
+    (tabs, "census_rows"),
 ]
 #: The figure builders: a plot setting may redraw, nothing else may.
 FIGURE_WORK = [
@@ -336,6 +351,26 @@ def test_a_plot_setting_only_redraws_the_figure(view, work):
     work.check_drawn_sizes()
 
 
+def _hashed_and_grouped(monkeypatch) -> dict[str, list[int]]:
+    """The rows of every frame hashed or whose reading keys are grouped from
+    now on, by the function that did it."""
+    sizes: dict[str, list[int]] = {}
+    for name in ("_compute_frame_fingerprint", "_group_key_codes"):
+        real = getattr(data, name)
+
+        def counted(frame, *args, _name=name, _real=real):
+            sizes.setdefault(_name, []).append(len(frame))
+            return _real(frame, *args)
+
+        monkeypatch.setattr(data, name, counted)
+    return sizes
+
+
+def _assert_nothing_large(sizes: dict[str, list[int]]) -> None:
+    large = {name: n for name, n in sizes.items() if max(n) > TRIAL_ROWS}
+    assert not large, f"a rerun hashed or grouped frames of these sizes: {large}"
+
+
 @pytest.mark.timeout(300)
 @pytest.mark.parametrize("view", VIEWS)
 def test_a_rerun_hashes_or_groups_no_frame_larger_than_a_trial(view, monkeypatch):
@@ -343,20 +378,119 @@ def test_a_rerun_hashes_or_groups_no_frame_larger_than_a_trial(view, monkeypatch
     cache slot, the step that derived it), so a rerun neither hashes it nor
     groups its reading keys again."""
     at = _drawn(*VIEWS[view])
-    sizes: dict[str, list[int]] = {}
-
-    def counting(name):
-        real = getattr(data, name)
-
-        def counted(frame, *args):
-            sizes.setdefault(name, []).append(len(frame))
-            return real(frame, *args)
-
-        monkeypatch.setattr(data, name, counted)
-
-    counting("_compute_frame_fingerprint")
-    counting("_group_key_codes")
+    sizes = _hashed_and_grouped(monkeypatch)
     at.run()
     assert not at.exception, at.exception
-    large = {name: n for name, n in sizes.items() if max(n) > TRIAL_ROWS}
-    assert not large, f"a rerun hashed or grouped frames of these sizes: {large}"
+    _assert_nothing_large(sizes)
+
+
+def _edited_with_counts(monkeypatch, root: Path, *tables, x: str, **more) -> AppTest:
+    """The dataset ``study`` added from ``tables`` and ``more``
+    (`api.add_dataset`), as a restart restores it, and ✏️ Edit dataset open on
+    it with Fixations X changed to ``x`` and its counts shown."""
+    monkeypatch.setenv(persistence.STATE_DIR_ENV_VAR, str(root))
+    monkeypatch.setenv(persistence.PERSIST_ENV_VAR, "1")
+    api.add_dataset("study", *tables, **more)
+    session: dict = {}
+    assert persistence.restore_state(session, root)
+    monkeypatch.setenv(persistence.PERSIST_ENV_VAR, "0")
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
+    for key, value in session.items():
+        at.session_state[key] = value
+    at.session_state[DATASET_EDITOR_OPEN_KEY] = True
+    pin_data_view(at)
+    at.run()
+    at.selectbox(key=editor_key(at, "remap_study_fixations_x")).set_value(x).run()
+    at.button(key="remap_preview_census_study").click().run()
+    assert not at.exception, at.exception
+    assert tabs._PREVIEW_CENSUS_KEY in at.session_state
+    return at
+
+
+@pytest.fixture()
+def counted_edit(tmp_path, monkeypatch) -> AppTest:
+    """The demo added with a copy of its files, raw gaze included, and its
+    editor showing the counts of another Fixations X."""
+    samples = Path(api.__file__).parent / "sample_data"
+    return _edited_with_counts(
+        monkeypatch,
+        tmp_path / "cache",
+        samples / "ia.csv",
+        samples / "fixations.csv",
+        raw_gaze=samples / "raw_gaze.parquet",
+        x="CURRENT_FIX_Y",
+    )
+
+
+@pytest.mark.timeout(300)
+def test_a_rerun_of_the_editor_showing_counts_does_no_work(
+    counted_edit, work, monkeypatch
+):
+    """The editor of a dataset that kept its files, its counts shown, reruns
+    from what it read: no data work, and nothing corpus-sized hashed or
+    grouped."""
+    work.reset()
+    sizes = _hashed_and_grouped(monkeypatch)
+    counted_edit.run()
+    assert not counted_edit.exception, counted_edit.exception
+    assert not work, f"a rerun with nothing changed redid: {dict(work)}"
+    _assert_nothing_large(sizes)
+
+
+@pytest.mark.timeout(300)
+def test_counts_are_let_go_when_the_editor_leaves_the_page(counted_edit, monkeypatch):
+    """Away from the 🗂️ Data page the counts and what they read are dropped,
+    so coming back asks for them again; the reading keys of the mapping in
+    force are kept, so counting again does not make them again."""
+    from tests.test_remap import _held_conversions
+
+    pin_view(counted_edit, _VIEW_SCANPATH)
+    counted_edit.run()
+    assert not counted_edit.exception, counted_edit.exception
+    assert tabs._PREVIEW_CENSUS_KEY not in counted_edit.session_state
+    assert _held_conversions(counted_edit) == 0
+    pin_data_view(counted_edit)
+    counted_edit.run()
+    assert not counted_edit.exception, counted_edit.exception
+    keyed: list = []
+    monkeypatch.setattr(tabs, "reading_keys", lambda *a: keyed.append(a))
+    counted_edit.button(key="remap_preview_census_study").click().run()
+    assert not counted_edit.exception, counted_edit.exception
+    assert keyed == []
+
+
+def _cancelled(at: AppTest) -> AppTest:
+    """``at`` after ✕ Cancel on its changed editor, confirmed."""
+    at.button(key="dataset_editor_close").click().run()
+    at.button(key="dataset_editor_leave_confirm").click().run()
+    assert not at.exception, at.exception
+    return at
+
+
+@pytest.mark.timeout(300)
+def test_what_an_edit_made_from_the_copy_goes_when_it_ends(counted_edit):
+    """✕ Cancel ends the edit, and the reading keys of the mapping in force
+    and the screen estimated go with it: they are kept only for the edit's
+    return to the page."""
+    counted_edit.button(key="edit_study_setup_reestimate_btn").click().run()
+    assert not counted_edit.exception, counted_edit.exception
+    slots = (tabs._KEPT_KEYS_SLOT, tabs._KEPT_ESTIMATE_SLOT)
+    assert all(s in counted_edit.session_state[data._FRAME_CACHE_KEY] for s in slots)
+    held = _cancelled(counted_edit).session_state[data._FRAME_CACHE_KEY]
+    assert not any(slot in held for slot in slots)
+
+
+@pytest.mark.timeout(300)
+def test_the_counts_of_a_dataset_without_a_copy_stay_asked_for(tmp_path, monkeypatch):
+    """A dataset added from frames keeps no copy, and its counts come from its
+    stored frames: leaving the 🗂️ Data page keeps them asked for, until the
+    edit ends."""
+    at = _edited_with_counts(monkeypatch, tmp_path / "cache", _WORDS, _FIXATIONS, x="y")
+    pin_view(at, _VIEW_SCANPATH)
+    at.run()
+    pin_data_view(at)
+    at.run()
+    assert not at.exception, at.exception
+    assert tabs._PREVIEW_CENSUS_KEY in at.session_state
+    # The request names a mapping, not the dataset: it ends with the edit.
+    assert tabs._PREVIEW_CENSUS_KEY not in _cancelled(at).session_state

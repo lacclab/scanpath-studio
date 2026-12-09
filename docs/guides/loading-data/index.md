@@ -98,7 +98,8 @@ metadata field.
   differ only in case.
 - Words tables with one box per character, as in Chinese or Japanese: turn on
   **Merge character boxes into word boxes**. The import screen suggests it
-  when a word's rows are at different positions.
+  when a word's rows are at different positions. On a dataset that kept a
+  copy of its files, :material/edit: **Edit dataset** can turn it on or off.
 
 ### Trials over several screens { #multipart-logical-trials }
 
@@ -296,9 +297,31 @@ recording setup or metadata, then click :material/check: **Save changes**.
 **Download setup file** saves the mapping, recording setup and character-box
 merge, so you can apply them to similar data.
 
-The editor offers only the columns kept when the dataset was added. To use a
-column that isn't listed, remove the dataset and add it again from its files,
-mapping the column or keeping it under **Extra fields to keep**.
+A dataset keeps a copy of the files it was added from, whether it was added in
+the app, with `add_dataset` or with `scanpath-studio add`. So the editor offers
+every column in them, including those not kept when it was added, and saving
+reads them again as they were read when the dataset was added, under the new
+mapping. The copy never leaves the app: exports, Share links, Share → Code and
+setup files never include it. The app on your computer saves it with the
+dataset, compressed; the hosted app holds it only while your session lasts.
+
+These datasets have no copy, so their editor offers only the columns kept when
+they were added:
+
+- datasets added with an earlier version of the app
+- every dataset, once an earlier version of the app has saved your work on
+  this computer: it removes the copies it does not know
+- MultiplEYE session sets and drawn scanpaths
+- datasets added from a script with any table given as a data frame, or with
+  a trial parts manifest, and EyeLink imports
+- a dataset whose copy could not be saved: one added in the app once the page
+  is reloaded, and until then its editor says so; one added with
+  `add_dataset` or `scanpath-studio add` from the start
+- a dataset whose copy was removed from the app's saved data, or whose copy
+  the editor found damaged and dropped
+
+To use another column in one of them, remove the dataset and add it again from
+its files.
 
 Excel imports use the first worksheet and show its name. ID columns preserve
 literal labels such as `01` and `NA`. Leave a cell empty for a missing ID.

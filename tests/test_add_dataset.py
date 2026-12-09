@@ -287,6 +287,276 @@ def test_share_code_names_the_files_columns_for_a_prepared_frame(cache_dir, samp
     assert not recipe.get("unresolved")
 
 
+_SAMPLE_FILES = Path(sps.__file__).parent / "sample_data"
+
+
+def test_it_keeps_a_copy_of_the_files_for_edit_dataset(cache_dir):
+    """✏️ Edit dataset reads the files again under an edited mapping, as
+    `load_scanpath_data` read them, so a copy of them is kept — left on disk
+    until it is read, each file named as that read names it — and read again
+    under the same mapping it gives the dataset's frames."""
+    from scanpath_studio.source_tables import convert, kept_upload, read_kept
+
+    given = {
+        "words": _SAMPLE_FILES / "ia.parquet",
+        "fixations": str(_SAMPLE_FILES / "fixations.parquet"),
+        "raw_gaze": _SAMPLE_FILES / "raw_gaze.parquet",
+    }
+    sps.add_dataset(
+        "Kept", given["words"], given["fixations"], raw_gaze=given["raw_gaze"]
+    )
+    entry = _restored(cache_dir)["_datasets"]["Kept"]
+    kept = kept_upload(entry)
+    assert kept is not None
+    assert {str(kind) for kind in kept.tables} == set(given)
+    names = {
+        "words": "ia.parquet",
+        "fixations": given["fixations"],
+        "raw_gaze": "raw_gaze.parquet",
+    }
+    for kind, table in kept.tables.items():
+        assert table.files is None
+        ((name, data),) = [(f.name, f.data) for f in table.load()]
+        assert (name, data) == (names[kind], Path(given[kind]).read_bytes())
+    again = convert(read_kept(kept, entry["schemas"]), entry["schemas"])
+    for table in ("words", "fixations", "raw_gaze"):
+        pd.testing.assert_frame_equal(
+            getattr(again, table).reset_index(drop=True),
+            entry[table].reset_index(drop=True),
+        )
+
+
+def test_files_are_named_as_given_so_editing_reads_the_same_readers(
+    cache_dir, tmp_path, monkeypatch
+):
+    """Each file is named by the path it was given, after a pattern is
+    expanded — relative, and at different depths — so reading the copy again
+    labels its rows as `load_scanpath_data` labels them."""
+    from scanpath_studio.source_tables import kept_upload
+    from tests.test_remap import TestStimulusLevelWordsRemap
+
+    _raw_words, raw_fixations = TestStimulusLevelWordsRemap._raw()
+    monkeypatch.chdir(tmp_path)
+    given = ["p1/fixations.csv", "more/p2/fixations.csv"]
+    for path, (_reader, rows) in zip(given, raw_fixations.groupby("subj")):
+        Path(path).parent.mkdir(parents=True)
+        rows.assign(alt=rows["dur"] * 2).to_csv(path, index=False)
+    schema = {
+        "participant": "source_file",
+        "trial": "tr",
+        "x": "fx",
+        "y": "fy",
+        "duration": "dur",
+    }
+    for name, fixations, expanded in (
+        ("Readers", given, given),
+        ("Pattern", "*/fixations.csv", ["p1/fixations.csv"]),
+    ):
+        sps.add_dataset(name, fixations=fixations, fix_schema=schema)
+        entry = _restored(cache_dir)["_datasets"][name]
+        (table,) = kept_upload(entry).tables.values()
+        assert [f.name for f in table.load()] == expanded
+        edited = {**schema, "duration": "alt"}
+        problems, saved = TestStimulusLevelWordsRemap._apply(
+            entry, {"fixations": edited}
+        )
+        assert not problems
+        loaded = sps.load_scanpath_data(
+            fixations=fixations, fix_schema=edited, names="canonical"
+        )
+        pd.testing.assert_frame_equal(saved["fixations"], loaded.fixations)
+
+
+def _edit_and_save(entry: dict, *, change=None):
+    """Open ✏️ Edit dataset on ``entry`` (the real field grid and footer),
+    run ``change`` on the open editor, and press ✅ Save changes; the editor."""
+    from streamlit.testing.v1 import AppTest
+
+    from tests.test_remap import _kept_upload_editor_app
+
+    at = AppTest.from_function(_kept_upload_editor_app, default_timeout=120)
+    at.session_state["_datasets"] = {"study": entry}
+    at.run()
+    assert not at.exception, at.exception
+    if change is not None:
+        change(at)
+        assert not at.exception, at.exception
+    at.button(key="remap_apply_study").click().run()
+    assert not at.exception, at.exception
+    return at
+
+
+def _assert_saved_unchanged(saved: dict, before: dict) -> None:
+    for table in ("words", "fixations", "raw_gaze"):
+        pd.testing.assert_frame_equal(saved[table], before[table])
+    assert saved["column_names"] == before["column_names"]
+    assert saved["schemas"] == before["schemas"]
+
+
+@pytest.mark.timeout(300)
+def test_saving_the_untouched_editor_changes_nothing(cache_dir):
+    """A dataset added from the bundled sample's files, saved from ✏️ Edit
+    dataset with no field touched: the same frames, names and mapping, the
+    fields the editor does not draw included."""
+    given = {
+        "words": _SAMPLE_FILES / "ia.parquet",
+        "fixations": _SAMPLE_FILES / "fixations.parquet",
+        "raw_gaze": _SAMPLE_FILES / "raw_gaze.parquet",
+    }
+    sps.add_dataset(
+        "study", given["words"], given["fixations"], raw_gaze=given["raw_gaze"]
+    )
+    before = _restored(cache_dir)["_datasets"]["study"]
+    assert before["schemas"]["fixations"].get("screen_index")
+    at = _edit_and_save(dict(before))
+    assert at.session_state["_remap_applied"] == "study"
+    _assert_saved_unchanged(at.session_state["_datasets"]["study"], before)
+
+
+@pytest.mark.timeout(300)
+def test_a_copy_removed_while_the_editor_is_open_costs_the_copy(cache_dir):
+    """The copy's files gone from the cache folder mid-edit: the editor says
+    so and goes on from the dataset's stored frames, its fields starting again
+    from their columns, and ✅ Save changes saves what they hold."""
+    from streamlit.testing.v1 import AppTest
+
+    from scanpath_studio.source_tables import kept_upload
+    from tests.conftest import editor_key
+    from tests.test_remap import _kept_upload_editor_app
+
+    sps.add_dataset(
+        "study", _SAMPLE_FILES / "ia.parquet", _SAMPLE_FILES / "fixations.parquet"
+    )
+    before = _restored(cache_dir)["_datasets"]["study"]
+    at = AppTest.from_function(_kept_upload_editor_app, default_timeout=120)
+    at.session_state["_datasets"] = {"study": dict(before)}
+    at.run()
+    assert not at.exception, at.exception
+    assert "CURRENT_FIX_DURATION" in at.session_state["remap_study_fixations_header"]
+    for table in kept_upload(before).tables.values():
+        table.path.unlink()
+    at.button(key="remap_apply_study").click().run()
+    assert not at.exception, at.exception
+    assert kept_upload(at.session_state["_datasets"]["study"]) is None
+    assert "_remap_applied" not in at.session_state
+    assert any("no longer in the app's cache" in w.value for w in at.warning)
+    assert any("changes were not saved" in w.value for w in at.warning)
+    duration = at.selectbox(key=editor_key(at, "remap_study_fixations_duration"))
+    assert duration.value == "duration_ms"
+
+    at.button(key="remap_apply_study").click().run()
+    assert not at.exception, at.exception
+    assert (
+        not at.session_state["_remap_problems"]
+        if ("_remap_problems" in at.session_state)
+        else True
+    )
+    assert at.session_state["_remap_applied"] == "study"
+    saved = at.session_state["_datasets"]["study"]
+    pd.testing.assert_frame_equal(
+        saved["fixations"], before["fixations"], check_like=True
+    )
+
+
+def test_a_copy_that_cannot_be_read_on_save_saves_nothing(cache_dir):
+    """✅ Save changes that finds the copy unreadable says so — never as a
+    field the mapping lacks — and leaves the dataset as it was, without it."""
+    import streamlit as st
+
+    from scanpath_studio.source_tables import kept_upload
+    from scanpath_studio.tabs import _KEPT_UNREADABLE_KEY
+    from tests.test_remap import TestStimulusLevelWordsRemap
+
+    sps.add_dataset(
+        "study", _SAMPLE_FILES / "ia.parquet", _SAMPLE_FILES / "fixations.parquet"
+    )
+    before = _restored(cache_dir)["_datasets"]["study"]
+    for table in kept_upload(before).tables.values():
+        table.path.write_bytes(b"not a parquet file")
+    # A changed mapping: one saved as it was reads nothing.
+    fixations = before["schemas"]["fixations"]
+    pending = {
+        "words": before["schemas"]["words"],
+        "fixations": {**fixations, "x": fixations["y"]},
+    }
+    problems, saved = TestStimulusLevelWordsRemap._apply(dict(before), pending)
+    assert not problems
+    assert kept_upload(saved) is None
+    for table in ("words", "fixations"):
+        assert saved[table] is before[table]
+    name, sentence = st.session_state[_KEPT_UNREADABLE_KEY]
+    assert name == "study"
+    assert "could not be read" in sentence and "not saved" in sentence
+
+
+def test_an_edit_keeps_the_columns_the_add_read_as_text(cache_dir, tmp_path):
+    """A column the add read as text, as Participant, and kept beyond the
+    mapping keeps its zeros once ✏️ Edit dataset maps Participant to another
+    column: the copy records what the add read as text, as the add screen's
+    does."""
+    from tests.test_remap import TestStimulusLevelWordsRemap
+
+    path = tmp_path / "fixations.csv"
+    pd.DataFrame(
+        {
+            "RECORDING_SESSION_LABEL": ["007", "007", "010", "010"],
+            "subject": ["a", "a", "b", "b"],
+            "TRIAL_INDEX": [1, 1, 1, 1],
+            "CURRENT_FIX_X": [10.0, 20.0, 30.0, 40.0],
+            "CURRENT_FIX_Y": [10.0, 10.0, 10.0, 10.0],
+            "CURRENT_FIX_DURATION": [100, 200, 300, 400],
+        }
+    ).to_csv(path, index=False)
+    sps.add_dataset("study", fixations=path, keep_columns=["RECORDING_SESSION_LABEL"])
+    entry = _restored(cache_dir)["_datasets"]["study"]
+    fixations = entry["schemas"]["fixations"]
+    assert fixations["participant"] == "RECORDING_SESSION_LABEL"
+    edited = {**fixations, "participant": "subject"}
+    problems, saved = TestStimulusLevelWordsRemap._apply(entry, {"fixations": edited})
+    assert not problems
+    assert set(saved["fixations"]["RECORDING_SESSION_LABEL"]) == {"007", "010"}
+
+
+def test_files_sharing_a_name_are_told_apart_by_their_folders(cache_dir, tmp_path):
+    """Two readers' ``fixations.csv`` are named by the folders that differ, as
+    `load_scanpath_data` labels them, so ✏️ Edit dataset reads the same
+    readers from the copy."""
+    from tests.test_remap import TestStimulusLevelWordsRemap
+
+    _raw_words, raw_fixations = TestStimulusLevelWordsRemap._raw()
+    paths = []
+    for reader, rows in raw_fixations.groupby("subj"):
+        folder = tmp_path / "study" / reader
+        folder.mkdir(parents=True)
+        rows.assign(alt=rows["dur"] * 2).to_csv(folder / "fixations.csv", index=False)
+        paths.append(str(folder / "fixations.csv"))
+    schema = {"participant": "source_file", "trial": "tr", "x": "fx", "y": "fy"}
+    sps.add_dataset(
+        "Readers", fixations=paths, fix_schema={**schema, "duration": "dur"}
+    )
+    entry = _restored(cache_dir)["_datasets"]["Readers"]
+    edited = {**schema, "duration": "alt"}
+    problems, saved = TestStimulusLevelWordsRemap._apply(entry, {"fixations": edited})
+    assert not problems
+    loaded = sps.load_scanpath_data(
+        fixations=paths, fix_schema=edited, names="canonical"
+    )
+    pd.testing.assert_frame_equal(saved["fixations"], loaded.fixations)
+    assert saved["fixations"]["participant_id"].nunique() == 2
+
+
+def test_a_table_given_as_a_frame_keeps_no_copy(cache_dir, sample):
+    """A table given as a frame, this API's own or any other, keeps no copy:
+    ✏️ Edit dataset re-derives such a dataset from its frames."""
+    from scanpath_studio.source_tables import kept_upload
+
+    sps.add_dataset("Prepared", *sps.load_scanpath_data(*sample))
+    sps.add_dataset("Frames", *sample)
+    restored = _restored(cache_dir)["_datasets"]
+    assert kept_upload(restored["Prepared"]) is None
+    assert kept_upload(restored["Frames"]) is None
+
+
 def test_a_trial_parts_manifest_is_named_as_a_step(cache_dir, sample, monkeypatch):
     seen = {}
 

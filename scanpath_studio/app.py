@@ -207,9 +207,9 @@ from scanpath_studio.data import (
     forget_frame_cache,
     frame_cache,
     frame_fingerprint,
-    harmonize_pair,
     hashable_key,
     header_only_error,
+    identity_text_plan,
     load_sample_data,
     match_stimulus_images,
     normalize,
@@ -236,7 +236,6 @@ from scanpath_studio.data import (
     trial_filter_conflict_note,
     trial_identity_warning,
     trial_keys,
-    trial_mapping_columns,
     upload_exceeds_limit,
     uploaded_files_total_bytes,
     validate_fix_schema,
@@ -319,6 +318,17 @@ from scanpath_studio.session_keys import (
     PARAM_DATASET_DIGEST,
     PARAM_DATASET_ID,
 )
+from scanpath_studio.source_tables import (
+    Converted,
+    Schemas,
+    SourceTable,
+    SourceTables,
+    composite_trial_parts,
+    convert_pair,
+    convert_raw_gaze,
+    converted,
+    read_as_text,
+)
 from scanpath_studio.styles import compact_css, get_app_css, widen_menu
 from scanpath_studio.tabs import (
     _EDITOR_KEY_NOISE,
@@ -333,6 +343,7 @@ from scanpath_studio.tabs import (
     data_scope_text,
     dataset_editor_is_dirty,
     discard_editor_widgets,
+    forget_kept_reads,
     pool_filter_frames,
     render_analysis_pool_bar,
     render_corpus_analysis_tab,
@@ -414,6 +425,7 @@ except ModuleNotFoundError as exc:
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from desktop_update import Install, UpdateResult
     from streamlit.delta_generator import DeltaGenerator
+    from streamlit.runtime.uploaded_file_manager import UploadedFile
 
 
 def public_datasets_enabled() -> bool:
@@ -3205,67 +3217,103 @@ STIMULUS_JOIN_KEY = "_stimulus_join"
 HARMONIZE_REWRITES_KEY = "_harmonize_rewrites"
 
 
-def _normalize_pair_uncached(
-    _words_df: pd.DataFrame,
-    _word_schema: dict | None,
-    _fixations_df: pd.DataFrame,
-    _fix_schema: dict | None,
-    _keep_words: set | None = None,
-    _keep_fix: set | None = None,
-) -> NormalizedPair:
-    """Pure normalize + harmonize (``data.harmonize_pair``).
+#: One table of a (words, fixations) pair: its frame, its mapping (``None``
+#: for a table the source lacks) and the columns it keeps.
+_PairTable = tuple[pd.DataFrame, dict | None, set | None]
 
-    The pair also holds what each mapped table's columns were read from, and
-    how a stimulus-level Words table attached to the readings — ``None`` for a
-    per-reader one — which ``_normalize_pair`` publishes for the add-dataset
-    wizard to state.
 
-    ``_normalize_pair`` caches it on a cheap key: a ``frame_fingerprint`` +
-    schema signature + the keep-column selection, so a trial change (which
-    re-runs the script but feeds byte-identical raw frames) hits the cache and
-    skips re-normalizing the whole corpus, while changing the kept columns
-    correctly busts it.
+def _pair_sources(words: _PairTable, fixations: _PairTable) -> SourceTables:
+    """A (words, fixations) pair as the tables `source_tables.convert` reads;
+    a ``None`` schema leaves its table out."""
+    return SourceTables(
+        {
+            kind: SourceTable(frame, None if keep is None else frozenset(keep))
+            for kind, (frame, schema, keep) in (
+                (TableKind.WORDS, words),
+                (TableKind.FIXATIONS, fixations),
+            )
+            if schema is not None
+        }
+    )
 
-    Deliberately **not** ``@st.cache_data``. That would store a copy of its own
-    and hand out another on every hit, so the frames would sit in memory twice —
-    ~1.2 GB of avoidable resident memory at OneStop scale, plus ~0.69 s per
-    rerun for the copy. `frame_cache` keeps exactly one, which is why
-    `clear_computation_cache` clears it too.
-    """
-    # Logged because a cache *miss* is exactly what a "why was that slow?"
-    # question is about, and a hit is silent — the line only appears when the
-    # work actually ran.
+
+def _convert_pair_logged(sources: SourceTables, schemas: Schemas) -> NormalizedPair:
+    """`source_tables.convert_pair`, timed in the log. Logged because a cache
+    *miss* is exactly what a "why was that slow?" question is about, and a hit
+    is silent — the line only appears when the work actually ran."""
+    rows = {table: len(frame) for table, frame in sources.frames().items()}
     with timed(
         "normalize + harmonize (cache miss)",
-        word_rows=len(_words_df),
-        fixation_rows=len(_fixations_df),
+        word_rows=rows.get("words", 0),
+        fixation_rows=rows.get("fixations", 0),
     ):
-        # Three reportable parts, so a cancel checkpoint exists partway through
-        # instead of only at the very end — on a real corpus this stage alone
-        # is the ~20 s wait the spinner in `_normalize_pair` describes.
-        progress.report(0, 3, detail="words")
-        words = (
-            normalize(
-                TableKind.WORDS, _words_df, _word_schema, keep_columns=_keep_words
+        return convert_pair(sources, schemas)
+
+
+#: The `frame_cache` slot `convert_tables` keeps the raw gaze converted in.
+RAW_GAZE_SLOT = "normalized_raw_gaze"
+
+
+def convert_tables(sources: SourceTables, schemas: Schemas) -> Converted:
+    """A dataset's tables converted to its frames (`source_tables.convert`),
+    cached, with the bookkeeping the views and the add-dataset wizard read.
+
+    Cached through ``frame_cache`` on a cheap key — the tables'
+    fingerprints, the mappings and the kept columns
+    (`SourceTables.cache_key`) — so a trial change, which re-runs the script
+    over byte-identical tables, skips re-normalizing the whole corpus, while
+    changing the kept columns correctly busts it. The raw gaze is cached apart
+    from the (words, fixations) pair, so a change to one never converts the
+    other again. Deliberately **not**
+    ``@st.cache_data``: that would hand out a deep copy on every hit, ~0.69 s
+    and ~0.7 GB of churn per rerun at OneStop scale for frames the app never
+    writes to (audited by tests/test_frame_immutability.py), and keeping both
+    caches would hold the corpus twice. `frame_cache` keeps one and returns the
+    object itself, which is why `clear_computation_cache` clears it too.
+
+    Records the composite Trial ID's parts (when it is built from several
+    columns) so the trial picker and chips can show the joined id part by part.
+    """
+    st.session_state["_composite_trial_columns"] = (
+        composite_trial_parts(schemas) or None
+    )
+    rows = {table: len(frame) for table, frame in sources.frames().items()}
+    # The spinner says how much data is being normalized, because on a real
+    # corpus this is a ~20 s wait and "Normalizing data…" gives no sense of
+    # whether that is expected. It sits *outside* the cache: a spinner's exit
+    # is a yield point, and inside `build` an abandoned run would raise there
+    # and throw the finished normalization away. `st.spinner` shows only after
+    # 0.5 s, so a cache hit still never flashes it, and `loading.spinner` stays
+    # silent under the dataset card, which lists normalization as a step.
+    with loading.spinner(
+        f"Mapping {rows.get('words', 0):,} word rows and "
+        f"{rows.get('fixations', 0):,} fixations…"
+    ):
+        pair = frame_cache(
+            "normalized_pair",
+            sources.cache_key(schemas, (TableKind.WORDS, TableKind.FIXATIONS)),
+            lambda: _convert_pair_logged(sources, schemas),
+            # The dataset before this one stays normalized, so
+            # switching back to it is instant.
+            keep=2,
+        )
+        # Without a mapped Raw gaze table there is nothing to convert, and
+        # its slot keeps the last dataset's that had one.
+        raw_gaze = (
+            frame_cache(
+                RAW_GAZE_SLOT,
+                sources.cache_key(schemas, (TableKind.RAW_GAZE,)),
+                lambda: convert_raw_gaze(sources, schemas),
             )
-            if _word_schema is not None
+            if TableKind.RAW_GAZE in sources.tables and schemas.get(TableKind.RAW_GAZE)
             else None
         )
-        progress.report(1, 3, detail="fixations")
-        fixations = (
-            normalize(
-                TableKind.FIXATIONS, _fixations_df, _fix_schema, keep_columns=_keep_fix
-            )
-            if _fix_schema is not None
-            else None
-        )
-        progress.report(2, 3, detail="matching tables")
-        # The join the fixups actually made, after the id zero-padding fixup —
-        # never a plan of the frames before it, which can disagree — and the
-        # columns whose values they changed, marked in the column-name maps.
-        pair = harmonize_pair(words, fixations)
-        progress.report(3, 3)
-        return pair
+    # Which key a stimulus-level Words table joined through, for the
+    # add-dataset wizard to say — written on a cache hit too, so it always
+    # describes these tables.
+    st.session_state[STIMULUS_JOIN_KEY] = pair.join
+    st.session_state[HARMONIZE_REWRITES_KEY] = pair.rewrites
+    return converted(pair, raw_gaze)
 
 
 def _normalize_pair(
@@ -3275,72 +3323,17 @@ def _normalize_pair(
     fix_schema: dict | None,
     keep_words: set | None = None,
     keep_fix: set | None = None,
-) -> NormalizedPair:
+) -> Converted:
     """Normalize a *validated* (words, fixations) pair to canonical columns and
-    run the cross-frame fixups (``harmonize_frames``): the frames, and what each
-    mapped table's columns were read from.
-
-    A ``None`` schema means that table is absent (single-report dataset) → a
-    canonical empty frame, with no names. Records the composite-trial component columns (when
-    the trial id is built from several columns) so the trial picker and chips
-    can show the joined id part by part. Shared by the upload and non-upload
-    paths.
-
-    The heavy normalization is ``_normalize_pair_uncached``, cached through
-    ``frame_cache`` on a fingerprint key so it doesn't re-run on every
-    rerun (e.g. selecting a different trial); only the lightweight session-state
-    bookkeeping below runs each time.
-    """
-    trial_mapping = (word_schema or fix_schema)["trial"]
-    trial_cols = trial_mapping_columns(trial_mapping)
-    st.session_state["_composite_trial_columns"] = (
-        trial_cols if len(trial_cols) > 1 else None
+    run the cross-frame fixups (``harmonize_frames``): `convert_tables` for a
+    source with no raw gaze. A ``None`` schema means that table is absent
+    (single-report dataset) → a canonical empty frame, with no names."""
+    return convert_tables(
+        _pair_sources(
+            (words_df, word_schema, keep_words), (fixations_df, fix_schema, keep_fix)
+        ),
+        {"words": word_schema, "fixations": fix_schema},
     )
-    cache_key = (
-        frame_fingerprint(words_df),
-        _schema_key(word_schema),
-        frame_fingerprint(fixations_df),
-        _schema_key(fix_schema),
-        tuple(sorted(keep_words)) if keep_words is not None else None,
-        tuple(sorted(keep_fix)) if keep_fix is not None else None,
-    )
-    # The normalized frames are cached *only* here. `st.cache_data`
-    # hands back a deep copy on every hit — ~0.69 s and ~0.7 GB of churn per
-    # rerun at OneStop scale, for frames the app already has and never writes to
-    # (audited by tests/test_frame_immutability.py) — and keeping both caches
-    # would hold two copies of the corpus at rest, which is the worse of the two
-    # costs. `frame_cache` keeps one and returns the object itself.
-    # The spinner says how much data is being normalized, because on a real
-    # corpus this is a ~20 s wait and "Normalizing data…" gives no sense of
-    # whether that is expected. It sits *outside* the cache: a spinner's exit
-    # is a yield point, and inside `build` an abandoned run would raise there
-    # and throw the finished normalization away. `st.spinner` shows only after
-    # 0.5 s, so a cache hit still never flashes it, and `loading.spinner` stays
-    # silent under the dataset card, which lists normalization as a step.
-    with loading.spinner(
-        f"Mapping {len(words_df):,} word rows and {len(fixations_df):,} fixations…"
-    ):
-        pair = frame_cache(
-            "normalized_pair",
-            cache_key,
-            lambda: _normalize_pair_uncached(
-                words_df,
-                word_schema,
-                fixations_df,
-                fix_schema,
-                _keep_words=keep_words,
-                _keep_fix=keep_fix,
-            ),
-            # The dataset before this one stays normalized, so
-            # switching back to it is instant.
-            keep=2,
-        )
-    # Which key a stimulus-level Words table joined through, for the
-    # add-dataset wizard to say — bookkeeping like `_composite_trial_columns`
-    # above, written on a cache hit too so it always describes this pair.
-    st.session_state[STIMULUS_JOIN_KEY] = pair.join
-    st.session_state[HARMONIZE_REWRITES_KEY] = pair.rewrites
-    return pair
 
 
 def _reset_active_mapping() -> None:
@@ -4040,7 +4033,16 @@ def _uploaded_file_key(uploaded) -> tuple:
     )
 
 
-@st.cache_data(show_spinner="Reading uploaded data…", show_time=True)
+#: The reads the upload caches keep. They are shared by every session of the
+#: app: enough for each upload box's current read and the one before a pick
+#: that widened it, in several sessions at once, without keeping every read a
+#: long-running app ever made.
+_UPLOAD_READS = 16
+
+
+@st.cache_data(
+    show_spinner="Reading uploaded data…", show_time=True, max_entries=_UPLOAD_READS
+)
 def _read_uploaded_table_cached(
     _uploaded, file_key, kind=None, chosen=(), text_column=None, identity=()
 ) -> pd.DataFrame:
@@ -4050,6 +4052,9 @@ def _read_uploaded_table_cached(
         pass
     if kind is None:
         return stamp_source(read_table(_uploaded))
+    if kind == "raw_gaze":
+        # Every column, ``identity`` as text (`_upload_read`).
+        return stamp_source(read_table(_uploaded, plan=ReadPlan(identity=identity)))
     # Parse only the columns the mapping, the registry and the user's
     # own picks need. `kind` and `chosen` are part of the cache key, so naming
     # a new column simply re-reads the file under the new plan. `kind` also
@@ -4061,7 +4066,9 @@ def _read_uploaded_table_cached(
     return stamp_source(read_table(_uploaded, plan=plan, kind=kind))
 
 
-@st.cache_data(show_spinner="Reading uploaded data…", show_time=True)
+@st.cache_data(
+    show_spinner="Reading uploaded data…", show_time=True, max_entries=_UPLOAD_READS
+)
 def _read_uploaded_tables_cached(
     _uploaded_list, file_keys, kind=None, chosen=(), text_column=None, identity=()
 ) -> pd.DataFrame:
@@ -4223,6 +4230,7 @@ def _read_uploaded_frame(
     multi: bool,
     container=None,
     kind: str | None = None,
+    raw_gaze: bool = False,
     label_visibility: str = "visible",
     messages=None,
 ) -> pd.DataFrame:
@@ -4246,6 +4254,9 @@ def _read_uploaded_frame(
     is said — the add screen's wide side of the row. Drawn in the uploader's own
     narrow column, an error would push the file chip, and with it the ✕ that
     removes the file, out of sight.
+
+    ``raw_gaze`` reads a Raw gaze table: every column, its identity columns as
+    text (`_read_upload`).
     """
     host = container if container is not None else st.container()
     messages = messages if messages is not None else host
@@ -4341,7 +4352,9 @@ def _read_uploaded_frame(
                     "These files differ from the saved column mapping. Check the affected fields before combining readings."
                 )
                 messages.dataframe(pd.DataFrame(differences), hide_index=True)
-        frame = _read_upload(uploaded, state_prefix, multi=multi, kind=kind)
+        frame = _read_upload(
+            uploaded, state_prefix, multi=multi, kind=kind, raw_gaze=raw_gaze
+        )
     except Exception as exc:  # unreadable file — say so, keep the page
         logging.getLogger(__name__).warning(
             "Could not read upload %s", state_prefix, exc_info=True
@@ -4371,24 +4384,99 @@ def _read_uploaded_frame(
     return frame
 
 
-def _read_upload(uploaded, state_prefix: str, *, multi: bool, kind) -> pd.DataFrame:
-    """The header pass and the (cached) planned read behind one upload box."""
-    header: list = []
-    chosen: tuple = ()
-    text_column = None
-    identity: tuple = ()
-    if kind is not None:
-        header = _upload_header(uploaded, multi=multi, kind=kind)
-        chosen = tuple(sorted(_columns_chosen_in_state(st.session_state, header)))
-        # The word-text column the user mapped by hand (the mapping
-        # widget's own key) is the one to read verbatim, not the proposed one.
-        picked = st.session_state.get(f"{state_prefix}_text")
-        if kind == "words" and isinstance(picked, str) and picked in header:
-            text_column = picked
+class _UploadRead(NamedTuple):
+    """What one upload box's read is planned from (`upload_read_plan`): the
+    files' header, and the columns the user named, picked as the word text and
+    picked as ids. A Raw gaze table's has no header — its fields offer the
+    frame's own columns — and ``identity`` is every column read as text."""
+
+    header: list
+    chosen: tuple
+    text_column: str | None
+    identity: tuple
+
+
+def _upload_read(
+    uploaded: UploadedFile | list[UploadedFile],
+    state_prefix: str,
+    *,
+    multi: bool,
+    kind: str | None,
+    raw_gaze: bool = False,
+) -> _UploadRead:
+    """What the upload box ``state_prefix`` reads its files for now."""
+    if raw_gaze:
+        # The ids picked and those auto-detection proposes, resolved here, so
+        # fields that come to hold the proposals read nothing again.
+        header = _upload_header(uploaded, multi=False, kind=kind)
+        proposed = identity_text_plan(header, kind="raw_gaze").identity
+        picked = _picked_columns(state_prefix, IDENTITY_SCHEMA_FIELDS, header)
+        return _UploadRead([], (), None, tuple(sorted({*proposed, *picked})))
+    if kind is None:
+        return _UploadRead([], (), None, ())
+    header = _upload_header(uploaded, multi=multi, kind=kind)
+    # The word-text column the user mapped by hand (the mapping widget's own
+    # key) is the one to read verbatim, not the proposed one.
+    picked = st.session_state.get(f"{state_prefix}_text")
+    return _UploadRead(
+        header,
+        tuple(sorted(_columns_chosen_in_state(st.session_state, header))),
+        picked
+        if kind == "words" and isinstance(picked, str) and picked in header
+        else None,
         # Likewise the id columns picked by hand, read as text so a
         # zero-padded id keeps its zeros.
-        identity = _picked_columns(state_prefix, IDENTITY_SCHEMA_FIELDS, header)
+        _picked_columns(state_prefix, IDENTITY_SCHEMA_FIELDS, header),
+    )
+
+
+def upload_text_columns(
+    uploaded: UploadedFile | list[UploadedFile],
+    state_prefix: str,
+    *,
+    multi: bool,
+    kind: str | None,
+    raw_gaze: bool = False,
+) -> frozenset[str]:
+    """The columns the upload box ``state_prefix`` reads as text — its ids and
+    its word text — over every file's own header, as a copy of the files
+    records them (`source_tables.KeptTable.as_text`)."""
+    read = _upload_read(
+        uploaded, state_prefix, multi=multi, kind=kind, raw_gaze=raw_gaze
+    )
+    if raw_gaze or kind is None:
+        return frozenset(read.identity)
+    files = list(uploaded) if multi else [uploaded]
+    return read_as_text(
+        upload_read_plan(
+            _upload_columns_cached(f, _uploaded_file_key(f), kind),
+            kind,
+            chosen=read.chosen,
+            text_column=read.text_column,
+            identity=read.identity,
+        )
+        for f in files
+    )
+
+
+def _read_upload(
+    uploaded, state_prefix: str, *, multi: bool, kind, raw_gaze: bool = False
+) -> pd.DataFrame:
+    """The header pass and the (cached) planned read behind one upload box.
+
+    A Raw gaze table (``raw_gaze``) is read whole, its identity columns —
+    those picked, and those auto-detection proposes — as text, as
+    ``api.load_raw_gaze`` reads one: a zero-padded id keeps its zeros, so its
+    samples find the readings they belong to."""
+    read = _upload_read(
+        uploaded, state_prefix, multi=multi, kind=kind, raw_gaze=raw_gaze
+    )
+    header, chosen, text_column, identity = read
     st.session_state[f"{state_prefix}_header"] = header
+    if raw_gaze:
+        return _read_uploaded_table_cached(
+            uploaded, _uploaded_file_key(uploaded), kind="raw_gaze", identity=identity
+        )
     if multi:
         return _read_uploaded_tables_cached(
             uploaded,
@@ -9438,8 +9526,10 @@ def _run_app() -> None:
     if not (data_view and editing):
         # ✅ Save changes is carried out at the editor's foot; with the editor
         # off screen, a request left by a late click is dropped, never kept
-        # for the next time it opens.
+        # for the next time it opens. What it read from a dataset's copy of
+        # its files goes too: it is read again when the editor is back.
         st.session_state.pop(REMAP_SAVE_KEY, None)
+        forget_kept_reads()
     workspace_open = data_view and not wizard_owns_page
     add_dataset_slot = None
     if workspace_open:

@@ -10,18 +10,19 @@ import html
 import io
 import itertools
 import json
+import logging
 import os
 import pickle
 import re
 import warnings
 import zlib
 from collections import Counter
-from collections.abc import Callable, Hashable
+from collections.abc import Callable, Hashable, Mapping
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from dataclasses import fields as dataclass_fields
 from functools import partial
-from typing import TYPE_CHECKING, Any, Generic, TypeVar, assert_never
+from typing import TYPE_CHECKING, Any, Generic, NamedTuple, TypeVar, assert_never
 
 import numpy as np
 import pandas as pd
@@ -195,6 +196,7 @@ from scanpath_studio.controls import (
     active_filter_items,
     chip_field_label,
     clear_trial_filters,
+    column_mapping_in_state,
     column_mapping_ui,
     compare_b_filters,
     corpus_style_controls,
@@ -243,6 +245,7 @@ from scanpath_studio.data import (
     IDENTITY_SCHEMA_FIELDS,
     PLACEHOLDER_PARTICIPANTS,
     READING_MEASURE_KEYS,
+    SOURCE_FILE_COLUMN,
     TEXT_ID_MAPPED,
     UNFIXATED_BLANK_MEASURES,
     FrameKey,
@@ -254,6 +257,7 @@ from scanpath_studio.data import (
     brought_reading_measures,
     carries_mapped_text,
     coerce_bool_or_na,
+    compute_canvas_size,
     compute_word_metrics,
     declared_font_family,
     derive_trial_index,
@@ -278,6 +282,7 @@ from scanpath_studio.data import (
     remap_normalized_frame,
     repeat_bases,
     respell_reading,
+    schema_source_columns,
     select_trials_cached,
     set_digest,
     shareable_frame,
@@ -436,6 +441,28 @@ from scanpath_studio.similarity import (
     nld_by_fixation_index,
     nld_by_time,
 )
+from scanpath_studio.source_tables import (
+    AGGREGATE_STEP,
+    HEAD_ROWS,
+    KEPT_UPLOAD_KEY,
+    Converted,
+    DamagedCopy,
+    KeptFile,
+    KeptTable,
+    KeptUpload,
+    SourceTable,
+    SourceTables,
+    convert,
+    file_columns,
+    kept_upload,
+    new_token,
+    pack_files,
+    plan_key,
+    read_as_text,
+    read_kept,
+    read_kept_table,
+    stored_entry,
+)
 from scanpath_studio.styles import mapping_menu_css, widen_menu
 from scanpath_studio.trial_filters import TrialFilters
 from scanpath_studio.utils import (
@@ -487,7 +514,12 @@ from scanpath_studio.widget_model import (
 )
 
 if TYPE_CHECKING:
+    from contextlib import AbstractContextManager
+
     import plotly.graph_objects as go
+    from streamlit.delta_generator import DeltaGenerator
+
+_LOGGER = logging.getLogger(__name__)
 
 # -----------------------------------------------------------------------------
 # Single Trial Tab
@@ -15844,10 +15876,33 @@ _REMAP_VALIDATORS = {
 
 def _active_stored_dataset() -> tuple | None:
     """``(name, entry)`` for the active source when it's a stored upload, else
-    ``None`` — gates the editable remap form to stored datasets only."""
+    ``None`` — gates the editable remap form to stored datasets only. The
+    entry is the one the editor works on (`_editor_entry`)."""
     name = st.session_state.get("data_source_choice")
     entry = st.session_state.get("_datasets", {}).get(name)
-    return (name, entry) if entry is not None else None
+    return (name, _editor_entry(str(name), entry)) if entry is not None else None
+
+
+#: ``{dataset: copy signature}`` for the datasets whose copy of their files
+#: could not be read this session for a reason that may pass — memory, a busy
+#: disk: the editor works on their stored frames until the page is reloaded, and
+#: the entry keeps its copy (`_drop_unreadable_copy`).
+_KEPT_SET_ASIDE_KEY = "_kept_upload_set_aside"
+
+
+def _copy_set_aside(name: str, entry: dict) -> bool:
+    """Whether ``entry``'s copy of its files is set aside this session."""
+    kept = kept_upload(entry)
+    aside = st.session_state.get(_KEPT_SET_ASIDE_KEY) or {}
+    return kept is not None and aside.get(name) == kept.signature()
+
+
+def _editor_entry(name: str, entry: dict) -> dict:
+    """The stored dataset ``name``, ``entry``, as ✏️ Edit dataset works on it:
+    without its copy of its files while that is set aside (`_copy_set_aside`)."""
+    if _copy_set_aside(name, entry):
+        return {k: v for k, v in entry.items() if k != KEPT_UPLOAD_KEY}
+    return entry
 
 
 def _remap_proposed(schema: dict | None, frame_columns, canon: dict) -> dict:
@@ -15888,23 +15943,35 @@ def _remap_proposed(schema: dict | None, frame_columns, canon: dict) -> dict:
 STIMULUS_JOIN_NOTICE_KEY = "_stimulus_join_notice"
 
 
+_Built = TypeVar("_Built")
+
+
 def _harmonize_noting_join(
     words: pd.DataFrame,
     fixations: pd.DataFrame,
     rewrites: list | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """``harmonize_frames``, keeping its ``StimulusJoinWarning`` for the page.
+    """``harmonize_frames``, keeping its ``StimulusJoinWarning`` for the page
+    (`_noting_join`). The columns whose values it changed (``data.Rewrite``)
+    go into ``rewrites``."""
+    words, fixations, _join, changed = _noting_join(
+        lambda: harmonize_frames_reporting(words, fixations)
+    )
+    if rewrites is not None:
+        rewrites.extend(changed)
+    return words, fixations
+
+
+def _noting_join(build: Callable[[], _Built]) -> _Built:
+    """``build()``, keeping a ``StimulusJoinWarning`` it raises for the page.
 
     ✅ Save changes reruns as soon as it saves, so a warning would only reach
     the server's terminal; this parks its text under
-    ``STIMULUS_JOIN_NOTICE_KEY`` for the next run instead. Any other warning is re-raised as it was. The columns
-    whose values it changed (``data.Rewrite``) go into ``rewrites``."""
+    ``STIMULUS_JOIN_NOTICE_KEY`` for the next run instead. Any other warning
+    is re-raised as it was."""
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        words, fixations, _join, changed = harmonize_frames_reporting(words, fixations)
-        result = (words, fixations)
-    if rewrites is not None:
-        rewrites.extend(changed)
+        result = build()
     notices = []
     for record in caught:
         if issubclass(record.category, StimulusJoinWarning):
@@ -15995,10 +16062,12 @@ def _apply_remap() -> None:
     overwrite the entry in place, once ✅ Save changes has asked for it.
 
     Reads the per-table schemas captured during render in
-    ``_remap_pending_schemas``; validates each present table; on success
-    re-normalizes via ``data.remap_normalized_frame`` and recomputes the
-    composite trial components. ``app.main``'s stored-dataset branch then
-    re-publishes the new frames + mapping on the rerun that follows."""
+    ``_remap_pending_schemas`` and validates each present table. A dataset that
+    kept its tables as uploaded is converted from them again
+    (`_converted_entry`); one stored without them is re-derived from its
+    normalized frames (`_remapped_entry`). ``app.main``'s stored-dataset branch
+    then re-publishes the new frames + mapping on the rerun that
+    follows."""
     st.session_state.pop(STIMULUS_JOIN_NOTICE_KEY, None)
     active = _active_stored_dataset()
     if active is None:
@@ -16029,203 +16098,19 @@ def _apply_remap() -> None:
         return
     st.session_state.pop("_remap_problems", None)
 
-    new_entry = dict(stored)
-    new_schemas = dict(stored.get("schemas") or {})
-    # The save maps fields onto the stored frame's *canonical* columns; read
-    # through the dataset's earlier record, the column-name map keeps the
-    # user's names (built from `schemas` alone it would be the identity).
-    new_names = dict(stored.get("column_names") or {})
-    # Which stored trial ids are repeats of which, so a dataset
-    # stored before the join recorded provenance folds a repeat's copy of the
-    # boxes back into the trial it copied (`data.repeat_bases`).
-    repeat_of = repeat_bases(stored.get("fixations"))
-    # The columns the fixups below change the values of.
-    rewrites: list = []
-    # Share → Code's record of how a script loads this dataset's files: a
-    # remap is restated in the files' own names, an added table is its own.
-    recipe = stored_source_recipe(stored)
-    recipe_schemas = dict(recipe.get("schemas") or {})
-    unresolved = dict(recipe.get("unresolved") or {})
-    steps = list(recipe.get("steps") or [])
-    for table_key in ("words", "fixations", "raw_gaze"):
-        frame = stored.get(table_key)
-        if frame is None or frame.empty or table_key not in pending:
-            continue
-        schema = pending[table_key]
-        try:
-            remapped = remap_normalized_frame(
-                frame,
-                schema,
-                kind=table_key,
-                repeat_of=repeat_of,
-                stored_schema=(stored.get("schemas") or {}).get(table_key),
-            )
-        except Exception as exc:
-            # A complete mapping the data does not fit (a Screen ID that maps
-            # to two screen orders in one trial, say). Reported on the screen
-            # like the added tables' failures below, never raised, which would
-            # cut the page off at the editor's foot; nothing is saved —
-            # `new_entry` is only written back at the end, so the tables
-            # remapped before this one stay as they were too — and the draft
-            # stays open to be corrected.
-            from scanpath_studio.app import mapping_failure_problem
-
-            st.session_state["_remap_problems"] = {
-                table_key: [mapping_failure_problem(exc)]
-            }
-            return
-        new_entry[table_key] = remapped.frame
-        new_schemas[table_key] = schema
-        earlier = ColumnNames.from_payload(new_names.get(table_key))
-        recipe_schemas[table_key], missing = source_schema(schema, earlier)
-        unresolved[table_key] = list(missing)
-        new_names[table_key] = (
-            remapped.names.through(earlier)
-            # A field the edit cleared left the frame; its name goes with it.
-            .restricted_to(remapped.frame.columns)
-            .to_payload()
-        )
-    # …then the added ones, which are *raw*: they take the same normalization
-    # the add-dataset screen runs, and then `harmonize_frames` — the
-    # cross-frame fixups (id dtypes, the word-id offset, AoI-only
-    # fixations placed at word-box centres) are exactly what makes a half
-    # uploaded today line up with a half uploaded weeks ago. Both halves are
-    # written back, because harmonizing can change either.
-    harmonized = False
-    # Raw gaze last, so it is matched against the fixations and boxes this save
-    # ends with, including a table added beside it.
-    for table_key in sorted(added, key=lambda key: key == "raw_gaze"):
-        raw = st.session_state.get(_added_raw_key(name, table_key))
-        if raw is None or raw.empty or table_key not in pending:
-            continue
-        schema = pending[table_key]
-        try:
-            if table_key == "raw_gaze":
-                fresh, added_names = normalize(TableKind.RAW_GAZE, raw, schema)
-                if problem := raw_gaze_identity_problem(fresh, new_entry):
-                    st.session_state["_remap_problems"] = {"raw_gaze": [problem]}
-                    return
-                new_entry["raw_gaze"] = fresh
-            elif table_key == "words":
-                # The add screen's aggregation, on the add-a-table
-                # path. Runs on the RAW frame before normalization, which is the
-                # only point it can: normalization expects one row per box.
-                if st.session_state.get(aggregate_key(name)):
-                    raw = aggregate_char_boxes(raw, schema)
-                    steps.append("aggregate_char_boxes")
-                fresh, added_names = normalize(TableKind.WORDS, raw, schema)
-                other = new_entry.get("fixations")
-                if not isinstance(other, pd.DataFrame) or other.empty:
-                    other = empty_fixations_frame()
-                fresh, other = _harmonize_noting_join(fresh, other, rewrites)
-                new_entry["words"], new_entry["fixations"] = fresh, other
-            else:
-                fresh, added_names = normalize(TableKind.FIXATIONS, raw, schema)
-                other = new_entry.get("words")
-                if not isinstance(other, pd.DataFrame) or other.empty:
-                    other = empty_words_frame()
-                other, fresh = _harmonize_noting_join(other, fresh, rewrites)
-                new_entry["words"], new_entry["fixations"] = other, fresh
-            harmonized = harmonized or table_key != "raw_gaze"
-        except Exception as exc:
-            # The mapping is complete but the pipeline rejects the combination
-            # (`app.mapping_failure_problem` names the usual causes). Reported
-            # like any other blocker rather than raised: this runs at the
-            # editor's foot, where an exception is a red traceback over the page.
-            from scanpath_studio.app import mapping_failure_problem
-
-            st.session_state["_remap_problems"] = {
-                table_key: [mapping_failure_problem(exc)]
-            }
-            return
-        new_schemas[table_key] = schema
-        recipe_schemas[table_key] = dict(schema)
-        unresolved.pop(table_key, None)
-        # An added table is raw: its names are its own.
-        new_names[table_key] = added_names.to_payload()
-    # The same cross-frame fixups for the tables this save *remapped*. A
-    # remapped Words table with no Participant comes back stimulus-level (the
-    # first reader's copy of each trial, on the "" placeholder reader), and
-    # only `harmonize_frames` broadcasts it back onto the readers in the
-    # fixations; without it no trial would find its word boxes, so every
-    # scanpath would lose its AOIs and its text the moment ✅ Save changes is
-    # pressed — which is what attaching a metadata table on this screen asks
-    # for. Idempotent on frames that were already harmonized, so the ordinary
-    # per-reader case saves them unchanged. After the added tables,
-    # not before: a table added above has *already* been harmonized with these,
-    # and harmonizing a stimulus-level words frame against the empty fixations
-    # of a words-only dataset first would stamp it with the synthetic reader and
-    # leave nothing for the added fixations to broadcast onto.
-    before = new_entry.get("words")
-    if (
-        not harmonized
-        and "words" in pending
-        and isinstance(before, pd.DataFrame)
-        and not before.empty
-    ):
-        fixations = new_entry.get("fixations")
-        has_fixations = isinstance(fixations, pd.DataFrame) and not fixations.empty
-        try:
-            words, fixations = _harmonize_noting_join(
-                before,
-                fixations if has_fixations else empty_fixations_frame(),
-                rewrites,
-            )
-        except Exception as exc:
-            # Same reason as the added tables above: the save must report, not
-            # raise — e.g. a changed Trial/Screen pick whose parts no longer
-            # match the stored fixations (`validate_matching_parts`).
-            from scanpath_studio.app import mapping_failure_problem
-
-            st.session_state["_remap_problems"] = {
-                "words": [mapping_failure_problem(exc)]
-            }
-            return
-        # A stimulus-level table no reading can use never gets here: the
-        # broadcast raises `StimulusJoinError` above, so the stored
-        # boxes are never overwritten by nothing.
-        new_entry["words"] = words
-        if has_fixations:
-            new_entry["fixations"] = fixations
-    elif not harmonized and "fixations" in pending:
-        # No Words table to harmonize with, so the refusal `harmonize_frames`
-        # makes is made here: fixations whose only position is a text Word ID
-        # have nothing to place them, and saving them would draw nothing.
-        fixations = new_entry.get("fixations")
-        if isinstance(fixations, pd.DataFrame) and (
-            problem := unplaced_fixations_issue(empty_words_frame(), fixations)
-        ):
-            from scanpath_studio.app import MAPPING_FAILURE_LEAD
-
-            st.session_state["_remap_problems"] = {
-                "fixations": [f"{MAPPING_FAILURE_LEAD}: {problem}"]
-            }
-            return
-    new_entry["schemas"] = new_schemas
-    new_entry["column_names"] = {
-        table: ColumnNames.from_payload(payload)
-        .with_rewrites(table, rewrites)
-        .to_payload()
-        for table, payload in new_names.items()
-    }
-    new_entry["source_recipe"] = {
-        **recipe,
-        "schemas": recipe_schemas,
-        "steps": list(dict.fromkeys(steps)),
-        "unresolved": {t: f for t, f in unresolved.items() if f},
-    }
-    # Recompute the composite trial components from the new trial mapping so the
-    # trial chips stay in sync (mirrors the wizard finalize).
-    trial_schema = next(
-        (
-            new_schemas[t].get("trial")
-            for t in ("fixations", "words", "raw_gaze")
-            if new_schemas.get(t) and new_schemas[t].get("trial")
-        ),
-        None,
-    )
-    comp = trial_mapping_columns(trial_schema) if trial_schema else []
-    new_entry["composite_trial_columns"] = comp if len(comp) > 1 else []
+    kept = kept_upload(stored)
+    real = st.session_state["_datasets"][name]
+    if not added and _saved_as_it_is(name, real, stored, pending):
+        # Nothing the frames are made from changed: they stay the same
+        # objects, and so does the copy, set aside or not, so the recovery
+        # cache writes none of them again and nothing is made from them again.
+        new_entry: dict | None = dict(real)
+    elif kept is None:
+        new_entry = _remapped_entry(name, stored, pending, added)
+    else:
+        new_entry = _converted_entry(name, stored, kept, pending, added)
+    if new_entry is None:
+        return
     setup_payload = st.session_state.get("_remap_pending_setup")
     if isinstance(setup_payload, dict):
         new_entry["setup"] = dict(setup_payload)
@@ -16273,6 +16158,509 @@ def _apply_remap() -> None:
         st.session_state.pop(key, None)
     st.session_state.pop(DATASET_EDITOR_OPEN_KEY, None)
     st.session_state.pop(FOCUS_MAPPING_KEY, None)
+
+
+def _added_table_into(
+    entry: dict, kind: TableKind, raw: pd.DataFrame, schema: dict, rewrites: list
+) -> ColumnNames | None:
+    """Normalize a table added on ✏️ Edit dataset and write it into ``entry``,
+    matched to the tables there (raw gaze checked against them), returning its
+    own column names. ``None`` once ``_remap_problems`` says why the raw gaze
+    matches none of the readings. A pipeline failure raises."""
+    if kind is TableKind.RAW_GAZE:
+        fresh, names = normalize(kind, raw, schema)
+        if problem := raw_gaze_identity_problem(fresh, entry):
+            st.session_state["_remap_problems"] = {"raw_gaze": [problem]}
+            return None
+        entry["raw_gaze"] = fresh
+        return names
+    if kind is TableKind.WORDS:
+        words, names = normalize(kind, raw, schema)
+        fixations = entry.get("fixations")
+        if not isinstance(fixations, pd.DataFrame) or fixations.empty:
+            fixations = empty_fixations_frame()
+    else:
+        fixations, names = normalize(kind, raw, schema)
+        words = entry.get("words")
+        if not isinstance(words, pd.DataFrame) or words.empty:
+            words = empty_words_frame()
+    entry["words"], entry["fixations"] = _harmonize_noting_join(
+        words, fixations, rewrites
+    )
+    return names
+
+
+def _harmonize_remapped(entry: dict, pending: dict, rewrites: list) -> bool:
+    """Match the tables ✅ Save changes remapped to each other, in ``entry``.
+    ``False`` once ``_remap_problems`` says why they cannot be."""
+    before = entry.get("words")
+    if "words" in pending and isinstance(before, pd.DataFrame) and not before.empty:
+        fixations = entry.get("fixations")
+        has_fixations = isinstance(fixations, pd.DataFrame) and not fixations.empty
+        try:
+            words, fixations = _harmonize_noting_join(
+                before,
+                fixations if has_fixations else empty_fixations_frame(),
+                rewrites,
+            )
+        except Exception as exc:
+            # Reported, not raised, which would cut the page off at the
+            # editor's foot — e.g. a changed Trial/Screen pick whose parts no longer match the stored
+            # fixations (`validate_matching_parts`).
+            from scanpath_studio.app import mapping_failure_problem
+
+            st.session_state["_remap_problems"] = {
+                "words": [mapping_failure_problem(exc)]
+            }
+            return False
+        # A stimulus-level table no reading can use never gets here: the
+        # broadcast raises `StimulusJoinError` above, so the stored
+        # boxes are never overwritten by nothing.
+        entry["words"] = words
+        if has_fixations:
+            entry["fixations"] = fixations
+    elif "fixations" in pending:
+        # No Words table to harmonize with, so the refusal `harmonize_frames`
+        # makes is made here: fixations whose only position is a text Word ID
+        # have nothing to place them, and saving them would draw nothing.
+        fixations = entry.get("fixations")
+        if isinstance(fixations, pd.DataFrame) and (
+            problem := unplaced_fixations_issue(empty_words_frame(), fixations)
+        ):
+            from scanpath_studio.app import MAPPING_FAILURE_LEAD
+
+            st.session_state["_remap_problems"] = {
+                "fixations": [f"{MAPPING_FAILURE_LEAD}: {problem}"]
+            }
+            return False
+    return True
+
+
+def _saved_as_it_is(name: str, real: dict, stored: dict, pending: dict) -> bool:
+    """Whether ✅ Save changes leaves the frames of ``real``, a dataset that
+    kept a copy of its files, as they are: the character-box switch as it was,
+    and every field as saved — over the copy, the saved mapping; over the
+    stored frames (``stored``, while the copy is set aside), the columns the
+    editor started from (`_remap_proposed`). A table added is the caller's
+    to check."""
+    kept = kept_upload(real)
+    if kept is None or _aggregating(name, real) != kept.aggregate_char_boxes:
+        return False
+    schemas = real.get("schemas") or {}
+    if kept_upload(stored) is not None:
+        return _edited_schemas(real, pending) == schemas
+    starts = {
+        table: _remap_proposed(schemas.get(table), frame.columns, canon)
+        for table, _label, _specs, canon in _REMAP_TABLES
+        if table in pending and isinstance(frame := real.get(table), pd.DataFrame)
+    }
+    return all(_over_saved(start, pending[t]) == start for t, start in starts.items())
+
+
+def _remapped_entry(
+    name: str, stored: dict, pending: dict, added: list[str]
+) -> dict | None:
+    """The entry ✅ Save changes stores for a dataset stored without its tables
+    as uploaded: its normalized frames re-derived under the edited mapping
+    (``data.remap_normalized_frame``), and any table added on this screen
+    normalized and matched to them. ``None`` once ``_remap_problems`` says why
+    the mapping cannot be saved."""
+    new_entry = dict(stored)
+    new_schemas = dict(stored.get("schemas") or {})
+    # The save maps fields onto the stored frame's *canonical* columns; read
+    # through the dataset's earlier record, the column-name map keeps the
+    # user's names (built from `schemas` alone it would be the identity).
+    new_names = dict(stored.get("column_names") or {})
+    # Which stored trial ids are repeats of which, so a dataset
+    # stored before the join recorded provenance folds a repeat's copy of the
+    # boxes back into the trial it copied (`data.repeat_bases`).
+    repeat_of = repeat_bases(stored.get("fixations"))
+    # The columns the fixups below change the values of.
+    rewrites: list = []
+    # Share → Code's record of how a script loads this dataset's files: a
+    # remap is restated in the files' own names, an added table is its own.
+    recipe = stored_source_recipe(stored)
+    recipe_schemas = dict(recipe.get("schemas") or {})
+    unresolved = dict(recipe.get("unresolved") or {})
+    steps = list(recipe.get("steps") or [])
+    for table_key in ("words", "fixations", "raw_gaze"):
+        frame = stored.get(table_key)
+        if frame is None or frame.empty or table_key not in pending:
+            continue
+        schema = pending[table_key]
+        try:
+            remapped = remap_normalized_frame(
+                frame,
+                schema,
+                kind=table_key,
+                repeat_of=repeat_of,
+                stored_schema=(stored.get("schemas") or {}).get(table_key),
+            )
+        except Exception as exc:
+            # A complete mapping the data does not fit (a Screen ID that maps
+            # to two screen orders in one trial, say). Reported on the screen
+            # like the added tables' failures below, never raised, which would
+            # cut the page off at the editor's foot; nothing is saved —
+            # `new_entry` is only written back at the end, so the tables
+            # remapped before this one stay as they were too — and the draft
+            # stays open to be corrected.
+            from scanpath_studio.app import mapping_failure_problem
+
+            st.session_state["_remap_problems"] = {
+                table_key: [mapping_failure_problem(exc)]
+            }
+            return None
+        new_entry[table_key] = remapped.frame
+        new_schemas[table_key] = schema
+        earlier = ColumnNames.from_payload(new_names.get(table_key))
+        recipe_schemas[table_key], missing = source_schema(schema, earlier)
+        unresolved[table_key] = list(missing)
+        new_names[table_key] = (
+            remapped.names.through(earlier)
+            # A field the edit cleared left the frame; its name goes with it.
+            .restricted_to(remapped.frame.columns)
+            .to_payload()
+        )
+    # …then the added ones, which are *raw*: they take the same normalization
+    # the add-dataset screen runs, and then `harmonize_frames` — the
+    # cross-frame fixups (id dtypes, the word-id offset, AoI-only
+    # fixations placed at word-box centres) are exactly what makes a half
+    # uploaded today line up with a half uploaded weeks ago. Both halves are
+    # written back, because harmonizing can change either.
+    harmonized = False
+    # Raw gaze last, so it is matched against the fixations and boxes this save
+    # ends with, including a table added beside it.
+    for table_key in sorted(added, key=lambda key: key == "raw_gaze"):
+        raw = st.session_state.get(_added_raw_key(name, table_key))
+        if raw is None or raw.empty or table_key not in pending:
+            continue
+        schema = pending[table_key]
+        try:
+            if table_key == "words" and st.session_state.get(aggregate_key(name)):
+                # The add screen's aggregation, on the add-a-table path. Runs
+                # on the RAW frame before normalization, which is the only
+                # point it can: normalization expects one row per box.
+                raw = aggregate_char_boxes(raw, schema)
+                steps.append("aggregate_char_boxes")
+            added_names = _added_table_into(
+                new_entry, TableKind(table_key), raw, schema, rewrites
+            )
+            if added_names is None:
+                return None
+            harmonized = harmonized or table_key != "raw_gaze"
+        except Exception as exc:
+            # The mapping is complete but the pipeline rejects the combination
+            # (`app.mapping_failure_problem` names the usual causes). Reported
+            # like any other blocker rather than raised: this runs at the
+            # editor's foot, where an exception is a red traceback over the page.
+            from scanpath_studio.app import mapping_failure_problem
+
+            st.session_state["_remap_problems"] = {
+                table_key: [mapping_failure_problem(exc)]
+            }
+            return None
+        new_schemas[table_key] = schema
+        recipe_schemas[table_key] = dict(schema)
+        unresolved.pop(table_key, None)
+        # An added table is raw: its names are its own.
+        new_names[table_key] = added_names.to_payload()
+    # The same cross-frame fixups for the tables this save *remapped*. A
+    # remapped Words table with no Participant comes back stimulus-level (the
+    # first reader's copy of each trial, on the "" placeholder reader), and
+    # only `harmonize_frames` broadcasts it back onto the readers in the
+    # fixations; without it no trial would find its word boxes, so every
+    # scanpath would lose its AOIs and its text the moment ✅ Save changes is
+    # pressed — which is what attaching a metadata table on this screen asks
+    # for. Idempotent on frames that were already harmonized, so the ordinary
+    # per-reader case saves them unchanged. After the added tables,
+    # not before: a table added above has *already* been harmonized with these,
+    # and harmonizing a stimulus-level words frame against the empty fixations
+    # of a words-only dataset first would stamp it with the synthetic reader and
+    # leave nothing for the added fixations to broadcast onto.
+    if not harmonized and not _harmonize_remapped(new_entry, pending, rewrites):
+        return None
+    new_entry["schemas"] = new_schemas
+    new_entry["column_names"] = {
+        table: ColumnNames.from_payload(payload)
+        .with_rewrites(table, rewrites)
+        .to_payload()
+        for table, payload in new_names.items()
+    }
+    new_entry["source_recipe"] = {
+        **recipe,
+        "schemas": recipe_schemas,
+        "steps": list(dict.fromkeys(steps)),
+        "unresolved": {t: f for t, f in unresolved.items() if f},
+    }
+    # Recompute the composite trial components from the new trial mapping so the
+    # trial chips stay in sync (mirrors the wizard finalize).
+    new_entry["composite_trial_columns"] = _remapped_trial_parts(new_schemas)
+    return new_entry
+
+
+def _remapped_trial_parts(schemas: dict) -> list:
+    """The columns a Trial ID built from several columns joins under
+    ``schemas`` — the fixations' mapping first — or none."""
+    trial_schema = next(
+        (
+            schemas[t].get("trial")
+            for t in ("fixations", "words", "raw_gaze")
+            if schemas.get(t) and schemas[t].get("trial")
+        ),
+        None,
+    )
+    parts = trial_mapping_columns(trial_schema) if trial_schema else []
+    return parts if len(parts) > 1 else []
+
+
+#: The `_remap_problems` key of a mapping the conversion rejects: it is the
+#: dataset's, not one table's, so the footer names no table for it.
+_DATASET_PROBLEM = "dataset"
+
+
+def _converted_entry(
+    name: str,
+    stored: dict,
+    kept: KeptUpload,
+    pending: dict,
+    added: list[str],
+) -> dict | None:
+    """The entry ✅ Save changes stores for a dataset that kept a copy of its
+    files: the copy, with any table added on this screen, read again for the
+    edited mapping and converted the way ➕ Add dataset converts an upload —
+    the dataset adding the same files with this mapping gives. ``None`` once
+    ``_remap_problems`` says why the mapping cannot be saved.
+
+    The copy itself is kept as it is, the same object, unless a table was
+    added or the character-box switch changed, so the recovery cache never
+    writes its files again. A table added from files that cannot be copied
+    leaves the dataset without one. With no table added, the conversion the
+    preview counted from is the one stored (`_kept_conversion`).
+
+    A copy that cannot be read saves nothing, and the editor goes on from the
+    dataset's stored frames (`_drop_unreadable_copy`).
+    """
+    schemas = _edited_schemas(stored, pending)
+    copy: KeptUpload | None = kept.with_aggregate(aggregate=_aggregating(name, stored))
+    converting = copy
+    added_tables = {}
+    for table_key in added:
+        kind = TableKind(table_key)
+        # Converted as this screen read it; its files join the copy.
+        added_tables[kind] = SourceTable(
+            st.session_state[_added_raw_key(name, table_key)]
+        )
+        files = _added_kept_table(name, table_key)
+        copy = copy.with_table(kind, files) if copy and files else None
+    try:
+        result = _noting_join(
+            lambda: (
+                _converted_copy(
+                    stored, converting, schemas, _copy_reader(), added_tables
+                )
+                if added_tables
+                else _kept_conversion(stored, converting, schemas)
+            )
+        )
+    except _UnreadableCopy as exc:  # an unreadable copy never costs the dataset
+        _LOGGER.warning(
+            "Could not read the files dataset %r was added from", name, exc_info=True
+        )
+        _drop_unreadable_copy(name, stored, exc, saving=True)
+        return None
+    except Exception as exc:
+        # A complete mapping the data does not fit, reported on the screen
+        # rather than raised, which would cut the page off at the editor's
+        # foot; nothing is saved, and the draft stays open to be corrected.
+        from scanpath_studio.app import mapping_failure_problem
+
+        st.session_state["_remap_problems"] = {
+            _DATASET_PROBLEM: [mapping_failure_problem(exc)]
+        }
+        return None
+    if result.join is not None and result.join.needs_warning:
+        # Said again for a conversion the preview made: its warning went by
+        # then, when nothing was being saved.
+        st.session_state[STIMULUS_JOIN_NOTICE_KEY] = [result.join.describe()]
+    if "raw_gaze" in added and (
+        problem := raw_gaze_identity_problem(
+            result.raw_gaze, {"words": result.words, "fixations": result.fixations}
+        )
+    ):
+        st.session_state["_remap_problems"] = {"raw_gaze": [problem]}
+        return None
+    # A conversion of the copy carries the tables it converted.
+    assert result.sources is not None
+    entry = {**stored, **stored_entry(result.sources, schemas, result, copy)}
+    if _gaze_as_stored(stored, converting, schemas):
+        entry = _with_gaze_as_stored(entry, stored)
+    if copy is None:
+        entry.pop(KEPT_UPLOAD_KEY, None)
+    return entry
+
+
+def _added_kept_table(name: str, table_key: str) -> KeptTable | None:
+    """A copy of the files uploaded on this screen for a table the dataset
+    lacked, read as that upload box reads them; ``None`` without their bytes."""
+    uploads = st.session_state.get(f"remap_add_upload_{name}_{table_key}") or []
+    if not uploads or not all(hasattr(f, "getvalue") for f in uploads):
+        return None
+    read_kind = table_key if table_key in ("words", "fixations") else None
+    files = [KeptFile(str(f.name), f.getvalue()) for f in uploads]
+    return KeptTable(
+        token=new_token(),
+        columns=file_columns(files, read_kind),
+        # `_render_missing_table_uploads` reads even one file as several.
+        multi=True,
+        read_kind=read_kind,
+        # What the upload box read as text, each file planned over its header.
+        as_text=read_as_text(
+            _added_table_plan(name, table_key, file_columns((f,), read_kind))
+            for f in files
+        ),
+        files=pack_files(files),
+    )
+
+
+#: Where the editor keeps what it made from a dataset's copy of its files:
+#: each table's first rows, read for the edited mapping and the one in force
+#: (`_kept_head`); the dataset converted under the edited mapping
+#: (`_kept_conversion`); the reading keys of the one converted under the
+#: mapping in force (`_kept_keys_in_force`); the counts made from them
+#: (`_kept_census`); and the screen *Estimate from my data* measured
+#: (`_editor_canvas_estimate`). The files are read in full only for the last
+#: four, and never kept. The heads and the counts go when the edit leaves the
+#: screen (`forget_kept_reads`); the keys and the screen stay for its return,
+#: and go with the rest when the edit ends (`discard_editor_widgets`).
+_KEPT_HEAD_SLOT = "kept_upload_head_{}"
+_KEPT_PREVIEW_SLOT = "kept_upload_preview"
+_KEPT_KEYS_SLOT = "kept_upload_keys_in_force"
+_KEPT_CENSUS_SLOT = "kept_upload_census"
+_KEPT_ESTIMATE_SLOT = "kept_upload_estimate"
+
+
+class _UnreadableCopy(Exception):
+    """A dataset's copy of its files did not read; ``__cause__`` says why."""
+
+
+def _read_copy(
+    table: KeptTable, kind: TableKind, schema: dict, *, head: bool = False
+) -> SourceTable:
+    """`source_tables.read_kept_table`, its failure raised as `_UnreadableCopy`
+    — told apart from a mapping the files do not fit."""
+    try:
+        return read_kept_table(table, kind, schema, head=head)
+    except Exception as exc:  # whatever stops the read, the copy did not read
+        raise _UnreadableCopy from exc
+
+
+def _copy_reader() -> Callable[[KeptTable, TableKind, dict], SourceTable]:
+    """A reader of a dataset's copy of its files in full (`_read_copy`) that
+    reads a table once for a plan (`_read_key`) while it is held: the mapping
+    in force and the edited one share what they read alike. Each read
+    reports, which shows the loading card around it (`_copy_card`)."""
+    reads: dict = {}
+
+    def read(table: KeptTable, kind: TableKind, schema: dict) -> SourceTable:
+        key = _read_key(table, kind, schema)
+        if key not in reads:
+            progress.report(detail=_TABLE_LABELS.get(str(kind), str(kind)))
+            reads[key] = _read_copy(table, kind, schema)
+        return reads[key]
+
+    return read
+
+
+def _read_key(table: KeptTable, kind: TableKind, schema: dict) -> Hashable:
+    """What a read of ``table`` for ``schema`` is told apart by: its files and
+    its plan (`source_tables.plan_key`)."""
+    return (table.token, kind, plan_key(table, kind, schema))
+
+
+def _kept_head(table: KeptTable, kind: TableKind, schema: dict) -> SourceTable:
+    """The first rows of ``kind``'s files read for ``schema``
+    (`source_tables.read_kept_table`'s head), kept while the editor is open:
+    what its fields and the preview's rows read, for the edited mapping and
+    the one in force. A read reports, which shows the loading card around it
+    (`_copy_card`): a zip, a workbook or a Parquet or Feather file is
+    decompressed whole."""
+
+    def read() -> SourceTable:
+        progress.report(detail=_TABLE_LABELS.get(str(kind), str(kind)))
+        return _read_copy(table, kind, schema, head=True)
+
+    return frame_cache(
+        _KEPT_HEAD_SLOT.format(kind),
+        _read_key(table, kind, schema),
+        read,
+        # The one in force, the edited one and the one picked before it.
+        keep=3,
+    )
+
+
+def forget_kept_reads() -> None:
+    """Drop the first rows the editor read from a dataset's copy of its files
+    and the counts made from it, once the edit ends or leaves the screen. The
+    request for the counts goes too when the dataset kept a copy, so coming
+    back does not read its files again unasked; the counts of one without a
+    copy come back from the cache."""
+    for kind in TableKind:
+        forget_frame_cache(_KEPT_HEAD_SLOT.format(kind))
+    active = _active_stored_dataset()
+    _forget_counts(request=active is not None and kept_upload(active[1]) is not None)
+
+
+def _forget_counts(*, request: bool = True) -> None:
+    """Drop the counts the preview made, the conversion they were made from,
+    and, with ``request``, the request for them."""
+    if request:
+        st.session_state.pop(_PREVIEW_CENSUS_KEY, None)
+    forget_frame_cache(_KEPT_PREVIEW_SLOT)
+    forget_frame_cache(_KEPT_CENSUS_SLOT)
+
+
+def _copy_card(
+    key: str, title: str, slot: DeltaGenerator | None = None
+) -> AbstractContextManager[loading.Card]:
+    """A loading card over work on a dataset's copy of its files, in ``slot``
+    (a new one where it is called). It shows only once a read or a conversion
+    has to run (``reveal_on_work``): on a cache hit it never appears."""
+    return loading.card(
+        slot if slot is not None else st.empty(),
+        key=key,
+        title=title,
+        reveal_on_work=True,
+    )
+
+
+def _edited_schemas(stored: dict, pending: dict) -> dict:
+    """The dataset's mapping with the editor's fields over it, table by
+    table (`_over_saved`)."""
+    saved = stored.get("schemas") or {}
+    return {
+        **saved,
+        **{table: _over_saved(saved.get(table), p) for table, p in pending.items()},
+    }
+
+
+def _over_saved(saved: dict | None, fields: dict) -> dict:
+    """A table's saved mapping with the editor's ``fields`` over it: a key no
+    field draws (the order of the screens, say) keeps its saved value, and an
+    empty field the saved mapping never named stays unnamed, so a mapping
+    saved untouched is the one saved before."""
+    saved = saved or {}
+    return {
+        **saved,
+        **{k: v for k, v in fields.items() if v is not None or k in saved},
+    }
+
+
+def _aggregating(name: str, stored: dict) -> bool:
+    """Whether ✅ Save changes merges the Words table's character boxes: the
+    editor's switch, which starts from how the dataset was added."""
+    kept = kept_upload(stored)
+    added_with = kept is not None and kept.aggregate_char_boxes
+    return bool(st.session_state.get(aggregate_key(name), added_with))
 
 
 #: The editor's field grid: the **same blocks the add-dataset screen
@@ -16517,28 +16905,32 @@ def aggregate_key(name: str) -> str:
     return f"remap_{name}_aggregate_char_boxes"
 
 
-def _render_aggregate_toggle(name: str, *, adding: bool) -> None:
+def _render_aggregate_toggle(name: str, stored: dict, *, live: bool) -> None:
     """The add screen's third AOI line, on the edit screen.
 
-    Live only while a Words table is being **added**: aggregation collapses raw
-    character rows into one box per word, and a table already in the dataset was
-    normalized on the way in — its character rows no longer exist, so the
-    honest answer for one is "upload the file again", not a toggle that would
-    quietly do nothing. Rendered either way so the block keeps the add screen's
-    shape, and disabled says which case you are in.
+    Live while the Words table is read from its file — one being **added**, or
+    the one a dataset kept as uploaded, where it starts as the dataset was
+    added (`_aggregating`): aggregation collapses raw character rows into one
+    box per word. A Words table stored only normalized has no character rows
+    left, so the honest answer for one is "upload the file again", not a toggle
+    that would quietly do nothing. Rendered either way so the block keeps the
+    add screen's shape, and disabled says which case you are in.
     """
+    key = aggregate_key(name)
+    if live and key not in st.session_state:
+        st.session_state[key] = _aggregating(name, stored)
     switch(
         st,
         "toggle",
         "Merge character boxes into word boxes",
-        key=aggregate_key(name),
-        disabled=not adding,
+        key=key,
+        disabled=not live,
         # Read only by Save changes (`_apply_remap`), so a toggle needs no rerun.
         on_change="ignore",
         help="For Words tables with one row per *character*, as in some "
         "CJK corpora. Merges each word's characters (grouped by the Trial and "
         "Word ids above) into one bounding box."
-        if adding
+        if live
         else "Applies only to a Words table being added. This one was stored "
         "with one box per row. To merge character rows, add the dataset again "
         "with this on.",
@@ -16591,17 +16983,32 @@ def _render_remap_fields(
     wizard and an open editor overwrite each other's answers.
     """
     frames, proposals, prefixes, specs_by_table = {}, {}, {}, {}
+    schemas = stored.get("schemas") or {}
+    # A dataset that kept a copy of its files is mapped over them, in the
+    # files' own column names, every column there; one stored without it over
+    # its normalized frames' canonical columns.
+    with _copy_card(
+        "remap_kept_heads", f"Reading the files {_dataset_label(name)} was added from"
+    ):
+        uploaded = _kept_frames(name, stored)
     for table_key, _label, specs, canon in _REMAP_TABLES:
         frame = stored.get(table_key)
         if frame is None or getattr(frame, "empty", True):
             continue
-        # Bookkeeping columns are never a field to map.
-        frames[table_key] = drop_internal_columns(frame)
         specs_by_table[table_key] = specs
         prefixes[table_key] = f"remap_{name}_{table_key}"
-        proposals[table_key] = _remap_proposed(
-            (stored.get("schemas") or {}).get(table_key), frame.columns, canon
-        )
+        if table_key in uploaded:
+            frame, header = uploaded[table_key]
+            frames[table_key] = frame
+            # Every column of the files is offered (`controls._mapping_options`).
+            st.session_state[f"{prefixes[table_key]}_header"] = header
+            proposals[table_key] = dict(schemas.get(table_key) or {})
+        else:
+            # Bookkeeping columns are never a field to map.
+            frames[table_key] = drop_internal_columns(frame)
+            proposals[table_key] = _remap_proposed(
+                schemas.get(table_key), frame.columns, canon
+            )
         # Composite trial id: pre-seed the multiselect with the preserved
         # component columns (column_mapping_ui's ``proposed`` carries only a
         # single default). Initial-seed only — never fight later user edits.
@@ -16609,6 +17016,7 @@ def _render_remap_fields(
             trial_key = f"{prefixes[table_key]}_trial"
             if trial_key not in st.session_state:
                 st.session_state[trial_key] = list(composite)
+    normalized = set(frames) - set(uploaded)
 
     # A table being *added* joins the same grid as the ones already
     # here, so it goes into the same dicts. Two things differ, and only two: its
@@ -16648,27 +17056,26 @@ def _render_remap_fields(
             columns_per_row=1,
             stack_labels=True,
             # For a table already in the dataset `proposed` is its saved
-            # mapping (the frame is already normalized), not a fresh
-            # auto-detect — say so. A table being added *is* auto-detected.
+            # mapping, not a fresh auto-detect — say so. A table being added
+            # *is* auto-detected.
             detected_label=detected_labels.get(table_key, "currently mapped"),
             option_labels=stored_labels.get(table_key),
-            # A stored Words table holds x/y/width/height only, so its box
-            # cannot be mapped as edges; a table being added still can.
+            # A normalized Words table holds x/y/width/height only, so its box
+            # cannot be mapped as edges; one read from its file still can.
             box_format_lock=STORED_BOX_FORMAT_REASON
-            if table_key == "words"
-            and detected_labels.get(table_key) == "currently mapped"
+            if table_key == "words" and table_key in normalized
             else None,
         )
 
-    # A stored table's columns are canonical; offer them by the
-    # dataset's own names. A table being added is raw — its names are its own.
+    # A normalized table's columns are canonical; offer them by the
+    # dataset's own names. A table read from its file is raw — its names are
+    # its own.
     stored_names = stored.get("column_names") or {}
     stored_labels = {
         table_key: ColumnNames.from_payload(stored_names.get(table_key)).option_labels(
-            user_columns(frame)
+            user_columns(frames[table_key])
         )
-        for table_key, frame in frames.items()
-        if detected_labels.get(table_key) == "currently mapped"
+        for table_key in normalized
     }
 
     pending: dict = {table: {} for table in frames}
@@ -16700,11 +17107,11 @@ def _render_remap_fields(
             pending[table].update(_cell(cell, table, field))
             seen.add((table, field))
         if extra == "aggregate" and "words" in frames:
-            if "words" not in (added or {}):
+            if "words" in normalized:
                 note = box_edges_note(stored)
                 if note:
                     st.caption(f"{ICONS['info']} {note}")
-            _render_aggregate_toggle(name, adding="words" in (added or {}))
+            _render_aggregate_toggle(name, stored, live="words" not in normalized)
 
     # Anything the rows above do not name — a field added to the specs since, or
     # one this editor never grouped — still has to render, or applying the
@@ -16743,12 +17150,135 @@ def _render_remap_fields(
     return pending
 
 
+def _kept_frames(name: str, stored: dict) -> dict[str, tuple[pd.DataFrame, list]]:
+    """``{table: (frame, columns)}`` for each table with rows that ``stored``
+    kept a copy of the files of: the first rows of the files read for the
+    mapping the editor's fields hold now (`_editor_read_schema`, `_kept_head`),
+    and the columns to offer — every column of the files, then what the read
+    made (the file names, derived columns).
+
+    A copy that cannot be read leaves the dataset to be edited from its
+    stored frames (`_drop_unreadable_copy`)."""
+    kept = kept_upload(stored)
+    if kept is None:
+        return {}
+    try:
+        tables = {
+            str(kind): (table, _kept_head(table, kind, schema).frame)
+            for kind, table in kept.tables.items()
+            if isinstance(held := stored.get(str(kind)), pd.DataFrame)
+            and not held.empty
+            and (schema := _editor_read_schema(name, stored, kind))
+        }
+    except Exception as exc:  # an unreadable copy never costs the dataset
+        _LOGGER.warning(
+            "Could not read the files dataset %r was added from", name, exc_info=True
+        )
+        _drop_unreadable_copy(name, stored, exc)
+        return {}
+    return {
+        table: (
+            frame,
+            [*files.columns, *(c for c in frame.columns if c not in files.columns)],
+        )
+        for table, (files, frame) in tables.items()
+    }
+
+
+#: ``(dataset, sentence)`` once a dataset's copy of its files could not be
+#: read (`_drop_unreadable_copy`): the editor says the sentence.
+_KEPT_UNREADABLE_KEY = "_remap_kept_unreadable"
+
+
+def _copy_failure(problem: BaseException | None) -> tuple[str, bool]:
+    """Why a dataset's copy of its files could not be read, as the editor
+    words it, and whether for good: its files gone from the cache (``None``,
+    or ``FileNotFoundError``) or no longer decoding are; anything else — the
+    app out of memory, a busy disk — may pass."""
+    if isinstance(problem, _UnreadableCopy):
+        problem = problem.__cause__
+    if problem is None or isinstance(problem, FileNotFoundError):
+        return "is no longer in the app's cache", True
+    if isinstance(problem, DamagedCopy):
+        return "could not be read", True
+    if isinstance(problem, MemoryError):
+        return "could not be read just now, as the app ran out of memory", False
+    return "could not be read just now", False
+
+
+def _drop_unreadable_copy(
+    name: str, stored: dict, problem: BaseException | None, *, saving: bool = False
+) -> None:
+    """Edit ``name`` from its stored frames, and rerun: the fields that named
+    the files' columns go, so that they start again from the stored frames'
+    own, and the editor says why (`_copy_failure`). A copy whose files are
+    gone or damaged is dropped from the dataset; one that may read again is
+    set aside until the page is reloaded, the dataset keeping it. A ✅ Save
+    changes being carried out (``saving``), or waiting for this run's footer,
+    saves nothing, and the editor says that too."""
+    reason, for_good = _copy_failure(problem)
+    kept = kept_upload(stored)
+    if for_good:
+        st.session_state["_datasets"][name] = {
+            k: v for k, v in stored.items() if k != KEPT_UPLOAD_KEY
+        }
+    elif kept is not None:
+        st.session_state[_KEPT_SET_ASIDE_KEY] = {
+            **(st.session_state.get(_KEPT_SET_ASIDE_KEY) or {}),
+            name: kept.signature(),
+        }
+    prefixes = tuple(
+        f"{marker}remap_{name}_{kind}"
+        for kind in (kept.tables if kept is not None else ())
+        for marker in ("", "_mapped_columns_")
+    )
+    for key in [k for k in st.session_state if str(k).startswith(prefixes)]:
+        discard_editor_value(key)
+    if touched := st.session_state.get(TOUCHED_FIELDS_KEY):
+        st.session_state[TOUCHED_FIELDS_KEY] = {
+            key for key in touched if not str(key).startswith(prefixes)
+        }
+    forget_kept_reads()
+    saving = st.session_state.pop(REMAP_SAVE_KEY, None) == name or saving
+    st.session_state[_KEPT_UNREADABLE_KEY] = (
+        name,
+        f"The copy of the files this dataset was added from {reason}, so "
+        + ("the changes were not saved, and " if saving else "")
+        + (
+            "the dataset is now"
+            if for_good
+            else "until the page is reloaded the dataset is"
+        )
+        + " edited from the columns it kept"
+        + (": map the fields again, then save." if saving else ".")
+        + ("" if for_good else f" {_SET_ASIDE_SAVE}"),
+    )
+    st.rerun()
+
+
+#: What saving does to a copy set aside, as the editor says it.
+_SET_ASIDE_SAVE = "The dataset keeps the copy unless you save changes before then."
+
+
+def _editor_read_schema(name: str, stored: dict, kind: TableKind) -> dict:
+    """The mapping the editor's fields for ``kind`` hold now — the saved one
+    where a field has not drawn yet — which its files' first rows are read
+    for, so a column picked is read on the next run: the mapping ✅ Save
+    changes and the counts read for (`_edited_schemas`)."""
+    specs = next(spec for key, _l, spec, _c in _REMAP_TABLES if key == kind)
+    saved = (stored.get("schemas") or {}).get(kind) or {}
+    return _over_saved(
+        saved, column_mapping_in_state(f"remap_{name}_{kind}", specs, saved)
+    )
+
+
 def _pending_canvas_estimate(
-    stored: dict, pending: dict, added: dict
+    tables: dict, pending: dict, added: dict
 ) -> tuple[int, int]:
     """*Estimate from my data* on ✏️ Edit dataset: the screen the data **as it
-    will be saved** needs — the pending mapping over the stored frames, and a
-    table being added in place of the one the dataset lacks.
+    will be saved** needs — the pending mapping over ``tables``, the frames the
+    editor maps (`_editor_canvas_estimate`), and a table being added in place
+    of the one the dataset lacks.
 
     The stored frames' own ``x``/``y`` are the *old* mapping's; estimating from
     them and saving a new coordinate column beside it would store a screen that
@@ -16757,18 +17287,13 @@ def _pending_canvas_estimate(
     screen's cached estimate (`wizard._c_estimate_canvas`), which projects just
     the mapped geometry columns rather than normalizing anything.
     """
-    from scanpath_studio.wizard import (
-        _FIX_GEOMETRY_FIELDS,
-        _WORD_GEOMETRY_FIELDS,
-        _c_estimate_canvas,
-        _geometry_key,
-    )
+    from scanpath_studio.wizard import _c_estimate_canvas
 
     frames: dict = {}
     for table in ("words", "fixations"):
         frame = added.get(table)
         if not isinstance(frame, pd.DataFrame) or frame.empty:
-            frame = stored.get(table)
+            frame = tables.get(table)
         if isinstance(frame, pd.DataFrame) and not frame.empty and pending.get(table):
             frames[table] = frame
     words, fixations = frames.get("words"), frames.get("fixations")
@@ -16780,11 +17305,71 @@ def _pending_canvas_estimate(
         fixations,
         fix_schema,
         (frame_fingerprint(words), frame_fingerprint(fixations)),
-        (
-            _geometry_key(word_schema, _WORD_GEOMETRY_FIELDS),
-            _geometry_key(fix_schema, _FIX_GEOMETRY_FIELDS),
-        ),
+        _screen_geometry({"words": word_schema, "fixations": fix_schema}),
     )
+
+
+def _screen_geometry(schemas: dict) -> tuple:
+    """The fields of the Words and Fixations mappings in ``schemas`` that
+    the screen estimate reads (`wizard._geometry_key`): what its caches key
+    on, so a pick of any other field does not estimate again."""
+    from scanpath_studio.wizard import (
+        _FIX_GEOMETRY_FIELDS,
+        _WORD_GEOMETRY_FIELDS,
+        _geometry_key,
+    )
+
+    return (
+        _geometry_key(schemas.get("words"), _WORD_GEOMETRY_FIELDS),
+        _geometry_key(schemas.get("fixations"), _FIX_GEOMETRY_FIELDS),
+    )
+
+
+def _editor_canvas_estimate(
+    name: str, stored: dict, pending: dict, added: dict
+) -> tuple[int, int]:
+    """`_pending_canvas_estimate` over the frames ✏️ Edit dataset maps. A
+    dataset that kept a copy of its files is measured from its stored frames
+    while the edit maps their geometry as saved and adds no table — they have
+    the extent of the data as it will be saved — and otherwise from its files
+    read in full, under a loading card. Only the screen is kept, while the
+    mapped geometry of Words and Fixations, whichever table it comes from, and
+    the tables added hold."""
+    kept = kept_upload(stored)
+    if kept is None:
+        return _pending_canvas_estimate(stored, pending, added)
+    schemas, saved = _edited_schemas(stored, pending), stored.get("schemas") or {}
+    tables = {
+        kind: table
+        for kind, table in kept.tables.items()
+        if kind in (TableKind.WORDS, TableKind.FIXATIONS) and schemas.get(kind)
+    }
+    as_saved = not added and _screen_geometry(schemas) == _screen_geometry(saved)
+
+    def estimate() -> tuple[int, int]:
+        if as_saved:
+            return compute_canvas_size(
+                stored.get("words", pd.DataFrame()),
+                stored.get("fixations", pd.DataFrame()),
+            )
+        read = _copy_reader()
+        frames = {str(k): read(t, k, schemas[k]).frame for k, t in tables.items()}
+        return _pending_canvas_estimate(frames, pending, added)
+
+    key = (
+        kept.signature(),
+        _screen_geometry(schemas),
+        tuple(frame_fingerprint(f) for f in added.values()),
+    )
+    try:
+        with _copy_card(
+            "remap_kept_estimate",
+            f"Reading the files {_dataset_label(name)} was added from",
+        ):
+            return frame_cache(_KEPT_ESTIMATE_SLOT, key, estimate)
+    except _UnreadableCopy as exc:  # an unreadable copy never costs the dataset
+        _drop_unreadable_copy(name, stored, exc)
+        return _pending_canvas_estimate({}, pending, added)
 
 
 #: The fields the pending-change preview spells out: schema key → the stored
@@ -16805,8 +17390,6 @@ _PREVIEW_FIELD_LABELS = {
     "x": "X",
     "y": "Y",
 }
-#: The rows the preview reads: enough to find a few distinct values.
-_PREVIEW_HEAD = 200
 
 
 def _pending_field_values(
@@ -16830,35 +17413,43 @@ def _pending_field_values(
 
 
 def pending_value_changes(
-    frame: pd.DataFrame, schema: dict, *, limit: int = 3
+    frame: pd.DataFrame,
+    schema: dict,
+    *,
+    current: dict | None = None,
+    current_frame: pd.DataFrame | None = None,
+    limit: int = 3,
 ) -> list[dict]:
     """A few rows of what a pending remap does to ``frame``'s ids and
     coordinates — ``{"field", "now", "after"}`` per changed field, the values
     paired row by row (``now[i]`` becomes ``after[i]``).
 
-    Pure, and cheap: it reads the head of the stored frame, whose canonical
-    columns are what the dataset says now, through the pending mapping's
-    columns (the same composition normalization uses, `data.trial_id_series`).
-    A field whose pending column is its own canonical one is unchanged and
-    left out, so an untouched editor previews nothing.
+    Pure, and cheap: it reads the head of ``frame`` through the mapping in
+    force now and through the pending one (the same composition normalization
+    uses, `data.trial_id_series`). ``current`` is the mapping in force, over a
+    table as uploaded — read for it as ``current_frame``, when ``frame`` was
+    read for the pending one, row for row the same files; without it
+    ``frame`` is a stored frame, whose canonical columns are what the dataset
+    says now. A field whose pending column is the one in force is unchanged
+    and left out, so an untouched editor previews nothing.
     """
-    head = frame.head(_PREVIEW_HEAD)
+    head = frame.head(HEAD_ROWS)
+    current_head = head if current_frame is None else current_frame.head(HEAD_ROWS)
     rows: list[dict] = []
     for key, canonical, is_id in _PREVIEW_CHANGE_FIELDS:
         if key not in schema:
             continue
         pending = schema.get(key)
-        parts = [str(c) for c in trial_mapping_columns(pending)] if pending else []
-        present = canonical in frame.columns
-        if parts == ([canonical] if present else []):
-            continue
-        if key == "text_id" and not parts and not present:
-            continue
-        now = (
-            _pending_field_values(head, key, canonical, is_id)
-            if present
-            else _pending_field_values(head, key, None, is_id)
+        in_force = (
+            current.get(key)
+            if current is not None
+            else canonical
+            if canonical in frame.columns
+            else None
         )
+        if _column_parts(pending) == _column_parts(in_force):
+            continue
+        now = _pending_field_values(current_head, key, in_force, is_id)
         after = _pending_field_values(head, key, pending, is_id)
         if now.equals(after):
             # Another spelling of the same values — a composite Trial ID the
@@ -16875,6 +17466,11 @@ def pending_value_changes(
     return rows
 
 
+def _column_parts(column: object) -> list[str]:
+    """A mapped field's columns, as text; none for an unmapped one."""
+    return [str(c) for c in trial_mapping_columns(column)] if column else []
+
+
 def _pending_keys(frame: pd.DataFrame, schema: dict, fields: tuple) -> pd.DataFrame:
     """``frame``'s id columns as the pending mapping would build them."""
     return pd.DataFrame(
@@ -16886,6 +17482,7 @@ def _pending_keys(frame: pd.DataFrame, schema: dict, fields: tuple) -> pd.DataFr
 
 
 def _current_keys(frame: pd.DataFrame, fields: tuple) -> pd.DataFrame:
+    """``frame``'s id columns as it holds them, in its canonical columns."""
     canon = {key: column for key, column, _ in _PREVIEW_CHANGE_FIELDS}
     return pd.DataFrame(
         {
@@ -16896,6 +17493,70 @@ def _current_keys(frame: pd.DataFrame, fields: tuple) -> pd.DataFrame:
             )
             for key in fields
         }
+    )
+
+
+_TRIAL_FIELDS = ("participant", "trial")
+_SCREEN_FIELDS = (*_TRIAL_FIELDS, "screen_id")
+
+
+class _CensusKeys(NamedTuple):
+    """One side of a census: the readings' keys, row by row."""
+
+    trials: pd.DataFrame
+    #: The keys with each row's screen, for data with screens.
+    screens: pd.DataFrame | None
+    #: The Trial IDs the word boxes carry, when the readings are fixations.
+    boxes: set | None
+
+
+def _reading_table(frames: dict) -> tuple[pd.DataFrame | None, str]:
+    """The table the readings are counted in — the fixations, else the words."""
+    for table in ("fixations", "words"):
+        frame = frames.get(table)
+        if isinstance(frame, pd.DataFrame) and not frame.empty:
+            return frame, table
+    return None, ""
+
+
+def _census_keys(frames: dict) -> _CensusKeys | None:
+    """The keys normalized frames hold, in their canonical columns."""
+    reading, table = _reading_table(frames)
+    if reading is None:
+        return None
+    words = frames.get("words")
+    boxes = (
+        set(words["trial_id"].astype(str))
+        if table == "fixations"
+        and isinstance(words, pd.DataFrame)
+        and not words.empty
+        and "trial_id" in words.columns
+        else None
+    )
+    return _CensusKeys(
+        _current_keys(reading, _TRIAL_FIELDS),
+        _current_keys(reading, _SCREEN_FIELDS)
+        if "screen_id" in reading.columns
+        else None,
+        boxes,
+    )
+
+
+def _pending_census_keys(frames: dict, pending: dict, now: _CensusKeys) -> _CensusKeys:
+    """The keys the pending mapping builds over the frames ``now`` was read
+    from."""
+    reading, table = _reading_table(frames)
+    assert reading is not None
+    schema = pending.get(table) or {}
+    word_schema = pending.get("words") or {}
+    return _CensusKeys(
+        _pending_keys(reading, schema, _TRIAL_FIELDS),
+        _pending_keys(reading, schema, _SCREEN_FIELDS)
+        if schema.get("screen_id")
+        else None,
+        set(_pending_keys(frames["words"], word_schema, ("trial",))["trial"])
+        if now.boxes is not None and word_schema
+        else now.boxes,
     )
 
 
@@ -16911,70 +17572,67 @@ def _c_pending_census(
 
 
 def pending_census(frames: dict, pending: dict, metadata: dict) -> list[dict]:
-    """Counts before and after a pending remap — ``{"what", "now", "after"}``.
-
-    Trials (and screens, where the data has them) as the mapping would split
-    them, and whether what hangs off those ids still finds them: the word boxes
-    the fixations' trials point at, and an attached participant or trial table.
-    Reads every row, which is why the editor runs it only on request.
+    """Counts before and after a pending remap of stored frames —
+    ``{"what", "now", "after"}`` (`census_rows`), the pending mapping's keys
+    built over the frames' own columns. Reads every row, which is why the
+    editor runs it only on request.
     """
-    rows: list[dict] = []
-    fix = frames.get("fixations")
-    words = frames.get("words")
-    reading = fix if isinstance(fix, pd.DataFrame) and not fix.empty else words
-    if not isinstance(reading, pd.DataFrame) or reading.empty:
-        return rows
-    table = "fixations" if reading is fix else "words"
-    schema = pending.get(table) or {}
-    trial_fields = ("participant", "trial")
-    now = _current_keys(reading, trial_fields)
-    after = _pending_keys(reading, schema, trial_fields)
-    rows.append(
+    now = _census_keys(frames)
+    if now is None:
+        return []
+    return census_rows(now, _pending_census_keys(frames, pending, now), metadata)
+
+
+def census_rows(now: _CensusKeys, after: _CensusKeys, metadata: dict) -> list[dict]:
+    """Counts before and after a remap — ``{"what", "now", "after"}``.
+
+    Trials (and screens, where the data has them) as each side splits them,
+    and whether what hangs off those ids still finds them: the word boxes the
+    fixations' trials point at, and an attached participant or trial table.
+    """
+    rows: list[dict] = [
         {
             "what": "Trials",
-            "now": len(now.drop_duplicates()),
-            "after": len(after.drop_duplicates()),
+            "now": len(now.trials.drop_duplicates()),
+            "after": len(after.trials.drop_duplicates()),
         }
-    )
-    if "screen_id" in reading.columns or schema.get("screen_id"):
-        screen_fields = (*trial_fields, "screen_id")
+    ]
+    if now.screens is not None or after.screens is not None:
         rows.append(
             {
                 "what": "Screens",
-                "now": len(_current_keys(reading, screen_fields).drop_duplicates())
-                if "screen_id" in reading.columns
-                else len(now.drop_duplicates()),
-                "after": len(
-                    _pending_keys(reading, schema, screen_fields).drop_duplicates()
-                ),
+                "now": len(_screen_keys(now).drop_duplicates()),
+                "after": len(_screen_keys(after).drop_duplicates()),
             }
         )
-    if (
-        table == "fixations"
-        and isinstance(words, pd.DataFrame)
-        and not words.empty
-        and "trial_id" in words.columns
-    ):
-        word_schema = pending.get("words") or {}
-        trials_now = set(now["trial"])
-        boxes_now = set(words["trial_id"].astype(str))
-        trials_after = set(after["trial"])
-        boxes_after = (
-            set(_pending_keys(words, word_schema, ("trial",))["trial"])
-            if word_schema
-            else boxes_now
-        )
+    if now.boxes is not None:
+        trials_now, trials_after = set(now.trials["trial"]), set(after.trials["trial"])
+        boxes_after = now.boxes if after.boxes is None else after.boxes
         rows.append(
             {
                 "what": "Trials with word boxes",
-                "now": f"{len(trials_now & boxes_now)} of {len(trials_now)}",
+                "now": f"{len(trials_now & now.boxes)} of {len(trials_now)}",
                 "after": f"{len(trials_after & boxes_after)} of {len(trials_after)}",
             }
         )
+    return rows + _metadata_census_rows(now, after, metadata)
+
+
+def _screen_keys(keys: _CensusKeys) -> pd.DataFrame:
+    """A side's screen keys; its trials, for data without screens."""
+    return keys.trials if keys.screens is None else keys.screens
+
+
+def _metadata_census_rows(
+    now: _CensusKeys, after: _CensusKeys, metadata: dict
+) -> list[dict]:
+    """Whether an attached participant or trial table still finds the readers
+    and trials."""
+    rows = []
     readers = metadata.get("participants")
     if isinstance(readers, pd.DataFrame) and "participant_id" in readers.columns:
         known = set(readers["participant_id"].astype(str))
-        before, later = set(now["participant"]), set(after["participant"])
+        before, later = set(now.trials["participant"]), set(after.trials["participant"])
         rows.append(
             {
                 "what": "Participants in the participant table",
@@ -16988,8 +17646,8 @@ def pending_census(frames: dict, pending: dict, metadata: dict) -> list[dict]:
         cols = ["participant", "trial"] if by_reader else ["trial"]
         table_cols = ["participant_id", "trial_id"] if by_reader else ["trial_id"]
         known = set(map(tuple, trials[table_cols].astype(str).to_numpy()))
-        before = set(map(tuple, now[cols].to_numpy()))
-        later = set(map(tuple, after[cols].to_numpy()))
+        before = set(map(tuple, now.trials[cols].to_numpy()))
+        later = set(map(tuple, after.trials[cols].to_numpy()))
         rows.append(
             {
                 "what": "Trials in the trial table",
@@ -17006,7 +17664,14 @@ _PREVIEW_CENSUS_KEY = "_remap_preview_census"
 
 
 def remap_reading_changes(frames, pending, annotations) -> pd.DataFrame:
-    """Distinct current and proposed reading keys, including merges, splits and unmatched notes."""
+    """Distinct current and proposed reading keys of stored frames, including
+    merges, splits and unmatched notes (`reading_changes`)."""
+    return reading_changes(_reading_pairs(frames, pending), annotations)
+
+
+def _reading_pairs(frames: dict, pending: dict) -> pd.DataFrame:
+    """Each stored frame's reading keys now and under the pending mapping, row
+    by row — ``old_``/``new_`` participant and trial — once per pair."""
     transitions = []
     for kind, frame in frames.items():
         if (
@@ -17015,26 +17680,93 @@ def remap_reading_changes(frames, pending, annotations) -> pd.DataFrame:
             or not {"participant_id", "trial_id"} <= set(frame)
         ):
             continue
-        fields = ("participant", "trial")
-        old = _current_keys(frame, fields).reset_index(drop=True)
+        old = _current_keys(frame, _TRIAL_FIELDS).reset_index(drop=True)
         schema = {
             "participant": "participant_id",
             "trial": "trial_id",
             **(pending.get(kind) or {}),
         }
-        new = _pending_keys(frame, schema, fields).reset_index(drop=True)
+        new = _pending_keys(frame, schema, _TRIAL_FIELDS).reset_index(drop=True)
         transitions.append(
             pd.concat(
                 [old.add_prefix("old_"), new.add_prefix("new_")], axis=1
             ).drop_duplicates()
         )
+    return _distinct_pairs(transitions)
+
+
+def _distinct_pairs(transitions: list[pd.DataFrame]) -> pd.DataFrame:
     if not transitions:
         return pd.DataFrame()
-    pairs = pd.concat(transitions, ignore_index=True).drop_duplicates()
+    return pd.concat(transitions, ignore_index=True).drop_duplicates()
+
+
+@st.cache_data(show_spinner=False, max_entries=8)
+def _c_reading_pairs(_frames: dict, key: str) -> pd.DataFrame:
+    """``_reading_pairs``, cached on ``key``: the mapping and the frames'
+    fingerprints, as JSON."""
+    return _reading_pairs(_frames, json.loads(key)["pending"])
+
+
+def reading_keys(converted: Converted) -> dict[str, pd.DataFrame]:
+    """A conversion's reading keys, row by row, by table: the fixations' and
+    the raw gaze's — the words' only without fixations, since a Words table
+    shared by the readings repeats its rows once per reader."""
+    reading = "words" if converted.fixations.empty else "fixations"
+    return {
+        kind: _current_keys(frame, _TRIAL_FIELDS)
+        for kind in (reading, "raw_gaze")
+        if {"participant_id", "trial_id"} <= set(frame := getattr(converted, kind))
+    }
+
+
+def converted_reading_pairs(
+    now: Mapping[str, pd.DataFrame],
+    after: Converted,
+    unchanged: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """The reading keys of two conversions of the same files, row by row —
+    ``now``'s (`reading_keys`) and ``after``'s: a row normalization keeps
+    carries its read row's label in both — and the readings of ``unchanged``,
+    a table both convert alike, each paired with itself. A reading whose every
+    row the edited mapping leaves out pairs with no key (``NaN``); a row only
+    the edited mapping keeps has no pair."""
+    transitions = [
+        old.add_prefix("old_")
+        .join(_current_keys(new, _TRIAL_FIELDS).add_prefix("new_"), how="left")
+        .drop_duplicates()
+        for kind, old in now.items()
+        if {"participant_id", "trial_id"} <= set(new := getattr(after, kind))
+    ]
+    if unchanged is not None and {"participant_id", "trial_id"} <= set(unchanged):
+        held = distinct_key_codes(unchanged)[1].to_frame(index=False)
+        held.columns = ["participant", "trial"]
+        transitions.append(
+            pd.concat([held.add_prefix("old_"), held.add_prefix("new_")], axis=1)
+        )
+    pairs = _distinct_pairs(transitions)
+    if pairs.empty:
+        return pairs
+    # A reading some of whose rows are kept keeps its reading.
+    left_out = pairs["new_participant"].isna() | pairs["new_trial"].isna()
+    kept = pd.MultiIndex.from_frame(
+        pairs.loc[~left_out, ["old_participant", "old_trial"]]
+    )
+    old = pd.MultiIndex.from_frame(pairs[["old_participant", "old_trial"]])
+    return pairs[~(left_out & old.isin(kept))].reset_index(drop=True)
+
+
+def reading_changes(pairs: pd.DataFrame, annotations: dict) -> pd.DataFrame:
+    """The reading keys a remap renames, splits or merges — from the distinct
+    ``old_``/``new_`` key pairs — with the annotations whose reading no key
+    keeps."""
+    if pairs.empty:
+        return pd.DataFrame()
     old_cols, new_cols = (
         ["old_participant", "old_trial"],
         ["new_participant", "new_trial"],
     )
+    pairs = pairs[[*old_cols, *new_cols]]
     outs = pairs.groupby(old_cols).size()
     ins = pairs.groupby(new_cols).size()
     remaining = set(ins.index)
@@ -17048,6 +17780,10 @@ def remap_reading_changes(frames, pending, annotations) -> pd.DataFrame:
     changes = []
     for p, t, new_p, new_t in pairs.itertuples(index=False, name=None):
         old, new = (p, t), (new_p, new_t)
+        if pd.isna(new_p) or pd.isna(new_t):
+            # Every row of the reading is left out (`converted_reading_pairs`).
+            changes.append([p, t, "", "", "Left out", "\n".join(notes.get(old, []))])
+            continue
         split, merged = outs[old] > 1, ins[new] > 1
         if old != new or split or merged:
             kind = (
@@ -17075,18 +17811,18 @@ def _render_pending_change_preview(name: str, stored: dict, pending: dict) -> No
     stored table's id or coordinate mapping differs from what is saved: a few
     rows of now → after (`pending_value_changes`), and on request the counts and
     joins (`pending_census`), which read every row.
+
+    A dataset that kept a copy of its files is previewed over them: a few
+    rows through the mapping in force and through the pending one, both in the
+    files' own names, and the counts from the dataset converted under each
+    (`_kept_census`). One stored without a copy is previewed over its stored
+    frames' canonical columns.
     """
-    names_by_table = stored.get("column_names") or {}
-    changes = []
-    for table in ("fixations", "words", "raw_gaze"):
-        frame = stored.get(table)
-        schema = pending.get(table)
-        if not isinstance(frame, pd.DataFrame) or frame.empty or not schema:
-            continue
-        for row in pending_value_changes(frame, schema):
-            changes.append((table, row))
+    kept = kept_upload(stored)
+    names_by_table = (stored.get("column_names") or {}) if kept is None else {}
+    changes = _pending_changes(name, stored, pending)
     if not changes:
-        st.session_state.pop(_PREVIEW_CENSUS_KEY, None)
+        _forget_counts()
         return
     box = st.container(border=True, key=f"remap_preview_{name}")
     box.markdown(f"**{ICONS['preview']} What Save changes will do**")
@@ -17108,8 +17844,10 @@ def _render_pending_change_preview(name: str, stored: dict, pending: dict) -> No
             f"from {source}: {pairs}"
         )
     box.markdown("\n".join(lines))
-    signature = _editor_signature(pending, {})
+    signature = _editor_signature(pending, {}, aggregate=_aggregating(name, stored))
     if st.session_state.get(_PREVIEW_CENSUS_KEY) != signature:
+        # What the last count made is another mapping's.
+        _forget_counts()
         box.button(
             f"{ICONS['search']} Count trials and check joins",
             key=f"remap_preview_census_{name}",
@@ -17121,31 +17859,10 @@ def _render_pending_change_preview(name: str, stored: dict, pending: dict) -> No
             "still find them. Reads every row.",
         )
         return
-    from scanpath_studio import metadata as md
-
-    frames = {
-        table: stored.get(table)
-        for table in ("words", "fixations")
-        if isinstance(stored.get(table), pd.DataFrame)
-    }
-    participant_table = st.session_state.get(md.SESSION_KEY)
-    trial_table = st.session_state.get(md.TRIAL_SESSION_KEY)
-    metadata = {
-        "participants": getattr(participant_table, "frame", None),
-        "trials": getattr(trial_table, "frame", None),
-    }
-    census = _c_pending_census(
-        frames,
-        metadata,
-        json.dumps(pending, sort_keys=True, default=str),
-        (
-            *(frame_fingerprint(f) for f in frames.values()),
-            *(
-                frame_fingerprint(f) if isinstance(f, pd.DataFrame) else None
-                for f in metadata.values()
-            ),
-        ),
-    )
+    counted = _preview_census(name, stored, kept, pending, box)
+    if counted is None:
+        return
+    census, pairs = counted
     box.dataframe(
         pd.DataFrame(
             [
@@ -17164,16 +17881,287 @@ def _render_pending_change_preview(name: str, stored: dict, pending: dict) -> No
         )
     from .annotations import store_for
 
-    affected = remap_reading_changes(
-        {**frames, "raw_gaze": stored.get("raw_gaze")},
-        pending,
-        store_for(st.session_state, name),
-    )
+    affected = reading_changes(pairs, store_for(st.session_state, name))
     if not affected.empty:
         box.caption(
             "Reading IDs after saving this mapping. Existing annotations stay under their original keys."
         )
         box.dataframe(affected, hide_index=True)
+
+
+def _pending_changes(name: str, stored: dict, pending: dict) -> list[tuple[str, dict]]:
+    """``(table, row)`` for each id or coordinate the pending mapping reads
+    differently (`pending_value_changes`): over the first rows of the files
+    read for each mapping, for a dataset that kept a copy of them; else over
+    its stored frames."""
+    kept = kept_upload(stored)
+    current = None if kept is None else stored.get("schemas") or {}
+    changes = []
+    with _copy_card(
+        "remap_kept_heads_preview",
+        f"Reading the files {_dataset_label(name)} was added from",
+    ):
+        uploaded = _kept_frames(name, stored)
+        for table in ("fixations", "words", "raw_gaze"):
+            frame = uploaded[table][0] if table in uploaded else stored.get(table)
+            schema = pending.get(table)
+            if not isinstance(frame, pd.DataFrame) or frame.empty or not schema:
+                continue
+            in_force = None if current is None else current.get(table) or {}
+            changes.extend(
+                (table, row)
+                for row in pending_value_changes(
+                    frame,
+                    schema,
+                    current=in_force,
+                    current_frame=_kept_frame_in_force(
+                        kept, TableKind(table), in_force
+                    ),
+                )
+            )
+    return changes
+
+
+def _preview_census(
+    name: str,
+    stored: dict,
+    kept: KeptUpload | None,
+    pending: dict,
+    box: DeltaGenerator,
+) -> tuple[list[dict], pd.DataFrame] | None:
+    """The counts and reading key pairs the preview shows on request, against
+    the participant and trial tables attached — ``None`` once ``box`` says why
+    the mapping cannot make them."""
+    from scanpath_studio import metadata as md
+
+    participant_table = st.session_state.get(md.SESSION_KEY)
+    trial_table = st.session_state.get(md.TRIAL_SESSION_KEY)
+    metadata = {
+        "participants": getattr(participant_table, "frame", None),
+        "trials": getattr(trial_table, "frame", None),
+    }
+    # Held run after run and never written into (joining or replacing a table
+    # makes a new frame), so the census key hashes each once, not every rerun.
+    vouch_for_frames(tuple(metadata.values()))
+    try:
+        if kept is None:
+            return _stored_census(stored, pending, metadata)
+        with _copy_card(
+            "remap_kept_census",
+            "Counting trials and checking joins",
+            slot=box.empty(),
+        ):
+            return _kept_census(name, stored, kept, pending, metadata)
+    except _UnreadableCopy as exc:  # an unreadable copy never costs the dataset
+        _drop_unreadable_copy(name, stored, exc)
+        return None
+    except Exception as exc:  # a mapping the data does not fit, said in place
+        from scanpath_studio.app import mapping_failure_problem
+
+        box.error(mapping_failure_problem(exc), icon=ICONS["error"])
+        return None
+
+
+def _kept_frame_in_force(
+    kept: KeptUpload | None, kind: TableKind, schema: dict | None
+) -> pd.DataFrame | None:
+    """The first rows of ``kind``'s files read for the mapping in force, when
+    the dataset kept a copy of them: the editor's own read is for the edited
+    mapping, which may not read the columns in force."""
+    table = kept.tables.get(kind) if kept is not None else None
+    if table is None or not schema:
+        return None
+    return _kept_head(table, kind, schema).frame
+
+
+def _stored_census(
+    stored: dict, pending: dict, metadata: dict
+) -> tuple[list[dict], pd.DataFrame]:
+    """The census (`pending_census`) and the reading key pairs
+    (`_reading_pairs`) of a dataset stored without a copy of its files, over
+    its stored frames — both cached, since the preview reruns with the page."""
+    frames = {
+        table: frame
+        for table in ("words", "fixations")
+        if isinstance(frame := stored.get(table), pd.DataFrame)
+    }
+    pending_json = json.dumps(pending, sort_keys=True, default=str)
+    census = _c_pending_census(
+        frames,
+        metadata,
+        pending_json,
+        tuple(
+            frame_fingerprint(f) if isinstance(f, pd.DataFrame) else None
+            for f in (*frames.values(), *metadata.values())
+        ),
+    )
+    readings = {**frames, "raw_gaze": stored.get("raw_gaze")}
+    pairs = _c_reading_pairs(
+        readings,
+        json.dumps(
+            {
+                "pending": pending,
+                "frames": [
+                    frame_fingerprint(f) if isinstance(f, pd.DataFrame) else None
+                    for f in readings.values()
+                ],
+            },
+            sort_keys=True,
+            default=str,
+        ),
+    )
+    return census, pairs
+
+
+def _kept_census(
+    name: str, stored: dict, kept: KeptUpload, pending: dict, metadata: dict
+) -> tuple[list[dict], pd.DataFrame]:
+    """The census and the reading key pairs of a dataset that kept a copy of
+    its files, from the dataset converted from it under the edited mapping:
+    its counts against the stored frames', and its readings row by row against
+    the copy converted under the mapping in force (`converted_reading_pairs`)
+    — so a repeated reading's suffix, a participant the app made up and a Words
+    table shared by the readings count as ✅ Save changes would make them.
+    Kept while its inputs hold, since the preview reruns with the page.
+    Raises `_UnreadableCopy` for a copy that does not read, and what the
+    conversion raises.
+
+    The mapping in force is converted again rather than paired from the
+    stored frames: the recovery cache stores those without their row labels,
+    and the pairs go row by row. Only that conversion's reading keys are kept
+    (`_kept_keys_in_force`), and they are taken before the edited mapping's
+    conversion is made, so the two are never held at once. Raw gaze the edit
+    maps as saved is in neither (`_gaze_as_stored`): its readings pair with
+    themselves."""
+    schemas = stored.get("schemas") or {}
+    edited = _edited_schemas(stored, pending)
+    after_kept = kept.with_aggregate(aggregate=_aggregating(name, stored))
+
+    def build() -> tuple[list[dict], pd.DataFrame]:
+        read = _copy_reader()
+        in_force = _kept_keys_in_force(stored, kept, edited, read)
+        after = _kept_conversion(stored, after_kept, edited, read)
+        now_keys, after_keys = _census_keys(stored), _census_keys(after._asdict())
+        census = (
+            census_rows(now_keys, after_keys, metadata)
+            if now_keys is not None and after_keys is not None
+            else []
+        )
+        unchanged = after.raw_gaze if _gaze_as_stored(stored, kept, edited) else None
+        return census, converted_reading_pairs(in_force, after, unchanged)
+
+    frames = [stored.get(t) for t in ("words", "fixations", "raw_gaze")]
+    return frame_cache(
+        _KEPT_CENSUS_SLOT,
+        (
+            kept.signature(),
+            after_kept.signature(),
+            hashable_key(schemas),
+            hashable_key(edited),
+            tuple(
+                frame_fingerprint(f) if isinstance(f, pd.DataFrame) else None
+                for f in (*frames, *metadata.values())
+            ),
+        ),
+        build,
+    )
+
+
+def _kept_conversion(
+    stored: dict,
+    kept: KeptUpload,
+    schemas: dict,
+    read: Callable[[KeptTable, TableKind, dict], SourceTable] | None = None,
+) -> Converted:
+    """The dataset converted from its copy under the edited mapping
+    ``schemas`` (`_converted_copy`), kept while the editor is open: the one
+    ✅ Save changes stores."""
+    return frame_cache(
+        _KEPT_PREVIEW_SLOT,
+        (kept.signature(), hashable_key(schemas)),
+        lambda: _converted_copy(stored, kept, schemas, read or _copy_reader()),
+    )
+
+
+def _kept_keys_in_force(
+    stored: dict,
+    kept: KeptUpload,
+    edited: dict,
+    read: Callable[[KeptTable, TableKind, dict], SourceTable],
+) -> dict[str, pd.DataFrame]:
+    """The reading keys (`reading_keys`) of the dataset converted from its
+    copy under the mapping in force — but raw gaze the ``edited`` mapping maps
+    as saved (`_gaze_as_stored`) — kept while the editor is open; the
+    conversion itself goes once they are taken."""
+    schemas = stored.get("schemas") or {}
+    as_stored = _gaze_as_stored(stored, kept, edited)
+    reading = {k: s for k, s in schemas.items() if not (as_stored and k == "raw_gaze")}
+    return frame_cache(
+        _KEPT_KEYS_SLOT,
+        (kept.signature(), hashable_key(reading)),
+        lambda: reading_keys(convert(read_kept(kept, reading, read=read), reading)),
+    )
+
+
+def _gaze_as_stored(stored: dict, kept: KeptUpload, schemas: dict) -> bool:
+    """Whether converting ``kept`` under ``schemas`` gives the raw gaze
+    ``stored`` holds: the copy's own raw gaze, mapped as saved. Its conversion
+    reads no other table (`source_tables.convert_raw_gaze`), so that raw gaze
+    is kept, neither read nor converted again."""
+    held = stored.get("raw_gaze")
+    return (
+        TableKind.RAW_GAZE in kept.tables
+        and isinstance(held, pd.DataFrame)
+        and not held.empty
+        and schemas.get("raw_gaze") == (stored.get("schemas") or {}).get("raw_gaze")
+    )
+
+
+def _converted_copy(
+    stored: dict,
+    kept: KeptUpload,
+    schemas: dict,
+    read: Callable[[KeptTable, TableKind, dict], SourceTable],
+    added: Mapping[TableKind, SourceTable] | None = None,
+) -> Converted:
+    """``kept``, with any tables ``added``, converted under ``schemas`` the way
+    ➕ Add dataset converts an upload, with the tables converted
+    (`Converted.sources`). Raw gaze mapped as saved is the stored one
+    (`_gaze_as_stored`), neither read nor converted. Raises `_UnreadableCopy`
+    for a copy that does not read, and what the conversion raises."""
+    as_stored = _gaze_as_stored(stored, kept, schemas)
+    reading = {k: s for k, s in schemas.items() if not (as_stored and k == "raw_gaze")}
+    tables = {**read_kept(kept, reading, read=read).tables, **(added or {})}
+    sources = SourceTables(tables, aggregate_char_boxes=kept.aggregate_char_boxes)
+    result = convert(sources, reading)._replace(sources=sources.without_rows())
+    if not as_stored:
+        return result
+    names = (stored.get("column_names") or {}).get("raw_gaze")
+    return result._replace(
+        raw_gaze=stored["raw_gaze"],
+        names={**result.names, "raw_gaze": ColumnNames.from_payload(names)},
+    )
+
+
+def _with_gaze_as_stored(entry: dict, stored: dict) -> dict:
+    """``entry`` with what ``stored`` records of its raw gaze, for raw gaze the
+    edit maps as saved, which is not read again (`_converted_copy`): the
+    columns it left out, and those of its mapping derived from text."""
+    mapping = (stored.get("schemas") or {}).get("raw_gaze") or {}
+    mapped = {str(c) for v in mapping.values() if v for c in trial_mapping_columns(v)}
+    derived = (stored.get("source_recipe") or {}).get("derived") or []
+    recipe = entry["source_recipe"]
+    return {
+        **entry,
+        "dropped_columns": {
+            **entry["dropped_columns"],
+            "raw_gaze": (stored.get("dropped_columns") or {}).get("raw_gaze", []),
+        },
+        "source_recipe": {
+            **recipe,
+            "derived": sorted({*recipe["derived"], *mapped.intersection(derived)}),
+        },
+    }
 
 
 #: ✏️ Edit dataset's own widget namespace — ``remap_<dataset>_…``: every
@@ -17215,6 +18203,57 @@ def discard_editor_widgets() -> None:
         session[TOUCHED_FIELDS_KEY] = {
             key for key in touched if not str(key).startswith(EDITOR_WIDGET_PREFIX)
         }
+    # What the editor read and made from a dataset's copy of its files goes
+    # with it.
+    forget_kept_reads()
+    forget_frame_cache(_KEPT_KEYS_SLOT)
+    forget_frame_cache(_KEPT_ESTIMATE_SLOT)
+
+
+def _render_mapping_source_note(name: str, stored: dict) -> None:
+    """Say where the editor's columns come from: a MultiplEYE session set, the
+    copy of the files the dataset was added from, or only the columns kept
+    when it was added — and why, when a copy could not be read."""
+    if is_multipleye_entry(stored):
+        st.caption(
+            "These tables were created from a MultiplEYE session set. Changes here "
+            "apply within the app. Code copied from Share → Code reloads the original"
+            " session set."
+        )
+    elif (kept := kept_upload(stored)) is not None:
+        from scanpath_studio.persistence import copy_unsaved
+
+        if kept.missing_files():
+            # Removed from the cache folder since (by another session sharing
+            # it, say): said now, before a field draws from a read of them.
+            _drop_unreadable_copy(name, stored, None)
+        st.caption(
+            "Choose which columns contain the IDs, positions and other values the app"
+            " needs. Every column of the files the dataset was added from is "
+            "available, including those not kept then: the app keeps a copy of "
+            "those files with the dataset, which never leaves the app."
+            + (
+                " The copy could not be saved, so it lasts until the page is reloaded."
+                if copy_unsaved(kept)
+                else ""
+            )
+        )
+    else:
+        unreadable = st.session_state.get(_KEPT_UNREADABLE_KEY)
+        if isinstance(unreadable, tuple) and unreadable[0] == name:
+            st.warning(unreadable[1], icon=ICONS["warning"])
+        elif _copy_set_aside(name, st.session_state["_datasets"].get(name) or {}):
+            st.warning(
+                "The copy of the files this dataset was added from could not be "
+                "read earlier, so until the page is reloaded the dataset is edited "
+                f"from the columns it kept. {_SET_ASIDE_SAVE}",
+                icon=ICONS["warning"],
+            )
+        st.caption(
+            "Choose which columns contain the IDs, positions and other values the app"
+            " needs. Only columns kept during import are available. To use a column "
+            "that is missing, remove the dataset and add it again from its files."
+        )
 
 
 def _render_remap_editor(
@@ -17233,6 +18272,7 @@ def _render_remap_editor(
     editor's own numbered part, so this function draws mapping and nothing
     else. Without a host the setup renders here, under a ``##### `` heading
     after a rule."""
+    stored = _editor_entry(name, stored)
     if _REMAP_BASELINE_KEY not in st.session_state:
         # A fresh edit (the baseline is captured at the end of its first
         # render): start every field from the saved dataset, whatever an
@@ -17245,18 +18285,7 @@ def _render_remap_editor(
         st.info(
             f"Editing **{md_literal(_dataset_label(name))}**. Its mapping and saved tables are below."
         )
-    if is_multipleye_entry(stored):
-        st.caption(
-            "These tables were created from a MultiplEYE session set. Changes here "
-            "apply within the app. Code copied from Share → Code reloads the original"
-            " session set."
-        )
-    else:
-        st.caption(
-            "Choose which columns contain the IDs, positions and other values the app"
-            " needs. Only columns kept during import are available. To use a column "
-            "that is missing, remove the dataset and add it again from its files."
-        )
+    _render_mapping_source_note(name, stored)
     # The same wide option lists the add-dataset screen gets — this is
     # the same mapping, in the same shape.
     st.markdown(mapping_menu_css(), unsafe_allow_html=True)
@@ -17312,7 +18341,7 @@ def _render_remap_editor(
         key_prefix=f"edit_{name}",
         initial=initial_setup,
         publish=False,
-        estimate=partial(_pending_canvas_estimate, stored, pending, added or {}),
+        estimate=partial(_editor_canvas_estimate, name, stored, pending, added or {}),
     )
     st.session_state["_remap_pending_setup"] = setup.to_dict()
     # Is there anything to lose by leaving? A table uploaded here is
@@ -17322,7 +18351,9 @@ def _render_remap_editor(
     # untouched editor read as clean: the seeds the pickers start from are not
     # always spelled the way the saved schema is, and the question ✕ Cancel asks
     # is "did you change anything", not "does this differ from disk".
-    signature = _editor_signature(pending, setup.to_dict())
+    signature = _editor_signature(
+        pending, setup.to_dict(), aggregate=_aggregating(name, stored)
+    )
     baseline = st.session_state.get(_REMAP_BASELINE_KEY)
     if baseline is None:
         st.session_state[_REMAP_BASELINE_KEY] = baseline = signature
@@ -17342,8 +18373,11 @@ def _render_remap_editor(
             f"{ICONS['warning']} {plural(len(flat), 'column')} dropped at import"
         ):
             st.caption(
-                "These columns were not kept when the dataset was added. Add the "
-                "dataset again to keep them."
+                "These columns were not kept when the dataset was added. Map one "
+                "above to use it."
+                if kept_upload(stored) is not None
+                else "These columns were not kept when the dataset was added. Add "
+                "the dataset again to keep them."
             )
             st.dataframe(
                 pd.DataFrame({"Dropped column": flat}),
@@ -17369,8 +18403,11 @@ _REMAP_DIRTY_KEY = "_remap_dirty"
 EDITOR_NAME_FIELD_KEY = "dataset_editor_name"
 
 
-def _editor_signature(pending: dict, setup_payload: dict) -> str:
-    """A stable, comparable rendering of everything ✅ Save changes would save.
+def _editor_signature(
+    pending: dict, setup_payload: dict, *, aggregate: bool = False
+) -> str:
+    """A stable, comparable rendering of everything ✅ Save changes would save:
+    the mapping, the setup and whether the character boxes are merged.
 
     JSON with sorted keys rather than the dicts themselves: a mapping value may
     be a string or a list (a composite trial id), and Streamlit hands those back
@@ -17378,7 +18415,9 @@ def _editor_signature(pending: dict, setup_payload: dict) -> str:
     nested structures is fragile about list-vs-tuple.
     """
     return json.dumps(
-        {"schemas": pending, "setup": setup_payload}, sort_keys=True, default=str
+        {"schemas": pending, "setup": setup_payload, "aggregate": aggregate},
+        sort_keys=True,
+        default=str,
     )
 
 
@@ -17585,13 +18624,13 @@ def _setup_file_mapping(
     pending: dict,
     stored: dict,
     *,
-    added=(),
+    from_files=(),
     box_formats: dict | None = None,
 ) -> tuple[dict, list[str]]:
     """The editor's pending mapping as the add screen's ``col_map_*`` keys, in
     the **dataset's own files'** column names, plus what the file cannot carry.
 
-    A table already in the dataset is mapped onto the stored frame's canonical
+    A table the editor maps over its stored frame is mapped onto canonical
     columns (``x``, ``duration_ms``); restated through its column-name map
     (`column_names.source_schema`) each becomes the file column it was read
     from — a seconds column by its own name (the add screen converts it again),
@@ -17599,9 +18638,9 @@ def _setup_file_mapping(
     edges as those edges. A column the app *made* (a text id from the trial id)
     is written unmapped, so the add screen makes it again. A field that cannot
     be traced back is left out — the add screen then detects it — and named in
-    the notes. A table being *added* is raw, so its mapping already speaks the
-    file's names; only its widget namespace (``…_add``) differs, and the file
-    uses the add screen's.
+    the notes. A table in ``from_files`` — being *added*, or kept as uploaded —
+    is mapped over its file, so its mapping already speaks the file's names;
+    the file uses the add screen's widget namespace either way.
     """
     from scanpath_studio.controls import (
         _HIDDEN_MAPPING_KEYS,
@@ -17612,7 +18651,19 @@ def _setup_file_mapping(
     box_formats = box_formats or {}
     names_by_table = stored.get("column_names") or {}
     recipe = stored.get("source_recipe") or {}
-    derived = {str(c) for c in recipe.get("derived") or ()}
+    # The columns made from the files' text: the recipe's, and for a table the
+    # dataset kept a copy of, any mapped column its files lack (the file name
+    # itself the add screen makes again).
+    kept = kept_upload(stored)
+    derived = {
+        *map(str, recipe.get("derived") or ()),
+        *(
+            column
+            for kind, table in (kept.tables.items() if kept else ())
+            for column in schema_source_columns(pending.get(kind) or {})
+            if column not in table.columns and column != SOURCE_FILE_COLUMN
+        ),
+    }
     specs = {table: spec for table, _label, spec, _canon in _REMAP_TABLES}
     mapping: dict = {}
     notes: list[str] = []
@@ -17621,7 +18672,7 @@ def _setup_file_mapping(
         if not isinstance(schema, dict):
             continue
         label = _SETUP_TABLE_NAMES[table]
-        if table in added:
+        if table in from_files:
             source: dict = dict(schema)
         else:
             names = ColumnNames.from_payload(names_by_table.get(table))
@@ -17695,27 +18746,34 @@ def _editor_setup_config(name: str) -> dict:
     from scanpath_studio import __version__
     from scanpath_studio.url_state import PLOT_CONFIG_SCHEMA
 
-    stored = (st.session_state.get("_datasets") or {}).get(name) or {}
+    stored = _editor_entry(
+        name, (st.session_state.get("_datasets") or {}).get(name) or {}
+    )
     added = set(st.session_state.get("_remap_added_tables") or ())
+    kept = kept_upload(stored)
+    from_files = added | {str(kind) for kind in (kept.tables if kept else ())}
     mapping, notes = _setup_file_mapping(
         st.session_state.get("_remap_pending_schemas") or {},
         stored,
-        added=added,
+        from_files=from_files,
         box_formats={
-            table: st.session_state.get(f"remap_{name}_{table}_add_box_format")
-            for table in added
+            table: st.session_state.get(
+                f"remap_{name}_{table}{'_add' if table in added else ''}_box_format"
+            )
+            for table in from_files
         },
     )
     setup = st.session_state.get("_remap_pending_setup")
     # The steps the dataset's files went through, so *Start from → A setup
-    # file* runs them again; a Words table being added goes by its own switch.
+    # file* runs them again; a Words table mapped over its file goes by the
+    # editor's switch.
     steps = [
         step
         for step in (stored.get("source_recipe") or {}).get("steps") or ()
-        if not ("words" in added and step == "aggregate_char_boxes")
+        if not ("words" in from_files and step == AGGREGATE_STEP)
     ]
-    if "words" in added and st.session_state.get(aggregate_key(name)):
-        steps.append("aggregate_char_boxes")
+    if "words" in from_files and _aggregating(name, stored):
+        steps.append(AGGREGATE_STEP)
     return {
         "schema": PLOT_CONFIG_SCHEMA,
         "app": {"name": "Scanpath Studio", "version": __version__},
@@ -17757,16 +18815,23 @@ def render_dataset_editor_footer(host) -> None:
         return
     name, _stored = active
     if st.session_state.pop(REMAP_SAVE_KEY, None) == name:
-        _apply_remap()
+        with _copy_card(
+            "remap_save",
+            f"Saving {_dataset_label(name)}",
+            slot=host.empty(),
+        ):
+            _apply_remap()
         st.rerun()
     problems = st.session_state.get("_remap_problems") or {}
     box = host.container()
     divider_host = box.container(key="wizard_footer_divider_edit")
     divider_host.divider()
     for table_key, messages in problems.items():
-        label = _TABLE_LABELS.get(table_key, table_key)
+        label = _TABLE_LABELS.get(table_key)
         for message in messages:
-            box.error(f"**{label}** — {message}", icon=ICONS["error"])
+            box.error(
+                f"**{label}** — {message}" if label else message, icon=ICONS["error"]
+            )
     row = box.container(key="wizard_footer_row_edit")
     save_col, apply_col, _rest = row.columns(
         _FOOTER_ROW_W, gap="small", vertical_alignment="center"

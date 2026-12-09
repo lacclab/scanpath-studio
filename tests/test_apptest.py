@@ -4082,7 +4082,7 @@ class TestGenericFilenamePowers:
         The derived table is reused until the table or the settings change."""
         import pandas as pd
 
-        from scanpath_studio import app, wizard
+        from scanpath_studio import app, source_tables
 
         gaze = pd.DataFrame(
             {
@@ -4100,13 +4100,13 @@ class TestGenericFilenamePowers:
             ),
         )
         calls = []
-        real = wizard.extract_columns_from_source_file
+        real = source_tables.extract_columns_from_source_file
 
         def counting(*args, **kwargs):
             calls.append(kwargs.get("column"))
             return real(*args, **kwargs)
 
-        monkeypatch.setattr(wizard, "extract_columns_from_source_file", counting)
+        monkeypatch.setattr(source_tables, "extract_columns_from_source_file", counting)
         at = _make_apptest()
         at.session_state["data_source_choice"] = app.UPLOAD_CHOICE
         at.session_state["_show_upload_wizard"] = True

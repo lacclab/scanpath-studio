@@ -27,6 +27,7 @@ from __future__ import annotations
 import difflib
 import json
 import logging
+import os
 import warnings
 import zipfile
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -156,6 +157,16 @@ from .plots import (  # noqa: E402
     split_scanpath_layers,
 )
 from .replay_frames import samples_in_fixation_window, timed_samples  # noqa: E402
+from .source_tables import (  # noqa: E402
+    KEPT_UPLOAD_KEY,
+    KeptFile,
+    KeptTable,
+    KeptUpload,
+    file_columns,
+    new_token,
+    pack_files,
+    read_as_text,
+)
 from .updates import UpdateCheck  # noqa: E402
 
 if TYPE_CHECKING:
@@ -886,7 +897,7 @@ def load_scanpath_data(
         words_df = _as_dataframe(
             words,
             "words",
-            plan_for=lambda header: _data.verbatim_text_plan(header, word_schema),
+            plan_for=_text_plan(TableKind.WORDS, word_schema),
             kind="words",
         )
         explicit = word_schema is not None
@@ -920,7 +931,7 @@ def load_scanpath_data(
         fixations_df = _as_dataframe(
             fixations,
             "fixations",
-            plan_for=lambda header: _data.identity_text_plan(header, fix_schema),
+            plan_for=_text_plan(TableKind.FIXATIONS, fix_schema),
             kind="fixations",
         )
         explicit = fix_schema is not None
@@ -1325,9 +1336,7 @@ def load_raw_gaze(
     frame = _as_dataframe(
         table,
         "raw gaze",
-        plan_for=lambda header: _data.identity_text_plan(
-            header, raw_gaze_schema, kind="raw_gaze"
-        ),
+        plan_for=_text_plan(TableKind.RAW_GAZE, raw_gaze_schema),
     )
     explicit = raw_gaze_schema is not None
     schema = raw_gaze_schema or _data.propose_raw_gaze_schema(frame)
@@ -5427,7 +5436,8 @@ def figure_code(
 def cache_status() -> dict:
     """Describe the recovery cache a local run keeps, without launching the app.
 
-    A local or desktop app stores completed uploaded datasets, column mappings, view
+    A local or desktop app stores completed uploaded datasets (with a compressed copy of
+    the files a dataset was added from, where it keeps one), column mappings, view
     settings, saved designs, metadata tables and annotations under your cache folder, so
     a refresh or a restart resumes where it left off. A hosted deployment, such as the
     online demo, keeps none. The same information is on the app's **Data Management**
@@ -5498,6 +5508,12 @@ def add_dataset(
     ``scanpath-studio`` and it is in the list, opened unless ``select=False``. An
     app already open shows it once its browser tab is reloaded. The same as
     ``scanpath-studio add``.
+
+    A copy of the files the tables were read from is saved in the cache with the
+    dataset, so ✏️ **Edit dataset** can read them again under another mapping,
+    every column included. It never leaves the app. A dataset with any table
+    given as a data frame, or with a ``trial_parts_manifest``, keeps no copy:
+    the editor then offers only the columns the dataset kept.
 
     It works for a local app only: the app on this computer, the desktop app, or a
     ``scanpath-studio run`` on this machine. A hosted app keeps no saved datasets.
@@ -5648,6 +5664,15 @@ def add_dataset(
         "dropped_columns": {},
         "setup": setup.to_dict(),
         "column_names": names,
+        **_kept_files(
+            {
+                TableKind.WORDS: (words, word_schema),
+                TableKind.FIXATIONS: (fixations, fix_schema),
+                TableKind.RAW_GAZE: (raw_gaze, raw_gaze_schema),
+            },
+            keep_columns,
+            trial_parts_manifest,
+        ),
     }
     _persistence.store_dataset(
         payload,
@@ -5660,6 +5685,72 @@ def add_dataset(
         drop_trial_metadata=drop_trial_metadata,
     )
     return str(name).strip()
+
+
+def _text_plan(
+    kind: TableKind, schema: dict | None
+) -> Callable[[Sequence[str]], _data.ReadPlan]:
+    """How this API reads ``kind``'s files for the caller's ``schema`` — the
+    one auto-detection proposes from the header without one: the word text
+    verbatim and the ids as text, as a copy of the files records them
+    (`_kept_files`)."""
+    if kind is TableKind.WORDS:
+        return lambda header: _data.verbatim_text_plan(header, schema)
+    return lambda header: _data.identity_text_plan(header, schema, kind=str(kind))
+
+
+def _kept_files(
+    tables: dict[TableKind, tuple[TablesLike | None, dict | None]],
+    keep_columns: Iterable[str] | None,
+    trial_parts_manifest: dict | None,
+) -> dict:
+    """``{KEPT_UPLOAD_KEY: copy}`` — a copy of the files `add_dataset` read
+    the tables from, by table with the caller's mapping, which ✏️ Edit dataset
+    reads again as the add read them, under an edited mapping — or ``{}`` when
+    a converted copy would not give the dataset: any table given as a data
+    frame, or the frames shaped by a trial parts manifest after
+    normalization."""
+    if trial_parts_manifest:
+        return {}
+    kept = {}
+    registries = {
+        TableKind.WORDS: _data.WORD_OPTIONAL_FIELDS,
+        TableKind.FIXATIONS: _data.FIX_OPTIONAL_FIELDS,
+    }
+    for kind, (table, schema) in tables.items():
+        if table is None:
+            continue
+        items = _data.expand_table_inputs(table)
+        if not all(isinstance(item, (str, os.PathLike)) for item in items):
+            return {}
+        read_kind = None if kind is TableKind.RAW_GAZE else str(kind)
+        files, headers = [], []
+        for item in items:
+            # Named as `data.read_tables` labels the file it reads, so reading
+            # the copy again tags its rows the same (`data.source_labels`).
+            file = KeptFile(
+                str(getattr(item, "name", str(item))), Path(item).read_bytes()
+            )
+            headers.append(file_columns((file,), read_kind))
+            # Compressed at once: the copy holds a fifth of the file or less.
+            files.extend(pack_files((file,)))
+        # What `load_scanpath_data` keeps; raw gaze keeps its own fields.
+        keep = (
+            _with_optional_fields(keep_columns, registries[kind])
+            if kind in registries
+            else None
+        )
+        kept[kind] = KeptTable(
+            token=new_token(),
+            columns=tuple(dict.fromkeys(c for header in headers for c in header)),
+            multi=True,
+            read_kind=read_kind,
+            keep=None if keep is None else frozenset(keep),
+            # What the read took as text, each file planned over its header.
+            as_text=read_as_text(map(_text_plan(kind, schema), headers)),
+            files=tuple(files),
+        )
+    return {KEPT_UPLOAD_KEY: KeptUpload(kept)} if kept else {}
 
 
 def _trial_metadata_payload(trial_metadata) -> dict | None:

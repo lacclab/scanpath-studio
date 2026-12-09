@@ -851,7 +851,7 @@ def source_schema(
 def stored_source_recipe(stored: Mapping) -> dict:
     """A stored dataset's ``source_recipe`` — how a script loads its files.
 
-    Written when the dataset is added (`wizard._source_recipe`) and kept
+    Written when the dataset is added (`source_tables.source_recipe`) and kept
     current by ✏️ Edit dataset; read by Share → Code
     (`code_snippet.upload_source`). A stored dataset with no recipe (one saved
     by an older version) gets one read off its stored mapping through its

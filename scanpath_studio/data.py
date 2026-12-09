@@ -1908,6 +1908,7 @@ def _read_by_extension(
     sep: str | None = None,
     file_columns: Sequence[str] | None = None,
     reopen: Callable[[], contextlib.AbstractContextManager] | None = None,
+    nrows: int | None = None,
 ) -> pd.DataFrame:
     """Dispatch a buffer/path to a pandas reader by its (lowercased) name.
 
@@ -1915,7 +1916,7 @@ def _read_by_extension(
     text table when the caller already knows them (a zip member, which cannot
     be peeked at); otherwise they are read off the header line. ``reopen``
     opens a fresh copy of a text stream that cannot be rewound
-    (:func:`_read_delimited`).
+    (:func:`_read_delimited`). ``nrows`` reads only the first rows.
 
     ``plan`` narrows the read to the columns normalization keeps and
     declares EyeLink's ``.`` missing in the numeric ones. Delimited text and
@@ -1934,9 +1935,14 @@ def _read_by_extension(
     (``load_onestop_server_bundle``, ``onestop_shard``)."""
     columns = list(plan.columns) if plan is not None and plan.columns else None
     if name.endswith(".parquet"):
+        if nrows is not None:
+            buf = _parquet_head(buf, nrows)
         return pd.read_parquet(buf, columns=columns)
     if name.endswith(".feather"):
+        if nrows is not None:
+            buf = _feather_head(buf, nrows)
         return pd.read_feather(buf, columns=columns)
+    # ``nrows`` stops a text or workbook parser too.
     if name.endswith((".xlsx", ".xls")):
         if not _is_workbook(buf):
             # EyeLink Data Viewer's "Excel" export is tab-separated text
@@ -1947,12 +1953,13 @@ def _read_by_extension(
                 plan,
                 file_columns=file_columns,
                 reopen=reopen,
+                nrows=nrows,
             )
         # First sheet.
         with pd.ExcelFile(buf, engine=EXCEL_ENGINE) as book:
             sheet = book.sheet_names[0]
             frame = pd.read_excel(
-                book, sheet_name=sheet, **_excel_na_kwargs(book, plan)
+                book, sheet_name=sheet, nrows=nrows, **_excel_na_kwargs(book, plan)
             )
             frame.attrs["source_worksheet"] = sheet
         return frame[[c for c in columns if c in frame.columns]] if columns else frame
@@ -1962,7 +1969,49 @@ def _read_by_extension(
         plan,
         file_columns=file_columns,
         reopen=reopen,
+        nrows=nrows,
     )
+
+
+def _parquet_head(buf, nrows: int) -> io.BytesIO:
+    """The first ``nrows`` rows of a Parquet file as a Parquet file of their
+    own, read off its first row group alone: `pd.read_parquet` reads them as it
+    reads the whole file."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    parquet = pq.ParquetFile(buf)
+    first = next(parquet.iter_batches(batch_size=nrows), None)
+    head = io.BytesIO()
+    pq.write_table(
+        pa.Table.from_batches([] if first is None else [first], parquet.schema_arrow),
+        head,
+    )
+    head.seek(0)
+    return head
+
+
+def _feather_head(buf, nrows: int) -> io.BytesIO:
+    """A Feather file's first ``nrows`` rows, taken from the record batches
+    that hold them, as a Feather file of their own (`_parquet_head`); a
+    version-1 file, which has no batches, whole."""
+    import pyarrow as pa
+    from pyarrow import feather
+
+    try:
+        reader = pa.ipc.open_file(buf)
+    except pa.ArrowInvalid:
+        buf.seek(0)
+        return buf
+    batches, rows = [], 0
+    while rows < nrows and len(batches) < reader.num_record_batches:
+        batches.append(reader.get_batch(len(batches)))
+        rows += batches[-1].num_rows
+    head = io.BytesIO()
+    first = pa.Table.from_batches(batches, reader.schema).slice(0, nrows)
+    feather.write_feather(first, head, compression="uncompressed")
+    head.seek(0)
+    return head
 
 
 #: The delimiters a text table is looked for with, and the one assumed when its
@@ -1999,8 +2048,9 @@ def _delimiter_of(header_line: bytes, name: str) -> str:
     return best if counts[best] > counts[default] else default
 
 
-def _first_line(head: bytes) -> bytes:
-    """The header line of a text table's opening bytes.
+def _first_line(head: bytes) -> tuple[bytes, bool]:
+    """The header line of a text table's opening bytes, and whether they hold
+    its end.
 
     A UTF-16 or UTF-32 file (EyeLink Data Viewer's default export) is decoded
     first, so the line is cut at its newline character rather than at the
@@ -2010,9 +2060,10 @@ def _first_line(head: bytes) -> bytes:
     if encoding is not None and encoding != "utf-8-sig":
         text = head.decode(encoding, "ignore")
         end = _unquoted_line_end(text, '"', "\n")
-        return (text if end < 0 else text[:end]).rstrip("\r").encode("utf-8")
+        line = (text if end < 0 else text[:end]).rstrip("\r").encode("utf-8")
+        return line, end >= 0
     end = _unquoted_line_end(head, b'"', b"\n")
-    return (head if end < 0 else head[:end]).rstrip(b"\r")
+    return (head if end < 0 else head[:end]).rstrip(b"\r"), end >= 0
 
 
 def _unquoted_line_end(text, quote, newline) -> int:
@@ -2041,7 +2092,7 @@ def _sniff_delimiter(buf, name: str) -> str:
     it; a stream that cannot be rewound keeps the extension's default."""
     if not _can_reread(buf):
         return _default_delimiter(name)
-    return _delimiter_of(_first_line(_peek(buf, _HEADER_MAX_BYTES)), name)
+    return _delimiter_of(_first_line(_peek(buf, _HEADER_MAX_BYTES))[0], name)
 
 
 #: The first bytes of a legacy (OLE2) Excel workbook, and of a zip container —
@@ -2128,7 +2179,7 @@ def _read_delimited(
     file_columns: Sequence[str] | None = None,
     filter_chunk: Callable[[pd.DataFrame], pd.DataFrame] | None = None,
     reopen: Callable[[], contextlib.AbstractContextManager] | None = None,
-    **extra,
+    nrows: int | None = None,
 ) -> pd.DataFrame:
     """``read_csv`` with the encoding fallback a non-UTF-8 export needs.
 
@@ -2156,10 +2207,12 @@ def _read_delimited(
     as a context manager; without one it is taken into memory first.
 
     A planned read needs the header (``file_columns``, else read off the file
-    first) to name every other column's NA spellings.
+    first) to name every other column's NA spellings. ``nrows`` stops the
+    parser after that many records, and the scan once it has seen them; the
+    records read are checked as in a whole read.
     """
     rereadable = _can_reread(buf)
-    checked = plan is not None and "nrows" not in extra
+    checked = plan is not None
     if checked and not rereadable and (file_columns is None or reopen is None):
         data = buf.read()
         buf = io.BytesIO(data) if isinstance(data, bytes) else io.StringIO(data)
@@ -2168,10 +2221,15 @@ def _read_delimited(
         file_columns = _header(buf, sep)
         _rewind(buf)
     head = _peek(buf, _BINARY_SNIFF_BYTES) if rereadable else b""
-    bom = _bom_encoding(head)
+    # A stream that cannot rewind (a zip member) can still show its mark.
+    bom = _bom_encoding(
+        head or (buf.peek(4)[:4] if isinstance(buf, io.BufferedReader) else b"")
+    )
     if not bom and b"\x00" in head:
         raise _not_text_error(str(getattr(buf, "name", buf)), head)
-    kwargs = {**_read_kwargs(plan, file_columns), **extra}
+    kwargs = _read_kwargs(plan, file_columns)
+    if nrows is not None:
+        kwargs["nrows"] = nrows
     if not checked:
         return _parse_delimited(buf, sep, bom, kwargs, filter_chunk)
     header = list(file_columns)
@@ -2196,12 +2254,12 @@ def _read_delimited(
     with contextlib.ExitStack() as stack:
         if rereadable:
             _rewind(buf)
-            scan = _scan_records(buf, sep, len(header), bom)
+            scan = _scan_records(buf, sep, len(header), bom, nrows)
             source = buf
         else:
             scanned = stack.enter_context(reopen())
             scan = _scan_records(
-                scanned, sep, len(header), _bom_encoding(scanned.peek(4)[:4])
+                scanned, sep, len(header), _bom_encoding(scanned.peek(4)[:4]), nrows
             )
             source = stack.enter_context(reopen())
         if scan.row_labels:
@@ -2414,8 +2472,13 @@ class _RecordScan:
     row_labels: bool
 
 
-def _scan_records(buf, sep: str, n_fields: int, bom: str | None) -> _RecordScan:
+def _scan_records(
+    buf, sep: str, n_fields: int, bom: str | None, nrows: int | None = None
+) -> _RecordScan:
     """Each CSV record of ``buf`` checked against a header of ``n_fields``.
+    With ``nrows``, the scan stops once it has seen the first ``nrows`` rows a
+    read takes: the records that are not overlong, or every record while all
+    of them so far carry a row label.
 
     The parser's skiprows counts records, while a researcher opening the file
     sees physical lines. Quoted separators and newlines are data. Empty extra
@@ -2426,7 +2489,7 @@ def _scan_records(buf, sep: str, n_fields: int, bom: str | None) -> _RecordScan:
     """
     if isinstance(buf, (str, os.PathLike)):
         with open(buf, "rb") as source:
-            return _scan_records(source, sep, n_fields, bom)
+            return _scan_records(source, sep, n_fields, bom, nrows)
     # Only ASCII CSV syntax matters here. Latin-1 decodes every byte of both
     # UTF-8 and legacy exports without changing delimiters or quotes.
     text = isinstance(buf.read(0), str)
@@ -2448,6 +2511,8 @@ def _scan_records(buf, sep: str, n_fields: int, bom: str | None) -> _RecordScan:
             filled = filled or width == n_fields + 1
             if width > n_fields:
                 overlong.append((record, line, width))
+            if nrows is not None and nrows <= rows - (0 if labelled else len(overlong)):
+                break
     finally:
         if not text:
             lines.detach()
@@ -3509,7 +3574,7 @@ def plan_table_read(
         )
         if column in present and column not in verbatim and column not in _ORDINALS
     )
-    if not (set(_schema_source_columns(schema)) & present):
+    if not (set(schema_source_columns(schema)) & present):
         # Nothing is mapped yet — an unmapped upload, or a table this schema
         # does not describe. Dropping columns here would be guessing.
         return ReadPlan(verbatim=verbatim, identity=identity)
@@ -3758,19 +3823,28 @@ def pop_read_notes(frame: pd.DataFrame) -> list[str]:
 
 #: How far into a zip member the header line is looked for.
 _HEADER_MAX_BYTES = 1024 * 1024
+#: How much of a zip member is read first for its header line: doubled until
+#: the line ends, up to `_HEADER_MAX_BYTES`.
+_HEADER_FIRST_BYTES = 8 * 1024
 
 
 def _member_layout(zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> tuple[list, str]:
     """Column names and delimiter of one delimited zip member, from its first
-    line alone.
+    line alone, decompressed no further than that line needs.
 
     A member stream cannot be rewound, so the encoding fallback runs over just
     the header line held in memory — cut at the newline, never mid-character —
     and the delimiter is read off the same line.
     """
     with zf.open(info) as inner:
-        head = inner.read(_HEADER_MAX_BYTES)
-    line = _first_line(head)
+        head = inner.read(_HEADER_FIRST_BYTES)
+        line, ended = _first_line(head)
+        while not ended and len(head) < _HEADER_MAX_BYTES:
+            more = inner.read(min(len(head), _HEADER_MAX_BYTES - len(head)))
+            if not more:
+                break
+            head += more
+            line, ended = _first_line(head)
     if not line.strip():
         raise _empty_file_error(info.filename)
     sep = _delimiter_of(line, info.filename)
@@ -4349,7 +4423,11 @@ def looks_like_condition(values: pd.Series) -> bool:
 
 
 def _read_zipped_table(
-    file_like_or_path, *, plan: ReadPlan | None = None, kind: str | None = None
+    file_like_or_path,
+    *,
+    plan: ReadPlan | None = None,
+    kind: str | None = None,
+    nrows: int | None = None,
 ) -> pd.DataFrame:
     """Read table(s) from a ``.zip`` archive (e.g. ``data.csv.zip``).
 
@@ -4359,12 +4437,14 @@ def _read_zipped_table(
     ``source_file`` (qualified by its folders when two members share a stem,
     :func:`source_labels`). With ``kind``, an archive that mixes fixation and
     interest-area reports keeps only the members that fit it
-    (:func:`zip_member_split`). pandas infers compression only from string
-    paths, not from uploaded file-like objects, so we open the archive
-    ourselves. Raises ``ValueError`` if the archive holds no data file (macOS
-    ``__MACOSX``/dotfile cruft is ignored), or if it would decompress past the
-    size limits (``ZIP_MAX_*``) — both the declared sizes and the bytes
-    actually read are bounded, so a forged header can't slip past."""
+    (:func:`zip_member_split`). With ``nrows``, members are read until the
+    rows read reach it, each labelled as in a read of them all. pandas infers
+    compression only from string paths, not from uploaded file-like objects,
+    so we open the archive ourselves. Raises ``ValueError`` if the archive
+    holds no data file (macOS ``__MACOSX``/dotfile cruft is ignored), or if
+    it would decompress past the size limits (``ZIP_MAX_*``) — both the
+    declared sizes and the bytes actually read are bounded, so a forged
+    header can't slip past."""
     with zipfile.ZipFile(file_like_or_path) as zf:
         infos = _zip_table_members(zf)
         if not infos:
@@ -4374,8 +4454,10 @@ def _read_zipped_table(
         _check_zip_limits(infos)
         infos = _zip_split(zf, infos, kind).used_infos
         remaining = ZIP_MAX_TOTAL_UNCOMPRESSED_BYTES
-        frames, labels = [], []
+        frames, names = [], []
         for info in infos:
+            if nrows is not None and frames and sum(map(len, frames)) >= nrows:
+                break
             member = info.filename
             name = member.lower()
             member_budget = min(remaining, ZIP_MAX_MEMBER_UNCOMPRESSED_BYTES)
@@ -4402,7 +4484,9 @@ def _read_zipped_table(
                     if plan is not None and plan.columns:
                         member_plan = plan.narrowed_to(read_table_columns(buf))
                         buf.seek(0)
-                    frames.append(_read_by_extension(buf, name, member_plan))
+                    frames.append(
+                        _read_by_extension(buf, name, member_plan, nrows=nrows)
+                    )
                 else:
                     # One archive can hold members with different
                     # columns, and the plan is built from their union — narrow
@@ -4424,6 +4508,7 @@ def _read_zipped_table(
                                 reopen=functools.partial(
                                     _open_member, zf, info, member_budget, limit_label
                                 ),
+                                nrows=nrows,
                             )
                         )
                     except UnicodeDecodeError:
@@ -4437,13 +4522,22 @@ def _read_zipped_table(
                             buf = io.BytesIO(stream.read())
                         frames.append(
                             _read_by_extension(
-                                buf, name, member_plan, sep=sep, file_columns=header
+                                buf,
+                                name,
+                                member_plan,
+                                sep=sep,
+                                file_columns=header,
+                                nrows=nrows,
                             )
                         )
             remaining -= stream.consumed
-            labels.append(member)
+            names.append(member)
     return _tag_and_concat(
-        frames, source_labels(labels), SOURCE_FILE_COLUMN, names=labels
+        frames,
+        source_labels([info.filename for info in infos]),
+        SOURCE_FILE_COLUMN,
+        always_tag=len(infos) > 1,
+        names=names,
     )
 
 
@@ -4477,7 +4571,11 @@ def upload_exceeds_limit(
 
 
 def read_table(
-    file_like_or_path, *, plan: ReadPlan | None = None, kind: str | None = None
+    file_like_or_path,
+    *,
+    plan: ReadPlan | None = None,
+    kind: str | None = None,
+    nrows: int | None = None,
 ) -> pd.DataFrame:
     """Read a tabular file by extension: csv, tsv, parquet, feather, or a
     ``.zip`` wrapping one or more of those (e.g. ``data.csv.zip``). A
@@ -4486,12 +4584,18 @@ def read_table(
     ``plan`` is a :class:`ReadPlan` from :func:`plan_table_read`,
     narrowing the read to the columns normalization keeps. ``kind``
     (``"words"`` / ``"fixations"``) is the table being read: a zip that mixes
-    the two keeps only the members that fit it (:func:`zip_member_split`)."""
+    the two keeps only the members that fit it (:func:`zip_member_split`).
+    ``nrows`` stops the read after that many records: a zip's members are read
+    until their rows reach it, and a Parquet or Feather file reads the row
+    groups or record batches that hold them (a version-1 Feather file, which
+    has none, is read whole)."""
     name = getattr(file_like_or_path, "name", str(file_like_or_path)).lower()
     try:
         if name.endswith(".zip"):
-            return _read_zipped_table(file_like_or_path, plan=plan, kind=kind)
-        return _read_by_extension(file_like_or_path, name, plan)
+            return _read_zipped_table(
+                file_like_or_path, plan=plan, kind=kind, nrows=nrows
+            )
+        return _read_by_extension(file_like_or_path, name, plan, nrows=nrows)
     except pd.errors.EmptyDataError as exc:
         raise _empty_file_error(name) from exc
 
@@ -4524,6 +4628,7 @@ def read_tables(
     *,
     plan_for=None,
     kind: str | None = None,
+    nrows: int | None = None,
 ) -> pd.DataFrame:
     """Read one or many tabular files and concatenate them into one frame.
 
@@ -4537,7 +4642,8 @@ def read_tables(
     datasets that key identity in the filename can recover it (the upload wizard
     maps ``source_file`` as the trial / participant id). Columns are aligned by
     name across files; fields absent from a file become NaN for its rows.
-    ``kind`` picks a mixed zip's members (:func:`zip_member_split`)."""
+    ``kind`` picks a mixed zip's members (:func:`zip_member_split`), and
+    ``nrows`` limits each file's read (:func:`read_table`)."""
     items = expand_table_inputs(inputs)
     frames, labels = [], []
     for item in items:
@@ -4552,7 +4658,7 @@ def read_tables(
                 if plan_for is not None
                 else None
             )
-            frames.append(read_table(item, plan=plan, kind=kind))
+            frames.append(read_table(item, plan=plan, kind=kind, nrows=nrows))
         except (ValueError, zipfile.BadZipFile) as exc:
             # Name the one file of several that failed.
             raise explain_read_error(label, exc) from exc
@@ -4958,7 +5064,7 @@ def _normalize_raw_gaze(
         for key in _RAW_GAZE_NAMED
         if schema.get(key)
     }
-    skip = _schema_source_columns(schema)
+    skip = schema_source_columns(schema)
     if onset := schema.get("timestamp"):
         df["timestamp_ms"] = _as_ms(_to_number(raw_gaze[onset]), onset)
         names["timestamp_ms"] = _time_name(onset)
@@ -6699,7 +6805,7 @@ FIX_OPTIONAL_FIELDS = [
 ]
 
 
-def _schema_source_columns(schema: dict) -> set:
+def schema_source_columns(schema: dict) -> set:
     """Set of raw source column names a normalization schema references."""
     cols: set = set()
     for value in schema.values():
@@ -6726,7 +6832,7 @@ def dropped_columns(
     columns plus any ``unique_trial_id`` it consults directly). With neither,
     returns ``[]``."""
     if keep is None and schema is not None:
-        keep = _schema_source_columns(schema) | {"unique_trial_id"}
+        keep = schema_source_columns(schema) | {"unique_trial_id"}
     if keep is None:
         return []
     return sorted(c for c in raw.columns if c not in keep)
@@ -6897,7 +7003,7 @@ def categorize_columns(raw: pd.DataFrame, schema: dict, registry: list) -> dict:
     measure mapping claims a column here: a registry column the Trial ID is
     composed from (`repeated_reading_trial`) is still a detected trial
     condition, which is what offers it as a trial filter."""
-    mapped = {c for c in _schema_source_columns(schema) if c in raw.columns}
+    mapped = {c for c in schema_source_columns(schema) if c in raw.columns}
     as_measure = {schema.get(key) for key in READING_MEASURE_KEYS if schema.get(key)}
     detected: list = []
     seen: set = set()
@@ -6922,7 +7028,7 @@ def compute_keep_columns(
     """Source columns to retain before normalization (everything else is dropped
     for speed). Union of: schema-mapped sources, always-kept structural columns,
     chosen optional fields, chosen filter fields, and extra keep columns."""
-    keep = set(_schema_source_columns(schema))
+    keep = set(schema_source_columns(schema))
     # Structural columns consulted directly by normalize (not via schema).
     for col in (
         SOURCE_FILE_COLUMN,
@@ -7168,7 +7274,7 @@ def _drop_reserved_columns(
     Scanpath Studio wrote being loaded again, a normal round-trip: logged at
     INFO, not warned about. One the mapping names is the user's data and is
     left alone."""
-    referenced = _schema_source_columns(schema)
+    referenced = schema_source_columns(schema)
     clash = sorted(
         c
         for c in (*INTERNAL_COLUMNS, WORD_KEY)
@@ -7439,7 +7545,7 @@ def _normalize_words(
             df,
             words,
             keep_columns,
-            _schema_source_columns(schema) | emitted | {WORD_KEY},
+            schema_source_columns(schema) | emitted | {WORD_KEY},
         )
     # After the passthrough and the extras, so the mapping has the last
     # word on every measure it names.
@@ -7568,7 +7674,7 @@ def _normalize_fixations(
             df,
             fixations,
             keep_columns,
-            _schema_source_columns(schema)
+            schema_source_columns(schema)
             | emitted
             | {WORD_KEY, DURATION_MISSING}
             | fixation_source.PRIVATE_COLUMNS,
@@ -7666,7 +7772,7 @@ def _composite_copies(
     parts = trial_mapping_columns(stored_schema.get("trial") or [])
     if len(parts) < 2:
         return []
-    referenced = set(_schema_source_columns(schema))
+    referenced = set(schema_source_columns(schema))
     used = [
         value
         for field, value in schema.items()
@@ -7814,7 +7920,7 @@ def remap_normalized_frame(
     ``word_id`` would also merge rows that are not copies at all — character
     AOIs sharing a word id, or ids that do not parse as numbers and all fold to
     NaN."""
-    referenced = _schema_source_columns(schema)
+    referenced = schema_source_columns(schema)
     derived = list(_REMAP_DERIVED_IDS)
     if trial_mapping_columns(schema.get("trial") or []) != ["trial_id"]:
         # A repeat's recorded id belongs to the trial mapping that suffixed it:

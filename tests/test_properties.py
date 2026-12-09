@@ -16,6 +16,7 @@ import json
 import math
 import typing
 import zipfile
+from pathlib import Path
 from urllib.parse import parse_qsl
 
 import numpy as np
@@ -2501,6 +2502,307 @@ def test_a_bundle_scope_keeps_only_trials_it_names(combos, scope):
         )
 
 
+# ✏️ Edit dataset on a dataset that kept a copy of its files.
+
+_KEPT_WORDS_SCHEMA = {
+    "trial": "tr",
+    "word_id": "wid",
+    "text": "txt",
+    "left": "L",
+    "right": "R",
+    "top": "T",
+    "bottom": "B",
+}
+_KEPT_FIXATIONS_SCHEMA = {
+    "participant": "subj",
+    "trial": "tr",
+    "x": "fx",
+    "y": "fy",
+    "duration": "dur",
+}
+# One text's word boxes per trial, copied onto every reader of it. The trial
+# has a zero-padded number too, and the words a second spelling whose cells
+# read as missing to a reader that does not keep them verbatim.
+_KEPT_WORDS = pd.DataFrame(
+    {
+        "tr": ["t1", "t1", "t2"],
+        "tr_pad": ["007", "007", "010"],
+        "wid": [0, 1, 0],
+        "txt": ["The", "cat", "Dogs"],
+        "txt_alt": ["NA", "None", "null"],
+        "L": [0.0, 50.0, 0.0],
+        "R": [40.0, 90.0, 60.0],
+        "T": [0.0, 0.0, 0.0],
+        "B": [20.0, 20.0, 20.0],
+    }
+)
+# A reader's fixations on a text; another ``TRIAL_INDEX`` for the same text
+# is a repeated reading. Positions are pixels, never all within 0–1 (which
+# reads as fractions of the screen).
+_KEPT_FIXATIONS = st.lists(
+    st.tuples(
+        st.sampled_from(["p1", "p2"]),
+        st.sampled_from(["t1", "t2"]),
+        st.integers(min_value=1, max_value=3),
+        st.floats(min_value=2, max_value=500, allow_nan=False),
+        st.floats(min_value=2, max_value=500, allow_nan=False),
+        st.floats(min_value=2, max_value=100, allow_nan=False),
+        st.integers(min_value=1, max_value=900),
+        st.integers(min_value=1, max_value=900),
+    ),
+    min_size=1,
+    max_size=10,
+).map(
+    lambda rows: pd.DataFrame(
+        rows,
+        columns=["subj", "tr", "TRIAL_INDEX", "fx", "fx2", "fy", "dur", "alt"],
+    ).assign(
+        subj_pad=lambda f: f["subj"].map({"p1": "01", "p2": "002"}),
+        tr_pad=lambda f: f["tr"].map({"t1": "007", "t2": "010"}),
+    )
+)
+
+
+def _save_edit(entry: dict, pending: dict) -> dict:
+    """✅ Save changes on ``entry`` with the ``pending`` mappings."""
+    from tests.test_remap import TestStimulusLevelWordsRemap
+
+    problems, saved = TestStimulusLevelWordsRemap._apply(entry, pending)
+    assert not problems
+    return saved
+
+
+@settings(max_examples=40, suppress_health_check=[HealthCheck.too_slow])
+@given(_KEPT_FIXATIONS, st.sampled_from([(), ("alt",), None]))
+def test_saving_an_unchanged_mapping_changes_no_frame(fixations, keep):
+    from tests.test_remap import kept_upload_entry
+
+    schemas = {"words": _KEPT_WORDS_SCHEMA, "fixations": _KEPT_FIXATIONS_SCHEMA}
+    entry = kept_upload_entry(
+        {"words": _KEPT_WORDS, "fixations": fixations}, schemas, keep=keep
+    )
+    saved = _save_edit(entry, schemas)
+    for table in ("words", "fixations", "raw_gaze"):
+        pd.testing.assert_frame_equal(saved[table], entry[table])
+    assert saved["column_names"] == entry["column_names"]
+    assert saved["dropped_columns"] == entry["dropped_columns"]
+
+
+# A fixation report whose zero-padded session label auto-detection proposes as
+# the participant, beside another column that could be.
+_RELABELED_FIXATIONS = st.lists(
+    st.tuples(
+        st.sampled_from(["007", "010", "0012"]),
+        st.sampled_from(["a", "b"]),
+        st.integers(min_value=1, max_value=3),
+        st.floats(min_value=2, max_value=500, allow_nan=False),
+        st.floats(min_value=2, max_value=500, allow_nan=False),
+        st.integers(min_value=1, max_value=900),
+        st.integers(min_value=1, max_value=900),
+    ),
+    min_size=1,
+    max_size=8,
+).map(
+    lambda rows: pd.DataFrame(
+        rows,
+        columns=[
+            "RECORDING_SESSION_LABEL",
+            "subject",
+            "TRIAL_INDEX",
+            "CURRENT_FIX_X",
+            "CURRENT_FIX_Y",
+            "CURRENT_FIX_DURATION",
+            "DUR_ALT",
+        ],
+    ).assign(X_ALT=lambda f: f["CURRENT_FIX_X"] + 1)
+)
+
+
+def _as_added(report: bytes, schema: dict, extra: set[str]) -> dict:
+    """The entry ➕ Add dataset stores for a fixation report uploaded as
+    ``report`` and mapped by ``schema``, keeping ``extra``: read by the add
+    screen's plan (`app.upload_read_plan`) with the mapped columns named and
+    the mapped ids picked, a copy recording what that read took as text."""
+    from scanpath_studio import app
+    from scanpath_studio.source_tables import (
+        KeptFile,
+        KeptTable,
+        KeptUpload,
+        SourceTable,
+        SourceTables,
+        convert,
+        new_token,
+        pack_files,
+        read_as_text,
+        stored_entry,
+    )
+    from tests.test_remap import Upload
+
+    named = set(data.schema_source_columns(schema))
+    picks = tuple(
+        sorted(
+            c
+            for field in data.IDENTITY_SCHEMA_FIELDS
+            if schema.get(field)
+            for c in data.trial_mapping_columns(schema[field])
+        )
+    )
+    plans = []
+
+    def plan_for(header):
+        plans.append(
+            app.upload_read_plan(
+                header,
+                "fixations",
+                chosen=tuple(sorted(named | extra)),
+                identity=picks,
+            )
+        )
+        return plans[-1]
+
+    frame = data.stamp_source(
+        data.read_tables(
+            [Upload("fixations.csv", report)], plan_for=plan_for, kind="fixations"
+        )
+    )
+    keep = frozenset(data.compute_keep_columns({}, keep_columns=extra))
+    sources = SourceTables({TableKind.FIXATIONS: SourceTable(frame, keep)})
+    schemas = {"words": None, "fixations": schema, "raw_gaze": None}
+    copy = KeptUpload(
+        {
+            TableKind.FIXATIONS: KeptTable(
+                token=new_token(),
+                columns=tuple(frame.columns.drop(data.SOURCE_FILE_COLUMN)),
+                multi=True,
+                read_kind="fixations",
+                keep=keep,
+                as_text=read_as_text(plans),
+                files=pack_files([KeptFile("fixations.csv", report)]),
+            )
+        }
+    )
+    return stored_entry(sources, schemas, convert(sources, schemas), copy)
+
+
+@settings(
+    max_examples=30,
+    deadline=None,
+    suppress_health_check=[HealthCheck.too_slow],
+)
+@given(
+    _RELABELED_FIXATIONS,
+    st.booleans(),
+    st.sampled_from(
+        [{}, {"duration": "DUR_ALT"}, {"x": "X_ALT"}, {"participant": "subject"}]
+    ),
+)
+def test_an_id_column_the_add_read_as_text_is_read_as_text_when_saved(
+    fixations, keep_label, change
+):
+    """A participant mapped away from the column auto-detection proposed, that
+    column kept: the add reads it as text, and ✅ Save changes under another
+    mapping reads it as adding the files with that mapping would — a
+    zero-padded label keeps its zeros."""
+    report = fixations.to_csv(index=False).encode()
+    proposed = data.propose_fix_schema(pd.DataFrame(columns=fixations.columns))
+    assert proposed["participant"] == "RECORDING_SESSION_LABEL"
+    schema = {**proposed, "participant": "subject"}
+    extra = {"RECORDING_SESSION_LABEL"} if keep_label else set()
+    entry = _as_added(report, schema, extra)
+    edited = {**schema, **change}
+    saved = _save_edit(entry, {"fixations": edited})
+    expected = _as_added(report, edited, extra)
+    pd.testing.assert_frame_equal(saved["fixations"], expected["fixations"])
+    assert saved["column_names"] == expected["column_names"]
+    if keep_label:
+        labels = set(saved["fixations"]["RECORDING_SESSION_LABEL"])
+        assert labels == set(fixations["RECORDING_SESSION_LABEL"])
+
+
+@settings(
+    max_examples=40,
+    deadline=None,
+    suppress_health_check=[HealthCheck.too_slow],
+)
+@given(
+    _KEPT_FIXATIONS,
+    st.sampled_from(["subj", "subj_pad"]),
+    st.sampled_from(["tr", "tr_pad"]),
+    st.sampled_from(["txt", "txt_alt"]),
+    st.sampled_from(["dur", "alt"]),
+    st.sampled_from(["fx", "fx2"]),
+)
+def test_saving_a_mapping_gives_what_loading_the_files_with_it_gives(
+    fixations, participant, trial, text, duration, x
+):
+    """A dataset ``api.add_dataset`` added from files under one mapping, saved
+    under another, is the dataset ``load_scanpath_data`` loads from the files
+    under that one — a zero-padded id keeps its zeros, a word spelled ``NA``
+    stays a word."""
+    import tempfile
+
+    from scanpath_studio import api
+    from scanpath_studio.source_tables import KEPT_UPLOAD_KEY
+
+    with tempfile.TemporaryDirectory() as folder:
+        words_path = Path(folder) / "words.csv"
+        fixations_path = Path(folder) / "fixations.csv"
+        _KEPT_WORDS.to_csv(words_path, index=False)
+        fixations.to_csv(fixations_path, index=False)
+        added = api.load_scanpath_data(
+            words_path,
+            fixations_path,
+            word_schema=_KEPT_WORDS_SCHEMA,
+            fix_schema=_KEPT_FIXATIONS_SCHEMA,
+            names="canonical",
+        )
+        copy = api._kept_files(
+            {
+                TableKind.WORDS: (words_path, _KEPT_WORDS_SCHEMA),
+                TableKind.FIXATIONS: (fixations_path, _KEPT_FIXATIONS_SCHEMA),
+                TableKind.RAW_GAZE: (None, None),
+            },
+            None,
+            None,
+        )
+        entry = {
+            "words": added.words,
+            "fixations": added.fixations,
+            "raw_gaze": pd.DataFrame(),
+            "schemas": {
+                "words": _KEPT_WORDS_SCHEMA,
+                "fixations": _KEPT_FIXATIONS_SCHEMA,
+                "raw_gaze": None,
+            },
+            "column_names": {
+                table: names.to_payload() for table, names in added.column_names.items()
+            },
+            **copy,
+        }
+        assert KEPT_UPLOAD_KEY in entry
+        word_schema = {**_KEPT_WORDS_SCHEMA, "trial": trial, "text": text}
+        fix_schema = {
+            **_KEPT_FIXATIONS_SCHEMA,
+            "participant": participant,
+            "trial": trial,
+            "duration": duration,
+            "x": x,
+        }
+        saved = _save_edit(entry, {"words": word_schema, "fixations": fix_schema})
+        loaded = api.load_scanpath_data(
+            words_path,
+            fixations_path,
+            word_schema=word_schema,
+            fix_schema=fix_schema,
+            names="canonical",
+        )
+    pd.testing.assert_frame_equal(saved["words"], loaded.words)
+    pd.testing.assert_frame_equal(saved["fixations"], loaded.fixations)
+    assert saved["column_names"] == {
+        table: names.to_payload() for table, names in loaded.column_names.items()
+    }
+
+
 #: The shapes `data.frame_fingerprint` returns, as nested tuples of plain
 #: values (a `data.FrameKey` is a named tuple, which JSON writes as it
 #: writes any tuple, a list):
@@ -2540,3 +2842,133 @@ def test_a_counts_key_comes_back_from_the_recovery_cache_unchanged(fingerprints)
         restored: dict = {}
         assert persistence.restore_state(restored, Path(folder))
     assert restored[DATASET_COUNTS_STORE_KEY]["Data"]["key"] == key
+
+
+# --- A head read gives the whole read's first rows ---------------------------
+
+#: The header of a generated table: an integer, a decimal and a word column,
+#: each holding one type in every row.
+_HEAD_HEADER = ("n", "x", "w")
+
+#: One file of a generated table: its number of records, and which of them
+#: are too long for the header.
+_HEAD_FILE = st.integers(0, 12).flatmap(
+    lambda rows: st.tuples(
+        st.just(rows), st.frozensets(st.integers(0, max(rows - 1, 0)), max_size=rows)
+    )
+)
+
+
+def _head_rows(rows: int, first: int) -> list[list[str]]:
+    """The fields of ``rows`` records numbered from ``first``."""
+    return [[str(i), f"{i}.5", f"w{i}"] for i in range(first, first + rows)]
+
+
+def _head_csv(rows: int, overlong: frozenset[int], labelled: bool, first: int) -> bytes:
+    """A CSV of ``rows`` records numbered from ``first``. Labelled, every
+    record starts with an R row label; otherwise the records at ``overlong``
+    carry two fields the header does not name, so none reads as a label."""
+    lines = [",".join(_HEAD_HEADER)]
+    for i, fields in enumerate(_head_rows(rows, first)):
+        if labelled:
+            fields.insert(0, f"r{first + i}")
+        elif i in overlong:
+            fields += ["extra", "extra"]
+        lines.append(",".join(fields))
+    return "\n".join([*lines, ""]).encode()
+
+
+def _head_source(
+    files: list[tuple[int, frozenset[int]]], layout: str, labelled: bool, batch: int
+) -> typing.Callable[[], io.BytesIO]:
+    """A fresh named buffer of ``files`` in ``layout``: the first alone as a
+    CSV, or as a Feather file of ``batch`` rows a record batch, or all of
+    them as CSVs in a zip."""
+    csvs = [
+        _head_csv(rows, overlong, labelled, first=100 * i)
+        for i, (rows, overlong) in enumerate(files)
+    ]
+    if layout == "zip":
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as z:
+            for i, member in enumerate(csvs):
+                z.writestr(f"m{i}.csv", member)
+        content = archive.getvalue()
+    elif layout == "feather":
+        frame = pd.read_csv(io.BytesIO(_head_csv(files[0][0], frozenset(), False, 0)))
+        with io.BytesIO() as written:
+            frame.to_feather(written, chunksize=batch)
+            content = written.getvalue()
+    else:
+        content = csvs[0]
+
+    def source() -> io.BytesIO:
+        buf = io.BytesIO(content)
+        buf.name = f"table.{layout}"
+        return buf
+
+    return source
+
+
+@settings(max_examples=200, suppress_health_check=[HealthCheck.too_slow])
+@given(
+    st.lists(_HEAD_FILE, min_size=1, max_size=4),
+    st.sampled_from(["csv", "zip", "feather"]),
+    st.booleans(),
+    st.integers(1, 5),
+    st.integers(1, 8),
+)
+def test_a_head_read_gives_the_whole_reads_first_rows(
+    files, layout, labelled, batch, nrows
+):
+    """A read stopped at ``nrows`` (✏️ Edit dataset's head of a copy) gives
+    the first rows a whole read gives, and the whole read gives the records
+    written, less those too long for the header: past such records,
+    before the cut and after it, through R row labels on every record,
+    through a zip of files of any length, the first shorter than the cut or
+    holding no rows at all, and through a Feather file's record batches.
+
+    A head cannot decide what only later rows decide, so the layouts leave
+    those out: row labels on the first records but not later ones, a record
+    one field too long past the cut of a labelled file, and R's empty last
+    column read as no column at all. A zip's types can differ the same way:
+    a file holding no rows, read only by the whole read, turns its columns
+    to text, so their types are compared only when every file holds rows."""
+    if layout != "zip":
+        files = files[:1]
+    labelled = labelled and layout != "feather"
+    source = _head_source(files, layout, labelled, batch)
+    plan = data.ReadPlan(columns=_HEAD_HEADER)
+    head = data.read_table(source(), plan=plan, nrows=nrows)
+    full = data.read_table(source(), plan=plan)
+    every_file_has_rows = layout == "feather" or all(
+        rows > (0 if labelled else len(overlong)) for rows, overlong in files
+    )
+    # A zip reads each of its files up to the cut, so its head can run past it.
+    pd.testing.assert_frame_equal(
+        head.head(nrows), full.head(nrows), check_dtype=every_file_has_rows
+    )
+    written = [
+        (int(n), float(x), w)
+        for i, (rows, overlong) in enumerate(files)
+        for j, (n, x, w) in enumerate(_head_rows(rows, first=100 * i))
+        if labelled or layout == "feather" or j not in overlong
+    ]
+    pd.testing.assert_frame_equal(
+        full[list(_HEAD_HEADER)],
+        pd.DataFrame(written, columns=list(_HEAD_HEADER)),
+        check_dtype=False,
+        check_index_type=False,
+    )
+
+
+def test_a_head_of_no_rows_from_a_zip_of_several_files_gives_their_columns():
+    source = _head_source([(2, frozenset())] * 2, "zip", labelled=False, batch=1)
+    plan = data.ReadPlan(columns=_HEAD_HEADER)
+    head = data.read_table(source(), plan=plan, nrows=0)
+    assert head.empty and list(head.columns) == list(data.read_table(source()).columns)
+
+
+def test_a_feather_head_of_one_record_batch_holds_its_rows_alone():
+    source = _head_source([(12, frozenset())], "feather", labelled=False, batch=12)
+    assert len(data.read_table(source(), nrows=3)) == 3

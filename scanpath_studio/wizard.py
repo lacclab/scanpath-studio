@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING, NamedTuple, assert_never
 import pandas as pd
 import streamlit as st
 
-from . import app, dataset_credit, dialogs, wizard_shell
+from . import app, dataset_credit, dialogs, loading, progress, wizard_shell
 from .build_info import build_info
 from .column_names import (
     ColumnNames,
@@ -89,19 +89,17 @@ from .data import (
     dropped_columns,
     empty_fixations_frame,
     empty_words_frame,
-    extract_columns_from_source_file,
+    forget_frame_cache,
     frame_cache,
     frame_fingerprint,
     looks_like_condition,
     mapping_blockers,
     normalization_issues,
-    normalize,
     pick_column,
     propose_fix_schema,
     propose_raw_gaze_schema,
     propose_word_schema,
     source_file_regex_collisions,
-    split_named_columns,
     stamp_source,
     text_word_id_issues,
     trial_id_series,
@@ -142,6 +140,23 @@ from .fields import row_label, switch, tooltip
 from .menu import view_label
 from .metadata_editor import commit_deferred_metadata, render_metadata_section
 from .persistence import is_loopback_url, persistence_enabled
+from .source_tables import (
+    KEPT_UPLOAD_KEY,
+    SPLIT_MODE,
+    DeriveLine,
+    KeptFile,
+    KeptTable,
+    KeptUpload,
+    PackedFile,
+    Schemas,
+    SourceTable,
+    SourceTables,
+    derive_line,
+    kept_upload,
+    new_token,
+    pack_files,
+    stored_entry,
+)
 from .styles import mapping_menu_css
 from .tour import (
     WIZARD_HELP_KEY,
@@ -301,6 +316,8 @@ class TableDraft:
     present: bool
     proposal: _Proposal
     schema: _Schema
+    #: The *Derive columns from text* lines that made columns of ``raw``.
+    derive: tuple[DeriveLine, ...] = ()
 
     @property
     def spec(self) -> _TableSpec:
@@ -540,31 +557,6 @@ def _new_dataset_token(label: str) -> str:
     return token
 
 
-def _source_recipe(
-    schemas: dict, uploaded_columns: dict, *, aggregated: bool = False
-) -> dict:
-    """A new dataset's ``source_recipe``, read by Share → Code
-    (`code_snippet.upload_source`): each table's mapping, in the uploaded
-    files' own column names; the steps the loader cannot replay; and the mapped
-    columns the files did not hold (made from the file names)."""
-    derived = sorted(
-        {
-            str(column)
-            for table, schema in schemas.items()
-            if schema
-            for value in schema.values()
-            if value
-            for column in trial_mapping_columns(value)
-            if str(column) not in uploaded_columns.get(table, set())
-        }
-    )
-    return {
-        "schemas": {t: dict(s) if s else None for t, s in schemas.items()},
-        "steps": ["aggregate_char_boxes"] if aggregated else [],
-        "derived": derived,
-    }
-
-
 def text_setup_values(snapshot: SetupSnapshot) -> dict:
     """The figure's text-sizing keys a dataset's setup writes.
 
@@ -602,6 +594,7 @@ def _finalize_wizard_dataset() -> None:
     payload = st.session_state.pop("_wizard_finalize_payload", None)
     if payload is None:
         return
+    payload = _with_copied_files(payload)
     # The metadata tables' own join is deferred (`live_join=False`) while
     # this dataset is being assembled — do it now, against the
     # pools this dataset actually ends up with. No UI here: a rerun follows
@@ -633,6 +626,9 @@ def _finalize_wizard_dataset() -> None:
         dataset_credit.form_credit(st.session_state, "wizard_credit"),
     )
     store[ds_name] = payload
+    # The dataset holds its raw gaze now; kept in the wizard's slot too, it
+    # would outlive a later edit or removal of the dataset.
+    forget_frame_cache(app.RAW_GAZE_SLOT)
     dataset_share_id(st.session_state, ds_name)
     # Its recording setup is applied when it opens, on the next run, as every
     # added dataset's is (`app.seed_canvas_state`), and leaving it puts back
@@ -1622,6 +1618,9 @@ def _wizard_filename_derive(body: DeltaGenerator, draft: WizardDraft) -> WizardD
     # than reusing (and silently overwriting) the first split's own columns.
     existing_by_table = {label: set(fr.columns) for label, fr in frames.items()}
     derived_by_table: dict[str, list] = {}
+    # The lines that made columns, per table, for the dataset's copy of its
+    # files to make them again (`source_tables.KeptTable.derive`).
+    lines_by_table: dict[str, list[DeriveLine]] = {}
 
     for line, config in enumerate(applied_configs):
         # An older saved setup names no column — `source_file` was the only
@@ -1642,88 +1641,33 @@ def _wizard_filename_derive(body: DeltaGenerator, draft: WizardDraft) -> WizardD
         if target.empty or applied_column not in target.columns:
             continue
         existing = existing_by_table.setdefault(target_table, set())
-        parent = target
-
-        slot = (target_table, line)
-        if config["mode"] == "Split on a delimiter":
-
-            def _split(
-                parent=parent,
-                existing=frozenset(existing),
-                delimiter=config["delimiter"],
-                column=applied_column,
-            ):
-                derived, new_names = split_named_columns(
-                    parent, column, delimiter, existing
-                )
-                # Named by what made it, so it is not re-hashed each rerun.
-                assign_derived(
-                    derived,
-                    "split_source_file",
-                    parent,
-                    (delimiter, column, tuple(new_names)),
-                )
-                return derived, new_names
-
-            target, new_cols = _memo_derive(
-                slot,
-                (
-                    "split",
-                    frame_fingerprint(parent),
-                    config["delimiter"],
-                    applied_column,
-                    tuple(sorted(existing)),
-                ),
-                _split,
-            )
-            existing.update(new_cols)
-        else:
-            applied_pattern = config.get("pattern")
-            if not applied_pattern:
+        line_config = DeriveLine(
+            config["mode"],
+            applied_column,
+            config.get("delimiter"),
+            config.get("pattern"),
+            bool(config.get("lower")),
+        )
+        if line_config.mode != SPLIT_MODE:
+            if not line_config.pattern:
                 continue
             # A group named after an existing column would be skipped (real
             # data wins) — flag it so the user renames the group instead of
             # silently getting the original column.
-            collisions = source_file_regex_collisions(target, applied_pattern)
+            collisions = source_file_regex_collisions(target, line_config.pattern)
             if collisions:
                 body.warning(
                     "These group names already exist as columns, so they were not "
                     f"extracted: {', '.join(sorted(collisions))}. Rename the "
                     "groups and click Apply again."
                 )
-
-            def _extract(
-                parent=parent,
-                pattern=applied_pattern,
-                column=applied_column,
-                lower=bool(config["lower"]),
-            ):
-                derived = extract_columns_from_source_file(
-                    parent, pattern, column=column, lowercase=lower
-                )
-                assign_derived(
-                    derived,
-                    "extract_columns_from_source_file",
-                    parent,
-                    (pattern, column, lower),
-                )
-                return derived
-
-            target = _memo_derive(
-                slot,
-                (
-                    "regex",
-                    frame_fingerprint(parent),
-                    applied_pattern,
-                    applied_column,
-                    bool(config["lower"]),
-                ),
-                _extract,
-            )
-            new_cols = [
-                c for c in re.compile(applied_pattern).groupindex if c in target.columns
-            ]
-            existing.update(new_cols)
+        target, new_cols = _memo_derive(
+            (target_table, line),
+            (frame_fingerprint(target), line_config, tuple(sorted(existing))),
+            partial(derive_line, target, line_config, frozenset(existing)),
+        )
+        existing.update(new_cols)
+        lines_by_table.setdefault(target_table, []).append(line_config)
 
         frames[target_table] = target
         if new_cols:
@@ -1758,9 +1702,13 @@ def _wizard_filename_derive(body: DeltaGenerator, draft: WizardDraft) -> WizardD
     if apply_clicked:
         _map_derived_ids(proposals)
 
-    return draft.with_frames(
+    draft = draft.with_frames(
         {_KIND_BY_TITLE[title]: frame for title, frame in frames.items()}
     )
+    for title, lines in lines_by_table.items():
+        kind = _KIND_BY_TITLE[title]
+        draft = draft.with_table(replace(draft[kind], derive=tuple(lines)))
+    return draft
 
 
 #: The identity fields a derived column can fill, in the order they claim one.
@@ -3087,25 +3035,26 @@ def _wizard_setup_step(
         )
         _setup_badge(badge_col, "entered")
     elif screen_mode == _SCREEN_ESTIMATE:
-        est_w, est_h = (
-            estimate()
-            if estimate is not None
-            else compute_canvas_size(words_raw, fix_raw)
-        )
         # On ✏️ Edit dataset, a screen that was *saved* as an estimate
         # keeps the size it was saved with — a ✅ Save changes with nothing
         # touched must not rewrite the canvas of every figure. A fresh estimate
-        # is one click away, and says what it would be.
+        # is one click away, and is made only then: it can read every row of
+        # the files the dataset was added from.
         reestimate_key = f"{key_prefix}_setup_reestimate"
-        keep_saved = (
-            initial is not None
-            and initial.screen_provenance is Provenance.ESTIMATED
-            and not st.session_state.get(reestimate_key)
+        saved = (
+            (int(initial.canvas_width), int(initial.canvas_height))
+            if initial is not None and initial.screen_provenance is Provenance.ESTIMATED
+            else None
         )
+        keep_saved = saved is not None and not st.session_state.get(reestimate_key)
         if keep_saved:
-            canvas_w, canvas_h = int(initial.canvas_width), int(initial.canvas_height)
+            canvas_w, canvas_h = saved
         else:
-            canvas_w, canvas_h = est_w, est_h
+            canvas_w, canvas_h = (
+                estimate()
+                if estimate is not None
+                else compute_canvas_size(words_raw, fix_raw)
+            )
         line = value_col.container(
             horizontal=True, vertical_alignment="center", gap="small"
         )
@@ -3125,15 +3074,20 @@ def _wizard_setup_step(
             "rarely fills the whole screen, so the real screen is probably "
             "larger. Choose *I know it* to enter it.",
         )
-        if keep_saved and (est_w, est_h) != (canvas_w, canvas_h):
+        if keep_saved:
             line.button(
-                f"Re-estimate ({est_w} × {est_h} px)",
+                "Re-estimate",
                 key=f"{key_prefix}_setup_reestimate_btn",
                 type="tertiary",
                 icon=ICONS["refresh"],
                 on_click=lambda: st.session_state.__setitem__(reestimate_key, True),
                 help="Estimate the screen again from this dataset's mapped data. "
                 "Nothing changes until you save.",
+            )
+        elif has_data and (canvas_w, canvas_h) == saved:
+            line.caption(
+                f"Matches the current screen of {canvas_w} × {canvas_h} px.",
+                width="content",
             )
     else:
         canvas_w, canvas_h = 2560, 1440
@@ -4492,6 +4446,7 @@ def _upload_box(
         multi=spec.multi,
         container=host,
         kind=spec.read_kind,
+        raw_gaze=spec.slug == "raw_gaze",
         label_visibility="collapsed",
         messages=notes_host,
     )
@@ -4814,14 +4769,118 @@ def _estimate_canvas(draft: WizardDraft) -> tuple[int, int]:
     )
 
 
-def _dropped_columns(table: TableDraft, keep: dict[str, set[str] | None]) -> list[str]:
-    """The source columns ``table`` loses at normalization: what its kept
-    columns leave out, or, for raw gaze, what its mapping does."""
-    if not table.present:
-        return []
-    if table.kind is TableKind.RAW_GAZE:
-        return dropped_columns(table.raw, schema=table.schema)
-    return dropped_columns(table.raw, keep=keep[table.kind.value])
+def _table_keep(d: TableDraft, kept: dict[TableKind, set]) -> frozenset[str]:
+    """What ``d`` keeps beyond its mapping: the extra fields picked for it,
+    for Words and Fixations also the columns normalization reads by name."""
+    if d.kind is TableKind.RAW_GAZE:
+        return frozenset(kept[d.kind])
+    return frozenset(compute_keep_columns({}, keep_columns=kept[d.kind]))
+
+
+def _source_tables(
+    draft: WizardDraft,
+    schemas: Schemas,
+    kept: dict[TableKind, set],
+    uploaded_columns: dict[str, set[str]],
+    *,
+    aggregated: bool,
+) -> SourceTables:
+    """The uploaded tables as normalization receives them, with what each
+    keeps (`_table_keep`). A column outside ``uploaded_columns`` was made from
+    the files' text. A table with no rows, or left out of the dataset (no
+    mapping in ``schemas``), is left out."""
+    return SourceTables(
+        {
+            d.kind: SourceTable(
+                d.raw,
+                _table_keep(d, kept),
+                frozenset(map(str, d.raw.columns)) - uploaded_columns[d.kind.value],
+            )
+            for d in draft
+            if d.present and schemas.get(d.kind)
+        },
+        aggregate_char_boxes=aggregated,
+    )
+
+
+def _uploads(kind: TableKind) -> list | None:
+    """The files in ``kind``'s upload box, or ``None`` when one is not an
+    upload (a test's stand-in frame)."""
+    spec = _TABLES[kind]
+    uploaded = st.session_state.get(f"{spec.prefix}_upload")
+    files = list(uploaded) if spec.multi and uploaded else [uploaded]
+    return files if all(hasattr(f, "getvalue") for f in files) else None
+
+
+def _kept_upload(sources: SourceTables, draft: WizardDraft) -> KeptUpload | None:
+    """How ✏️ Edit dataset will read the files behind ``sources`` again: each
+    table's columns, what it keeps and the lines that derived columns from it.
+    Its files, and what their read took as text, join it only when ✅ Add
+    dataset is carried out (`_with_copied_files`), so a rerun of the add
+    screen neither copies them nor plans their reads again. ``None`` when a
+    table has no upload to copy."""
+    tables = {}
+    for kind, table in sources.tables.items():
+        spec, files = _TABLES[kind], _uploads(kind)
+        if files is None:
+            return None
+        tables[kind] = KeptTable(
+            token=new_token(),
+            # Every column the files' headers name, read once per file.
+            columns=tuple(
+                map(
+                    str,
+                    app._upload_header(
+                        files if spec.multi else files[0],
+                        multi=spec.multi,
+                        kind=spec.read_kind,
+                    ),
+                )
+            ),
+            multi=spec.multi,
+            read_kind=spec.read_kind,
+            keep=table.keep,
+            derive=draft[kind].derive,
+        )
+    return KeptUpload(tables, sources.aggregate_char_boxes) if tables else None
+
+
+def _with_copied_files(payload: dict) -> dict:
+    """``payload`` with its copy holding the uploaded files, compressed, and
+    the columns their read took as text, under a loading card that counts the
+    files — or without a copy, when an upload box no longer holds a table's
+    files."""
+    kept = kept_upload(payload)
+    if kept is None:
+        return payload
+    uploads = {kind: _uploads(kind) for kind in kept.tables}
+    if any(files is None for files in uploads.values()):
+        return {k: v for k, v in payload.items() if k != KEPT_UPLOAD_KEY}
+    total = sum(len(files or ()) for files in uploads.values())
+    done = 0
+    tables = {}
+    with loading.card(
+        st.empty(), key="wizard_copy_files", title="Keeping a copy of the files"
+    ):
+        for kind, table in kept.tables.items():
+            spec, files = _TABLES[kind], uploads[kind] or []
+            as_text = app.upload_text_columns(
+                files if spec.multi else files[0],
+                spec.prefix,
+                multi=spec.multi,
+                kind=spec.read_kind,
+                raw_gaze=spec.slug == "raw_gaze",
+            )
+            packed: list[PackedFile] = []
+            for upload in files:
+                progress.report(done, total, detail=str(upload.name))
+                packed.extend(
+                    pack_files((KeptFile(str(upload.name), upload.getvalue()),))
+                )
+                done += 1
+            tables[kind] = replace(table, as_text=as_text, files=tuple(packed))
+        progress.report(total, total)
+    return {**payload, KEPT_UPLOAD_KEY: replace(kept, tables=tables)}
 
 
 def _render_data_setup(active: bool) -> _UploadResult:
@@ -5257,9 +5316,21 @@ def _render_data_setup(active: bool) -> _UploadResult:
 
     # Char→word aggregation: collapse character-level AOIs to one box per word
     # using the final word mapping, before normalization (which expects one row
-    # per word box).
+    # per word box). The conversion merges them itself, from the tables as
+    # uploaded, which the dataset keeps for ✏️ Edit dataset; the merged table
+    # here is for the warnings below.
     aggregated = draft.words.present and bool(
         st.session_state.get("wizard_aggregate_char_boxes")
+    )
+    # Raw gaze holds up the add only as the dataset's one table (`problems`
+    # above); beside the others a broken mapping leaves it out of the dataset.
+    if draft.raw_gaze.present and raw_gaze_problems:
+        rows[TableKind.RAW_GAZE].block.warning(
+            "Raw gaze ignored: " + "; ".join(raw_gaze_problems)
+        )
+        wizard_schemas["raw_gaze"] = None
+    sources = _source_tables(
+        draft, wizard_schemas, kept, uploaded_columns, aggregated=aggregated
     )
     if aggregated:
         characters, word_key = draft.words.raw, _schema_key(draft.words.schema)
@@ -5271,52 +5342,28 @@ def _render_data_setup(active: bool) -> _UploadResult:
         # A table with no identifiable words still carries its upload and mapping.
         draft = draft.with_table(replace(draft.words, raw=words_raw))
 
-    keep = {
-        d.kind.value: compute_keep_columns(d.schema, keep_columns=kept[d.kind])
-        if d.present
-        else None
-        for d in (draft.words, draft.fixations)
-    }
-    column_names: dict[str, ColumnNames] = {}
-    if draft.core:
-        try:
-            pair = app._normalize_pair(
-                draft.words.raw,
-                draft.words.mapping(),
-                draft.fixations.raw,
-                draft.fixations.mapping(),
-                keep_words=keep["words"],
-                keep_fix=keep["fixations"],
-            )
-            words_norm, fixations_norm = pair.words, pair.fixations
-            column_names = dict(pair.names)
-        except Exception as exc:
-            # The mapping is complete but the pipeline rejects the combination
-            # (see app.mapping_failure_problem). Blocked exactly like an
-            # incomplete one: the wizard stays up, ✅ Add dataset stays off, and
-            # the review step's badge reads from `_wizard_problems_last`.
-            problem = app.mapping_failure_problem(exc)
-            st.session_state["_wizard_problems_last"] = [problem]
-            st.session_state["_composite_trial_columns"] = None
-            if active:
-                s6.error(problem)
-                _wizard_footer(s6, disabled=True, help_text=problem)
-            return _UploadResult(
-                empty_words_frame(),
-                empty_fixations_frame(),
-                pd.DataFrame(),
-                draft.words.raw,
-                draft.fixations.raw,
-                [problem],
-            )
-    else:
-        # Raw-gaze-only dataset — record composite-trial columns from the
-        # raw-gaze mapping, as `app._normalize_pair` does for the other tables.
-        words_norm, fixations_norm = empty_words_frame(), empty_fixations_frame()
-        rg_trial_cols = trial_mapping_columns(draft.raw_gaze.schema.get("trial") or [])
-        st.session_state["_composite_trial_columns"] = (
-            rg_trial_cols if len(rg_trial_cols) > 1 else None
+    try:
+        converted = app.convert_tables(sources, wizard_schemas)
+    except Exception as exc:
+        # The mapping is complete but the pipeline rejects the combination
+        # (see app.mapping_failure_problem). Blocked exactly like an
+        # incomplete one: the wizard stays up, ✅ Add dataset stays off, and
+        # the review step's badge reads from `_wizard_problems_last`.
+        problem = app.mapping_failure_problem(exc)
+        st.session_state["_wizard_problems_last"] = [problem]
+        st.session_state["_composite_trial_columns"] = None
+        if active:
+            s6.error(problem)
+            _wizard_footer(s6, disabled=True, help_text=problem)
+        return _UploadResult(
+            empty_words_frame(),
+            empty_fixations_frame(),
+            pd.DataFrame(),
+            draft.words.raw,
+            draft.fixations.raw,
+            [problem],
         )
+    words_norm, fixations_norm = converted.words, converted.fixations
 
     if images_note is not None:
         app.render_stimulus_images_preview(
@@ -5371,24 +5418,6 @@ def _render_data_setup(active: bool) -> _UploadResult:
             "way, in both tables."
         )
 
-    raw_gaze_norm = pd.DataFrame()
-    if draft.raw_gaze.present:
-        if raw_gaze_problems:
-            rows[TableKind.RAW_GAZE].block.warning(
-                "Raw gaze ignored: " + "; ".join(raw_gaze_problems)
-            )
-        else:
-            raw_gaze_norm, raw_gaze_names = normalize(
-                TableKind.RAW_GAZE,
-                draft.raw_gaze.raw,
-                draft.raw_gaze.schema,
-                keep_columns=kept[TableKind.RAW_GAZE],
-            )
-            # Raw gaze the wizard ignored (a broken mapping) is not stored, so
-            # it gets no names either.
-            if not raw_gaze_norm.empty:
-                column_names["raw_gaze"] = raw_gaze_names
-
     if active:
         # Stash the assembled, already-normalized dataset for ✅ Add dataset,
         # which the footer carries out once the button has asked for it
@@ -5397,29 +5426,14 @@ def _render_data_setup(active: bool) -> _UploadResult:
         # handler is never reached); the request is session state, so it
         # outlives that extra run.
         st.session_state["_wizard_finalize_payload"] = {
-            "words": words_norm,
-            "fixations": fixations_norm,
-            "raw_gaze": raw_gaze_norm,
+            # The frames, the mapping and what it read, the columns left out,
+            # the recipe Share → Code loads the files with, and the tables as
+            # uploaded, which ✏️ Edit dataset converts again
+            # (`source_tables.stored_entry`).
+            **stored_entry(
+                sources, wizard_schemas, converted, _kept_upload(sources, draft)
+            ),
             "filter_fields": list(st.session_state.get("wizard_filter_fields", [])),
-            # Persist the composite trial-id components (session-only state, not in
-            # the frames) so switching back to this dataset restores them.
-            "composite_trial_columns": list(
-                st.session_state.get("_composite_trial_columns") or []
-            ),
-            # Persist the column mapping so reselecting this stored dataset can
-            # repopulate the Data Inspection tab's mapping table.
-            "schemas": wizard_schemas,
-            # Share → Code: how a script loads these files — the mapping as
-            # chosen here, in the files' own names, and what this screen did
-            # that `load_scanpath_data` cannot replay.
-            "source_recipe": _source_recipe(
-                wizard_schemas, uploaded_columns, aggregated=aggregated
-            ),
-            # Source columns discarded at normalization — surfaced as a note in
-            # the Data Inspection remap editor (they can't be remapped without a
-            # re-upload). set(raw.columns) - keep is exactly the dropped set;
-            # raw gaze's is what its mapping leaves out.
-            "dropped_columns": {d.kind.value: _dropped_columns(d, keep) for d in draft},
             # The geometry this dataset was set up with, plus how each group
             # came to be known — without it, switching to a stored upload would
             # leave the canvas on the previous source's monitor.
@@ -5431,15 +5445,8 @@ def _render_data_setup(active: bool) -> _UploadResult:
                 "filename_derive": _filename_derive_section(),
                 "keep_and_filter": _keep_and_filter_section(),
             },
-            # What each canonical column was called in these files —
-            # the record the app shows, exports and accepts names from, as
-            # normalization read them, with the columns whose values the load
-            # changed marked.
-            "column_names": {
-                table: names.to_payload() for table, names in column_names.items()
-            },
         }
-        for table, names in column_names.items():
+        for table, names in converted.names.items():
             app._stash_active_mapping(table, wizard_schemas.get(table), names)
         # Files attached, and none gave a row — each says why beside its own
         # upload. "Upload a table to get started" would contradict a page that
@@ -5477,7 +5484,7 @@ def _render_data_setup(active: bool) -> _UploadResult:
     return _UploadResult(
         words_norm,
         fixations_norm,
-        raw_gaze_norm,
+        converted.raw_gaze,
         draft.words.raw,
         draft.fixations.raw,
         [],

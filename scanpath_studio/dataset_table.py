@@ -25,6 +25,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import Any
 
 from scanpath_studio.constants import DATASET_NAME_MAX_CHARS
 
@@ -259,7 +260,7 @@ def filter_rows(
     ]
 
 
-def row_record(row: DatasetRow) -> dict:
+def row_record(row: DatasetRow) -> dict[str, Any]:
     """``row`` as a flat record — the table's inspection seam for tests.
 
     Keys follow the columns' names; a count is the integer or ``None`` (the

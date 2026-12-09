@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from functools import partial
+from typing import Any
 
 import pandas as pd
 import streamlit as st
@@ -113,7 +114,7 @@ def _chart_key(group_by: str) -> str:
 
 
 def _inspect_point(
-    chart_key: str, group_by: str, plotted_ids: list, owner: tuple
+    chart_key: str, group_by: str, plotted_ids: list[Any], owner: tuple[Any, ...]
 ) -> None:
     # A deselection can arrive after changing tabs or replacing the chart.
     chart = st.session_state.get(chart_key)
@@ -134,7 +135,7 @@ def render_corpus_overview(
     group_by: str,
     profile_host,
     measure_host,
-    download: Callable,
+    download: Callable[..., Any],
     canvas_width: int,
     base_font_size: int,
     font_family: str,

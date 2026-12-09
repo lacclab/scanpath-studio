@@ -20,7 +20,7 @@ from collections import deque
 from contextlib import contextmanager
 from datetime import datetime
 from time import perf_counter
-from typing import Any
+from typing import Any, TextIO
 
 import streamlit as st
 from streamlit.runtime.scriptrunner import StopException
@@ -213,7 +213,7 @@ class _SessionStateHandler(logging.Handler):
             pass
 
 
-class _TerminalHandler(logging.StreamHandler):
+class _TerminalHandler(logging.StreamHandler[TextIO]):
     """The app logger's own stderr handler, marked so it is added once."""
 
 

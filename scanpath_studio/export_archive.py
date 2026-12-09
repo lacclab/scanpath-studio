@@ -19,10 +19,10 @@ _SMALL_ZIP = 32 * 1024**2
 #: pieces one after another, which can take minutes for a large bundle.
 RETIRED_BUNDLE_S = 30 * 60
 _ROOT_LOCK = Lock()
-_root: TemporaryDirectory | None = None
+_root: TemporaryDirectory[str] | None = None
 
 
-def _download_root() -> TemporaryDirectory:
+def _download_root() -> TemporaryDirectory[str]:
     global _root
     with _ROOT_LOCK:
         if _root is None:

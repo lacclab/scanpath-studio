@@ -30,7 +30,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Hashable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import TypeVar
+from typing import Any, TypeVar
 
 import numpy as np
 import pandas as pd
@@ -45,7 +45,7 @@ from .measures import (
 # -----------------------------------------------------------------------------
 
 
-def levenshtein(a: Sequence, b: Sequence) -> int:
+def levenshtein(a: Sequence[object], b: Sequence[object]) -> int:
     """Levenshtein (edit) distance between two sequences of hashable items.
 
     Classic two-row dynamic program, O(len(a) * len(b)) time and O(len(b))
@@ -69,7 +69,7 @@ def levenshtein(a: Sequence, b: Sequence) -> int:
     return prev[m]
 
 
-def normalized_levenshtein(a: Sequence, b: Sequence) -> float:
+def normalized_levenshtein(a: Sequence[object], b: Sequence[object]) -> float:
     """NLD in ``[0, 1]``: edit distance divided by the longer sequence's length.
 
     Two empty sequences are treated as identical (0.0); one empty and one
@@ -170,10 +170,10 @@ class ScanpathMetric:
     label: str
     description: str
     lower_is_better: bool
-    fn: Callable[[dict, dict], float] | None
+    fn: Callable[[dict[str, Any], dict[str, Any]], float] | None
 
 
-def _nld_metric(reference: dict, generated: dict) -> float:
+def _nld_metric(reference: dict[str, Any], generated: dict[str, Any]) -> float:
     return normalized_levenshtein(reference["aoi"], generated["aoi"])
 
 
@@ -227,7 +227,7 @@ METRICS: list[ScanpathMetric] = [
 ]
 
 
-def _context(fixations: pd.DataFrame, words: pd.DataFrame) -> dict:
+def _context(fixations: pd.DataFrame, words: pd.DataFrame) -> dict[str, Any]:
     """Precompute the per-scanpath inputs the metric functions share."""
     return {
         "fix": fixations,

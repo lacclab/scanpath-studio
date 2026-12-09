@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Hashable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import cast
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -628,7 +628,7 @@ def cohort_word_profile(
 
 def stimulus_revisions(
     words: pd.DataFrame, text_col: str, text_id, screen_id=None, version=None
-) -> dict:
+) -> dict[Hashable, list[Hashable]]:
     """Readings sharing word IDs, text and placement to within one screen pixel,
     among every reading, or among those of one word ``version``
     (see :func:`_text_subset`)."""
@@ -871,7 +871,7 @@ def measure_values(
 def _group_values(
     frame: pd.DataFrame | None,
     measure: Measure,
-    specs: Sequence[Mapping],
+    specs: Sequence[Mapping[str, Any]],
     *,
     normalize: bool,
 ) -> list[np.ndarray]:
@@ -1058,14 +1058,14 @@ def trial_summary_table(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.Data
     """
     source = fixations if fixations is not None and not fixations.empty else words
     key_columns = grouping_columns(source)
-    keys: list[tuple] = []
+    keys: list[tuple[Any, ...]] = []
     for frame in (fixations, words):
         if frame is None or frame.empty or not set(key_columns) <= set(frame.columns):
             continue
         pairs = frame[key_columns].drop_duplicates()
         keys.extend(tuple(str(value) for value in row) for row in pairs.to_numpy())
     keys = list(dict.fromkeys(keys))
-    rows: list[dict] = []
+    rows: list[dict[str, Any]] = []
     for identity in keys:
         selected = dict(zip(key_columns, identity))
 
@@ -1085,7 +1085,7 @@ def trial_summary_table(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.Data
             return frame[mask]
 
         fx, wd = _slice(fixations), _slice(words)
-        row: dict = dict(selected)
+        row: dict[str, Any] = dict(selected)
         text_id = _first_present(
             wd if not wd.empty else fx, ("text_id", "unique_text_id")
         )
@@ -1311,7 +1311,7 @@ def cohort_summary_table(
     words: pd.DataFrame,
     fixations: pd.DataFrame,
     *,
-    participants: Sequence | None = None,
+    participants: Sequence[Any] | None = None,
     trial_summary: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """One summary row per reader.
@@ -1320,7 +1320,7 @@ def cohort_summary_table(
     ``fixations``, when the caller has built it already: each reader's trial
     totals are read from it instead of summarized again.
     """
-    pids: list = []
+    pids: list[Any] = []
     for frame in (fixations, words):
         if frame is not None and not frame.empty and "participant_id" in frame.columns:
             pids = list(pd.unique(frame["participant_id"].astype(str)))
@@ -1340,7 +1340,7 @@ def reader_summary_table(
     words: pd.DataFrame,
     fixations: pd.DataFrame,
     *,
-    participants: Sequence | None = None,
+    participants: Sequence[Any] | None = None,
     trial_summary: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """First-class per-reader summary table.
@@ -1666,7 +1666,7 @@ def per_participant_trend(
 # --- Groups + group comparison ----------------------------------------------
 
 
-def group_mask(frame: pd.DataFrame, spec: Mapping[str, Sequence]) -> pd.Series:
+def group_mask(frame: pd.DataFrame, spec: Mapping[str, Sequence[Any]]) -> pd.Series:
     """Boolean row mask for a group ``spec`` = ``{column: [allowed values]}``.
 
     Columns are AND-ed; within a column the row matches any listed value
@@ -1702,7 +1702,7 @@ def group_mask(frame: pd.DataFrame, spec: Mapping[str, Sequence]) -> pd.Series:
     return mask
 
 
-def _spec_columns(column) -> tuple:
+def _spec_columns(column) -> tuple[Any, ...]:
     """A spec key's columns — one, or a composite key's several."""
     return column if isinstance(column, tuple) else (column,)
 
@@ -1726,9 +1726,9 @@ class GroupResolution:
     which the group leaves out.
     """
 
-    spec: dict
-    missing: tuple = ()
-    conflicts: Mapping = field(default_factory=dict)
+    spec: dict[Any, Any]
+    missing: tuple[Any, ...] = ()
+    conflicts: Mapping[str, Any] = field(default_factory=dict)
 
     @property
     def available(self) -> bool:
@@ -1736,7 +1736,7 @@ class GroupResolution:
 
 
 def resolve_group_spec(
-    spec: Mapping | None,
+    spec: Mapping[Any, Any] | None,
     words: pd.DataFrame | None,
     fixations: pd.DataFrame | None,
 ) -> GroupResolution:
@@ -1782,7 +1782,9 @@ def on_reading_key(column) -> bool:
     return set(_spec_columns(column)) <= set(READING_KEY)
 
 
-def _composite_mask(frame: pd.DataFrame, columns: tuple, values) -> np.ndarray:
+def _composite_mask(
+    frame: pd.DataFrame, columns: tuple[Any, ...], values
+) -> np.ndarray:
     """Rows whose ``columns`` match one of ``values`` (tuples) as a whole.
 
     Matched per distinct key rather than per row: the frame's rows are codes
@@ -1803,7 +1805,7 @@ def _composite_mask(frame: pd.DataFrame, columns: tuple, values) -> np.ndarray:
     return keys.isin(allowed)[codes]
 
 
-def apply_group(frame: pd.DataFrame, spec: Mapping[str, Sequence]) -> pd.DataFrame:
+def apply_group(frame: pd.DataFrame, spec: Mapping[str, Sequence[Any]]) -> pd.DataFrame:
     """``frame`` rows selected by ``spec`` (see :func:`group_mask`)."""
     if frame is None or frame.empty:
         return frame
@@ -1866,8 +1868,8 @@ def distinct_group_labels(label_a: str, label_b: str) -> tuple[str, str]:
 def two_group_values(
     frame: pd.DataFrame,
     measure: Measure,
-    spec_a: Mapping,
-    spec_b: Mapping,
+    spec_a: Mapping[str, Any],
+    spec_b: Mapping[str, Any],
     *,
     label_a: str = "Group A",
     label_b: str = "Group B",
@@ -1893,8 +1895,8 @@ def group_word_difference(
     text_col: str,
     text_id,
     measure: Measure,
-    spec_a: Mapping,
-    spec_b: Mapping,
+    spec_a: Mapping[str, Any],
+    spec_b: Mapping[str, Any],
     *,
     agg: str = "mean",
     min_readers: int = 1,
@@ -1961,8 +1963,8 @@ def two_group_word_profiles(
     text_col: str,
     text_id,
     measure: Measure,
-    spec_a: Mapping,
-    spec_b: Mapping,
+    spec_a: Mapping[str, Any],
+    spec_b: Mapping[str, Any],
     *,
     agg: str = "mean",
     label_a: str = "Group A",
@@ -2002,8 +2004,8 @@ def two_group_word_profiles(
 def paired_group_summary(
     frame: pd.DataFrame,
     measures: Sequence[Measure],
-    spec_a: Mapping,
-    spec_b: Mapping,
+    spec_a: Mapping[str, Any],
+    spec_b: Mapping[str, Any],
     *,
     agg: str = "mean",
     label_a: str = "Group A",

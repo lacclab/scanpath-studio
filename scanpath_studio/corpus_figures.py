@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import itertools
 from collections.abc import Iterable, Sequence
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -42,12 +43,12 @@ def gap_runs(xs) -> list[slice]:
     return [slice(a, b) for a, b in itertools.pairwise(bounds)]
 
 
-def break_at_gaps(xs, ys) -> tuple[list, list]:
+def break_at_gaps(xs, ys) -> tuple[list[Any], list[Any]]:
     """``xs``/``ys`` with a ``None`` at every gap (see :func:`gap_runs`), so a
     Plotly line stops there instead of joining across it."""
     xs, ys = list(xs), list(ys)
-    out_x: list = []
-    out_y: list = []
+    out_x: list[Any] = []
+    out_y: list[Any] = []
     for i, run in enumerate(gap_runs(xs)):
         if i:
             out_x.append(None)
@@ -96,8 +97,8 @@ def make_trend_figure(
     sem = df["sem"].to_numpy() if "sem" in df.columns else np.zeros(len(xs))
     runs = gap_runs(xs) if break_gaps else [slice(0, len(xs))]
     # One closed band per unbroken run, `None`-separated.
-    band_x: list = []
-    band_y: list = []
+    band_x: list[Any] = []
+    band_y: list[Any] = []
     for i, run in enumerate(runs):
         if i:
             band_x.append(None)
@@ -281,7 +282,7 @@ def make_word_matrix_heatmap(
     font_family: str,
     value_col: str = "value",
     colorscale: str = DEFAULT_HEATMAP_COLORSCALE,
-    row_order: Iterable | None = None,
+    row_order: Iterable[Any] | None = None,
     height: int | None = None,
     row_label: str | None = None,
 ) -> go.Figure:
@@ -335,7 +336,7 @@ def make_word_matrix_heatmap(
 
 
 def make_word_profile_figure(
-    profiles: dict,
+    profiles: dict[str, Any],
     *,
     measure_label: str,
     canvas_width: int,
@@ -686,7 +687,7 @@ def make_corpus_overview_figure(
 
 
 def make_distribution_figure(
-    groups: dict,
+    groups: dict[str, Any],
     *,
     metric_label: str,
     canvas_width: int,

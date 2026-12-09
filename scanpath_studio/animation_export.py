@@ -36,6 +36,7 @@ import queue
 import threading
 from collections.abc import Callable, Iterable
 from time import perf_counter
+from typing import Any
 
 import numpy as np
 import plotly.graph_objects as go
@@ -141,7 +142,7 @@ class RendererStoppedError(AnimationExportError):
     browser it started closed at once."""
 
 
-def warm_calc_fig(fig, opts: dict):
+def warm_calc_fig(fig, opts: dict[str, Any]):
     """``kaleido.calc_fig_sync`` that cannot wait forever.
 
     The warm server runs in a thread of its own. When its browser fails to

@@ -230,8 +230,8 @@ class TestClearFrameCache:
 class TestFingerprintsOutliveTheRun:
     """A frame `frame_cache` hands back as the same object run after run is
     named by its slot and key, which decide its content — it is never hashed at
-    all. Re-hashing the normalized pair after every per-run memo reset would
-    cost ~0.5 s of a 1.9 s rerun at 50× the demo."""
+    all. Re-hashing the normalized pair on every rerun would cost ~0.5 s of a
+    1.9 s rerun at 50× the demo."""
 
     def _counting(self, monkeypatch):
         from scanpath_studio import data
@@ -250,7 +250,6 @@ class TestFingerprintsOutliveTheRun:
         pair = frame_cache("t_fp_stable", "k", lambda: (_frame(5), _frame(7)))
         seen = set()
         for _ in range(3):
-            data.reset_fingerprint_memo()
             seen.add(tuple(data.frame_fingerprint(f) for f in pair))
         assert calls == []
         assert seen == {
@@ -269,22 +268,20 @@ class TestFingerprintsOutliveTheRun:
         assert out is source
         assert data.frame_fingerprint(out) == ("assigned", "the source")
 
-    def test_a_vouched_frame_is_hashed_once_across_runs(self, monkeypatch):
+    def test_a_vouched_frame_is_hashed_once(self, monkeypatch):
         data, calls = self._counting(monkeypatch)
         frame = _frame(5)
         data.vouch_for_frames((frame,))
         seen = set()
         for _ in range(3):
-            data.reset_fingerprint_memo()
             seen.add(data.frame_fingerprint(frame))
         assert len(calls) == 1
         assert seen == {data._compute_frame_fingerprint(frame)}
 
-    def test_any_other_frame_is_still_hashed_every_run(self, monkeypatch):
+    def test_any_other_frame_is_hashed_on_every_call(self, monkeypatch):
         data, calls = self._counting(monkeypatch)
         frame = _frame(5)
         for _ in range(3):
-            data.reset_fingerprint_memo()
             data.frame_fingerprint(frame)
         assert len(calls) == 3
 

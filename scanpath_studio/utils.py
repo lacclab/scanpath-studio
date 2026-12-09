@@ -27,6 +27,7 @@ from .data import (
     assign_fingerprint,
     distinct_key_codes,
     frame_fingerprint,
+    frames_held,
     names_readings,
     stable_id,
 )
@@ -136,8 +137,9 @@ def _combo_source_union(
     trial."""
     progress.report()
     # The common answer — the other tables add nothing — is one lookup over
-    # each table's distinct readings (`distinct_key_codes`, remembered per
-    # frame, so a table the filters or a group already keyed costs nothing).
+    # each table's distinct readings (`distinct_key_codes`, remembered for the
+    # app's frames, so a table the filters or a group already keyed costs
+    # nothing).
     # Only a table that does add trials is deduplicated on every identity
     # column (three full scans at 5M samples cost ~0.8 s).
     known = distinct_key_codes(_primary)[1]
@@ -350,15 +352,16 @@ def extract_trial(frame: pd.DataFrame, participant_id, trial_id) -> pd.DataFrame
     """
     if frame is None or getattr(frame, "empty", True):
         return frame
-    positions = _trial_positions(frame)
     key = (str(participant_id), str(trial_id))
-    pos = positions.get(key)
-    if pos is None or len(pos) == 0:
-        return frame.iloc[0:0]
-    # Group positions are unique and in source order.
-    start, stop = pos[0], pos[-1] + 1
-    rows = frame.iloc[start:stop] if stop - start == len(pos) else frame.iloc[pos]
-    assign_derived(rows, "extract_trial", frame, key)
+    # Held, so a caller's own frame is hashed once here, not again for the name.
+    with frames_held(frame):
+        pos = _trial_positions(frame).get(key)
+        if pos is None or len(pos) == 0:
+            return frame.iloc[0:0]
+        # Group positions are unique and in source order.
+        start, stop = pos[0], pos[-1] + 1
+        rows = frame.iloc[start:stop] if stop - start == len(pos) else frame.iloc[pos]
+        assign_derived(rows, "extract_trial", frame, key)
     return rows
 
 
@@ -770,26 +773,6 @@ def _pool_readings(
     return readings_by_trial(combo_reading_keys(combos, trial_field).unique())
 
 
-def _trial_level_sort_columns(
-    combos: pd.DataFrame,
-    trial_field: str,
-    words: pd.DataFrame | None,
-    fixations: pd.DataFrame | None,
-) -> dict[str, pd.Series]:
-    return _trial_level_sort_columns_cached(
-        combos,
-        words,
-        fixations,
-        trial_field,
-        cache_key=(
-            frame_fingerprint(combos),
-            frame_fingerprint(words),
-            frame_fingerprint(fixations),
-            trial_field,
-        ),
-    )
-
-
 def _per_reading_stats(
     frame: pd.DataFrame,
     trial_field: str,
@@ -867,8 +850,17 @@ def trial_sort_keys(
     has_combos = (
         combos is not None and not combos.empty and trial_field in combos.columns
     )
+    # One key for both caches below: the pool is hashed once a run, not twice.
+    frames_key = (
+        frame_fingerprint(combos) if has_combos else None,
+        frame_fingerprint(words),
+        frame_fingerprint(fixations),
+        trial_field,
+    )
     if has_combos:
-        discovered = _trial_level_sort_columns(combos, trial_field, words, fixations)
+        discovered = _trial_level_sort_columns_cached(
+            combos, words, fixations, trial_field, cache_key=frames_key
+        )
         ordered_cols = [c for c in _TRIAL_SORT_PREFERRED_COLS if c in discovered]
         ordered_cols.extend(
             sorted(set(discovered) - set(ordered_cols), key=str.casefold)
@@ -893,12 +885,7 @@ def trial_sort_keys(
             words,
             fixations,
             trial_field,
-            cache_key=(
-                frame_fingerprint(combos) if has_combos else None,
-                frame_fingerprint(words),
-                frame_fingerprint(fixations),
-                trial_field,
-            ),
+            cache_key=frames_key,
         )
     )
     return keys
@@ -2151,6 +2138,7 @@ def qualify_for_compare(frame: pd.DataFrame, dataset: str) -> pd.DataFrame:
     out["participant_id"] = (
         dataset + COMPARE_DATASET_SEP + out["participant_id"].astype(str)
     )
+    assign_derived(out, "qualify_for_compare", frame, dataset)
     return out
 
 

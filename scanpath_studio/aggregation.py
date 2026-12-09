@@ -1601,8 +1601,8 @@ def _composite_mask(frame: pd.DataFrame, columns: tuple, values) -> np.ndarray:
     """Rows whose ``columns`` match one of ``values`` (tuples) as a whole.
 
     Matched per distinct key rather than per row: the frame's rows are codes
-    into its distinct keys (`data.distinct_key_codes`, remembered per frame
-    across reruns), so a mask is one lookup per key — a cohort of resolved
+    into its distinct keys (`data.distinct_key_codes`, remembered across
+    reruns for the app's frames), so a mask is one lookup per key — a cohort of resolved
     readings is matched several times a rerun, and a row-level
     ``MultiIndex.isin`` against thousands of readings costs ~140 ms per million
     rows each time.

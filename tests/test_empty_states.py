@@ -272,14 +272,14 @@ class TestClearTrialFilters:
         st.session_state["filter_favorites"] = True
         st.session_state["_trial_filters"] = _ONLY_P1
         st.session_state["_trial_filters_raw"] = {"filter_participants": ["p1"]}
-        st.session_state["global_show_fix"] = True  # unrelated — must survive
+        st.session_state["global_show_fixations"] = True  # unrelated — must survive
 
         clear_trial_filters()
 
         assert not [k for k in st.session_state if str(k).startswith("filter_")]
         assert "_trial_filters" not in st.session_state
         assert "_trial_filters_raw" not in st.session_state
-        assert st.session_state["global_show_fix"] is True
+        assert st.session_state["global_show_fixations"] is True
 
 
 class TestDatasetUnavailableState:

@@ -150,7 +150,7 @@ class TestSampleInvitation:
         at.session_state["ui_mode"] = mode
         at.session_state[SINGLE_ANIMATE] = False
         at.session_state[SINGLE_COMPARE_TOGGLE] = True
-        at.session_state["global_anim_autoplay"] = False
+        at.session_state["global_autoplay"] = False
         at.run()
         at.button(key="sample_invitation_replay").click().run()
         assert not at.exception, at.exception
@@ -159,12 +159,12 @@ class TestSampleInvitation:
             at.session_state[SINGLE_ANIMATE]
             and not at.session_state[SINGLE_COMPARE_TOGGLE]
         )
-        assert at.session_state["global_anim_autoplay"]
+        assert at.session_state["global_autoplay"]
         assert at.session_state[GUIDE_RETURN_KEY] == {
             "main_nav": _VIEW_SCANPATH,
             SINGLE_ANIMATE: False,
             SINGLE_COMPARE_TOGGLE: True,
-            "global_anim_autoplay": False,
+            "global_autoplay": False,
         }
         assert any("milliseconds" in m.value for m in at.markdown)
         at.button(key="tour_sp_next").click().run()
@@ -175,7 +175,7 @@ class TestSampleInvitation:
             not at.session_state[SINGLE_ANIMATE]
             and at.session_state[SINGLE_COMPARE_TOGGLE]
         )
-        assert not at.session_state["global_anim_autoplay"]
+        assert not at.session_state["global_autoplay"]
         assert GUIDE_RETURN_KEY not in at.session_state
         assert not at.button
 

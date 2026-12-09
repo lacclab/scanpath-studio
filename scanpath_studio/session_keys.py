@@ -43,13 +43,13 @@ from .link_fields import WireType, released_fields
 # Every one of these round-trips through BOTH the share link and the saved
 # config.
 # ---------------------------------------------------------------------------
-GLOBAL_SHOW_FIX = "global_show_fix"
+GLOBAL_SHOW_FIXATIONS = "global_show_fixations"
 # Snap to line and where on the line. The older "Snap above words" key,
 # `global_fixation_snap_to_word`, is still read — see `LEGACY_SESSION_KEYS`.
 GLOBAL_FIXATION_SNAP_TO_LINE = "global_fixation_snap_to_line"
 # How small a growing fixation starts, and how faint a faded one is.
-GLOBAL_ANIM_GROW_START = "global_anim_grow_start"
-GLOBAL_ANIM_FADE_OPACITY = "global_anim_fade_opacity"
+GLOBAL_GROW_START = "global_grow_start"
+GLOBAL_FADE_OPACITY = "global_fade_opacity"
 # Raw gaze's own style.
 GLOBAL_RAW_GAZE_COLOR = "global_raw_gaze_color"
 GLOBAL_RAW_GAZE_MARKER_SIZE = "global_raw_gaze_marker_size"
@@ -144,8 +144,8 @@ DESIGN_FLOAT_PARAMS: Mapping[str, str] = MappingProxyType(
         "heatmap_opacity": GLOBAL_HEATMAP_OPACITY,
         "saccade_arrow_size": GLOBAL_SACCADE_ARROW_SIZE,
         "fixation_outline_width": GLOBAL_FIXATION_OUTLINE_WIDTH,
-        "anim_grow_start": GLOBAL_ANIM_GROW_START,
-        "anim_fade_opacity": GLOBAL_ANIM_FADE_OPACITY,
+        "anim_grow_start": GLOBAL_GROW_START,
+        "anim_fade_opacity": GLOBAL_FADE_OPACITY,
         "fixation_colorbar_length": GLOBAL_FIXATION_COLORBAR_LENGTH,
         "heatmap_colorbar_length": GLOBAL_HEATMAP_COLORBAR_LENGTH,
     }
@@ -772,6 +772,27 @@ LEGACY_SESSION_KEYS: Mapping[str, tuple[str, ...]] = MappingProxyType(
         ),
         # "Snap above words", now Snap to line.
         "global_fixation_snap_to_word": (GLOBAL_FIXATION_SNAP_TO_LINE,),
+        # Rail keys once spelled differently from their option's name.
+        "global_anim_autoplay": ("global_autoplay",),
+        "global_anim_grow_fixations": ("global_grow_fixations",),
+        "global_anim_fade_fixations": ("global_fade_fixations",),
+        "global_anim_grow_start": (GLOBAL_GROW_START,),
+        "global_anim_fade_opacity": (GLOBAL_FADE_OPACITY,),
+        "global_show_fix": (GLOBAL_SHOW_FIXATIONS,),
+        "global_show_labels": ("global_show_word_labels",),
+        "global_heatmap_color_range": ("global_heatmap_range",),
+        "global_crop_margin_px": ("global_crop_margin",),
+        "global_stimulus_image_opacity": ("global_background_image_opacity",),
+        "global_align_algorithm": ("global_drift_correction",),
+        "global_align_connectors": ("global_drift_connectors",),
+        "global_show_compare_legend": ("global_show_legend",),
+        "global_saccade_class_color_forward": ("global_saccade_color_forward",),
+        "global_saccade_class_color_skip": ("global_saccade_color_skip",),
+        "global_saccade_class_color_refixation": ("global_saccade_color_refixation",),
+        "global_saccade_class_color_return_sweep": (
+            "global_saccade_color_return_sweep",
+        ),
+        "global_saccade_class_color_regression": ("global_saccade_color_regression",),
     }
 )
 

@@ -13,7 +13,7 @@ def test_layers_pair_named_menus_with_their_own_visibility_switches():
     layers = next(tab for tab in at.tabs if tab.label == "Layers")
     menus = {menu.key: menu.proto.popover.label for menu in layers.get("popover")}
     for slug, key, label in (
-        ("fix", "global_show_fix", "Fixations"),
+        ("fix", "global_show_fixations", "Fixations"),
         ("sac", "global_show_saccades", "Saccades"),
         ("stim", "global_show_stimulus", "Stimulus"),
         ("boxes", "global_show_words", "Word boxes"),

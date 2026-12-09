@@ -58,8 +58,8 @@ class TestTheRenderContractResolvesToOff:
         import streamlit as st
 
         st.session_state.clear()
-        st.session_state["global_align_algorithm"] = "warp"
-        st.session_state["global_align_connectors"] = True
+        st.session_state["global_drift_correction"] = "warp"
+        st.session_state["global_drift_connectors"] = True
         settings = controls.viz_settings_from_state(pd.DataFrame())
         # Resolved once, here, rather than each consumer gating separately —
         # which is what makes a link naming it degrade silently and consistently.
@@ -156,8 +156,8 @@ class TestTheDeepLinkIsIgnoredSilently:
         # Silently — no "unavailable in this build" warning.
         state = at.session_state
         assert (
-            "global_align_algorithm" not in state
-            or state["global_align_algorithm"] == "Off"
+            "global_drift_correction" not in state
+            or state["global_drift_correction"] == "Off"
         )
         assert not [w for w in at.warning if "align" in str(w.value).lower()]
 

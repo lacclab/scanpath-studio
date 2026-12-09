@@ -27,6 +27,7 @@ from urllib.parse import parse_qs
 
 import pytest
 
+from scanpath_studio import controls, persistence
 from scanpath_studio import session_keys as sk
 from tests.conftest import editor_key
 
@@ -129,11 +130,36 @@ def test_share_param_groups_match_frozen_mappings(group):
     param → session-key mapping is compared as a whole (a rewiring that keeps
     both names alive would round-trip the wrong value).
     """
-    released = Path(__file__).with_name("fixtures") / "released_link_fields.json"
-    fields = json.loads(released.read_text())[
-        group.removeprefix("SHARE_").removesuffix("_PARAMS")
-    ]
+    fields = _released_fields()[group.removeprefix("SHARE_").removesuffix("_PARAMS")]
     assert dict(getattr(sk, group)) == fields
+
+
+def _released_fields() -> dict[str, dict[str, str]]:
+    """Each released parameter, by encoding, with the editor control it restores.
+
+    The fixture records the control each parameter restored when it was
+    released. A control renamed since is expected under its new name, and only
+    when ``session_keys.LEGACY_SESSION_KEYS`` maps the old name to it, which is
+    what lets a saved design or recovery cache holding the old name restore.
+    """
+    released = Path(__file__).with_name("fixtures") / "released_link_fields.json"
+    groups = json.loads(released.read_text())
+    return {
+        kind: {
+            param: sk.LEGACY_SESSION_KEYS.get(key, (key,))[0]
+            for param, key in fields.items()
+        }
+        for kind, fields in groups.items()
+    }
+
+
+def test_each_renamed_key_moves_to_a_current_control():
+    """An old name is read back only under a name the recovery cache restores,
+    and the app no longer uses the old one itself."""
+    current = sk.LINK_STATE_KEYS | set(controls._VIZ_WIDGET_DEFAULTS)
+    for old, new in sk.LEGACY_SESSION_KEYS.items():
+        assert old not in current, old
+        assert set(new) <= persistence._SESSION_KEYS, (old, new)
 
 
 def test_url_bounded_state_keys_frozen():
@@ -144,8 +170,7 @@ def test_url_bounded_state_keys_frozen():
     """
     from scanpath_studio.url_state import _URL_BOUNDED
 
-    released = Path(__file__).with_name("fixtures") / "released_link_fields.json"
-    groups = json.loads(released.read_text())
+    groups = _released_fields()
     numeric = {
         key
         for kind in ("INT", "FLOAT", "INT_RANGE", "FLOAT_RANGE")
@@ -154,7 +179,7 @@ def test_url_bounded_state_keys_frozen():
     # Data and the playback-speed choices supply these limits at runtime.
     data_or_choice = {
         "global_fixation_color_range",
-        "global_heatmap_color_range",
+        "global_heatmap_range",
         "single_compare_fix_range",
         "single_fix_range",
         "single_playback_speed",
@@ -173,9 +198,9 @@ def test_plot_config_layer_keys_frozen():
 
     assert LAYER_STATE_KEYS == {
         "words": "global_show_words",
-        "word_labels": "global_show_labels",
+        "word_labels": "global_show_word_labels",
         "stimulus": "global_show_stimulus",
-        "fixations": "global_show_fix",
+        "fixations": "global_show_fixations",
         "order_labels": "global_show_order",
         "saccades": "global_show_saccades",
         "saccade_arrows": "global_show_saccade_arrows",
@@ -183,9 +208,9 @@ def test_plot_config_layer_keys_frozen():
         "raw_gaze": "global_show_raw_gaze",
         "stimulus_image": "global_show_stimulus_image",
         "full_monitor": "global_fit_to_monitor",
-        "autoplay": "global_anim_autoplay",
-        "grow_fixations": "global_anim_grow_fixations",
-        "fade_fixations": "global_anim_fade_fixations",
+        "autoplay": "global_autoplay",
+        "grow_fixations": "global_grow_fixations",
+        "fade_fixations": "global_fade_fixations",
     }
 
 

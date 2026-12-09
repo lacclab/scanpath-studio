@@ -16,7 +16,7 @@ from scanpath_studio import url_state
 from tests.conftest import APP_SCRIPT, editor_owners
 
 _EVERY_LAYER = (
-    "global_show_fix",
+    "global_show_fixations",
     "global_show_saccades",
     "global_show_heatmap",
     "global_show_raw_gaze",

@@ -170,7 +170,7 @@ def test_fixations_say_why_they_grey_on_axes_they_lack():
     ).run()
     assert not at.exception
     reason = "Both axes must be fields available in the fixations."
-    switch = at.toggle(key=editor_key(at, "global_show_fix"))
+    switch = at.toggle(key=editor_key(at, "global_show_fixations"))
     assert switch.disabled
     assert switch.help == reason
     menu = next(p for p in at.get("popover") if p.key == "plot_menu_fix")

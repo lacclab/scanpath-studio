@@ -26,7 +26,7 @@ AppTest = streamlit_testing.AppTest
 SENT = {
     "global_show_stimulus_image": True,
     "global_fit_to_monitor": False,
-    "global_show_compare_legend": True,
+    "global_show_legend": True,
     "global_fixation_colorbar_orientation": "Horizontal",
     "global_fixation_colorbar_tickangle": 45,
     "global_fixation_colorbar_tickfont_size": 16,

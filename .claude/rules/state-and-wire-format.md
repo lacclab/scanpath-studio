@@ -9,6 +9,8 @@ paths:
   - "scanpath_studio/settings_document.py"
   - "scanpath_studio/view_links.py"
   - "scanpath_studio/link_fields.py"
+  - "scanpath_studio/persistence.py"
+  - "scanpath_studio/presets.py"
   - "scanpath_studio/tabs.py"
   - "scanpath_studio/ui_mode.py"
   - "scanpath_studio/menu.py"
@@ -40,6 +42,10 @@ paths:
 - **Widget keys, URL params and settings keys are a wire format.** Deep-link
   presets are applied before widgets render (`app.py`); renaming one breaks
   links and files already in users' hands (`tests/test_session_key_contract.py`).
+  Links and settings files decode by their released names; a renamed session
+  key also goes in `session_keys.LEGACY_SESSION_KEYS`, which the recovery cache
+  (`persistence._restorable_session`) and design import (`presets.read_designs`)
+  apply.
   A settings-file shape change bumps `session_keys.PLOT_CONFIG_SCHEMA_VERSION`
   and registers a migration in `settings_document.MIGRATIONS`.
 - A plain model key survives while its control is unmounted. Draw the control

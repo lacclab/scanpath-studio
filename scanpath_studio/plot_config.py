@@ -110,9 +110,7 @@ def _editor_choices(viz: Mapping, state: Mapping) -> dict[str, Any]:
             state.get("global_coordinate_grid_spacing", 100.0)
         ),
         "crop_margin_auto": bool(state.get("global_crop_margin_auto", True)),
-        "crop_margin": float(
-            state.get("global_crop_margin_px", DEFAULT_CROP_MARGIN_PX)
-        ),
+        "crop_margin": float(state.get("global_crop_margin", DEFAULT_CROP_MARGIN_PX)),
         "heatmap_sigma_auto": bool(state.get("global_heatmap_sigma_auto", True)),
         "heatmap_sigma_px": float(
             state.get("global_heatmap_sigma_px", DEFAULT_HEATMAP_SIGMA_PX)

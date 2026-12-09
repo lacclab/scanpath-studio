@@ -8,7 +8,7 @@ from typing import Any
 from .documents import Document, DocumentFormat, decode, version_of
 from .figure_fields import COLORBAR_DEFAULTS
 from .figure_mode import Mode
-from .link_fields import LINK_FIELDS
+from .link_names import state_key
 from .session_keys import (
     DESIGN_COLOR_PARAMS,
     DESIGN_FLOAT_PARAMS,
@@ -122,8 +122,7 @@ PORTABLE_FIELDS = frozenset(
 
 
 # Released layer names restore through the same field-to-editor mapping as links.
-_LAYER_KEYS = {field.name: field.state_key for field in LINK_FIELDS}
-LAYER_STATE_KEYS = {old: _LAYER_KEYS[name] for old, name in _SECTIONS["layers"].items()}
+LAYER_STATE_KEYS = {old: state_key(name) for old, name in _SECTIONS["layers"].items()}
 
 
 # These design controls retain the number in the editor even when the figure

@@ -46,9 +46,8 @@ from scanpath_studio.constants import (
 )
 from scanpath_studio.figure_fields import FIELDS, Choice, Color
 from scanpath_studio.figure_style import PALETTES
-from scanpath_studio.link_fields import LINK_FIELDS, WireType
 from scanpath_studio.session_keys import CORPUS_GROUP_BY, CORPUS_SUBTAB, CorpusSection
-from scanpath_studio.settings_kinds import sanitize_session_value
+from scanpath_studio.settings_kinds import LINK_FIELDS, WireType, sanitize_session_value
 from tests.conftest import (
     APP_SCRIPT,
     NAV_KEY,

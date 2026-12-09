@@ -104,7 +104,6 @@ from .figure_style import (
     UNIFORM_COLOR_FIELD,
 )
 from .icons import ICONS, md_literal
-from .link_fields import LINK_FIELDS
 from .presets import palette_state
 from .session_keys import (
     COMPARE_CORPUS_PARAM,
@@ -165,6 +164,7 @@ from .settings_document import (
 from .settings_kinds import (
     BOUNDS,
     HEX_COLOR,
+    LINK_FIELDS,
     LINK_PARAMS,
     SETTINGS,
     Bounded,

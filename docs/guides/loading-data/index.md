@@ -85,7 +85,9 @@ metadata field.
 - CSV, TSV, TXT, Parquet, Feather, Excel, or a ZIP of these files
 - Positions in pixels
 - Times in milliseconds. A time column whose header names its unit, such as
-  `[s]`, `[μs]` or `[ns]`, is converted.
+  `[s]`, `[μs]` or `[ns]`, is converted. For a column whose header doesn't,
+  pick its unit in the box under the column on the import screen, such as
+  **In seconds**. The unit is saved with the dataset.
 - Fixations without durations, such as a model's predicted scanpath: leave
   **Duration (ms)** empty. Fixations then draw at one size, the heatmap counts
   fixations, and the replay gives each fixation 250 ms. Duration measures are

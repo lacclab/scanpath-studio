@@ -19,7 +19,7 @@ from collections.abc import Mapping
 from dataclasses import KW_ONLY, dataclass
 from enum import StrEnum
 from types import MappingProxyType
-from typing import Literal
+from typing import Any, Literal
 
 
 class TableKind(StrEnum):
@@ -973,6 +973,44 @@ VALUES: Mapping[str, Value] = MappingProxyType(
 #: The schema keys whose values are numbers, and which therefore read
 #: EyeLink's ``.`` as missing.
 NUMERIC_SCHEMA_FIELDS = frozenset(key for key, value in VALUES.items() if value.numeric)
+
+#: The units a time column can be declared in, each with its label. A
+#: declared unit beats the one a header names (``dur [s]``); without one the
+#: header's unit, a vendor's documented unit, or milliseconds is used.
+TIME_UNITS: Mapping[str, str] = MappingProxyType(
+    {
+        "ms": "milliseconds",
+        "s": "seconds",
+        "us": "microseconds",
+        "ns": "nanoseconds",
+    }
+)
+#: A time field's unit is stored in the column mapping beside it, under its
+#: key plus this suffix (``duration_unit``), so it is saved, shared and passed
+#: to ``api.load_scanpath_data`` / ``render --fix-schema`` with the mapping.
+UNIT_SUFFIX = "_unit"
+
+
+def unit_key(field_key: str) -> str:
+    """The mapping key that declares ``field_key``'s unit."""
+    return f"{field_key}{UNIT_SUFFIX}"
+
+
+#: Each table's unit keys: one per time field.
+UNIT_KEYS: Mapping[TableKind, frozenset[str]] = MappingProxyType(
+    {
+        table: frozenset(unit_key(f.key) for f in fields if f.value is Value.TIME)
+        for table, fields in FIELDS.items()
+    }
+)
+#: Every unit key of every table: mapping entries that name a unit, not a column.
+ALL_UNIT_KEYS = frozenset(key for keys in UNIT_KEYS.values() for key in keys)
+
+
+def column_fields(schema: Mapping[str, Any]) -> dict[str, Any]:
+    """``schema`` without its declared units: the entries that name columns."""
+    return {k: v for k, v in schema.items() if k not in ALL_UNIT_KEYS}
+
 
 #: The requirement a table meets with any one complete group of fields.
 ALTERNATIVES: Mapping[TableKind, Alternatives] = MappingProxyType(

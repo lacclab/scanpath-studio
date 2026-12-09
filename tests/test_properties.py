@@ -3276,3 +3276,11 @@ def test_a_fingerprint_names_exactly_one_content(frame, draw):
     relabelled = frame.set_axis(range(1, len(frame) + 1))
     assert frame_fingerprint(relabelled) != key
 
+
+@given(st.sampled_from(["ms", "s", "us", "ns"]), st.text(max_size=12))
+def test_a_declared_time_unit_wins_over_any_header(unit, header):
+    """Whatever a time column's header says, a declared unit is the one read."""
+    from scanpath_studio.data import time_unit_ms
+
+    expected = {"ms": 1.0, "s": 1000.0, "us": 1e-3, "ns": 1e-6}[unit]
+    assert time_unit_ms(header, unit) == expected

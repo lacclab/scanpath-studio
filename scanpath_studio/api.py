@@ -83,7 +83,13 @@ from .corpus_figures import (  # noqa: E402
     make_distribution_figure,
     make_word_profile_figure,
 )
-from .data_fields import ALTERNATIVES, FIELD, TableKind  # noqa: E402
+from .data_fields import (  # noqa: E402
+    ALTERNATIVES,
+    FIELD,
+    UNIT_KEYS,
+    TableKind,
+    column_fields,
+)
 from .data_fields import FIELDS as DATA_FIELDS  # noqa: E402
 from .data_fields import Field as DataField  # noqa: E402
 from .experimental_setup import Provenance, SetupSnapshot  # noqa: E402
@@ -414,7 +420,7 @@ def _schema_columns(schema: dict) -> list[tuple[str, str]]:
     Multi-column (composite) mappings — the trial / participant / text id may be
     a list, see :func:`data.trial_id_series` — expand to one pair per column."""
     pairs: list = []
-    for key, value in schema.items():
+    for key, value in column_fields(schema).items():
         if value is None:
             continue
         if isinstance(value, (list, tuple, set)):
@@ -458,7 +464,8 @@ def _check_mapped_columns(kind: str, frame: pd.DataFrame, schema: dict) -> None:
 
 def _known_schema_keys(kind: str) -> set:
     """Every key a ``kind`` column mapping can set."""
-    return {f.key for f in DATA_FIELDS[TableKind(kind)]} | {"block"}
+    table = TableKind(kind)
+    return {f.key for f in DATA_FIELDS[table]} | {"block"} | UNIT_KEYS[table]
 
 
 def _unknown_schema_keys(kind: str, schema: dict) -> list:
@@ -6199,7 +6206,7 @@ def _condition_fields(frames: dict, schemas: dict) -> list[str]:
         str(column)
         for schema in schemas.values()
         if schema
-        for value in schema.values()
+        for value in column_fields(schema).values()
         if value
         for column in (value if isinstance(value, (list, tuple)) else [value])
     }

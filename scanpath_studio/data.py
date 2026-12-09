@@ -16,7 +16,7 @@ import warnings
 import weakref
 import zipfile
 from collections import OrderedDict
-from collections.abc import Callable, Generator, Hashable, Iterable, Sequence
+from collections.abc import Callable, Generator, Hashable, Iterable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field, replace
 from importlib import resources
@@ -48,6 +48,7 @@ from .constants import (
     plural,
 )
 from .data_fields import (
+    ALL_UNIT_KEYS,
     ALTERNATIVES,
     BROUGHT_MEASURES,
     FIELD,
@@ -55,11 +56,16 @@ from .data_fields import (
     NUMERIC_SCHEMA_FIELDS,
     READING_MEASURE_COLUMNS,
     READING_MEASURE_KEYS,
+    TIME_UNITS,
     UNFIXATED_BLANK_MEASURES,
+    UNIT_KEYS,
+    UNIT_SUFFIX,
     VALUES,
     Field,
     TableKind,
     Value,
+    column_fields,
+    unit_key,
 )
 from .figure_style import DEFAULT_FIGURE_SIZE, DRAWABLE_PX_LIMIT
 from .multipart import (
@@ -1098,23 +1104,62 @@ _TIME_UNIT_MS = {
 _SECONDS_WITHOUT_A_SUFFIX = frozenset({"fpogd", "fpogs", "starttimestamp"})
 
 
-def time_unit_ms(column) -> float:
+def time_unit_ms(column, declared: str | None = None) -> float:
     """Milliseconds per unit of the time column named ``column``.
 
-    Read from the header's trailing unit block (``[s]``, ``(ns)``, ``[μs]``) or,
-    for a vendor column that carries none, from its documented unit. Anything
-    else — no block, ``[ms]``, a block that names no time unit — is 1: the app's
-    unit, and the only safe guess.
+    A ``declared`` unit (a key of ``data_fields.TIME_UNITS``, set on the
+    mapping) wins. Otherwise the unit is read from the header's trailing unit
+    block (``[s]``, ``(ns)``, ``[μs]``) or, for a vendor column that carries
+    none, from its documented unit. Anything else — no block, ``[ms]``, a block
+    that names no time unit — is 1: the app's unit, and the only safe guess.
     """
+    if declared:
+        return _TIME_UNIT_MS[str(declared).lower()]
     _, unit = _column_and_unit(column)
     if unit is not None:
         return _TIME_UNIT_MS.get(unit.lower(), 1.0)
     return 1000.0 if _norm_col(column) in _SECONDS_WITHOUT_A_SUFFIX else 1.0
 
 
-def _as_ms(values: pd.Series, column) -> pd.Series:
+def declared_unit(schema: Mapping[str, Any] | None, field_key: str) -> str | None:
+    """The unit ``schema`` declares for its time field ``field_key``, or
+    ``None`` to read it from the column's header."""
+    unit = (schema or {}).get(unit_key(field_key))
+    return str(unit) if unit else None
+
+
+def check_declared_units(table: str, schema: Mapping[str, Any] | None) -> list[str]:
+    """A message for each unit ``schema`` declares that is not a time unit,
+    or that declares the unit of a field this table has no time field for."""
+    return [problem for _key, problem in _unit_problems(table, schema)]
+
+
+def _unit_problems(
+    table: str, schema: Mapping[str, Any] | None
+) -> list[tuple[str, str]]:
+    """:func:`check_declared_units`, each message with its unit key."""
+    problems = []
+    for key, unit in (schema or {}).items():
+        if key not in ALL_UNIT_KEYS or not unit:
+            continue
+        if key not in UNIT_KEYS[TableKind(table)]:
+            problems.append(
+                (key, f"{key!r} declares a unit for no time field of this table")
+            )
+        elif str(unit).lower() not in TIME_UNITS:
+            problems.append(
+                (
+                    key,
+                    f"{key!r} is {unit!r}; a time unit is one of "
+                    + ", ".join(TIME_UNITS),
+                )
+            )
+    return problems
+
+
+def _as_ms(values: pd.Series, column, declared: str | None = None) -> pd.Series:
     """``values`` of the time column ``column`` converted to milliseconds."""
-    factor = time_unit_ms(column)
+    factor = time_unit_ms(column, declared)
     return values if factor == 1.0 else values * factor
 
 
@@ -1535,6 +1580,10 @@ def mapping_blockers(table: str, schema: dict) -> list[MappingBlocker]:
         groups = either.groups.values()
         missing = tuple(k for g in groups for k in g if not schema.get(k))
         issues.append(MappingBlocker(either.missing, missing))
+    issues.extend(
+        MappingBlocker(problem, (key.removesuffix(UNIT_SUFFIX),))
+        for key, problem in _unit_problems(table, schema)
+    )
     return issues
 
 
@@ -2683,6 +2732,20 @@ def mapping_value_preview(
             assert_never(kind)
 
 
+def time_value_preview(
+    df: pd.DataFrame | None, column: str, declared: str | None, *, limit: int = 3
+) -> str:
+    """:func:`mapping_value_preview` of a time column read in its
+    ``declared`` unit, each value shown as written beside what it reads as."""
+    if df is None or not isinstance(column, str) or column not in df.columns:
+        return ""
+    values = df.head(_PREVIEW_ROWS)[column].dropna().head(limit)
+    if values.empty:
+        return "No values in the first rows"
+    factor = time_unit_ms(column, declared)
+    return _number_preview(values, " ms", factor, converted=True)
+
+
 def _number_preview(
     values: pd.Series, unit: str, factor: float = 1.0, *, converted: bool = False
 ) -> str:
@@ -3040,7 +3103,7 @@ def value_range_issues(
         shown: list[pd.Series] = []
         infinite = np.isinf(parsed)
         if key == "duration":
-            ms = _as_ms(parsed, column)
+            ms = _as_ms(parsed, column, declared_unit(schema, "duration"))
             negative = ms < 0
             too_long = (ms > _LONGEST_FIXATION_MS) & ~infinite
             for mask, what in (
@@ -5050,8 +5113,9 @@ def _normalize_raw_gaze(
     }
     skip = schema_source_columns(schema)
     if onset := schema.get("timestamp"):
-        df["timestamp_ms"] = _as_ms(_to_number(raw_gaze[onset]), onset)
-        names["timestamp_ms"] = _time_name(onset)
+        unit = declared_unit(schema, "timestamp")
+        df["timestamp_ms"] = _as_ms(_to_number(raw_gaze[onset]), onset, unit)
+        names["timestamp_ms"] = _time_name(onset, unit)
     else:
         # No clock: the samples keep their order (1, 2, … per trial) and no
         # time. Nothing says how far apart they were recorded, so a made-up
@@ -6749,7 +6813,7 @@ FIX_OPTIONAL_FIELDS = [
 def schema_source_columns(schema: dict) -> set:
     """Set of raw source column names a normalization schema references."""
     cols: set = set()
-    for value in schema.values():
+    for value in column_fields(schema).values():
         if not value:
             continue
         if isinstance(value, list):
@@ -7004,7 +7068,9 @@ def _copy_screen_fields(
         values = source[column]
         names[destination] = SourceName((str(column),))
         if schema_key == "screen_timestamp":
-            df[destination] = _as_ms(_to_number(values), column)
+            df[destination] = _as_ms(
+                _to_number(values), column, declared_unit(schema, schema_key)
+            )
         else:
             df[destination] = _to_number(values) if numeric else values
     # This function rebuilds the frame from the mapping, so a `screen_index`
@@ -7037,12 +7103,35 @@ def _id_name(mapping: str | Sequence[str]) -> SourceName:
     return SourceName(columns, COMPOSITE if len(columns) > 1 else MAPPED)
 
 
-def _time_name(column: str) -> SourceName:
+def _time_name(column: str, declared: str | None = None) -> SourceName:
     """What a time column was read from: converted when :func:`_as_ms` changes
     its unit, else as it is."""
+    if declared:
+        # The declared unit is said in the note, since the header does not.
+        name = TIME_UNITS[str(declared).lower()]
+        return SourceName((str(column),), CONVERTED, f"{column} ({name}), in ms")
     if time_unit_ms(column) != 1.0:
         return SourceName((str(column),), CONVERTED, f"{column}, in ms")
     return SourceName((str(column),))
+
+
+def declared_unit_of(entry: SourceName | None) -> str | None:
+    """The unit a time ``entry`` was read in when the mapping declared it
+    (:func:`_time_name` notes it), else ``None``."""
+    if entry is None or entry.kind != CONVERTED or len(entry.sources) != 1:
+        return None
+    for unit, name in TIME_UNITS.items():
+        if entry.note == f"{entry.sources[0]} ({name}), in ms":
+            return unit
+    return None
+
+
+def source_time_unit(entry: SourceName | None) -> float:
+    """Milliseconds per unit of the column a time ``entry`` was read from: the
+    unit :func:`_time_name` noted as declared, else its header's."""
+    if entry is None or not entry.sources:
+        return 1.0
+    return time_unit_ms(entry.sources[0], declared_unit_of(entry))
 
 
 #: What a table with no Participant ID calls its one reader.
@@ -7520,7 +7609,8 @@ def _read_fixation_times(
         names["duration_ms"] = SourceName((), GENERATED, "not in the data")
         _read_fixation_onsets(df, fixations, schema, names)
         return
-    duration_ms = _as_ms(_to_number(fixations[duration]), duration)
+    unit = declared_unit(schema, "duration")
+    duration_ms = _as_ms(_to_number(fixations[duration]), duration, unit)
     missing = duration_ms.isna()
     if renormalizing and duration == "duration_ms" and DURATION_MISSING in fixations:
         # Re-reading its own filled durations: the blanks are already 0 ms,
@@ -7529,7 +7619,7 @@ def _read_fixation_times(
     if missing.any():
         df[DURATION_MISSING] = missing
     df["duration_ms"] = duration_ms.fillna(0)
-    names["duration_ms"] = _time_name(duration)
+    names["duration_ms"] = _time_name(duration, unit)
     _read_fixation_onsets(df, fixations, schema, names)
 
 
@@ -7541,8 +7631,9 @@ def _read_fixation_onsets(
 ) -> None:
     """Write each fixation's ``timestamp_ms``: its mapped onset, or its order."""
     if onset := schema.get("timestamp"):
-        df["timestamp_ms"] = _as_ms(_to_number(fixations[onset]), onset).fillna(0)
-        names["timestamp_ms"] = _time_name(onset)
+        unit = declared_unit(schema, "timestamp")
+        df["timestamp_ms"] = _as_ms(_to_number(fixations[onset]), onset, unit).fillna(0)
+        names["timestamp_ms"] = _time_name(onset, unit)
     else:
         df["timestamp_ms"] = df.groupby(list(PARENT_KEY), sort=False).cumcount()
         names["timestamp_ms"] = SourceName(
@@ -7733,7 +7824,7 @@ def _composite_copies(
     referenced = set(schema_source_columns(schema))
     used = [
         value
-        for field, value in schema.items()
+        for field, value in column_fields(schema).items()
         if field != "trial" and isinstance(value, str) and value in frame.columns
     ]
 

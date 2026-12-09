@@ -21,9 +21,11 @@ from dataclasses import dataclass, field
 
 from .constants import SAMPLE_INDEX, WORD_KEY
 from .data_fields import (
+    ALL_UNIT_KEYS,
     BROUGHT_MEASURES,
     READING_MEASURE_COLUMNS,
     TableKind,
+    unit_key,
 )
 
 
@@ -794,14 +796,15 @@ def source_schema(
     Returns ``(schema, unresolved)``: the fields that could not be traced back,
     left as they were, for the caller to name.
     """
-    from .data import trial_mapping_columns
+    from .data import declared_unit_of, trial_mapping_columns
 
     if schema is None:
         return None, ()
     out: dict = {}
     unresolved: list[str] = []
     for key, value in schema.items():
-        if not value:
+        if not value or key in ALL_UNIT_KEYS:
+            # A declared unit names no column, and stays as declared.
             out[key] = value
             continue
         columns: list[str] = []
@@ -823,6 +826,11 @@ def source_schema(
             out[key] = None
         elif isinstance(value, str) and len(columns) == 1:
             out[key] = columns[0]
+            # A column read in a declared unit is restated with it: its
+            # header does not say it.
+            unit = declared_unit_of(names.source(value))
+            if unit and not schema.get(unit_key(key)):
+                out[unit_key(key)] = unit
         else:
             out[key] = columns
     # A box read from edges is stored as x/y/width/height, its width and height

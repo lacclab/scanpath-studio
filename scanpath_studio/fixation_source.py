@@ -55,7 +55,7 @@ def record_rows(target, source, keep, *, remap):
 
 def record_cells(target, source, schema, *, remap):
     """Retain only cells that normalization might change or replace."""
-    from .data import time_unit_ms
+    from .data import declared_unit, time_unit_ms
 
     for column, role in ROLES.items():
         original = INPUT_CELLS[column]
@@ -74,7 +74,10 @@ def record_cells(target, source, schema, *, remap):
         elif (
             not pd.api.types.is_numeric_dtype(values)
             or values.hasnans
-            or (role in ("duration", "timestamp") and time_unit_ms(mapped) != 1)
+            or (
+                role in ("duration", "timestamp")
+                and time_unit_ms(mapped, declared_unit(schema, role)) != 1
+            )
         ):
             target[original] = values.astype("string")
 
@@ -117,7 +120,7 @@ def explain(
     displayed: Mapping | None = None,
 ) -> dict:
     """The parsed source of one point, its normalized values and its word assignment."""
-    from .data import FIX_WORD_ID_MAPPED, time_unit_ms
+    from .data import FIX_WORD_ID_MAPPED, source_time_unit
     from .measures import assign_fixations_to_words
 
     where = source_location(row)
@@ -140,7 +143,9 @@ def explain(
             raw = "Unavailable" if name else "—"
         unit = ""
         if role in ("duration", "timestamp") and name:
-            unit = {1000: "s", 1: "ms", 0.001: "µs", 0.000001: "ns"}[time_unit_ms(name)]
+            unit = {1000: "s", 1: "ms", 0.001: "µs", 0.000001: "ns"}[
+                source_time_unit(entry)
+            ]
         elif role in ("x", "y") and name:
             unit = "px"
         fields.append(

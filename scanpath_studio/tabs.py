@@ -281,7 +281,13 @@ from scanpath_studio.data import (
     vouch_for_frames,
     with_onset_provenance,
 )
-from scanpath_studio.data_fields import ALTERNATIVES, BROUGHT_MEASURES, FIELD, TableKind
+from scanpath_studio.data_fields import (
+    ALTERNATIVES,
+    BROUGHT_MEASURES,
+    FIELD,
+    TableKind,
+    column_fields,
+)
 from scanpath_studio.data_source import (
     COMPARE_SOURCE_KEY,
     COMPARE_SOURCE_RESOLVED_KEY,
@@ -18323,7 +18329,12 @@ def _with_gaze_as_stored(entry: dict, stored: dict) -> dict:
     edit maps as saved, which is not read again (`_converted_copy`): the
     columns it left out, and those of its mapping derived from text."""
     mapping = (stored.get("schemas") or {}).get("raw_gaze") or {}
-    mapped = {str(c) for v in mapping.values() if v for c in trial_mapping_columns(v)}
+    mapped = {
+        str(c)
+        for v in column_fields(mapping).values()
+        if v
+        for c in trial_mapping_columns(v)
+    }
     derived = (stored.get("source_recipe") or {}).get("derived") or []
     recipe = entry["source_recipe"]
     return {

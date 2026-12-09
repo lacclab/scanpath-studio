@@ -5185,6 +5185,18 @@ def _counts_store() -> dict:
     return store
 
 
+def _counts_key(
+    words: pd.DataFrame | None,
+    fixations: pd.DataFrame | None,
+    raw_gaze: pd.DataFrame | None,
+) -> list:
+    """What a counts entry is remembered under: the frames' fingerprints and
+    the counts' version, spelled as JSON spells them, so an entry read back
+    from the recovery cache still matches."""
+    fingerprints = [frame_fingerprint(f) for f in (words, fixations, raw_gaze)]
+    return json.loads(json.dumps([*fingerprints, _COUNTS_VERSION], default=str))
+
+
 def remembered_dataset_counts(
     token: str,
     words: pd.DataFrame | None,
@@ -5214,15 +5226,10 @@ def remembered_dataset_counts(
     if words is None and fixations is None and raw_gaze is None:
         counts = entry.get("counts") if isinstance(entry, dict) else None
         return dict(counts) if isinstance(counts, dict) else {}
-    key = [
-        frame_fingerprint(words),
-        frame_fingerprint(fixations),
-        frame_fingerprint(raw_gaze),
-        _COUNTS_VERSION,
-    ]
+    key = _counts_key(words, fixations, raw_gaze)
     if isinstance(entry, dict) and entry.get("key") == key:
         return dict(entry.get("counts") or {})
-    counts = _dataset_counts(words, fixations, raw_gaze, tuple(key))
+    counts = _dataset_counts(words, fixations, raw_gaze, json.dumps(key))
     store[token] = {"key": key, "counts": dict(counts)}
     return dict(counts)
 
@@ -6576,7 +6583,7 @@ def _dataset_table_rows(
     if placeholder and active:
         store = _counts_store()
         entry = store.get(active)
-        stand_in = [frame_fingerprint(f) for f in (words, fixations, raw_gaze)]
+        stand_in = _counts_key(words, fixations, raw_gaze)
         if isinstance(entry, dict) and entry.get("key") == stand_in:
             store.pop(active, None)
     rows: list[DatasetRow] = []

@@ -1330,6 +1330,52 @@ class TestRememberedDatasetCounts:
         app.forget_dataset_counts()
         assert app.remembered_dataset_counts("other", None, None) == {}
 
+    def test_a_restart_reuses_the_remembered_counts(self, monkeypatch, tmp_path):
+        """The key goes through the recovery cache's JSON and still matches the
+        same rows loaded again, so a reopened dataset is not counted twice."""
+        import streamlit as st
+
+        from scanpath_studio import app
+        from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
+
+        st.session_state.pop(DATASET_COUNTS_STORE_KEY, None)
+        app.remembered_dataset_counts("corpus", *self._frames())
+        session = {
+            "data_source_choice": "corpus",
+            DATASET_COUNTS_STORE_KEY: dict(st.session_state[DATASET_COUNTS_STORE_KEY]),
+        }
+        persistence.save_state(session, tmp_path)
+        restored: dict = {}
+        assert persistence.restore_state(restored, tmp_path)
+        st.session_state[DATASET_COUNTS_STORE_KEY] = restored[DATASET_COUNTS_STORE_KEY]
+        calls = []
+        monkeypatch.setattr(app, "_dataset_counts", lambda *args: calls.append(args))
+        assert app.remembered_dataset_counts("corpus", *self._frames())["Trials"] == 2
+        assert not calls, "the restored entry did not match the same rows"
+
+    def test_counts_taken_from_the_demo_standing_in_are_dropped(self):
+        """A corpus that isn't on disk is shown as the demo; counts remembered
+        under its name from the demo's rows are not the corpus' counts."""
+        import streamlit as st
+
+        from scanpath_studio import app
+        from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
+
+        corpus = "Some corpus"
+        st.session_state.pop(DATASET_COUNTS_STORE_KEY, None)
+        words, fixations = self._frames()
+        app.remembered_dataset_counts(corpus, words, fixations)
+        st.session_state["_data_source_entries"] = [corpus]
+        st.session_state[app._PLACEHOLDER_SHOWN_KEY] = True
+        try:
+            app._dataset_table_rows(
+                active=corpus, words=words, fixations=fixations, raw_gaze=None
+            )
+        finally:
+            st.session_state.pop("_data_source_entries", None)
+            st.session_state.pop(app._PLACEHOLDER_SHOWN_KEY, None)
+        assert app.remembered_dataset_counts(corpus, None, None) == {}
+
     def test_they_round_trip_through_the_recovery_cache(self, tmp_path):
         from scanpath_studio import persistence
         from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY

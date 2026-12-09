@@ -2343,8 +2343,15 @@ def remove_stored_dataset(name: str, *, root: Path | None = None) -> str:
         values = manifest["session"]
         for key in _PER_DATASET_SESSION_KEYS:
             entries = _session_map(values, key)
-            if entries.pop(token, None) is not None:
+            if entries.pop(token, None) is None:
+                continue
+            # An emptied table goes, as if never written: left as `{}` it
+            # would differ from what every open tab last read, and mark each
+            # one stale on its next save.
+            if entries:
                 values[key] = entries
+            else:
+                values.pop(key, None)
         if values.get("data_source_choice") == token:
             for key in _OPEN_DATASET_SESSION_KEYS:
                 values.pop(key, None)

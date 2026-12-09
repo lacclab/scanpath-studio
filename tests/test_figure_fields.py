@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 from dataclasses import fields
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
 
@@ -317,3 +318,40 @@ def test_each_builder_takes_and_each_view_draws_the_recorded_fields():
         assert list(accepted(builder)) == expected, builder
     for view, expected in golden["drawn_in"].items():
         assert sorted(drawn_in(names, view)) == expected, view
+
+
+class TestSettingsAreReadWhenBuilt:
+    """`FigureSettings.from_mapping` reads every value it is given, so a
+    script hears of a bad value where it passed it."""
+
+    CANVAS: ClassVar[dict[str, int]] = {
+        "canvas_width": 200,
+        "canvas_height": 100,
+        "base_font_size": 16,
+    }
+
+    def test_a_choice_in_any_spelling_is_stored_as_the_builders_compare_it(self):
+        settings = FigureSettings.from_mapping(
+            {**self.CANVAS, "heatmap_style": "smoothed"}
+        )
+        assert settings.heatmap_style == "Smoothed"
+        assert settings.with_overrides(heatmap_style="word boxes").heatmap_style == (
+            "Word boxes"
+        )
+
+    @pytest.mark.parametrize("via", ["mapping", "override", "instance override"])
+    def test_a_value_out_of_range_fails_construction_naming_the_field(self, via):
+        bad = {"heatmap_opacity": 3}
+        build = {
+            "mapping": lambda: FigureSettings.from_mapping({**self.CANVAS, **bad}),
+            "override": lambda: FigureSettings.from_mapping(self.CANVAS, **bad),
+            "instance override": lambda: FigureSettings(**self.CANVAS).with_overrides(
+                **bad
+            ),
+        }[via]
+        with pytest.raises(ValueError, match="heatmap_opacity: expected 0.05 to 1"):
+            build()
+
+    def test_a_style_key_is_read_as_the_field_it_stands_for(self):
+        with pytest.raises(ValueError, match="style_b opacity"):
+            FigureSettings.from_mapping({**self.CANVAS, "style_b": {"opacity": 2}})

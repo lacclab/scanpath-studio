@@ -1,0 +1,1 @@
+Figure settings built from a script (`FigureSettings.from_mapping`, and `api` calls that pass options) now refuse a value out of range or none of a field's choices when they are built, with the same message a figure would give, even for a setting that figure would not draw.

@@ -2393,11 +2393,11 @@ class TestMakeComparisonFigure:
         assert marker_traces[1].marker.opacity == 1.0
 
     @pytest.mark.parametrize("layout", ["overlay", "side_by_side", "stacked"])
-    def test_comparison_opacity_is_read_only_for_markers(
+    def test_a_style_opacity_that_is_not_a_number_fails_every_comparison(
         self, normalized_words_df, normalized_fixations_df, layout
     ):
-        """A style opacity that is not a number fails only a figure that draws
-        that scanpath's markers."""
+        """The settings are read when they are built, so a bad style value
+        fails the figure whether or not it draws that scanpath's markers."""
         pair = {
             frame_name: pd.concat(
                 frame.assign(participant_id=p, trial_id="t1") for p in ("p1", "p2")
@@ -2422,10 +2422,9 @@ class TestMakeComparisonFigure:
                 show_fixations=show_fixations,
             )
 
-        fig = build(show_fixations=False)
-        assert [t for t in fig.data if t.meta == "saccades"]
-        with pytest.raises(ValueError, match="abc"):
-            build(show_fixations=True)
+        for show_fixations in (False, True):
+            with pytest.raises(ValueError, match="style_a opacity.*abc"):
+                build(show_fixations=show_fixations)
 
     @pytest.mark.parametrize("layout", ["overlay", "side_by_side", "stacked"])
     def test_comparison_word_heatmap_uses_shared_scale(
@@ -3226,9 +3225,14 @@ class TestNonFiniteValues:
         raw = fixations[["participant_id", "trial_id", "x", "y"]].assign(
             timestamp_ms=[0, 1, 2]
         )
-        for style in ("Word boxes", "Smoothed", "Density"):
+        # Without words, the word-box style draws its density grid.
+        for style, page in (
+            ("Word boxes", words),
+            ("Smoothed", words),
+            ("Word boxes", words.iloc[:0]),
+        ):
             make_scanpath_figure(
-                words,
+                page,
                 fixations,
                 raw_gaze=raw,
                 show_raw_gaze=True,

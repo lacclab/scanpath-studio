@@ -753,12 +753,6 @@
         "lineCount": 1
       },
       {
-        "rule": "invalid-argument-type",
-        "startColumn": 19,
-        "endColumn": 43,
-        "lineCount": 1
-      },
-      {
         "rule": "missing-type-argument",
         "startColumn": 39,
         "endColumn": 43,

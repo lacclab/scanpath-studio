@@ -324,19 +324,25 @@ class FigureSettings:
         /,
         **overrides: object,
     ) -> FigureSettings:
-        """Build settings from another instance or a plain option mapping."""
+        """Build settings from another instance or a plain option mapping.
+
+        Every value given is read by `parse_all`: a choice in any spelling
+        is stored as the builders compare it, and a value out of range or none
+        of the choices raises ``ValueError`` here, with the message a builder
+        would give it later. An instance's own values were read when it was
+        built."""
         valid = {field.name for field in fields(cls)}
         unknown = sorted(set(overrides) - valid)
         if isinstance(settings, FigureSettings):
             if unknown:
                 raise TypeError(f"Unknown figure settings: {', '.join(unknown)}")
-            return replace(settings, **overrides) if overrides else settings
+            return replace(settings, **parse_all(overrides)) if overrides else settings
         values = dict(settings or {})
         unknown = sorted((set(values) | set(overrides)) - valid)
         if unknown:
             raise TypeError(f"Unknown figure settings: {', '.join(unknown)}")
         values.update(overrides)
-        return cls(**values)
+        return cls(**parse_all(values))
 
     def with_overrides(self, **overrides: object) -> FigureSettings:
         """Return a copy with the named settings replaced."""
@@ -1397,7 +1403,7 @@ def parse_style(side: str, style: Mapping[str, object]) -> dict[str, object]:
     }
 
 
-def parse_all(options: Mapping[str, object]) -> dict[str, object]:
+def parse_all(options: Mapping[str, object]) -> dict[str, Any]:
     """``options`` read by `parse`, ``style_a`` / ``style_b``'s keys too."""
     out = {name: parse(name, value) for name, value in options.items()}
     for side in ("style_a", "style_b"):

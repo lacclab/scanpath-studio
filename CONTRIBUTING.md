@@ -35,6 +35,7 @@ uv run --extra test pytest -n auto tests/test_<module>.py   # the tests for what
 uv run --extra lint ruff check .
 uv run --extra lint ruff format .
 uv run --extra lint ty check
+uv run --extra lint python scripts/lint_debt.py check --base origin/main
 ```
 
 - **Run the tests for what you changed**, not the whole suite: CI runs the
@@ -44,6 +45,12 @@ uv run --extra lint ty check
   reaches machinery most tests go through, such as `tests/conftest.py` or
   normalization.
 
+- **New code meets the lint and type limits, even inside an old file.** Older
+  files are let off by Ruff's per-file debt entries and ty's baseline
+  (`ty-baseline.json`), which only shrink: `scripts/lint_debt.py` fails on an
+  allowance a branch adds, on a stale one, and on a new line or function in a
+  debt-listed file that breaks the limits. Fixed an old finding? Delete its
+  entry, or run `uv run --extra lint ty check --update-baseline`.
 - **Use the project's toolchain** (`uv run`), not a bare `python`/`ruff` on
   `PATH`: CI resolves the newest pandas the bounds allow and pins ruff exactly,
   so another interpreter can pass what CI rejects.

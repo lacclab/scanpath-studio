@@ -91,6 +91,8 @@ from .figure_style import (
     DEFAULT_PALETTE,
     DEFAULT_TITLE_FONT_SIZE,
     PLOTLY_CONFIG,
+    PRINT_DPI_BOUNDS,
+    PRINT_WIDTH_BOUNDS,
     UNIFORM_COLOR_FIELD,
 )
 from .file_citation import stamp as stamp_citation
@@ -138,11 +140,6 @@ def _local_stamp() -> str:
 PRINT_UNITS = {"mm": 1.0, "in": 25.4}
 #: The resolution a print width is drawn at when none is named.
 DEFAULT_PRINT_DPI = 300
-#: The print width and dpi every surface accepts: Export → Current figure's
-#: boxes, a link or settings file (clamped), `render` and `save_figure` (refused
-#: outside them).
-PRINT_WIDTH_BOUNDS = (1.0, 2000.0)
-PRINT_DPI_BOUNDS = (50, 2400)
 #: What the app's Export → Current figure PNG is drawn at without a print width
 #: (`tabs._PNG_EXPORT_SCALE`): three pixels per figure pixel.
 SCREEN_PNG_SCALE = 3

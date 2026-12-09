@@ -116,6 +116,7 @@
 - A table read from several files, or from a zip of several, no longer turns its number and true/false columns into text when one of the files holds only its header.
 - A colour range saved in a design or kept across a restart keeps its fractional ends instead of being rounded down to whole numbers.
 - Figure text in an imported presets file (title, caption, Illustration label and legend labels) loses its markup, as a link's and a settings file's does, so a shared file cannot put a working link into your figure.
+- A Mermaid CDN outage no longer fails the docs build once the site has been built before.
 
 ## Release v0.50.0
 

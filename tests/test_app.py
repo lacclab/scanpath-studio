@@ -11,6 +11,7 @@ from scanpath_studio.app import (
     DEMO_CHOICE,
     UPLOAD_CHOICE,
 )
+from scanpath_studio.constants import HEBREW_SAMPLE_CHOICE
 from scanpath_studio.data import compute_canvas_size
 from scanpath_studio.trial_picker import (
     build_combo_options,
@@ -268,6 +269,17 @@ def test_named_drawing_keeps_gaze_and_respects_screen_edits(
     assert saved["fixations"] is updated and saved["authoring"] == "new"
 
 
+@pytest.mark.parametrize(
+    "requested", ["Hand-drawn sample", "Hand-drawn sample (Hebrew)", "My scanpath"]
+)
+def test_drawing_saved_under_a_sample_name_is_marked_saved(fake_st, requested):
+    fake_st.session_state["data_source_choice"] = HEBREW_SAMPLE_CHOICE
+    app_module._save_authored_dataset(
+        requested, {"words": pd.DataFrame(), "fixations": pd.DataFrame()}
+    )
+    assert list(fake_st.session_state["_datasets"]) == [f"{requested} (saved)"]
+
+
 class TestBuildShareQuery:
     """The Share button's deep-link builder (inverse of the URL preset parser)."""
 
@@ -318,34 +330,40 @@ class TestBuildShareQuery:
         assert "**Class example**" in notes[0]
         assert _snippet_source(key).options["path"] == "Class-example.json"
 
-    def test_manual_sample_link_is_scoped_to_the_sample(self, fake_st):
+    @pytest.mark.parametrize(
+        ("source", "token"),
+        [
+            ("Hand-drawn sample", "manual_sample"),
+            (HEBREW_SAMPLE_CHOICE, "manual_sample_he"),
+        ],
+    )
+    def test_manual_sample_link_is_scoped_to_the_sample(self, fake_st, source, token):
         from scanpath_studio.authoring import (
             DEFAULT_LAYOUT,
             default_events,
             layout_text,
         )
-        from scanpath_studio.constants import MANUAL_SAMPLE_CHOICE
 
         private = default_events(layout_text("Private draft"))
         fake_st.session_state.update(
             author_text="Private draft", _authored_events_frame=private
         )
-        query, _ = _build_share_query(MANUAL_SAMPLE_CHOICE)
+        query, _ = _build_share_query(source)
         params = parse_qs(query)
-        assert params["source"] == ["manual_sample"]
+        assert params["source"] == [token]
         assert "author_text" not in params and "author_events" not in params
         sample = default_events(layout_text("Sample"))
         layout = {**DEFAULT_LAYOUT, "right_to_left": 1}
         fake_st.session_state["_manual_scanpath_drafts"] = {
-            MANUAL_SAMPLE_CHOICE: ("Sample", layout, sample)
+            source: ("Sample", layout, sample)
         }
-        query, _ = _build_share_query(MANUAL_SAMPLE_CHOICE)
+        query, _ = _build_share_query(source)
         fake_st.query_params = {k: v[0] for k, v in parse_qs(query).items()}
         fake_st.session_state.clear()
-        assert _apply_url_preset() == "manual_sample"
+        assert _apply_url_preset() == token
         text, restored_layout, events = fake_st.session_state[
             "_manual_scanpath_drafts"
-        ][MANUAL_SAMPLE_CHOICE]
+        ][source]
         assert (text, restored_layout) == ("Sample", layout)
         assert events.to_dict("records") == sample.to_dict("records")
 

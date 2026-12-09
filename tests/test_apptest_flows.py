@@ -31,7 +31,12 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from scanpath_studio.constants import _VIEW_SCANPATH, AUTHOR_CHOICE
+from scanpath_studio.constants import (
+    _VIEW_SCANPATH,
+    AUTHOR_CHOICE,
+    HEBREW_SAMPLE_CHOICE,
+    MANUAL_SAMPLE_CHOICES,
+)
 from scanpath_studio.data import load_sample_data
 from scanpath_studio.data_fields import TableKind
 from scanpath_studio.trial_filters import Membership, TrialFilters
@@ -1122,7 +1127,7 @@ class TestRecoveryCachePanelFlow:
 class TestAddDatasetMenu:
     """Creation actions and placeholders cannot become real sources."""
 
-    @pytest.mark.parametrize("source", [AUTHOR_CHOICE, "Hand-drawn sample"])
+    @pytest.mark.parametrize("source", [AUTHOR_CHOICE, *MANUAL_SAMPLE_CHOICES])
     def test_authoring_cancel_and_save_dataset(self, source):
         at = _boot(synthetic=True)
 
@@ -1131,8 +1136,8 @@ class TestAddDatasetMenu:
                 at.button(key="add_manual_dataset_btn").click().run(timeout=60)
             else:
                 at.selectbox(key="data_source_picker").select(source).run(timeout=60)
-                at.session_state["_author_editing"] = source  # the Edit button
-                at.run(timeout=60)
+                _rerun(at, view=VIEW_DATA)
+                at.button(key="data_edit_current").click().run(timeout=60)
 
         _open_editor()
         at.button(key="cancel_authoring").click().run(timeout=60)
@@ -1153,6 +1158,11 @@ class TestAddDatasetMenu:
         ).run(timeout=60)
         if source != AUTHOR_CHOICE:
             stimulus = at.text_area(key=editor_key(at, "author_text"))
+            rtl = source == HEBREW_SAMPLE_CHOICE
+            assert at.checkbox(key=editor_key(at, "author_right_to_left")).value == rtl
+            assert stimulus.value == (
+                "החתול ישב\nעל השטיח." if rtl else "The cat sat\non the mat."
+            )
             edited = stimulus.value + "!"
             stimulus.set_value(edited)
         next(b for b in at.button if b.label == "Save dataset").click().run(timeout=60)
@@ -1171,6 +1181,12 @@ class TestAddDatasetMenu:
             at.button(key="cancel_authoring").click().run(timeout=60)
         else:
             assert at.session_state["_manual_scanpath_drafts"][source][0] == edited
+            for _, line in saved["words"].groupby("line_idx"):
+                assert (
+                    line.x.is_monotonic_decreasing
+                    if source == HEBREW_SAMPLE_CHOICE
+                    else line.x.is_monotonic_increasing
+                )
         _rerun(at, view=VIEW_DATA)
         assert "My example" in _dataset_names(at)
 
@@ -1210,7 +1226,9 @@ class TestAddDatasetMenu:
         _clean(at)
         assert _dataset_names(at)
         assert "My scanpath" not in _dataset_names(at)
-        assert "Hand-drawn sample" in _dataset_names(at)
+        assert {"Hand-drawn sample (English)", "Hand-drawn sample (Hebrew)"} <= set(
+            _dataset_names(at)
+        )
         at.button(key="create_manual_scanpath_btn").click().run(timeout=60)
         _clean(at)
         assert at.session_state["main_nav"] == _VIEW_SCANPATH

@@ -110,6 +110,7 @@ Annotations, Stimulus & context and Comparisons are absent in Essentials.
 
 | Surface | Smoke check |
 | --- | --- |
+| Hand-drawn samples | Select the English or Hebrew sample. Open Data Management → Edit drawing, move a fixation and save. Each text and its fixations follow its reading direction. |
 | Coauthor handoff | Copy the packaged Canal example into an empty folder. Its documented commands reproduce a specific reading and the original two-reader result CSV checksum. |
 | Input counts | Check a header-only and an all-unkeyed fixation file with `--json-report`. The findings-only `--json` still returns a list. |
 | Cohort recipe | `recipe profile.recipe.json --sample -o profile.csv` reproduces the CSV downloaded for a demo Per text cohort profile |

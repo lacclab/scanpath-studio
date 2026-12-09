@@ -118,7 +118,8 @@ export default function (component) {
     const labels = new Map(words.map(w => [Number(w.word_id), w.text]));
     for (const w of words) {
         make('rect', { class: 'word-box', x: w.x, y: w.y, width: w.width, height: w.height });
-        make('text', { class: 'word-label', x: w.x + 3, y: w.y + w.height / 2 }, w.text);
+        make('text', { class: 'word-label', direction: data.right_to_left ? 'rtl' : 'ltr',
+            x: data.right_to_left ? w.x + w.width - 3 : w.x + 3, y: w.y + w.height / 2 }, w.text);
     }
     make('polyline', { class: 'path', points: events.map(e => `${e.x},${e.y}`).join(' ') });
     visits.replaceChildren(new Option('Select a fixation', ''));

@@ -61,7 +61,9 @@ from .constants import (
     DATA_CURRENT,
     DATA_WORKSPACE_REQUEST,
     DEMO_CHOICE,
+    HEBREW_SAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICE,
+    MANUAL_SAMPLE_CHOICES,
     ONESTOP_CHOICE,
     ONESTOP_PART_LABELS,
     ONESTOP_REGIME_CHOICES,
@@ -902,9 +904,13 @@ def _clamp_url_value(state_key: str, value):
 # Private uploads travel by reference to files the recipient already holds.
 # Public corpora are covered by the generic `corpus` token below instead of
 # one entry each. Mirrors the `source` handling in `main()`.
+AUTHORING_LINK_SOURCES = {
+    "author": AUTHOR_CHOICE,
+    "manual_sample": MANUAL_SAMPLE_CHOICE,
+    "manual_sample_he": HEBREW_SAMPLE_CHOICE,
+}
 _SHAREABLE_SOURCES = {
-    AUTHOR_CHOICE: "author",
-    MANUAL_SAMPLE_CHOICE: "manual_sample",
+    **{choice: token for token, choice in AUTHORING_LINK_SOURCES.items()},
     DEMO_CHOICE: "demo",
     ONESTOP_CHOICE: "onestop",
     SYNTHETIC_CHOICE: "synthetic",
@@ -1365,7 +1371,7 @@ def _apply_url_preset() -> str | None:
             st.session_state.setdefault("onestop_parts", parts)
 
     author_source = (qp.get("source") or "").lower()
-    if author_source in {"author", "manual_sample"} and any(
+    if author_source in AUTHORING_LINK_SOURCES and any(
         key in qp for key in ("author_text", "author_events", "author_layout")
     ):
         text = str(qp.get("author_text", ""))
@@ -1377,9 +1383,7 @@ def _apply_url_preset() -> str | None:
         )
         if signature != st.session_state.get("_author_link_seen"):
             st.session_state["_author_link_seen"] = signature
-            source_key = (
-                AUTHOR_CHOICE if author_source == "author" else MANUAL_SAMPLE_CHOICE
-            )
+            source_key = AUTHORING_LINK_SOURCES[author_source]
             drafts = st.session_state.setdefault("_manual_scanpath_drafts", {})
             try:
                 document = parse_authoring_document(
@@ -3663,7 +3667,7 @@ def _build_share_query(
                 "dataset and carries the view settings."
             )
 
-    if data_choice in (AUTHOR_CHOICE, MANUAL_SAMPLE_CHOICE):
+    if data_choice in (AUTHOR_CHOICE, *MANUAL_SAMPLE_CHOICES):
         draft = st.session_state.get("_manual_scanpath_drafts", {}).get(data_choice)
         if draft is not None:
             text, layout, events = draft
@@ -4164,7 +4168,7 @@ def _snippet_source(data_choice: str) -> SnippetSource:
     if data_choice == SYNTHETIC_CHOICE:
         return SnippetSource(kind=SOURCE_SYNTHETIC, label=shown)
     stored = (st.session_state.get("_datasets") or {}).get(data_choice)
-    if data_choice in (AUTHOR_CHOICE, MANUAL_SAMPLE_CHOICE) or (
+    if data_choice in (AUTHOR_CHOICE, *MANUAL_SAMPLE_CHOICES) or (
         stored and stored.get("authoring")
     ):
         path = draft_filename(shown) if stored else "scanpath.json"
@@ -4443,7 +4447,7 @@ def _render_share_body(
         and data_choice not in _SHAREABLE_SOURCES
         and not _selected_corpus(data_choice)[0]
         and not stored.get("authoring")
-        and data_choice not in (AUTHOR_CHOICE, MANUAL_SAMPLE_CHOICE)
+        and data_choice not in (AUTHOR_CHOICE, *MANUAL_SAMPLE_CHOICES)
     ):
         st.caption(
             {
@@ -4454,10 +4458,10 @@ def _render_share_body(
         )
     if visible and choice in (SHARE_LINK, SHARE_CODE):
         payload = stored.get("authoring")
-        if data_choice in (AUTHOR_CHOICE, MANUAL_SAMPLE_CHOICE):
+        if data_choice in (AUTHOR_CHOICE, *MANUAL_SAMPLE_CHOICES):
             draft = st.session_state.get("_manual_scanpath_drafts", {}).get(data_choice)
-            if draft is None and data_choice == MANUAL_SAMPLE_CHOICE:
-                draft = sample_draft()
+            if draft is None and data_choice in MANUAL_SAMPLE_CHOICES:
+                draft = sample_draft(data_choice)
             if draft is not None:
                 text, layout, events = draft
                 payload = authoring_json(text, events, layout=layout)

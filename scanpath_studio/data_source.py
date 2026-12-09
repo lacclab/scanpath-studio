@@ -18,7 +18,7 @@ from .column_names import ColumnNames
 from .constants import (
     AUTHOR_CHOICE,
     DEMO_CHOICE,
-    MANUAL_SAMPLE_CHOICE,
+    MANUAL_SAMPLE_CHOICES,
     ONESTOP_CHOICE,
     PUBLIC_DATASETS_CHOICE,
     SYNTHETIC_CHOICE,
@@ -104,10 +104,12 @@ class ServerBundle:
 
 @dataclass(frozen=True)
 class ManualSample:
+    name: str
+
     def load(self) -> Frames:
         from .app import _manual_sample_frames
 
-        return _manual_sample_frames()
+        return _manual_sample_frames(self.name)
 
 
 @dataclass(frozen=True)
@@ -173,8 +175,8 @@ def source_for(token: str, *, authoring: bool = False) -> DataSource | None:
         return Authored()
     if token == UPLOAD_CHOICE:
         return Upload()
-    if token == MANUAL_SAMPLE_CHOICE:
-        return ManualSample()
+    if token in MANUAL_SAMPLE_CHOICES:
+        return ManualSample(token)
     if token in (st.session_state.get("_datasets") or {}):
         return Stored(token)
     if token in _BUILTINS:

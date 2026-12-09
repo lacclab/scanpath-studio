@@ -1,9 +1,11 @@
 """Dependency-boundary tests for the package's modules.
 
-Every check reads the source, not the running interpreter, so it is exact
-and fast: an import statement is an edge, and what a module loads is the
-closure of its edges. One subprocess confirms the static picture against a
-real import.
+The checks read the source rather than the running interpreter, so they are
+fast and name the chain of imports behind a failure: an import statement is
+an edge, and what a module loads is the closure of its edges. That is an
+approximation — a module-level call into a function that imports, say, is
+invisible to it — so one subprocess confirms it for the Streamlit-free
+modules against a real import.
 """
 
 from __future__ import annotations
@@ -35,13 +37,32 @@ def _imported_names(node: ast.Import | ast.ImportFrom) -> list[str]:
     return [base, *(f"{base}.{alias.name}" for alias in node.names)]
 
 
+@functools.cache
+def _lazy_package_names() -> dict[str, frozenset[str]]:
+    """The modules the package's ``__getattr__`` imports to serve a name:
+    ``from scanpath_studio import ExportOptions`` loads `api` and `export`."""
+    import scanpath_studio as package
+
+    served = {"__version__": frozenset({"build_info"})}
+    for names, modules in (
+        (package._API_EXPORTS, {"api"}),
+        (package._DATASET_EXPORTS, {"datasets"}),
+        (package._BUNDLE_EXPORTS, {"api", "export"}),
+    ):
+        served.update(dict.fromkeys(names, frozenset(modules)))
+    return served
+
+
 def _edges(names: list[str]) -> set[str]:
     modules = set()
     for name in names:
         parts = name.split(".")
-        if parts[0] == "scanpath_studio" and len(parts) > 1 and parts[1] in MODULES:
-            modules.add(parts[1])
-        elif parts[0] == "streamlit":
+        if parts[0] == "scanpath_studio" and len(parts) > 1:
+            if parts[1] in MODULES:
+                modules.add(parts[1])
+            else:
+                modules |= _lazy_package_names().get(parts[1], frozenset())
+        elif parts[0] == "streamlit" or parts[0].startswith("streamlit_"):
             modules.add(STREAMLIT)
     return modules
 
@@ -56,25 +77,46 @@ def _package_imports(source: str) -> set[str]:
     } - {STREAMLIT}
 
 
+def _is_type_checking(test: ast.expr) -> bool:
+    """``TYPE_CHECKING`` or ``typing.TYPE_CHECKING``: a block only a type
+    checker runs."""
+    return (isinstance(test, ast.Name) and test.id == "TYPE_CHECKING") or (
+        isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING"
+    )
+
+
+def _blocks(node: ast.stmt) -> list[list[ast.stmt]]:
+    """The statement blocks nested in a statement: an `if`'s or `try`'s
+    branches, a `with`'s or class's body, each `match` case."""
+    blocks = [
+        inner
+        for name in ("body", "orelse", "finalbody")
+        if isinstance(inner := getattr(node, name, None), list)
+    ]
+    blocks += [handler.body for handler in getattr(node, "handlers", ())]
+    if isinstance(node, ast.Match):
+        blocks += [case.body for case in node.cases]
+    return blocks
+
+
 def _import_time_imports(source: str) -> set[str]:
     """The package modules and Streamlit a module loads when it is imported:
-    its body's imports, including those under `if`, `try` and `with`, but not
-    those inside a function or under `if TYPE_CHECKING`."""
+    its body's imports, including those under `if`, `try`, `with`, `match`
+    and in class bodies, but not those inside a function or under
+    `if TYPE_CHECKING`."""
     found: set[str] = set()
 
     def visit(statements: list[ast.stmt]) -> None:
         for node in statements:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
-            if isinstance(node, ast.If) and "TYPE_CHECKING" in ast.unparse(node.test):
+            if isinstance(node, ast.If) and _is_type_checking(node.test):
                 visit(node.orelse)
                 continue
             if isinstance(node, (ast.Import, ast.ImportFrom)):
                 found.update(_edges(_imported_names(node)))
-            for block in ("body", "orelse", "finalbody", "handlers"):
-                inner = getattr(node, block, None)
-                if isinstance(inner, list):
-                    visit(inner)
+            for block in _blocks(node):
+                visit(block)
 
     visit(ast.parse(source).body)
     return found
@@ -234,6 +276,7 @@ STREAMLIT_FREE = frozenset(
 
 
 def test_streamlit_free_modules_import_no_streamlit():
+    assert STREAMLIT_FREE <= MODULES, f"no such module: {STREAMLIT_FREE - MODULES}"
     chains = {
         module: chain
         for module in sorted(STREAMLIT_FREE)
@@ -255,22 +298,27 @@ def test_every_streamlit_free_module_is_listed():
 
 
 def test_the_listed_modules_import_without_streamlit_for_real():
-    """The source graph's verdict, confirmed by importing them all at once:
-    if the union loads no Streamlit, neither does any one of them."""
+    """The source graph's verdict, confirmed by importing them one after
+    another in one interpreter: the first after which Streamlit is loaded is
+    the one that loads it."""
     script = (
         "import importlib, sys\n"
-        f"for name in {sorted(STREAMLIT_FREE)!r}:\n"
+        f"for name in {sorted(STREAMLIT_FREE & MODULES)!r}:\n"
         "    importlib.import_module(f'scanpath_studio.{name}')\n"
-        "print(sorted(m for m in sys.modules if m.split('.')[0] == 'streamlit'))\n"
+        "    if any(m.partition('.')[0].startswith('streamlit') for m in sys.modules):\n"
+        "        print(name)\n"
+        "        break\n"
     )
     result = subprocess.run(
         [sys.executable, "-c", script],
         capture_output=True,
         text=True,
-        check=True,
+        check=False,
         cwd=PACKAGE.parent,
     )
-    assert result.stdout.strip() == "[]", result.stdout[:500]
+    assert result.returncode == 0, result.stderr[-2000:]
+    culprit = result.stdout.strip()
+    assert not culprit, f"importing {culprit} loads Streamlit"
 
 
 def _is_private(name: str) -> bool:
@@ -278,52 +326,95 @@ def _is_private(name: str) -> bool:
 
 
 def _module_aliases(tree: ast.Module) -> dict[str, str]:
-    """The names a module binds to other package modules, and which."""
+    """The names a module binds to the package or one of its modules, and
+    the dotted name each stands for: ``a`` → ``scanpath_studio.app``."""
     aliases: dict[str, str] = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
-                parts = alias.name.split(".")
-                if len(parts) == 2 and parts[0] == "scanpath_studio":
-                    aliases[alias.asname or alias.name] = parts[1]
+                if alias.name.split(".")[0] != "scanpath_studio":
+                    continue
+                if alias.asname:
+                    aliases[alias.asname] = alias.name
+                else:
+                    aliases["scanpath_studio"] = "scanpath_studio"
         elif (
             isinstance(node, ast.ImportFrom)
             and _imported_names(node)[0] == "scanpath_studio"
         ):
             for alias in node.names:
                 if alias.name in MODULES:
-                    aliases[alias.asname or alias.name] = alias.name
+                    aliases[alias.asname or alias.name] = (
+                        f"scanpath_studio.{alias.name}"
+                    )
     return aliases
+
+
+def _dotted(node: ast.expr) -> list[str] | None:
+    """``a.b.c`` as its parts, or None for anything but a chain of names."""
+    parts: list[str] = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    if not isinstance(node, ast.Name):
+        return None
+    return [node.id, *reversed(parts)]
+
+
+def _private_owner(dotted: list[str]) -> tuple[str, str] | None:
+    """``(owner, name)`` when a resolved ``scanpath_studio…`` name is a
+    module's underscore name — the package's own counts as ``__init__``."""
+    if dotted[0] != "scanpath_studio" or len(dotted) < 2:
+        return None
+    if dotted[1] in MODULES:
+        if len(dotted) > 2 and _is_private(dotted[2]):
+            return dotted[1], dotted[2]
+        return None
+    return ("__init__", dotted[1]) if _is_private(dotted[1]) else None
+
+
+def _resolved(node: ast.expr, aliases: dict[str, str]) -> list[str] | None:
+    parts = _dotted(node)
+    if parts is None or parts[0] not in aliases:
+        return None
+    return [*aliases[parts[0]].split("."), *parts[1:]]
 
 
 def _private_references(source: str) -> set[tuple[str, str]]:
     """The other package modules' underscore names a module uses, as
-    ``(owner, name)``: imported by name, or read off an imported module."""
+    ``(owner, name)``: imported by name, read off an imported module or the
+    package, or fetched with ``getattr`` and a literal name."""
     tree = ast.parse(source)
     aliases = _module_aliases(tree)
     found: set[tuple[str, str]] = set()
     for node in ast.walk(tree):
+        reached: list[str] | None = None
         if isinstance(node, ast.ImportFrom):
             base = _imported_names(node)[0].split(".")
-            if len(base) == 2 and base[0] == "scanpath_studio" and base[1] in MODULES:
-                found.update(
-                    (base[1], alias.name)
-                    for alias in node.names
-                    if _is_private(alias.name)
-                )
+            for alias in node.names:
+                if owner := _private_owner([*base, alias.name]):
+                    found.add(owner)
+        elif isinstance(node, ast.Attribute):
+            reached = _resolved(node, aliases)
         elif (
-            isinstance(node, ast.Attribute)
-            and isinstance(node.value, ast.Name)
-            and node.value.id in aliases
-            and _is_private(node.attr)
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "getattr"
+            and len(node.args) >= 2
+            and isinstance(name := node.args[1], ast.Constant)
+            and isinstance(name.value, str)
+            and (target := _resolved(node.args[0], aliases))
         ):
-            found.add((aliases[node.value.id], node.attr))
+            reached = [*target, name.value]
+        if reached and (owner := _private_owner(reached)):
+            found.add(owner)
     return found
 
 
 #: Underscore names one module reaches into another for, by ``(user, owner)``.
 #: Debt: a name used across modules is that module's interface, so it either
-#: loses its underscore or the caller stops needing it. The list only shrinks.
+#: loses its underscore or the caller stops needing it. The list only shrinks,
+#: except that renaming a listed name renames its entry.
 PRIVATE_REFERENCES: dict[tuple[str, str], set[str]] = {
     ("alignment", "model_scanpaths"): {"_ordered_word_rows"},
     ("analysis_recipe", "api"): {"_as_dataframe"},
@@ -459,6 +550,7 @@ PRIVATE_REFERENCES: dict[tuple[str, str], set[str]] = {
 }
 
 
+@functools.cache
 def _private_reference_table() -> dict[tuple[str, str], set[str]]:
     table: dict[tuple[str, str], set[str]] = {}
     for module in sorted(MODULES):
@@ -500,6 +592,12 @@ def test_the_private_reference_list_only_names_what_is_still_used():
         ("import scanpath_studio.app as a\na._y", {("app", "_y")}),
         ("from . import app\napp.__name__", set()),
         ("from .app import x", set()),
+        ("import scanpath_studio.app\nscanpath_studio.app._y", {("app", "_y")}),
+        ("import scanpath_studio as sps\nsps.app._y", {("app", "_y")}),
+        ("import scanpath_studio as sps\nsps._HELD", {("__init__", "_HELD")}),
+        ("from scanpath_studio import _HELD", {("__init__", "_HELD")}),
+        ("from . import app\ngetattr(app, '_y')", {("app", "_y")}),
+        ("from . import app\ngetattr(app, 'y')", set()),
     ],
 )
 def test_private_reference_spellings(source, expected):
@@ -517,10 +615,24 @@ def test_private_reference_spellings(source, expected):
         ),
         ("try:\n    from .app import x\nexcept ImportError:\n    pass", {"app"}),
         ("class C:\n    from .data import y", {"data"}),
+        ("if not TYPE_CHECKING:\n    from .app import x", {"app"}),
+        ("match x:\n    case 1:\n        from .app import y", {"app"}),
+        ("import streamlit_sortables", {STREAMLIT}),
+        ("from . import ExportOptions", {"api", "export"}),
+        ("from . import __version__", {"build_info"}),
     ],
 )
 def test_import_time_spellings(source, expected):
     assert _import_time_imports(source) == expected
+
+
+def test_every_lazy_package_name_is_mapped_to_its_module():
+    """A name the package serves through ``__getattr__`` is an edge to the
+    module that serves it, so each must be in `_lazy_package_names`."""
+    import scanpath_studio as package
+
+    defined = set(vars(package))
+    assert set(package.__all__) - defined <= _lazy_package_names().keys()
 
 
 def test_offscreen_page_twins_are_actually_hidden():

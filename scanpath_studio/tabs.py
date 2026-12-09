@@ -22,7 +22,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from dataclasses import fields as dataclass_fields
 from functools import partial
-from typing import TYPE_CHECKING, Any, Generic, NamedTuple, TypeVar, assert_never
+from typing import TYPE_CHECKING, Any, Generic, NamedTuple, TypeVar, assert_never, cast
 
 import numpy as np
 import pandas as pd
@@ -11749,7 +11749,7 @@ def _screen_picker(words, text_col, text_id, *, key: str, text_key: str, host=No
 
 def _word_version_picker(
     words, text_col, text_id, screen_id, fkey, *, key: str, parents: tuple[str, ...]
-) -> tuple[int | None, tuple | None]:
+) -> tuple[int | None, tuple[tuple[Hashable, ...], ...] | None]:
     """Pick which word version of a text's screen the per-text views pool.
 
     Returns ``(index, readings)`` of the chosen :func:`word_versions` entry, or
@@ -11758,7 +11758,11 @@ def _word_version_picker(
     (an answer order drawn per reader, feedback on the reader's own answer),
     so the views pool one version at a time, the most-read one first.
     """
-    versions = _c_word_versions(words, text_col, text_id, fkey, screen_id)
+    # The cache decorator hides the function's return type.
+    versions = cast(
+        "list[tuple[tuple[Hashable, ...], ...]]",
+        _c_word_versions(words, text_col, text_id, fkey, screen_id),
+    )
     if len(versions) < 2:
         return None, None
     # A version is named by its text, screen and first reading, not by its
@@ -11911,7 +11915,7 @@ class _TextScope:
     #: The word version chosen (``word_versions``' index and its readings),
     #: or ``None`` where every reading saw the same words.
     version_index: int | None = None
-    version: tuple | None = None
+    version: tuple[tuple[Hashable, ...], ...] | None = None
 
     @property
     def versioned(self) -> dict[str, Any]:
@@ -11931,33 +11935,40 @@ class _TextScope:
         }
 
     def per_reader_word(self, m: _TextMeasure) -> pd.DataFrame:
-        return _c_per_reader_word(
-            self.ctx.words,
-            self.text_col,
-            self.text_id,
-            m.measure.key,
-            m.agg,
-            m.normalize,
-            self.fkey,
-            self.screen_id,
-            **self.versioned,
+        # The cache decorator hides the function's return type.
+        return cast(
+            "pd.DataFrame",
+            _c_per_reader_word(
+                self.ctx.words,
+                self.text_col,
+                self.text_id,
+                m.measure.key,
+                m.agg,
+                m.normalize,
+                self.fkey,
+                self.screen_id,
+                **self.versioned,
+            ),
         )
 
     def cohort_profile(
         self, m: _TextMeasure, spread: str, min_readers: int
     ) -> pd.DataFrame:
-        return _c_cohort_profile(
-            self.ctx.words,
-            self.text_col,
-            self.text_id,
-            m.measure.key,
-            m.agg,
-            spread,
-            m.normalize,
-            min_readers,
-            self.fkey,
-            self.screen_id,
-            **self.versioned,
+        return cast(
+            "pd.DataFrame",
+            _c_cohort_profile(
+                self.ctx.words,
+                self.text_col,
+                self.text_id,
+                m.measure.key,
+                m.agg,
+                spread,
+                m.normalize,
+                min_readers,
+                self.fkey,
+                self.screen_id,
+                **self.versioned,
+            ),
         )
 
     def contributions(self, m: _TextMeasure) -> pd.DataFrame:
@@ -13168,7 +13179,7 @@ class _GroupsText:
     measure: Measure
     #: The readings of the word version both groups are compared on, or
     #: ``None`` where every reading saw the same words.
-    version: tuple | None = None
+    version: tuple[tuple[Hashable, ...], ...] | None = None
 
     def choices(self) -> dict[str, Any]:
         """The text, screen, word version and measure, as a recipe records

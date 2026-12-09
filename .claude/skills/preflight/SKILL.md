@@ -12,8 +12,10 @@ output). Fix trivial failures (formatting) directly; report anything else.
 
 ## Checks
 
-1. **Lint** — `uv run --extra lint ruff check .` and
-   `uv run --extra lint ty check` (the type checker)
+1. **Lint** — `uv run --extra lint ruff check .`,
+   `uv run --extra lint ty check` (the type checker) and
+   `uv run --python 3.12 --extra lint python scripts/lint_debt.py check --base origin/main`
+   (the debt lists only shrink; new code in an old file meets the limits)
 2. **Format** — `uv run --extra lint ruff format .` (CI gates on all three; this
    one rewrites files — if it changed anything, say which files). Run these
    even for "docs-only" changes — repo rule.

@@ -1010,10 +1010,12 @@ class TestSpotlightSelectorsResolve:
         _plot, plot_around = find_keyed(at, "tour_grp_plot")
         _subtabs, subtabs_around = find_keyed(at, "tour_grp_subtabs")
         _rail, rail_around = find_keyed(at, "scanpath_rail")
-        plot_col, rail_col = plot_around[-1], rail_around[-1]
+        # The plot sits in its own figure area (which the data panel splits)
+        # inside the plot column; the subtabs sit in that column directly.
+        plot_col, rail_col = subtabs_around[-1], rail_around[-1]
         assert plot_col.type == rail_col.type == "column"
-        assert subtabs_around[-1] is plot_col
-        assert rail_col is not plot_col and rail_around[-2] is plot_around[-2]
+        at_col = next(i for i, node in enumerate(plot_around) if node is plot_col)
+        assert rail_col is not plot_col and rail_around[-2] is plot_around[at_col - 1]
         assert plot_col.weight == pytest.approx(4 * rail_col.weight)
 
     def test_visualization_rail_scrolls_on_its_own(self):

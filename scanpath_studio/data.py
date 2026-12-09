@@ -4664,6 +4664,16 @@ def expand_table_inputs(inputs: TablesInput) -> list:
     return expanded
 
 
+def table_input_label(item) -> str:
+    """The name :func:`read_tables` labels one of its inputs by: a path,
+    ``str`` or ``os.PathLike``, by its whole spelling, so that both spellings
+    of one file keep the folders :func:`source_labels` may need; anything else
+    (an upload, an open file) by its ``.name``."""
+    if isinstance(item, (str, os.PathLike)):
+        return os.fspath(item)
+    return str(getattr(item, "name", item))
+
+
 def read_tables(
     inputs: TablesInput,
     source_column: str | None = SOURCE_FILE_COLUMN,
@@ -4693,7 +4703,7 @@ def read_tables(
         # participant is the common upload shape, and an export can gain or
         # lose a column between them — a shared plan would name a column some
         # file hasn't got, which `usecols` raises on.
-        label = getattr(item, "name", str(item))
+        label = table_input_label(item)
         try:
             plan = (
                 plan_for(read_table_columns(item, kind=kind))

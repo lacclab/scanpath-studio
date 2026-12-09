@@ -5730,9 +5730,7 @@ def _kept_files(
         for item in items:
             # Named as `data.read_tables` labels the file it reads, so reading
             # the copy again tags its rows the same (`data.source_labels`).
-            file = KeptFile(
-                str(getattr(item, "name", str(item))), Path(item).read_bytes()
-            )
+            file = KeptFile(_data.table_input_label(item), Path(item).read_bytes())
             headers.append(file_columns((file,), read_kind))
             # Compressed at once: the copy holds a fifth of the file or less.
             files.extend(pack_files((file,)))

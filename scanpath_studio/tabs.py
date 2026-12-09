@@ -245,6 +245,7 @@ from scanpath_studio.data import (
     READING_MEASURE_KEYS,
     TEXT_ID_MAPPED,
     UNFIXATED_BLANK_MEASURES,
+    FrameKey,
     ReadPlan,
     StimulusJoinWarning,
     aggregate_char_boxes,
@@ -2529,7 +2530,7 @@ def _c_category_vocabulary(
     column: str,
     _fixations: pd.DataFrame | None,
     _fixations_b: pd.DataFrame | None,
-    frame_keys: tuple,
+    frame_keys: tuple[FrameKey | None, ...],
 ) -> tuple[str, ...] | None:
     """`plots.category_vocabulary`, cached on the frames' fingerprints."""
     return category_vocabulary(column, _fixations, _fixations_b)
@@ -8882,7 +8883,7 @@ def _c_export_unit_count(
     _words: pd.DataFrame,
     _fixations: pd.DataFrame,
     _raw_gaze: pd.DataFrame | None,
-    frame_keys: tuple,
+    frame_keys: tuple[FrameKey | None, ...],
     scope: Scope,
     screens: tuple[str, ...] | None,
 ) -> tuple[int, int] | None:
@@ -8905,7 +8906,7 @@ def _c_bundle_contents(
     _request: ExportRequest,
     _options: ExportOptions,
     axes: tuple[str, str],
-    frame_keys: tuple,
+    frame_keys: tuple[FrameKey | None, ...],
     key: tuple,
 ) -> BundleContents | str:
     """*Preview bundle contents*, which walks every reading and takes seconds
@@ -8926,7 +8927,7 @@ def _c_export_screen_choices(
     _words: pd.DataFrame,
     _fixations: pd.DataFrame,
     _raw_gaze: pd.DataFrame | None,
-    frame_keys: tuple,
+    frame_keys: tuple[FrameKey | None, ...],
 ) -> list[str]:
     """The Export panel's *Screens* options, cached on the frames' fingerprints."""
     return screen_choices(_words, _fixations, _raw_gaze)
@@ -16838,7 +16839,7 @@ def _c_pending_census(
     _frames: dict,
     _metadata: dict,
     pending_json: str,
-    fingerprints: tuple,
+    fingerprints: tuple[FrameKey | None, ...],
 ) -> list[dict]:
     """``pending_census``, cached on the frames' fingerprints and the mapping."""
     return pending_census(_frames, json.loads(pending_json), _metadata)

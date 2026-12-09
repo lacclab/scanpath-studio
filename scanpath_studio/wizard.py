@@ -78,6 +78,7 @@ from .data import (
     READING_MEASURE_KEYS,
     SOURCE_FILE_COLUMN,
     WORD_OPTIONAL_FIELDS,
+    FrameKey,
     adopt_source,
     aggregate_char_boxes,
     assign_derived,
@@ -956,7 +957,7 @@ def _mapping_key(mapping) -> tuple:
 
 @st.cache_data(show_spinner="Counting trials…")
 def _trial_id_values_cached(
-    _raw, _mapping, fingerprint: tuple, key: tuple
+    _raw, _mapping, fingerprint: FrameKey, key: tuple
 ) -> frozenset:
     return frozenset(trial_id_series(_raw, _mapping).unique())
 
@@ -1040,7 +1041,9 @@ def case_only_hint(
 
 
 @st.cache_data(show_spinner="Detecting columns…")
-def _c_propose_schema(kind: str, _raw: pd.DataFrame, fingerprint: tuple) -> _Proposal:
+def _c_propose_schema(
+    kind: str, _raw: pd.DataFrame, fingerprint: FrameKey
+) -> _Proposal:
     return _TABLES[TableKind(kind)].propose(_raw)
 
 
@@ -1055,19 +1058,21 @@ def _proposed(draft: TableDraft) -> TableDraft:
 
 
 @st.cache_data(show_spinner="Scanning fields…")
-def _c_categorize_columns(_raw, _schema, _registry, fingerprint: tuple, key: tuple):
+def _c_categorize_columns(_raw, _schema, _registry, fingerprint: FrameKey, key: tuple):
     # Only ``fingerprint`` + ``key`` form the cache key; the frame, the mapping
     # dict and the module-level registry table all ride un-hashed.
     return categorize_columns(_raw, _schema, _registry)
 
 
 @st.cache_data(show_spinner="Aggregating character boxes…")
-def _c_aggregate_char_boxes(_raw, _schema, fingerprint: tuple, key: tuple):
+def _c_aggregate_char_boxes(_raw, _schema, fingerprint: FrameKey, key: tuple):
     return aggregate_char_boxes(_raw, _schema)
 
 
 @st.cache_data(show_spinner=False)
-def _c_words_with_several_boxes(_raw, _schema, fingerprint: tuple, key: tuple) -> int:
+def _c_words_with_several_boxes(
+    _raw, _schema, fingerprint: FrameKey, key: tuple
+) -> int:
     return words_with_several_boxes(_raw, _schema)
 
 
@@ -1121,7 +1126,7 @@ def _text_word_id_issues(words: pd.DataFrame, fixations: pd.DataFrame) -> list[s
 
 @st.cache_data(show_spinner=False)
 def _c_normalization_issues(
-    _raw, _schema, fingerprint: tuple, key: tuple, table: str
+    _raw, _schema, fingerprint: FrameKey, key: tuple, table: str
 ) -> list:
     # The fingerprint shares each column's reading with the mapping form's
     # field notes (`data.column_parse`).
@@ -1158,7 +1163,12 @@ def _geometry_key(schema: dict | None, fields: tuple) -> tuple:
 
 @st.cache_data(show_spinner=False)
 def _c_estimate_canvas(
-    _words, _word_schema, _fix, _fix_schema, fingerprints: tuple, keys: tuple
+    _words,
+    _word_schema,
+    _fix,
+    _fix_schema,
+    fingerprints: tuple[FrameKey, ...],
+    keys: tuple,
 ) -> tuple[int, int]:
     """The screen estimate from the mapped geometry of a raw upload.
 
@@ -1922,7 +1932,7 @@ def _wizard_trial_step(
 
 
 @st.cache_data(show_spinner="Counting…")
-def _distinct_id_count_cached(_raw, _mapping, fingerprint: tuple, key: tuple) -> int:
+def _distinct_id_count_cached(_raw, _mapping, fingerprint: FrameKey, key: tuple) -> int:
     return int(trial_id_series(_raw, _mapping).nunique())
 
 
@@ -2022,7 +2032,7 @@ def _wizard_table_keep_picker(
         source,
         schema,
         spec.optional_fields,
-        tuple(header) or frame_fingerprint(raw),
+        frame_fingerprint(source),
         (prefix, _schema_key(schema)),
     )
     detected = cats["detected_optional"]
@@ -3709,7 +3719,12 @@ def _c_multipleye_folder(root: str, signature: tuple):
 
 @st.cache_data(show_spinner="Reading the MultiplEYE files…", max_entries=4)
 def _c_multipleye_uploads(
-    _fixations, _aoi, _questions, _participants, fingerprints: tuple, screen
+    _fixations,
+    _aoi,
+    _questions,
+    _participants,
+    fingerprints: tuple[FrameKey, ...],
+    screen,
 ):
     from scanpath_studio.datasets import multipleye_frames_from_uploads
 

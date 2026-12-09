@@ -119,7 +119,7 @@ def test_every_session_shares_the_demo_gaze_buffers(captured_demo_gaze):
     assert len(mine) > 100_000
     assert _shares_buffers(mine, theirs)
     # Named when it was loaded, so no session hashes it to key a cache.
-    assert data.frame_fingerprint(mine)[0] == "assigned"
+    assert isinstance(data.frame_fingerprint(mine), data.Assigned)
     assert data.frame_fingerprint(theirs) == data.frame_fingerprint(mine)
 
 

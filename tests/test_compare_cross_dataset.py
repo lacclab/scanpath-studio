@@ -824,12 +824,12 @@ def test_compare_qualification_preserves_the_labs_dataset_column_through_export(
 
 def test_b_qualified_for_compare_is_named_by_its_source_and_dataset():
     """B's namespaced copy is new every rerun: it is named, not hashed."""
-    from scanpath_studio.data import frame_fingerprint, vouch_for_frames
+    from scanpath_studio.data import Assigned, frame_fingerprint, vouch_for_frames
     from scanpath_studio.utils import qualify_for_compare
 
     reading = pd.DataFrame({"participant_id": ["p1"] * 3, "trial_id": ["t1"] * 3})
     vouch_for_frames(reading)
     first = frame_fingerprint(qualify_for_compare(reading, "Corpus B"))
-    assert first[0] == "assigned"
+    assert isinstance(first, Assigned)
     assert frame_fingerprint(qualify_for_compare(reading, "Corpus B")) == first
     assert frame_fingerprint(qualify_for_compare(reading, "Corpus C")) != first

@@ -293,7 +293,10 @@ def test_failure_message_names_the_error(study):
     asc = experiment / "results" / "p02" / "p02.asc"
     asc.write_bytes(asc.read_bytes() + CORRUPT_LINE.encode())
     report = eyelink.import_eyelink(experiment, study_dir, workers=1)
-    assert report.failed["p02"].startswith("IndexError: ")
+    assert report.failed["p02"] == (
+        "ValueError: The ASC file has a line that cannot be read: "
+        f"{CORRUPT_LINE.strip()!r}"
+    )
 
 
 def test_corrupt_session_fails_alone_in_the_pool(study):

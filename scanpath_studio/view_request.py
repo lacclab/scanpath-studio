@@ -9,7 +9,7 @@ from urllib.parse import urlencode
 
 from .figure_fields import ComparisonWindow
 from .figure_mode import Mode
-from .link_fields import LINK_ALIASES
+from .link_names import LINK_ALIASES
 
 _LEGACY_LINK_NAMES = {name: old for old, name in LINK_ALIASES.items()}
 

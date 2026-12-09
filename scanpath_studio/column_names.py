@@ -18,6 +18,7 @@ import json
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from typing import Any
 
 from .constants import SAMPLE_INDEX, WORD_KEY
 from .data_fields import (
@@ -230,7 +231,7 @@ IDENTITY_COLUMNS = frozenset(
 )
 
 
-def _text_word_id_entries(entry: SourceName | None, how: str) -> dict:
+def _text_word_id_entries(entry: SourceName | None, how: str) -> dict[str, Any]:
     """The entries for a Word ID read as text (:meth:`ColumnNames.with_rewrites`),
     from the ``word_id`` entry the schema implied; none unless that names the
     file's column."""
@@ -395,7 +396,7 @@ class ColumnNames:
             return ""
         return f"from {entry.display}"
 
-    def figure_labels(self, columns: Iterable) -> dict[str, str]:
+    def figure_labels(self, columns: Iterable[str]) -> dict[str, str]:
         """``{column: label}`` for a figure's text (`FigureSettings.column_labels`).
 
         Every column the dataset brought, under its own name, except a mapped
@@ -437,7 +438,7 @@ class ColumnNames:
         return ColumnNames({**dict(other.entries), **dict(self.entries)})
 
     def option_labels(
-        self, options, extra: Mapping | None = None, *, roles: bool = False
+        self, options, extra: Mapping[str, Any] | None = None, *, roles: bool = False
     ) -> dict[str, str]:
         """``{option: label}`` for a picker; ``extra`` labels synthetic options
         (``"(uniform)"``, ``"line"``). A label two options share gets the
@@ -455,7 +456,7 @@ class ColumnNames:
             for o, label in labels.items()
         }
 
-    def sort_options(self, options, first=()) -> list:
+    def sort_options(self, options, first=()) -> list[Any]:
         """The user's columns first, the app's last; ``first`` stays in front.
 
         Stable within each group, so a curated order survives."""
@@ -491,7 +492,7 @@ class ColumnNames:
                 hidden.add(alias)
         return hidden
 
-    def with_rewrites(self, table: str, rewrites: Iterable) -> ColumnNames:
+    def with_rewrites(self, table: str, rewrites: Iterable[Any]) -> ColumnNames:
         """This map with every column the load rewrote (``data.Rewrite``s for
         ``table``) marked converted: a padded id, a shifted word id, positions
         filled from word boxes are no longer what the file held under its name,
@@ -535,7 +536,7 @@ class ColumnNames:
             if frame[alias].equals(frame[partners[alias]])
         }
 
-    def export_headers(self, columns: Iterable) -> dict[str, str]:
+    def export_headers(self, columns: Iterable[str]) -> dict[str, str]:
         """``{column: header}`` for a table written out.
 
         A column read from one column of the user's file is written under that
@@ -589,7 +590,7 @@ class ColumnNames:
         keep = {str(c) for c in columns}
         return ColumnNames({c: e for c, e in self.entries.items() if c in keep})
 
-    def to_payload(self) -> dict:
+    def to_payload(self) -> dict[str, Any]:
         """A JSON-safe form, for a `_datasets` entry and the recovery cache."""
         return {
             column: {"sources": list(e.sources), "kind": e.kind, "note": e.note}
@@ -618,7 +619,7 @@ class ColumnNames:
 EMPTY = ColumnNames({})
 
 
-def active(session: Mapping, table: str) -> ColumnNames:
+def active(session: Mapping[Any, Any], table: str) -> ColumnNames:
     """The open dataset's map for ``table``, read from a session mapping.
 
     Takes the session as an argument so this module stays free of Streamlit;
@@ -628,7 +629,7 @@ def active(session: Mapping, table: str) -> ColumnNames:
     return ColumnNames.from_payload(stash.get(table))
 
 
-def active_all(session: Mapping) -> ColumnNames:
+def active_all(session: Mapping[Any, Any]) -> ColumnNames:
     """The open dataset's map over all its tables, for a label any table can own.
 
     The fixations table's entries win, then the words table's (word-level
@@ -638,7 +639,7 @@ def active_all(session: Mapping) -> ColumnNames:
 
 
 def table_figure_labels(
-    maps: Mapping[str, ColumnNames], columns: Mapping[str, Iterable]
+    maps: Mapping[str, ColumnNames], columns: Mapping[str, Iterable[str]]
 ) -> dict[str, str]:
     """`FigureSettings.column_labels` for a figure drawn from several tables.
 
@@ -664,7 +665,9 @@ def table_figure_labels(
     return out
 
 
-def active_figure_labels(session: Mapping, **columns: Iterable) -> dict[str, str]:
+def active_figure_labels(
+    session: Mapping[Any, Any], **columns: Iterable[str]
+) -> dict[str, str]:
     """:func:`table_figure_labels` for the open dataset — ``columns`` keyed by
     table (``words=…``, ``fixations=…``)."""
     return table_figure_labels(
@@ -721,7 +724,7 @@ def as_written(frame, names: ColumnNames | None, hidden: set[str] | None = None)
     return frame.rename(columns=headers) if headers else frame
 
 
-def written_columns(frame, names: ColumnNames | None) -> list[dict]:
+def written_columns(frame, names: ColumnNames | None) -> list[dict[str, Any]]:
     """What :func:`as_written` makes of ``frame``'s mapped columns, one row each:
     the header written, the internal (canonical) name, its kind, its sources and
     note. Columns the map does not record are written under their own names and
@@ -746,7 +749,7 @@ def written_columns(frame, names: ColumnNames | None) -> list[dict]:
     return rows
 
 
-def columns_manifest(tables: Mapping[str, list[dict]]) -> dict:
+def columns_manifest(tables: Mapping[str, list[dict[str, Any]]]) -> dict[str, Any]:
     """The `columns.json` a bundle carries: ``{table: written_columns(…)}``, so a
     script can map every file back to the internal names."""
     return {
@@ -756,7 +759,7 @@ def columns_manifest(tables: Mapping[str, list[dict]]) -> dict:
 
 
 def dictionary_lines(
-    tables: Mapping[str, list[dict]], names: Mapping[str, ColumnNames]
+    tables: Mapping[str, list[dict[str, Any]]], names: Mapping[str, ColumnNames]
 ) -> list[str]:
     """The README's data dictionary: for each table's :func:`written_columns`,
     the header written and where it came from, in markdown."""
@@ -778,8 +781,8 @@ def dictionary_lines(
 
 
 def source_schema(
-    schema: Mapping | None, names: ColumnNames
-) -> tuple[dict | None, tuple[str, ...]]:
+    schema: Mapping[str, Any] | None, names: ColumnNames
+) -> tuple[dict[str, Any] | None, tuple[str, ...]]:
     """``schema`` restated in the dataset's own files' column names.
 
     ✏️ Edit dataset maps fields onto the stored frame's *canonical* columns
@@ -798,7 +801,7 @@ def source_schema(
 
     if schema is None:
         return None, ()
-    out: dict = {}
+    out: dict[str, Any] = {}
     unresolved: list[str] = []
     for key, value in schema.items():
         if not value:
@@ -848,7 +851,7 @@ def source_schema(
     return out, tuple(unresolved)
 
 
-def stored_source_recipe(stored: Mapping) -> dict:
+def stored_source_recipe(stored: Mapping[str, Any]) -> dict[str, Any]:
     """A stored dataset's ``source_recipe`` — how a script loads its files.
 
     Written when the dataset is added (`source_tables.source_recipe`) and kept
@@ -862,8 +865,8 @@ def stored_source_recipe(stored: Mapping) -> dict:
     if isinstance(recipe, Mapping):
         return dict(recipe)
     names = stored.get("column_names") or {}
-    schemas: dict = {}
-    unresolved: dict = {}
+    schemas: dict[str, Any] = {}
+    unresolved: dict[str, Any] = {}
     for table, schema in (stored.get("schemas") or {}).items():
         schemas[table], missing = source_schema(
             schema, ColumnNames.from_payload(names.get(table))
@@ -914,7 +917,7 @@ def attach(frame, table: str, names: ColumnNames | None):
     return out
 
 
-def _record(frame) -> dict | None:
+def _record(frame) -> dict[str, Any] | None:
     """The record :func:`attach` left on ``frame``, else ``None``."""
     raw = getattr(frame, "attrs", {}).get(ATTRS_KEY)
     if not isinstance(raw, str):

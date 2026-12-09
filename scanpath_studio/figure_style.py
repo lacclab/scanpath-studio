@@ -338,6 +338,10 @@ BACKGROUND_PRESETS = {
     "Gray": "#bdbdbd",
     "Black": "#000000",
 }
+#: The background choice that means "the colour in ``global_bg_custom``".
+BG_CUSTOM_CHOICE = "Custom…"
+#: Every value ``global_bg_choice`` can hold: the presets, then Custom….
+BG_CHOICES = (*BACKGROUND_PRESETS, BG_CUSTOM_CHOICE)
 
 #: Pixel positions and sizes beyond this magnitude are on no screen, and the
 #: browser cannot draw them (an SVG transform of ``-1e+300`` is rejected): the
@@ -353,6 +357,11 @@ CANVAS_PAD_FRACTION = 0.05
 #: *Auto* is unticked, and the range a link or settings file is held to.
 DEFAULT_CROP_MARGIN_PX = 50.0
 CROP_MARGIN_BOUNDS = (0.0, 2000.0)
+#: The print width and dpi every surface accepts: Export → Current figure's
+#: boxes, a link or settings file (clamped), `render` and `save_figure` (refused
+#: outside them).
+PRINT_WIDTH_BOUNDS = (1.0, 2000.0)
+PRINT_DPI_BOUNDS = (50, 2400)
 #: The stimulus image's nudge from its place, in screen px, on the rail and in a
 #: link or settings file.
 STIMULUS_IMAGE_OFFSET_BOUNDS = (-5000.0, 5000.0)

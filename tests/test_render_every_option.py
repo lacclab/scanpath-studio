@@ -511,7 +511,7 @@ def test_a_bare_render_passes_none_of_them(monkeypatch):
     in particular are passed only when flipped."""
     seen = _spy(monkeypatch, "plot_scanpath")
     cli.main(_BASE)
-    new = set(cli._DIRECT_OPTION_FLAGS) | set(cs.FIELD_FLAGS)
+    new = {"word_hover_measure", *cs.FIELD_FLAGS}
     assert not new & set(seen), sorted(new & set(seen))
     assert seen["raw_gaze"] is None
 

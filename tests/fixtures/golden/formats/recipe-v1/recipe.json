@@ -1,0 +1,146 @@
+{
+  "kind": "scanpath-studio/analysis-recipe",
+  "version": 1,
+  "app": {
+    "name": "Scanpath Studio",
+    "version": "0.50.0.post98+g230223ea1.dirty"
+  },
+  "exported_at": "2026-12-09T21:11:13",
+  "dataset": {
+    "name": "Bundled demo",
+    "source": "Bundled demo"
+  },
+  "trial_filters": [
+    {
+      "field": "Participant",
+      "values": [
+        "l7_183"
+      ]
+    }
+  ],
+  "pool": {
+    "trials": 12,
+    "trials_in_dataset": 24,
+    "readers": 1,
+    "readers_in_dataset": 2
+  },
+  "analysis": {
+    "section": "Per text",
+    "view": "Cohort profile",
+    "text": {
+      "field": "unique_text_id",
+      "id": "2_1_1_Ele"
+    },
+    "screen": "Title",
+    "measure": {
+      "key": "tfd",
+      "label": "Total fixation duration \u2014 TFD"
+    },
+    "aggregation": "median",
+    "normalization": "none",
+    "spread": "SD",
+    "min_readers": 1
+  },
+  "result": {
+    "file": "cohort_profile_tfd_2_1_1_Ele.csv",
+    "rows": 6,
+    "headers": [
+      "CURRENT_FIX_INTEREST_AREA_ID",
+      "value",
+      "lo",
+      "hi",
+      "n",
+      "enough",
+      "word_text"
+    ],
+    "sha256": "9d99551bdc1b53f46fb33c0839ee983aa6875649ab1106f38233f222d8afa445"
+  },
+  "excludes": {
+    "figure_settings": "Palette, canvas and fonts are in the settings file (Scanpath \u2192 Share \u2192 Settings file). That file has no trial filters.",
+    "data": "The recipe has no table rows or annotation notes. It names the dataset, which must be loaded to repeat the analysis."
+  },
+  "inputs": {
+    "schemas": {
+      "words": {
+        "participant": "participant_id",
+        "trial": "unique_trial_id",
+        "screen_id": "part",
+        "word_id": "IA_ID",
+        "text": "IA_LABEL",
+        "text_id": "unique_paragraph_id",
+        "line": null,
+        "block": null,
+        "canvas_width": null,
+        "canvas_height": null,
+        "left": "IA_LEFT",
+        "right": "IA_RIGHT",
+        "top": "IA_TOP",
+        "bottom": "IA_BOTTOM",
+        "x": null,
+        "y": null,
+        "width": null,
+        "height": null,
+        "measure_tfd": "IA_DWELL_TIME",
+        "measure_ffd": "IA_FIRST_FIXATION_DURATION",
+        "measure_fprt": "IA_FIRST_RUN_DWELL_TIME",
+        "measure_rpd": "IA_REGRESSION_PATH_DURATION",
+        "measure_second_pass": "IA_SECOND_RUN_DWELL_TIME",
+        "measure_single_fix": null,
+        "measure_nfix": "IA_FIXATION_COUNT",
+        "measure_skip": "IA_SKIP",
+        "measure_reg_in": "IA_REGRESSION_IN",
+        "measure_reg_out": "IA_REGRESSION_OUT",
+        "measure_reg_in_count": "IA_REGRESSION_IN_COUNT",
+        "measure_landing_position": null,
+        "measure_landing_distance": null
+      },
+      "fixations": {
+        "participant": "participant_id",
+        "trial": "unique_trial_id",
+        "screen_id": "part",
+        "x": "CURRENT_FIX_X",
+        "y": "CURRENT_FIX_Y",
+        "duration": "CURRENT_FIX_DURATION",
+        "timestamp": "CURRENT_FIX_START",
+        "fixation_id": "CURRENT_FIX_INDEX",
+        "screen_fixation_id": null,
+        "text_id": "unique_paragraph_id",
+        "word_id": "CURRENT_FIX_INTEREST_AREA_ID",
+        "canvas_width": null,
+        "canvas_height": null
+      },
+      "raw_gaze": {
+        "participant": "participant_id",
+        "trial": "unique_trial_id",
+        "screen_id": "part",
+        "screen_index": "screen_index",
+        "canvas_width": null,
+        "canvas_height": null,
+        "text_id": "unique_paragraph_id",
+        "word_id": null,
+        "text": null,
+        "x": "x",
+        "y": "y",
+        "timestamp": "timestamp_ms",
+        "eye": "eye",
+        "pupil_area": "pupil_area",
+        "pupil_diameter": null
+      }
+    },
+    "steps": [],
+    "derive": null,
+    "keep_columns": []
+  },
+  "selection": {
+    "participants": [
+      "l7_183"
+    ],
+    "conditions": {},
+    "ranges": {},
+    "drop_unknown": [],
+    "metadata": {},
+    "word_fields": [],
+    "fixation_fields": [],
+    "annotations": {}
+  }
+}

@@ -1650,7 +1650,7 @@ def _restore_plot_config(
     symbol = coloring.get("fixation_symbol")
     if symbol is not None:
         put_valid(
-            symbol in FIXATION_SYMBOLS,
+            isinstance(symbol, str) and symbol in FIXATION_SYMBOLS,
             "global_fixation_symbol",
             symbol,
             "fixation marker shape",
@@ -1739,7 +1739,8 @@ def _restore_plot_config(
             put(key, clamp(key, (int(lo), int(hi))))
     if "marker_size_scale" in sizing:
         put_valid(
-            sizing["marker_size_scale"] in MARKER_SIZE_SCALES,
+            isinstance(sizing["marker_size_scale"], str)
+            and sizing["marker_size_scale"] in MARKER_SIZE_SCALES,
             "global_marker_size_scale",
             sizing["marker_size_scale"],
             "marker size scale",
@@ -1999,15 +2000,11 @@ def _restore_plot_config(
             if mode in FIXATION_FLAG_MODES:
                 put(f"global_fixclass_{cat}_mode", mode)
             if cat in FIXATION_DURATION_FLAGS and spec.get("threshold_ms") is not None:
-                try:
-                    put(
-                        f"global_fixclass_{cat}_threshold_ms",
-                        int(float(spec["threshold_ms"])),
-                    )
-                except (TypeError, ValueError):
-                    pass
+                threshold = _RestoreContext.number(spec["threshold_ms"])
+                if threshold is not None:
+                    put(f"global_fixclass_{cat}_threshold_ms", int(threshold))
             sym = spec.get("symbol")
-            if sym in FIXATION_FLAG_MARKERS:
+            if isinstance(sym, str) and sym in FIXATION_FLAG_MARKERS:
                 put(f"global_fixclass_{cat}_symbol", sym)
             put_color(f"global_fixclass_{cat}_color", spec.get("color"))
     put_color("global_highlight_text_color", highlighting.get("highlight_text_color"))
@@ -2751,13 +2748,9 @@ def _restore_compare_b_filters(entry: dict, put) -> None:
             if spec.get("mode") in FIXATION_FLAG_MODES:
                 put(f"cmp1_fixclass_{cat}_mode", spec["mode"])
             if cat in FIXATION_DURATION_FLAGS and spec.get("threshold_ms") is not None:
-                try:
-                    put(
-                        f"cmp1_fixclass_{cat}_threshold_ms",
-                        int(float(spec["threshold_ms"])),
-                    )
-                except (TypeError, ValueError):
-                    pass
+                threshold = _RestoreContext.number(spec["threshold_ms"])
+                if threshold is not None:
+                    put(f"cmp1_fixclass_{cat}_threshold_ms", int(threshold))
     classes = entry.get("saccade_classes")
     if isinstance(classes, list):
         kept = [cls for cls in SACCADE_CLASS_ORDER if cls in classes]

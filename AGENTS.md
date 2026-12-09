@@ -156,6 +156,7 @@ scanpath_studio/
 │  ├─ export_archive.py  disk-backed bulk downloads, served one ZIP piece per request
 │  ├─ export_dictionary.py
 │  │                     the types and units of the CSV columns an export bundle writes
+│  ├─ export_formats.py  the table formats a bundle writes (csv / parquet / both), for panel, CLI and API
 │  ├─ export_png.py      lossless compression of the browser-drawn PNGs for bulk export
 │  ├─ export_retry.py    retries a bundle's failed figure files within the session
 │  └─ authoring.py, authoring_component.py
@@ -550,8 +551,11 @@ What else fails when a surface is missed:
 - `tests/test_widget_bounds.py`: a control's range differs from the link's
   clamp;
 - `tests/test_url_garbage.py`: a menu value a link would drop;
-- `tests/test_wire_golden.py`: a released link, settings file or cache that no
-  longer restores;
+- `tests/test_wire_golden.py`: a released link, settings file or cache, or a
+  captured annotations file, designs file or recipe, that no longer restores,
+  or an export bundle whose files or columns changed;
+- `tests/test_parser_fuzz.py`: a reader of a link or a user's file that fails
+  with anything but a `ValueError`;
 - `tests/test_shape_matrix.py`: a data shape that misses a surface.
 
 ## Gotchas

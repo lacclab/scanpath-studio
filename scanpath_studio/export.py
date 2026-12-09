@@ -73,6 +73,14 @@ from .data import (
     with_onset_provenance,
 )
 from .export_dictionary import R_IMPORT, CsvDictionary
+from .export_formats import (
+    TABLE_FORMAT_LABELS,
+    TABLE_FORMATS,
+    ExportTableFormat,
+    TableFileFormat,
+    table_files,
+)
+from .export_formats import table_format as as_table_format
 from .export_png import MAX_RGBA_PIXELS, compact_png
 from .export_status import ExportStage, StatusCallback, emit_status
 from .fields import panel_field
@@ -383,7 +391,7 @@ class ExportOptions:
     include_analysis_family: bool = False
     combine_trials: bool = False
     separable_layers: bool = False
-    table_format: str = "csv"
+    table_format: ExportTableFormat = "csv"
     png_scale: int = 2
     path_pattern: str = DEFAULT_PATH_PATTERN
     title_pattern: str = ""
@@ -434,10 +442,8 @@ class ExportOptions:
             or self.include_analysis_family
         )
 
-    def table_formats(self) -> list[str]:
-        if self.table_format == "both":
-            return ["csv", "parquet"]
-        return [self.table_format]
+    def table_formats(self) -> list[TableFileFormat]:
+        return table_files(self.table_format)
 
     def figure_formats(self) -> list[str]:
         formats: list[str] = []
@@ -2381,21 +2387,16 @@ def render_export_options(
         include_analysis_family = "Computed measures" in tabular
         any_table = bool(tabular)
         if any_table:
-            table_format = (
+            table_format = as_table_format(
                 _bundle_field(
                     st,
                     "segmented_control",
                     "Table format",
-                    options=["csv", "parquet", "both"],
-                    format_func=lambda value: {
-                        "csv": "CSV",
-                        "parquet": "Parquet",
-                        "both": "Both",
-                    }[value],
+                    options=list(TABLE_FORMATS),
+                    format_func=TABLE_FORMAT_LABELS.__getitem__,
                     default="csv",
                     key=f"{key_prefix}_fmt",
                 )
-                or "csv"
             )
             combine_trials = _bundle_field(
                 st,
@@ -2407,7 +2408,7 @@ def render_export_options(
                 "trials in it, instead of one file per trial.",
             )
         else:
-            table_format = str(st.session_state.get(f"{key_prefix}_fmt", "csv"))
+            table_format = as_table_format(st.session_state.get(f"{key_prefix}_fmt"))
             combine_trials = bool(st.session_state.get(f"{key_prefix}_combine", False))
 
         metadata_fields, trial_metadata_fields, text_metadata_fields = (

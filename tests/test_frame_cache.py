@@ -16,15 +16,18 @@ leak the in-flight registry entry or hang a waiter forever.
 
 from __future__ import annotations
 
+import ast
 import contextlib
 import logging
 import threading
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import pandas as pd
 import pytest
 import streamlit as st
 
+import scanpath_studio
 from scanpath_studio import data as data_module
 from scanpath_studio import progress
 from scanpath_studio.data import _shared_build, frame_cache
@@ -479,6 +482,132 @@ class TestEveryWayIntoTheStoreNamesItsTables:
         session: dict = {}
         assert persistence.restore_state(session, tmp_path)
         _assert_named(session["_datasets"]["study"])
+
+    def test_retrying_a_held_back_dataset(self, tmp_path):
+        from scanpath_studio import persistence
+        from tests.test_persistence import _dataset, _frame_files
+
+        assert persistence.save_state({"_datasets": {"study": _dataset()}}, tmp_path)
+        path = _frame_files(tmp_path, "study")["fixations"]
+        backup = path.read_bytes()
+        path.unlink()
+        session: dict = {}
+        persistence.restore_state(session, tmp_path)
+        assert "study" not in session.get("_datasets", {})
+        path.write_bytes(backup)
+        assert persistence.retry_failed_datasets(session, tmp_path) == {}
+        _assert_named(session["_datasets"]["study"])
+
+    def test_adding_tables_no_cache_slot_named(self):
+        """A conversion superseded before it published reaches ✅ Add dataset
+        with tables no cache slot names; the add names them."""
+        from scanpath_studio import wizard
+        from tests.test_persistence import _dataset
+
+        tables = _dataset()
+        assert not any(data_module._known(tables[k]) for k in ("words", "fixations"))
+        wizard._enter_add_data_wizard()
+        st.session_state["_wizard_finalize_payload"] = {
+            "words": tables["words"],
+            "fixations": tables["fixations"],
+            "raw_gaze": pd.DataFrame(),
+        }
+        st.session_state["wizard_dataset_name"] = "Fresh"
+        wizard._finalize_wizard_dataset()
+        token = st.session_state["_pending_source_choice"]
+        _assert_named(st.session_state["_datasets"][token])
+
+    def test_every_write_into_the_store_is_one_of_these(self):
+        """Nothing names the store's tables on a run, so each function that
+        puts a dataset into `_datasets` is listed here with the test above
+        that shows it arrives named. A new one fails this until it names its
+        tables (`data.assign_new`, a `frame_cache` slot, a restore) and gets a
+        test of its own."""
+        writers = {
+            "app._save_authored_dataset": "test_saving_a_drawing",
+            "data_source.Stored.load": "test_repairing_a_stranded_dataset",
+            "persistence._restore_manifest": "test_restoring_a_dataset",
+            "persistence.retry_failed_datasets": "test_retrying_a_held_back_dataset",
+            "tabs._apply_remap": "test_saving_a_new_mapping",
+            # Drops the kept copy's record; the tables are the ones it held.
+            "tabs._drop_unreadable_copy": "test_saving_a_mapping_read_from_the_kept_files",
+            "wizard._finalize_wizard_dataset": "test_adding_tables_no_cache_slot_named",
+        }
+        assert _store_writers() == set(writers)
+        assert all(hasattr(self, test) for test in writers.values())
+
+
+_STORE_KEY = "_datasets"
+
+
+def _names_store(node: ast.AST) -> bool:
+    return any(
+        isinstance(n, ast.Constant) and n.value == _STORE_KEY for n in ast.walk(node)
+    )
+
+
+def _store_aliases(func: ast.AST) -> set[str]:
+    """Local names ``func`` binds to the store (``store = …["_datasets"]``)."""
+    return {
+        target.id
+        for n in ast.walk(func)
+        if isinstance(n, ast.Assign)
+        and isinstance(n.value, ast.Subscript | ast.Call)
+        and _names_store(n.value)
+        for target in n.targets
+        if isinstance(target, ast.Name)
+    }
+
+
+def _is_store(expr: ast.AST, aliases: set[str]) -> bool:
+    return (isinstance(expr, ast.Name) and expr.id in aliases) or (
+        isinstance(expr, ast.Subscript) and _names_store(expr.slice)
+    )
+
+
+def _writes_store(func: ast.AST) -> bool:
+    """Whether ``func`` assigns ``…["_datasets"]``, an entry of it or of a name
+    bound to it, or calls ``update`` / ``setdefault`` on it."""
+    aliases = _store_aliases(func)
+    for n in ast.walk(func):
+        if isinstance(n, ast.Assign | ast.AugAssign):
+            targets = n.targets if isinstance(n, ast.Assign) else [n.target]
+            if any(
+                isinstance(t, ast.Subscript)
+                and (
+                    (isinstance(t.slice, ast.Constant) and t.slice.value == _STORE_KEY)
+                    or _is_store(t.value, aliases)
+                )
+                for t in targets
+            ):
+                return True
+        elif (
+            isinstance(n, ast.Call)
+            and isinstance(n.func, ast.Attribute)
+            and n.func.attr in {"update", "setdefault"}
+            and _is_store(n.func.value, aliases)
+        ):
+            return True
+    return False
+
+
+def _store_writers() -> set[str]:
+    """Each package function that writes into `_datasets` (`_writes_store`),
+    as ``module.qualname``."""
+    found: set[str] = set()
+
+    def visit(node: ast.AST, module: str, prefix: str) -> None:
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef):
+                if not isinstance(child, ast.ClassDef) and _writes_store(child):
+                    found.add(f"{module}.{prefix}{child.name}")
+                visit(child, module, f"{prefix}{child.name}.")
+
+    package = Path(scanpath_studio.__file__).parent
+    for path in sorted(package.rglob("*.py")):
+        module = ".".join(path.relative_to(package).with_suffix("").parts)
+        visit(ast.parse(path.read_text(encoding="utf-8")), module, "")
+    return found
 
 
 @pytest.mark.timeout(_THREAD_TEST_TIMEOUT)

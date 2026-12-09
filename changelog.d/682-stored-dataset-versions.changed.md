@@ -1,1 +1,1 @@
-A dataset you added opens faster after a restart, because the app no longer reads through all its rows to recognize it, and the counts 📂 Available datasets shows for it are no longer taken again after the first restart.
+A dataset you added opens faster after a restart, because the app no longer reads through all its rows to recognize it. 📂 Available datasets also keeps its counts across the first restart after you add or edit it, unless it was counted while open with fixation preprocessing on or with stimulus images attached.

@@ -1696,6 +1696,43 @@ class TestARestoredTableIsNamedByItsFile:
         assert self._names(after)[0] == self._names(before)[0]
         assert self._names(after)[1] != self._names(before)[1]
 
+    def test_a_file_rewritten_at_its_size_and_time_is_another_table(self, tmp_path):
+        """Rewritten from outside at the same size, with its old modification
+        time put back, a file still gives another table another name."""
+        import os
+
+        assert save_state({"_datasets": {"study": _dataset()}}, tmp_path)
+        before = self._restored(tmp_path)
+        path = _frame_files(tmp_path, "study")["fixations"]
+        old = path.stat()
+        # Written the way a save writes it, so only the value differs.
+        pd.DataFrame({"trial_id": ["t1"], "duration_ms": [121]}).to_parquet(
+            path, index=False
+        )
+        os.utime(path, ns=(old.st_atime_ns, old.st_mtime_ns))
+        assert (path.stat().st_size, path.stat().st_mtime_ns) == (
+            old.st_size,
+            old.st_mtime_ns,
+        )
+        after = self._restored(tmp_path)
+        assert after["fixations"]["duration_ms"].tolist() == [121]
+        assert self._names(after)[1] != self._names(before)[1]
+
+    def test_two_restores_give_one_dataset_identity(self, tmp_path):
+        """What a save compares to decide a dataset is unchanged follows its
+        tables' names, not where they sit in memory, which a later table can
+        take over once they are freed."""
+        assert save_state({"_datasets": {"study": _dataset()}}, tmp_path)
+        identities = []
+        for _ in range(2):
+            session: dict = {}
+            assert restore_state(session, tmp_path)
+            [(_name, tables, _metadata)] = persistence._dataset_identity(session)
+            # The empty raw gaze table has no name, so it goes by its address.
+            identities.append([t for t in tables if t[0] != "raw_gaze"])
+        assert identities[0] == identities[1]
+        assert all(isinstance(table[1], str) for table in identities[0])
+
 
 class TestTheRecoveryToastPhrase:
     """The toast names what came back and points to its details in Saved work."""

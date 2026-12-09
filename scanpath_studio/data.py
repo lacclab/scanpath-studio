@@ -196,6 +196,15 @@ def _known(frame: pd.DataFrame) -> bool:
     return entry is not None and entry[0]() is frame
 
 
+def assigned_name(frame: object) -> Hashable | None:
+    """The ``ident`` ``frame`` was named by (`Assigned`), without hashing
+    anything; ``None`` for a frame nobody named."""
+    entry = _STABLE_FINGERPRINTS.get(id(frame))
+    if entry is None or entry[0]() is not frame or not isinstance(entry[1], Assigned):
+        return None
+    return entry[1].ident
+
+
 @contextlib.contextmanager
 def frames_held(*frames: pd.DataFrame | None) -> Generator[None]:
     """Treat a caller's ``frames`` as unchanging for one call, then forget them.

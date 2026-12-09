@@ -434,16 +434,24 @@ def _metadata_signature(session: MutableMapping[str, Any]) -> list:
 
 
 def _dataset_identity(session: MutableMapping[str, Any]) -> list:
-    """Cheap session identity for datasets whose frames are immutable objects."""
+    """Cheap session identity for datasets whose frames are immutable objects.
+
+    A table is known by the name it was given (`data.assigned_name`), which no
+    other table ever gets, and only failing that by its address, which a table
+    made after it was freed can reuse.
+    """
+    from .data import assigned_name
+
     datasets = []
     for name, payload in sorted(dict(session.get("_datasets", {})).items()):
         frames = []
         for frame_key in _FRAME_KEYS:
             frame = payload.get(frame_key)
+            given = assigned_name(frame)
             frames.append(
                 (
                     frame_key,
-                    id(frame),
+                    id(frame) if given is None else repr(given),
                     tuple(frame.shape) if isinstance(frame, pd.DataFrame) else None,
                 )
             )
@@ -1474,14 +1482,17 @@ def _drops_screen_clock(metadata: dict) -> bool:
 
 def _stored_versions(root: Path, entry: dict) -> dict[str, tuple]:
     """The ID of each frame :func:`_read_dataset` reads for ``entry``, by what
-    decides it: the file's resolved path, ``st_mtime_ns`` and size, whether
-    the read drops the fixations' legacy clock, and the Parquet reader's
-    version, since the ID outlives this process in a remembered count's key.
+    decides it: the file's resolved path, inode, size, ``st_mtime_ns`` and
+    ``st_ctime_ns``, whether the read drops the fixations' legacy clock, and
+    the Parquet reader's version, since the ID outlives this process in a
+    remembered count's key.
 
     A save writes a changed dataset's frames to files under fresh names,
     never into a file a manifest names, and keeps an unchanged dataset's entry
-    and files (:func:`_manifest_for`), so the ID changes exactly when the frame
-    does, and every session restoring one manifest gives a frame the same one.
+    and files (:func:`_manifest_for`). So a different frame never gets an ID
+    another frame had, and every session restoring one manifest gives a frame
+    the same one. A file rewritten from outside the app changes its inode or
+    its ctime, which no tool sets back, even when its size and mtime are kept.
     """
     import pyarrow
 
@@ -1492,8 +1503,10 @@ def _stored_versions(root: Path, entry: dict) -> dict[str, tuple]:
         stat = path.stat()
         parts = (
             str(path),
-            stat.st_mtime_ns,
+            stat.st_ino,
             stat.st_size,
+            stat.st_mtime_ns,
+            stat.st_ctime_ns,
             clock and frame_key == "fixations",
             pyarrow.__version__,
         )

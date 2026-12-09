@@ -169,7 +169,8 @@ class AnnotatingTabs(RuleBasedStateMachine):
         """The shared work on disk; None while there is no manifest."""
         if not self.exists:
             return None
-        ids = None if self.ids is None else frozenset(self.ids.items())
+        # An emptied table is no shared work, as no table is.
+        ids = frozenset(self.ids.items()) if self.ids else None
         return frozenset(self.datasets.items()), ids
 
     @staticmethod
@@ -526,6 +527,25 @@ def test_a_script_that_stores_and_removes_a_dataset_leaves_open_tabs_current():
         cache.a_script_stores_or_removes_a_dataset,
         cache.a_script_stores_or_removes_a_dataset,
         lambda: cache.save(tabs[0]),
+    )
+
+
+def test_an_emptied_share_id_table_is_no_change_to_the_saved_work():
+    """✕ Remove leaves the share-ID table empty; a script's store and removal
+    drops it. A tab that read the empty table still saves after both."""
+    cache = RecoveryCache()
+    tabs: list[_Tab] = []
+    _replay(
+        cache,
+        lambda: tabs.append(cache.first_tab()),
+        lambda: cache.add_or_drop_a_dataset(tabs[0], "A"),
+        lambda: cache.save(tabs[0]),
+        lambda: cache.add_or_drop_a_dataset(tabs[0], "A"),
+        lambda: cache.save(tabs[0]),
+        lambda: tabs.append(cache.another_tab()),
+        cache.a_script_stores_or_removes_a_dataset,
+        cache.a_script_stores_or_removes_a_dataset,
+        lambda: cache.save(tabs[1]),
     )
 
 

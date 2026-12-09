@@ -914,6 +914,10 @@ def _manifest_base(manifest: dict) -> str:
     page, the trial on screen, the view and plot settings — belongs to each
     tab, and the last tab to save wins it, as it does the dataset table's
     remembered counts.
+
+    An empty shared value counts as an absent one: the app's ✕ Remove leaves
+    an emptied table as ``{}`` and a script's removal drops it, and neither
+    is a change to anyone's work.
     """
     snapshot = {
         key: value
@@ -922,7 +926,11 @@ def _manifest_base(manifest: dict) -> str:
     }
     session = manifest.get("session")
     snapshot["session"] = (
-        {key: value for key, value in session.items() if key in _SHARED_SESSION_KEYS}
+        {
+            key: value
+            for key, value in session.items()
+            if key in _SHARED_SESSION_KEYS and value not in ({}, [], None)
+        }
         if isinstance(session, dict)
         else session
     )
@@ -2192,7 +2200,9 @@ def store_dataset(
 
 
 #: Session keys holding one entry per dataset, keyed by its store key: a
-#: removed dataset's entry goes with it, as ``wizard._remove_dataset`` drops it.
+#: removed dataset's entry goes with it, as ``wizard._remove_dataset`` drops
+#: it (which leaves an emptied table as ``{}``; `_manifest_base` reads that as
+#: no table).
 _PER_DATASET_SESSION_KEYS = (
     DATASET_ALIASES_KEY,
     DATASET_IDS_KEY,

@@ -14,25 +14,38 @@ script is what holds them to it:
     would later let the same mistake back in.
 
 ``check --base REF``
-    Also compares with the merge base of ``REF``: no Ruff allowance or global
-    ignore added, no selected rule dropped, no finding added to the baseline,
-    and — inside the files still on the Ruff debt list — the lines this branch
-    adds meet the per-line rules (annotations, boolean flags, unused
-    arguments), and a function it adds meets the size and complexity caps.
+    Compares with the merge base of ``REF`` instead, as a pull request is
+    checked: a stale allowance fails only in a file the branch changes (two
+    branches that each clean half of one can both pass and still leave it
+    stale on main, which is not either one's to fix), and
 
-Run it with the pinned tools: ``uv run --extra lint python scripts/lint_debt.py
-check --base origin/main``.
+    - no Ruff allowance or global ignore is added, no selected rule dropped,
+      and no other Ruff or ty setting changed that this script cannot tell
+      only tightens;
+    - no finding is added to the baseline, unless the branch moves the lock
+      file or the ty pin, which changes what ty reports everywhere;
+    - inside the files still on the Ruff debt list, the lines the branch adds
+      meet the per-line rules (annotations, boolean flags, unused arguments),
+      and a function it adds meets the size and complexity caps — code it
+      only moves or renames is not new;
+    - no added comment switches a rule off for a whole file, or turns off a
+      debt rule or a ty rule without saying why.
+
+Run it with the pinned tools: ``uv run --extra lint python
+scripts/lint_debt.py check --base origin/main``.
 """
 
 from __future__ import annotations
 
 import argparse
 import ast
+import io
 import json
 import re
 import subprocess
 import sys
 import tempfile
+import tokenize
 import tomllib
 from collections import Counter
 from collections.abc import Iterable, Mapping
@@ -54,10 +67,25 @@ FUNCTION_RULES = ("C901", "PLR0911", "PLR0912", "PLR0913", "PLR0915")
 Entry = tuple[str, int, int, int]
 
 
+class GitError(RuntimeError):
+    """A git command failed; ``str()`` says which and what git said."""
+
+
 def git(*args: str) -> str:
-    return subprocess.run(
-        ["git", *args], cwd=ROOT, capture_output=True, text=True, check=True
-    ).stdout
+    result = subprocess.run(
+        ["git", *args], cwd=ROOT, capture_output=True, text=True, check=False
+    )
+    if result.returncode:
+        raise GitError(f"git {' '.join(args)}: {result.stderr.strip()}")
+    return result.stdout
+
+
+def git_show(ref: str, path: str) -> str | None:
+    """``path`` as it was at ``ref``, or None when it did not exist there."""
+    try:
+        return git("show", f"{ref}:{path}")
+    except GitError:
+        return None
 
 
 def tool_table(pyproject: str) -> dict:
@@ -97,9 +125,127 @@ def allowances(tool: Mapping) -> set[tuple[str, str]]:
     return pairs
 
 
+# What Ruff selects when the settings name nothing.
+RUFF_DEFAULT_SELECT = ("E4", "E7", "E9", "F")
+
+
 def _selected(tool: Mapping) -> set[str]:
     lint = lint_table(tool)
-    return set(lint.get("select", [])) | set(lint.get("extend-select", []))
+    return set(lint.get("select", RUFF_DEFAULT_SELECT)) | set(
+        lint.get("extend-select", [])
+    )
+
+
+# The Ruff and ty settings the checks above read. Any other change to either
+# table fails: the script cannot tell whether it loosens a check (a higher
+# `max-args`, `ignore-fully-untyped`, a narrower `include`, another
+# `python-version`), so it has to be argued in review and taught to this list.
+_RUFF_READ = (
+    ("per-file-ignores",),
+    ("extend-per-file-ignores",),
+    ("ignore",),
+    ("extend-ignore",),
+    ("exclude",),
+    ("extend-exclude",),
+    ("lint", "per-file-ignores"),
+    ("lint", "extend-per-file-ignores"),
+    ("lint", "ignore"),
+    ("lint", "extend-ignore"),
+    ("lint", "exclude"),
+    ("lint", "extend-exclude"),
+    ("lint", "select"),
+    ("lint", "extend-select"),
+    # How code is laid out, not what is reported.
+    ("format",),
+    ("line-length",),
+)
+_TY_READ = (
+    ("rules",),
+    ("overrides",),
+    ("src", "include"),
+    ("src", "exclude"),
+    ("terminal", "error-on-warning"),
+    ("analysis", "allowed-unresolved-imports"),
+    ("analysis", "replace-imports-with-any"),
+    ("baseline",),
+)
+# Limits a lower value only tightens.
+_CEILINGS = (
+    ("lint", "mccabe", "max-complexity"),
+    ("lint", "pylint", "max-args"),
+    ("lint", "pylint", "max-positional-args"),
+    ("lint", "pylint", "max-branches"),
+    ("lint", "pylint", "max-returns"),
+    ("lint", "pylint", "max-statements"),
+)
+
+
+def _without(table: Mapping, paths: Iterable[tuple[str, ...]]) -> dict:
+    """``table`` with the settings at ``paths`` taken out, and any table they
+    leave empty."""
+    out = json.loads(json.dumps(table))
+    for path in paths:
+        node = out
+        for key in path[:-1]:
+            node = node.get(key)
+            if not isinstance(node, dict):
+                break
+        else:
+            node.pop(path[-1], None)
+    return _prune(out)
+
+
+def _prune(node: object) -> object:
+    if not isinstance(node, dict):
+        return node
+    pruned = {key: _prune(value) for key, value in node.items()}
+    return {key: value for key, value in pruned.items() if value != {}}
+
+
+def _leaves(
+    node: object, prefix: tuple[str, ...] = ()
+) -> dict[tuple[str, ...], object]:
+    if not isinstance(node, dict) or not node:
+        return {prefix: node}
+    found = {}
+    for key, value in node.items():
+        found |= _leaves(value, (*prefix, key))
+    return found
+
+
+def unread_changes(head: Mapping, base: Mapping) -> list[str]:
+    """The Ruff and ty settings ``head`` changes that no check here reads."""
+    problems = []
+    for name, read in (("ruff", _RUFF_READ), ("ty", _TY_READ)):
+        now, before = head.get(name, {}), base.get(name, {})
+        if name == "ruff":
+            for path in _CEILINGS:
+                old, new = _get(before, path), _get(now, path)
+                if old is not None and new is not None and new > old:
+                    problems.append(
+                        f"Ruff's {'.'.join(path)} rises from {old} to {new}."
+                    )
+            read = (*read, *_CEILINGS)
+        rest_now, rest_before = (
+            _leaves(_without(now, read)),
+            _leaves(_without(before, read)),
+        )
+        problems += [
+            f"[tool.{name}] {'.'.join(path)} changed; this check cannot tell "
+            "whether that loosens it (see scripts/lint_debt.py)."
+            for path in sorted(set(rest_now) | set(rest_before))
+            if rest_now.get(path) != rest_before.get(path)
+        ]
+    return problems
+
+
+def _get(table: Mapping, path: tuple[str, ...]) -> object:
+    node: object = table
+    for key in path:
+        if not isinstance(node, Mapping):
+            return None
+        node = node.get(key)
+    return node
 
 
 _SEVERITY = {"ignore": 0, "warn": 1, "error": 2}
@@ -170,6 +316,7 @@ def widened(head: Mapping, base: Mapping, renames: Mapping[str, str]) -> list[st
         f"Ruff no longer selects {rule}."
         for rule in sorted(_selected(base) - _selected(head))
     ]
+    problems += unread_changes(head, base)
     # The branch that brings the baseline replaces ty's per-module debt
     # settings with it wholesale; from then on they only tighten.
     if base.get("ty", {}).get("baseline"):
@@ -178,7 +325,9 @@ def widened(head: Mapping, base: Mapping, renames: Mapping[str, str]) -> list[st
 
 
 def stale_entries(
-    debt: Mapping[str, Iterable[str]], violations: Iterable[tuple[str, str]]
+    debt: Mapping[str, Iterable[str]],
+    violations: Iterable[tuple[str, str]],
+    changed: set[str] | None = None,
 ) -> list[str]:
     """The debt entries that suppress nothing: ``violations`` are the
     ``(path, code)`` pairs Ruff reports with no debt entries at all."""
@@ -188,6 +337,7 @@ def stale_entries(
     return [
         f"{path}: {rule} no longer fires; delete it from the debt list."
         for path, rules in sorted(debt.items())
+        if changed is None or path in changed
         for rule in rules
         if not any(code.startswith(rule) for code in found.get(path, ()))
     ]
@@ -309,6 +459,28 @@ def renamed_files(base: str) -> dict[str, str]:
     return renames
 
 
+def changed_files(base: str) -> set[str]:
+    """The files the branch adds or changes since ``base``, by their names now."""
+    return set(git("diff", "-M", "--name-only", base).split("\n")) - {""}
+
+
+def added_text(diff: str) -> dict[str, dict[int, str]]:
+    """The text of each line a ``git diff -U0`` adds, by file and line number."""
+    lines: dict[str, dict[int, str]] = {}
+    path, row = None, 0
+    for line in diff.splitlines():
+        if line.startswith("+++ "):
+            target = line[4:]
+            path = target[2:] if target.startswith("b/") else None
+        elif line.startswith("@@"):
+            match = re.match(r"@@ -\S+ \+(\d+)", line)
+            row = int(match[1]) if match else 0
+        elif line.startswith("+") and path is not None:
+            lines.setdefault(path, {})[row] = line[1:]
+            row += 1
+    return lines
+
+
 def function_names(source: str) -> dict[int, str]:
     """Each function's ``def`` line → its qualified name."""
     names: dict[int, str] = {}
@@ -326,6 +498,16 @@ def function_names(source: str) -> dict[int, str]:
 
     visit(ast.parse(source), "")
     return names
+
+
+def function_bodies(source: str) -> dict[int, str]:
+    """Each function's ``def`` line → its parameters and body, without its
+    name: the same function moved or renamed has the same one."""
+    return {
+        node.lineno: ast.dump(node.args) + ast.dump(ast.Module(node.body, []))
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
 
 
 def new_debt(
@@ -354,15 +536,23 @@ def new_debt(
     return problems
 
 
-def check_baseline(committed: Mapping[str, Counter[Entry]]) -> list[str]:
-    """The baseline holds exactly what ty reports now."""
+UPDATE_BASELINE = "uv run --extra lint ty check --update-baseline"
+
+
+def check_baseline(
+    committed: Mapping[str, Counter[Entry]], changed: set[str] | None = None
+) -> list[str]:
+    """The baseline holds exactly what ty reports now — when ``changed`` is
+    given, held stale only in those files."""
     current = ty_now()
     problems = []
     fixed = baseline_difference(committed, current)
+    if changed is not None:
+        fixed = {path: e for path, e in fixed.items() if path in changed}
     if fixed:
         problems.append(
-            "ty-baseline.json lists findings ty no longer reports; run "
-            "`uv run --extra lint ty check --update-baseline`:"
+            "ty-baseline.json lists findings ty no longer reports in files this "
+            f"change touches; regenerate it (`{UPDATE_BASELINE}`):"
         )
         problems += [f"  {line}" for line in describe(fixed)]
     unlisted = baseline_difference(current, committed)
@@ -372,16 +562,32 @@ def check_baseline(committed: Mapping[str, Counter[Entry]]) -> list[str]:
     return problems
 
 
+def _ty_pin(pyproject: str | None) -> str | None:
+    if pyproject is None:
+        return None
+    lint = tomllib.loads(pyproject).get("project", {}).get("optional-dependencies", {})
+    return next((d for d in lint.get("lint", []) if d.startswith("ty")), None)
+
+
+def toolchain_moved(merge_base: str) -> bool:
+    """Whether the branch changes what ty runs against: the lock file the
+    Lint job installs from, or the ty pin."""
+    if git("diff", "--name-only", merge_base, "--", "uv.lock").strip():
+        return True
+    pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    return _ty_pin(pyproject) != _ty_pin(git_show(merge_base, "pyproject.toml"))
+
+
 def check_baseline_growth(
     committed: Mapping[str, Counter[Entry]], merge_base: str, renames: Mapping[str, str]
 ) -> list[str]:
-    """The baseline holds nothing its merge base did not."""
-    try:
-        before = json.loads(git("show", f"{merge_base}:{BASELINE}"))
-    except subprocess.CalledProcessError:
+    """The baseline holds nothing its merge base did not, unless the branch
+    moves the toolchain."""
+    text = git_show(merge_base, BASELINE)
+    if text is None:
         return []  # the baseline arrives with this branch
-    grown = baseline_difference(committed, baseline_entries(before), renames)
-    if not grown:
+    grown = baseline_difference(committed, baseline_entries(json.loads(text)), renames)
+    if not grown or toolchain_moved(merge_base):
         return []
     return [
         "ty-baseline.json gained findings; fix them instead (or, where ty is "
@@ -390,11 +596,8 @@ def check_baseline_growth(
     ]
 
 
-def check_new_code(
-    debt: Mapping[str, Iterable[str]], merge_base: str, renames: Mapping[str, str]
-) -> list[str]:
-    """New work inside debt-listed files meets the limits."""
-    diff = git(
+def python_diff(merge_base: str) -> str:
+    return git(
         "-c",
         "core.quotepath=off",
         "diff",
@@ -405,21 +608,48 @@ def check_new_code(
         "--",
         "*.py",
     )
-    added = added_lines(diff)
-    touched = sorted(p for p in added if p in debt and (ROOT / p).is_file())
+
+
+def check_new_code(
+    debt: Mapping[str, Iterable[str]],
+    merge_base: str,
+    renames: Mapping[str, str],
+    diff: str,
+) -> list[str]:
+    """New work inside debt-listed files meets the limits. A line or a
+    function the base already had in a debt-listed file — moved, or renamed —
+    is not new."""
+    text = added_text(diff)
+    touched = sorted(p for p in text if p in debt and (ROOT / p).is_file())
     if not touched:
         return []
-    functions_now = {
-        path: function_names((ROOT / path).read_text(encoding="utf-8"))
+    before = {
+        path: git_show(merge_base, renames.get(path, path)) or ""
+        for path in sorted({*debt, *touched})
+    }
+    old_lines = {
+        line.strip() for source in before.values() for line in source.splitlines()
+    } - {""}
+    old_bodies = set()
+    for source in before.values():
+        try:
+            old_bodies |= set(function_bodies(source).values())
+        except SyntaxError:
+            continue
+    added = {
+        path: {row for row, line in text[path].items() if line.strip() not in old_lines}
         for path in touched
     }
-    functions_before = {}
+    functions_now, functions_before = {}, {}
     for path in touched:
-        try:
-            source = git("show", f"{merge_base}:{renames.get(path, path)}")
-        except subprocess.CalledProcessError:
-            source = ""
-        functions_before[path] = set(function_names(source).values())
+        source = (ROOT / path).read_text(encoding="utf-8")
+        functions_now[path] = function_names(source)
+        moved = {
+            functions_now[path][row]
+            for row, body in function_bodies(source).items()
+            if body in old_bodies
+        }
+        functions_before[path] = set(function_names(before[path]).values()) | moved
     new = new_debt(
         ruff_without_debt(touched), debt, added, functions_now, functions_before
     )
@@ -432,37 +662,106 @@ def check_new_code(
     ]
 
 
+_NOQA = re.compile(r"#\s*noqa(?::\s*([A-Z]+[0-9]*(?:\s*,\s*[A-Z]+[0-9]*)*))?(.*)$")
+_TY_IGNORE = re.compile(r"#\s*ty:\s*ignore(\[[^\]]*\])?(.*)$")
+_FILE_NOQA = re.compile(r"^\s*#\s*ruff\s*:\s*noqa", re.IGNORECASE)
+
+
+def comments(source: str) -> dict[int, str]:
+    """Each line's comment, as Python reads it: text that only looks like a
+    comment inside a string is not one."""
+    found = {}
+    try:
+        for token in tokenize.generate_tokens(io.StringIO(source).readline):
+            if token.type == tokenize.COMMENT:
+                found[token.start[0]] = token.string
+    except (tokenize.TokenError, SyntaxError):
+        pass
+    return found
+
+
+def suppressions(comments_added: Mapping[str, Mapping[int, str]]) -> list[str]:
+    """Added comments that switch a check off without the reason beside
+    them: any file-wide ``# ruff: noqa``, a bare ``# noqa``, a ``# noqa`` for
+    a debt rule, and a ``# ty: ignore``."""
+    problems = []
+    debt_rules = (*LINE_RULES, *FUNCTION_RULES)
+    for path, lines in sorted(comments_added.items()):
+        for row, comment in sorted(lines.items()):
+            where = f"{path}:{row}"
+            if _FILE_NOQA.match(comment):
+                problems.append(f"{where}: a file-wide `# ruff: noqa`.")
+            elif noqa := _NOQA.search(comment):
+                codes = [c.strip() for c in (noqa[1] or "").split(",") if c.strip()]
+                if not codes:
+                    problems.append(f"{where}: a `# noqa` that names no rule.")
+                elif any(c.startswith(debt_rules) for c in codes) and not noqa[2].strip(
+                    " -—:"
+                ):
+                    problems.append(f"{where}: `# noqa: {noqa[1]}` without its reason.")
+            if (ignore := _TY_IGNORE.search(comment)) and not ignore[2].strip(" -—:"):
+                problems.append(f"{where}: `# ty: ignore` without its reason.")
+    return problems
+
+
+def check_suppressions(diff: str) -> list[str]:
+    added = {}
+    for path, rows in added_text(diff).items():
+        if (ROOT / path).is_file():
+            found = comments((ROOT / path).read_text(encoding="utf-8"))
+            added[path] = {row: found[row] for row in rows if row in found}
+    problems = suppressions(added)
+    if not problems:
+        return []
+    return [
+        "An added comment switches a check off; name the rule and say why "
+        "beside it (`# noqa: ANN001 — reason`):",
+        *(f"  {line}" for line in problems),
+    ]
+
+
 # Settings files Ruff or ty would read before `pyproject.toml`, which this
-# script does not look at.
-OTHER_CONFIGS = ("ruff.toml", ".ruff.toml", "ty.toml")
+# script does not look at, and the ignore files both honour.
+OTHER_CONFIGS = ("ruff.toml", ".ruff.toml", "ty.toml", ".ignore", ".rgignore")
 
 
 def other_configs() -> list[str]:
     tracked = git("ls-files", *(f"**/{name}" for name in OTHER_CONFIGS), *OTHER_CONFIGS)
-    return [
+    problems = [
         f"{path}: Ruff and ty are configured in pyproject.toml only."
         for path in sorted(set(tracked.split()))
     ]
+    # Ruff and ty skip what .gitignore names, tracked or not.
+    hidden = git("ls-files", "-ci", "--exclude-standard", "--", "*.py")
+    problems += [
+        f"{path}: an ignore rule hides this tracked file from Ruff and ty."
+        for path in sorted(set(hidden.split()))
+    ]
+    return problems
 
 
 def check(base: str | None) -> list[str]:
     tool = tool_table((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     debt = debt_entries(lint_table(tool))
-    findings = ruff_without_debt()
-    problems = other_configs()
-    problems += stale_entries(debt, ((f["filename"], f["code"]) for f in findings))
+    violations = [(f["filename"], f["code"]) for f in ruff_without_debt()]
     committed = baseline_entries(
         json.loads((ROOT / BASELINE).read_text(encoding="utf-8"))
     )
-    problems += check_baseline(committed)
+    problems = other_configs()
     if base is None:
-        return problems
+        problems += stale_entries(debt, violations)
+        return problems + check_baseline(committed)
     merge_base = git("merge-base", "HEAD", base).strip()
     renames = renamed_files(merge_base)
+    changed = changed_files(merge_base)
+    problems += stale_entries(debt, violations, changed)
+    problems += check_baseline(committed, changed)
     base_tool = tool_table(git("show", f"{merge_base}:pyproject.toml"))
     problems += widened(tool, base_tool, renames)
     problems += check_baseline_growth(committed, merge_base, renames)
-    problems += check_new_code(debt, merge_base, renames)
+    diff = python_diff(merge_base)
+    problems += check_new_code(debt, merge_base, renames, diff)
+    problems += check_suppressions(diff)
     return problems
 
 
@@ -475,7 +774,16 @@ def main(argv: list[str] | None = None) -> int:
         help="also compare with the merge base of this ref (e.g. origin/main)",
     )
     args = parser.parse_args(argv)
-    problems = check(args.base)
+    try:
+        problems = check(args.base)
+    except GitError as error:
+        print(error)
+        print(
+            "The check reads the branch's history: run it in a full clone "
+            "(`git fetch --unshallow origin`, or checkout with fetch-depth: 0) "
+            "where the base ref exists."
+        )
+        return 2
     for problem in problems:
         print(problem)
     if problems:

@@ -242,3 +242,97 @@ def test_new_code_in_a_debt_file_meets_the_limits():
         {"a.py": {"old"}},
     )
     assert problems == ["a.py:4: ANN001 m", "a.py:20: C901 m"]
+
+
+def test_a_stale_entry_fails_only_in_a_file_the_branch_changes():
+    debt = {"a.py": ["ANN"], "b.py": ["ANN"]}
+    assert lint_debt.stale_entries(debt, [], {"b.py"}) == [
+        "b.py: ANN no longer fires; delete it from the debt list."
+    ]
+    assert len(lint_debt.stale_entries(debt, [])) == 2
+
+
+def _ruff(**lint) -> dict:
+    return {"ruff": {"lint": lint}}
+
+
+def test_a_setting_the_script_cannot_read_widens():
+    """Any change to a Ruff or ty setting the checks do not read fails, since
+    the script cannot tell whether it loosens one."""
+    base = _ruff(**{"flake8-annotations": {"ignore-fully-untyped": False}})
+    head = _ruff(**{"flake8-annotations": {"ignore-fully-untyped": True}})
+    assert lint_debt.unread_changes(head, base) == [
+        "[tool.ruff] lint.flake8-annotations.ignore-fully-untyped changed; this "
+        "check cannot tell whether that loosens it (see scripts/lint_debt.py)."
+    ]
+    moved = {"ty": {"environment": {"python-version": "3.14"}}}
+    assert lint_debt.unread_changes(moved, {"ty": {}})
+    added = _ruff(**{"dummy-variable-rgx": "^_|.*"})
+    assert lint_debt.unread_changes(added, _ruff())
+
+
+def test_a_ceiling_may_fall_but_not_rise():
+    def at(n: int) -> dict:
+        return _ruff(pylint={"max-args": n}, mccabe={"max-complexity": n})
+
+    assert lint_debt.unread_changes(at(5), at(8)) == []
+    assert lint_debt.unread_changes(at(8), at(5)) == [
+        "Ruff's lint.mccabe.max-complexity rises from 5 to 8.",
+        "Ruff's lint.pylint.max-args rises from 5 to 8.",
+    ]
+
+
+def test_settings_the_checks_read_or_layout_settings_pass():
+    base = {"ruff": {"line-length": 88, "format": {"quote-style": "double"}}}
+    head = {"ruff": {"line-length": 100, "format": {"quote-style": "single"}}}
+    assert lint_debt.unread_changes(head, base) == []
+    assert lint_debt.unread_changes(_lint({"a.py": ["ANN"]}), _lint({})) == []
+
+
+def test_a_narrow_select_drops_ruffs_defaults():
+    assert lint_debt.widened(_ruff(select=["ANN"]), _ruff(), {}) == [
+        f"Ruff no longer selects {rule}." for rule in ("E4", "E7", "E9", "F")
+    ]
+
+
+def test_only_real_comments_count():
+    source = 'x = "# noqa"  # noqa: ANN001\ny = 1\n"""\n# ty: ignore\n"""\n'
+    assert lint_debt.comments(source) == {1: "# noqa: ANN001"}
+
+
+def test_a_suppression_names_its_rule_and_its_reason():
+    added = {
+        "a.py": {
+            1: "# ruff: noqa: ANN",
+            2: "# noqa",
+            3: "# noqa: ANN001",
+            4: "# noqa: ANN001 — a callback's fixed signature",
+            5: "# noqa: E501",
+            6: "# ty: ignore[invalid-argument-type]",
+            7: "# ty: ignore[invalid-argument-type] - pandas' stub is wrong",
+            8: "# noqa: FBT002 -",
+        }
+    }
+    assert lint_debt.suppressions(added) == [
+        "a.py:1: a file-wide `# ruff: noqa`.",
+        "a.py:2: a `# noqa` that names no rule.",
+        "a.py:3: `# noqa: ANN001` without its reason.",
+        "a.py:6: `# ty: ignore` without its reason.",
+        "a.py:8: `# noqa: FBT002` without its reason.",
+    ]
+
+
+def test_added_text_is_each_new_lines_text():
+    assert lint_debt.added_text(_DIFF) == {
+        "pkg/a.py": {4: "    x = 1", 5: "    y = 2", 12: "    new"}
+    }
+
+
+def test_a_function_renamed_or_moved_keeps_its_body():
+    before = "def refusal(a):\n    return a\n"
+    after = "\n\nclass C:\n    pass\n\ndef refusal_for(a):\n    return a\n"
+    assert set(lint_debt.function_bodies(before).values()) == set(
+        lint_debt.function_bodies(after).values()
+    )
+    changed = "def refusal(a):\n    return a + 1\n"
+    assert lint_debt.function_bodies(changed) != lint_debt.function_bodies(before)

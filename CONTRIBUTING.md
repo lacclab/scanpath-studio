@@ -47,10 +47,21 @@ uv run --extra lint python scripts/lint_debt.py check --base origin/main
 
 - **New code meets the lint and type limits, even inside an old file.** Older
   files are let off by Ruff's per-file debt entries and ty's baseline
-  (`ty-baseline.json`), which only shrink: `scripts/lint_debt.py` fails on an
-  allowance a branch adds, on a stale one, and on a new line or function in a
-  debt-listed file that breaks the limits. Fixed an old finding? Delete its
-  entry, or run `uv run --extra lint ty check --update-baseline`.
+  (`ty-baseline.json`), which only shrink. `scripts/lint_debt.py` fails on:
+  - an allowance a branch adds, or a Ruff or ty setting it changes that the
+    script cannot tell only tightens;
+  - a stale allowance in a file the branch changes;
+  - a new line or function in a debt-listed file that breaks the limits (code
+    only moved or renamed is not new);
+  - an added `# ruff: noqa`, a bare `# noqa`, or a `# noqa` for a debt rule or
+    `# ty: ignore` with no reason beside it.
+
+  ty's baseline matches findings by rule and columns, not line number, so
+  re-indenting an old finding or renaming something to its left reports it
+  again; fix it then. Fixed an old finding? Remove the rule from the file's
+  Ruff entry in `pyproject.toml`, or regenerate the baseline with
+  `uv run --extra lint ty check --update-baseline`. Never edit the baseline by
+  hand: its entries carry no line numbers.
 - **Use the project's toolchain** (`uv run`), not a bare `python`/`ruff` on
   `PATH`: CI resolves the newest pandas the bounds allow and pins ruff exactly,
   so another interpreter can pass what CI rejects.

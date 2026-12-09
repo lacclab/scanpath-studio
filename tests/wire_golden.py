@@ -9,6 +9,7 @@ they are valid by construction) and turn a session into comparable JSON.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import math
 from collections.abc import Iterator, Mapping
@@ -329,6 +330,7 @@ def cache_session() -> dict[str, Any]:
     from scanpath_studio.constants import DATASET_ALIASES_KEY
     from scanpath_studio.dataset_identity import DATASET_IDS_KEY
     from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
+    from scanpath_studio.source_tables import KEPT_UPLOAD_KEY
 
     # The names the user's own files gave the columns, as the wizard records
     # them beside the canonical frames.
@@ -393,6 +395,7 @@ def cache_session() -> dict[str, Any]:
                     "raw_gaze": [],
                 },
                 "setup": setup.to_dict(),
+                KEPT_UPLOAD_KEY: _kept_copy(),
             }
         },
         "data_source_choice": CACHE_DATASET,
@@ -431,6 +434,72 @@ def cache_session() -> dict[str, Any]:
 CACHE_DATASET = "Golden corpus"
 
 
+def _kept_copy():
+    """The copy of the files the cache dataset was added from, as ➕ Add
+    dataset keeps it: the words and fixations as uploaded, with the columns
+    they were not mapped from."""
+    from scanpath_studio.data_fields import TableKind
+    from scanpath_studio.source_tables import (
+        DeriveLine,
+        KeptFile,
+        KeptTable,
+        KeptUpload,
+    )
+
+    words = (
+        b"Reader,Paragraph,Word,L,T,W,H,Notes\n"
+        b"p1,t1,The,10,20,45,30,first\np1,t1,quick,60,20,65,30,\n"
+        b"p1,t1,fox,130,20,40,30,last\n"
+    )
+    fixations = (
+        b"Reader,Paragraph,fx,fy,Dur,Dur_alt\n"
+        b"p1,t1,25,32,210,200\np1,t1,80,33,180,170\n"
+        b"p1,t1,30,35,240,230\np1,t1,140,31,200,190\n"
+    )
+    return KeptUpload(
+        {
+            TableKind.WORDS: KeptTable(
+                token="0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+                columns=("Reader", "Paragraph", "Word", "L", "T", "W", "H", "Notes"),
+                multi=True,
+                read_kind="words",
+                keep=frozenset({"source_file", "TRIAL_INDEX"}),
+                files=(KeptFile("pilot/words.csv", words),),
+            ),
+            TableKind.FIXATIONS: KeptTable(
+                token="f9e8d7c6b5a4938271605f4e3d2c1b0a",
+                columns=("Reader", "Paragraph", "fx", "fy", "Dur", "Dur_alt"),
+                multi=True,
+                read_kind="fixations",
+                derive=(
+                    DeriveLine("Extract with a regex", pattern=r"(?P<site>[a-z]+)/"),
+                ),
+                files=(KeptFile("pilot/fixations.csv", fixations),),
+            ),
+        }
+    )
+
+
+def _describe_copy(kept) -> dict[str, Any]:
+    """A restored copy of a dataset's files, as JSON: how each table reads
+    its files, and each file's name and digest."""
+    from scanpath_studio.source_tables import table_record
+
+    return {
+        "aggregate_char_boxes": kept.aggregate_char_boxes,
+        "tables": {
+            str(kind): {
+                **table_record(table),
+                "files": [
+                    [file.name, hashlib.sha256(file.data).hexdigest()]
+                    for file in table.load()
+                ],
+            }
+            for kind, table in kept.tables.items()
+        },
+    }
+
+
 def read_cache(root: Path) -> dict[str, Any]:
     """What a fresh session restores from the cache at `root`: the keys the
     cache saves for the user, each dataset's own fields (its column names,
@@ -458,6 +527,16 @@ def read_cache(root: Path) -> dict[str, Any]:
             {k: v for k, v in entry.items() if not isinstance(v, pd.DataFrame)}
         ).items()
     }
+    from scanpath_studio.source_tables import KEPT_UPLOAD_KEY, kept_upload
+
+    # The copy of the files a dataset was added from, which a snapshot skips.
+    fields.update(
+        {
+            f"{name}/{KEPT_UPLOAD_KEY}": _describe_copy(kept)
+            for name, entry in datasets.items()
+            if (kept := kept_upload(entry)) is not None
+        }
+    )
     annotations_mod.activate_dataset(restored, CACHE_DATASET)
     notes = sorted(
         (

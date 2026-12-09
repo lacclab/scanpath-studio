@@ -27,6 +27,7 @@ from __future__ import annotations
 import difflib
 import json
 import logging
+import os
 import warnings
 import zipfile
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -156,7 +157,14 @@ from .plots import (  # noqa: E402
     split_scanpath_layers,
 )
 from .replay_frames import samples_in_fixation_window, timed_samples  # noqa: E402
-from .source_tables import SOURCE_TABLES_KEY, SourceTable, SourceTables  # noqa: E402
+from .source_tables import (  # noqa: E402
+    KEPT_UPLOAD_KEY,
+    KeptFile,
+    KeptTable,
+    KeptUpload,
+    file_columns,
+    new_token,
+)
 from .updates import UpdateCheck  # noqa: E402
 
 if TYPE_CHECKING:
@@ -783,7 +791,6 @@ def load_scanpath_data(
     include_source_cells: bool = False,
     _row_counts: dict | None = None,
     _schemas: dict | None = None,
-    _tables: dict | None = None,
 ) -> ScanpathData:
     """Load and normalize a Words table, a Fixations table, or both.
 
@@ -897,11 +904,14 @@ def load_scanpath_data(
         problems = _data.validate_word_schema(word_schema)
         if problems:
             raise _schema_error("words", words_df, word_schema, problems, explicit)
-        word_keep = _with_optional_fields(keep_columns, _data.WORD_OPTIONAL_FIELDS)
         words_norm = _data.normalize(
-            TableKind.WORDS, words_df, word_schema, keep_columns=word_keep
+            TableKind.WORDS,
+            words_df,
+            word_schema,
+            keep_columns=_with_optional_fields(
+                keep_columns, _data.WORD_OPTIONAL_FIELDS
+            ),
         )
-        _note_source(_tables, TableKind.WORDS, words_df, word_keep)
         if _row_counts is not None:
             _row_counts["words"] = _data.input_row_counts(
                 words_df, word_schema, len(words_norm.frame)
@@ -930,15 +940,13 @@ def load_scanpath_data(
             raise _schema_error(
                 "fixations", fixations_df, fix_schema, problems, explicit
             )
-        fix_keep = _with_optional_fields(keep_columns, _data.FIX_OPTIONAL_FIELDS)
         fixations_norm = _data.normalize(
             TableKind.FIXATIONS,
             fixations_df,
             fix_schema,
-            keep_columns=fix_keep,
+            keep_columns=_with_optional_fields(keep_columns, _data.FIX_OPTIONAL_FIELDS),
             keep_source_cells=include_source_cells,
         )
-        _note_source(_tables, TableKind.FIXATIONS, fixations_df, fix_keep)
         if _row_counts is not None:
             _row_counts["fixations"] = _data.input_row_counts(
                 fixations_df, fix_schema, len(fixations_norm.frame)
@@ -1050,15 +1058,6 @@ def attach_stimulus_images(
             if names is not None
         },
     )
-
-
-def _note_source(
-    tables: dict | None, kind: TableKind, frame: pd.DataFrame, keep: set | None
-) -> None:
-    """Record ``frame`` as normalization received it, with what it kept, in
-    ``tables`` — the copy `add_dataset` stores for ✏️ Edit dataset."""
-    if tables is not None:
-        tables[kind] = SourceTable(frame, None if keep is None else frozenset(keep))
 
 
 def _with_optional_fields(
@@ -1303,7 +1302,6 @@ def load_raw_gaze(
     names: str = NAMES_SOURCE,
     _row_counts: dict | None = None,
     _schemas: dict | None = None,
-    _tables: dict | None = None,
 ) -> pd.DataFrame:
     """Load and normalize a raw, sample-level gaze table, for ``raw_gaze=``.
 
@@ -1347,7 +1345,6 @@ def load_raw_gaze(
     if problems:
         raise _schema_error("raw_gaze", frame, schema, problems, explicit)
     normalized, names_map = _data.normalize(TableKind.RAW_GAZE, frame, schema)
-    _note_source(_tables, TableKind.RAW_GAZE, frame, None)
     if _row_counts is not None:
         _row_counts["raw_gaze"] = _data.input_row_counts(frame, schema, len(normalized))
     if _schemas is not None:
@@ -5509,6 +5506,12 @@ def add_dataset(
     app already open shows it once its browser tab is reloaded. The same as
     ``scanpath-studio add``.
 
+    A copy of the files the tables were read from is saved in the cache with the
+    dataset, so ✏️ **Edit dataset** can read them again under another mapping,
+    every column included. It never leaves the app. A table given as a data frame,
+    or a ``trial_parts_manifest``, keeps no copy: the editor then offers only the
+    columns the dataset kept.
+
     It works for a local app only: the app on this computer, the desktop app, or a
     ``scanpath-studio run`` on this machine. A hosted app keeps no saved datasets.
 
@@ -5590,9 +5593,6 @@ def add_dataset(
         None if drop_trial_metadata else _trial_metadata_payload(_trial_metadata)
     )
     schemas: dict = {}
-    # The tables as normalization received them, which ✏️ Edit dataset
-    # converts again under an edited mapping.
-    tables: dict = {}
     if words is not None or fixations is not None:
         loaded = load_scanpath_data(
             words,
@@ -5603,7 +5603,6 @@ def add_dataset(
             keep_columns=keep_columns,
             names=NAMES_CANONICAL,
             _schemas=schemas,
-            _tables=tables,
         )
         words_df, fixations_df = loaded
         names = {
@@ -5626,7 +5625,6 @@ def add_dataset(
             raw_gaze_schema=raw_gaze_schema,
             names=NAMES_CANONICAL,
             _schemas=schemas,
-            _tables=tables,
         )
         names["raw_gaze"] = schemas.pop("raw_gaze_names").to_payload()
     keep_setup = setup is None and canvas_size is None
@@ -5663,15 +5661,16 @@ def add_dataset(
         "dropped_columns": {},
         "setup": setup.to_dict(),
         "column_names": names,
+        **_kept_files(
+            {
+                TableKind.WORDS: words,
+                TableKind.FIXATIONS: fixations,
+                TableKind.RAW_GAZE: raw_gaze,
+            },
+            keep_columns,
+            trial_parts_manifest,
+        ),
     }
-    # Kept unless a step after normalization shaped the frames (the trial
-    # parts manifest), or a frame came in already named by this API, under
-    # the internal names its own map renames back: a conversion of either
-    # would not give these frames.
-    if not trial_parts_manifest and not any(
-        _cn.frame_names(table) is not None for table in (words, fixations)
-    ):
-        payload[SOURCE_TABLES_KEY] = SourceTables(tables)
     _persistence.store_dataset(
         payload,
         name,
@@ -5683,6 +5682,56 @@ def add_dataset(
         drop_trial_metadata=drop_trial_metadata,
     )
     return str(name).strip()
+
+
+def _kept_files(
+    tables: dict[TableKind, TablesLike | None],
+    keep_columns: Iterable[str] | None,
+    trial_parts_manifest: dict | None,
+) -> dict:
+    """``{KEPT_UPLOAD_KEY: copy}`` — a copy of the files `add_dataset` read
+    the tables from, which ✏️ Edit dataset reads again under an edited mapping
+    into what `load_scanpath_data` loads from them under it (a property
+    `tests/test_properties.py` holds it to) — or ``{}`` when a converted copy
+    would not give the dataset: a table given as a frame, or the frames shaped
+    by a trial parts manifest after normalization."""
+    if trial_parts_manifest:
+        return {}
+    kept = {}
+    registries = {
+        TableKind.WORDS: _data.WORD_OPTIONAL_FIELDS,
+        TableKind.FIXATIONS: _data.FIX_OPTIONAL_FIELDS,
+    }
+    for kind, table in tables.items():
+        if table is None:
+            continue
+        items = _data.expand_table_inputs(table)
+        if not all(isinstance(item, (str, os.PathLike)) for item in items):
+            return {}
+        paths = [os.path.abspath(item) for item in items]
+        # Named from the folder they share, so a name keeps the folders that
+        # tell two files apart (`data.source_labels`) and nothing above them.
+        common = os.path.commonpath([os.path.dirname(path) for path in paths])
+        files = tuple(
+            KeptFile(os.path.relpath(path, common), Path(path).read_bytes())
+            for path in paths
+        )
+        read_kind = None if kind is TableKind.RAW_GAZE else str(kind)
+        # What `load_scanpath_data` keeps; raw gaze keeps its own fields.
+        keep = (
+            _with_optional_fields(keep_columns, registries[kind])
+            if kind in registries
+            else None
+        )
+        kept[kind] = KeptTable(
+            token=new_token(),
+            columns=file_columns(files, read_kind),
+            multi=True,
+            read_kind=read_kind,
+            keep=None if keep is None else frozenset(keep),
+            files=files,
+        )
+    return {KEPT_UPLOAD_KEY: KeptUpload(kept)} if kept else {}
 
 
 def _trial_metadata_payload(trial_metadata) -> dict | None:

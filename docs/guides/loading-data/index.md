@@ -299,10 +299,22 @@ merge, so you can apply them to similar data.
 A dataset keeps a copy of the files it was added from, so the editor offers
 every column in them, including those not kept when it was added, and saving
 reads them again with the new mapping, as adding the files with it would. The
-copy stays on this computer: exports, Share links and setup files never
-include it. A dataset added with an earlier version has no copy: its editor
-offers only the columns kept then, so to use another, remove the dataset and
-add it again from its files.
+copy never leaves the app: exports, Share links, Share → Code and setup files
+never include it. The app on your computer saves it with the dataset; the
+hosted app holds it only while your session lasts.
+
+These datasets have no copy, so their editor offers only the columns kept when
+they were added:
+
+- datasets added with an earlier version of the app
+- MultiplEYE session sets and drawn scanpaths
+- datasets added from a script with tables given as data frames or with a
+  trial parts manifest, and EyeLink imports
+- a dataset whose copy could not be saved, once the app closes; until then its
+  editor says so
+
+To use another column in one of them, remove the dataset and add it again from
+its files.
 
 Excel imports use the first worksheet and show its name. ID columns preserve
 literal labels such as `01` and `NA`. Leave a cell empty for a missing ID.

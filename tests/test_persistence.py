@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -15,6 +16,7 @@ from scanpath_studio.constants import (
     DATASET_DESCRIPTIONS_KEY,
     GUIDE_RETURN_KEY,
 )
+from scanpath_studio.data_fields import TableKind
 from scanpath_studio.persistence import (
     cache_status,
     clear_local_state,
@@ -1945,9 +1947,11 @@ def test_restoring_datasets_reports_each_one(tmp_path):
     assert (snap.done, snap.total, snap.unit) == (1, 1, "datasets")
 
 
-class TestTheTablesADatasetKeptAsUploaded:
-    """A dataset added with its tables kept as uploaded keeps them through
-    the recovery cache, in Parquet files of their own beside its frames."""
+class TestTheFilesADatasetKeptACopyOf:
+    """A dataset that kept a copy of the files it was added from keeps it
+    through the recovery cache: each table's files in one Parquet file named
+    by the copy's own token, written once and read only when ✏️ Edit dataset
+    needs them."""
 
     @staticmethod
     def _entry():
@@ -1957,12 +1961,16 @@ class TestTheTablesADatasetKeptAsUploaded:
         return Kept()._entry(words=raw_w, fixations=raw_f)
 
     @staticmethod
-    def _source_files(root):
-        tables = _manifest(root)["datasets"]["study"]["sources"]["tables"]
+    def _copy_files(root, name="study"):
+        tables = _manifest(root)["datasets"][name]["sources"]["tables"]
         return {table: root / record["file"] for table, record in tables.items()}
 
-    def test_they_round_trip_and_the_dataset_can_still_be_edited(self, tmp_path):
-        from scanpath_studio.source_tables import kept_sources
+    @staticmethod
+    def _mtimes(files):
+        return {table: path.stat().st_mtime_ns for table, path in files.items()}
+
+    def test_they_restore_unread_and_the_dataset_can_still_be_edited(self, tmp_path):
+        from scanpath_studio.source_tables import kept_upload
         from tests.test_remap import TestEditingADatasetThatKeptItsUpload as Kept
 
         entry = self._entry()
@@ -1970,14 +1978,19 @@ class TestTheTablesADatasetKeptAsUploaded:
         restored = {}
         assert restore_state(restored, tmp_path)
         back = restored["_datasets"]["study"]
-        kept, before = kept_sources(back), kept_sources(entry)
+        kept, before = kept_upload(back), kept_upload(entry)
         assert kept is not None and before is not None
-        assert set(kept.tables) == set(before.tables)
+        assert kept.signature() == before.signature()
         for kind, table in before.tables.items():
-            pd.testing.assert_frame_equal(kept.tables[kind].frame, table.frame)
-            assert kept.tables[kind].keep == table.keep
-            assert kept.tables[kind].derived == table.derived
-        assert kept.aggregate_char_boxes == before.aggregate_char_boxes
+            again = kept.tables[kind]
+            # Left on disk until a read needs them.
+            assert again.files is None and again.path is not None
+            assert again.load() == table.load()
+            assert (again.columns, again.keep, again.derive) == (
+                table.columns,
+                table.keep,
+                table.derive,
+            )
 
         problems, saved = Kept._apply(
             back, {"fixations": {**Kept._FIXATIONS, "duration": "dur_alt"}}
@@ -1985,44 +1998,135 @@ class TestTheTablesADatasetKeptAsUploaded:
         assert not problems
         assert sorted(saved["fixations"]["duration_ms"]) == [190, 200, 220, 250]
 
-    def test_a_restored_dataset_is_not_written_again(self, tmp_path):
+    def test_they_are_named_by_the_copys_token(self, tmp_path):
+        """Not by the frames' token, so a save that rewrites the frames names
+        the same copy files; and like the frames' files, so a version that
+        knows nothing of the copy removes them rather than leaving litter."""
+        from scanpath_studio.source_tables import kept_upload
+
+        entry = self._entry()
+        assert save_state({"_datasets": {"study": entry}}, tmp_path)
+        frames = {
+            path.name.split("-")[0] for path in _frame_files(tmp_path, "study").values()
+        }
+        for kind, path in self._copy_files(tmp_path).items():
+            token = kept_upload(entry).tables[TableKind(kind)].token
+            assert path.name == f"{token}-{kind}.parquet"
+            assert persistence._FRAME_FILE_RE.match(path.name)
+            assert token not in frames
+
+    def test_a_restored_or_remapped_dataset_never_writes_them_again(self, tmp_path):
+        from tests.test_remap import TestEditingADatasetThatKeptItsUpload as Kept
+
         assert save_state({"_datasets": {"study": self._entry()}}, tmp_path)
-        files = self._source_files(tmp_path)
-        written = {table: path.stat().st_mtime_ns for table, path in files.items()}
+        files = self._copy_files(tmp_path)
+        written = self._mtimes(files)
         restored = {}
         assert restore_state(restored, tmp_path)
         restored["global_show_heatmap"] = False
         assert save_state(restored, tmp_path)
-        assert self._source_files(tmp_path) == files
-        assert {t: p.stat().st_mtime_ns for t, p in files.items()} == written
+        assert self._copy_files(tmp_path) == files
+        assert self._mtimes(files) == written
+
+        frames = _frame_files(tmp_path, "study")
+        problems, saved = Kept._apply(
+            restored["_datasets"]["study"],
+            {"fixations": {**Kept._FIXATIONS, "duration": "dur_alt"}},
+        )
+        assert not problems
+        restored["_datasets"]["study"] = saved
+        assert save_state(restored, tmp_path)
+        assert _frame_files(tmp_path, "study") != frames
+        assert self._copy_files(tmp_path) == files
+        assert self._mtimes(files) == written
 
     def test_a_replaced_dataset_takes_its_old_copy_with_it(self, tmp_path):
         session = {"_datasets": {"study": self._entry()}}
         assert save_state(session, tmp_path)
-        old = set(self._source_files(tmp_path).values())
+        old = set(self._copy_files(tmp_path).values())
         session["_datasets"] = {"study": self._entry()}
         assert save_state(session, tmp_path)
         on_disk = set((tmp_path / "datasets").glob("*.parquet"))
         assert not old & on_disk
-        assert set(self._source_files(tmp_path).values()) <= on_disk
+        assert set(self._copy_files(tmp_path).values()) <= on_disk
 
-    def test_an_unreadable_copy_costs_the_copy_not_the_dataset(self, tmp_path):
-        from scanpath_studio.source_tables import kept_sources
+    def test_a_copy_whose_files_are_gone_costs_the_copy_not_the_dataset(self, tmp_path):
+        """What a version that knows nothing of the copy leaves behind."""
+        from scanpath_studio.source_tables import kept_upload
 
         assert save_state({"_datasets": {"study": self._entry()}}, tmp_path)
-        self._source_files(tmp_path)["fixations"].write_bytes(b"not parquet")
+        for path in self._copy_files(tmp_path).values():
+            path.unlink()
         restored = {}
         assert restore_state(restored, tmp_path)
         back = restored["_datasets"]["study"]
-        assert kept_sources(back) is None
+        assert kept_upload(back) is None
         assert not back["fixations"].empty
+        restored["global_show_heatmap"] = False
+        assert save_state(restored, tmp_path)
+        assert "sources" not in _manifest(tmp_path)["datasets"]["study"]
+
+    def test_a_copy_that_cannot_be_written_costs_the_copy_not_the_dataset(
+        self, tmp_path, monkeypatch, caplog
+    ):
+        """The dataset is saved without it, nothing half-written is left, and
+        later saves do not try again."""
+        from scanpath_studio.source_tables import kept_upload
+
+        calls = []
+
+        def full_disk(files, destination):
+            calls.append(destination)
+            Path(destination).write_bytes(b"half")
+            raise OSError("No space left on device")
+
+        monkeypatch.setattr(persistence, "save_files", full_disk)
+        entry = self._entry()
+        session = {"_datasets": {"study": entry}}
+        with caplog.at_level("WARNING", logger=persistence.__name__):
+            assert save_state(session, tmp_path)
+        assert "Could not save the files a dataset was added from" in caplog.text
+        assert len(calls) == 1
+        stored = _manifest(tmp_path)["datasets"]["study"]
+        assert "sources" not in stored
+        on_disk = {path.name for path in (tmp_path / "datasets").iterdir()}
+        assert on_disk == {
+            path.name for path in _frame_files(tmp_path, "study").values()
+        }
+        assert persistence.copy_unsaved(kept_upload(entry))
+
+        session["global_show_heatmap"] = False
+        assert save_state(session, tmp_path)
+        assert len(calls) == 1
+        restored = {}
+        assert restore_state(restored, tmp_path)
+        assert kept_upload(restored["_datasets"]["study"]) is None
+        assert not restored["_datasets"]["study"]["fixations"].empty
+
+    def test_the_index_holds_how_to_read_them_and_none_of_their_values(self, tmp_path):
+        assert save_state({"_datasets": {"study": self._entry()}}, tmp_path)
+        tables = _manifest(tmp_path)["datasets"]["study"]["sources"]["tables"]
+        fixations = tables["fixations"]
+        assert fixations["columns"] == [
+            "subj",
+            "tr",
+            "fx",
+            "fy",
+            "dur",
+            "dur_alt",
+            "FPOGD",
+            "private",
+        ]
+        assert fixations["read_kind"] == "fixations"
+        # The private column's values, as JSON strings: a token is hex.
+        assert not any(f'"{v}"' in json.dumps(tables) for v in ("a1", "b2", "c3"))
 
     def test_cache_status_counts_their_bytes(self, tmp_path):
         assert save_state({"_datasets": {"study": self._entry()}}, tmp_path)
         frames_only = sum(
             p.stat().st_size for p in _frame_files(tmp_path, "study").values()
         )
-        copies = sum(p.stat().st_size for p in self._source_files(tmp_path).values())
+        copies = sum(p.stat().st_size for p in self._copy_files(tmp_path).values())
         status = cache_status(root=tmp_path)
         assert status["datasets"][0]["bytes"] == frames_only + copies
 

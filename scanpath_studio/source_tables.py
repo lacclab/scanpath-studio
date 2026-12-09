@@ -1,68 +1,336 @@
-"""The tables a stored dataset was added from, and the conversion that makes
-its frames from them.
+"""The files a stored dataset was added from, and the conversion that makes its
+frames from them.
 
-➕ Add dataset and ``api.add_dataset`` keep each table as normalization
-received it, beside the dataset's normalized frames, under
-:data:`SOURCE_TABLES_KEY`. ✏️ Edit dataset's ✅ Save changes converts that copy
-again under the edited mapping with :func:`convert`, the conversion the add
+➕ Add dataset and ``api.add_dataset`` keep a copy of each table's files as
+uploaded — their names and bytes, and how the add read them — beside the
+dataset's normalized frames, under :data:`KEPT_UPLOAD_KEY`. ✏️ Edit dataset's
+✅ Save changes reads that copy again under the edited mapping
+(:func:`read_kept`) and converts it with :func:`convert`, the conversion the add
 ran, so a remapped dataset is the one adding its files with that mapping
 gives. A dataset stored without the copy is re-derived from its normalized
 frames instead (``data.remap_normalized_frame``).
 
-The copy holds the columns the user chose not to keep. Nothing that leaves the
-app reads it: exports, Share and the share digest read the normalized frames.
+Nothing that leaves the app reads the copy: exports, Share, Share → Code, setup
+files and the share digest read the normalized frames and the mapping.
 """
 
 from __future__ import annotations
 
-from collections.abc import Hashable, Mapping
-from dataclasses import dataclass
+import io
+import re
+import uuid
+from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import Any, NamedTuple
 
 import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
 
 from . import progress
 from .column_names import ColumnNames
 from .data import (
+    FIX_OPTIONAL_FIELDS,
+    SOURCE_FILE_COLUMN,
+    WORD_OPTIONAL_FIELDS,
     Normalized,
     NormalizedPair,
+    ReadPlan,
     Rewrite,
     StimulusJoin,
     aggregate_char_boxes,
+    assign_derived,
+    assign_fingerprint,
     dropped_columns,
     empty_fixations_frame,
     empty_words_frame,
+    extract_columns_from_source_file,
     frame_fingerprint,
     harmonize_pair,
     hashable_key,
+    identity_text_plan,
     normalize,
+    plan_table_read,
+    read_table,
+    read_table_columns,
+    read_tables,
     schema_source_columns,
+    split_named_columns,
     trial_mapping_columns,
 )
 from .data_fields import TableKind
 
-#: The ``_datasets`` entry key the copy is kept under, a :class:`SourceTables`.
-SOURCE_TABLES_KEY = "source_tables"
+#: The ``_datasets`` entry key the copy is kept under, a :class:`KeptUpload`.
+KEPT_UPLOAD_KEY = "kept_upload"
 
 #: One table's mapping: each field to the column, or columns, it is read from.
 Schema = dict[str, Any]
 #: A dataset's mapping per table (``"words"`` …), ``None`` for a table it lacks.
 Schemas = Mapping[str, Schema | None]
 
-#: The ``source_recipe`` step :attr:`SourceTables.aggregate_char_boxes` names.
+#: The ``source_recipe`` step :attr:`KeptUpload.aggregate_char_boxes` names.
 AGGREGATE_STEP = "aggregate_char_boxes"
+
+#: *Derive columns from text*'s two ways of making columns, as its lines name them.
+SPLIT_MODE = "Split on a delimiter"
+REGEX_MODE = "Extract with a regex"
+
+_PAIR = (TableKind.WORDS, TableKind.FIXATIONS)
+
+
+class DeriveLine(NamedTuple):
+    """One applied line of *Derive columns from text*: the columns it made from
+    ``column``'s text, split on ``delimiter`` or extracted by ``pattern``."""
+
+    mode: str
+    column: str = SOURCE_FILE_COLUMN
+    delimiter: str | None = None
+    pattern: str | None = None
+    lower: bool = False
+
+
+def derive_line(
+    frame: pd.DataFrame, line: DeriveLine, existing: Iterable[str]
+) -> tuple[pd.DataFrame, list[str]]:
+    """``frame`` with the columns ``line`` makes, and their names. A split
+    numbers its columns past the names in ``existing``; a regex names them by
+    its groups, and a group already a column keeps that column."""
+    if frame.empty or line.column not in frame.columns:
+        return frame, []
+    if line.mode == SPLIT_MODE:
+        delimiter = line.delimiter or "_"
+        derived, names = split_named_columns(
+            frame, line.column, delimiter, set(existing)
+        )
+        # Named by what made it, so it is not re-hashed each rerun.
+        assign_derived(
+            derived, "split_source_file", frame, (delimiter, line.column, tuple(names))
+        )
+        return derived, names
+    if not line.pattern:
+        return frame, []
+    derived = extract_columns_from_source_file(
+        frame, line.pattern, column=line.column, lowercase=line.lower
+    )
+    assign_derived(
+        derived,
+        "extract_columns_from_source_file",
+        frame,
+        (line.pattern, line.column, line.lower),
+    )
+    return derived, [
+        c for c in re.compile(line.pattern).groupindex if c in derived.columns
+    ]
+
+
+def derive_columns(
+    frame: pd.DataFrame, lines: Sequence[DeriveLine]
+) -> tuple[pd.DataFrame, list[str]]:
+    """``frame`` with every line's columns, each line reading the ones before
+    it; and the columns made that the frame did not have."""
+    original = set(frame.columns)
+    existing = set(original)
+    for line in lines:
+        frame, made = derive_line(frame, line, existing)
+        existing.update(made)
+    return frame, [c for c in frame.columns if c not in original]
+
+
+@dataclass(frozen=True)
+class KeptFile:
+    """One uploaded file: its name, folders included where the add told two
+    apart by them, and its bytes."""
+
+    name: str
+    data: bytes
 
 
 @dataclass(frozen=True, eq=False)
-class SourceTable:
-    """One table as normalization received it: its files concatenated, with
-    the columns the add screen made from their names."""
+class KeptTable:
+    """One table's files as uploaded, and how the add read them.
 
-    frame: pd.DataFrame
+    The files are held in memory (``files``) or, once restored from the
+    recovery cache, read from ``path`` only when a read needs them.
+    ``token`` names these files: it is drawn once, when they are kept, so a
+    table that keeps its token is the same files, and the cache writes them
+    once.
+    """
+
+    token: str
+    #: Every column of the files, in first-seen order.
+    columns: tuple[str, ...]
+    #: Read like a multi-file upload, each row tagged with its file's name.
+    multi: bool
+    #: The report a zip's members are read for (``data.zip_member_split``).
+    read_kind: str | None
     #: The columns kept beyond the mapping (with those normalization reads by
     #: name); ``None`` keeps every recognized optional field and nothing else.
     keep: frozenset[str] | None = None
-    #: The columns made from the file names rather than read from the files.
+    #: The applied *Derive columns from text* lines that read this table.
+    derive: tuple[DeriveLine, ...] = ()
+    files: tuple[KeptFile, ...] | None = None
+    path: Path | None = None
+
+    def load(self) -> tuple[KeptFile, ...]:
+        """The files, read from disk when they are not in memory."""
+        if self.files is not None:
+            return self.files
+        if self.path is None:
+            raise ValueError("A kept table holds no files.")
+        return load_files(self.path)
+
+    def keep_columns(self, schema: Schema) -> set[str] | None:
+        """What normalization keeps of this table under ``schema``."""
+        if self.keep is None:
+            return None
+        return {*self.keep, *schema_source_columns(schema)}
+
+    def read_plan(
+        self, kind: TableKind, header: Sequence[str], schema: Schema
+    ) -> ReadPlan:
+        """How to read files with ``header`` for ``schema``: what the mapping,
+        the kept columns and the derived columns' sources need — every column,
+        for raw gaze — the mapping's ids as text, and its word text verbatim."""
+        if kind is TableKind.RAW_GAZE:
+            return identity_text_plan(header, schema, kind="raw_gaze")
+        registry = (
+            WORD_OPTIONAL_FIELDS if kind is TableKind.WORDS else FIX_OPTIONAL_FIELDS
+        )
+        return plan_table_read(
+            header,
+            schema,
+            registry,
+            keep_columns={*(self.keep or ()), *(line.column for line in self.derive)},
+        )
+
+
+def new_token() -> str:
+    """A token for files kept now (:attr:`KeptTable.token`)."""
+    return uuid.uuid4().hex
+
+
+def kept_files(files: Iterable[tuple[str, bytes]]) -> tuple[KeptFile, ...]:
+    """``(name, bytes)`` pairs as kept files."""
+    return tuple(KeptFile(str(name), bytes(data)) for name, data in files)
+
+
+@dataclass(frozen=True, eq=False)
+class KeptUpload:
+    """A dataset's tables as uploaded."""
+
+    tables: Mapping[TableKind, KeptTable]
+    #: The words are character rows, merged into one box per word under the
+    #: Words mapping before normalization.
+    aggregate_char_boxes: bool = False
+
+    def signature(self) -> tuple[bool, tuple[tuple[str, str], ...]]:
+        """What tells two copies apart: the files, by their tokens, and the
+        aggregation. The same signature is the same copy."""
+        return (
+            self.aggregate_char_boxes,
+            tuple(sorted((str(kind), t.token) for kind, t in self.tables.items())),
+        )
+
+    def with_aggregate(self, *, aggregate: bool) -> KeptUpload:
+        """This copy with the Words table merged, or not; itself if unchanged."""
+        if aggregate == self.aggregate_char_boxes:
+            return self
+        return replace(self, aggregate_char_boxes=aggregate)
+
+    def with_table(self, kind: TableKind, table: KeptTable) -> KeptUpload:
+        """This copy with ``table`` in place of its ``kind`` table."""
+        return replace(self, tables={**self.tables, kind: table})
+
+
+def kept_upload(entry: Mapping[str, object]) -> KeptUpload | None:
+    """The files a stored dataset was added from, if it kept them."""
+    kept = entry.get(KEPT_UPLOAD_KEY)
+    return kept if isinstance(kept, KeptUpload) else None
+
+
+def table_record(table: KeptTable) -> dict[str, Any]:
+    """How ``table`` reads its files, as JSON — what the recovery cache records
+    beside the file it writes them to (:func:`table_from_record`)."""
+    return {
+        "token": table.token,
+        "columns": list(table.columns),
+        "multi": table.multi,
+        "read_kind": table.read_kind,
+        "keep": None if table.keep is None else sorted(table.keep),
+        "derive": [line._asdict() for line in table.derive],
+    }
+
+
+def table_from_record(record: Mapping[str, Any], path: Path) -> KeptTable:
+    """The table :func:`table_record` recorded, its files left at ``path``
+    until a read needs them. Raises on a record of any other shape."""
+    token = str(record["token"])
+    if not re.fullmatch(r"[0-9a-f]+", token):
+        raise ValueError(f"Not a kept table's token: {token!r}")
+    keep, read_kind = record["keep"], record["read_kind"]
+    return KeptTable(
+        token=token,
+        columns=tuple(map(str, record["columns"])),
+        multi=bool(record["multi"]),
+        read_kind=None if read_kind is None else str(read_kind),
+        keep=None if keep is None else frozenset(map(str, keep)),
+        derive=tuple(DeriveLine(**line) for line in record["derive"]),
+        path=path,
+    )
+
+
+def save_files(files: Sequence[KeptFile], destination: Path) -> None:
+    """Write a table's files as one zstd-compressed Parquet file."""
+    table = pa.table(
+        {
+            "name": pa.array([f.name for f in files], pa.string()),
+            "data": pa.array([f.data for f in files], pa.large_binary()),
+        }
+    )
+    pq.write_table(table, destination, compression="zstd")
+
+
+def load_files(path: Path) -> tuple[KeptFile, ...]:
+    """The files :func:`save_files` wrote."""
+    table = pq.read_table(path)
+    return tuple(
+        KeptFile(str(name), bytes(data))
+        for name, data in zip(
+            table.column("name").to_pylist(),
+            table.column("data").to_pylist(),
+            strict=True,
+        )
+    )
+
+
+class _NamedBytes(io.BytesIO):
+    """A kept file as the readers take an upload: its bytes, and its name."""
+
+    def __init__(self, file: KeptFile) -> None:
+        super().__init__(file.data)
+        self.name = file.name
+
+
+def file_columns(files: Iterable[KeptFile], read_kind: str | None) -> tuple[str, ...]:
+    """Every column the files' headers name, in first-seen order
+    (:attr:`KeptTable.columns`)."""
+    return tuple(
+        dict.fromkeys(
+            str(column)
+            for file in files
+            for column in read_table_columns(_NamedBytes(file), kind=read_kind)
+        )
+    )
+
+
+class SourceTable(NamedTuple):
+    """One table as normalization receives it."""
+
+    frame: pd.DataFrame
+    #: See :attr:`KeptTable.keep`.
+    keep: frozenset[str] | None = None
+    #: The columns made from the files' text rather than read from them.
     derived: frozenset[str] = frozenset()
 
     def keep_columns(self, schema: Schema) -> set[str] | None:
@@ -74,19 +342,18 @@ class SourceTable:
 
 @dataclass(frozen=True, eq=False)
 class SourceTables:
-    """A dataset's tables as normalization received them."""
+    """A dataset's tables as normalization receives them."""
 
     tables: Mapping[TableKind, SourceTable]
-    #: The words are character rows, merged into one box per word under the
-    #: Words mapping before normalization.
+    #: See :attr:`KeptUpload.aggregate_char_boxes`.
     aggregate_char_boxes: bool = False
 
     def frames(self) -> dict[str, pd.DataFrame]:
         """Each table's frame, by table name."""
         return {str(kind): table.frame for kind, table in self.tables.items()}
 
-    def cache_key(self, schemas: Schemas) -> Hashable:
-        """What :func:`convert` reads, as a cache key: each frame by its
+    def cache_key(self, schemas: Schemas, kinds: Iterable[TableKind]) -> Hashable:
+        """What converting ``kinds`` reads, as a cache key: each frame by its
         fingerprint, never by its content."""
         return (
             self.aggregate_char_boxes,
@@ -97,16 +364,63 @@ class SourceTables:
                     hashable_key(table.keep),
                     hashable_key(schemas.get(kind)),
                 )
-                for kind in TableKind
+                for kind in kinds
                 if (table := self.tables.get(kind)) is not None
             ),
         )
 
 
-def kept_sources(entry: Mapping[str, object]) -> SourceTables | None:
-    """The tables a stored dataset was added from, if it kept them."""
-    sources = entry.get(SOURCE_TABLES_KEY)
-    return sources if isinstance(sources, SourceTables) else None
+def read_kept_table(table: KeptTable, kind: TableKind, schema: Schema) -> SourceTable:
+    """``table``'s files read the way ➕ Add reads an upload, planned for
+    ``schema``, with the add's derived columns made again."""
+    files = [_NamedBytes(f) for f in table.load()]
+
+    def plan_for(header: Sequence[str]) -> ReadPlan:
+        return table.read_plan(kind, header, schema)
+
+    if table.multi:
+        frame = read_tables(files, plan_for=plan_for, kind=table.read_kind)
+    else:
+        (file,) = files
+        header = read_table_columns(file, kind=table.read_kind)
+        frame = read_table(file, plan=plan_for(header), kind=table.read_kind)
+    # The files and the plan decide the frame, so they are its ID.
+    assign_fingerprint(
+        frame, ("kept_upload", table.token, kind, plan_key(table, kind, schema))
+    )
+    frame, derived = derive_columns(frame, table.derive)
+    return SourceTable(frame, table.keep, frozenset(derived))
+
+
+def plan_key(table: KeptTable, kind: TableKind, schema: Schema) -> Hashable:
+    """What a read of ``table`` for ``schema`` parses, as a key: the plan over
+    all its columns, so two mappings that read the same columns the same way
+    share one read."""
+    plan = table.read_plan(kind, table.columns, schema)
+    return (
+        plan.columns,
+        tuple(sorted((k, tuple(v)) for k, v in plan.na_values.items())),
+        plan.verbatim,
+        plan.identity,
+        tuple(sorted(schema_source_columns(schema) & set(table.columns))),
+    )
+
+
+def read_kept(
+    kept: KeptUpload,
+    schemas: Schemas,
+    read: Callable[[KeptTable, TableKind, Schema], SourceTable] = read_kept_table,
+) -> SourceTables:
+    """The copy's tables with a mapping in ``schemas``, each read for it
+    (``read``, :func:`read_kept_table` or a cached form of it)."""
+    return SourceTables(
+        {
+            kind: read(table, kind, schema)
+            for kind, table in kept.tables.items()
+            if (schema := schemas.get(kind))
+        },
+        aggregate_char_boxes=kept.aggregate_char_boxes,
+    )
 
 
 class Converted(NamedTuple):
@@ -123,12 +437,10 @@ class Converted(NamedTuple):
     rewrites: tuple[Rewrite, ...]
 
 
-def convert(sources: SourceTables, schemas: Schemas) -> Converted:
-    """The dataset's frames from its tables under ``schemas``: the character
-    boxes merged, each table normalized, and the cross-table fixups.
-
-    A table without a mapping is left out. Raises what normalization and
-    ``harmonize_pair`` raise for a mapping the data does not fit."""
+def convert_pair(sources: SourceTables, schemas: Schemas) -> NormalizedPair:
+    """The words and fixations from their tables: the character boxes merged,
+    each normalized, and the cross-table fixups. A table without a mapping is
+    left out; neither gives the empty pair."""
     progress.report(0, 3, detail="words")
     words = _normalized(sources, TableKind.WORDS, schemas)
     progress.report(1, 3, detail="fixations")
@@ -139,8 +451,17 @@ def convert(sources: SourceTables, schemas: Schemas) -> Converted:
         if words is None and fixations is None
         else harmonize_pair(words, fixations)
     )
-    raw_gaze = _normalized(sources, TableKind.RAW_GAZE, schemas)
     progress.report(3, 3)
+    return pair
+
+
+def convert_raw_gaze(sources: SourceTables, schemas: Schemas) -> Normalized | None:
+    """The raw gaze from its table, or ``None`` without a mapped one."""
+    return _normalized(sources, TableKind.RAW_GAZE, schemas)
+
+
+def converted(pair: NormalizedPair, raw_gaze: Normalized | None) -> Converted:
+    """The dataset's frames from its converted parts."""
     names = dict(pair.names)
     if raw_gaze is not None and not raw_gaze.frame.empty:
         names["raw_gaze"] = raw_gaze.names
@@ -152,6 +473,14 @@ def convert(sources: SourceTables, schemas: Schemas) -> Converted:
         pair.join,
         pair.rewrites,
     )
+
+
+def convert(sources: SourceTables, schemas: Schemas) -> Converted:
+    """The dataset's frames from its tables under ``schemas``.
+
+    Raises what normalization and ``harmonize_pair`` raise for a mapping the
+    data does not fit."""
+    return converted(convert_pair(sources, schemas), convert_raw_gaze(sources, schemas))
 
 
 def _normalized(
@@ -182,43 +511,62 @@ def composite_trial_parts(schemas: Schemas) -> list[Any]:
 
 
 def stored_entry(
-    sources: SourceTables, schemas: Schemas, converted: Converted
+    sources: SourceTables,
+    schemas: Schemas,
+    result: Converted,
+    kept: KeptUpload | None = None,
 ) -> dict[str, object]:
     """The ``_datasets`` entry keys a conversion decides: the frames, the
     mapping and what it read, the composite Trial ID's parts, the columns left
-    out, the recipe Share → Code loads the files with, and the copy itself."""
-    return {
-        "words": converted.words,
-        "fixations": converted.fixations,
-        "raw_gaze": converted.raw_gaze,
+    out, the recipe Share → Code loads the files with, and the copy of the
+    files, when the dataset keeps one."""
+    entry: dict[str, object] = {
+        "words": result.words,
+        "fixations": result.fixations,
+        "raw_gaze": result.raw_gaze,
         "schemas": {str(kind): dict(s) if s else None for kind, s in schemas.items()},
-        "column_names": {t: names.to_payload() for t, names in converted.names.items()},
+        "column_names": {t: names.to_payload() for t, names in result.names.items()},
         "composite_trial_columns": composite_trial_parts(schemas),
         "dropped_columns": {
-            str(kind): _dropped(kind, sources.tables.get(kind), schemas.get(kind))
+            str(kind): _dropped(kind, sources, kept, schemas.get(kind))
             for kind in TableKind
         },
         "source_recipe": source_recipe(sources, schemas),
-        SOURCE_TABLES_KEY: sources,
     }
+    if kept is not None:
+        entry[KEPT_UPLOAD_KEY] = kept
+    return entry
 
 
 def _dropped(
-    kind: TableKind, table: SourceTable | None, schema: Schema | None
+    kind: TableKind,
+    sources: SourceTables,
+    kept: KeptUpload | None,
+    schema: Schema | None,
 ) -> list[str]:
-    """The columns of ``table`` normalization leaves out under ``schema``."""
+    """The columns of the ``kind`` table normalization leaves out under
+    ``schema``: of every column its files hold, when they are kept, else of
+    what was read."""
+    table = sources.tables.get(kind)
     if table is None or not schema:
         return []
+    files = kept.tables.get(kind) if kept is not None else None
+    columns = (
+        [*files.columns, *sorted(table.derived - set(files.columns))]
+        if files is not None
+        else list(table.frame.columns)
+    )
+    header = pd.DataFrame(columns=columns)
     if kind is TableKind.RAW_GAZE:
-        return dropped_columns(table.frame, schema=schema)
-    return dropped_columns(table.frame, keep=table.keep_columns(schema))
+        return dropped_columns(header, schema=schema)
+    return dropped_columns(header, keep=table.keep_columns(schema))
 
 
 def source_recipe(sources: SourceTables, schemas: Schemas) -> dict[str, object]:
     """A dataset's ``source_recipe``, read by Share → Code
     (`code_snippet.upload_source`): each table's mapping, in the files' own
     column names; the steps the loader cannot replay; and the mapped columns
-    made from the file names."""
+    made from the files' text."""
     derived = {
         str(column)
         for kind, table in sources.tables.items()

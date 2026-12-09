@@ -1,1 +1,1 @@
-Editing a dataset's column mapping now works from the files it was added from, so a column not kept when it was added can be chosen; datasets added with an earlier version keep the old behaviour until added again.
+Editing a dataset's column mapping now works from a copy of the files it was added from, which the app keeps with the dataset, so every column in them can be chosen, including those not kept when it was added; datasets added with an earlier version keep the old behaviour until added again.

@@ -5,6 +5,8 @@ under a new mapping, choosing among the columns that survived the first
 normalization) and ``data.dropped_columns`` (the columns discarded at import,
 surfaced as a note in the Data Inspection remap editor)."""
 
+import io
+
 import pandas as pd
 import pytest
 
@@ -520,8 +522,9 @@ class TestStimulusLevelWordsRemap:
     # -- through ✅ Save changes itself (`tabs._apply_remap`) -------------------
 
     @staticmethod
-    def _apply(entry, pending, *, added=(), raws=None):
-        """Press ✅ Save changes on ``entry`` with ``pending`` mappings."""
+    def _apply(entry, pending, *, added=(), raws=None, uploads=None):
+        """Press ✅ Save changes on ``entry`` with ``pending`` mappings, and
+        the tables ``added`` read as ``raws`` from ``uploads``."""
         import streamlit as st
 
         from scanpath_studio import tabs
@@ -533,6 +536,8 @@ class TestStimulusLevelWordsRemap:
         st.session_state["_remap_added_tables"] = list(added)
         for table_key, raw in (raws or {}).items():
             st.session_state[tabs._added_raw_key("study", table_key)] = raw
+        for table_key, files in (uploads or {}).items():
+            st.session_state[f"remap_add_upload_study_{table_key}"] = files
         tabs._apply_remap()
         problems = st.session_state.get("_remap_problems")
         return problems, st.session_state["_datasets"]["study"]
@@ -915,37 +920,63 @@ class TestDroppedColumns:
         assert dropped_columns(raw) == []
 
 
+class Upload(io.BytesIO):
+    """A file as Streamlit's uploader hands it over: its bytes and its name."""
+
+    def __init__(self, name: str, data: bytes) -> None:
+        super().__init__(data)
+        self.name = name
+        self.file_id = name
+        self.size = len(data)
+
+
+def csv_bytes(frame: pd.DataFrame) -> bytes:
+    return frame.to_csv(index=False).encode()
+
+
+def kept_table(table: str, raw: pd.DataFrame, *, keep=()):
+    """``raw`` written to a CSV file and kept as ➕ Add dataset keeps an
+    upload, keeping the columns in ``keep`` beyond its mapping (``None``:
+    every recognized optional field, as ``api.add_dataset`` keeps)."""
+    from scanpath_studio.source_tables import KeptFile, KeptTable, new_token
+
+    return KeptTable(
+        token=new_token(),
+        columns=tuple(map(str, raw.columns)),
+        multi=False,
+        read_kind=None if table == "raw_gaze" else table,
+        keep=None
+        if keep is None
+        else frozenset(compute_keep_columns({}, keep_columns=keep)),
+        files=(KeptFile(f"{table}.csv", csv_bytes(raw)),),
+    )
+
+
 def kept_upload_entry(raws: dict, schemas: dict, *, keep=()) -> dict:
-    """A dataset entry as ➕ Add dataset stores it: converted from ``raws``,
-    each keeping the columns in ``keep`` beyond its mapping (``None``: every
-    recognized optional field, as ``api.add_dataset`` keeps), with the tables
-    themselves kept as uploaded."""
+    """A dataset entry as ➕ Add dataset stores it: ``raws`` written to CSV
+    files, read and converted under ``schemas``, with a copy of the files."""
     from scanpath_studio.source_tables import (
-        SourceTable,
-        SourceTables,
+        KeptUpload,
         convert,
+        read_kept,
         stored_entry,
     )
 
-    sources = SourceTables(
+    kept = KeptUpload(
         {
-            TableKind(table): SourceTable(
-                raw,
-                None
-                if keep is None
-                else frozenset(compute_keep_columns({}, keep_columns=keep)),
-            )
+            TableKind(table): kept_table(table, raw, keep=keep)
             for table, raw in raws.items()
         }
     )
     full = {table: schemas.get(table) for table in ("words", "fixations", "raw_gaze")}
-    return stored_entry(sources, full, convert(sources, full))
+    sources = read_kept(kept, full)
+    return stored_entry(sources, full, convert(sources, full), kept)
 
 
 class TestEditingADatasetThatKeptItsUpload:
-    """✅ Save changes on a dataset that kept its tables as uploaded converts
-    them again under the edited mapping, as ➕ Add dataset converted them —
-    so every column of the files can be mapped, read under its own heading."""
+    """✅ Save changes on a dataset that kept a copy of its files reads them
+    again for the edited mapping and converts them as ➕ Add dataset did — so
+    every column of the files can be mapped, read under its own heading."""
 
     _WORDS = TestStimulusLevelWordsRemap._WORD_SCHEMA
     _FIXATIONS = TestStimulusLevelWordsRemap._FIX_SCHEMA
@@ -1040,22 +1071,49 @@ class TestEditingADatasetThatKeptItsUpload:
         assert after == readings
         assert self._boxes(saved["words"]) == self._boxes(entry["words"])
 
+    def test_saving_keeps_the_copy_itself(self):
+        """The copy is the same object after ✅ Save changes, so the recovery
+        cache never writes its files again; the character-box switch makes a
+        copy of the same files."""
+        from scanpath_studio.source_tables import kept_upload
+
+        raw_w, raw_f = self._raw()
+        entry = self._entry(words=raw_w, fixations=raw_f)
+        problems, saved = self._apply(
+            entry, {"fixations": {**self._FIXATIONS, "duration": "dur_alt"}}
+        )
+        assert not problems
+        assert kept_upload(saved) is kept_upload(entry)
+
+        merged = kept_upload(entry).with_aggregate(aggregate=True)
+        assert merged.tables == kept_upload(entry).tables
+        assert merged.signature() != kept_upload(entry).signature()
+
     def test_a_table_added_on_the_edit_screen_is_kept_with_the_others(self):
-        from scanpath_studio.source_tables import kept_sources
+        from scanpath_studio.source_tables import kept_upload
 
         raw_w, raw_f = self._raw()
         entry = self._entry(words=raw_w)
         assert entry["fixations"].empty
+        upload = Upload("fixations.csv", csv_bytes(raw_f))
         problems, saved = self._apply(
             entry,
             {"words": self._WORDS, "fixations": self._FIXATIONS},
             added=["fixations"],
             raws={"fixations": raw_f},
+            uploads={"fixations": [upload]},
         )
         assert not problems
-        kept = kept_sources(saved)
+        kept = kept_upload(saved)
         assert kept is not None
-        assert kept.tables[TableKind.FIXATIONS].frame is raw_f
+        files = kept.tables[TableKind.FIXATIONS]
+        assert [(f.name, f.data) for f in files.load()] == [
+            ("fixations.csv", upload.getvalue())
+        ]
+        assert "dur_alt" in files.columns
+        assert (
+            kept.tables[TableKind.WORDS] is kept_upload(entry).tables[TableKind.WORDS]
+        )
         assert set(saved["words"]["participant_id"]) == {"p1", "p2"}
 
         # The added table's every column is there for the next edit too.
@@ -1065,17 +1123,33 @@ class TestEditingADatasetThatKeptItsUpload:
         assert not problems
         assert sorted(again["fixations"]["duration_ms"]) == [190, 200, 220, 250]
 
+    def test_a_table_added_without_its_files_costs_the_copy(self):
+        """A copy without one of the dataset's tables would convert to a
+        dataset without it, so the dataset is edited from its frames next."""
+        from scanpath_studio.source_tables import kept_upload
+
+        raw_w, raw_f = self._raw()
+        problems, saved = self._apply(
+            self._entry(words=raw_w),
+            {"words": self._WORDS, "fixations": self._FIXATIONS},
+            added=["fixations"],
+            raws={"fixations": raw_f},
+        )
+        assert not problems
+        assert kept_upload(saved) is None
+        assert not saved["fixations"].empty
+
     def test_a_dataset_stored_without_its_upload_is_re_derived_as_before(self):
-        from scanpath_studio.source_tables import SOURCE_TABLES_KEY, kept_sources
+        from scanpath_studio.source_tables import KEPT_UPLOAD_KEY, kept_upload
 
         raw_w, raw_f = self._raw()
         entry = self._entry(words=raw_w, fixations=raw_f)
-        del entry[SOURCE_TABLES_KEY]
+        del entry[KEPT_UPLOAD_KEY]
         legacy = TestStimulusLevelWordsRemap()
         _entry, pending = legacy._entry_and_pending(entry["words"], entry["fixations"])
         problems, saved = self._apply(entry, pending)
         assert not problems
-        assert kept_sources(saved) is None
+        assert kept_upload(saved) is None
         assert self._boxes(saved["words"]) == self._boxes(entry["words"])
         assert "dur_alt" not in saved["fixations"].columns
 
@@ -1083,23 +1157,23 @@ class TestEditingADatasetThatKeptItsUpload:
         """The copy holds the columns the user chose not to keep: the share
         digest, the recipe Share → Code loads with and the saved frames are
         those of the normalized tables alone, and the recovery cache's index
-        names no part of the copy beyond its own files."""
+        holds none of the copy's values, only how to read its files."""
         import json
 
         from scanpath_studio import persistence
         from scanpath_studio.data import share_dataset_fingerprint
-        from scanpath_studio.source_tables import SOURCE_TABLES_KEY
+        from scanpath_studio.source_tables import KEPT_UPLOAD_KEY
 
         raw_w, raw_f = self._raw()
         entry = self._entry(words=raw_w, fixations=raw_f)
-        without = {k: v for k, v in entry.items() if k != SOURCE_TABLES_KEY}
+        without = {k: v for k, v in entry.items() if k != KEPT_UPLOAD_KEY}
         assert share_dataset_fingerprint(entry) == share_dataset_fingerprint(without)
         assert "private" not in entry["fixations"].columns
         assert "private" not in json.dumps(entry["source_recipe"])
 
         assert persistence.save_state({"_datasets": {"study": entry}}, tmp_path)
         index = (tmp_path / "manifest.json").read_text(encoding="utf-8")
-        assert "a1" not in index and SOURCE_TABLES_KEY not in index
+        assert '"a1"' not in index and KEPT_UPLOAD_KEY not in index
         stored = json.loads(index)["datasets"]["study"]
         for relative in stored["frames"].values():
             assert "private" not in pd.read_parquet(tmp_path / relative).columns
@@ -1136,9 +1210,132 @@ class TestEditingADatasetThatKeptItsUpload:
         assert saved["column_names"] == before["column_names"]
 
 
+# Two EyeLink reports as uploaded: a zero-padded trial number no mapping
+# reads at first, and a second duration column no mapping keeps.
+_UPLOADED_WORDS = pd.DataFrame(
+    {
+        "RECORDING_SESSION_LABEL": ["p1"] * 4 + ["p2"] * 4,
+        "TRIAL_INDEX": [1, 1, 2, 2] * 2,
+        "TRIAL_PAD": ["007", "007", "008", "008"] * 2,
+        "IA_ID": [1, 2, 1, 2] * 2,
+        "IA_LABEL": ["The", "cat", "A", "dog"] * 2,
+        "IA_LEFT": [0, 50, 0, 50] * 2,
+        "IA_RIGHT": [40, 90, 40, 90] * 2,
+        "IA_TOP": [0] * 8,
+        "IA_BOTTOM": [20] * 8,
+    }
+)
+_UPLOADED_FIXATIONS = pd.DataFrame(
+    {
+        "RECORDING_SESSION_LABEL": ["p1", "p1", "p1", "p2", "p2", "p2"],
+        "TRIAL_INDEX": [1, 1, 2, 1, 2, 2],
+        "TRIAL_PAD": ["007", "007", "008", "007", "008", "008"],
+        "CURRENT_FIX_X": [10.0, 60.0, 12.0, 20.0, 15.0, 70.0],
+        "CURRENT_FIX_Y": [5.0] * 6,
+        "CURRENT_FIX_DURATION": [100, 150, 90, 120, 110, 130],
+        "DUR_ALT": [200, 250, 190, 220, 210, 230],
+        "X_ALT": [11.0, 61.0, 13.0, 21.0, 16.0, 71.0],
+    }
+)
+
+
+def added_through_the_upload_read(monkeypatch) -> dict:
+    """The dataset ➕ Add dataset stores for the two reports, uploaded as the
+    browser hands files over and read by the add screen's own upload read
+    (`app._read_upload`), under the mapping it proposes."""
+    from streamlit.testing.v1 import AppTest
+
+    from scanpath_studio import app
+    from scanpath_studio.data import adopt_source
+    from tests.conftest import APP_SCRIPT
+
+    uploads = {
+        "col_map_words": Upload("words.csv", csv_bytes(_UPLOADED_WORDS)),
+        "col_map_fix": Upload("fixations.csv", csv_bytes(_UPLOADED_FIXATIONS)),
+    }
+
+    def read(**kw):
+        import streamlit as st
+
+        upload = uploads.get(kw["state_prefix"])
+        if upload is None:
+            return pd.DataFrame()
+        uploaded = [upload] if kw["multi"] else upload
+        st.session_state[f"{kw['state_prefix']}_upload"] = uploaded
+        frame = app._read_upload(
+            uploaded, kw["state_prefix"], multi=kw["multi"], kind=kw.get("kind")
+        )
+        adopt_source(frame)
+        return frame
+
+    monkeypatch.setattr(app, "_read_uploaded_frame", read)
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
+    at.session_state["data_source_choice"] = app.UPLOAD_CHOICE
+    at.run()
+    assert not at.exception, at.exception
+    return at.session_state["_wizard_finalize_payload"]
+
+
+@pytest.mark.timeout(300)
+def test_a_column_the_upload_read_left_out_is_offered_and_saved(monkeypatch):
+    """Through the add screen's real upload read and the editor's real field
+    grid: a column neither mapped nor kept at import is a choice, ✅ Save
+    changes reads it from the files, and a Trial ID mapped to a zero-padded
+    column keeps its zeros."""
+    from streamlit.testing.v1 import AppTest
+
+    entry = added_through_the_upload_read(monkeypatch)
+    assert entry["schemas"]["fixations"]["trial"] == "TRIAL_INDEX"
+    assert "DUR_ALT" in entry["dropped_columns"]["fixations"]
+
+    at = AppTest.from_function(_kept_upload_editor_app, default_timeout=60)
+    at.session_state["_datasets"] = {"study": entry}
+    at.run()
+    assert not at.exception, at.exception
+    duration = at.selectbox(key=editor_key(at, "remap_study_fixations_duration"))
+    assert {"DUR_ALT", "TRIAL_PAD"} <= set(duration.options)
+    duration.set_value("DUR_ALT")
+    at.selectbox(key=editor_key(at, "remap_study_fixations_x")).set_value("X_ALT")
+    for table in ("words", "fixations"):
+        at.multiselect(key=editor_key(at, f"remap_study_{table}_trial")).set_value(
+            ["TRIAL_PAD"]
+        )
+    at.run()
+    assert not at.exception, at.exception
+    # The preview reads the files through the mapping in force too, a column
+    # it no longer maps included.
+    assert any("`1` → `007`" in m.value for m in at.markdown)
+    assert any("`10` → `11`" in m.value for m in at.markdown)
+
+    at.button(key="remap_apply_study").click().run()
+    assert not at.exception, at.exception
+    assert at.session_state["_remap_applied"] == "study"
+    saved = at.session_state["_datasets"]["study"]
+    assert sorted(saved["fixations"]["duration_ms"]) == [190, 200, 210, 220, 230, 250]
+    assert sorted(saved["fixations"]["x"]) == [11.0, 13.0, 16.0, 21.0, 61.0, 71.0]
+    for table in ("words", "fixations"):
+        assert set(saved[table]["trial_id"]) == {"007", "008"}
+    assert len(saved["words"]) == len(entry["words"])
+
+
+def test_turning_the_character_box_merge_on_is_a_change_to_save():
+    """On a dataset whose Words table is read from its copy, the merge switch
+    alone makes the editor's changes unsaved."""
+    from streamlit.testing.v1 import AppTest
+
+    from scanpath_studio.tabs import aggregate_key
+
+    at = AppTest.from_function(_kept_upload_editor_app, default_timeout=60).run()
+    assert not at.exception, at.exception
+    assert at.session_state["_remap_dirty"] is False
+    at.toggle(key=aggregate_key("study")).set_value(True).run()
+    assert not at.exception, at.exception
+    assert at.session_state["_remap_dirty"] is True
+
+
 def _kept_upload_editor_app():
-    """✏️ Edit dataset, field grid and footer, on a dataset that kept its
-    tables as uploaded."""
+    """✏️ Edit dataset, field grid and footer, on a dataset that kept a copy
+    of its files: the ``study`` dataset the test seeds, else one built here."""
     import streamlit as st
 
     from scanpath_studio.app import _edit_open_dataset
@@ -1150,6 +1347,8 @@ def _kept_upload_editor_app():
         st.session_state["_datasets"] = {
             "study": Kept()._entry(words=raw_words, fixations=raw_fixations)
         }
+    if "_harness_opened" not in st.session_state:
+        st.session_state["_harness_opened"] = True
         st.session_state["data_source_choice"] = "study"
         _edit_open_dataset("study")
     stored = st.session_state["_datasets"]["study"]

@@ -88,7 +88,6 @@ from .data import (
     dropped_columns,
     empty_fixations_frame,
     empty_words_frame,
-    extract_columns_from_source_file,
     frame_cache,
     frame_fingerprint,
     looks_like_condition,
@@ -99,7 +98,6 @@ from .data import (
     propose_raw_gaze_schema,
     propose_word_schema,
     source_file_regex_collisions,
-    split_named_columns,
     stamp_source,
     text_word_id_issues,
     trial_id_series,
@@ -140,7 +138,20 @@ from .fields import row_label, switch, tooltip
 from .menu import view_label
 from .metadata_editor import commit_deferred_metadata, render_metadata_section
 from .persistence import is_loopback_url, persistence_enabled
-from .source_tables import Schemas, SourceTable, SourceTables, stored_entry
+from .source_tables import (
+    SPLIT_MODE,
+    DeriveLine,
+    KeptFile,
+    KeptTable,
+    KeptUpload,
+    Schemas,
+    SourceTable,
+    SourceTables,
+    derive_line,
+    file_columns,
+    new_token,
+    stored_entry,
+)
 from .styles import mapping_menu_css
 from .tour import (
     WIZARD_HELP_KEY,
@@ -300,6 +311,8 @@ class TableDraft:
     present: bool
     proposal: _Proposal
     schema: _Schema
+    #: The *Derive columns from text* lines that made columns of ``raw``.
+    derive: tuple[DeriveLine, ...] = ()
 
     @property
     def spec(self) -> _TableSpec:
@@ -1586,6 +1599,9 @@ def _wizard_filename_derive(body: DeltaGenerator, draft: WizardDraft) -> WizardD
     # than reusing (and silently overwriting) the first split's own columns.
     existing_by_table = {label: set(fr.columns) for label, fr in frames.items()}
     derived_by_table: dict[str, list] = {}
+    # The lines that made columns, per table, for the dataset's copy of its
+    # files to make them again (`source_tables.KeptTable.derive`).
+    lines_by_table: dict[str, list[DeriveLine]] = {}
 
     for line, config in enumerate(applied_configs):
         # An older saved setup names no column — `source_file` was the only
@@ -1606,88 +1622,33 @@ def _wizard_filename_derive(body: DeltaGenerator, draft: WizardDraft) -> WizardD
         if target.empty or applied_column not in target.columns:
             continue
         existing = existing_by_table.setdefault(target_table, set())
-        parent = target
-
-        slot = (target_table, line)
-        if config["mode"] == "Split on a delimiter":
-
-            def _split(
-                parent=parent,
-                existing=frozenset(existing),
-                delimiter=config["delimiter"],
-                column=applied_column,
-            ):
-                derived, new_names = split_named_columns(
-                    parent, column, delimiter, existing
-                )
-                # Named by what made it, so it is not re-hashed each rerun.
-                assign_derived(
-                    derived,
-                    "split_source_file",
-                    parent,
-                    (delimiter, column, tuple(new_names)),
-                )
-                return derived, new_names
-
-            target, new_cols = _memo_derive(
-                slot,
-                (
-                    "split",
-                    frame_fingerprint(parent),
-                    config["delimiter"],
-                    applied_column,
-                    tuple(sorted(existing)),
-                ),
-                _split,
-            )
-            existing.update(new_cols)
-        else:
-            applied_pattern = config.get("pattern")
-            if not applied_pattern:
+        line_config = DeriveLine(
+            config["mode"],
+            applied_column,
+            config.get("delimiter"),
+            config.get("pattern"),
+            bool(config.get("lower")),
+        )
+        if line_config.mode != SPLIT_MODE:
+            if not line_config.pattern:
                 continue
             # A group named after an existing column would be skipped (real
             # data wins) — flag it so the user renames the group instead of
             # silently getting the original column.
-            collisions = source_file_regex_collisions(target, applied_pattern)
+            collisions = source_file_regex_collisions(target, line_config.pattern)
             if collisions:
                 body.warning(
                     "These group names already exist as columns, so they were not "
                     f"extracted: {', '.join(sorted(collisions))}. Rename the "
                     "groups and click Apply again."
                 )
-
-            def _extract(
-                parent=parent,
-                pattern=applied_pattern,
-                column=applied_column,
-                lower=bool(config["lower"]),
-            ):
-                derived = extract_columns_from_source_file(
-                    parent, pattern, column=column, lowercase=lower
-                )
-                assign_derived(
-                    derived,
-                    "extract_columns_from_source_file",
-                    parent,
-                    (pattern, column, lower),
-                )
-                return derived
-
-            target = _memo_derive(
-                slot,
-                (
-                    "regex",
-                    frame_fingerprint(parent),
-                    applied_pattern,
-                    applied_column,
-                    bool(config["lower"]),
-                ),
-                _extract,
-            )
-            new_cols = [
-                c for c in re.compile(applied_pattern).groupindex if c in target.columns
-            ]
-            existing.update(new_cols)
+        target, new_cols = _memo_derive(
+            (target_table, line),
+            (frame_fingerprint(target), line_config, tuple(sorted(existing))),
+            partial(derive_line, target, line_config, frozenset(existing)),
+        )
+        existing.update(new_cols)
+        lines_by_table.setdefault(target_table, []).append(line_config)
 
         frames[target_table] = target
         if new_cols:
@@ -1722,9 +1683,13 @@ def _wizard_filename_derive(body: DeltaGenerator, draft: WizardDraft) -> WizardD
     if apply_clicked:
         _map_derived_ids(proposals)
 
-    return draft.with_frames(
+    draft = draft.with_frames(
         {_KIND_BY_TITLE[title]: frame for title, frame in frames.items()}
     )
+    for title, lines in lines_by_table.items():
+        kind = _KIND_BY_TITLE[title]
+        draft = draft.with_table(replace(draft[kind], derive=tuple(lines)))
+    return draft
 
 
 #: The identity fields a derived column can fill, in the order they claim one.
@@ -4744,6 +4709,14 @@ def _estimate_canvas(draft: WizardDraft) -> tuple[int, int]:
     )
 
 
+def _table_keep(d: TableDraft, kept: dict[TableKind, set]) -> frozenset[str]:
+    """What ``d`` keeps beyond its mapping: the extra fields picked for it,
+    for Words and Fixations also the columns normalization reads by name."""
+    if d.kind is TableKind.RAW_GAZE:
+        return frozenset(kept[d.kind])
+    return frozenset(compute_keep_columns({}, keep_columns=kept[d.kind]))
+
+
 def _source_tables(
     draft: WizardDraft,
     schemas: Schemas,
@@ -4753,19 +4726,14 @@ def _source_tables(
     aggregated: bool,
 ) -> SourceTables:
     """The uploaded tables as normalization receives them, with what each
-    keeps beyond its mapping: the extra fields picked for it (for Words and
-    Fixations also the columns normalization reads by name). A column outside
-    ``uploaded_columns`` was made from the file names. A table with no rows,
-    or left out of the dataset (no mapping in ``schemas``), is not kept."""
+    keeps (`_table_keep`). A column outside ``uploaded_columns`` was made from
+    the files' text. A table with no rows, or left out of the dataset (no
+    mapping in ``schemas``), is left out."""
     return SourceTables(
         {
             d.kind: SourceTable(
                 d.raw,
-                frozenset(
-                    kept[d.kind]
-                    if d.kind is TableKind.RAW_GAZE
-                    else compute_keep_columns({}, keep_columns=kept[d.kind])
-                ),
+                _table_keep(d, kept),
                 frozenset(map(str, d.raw.columns)) - uploaded_columns[d.kind.value],
             )
             for d in draft
@@ -4773,6 +4741,34 @@ def _source_tables(
         },
         aggregate_char_boxes=aggregated,
     )
+
+
+def _kept_upload(sources: SourceTables, draft: WizardDraft) -> KeptUpload | None:
+    """A copy of the files behind ``sources``, for ✏️ Edit dataset to read
+    again: each table's uploads, its columns, what it keeps and the lines that
+    derived columns from it. ``None`` when a table has no upload to copy."""
+    tables = {}
+    for kind, table in sources.tables.items():
+        d, spec = draft[kind], _TABLES[kind]
+        uploaded = st.session_state.get(f"{spec.prefix}_upload")
+        files = list(uploaded) if spec.multi and uploaded else [uploaded]
+        if not all(hasattr(f, "getvalue") for f in files):
+            return None
+        # The upload's own bytes, not a copy of them.
+        kept = tuple(KeptFile(str(f.name), f.getvalue()) for f in files)
+        tables[kind] = KeptTable(
+            token=new_token(),
+            # The files' own header, every column; a table read whole (raw
+            # gaze) stashes none.
+            columns=tuple(map(str, app._uploaded_header(spec.prefix)))
+            or file_columns(kept, spec.read_kind),
+            multi=spec.multi,
+            read_kind=spec.read_kind,
+            keep=table.keep,
+            derive=d.derive,
+            files=kept,
+        )
+    return KeptUpload(tables, sources.aggregate_char_boxes) if tables else None
 
 
 def _render_data_setup(active: bool) -> _UploadResult:
@@ -5323,7 +5319,9 @@ def _render_data_setup(active: bool) -> _UploadResult:
             # the recipe Share → Code loads the files with, and the tables as
             # uploaded, which ✏️ Edit dataset converts again
             # (`source_tables.stored_entry`).
-            **stored_entry(sources, wizard_schemas, converted),
+            **stored_entry(
+                sources, wizard_schemas, converted, _kept_upload(sources, draft)
+            ),
             "filter_fields": list(st.session_state.get("wizard_filter_fields", [])),
             # The geometry this dataset was set up with, plus how each group
             # came to be known — without it, switching to a stored upload would

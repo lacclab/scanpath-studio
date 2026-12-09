@@ -185,6 +185,7 @@ from scanpath_studio.data import (
     PLACEHOLDER_PARTICIPANTS,
     TRIAL_IDENTITY_SAMPLE,
     WORD_OPTIONAL_FIELDS,
+    NormalizedPair,
     ReadPlan,
     adopt_source,
     assign_derived,
@@ -322,8 +323,9 @@ from scanpath_studio.source_tables import (
     SourceTable,
     SourceTables,
     composite_trial_parts,
-    convert,
-    kept_sources,
+    convert_pair,
+    convert_raw_gaze,
+    converted,
 )
 from scanpath_studio.styles import compact_css, get_app_css, widen_menu
 from scanpath_studio.tabs import (
@@ -3209,29 +3211,28 @@ STIMULUS_JOIN_KEY = "_stimulus_join"
 HARMONIZE_REWRITES_KEY = "_harmonize_rewrites"
 
 
-def _pair_sources(
-    words_df: pd.DataFrame,
-    word_schema: dict | None,
-    fixations_df: pd.DataFrame,
-    fix_schema: dict | None,
-    keep_words: set | None,
-    keep_fix: set | None,
-) -> SourceTables:
+#: One table of a (words, fixations) pair: its frame, its mapping (``None``
+#: for a table the source lacks) and the columns it keeps.
+_PairTable = tuple[pd.DataFrame, dict | None, set | None]
+
+
+def _pair_sources(words: _PairTable, fixations: _PairTable) -> SourceTables:
     """A (words, fixations) pair as the tables `source_tables.convert` reads;
     a ``None`` schema leaves its table out."""
-    tables = {
-        kind: SourceTable(frame, None if keep is None else frozenset(keep))
-        for kind, frame, schema, keep in (
-            (TableKind.WORDS, words_df, word_schema, keep_words),
-            (TableKind.FIXATIONS, fixations_df, fix_schema, keep_fix),
-        )
-        if schema is not None
-    }
-    return SourceTables(tables)
+    return SourceTables(
+        {
+            kind: SourceTable(frame, None if keep is None else frozenset(keep))
+            for kind, (frame, schema, keep) in (
+                (TableKind.WORDS, words),
+                (TableKind.FIXATIONS, fixations),
+            )
+            if schema is not None
+        }
+    )
 
 
-def _convert_logged(sources: SourceTables, schemas: Schemas) -> Converted:
-    """`source_tables.convert`, timed in the log. Logged because a cache
+def _convert_pair_logged(sources: SourceTables, schemas: Schemas) -> NormalizedPair:
+    """`source_tables.convert_pair`, timed in the log. Logged because a cache
     *miss* is exactly what a "why was that slow?" question is about, and a hit
     is silent — the line only appears when the work actually ran."""
     rows = {table: len(frame) for table, frame in sources.frames().items()}
@@ -3240,7 +3241,7 @@ def _convert_logged(sources: SourceTables, schemas: Schemas) -> Converted:
         word_rows=rows.get("words", 0),
         fixation_rows=rows.get("fixations", 0),
     ):
-        return convert(sources, schemas)
+        return convert_pair(sources, schemas)
 
 
 def _normalize_pair_uncached(
@@ -3258,12 +3259,11 @@ def _normalize_pair_uncached(
     for a per-reader one — which `convert_tables` publishes for the
     add-dataset wizard to state.
     """
-    return _convert_logged(
-        _pair_sources(
-            _words_df, _word_schema, _fixations_df, _fix_schema, _keep_words, _keep_fix
-        ),
-        {"words": _word_schema, "fixations": _fix_schema},
+    sources = _pair_sources(
+        (_words_df, _word_schema, _keep_words), (_fixations_df, _fix_schema, _keep_fix)
     )
+    schemas = {"words": _word_schema, "fixations": _fix_schema}
+    return converted(_convert_pair_logged(sources, schemas), None)
 
 
 def convert_tables(sources: SourceTables, schemas: Schemas) -> Converted:
@@ -3274,7 +3274,9 @@ def convert_tables(sources: SourceTables, schemas: Schemas) -> Converted:
     fingerprints, the mappings and the kept columns
     (`SourceTables.cache_key`) — so a trial change, which re-runs the script
     over byte-identical tables, skips re-normalizing the whole corpus, while
-    changing the kept columns correctly busts it. Deliberately **not**
+    changing the kept columns correctly busts it. The raw gaze is cached apart
+    from the (words, fixations) pair, so a change to one never converts the
+    other again. Deliberately **not**
     ``@st.cache_data``: that would hand out a deep copy on every hit, ~0.69 s
     and ~0.7 GB of churn per rerun at OneStop scale for frames the app never
     writes to (audited by tests/test_frame_immutability.py), and keeping both
@@ -3299,20 +3301,25 @@ def convert_tables(sources: SourceTables, schemas: Schemas) -> Converted:
         f"Mapping {rows.get('words', 0):,} word rows and "
         f"{rows.get('fixations', 0):,} fixations…"
     ):
-        converted = frame_cache(
+        pair = frame_cache(
             "normalized_pair",
-            sources.cache_key(schemas),
-            lambda: _convert_logged(sources, schemas),
+            sources.cache_key(schemas, (TableKind.WORDS, TableKind.FIXATIONS)),
+            lambda: _convert_pair_logged(sources, schemas),
             # The dataset before this one stays normalized, so
             # switching back to it is instant.
             keep=2,
         )
+        raw_gaze = frame_cache(
+            "normalized_raw_gaze",
+            sources.cache_key(schemas, (TableKind.RAW_GAZE,)),
+            lambda: convert_raw_gaze(sources, schemas),
+        )
     # Which key a stimulus-level Words table joined through, for the
     # add-dataset wizard to say — written on a cache hit too, so it always
     # describes these tables.
-    st.session_state[STIMULUS_JOIN_KEY] = converted.join
-    st.session_state[HARMONIZE_REWRITES_KEY] = converted.rewrites
-    return converted
+    st.session_state[STIMULUS_JOIN_KEY] = pair.join
+    st.session_state[HARMONIZE_REWRITES_KEY] = pair.rewrites
+    return converted(pair, raw_gaze)
 
 
 def _normalize_pair(
@@ -3329,7 +3336,7 @@ def _normalize_pair(
     (single-report dataset) → a canonical empty frame, with no names."""
     return convert_tables(
         _pair_sources(
-            words_df, word_schema, fixations_df, fix_schema, keep_words, keep_fix
+            (words_df, word_schema, keep_words), (fixations_df, fix_schema, keep_fix)
         ),
         {"words": word_schema, "fixations": fix_schema},
     )
@@ -9032,16 +9039,11 @@ def _run_app() -> None:
     # Every stored dataset's tables, open or not — the Data page counts
     # them all — are held run after run and never written into, so each is
     # hashed once rather than on every rerun, however it entered the store
-    # (the wizard, ✏️ Edit dataset, the recovery cache, a repair). So is each
-    # table it keeps as uploaded, which ✏️ Edit dataset maps and converts.
+    # (the wizard, ✏️ Edit dataset, the recovery cache, a repair).
     for stored in (st.session_state.get("_datasets") or {}).values():
         if isinstance(stored, dict):
-            kept = kept_sources(stored)
             vouch_for_frames(
-                (
-                    *(stored.get(t) for t in ("words", "fixations", "raw_gaze")),
-                    *(kept.frames().values() if kept is not None else ()),
-                )
+                tuple(stored.get(t) for t in ("words", "fixations", "raw_gaze"))
             )
     st.session_state[_PLACEHOLDER_SHOWN_KEY] = False
     # The missing-corpus note describes the run that wrote it. It is consumed

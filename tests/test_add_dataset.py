@@ -287,18 +287,33 @@ def test_share_code_names_the_files_columns_for_a_prepared_frame(cache_dir, samp
     assert not recipe.get("unresolved")
 
 
-def test_its_tables_are_kept_for_edit_dataset(cache_dir, sample):
-    """✏️ Edit dataset converts the tables again under an edited mapping, so
-    they are kept as normalization received them; converted again under the
-    same mapping they give the dataset's frames."""
-    from scanpath_studio.source_tables import convert, kept_sources
+_SAMPLE_FILES = Path(sps.__file__).parent / "sample_data"
 
-    sps.add_dataset("Kept", *sample, raw_gaze=read_sample_raw_gaze())
+
+def test_it_keeps_a_copy_of_the_files_for_edit_dataset(cache_dir):
+    """✏️ Edit dataset reads the files again under an edited mapping, as
+    `load_scanpath_data` read them, so a copy of them is kept — left on disk
+    until it is read — and read again under the same mapping it gives the
+    dataset's frames."""
+    from scanpath_studio.source_tables import convert, kept_upload, read_kept
+
+    paths = {
+        "words": _SAMPLE_FILES / "ia.parquet",
+        "fixations": _SAMPLE_FILES / "fixations.parquet",
+        "raw_gaze": _SAMPLE_FILES / "raw_gaze.parquet",
+    }
+    sps.add_dataset(
+        "Kept", paths["words"], str(paths["fixations"]), raw_gaze=paths["raw_gaze"]
+    )
     entry = _restored(cache_dir)["_datasets"]["Kept"]
-    kept = kept_sources(entry)
+    kept = kept_upload(entry)
     assert kept is not None
-    assert set(kept.frames()) == {"words", "fixations", "raw_gaze"}
-    again = convert(kept, entry["schemas"])
+    assert {str(kind) for kind in kept.tables} == set(paths)
+    for kind, table in kept.tables.items():
+        assert table.files is None
+        ((name, data),) = [(f.name, f.data) for f in table.load()]
+        assert (name, data) == (paths[kind].name, paths[kind].read_bytes())
+    again = convert(read_kept(kept, entry["schemas"]), entry["schemas"])
     for table in ("words", "fixations", "raw_gaze"):
         pd.testing.assert_frame_equal(
             getattr(again, table).reset_index(drop=True),
@@ -307,14 +322,44 @@ def test_its_tables_are_kept_for_edit_dataset(cache_dir, sample):
         )
 
 
-def test_tables_shaped_after_normalization_are_not_kept(cache_dir, sample):
-    """A frame this API already loaded, or a trial parts manifest, gives
-    frames a conversion of the tables would not: ✏️ Edit dataset re-derives
-    such a dataset from its frames."""
-    from scanpath_studio.source_tables import kept_sources
+def test_files_sharing_a_name_are_told_apart_by_their_folders(cache_dir, tmp_path):
+    """Two readers' ``fixations.csv`` are named by the folders that differ, as
+    `load_scanpath_data` labels them, so ✏️ Edit dataset reads the same
+    readers from the copy."""
+    from tests.test_remap import TestStimulusLevelWordsRemap
+
+    _raw_words, raw_fixations = TestStimulusLevelWordsRemap._raw()
+    paths = []
+    for reader, rows in raw_fixations.groupby("subj"):
+        folder = tmp_path / "study" / reader
+        folder.mkdir(parents=True)
+        rows.assign(alt=rows["dur"] * 2).to_csv(folder / "fixations.csv", index=False)
+        paths.append(str(folder / "fixations.csv"))
+    schema = {"participant": "source_file", "trial": "tr", "x": "fx", "y": "fy"}
+    sps.add_dataset(
+        "Readers", fixations=paths, fix_schema={**schema, "duration": "dur"}
+    )
+    entry = _restored(cache_dir)["_datasets"]["Readers"]
+    edited = {**schema, "duration": "alt"}
+    problems, saved = TestStimulusLevelWordsRemap._apply(entry, {"fixations": edited})
+    assert not problems
+    loaded = sps.load_scanpath_data(
+        fixations=paths, fix_schema=edited, names="canonical"
+    )
+    pd.testing.assert_frame_equal(saved["fixations"], loaded.fixations)
+    assert saved["fixations"]["participant_id"].nunique() == 2
+
+
+def test_a_table_given_as_a_frame_keeps_no_copy(cache_dir, sample):
+    """A table given as a frame, this API's own or any other, keeps no copy:
+    ✏️ Edit dataset re-derives such a dataset from its frames."""
+    from scanpath_studio.source_tables import kept_upload
 
     sps.add_dataset("Prepared", *sps.load_scanpath_data(*sample))
-    assert kept_sources(_restored(cache_dir)["_datasets"]["Prepared"]) is None
+    sps.add_dataset("Frames", *sample)
+    restored = _restored(cache_dir)["_datasets"]
+    assert kept_upload(restored["Prepared"]) is None
+    assert kept_upload(restored["Frames"]) is None
 
 
 def test_a_trial_parts_manifest_is_named_as_a_step(cache_dir, sample, monkeypatch):

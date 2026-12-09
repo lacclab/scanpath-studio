@@ -16,6 +16,7 @@ import json
 import math
 import typing
 import zipfile
+from pathlib import Path
 from urllib.parse import parse_qsl
 
 import numpy as np
@@ -2501,7 +2502,7 @@ def test_a_bundle_scope_keeps_only_trials_it_names(combos, scope):
         )
 
 
-# ✏️ Edit dataset on a dataset that kept its tables as uploaded.
+# ✏️ Edit dataset on a dataset that kept a copy of its files.
 
 _KEPT_WORDS_SCHEMA = {
     "trial": "tr",
@@ -2519,12 +2520,16 @@ _KEPT_FIXATIONS_SCHEMA = {
     "y": "fy",
     "duration": "dur",
 }
-# One text's word boxes per trial, copied onto every reader of it.
+# One text's word boxes per trial, copied onto every reader of it. The trial
+# has a zero-padded number too, and the words a second spelling whose cells
+# read as missing to a reader that does not keep them verbatim.
 _KEPT_WORDS = pd.DataFrame(
     {
         "tr": ["t1", "t1", "t2"],
+        "tr_pad": ["007", "007", "010"],
         "wid": [0, 1, 0],
         "txt": ["The", "cat", "Dogs"],
+        "txt_alt": ["NA", "None", "null"],
         "L": [0.0, 50.0, 0.0],
         "R": [40.0, 90.0, 60.0],
         "T": [0.0, 0.0, 0.0],
@@ -2551,6 +2556,9 @@ _KEPT_FIXATIONS = st.lists(
     lambda rows: pd.DataFrame(
         rows,
         columns=["subj", "tr", "TRIAL_INDEX", "fx", "fx2", "fy", "dur", "alt"],
+    ).assign(
+        subj_pad=lambda f: f["subj"].map({"p1": "01", "p2": "002"}),
+        tr_pad=lambda f: f["tr"].map({"t1": "007", "t2": "010"}),
     )
 )
 
@@ -2580,33 +2588,82 @@ def test_saving_an_unchanged_mapping_changes_no_frame(fixations, keep):
     assert saved["dropped_columns"] == entry["dropped_columns"]
 
 
-@settings(max_examples=40, suppress_health_check=[HealthCheck.too_slow])
+@settings(
+    max_examples=40,
+    deadline=None,
+    suppress_health_check=[HealthCheck.too_slow],
+)
 @given(
     _KEPT_FIXATIONS,
+    st.sampled_from(["subj", "subj_pad"]),
+    st.sampled_from(["tr", "tr_pad"]),
+    st.sampled_from(["txt", "txt_alt"]),
     st.sampled_from(["dur", "alt"]),
     st.sampled_from(["fx", "fx2"]),
 )
 def test_saving_a_mapping_gives_what_loading_the_files_with_it_gives(
-    fixations, duration, x
+    fixations, participant, trial, text, duration, x
 ):
-    """Whatever the dataset was added with, the edited mapping gives the
-    frames ``load_scanpath_data`` gives for its files under that mapping."""
-    from scanpath_studio.api import load_scanpath_data
-    from tests.test_remap import kept_upload_entry
+    """A dataset ``api.add_dataset`` added from files under one mapping, saved
+    under another, is the dataset ``load_scanpath_data`` loads from the files
+    under that one — a zero-padded id keeps its zeros, a word spelled ``NA``
+    stays a word."""
+    import tempfile
 
-    entry = kept_upload_entry(
-        {"words": _KEPT_WORDS, "fixations": fixations},
-        {"words": _KEPT_WORDS_SCHEMA, "fixations": _KEPT_FIXATIONS_SCHEMA},
-        keep=None,
-    )
-    edited = {**_KEPT_FIXATIONS_SCHEMA, "duration": duration, "x": x}
-    saved = _save_edit(entry, {"fixations": edited})
-    loaded = load_scanpath_data(
-        _KEPT_WORDS,
-        fixations,
-        word_schema=_KEPT_WORDS_SCHEMA,
-        fix_schema=edited,
-        names="canonical",
-    )
+    from scanpath_studio import api
+    from scanpath_studio.source_tables import KEPT_UPLOAD_KEY
+
+    with tempfile.TemporaryDirectory() as folder:
+        words_path = Path(folder) / "words.csv"
+        fixations_path = Path(folder) / "fixations.csv"
+        _KEPT_WORDS.to_csv(words_path, index=False)
+        fixations.to_csv(fixations_path, index=False)
+        added = api.load_scanpath_data(
+            words_path,
+            fixations_path,
+            word_schema=_KEPT_WORDS_SCHEMA,
+            fix_schema=_KEPT_FIXATIONS_SCHEMA,
+            names="canonical",
+        )
+        copy = api._kept_files(
+            {
+                TableKind.WORDS: words_path,
+                TableKind.FIXATIONS: fixations_path,
+                TableKind.RAW_GAZE: None,
+            },
+            None,
+            None,
+        )
+        entry = {
+            "words": added.words,
+            "fixations": added.fixations,
+            "raw_gaze": pd.DataFrame(),
+            "schemas": {
+                "words": _KEPT_WORDS_SCHEMA,
+                "fixations": _KEPT_FIXATIONS_SCHEMA,
+                "raw_gaze": None,
+            },
+            **copy,
+        }
+        assert KEPT_UPLOAD_KEY in entry
+        word_schema = {**_KEPT_WORDS_SCHEMA, "trial": trial, "text": text}
+        fix_schema = {
+            **_KEPT_FIXATIONS_SCHEMA,
+            "participant": participant,
+            "trial": trial,
+            "duration": duration,
+            "x": x,
+        }
+        saved = _save_edit(entry, {"words": word_schema, "fixations": fix_schema})
+        loaded = api.load_scanpath_data(
+            words_path,
+            fixations_path,
+            word_schema=word_schema,
+            fix_schema=fix_schema,
+            names="canonical",
+        )
     pd.testing.assert_frame_equal(saved["words"], loaded.words)
     pd.testing.assert_frame_equal(saved["fixations"], loaded.fixations)
+    assert saved["column_names"] == {
+        table: names.to_payload() for table, names in loaded.column_names.items()
+    }

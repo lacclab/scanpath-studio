@@ -104,7 +104,14 @@ from .session_keys import (
     keep_legacy_marker_scale,
     rename_legacy_keys,
 )
-from .source_tables import SOURCE_TABLES_KEY, SourceTable, SourceTables, kept_sources
+from .source_tables import (
+    KEPT_UPLOAD_KEY,
+    KeptUpload,
+    kept_upload,
+    save_files,
+    table_from_record,
+    table_record,
+)
 
 SCHEMA_VERSION = 1
 #: Its refusals are spliced into "…couldn't be read: <reason>" (`_failure_reason`).
@@ -159,9 +166,9 @@ _CACHE_FAILURE_KEY = "_local_persistence_cache_failure"
 #: removes it.
 _FAILED_METADATA_KEY = "_local_persistence_failed_metadata"
 _FRAME_KEYS = ("words", "fixations", "raw_gaze")
-#: The payload keys that are not metadata: the frames, and the tables the
-#: dataset keeps as uploaded, each written to its own Parquet file.
-_TABLE_KEYS = (*_FRAME_KEYS, SOURCE_TABLES_KEY)
+#: The payload keys that are not metadata: the frames, and the copy of the
+#: files the dataset was added from, each written to its own Parquet files.
+_TABLE_KEYS = (*_FRAME_KEYS, KEPT_UPLOAD_KEY)
 #: Frames a dataset often lacks, written only when they hold rows; a missing
 #: one restores as an empty frame (:func:`_read_dataset`).
 _OPTIONAL_FRAME_KEYS = ("raw_gaze",)
@@ -180,14 +187,16 @@ _LAST_METADATA_POINTER_KEY = "_local_persistence_metadata_pointer"
 #: paths relative to the cache folder. What the next save's manifest no longer
 #: names is this session's to remove at once (see `_remove_unreferenced`).
 _LAST_REFERENCED_KEY = "_local_persistence_referenced"
-#: The files this module writes, and so may remove: a dataset's frames and
-#: the tables it keeps as uploaded (``…-source-words.parquet``) — a random
-#: token per write (an older cache's are named by a slug of the dataset name)
-#: — and the metadata sidecar, ``metadata-<token>.json`` (an older cache's is
-#: ``metadata.json``).
-_FRAME_FILE_RE = re.compile(
-    r"^[0-9a-f]+-(?:source-)?(?:words|fixations|raw_gaze)\.parquet$"
-)
+#: The files this module writes, and so may remove: a dataset's frames — a
+#: random token per write (an older cache's are named by a slug of the dataset
+#: name) — and the copy of the files it was added from, by the copy's own
+#: token (`_write_kept`); and the metadata sidecar, ``metadata-<token>.json``
+#: (an older cache's is ``metadata.json``). A version that knows nothing of the
+#: copy names only the frames, so it removes the copy and keeps the dataset.
+_FRAME_FILE_RE = re.compile(r"^[0-9a-f]+-(?:words|fixations|raw_gaze)\.parquet$")
+#: The tokens of copies `_write_kept` could not write, so it does not try again
+#: for this process; the dataset is saved without its copy.
+_UNSAVED_COPIES: set[str] = set()
 _METADATA_FILE_RE = re.compile(r"^metadata(?:-[0-9a-f]+)?\.json$")
 #: An unnamed file this session did not retire itself is removed only by the
 #: session's first save — a pass at startup, not one per save, since a file
@@ -436,9 +445,10 @@ def _dataset_identity(session: MutableMapping[str, Any]) -> list:
                     tuple(frame.shape) if isinstance(frame, pd.DataFrame) else None,
                 )
             )
-        if (kept := kept_sources(payload)) is not None:
-            # Replaced whole, never written into, like the frames.
-            frames.append((SOURCE_TABLES_KEY, id(kept), None))
+        if (kept := kept_upload(payload)) is not None:
+            # By its files' tokens, never their bytes: a copy restored from the
+            # cache is not read to save it again.
+            frames.append((KEPT_UPLOAD_KEY, kept.signature(), None))
         metadata = {
             k: _json_safe(v) for k, v in payload.items() if k not in _TABLE_KEYS
         }
@@ -488,6 +498,14 @@ def _state_fingerprint(
 
 def _atomic_parquet(frame: pd.DataFrame, destination: Path) -> None:
     """Write one frame without exposing a partial Parquet file to readers."""
+    _atomic_file(
+        destination, lambda temporary: frame.to_parquet(temporary, index=False)
+    )
+
+
+def _atomic_file(destination: Path, write: Callable[[Path], object]) -> None:
+    """Write one Parquet file (``write`` to a path) without exposing a
+    partial file to readers."""
     temporary: Path | None = None
     try:
         with tempfile.NamedTemporaryFile(
@@ -497,7 +515,7 @@ def _atomic_parquet(frame: pd.DataFrame, destination: Path) -> None:
             delete=False,
         ) as handle:
             temporary = Path(handle.name)
-        frame.to_parquet(temporary, index=False)
+        write(temporary)
         os.replace(temporary, destination)
         temporary = None
     finally:
@@ -540,8 +558,8 @@ def _write_dataset(payload: dict, frames_dir: Path, written: list[Path]) -> dict
     A dataset without raw gaze writes no raw-gaze file: its entry names none,
     and :func:`_read_dataset` gives back the empty frame such a dataset
     carries. Words and fixations are always written, since an empty one can
-    still hold the columns the app reads. The tables a dataset keeps as
-    uploaded are written beside them (:func:`_write_sources`).
+    still hold the columns the app reads. The copy of the files the dataset
+    was added from is written beside them (:func:`_write_kept`).
     """
     token = _new_token()
     metadata = {k: _json_safe(v) for k, v in payload.items() if k not in _TABLE_KEYS}
@@ -563,41 +581,55 @@ def _write_dataset(payload: dict, frames_dir: Path, written: list[Path]) -> dict
     # much is stored without opening the Parquet files). The restore path
     # reads ``frames`` alone, so an older manifest without it still loads.
     entry = {"metadata": metadata, "frames": frame_files, "rows": frame_rows}
-    kept = kept_sources(payload)
-    if kept is not None and (
-        sources := _write_sources(kept, token, frames_dir, written)
-    ):
+    kept = kept_upload(payload)
+    if kept is not None and (sources := _write_kept(kept, frames_dir, written)):
         entry["sources"] = sources
     return entry
 
 
-def _write_sources(
-    kept: SourceTables, token: str, frames_dir: Path, written: list[Path]
-) -> dict | None:
-    """Write the tables a dataset keeps as uploaded; their manifest record.
+def _write_kept(kept: KeptUpload, frames_dir: Path, written: list[Path]) -> dict | None:
+    """Write a dataset's copy of the files it was added from; its manifest
+    record (`_read_kept`).
 
-    ``None`` when one cannot be written as Parquet (a column of mixed types,
-    a header that is not text): the dataset is saved without them, and once
-    restored ✏️ Edit dataset re-derives it from its normalized frames, as it
-    does for a dataset stored without them.
+    Each table's files go in one compressed Parquet file named by the table's
+    token, which is drawn once when the files are kept: a file of that name
+    already holds them and is not written again, so a dataset saved after a
+    remap or a rename names the copy's files as they are. ``written`` gains
+    only the files this call wrote. ``None`` when one cannot be written (a
+    full disk, say): this call's files are removed, the dataset is saved
+    without its copy, and later saves do not try again (`copy_unsaved`).
     """
-    tables = {}
-    for kind, table in kept.tables.items():
-        filename = f"{token}-source-{kind}.parquet"
-        written.append(frames_dir / filename)
-        try:
-            _atomic_parquet(table.frame, frames_dir / filename)
-        except (ValueError, TypeError, NotImplementedError) as exc:
-            _LOGGER.warning(
-                "Could not save the tables a dataset was added from: %s", exc
-            )
-            return None
-        tables[str(kind)] = {
-            "file": f"datasets/{filename}",
-            "keep": None if table.keep is None else sorted(table.keep),
-            "derived": sorted(table.derived),
-        }
+    if copy_unsaved(kept):
+        return None
+    tables, mine = {}, []
+    try:
+        for kind, table in kept.tables.items():
+            path = frames_dir / f"{table.token}-{kind}.parquet"
+            if not path.is_file():
+                _atomic_file(
+                    path, lambda temporary, t=table: save_files(t.load(), temporary)
+                )
+                mine.append(path)
+            tables[str(kind)] = {
+                "file": f"datasets/{path.name}",
+                **table_record(table),
+            }
+    except Exception:  # any failure costs the copy, never the dataset
+        _LOGGER.warning(
+            "Could not save the files a dataset was added from", exc_info=True
+        )
+        for path in mine:
+            _unlink_quietly(path)
+        _UNSAVED_COPIES.update(table.token for table in kept.tables.values())
+        return None
+    written.extend(mine)
     return {"aggregate_char_boxes": kept.aggregate_char_boxes, "tables": tables}
+
+
+def copy_unsaved(kept: KeptUpload) -> bool:
+    """Whether the recovery cache could not save this copy of a dataset's
+    files, so it lasts only as long as the session."""
+    return any(table.token in _UNSAVED_COPIES for table in kept.tables.values())
 
 
 def _manifest_for(
@@ -1045,7 +1077,7 @@ def _plain_frame_file(relative: Any) -> str | None:
     return relative if folder == "datasets" and _FRAME_FILE_RE.match(name) else None
 
 
-def _entry_files(entry: Any) -> list:
+def _entry_files(entry: object) -> list:
     """Every file a manifest entry names — its frames, then the tables its
     dataset keeps as uploaded — tolerant of any shape."""
     if not isinstance(entry, dict):
@@ -1303,8 +1335,8 @@ def _read_dataset(root: Path, entry: Any) -> dict:
         payload[frame_key] = pd.read_parquet(_frame_path(root, relative))
     for frame_key in _FRAME_KEYS:
         payload.setdefault(frame_key, pd.DataFrame())
-    if (kept := _read_sources(root, entry.get("sources"))) is not None:
-        payload[SOURCE_TABLES_KEY] = kept
+    if (kept := _read_kept(root, entry.get("sources"))) is not None:
+        payload[KEPT_UPLOAD_KEY] = kept
     # Older imports assigned a screen-local row count to this clock when the
     # user mapped no screen onset. The saved mapping identifies those counts.
     schema = (payload.get("schemas") or {}).get("fixations")
@@ -1318,31 +1350,37 @@ def _read_dataset(root: Path, entry: Any) -> dict:
     return payload
 
 
-def _read_sources(root: Path, record: Any) -> SourceTables | None:
-    """The tables a stored dataset keeps as uploaded, from its manifest record.
+def _read_kept(root: Path, record: object) -> KeptUpload | None:
+    """A stored dataset's copy of the files it was added from, by its manifest
+    record (`_write_kept`); the files stay on disk until ✏️ Edit dataset reads
+    them.
 
-    ``None`` for an entry without them, and for one whose files cannot be read:
-    the dataset still restores, and ✏️ Edit dataset re-derives it from its
-    normalized frames, as it does for a dataset stored without them.
+    ``None`` for an entry without a copy, and for one whose record is damaged
+    or whose files are gone (a version that knows nothing of the copy removes
+    them): the dataset still restores, and ✏️ Edit dataset re-derives it from
+    its normalized frames, as it does for a dataset stored without a copy.
     """
-    tables = record.get("tables") if isinstance(record, dict) else None
+    if not isinstance(record, dict):
+        return None
+    tables = record.get("tables")
     if not isinstance(tables, dict) or not tables:
         return None
     try:
-        return SourceTables(
+        kept = KeptUpload(
             {
-                TableKind(kind): SourceTable(
-                    pd.read_parquet(_frame_path(root, table["file"])),
-                    None if table["keep"] is None else frozenset(table["keep"]),
-                    frozenset(table["derived"]),
+                TableKind(kind): table_from_record(
+                    table, _frame_path(root, table["file"])
                 )
                 for kind, table in tables.items()
             },
             aggregate_char_boxes=bool(record.get("aggregate_char_boxes")),
         )
     except Exception as exc:  # any failure costs the copy, never the dataset
-        _LOGGER.warning("Could not read the tables a dataset was added from: %s", exc)
+        _LOGGER.warning("Could not restore the files a dataset was added from: %s", exc)
         return None
+    if not all(t.path is not None and t.path.is_file() for t in kept.tables.values()):
+        return None
+    return kept
 
 
 def _failed(session: MutableMapping[str, Any]) -> dict:

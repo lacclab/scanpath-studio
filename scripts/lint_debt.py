@@ -62,8 +62,8 @@ BASELINE = "ty-baseline.json"
 # code and message.
 LINE_RULES = ("ANN", "FBT", "ARG")
 # Rules a whole function breaks, reported on its `def` line: a function the
-# branch adds meets them. Growing an old function does not oblige the author
-# to split it.
+# branch adds meets them, and so does an old one it grows past a cap. An old
+# function already over a cap may grow without being split first.
 FUNCTION_RULES = ("C901", "PLR0911", "PLR0912", "PLR0913", "PLR0915")
 
 # One ty baseline entry, without its file: the rule and where on its line it
@@ -352,14 +352,16 @@ def stale_entries(
     changed: set[str] | None = None,
 ) -> list[str]:
     """The debt entries that suppress nothing: ``violations`` are the
-    ``(path, code)`` pairs Ruff reports with no debt entries at all."""
+    ``(path, code)`` pairs Ruff reports with no debt entries at all. With
+    ``changed``, only the entries of those files, and of files that no longer
+    exist, are checked."""
     found: dict[str, set[str]] = {}
     for path, code in violations:
         found.setdefault(path, set()).add(code)
     return [
         f"{path}: {rule} no longer fires; delete it from the debt list."
         for path, rules in sorted(debt.items())
-        if changed is None or path in changed
+        if changed is None or path in changed or not (ROOT / path).is_file()
         for rule in rules
         if not any(code.startswith(rule) for code in found.get(path, ()))
     ]
@@ -485,6 +487,13 @@ def renamed_files(base: str) -> dict[str, str]:
     return renames
 
 
+def untracked_files() -> set[str]:
+    """The files a local branch has not added to git yet (none on CI)."""
+    return set(git("ls-files", "-z", "--others", "--exclude-standard").split("\0")) - {
+        ""
+    }
+
+
 def changed_files(base: str) -> set[str]:
     """The files the branch adds or changes since ``base``, by their names now."""
     return set(git("diff", "-M", "-z", "--name-only", base).split("\0")) - {""}
@@ -522,25 +531,22 @@ def parse_diff(diff: str) -> list[tuple[str | None, str | None, dict[int, str]]]
     return files
 
 
-def diff_files(diff: str) -> list[tuple[str | None, str | None]]:
-    """Each file a ``git diff`` covers: its name before and after."""
-    return [(old, new) for old, new, _ in parse_diff(diff)]
-
-
 def added_text(diff: str) -> dict[str, dict[int, str]]:
     """The text of each line a ``git diff -U0`` adds, by file and line number."""
     return {new: added for _, new, added in parse_diff(diff) if new and added}
 
 
-def function_names(source: str) -> dict[int, str]:
-    """Each function's ``def`` line → its qualified name."""
-    names: dict[int, str] = {}
+def _function_nodes(
+    source: str,
+) -> list[tuple[str, ast.FunctionDef | ast.AsyncFunctionDef]]:
+    """Each function in ``source`` with its qualified name, outermost first."""
+    found: list[tuple[str, ast.FunctionDef | ast.AsyncFunctionDef]] = []
 
     def visit(node: ast.AST, prefix: str) -> None:
         for child in ast.iter_child_nodes(node):
             if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 name = f"{prefix}{child.name}"
-                names[child.lineno] = name
+                found.append((name, child))
                 visit(child, f"{name}.")
             elif isinstance(child, ast.ClassDef):
                 visit(child, f"{prefix}{child.name}.")
@@ -548,7 +554,12 @@ def function_names(source: str) -> dict[int, str]:
                 visit(child, prefix)
 
     visit(ast.parse(source), "")
-    return names
+    return found
+
+
+def function_names(source: str) -> dict[int, str]:
+    """Each function's ``def`` line → its qualified name."""
+    return {node.lineno: name for name, node in _function_nodes(source)}
 
 
 def function_bodies(source: str) -> dict[int, str]:
@@ -563,21 +574,14 @@ def function_bodies(source: str) -> dict[int, str]:
 
 def scopes(source: str) -> Callable[[int], str]:
     """Which function a line falls in: its qualified name, or ``<module>``."""
-    spans: list[tuple[int, int, str]] = []
-
-    def visit(node: ast.AST, prefix: str) -> None:
-        for child in ast.iter_child_nodes(node):
-            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                name = f"{prefix}{child.name}"
-                start = min([child.lineno, *(d.lineno for d in child.decorator_list)])
-                spans.append((start, child.end_lineno or child.lineno, name))
-                visit(child, f"{name}.")
-            elif isinstance(child, ast.ClassDef):
-                visit(child, f"{prefix}{child.name}.")
-            else:
-                visit(child, prefix)
-
-    visit(ast.parse(source), "")
+    spans = [
+        (
+            min([node.lineno, *(d.lineno for d in node.decorator_list)]),
+            node.end_lineno or node.lineno,
+            name,
+        )
+        for name, node in _function_nodes(source)
+    ]
 
     def scope(row: int) -> str:
         inside = [(start, name) for start, end, name in spans if start <= row <= end]
@@ -620,12 +624,20 @@ def renamed_functions(
     return renamed
 
 
+#: The missing-return-annotation rules: their message names the function, and
+#: a rename between public and private moves one to another, so a function
+#: holds at most one of them, keyed without its message.
+_RETURN_RULES = ("ANN201", "ANN202", "ANN203", "ANN204", "ANN205", "ANN206")
+
+
 def finding_key(finding: Mapping, scope: str) -> tuple[str, ...]:
     """What makes two findings the same, wherever their line moved: a
     line-rule finding is its function, code and message; a function-rule
     finding is its function and code, so an old function that grew is the
-    same finding."""
+    same finding; a missing return annotation is its function alone."""
     code = finding["code"]
+    if code in _RETURN_RULES:
+        return (scope, "return annotation")
     if code.startswith(FUNCTION_RULES):
         return (scope, code)
     return (scope, code, finding["message"])
@@ -733,48 +745,54 @@ def python_diff(merge_base: str) -> str:
 
 
 def check_new_code(
-    debt: Mapping[str, Iterable[str]], merge_base: str, diff: str
+    debt: Mapping[str, Iterable[str]],
+    merge_base: str,
+    diff: str,
+    base_debt: Mapping[str, Iterable[str]] | None = None,
 ) -> list[str]:
     """New work inside debt-listed files meets the limits the list lets old
-    code off: a finding the debt hides is new where the branch's debt files
-    hold more of it than the base's did. Findings are matched by function,
-    so code that only moves, or a function only renamed, is not new; a copy
-    is."""
+    code off: a finding the debt hides is new where the debt files the diff
+    covers hold more of it than they did at ``merge_base``, read under that
+    base's debt list (``base_debt``, by default ``debt``). Findings are
+    matched by function, so code that only moves, between files too, or a
+    function only renamed, is not new; a copy is."""
     files = parse_diff(diff)
-    touched = sorted(
-        new
-        for _, new, added in files
-        if new in debt and added and (ROOT / new).is_file()
-    )
-    if not touched:
+    if not any(new in debt and added for _, new, added in files):
         return []
-    source_before: dict[str, str] = {}
+    base_debt = debt if base_debt is None else base_debt
+    before: list[tuple[str, ...]] = []
     source_now: dict[str, str] = {}
+    functions_before: dict[str, set[tuple[str, str]]] = {}
     for old, new, _ in files:
-        if old and (text := git_show(merge_base, old)) is not None:
-            source_before[new or old] = text
         if new and (ROOT / new).is_file():
             source_now[new] = (ROOT / new).read_text(encoding="utf-8")
-    renamed = renamed_functions(
-        {path: functions(text) for path, text in source_before.items()},
-        {path: functions(text) for path, text in source_now.items()},
-    )
-    before = []
-    for path, text in source_before.items():
-        if path in debt:
+        text = git_show(merge_base, old) if old else None
+        if text is None:
+            continue
+        functions_before[new or old] = functions(text)
+        rules = base_debt.get(old) or debt.get(new or old, ())
+        if rules:
             scope = scopes(text)
             before += [
                 finding_key(f, scope(f["location"]["row"]))
-                for f in ruff_source(text, path)
-                if hidden_by_debt(f, debt[path])
+                for f in ruff_source(text, old)
+                if hidden_by_debt(f, rules)
             ]
+    renamed = renamed_functions(
+        functions_before,
+        {path: functions(text) for path, text in source_now.items()},
+    )
+    # Every debt file the diff covers, shrunk ones too: a finding a file
+    # still holds must not stay unmatched and excuse a new one elsewhere.
+    heads = sorted(path for path in source_now if path in debt)
+    scope_of = {path: scopes(source_now[path]) for path in heads}
     added = {new: set(rows) for _, new, rows in files if new}
     now = []
-    for finding in ruff_without_debt(touched):
+    for finding in ruff_without_debt(heads):
         path, row = finding["filename"], finding["location"]["row"]
         if not hidden_by_debt(finding, debt.get(path, ())):
             continue  # not hidden by debt: plain `ruff check` reports it
-        name = scopes(source_now[path])(row)
+        name = scope_of[path](row)
         name = renamed.get((path, name), name)
         where = f"{path}:{row}: {finding['code']} {finding['message']}"
         now.append((finding_key(finding, name), where, row in added.get(path, ())))
@@ -892,8 +910,8 @@ def check(base: str | None) -> list[str]:
         return problems + stale_entries(debt, violations)
     merge_base = git("merge-base", "HEAD", base).strip()
     renames = renamed_files(merge_base)
-    changed = changed_files(merge_base)
-    problems += stale_entries(debt, violations, changed)
+    changed = changed_files(merge_base) | untracked_files()
+    problems += stale_entries(debt, violations, changed | set(renames.values()))
     base_tool = tool_table(git("show", f"{merge_base}:pyproject.toml"))
     problems += widened(tool, base_tool, renames)
     problems += check_baseline_growth(
@@ -903,7 +921,9 @@ def check(base: str | None) -> list[str]:
         changes_code=changes_python(changed | set(renames.values())),
     )
     diff = python_diff(merge_base)
-    problems += check_new_code(debt, merge_base, diff)
+    problems += check_new_code(
+        debt, merge_base, diff, debt_entries(lint_table(base_tool))
+    )
     problems += check_suppressions(diff)
     return problems
 

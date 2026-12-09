@@ -13,6 +13,8 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+import pytest
+
 _SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "lint_debt.py"
 _SPEC = importlib.util.spec_from_file_location("lint_debt", _SCRIPT)
 assert _SPEC is not None and _SPEC.loader is not None
@@ -217,11 +219,10 @@ def test_function_names_are_qualified():
     assert lint_debt.function_names(source) == {1: "f", 2: "f.inner", 6: "C.m"}
 
 
-def _finding(code: str, row: int, path: str = "a.py") -> dict:
-    return {"filename": path, "code": code, "message": "m", "location": {"row": row}}
-
-
-def test_a_stale_entry_fails_only_in_a_file_the_branch_changes():
+def test_a_stale_entry_fails_only_in_a_file_the_branch_changes(tmp_path, monkeypatch):
+    for name in ("a.py", "b.py"):
+        (tmp_path / name).write_text("", encoding="utf-8")
+    monkeypatch.setattr(lint_debt, "ROOT", tmp_path)
     debt = {"a.py": ["ANN"], "b.py": ["ANN"]}
     assert lint_debt.stale_entries(debt, [], {"b.py"}) == [
         "b.py: ANN no longer fires; delete it from the debt list."
@@ -333,26 +334,6 @@ def test_a_ban_may_be_added_but_not_lifted():
     assert lint_debt.unread_changes(banned("a.b"), banned("a.b", "c.d")) == [
         "Ruff no longer bans c.d."
     ]
-
-
-_MOVE = """\
-diff --git a/pkg/a.py b/pkg/a.py
---- a/pkg/a.py
-+++ b/pkg/a.py
-@@ -3,3 +2,0 @@
--def f(
--    df,
--    fig,
-diff --git a/pkg/b.py b/pkg/b.py
---- a/pkg/b.py
-+++ b/pkg/b.py
-@@ -1,0 +1,5 @@
-+def f(
-+    df,
-+    fig,
-+    df,
-+    extra,
-"""
 
 
 def _finding(code: str, row: int, message: str = "m", path: str = "a.py") -> dict:
@@ -499,3 +480,145 @@ def test_renamed_and_changed_files_keep_their_names_as_written(tmp_path, monkeyp
     monkeypatch.setattr(lint_debt, "ROOT", tmp_path)
     assert lint_debt.renamed_files(base) == {"a b.py": "café.py"}
     assert lint_debt.changed_files(base) == {"a b.py", "ñ.py"}
+
+
+def _fake_ruff(source: str, path: str) -> list[dict]:
+    """The findings the debt check reads, from a few lines of AST: each
+    unannotated argument (ANN001) and missing return annotation (ANN201 or
+    ANN202). The check's glue is under test here, not Ruff's rules, and the
+    test job installs no Ruff."""
+    import ast
+
+    findings = []
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, ast.FunctionDef):
+            continue
+        for arg in node.args.args:
+            if arg.annotation is None and arg.arg != "self":
+                findings.append(
+                    {
+                        "filename": path,
+                        "code": "ANN001",
+                        "message": "Missing type annotation for function "
+                        f"argument `{arg.arg}`",
+                        "location": {"row": arg.lineno},
+                    }
+                )
+        if node.returns is None:
+            private = node.name.startswith("_")
+            findings.append(
+                {
+                    "filename": path,
+                    "code": "ANN202" if private else "ANN201",
+                    "message": "Missing return type annotation for "
+                    f"{'private' if private else 'public'} function `{node.name}`",
+                    "location": {"row": node.lineno},
+                }
+            )
+    return findings
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
+    """A git repository the debt check reads as its own, with Ruff stood in
+    for by `_fake_ruff`; ``repo(files)`` commits ``files`` and returns the
+    commit."""
+    import subprocess
+
+    def run(*args: str) -> str:
+        return subprocess.run(
+            ["git", *args], cwd=tmp_path, check=True, capture_output=True, text=True
+        ).stdout
+
+    run("init", "-q", "-b", "main")
+    run("config", "user.email", "t@example.com")
+    run("config", "user.name", "t")
+    monkeypatch.setattr(lint_debt, "ROOT", tmp_path)
+    monkeypatch.setattr(lint_debt, "ruff_source", _fake_ruff)
+    monkeypatch.setattr(
+        lint_debt,
+        "ruff_without_debt",
+        lambda paths: [
+            f
+            for path in paths
+            for f in _fake_ruff((tmp_path / path).read_text(encoding="utf-8"), path)
+        ],
+    )
+
+    def write(files: dict[str, str | None], *, commit: bool = True) -> str:
+        for name, text in files.items():
+            if text is None:
+                run("rm", "-q", name)
+            else:
+                (tmp_path / name).write_text(text, encoding="utf-8")
+                run("add", name)
+        if commit:
+            run("commit", "-q", "-m", "c")
+        return run("rev-parse", "HEAD").strip()
+
+    return write
+
+
+def _new_code(debt: dict[str, list[str]], base: str, base_debt=None) -> list[str]:
+    diff = lint_debt.python_diff(base)
+    return lint_debt.check_new_code(debt, base, diff, base_debt)
+
+
+_RENDER = "def render(figure):\n    return figure\n"
+_OTHER = "def other(x: int) -> int:\n    return x\n"
+
+
+def test_new_code_in_a_debt_file_is_flagged_and_a_pure_rename_is_not(repo):
+    debt = {"a.py": ["ANN"]}
+    base = repo({"a.py": _RENDER + "\n\n" + _OTHER})
+    repo(
+        {"a.py": _RENDER + "\n\n" + _OTHER + "\n\ndef added(df):\n    pass\n"},
+        commit=False,
+    )
+    found = _new_code(debt, base)
+    assert found[0] == (
+        "New code in files on the debt list breaks the limits the list "
+        "exempts only old code from:"
+    )
+    assert sorted(found[1:]) == [
+        "  a.py:9: ANN001 Missing type annotation for function argument `df`",
+        "  a.py:9: ANN201 Missing return type annotation for public function `added`",
+    ]
+    # A pure rename keeps its findings, the return annotation's included,
+    # whose message names the function, and across public and private.
+    repo({"a.py": _RENDER.replace("render", "_draw") + "\n\n" + _OTHER}, commit=False)
+    assert _new_code(debt, base) == []
+
+
+def test_a_debt_file_that_only_shrinks_excuses_nothing_elsewhere(repo):
+    debt = {"a.py": ["ANN"], "b.py": ["ANN"]}
+    base = repo({"a.py": _OTHER, "b.py": "\n" + _RENDER})
+    # `b.py` loses a blank line and `a.py` gains a `render(figure)` of its own:
+    # b's still holds its findings, so a's is new.
+    repo({"a.py": _OTHER + "\n\n" + _RENDER, "b.py": _RENDER}, commit=False)
+    assert sorted(line.strip() for line in _new_code(debt, base)[1:]) == [
+        "a.py:5: ANN001 Missing type annotation for function argument `figure`",
+        "a.py:5: ANN201 Missing return type annotation for public function `render`",
+    ]
+    # Moved from one debt file to the other: not new.
+    repo({"a.py": _OTHER + "\n\n" + _RENDER, "b.py": "\n"}, commit=False)
+    assert _new_code(debt, base) == []
+
+
+def test_code_moved_out_of_a_deleted_debt_file_is_not_new(repo):
+    base = repo({"a.py": _OTHER, "gone.py": _RENDER})
+    repo({"a.py": _OTHER + "\n\n" + _RENDER, "gone.py": None}, commit=False)
+    # The deleted file's entry leaves the list with it; its findings count by
+    # the base's list.
+    assert (
+        _new_code({"a.py": ["ANN"]}, base, {"a.py": ["ANN"], "gone.py": ["ANN"]}) == []
+    )
+
+
+def test_a_debt_entry_for_a_file_that_no_longer_exists_is_stale(repo):
+    repo({"a.py": _RENDER})
+    debt = {"a.py": ["ANN"], "moved_away.py": ["ANN"]}
+    violations = [("a.py", "ANN001")]
+    assert lint_debt.stale_entries(debt, violations, changed=set()) == [
+        "moved_away.py: ANN no longer fires; delete it from the debt list."
+    ]

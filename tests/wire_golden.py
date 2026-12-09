@@ -123,12 +123,13 @@ def _off_default(default: Any, bounds: tuple) -> Any:
 def maximal_link_state() -> dict[str, Any]:
     """The defaults, with every linkable switch flipped and every bounded
     number moved off its default (inside its bounds)."""
-    from scanpath_studio import controls, url_state
+    from scanpath_studio import controls
+    from scanpath_studio.settings_kinds import BOUNDS
 
     state = dict(controls._VIZ_WIDGET_DEFAULTS)
     for key in sk.SHARE_TOGGLE_PARAMS.values():
         state[key] = not bool(state.get(key, False))
-    for key, bounds in url_state._URL_BOUNDED.items():
+    for key, bounds in BOUNDS.items():
         if key in state and isinstance(state[key], (int, float)) and len(bounds) == 2:
             state[key] = _off_default(state[key], bounds)
     for key in (

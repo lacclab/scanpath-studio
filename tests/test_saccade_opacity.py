@@ -123,7 +123,7 @@ def test_the_rail_row_drives_the_figure():
 def test_api_cli_rail_and_saved_file_support_the_same_opacity_interval(opacity):
     from scanpath_studio import api, cli
     from scanpath_studio.figure_fields import MARK_OPACITIES
-    from scanpath_studio.url_state import _URL_BOUNDED
+    from scanpath_studio.settings_kinds import BOUNDS
     from tests.test_plot_config_restore import _restore_app, _run
 
     both = {name: opacity for name in MARK_OPACITIES}
@@ -138,7 +138,7 @@ def test_api_cli_rail_and_saved_file_support_the_same_opacity_interval(opacity):
     for name in MARK_OPACITIES:
         key = f"global_{name}"
         assert getattr(args, name) == state[key] == opacity
-        assert _URL_BOUNDED[key] == (0.0, 1.0)
+        assert BOUNDS[key] == (0.0, 1.0)
         assert rail.slider(key=editor_key(rail, key)).value == opacity
     figure = api.plot_scanpath(*_frames(), **both)
     assert set(_saccade_opacities(figure).values()) == {opacity}

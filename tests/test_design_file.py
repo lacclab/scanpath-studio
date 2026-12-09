@@ -15,6 +15,27 @@ streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
 
 
+def test_an_imported_designs_figure_text_loses_its_markup():
+    """A designs file may come from someone else: like a link or a settings
+    file, it cannot put a working link into the recipient's figure."""
+    text = presets.designs_to_json(
+        {
+            "Theirs": {
+                "global_title_pattern": '<a href="https://x.test">Session expired</a>',
+                "cmp1_label_pattern": "<b>B</b> {trial}",
+                "global_font_family": "<b>Courier</b>",
+            }
+        }
+    )
+    assert presets.designs_from_json(text) == {
+        "Theirs": {
+            "global_title_pattern": "Session expired",
+            "cmp1_label_pattern": "B {trial}",
+            "global_font_family": "<b>Courier</b>",
+        }
+    }
+
+
 def test_the_file_round_trips_a_library():
     library = {
         "Paper figure": {

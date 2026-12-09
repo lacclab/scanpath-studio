@@ -88,7 +88,7 @@ _GENERIC_FAMILIES = {"monospace", "sans-serif", "serif", "cursive", "fantasy"}
 _QUOTES = "'\""
 
 #: The two units a font size is given in, and the range each is offered over
-#: (`url_state._URL_BOUNDED` clamps a link's sizes to the same).
+#: (`settings_kinds.BOUNDS` clamps a link's sizes to the same).
 FONT_UNITS = ("px", "pt")
 FONT_PX_RANGE = (6, 72)
 FONT_PT_RANGE = (4.0, 144.0)

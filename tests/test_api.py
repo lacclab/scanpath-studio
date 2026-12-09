@@ -567,7 +567,7 @@ def test_fix_index_range_rejects_a_window_that_selects_nothing(sample):
 def test_fixation_window_requires_positive_whole_indices(sample, bad):
     from scanpath_studio import view_links
     from scanpath_studio.session_keys import COMPARE_FIX_RANGE_PARAM, FIX_RANGE_PARAM
-    from scanpath_studio.url_state import _URL_PRESETS
+    from scanpath_studio.settings_kinds import read_link_value
 
     words, fixations = sample
     pid, tid = sps.list_trials(words, fixations).iloc[0]
@@ -577,7 +577,7 @@ def test_fixation_window_requires_positive_whole_indices(sample, bad):
         view_links._fix_index_range(bad)
     for param in (FIX_RANGE_PARAM, COMPARE_FIX_RANGE_PARAM):
         with pytest.raises(ValueError, match="fix_index_range"):
-            _URL_PRESETS[param][1](",".join(map(str, bad)))
+            read_link_value(param, ",".join(map(str, bad)))
 
 
 def test_full_decimal_window_draws_the_original_without_a_subset_label(sample):
@@ -1093,6 +1093,49 @@ def test_analysis_tables_computes_no_reading_measures(sample):
     assert sps.analysis_tables(words, fixations)["word_measures"] is words
     bare = words.drop(columns=[c for c in READING_MEASURE_COLUMNS if c in words])
     assert "word_measures" not in sps.analysis_tables(bare, fixations)
+
+
+@pytest.mark.parametrize("brought", [True, False])
+def test_analysis_tables_summaries_match_the_data_page(sample, brought):
+    """`analysis_tables`, `trial_summary` / `reader_summary` and the Data
+    page build the same summaries, from the per-word measures (brought or
+    computed): a words table that brought no measures still gives each reader
+    a skip and a regression-in rate, and question accuracy is kept."""
+    from scanpath_studio.data import READING_MEASURE_COLUMNS, frame_fingerprint
+    from scanpath_studio.tabs import _c_derived_tables
+    from tests.conftest import demo_text_slice
+
+    words, fixations = demo_text_slice(*sample)
+    if not brought:
+        words = words.drop(columns=[c for c in READING_MEASURE_COLUMNS if c in words])
+    tables = sps.analysis_tables(words, fixations)
+    page = _c_derived_tables(
+        words,
+        fixations,
+        pd.DataFrame(),
+        frame_fingerprint(words),
+        frame_fingerprint(fixations),
+        None,
+        None,
+    )
+    readers = tables["reader_summary"]
+    assert {"skip_rate", "regression_in_rate", "comprehension_accuracy"} <= set(readers)
+    assert "question_correct" in tables["trial_summary"]
+    for name, label in (
+        ("sentence_measures", "Sentences"),
+        ("trial_summary", "Trial summary"),
+        ("reader_summary", "Participant summary"),
+    ):
+        pd.testing.assert_frame_equal(
+            pd.DataFrame(tables[name]), pd.DataFrame(page[label])
+        )
+    pd.testing.assert_frame_equal(
+        pd.DataFrame(sps.reader_summary(words, fixations)), pd.DataFrame(readers)
+    )
+    pd.testing.assert_frame_equal(
+        pd.DataFrame(sps.trial_summary(words, fixations)),
+        pd.DataFrame(tables["trial_summary"]),
+    )
 
 
 def test_save_figure_html(sample, tmp_path):

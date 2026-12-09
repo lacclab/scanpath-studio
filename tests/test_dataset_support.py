@@ -191,6 +191,24 @@ def test_read_tables_same_name_in_different_folders(tmp_path):
     assert sorted(df["source_file"].unique()) == ["r1/fix", "r2/fix"]
 
 
+def test_read_tables_labels_a_path_as_its_str(tmp_path):
+    files = []
+    for reader in ("r1", "r2"):
+        (tmp_path / reader).mkdir()
+        _write_fix_csv(tmp_path / reader / "fix.csv", "p", "t")
+        files.append(tmp_path / reader / "fix.csv")
+    as_str = data_module.read_tables([str(f) for f in files])
+    as_path = data_module.read_tables(files)
+    assert sorted(as_path["source_file"].unique()) == ["r1/fix", "r2/fix"]
+    assert as_path["source_file"].tolist() == as_str["source_file"].tolist()
+
+
+def test_table_input_label_keeps_an_upload_name():
+    upload = _NamedBytesIO(b"x\n1\n", "fix.csv")
+    assert data_module.table_input_label(upload) == "fix.csv"
+    assert data_module.table_input_label(Path("r1/fix.csv")) == "r1/fix.csv"
+
+
 def test_read_table_zip_mixed_formats_concatenates():
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as zf:

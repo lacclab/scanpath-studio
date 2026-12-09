@@ -1710,15 +1710,15 @@ def _restorable_session(stored: Any, *, designs_schema: object = None) -> dict:
     Only keys this module writes are restored — the durable settings and the
     column mapping — so a hand-edited or foreign manifest cannot seed arbitrary
     session state. Each value is held to its widget's rules by
-    ``url_state.sanitize_session_value`` (clamped into range, or dropped): a
+    ``settings_kinds.sanitize_session_value`` (clamped into range, or dropped): a
     restored value is seeded before its widget renders, exactly like a deep link,
     so an opacity of 7 or a colour of ``"zzz"`` would stop the app on every launch.
     Dropping it costs the user that one setting. Imported here, not at the top,
-    because ``url_state`` pulls in Streamlit and the cache CLI must not.
+    because ``settings_kinds`` pulls in Streamlit and the cache CLI must not.
     The design library is read as a designs file of ``designs_schema``, the
     current one when the manifest names none.
     """
-    from .url_state import sanitize_session_value
+    from .settings_kinds import sanitize_session_value
 
     clean = {}
     # Renamed keys move to their new names before the allow-list sees them.

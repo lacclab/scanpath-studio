@@ -468,10 +468,10 @@ class TestSaccadeDirectionMode:
 class TestDeepLinkAndCli:
     def test_palette_url_param_expands_to_colours(self):
         from scanpath_studio.presets import palette_state
-        from scanpath_studio.url_state import _URL_PRESETS
+        from scanpath_studio.settings_kinds import LINK_PARAMS
 
         for key in ("palette", "fixation_color", "fixation_symbol"):
-            assert key in _URL_PRESETS, f"{key} is not deep-linkable"
+            assert key in LINK_PARAMS, f"{key} is not deep-linkable"
         assert palette_state("High contrast")["global_saccade_color"] == "#cc0000"
 
     def test_cli_exposes_the_new_flags(self):

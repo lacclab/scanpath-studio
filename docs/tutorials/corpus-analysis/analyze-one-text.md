@@ -20,6 +20,12 @@ description: "Compare how participants read the words of one text using the read
    reading measure with a feature in the Words table, such as surprisal.
 5. [Download the table and recipe](index.md#keep-the-result).
 
+When participants saw different words under the same word IDs, for example
+answers shown in a different order for each participant, a **Word version**
+menu appears. The views combine only participants who saw the same words.
+They start with the version that most readings saw. Choose another version
+to view the other participants.
+
 If your data has no mapped **Text ID**, open **Texts** to inspect a
 single reading by its trial ID. To compare several readings, map the Words
 column that identifies the same passage across participants. If the page

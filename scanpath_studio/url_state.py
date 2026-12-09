@@ -11,9 +11,8 @@ from __future__ import annotations
 import json
 import math
 import re
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
-from functools import partial
 
 import pandas as pd
 import streamlit as st
@@ -51,8 +50,6 @@ from .code_snippet import (
 )
 from .column_names import (
     is_multipleye_entry,
-    json_field_list,
-    split_field_list,
 )
 from .constants import (
     _VIEW_DATA,
@@ -77,9 +74,7 @@ from .constants import (
     upload_identity,
 )
 from .controls import (
-    _ALIGN_OPTIONS,
     _AUTO_REPLAY_FIXATIONS,
-    BG_CHOICES,
     claim_mapping,
     clear_replay_layer_restore,
     color_field_options,
@@ -91,48 +86,22 @@ from .data import share_dataset_fingerprint
 from .dataset_identity import dataset_share_id, resolve_dataset_reference
 from .documents import DocumentError
 from .experimental_setup import format_provenance_param, parse_provenance_param
-from .export import PRINT_DPI_BOUNDS, PRINT_WIDTH_BOUNDS
-from .figure_fields import FIELDS, MARK_OPACITIES, STYLE_KEY_FIELDS, Choice
-from .figure_fields import bounds as field_bounds
-from .figure_fields import choice as field_choice
-from .figure_fields import limits as field_limits
-from .figure_fields import parse_text as parse_field_text
 from .figure_style import (
     BACKGROUND_PRESETS,
-    CAPTION_FONT_SIZE_BOUNDS,
-    COLORBAR_LENGTH_BOUNDS,
-    COLORBAR_THICKNESS_BOUNDS,
     COLORSCALES,
-    CROP_MARGIN_BOUNDS,
     CUSTOM_PALETTE,
     FIXATION_DURATION_FLAGS,
     FIXATION_FLAG_CATEGORIES,
     FIXATION_FLAG_MARKERS,
     FIXATION_FLAG_MODES,
-    FIXATION_FLAG_THRESHOLD_BOUNDS,
-    FIXATION_OUTLINE_WIDTH_BOUNDS,
     FIXATION_SYMBOLS,
-    GRID_FONT_SIZE_BOUNDS,
-    HEATMAP_OPACITY_BOUNDS,
-    HEATMAP_SIGMA_BOUNDS,
-    LEGEND_ARRANGEMENTS,
     LEGEND_KIND_LABELS,
-    MARKER_DURATION_BOUNDS,
     MARKER_SIZE_SCALES,
     NO_SACCADE_TYPES,
-    ORDER_FONT_SIZE_BOUNDS,
     PALETTES,
-    SACCADE_ARROW_SIZE_BOUNDS,
     SACCADE_CLASS_EDITABLE,
     SACCADE_CLASS_ORDER,
-    SACCADE_COLOR_MODES,
-    SACCADE_DASH_OPTIONS,
-    SACCADE_WIDTH_BOUNDS,
-    SNAP_POSITION_BOUNDS,
-    STIMULUS_IMAGE_OFFSET_BOUNDS,
-    TITLE_FONT_SIZE_BOUNDS,
     UNIFORM_COLOR_FIELD,
-    canonical_legend_position,
 )
 from .icons import ICONS, md_literal
 from .link_fields import LINK_FIELDS
@@ -152,7 +121,6 @@ from .session_keys import (
     COMPARE_STIMULUS_PARAM,
     COMPARE_STYLE_PARAMS,
     DATA_SOURCE_CHOICE,
-    DESIGN_COLOR_PARAMS,
     EXPORT_PARAMS,
     FIX_RANGE_ALL_TRIALS_PARAM,
     FIX_RANGE_PARAM,
@@ -179,19 +147,12 @@ from .session_keys import (
     SETUP_PARAMS,
     SETUP_PROVENANCE_PARAM,
     SETUP_PROVENANCE_STATE_KEY,
-    SHARE_FLOAT_PARAMS,
-    SHARE_FLOAT_RANGE_PARAMS,
-    SHARE_INT_PARAMS,
-    SHARE_INT_RANGE_PARAMS,
-    SHARE_TOGGLE_PARAMS,
-    SHARE_VALUE_PARAMS,
     SINGLE_ANIMATE,
     SINGLE_COMPARE_FIX_RANGE,
     SINGLE_COMPARE_SCREEN_ID,
     SINGLE_COMPARE_TOGGLE,
     SINGLE_FIX_RANGE,
     SINGLE_FIX_RANGE_ALL_TRIALS,
-    compare_style_params,
 )
 from .settings_document import (
     LAYER_STATE_KEYS,
@@ -200,6 +161,25 @@ from .settings_document import (
     has_plot_section,
     read_document,
     uses_released_sections,
+)
+from .settings_kinds import (
+    BOUNDS,
+    HEX_COLOR,
+    LINK_PARAMS,
+    SETTINGS,
+    Bounded,
+    Choice,
+    Color,
+    Toggle,
+    clamp,
+    coerce_bool,
+    legend_size,
+    parse_fixation_window,
+    parse_playback_speed,
+    read_link_value,
+    read_text,
+    sanitize_session_value,
+    strip_markup,
 )
 from .trial_picker import (
     reading_key,
@@ -219,185 +199,8 @@ from .widget_model import edit_model
 _SELECTION_PREFIXES = ("single",)
 
 
-#: The spellings a link's on/off param is read as, case-insensitively. Share
-#: writes ``1`` / ``0``; the rest are the obvious hand-typed synonyms. Anything
-#: else raises, so ``?show_heatmap=maybe`` is reported, not read as on.
-_LINK_TRUE = frozenset({"1", "true", "yes", "on"})
-_LINK_FALSE = frozenset({"0", "false", "no", "off"})
-
-#: The longest figure text (title, caption, Illustration label, legend label) a
-#: link may carry, and the longest value any other param may. Far beyond
-#: anything a figure shows; a longer value is a mangled or hostile link.
-_MAX_LINK_TEXT_CHARS = 500
-_MAX_LINK_VALUE_CHARS = 2000
-
 #: How much of a rejected value the reader's notice echoes back.
 _NOTICE_VALUE_CHARS = 80
-
-
-def _coerce_bool(v) -> bool:
-    text = str(v).strip().lower()
-    if text in _LINK_TRUE:
-        return True
-    if text in _LINK_FALSE:
-        return False
-    raise ValueError(f"not an on/off value: {v!r}")
-
-
-def _parse_finite_float(v) -> float:
-    """A number, raising on ``nan``, ``inf`` and anything that overflows to it
-    (``1e309``) — no widget or figure can hold one."""
-    number = float(str(v).strip())
-    if not math.isfinite(number):
-        raise ValueError(f"not a finite number: {v!r}")
-    return number
-
-
-def _parse_int(v) -> int:
-    """A whole number; ``12.0`` reads as 12, ``12.5`` and non-finite values raise."""
-    number = _parse_finite_float(v)
-    if not number.is_integer():
-        raise ValueError(f"not a whole number: {v!r}")
-    return int(number)
-
-
-def _parse_pair(v, parse) -> tuple:
-    parts = str(v).split(",")
-    if len(parts) != 2:
-        raise ValueError(f"not a lo,hi pair: {v!r}")
-    a, b = (parse(x) for x in parts)
-    return (min(a, b), max(a, b))
-
-
-def _parse_int_range(v) -> tuple:
-    return _parse_pair(v, lambda x: int(_parse_finite_float(x)))
-
-
-def _parse_fixation_window(value: str) -> tuple[int, int]:
-    from .figure_fields import fixation_window
-
-    # Released links accept either order for the two positive endpoints.
-    return fixation_window(value.split(","), order_bounds=True)
-
-
-def _parse_float_range(v) -> tuple:
-    return _parse_pair(v, _parse_finite_float)
-
-
-def _parse_saccade_classes(v) -> list[str]:
-    """The saccade reading-class filter carried by a Share link.
-
-    Comma-separated class names (``regression,return_sweep``). An unknown name
-    raises, so a link written against a build with different classes surfaces the
-    reader's "Ignored the link's invalid …" warning instead of quietly showing a figure
-    with the wrong saccades in it. The result is ordered by
-    ``SACCADE_CLASS_ORDER`` to match what the multiselect writes.
-    """
-    names = [part.strip() for part in str(v).split(",") if part.strip()]
-    if names == [NO_SACCADE_TYPES]:
-        return names
-    unknown = [n for n in names if n not in SACCADE_CLASS_ORDER]
-    if unknown:
-        raise ValueError(f"unknown saccade class: {', '.join(unknown)}")
-    return [cls for cls in SACCADE_CLASS_ORDER if cls in set(names)]
-
-
-#: The exact option spellings the two compare `st.segmented_control`s hold.
-#: A segmented control raises when session state carries a value outside its
-#: options, so a link's spelling has to be checked before it is seeded.
-_COMPARE_LAYOUT_OPTIONS = ("Overlay", "Side by side", "Stacked")
-_COMPARE_STIMULUS_OPTIONS = ("Both", "A", "B")
-
-
-def _parse_choice(value, options: tuple[str, ...], what: str) -> str:
-    """Match ``value`` case-insensitively against a closed vocabulary.
-
-    Raising (rather than falling back to the default) is what turns a mangled
-    link into the reader's "Ignored the link's invalid …" warning instead of a wedged
-    widget — the same contract `_parse_align_algorithm` follows. Hyphens are
-    accepted for the layout so the CLI's `--compare-layout side-by-side` and the
-    link agree on one spelling.
-    """
-    name = str(value).strip().replace("-", " ")
-    for option in options:
-        if option.lower() == name.lower():
-            return option
-    raise ValueError(f"unknown {what} {str(value)!r}")
-
-
-def _parse_compare_layout(v) -> str:
-    return _parse_choice(v, _COMPARE_LAYOUT_OPTIONS, "compare layout")
-
-
-def _parse_compare_stimulus(v) -> str:
-    return _parse_choice(v, _COMPARE_STIMULUS_OPTIONS, "compare stimulus source")
-
-
-def _parse_marker_size_scale(v) -> str:
-    return _parse_choice(
-        v, field_choice("marker_size_scale").values, "marker size scale"
-    )
-
-
-#: The one colour spelling every `st.color_picker` holds and every figure
-#: builder accepts. The saved-config reader and the deep link both check
-#: colours against it.
-_HEX_COLOR = re.compile(r"#[0-9A-Fa-f]{6}")
-
-
-def _parse_hex_color(v) -> str:
-    """A colour param → ``#rrggbb``, raising on anything else.
-
-    A colour reaches Plotly straight from session state on the render path, so
-    ``?order_font_color=zzz`` would raise inside the figure builder — before
-    the picker that would have coerced it ever renders. Raising here instead
-    turns a mangled link into the reader's "Ignored the link's invalid …" warning.
-    """
-    text = str(v).strip()
-    if not _HEX_COLOR.fullmatch(text):
-        raise ValueError(f"not a #rrggbb color: {text!r}")
-    return text
-
-
-#: A markup tag: `<` + a letter (or `/` + a letter) up to the next `>`. Plotly
-#: draws a small HTML subset in a figure's title and caption, and `<a href>` in
-#: it is a working link. Requiring a letter after `<` keeps a literal `<->` or
-#: `a < b` in a title intact.
-_MARKUP_TAG = re.compile(
-    r"</?(?:a|b|br|em|i|s|sub|sup|span|strong|u|img|iframe|script|style|svg)"
-    r"(?=[\s/>])[^<>]*>",
-    re.IGNORECASE,
-)
-
-
-def _strip_markup(v) -> str:
-    """Remove active HTML tags from imported labels, preserving linguistic tags.
-
-    For figure text that arrives from someone else — a share link, a saved
-    config — which must not be able to put a clickable link to anywhere in the
-    recipient's figure (``?title_pattern=<a href="…">Session expired</a>``).
-    What a user types into the box themselves is theirs and is left alone. It
-    repeats until nothing changes, so a tag split around another
-    (``<<b>a href=…>``) cannot reassemble itself.
-    """
-    text = str(v)
-    while True:
-        stripped = _MARKUP_TAG.sub("", text)
-        if stripped == text:
-            return text
-        text = stripped
-
-
-def _parse_figure_text(v) -> str:
-    """Figure text from a link: at most `_MAX_LINK_TEXT_CHARS`, markup stripped.
-
-    A longer value raises, so a 20,000-character title becomes the reader's
-    "Ignored the link's invalid …" notice instead of text drawn across the plot.
-    """
-    text = str(v)
-    if len(text) > _MAX_LINK_TEXT_CHARS:
-        raise ValueError(f"longer than {_MAX_LINK_TEXT_CHARS} characters")
-    return _strip_markup(text)
 
 
 _COMPARE_ESCAPE = re.compile(r"\\([\\:])")
@@ -431,169 +234,31 @@ def parse_compare_value(raw) -> tuple[str, str] | None:
     return None
 
 
-def _parse_playback_speed(v) -> float:
-    """A replay speed → the ⚙ Playback slider's own option.
-
-    It is an `st.select_slider`, which raises on a value outside its options,
-    so ``?playback_speed=3.3`` is rejected here (the "Ignored the link's invalid …"
-    warning) rather than wedging the popover. The options belong to `tabs`,
-    which imports this module — hence the import at call time.
-    """
-    from scanpath_studio.tabs import _ANIM_SPEED_OPTIONS
-
-    speed = float(v)
-    for option in _ANIM_SPEED_OPTIONS:
-        if math.isclose(speed, option):
-            return option
-    raise ValueError(f"not a playback speed the slider offers: {v!r}")
-
-
-# Export → Current figure's Width and DPI boxes take
-# `PRINT_WIDTH_BOUNDS` / `PRINT_DPI_BOUNDS` (from export, shared by every surface).
-
-
-def _parse_print_unit(v) -> str:
-    """``mm`` or ``in``, the Width box's two units."""
-    return _parse_choice(str(v).strip().lower(), ("mm", "in"), "width unit")
-
-
-def _parse_fixclass_mode(v) -> str:
-    return _parse_choice(v, tuple(FIXATION_FLAG_MODES), "fixation-flag mode")
-
-
-def _parse_fixclass_symbol(v) -> str:
-    name = str(v).strip()
-    if name not in FIXATION_FLAG_MARKERS:
-        raise ValueError(f"unknown fixation-flag marker {name!r}")
-    return name
-
-
-def _parse_saccade_style_label(v) -> str:
-    """A per-scanpath line style → the selectbox's own label.
-
-    Not `_parse_choice`, which reads a hyphen as a space for the compare layout's
-    sake and so could never match *Dash-dot*."""
-    name = str(v).strip()
-    for option in SACCADE_DASH_OPTIONS:
-        if option.lower() == name.lower():
-            return option
-    raise ValueError(f"unknown line style {name!r}")
-
-
-def _parse_heatmap_style(value) -> str:
-    """A heatmap style: Word boxes or Smoothed, spelt exactly."""
-    if value not in field_choice("heatmap_style").values:
-        raise ValueError(f"not one of the widget's options: {value!r}")
-    return value
-
-
-def _parse_colorbar_orientation(v) -> str:
-    """Either colour bar's orientation (both bars take the same ones)."""
-    return _parse_choice(
-        v, field_choice("fixation_colorbar_orientation").values, "color bar orientation"
-    )
-
-
-def _parse_align_algorithm(v) -> str:
-    """Drift-correction algorithm name → the picker's exact spelling.
-
-    The widget stores ``"Off"`` or a title-cased algorithm (``"Warp"``), and the
-    selectbox raises if session state holds anything else — so an unknown name
-    must be rejected here (the caller turns a ``ValueError`` into the "Ignored
-    bad URL param" warning) rather than wedging the rail. Matching is
-    case-insensitive, as ``cli.render --drift-correction`` is.
-    """
-    name = str(v).strip()
-    for option in _ALIGN_OPTIONS:
-        if option.lower() == name.lower():
-            return option
-    raise ValueError(f"unknown drift-correction algorithm {name!r}")
-
-
-# --- Share-link parameter groups -------------------------------------------
-# The Share link round-trips the rail's figure settings — the layers, colours,
-# sizes, fixation flags, colour bars and labels, plus the font family, line
-# spacing and background — and the replay speed. It also carries the
-# recording setup (canvas, base font size, monitor mm, viewing distance, DPI,
-# the point-size font) and Compare's per-scanpath `cmp{idx}_*` styles, as
-# `cmp_a_*` / `cmp_b_*`. Those two groups (`session_keys.SETUP_PARAMS` /
-# `COMPARE_STYLE_PARAMS`) are written only
-# when they differ from what the recipient would resolve anyway — see
-# `_link_defaults`. Each group maps a short URL key → the session_state key it
-# reads/writes.
-# `_build_share_query` (write) and `_apply_url_preset` (read) both iterate these,
-# so the two sides can't drift. Data-dependent fields (color ranges, highlight
-# column, axis/color-by fields) self-heal on load via the rail's _drop_stale,
-# so a link opened on a different trial degrades gracefully; an explicit colour
-# range is the sender's endpoints and is kept as given (`_explicit_pair`).
-#
-# The per-scanpath styles are spelled per side: `cmp_a_<field>` is the first
-# scanpath's `cmp0_<field>`, `cmp_b_<field>` the second's `cmp1_<field>`.
-# The finer design choices — link param → (session key, bounds). The param
-# is the key without `global_`; the settings file's `design`
-# section keeps them under the same names. Bounds `None` is a switch, "color" a
-# colour; an int pair is a whole number.
-_DESIGN_PARAMS = {
-    "heatmap_opacity_auto": ("global_heatmap_opacity_auto", None),
-    "heatmap_opacity": ("global_heatmap_opacity", HEATMAP_OPACITY_BOUNDS),
-    "title_font_size": ("global_title_font_size", TITLE_FONT_SIZE_BOUNDS),
-    "caption_font_size": ("global_caption_font_size", CAPTION_FONT_SIZE_BOUNDS),
-    "caption_color": ("global_caption_color", "color"),
-    "show_plot_frame": ("global_show_plot_frame", None),
-    "show_credit": ("global_show_credit", None),
-    "plot_frame_color": ("global_plot_frame_color", "color"),
-    "saccade_arrow_size": ("global_saccade_arrow_size", SACCADE_ARROW_SIZE_BOUNDS),
-    # How small the replay's growing fixation starts, and how faint it fades.
-    "anim_grow_start": ("global_grow_start", field_bounds("grow_start")),
-    "anim_fade_opacity": ("global_fade_opacity", field_bounds("fade_opacity")),
-    "fixation_outline_width": (
-        "global_fixation_outline_width",
-        FIXATION_OUTLINE_WIDTH_BOUNDS,
-    ),
-    "fixation_outline_color": ("global_fixation_outline_color", "color"),
-    "coordinate_grid_font_size": (
-        "global_coordinate_grid_font_size",
-        GRID_FONT_SIZE_BOUNDS,
-    ),
-    **{
-        f"{bar}_colorbar_{name}": (f"global_{bar}_colorbar_{name}", bounds)
+#: The settings file's `design` section: the finer design choices, each
+#: under its link param's name.
+_DESIGN_PARAMS = (
+    "heatmap_opacity_auto",
+    "heatmap_opacity",
+    "title_font_size",
+    "caption_font_size",
+    "caption_color",
+    "show_plot_frame",
+    "show_credit",
+    "plot_frame_color",
+    "saccade_arrow_size",
+    "anim_grow_start",
+    "anim_fade_opacity",
+    "fixation_outline_width",
+    "fixation_outline_color",
+    "coordinate_grid_font_size",
+    *(
+        f"{bar}_colorbar_{name}"
         for bar in ("fixation", "heatmap")
-        for name, bounds in (
-            ("thickness", COLORBAR_THICKNESS_BOUNDS),
-            ("length_auto", None),
-            ("length", COLORBAR_LENGTH_BOUNDS),
-        )
-    },
-}
-
-
-#: The `SHARE_VALUE_PARAMS` that carry a colour — read through
-#: `_parse_hex_color` rather than `str`.
-_SHARE_COLOR_PARAMS = (
-    *DESIGN_COLOR_PARAMS,
-    "fixation_color",
-    "saccade_color",
-    "raw_gaze_color",
-    "word_box_color",
-    "word_box_fill_color",
-    "saccade_color_forward",
-    "saccade_color_skip",
-    "saccade_color_refixation",
-    "saccade_color_return_sweep",
-    "saccade_color_regression",
-    "order_font_color",
-    "text_color",
-    "highlight_text_color",
-    "bg_custom",
-    "span_border_color",
-    "fixclass_short_color",
-    "fixclass_long_color",
-    "fixclass_oob_color",
-    "fixclass_blink_color",
-    *compare_style_params(
-        "fix_color", "saccade_color", "box_color", "box_fill_color", "raw_gaze_color"
+        for name in ("thickness", "length_auto", "length")
     ),
 )
+
+
 #: URL params that belong to a gated feature. Each maps to the predicate
 #: that says whether it is exposed; while it isn't, the param is neither read nor
 #: emitted. Kept *in* the contract (`session_keys.py` still pins it, the parser
@@ -602,213 +267,6 @@ _SHARE_COLOR_PARAMS = (
 _GATED_URL_PARAMS = {
     "align_algorithm": drift_correction_enabled,
     "align_connectors": drift_correction_enabled,
-}
-
-
-def _parse_colorscale(value: str) -> str:
-    """One of the app's colour scales, else ``ValueError`` (the reader's "Ignored
-    bad URL param" warning) rather than a name the rail's picker cannot show."""
-    if value not in COLORSCALES:
-        raise ValueError(f"not one of the app's color scales: {value!r}")
-    return value
-
-
-def _link_number(key: str, fallback):
-    """Use the figure field's parser for hard limits; other controls have widget bounds."""
-    prefix, _, field = key.partition("_")
-    if prefix in ("cmp0", "cmp1"):
-        field = STYLE_KEY_FIELDS.get(field, field)
-    if field_limits(field) is not None:
-        return partial(parse_field_text, field)
-    return fallback
-
-
-_URL_PRESETS = {
-    # Booleans (read side of SHARE_TOGGLE_PARAMS).
-    **{k: (s, _coerce_bool) for k, s in SHARE_TOGGLE_PARAMS.items()},
-    # Strings / choices / colors.
-    **{k: (s, str) for k, s in SHARE_VALUE_PARAMS.items()},
-    # Numbers + ranges.
-    **{k: (s, _link_number(s, _parse_int)) for k, s in SHARE_INT_PARAMS.items()},
-    **{
-        k: (s, _link_number(s, _parse_finite_float))
-        for k, s in SHARE_FLOAT_PARAMS.items()
-    },
-    **{k: (s, _parse_int_range) for k, s in SHARE_INT_RANGE_PARAMS.items()},
-    FIX_RANGE_PARAM: (SINGLE_FIX_RANGE, _parse_fixation_window),
-    COMPARE_FIX_RANGE_PARAM: (SINGLE_COMPARE_FIX_RANGE, _parse_fixation_window),
-    **{k: (s, _parse_float_range) for k, s in SHARE_FLOAT_RANGE_PARAMS.items()},
-    # Validated choice (must come after the generic `str` sweep above, which
-    # covers the same param): the drift-correction picker rejects any value
-    # outside its options, so the link's spelling is checked here.
-    "align_algorithm": ("global_drift_correction", _parse_align_algorithm),
-    "gaze_history": (
-        "global_gaze_history",
-        partial(
-            _parse_choice,
-            options=field_choice("gaze_history").values,
-            what="gaze history",
-        ),
-    ),
-    "word_hover_fields": ("global_word_hover_fields", split_field_list),
-    "fixation_hover_fields": ("global_fixation_hover_fields", split_field_list),
-    "word_hover_fields_json": ("global_word_hover_fields", json_field_list),
-    "fixation_hover_fields_json": ("global_fixation_hover_fields", json_field_list),
-    # The saccade reading-class filter — validated like `align_algorithm`
-    # above, and for the same reason: the multiselect raises on a value outside
-    # its options, so an unknown class name has to be rejected here rather than
-    # wedging the rail.
-    "saccade_classes": ("global_saccade_classes", _parse_saccade_classes),
-    "cmp_b_saccade_classes": ("cmp1_saccade_classes", _parse_saccade_classes),
-    # Same rule again: both are `st.segmented_control` options.
-    "cmp_layout": ("single_compare_layout", _parse_compare_layout),
-    "cmp_stimulus": ("single_compare_stimulus", _parse_compare_stimulus),
-    "marker_size_scale": ("global_marker_size_scale", _parse_marker_size_scale),
-    "order_label_position": (
-        "global_order_label_position",
-        partial(
-            _parse_choice,
-            options=field_choice("order_label_position").values,
-            what="order label position",
-        ),
-    ),
-    # And for every colour, which Plotly rejects outright.
-    **{k: (SHARE_VALUE_PARAMS[k], _parse_hex_color) for k in _SHARE_COLOR_PARAMS},
-    # Figure text from a link is text, never markup.
-    "title_pattern": ("global_title_pattern", _parse_figure_text),
-    "caption_pattern": ("global_caption_pattern", _parse_figure_text),
-    "illustration_text": ("global_illustration_text", _parse_figure_text),
-    "heatmap_style": ("global_heatmap_style", _parse_heatmap_style),
-    # The print width's unit — a closed vocabulary, like the rest.
-    "export_width_unit": ("export_figure_width_unit", _parse_print_unit),
-    # Compare's per-scanpath heatmap colour scale: an app colour scale only.
-    **{
-        param: (key, _parse_colorscale)
-        for param, key in compare_style_params("heatmap_colorscale").items()
-    },
-    # The replay speed, colour-bar orientations and fixation flags — each a
-    # closed vocabulary.
-    "playback_speed": ("single_playback_speed", _parse_playback_speed),
-    **{
-        f"{bar}_colorbar_orientation": (
-            f"global_{bar}_colorbar_orientation",
-            _parse_colorbar_orientation,
-        )
-        for bar in ("fixation", "heatmap")
-    },
-    **{
-        f"fixclass_{cat}_{part}": (f"global_fixclass_{cat}_{part}", parse)
-        for cat in FIXATION_FLAG_CATEGORIES
-        for part, parse in (
-            ("mode", _parse_fixclass_mode),
-            ("symbol", _parse_fixclass_symbol),
-        )
-    },
-    # B's flag modes, the same closed vocabulary as A's.
-    **{
-        f"cmp_b_fixclass_{cat}_mode": (
-            f"cmp1_fixclass_{cat}_mode",
-            _parse_fixclass_mode,
-        )
-        for cat in FIXATION_FLAG_CATEGORIES
-    },
-    # The per-scanpath line style is a selectbox (raises on anything else),
-    # and the legend label is figure text from someone else.
-    **{
-        param: (state_key, _parse_saccade_style_label)
-        for param, state_key in compare_style_params("saccade_style").items()
-    },
-    **{
-        param: (state_key, _parse_figure_text)
-        for param, state_key in compare_style_params("label_pattern").items()
-    },
-}
-
-# Static widget bounds, mirrored from controls.render_plot_controls /
-# render_canvas_controls, so a restored value is clamped to a range the
-# widget will accept.
-_CANVAS_BOUNDS = (100, 10000)
-_FONT_BOUNDS = (6, 72)
-_MARKER_BOUNDS = (4, 40)
-
-# Widget bounds for the URL-restorable params that feed a min/max-bounded widget
-# (slider / number_input). A hand-crafted link with an out-of-range value would
-# otherwise crash the widget on render — Streamlit raises when a Session-State
-# value falls outside the widget's range. Clamp on the way in. (Data-dependent
-# colour ranges aren't here — the rail's slider widens to hold them, and its
-# number boxes are unbounded.)
-_URL_BOUNDED = {
-    **{
-        key: bounds
-        for key, bounds in _DESIGN_PARAMS.values()
-        if bounds is not None and bounds != "color"
-    },
-    "global_preproc_short_threshold_ms": (1.0, 500.0),
-    "global_preproc_merge_distance_chars": (0.25, 10.0),
-    "global_heatmap_sigma_px": HEATMAP_SIGMA_BOUNDS,
-    "global_line_spacing": (1.0, 10.0),
-    "global_saccade_width": field_bounds("saccade_width"),
-    # The opacities whose control spans the option's whole 0–1: the marks',
-    # and the word boxes' outline and fill (0 is a real choice for both:
-    # outlines only, fill only).
-    **{
-        f"global_{name}": field_bounds(name)
-        for name in (*MARK_OPACITIES, "word_box_line_opacity", "word_box_fill_opacity")
-    },
-    "global_order_font_size": ORDER_FONT_SIZE_BOUNDS,
-    "global_gaze_trail_ms": field_bounds("gaze_trail_ms"),
-    "global_anim_grid_step_ms": (20, 500),
-    "global_anim_max_frames": (30, 2000),
-    "global_marker_size_range": (4, 40),
-    "global_marker_duration_range": MARKER_DURATION_BOUNDS,
-    "global_fixation_snap_position": SNAP_POSITION_BOUNDS,
-    "global_background_image_opacity": (0.1, 1.0),
-    # Image-alignment nudge — clamp a hand-crafted link to sane ranges.
-    "global_stimulus_image_offset_x": STIMULUS_IMAGE_OFFSET_BOUNDS,
-    "global_stimulus_image_offset_y": STIMULUS_IMAGE_OFFSET_BOUNDS,
-    "global_stimulus_image_scale": (0.25, 3.0),
-    "global_coordinate_grid_spacing": (10.0, 5000.0),
-    "global_crop_margin": CROP_MARGIN_BOUNDS,
-    # Raw gaze's style — unclamped, `?raw_gaze_opacity=5` would crash the
-    # slider. Mirrors controls.py's widgets.
-    "global_raw_gaze_marker_size": field_bounds("raw_gaze_marker_size"),
-    "global_raw_gaze_opacity": field_bounds("raw_gaze_opacity"),
-    # The colour-bar tick sliders, and the fixation-flag thresholds.
-    **{
-        key: bounds
-        for bar in ("fixation", "heatmap")
-        for key, bounds in (
-            (f"global_{bar}_colorbar_tickangle", (-90, 90)),
-            (f"global_{bar}_colorbar_tickfont_size", (6, 20)),
-        )
-    },
-    "global_fixclass_short_threshold_ms": FIXATION_FLAG_THRESHOLD_BOUNDS,
-    "global_fixclass_long_threshold_ms": FIXATION_FLAG_THRESHOLD_BOUNDS,
-    "cmp1_fixclass_short_threshold_ms": FIXATION_FLAG_THRESHOLD_BOUNDS,
-    "cmp1_fixclass_long_threshold_ms": FIXATION_FLAG_THRESHOLD_BOUNDS,
-    # The recording setup and the per-scanpath styles (the saved-config
-    # reader clamps by this table too). Mirrors the widgets
-    # (`app.render_canvas_controls`, `controls._render_compare_*`).
-    "global_canvas_width": _CANVAS_BOUNDS,
-    "global_canvas_height": _CANVAS_BOUNDS,
-    "global_base_font_size": _FONT_BOUNDS,
-    "global_monitor_width_mm": (100.0, 3000.0),
-    "global_viewing_distance_mm": (100.0, 3000.0),
-    "global_display_dpi": (20.0, 1000.0),
-    # Mirrors the Export subtab's number boxes.
-    "export_figure_width": PRINT_WIDTH_BOUNDS,
-    "export_figure_dpi": PRINT_DPI_BOUNDS,
-    "global_stimulus_font_pt": (4.0, 144.0),
-    # Each scanpath's opacities, `cmp{i}_<style key>`, held to the figure
-    # option the style key stands for.
-    **{
-        f"cmp{i}_{style_key}": bounds
-        for i in (0, 1)
-        for style_key, name in STYLE_KEY_FIELDS.items()
-        if (bounds := field_limits(name)) is not None
-    },
-    **{f"cmp{i}_saccade_width": SACCADE_WIDTH_BOUNDS for i in (0, 1)},
-    **{f"cmp{i}_marker_size_range": _MARKER_BOUNDS for i in (0, 1)},
 }
 
 
@@ -867,22 +325,10 @@ def _link_replay_draws_fixations(qp) -> bool:
     if raw is None:
         return qp.get("v") != "2"
     try:
-        return _coerce_bool(raw)
+        return coerce_bool(raw)
     except (ValueError, TypeError):
         _warn_invalid_link_param(REPLAY_FIXATIONS_PARAM, raw)
         return True
-
-
-def _clamp_url_value(state_key: str, value):
-    """Clamp a deep-linked value to its widget bounds (scalars and 2-tuples)."""
-    bounds = _URL_BOUNDED.get(state_key)
-    if bounds is None:
-        return value
-    lo, hi = bounds
-    if isinstance(value, (tuple, list)) and len(value) == 2:
-        a, b = max(lo, min(value[0], hi)), max(lo, min(value[1], hi))
-        return (min(a, b), max(a, b))
-    return max(lo, min(value, hi))
 
 
 # data_choice → ?source= value, for the built-in sources a URL can fully rebuild.
@@ -1042,7 +488,7 @@ def _apply_url_legends(qp) -> None:
             _warn_invalid_link_param(param, qp[param])
             continue
         if spec.get("size") is not None:
-            spec["size"] = _legend_size(spec["size"])
+            spec["size"] = legend_size(spec["size"])
         for key, value in _legend_state(kind, spec).items():
             st.session_state.setdefault(key, value)
 
@@ -1072,14 +518,14 @@ def _apply_url_palette(qp) -> None:
     """Expand a ``?palette=<name>`` deep link into its colour session keys.
 
     A palette is a preset over the ordinary colour keys, so it must be applied
-    *before* the generic ``_URL_PRESETS`` loop — and any colour the same link
+    *before* the generic ``LINK_PARAMS`` loop — and any colour the same link
     states explicitly has to win over it. Both fall out of skipping the keys the
     URL already carries and using ``setdefault`` for the rest.
     """
     name = qp.get("palette")
     if name not in PALETTES:
         return
-    explicit = {_URL_PRESETS[k][0] for k in qp if k in _URL_PRESETS}
+    explicit = {LINK_PARAMS[k] for k in qp if k in LINK_PARAMS}
     for state_key, value in palette_state(name, include_compare=True).items():
         if state_key not in explicit:
             st.session_state.setdefault(state_key, value)
@@ -1119,7 +565,7 @@ def _apply_url_preset() -> str | None:
         &show_order=0
         &show_saccades=1
         &show_heatmap=1
-        ...etc — see _URL_PRESETS above
+        ...etc — see settings_kinds.LINK_PARAMS
 
     External tools can deep-link into this app via the URL schema above to
     land on a specific trial with the reviewer's preferred viz settings.
@@ -1151,7 +597,7 @@ def _apply_url_preset() -> str | None:
     # Whether this run seeds the fixation layer from the link (it re-applies
     # on every rerun, as `setdefault`), for the replay check below.
     fixations_unseeded = GLOBAL_SHOW_FIXATIONS not in st.session_state
-    for url_key, (state_key, coerce) in _URL_PRESETS.items():
+    for url_key in LINK_PARAMS:
         if url_key not in qp:
             continue
         # A link naming a gated-off feature is ignored *silently* — no
@@ -1162,21 +608,13 @@ def _apply_url_preset() -> str | None:
             continue
         raw = qp[url_key]
         try:
-            if len(str(raw)) > _MAX_LINK_VALUE_CHARS:
-                raise ValueError(f"longer than {_MAX_LINK_VALUE_CHARS} characters")
-            value = coerce(raw)
-            # A control with a closed set of options takes only one of them,
-            # by the same rule the recovery cache applies, so a value it does
-            # not offer is reported here rather than reset by the widget unseen.
-            if value is not None and state_key in _CHOICE_STATE_PARSERS:
-                value = _CHOICE_STATE_PARSERS[state_key](value)
+            state_key, value, clamped = read_link_value(url_key, raw)
         except (ValueError, TypeError, OverflowError):
             _warn_invalid_link_param(url_key, raw)
             continue
-        # Clamp bounded widgets so a hand-crafted out-of-range link can't crash
-        # the slider / number_input on render, and say so: the figure is not
-        # the one the link describes.
-        clamped = _clamp_url_value(state_key, value)
+        # A bounded widget's value is clamped so a hand-crafted out-of-range
+        # link can't crash the slider / number_input on render, and the reader
+        # says so: the figure is not the one the link describes.
         if clamped != value:
             shown = (
                 ",".join(str(v) for v in clamped)
@@ -1187,10 +625,9 @@ def _apply_url_preset() -> str | None:
                 f"The link's {_incoming_param(url_key)}={_shown_link_value(raw)} is outside the "
                 f"control's range; used {shown}."
             )
-        value = clamped
         if state_key in _SOURCE_SNAPPED_KEYS and state_key not in st.session_state:
             snapped_from_link.add(state_key)
-        st.session_state.setdefault(state_key, value)
+        st.session_state.setdefault(state_key, clamped)
 
     # A source that declares its own monitor or typeface snaps the canvas
     # and font controls to it the first time it is seeded — on a recipient's
@@ -1333,7 +770,7 @@ def link_sets(state_key: str) -> bool:
         return False
     return any(
         target == state_key and url_key in params
-        for url_key, (target, _coerce) in _URL_PRESETS.items()
+        for url_key, target in LINK_PARAMS.items()
     )
 
 
@@ -1581,260 +1018,6 @@ def link_setup_keys_for(source_key: tuple) -> frozenset:
     return frozenset(marker.get("keys") or ())
 
 
-# --- Seeding a stored session value ----------------------------------------
-#
-# The recovery cache (`persistence.restore_state`) seeds session state straight
-# from a JSON file on disk, one key at a time, before any widget renders — the
-# same position a deep link is in, without the link's parsers. A value a widget
-# refuses (an opacity of 7, a size range of "abc") or one Plotly refuses (a
-# colour of "zzz") would stop the app on every launch. `sanitize_session_value`
-# holds a stored value to the rules the two readers above already apply:
-# `_URL_BOUNDED` (the widget bounds both the link and the saved config use), the
-# `#rrggbb` colour check, and the closed vocabularies whose widgets raise on
-# anything else.
-#: Every session key that holds a colour — all of them on the link.
-_COLOR_STATE_KEYS = frozenset(SHARE_VALUE_PARAMS[p] for p in _SHARE_COLOR_PARAMS)
-#: Keys whose widget is a toggle or checkbox: a stored non-bool is not a setting.
-_BOOL_STATE_KEYS = frozenset(
-    {
-        *SHARE_TOGGLE_PARAMS.values(),
-        *LAYER_STATE_KEYS.values(),
-        "global_use_stimulus_font_pt",
-        "global_show_legend",
-        "single_animate",
-        "single_compare_toggle",
-        "cmp0_hollow",
-        "cmp1_hollow",
-        "single_fix_range_all_trials",
-        "single_fix_range_user_set",
-        "single_compare_fix_range_user_set",
-    }
-)
-#: Free-text settings (the label and title/caption patterns): a string.
-_TEXT_STATE_KEYS = frozenset(
-    {
-        "global_illustration_text",
-        "global_title_pattern",
-        "global_caption_pattern",
-        "cmp0_label_pattern",
-        "cmp1_label_pattern",
-    }
-)
-#: A data field the rail heals against the loaded data: a string, or unset.
-_FIELD_STATE_KEYS = frozenset(
-    {"global_color_by", "global_word_hover_measure", "global_x_field", "global_y_field"}
-)
-#: Two-number ranges with no widget bound of their own: the colour ranges are
-#: drawn as given by the rail (its slider widens to hold them), so they only
-#: have to be numbers.
-_FREE_RANGE_STATE_KEYS = frozenset(
-    {"global_fixation_color_range", "global_heatmap_range"}
-)
-
-
-def _closed_choice(options) -> Callable[[object], object]:
-    """A parser for one of ``options``, matched ignoring case and returned as
-    the option is spelt (``log`` → ``Log``), as the CLI and API accept it."""
-    spelt = {str(option).casefold(): option for option in options}
-
-    def parse(value):
-        if value in options:
-            return value
-        if isinstance(value, str) and value.casefold() in spelt:
-            return spelt[value.casefold()]
-        raise ValueError(f"not one of the widget's options: {value!r}")
-
-    return parse
-
-
-def _colorscale_value(value) -> str:
-    """A colour scale the figure can draw: one of the menu's, matched ignoring
-    case, or any other Plotly named scale (``Jet``, ``Viridis_r``), which a
-    link has always drawn and the CLI and API accept."""
-    text = str(value).strip()
-    for name in COLORSCALES:
-        if name.casefold() == text.casefold():
-            return name
-    from plotly.colors import get_colorscale
-    from plotly.exceptions import PlotlyError
-
-    try:
-        get_colorscale(text)
-    except PlotlyError as exc:
-        raise ValueError(f"not a colour scale: {value!r}") from exc
-    return text
-
-
-def _legend_size(value) -> int:
-    """A legend's text size, clamped to its box's 6–72 px (``None`` = Auto
-    passes before this is called)."""
-    if isinstance(value, bool):
-        raise TypeError(f"not a text size: {value!r}")
-    return max(6, min(72, int(value)))
-
-
-def _legend_position(value) -> str:
-    """A legend's position, one of `LEGEND_POSITIONS`."""
-    position = canonical_legend_position(value)
-    if position is None:
-        raise ValueError(f"not a legend position: {value!r}")
-    return position
-
-
-#: Each legend's three keys (Figure → Legends), checked the same way
-#: whether they come from a link, a settings file, a design or the cache.
-_LEGEND_STATE_PARSERS = {
-    key: parse
-    for kind in LEGEND_PARAMS.values()
-    for key, parse in (
-        (f"global_legend_{kind}_position", _legend_position),
-        (f"global_legend_{kind}_arrangement", _closed_choice(LEGEND_ARRANGEMENTS)),
-        (f"global_legend_{kind}_size", _legend_size),
-    )
-}
-
-
-#: Closed vocabularies — the same sets `_restore_plot_config` checks with
-#: `put_valid`, and the links' own validating parsers where there is one. `None`
-#: passes (a deselected segmented control stores it, and the rail coerces it).
-_CHOICE_STATE_PARSERS = {
-    **_LEGEND_STATE_PARSERS,
-    "global_drift_correction": _parse_align_algorithm,
-    "export_figure_width_unit": _parse_print_unit,
-    **{
-        key: lambda v: _parse_saccade_classes(
-            ",".join(str(item) for item in v) if isinstance(v, (list, tuple)) else v
-        )
-        for key in ("global_saccade_classes", "cmp1_saccade_classes")
-    },
-    "single_compare_layout": _parse_compare_layout,
-    "single_compare_stimulus": _parse_compare_stimulus,
-    "single_playback_speed": _parse_playback_speed,
-    **{
-        f"cmp{i}_saccade_style": _closed_choice(tuple(SACCADE_DASH_OPTIONS))
-        for i in (0, 1)
-    },
-    "global_illustration_label": _closed_choice(("Auto", "Show", "Hide")),
-    # Each figure option's menu that holds the option's own values
-    # (`figure_fields.Choice`), under `global_<option>`. The heatmap style is
-    # spelt exactly and the line style's menu holds its labels, so each has
-    # its own parser below.
-    **{
-        f"global_{option.name}": _closed_choice(option.values)
-        for option in FIELDS
-        if isinstance(option, Choice)
-        and f"global_{option.name}" in SHARE_VALUE_PARAMS.values()
-        and option.name not in {"heatmap_style", "saccade_style"}
-    },
-    "global_heatmap_style": _parse_heatmap_style,
-    "global_saccade_style": _closed_choice(tuple(SACCADE_DASH_OPTIONS)),
-    "global_preproc_short_policy": _closed_choice(
-        ("Off", "Merge", "Merge then discard", "Discard")
-    ),
-    "global_heatmap_metric": _closed_choice(("duration_ms", "counts")),
-    "global_fixation_colorscale": _colorscale_value,
-    "global_heatmap_colorscale": _colorscale_value,
-    "global_bg_choice": _closed_choice(BG_CHOICES),
-    # "" follows the figure's colour scale.
-    **{
-        f"cmp{i}_heatmap_colorscale": _closed_choice(("", *COLORSCALES)) for i in (0, 1)
-    },
-    "global_palette": _closed_choice((*PALETTES, CUSTOM_PALETTE)),
-    **{
-        f"{side}_fixclass_{c}_mode": _closed_choice(tuple(FIXATION_FLAG_MODES))
-        for side in ("global", "cmp1")
-        for c in FIXATION_FLAG_CATEGORIES
-    },
-    **{
-        f"global_fixclass_{c}_symbol": _closed_choice(tuple(FIXATION_FLAG_MARKERS))
-        for c in FIXATION_FLAG_CATEGORIES
-    },
-}
-
-
-def _bounded_number(value, lo, hi):
-    """``value`` as a finite number of the bounds' type, clamped to them."""
-    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
-        raise TypeError(f"not a number: {value!r}")
-    number = float(value)
-    if not math.isfinite(number):
-        raise ValueError(f"not a finite number: {value!r}")
-    if lo is not None:
-        number = max(lo, number)
-    if hi is not None:
-        number = min(hi, number)
-    integral = all(isinstance(b, int) for b in (lo, hi) if b is not None)
-    return int(number) if integral else number
-
-
-#: Number boxes that may be left blank: the print Width (blank keeps the
-#: figure's own size). `None` is a value their control accepts.
-_BLANK_NUMBER_STATE_KEYS = frozenset({"export_figure_width"})
-
-
-def sanitize_session_value(key: str, value):
-    """A stored session value as it may be seeded, or ``ValueError``/``TypeError``.
-
-    For the recovery cache, which has no parser of its own: the caller
-    drops a value this rejects rather than seeding it, so one bad entry costs the
-    user that one setting, never the launch. Numbers and ranges are clamped to
-    their widget's bounds (a range comes back as a sorted tuple, the shape the
-    widgets write); colours must be ``#rrggbb``; toggles must be booleans; closed
-    vocabularies must name an option. A key with no rule — a data-dependent
-    field the rail heals against the loaded data, a trial id, a mapping — passes
-    through unchanged.
-    """
-    if key in _COLOR_STATE_KEYS:
-        if not isinstance(value, str):
-            raise TypeError(f"not a color: {value!r}")
-        if (
-            value == ""
-            and key.endswith(("_box_color", "_box_fill_color", "_raw_gaze_color"))
-            and key.startswith("cmp")
-        ):
-            return value  # follows the scanpath's colour / the figure's fill
-        return _parse_hex_color(value)
-    if value is None and key in _BLANK_NUMBER_STATE_KEYS:
-        return None
-    bounds = _URL_BOUNDED.get(key)
-    if bounds is not None:
-        lo, hi = bounds
-        if key.endswith("_range"):
-            if not isinstance(value, (list, tuple)) or len(value) != 2:
-                raise TypeError(f"not a two-number range: {value!r}")
-            a, b = (_bounded_number(v, lo, hi) for v in value)
-            return (min(a, b), max(a, b))
-        return _bounded_number(value, lo, hi)
-    if key in _FREE_RANGE_STATE_KEYS:
-        if not isinstance(value, (list, tuple)) or len(value) != 2:
-            raise TypeError(f"not a two-number range: {value!r}")
-        a, b = (_bounded_number(v, None, None) for v in value)
-        return (float(min(a, b)), float(max(a, b)))
-    if key in _BOOL_STATE_KEYS:
-        if not isinstance(value, bool):
-            raise TypeError(f"not a switch value: {value!r}")
-        return value
-    if key in _TEXT_STATE_KEYS:
-        if not isinstance(value, str):
-            raise TypeError(f"not text: {value!r}")
-        return value
-    if key in _FIELD_STATE_KEYS:
-        if value is not None and not isinstance(value, str):
-            raise TypeError(f"not a field name: {value!r}")
-        return value
-    if key in ("single_fix_range", "single_compare_fix_range") and value is not None:
-        # The fixation window: re-expanded to each trial's own range, so it
-        # only has to be two whole numbers.
-        if not isinstance(value, (list, tuple)) or len(value) != 2:
-            raise TypeError(f"not a two-number range: {value!r}")
-        a, b = (int(_bounded_number(v, None, None)) for v in value)
-        return (min(a, b), max(a, b))
-    parser = _CHOICE_STATE_PARSERS.get(key)
-    if parser is not None and value is not None:
-        return parser(value)
-    return value
-
-
 # --- Settings-file schema versioning --------------------------------------
 #
 #: The format used by Share and export bundles. Released-file migrations live in settings_document.
@@ -1912,7 +1095,7 @@ def _shift_linked_window(shift: int, raw: str | None, key: str) -> None:
     if not shift or raw is None:
         return
     try:
-        linked = _parse_fixation_window(raw)
+        linked = parse_fixation_window(raw)
     except ValueError:
         return  # The link reader already reported this value.
     if tuple(st.session_state.get(key) or ()) == linked:
@@ -2183,7 +1366,7 @@ class _RestoreContext:
         # A number on a clamped key is held to its control's range whichever
         # section wrote it: past it, Streamlit resets the control to its
         # minimum without a word.
-        if key in _URL_BOUNDED:
+        if key in BOUNDS:
             try:
                 value = sanitize_session_value(key, value)
             except (TypeError, ValueError):
@@ -2204,19 +1387,32 @@ class _RestoreContext:
         else:
             self.skipped.append(skip_label)
 
-    def put_int(self, value, key: str, lo: int, hi: int, skip_label: str) -> None:
-        number = self.number(value)
-        if number is None:
-            self.skipped.append(skip_label)
-        else:
-            self.put(key, max(lo, min(int(number), hi)))
+    def put_color(self, key: str, value: object) -> None:
+        """A ``#rrggbb`` colour, or a blank where the setting takes one;
+        anything else leaves the setting as it is."""
+        blank = value == "" and SETTINGS[key] == Color(blank_ok=True)
+        if isinstance(value, str) and (blank or HEX_COLOR.fullmatch(value)):
+            self.put(key, value)
 
-    def put_float(self, value, key: str, lo: float, hi: float, skip_label: str) -> None:
+    def put_option(self, key: str, value: object, skip_label: str) -> None:
+        """One of the menu ``key``'s options, spelt exactly as it is (or a
+        blank where the menu takes one)."""
+        match SETTINGS[key]:
+            case Choice(options=options, blank_ok=blank_ok):
+                valid = value in options or (blank_ok and value == "")
+                self.put_valid(valid, key, value, skip_label)
+
+    def put_number(self, value, key: str, skip_label: str) -> None:
+        """A number for the bounded control ``key``, held to its range (a
+        whole number for a whole-number control); one that is no number is
+        skipped."""
         number = self.number(value)
         if number is None:
             self.skipped.append(skip_label)
-        else:
-            self.put(key, max(lo, min(float(number), hi)))
+            return
+        lo, hi = BOUNDS[key]
+        whole = isinstance(lo, int) and isinstance(hi, int)
+        self.put(key, max(lo, min(int(number) if whole else float(number), hi)))
 
 
 def _restore_window(
@@ -2271,8 +1467,9 @@ def _restore_plot_config(
     number = restore.number
     put = restore.put
     put_valid = restore.put_valid
-    put_int = restore.put_int
-    put_float = restore.put_float
+    put_color = restore.put_color
+    put_number = restore.put_number
+    put_option = restore.put_option
     skipped = restore.skipped
 
     layers = section("layers")
@@ -2290,15 +1487,14 @@ def _restore_plot_config(
 
     illustration = section("illustration")
     if "label_mode" in illustration:
-        put_valid(
-            illustration["label_mode"] in ("Auto", "Show", "Hide"),
+        put_option(
             "global_illustration_label",
             illustration["label_mode"],
             "illustration label",
         )
     # Figure text from a config is text, never markup.
     if isinstance(illustration.get("text"), str):
-        put("global_illustration_text", _strip_markup(illustration["text"]))
+        put("global_illustration_text", strip_markup(illustration["text"]))
 
     preprocessing = section("preprocessing")
     if "enabled" in preprocessing:
@@ -2309,27 +1505,21 @@ def _restore_plot_config(
             bool(preprocessing["discard_blink_adjacent"]),
         )
     if "short_policy" in preprocessing:
-        put_valid(
-            preprocessing["short_policy"]
-            in ("Off", "Merge", "Merge then discard", "Discard"),
+        put_option(
             "global_preproc_short_policy",
             preprocessing["short_policy"],
             "short-fixation policy",
         )
     if "short_threshold_ms" in preprocessing:
-        put_float(
+        put_number(
             preprocessing["short_threshold_ms"],
             "global_preproc_short_threshold_ms",
-            1.0,
-            500.0,
             "short-fixation threshold",
         )
     if "merge_distance_chars" in preprocessing:
-        put_float(
+        put_number(
             preprocessing["merge_distance_chars"],
             "global_preproc_merge_distance_chars",
-            0.25,
-            10.0,
             "short-fixation merge distance",
         )
 
@@ -2352,28 +1542,19 @@ def _restore_plot_config(
         # colour keys below. Nothing to preset, and nothing to warn about.
     if "heatmap_style" in coloring:
         style = coloring["heatmap_style"]
-        put_valid(
-            style in field_choice("heatmap_style").values,
-            "global_heatmap_style",
-            style,
-            "heatmap style",
-        )
+        put_option("global_heatmap_style", style, "heatmap style")
     # The Smoothed blur: Auto, and the fixed σ (px) used when it is off.
     if "heatmap_sigma_auto" in coloring:
         put("global_heatmap_sigma_auto", bool(coloring["heatmap_sigma_auto"]))
     if "heatmap_sigma_px" in coloring:
-        put_float(
+        put_number(
             coloring["heatmap_sigma_px"],
             "global_heatmap_sigma_px",
-            *HEATMAP_SIGMA_BOUNDS,
             "heatmap blur",
         )
     if "heatmap_norm" in coloring:
-        put_valid(
-            coloring["heatmap_norm"] in field_choice("heatmap_norm").values,
-            "global_heatmap_norm",
-            coloring["heatmap_norm"],
-            "heatmap color scaling",
+        put_option(
+            "global_heatmap_norm", coloring["heatmap_norm"], "heatmap color scaling"
         )
     if "color_by" in coloring:
         put_valid(
@@ -2383,11 +1564,8 @@ def _restore_plot_config(
             "color-by field",
         )
     if "heatmap_metric" in coloring:
-        put_valid(
-            coloring["heatmap_metric"] in ("duration_ms", "counts"),
-            "global_heatmap_metric",
-            coloring["heatmap_metric"],
-            "heatmap metric",
+        put_option(
+            "global_heatmap_metric", coloring["heatmap_metric"], "heatmap metric"
         )
     for bar in ("fixation", "heatmap"):
         if f"show_{bar}_colorbar" in coloring:
@@ -2404,37 +1582,22 @@ def _restore_plot_config(
                 val,
                 cfg_key.replace("_", " ").replace("colorscale", "color scale"),
             )
-    sac = coloring.get("saccade_color")
-    if isinstance(sac, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", sac):
-        put("global_saccade_color", sac)
+    put_color("global_saccade_color", coloring.get("saccade_color"))
     if "saccade_style" in coloring:
-        put_valid(
-            isinstance(coloring["saccade_style"], str)
-            and coloring["saccade_style"] in SACCADE_DASH_OPTIONS,
-            "global_saccade_style",
-            coloring["saccade_style"],
-            "saccade line style",
+        put_option(
+            "global_saccade_style", coloring["saccade_style"], "saccade line style"
         )
     if "saccade_width" in coloring:
-        put_float(
-            coloring["saccade_width"],
-            "global_saccade_width",
-            SACCADE_WIDTH_BOUNDS[0],
-            SACCADE_WIDTH_BOUNDS[1],
-            "saccade line width",
+        put_number(
+            coloring["saccade_width"], "global_saccade_width", "saccade line width"
         )
     if "saccade_opacity" in coloring:
-        put_float(
-            coloring["saccade_opacity"],
-            "global_saccade_opacity",
-            *_URL_BOUNDED["global_saccade_opacity"],
-            "saccade opacity",
+        put_number(
+            coloring["saccade_opacity"], "global_saccade_opacity", "saccade opacity"
         )
     # Linear-reading mode (arced saccades + snap to line).
     if "saccade_render_mode" in coloring:
-        put_valid(
-            coloring["saccade_render_mode"]
-            in field_choice("saccade_render_mode").values,
+        put_option(
             "global_saccade_render_mode",
             coloring["saccade_render_mode"],
             "saccade line shape",
@@ -2442,10 +1605,9 @@ def _restore_plot_config(
     if "fixation_snap_to_line" in coloring:
         put("global_fixation_snap_to_line", bool(coloring["fixation_snap_to_line"]))
     if "fixation_snap_position" in coloring:
-        put_float(
+        put_number(
             coloring["fixation_snap_position"],
             "global_fixation_snap_position",
-            *SNAP_POSITION_BOUNDS,
             "snap position",
         )
     # Vertical drift correction. Validated like the deep link — an algorithm
@@ -2454,8 +1616,7 @@ def _restore_plot_config(
     # link is (this only has to not crash).
     if drift_correction_enabled():
         if "drift_correction" in coloring:
-            put_valid(
-                coloring["drift_correction"] in _ALIGN_OPTIONS,
+            put_option(
                 "global_drift_correction",
                 coloring["drift_correction"],
                 "drift correction",
@@ -2465,12 +1626,7 @@ def _restore_plot_config(
     # Colour-by-reading-type mode + per-class palette + optional legend.
     mode = coloring.get("saccade_color_mode")
     if mode is not None:
-        put_valid(
-            mode in SACCADE_COLOR_MODES,  # includes "Forward / regression"
-            "global_saccade_color_mode",
-            mode,
-            "saccade color mode",
-        )
+        put_option("global_saccade_color_mode", mode, "saccade color mode")
     if "saccade_type_legend" in coloring:
         put("global_saccade_type_legend", bool(coloring["saccade_type_legend"]))
     if "show_color_legend" in coloring:
@@ -2480,9 +1636,7 @@ def _restore_plot_config(
     class_colors = coloring.get("saccade_class_colors")
     if isinstance(class_colors, dict):
         for cls_name in SACCADE_CLASS_EDITABLE:
-            col = class_colors.get(cls_name)
-            if isinstance(col, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", col):
-                put(f"global_saccade_color_{cls_name}", col)
+            put_color(f"global_saccade_color_{cls_name}", class_colors.get(cls_name))
     # The reading-class filter. Unknown names are dropped rather than
     # rejecting the whole config — a class this build does not classify would
     # crash the multiselect, and silently widening the filter is the safe way to
@@ -2501,47 +1655,36 @@ def _restore_plot_config(
             symbol,
             "fixation marker shape",
         )
-    fix_color = coloring.get("fixation_color")
-    if isinstance(fix_color, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", fix_color):
-        put("global_fixation_color", fix_color)
+    put_color("global_fixation_color", coloring.get("fixation_color"))
     if "hollow_fixations" in coloring:
         put("global_hollow_fixations", bool(coloring["hollow_fixations"]))
     if "fixation_opacity" in coloring:
-        put_float(
-            coloring["fixation_opacity"],
-            "global_fixation_opacity",
-            *field_bounds("fixation_opacity"),
-            "fixation opacity",
+        put_number(
+            coloring["fixation_opacity"], "global_fixation_opacity", "fixation opacity"
         )
     if "stimulus_image_opacity" in coloring:
-        put_float(
+        put_number(
             coloring["stimulus_image_opacity"],
             "global_background_image_opacity",
-            0.1,
-            1.0,
             "stimulus image opacity",
         )
     # Manual image alignment (origin nudge + size scale).
     if "stimulus_image_offset_x" in coloring:
-        put_float(
+        put_number(
             coloring["stimulus_image_offset_x"],
             "global_stimulus_image_offset_x",
-            *STIMULUS_IMAGE_OFFSET_BOUNDS,
             "stimulus image X offset",
         )
     if "stimulus_image_offset_y" in coloring:
-        put_float(
+        put_number(
             coloring["stimulus_image_offset_y"],
             "global_stimulus_image_offset_y",
-            *STIMULUS_IMAGE_OFFSET_BOUNDS,
             "stimulus image Y offset",
         )
     if "stimulus_image_scale" in coloring:
-        put_float(
+        put_number(
             coloring["stimulus_image_scale"],
             "global_stimulus_image_scale",
-            0.25,
-            3.0,
             "stimulus image scale",
         )
     for bar in ("fixation", "heatmap"):
@@ -2551,19 +1694,16 @@ def _restore_plot_config(
 
         co = _bar_value("colorbar_orientation")
         if co is not None:
-            put_valid(
-                co in field_choice(f"{bar}_colorbar_orientation").values,
-                f"global_{bar}_colorbar_orientation",
-                co,
-                f"{bar} color bar orientation",
+            put_option(
+                f"global_{bar}_colorbar_orientation", co, f"{bar} color bar orientation"
             )
-        for name, lo, hi, label in (
-            ("colorbar_tickangle", -90, 90, "tick angle"),
-            ("colorbar_tickfont_size", 6, 20, "tick size"),
+        for name, label in (
+            ("colorbar_tickangle", "tick angle"),
+            ("colorbar_tickfont_size", "tick size"),
         ):
             value = _bar_value(name)
             if value is not None:
-                put_int(value, f"global_{bar}_{name}", lo, hi, f"{bar} {label}")
+                put_number(value, f"global_{bar}_{name}", f"{bar} {label}")
     # Store them even when their layer is off — the rail draws them as given
     # (`controls._explicit_pair`). A stored range means
     # *explicit*, so a config saved while the range was auto (`null`) restores
@@ -2595,9 +1735,8 @@ def _restore_plot_config(
         if lo is None or hi is None:
             skipped.append("marker size range")
         else:
-            lo = max(_MARKER_BOUNDS[0], min(int(lo), _MARKER_BOUNDS[1]))
-            hi = max(_MARKER_BOUNDS[0], min(int(hi), _MARKER_BOUNDS[1]))
-            put("global_marker_size_range", (min(lo, hi), max(lo, hi)))
+            key = "global_marker_size_range"
+            put(key, clamp(key, (int(lo), int(hi))))
     if "marker_size_scale" in sizing:
         put_valid(
             sizing["marker_size_scale"] in MARKER_SIZE_SCALES,
@@ -2613,9 +1752,7 @@ def _restore_plot_config(
         else:
             put(
                 "global_marker_duration_range",
-                _clamp_url_value(
-                    "global_marker_duration_range", (round(lo), round(hi))
-                ),
+                clamp("global_marker_duration_range", (round(lo), round(hi))),
             )
     if "duration_size_legend" in sizing:
         put("global_duration_size_legend", bool(sizing["duration_size_legend"]))
@@ -2632,33 +1769,20 @@ def _restore_plot_config(
                 skipped.append(f"{LEGEND_KIND_LABELS[kind]} legend")
                 continue
             if spec["size"] is not None:
-                spec["size"] = _legend_size(spec["size"])
+                spec["size"] = legend_size(spec["size"])
             for key, value in _legend_state(kind, spec).items():
                 put(key, value)
     if "order_font_size" in sizing:
-        put_int(
-            sizing["order_font_size"],
-            "global_order_font_size",
-            *ORDER_FONT_SIZE_BOUNDS,
-            "order font size",
+        put_number(
+            sizing["order_font_size"], "global_order_font_size", "order font size"
         )
     if "order_label_position" in sizing:
         position = sizing["order_label_position"]
-        put_valid(
-            position in field_choice("order_label_position").values,
-            "global_order_label_position",
-            position,
-            "order label position",
-        )
-    color = sizing.get("order_font_color")
-    if isinstance(color, str) and _HEX_COLOR.fullmatch(color):
-        put("global_order_font_color", color)
+        put_option("global_order_label_position", position, "order label position")
+    put_color("global_order_font_color", sizing.get("order_font_color"))
     if "base_font_size" in sizing:
-        put_int(
-            sizing["base_font_size"],
-            "global_base_font_size",
-            *_FONT_BOUNDS,
-            "figure font size",
+        put_number(
+            sizing["base_font_size"], "global_base_font_size", "figure font size"
         )
 
     # The animation frame grid.
@@ -2667,49 +1791,34 @@ def _restore_plot_config(
         try:
             put(
                 "global_gaze_history",
-                _parse_choice(
-                    animation["gaze_history"],
-                    field_choice("gaze_history").values,
-                    "gaze history",
-                ),
+                read_text("global_gaze_history", animation["gaze_history"]),
             )
         except (TypeError, ValueError):
             skipped.append("gaze history")
     if "gaze_trail_ms" in animation:
-        put_int(
-            animation["gaze_trail_ms"],
-            "global_gaze_trail_ms",
-            *map(int, field_bounds("gaze_trail_ms")),
-            "gaze trail",
-        )
+        put_number(animation["gaze_trail_ms"], "global_gaze_trail_ms", "gaze trail")
     for key in ("gaze_hold", "gaze_fade"):
         if key in animation:
             try:
-                put("global_" + key, _coerce_bool(animation[key]))
+                put("global_" + key, coerce_bool(animation[key]))
             except ValueError:
                 skipped.append(key)
     if "grid_step_ms" in animation:
-        put_int(
+        put_number(
             animation["grid_step_ms"],
             "global_anim_grid_step_ms",
-            20,
-            500,
             "animation frame step",
         )
     if "max_frames" in animation:
-        put_int(
-            animation["max_frames"],
-            "global_anim_max_frames",
-            30,
-            2000,
-            "animation frame cap",
+        put_number(
+            animation["max_frames"], "global_anim_max_frames", "animation frame cap"
         )
     # The replay speed, against the ⚙ Playback slider's own options.
     if "playback_speed" in animation:
         try:
             put(
                 "single_playback_speed",
-                _parse_playback_speed(animation["playback_speed"]),
+                parse_playback_speed(animation["playback_speed"]),
             )
         except (TypeError, ValueError):
             skipped.append("playback speed")
@@ -2721,24 +1830,23 @@ def _restore_plot_config(
         if export["width"] in (None, ""):
             put("export_figure_width", None)
         else:
-            put_float(
-                export["width"], "export_figure_width", *PRINT_WIDTH_BOUNDS, "width"
-            )
+            put_number(export["width"], "export_figure_width", "width")
     if "unit" in export:
         try:
-            put("export_figure_width_unit", _parse_print_unit(export["unit"]))
+            put(
+                "export_figure_width_unit",
+                read_text("export_figure_width_unit", export["unit"]),
+            )
         except (TypeError, ValueError):
             skipped.append("width unit")
     if "dpi" in export:
-        put_int(export["dpi"], "export_figure_dpi", *PRINT_DPI_BOUNDS, "DPI")
+        put_number(export["dpi"], "export_figure_dpi", "DPI")
 
     canvas = section("canvas_px")
     if "width" in canvas:
-        put_int(canvas["width"], "global_canvas_width", *_CANVAS_BOUNDS, "canvas width")
+        put_number(canvas["width"], "global_canvas_width", "canvas width")
     if "height" in canvas:
-        put_int(
-            canvas["height"], "global_canvas_height", *_CANVAS_BOUNDS, "canvas height"
-        )
+        put_number(canvas["height"], "global_canvas_height", "canvas height")
 
     setup = section("experimental_setup")
     # Only the settings the section states. The wizard's setup file also
@@ -2757,7 +1865,7 @@ def _restore_plot_config(
             ("viewing_distance_mm", "viewing distance"),
         ):
             if _stated(key):
-                put_float(setup[key], f"global_{key}", 100.0, 3000.0, label)
+                put_number(setup[key], f"global_{key}", label)
         if _stated("display_dpi"):
             display_dpi = number(setup.get("display_dpi", 96.0))
             put_valid(
@@ -2808,11 +1916,9 @@ def _restore_plot_config(
     if "coordinate_grid_auto" in axes:
         put("global_coordinate_grid_auto", bool(axes["coordinate_grid_auto"]))
     if axes.get("coordinate_grid_spacing") is not None:
-        put_float(
+        put_number(
             axes["coordinate_grid_spacing"],
             "global_coordinate_grid_spacing",
-            10.0,
-            5000.0,
             "coordinate grid spacing",
         )
     # Crop to data's margin. Additive: a config saved without it says
@@ -2820,12 +1926,7 @@ def _restore_plot_config(
     if "crop_margin_auto" in axes:
         put("global_crop_margin_auto", bool(axes["crop_margin_auto"]))
     if axes.get("crop_margin_px") is not None:
-        put_float(
-            axes["crop_margin_px"],
-            "global_crop_margin",
-            *CROP_MARGIN_BOUNDS,
-            "crop margin",
-        )
+        put_number(axes["crop_margin_px"], "global_crop_margin", "crop margin")
 
     text = section("text")
     if "scale_text_to_boxes" in text:
@@ -2838,9 +1939,7 @@ def _restore_plot_config(
             put("global_line_spacing", max(1.0, min(float(n), 10.0)))
     if isinstance(text.get("font_family"), str) and text["font_family"].strip():
         put("global_font_family", text["font_family"])
-    tc = text.get("text_color")
-    if isinstance(tc, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", tc):
-        put("global_text_color", tc)
+    put_color("global_text_color", text.get("text_color"))
     if "redact_text" in text:
         put("global_redact_text", bool(text["redact_text"]))
     measure = text.get("word_hover_measure", "total_fixation_duration_ms")
@@ -2873,19 +1972,14 @@ def _restore_plot_config(
             put(f"global_{cfg_key}", bool(labels[cfg_key]))
     # A config can come from someone else, like a link — no markup.
     if isinstance(labels.get("title_pattern"), str):
-        put("global_title_pattern", _strip_markup(labels["title_pattern"]))
+        put("global_title_pattern", strip_markup(labels["title_pattern"]))
     if isinstance(labels.get("caption_pattern"), str):
-        put("global_caption_pattern", _strip_markup(labels["caption_pattern"]))
+        put("global_caption_pattern", strip_markup(labels["caption_pattern"]))
 
     highlighting = section("highlighting")
     if "critical_span_style" in highlighting:
         css = highlighting["critical_span_style"]
-        put_valid(
-            css in field_choice("critical_span_style").values,
-            "global_critical_span_style",
-            css,
-            "text highlighting",
-        )
+        put_option("global_critical_span_style", css, "text highlighting")
     if (
         isinstance(highlighting.get("highlight_column"), str)
         and highlighting["highlight_column"]
@@ -2915,12 +2009,8 @@ def _restore_plot_config(
             sym = spec.get("symbol")
             if sym in FIXATION_FLAG_MARKERS:
                 put(f"global_fixclass_{cat}_symbol", sym)
-            col = spec.get("color")
-            if isinstance(col, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", col):
-                put(f"global_fixclass_{cat}_color", col)
-    htc = highlighting.get("highlight_text_color")
-    if isinstance(htc, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", htc):
-        put("global_highlight_text_color", htc)
+            put_color(f"global_fixclass_{cat}_color", spec.get("color"))
+    put_color("global_highlight_text_color", highlighting.get("highlight_text_color"))
     bg = highlighting.get("background_color")
     if isinstance(bg, str) and bg:
         # Map a saved colour back to a preset name, else fall to the custom slot.
@@ -2933,49 +2023,43 @@ def _restore_plot_config(
         else:
             put("global_bg_choice", "Custom…")
             put("global_bg_custom", bg)
-    sbc = highlighting.get("span_border_color")
-    if isinstance(sbc, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", sbc):
-        put("global_span_border_color", sbc)
+    put_color("global_span_border_color", highlighting.get("span_border_color"))
 
     # The finer design choices. Additive: a file with no `design` section
     # changes none of them.
     design = section("design")
-    for name, (state_key, bounds) in _DESIGN_PARAMS.items():
+    for name in _DESIGN_PARAMS:
         if name not in design:
             continue
-        value = design[name]
+        value, state_key = design[name], LINK_PARAMS[name]
         label = name.replace("_", " ")
-        if bounds is None:
-            put(state_key, bool(value))
-        elif bounds == "color":
-            put_valid(
-                isinstance(value, str)
-                and re.fullmatch(r"#[0-9A-Fa-f]{6}", value) is not None,
-                state_key,
-                value,
-                label,
-            )
-        elif all(isinstance(b, int) for b in bounds):
-            put_int(value, state_key, *bounds, label)
-        else:
-            put_float(value, state_key, *bounds, label)
+        match SETTINGS[state_key]:
+            case Toggle():
+                put(state_key, bool(value))
+            case Color():
+                put_valid(
+                    isinstance(value, str) and HEX_COLOR.fullmatch(value) is not None,
+                    state_key,
+                    value,
+                    label,
+                )
+            case Bounded():
+                put_number(value, state_key, label)
 
     # Raw gaze's own style. The section's `available` / `points`
     # describe the trial the config was saved on, not a setting. Absent in a
     # config saved before this existed, which keeps the seeded defaults.
     raw_gaze = section("raw_gaze")
-    rg_color = raw_gaze.get("color")
-    if isinstance(rg_color, str) and _HEX_COLOR.fullmatch(rg_color):
-        put("global_raw_gaze_color", rg_color)
+    put_color("global_raw_gaze_color", raw_gaze.get("color"))
     for cfg_key, state_key, label in (
         ("marker_size", "global_raw_gaze_marker_size", "raw gaze marker size"),
         ("opacity", "global_raw_gaze_opacity", "raw gaze opacity"),
     ):
         if cfg_key in raw_gaze:
-            put_float(raw_gaze[cfg_key], state_key, *_URL_BOUNDED[state_key], label)
+            put_number(raw_gaze[cfg_key], state_key, label)
     if "legend" in raw_gaze:
         try:
-            put("global_show_raw_gaze_legend", _coerce_bool(raw_gaze["legend"]))
+            put("global_show_raw_gaze_legend", coerce_bool(raw_gaze["legend"]))
         except ValueError:
             skipped.append("raw gaze legend")
 
@@ -2986,15 +2070,13 @@ def _restore_plot_config(
         ("color", "global_word_box_color"),
         ("fill_color", "global_word_box_fill_color"),
     ):
-        col = word_boxes.get(cfg_key)
-        if isinstance(col, str) and _HEX_COLOR.fullmatch(col):
-            put(state_key, col)
+        put_color(state_key, word_boxes.get(cfg_key))
     for cfg_key, state_key, label in (
         ("line_opacity", "global_word_box_line_opacity", "word box line opacity"),
         ("fill_opacity", "global_word_box_fill_opacity", "word box fill opacity"),
     ):
         if cfg_key in word_boxes:
-            put_float(word_boxes[cfg_key], state_key, *_URL_BOUNDED[state_key], label)
+            put_number(word_boxes[cfg_key], state_key, label)
 
     # The compare *view* (layout + whose stimulus an overlay draws).
     # Validated against the segmented controls' exact options for the same
@@ -3005,14 +2087,14 @@ def _restore_plot_config(
         # The A/B legend switch rides in the same section.
         if "legend" in compare_view:
             put("global_show_legend", bool(compare_view["legend"]))
-        for field, options, label in (
-            ("layout", _COMPARE_LAYOUT_OPTIONS, "compare layout"),
-            ("stimulus", _COMPARE_STIMULUS_OPTIONS, "compare stimulus source"),
+        for field, label in (
+            ("layout", "compare layout"),
+            ("stimulus", "compare stimulus source"),
         ):
             if field not in compare_view:
                 continue
             try:
-                value = _parse_choice(compare_view[field], options, label)
+                value = read_text(f"single_compare_{field}", compare_view[field])
             except ValueError:
                 skipped.append(label)
                 continue
@@ -3025,25 +2107,13 @@ def _restore_plot_config(
         for idx, entry in enumerate(compare[:2]):
             if not isinstance(entry, dict):
                 continue
-            fc = entry.get("fix_color")
-            if isinstance(fc, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", fc):
-                put(f"cmp{idx}_fix_color", fc)
-            sc = entry.get("saccade_color")
-            if isinstance(sc, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", sc):
-                put(f"cmp{idx}_saccade_color", sc)
+            put_color(f"cmp{idx}_fix_color", entry.get("fix_color"))
+            put_color(f"cmp{idx}_saccade_color", entry.get("saccade_color"))
             # "" is a real value — "follow the fixation colour" — and must
             # clear an override the session already holds.
-            bc = entry.get("box_color")
-            if isinstance(bc, str) and (
-                bc == "" or re.fullmatch(r"#[0-9A-Fa-f]{6}", bc)
-            ):
-                put(f"cmp{idx}_box_color", bc)
+            put_color(f"cmp{idx}_box_color", entry.get("box_color"))
             # Likewise "" for the fill: follow the figure's.
-            bf = entry.get("box_fill_color")
-            if isinstance(bf, str) and (
-                bf == "" or re.fullmatch(r"#[0-9A-Fa-f]{6}", bf)
-            ):
-                put(f"cmp{idx}_box_fill_color", bf)
+            put_color(f"cmp{idx}_box_fill_color", entry.get("box_fill_color"))
             # The word-box opacities: null follows the figure's again.
             for part in ("line", "fill"):
                 name = f"box_{part}_opacity"
@@ -3053,41 +2123,30 @@ def _restore_plot_config(
                     st.session_state.pop(f"cmp{idx}_{name}", None)
                     restore.applied += 1
                 else:
-                    put_float(
+                    put_number(
                         entry[name],
                         f"cmp{idx}_{name}",
-                        0.0,
-                        1.0,
                         f"scanpath {idx + 1} word box {part} opacity",
                     )
             # And for the raw-gaze samples: follow the fixation colour.
-            rg = entry.get("raw_gaze_color")
-            if isinstance(rg, str) and (
-                rg == "" or re.fullmatch(r"#[0-9A-Fa-f]{6}", rg)
-            ):
-                put(f"cmp{idx}_raw_gaze_color", rg)
+            put_color(f"cmp{idx}_raw_gaze_color", entry.get("raw_gaze_color"))
             # "" again follows: the figure's heatmap colour scale.
             if "heatmap_colorscale" in entry:
-                put_valid(
-                    entry["heatmap_colorscale"] in ("", *COLORSCALES),
+                put_option(
                     f"cmp{idx}_heatmap_colorscale",
                     entry["heatmap_colorscale"],
                     f"scanpath {idx + 1} heatmap color scale",
                 )
             if "saccade_style" in entry:
-                put_valid(
-                    isinstance(entry["saccade_style"], str)
-                    and entry["saccade_style"] in SACCADE_DASH_OPTIONS,
+                put_option(
                     f"cmp{idx}_saccade_style",
                     entry["saccade_style"],
                     f"scanpath {idx + 1} line style",
                 )
             if "saccade_width" in entry:
-                put_float(
+                put_number(
                     entry["saccade_width"],
                     f"cmp{idx}_saccade_width",
-                    SACCADE_WIDTH_BOUNDS[0],
-                    SACCADE_WIDTH_BOUNDS[1],
                     f"scanpath {idx + 1} line width",
                 )
             rng = entry.get("marker_size_range")
@@ -3096,22 +2155,18 @@ def _restore_plot_config(
                 if lo is None or hi is None:
                     skipped.append(f"scanpath {idx + 1} marker size")
                 else:
-                    lo = max(_MARKER_BOUNDS[0], min(int(lo), _MARKER_BOUNDS[1]))
-                    hi = max(_MARKER_BOUNDS[0], min(int(hi), _MARKER_BOUNDS[1]))
-                    put(f"cmp{idx}_marker_size_range", (min(lo, hi), max(lo, hi)))
+                    key = f"cmp{idx}_marker_size_range"
+                    put(key, clamp(key, (int(lo), int(hi))))
             if "hollow" in entry:
                 put(f"cmp{idx}_hollow", bool(entry["hollow"]))
             if "opacity" in entry:
-                put_float(
-                    entry["opacity"],
-                    f"cmp{idx}_opacity",
-                    *field_bounds("fixation_opacity"),
-                    f"scanpath {idx + 1} opacity",
+                put_number(
+                    entry["opacity"], f"cmp{idx}_opacity", f"scanpath {idx + 1} opacity"
                 )
             # The A/B legend label override.
             if isinstance(entry.get("label_pattern"), str):
                 # Legend text is figure text too.
-                put(f"cmp{idx}_label_pattern", _strip_markup(entry["label_pattern"]))
+                put(f"cmp{idx}_label_pattern", strip_markup(entry["label_pattern"]))
             # Scanpath B's own filters ride its entry. A's are the
             # config's ordinary `fixation_flags` / `saccade_classes`, so an
             # entry-level copy on the first scanpath is not read.
@@ -3748,7 +2803,7 @@ def _link_defaults(data_choice: str) -> dict:
         data_choice, None, None, own_setup=False
     )
     if authoritative:
-        lo, hi = _CANVAS_BOUNDS
+        lo, hi = BOUNDS["global_canvas_width"]
         defaults["global_canvas_width"] = min(max(int(width), lo), hi)
         defaults["global_canvas_height"] = min(max(int(height), lo), hi)
     canvas = st.session_state.get("global_canvas_width")

@@ -261,3 +261,49 @@ def test_filtering_out_existing_words_offers_mapping_for_the_dataset(
     ).run()
     assert not at.exception
     assert at.button(key="corpus_map_measures").label == "Map reading measures"
+
+
+def _answer_screens():
+    """One text, two screens; on each, word 1 is one word for two readers and
+    another for the third — the third reader differs between the screens."""
+    rows = []
+    for screen, odd in (("s1", "p3"), ("s2", "p1")):
+        for reader in ("p1", "p2", "p3"):
+            word = "no" if reader == odd else "yes"
+            rows += [
+                [reader, "t", "story", screen, 1, word, 100.0],
+                [reader, "t", "story", screen, 2, "the", 50.0],
+            ]
+    return pd.DataFrame(
+        rows,
+        columns=[
+            "participant_id",
+            "trial_id",
+            "text_id",
+            "screen_id",
+            "word_id",
+            "text",
+            "total_fixation_duration_ms",
+        ],
+    )
+
+
+def _version_picker(at):
+    return next((s for s in at.selectbox if s.label == "Word version"), None)
+
+
+def test_a_word_version_is_chosen_per_screen():
+    at = _profile(_answer_screens())
+    picker = _version_picker(at)
+    assert picker is not None
+    assert [o.split(" · ")[1] for o in picker.options] == [
+        "2 reading(s)",
+        "1 reading(s)",
+    ]
+    picker.select_index(1).run()
+    assert not at.exception
+    assert _version_picker(at).index == 1
+    # Another screen's versions are other readers: the choice does not follow.
+    next(s for s in at.selectbox if s.label == "Screen").select("s2").run()
+    assert not at.exception
+    assert _version_picker(at).index == 0

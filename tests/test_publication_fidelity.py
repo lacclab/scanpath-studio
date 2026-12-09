@@ -447,7 +447,7 @@ def _config(state, **settings):
 
 
 def test_reopening_saved_file_keeps_both_windows_and_linguistic_notation():
-    from scanpath_studio.url_state import _parse_figure_text
+    from scanpath_studio.settings_kinds import _parse_figure_text
     from tests.test_plot_config_restore import _restore_app, _run
 
     words, fixations = load_synthetic_data()

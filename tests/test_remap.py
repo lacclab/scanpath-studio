@@ -915,6 +915,250 @@ class TestDroppedColumns:
         assert dropped_columns(raw) == []
 
 
+def kept_upload_entry(raws: dict, schemas: dict, *, keep=()) -> dict:
+    """A dataset entry as ➕ Add dataset stores it: converted from ``raws``,
+    each keeping the columns in ``keep`` beyond its mapping (``None``: every
+    recognized optional field, as ``api.add_dataset`` keeps), with the tables
+    themselves kept as uploaded."""
+    from scanpath_studio.source_tables import (
+        SourceTable,
+        SourceTables,
+        convert,
+        stored_entry,
+    )
+
+    sources = SourceTables(
+        {
+            TableKind(table): SourceTable(
+                raw,
+                None
+                if keep is None
+                else frozenset(compute_keep_columns({}, keep_columns=keep)),
+            )
+            for table, raw in raws.items()
+        }
+    )
+    full = {table: schemas.get(table) for table in ("words", "fixations", "raw_gaze")}
+    return stored_entry(sources, full, convert(sources, full))
+
+
+class TestEditingADatasetThatKeptItsUpload:
+    """✅ Save changes on a dataset that kept its tables as uploaded converts
+    them again under the edited mapping, as ➕ Add dataset converted them —
+    so every column of the files can be mapped, read under its own heading."""
+
+    _WORDS = TestStimulusLevelWordsRemap._WORD_SCHEMA
+    _FIXATIONS = TestStimulusLevelWordsRemap._FIX_SCHEMA
+    _apply = staticmethod(TestStimulusLevelWordsRemap._apply)
+    _boxes = staticmethod(TestStimulusLevelWordsRemap._boxes)
+
+    @staticmethod
+    def _raw():
+        raw_w, raw_f = TestStimulusLevelWordsRemap._raw()
+        return raw_w, raw_f.assign(
+            dur_alt=[200, 250, 190, 220],
+            FPOGD=[0.3, 0.35, 0.29, 0.32],
+            private=["a1", "b2", "c3", "d4"],
+        )
+
+    def _entry(self, **raws):
+        schemas = {"words": self._WORDS, "fixations": self._FIXATIONS}
+        return kept_upload_entry(raws, schemas)
+
+    def test_a_column_not_kept_at_import_can_be_mapped(self):
+        raw_w, raw_f = self._raw()
+        entry = self._entry(words=raw_w, fixations=raw_f)
+        assert "dur_alt" not in entry["fixations"].columns
+        assert "dur_alt" in entry["dropped_columns"]["fixations"]
+
+        problems, saved = self._apply(
+            entry, {"fixations": {**self._FIXATIONS, "duration": "dur_alt"}}
+        )
+        assert not problems
+        assert sorted(saved["fixations"]["duration_ms"]) == [190, 200, 220, 250]
+        assert saved["schemas"]["fixations"]["duration"] == "dur_alt"
+        assert "dur" in saved["dropped_columns"]["fixations"]
+        assert "dur_alt" not in saved["dropped_columns"]["fixations"]
+        assert saved["source_recipe"]["schemas"]["fixations"]["duration"] == "dur_alt"
+
+    def test_a_column_is_read_under_its_files_heading_and_unit(self):
+        """Gazepoint's ``FPOGD`` is seconds; read from the file it is
+        converted to milliseconds, and the dataset says where it came from."""
+        raw_w, raw_f = self._raw()
+        entry = self._entry(words=raw_w, fixations=raw_f)
+        problems, saved = self._apply(
+            entry, {"fixations": {**self._FIXATIONS, "duration": "FPOGD"}}
+        )
+        assert not problems
+        assert sorted(saved["fixations"]["duration_ms"]) == pytest.approx(
+            [290, 300, 320, 350]
+        )
+        names = saved["column_names"]["fixations"]["duration_ms"]
+        assert names["sources"] == ["FPOGD"]
+
+    def test_an_unchanged_mapping_changes_nothing(self):
+        raw_w, raw_f = self._raw()
+        entry = self._entry(words=raw_w, fixations=raw_f)
+        problems, saved = self._apply(
+            entry, {"words": self._WORDS, "fixations": self._FIXATIONS}
+        )
+        assert not problems
+        for table in ("words", "fixations"):
+            pd.testing.assert_frame_equal(saved[table], entry[table])
+        assert saved["column_names"] == entry["column_names"]
+
+    def test_every_reader_keeps_the_texts_boxes(self):
+        """Words without a participant are one text's boxes, copied onto each
+        reader — and copied again when the conversion runs again."""
+        raw_w, raw_f = self._raw()
+        entry = self._entry(words=raw_w, fixations=raw_f)
+        problems, saved = self._apply(
+            entry, {"fixations": {**self._FIXATIONS, "duration": "dur_alt"}}
+        )
+        assert not problems
+        assert self._boxes(saved["words"]) == self._boxes(entry["words"])
+        assert set(saved["words"]["participant_id"]) == {"p1", "p2"}
+
+    def test_a_repeated_reading_stays_two_readings(self):
+        raw_w, raw_f = self._raw()
+        raw_f = pd.concat([raw_f, raw_f.iloc[:2]], ignore_index=True).assign(
+            TRIAL_INDEX=[1, 1, 1, 2, 3, 3]
+        )
+        entry = self._entry(words=raw_w, fixations=raw_f)
+        readings = set(
+            zip(entry["fixations"]["participant_id"], entry["fixations"]["trial_id"])
+        )
+        assert ("p1", "t1_r2") in readings
+
+        problems, saved = self._apply(
+            entry, {"fixations": {**self._FIXATIONS, "duration": "dur_alt"}}
+        )
+        assert not problems
+        after = set(
+            zip(saved["fixations"]["participant_id"], saved["fixations"]["trial_id"])
+        )
+        assert after == readings
+        assert self._boxes(saved["words"]) == self._boxes(entry["words"])
+
+    def test_a_table_added_on_the_edit_screen_is_kept_with_the_others(self):
+        from scanpath_studio.source_tables import kept_sources
+
+        raw_w, raw_f = self._raw()
+        entry = self._entry(words=raw_w)
+        assert entry["fixations"].empty
+        problems, saved = self._apply(
+            entry,
+            {"words": self._WORDS, "fixations": self._FIXATIONS},
+            added=["fixations"],
+            raws={"fixations": raw_f},
+        )
+        assert not problems
+        kept = kept_sources(saved)
+        assert kept is not None
+        assert kept.tables[TableKind.FIXATIONS].frame is raw_f
+        assert set(saved["words"]["participant_id"]) == {"p1", "p2"}
+
+        # The added table's every column is there for the next edit too.
+        problems, again = self._apply(
+            saved, {"fixations": {**self._FIXATIONS, "duration": "dur_alt"}}
+        )
+        assert not problems
+        assert sorted(again["fixations"]["duration_ms"]) == [190, 200, 220, 250]
+
+    def test_a_dataset_stored_without_its_upload_is_re_derived_as_before(self):
+        from scanpath_studio.source_tables import SOURCE_TABLES_KEY, kept_sources
+
+        raw_w, raw_f = self._raw()
+        entry = self._entry(words=raw_w, fixations=raw_f)
+        del entry[SOURCE_TABLES_KEY]
+        legacy = TestStimulusLevelWordsRemap()
+        _entry, pending = legacy._entry_and_pending(entry["words"], entry["fixations"])
+        problems, saved = self._apply(entry, pending)
+        assert not problems
+        assert kept_sources(saved) is None
+        assert self._boxes(saved["words"]) == self._boxes(entry["words"])
+        assert "dur_alt" not in saved["fixations"].columns
+
+    def test_what_was_not_kept_never_leaves_the_app(self, tmp_path):
+        """The copy holds the columns the user chose not to keep: the share
+        digest, the recipe Share → Code loads with and the saved frames are
+        those of the normalized tables alone, and the recovery cache's index
+        names no part of the copy beyond its own files."""
+        import json
+
+        from scanpath_studio import persistence
+        from scanpath_studio.data import share_dataset_fingerprint
+        from scanpath_studio.source_tables import SOURCE_TABLES_KEY
+
+        raw_w, raw_f = self._raw()
+        entry = self._entry(words=raw_w, fixations=raw_f)
+        without = {k: v for k, v in entry.items() if k != SOURCE_TABLES_KEY}
+        assert share_dataset_fingerprint(entry) == share_dataset_fingerprint(without)
+        assert "private" not in entry["fixations"].columns
+        assert "private" not in json.dumps(entry["source_recipe"])
+
+        assert persistence.save_state({"_datasets": {"study": entry}}, tmp_path)
+        index = (tmp_path / "manifest.json").read_text(encoding="utf-8")
+        assert "a1" not in index and SOURCE_TABLES_KEY not in index
+        stored = json.loads(index)["datasets"]["study"]
+        for relative in stored["frames"].values():
+            assert "private" not in pd.read_parquet(tmp_path / relative).columns
+
+    def test_the_editor_offers_it_and_save_changes_reads_it(self):
+        """Through the real field grid and footer: the column left out at
+        import is a choice, and ✅ Save changes reads it from the files."""
+        from streamlit.testing.v1 import AppTest
+
+        at = AppTest.from_function(_kept_upload_editor_app, default_timeout=30).run()
+        assert not at.exception, at.exception
+        duration = at.selectbox(key=editor_key(at, "remap_study_fixations_duration"))
+        assert duration.value == "dur"
+        assert {"dur_alt", "FPOGD", "private"} <= set(duration.options)
+        duration.set_value("dur_alt").run()
+        assert not at.exception, at.exception
+        at.button(key="remap_apply_study").click().run()
+        assert not at.exception, at.exception
+        assert at.session_state["_remap_applied"] == "study"
+        saved = at.session_state["_datasets"]["study"]
+        assert sorted(saved["fixations"]["duration_ms"]) == [190, 200, 220, 250]
+
+    def test_saving_the_untouched_editor_changes_no_frame(self):
+        from streamlit.testing.v1 import AppTest
+
+        at = AppTest.from_function(_kept_upload_editor_app, default_timeout=30).run()
+        before = at.session_state["_datasets"]["study"]
+        at.button(key="remap_apply_study").click().run()
+        assert not at.exception, at.exception
+        assert at.session_state["_remap_applied"] == "study"
+        saved = at.session_state["_datasets"]["study"]
+        for table in ("words", "fixations", "raw_gaze"):
+            pd.testing.assert_frame_equal(saved[table], before[table])
+        assert saved["column_names"] == before["column_names"]
+
+
+def _kept_upload_editor_app():
+    """✏️ Edit dataset, field grid and footer, on a dataset that kept its
+    tables as uploaded."""
+    import streamlit as st
+
+    from scanpath_studio.app import _edit_open_dataset
+    from scanpath_studio.tabs import _render_remap_editor, render_dataset_editor_footer
+    from tests.test_remap import TestEditingADatasetThatKeptItsUpload as Kept
+
+    if "_datasets" not in st.session_state:
+        raw_words, raw_fixations = Kept._raw()
+        st.session_state["_datasets"] = {
+            "study": Kept()._entry(words=raw_words, fixations=raw_fixations)
+        }
+        st.session_state["data_source_choice"] = "study"
+        _edit_open_dataset("study")
+    stored = st.session_state["_datasets"]["study"]
+    if st.session_state.get("_remap_applied"):
+        return
+    _render_remap_editor("study", stored)
+    render_dataset_editor_footer(st.container())
+
+
 def _setup_file_raw_tables() -> tuple[pd.DataFrame, pd.DataFrame]:
     """A Words table with *edge* boxes and a fixation table with a seconds
     duration and a composite trial id, every column under a name the app does
@@ -1137,7 +1381,7 @@ class TestEditorSetupExport:
 
         pending = {"words": {"trial": "item", "x": "x0", "y": "y0", "width": "w"}}
         mapping, notes = _setup_file_mapping(
-            pending, {}, added={"words"}, box_formats={"words": "Origin + size"}
+            pending, {}, from_files={"words"}, box_formats={"words": "Origin + size"}
         )
         assert mapping["col_map_words_x"] == "x0"
         assert mapping["col_map_words_box_format"] == "Origin + size"

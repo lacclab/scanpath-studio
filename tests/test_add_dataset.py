@@ -287,6 +287,36 @@ def test_share_code_names_the_files_columns_for_a_prepared_frame(cache_dir, samp
     assert not recipe.get("unresolved")
 
 
+def test_its_tables_are_kept_for_edit_dataset(cache_dir, sample):
+    """✏️ Edit dataset converts the tables again under an edited mapping, so
+    they are kept as normalization received them; converted again under the
+    same mapping they give the dataset's frames."""
+    from scanpath_studio.source_tables import convert, kept_sources
+
+    sps.add_dataset("Kept", *sample, raw_gaze=read_sample_raw_gaze())
+    entry = _restored(cache_dir)["_datasets"]["Kept"]
+    kept = kept_sources(entry)
+    assert kept is not None
+    assert set(kept.frames()) == {"words", "fixations", "raw_gaze"}
+    again = convert(kept, entry["schemas"])
+    for table in ("words", "fixations", "raw_gaze"):
+        pd.testing.assert_frame_equal(
+            getattr(again, table).reset_index(drop=True),
+            entry[table].reset_index(drop=True),
+            check_dtype=False,
+        )
+
+
+def test_tables_shaped_after_normalization_are_not_kept(cache_dir, sample):
+    """A frame this API already loaded, or a trial parts manifest, gives
+    frames a conversion of the tables would not: ✏️ Edit dataset re-derives
+    such a dataset from its frames."""
+    from scanpath_studio.source_tables import kept_sources
+
+    sps.add_dataset("Prepared", *sps.load_scanpath_data(*sample))
+    assert kept_sources(_restored(cache_dir)["_datasets"]["Prepared"]) is None
+
+
 def test_a_trial_parts_manifest_is_named_as_a_step(cache_dir, sample, monkeypatch):
     seen = {}
 

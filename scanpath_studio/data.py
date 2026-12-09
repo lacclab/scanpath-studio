@@ -3495,7 +3495,7 @@ def plan_table_read(
         )
         if column in present and column not in verbatim and column not in _ORDINALS
     )
-    if not (set(_schema_source_columns(schema)) & present):
+    if not (set(schema_source_columns(schema)) & present):
         # Nothing is mapped yet — an unmapped upload, or a table this schema
         # does not describe. Dropping columns here would be guessing.
         return ReadPlan(verbatim=verbatim, identity=identity)
@@ -4942,7 +4942,7 @@ def _normalize_raw_gaze(
         for key in _RAW_GAZE_NAMED
         if schema.get(key)
     }
-    skip = _schema_source_columns(schema)
+    skip = schema_source_columns(schema)
     if onset := schema.get("timestamp"):
         df["timestamp_ms"] = _as_ms(_to_number(raw_gaze[onset]), onset)
         names["timestamp_ms"] = _time_name(onset)
@@ -6678,7 +6678,7 @@ FIX_OPTIONAL_FIELDS = [
 ]
 
 
-def _schema_source_columns(schema: dict) -> set:
+def schema_source_columns(schema: dict) -> set:
     """Set of raw source column names a normalization schema references."""
     cols: set = set()
     for value in schema.values():
@@ -6705,7 +6705,7 @@ def dropped_columns(
     columns plus any ``unique_trial_id`` it consults directly). With neither,
     returns ``[]``."""
     if keep is None and schema is not None:
-        keep = _schema_source_columns(schema) | {"unique_trial_id"}
+        keep = schema_source_columns(schema) | {"unique_trial_id"}
     if keep is None:
         return []
     return sorted(c for c in raw.columns if c not in keep)
@@ -6876,7 +6876,7 @@ def categorize_columns(raw: pd.DataFrame, schema: dict, registry: list) -> dict:
     measure mapping claims a column here: a registry column the Trial ID is
     composed from (`repeated_reading_trial`) is still a detected trial
     condition, which is what offers it as a trial filter."""
-    mapped = {c for c in _schema_source_columns(schema) if c in raw.columns}
+    mapped = {c for c in schema_source_columns(schema) if c in raw.columns}
     as_measure = {schema.get(key) for key in READING_MEASURE_KEYS if schema.get(key)}
     detected: list = []
     seen: set = set()
@@ -6901,7 +6901,7 @@ def compute_keep_columns(
     """Source columns to retain before normalization (everything else is dropped
     for speed). Union of: schema-mapped sources, always-kept structural columns,
     chosen optional fields, chosen filter fields, and extra keep columns."""
-    keep = set(_schema_source_columns(schema))
+    keep = set(schema_source_columns(schema))
     # Structural columns consulted directly by normalize (not via schema).
     for col in (
         SOURCE_FILE_COLUMN,
@@ -7147,7 +7147,7 @@ def _drop_reserved_columns(
     Scanpath Studio wrote being loaded again, a normal round-trip: logged at
     INFO, not warned about. One the mapping names is the user's data and is
     left alone."""
-    referenced = _schema_source_columns(schema)
+    referenced = schema_source_columns(schema)
     clash = sorted(
         c
         for c in (*INTERNAL_COLUMNS, WORD_KEY)
@@ -7418,7 +7418,7 @@ def _normalize_words(
             df,
             words,
             keep_columns,
-            _schema_source_columns(schema) | emitted | {WORD_KEY},
+            schema_source_columns(schema) | emitted | {WORD_KEY},
         )
     # After the passthrough and the extras, so the mapping has the last
     # word on every measure it names.
@@ -7547,7 +7547,7 @@ def _normalize_fixations(
             df,
             fixations,
             keep_columns,
-            _schema_source_columns(schema)
+            schema_source_columns(schema)
             | emitted
             | {WORD_KEY, DURATION_MISSING}
             | fixation_source.PRIVATE_COLUMNS,
@@ -7645,7 +7645,7 @@ def _composite_copies(
     parts = trial_mapping_columns(stored_schema.get("trial") or [])
     if len(parts) < 2:
         return []
-    referenced = set(_schema_source_columns(schema))
+    referenced = set(schema_source_columns(schema))
     used = [
         value
         for field, value in schema.items()
@@ -7793,7 +7793,7 @@ def remap_normalized_frame(
     ``word_id`` would also merge rows that are not copies at all — character
     AOIs sharing a word id, or ids that do not parse as numbers and all fold to
     NaN."""
-    referenced = _schema_source_columns(schema)
+    referenced = schema_source_columns(schema)
     derived = list(_REMAP_DERIVED_IDS)
     if trial_mapping_columns(schema.get("trial") or []) != ["trial_id"]:
         # A repeat's recorded id belongs to the trial mapping that suffixed it:

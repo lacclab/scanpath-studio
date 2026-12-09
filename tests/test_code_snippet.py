@@ -2652,7 +2652,8 @@ def _manual_store(**overrides) -> dict:
     """A stored dataset as the add screen leaves it."""
     import pandas as pd
 
-    from scanpath_studio.wizard import _source_recipe
+    from scanpath_studio.data_fields import TableKind
+    from scanpath_studio.source_tables import SourceTable, SourceTables, source_recipe
 
     words, fixations = api.load_scanpath_data(
         pd.DataFrame(_MANUAL_WORDS),
@@ -2665,15 +2666,18 @@ def _manual_store(**overrides) -> dict:
         "fixations": dict(_MANUAL_FIX_SCHEMA),
         "raw_gaze": None,
     }
+    sources = SourceTables(
+        {
+            TableKind.WORDS: SourceTable(pd.DataFrame(_MANUAL_WORDS)),
+            TableKind.FIXATIONS: SourceTable(pd.DataFrame(_MANUAL_FIXATIONS)),
+        }
+    )
     store = {
         "words": words,
         "fixations": fixations,
         "raw_gaze": pd.DataFrame(),
         "schemas": schemas,
-        "source_recipe": _source_recipe(
-            schemas,
-            {"words": set(_MANUAL_WORDS), "fixations": set(_MANUAL_FIXATIONS)},
-        ),
+        "source_recipe": source_recipe(sources, schemas),
     }
     store.update(overrides)
     return store
@@ -2732,12 +2736,18 @@ def test_a_fixations_only_dataset_loads_only_its_fixations(tmp_path, monkeypatch
 
 
 def test_what_the_loader_cannot_replay_is_named():
-    from scanpath_studio.wizard import _source_recipe
+    import pandas as pd
 
-    recipe = _source_recipe(
-        {"words": {"trial": "session_1", "text": "label"}, "fixations": None},
-        {"words": {"label"}},
-        aggregated=True,
+    from scanpath_studio.data_fields import TableKind
+    from scanpath_studio.source_tables import SourceTable, SourceTables, source_recipe
+
+    words = pd.DataFrame({"label": ["a"], "session_1": ["s"]})
+    sources = SourceTables(
+        {TableKind.WORDS: SourceTable(words, derived=frozenset({"session_1"}))},
+        aggregate_char_boxes=True,
+    )
+    recipe = source_recipe(
+        sources, {"words": {"trial": "session_1", "text": "label"}, "fixations": None}
     )
     assert recipe["derived"] == ["session_1"]
     source = cs.upload_source("Lab", recipe, words=True, fixations=False)

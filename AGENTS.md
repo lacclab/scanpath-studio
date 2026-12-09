@@ -85,6 +85,8 @@ scanpath_studio/
 │  ├─ data_fields.py     `TableKind`, and each column-mapping field and reading measure described once:
 │  │                     its label, auto-detection candidates, help, what blocks a mapping without it
 │  ├─ column_names.py    the dataset's own column names behind the canonical ones
+│  ├─ source_tables.py   the tables a dataset was added from, kept for ✏️ Edit dataset, and the
+│  │                     one conversion (normalize + harmonize) Add and Edit both run on them
 │  ├─ multipart.py       trials recorded over several screens
 │  ├─ metadata.py        participant / trial / text metadata tables (never broadcast onto frames)
 │  ├─ annotations.py     favorites / tags / notes, one store per dataset

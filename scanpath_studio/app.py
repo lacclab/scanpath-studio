@@ -185,7 +185,6 @@ from scanpath_studio.data import (
     PLACEHOLDER_PARTICIPANTS,
     TRIAL_IDENTITY_SAMPLE,
     WORD_OPTIONAL_FIELDS,
-    NormalizedPair,
     ReadPlan,
     adopt_source,
     assign_derived,
@@ -206,7 +205,6 @@ from scanpath_studio.data import (
     forget_frame_cache,
     frame_cache,
     frame_fingerprint,
-    harmonize_pair,
     hashable_key,
     header_only_error,
     load_sample_data,
@@ -236,7 +234,6 @@ from scanpath_studio.data import (
     trial_filter_conflict_note,
     trial_identity_warning,
     trial_keys,
-    trial_mapping_columns,
     upload_exceeds_limit,
     uploaded_files_total_bytes,
     validate_fix_schema,
@@ -318,6 +315,15 @@ from scanpath_studio.session_keys import (
     PARAM_DATASET,
     PARAM_DATASET_DIGEST,
     PARAM_DATASET_ID,
+)
+from scanpath_studio.source_tables import (
+    Converted,
+    Schemas,
+    SourceTable,
+    SourceTables,
+    composite_trial_parts,
+    convert,
+    kept_sources,
 )
 from scanpath_studio.styles import compact_css, get_app_css, widen_menu
 from scanpath_studio.tabs import (
@@ -3203,6 +3209,40 @@ STIMULUS_JOIN_KEY = "_stimulus_join"
 HARMONIZE_REWRITES_KEY = "_harmonize_rewrites"
 
 
+def _pair_sources(
+    words_df: pd.DataFrame,
+    word_schema: dict | None,
+    fixations_df: pd.DataFrame,
+    fix_schema: dict | None,
+    keep_words: set | None,
+    keep_fix: set | None,
+) -> SourceTables:
+    """A (words, fixations) pair as the tables `source_tables.convert` reads;
+    a ``None`` schema leaves its table out."""
+    tables = {
+        kind: SourceTable(frame, None if keep is None else frozenset(keep))
+        for kind, frame, schema, keep in (
+            (TableKind.WORDS, words_df, word_schema, keep_words),
+            (TableKind.FIXATIONS, fixations_df, fix_schema, keep_fix),
+        )
+        if schema is not None
+    }
+    return SourceTables(tables)
+
+
+def _convert_logged(sources: SourceTables, schemas: Schemas) -> Converted:
+    """`source_tables.convert`, timed in the log. Logged because a cache
+    *miss* is exactly what a "why was that slow?" question is about, and a hit
+    is silent — the line only appears when the work actually ran."""
+    rows = {table: len(frame) for table, frame in sources.frames().items()}
+    with timed(
+        "normalize + harmonize (cache miss)",
+        word_rows=rows.get("words", 0),
+        fixation_rows=rows.get("fixations", 0),
+    ):
+        return convert(sources, schemas)
+
+
 def _normalize_pair_uncached(
     _words_df: pd.DataFrame,
     _word_schema: dict | None,
@@ -3210,60 +3250,69 @@ def _normalize_pair_uncached(
     _fix_schema: dict | None,
     _keep_words: set | None = None,
     _keep_fix: set | None = None,
-) -> NormalizedPair:
-    """Pure normalize + harmonize (``data.harmonize_pair``).
+) -> Converted:
+    """Pure normalize + harmonize of a (words, fixations) pair, uncached.
 
-    The pair also holds what each mapped table's columns were read from, and
-    how a stimulus-level Words table attached to the readings — ``None`` for a
-    per-reader one — which ``_normalize_pair`` publishes for the add-dataset
-    wizard to state.
-
-    ``_normalize_pair`` caches it on a cheap key: a ``frame_fingerprint`` +
-    schema signature + the keep-column selection, so a trial change (which
-    re-runs the script but feeds byte-identical raw frames) hits the cache and
-    skips re-normalizing the whole corpus, while changing the kept columns
-    correctly busts it.
-
-    Deliberately **not** ``@st.cache_data``. That would store a copy of its own
-    and hand out another on every hit, so the frames would sit in memory twice —
-    ~1.2 GB of avoidable resident memory at OneStop scale, plus ~0.69 s per
-    rerun for the copy. `frame_cache` keeps exactly one, which is why
-    `clear_computation_cache` clears it too.
+    The result also holds what each mapped table's columns were read from,
+    and how a stimulus-level Words table attached to the readings — ``None``
+    for a per-reader one — which `convert_tables` publishes for the
+    add-dataset wizard to state.
     """
-    # Logged because a cache *miss* is exactly what a "why was that slow?"
-    # question is about, and a hit is silent — the line only appears when the
-    # work actually ran.
-    with timed(
-        "normalize + harmonize (cache miss)",
-        word_rows=len(_words_df),
-        fixation_rows=len(_fixations_df),
+    return _convert_logged(
+        _pair_sources(
+            _words_df, _word_schema, _fixations_df, _fix_schema, _keep_words, _keep_fix
+        ),
+        {"words": _word_schema, "fixations": _fix_schema},
+    )
+
+
+def convert_tables(sources: SourceTables, schemas: Schemas) -> Converted:
+    """A dataset's tables converted to its frames (`source_tables.convert`),
+    cached, with the bookkeeping the views and the add-dataset wizard read.
+
+    Cached through ``frame_cache`` on a cheap key — the tables'
+    fingerprints, the mappings and the kept columns
+    (`SourceTables.cache_key`) — so a trial change, which re-runs the script
+    over byte-identical tables, skips re-normalizing the whole corpus, while
+    changing the kept columns correctly busts it. Deliberately **not**
+    ``@st.cache_data``: that would hand out a deep copy on every hit, ~0.69 s
+    and ~0.7 GB of churn per rerun at OneStop scale for frames the app never
+    writes to (audited by tests/test_frame_immutability.py), and keeping both
+    caches would hold the corpus twice. `frame_cache` keeps one and returns the
+    object itself, which is why `clear_computation_cache` clears it too.
+
+    Records the composite Trial ID's parts (when it is built from several
+    columns) so the trial picker and chips can show the joined id part by part.
+    """
+    st.session_state["_composite_trial_columns"] = (
+        composite_trial_parts(schemas) or None
+    )
+    rows = {table: len(frame) for table, frame in sources.frames().items()}
+    # The spinner says how much data is being normalized, because on a real
+    # corpus this is a ~20 s wait and "Normalizing data…" gives no sense of
+    # whether that is expected. It sits *outside* the cache: a spinner's exit
+    # is a yield point, and inside `build` an abandoned run would raise there
+    # and throw the finished normalization away. `st.spinner` shows only after
+    # 0.5 s, so a cache hit still never flashes it, and `loading.spinner` stays
+    # silent under the dataset card, which lists normalization as a step.
+    with loading.spinner(
+        f"Mapping {rows.get('words', 0):,} word rows and "
+        f"{rows.get('fixations', 0):,} fixations…"
     ):
-        # Three reportable parts, so a cancel checkpoint exists partway through
-        # instead of only at the very end — on a real corpus this stage alone
-        # is the ~20 s wait the spinner in `_normalize_pair` describes.
-        progress.report(0, 3, detail="words")
-        words = (
-            normalize(
-                TableKind.WORDS, _words_df, _word_schema, keep_columns=_keep_words
-            )
-            if _word_schema is not None
-            else None
+        converted = frame_cache(
+            "normalized_pair",
+            sources.cache_key(schemas),
+            lambda: _convert_logged(sources, schemas),
+            # The dataset before this one stays normalized, so
+            # switching back to it is instant.
+            keep=2,
         )
-        progress.report(1, 3, detail="fixations")
-        fixations = (
-            normalize(
-                TableKind.FIXATIONS, _fixations_df, _fix_schema, keep_columns=_keep_fix
-            )
-            if _fix_schema is not None
-            else None
-        )
-        progress.report(2, 3, detail="matching tables")
-        # The join the fixups actually made, after the id zero-padding fixup —
-        # never a plan of the frames before it, which can disagree — and the
-        # columns whose values they changed, marked in the column-name maps.
-        pair = harmonize_pair(words, fixations)
-        progress.report(3, 3)
-        return pair
+    # Which key a stimulus-level Words table joined through, for the
+    # add-dataset wizard to say — written on a cache hit too, so it always
+    # describes these tables.
+    st.session_state[STIMULUS_JOIN_KEY] = converted.join
+    st.session_state[HARMONIZE_REWRITES_KEY] = converted.rewrites
+    return converted
 
 
 def _normalize_pair(
@@ -3273,72 +3322,17 @@ def _normalize_pair(
     fix_schema: dict | None,
     keep_words: set | None = None,
     keep_fix: set | None = None,
-) -> NormalizedPair:
+) -> Converted:
     """Normalize a *validated* (words, fixations) pair to canonical columns and
-    run the cross-frame fixups (``harmonize_frames``): the frames, and what each
-    mapped table's columns were read from.
-
-    A ``None`` schema means that table is absent (single-report dataset) → a
-    canonical empty frame, with no names. Records the composite-trial component columns (when
-    the trial id is built from several columns) so the trial picker and chips
-    can show the joined id part by part. Shared by the upload and non-upload
-    paths.
-
-    The heavy normalization is ``_normalize_pair_uncached``, cached through
-    ``frame_cache`` on a fingerprint key so it doesn't re-run on every
-    rerun (e.g. selecting a different trial); only the lightweight session-state
-    bookkeeping below runs each time.
-    """
-    trial_mapping = (word_schema or fix_schema)["trial"]
-    trial_cols = trial_mapping_columns(trial_mapping)
-    st.session_state["_composite_trial_columns"] = (
-        trial_cols if len(trial_cols) > 1 else None
+    run the cross-frame fixups (``harmonize_frames``): `convert_tables` for a
+    source with no raw gaze. A ``None`` schema means that table is absent
+    (single-report dataset) → a canonical empty frame, with no names."""
+    return convert_tables(
+        _pair_sources(
+            words_df, word_schema, fixations_df, fix_schema, keep_words, keep_fix
+        ),
+        {"words": word_schema, "fixations": fix_schema},
     )
-    cache_key = (
-        frame_fingerprint(words_df),
-        _schema_key(word_schema),
-        frame_fingerprint(fixations_df),
-        _schema_key(fix_schema),
-        tuple(sorted(keep_words)) if keep_words is not None else None,
-        tuple(sorted(keep_fix)) if keep_fix is not None else None,
-    )
-    # The normalized frames are cached *only* here. `st.cache_data`
-    # hands back a deep copy on every hit — ~0.69 s and ~0.7 GB of churn per
-    # rerun at OneStop scale, for frames the app already has and never writes to
-    # (audited by tests/test_frame_immutability.py) — and keeping both caches
-    # would hold two copies of the corpus at rest, which is the worse of the two
-    # costs. `frame_cache` keeps one and returns the object itself.
-    # The spinner says how much data is being normalized, because on a real
-    # corpus this is a ~20 s wait and "Normalizing data…" gives no sense of
-    # whether that is expected. It sits *outside* the cache: a spinner's exit
-    # is a yield point, and inside `build` an abandoned run would raise there
-    # and throw the finished normalization away. `st.spinner` shows only after
-    # 0.5 s, so a cache hit still never flashes it, and `loading.spinner` stays
-    # silent under the dataset card, which lists normalization as a step.
-    with loading.spinner(
-        f"Mapping {len(words_df):,} word rows and {len(fixations_df):,} fixations…"
-    ):
-        pair = frame_cache(
-            "normalized_pair",
-            cache_key,
-            lambda: _normalize_pair_uncached(
-                words_df,
-                word_schema,
-                fixations_df,
-                fix_schema,
-                _keep_words=keep_words,
-                _keep_fix=keep_fix,
-            ),
-            # The dataset before this one stays normalized, so
-            # switching back to it is instant.
-            keep=2,
-        )
-    # Which key a stimulus-level Words table joined through, for the
-    # add-dataset wizard to say — bookkeeping like `_composite_trial_columns`
-    # above, written on a cache hit too so it always describes this pair.
-    st.session_state[STIMULUS_JOIN_KEY] = pair.join
-    st.session_state[HARMONIZE_REWRITES_KEY] = pair.rewrites
-    return pair
 
 
 def _reset_active_mapping() -> None:
@@ -9038,11 +9032,16 @@ def _run_app() -> None:
     # Every stored dataset's tables, open or not — the Data page counts
     # them all — are held run after run and never written into, so each is
     # hashed once rather than on every rerun, however it entered the store
-    # (the wizard, ✏️ Edit dataset, the recovery cache, a repair).
+    # (the wizard, ✏️ Edit dataset, the recovery cache, a repair). So is each
+    # table it keeps as uploaded, which ✏️ Edit dataset maps and converts.
     for stored in (st.session_state.get("_datasets") or {}).values():
         if isinstance(stored, dict):
+            kept = kept_sources(stored)
             vouch_for_frames(
-                tuple(stored.get(t) for t in ("words", "fixations", "raw_gaze"))
+                (
+                    *(stored.get(t) for t in ("words", "fixations", "raw_gaze")),
+                    *(kept.frames().values() if kept is not None else ()),
+                )
             )
     st.session_state[_PLACEHOLDER_SHOWN_KEY] = False
     # The missing-corpus note describes the run that wrote it. It is consumed

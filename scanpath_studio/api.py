@@ -156,6 +156,7 @@ from .plots import (  # noqa: E402
     split_scanpath_layers,
 )
 from .replay_frames import samples_in_fixation_window, timed_samples  # noqa: E402
+from .source_tables import SOURCE_TABLES_KEY, SourceTable, SourceTables  # noqa: E402
 from .updates import UpdateCheck  # noqa: E402
 
 if TYPE_CHECKING:
@@ -782,6 +783,7 @@ def load_scanpath_data(
     include_source_cells: bool = False,
     _row_counts: dict | None = None,
     _schemas: dict | None = None,
+    _tables: dict | None = None,
 ) -> ScanpathData:
     """Load and normalize a Words table, a Fixations table, or both.
 
@@ -895,14 +897,11 @@ def load_scanpath_data(
         problems = _data.validate_word_schema(word_schema)
         if problems:
             raise _schema_error("words", words_df, word_schema, problems, explicit)
+        word_keep = _with_optional_fields(keep_columns, _data.WORD_OPTIONAL_FIELDS)
         words_norm = _data.normalize(
-            TableKind.WORDS,
-            words_df,
-            word_schema,
-            keep_columns=_with_optional_fields(
-                keep_columns, _data.WORD_OPTIONAL_FIELDS
-            ),
+            TableKind.WORDS, words_df, word_schema, keep_columns=word_keep
         )
+        _note_source(_tables, TableKind.WORDS, words_df, word_keep)
         if _row_counts is not None:
             _row_counts["words"] = _data.input_row_counts(
                 words_df, word_schema, len(words_norm.frame)
@@ -931,13 +930,15 @@ def load_scanpath_data(
             raise _schema_error(
                 "fixations", fixations_df, fix_schema, problems, explicit
             )
+        fix_keep = _with_optional_fields(keep_columns, _data.FIX_OPTIONAL_FIELDS)
         fixations_norm = _data.normalize(
             TableKind.FIXATIONS,
             fixations_df,
             fix_schema,
-            keep_columns=_with_optional_fields(keep_columns, _data.FIX_OPTIONAL_FIELDS),
+            keep_columns=fix_keep,
             keep_source_cells=include_source_cells,
         )
+        _note_source(_tables, TableKind.FIXATIONS, fixations_df, fix_keep)
         if _row_counts is not None:
             _row_counts["fixations"] = _data.input_row_counts(
                 fixations_df, fix_schema, len(fixations_norm.frame)
@@ -1049,6 +1050,15 @@ def attach_stimulus_images(
             if names is not None
         },
     )
+
+
+def _note_source(
+    tables: dict | None, kind: TableKind, frame: pd.DataFrame, keep: set | None
+) -> None:
+    """Record ``frame`` as normalization received it, with what it kept, in
+    ``tables`` — the copy `add_dataset` stores for ✏️ Edit dataset."""
+    if tables is not None:
+        tables[kind] = SourceTable(frame, None if keep is None else frozenset(keep))
 
 
 def _with_optional_fields(
@@ -1293,6 +1303,7 @@ def load_raw_gaze(
     names: str = NAMES_SOURCE,
     _row_counts: dict | None = None,
     _schemas: dict | None = None,
+    _tables: dict | None = None,
 ) -> pd.DataFrame:
     """Load and normalize a raw, sample-level gaze table, for ``raw_gaze=``.
 
@@ -1336,6 +1347,7 @@ def load_raw_gaze(
     if problems:
         raise _schema_error("raw_gaze", frame, schema, problems, explicit)
     normalized, names_map = _data.normalize(TableKind.RAW_GAZE, frame, schema)
+    _note_source(_tables, TableKind.RAW_GAZE, frame, None)
     if _row_counts is not None:
         _row_counts["raw_gaze"] = _data.input_row_counts(frame, schema, len(normalized))
     if _schemas is not None:
@@ -5578,6 +5590,9 @@ def add_dataset(
         None if drop_trial_metadata else _trial_metadata_payload(_trial_metadata)
     )
     schemas: dict = {}
+    # The tables as normalization received them, which ✏️ Edit dataset
+    # converts again under an edited mapping.
+    tables: dict = {}
     if words is not None or fixations is not None:
         loaded = load_scanpath_data(
             words,
@@ -5588,6 +5603,7 @@ def add_dataset(
             keep_columns=keep_columns,
             names=NAMES_CANONICAL,
             _schemas=schemas,
+            _tables=tables,
         )
         words_df, fixations_df = loaded
         names = {
@@ -5610,6 +5626,7 @@ def add_dataset(
             raw_gaze_schema=raw_gaze_schema,
             names=NAMES_CANONICAL,
             _schemas=schemas,
+            _tables=tables,
         )
         names["raw_gaze"] = schemas.pop("raw_gaze_names").to_payload()
     keep_setup = setup is None and canvas_size is None
@@ -5647,6 +5664,14 @@ def add_dataset(
         "setup": setup.to_dict(),
         "column_names": names,
     }
+    # Kept unless a step after normalization shaped the frames (the trial
+    # parts manifest), or a frame came in already named by this API, under
+    # the internal names its own map renames back: a conversion of either
+    # would not give these frames.
+    if not trial_parts_manifest and not any(
+        _cn.frame_names(table) is not None for table in (words, fixations)
+    ):
+        payload[SOURCE_TABLES_KEY] = SourceTables(tables)
     _persistence.store_dataset(
         payload,
         name,

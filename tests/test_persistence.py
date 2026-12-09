@@ -1945,6 +1945,88 @@ def test_restoring_datasets_reports_each_one(tmp_path):
     assert (snap.done, snap.total, snap.unit) == (1, 1, "datasets")
 
 
+class TestTheTablesADatasetKeptAsUploaded:
+    """A dataset added with its tables kept as uploaded keeps them through
+    the recovery cache, in Parquet files of their own beside its frames."""
+
+    @staticmethod
+    def _entry():
+        from tests.test_remap import TestEditingADatasetThatKeptItsUpload as Kept
+
+        raw_w, raw_f = Kept._raw()
+        return Kept()._entry(words=raw_w, fixations=raw_f)
+
+    @staticmethod
+    def _source_files(root):
+        tables = _manifest(root)["datasets"]["study"]["sources"]["tables"]
+        return {table: root / record["file"] for table, record in tables.items()}
+
+    def test_they_round_trip_and_the_dataset_can_still_be_edited(self, tmp_path):
+        from scanpath_studio.source_tables import kept_sources
+        from tests.test_remap import TestEditingADatasetThatKeptItsUpload as Kept
+
+        entry = self._entry()
+        assert save_state({"_datasets": {"study": entry}}, tmp_path)
+        restored = {}
+        assert restore_state(restored, tmp_path)
+        back = restored["_datasets"]["study"]
+        kept, before = kept_sources(back), kept_sources(entry)
+        assert kept is not None and before is not None
+        assert set(kept.tables) == set(before.tables)
+        for kind, table in before.tables.items():
+            pd.testing.assert_frame_equal(kept.tables[kind].frame, table.frame)
+            assert kept.tables[kind].keep == table.keep
+            assert kept.tables[kind].derived == table.derived
+        assert kept.aggregate_char_boxes == before.aggregate_char_boxes
+
+        problems, saved = Kept._apply(
+            back, {"fixations": {**Kept._FIXATIONS, "duration": "dur_alt"}}
+        )
+        assert not problems
+        assert sorted(saved["fixations"]["duration_ms"]) == [190, 200, 220, 250]
+
+    def test_a_restored_dataset_is_not_written_again(self, tmp_path):
+        assert save_state({"_datasets": {"study": self._entry()}}, tmp_path)
+        files = self._source_files(tmp_path)
+        written = {table: path.stat().st_mtime_ns for table, path in files.items()}
+        restored = {}
+        assert restore_state(restored, tmp_path)
+        restored["global_show_heatmap"] = False
+        assert save_state(restored, tmp_path)
+        assert self._source_files(tmp_path) == files
+        assert {t: p.stat().st_mtime_ns for t, p in files.items()} == written
+
+    def test_a_replaced_dataset_takes_its_old_copy_with_it(self, tmp_path):
+        session = {"_datasets": {"study": self._entry()}}
+        assert save_state(session, tmp_path)
+        old = set(self._source_files(tmp_path).values())
+        session["_datasets"] = {"study": self._entry()}
+        assert save_state(session, tmp_path)
+        on_disk = set((tmp_path / "datasets").glob("*.parquet"))
+        assert not old & on_disk
+        assert set(self._source_files(tmp_path).values()) <= on_disk
+
+    def test_an_unreadable_copy_costs_the_copy_not_the_dataset(self, tmp_path):
+        from scanpath_studio.source_tables import kept_sources
+
+        assert save_state({"_datasets": {"study": self._entry()}}, tmp_path)
+        self._source_files(tmp_path)["fixations"].write_bytes(b"not parquet")
+        restored = {}
+        assert restore_state(restored, tmp_path)
+        back = restored["_datasets"]["study"]
+        assert kept_sources(back) is None
+        assert not back["fixations"].empty
+
+    def test_cache_status_counts_their_bytes(self, tmp_path):
+        assert save_state({"_datasets": {"study": self._entry()}}, tmp_path)
+        frames_only = sum(
+            p.stat().st_size for p in _frame_files(tmp_path, "study").values()
+        )
+        copies = sum(p.stat().st_size for p in self._source_files(tmp_path).values())
+        status = cache_status(root=tmp_path)
+        assert status["datasets"][0]["bytes"] == frames_only + copies
+
+
 def test_column_names_survive_a_cache_round_trip(tmp_path):
     """The column-name map is a plain payload on the entry, so the
     manifest carries it like `setup` — a restored upload keeps its names."""

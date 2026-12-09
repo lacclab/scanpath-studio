@@ -296,9 +296,13 @@ recording setup or metadata, then click :material/check: **Save changes**.
 **Download setup file** saves the mapping, recording setup and character-box
 merge, so you can apply them to similar data.
 
-The editor offers only the columns kept when the dataset was added. To use a
-column that isn't listed, remove the dataset and add it again from its files,
-mapping the column or keeping it under **Extra fields to keep**.
+A dataset keeps a copy of the files it was added from, so the editor offers
+every column in them, including those not kept when it was added, and saving
+reads them again with the new mapping, as adding the files with it would. The
+copy stays on this computer: exports, Share links and setup files never
+include it. A dataset added with an earlier version has no copy: its editor
+offers only the columns kept then, so to use another, remove the dataset and
+add it again from its files.
 
 Excel imports use the first worksheet and show its name. ID columns preserve
 literal labels such as `01` and `NA`. Leave a cell empty for a missing ID.

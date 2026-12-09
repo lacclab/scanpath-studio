@@ -2499,3 +2499,114 @@ def test_a_bundle_scope_keeps_only_trials_it_names(combos, scope):
             all(str(row[c]) == v for c, v in zip(named, wanted, strict=True))
             for _, row in combos.iterrows()
         )
+
+
+# ✏️ Edit dataset on a dataset that kept its tables as uploaded.
+
+_KEPT_WORDS_SCHEMA = {
+    "trial": "tr",
+    "word_id": "wid",
+    "text": "txt",
+    "left": "L",
+    "right": "R",
+    "top": "T",
+    "bottom": "B",
+}
+_KEPT_FIXATIONS_SCHEMA = {
+    "participant": "subj",
+    "trial": "tr",
+    "x": "fx",
+    "y": "fy",
+    "duration": "dur",
+}
+# One text's word boxes per trial, copied onto every reader of it.
+_KEPT_WORDS = pd.DataFrame(
+    {
+        "tr": ["t1", "t1", "t2"],
+        "wid": [0, 1, 0],
+        "txt": ["The", "cat", "Dogs"],
+        "L": [0.0, 50.0, 0.0],
+        "R": [40.0, 90.0, 60.0],
+        "T": [0.0, 0.0, 0.0],
+        "B": [20.0, 20.0, 20.0],
+    }
+)
+# A reader's fixations on a text; another ``TRIAL_INDEX`` for the same text
+# is a repeated reading. Positions are pixels, never all within 0–1 (which
+# reads as fractions of the screen).
+_KEPT_FIXATIONS = st.lists(
+    st.tuples(
+        st.sampled_from(["p1", "p2"]),
+        st.sampled_from(["t1", "t2"]),
+        st.integers(min_value=1, max_value=3),
+        st.floats(min_value=2, max_value=500, allow_nan=False),
+        st.floats(min_value=2, max_value=500, allow_nan=False),
+        st.floats(min_value=2, max_value=100, allow_nan=False),
+        st.integers(min_value=1, max_value=900),
+        st.integers(min_value=1, max_value=900),
+    ),
+    min_size=1,
+    max_size=10,
+).map(
+    lambda rows: pd.DataFrame(
+        rows,
+        columns=["subj", "tr", "TRIAL_INDEX", "fx", "fx2", "fy", "dur", "alt"],
+    )
+)
+
+
+def _save_edit(entry: dict, pending: dict) -> dict:
+    """✅ Save changes on ``entry`` with the ``pending`` mappings."""
+    from tests.test_remap import TestStimulusLevelWordsRemap
+
+    problems, saved = TestStimulusLevelWordsRemap._apply(entry, pending)
+    assert not problems
+    return saved
+
+
+@settings(max_examples=40, suppress_health_check=[HealthCheck.too_slow])
+@given(_KEPT_FIXATIONS, st.sampled_from([(), ("alt",), None]))
+def test_saving_an_unchanged_mapping_changes_no_frame(fixations, keep):
+    from tests.test_remap import kept_upload_entry
+
+    schemas = {"words": _KEPT_WORDS_SCHEMA, "fixations": _KEPT_FIXATIONS_SCHEMA}
+    entry = kept_upload_entry(
+        {"words": _KEPT_WORDS, "fixations": fixations}, schemas, keep=keep
+    )
+    saved = _save_edit(entry, schemas)
+    for table in ("words", "fixations", "raw_gaze"):
+        pd.testing.assert_frame_equal(saved[table], entry[table])
+    assert saved["column_names"] == entry["column_names"]
+    assert saved["dropped_columns"] == entry["dropped_columns"]
+
+
+@settings(max_examples=40, suppress_health_check=[HealthCheck.too_slow])
+@given(
+    _KEPT_FIXATIONS,
+    st.sampled_from(["dur", "alt"]),
+    st.sampled_from(["fx", "fx2"]),
+)
+def test_saving_a_mapping_gives_what_loading_the_files_with_it_gives(
+    fixations, duration, x
+):
+    """Whatever the dataset was added with, the edited mapping gives the
+    frames ``load_scanpath_data`` gives for its files under that mapping."""
+    from scanpath_studio.api import load_scanpath_data
+    from tests.test_remap import kept_upload_entry
+
+    entry = kept_upload_entry(
+        {"words": _KEPT_WORDS, "fixations": fixations},
+        {"words": _KEPT_WORDS_SCHEMA, "fixations": _KEPT_FIXATIONS_SCHEMA},
+        keep=None,
+    )
+    edited = {**_KEPT_FIXATIONS_SCHEMA, "duration": duration, "x": x}
+    saved = _save_edit(entry, {"fixations": edited})
+    loaded = load_scanpath_data(
+        _KEPT_WORDS,
+        fixations,
+        word_schema=_KEPT_WORDS_SCHEMA,
+        fix_schema=edited,
+        names="canonical",
+    )
+    pd.testing.assert_frame_equal(saved["words"], loaded.words)
+    pd.testing.assert_frame_equal(saved["fixations"], loaded.fixations)

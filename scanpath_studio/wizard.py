@@ -93,7 +93,6 @@ from .data import (
     looks_like_condition,
     mapping_blockers,
     normalization_issues,
-    normalize,
     pick_column,
     propose_fix_schema,
     propose_raw_gaze_schema,
@@ -140,6 +139,7 @@ from .fields import row_label, switch, tooltip
 from .menu import view_label
 from .metadata_editor import commit_deferred_metadata, render_metadata_section
 from .persistence import is_loopback_url, persistence_enabled
+from .source_tables import Schemas, SourceTable, SourceTables, stored_entry
 from .styles import mapping_menu_css
 from .tour import (
     WIZARD_HELP_KEY,
@@ -540,31 +540,6 @@ def _new_dataset_token(label: str) -> str:
         token: label,
     }
     return token
-
-
-def _source_recipe(
-    schemas: dict, uploaded_columns: dict, *, aggregated: bool = False
-) -> dict:
-    """A new dataset's ``source_recipe``, read by Share → Code
-    (`code_snippet.upload_source`): each table's mapping, in the uploaded
-    files' own column names; the steps the loader cannot replay; and the mapped
-    columns the files did not hold (made from the file names)."""
-    derived = sorted(
-        {
-            str(column)
-            for table, schema in schemas.items()
-            if schema
-            for value in schema.values()
-            if value
-            for column in trial_mapping_columns(value)
-            if str(column) not in uploaded_columns.get(table, set())
-        }
-    )
-    return {
-        "schemas": {t: dict(s) if s else None for t, s in schemas.items()},
-        "steps": ["aggregate_char_boxes"] if aggregated else [],
-        "derived": derived,
-    }
 
 
 def text_setup_values(snapshot: SetupSnapshot) -> dict:
@@ -4702,14 +4677,35 @@ def _estimate_canvas(draft: WizardDraft) -> tuple[int, int]:
     )
 
 
-def _dropped_columns(table: TableDraft, keep: dict[str, set[str] | None]) -> list[str]:
-    """The source columns ``table`` loses at normalization: what its kept
-    columns leave out, or, for raw gaze, what its mapping does."""
-    if not table.present:
-        return []
-    if table.kind is TableKind.RAW_GAZE:
-        return dropped_columns(table.raw, schema=table.schema)
-    return dropped_columns(table.raw, keep=keep[table.kind.value])
+def _source_tables(
+    draft: WizardDraft,
+    schemas: Schemas,
+    kept: dict[TableKind, set],
+    uploaded_columns: dict[str, set[str]],
+    *,
+    aggregated: bool,
+) -> SourceTables:
+    """The uploaded tables as normalization receives them, with what each
+    keeps beyond its mapping: the extra fields picked for it (for Words and
+    Fixations also the columns normalization reads by name). A column outside
+    ``uploaded_columns`` was made from the file names. A table with no rows,
+    or left out of the dataset (no mapping in ``schemas``), is not kept."""
+    return SourceTables(
+        {
+            d.kind: SourceTable(
+                d.raw,
+                frozenset(
+                    kept[d.kind]
+                    if d.kind is TableKind.RAW_GAZE
+                    else compute_keep_columns({}, keep_columns=kept[d.kind])
+                ),
+                frozenset(map(str, d.raw.columns)) - uploaded_columns[d.kind.value],
+            )
+            for d in draft
+            if d.present and schemas.get(d.kind)
+        },
+        aggregate_char_boxes=aggregated,
+    )
 
 
 def _render_data_setup(active: bool) -> _UploadResult:
@@ -5149,9 +5145,21 @@ def _render_data_setup(active: bool) -> _UploadResult:
 
     # Char→word aggregation: collapse character-level AOIs to one box per word
     # using the final word mapping, before normalization (which expects one row
-    # per word box).
+    # per word box). The conversion merges them itself, from the tables as
+    # uploaded, which the dataset keeps for ✏️ Edit dataset; the merged table
+    # here is for the warnings below.
     aggregated = draft.words.present and bool(
         st.session_state.get("wizard_aggregate_char_boxes")
+    )
+    # Raw gaze holds up the add only as the dataset's one table (`problems`
+    # above); beside the others a broken mapping leaves it out of the dataset.
+    if draft.raw_gaze.present and raw_gaze_problems:
+        rows[TableKind.RAW_GAZE].block.warning(
+            "Raw gaze ignored: " + "; ".join(raw_gaze_problems)
+        )
+        wizard_schemas["raw_gaze"] = None
+    sources = _source_tables(
+        draft, wizard_schemas, kept, uploaded_columns, aggregated=aggregated
     )
     if aggregated:
         characters, word_key = draft.words.raw, _schema_key(draft.words.schema)
@@ -5163,52 +5171,28 @@ def _render_data_setup(active: bool) -> _UploadResult:
         # A table with no identifiable words still carries its upload and mapping.
         draft = draft.with_table(replace(draft.words, raw=words_raw))
 
-    keep = {
-        d.kind.value: compute_keep_columns(d.schema, keep_columns=kept[d.kind])
-        if d.present
-        else None
-        for d in (draft.words, draft.fixations)
-    }
-    column_names: dict[str, ColumnNames] = {}
-    if draft.core:
-        try:
-            pair = app._normalize_pair(
-                draft.words.raw,
-                draft.words.mapping(),
-                draft.fixations.raw,
-                draft.fixations.mapping(),
-                keep_words=keep["words"],
-                keep_fix=keep["fixations"],
-            )
-            words_norm, fixations_norm = pair.words, pair.fixations
-            column_names = dict(pair.names)
-        except Exception as exc:
-            # The mapping is complete but the pipeline rejects the combination
-            # (see app.mapping_failure_problem). Blocked exactly like an
-            # incomplete one: the wizard stays up, ✅ Add dataset stays off, and
-            # the review step's badge reads from `_wizard_problems_last`.
-            problem = app.mapping_failure_problem(exc)
-            st.session_state["_wizard_problems_last"] = [problem]
-            st.session_state["_composite_trial_columns"] = None
-            if active:
-                s6.error(problem)
-                _wizard_footer(s6, disabled=True, help_text=problem)
-            return _UploadResult(
-                empty_words_frame(),
-                empty_fixations_frame(),
-                pd.DataFrame(),
-                draft.words.raw,
-                draft.fixations.raw,
-                [problem],
-            )
-    else:
-        # Raw-gaze-only dataset — record composite-trial columns from the
-        # raw-gaze mapping, as `app._normalize_pair` does for the other tables.
-        words_norm, fixations_norm = empty_words_frame(), empty_fixations_frame()
-        rg_trial_cols = trial_mapping_columns(draft.raw_gaze.schema.get("trial") or [])
-        st.session_state["_composite_trial_columns"] = (
-            rg_trial_cols if len(rg_trial_cols) > 1 else None
+    try:
+        converted = app.convert_tables(sources, wizard_schemas)
+    except Exception as exc:
+        # The mapping is complete but the pipeline rejects the combination
+        # (see app.mapping_failure_problem). Blocked exactly like an
+        # incomplete one: the wizard stays up, ✅ Add dataset stays off, and
+        # the review step's badge reads from `_wizard_problems_last`.
+        problem = app.mapping_failure_problem(exc)
+        st.session_state["_wizard_problems_last"] = [problem]
+        st.session_state["_composite_trial_columns"] = None
+        if active:
+            s6.error(problem)
+            _wizard_footer(s6, disabled=True, help_text=problem)
+        return _UploadResult(
+            empty_words_frame(),
+            empty_fixations_frame(),
+            pd.DataFrame(),
+            draft.words.raw,
+            draft.fixations.raw,
+            [problem],
         )
+    words_norm, fixations_norm = converted.words, converted.fixations
 
     if images_note is not None:
         app.render_stimulus_images_preview(
@@ -5263,24 +5247,6 @@ def _render_data_setup(active: bool) -> _UploadResult:
             "way, in both tables."
         )
 
-    raw_gaze_norm = pd.DataFrame()
-    if draft.raw_gaze.present:
-        if raw_gaze_problems:
-            rows[TableKind.RAW_GAZE].block.warning(
-                "Raw gaze ignored: " + "; ".join(raw_gaze_problems)
-            )
-        else:
-            raw_gaze_norm, raw_gaze_names = normalize(
-                TableKind.RAW_GAZE,
-                draft.raw_gaze.raw,
-                draft.raw_gaze.schema,
-                keep_columns=kept[TableKind.RAW_GAZE],
-            )
-            # Raw gaze the wizard ignored (a broken mapping) is not stored, so
-            # it gets no names either.
-            if not raw_gaze_norm.empty:
-                column_names["raw_gaze"] = raw_gaze_names
-
     if active:
         # Stash the assembled, already-normalized dataset so the finalize callback
         # can store it. The callback (not an inline `if button:` handler) is what
@@ -5290,29 +5256,12 @@ def _render_data_setup(active: bool) -> _UploadResult:
         # never get stored. on_click runs as part of the click event, before the
         # rerun — exactly like the "➕ Add data" button.
         st.session_state["_wizard_finalize_payload"] = {
-            "words": words_norm,
-            "fixations": fixations_norm,
-            "raw_gaze": raw_gaze_norm,
+            # The frames, the mapping and what it read, the columns left out,
+            # the recipe Share → Code loads the files with, and the tables as
+            # uploaded, which ✏️ Edit dataset converts again
+            # (`source_tables.stored_entry`).
+            **stored_entry(sources, wizard_schemas, converted),
             "filter_fields": list(st.session_state.get("wizard_filter_fields", [])),
-            # Persist the composite trial-id components (session-only state, not in
-            # the frames) so switching back to this dataset restores them.
-            "composite_trial_columns": list(
-                st.session_state.get("_composite_trial_columns") or []
-            ),
-            # Persist the column mapping so reselecting this stored dataset can
-            # repopulate the Data Inspection tab's mapping table.
-            "schemas": wizard_schemas,
-            # Share → Code: how a script loads these files — the mapping as
-            # chosen here, in the files' own names, and what this screen did
-            # that `load_scanpath_data` cannot replay.
-            "source_recipe": _source_recipe(
-                wizard_schemas, uploaded_columns, aggregated=aggregated
-            ),
-            # Source columns discarded at normalization — surfaced as a note in
-            # the Data Inspection remap editor (they can't be remapped without a
-            # re-upload). set(raw.columns) - keep is exactly the dropped set;
-            # raw gaze's is what its mapping leaves out.
-            "dropped_columns": {d.kind.value: _dropped_columns(d, keep) for d in draft},
             # The geometry this dataset was set up with, plus how each group
             # came to be known — without it, switching to a stored upload would
             # leave the canvas on the previous source's monitor.
@@ -5324,15 +5273,8 @@ def _render_data_setup(active: bool) -> _UploadResult:
                 "filename_derive": _filename_derive_section(),
                 "keep_and_filter": _keep_and_filter_section(),
             },
-            # What each canonical column was called in these files —
-            # the record the app shows, exports and accepts names from, as
-            # normalization read them, with the columns whose values the load
-            # changed marked.
-            "column_names": {
-                table: names.to_payload() for table, names in column_names.items()
-            },
         }
-        for table, names in column_names.items():
+        for table, names in converted.names.items():
             app._stash_active_mapping(table, wizard_schemas.get(table), names)
         # Files attached, and none gave a row — each says why beside its own
         # upload. "Upload a table to get started" would contradict a page that
@@ -5370,7 +5312,7 @@ def _render_data_setup(active: bool) -> _UploadResult:
     return _UploadResult(
         words_norm,
         fixations_norm,
-        raw_gaze_norm,
+        converted.raw_gaze,
         draft.words.raw,
         draft.fixations.raw,
         [],

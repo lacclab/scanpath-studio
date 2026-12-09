@@ -75,6 +75,7 @@ from .constants import (
     SETUP_OVERRIDE_RESTORE_KEY,
     SETUP_OVERRIDE_SESSION_KEYS,
 )
+from .data_fields import TableKind
 from .dataset_identity import DATASET_IDS_KEY, dataset_share_id, forget_dataset_identity
 from .documents import DocumentError, DocumentFormat, decode, envelope, version_of
 from .file_lock import file_lock
@@ -103,6 +104,7 @@ from .session_keys import (
     keep_legacy_marker_scale,
     rename_legacy_keys,
 )
+from .source_tables import SOURCE_TABLES_KEY, SourceTable, SourceTables, kept_sources
 
 SCHEMA_VERSION = 1
 #: Its refusals are spliced into "…couldn't be read: <reason>" (`_failure_reason`).
@@ -157,6 +159,9 @@ _CACHE_FAILURE_KEY = "_local_persistence_cache_failure"
 #: removes it.
 _FAILED_METADATA_KEY = "_local_persistence_failed_metadata"
 _FRAME_KEYS = ("words", "fixations", "raw_gaze")
+#: The payload keys that are not metadata: the frames, and the tables the
+#: dataset keeps as uploaded, each written to its own Parquet file.
+_TABLE_KEYS = (*_FRAME_KEYS, SOURCE_TABLES_KEY)
 #: Frames a dataset often lacks, written only when they hold rows; a missing
 #: one restores as an empty frame (:func:`_read_dataset`).
 _OPTIONAL_FRAME_KEYS = ("raw_gaze",)
@@ -175,11 +180,14 @@ _LAST_METADATA_POINTER_KEY = "_local_persistence_metadata_pointer"
 #: paths relative to the cache folder. What the next save's manifest no longer
 #: names is this session's to remove at once (see `_remove_unreferenced`).
 _LAST_REFERENCED_KEY = "_local_persistence_referenced"
-#: The files this module writes, and so may remove: a dataset's frames — a
-#: random token per write (an older cache's are named by a slug of the dataset
-#: name) — and the metadata sidecar, ``metadata-<token>.json`` (an older
-#: cache's is ``metadata.json``).
-_FRAME_FILE_RE = re.compile(r"^[0-9a-f]+-(?:words|fixations|raw_gaze)\.parquet$")
+#: The files this module writes, and so may remove: a dataset's frames and
+#: the tables it keeps as uploaded (``…-source-words.parquet``) — a random
+#: token per write (an older cache's are named by a slug of the dataset name)
+#: — and the metadata sidecar, ``metadata-<token>.json`` (an older cache's is
+#: ``metadata.json``).
+_FRAME_FILE_RE = re.compile(
+    r"^[0-9a-f]+-(?:source-)?(?:words|fixations|raw_gaze)\.parquet$"
+)
 _METADATA_FILE_RE = re.compile(r"^metadata(?:-[0-9a-f]+)?\.json$")
 #: An unnamed file this session did not retire itself is removed only by the
 #: session's first save — a pass at startup, not one per save, since a file
@@ -428,8 +436,11 @@ def _dataset_identity(session: MutableMapping[str, Any]) -> list:
                     tuple(frame.shape) if isinstance(frame, pd.DataFrame) else None,
                 )
             )
+        if (kept := kept_sources(payload)) is not None:
+            # Replaced whole, never written into, like the frames.
+            frames.append((SOURCE_TABLES_KEY, id(kept), None))
         metadata = {
-            k: _json_safe(v) for k, v in payload.items() if k not in _FRAME_KEYS
+            k: _json_safe(v) for k, v in payload.items() if k not in _TABLE_KEYS
         }
         datasets.append((str(name), frames, metadata))
     return datasets
@@ -529,10 +540,11 @@ def _write_dataset(payload: dict, frames_dir: Path, written: list[Path]) -> dict
     A dataset without raw gaze writes no raw-gaze file: its entry names none,
     and :func:`_read_dataset` gives back the empty frame such a dataset
     carries. Words and fixations are always written, since an empty one can
-    still hold the columns the app reads.
+    still hold the columns the app reads. The tables a dataset keeps as
+    uploaded are written beside them (:func:`_write_sources`).
     """
     token = _new_token()
-    metadata = {k: _json_safe(v) for k, v in payload.items() if k not in _FRAME_KEYS}
+    metadata = {k: _json_safe(v) for k, v in payload.items() if k not in _TABLE_KEYS}
     frame_files = {}
     frame_rows = {}
     for frame_key in _FRAME_KEYS:
@@ -550,7 +562,42 @@ def _write_dataset(payload: dict, frames_dir: Path, written: list[Path]) -> dict
     # ``rows`` is reporting-only (cache_status / the in-app panel say how
     # much is stored without opening the Parquet files). The restore path
     # reads ``frames`` alone, so an older manifest without it still loads.
-    return {"metadata": metadata, "frames": frame_files, "rows": frame_rows}
+    entry = {"metadata": metadata, "frames": frame_files, "rows": frame_rows}
+    kept = kept_sources(payload)
+    if kept is not None and (
+        sources := _write_sources(kept, token, frames_dir, written)
+    ):
+        entry["sources"] = sources
+    return entry
+
+
+def _write_sources(
+    kept: SourceTables, token: str, frames_dir: Path, written: list[Path]
+) -> dict | None:
+    """Write the tables a dataset keeps as uploaded; their manifest record.
+
+    ``None`` when one cannot be written as Parquet (a column of mixed types,
+    a header that is not text): the dataset is saved without them, and once
+    restored ✏️ Edit dataset re-derives it from its normalized frames, as it
+    does for a dataset stored without them.
+    """
+    tables = {}
+    for kind, table in kept.tables.items():
+        filename = f"{token}-source-{kind}.parquet"
+        written.append(frames_dir / filename)
+        try:
+            _atomic_parquet(table.frame, frames_dir / filename)
+        except (ValueError, TypeError, NotImplementedError) as exc:
+            _LOGGER.warning(
+                "Could not save the tables a dataset was added from: %s", exc
+            )
+            return None
+        tables[str(kind)] = {
+            "file": f"datasets/{filename}",
+            "keep": None if table.keep is None else sorted(table.keep),
+            "derived": sorted(table.derived),
+        }
+    return {"aggregate_char_boxes": kept.aggregate_char_boxes, "tables": tables}
 
 
 def _manifest_for(
@@ -965,8 +1012,7 @@ def _manifest_references(root: Path, manifest: Any) -> set[str]:
         return referenced
     datasets = manifest.get("datasets")
     for entry in datasets.values() if isinstance(datasets, dict) else ():
-        frames = entry.get("frames") if isinstance(entry, dict) else None
-        for relative in frames.values() if isinstance(frames, dict) else ():
+        for relative in _entry_files(entry):
             plain = _plain_frame_file(relative)
             if plain:
                 referenced.add(plain)
@@ -999,12 +1045,29 @@ def _plain_frame_file(relative: Any) -> str | None:
     return relative if folder == "datasets" and _FRAME_FILE_RE.match(name) else None
 
 
-def _entry_files_present(root: Path, entry: dict) -> bool:
-    """Whether every frame a reused entry names is still on disk."""
+def _entry_files(entry: Any) -> list:
+    """Every file a manifest entry names — its frames, then the tables its
+    dataset keeps as uploaded — tolerant of any shape."""
+    if not isinstance(entry, dict):
+        return []
     frames = entry.get("frames")
-    if not isinstance(frames, dict):
+    sources = entry.get("sources")
+    tables = sources.get("tables") if isinstance(sources, dict) else None
+    return [
+        *(frames.values() if isinstance(frames, dict) else ()),
+        *(
+            table.get("file")
+            for table in (tables.values() if isinstance(tables, dict) else ())
+            if isinstance(table, dict)
+        ),
+    ]
+
+
+def _entry_files_present(root: Path, entry: dict) -> bool:
+    """Whether every file a reused entry names is still on disk."""
+    if not isinstance(entry.get("frames"), dict):
         return False
-    plain = [_plain_frame_file(relative) for relative in frames.values()]
+    plain = [_plain_frame_file(relative) for relative in _entry_files(entry)]
     if all(plain):
         return all((root / relative).is_file() for relative in plain)
     return not _entry_problem(root, entry)
@@ -1240,6 +1303,8 @@ def _read_dataset(root: Path, entry: Any) -> dict:
         payload[frame_key] = pd.read_parquet(_frame_path(root, relative))
     for frame_key in _FRAME_KEYS:
         payload.setdefault(frame_key, pd.DataFrame())
+    if (kept := _read_sources(root, entry.get("sources"))) is not None:
+        payload[SOURCE_TABLES_KEY] = kept
     # Older imports assigned a screen-local row count to this clock when the
     # user mapped no screen onset. The saved mapping identifies those counts.
     schema = (payload.get("schemas") or {}).get("fixations")
@@ -1251,6 +1316,33 @@ def _read_dataset(root: Path, entry: Any) -> dict:
     ):
         payload["fixations"] = fixations.drop(columns="screen_timestamp_ms")
     return payload
+
+
+def _read_sources(root: Path, record: Any) -> SourceTables | None:
+    """The tables a stored dataset keeps as uploaded, from its manifest record.
+
+    ``None`` for an entry without them, and for one whose files cannot be read:
+    the dataset still restores, and ✏️ Edit dataset re-derives it from its
+    normalized frames, as it does for a dataset stored without them.
+    """
+    tables = record.get("tables") if isinstance(record, dict) else None
+    if not isinstance(tables, dict) or not tables:
+        return None
+    try:
+        return SourceTables(
+            {
+                TableKind(kind): SourceTable(
+                    pd.read_parquet(_frame_path(root, table["file"])),
+                    None if table["keep"] is None else frozenset(table["keep"]),
+                    frozenset(table["derived"]),
+                )
+                for kind, table in tables.items()
+            },
+            aggregate_char_boxes=bool(record.get("aggregate_char_boxes")),
+        )
+    except Exception as exc:  # any failure costs the copy, never the dataset
+        _LOGGER.warning("Could not read the tables a dataset was added from: %s", exc)
+        return None
 
 
 def _failed(session: MutableMapping[str, Any]) -> dict:
@@ -1345,15 +1437,13 @@ def discard_failed_dataset(session, name: str, root: Path | None = None) -> bool
     with _STATE_LOCK, _cache_file_lock(directory):
         if not _can_discard_saved_files(session, directory):
             return False
-        entry = record.get("entry")
-        frames = entry.get("frames") if isinstance(entry, dict) else None
         # Only the files its entry names, never guessed from its name: a
         # rename keeps a dataset's files where they are, so files named after
         # this name's slug (an older cache's naming) may be another's now. A
         # file an entry too damaged to name it leaves behind goes with the next
         # save's sweep.
         paths = set()
-        for relative in frames.values() if isinstance(frames, dict) else ():
+        for relative in _entry_files(record.get("entry")):
             try:
                 paths.add(_frame_path(directory, relative))
             except ValueError:
@@ -2660,9 +2750,9 @@ def _metadata_file_problem(root: Path, pointer: dict) -> str:
 
 
 def _entry_bytes(root: Path, entry: dict) -> int:
-    """The bytes of a sound entry's frame files, a ``stat`` each."""
+    """The bytes of a sound entry's files, a ``stat`` each."""
     total = 0
-    for relative in dict(entry.get("frames") or {}).values():
+    for relative in _entry_files(entry):
         with contextlib.suppress(OSError, ValueError):
             total += _frame_path(root, relative).stat().st_size
     return total

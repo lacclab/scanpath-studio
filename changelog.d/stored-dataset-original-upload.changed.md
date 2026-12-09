@@ -1,0 +1,1 @@
+Editing a dataset's column mapping now works from the files it was added from, so a column not kept when it was added can be chosen; datasets added with an earlier version keep the old behaviour until added again.

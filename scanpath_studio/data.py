@@ -4039,7 +4039,15 @@ def _tag_and_concat(
         for df, name in zip(frames, names or labels)
         for note in pop_read_notes(df)
     ]
-    out = pd.concat(frames, ignore_index=True, sort=False)
+    # A file holding no rows reads every column as text, and concat would
+    # widen the other files' columns to match: only files with rows give
+    # the types, and every file's columns are kept.
+    with_rows = [df for df in frames if len(df)] or frames
+    out = pd.concat(with_rows, ignore_index=True, sort=False)
+    if len(with_rows) < len(frames):
+        out = out.reindex(
+            columns=list(dict.fromkeys(c for df in frames for c in df.columns))
+        )
     out.attrs[fixation_source.FILE_SPANS] = tuple(spans)
     if notes:
         out.attrs[READ_NOTES_ATTR] = notes

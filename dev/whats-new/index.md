@@ -94,6 +94,7 @@
 - Saving a hand-drawn scanpath keeps text, reading direction and fixation edits submitted with Save.
 - ✅ Add dataset and ✅ Save changes keep a field changed just before the click, instead of saving its previous value.
 - The headless API recomputes a result when a table you passed in was edited in place, instead of returning the result for its earlier values.
+- The dataset table no longer recounts your added datasets each time the app restarts (one added or edited since the last restart is counted once more), and a corpus that isn't on disk no longer shows counts taken from the demo shown in its place.
 
 ## Release v0.50.0
 

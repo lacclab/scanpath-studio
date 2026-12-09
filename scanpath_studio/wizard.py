@@ -580,13 +580,13 @@ def text_setup_values(snapshot: SetupSnapshot) -> dict:
 def _finalize_wizard_dataset() -> None:
     """Store the wizard's normalized frames as a named dataset and switch to it.
 
-    Runs as the "✅ Add dataset" button's ``on_click`` callback. A callback —
-    not an inline ``if button:`` handler — is required because a real
-    ``st.file_uploader`` in the wizard can swallow an inline button click (the
-    click triggers a rerun in which the uploader re-renders and the handler is
-    never reached), leaving the dataset unstored. The callback fires as part of
-    the click event, before the rerun, so it always runs. The frames were stashed
-    in ``_wizard_finalize_payload`` on the render that drew the button.
+    Runs from `_wizard_footer` on the run after ✅ Add dataset's click. The
+    click is recorded by a callback (`_request_wizard_add`), not read from an
+    inline ``if button:``: a real ``st.file_uploader`` in the wizard can
+    swallow an inline button click (the click triggers a rerun in which the
+    uploader re-renders and the handler is never reached). The frames were
+    stashed in ``_wizard_finalize_payload`` earlier in this run, from every
+    field on the page.
 
     **Do not carry this rule into an ``st.dialog`` body — it inverts there.**
     A dialog body is a fragment, so an ``on_click`` inside one reruns the modal
@@ -2706,10 +2706,33 @@ def _render_setup_download(host) -> None:
 _FOOTER_ROW_W = (1.4, 1.4, 8.0)
 
 
+#: Set by ✅ Add dataset's click; the add itself runs in `_wizard_footer`.
+_WIZARD_ADD_KEY = "_wizard_add_requested"
+
+
+def _request_wizard_add() -> None:
+    """✅ Add dataset's ``on_click``. A callback runs before the page is drawn,
+    while ``_wizard_finalize_payload`` is still the previous run's, so a field
+    changed in the same message as the click would be lost. The request waits
+    in session state instead, past any rerun an uploader causes, for the
+    footer of the next run that draws the whole wizard."""
+    st.session_state[_WIZARD_ADD_KEY] = True
+
+
 def _wizard_footer(
-    host, *, disabled: bool, help_text: str, on_click=None, setup_file: bool = True
+    host,
+    *,
+    disabled: bool,
+    help_text: str,
+    on_click: Callable[[], None] | None = None,
+    setup_file: bool = True,
 ) -> None:
     """⬇️ Download setup file · ✅ Add dataset, one line, matched widths.
+
+    ✅ Add dataset's click is carried out here, by this run's ``on_click``:
+    the add itself, or marking the empty required fields. It runs once this
+    run has assembled the payload from every field on the page, and not at
+    all if the button is disabled now.
 
     ``setup_file=False`` leaves the download out, for the MultiplEYE format:
     its tables are read the way the corpus lays them out, so there is no
@@ -2731,6 +2754,9 @@ def _wizard_footer(
     one commit for the *whole* wizard, not the end of the last part, and it
     should read as a clear break rather than one more row under it.
     """
+    if st.session_state.pop(_WIZARD_ADD_KEY, False) and on_click and not disabled:
+        on_click()
+        st.rerun()
     divider_host = host.container(key="wizard_footer_divider")
     divider_host.divider()
     row = host.container(key="wizard_footer_row")
@@ -2746,7 +2772,7 @@ def _wizard_footer(
         type="primary",
         key="wizard_finalize",
         disabled=disabled,
-        on_click=on_click,
+        on_click=_request_wizard_add,
         width="stretch",
         help=help_text,
     )

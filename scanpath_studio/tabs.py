@@ -15881,15 +15881,28 @@ def raw_gaze_identity_problem(raw_gaze: pd.DataFrame, entry: dict) -> str | None
     return None
 
 
+#: Set by ✅ Save changes' click to the dataset it saves; the save itself runs
+#: at the foot of the editor (`render_dataset_editor_footer`).
+_REMAP_SAVE_KEY = "_remap_save_requested"
+
+
+def _request_remap_save(name: str) -> None:
+    """✅ Save changes' ``on_click``. A callback runs before the page is drawn,
+    when the mapping and setup captured are the previous run's, so a field
+    changed in the same message as the click would be lost; the save waits
+    for the foot of the editor, by which point this run has read every field."""
+    st.session_state[_REMAP_SAVE_KEY] = name
+
+
 def _apply_remap() -> None:
     """Re-derive the active stored dataset's frames under the edited mapping and
-    overwrite the entry in place (the "Apply remapping" button's ``on_click``).
+    overwrite the entry in place, once ✅ Save changes has asked for it.
 
     Reads the per-table schemas captured during render in
     ``_remap_pending_schemas``; validates each present table; on success
     re-normalizes via ``data.remap_normalized_frame`` and recomputes the
     composite trial components. ``app.main``'s stored-dataset branch then
-    re-publishes the new frames + mapping on the rerun this callback triggers."""
+    re-publishes the new frames + mapping on the rerun that follows."""
     st.session_state.pop(STIMULUS_JOIN_NOTICE_KEY, None)
     active = _active_stored_dataset()
     if active is None:
@@ -17642,10 +17655,14 @@ def render_dataset_editor_footer(host) -> None:
 
     from scanpath_studio.wizard import _FOOTER_ROW_W
 
+    requested = st.session_state.pop(_REMAP_SAVE_KEY, None)
     active = _active_stored_dataset()
     if active is None:
         return
     name, _stored = active
+    if requested == name:
+        _apply_remap()
+        st.rerun()
     problems = st.session_state.get("_remap_problems") or {}
     box = host.container()
     divider_host = box.container(key="wizard_footer_divider_edit")
@@ -17682,7 +17699,8 @@ def render_dataset_editor_footer(host) -> None:
         f"{ICONS['confirm']} Save changes",
         type="primary",
         key=f"remap_apply_{name}",
-        on_click=_apply_remap,
+        on_click=_request_remap_save,
+        args=(name,),
         width="stretch",
         help="Save every change on this screen and reload the dataset with them.",
     )

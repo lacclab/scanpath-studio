@@ -2833,6 +2833,25 @@ class TestSetupWizard:
         assert "junk_col" not in words.columns
         assert "difficulty_level" in words.columns
 
+    def test_add_reads_a_field_changed_with_the_click(self, monkeypatch):
+        """A field whose change reaches the app in the same message as the
+        click (a select left open, then ✅ Add dataset) is added with it."""
+        app = self._inject(monkeypatch)
+        at = _make_apptest()
+        at.session_state["data_source_choice"] = app.UPLOAD_CHOICE
+        answer_setup_step(at)
+        at.run(timeout=60)
+        assert not at.exception, f"Streamlit exceptions: {at.exception}"
+        at.selectbox(key=editor_key(at, "col_map_words_text")).set_value(
+            "difficulty_level"
+        )
+        next(b for b in at.button if b.key == "wizard_finalize").click()
+        at.run(timeout=60)
+        assert not at.exception, f"Streamlit exceptions: {at.exception}"
+        entry = at.session_state["_datasets"][at.session_state["data_source_choice"]]
+        assert entry["schemas"]["words"]["text"] == "difficulty_level"
+        assert list(entry["words"]["text"]) == ["Adv", "Adv", "Ele", "Ele"]
+
     def test_stored_dataset_remap_overwrites_in_place(self, monkeypatch):
         """A stored dataset's Column-mapping section is editable: remapping a
         field to a surviving column re-derives the frames and overwrites the
@@ -2872,6 +2891,28 @@ class TestSetupWizard:
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
 
         # The entry was overwritten in place: new schema + re-derived frame.
+        entry = at.session_state["_datasets"][name]
+        assert entry["schemas"]["words"]["text"] == "difficulty_level"
+        assert list(entry["words"]["text"]) == ["Adv", "Adv", "Ele", "Ele"]
+
+    def test_save_reads_a_field_changed_with_the_click(self, monkeypatch):
+        """✅ Save changes keeps a field whose change reaches the app in the
+        same message as the click."""
+        app = self._inject(monkeypatch)
+        at = _make_apptest()
+        at.session_state["data_source_choice"] = app.UPLOAD_CHOICE
+        answer_setup_step(at)
+        at.run(timeout=60)
+        next(b for b in at.button if b.key == "wizard_finalize").click()
+        at.run(timeout=60)
+        name = at.session_state["data_source_choice"]
+        open_dataset_editor(at)
+        assert not at.exception, f"Streamlit exceptions: {at.exception}"
+        text_key = editor_key(at, f"remap_{name}_words_text")
+        at.selectbox(key=text_key).set_value("difficulty_level")
+        next(b for b in at.button if b.key == f"remap_apply_{name}").click()
+        at.run(timeout=60)
+        assert not at.exception, f"Streamlit exceptions: {at.exception}"
         entry = at.session_state["_datasets"][name]
         assert entry["schemas"]["words"]["text"] == "difficulty_level"
         assert list(entry["words"]["text"]) == ["Adv", "Adv", "Ele", "Ele"]

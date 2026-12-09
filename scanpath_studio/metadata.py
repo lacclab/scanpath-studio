@@ -152,7 +152,7 @@ class Grain(StrEnum):
 
         return plan
 
-    def loaded_keys(self, readings: pd.DataFrame | None) -> set:
+    def loaded_keys(self, readings: pd.DataFrame | None) -> set[Any]:
         """The records of this grain that ``readings`` carry — what a table's
         join report is measured against (:meth:`build`'s ``keys``)."""
         match self:
@@ -172,7 +172,7 @@ class Grain(StrEnum):
         participant_column: str | None = None,
         *,
         source_name: str | None = None,
-        keys: Iterable | None = None,
+        keys: Iterable[Any] | None = None,
     ) -> MetadataTable:
         """Validate a raw table into a registry + clean frame, at this grain.
 
@@ -349,11 +349,11 @@ class JoinReport:
     "3 unmatched" is not actionable, "``p07``, ``p12``, ``p31``" is.
     """
 
-    matched: tuple = ()
-    only_in_table: tuple = ()
-    only_in_data: tuple = ()
-    duplicated: tuple = ()
-    conflicting: tuple = ()
+    matched: tuple[Any, ...] = ()
+    only_in_table: tuple[Any, ...] = ()
+    only_in_data: tuple[Any, ...] = ()
+    duplicated: tuple[Any, ...] = ()
+    conflicting: tuple[Any, ...] = ()
     #: How many rows of the file were folded together because they repeated a
     #: key without disagreeing (each field takes the one value its rows hold).
     combined_rows: int = 0
@@ -445,7 +445,7 @@ class MetadataTable:
             return pd.Series(dtype="object")
         return _keys_of(self.frame, self.key_columns)
 
-    def reading_key(self, key: tuple) -> object:
+    def reading_key(self, key: tuple[Any, ...]) -> object:
         """What a loaded ``(participant_id, trial_id)`` reading is called in
         this trial table: the pair itself, or its trial id when the table is
         keyed by trial alone."""
@@ -530,7 +530,7 @@ def _rows_with_ids(frame: pd.DataFrame, columns: Sequence[str]) -> pd.DataFrame:
 
 def _merge_duplicates(
     work: pd.DataFrame, key: pd.Series, value_columns: Sequence[str]
-) -> tuple[pd.DataFrame, pd.Series, tuple, set, int]:
+) -> tuple[pd.DataFrame, pd.Series, tuple[Any, ...], set[Any], int]:
     """Fold the rows that repeat a key, unless they disagree.
 
     Returns ``(work, key, duplicated, conflicting, combined_rows)``: ``work``
@@ -607,7 +607,7 @@ def field_label(name: str) -> str:
     return str(name)
 
 
-def _respell_ids(ids: pd.Series, reference: set) -> pd.Series:
+def _respell_ids(ids: pd.Series, reference: set[Any]) -> pd.Series:
     """``ids`` spelled the way ``reference`` spells them, when the two differ
     only by zero-padding (a metadata CSV reads a reader ``007`` as the number 7
     while the data kept "007"). :func:`data.zero_padding_map` refuses anything
@@ -616,7 +616,9 @@ def _respell_ids(ids: pd.Series, reference: set) -> pd.Series:
     return ids.replace(mapping) if mapping else ids
 
 
-def _data_keys(grain: Grain, keys: Iterable, *, keyed_by_participant: bool) -> set:
+def _data_keys(
+    grain: Grain, keys: Iterable[Any], *, keyed_by_participant: bool
+) -> set[Any]:
     """The loaded records' keys as a table of ``grain`` compares them.
 
     A trial table keyed by trial alone is compared on the trial half of each
@@ -631,12 +633,14 @@ def _data_keys(grain: Grain, keys: Iterable, *, keyed_by_participant: bool) -> s
     return {pair[1] for pair in pairs if len(pair) > 1}
 
 
-def _id_part(data_keys: set) -> set:
+def _id_part(data_keys: set[Any]) -> set[Any]:
     """The grain's own ids in ``data_keys`` — a reading's trial id."""
     return {key[-1] if isinstance(key, tuple) else key for key in data_keys}
 
 
-def _join_report(usable: set, base: JoinReport, data_keys: set | None) -> JoinReport:
+def _join_report(
+    usable: set[Any], base: JoinReport, data_keys: set[Any] | None
+) -> JoinReport:
     """``base`` with its join halves measured against ``data_keys``.
 
     Conflicting keys are *in the table* — so they are not "only in the data" —
@@ -653,7 +657,7 @@ def _join_report(usable: set, base: JoinReport, data_keys: set | None) -> JoinRe
     )
 
 
-def rejoin(table: MetadataTable, keys: Iterable) -> MetadataTable:
+def rejoin(table: MetadataTable, keys: Iterable[Any]) -> MetadataTable:
     """Recompute the join report against the records actually loaded.
 
     ``keys`` are reader ids, text ids, or ``(participant_id, trial_id)`` pairs
@@ -707,12 +711,12 @@ def _keeps_unlisted(
 
 def matching(
     table: MetadataTable | None,
-    selections: Mapping[str, Sequence] | None = None,
+    selections: Mapping[str, Sequence[Any]] | None = None,
     ranges: Mapping[str, tuple[float, float]] | None = None,
     *,
-    keys: Iterable | None = None,
+    keys: Iterable[Any] | None = None,
     keep_unknown: Mapping[str, bool] | None = None,
-) -> set | None:
+) -> set[Any] | None:
     """The records satisfying every constraint, or ``None`` for "any".
 
     Reader ids for a participant table, text ids for a text table, and for a
@@ -856,7 +860,7 @@ def numeric_extent(
 
 
 def unknown_count(
-    table: MetadataTable | None, name: str, keys: Iterable | None = None
+    table: MetadataTable | None, name: str, keys: Iterable[Any] | None = None
 ) -> int:
     """How many loaded records have no value for ``name`` — the unknowns a
     range keeps or, with *Keep unknown values* off, leaves out.
@@ -885,7 +889,7 @@ def unknown_count(
 
 def participant_ids(*frames: pd.DataFrame | None) -> list[str]:
     """Every distinct reader id across the given frames, as sorted strings."""
-    found: set = set()
+    found: set[Any] = set()
     for frame in frames:
         if frame is None or frame.empty or "participant_id" not in frame.columns:
             continue
@@ -893,7 +897,7 @@ def participant_ids(*frames: pd.DataFrame | None) -> list[str]:
     return sorted(found)
 
 
-def text_keys(combos: pd.DataFrame | None) -> set:
+def text_keys(combos: pd.DataFrame | None) -> set[Any]:
     """The distinct ``text_id`` values the loaded data actually has."""
     if combos is None or combos.empty or "text_id" not in combos.columns:
         return set()
@@ -970,7 +974,7 @@ def unambiguous_readings(keys: pd.DataFrame) -> pd.DataFrame:
     ).drop_duplicates(identity)
 
 
-def readings_for_texts(keys: pd.DataFrame, text_ids: Iterable) -> set:
+def readings_for_texts(keys: pd.DataFrame, text_ids: Iterable[Any]) -> set[Any]:
     """Readings whose recording tables agree on a selected text."""
     readings = unambiguous_readings(keys)
     return trial_keys(readings[readings["text_id"].isin(set(text_ids))])
@@ -991,7 +995,7 @@ _PAYLOAD_KEYS: Final[Mapping[Grain, tuple[str, str]]] = {
 }
 
 
-def to_payload(table: MetadataTable | None) -> dict | None:
+def to_payload(table: MetadataTable | None) -> dict[str, Any] | None:
     """Serialize a table for save & restore.
 
     ``columns`` keeps the field order through a JSON writer that sorts keys,
@@ -1138,7 +1142,7 @@ def active(grain: Grain, prefix: str = "") -> MetadataTable | None:
     return built[cache_key]
 
 
-def session_payloads(session: Session) -> dict[str, dict]:
+def session_payloads(session: Session) -> dict[str, dict[str, Any]]:
     """Every attached table as its save & restore payload, keyed by grain."""
     payloads = {}
     for grain in Grain:
@@ -1148,7 +1152,7 @@ def session_payloads(session: Session) -> dict[str, dict]:
     return payloads
 
 
-def session_signature(session: Session) -> list:
+def session_signature(session: Session) -> list[Any]:
     """A cheap content fingerprint of the attached tables.
 
     For the recovery cache's every-rerun "did anything change" check. Object
@@ -1269,7 +1273,7 @@ def clear_active(session: Session) -> None:
 #: tables (:func:`session_payloads`), cleared with :func:`clear_active` and
 #: re-attached, marked restored, by :func:`restore_payloads`. A session whose
 #: tables have no owner yet (its first run) keeps whatever is attached.
-STORE: DatasetStore[dict[str, dict]] = DatasetStore(
+STORE: DatasetStore[dict[str, dict[str, Any]]] = DatasetStore(
     store_key=DATASET_STORE_KEY,
     owner_key=OWNER_KEY,
     revision_key=STORE_REVISION_KEY,
@@ -1319,7 +1323,7 @@ def pattern_rows(
     return rows
 
 
-def store_signature(session: Session) -> list:
+def store_signature(session: Session) -> list[Any]:
     """A cheap fingerprint of every dataset's tables, for the cache.
 
     The live tables by content (:func:`session_signature` — they are rebuilt on

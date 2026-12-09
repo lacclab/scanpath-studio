@@ -24,7 +24,7 @@ from collections.abc import Callable, Generator, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import IO, NamedTuple, cast
+from typing import IO, Any, NamedTuple, cast
 
 import numpy as np
 import pandas as pd
@@ -658,7 +658,7 @@ def _last_time(rec: AscRecording) -> int:
     return int(max(s.max() for s in times if len(s)))
 
 
-def _trial_block(blocks: list, begin: int, following: int | None):
+def _trial_block(blocks: list[Any], begin: int, following: int | None):
     """The recording block of the trial whose TRIALID is at ``begin``."""
     for block in blocks:
         if block.start >= begin and (following is None or block.start < following):
@@ -847,7 +847,7 @@ def _trial_displays(
     groups: list[tuple[int, pd.DataFrame, Path | None, str | None, int | None]] = []
     files = 0
     inline: dict[int, Display] = {}
-    inline_boxes: dict[int, list] = {}
+    inline_boxes: dict[int, list[Any]] = {}
     for time, text in zip(messages["time"], messages["text"]):
         parts = text.split()
         if parts[:2] == ["!V", "DRAW_LIST"] and len(parts) > 2:
@@ -1168,7 +1168,7 @@ def _screen_images(
     from PIL import Image
 
     paths: list[str | None] = []
-    composed: dict[tuple, str | None] = {}
+    composed: dict[tuple[Any, ...], str | None] = {}
     missing: set[Path] = set()
     if size is None and screens["display"].notna().any():
         notes.append(
@@ -1598,12 +1598,12 @@ def _check_participant(pid: str, where: str) -> str:
     return pid
 
 
-def _read_manifest(study_dir: Path) -> dict:
+def _read_manifest(study_dir: Path) -> dict[str, Any]:
     path = study_dir / _MANIFEST
     if not path.is_file():
         return envelope(STUDY_MANIFEST, {"display": None, "sessions": {}})
     try:
-        manifest: dict = decode(
+        manifest: dict[str, Any] = decode(
             STUDY_MANIFEST, json.loads(path.read_text(encoding="utf-8"))
         )
     except DocumentError as exc:
@@ -1629,7 +1629,7 @@ def _replace_atomically(path: Path, write: Callable[[str], None]) -> None:
         raise
 
 
-def _write_manifest(study_dir: Path, manifest: dict) -> None:
+def _write_manifest(study_dir: Path, manifest: dict[str, Any]) -> None:
     def write(partial: str) -> None:
         Path(partial).write_text(
             json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8"
@@ -1638,7 +1638,9 @@ def _write_manifest(study_dir: Path, manifest: dict) -> None:
     _replace_atomically(study_dir / _MANIFEST, write)
 
 
-def _unchanged(entry: dict | None, key: dict, raw_gaze: bool) -> bool:
+def _unchanged(
+    entry: dict[str, Any] | None, key: dict[str, Any], raw_gaze: bool
+) -> bool:
     """Whether a session's manifest entry still holds for its recording and
     the folders it is read with (``key``, `_session_key`).  An entry left
     ``"writing"`` by an import that stopped part way never holds."""
@@ -1655,7 +1657,7 @@ def _session_key(
     stat: os.stat_result,
     session_dir: Path | None,
     experiment_dir: Path | None,
-) -> dict:
+) -> dict[str, Any]:
     """What a session's tables are read from: its recording (path, size and
     modification time), the folders given to find its session files in and
     the parser version.  A change in any of them reads it again."""
@@ -1669,7 +1671,7 @@ def _session_key(
     }
 
 
-def _ok_sessions(sessions: dict) -> list[str]:
+def _ok_sessions(sessions: dict[str, Any]) -> list[str]:
     return [pid for pid, entry in sessions.items() if entry.get("status") == "ok"]
 
 
@@ -1696,7 +1698,7 @@ def _check_dependencies(sources: Iterable[Path]) -> None:
         find_edf2asc()
 
 
-def _read_session(job: dict) -> SessionTables | str:
+def _read_session(job: dict[str, Any]) -> SessionTables | str:
     """One session's tables, or the message of the error that stopped them.
 
     Run in a worker process, so the error comes back as text: a failed session
@@ -1728,7 +1730,9 @@ def _main_hidden() -> Generator[None]:
             sys.modules["__main__"] = main
 
 
-def _read_sessions(jobs: list[dict], workers: int) -> Iterator[tuple[int, object]]:
+def _read_sessions(
+    jobs: list[dict[str, Any]], workers: int
+) -> Iterator[tuple[int, object]]:
     """``(index, result)`` for each job as it finishes: in this process with
     one worker, else in a pool of ``workers`` spawned processes."""
     if workers == 1 or len(jobs) <= 1:
@@ -1746,7 +1750,7 @@ def _read_sessions(jobs: list[dict], workers: int) -> Iterator[tuple[int, object
     # is submitted at a time and each future is dropped once its result is
     # taken: the parent holds a few sessions, not the whole study.
     queued = iter(enumerate(jobs))
-    running: dict = {}
+    running: dict[Any, int] = {}
     try:
         while True:
             # The pool starts its worker processes inside ``submit``.
@@ -1771,7 +1775,7 @@ def _read_sessions(jobs: list[dict], workers: int) -> Iterator[tuple[int, object
         pool.shutdown(wait=True, cancel_futures=True)
 
 
-def _map_paths(values: pd.Series, convert: Callable) -> pd.Categorical:
+def _map_paths(values: pd.Series, convert: Callable[..., Any]) -> pd.Categorical:
     """``convert`` applied to each distinct value of ``values`` once, as a
     categorical: a session's tables name a few image files over thousands of
     rows.  A missing value, or one ``convert`` makes ``None``, is missing."""
@@ -1842,7 +1846,7 @@ def _write_session(study_dir: Path, pid: str, tables: SessionTables) -> None:
 
 
 def _study_display(
-    sessions: dict, pids: Iterable[str]
+    sessions: dict[str, Any], pids: Iterable[str]
 ) -> tuple[tuple[int, int] | None, dict[str, list[str]]]:
     """The display size the sessions ``pids`` share, and a note on each one
     whose display differs from the most common when they do not share one."""
@@ -1926,7 +1930,7 @@ def import_eyelink(
         manifest = _read_manifest(study_dir)
         sessions = manifest["sessions"]
         report = StudyReport(study_dir, [], [], {}, {})
-        pending: list[tuple[str, Path, dict]] = []
+        pending: list[tuple[str, Path, dict[str, Any]]] = []
         for source in sources:
             pid = _participant(source)
             key = _session_key(source, source.stat(), session_dir, experiment_dir)

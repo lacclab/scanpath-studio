@@ -1796,7 +1796,7 @@ def test_a_screen_saved_as_an_estimate_is_estimated_again_on_request(monkeypatch
     assert not at.exception, at.exception
     assert sorted(full) == [TableKind.FIXATIONS, TableKind.WORDS]
     assert at.session_state["_remap_pending_setup"]["canvas_width"] == 300
-    assert not [c for c in at.caption if "Matches the saved screen" in c.value]
+    assert not [c for c in at.caption if "Matches the current screen" in c.value]
 
 
 def test_a_re_estimate_that_changes_nothing_says_so():
@@ -1817,7 +1817,7 @@ def test_a_re_estimate_that_changes_nothing_says_so():
     at.run()
     at.button(key="edit_study_setup_reestimate_btn").click().run()
     assert not at.exception, at.exception
-    assert f"Matches the saved screen of {width} × {height} px." in [
+    assert f"Matches the current screen of {width} × {height} px." in [
         c.value for c in at.caption
     ]
 
@@ -2155,7 +2155,8 @@ def test_a_head_read_reads_no_further_than_its_rows(layout):
     of the file alone: a copy damaged past them still gives them, whether its
     first records hold a field the header does not name (row labels, or one
     record too long), it is a zip of several files or of UTF-16 text, or it is
-    a Feather file."""
+    a Feather file. None of these files has rows past the head that change
+    how it reads, which a head cannot see (`read_kept_table`)."""
     from scanpath_studio.source_tables import HEAD_ROWS, read_kept_table
 
     whole, damaged = _past_the_first_rows(layout)

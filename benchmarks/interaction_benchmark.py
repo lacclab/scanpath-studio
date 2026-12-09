@@ -91,7 +91,7 @@ def profile_interactions(
 
     stages = {
         "read_demo": (data, "read_sample_tables"),
-        "normalize": (app, "_normalize_pair_uncached"),
+        "normalize": (app, "_convert_pair_logged"),
         "select_trial_rows": (tabs, "extract_trial"),
         "build_figure": (tabs, "make_scanpath_figure"),
     }

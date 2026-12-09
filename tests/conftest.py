@@ -116,6 +116,25 @@ def _advanced_ui_mode(monkeypatch):
     monkeypatch.setattr(AppTest, "from_file", classmethod(pinned))
 
 
+@pytest.fixture(autouse=True)
+def _bare_session_state_cleared():
+    """Clear the session state a test leaves when it calls the app's code
+    with no app running.
+
+    Streamlit keeps that state for the whole process, and an ``AppTest`` runs
+    some of its app's code on the test's own thread, where it reads that
+    state: a selectbox's ``format_func`` as it reads back the chosen option.
+    A dataset name one test typed would rename the dataset in another's
+    picker.
+    """
+    from streamlit.runtime.state import SessionStateProxy
+
+    yield
+    # Through a proxy of its own: a test that replaced ``st.session_state``
+    # with a dict has it replaced still, until its monkeypatch is undone.
+    SessionStateProxy().clear()
+
+
 @pytest.fixture
 def experimental_off(monkeypatch):
     """Force the experimental features **hidden**, as a default build sees them."""

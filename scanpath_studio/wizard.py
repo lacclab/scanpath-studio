@@ -3086,7 +3086,7 @@ def _wizard_setup_step(
             )
         elif has_data and (canvas_w, canvas_h) == saved:
             line.caption(
-                f"Matches the saved screen of {canvas_w} × {canvas_h} px.",
+                f"Matches the current screen of {canvas_w} × {canvas_h} px.",
                 width="content",
             )
     else:

@@ -424,7 +424,8 @@ class _NamedBytes(io.BytesIO):
 
 
 #: The kept files a head read decompresses whole: those a reader seeks about
-#: in. It still reads only their first rows.
+#: in. The head is still made of their first rows alone; a version-1 Feather
+#: file, which has no record batches, is read whole first.
 _READ_WHOLE = (".parquet", ".feather", ".xlsx", ".zip")
 
 
@@ -554,14 +555,24 @@ def read_kept_table(
     there, labelled as among the others and with every column the files read
     under the plan give (empty where only a later file has one): what ✏️ Edit
     dataset's fields and preview read. A text file is read as it decompresses
-    (`_Unpacking`)."""
+    (`_Unpacking`).
+
+    A head sees only its rows, so it can differ from the full read where later
+    rows decide how a file reads: row labels on each of its rows but not on
+    each later record (one without a label, or with a field more), or an R
+    export (``write.table(na="")``) whose last column is empty in all of its
+    rows, which reads their labels as the first column. ✅ Save changes reads
+    in full, so this shows in the editor's preview alone."""
     packed = table.packed()
+    names = [f.name for f in packed]
     if not head:
         files = [_NamedBytes(f.unpacked()) for f in packed]
     elif (first := packed[0]).name.lower().endswith(_READ_WHOLE):
         files = [_NamedBytes(first.unpacked())]
     else:
         files = [io.BufferedReader(_Unpacking(first))]
+    # A copy read from disk is held compressed; it goes before the parse.
+    del packed
     nrows = HEAD_ROWS if head else None
 
     def plan_for(header: Sequence[str]) -> ReadPlan:
@@ -576,7 +587,7 @@ def read_kept_table(
             nrows=nrows,
         )
         if head and SOURCE_FILE_COLUMN not in frame:
-            frame[SOURCE_FILE_COLUMN] = source_labels([f.name for f in packed])[0]
+            frame[SOURCE_FILE_COLUMN] = source_labels(names)[0]
     else:
         (file,) = files
         header = read_table_columns(file, kind=table.read_kind)

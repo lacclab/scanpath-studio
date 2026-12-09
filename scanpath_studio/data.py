@@ -1992,9 +1992,9 @@ def _parquet_head(buf, nrows: int) -> io.BytesIO:
 
 
 def _feather_head(buf, nrows: int) -> io.BytesIO:
-    """The record batches holding a Feather file's first ``nrows`` rows, as a
-    Feather file of their own (`_parquet_head`); a version-1 file, which has
-    no batches, whole."""
+    """A Feather file's first ``nrows`` rows, taken from the record batches
+    that hold them, as a Feather file of their own (`_parquet_head`); a
+    version-1 file, which has no batches, whole."""
     import pyarrow as pa
     from pyarrow import feather
 
@@ -2008,9 +2008,8 @@ def _feather_head(buf, nrows: int) -> io.BytesIO:
         batches.append(reader.get_batch(len(batches)))
         rows += batches[-1].num_rows
     head = io.BytesIO()
-    feather.write_feather(
-        pa.Table.from_batches(batches, reader.schema), head, compression="uncompressed"
-    )
+    first = pa.Table.from_batches(batches, reader.schema).slice(0, nrows)
+    feather.write_feather(first, head, compression="uncompressed")
     head.seek(0)
     return head
 
@@ -2049,8 +2048,9 @@ def _delimiter_of(header_line: bytes, name: str) -> str:
     return best if counts[best] > counts[default] else default
 
 
-def _first_line(head: bytes) -> bytes:
-    """The header line of a text table's opening bytes.
+def _first_line(head: bytes) -> tuple[bytes, bool]:
+    """The header line of a text table's opening bytes, and whether they hold
+    its end.
 
     A UTF-16 or UTF-32 file (EyeLink Data Viewer's default export) is decoded
     first, so the line is cut at its newline character rather than at the
@@ -2060,9 +2060,10 @@ def _first_line(head: bytes) -> bytes:
     if encoding is not None and encoding != "utf-8-sig":
         text = head.decode(encoding, "ignore")
         end = _unquoted_line_end(text, '"', "\n")
-        return (text if end < 0 else text[:end]).rstrip("\r").encode("utf-8")
+        line = (text if end < 0 else text[:end]).rstrip("\r").encode("utf-8")
+        return line, end >= 0
     end = _unquoted_line_end(head, b'"', b"\n")
-    return (head if end < 0 else head[:end]).rstrip(b"\r")
+    return (head if end < 0 else head[:end]).rstrip(b"\r"), end >= 0
 
 
 def _unquoted_line_end(text, quote, newline) -> int:
@@ -2091,7 +2092,7 @@ def _sniff_delimiter(buf, name: str) -> str:
     it; a stream that cannot be rewound keeps the extension's default."""
     if not _can_reread(buf):
         return _default_delimiter(name)
-    return _delimiter_of(_first_line(_peek(buf, _HEADER_MAX_BYTES)), name)
+    return _delimiter_of(_first_line(_peek(buf, _HEADER_MAX_BYTES))[0], name)
 
 
 #: The first bytes of a legacy (OLE2) Excel workbook, and of a zip container —
@@ -3822,19 +3823,28 @@ def pop_read_notes(frame: pd.DataFrame) -> list[str]:
 
 #: How far into a zip member the header line is looked for.
 _HEADER_MAX_BYTES = 1024 * 1024
+#: How much of a zip member is read first for its header line: doubled until
+#: the line ends, up to `_HEADER_MAX_BYTES`.
+_HEADER_FIRST_BYTES = 8 * 1024
 
 
 def _member_layout(zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> tuple[list, str]:
     """Column names and delimiter of one delimited zip member, from its first
-    line alone.
+    line alone, decompressed no further than that line needs.
 
     A member stream cannot be rewound, so the encoding fallback runs over just
     the header line held in memory — cut at the newline, never mid-character —
     and the delimiter is read off the same line.
     """
     with zf.open(info) as inner:
-        head = inner.read(_HEADER_MAX_BYTES)
-    line = _first_line(head)
+        head = inner.read(_HEADER_FIRST_BYTES)
+        line, ended = _first_line(head)
+        while not ended and len(head) < _HEADER_MAX_BYTES:
+            more = inner.read(min(len(head), _HEADER_MAX_BYTES - len(head)))
+            if not more:
+                break
+            head += more
+            line, ended = _first_line(head)
     if not line.strip():
         raise _empty_file_error(info.filename)
     sep = _delimiter_of(line, info.filename)
@@ -4446,7 +4456,7 @@ def _read_zipped_table(
         remaining = ZIP_MAX_TOTAL_UNCOMPRESSED_BYTES
         frames, names = [], []
         for info in infos:
-            if nrows is not None and sum(map(len, frames)) >= nrows:
+            if nrows is not None and frames and sum(map(len, frames)) >= nrows:
                 break
             member = info.filename
             name = member.lower()
@@ -4575,8 +4585,10 @@ def read_table(
     narrowing the read to the columns normalization keeps. ``kind``
     (``"words"`` / ``"fixations"``) is the table being read: a zip that mixes
     the two keeps only the members that fit it (:func:`zip_member_split`).
-    ``nrows`` stops the read after that many records, of each zip member; a
-    Feather file is read whole."""
+    ``nrows`` stops the read after that many records: a zip's members are read
+    until their rows reach it, and a Parquet or Feather file reads the row
+    groups or record batches that hold them (a version-1 Feather file, which
+    has none, is read whole)."""
     name = getattr(file_like_or_path, "name", str(file_like_or_path)).lower()
     try:
         if name.endswith(".zip"):

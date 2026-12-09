@@ -99,6 +99,16 @@ class TestReadTableColumns:
         ):
             assert read_table_columns(path) == list(MAPPED) + list(CLAIMED)
 
+    def test_reads_a_zipped_header_longer_than_its_first_read(self, tmp_path):
+        """A member's header line is read until it ends, however far past the
+        first bytes read for it."""
+        columns = [f"column_{i:06d}" for i in range(12_000)]
+        path = tmp_path / "wide.csv.zip"
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("wide.csv", ",".join(columns) + "\n" + "1," * 11_999 + "1\n")
+        assert len(",".join(columns)) > 2 * data_module._HEADER_FIRST_BYTES
+        assert read_table_columns(path) == columns
+
 
 class TestPlanTableRead:
     """What the plan decides to parse, and what it declares missing."""

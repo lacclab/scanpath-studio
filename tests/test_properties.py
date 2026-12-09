@@ -2842,3 +2842,120 @@ def test_a_counts_key_comes_back_from_the_recovery_cache_unchanged(fingerprints)
         restored: dict = {}
         assert persistence.restore_state(restored, Path(folder))
     assert restored[DATASET_COUNTS_STORE_KEY]["Data"]["key"] == key
+
+
+# --- A head read gives the whole read's first rows ---------------------------
+
+#: The header of a generated table: an integer, a decimal and a word column,
+#: each holding one type in every row.
+_HEAD_HEADER = ("n", "x", "w")
+
+#: One file of a generated table: its number of records, and which of them
+#: are too long for the header.
+_HEAD_FILE = st.integers(0, 12).flatmap(
+    lambda rows: st.tuples(
+        st.just(rows), st.frozensets(st.integers(0, max(rows - 1, 0)), max_size=rows)
+    )
+)
+
+
+def _head_rows(rows: int, first: int) -> list[list[str]]:
+    """The fields of ``rows`` records numbered from ``first``."""
+    return [[str(i), f"{i}.5", f"w{i}"] for i in range(first, first + rows)]
+
+
+def _head_csv(rows: int, overlong: frozenset[int], labelled: bool, first: int) -> bytes:
+    """A CSV of ``rows`` records numbered from ``first``. Labelled, every
+    record starts with an R row label; otherwise the records at ``overlong``
+    carry two fields the header does not name, so none reads as a label."""
+    lines = [",".join(_HEAD_HEADER)]
+    for i, fields in enumerate(_head_rows(rows, first)):
+        if labelled:
+            fields.insert(0, f"r{first + i}")
+        elif i in overlong:
+            fields += ["extra", "extra"]
+        lines.append(",".join(fields))
+    return "\n".join([*lines, ""]).encode()
+
+
+def _head_source(
+    files: list[tuple[int, frozenset[int]]], layout: str, labelled: bool, batch: int
+) -> typing.Callable[[], io.BytesIO]:
+    """A fresh named buffer of ``files`` in ``layout``: the first alone as a
+    CSV, or as a Feather file of ``batch`` rows a record batch, or all of
+    them as CSVs in a zip."""
+    csvs = [
+        _head_csv(rows, overlong, labelled, first=100 * i)
+        for i, (rows, overlong) in enumerate(files)
+    ]
+    if layout == "zip":
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as z:
+            for i, member in enumerate(csvs):
+                z.writestr(f"m{i}.csv", member)
+        content = archive.getvalue()
+    elif layout == "feather":
+        frame = pd.read_csv(io.BytesIO(_head_csv(files[0][0], frozenset(), False, 0)))
+        with io.BytesIO() as written:
+            frame.to_feather(written, chunksize=batch)
+            content = written.getvalue()
+    else:
+        content = csvs[0]
+
+    def source() -> io.BytesIO:
+        buf = io.BytesIO(content)
+        buf.name = f"table.{layout}"
+        return buf
+
+    return source
+
+
+@settings(max_examples=200, suppress_health_check=[HealthCheck.too_slow])
+@given(
+    st.lists(_HEAD_FILE, min_size=1, max_size=4),
+    st.sampled_from(["csv", "zip", "feather"]),
+    st.booleans(),
+    st.integers(1, 5),
+    st.integers(1, 8),
+)
+def test_a_head_read_gives_the_whole_reads_first_rows(
+    files, layout, labelled, batch, nrows
+):
+    """A read stopped at ``nrows`` (✏️ Edit dataset's head of a copy) gives
+    the first rows a whole read gives: past records too long for the header,
+    before the cut and after it, through R row labels on every record,
+    through a zip of files of any length, the first shorter than the cut or
+    holding no rows at all, and through a Feather file's record batches.
+
+    A head cannot decide what only later rows decide, so the layouts leave
+    those out: row labels on the first records but not later ones, a record
+    one field too long past the cut of a labelled file, and R's empty last
+    column read as no column at all. A zip's types can differ the same way:
+    a file holding no rows, read only by the whole read, turns its columns
+    to text, so their types are compared only when every file holds rows."""
+    if layout != "zip":
+        files = files[:1]
+    labelled = labelled and layout != "feather"
+    source = _head_source(files, layout, labelled, batch)
+    plan = data.ReadPlan(columns=_HEAD_HEADER)
+    head = data.read_table(source(), plan=plan, nrows=nrows)
+    full = data.read_table(source(), plan=plan)
+    every_file_has_rows = layout == "feather" or all(
+        rows > (0 if labelled else len(overlong)) for rows, overlong in files
+    )
+    # A zip reads each of its files up to the cut, so its head can run past it.
+    pd.testing.assert_frame_equal(
+        head.head(nrows), full.head(nrows), check_dtype=every_file_has_rows
+    )
+
+
+def test_a_head_of_no_rows_from_a_zip_of_several_files_gives_their_columns():
+    source = _head_source([(2, frozenset())] * 2, "zip", labelled=False, batch=1)
+    plan = data.ReadPlan(columns=_HEAD_HEADER)
+    head = data.read_table(source(), plan=plan, nrows=0)
+    assert head.empty and list(head.columns) == list(data.read_table(source()).columns)
+
+
+def test_a_feather_head_of_one_record_batch_holds_its_rows_alone():
+    source = _head_source([(12, frozenset())], "feather", labelled=False, batch=12)
+    assert len(data.read_table(source(), nrows=3)) == 3

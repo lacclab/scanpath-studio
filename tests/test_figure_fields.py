@@ -355,3 +355,23 @@ class TestSettingsAreReadWhenBuilt:
     def test_a_style_key_is_read_as_the_field_it_stands_for(self):
         with pytest.raises(ValueError, match="style_b opacity"):
             FigureSettings.from_mapping({**self.CANVAS, "style_b": {"opacity": 2}})
+
+
+def test_a_hand_built_settings_object_is_read_too():
+    """`FigureSettings(...)` reads its values as `from_mapping` does."""
+    canvas = {"canvas_width": 200, "canvas_height": 100, "base_font_size": 16}
+    assert (
+        FigureSettings(**canvas, heatmap_style="smoothed").heatmap_style == "Smoothed"
+    )
+    with pytest.raises(ValueError, match="heatmap_opacity"):
+        FigureSettings(**canvas, heatmap_opacity=3)
+
+
+def test_reading_built_settings_again_changes_nothing():
+    """`with_overrides` of a settings object's own values gives it back."""
+    from dataclasses import asdict
+
+    settings = FigureSettings(
+        canvas_width=200, canvas_height=100, base_font_size=16, heatmap_style="smoothed"
+    )
+    assert settings.with_overrides(**asdict(settings)) == settings

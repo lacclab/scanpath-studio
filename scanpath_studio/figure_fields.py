@@ -317,6 +317,16 @@ class FigureSettings:
     #: `render` flag carries it.
     color_categories: tuple[str, ...] | None = None
 
+    def __post_init__(self) -> None:
+        """Read every value by `parse_all`, however the settings were built:
+        a choice in any spelling is stored as the builders compare it, and a
+        value out of range or none of the choices raises ``ValueError`` here,
+        naming the field. Reading a value already read changes nothing."""
+        given = {field.name: getattr(self, field.name) for field in fields(self)}
+        for name, value in parse_all(given).items():
+            if value is not given[name]:
+                object.__setattr__(self, name, value)
+
     @classmethod
     def from_mapping(
         cls,
@@ -324,25 +334,20 @@ class FigureSettings:
         /,
         **overrides: object,
     ) -> FigureSettings:
-        """Build settings from another instance or a plain option mapping.
-
-        Every value given is read by `parse_all`: a choice in any spelling
-        is stored as the builders compare it, and a value out of range or none
-        of the choices raises ``ValueError`` here, with the message a builder
-        would give it later. An instance's own values were read when it was
-        built."""
+        """Build settings from another instance or a plain option mapping
+        (each value read as `__post_init__` reads it)."""
         valid = {field.name for field in fields(cls)}
         unknown = sorted(set(overrides) - valid)
         if isinstance(settings, FigureSettings):
             if unknown:
                 raise TypeError(f"Unknown figure settings: {', '.join(unknown)}")
-            return replace(settings, **parse_all(overrides)) if overrides else settings
+            return replace(settings, **overrides) if overrides else settings
         values = dict(settings or {})
         unknown = sorted((set(values) | set(overrides)) - valid)
         if unknown:
             raise TypeError(f"Unknown figure settings: {', '.join(unknown)}")
         values.update(overrides)
-        return cls(**parse_all(values))
+        return cls(**values)
 
     def with_overrides(self, **overrides: object) -> FigureSettings:
         """Return a copy with the named settings replaced."""

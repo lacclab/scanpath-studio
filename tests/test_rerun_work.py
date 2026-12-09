@@ -338,20 +338,25 @@ def test_a_plot_setting_only_redraws_the_figure(view, work):
 
 @pytest.mark.timeout(300)
 @pytest.mark.parametrize("view", VIEWS)
-def test_a_rerun_hashes_no_frame_larger_than_a_trial(view, monkeypatch):
+def test_a_rerun_hashes_or_groups_no_frame_larger_than_a_trial(view, monkeypatch):
     """A corpus-sized frame is keyed by where it came from (its loader, its
-    cache slot, the step that derived it), never hashed on a rerun."""
+    cache slot, the step that derived it), so a rerun neither hashes it nor
+    groups its reading keys again."""
     at = _drawn(*VIEWS[view])
-    hashed: list[int] = []
-    real = data._compute_frame_fingerprint
+    sizes: dict[str, list[int]] = {}
 
-    def counting(frame):
-        hashed.append(len(frame))
-        return real(frame)
+    def counting(name):
+        real = getattr(data, name)
 
-    monkeypatch.setattr(data, "_compute_frame_fingerprint", counting)
+        def counted(frame, *args):
+            sizes.setdefault(name, []).append(len(frame))
+            return real(frame, *args)
+
+        monkeypatch.setattr(data, name, counted)
+
+    counting("_compute_frame_fingerprint")
+    counting("_group_key_codes")
     at.run()
     assert not at.exception, at.exception
-    assert max(hashed, default=0) <= TRIAL_ROWS, (
-        f"a rerun hashed frames of {sorted(hashed)[-3:]} rows"
-    )
+    large = {name: n for name, n in sizes.items() if max(n) > TRIAL_ROWS}
+    assert not large, f"a rerun hashed or grouped frames of these sizes: {large}"

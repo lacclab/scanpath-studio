@@ -7941,12 +7941,11 @@ class TrialFilterResult:
 READING_KEY_COLUMNS = ("participant_id", "trial_id")
 
 #: `distinct_key_codes`' memo, ``(id(frame), columns) → (weak ref, codes,
-#: keys)``, kept across reruns: the frames on the rerun path are the same
-#: objects run after run (`frame_cache`, the stored datasets) and are never
-#: written in place
-#: (tests/test_frame_immutability.py), so their codes cannot go stale. The weak
-#: ref makes the `id()` key safe — a collected frame's id may be reissued, but
-#: its ref is dead — and dead entries are swept before a live one is evicted.
+#: keys)``, kept across reruns for the frames `_STABLE_FINGERPRINTS` knows:
+#: those are never written in place (tests/test_frame_immutability.py), so
+#: their codes cannot go stale. The weak ref makes the `id()` key safe — a
+#: collected frame's id may be reissued, but its ref is dead — and dead entries
+#: are swept before a live one is evicted.
 _KEY_CODES_MEMO: OrderedDict = OrderedDict()
 _KEY_CODES_LOCK = threading.Lock()
 #: Live frames worth remembering at once: the pool and the filtered pool (two
@@ -7965,16 +7964,33 @@ def distinct_key_codes(
     million rows; stringifying every row first costs 20× that on numeric ids),
     then a lookup per *distinct* key — so the trial filters, a group's mask
     and the trial pool each cost a ``bincount`` or an index lookup on a frame
-    whose codes are known. Remembered per frame object across reruns
-    (`_KEY_CODES_MEMO`).
+    whose codes are known. Remembered across reruns for a frame the
+    fingerprint registry knows (`_KEY_CODES_MEMO`); any other frame is grouped
+    on every call, so one edited in place between calls is seen.
     """
     columns = tuple(columns)
+    stable = _STABLE_FINGERPRINTS.get(id(frame))
+    if stable is None or stable[0]() is not frame:
+        return _group_key_codes(frame, columns)
     ident = (id(frame), columns)
     with _KEY_CODES_LOCK:
         hit = _KEY_CODES_MEMO.get(ident)
         if hit is not None and hit[0]() is frame:
             _KEY_CODES_MEMO.move_to_end(ident)
             return hit[1], hit[2]
+    codes, keys = _group_key_codes(frame, columns)
+    with _KEY_CODES_LOCK:
+        for dead in [k for k, entry in _KEY_CODES_MEMO.items() if entry[0]() is None]:
+            del _KEY_CODES_MEMO[dead]
+        while len(_KEY_CODES_MEMO) >= _KEY_CODES_MAX:
+            _KEY_CODES_MEMO.popitem(last=False)
+        _KEY_CODES_MEMO[ident] = (weakref.ref(frame), codes, keys)
+    return codes, keys
+
+
+def _group_key_codes(
+    frame: pd.DataFrame, columns: tuple[str, ...]
+) -> tuple[np.ndarray, pd.Index]:
     grouped = frame.groupby(
         [frame[c].rename(c) for c in columns], sort=False, dropna=False
     )
@@ -7991,12 +8007,6 @@ def distinct_key_codes(
         # Two spellings of one id (1 and "1" in an object column) are one key.
         remap, keys = keys.factorize()
         codes = remap[codes].astype(np.int32, copy=False)
-    with _KEY_CODES_LOCK:
-        for dead in [k for k, entry in _KEY_CODES_MEMO.items() if entry[0]() is None]:
-            del _KEY_CODES_MEMO[dead]
-        while len(_KEY_CODES_MEMO) >= _KEY_CODES_MAX:
-            _KEY_CODES_MEMO.popitem(last=False)
-        _KEY_CODES_MEMO[ident] = (weakref.ref(frame), codes, keys)
     return codes, keys
 
 

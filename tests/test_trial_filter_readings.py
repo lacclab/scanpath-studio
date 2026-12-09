@@ -22,6 +22,7 @@ from scanpath_studio.data import (
     raw_gaze_in_pool,
     select_trials,
     trial_filter_conflict_note,
+    vouch_for_frames,
 )
 from scanpath_studio.trial_filters import Membership, TrialFilters
 from tests.conftest import APP_SCRIPT, editor_key
@@ -184,13 +185,20 @@ class TestReadingCodes:
         assert list(keys) == [("1", "a"), ("2", "a")]
         assert [keys[c] for c in codes] == [("1", "a"), ("1", "a"), ("2", "a")]
 
-    def test_a_frame_is_grouped_once(self):
+    def test_a_registered_frame_is_grouped_once(self):
         frame = _fixations()
+        vouch_for_frames(frame)
         first = distinct_key_codes(frame)
         assert distinct_key_codes(frame)[0] is first[0]
         # Another frame, even one made from it, is never served its codes.
         other = frame.iloc[:2]
         assert len(distinct_key_codes(other)[1]) == 1
+
+    def test_any_other_frame_edited_in_place_gets_its_new_keys(self):
+        frame = pd.DataFrame({"participant_id": ["a", "b"], "trial_id": ["1", "1"]})
+        distinct_key_codes(frame)
+        frame["participant_id"] = ["x", "y"]
+        assert list(distinct_key_codes(frame)[1]) == [("x", "1"), ("y", "1")]
 
 
 class TestRawGaze:

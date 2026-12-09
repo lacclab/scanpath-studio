@@ -17,6 +17,7 @@ from scanpath_studio.data import (
     remap_normalized_frame,
 )
 from scanpath_studio.data_fields import TableKind
+from scanpath_studio.source_tables import KEPT_UPLOAD_KEY
 from tests.conftest import editor_key
 
 
@@ -938,7 +939,7 @@ def kept_table(table: str, raw: pd.DataFrame, *, keep=()):
     """``raw`` written to a CSV file and kept as ➕ Add dataset keeps an
     upload, keeping the columns in ``keep`` beyond its mapping (``None``:
     every recognized optional field, as ``api.add_dataset`` keeps)."""
-    from scanpath_studio.source_tables import KeptFile, KeptTable, new_token
+    from scanpath_studio.source_tables import KeptFile, KeptTable, new_token, pack_files
 
     return KeptTable(
         token=new_token(),
@@ -948,7 +949,7 @@ def kept_table(table: str, raw: pd.DataFrame, *, keep=()):
         keep=None
         if keep is None
         else frozenset(compute_keep_columns({}, keep_columns=keep)),
-        files=(KeptFile(f"{table}.csv", csv_bytes(raw)),),
+        files=pack_files([KeptFile(f"{table}.csv", csv_bytes(raw))]),
     )
 
 
@@ -1239,20 +1240,22 @@ _UPLOADED_FIXATIONS = pd.DataFrame(
 )
 
 
-def added_through_the_upload_read(monkeypatch) -> dict:
-    """The dataset ➕ Add dataset stores for the two reports, uploaded as the
-    browser hands files over and read by the add screen's own upload read
-    (`app._read_upload`), under the mapping it proposes."""
+def added_through_the_upload_read(monkeypatch, uploads=None) -> dict:
+    """The dataset ➕ Add dataset stores for ``uploads`` (by upload box; else
+    the two reports), uploaded as the browser hands files over, read by the
+    add screen's own upload read (`app._read_upload`) under the mapping it
+    proposes, and added with the button."""
     from streamlit.testing.v1 import AppTest
 
     from scanpath_studio import app
     from scanpath_studio.data import adopt_source
-    from tests.conftest import APP_SCRIPT
+    from tests.conftest import APP_SCRIPT, answer_setup_step
 
-    uploads = {
-        "col_map_words": Upload("words.csv", csv_bytes(_UPLOADED_WORDS)),
-        "col_map_fix": Upload("fixations.csv", csv_bytes(_UPLOADED_FIXATIONS)),
-    }
+    if uploads is None:
+        uploads = {
+            "col_map_words": Upload("words.csv", csv_bytes(_UPLOADED_WORDS)),
+            "col_map_fix": Upload("fixations.csv", csv_bytes(_UPLOADED_FIXATIONS)),
+        }
 
     def read(**kw):
         import streamlit as st
@@ -1263,7 +1266,11 @@ def added_through_the_upload_read(monkeypatch) -> dict:
         uploaded = [upload] if kw["multi"] else upload
         st.session_state[f"{kw['state_prefix']}_upload"] = uploaded
         frame = app._read_upload(
-            uploaded, kw["state_prefix"], multi=kw["multi"], kind=kw.get("kind")
+            uploaded,
+            kw["state_prefix"],
+            multi=kw["multi"],
+            kind=kw.get("kind"),
+            raw_gaze=kw.get("raw_gaze", False),
         )
         adopt_source(frame)
         return frame
@@ -1271,9 +1278,79 @@ def added_through_the_upload_read(monkeypatch) -> dict:
     monkeypatch.setattr(app, "_read_uploaded_frame", read)
     at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
     at.session_state["data_source_choice"] = app.UPLOAD_CHOICE
+    answer_setup_step(at)
     at.run()
     assert not at.exception, at.exception
-    return at.session_state["_wizard_finalize_payload"]
+    next(b for b in at.button if b.key == "wizard_finalize").click().run()
+    assert not at.exception, at.exception
+    return at.session_state["_datasets"][at.session_state["data_source_choice"]]
+
+
+@pytest.mark.timeout(300)
+def test_the_copy_is_held_compressed_until_the_cache_saves_it(monkeypatch):
+    """With the recovery cache off, ➕ Add dataset holds the uploaded files
+    compressed, and reading them gives back the bytes uploaded."""
+    entry = added_through_the_upload_read(monkeypatch)
+    kept = entry[KEPT_UPLOAD_KEY]
+    uploaded = {
+        "fixations": csv_bytes(_UPLOADED_FIXATIONS),
+        "words": csv_bytes(_UPLOADED_WORDS),
+    }
+    for kind, table in kept.tables.items():
+        ((packed,),) = [table.files]
+        assert packed.data != uploaded[str(kind)]
+        assert packed.size == len(uploaded[str(kind)])
+        assert [f.data for f in table.load()] == [uploaded[str(kind)]]
+
+
+@pytest.mark.timeout(300)
+def test_saving_the_untouched_editor_after_the_add_changes_nothing(monkeypatch):
+    """A dataset added through the add screen's own upload read, saved from
+    ✏️ Edit dataset with no field touched: the same frames, names and
+    mapping."""
+    from streamlit.testing.v1 import AppTest
+
+    before = added_through_the_upload_read(monkeypatch)
+    at = AppTest.from_function(_kept_upload_editor_app, default_timeout=60)
+    at.session_state["_datasets"] = {"study": dict(before)}
+    at.run()
+    assert not at.exception, at.exception
+    at.button(key="remap_apply_study").click().run()
+    assert not at.exception, at.exception
+    assert at.session_state["_remap_applied"] == "study"
+    saved = at.session_state["_datasets"]["study"]
+    for table in ("words", "fixations", "raw_gaze"):
+        pd.testing.assert_frame_equal(saved[table], before[table])
+    assert saved["column_names"] == before["column_names"]
+    assert saved["schemas"] == before["schemas"]
+
+
+@pytest.mark.timeout(300)
+def test_raw_gaze_uploaded_on_the_add_screen_keeps_its_ids_as_written(monkeypatch):
+    """Read by the add screen's own upload read: a zero-padded trial id in a
+    Raw gaze table keeps its zeros, so its samples find their readings."""
+    fixations = _UPLOADED_FIXATIONS.drop(columns="TRIAL_INDEX").rename(
+        columns={"TRIAL_PAD": "trial_id"}
+    )
+    gaze = pd.DataFrame(
+        {
+            "RECORDING_SESSION_LABEL": ["p1", "p1", "p2"],
+            "trial_id": ["007", "008", "007"],
+            "TIMESTAMP": [0, 4, 0],
+            "RIGHT_GAZE_X": [10.0, 12.0, 20.0],
+            "RIGHT_GAZE_Y": [5.0, 5.0, 5.0],
+        }
+    )
+    entry = added_through_the_upload_read(
+        monkeypatch,
+        {
+            "col_map_fix": Upload("fixations.csv", csv_bytes(fixations)),
+            "col_map_raw_gaze": Upload("gaze.csv", csv_bytes(gaze)),
+        },
+    )
+    assert entry["schemas"]["raw_gaze"]["trial"] == "trial_id"
+    assert set(entry["fixations"]["trial_id"]) == {"007", "008"}
+    assert set(entry["raw_gaze"]["trial_id"]) == {"007", "008"}
 
 
 @pytest.mark.timeout(300)
@@ -1331,6 +1408,76 @@ def test_turning_the_character_box_merge_on_is_a_change_to_save():
     at.toggle(key=aggregate_key("study")).set_value(True).run()
     assert not at.exception, at.exception
     assert at.session_state["_remap_dirty"] is True
+
+
+def test_the_editor_reads_and_converts_each_mapping_of_the_copy_once(monkeypatch):
+    """Opening the editor reads the files for the mapping in force, and a pick
+    that reads another column reads them once more; the preview, its counts
+    and ✅ Save changes reuse those reads, and Save stores the conversion the
+    counts made."""
+    from streamlit.testing.v1 import AppTest
+
+    from scanpath_studio import tabs
+
+    calls = {"read": 0, "convert": 0, "pairs": 0}
+
+    def counted(name, original):
+        def call(*args, **kwargs):
+            calls[name] += 1
+            return original(*args, **kwargs)
+
+        return call
+
+    monkeypatch.setattr(tabs, "read_kept_table", counted("read", tabs.read_kept_table))
+    monkeypatch.setattr(tabs, "convert", counted("convert", tabs.convert))
+    monkeypatch.setattr(
+        tabs,
+        "converted_reading_pairs",
+        counted("pairs", tabs.converted_reading_pairs),
+    )
+    at = AppTest.from_function(_kept_upload_editor_app, default_timeout=60).run()
+    assert not at.exception, at.exception
+    assert calls == {"read": 2, "convert": 0, "pairs": 0}
+    at.selectbox(key=editor_key(at, "remap_study_fixations_x")).set_value("FPOGD")
+    at.run()
+    assert not at.exception, at.exception
+    assert calls == {"read": 3, "convert": 0, "pairs": 0}
+    at.button(key="remap_preview_census_study").click().run()
+    assert not at.exception, at.exception
+    assert calls == {"read": 3, "convert": 2, "pairs": 1}
+    at.run()
+    assert calls == {"read": 3, "convert": 2, "pairs": 1}
+    at.button(key="remap_apply_study").click().run()
+    assert not at.exception, at.exception
+    assert at.session_state["_remap_applied"] == "study"
+    assert calls == {"read": 3, "convert": 2, "pairs": 1}
+    saved = at.session_state["_datasets"]["study"]
+    assert sorted(saved["fixations"]["x"]) == [0.29, 0.3, 0.32, 0.35]
+
+
+def test_the_files_are_read_for_the_mapping_the_fields_hold():
+    """Before the fields draw, the files are read for the mapping they hold —
+    a word box edge, a one-column Trial ID and a field emptied included —
+    spelled as ✅ Save changes saves it, so Save finds that read."""
+    import streamlit as st
+
+    from scanpath_studio.controls import NONE_OPTION
+    from scanpath_studio.tabs import _edited_schemas, _editor_read_schema
+
+    Kept = TestEditingADatasetThatKeptItsUpload
+    raw_w, raw_f = Kept._raw()
+    entry = Kept()._entry(words=raw_w, fixations=raw_f)
+    st.session_state.clear()
+    st.session_state["remap_study_words_box_format"] = "edges"
+    st.session_state["remap_study_words_left"] = "wid"
+    st.session_state["remap_study_words_trial"] = ["tr"]
+    st.session_state["remap_study_words_text"] = NONE_OPTION
+    read = _editor_read_schema("study", entry, TableKind.WORDS)
+    edited = _edited_schemas(
+        entry, {"words": {"left": "wid", "trial": "tr", "text": None}}
+    )
+    assert read == edited["words"]
+    assert (read["left"], read["trial"], read["text"]) == ("wid", "tr", None)
 
 
 def _kept_upload_editor_app():
@@ -2190,3 +2337,28 @@ class TestPendingChangePreview:
         assert not at.exception, at.exception
         table = at.dataframe[-1].value
         assert table.iloc[0].tolist() == ["Trials", "1", "1"]
+
+
+def test_a_reading_the_edited_mapping_leaves_out_lists_its_annotations():
+    """Converted from the copy under each mapping, a reading whose every row
+    the edited one leaves out is listed, with the annotations losing it; one
+    that keeps some rows keeps its reading."""
+    from scanpath_studio.source_tables import Converted
+    from scanpath_studio.tabs import converted_reading_pairs, reading_changes
+
+    def converted(fixations: pd.DataFrame) -> Converted:
+        return Converted(pd.DataFrame(), fixations, pd.DataFrame(), {}, None, ())
+
+    now = pd.DataFrame(
+        {"participant_id": ["p1", "p1", "p2", "p2"], "trial_id": ["a", "a", "b", "c"]}
+    )
+    # Rows 1 and 3 left out: p1's reading keeps row 0, p2's reading c has none.
+    after = now.loc[[0, 2]].assign(trial_id=["a", "b"])
+    pairs = converted_reading_pairs(converted(now), converted(after))
+    changes = reading_changes(
+        pairs, {("p2", "c"): {"note": "check"}, ("p1", "a"): {"note": "kept"}}
+    )
+    assert changes[["old_participant", "old_trial", "change"]].values.tolist() == [
+        ["p2", "c", "Left out"]
+    ]
+    assert changes.loc[0, "annotations losing their reading"] == "Whole trial · check"

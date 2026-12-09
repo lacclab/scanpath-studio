@@ -139,19 +139,49 @@ def derive_columns(
 
 @dataclass(frozen=True)
 class KeptFile:
-    """One uploaded file: its name, folders included where the add told two
-    apart by them, and its bytes."""
+    """One uploaded file: its name, as the add named it, and its bytes."""
 
     name: str
     data: bytes
+
+
+#: How a kept file's bytes are compressed in memory and in the cache: zstd at
+#: its default level packs a CSV report to a fifth of its size or less in a
+#: fraction of a second per 100 MB.
+_CODEC = pa.Codec("zstd", compression_level=3)
+
+
+@dataclass(frozen=True)
+class PackedFile:
+    """A kept file compressed (:func:`pack_files`): its name, its bytes
+    compressed, and their size as uploaded."""
+
+    name: str
+    data: bytes
+    size: int
+
+    def unpacked(self) -> KeptFile:
+        """The file as uploaded."""
+        return KeptFile(
+            self.name,
+            _CODEC.decompress(self.data, decompressed_size=self.size, asbytes=True),
+        )
+
+
+def pack_files(files: Iterable[KeptFile]) -> tuple[PackedFile, ...]:
+    """``files`` compressed, as a copy holds them."""
+    return tuple(
+        PackedFile(f.name, _CODEC.compress(f.data, asbytes=True), len(f.data))
+        for f in files
+    )
 
 
 @dataclass(frozen=True, eq=False)
 class KeptTable:
     """One table's files as uploaded, and how the add read them.
 
-    The files are held in memory (``files``) or, once restored from the
-    recovery cache, read from ``path`` only when a read needs them.
+    The files are held in memory, compressed (``files``), or, once in the
+    recovery cache, read from its file ``path`` only when a read needs them.
     ``token`` names these files: it is drawn once, when they are kept, so a
     table that keeps its token is the same files, and the cache writes them
     once.
@@ -169,16 +199,25 @@ class KeptTable:
     keep: frozenset[str] | None = None
     #: The applied *Derive columns from text* lines that read this table.
     derive: tuple[DeriveLine, ...] = ()
-    files: tuple[KeptFile, ...] | None = None
+    files: tuple[PackedFile, ...] | None = None
     path: Path | None = None
 
-    def load(self) -> tuple[KeptFile, ...]:
-        """The files, read from disk when they are not in memory."""
+    def packed(self) -> tuple[PackedFile, ...]:
+        """The files compressed, read from disk when they are not in memory."""
         if self.files is not None:
             return self.files
         if self.path is None:
             raise ValueError("A kept table holds no files.")
         return load_files(self.path)
+
+    def load(self) -> tuple[KeptFile, ...]:
+        """The files as uploaded."""
+        return tuple(file.unpacked() for file in self.packed())
+
+    def on_disk(self, path: Path) -> KeptTable:
+        """This table with its files read from ``path``, the cache's copy of
+        them, rather than held in memory."""
+        return replace(self, files=None, path=path)
 
     def keep_columns(self, schema: Schema) -> set[str] | None:
         """What normalization keeps of this table under ``schema``."""
@@ -210,11 +249,6 @@ def new_token() -> str:
     return uuid.uuid4().hex
 
 
-def kept_files(files: Iterable[tuple[str, bytes]]) -> tuple[KeptFile, ...]:
-    """``(name, bytes)`` pairs as kept files."""
-    return tuple(KeptFile(str(name), bytes(data)) for name, data in files)
-
-
 @dataclass(frozen=True, eq=False)
 class KeptUpload:
     """A dataset's tables as uploaded."""
@@ -241,6 +275,14 @@ class KeptUpload:
     def with_table(self, kind: TableKind, table: KeptTable) -> KeptUpload:
         """This copy with ``table`` in place of its ``kind`` table."""
         return replace(self, tables={**self.tables, kind: table})
+
+    def missing_files(self) -> bool:
+        """Whether a table's files, read from the recovery cache, are no
+        longer there."""
+        return any(
+            table.files is None and (table.path is None or not table.path.is_file())
+            for table in self.tables.values()
+        )
 
 
 def kept_upload(entry: Mapping[str, object]) -> KeptUpload | None:
@@ -280,25 +322,46 @@ def table_from_record(record: Mapping[str, Any], path: Path) -> KeptTable:
     )
 
 
-def save_files(files: Sequence[KeptFile], destination: Path) -> None:
-    """Write a table's files as one zstd-compressed Parquet file."""
+def save_files(files: Sequence[PackedFile], destination: Path) -> None:
+    """Write a table's files, as compressed, in one Parquet file.
+
+    The bytes go in as they are held: one buffer handed to Arrow without a
+    copy, and no statistics or dictionary, which would each copy a whole
+    file's bytes again."""
+    data = files[0].data if len(files) == 1 else b"".join(f.data for f in files)
+    offsets = [0]
+    for file in files:
+        offsets.append(offsets[-1] + len(file.data))
+    blobs = pa.Array.from_buffers(
+        pa.large_binary(),
+        len(files),
+        [None, pa.array(offsets, pa.int64()).buffers()[1], pa.py_buffer(data)],
+    )
     table = pa.table(
         {
             "name": pa.array([f.name for f in files], pa.string()),
-            "data": pa.array([f.data for f in files], pa.large_binary()),
+            "data": blobs,
+            "size": pa.array([f.size for f in files], pa.int64()),
         }
     )
-    pq.write_table(table, destination, compression="zstd")
+    pq.write_table(
+        table,
+        destination,
+        compression="none",
+        write_statistics=False,
+        use_dictionary=False,
+    )
 
 
-def load_files(path: Path) -> tuple[KeptFile, ...]:
+def load_files(path: Path) -> tuple[PackedFile, ...]:
     """The files :func:`save_files` wrote."""
     table = pq.read_table(path)
     return tuple(
-        KeptFile(str(name), bytes(data))
-        for name, data in zip(
+        PackedFile(str(name), bytes(data), int(size))
+        for name, data, size in zip(
             table.column("name").to_pylist(),
             table.column("data").to_pylist(),
+            table.column("size").to_pylist(),
             strict=True,
         )
     )
@@ -354,9 +417,11 @@ class SourceTables:
 
     def cache_key(self, schemas: Schemas, kinds: Iterable[TableKind]) -> Hashable:
         """What converting ``kinds`` reads, as a cache key: each frame by its
-        fingerprint, never by its content."""
+        fingerprint, never by its content, and the character-box merge only
+        where the Words table is converted."""
+        kinds = tuple(kinds)
         return (
-            self.aggregate_char_boxes,
+            self.aggregate_char_boxes if TableKind.WORDS in kinds else None,
             tuple(
                 (
                     str(kind),
@@ -394,15 +459,14 @@ def read_kept_table(table: KeptTable, kind: TableKind, schema: Schema) -> Source
 
 def plan_key(table: KeptTable, kind: TableKind, schema: Schema) -> Hashable:
     """What a read of ``table`` for ``schema`` parses, as a key: the plan over
-    all its columns, so two mappings that read the same columns the same way
-    share one read."""
+    all its columns, which alone decides the frame the files read into, so
+    two mappings that read the same columns the same way share one read."""
     plan = table.read_plan(kind, table.columns, schema)
     return (
         plan.columns,
         tuple(sorted((k, tuple(v)) for k, v in plan.na_values.items())),
         plan.verbatim,
         plan.identity,
-        tuple(sorted(schema_source_columns(schema) & set(table.columns))),
     )
 
 

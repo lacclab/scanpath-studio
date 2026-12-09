@@ -3018,6 +3018,38 @@ def column_mapping_from_state(
     )
 
 
+def column_mapping_in_state(
+    state_key_prefix: str, field_specs: list[dict], proposed: dict[str, str | None]
+) -> dict[str, str | None]:
+    """The mapping :func:`column_mapping_ui` returns for the keys as they
+    stand, read before the panels draw: a field not drawn yet holds
+    ``proposed``. Nothing is seeded, so the panels drawn after it still settle
+    their keys themselves."""
+    session = st.session_state
+
+    def _pick(field_key: str, _label: str, _help=None) -> str | None:
+        chosen = session.get(f"{state_key_prefix}_{field_key}", proposed.get(field_key))
+        return None if chosen in (None, NONE_OPTION, "") else chosen
+
+    def _pick_box_format(_spec: dict) -> str:
+        chosen = session.get(f"{state_key_prefix}_box_format")
+        return chosen if chosen in _BOX_SUBFIELDS else _default_box_format(proposed)
+
+    def _pick_multi(spec: dict, default, _label: str) -> list[str]:
+        chosen = session.get(f"{state_key_prefix}_{spec['key']}", default)
+        parts = chosen if isinstance(chosen, (list, tuple)) else [chosen]
+        return [c for c in parts if c not in (None, NONE_OPTION, "")]
+
+    return _assemble_mapping(
+        field_specs,
+        proposed,
+        None,
+        pick=_pick,
+        pick_box_format=_pick_box_format,
+        pick_multi=_pick_multi,
+    )
+
+
 def column_mapping_ui(
     df: pd.DataFrame,
     table_label: str,

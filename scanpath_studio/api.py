@@ -164,6 +164,7 @@ from .source_tables import (  # noqa: E402
     KeptUpload,
     file_columns,
     new_token,
+    pack_files,
 )
 from .updates import UpdateCheck  # noqa: E402
 
@@ -5508,9 +5509,9 @@ def add_dataset(
 
     A copy of the files the tables were read from is saved in the cache with the
     dataset, so ✏️ **Edit dataset** can read them again under another mapping,
-    every column included. It never leaves the app. A table given as a data frame,
-    or a ``trial_parts_manifest``, keeps no copy: the editor then offers only the
-    columns the dataset kept.
+    every column included. It never leaves the app. A dataset with any table
+    given as a data frame or an open file, or with a ``trial_parts_manifest``,
+    keeps no copy: the editor then offers only the columns the dataset kept.
 
     It works for a local app only: the app on this computer, the desktop app, or a
     ``scanpath-studio run`` on this machine. A hosted app keeps no saved datasets.
@@ -5693,8 +5694,8 @@ def _kept_files(
     the tables from, which ✏️ Edit dataset reads again under an edited mapping
     into what `load_scanpath_data` loads from them under it (a property
     `tests/test_properties.py` holds it to) — or ``{}`` when a converted copy
-    would not give the dataset: a table given as a frame, or the frames shaped
-    by a trial parts manifest after normalization."""
+    would not give the dataset: any table given as a frame or a file-like, or
+    the frames shaped by a trial parts manifest after normalization."""
     if trial_parts_manifest:
         return {}
     kept = {}
@@ -5708,15 +5709,17 @@ def _kept_files(
         items = _data.expand_table_inputs(table)
         if not all(isinstance(item, (str, os.PathLike)) for item in items):
             return {}
-        paths = [os.path.abspath(item) for item in items]
-        # Named from the folder they share, so a name keeps the folders that
-        # tell two files apart (`data.source_labels`) and nothing above them.
-        common = os.path.commonpath([os.path.dirname(path) for path in paths])
-        files = tuple(
-            KeptFile(os.path.relpath(path, common), Path(path).read_bytes())
-            for path in paths
-        )
         read_kind = None if kind is TableKind.RAW_GAZE else str(kind)
+        files, columns = [], {}
+        for item in items:
+            # Named as `data.read_tables` labels the file it reads, so reading
+            # the copy again tags its rows the same (`data.source_labels`).
+            file = KeptFile(
+                str(getattr(item, "name", str(item))), Path(item).read_bytes()
+            )
+            columns.update(dict.fromkeys(file_columns((file,), read_kind)))
+            # Compressed at once: the copy holds a fifth of the file or less.
+            files.extend(pack_files((file,)))
         # What `load_scanpath_data` keeps; raw gaze keeps its own fields.
         keep = (
             _with_optional_fields(keep_columns, registries[kind])
@@ -5725,11 +5728,11 @@ def _kept_files(
         )
         kept[kind] = KeptTable(
             token=new_token(),
-            columns=file_columns(files, read_kind),
+            columns=tuple(columns),
             multi=True,
             read_kind=read_kind,
             keep=None if keep is None else frozenset(keep),
-            files=files,
+            files=tuple(files),
         )
     return {KEPT_UPLOAD_KEY: KeptUpload(kept)} if kept else {}
 

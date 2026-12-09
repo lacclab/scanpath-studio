@@ -2026,6 +2026,51 @@ class TestTheFilesADatasetKeptACopyOf:
         assert not problems
         assert sorted(saved["fixations"]["duration_ms"]) == [190, 200, 220, 250]
 
+    def test_once_saved_they_are_read_from_the_cache_not_held_in_memory(self, tmp_path):
+        """The live dataset's copy is read from the cache's files as soon as
+        a saved index names them: the same copy, the same bytes."""
+        from scanpath_studio.source_tables import kept_upload
+
+        entry = self._entry()
+        before = kept_upload(entry)
+        uploaded = {kind: table.load() for kind, table in before.tables.items()}
+        assert all(table.files is not None for table in before.tables.values())
+        assert save_state({"_datasets": {"study": entry}}, tmp_path)
+        after = kept_upload(entry)
+        assert after.signature() == before.signature()
+        files = self._copy_files(tmp_path)
+        for kind, table in after.tables.items():
+            assert table.files is None
+            assert table.path == files[str(kind)]
+            assert table.load() == uploaded[kind]
+
+    def test_one_read_from_the_cache_that_a_save_cannot_keep_is_held_in_memory(
+        self, tmp_path, monkeypatch
+    ):
+        """Read before the files it was read from are removed, so it lasts
+        until the app closes, as ✏️ Edit dataset says."""
+        from scanpath_studio.source_tables import kept_upload
+
+        assert save_state({"_datasets": {"study": self._entry()}}, tmp_path)
+        files = self._copy_files(tmp_path)
+        restored = {}
+        assert restore_state(restored, tmp_path)
+        back = restored["_datasets"]["study"]
+        uploaded = {kind: t.load() for kind, t in kept_upload(back).tables.items()}
+
+        def refuse(table):
+            raise OSError("No space left on device")
+
+        monkeypatch.setattr(persistence, "table_record", refuse)
+        back["fixations"] = back["fixations"].copy()
+        assert save_state(restored, tmp_path)
+        assert not any(path.exists() for path in files.values())
+        kept = kept_upload(back)
+        assert persistence.copy_unsaved(kept)
+        for kind, table in kept.tables.items():
+            assert table.files is not None
+            assert table.load() == uploaded[kind]
+
     def test_they_are_named_by_the_copys_token(self, tmp_path):
         """Not by the frames' token, so a save that rewrites the frames names
         the same copy files; and like the frames' files, so a version that

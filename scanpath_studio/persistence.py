@@ -49,6 +49,7 @@ import tempfile
 import threading
 import time
 from collections.abc import Callable, MutableMapping
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -106,6 +107,7 @@ from .session_keys import (
 )
 from .source_tables import (
     KEPT_UPLOAD_KEY,
+    KeptTable,
     KeptUpload,
     kept_upload,
     save_files,
@@ -607,7 +609,7 @@ def _write_kept(kept: KeptUpload, frames_dir: Path, written: list[Path]) -> dict
             path = frames_dir / f"{table.token}-{kind}.parquet"
             if not path.is_file():
                 _atomic_file(
-                    path, lambda temporary, t=table: save_files(t.load(), temporary)
+                    path, lambda temporary, t=table: save_files(t.packed(), temporary)
                 )
                 mine.append(path)
             tables[str(kind)] = {
@@ -624,6 +626,48 @@ def _write_kept(kept: KeptUpload, frames_dir: Path, written: list[Path]) -> dict
         return None
     written.extend(mine)
     return {"aggregate_char_boxes": kept.aggregate_char_boxes, "tables": tables}
+
+
+def _settle_copies(
+    session: MutableMapping[str, Any], root: Path, manifest: dict
+) -> None:
+    """Where each live dataset's copy of its files is read from, once this
+    save's manifest is in place. A copy the manifest names is read from the
+    cache's files rather than held in memory; one this save could not write
+    (`copy_unsaved`) is held in memory again, read before the files it was
+    read from are removed. The tables keep their tokens, so the copy is the
+    same one and nothing is written again."""
+    live = session.get("_datasets")
+    if not isinstance(live, dict):
+        return
+    for name, payload in live.items():
+        kept = kept_upload(payload) if isinstance(payload, dict) else None
+        if kept is None:
+            continue
+        entry = manifest["datasets"].get(name) or {}
+        records = (entry.get("sources") or {}).get("tables") or {}
+        tables = {
+            kind: _settled(table, records.get(str(kind)), root)
+            for kind, table in kept.tables.items()
+        }
+        if any(tables[kind] is not table for kind, table in kept.tables.items()):
+            payload[KEPT_UPLOAD_KEY] = KeptUpload(tables, kept.aggregate_char_boxes)
+
+
+def _settled(table: KeptTable, record: object, root: Path) -> KeptTable:
+    """``table`` read from the cache file its manifest ``record`` names, or
+    held in memory once the cache could not save it; else itself."""
+    if table.token in _UNSAVED_COPIES:
+        if table.files is None and table.path is not None and table.path.is_file():
+            return replace(table, files=table.packed(), path=None)
+        return table
+    if (
+        table.files is not None
+        and isinstance(record, dict)
+        and record.get("token") == table.token
+    ):
+        return table.on_disk(_frame_path(root, record["file"]))
+    return table
 
 
 def copy_unsaved(kept: KeptUpload) -> bool:
@@ -1008,6 +1052,7 @@ def _publish_state(
         session.pop(SAVE_CONFLICT_KEY, None)
         session[_LAST_FINGERPRINT_KEY] = fingerprint
         session[_LAST_DATASET_IDENTITY_KEY] = dataset_identity
+        _settle_copies(session, root, manifest)
         # The live datasets' entries only: a held-back one is merged in by
         # `_manifest_for` from its own record on every save, and must leave the
         # manifest the moment that record is removed.

@@ -139,6 +139,7 @@ from .menu import view_label
 from .metadata_editor import commit_deferred_metadata, render_metadata_section
 from .persistence import is_loopback_url, persistence_enabled
 from .source_tables import (
+    KEPT_UPLOAD_KEY,
     SPLIT_MODE,
     DeriveLine,
     KeptFile,
@@ -148,8 +149,9 @@ from .source_tables import (
     SourceTable,
     SourceTables,
     derive_line,
-    file_columns,
+    kept_upload,
     new_token,
+    pack_files,
     stored_entry,
 )
 from .styles import mapping_menu_css
@@ -589,6 +591,7 @@ def _finalize_wizard_dataset() -> None:
     payload = st.session_state.pop("_wizard_finalize_payload", None)
     if payload is None:
         return
+    payload = _with_copied_files(payload)
     # The metadata tables' own join is deferred (`live_join=False`) while
     # this dataset is being assembled — do it now, against the
     # pools this dataset actually ends up with. No UI here: a rerun follows
@@ -4417,6 +4420,7 @@ def _upload_box(
         multi=spec.multi,
         container=host,
         kind=spec.read_kind,
+        raw_gaze=spec.slug == "raw_gaze",
         label_visibility="collapsed",
         messages=notes_host,
     )
@@ -4773,32 +4777,63 @@ def _source_tables(
     )
 
 
+def _uploads(kind: TableKind) -> list | None:
+    """The files in ``kind``'s upload box, or ``None`` when one is not an
+    upload (a test's stand-in frame)."""
+    spec = _TABLES[kind]
+    uploaded = st.session_state.get(f"{spec.prefix}_upload")
+    files = list(uploaded) if spec.multi and uploaded else [uploaded]
+    return files if all(hasattr(f, "getvalue") for f in files) else None
+
+
 def _kept_upload(sources: SourceTables, draft: WizardDraft) -> KeptUpload | None:
-    """A copy of the files behind ``sources``, for ✏️ Edit dataset to read
-    again: each table's uploads, its columns, what it keeps and the lines that
-    derived columns from it. ``None`` when a table has no upload to copy."""
+    """How ✏️ Edit dataset will read the files behind ``sources`` again: each
+    table's columns, what it keeps and the lines that derived columns from it.
+    Its files join it only when ✅ Add dataset is carried out
+    (`_with_copied_files`), so a rerun of the add screen never copies them.
+    ``None`` when a table has no upload to copy."""
     tables = {}
     for kind, table in sources.tables.items():
-        d, spec = draft[kind], _TABLES[kind]
-        uploaded = st.session_state.get(f"{spec.prefix}_upload")
-        files = list(uploaded) if spec.multi and uploaded else [uploaded]
-        if not all(hasattr(f, "getvalue") for f in files):
+        spec, files = _TABLES[kind], _uploads(kind)
+        if files is None:
             return None
-        # The upload's own bytes, not a copy of them.
-        kept = tuple(KeptFile(str(f.name), f.getvalue()) for f in files)
         tables[kind] = KeptTable(
             token=new_token(),
-            # The files' own header, every column; a table read whole (raw
-            # gaze) stashes none.
-            columns=tuple(map(str, app._uploaded_header(spec.prefix)))
-            or file_columns(kept, spec.read_kind),
+            # Every column the files' headers name, read once per file.
+            columns=tuple(
+                map(
+                    str,
+                    app._upload_header(
+                        files if spec.multi else files[0],
+                        multi=spec.multi,
+                        kind=spec.read_kind,
+                    ),
+                )
+            ),
             multi=spec.multi,
             read_kind=spec.read_kind,
             keep=table.keep,
-            derive=d.derive,
-            files=kept,
+            derive=draft[kind].derive,
         )
     return KeptUpload(tables, sources.aggregate_char_boxes) if tables else None
+
+
+def _with_copied_files(payload: dict) -> dict:
+    """``payload`` with its copy holding the uploaded files, compressed — or
+    without a copy, when an upload box no longer holds a table's files."""
+    kept = kept_upload(payload)
+    if kept is None:
+        return payload
+    tables = {}
+    for kind, table in kept.tables.items():
+        files = _uploads(kind)
+        if files is None:
+            return {k: v for k, v in payload.items() if k != KEPT_UPLOAD_KEY}
+        tables[kind] = replace(
+            table,
+            files=pack_files(KeptFile(str(f.name), f.getvalue()) for f in files),
+        )
+    return {**payload, KEPT_UPLOAD_KEY: replace(kept, tables=tables)}
 
 
 def _render_data_setup(active: bool) -> _UploadResult:

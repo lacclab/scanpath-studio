@@ -444,6 +444,7 @@ def _kept_copy():
         KeptFile,
         KeptTable,
         KeptUpload,
+        pack_files,
     )
 
     words = (
@@ -464,7 +465,7 @@ def _kept_copy():
                 multi=True,
                 read_kind="words",
                 keep=frozenset({"source_file", "TRIAL_INDEX"}),
-                files=(KeptFile("pilot/words.csv", words),),
+                files=pack_files([KeptFile("pilot/words.csv", words)]),
             ),
             TableKind.FIXATIONS: KeptTable(
                 token="f9e8d7c6b5a4938271605f4e3d2c1b0a",
@@ -474,7 +475,7 @@ def _kept_copy():
                 derive=(
                     DeriveLine("Extract with a regex", pattern=r"(?P<site>[a-z]+)/"),
                 ),
-                files=(KeptFile("pilot/fixations.csv", fixations),),
+                files=pack_files([KeptFile("pilot/fixations.csv", fixations)]),
             ),
         }
     )

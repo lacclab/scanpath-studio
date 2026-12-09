@@ -208,6 +208,7 @@ from scanpath_studio.data import (
     frame_fingerprint,
     hashable_key,
     header_only_error,
+    identity_text_plan,
     load_sample_data,
     match_stimulus_images,
     normalize,
@@ -341,6 +342,7 @@ from scanpath_studio.tabs import (
     data_scope_text,
     dataset_editor_is_dirty,
     discard_editor_widgets,
+    forget_kept_reads,
     pool_filter_frames,
     render_analysis_pool_bar,
     render_corpus_analysis_tab,
@@ -4051,6 +4053,12 @@ def _read_uploaded_table_cached(
         pass
     if kind is None:
         return stamp_source(read_table(_uploaded))
+    if kind == "raw_gaze":
+        # Every column, the identity columns picked and those auto-detection
+        # proposes read as text.
+        proposed = identity_text_plan(read_table_columns(_uploaded), kind=kind)
+        plan = ReadPlan(identity=tuple(dict.fromkeys([*proposed.identity, *identity])))
+        return stamp_source(read_table(_uploaded, plan=plan))
     # Parse only the columns the mapping, the registry and the user's
     # own picks need. `kind` and `chosen` are part of the cache key, so naming
     # a new column simply re-reads the file under the new plan. `kind` also
@@ -4224,6 +4232,7 @@ def _read_uploaded_frame(
     multi: bool,
     container=None,
     kind: str | None = None,
+    raw_gaze: bool = False,
     label_visibility: str = "visible",
     messages=None,
 ) -> pd.DataFrame:
@@ -4247,6 +4256,9 @@ def _read_uploaded_frame(
     is said — the add screen's wide side of the row. Drawn in the uploader's own
     narrow column, an error would push the file chip, and with it the ✕ that
     removes the file, out of sight.
+
+    ``raw_gaze`` reads a Raw gaze table: every column, its identity columns as
+    text (`_read_upload`).
     """
     host = container if container is not None else st.container()
     messages = messages if messages is not None else host
@@ -4342,7 +4354,9 @@ def _read_uploaded_frame(
                     "These files differ from the saved column mapping. Check the affected fields before combining readings."
                 )
                 messages.dataframe(pd.DataFrame(differences), hide_index=True)
-        frame = _read_upload(uploaded, state_prefix, multi=multi, kind=kind)
+        frame = _read_upload(
+            uploaded, state_prefix, multi=multi, kind=kind, raw_gaze=raw_gaze
+        )
     except Exception as exc:  # unreadable file — say so, keep the page
         logging.getLogger(__name__).warning(
             "Could not read upload %s", state_prefix, exc_info=True
@@ -4372,8 +4386,26 @@ def _read_uploaded_frame(
     return frame
 
 
-def _read_upload(uploaded, state_prefix: str, *, multi: bool, kind) -> pd.DataFrame:
-    """The header pass and the (cached) planned read behind one upload box."""
+def _read_upload(
+    uploaded, state_prefix: str, *, multi: bool, kind, raw_gaze: bool = False
+) -> pd.DataFrame:
+    """The header pass and the (cached) planned read behind one upload box.
+
+    A Raw gaze table (``raw_gaze``) is read whole, its identity columns —
+    those picked, and those auto-detection proposes — as text, as
+    ``api.load_raw_gaze`` reads one: a zero-padded id keeps its zeros, so its
+    samples find the readings they belong to."""
+    if raw_gaze:
+        # Its fields offer the frame's own columns, as for a table read whole.
+        st.session_state[f"{state_prefix}_header"] = []
+        identity = _picked_columns(
+            state_prefix,
+            IDENTITY_SCHEMA_FIELDS,
+            _upload_header(uploaded, multi=False, kind=kind),
+        )
+        return _read_uploaded_table_cached(
+            uploaded, _uploaded_file_key(uploaded), kind="raw_gaze", identity=identity
+        )
     header: list = []
     chosen: tuple = ()
     text_column = None
@@ -9427,8 +9459,10 @@ def _run_app() -> None:
     if not (data_view and editing):
         # ✅ Save changes is carried out at the editor's foot; with the editor
         # off screen, a request left by a late click is dropped, never kept
-        # for the next time it opens.
+        # for the next time it opens. What it read from a dataset's copy of
+        # its files goes too: it is read again when the editor is back.
         st.session_state.pop(REMAP_SAVE_KEY, None)
+        forget_kept_reads()
     workspace_open = data_view and not wizard_owns_page
     add_dataset_slot = None
     if workspace_open:

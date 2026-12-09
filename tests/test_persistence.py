@@ -1991,10 +1991,12 @@ class TestAMalformedCacheNeverStopsTheApp:
 class TestTheRestoreCrashLoopBreaker:
     """A restore that breaks the app must not break every launch.
 
-    Its marker is written before the cache is applied and cleared when a run
-    that applied it reaches the epilogue (`save_local_state`). A session that
-    finds it opens without the cache, keeps the files, pauses saving so they
-    stay, and clears the marker so the next reload tries again.
+    Each session writes its own marker before the cache is applied and clears
+    it when a run that applied it reaches the epilogue (`save_local_state`). A
+    session that finds a broken one — its run raised, its process is gone, or
+    it ran past the timeout — opens without the cache, keeps the files, pauses
+    saving so they stay, and clears the marker so the next reload tries again.
+    A marker whose session is still opening is another tab at work.
     """
 
     @pytest.fixture
@@ -2004,13 +2006,52 @@ class TestTheRestoreCrashLoopBreaker:
         save_state({"_datasets": {"Corpus": _dataset()}}, tmp_path)
         return tmp_path
 
+    @staticmethod
+    def _markers(cache):
+        return persistence._restore_markers(cache)
+
     def test_a_run_that_finishes_clears_the_marker(self, cache):
-        marker = cache / persistence.RESTORE_MARKER_NAME
         session = {}
         assert restore_local_state(session, "http://localhost:8501")
-        assert marker.is_file()  # applied, not yet known to render
+        assert len(self._markers(cache)) == 1  # applied, not yet known to render
         save_local_state(session, "http://localhost:8501")
-        assert not marker.exists()
+        assert not self._markers(cache)
+
+    def test_two_tabs_opening_at_once_both_restore(self, cache):
+        """The second tab finds the first one's marker while it is still
+        opening: that is a tab at work, not a crash."""
+        first, second = {}, {}
+        assert restore_local_state(first, "http://localhost:8501")
+        assert restore_local_state(second, "http://localhost:8501")
+        assert second["_datasets"]
+        assert not persistence_paused(second)
+        assert not persistence.consume_restore_skipped(second)
+        assert len(self._markers(cache)) == 2
+        save_local_state(first, "http://localhost:8501")
+        save_local_state(second, "http://localhost:8501")
+        assert not self._markers(cache)
+
+    @pytest.mark.parametrize(
+        "how", ["raised", "process gone", "timed out", "old build"]
+    )
+    def test_a_broken_session_s_marker_skips_the_next_restore(self, cache, how):
+        broken = {}
+        restore_local_state(broken, "http://localhost:8501")
+        (marker,) = self._markers(cache)
+        record = json.loads(marker.read_text("utf-8"))
+        if how == "raised":
+            persistence.abandon_restore(broken)
+        elif how == "process gone":
+            marker.write_text(json.dumps({**record, "pid": _a_dead_pid()}), "utf-8")
+        elif how == "timed out":
+            started = record["started"] - persistence._RESTORE_RUN_TIMEOUT_S - 1
+            marker.write_text(json.dumps({**record, "started": started}), "utf-8")
+        else:
+            marker.write_text("2026-12-01T10:00:00", "utf-8")
+        session = {}
+        assert not restore_local_state(session, "http://localhost:8501")
+        assert persistence.consume_restore_skipped(session)
+        assert not self._markers(cache)
 
     def test_nothing_to_restore_leaves_no_marker(self, tmp_path, monkeypatch):
         monkeypatch.setenv("SCANPATH_STUDIO_PERSIST", "1")
@@ -2021,7 +2062,8 @@ class TestTheRestoreCrashLoopBreaker:
     def test_a_launch_after_one_that_never_finished_skips_the_restore(self, cache):
         manifest = (cache / "manifest.json").read_text(encoding="utf-8")
         crashed = {}
-        restore_local_state(crashed, "http://localhost:8501")  # …and never saved
+        restore_local_state(crashed, "http://localhost:8501")
+        persistence.abandon_restore(crashed)  # its run raised
 
         session = {}
         assert not restore_local_state(session, "http://localhost:8501")
@@ -2042,7 +2084,17 @@ class TestTheRestoreCrashLoopBreaker:
     def test_clearing_the_cache_takes_the_marker_with_it(self, cache):
         restore_local_state({}, "http://localhost:8501")
         clear_local_state({}, cache)
-        assert not (cache / persistence.RESTORE_MARKER_NAME).exists()
+        assert not self._markers(cache)
+
+
+def _a_dead_pid() -> int:
+    """The pid of a process that has exited."""
+    import subprocess
+    import sys
+
+    child = subprocess.Popen([sys.executable, "-c", "pass"])
+    child.wait()
+    return child.pid
 
 
 def test_a_restore_that_crashes_the_app_does_not_crash_the_next_launch(

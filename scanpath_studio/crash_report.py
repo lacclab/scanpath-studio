@@ -89,7 +89,20 @@ def guarded() -> Generator[None]:
     except FragmentHandledException:
         raise
     except Exception as error:
+        _abandon_restore()
         show_crash(error)
+
+
+def _abandon_restore() -> None:
+    """Tell the recovery cache this run broke (`persistence.abandon_restore`).
+    The error being reported may be the persistence module's own import, so a
+    failure here is logged, never raised over it."""
+    try:
+        from scanpath_studio.persistence import abandon_restore
+
+        abandon_restore(st.session_state)
+    except Exception:
+        _LOGGER.warning("Could not mark the recovery cache's restore", exc_info=True)
 
 
 def run_app() -> None:

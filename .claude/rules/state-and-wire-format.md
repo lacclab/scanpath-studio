@@ -9,6 +9,8 @@ paths:
   - "scanpath_studio/settings_document.py"
   - "scanpath_studio/view_links.py"
   - "scanpath_studio/link_fields.py"
+  - "scanpath_studio/persistence.py"
+  - "scanpath_studio/presets.py"
   - "scanpath_studio/tabs.py"
   - "scanpath_studio/ui_mode.py"
   - "scanpath_studio/menu.py"

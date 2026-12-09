@@ -41,14 +41,10 @@ from .constants import (
     DATASET_DESCRIPTIONS_KEY,
     DATASET_NAME_MAX_CHARS,
     DATASET_STIMULUS_IMAGES_KEY,
-    DEFAULT_LINE_SPACING,
     DEMO_CHOICE,
-    FONT_FAMILY,
-    ICONS,
     WORD_KEY,
     multipleye_format_enabled,
     plural,
-    spoken,
     upload_identity,
     upload_limit_label,
     upload_limit_mb,
@@ -137,6 +133,8 @@ from .experimental_setup import (
     font_size_px,
 )
 from .fields import row_label, switch, tooltip
+from .figure_style import DEFAULT_LINE_SPACING, FONT_FAMILY
+from .icons import ICONS, spoken
 from .menu import view_label
 from .metadata_editor import commit_deferred_metadata, render_metadata_section
 from .persistence import is_loopback_url, persistence_enabled
@@ -731,10 +729,10 @@ def _remove_dataset(name: str) -> None:
     _metadata.forget_dataset(st.session_state, name)
     # Its filters, Loaded status, remembered readings, design baseline and
     # place as scanpath B.
-    from scanpath_studio import controls, data_source, utils
+    from scanpath_studio import controls, data_source, trial_picker
 
     app.forget_source_state(st.session_state, name)
-    utils.forget_trial_memory(st.session_state, name)
+    trial_picker.forget_trial_memory(st.session_state, name)
     controls.forget_quick_view_dataset(st.session_state, name)
     data_source.forget_compare_dataset(st.session_state, name)
     if st.session_state.get("data_source_choice") == name:

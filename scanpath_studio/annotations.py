@@ -790,7 +790,7 @@ def store_for_prefix(prefix: str = "") -> dict[Key, Entry]:
 def upload_trials(entry: object) -> frozenset[tuple[str, str]]:
     """An upload's ``(participant, trial)`` pairs, as annotations are keyed.
 
-    The trial picker's ids: `utils.build_combo_options` lists the fixation
+    The trial picker's ids: `trial_picker.build_combo_options` lists the fixation
     table's trials under ``unique_trial_id`` when there is one, else
     ``trial_id``. A table without fixations is read from its words instead.
     """

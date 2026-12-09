@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio.constants import BACKGROUND_PRESETS, DEFAULT_BACKGROUND_COLOR
 from scanpath_studio.controls import BG_CUSTOM_CHOICE, resolved_background_color
+from scanpath_studio.figure_style import BACKGROUND_PRESETS, DEFAULT_BACKGROUND_COLOR
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest

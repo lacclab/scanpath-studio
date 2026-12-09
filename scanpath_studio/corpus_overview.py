@@ -13,10 +13,12 @@ from .aggregation import MEASURES, Measure, available_measures, corpus_overview
 from .analysis_recipe import OVERVIEW_VIEW
 from .column_names import active_all
 from .computations import measure_description
-from .constants import ICONS, PLOTLY_CONFIG, plural
+from .constants import plural
 from .controls import _drop_stale
 from .corpus_figures import OVERVIEW_VISIBLE_ROWS, make_corpus_overview_figure
 from .data import AOI_TRIAL_ID, frame_fingerprint
+from .figure_style import PLOTLY_CONFIG
+from .icons import ICONS
 from .session_keys import CORPUS_MEASURE
 from .widget_model import commit_pending_choice, live_editor_key
 

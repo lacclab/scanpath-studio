@@ -44,7 +44,6 @@ from types import CodeType
 from typing import Any, assert_never
 
 from .column_names import encode_field_list
-from .constants import FIXATION_DURATION_FLAGS
 from .figure_fields import (
     BY_NAME,
     FIELDS,
@@ -68,6 +67,7 @@ from .figure_fields import (
     second_scanpath_only,
 )
 from .figure_mode import Mode
+from .figure_style import FIXATION_DURATION_FLAGS
 from .view_request import CompareTarget, ViewRequest
 
 #: Where ``tabs._publish_snippet_state`` parks the :class:`ViewRequest` the
@@ -177,7 +177,7 @@ def source_canvas(kind: str) -> tuple[int, int] | None:
     if kind in (SOURCE_DEMO, SOURCE_ONESTOP):
         # OneStop's Dell U2715H (Berzak et al. 2025); the demo is a subset of
         # OneStop.
-        from .constants import DEFAULT_FIGURE_SIZE
+        from .figure_style import DEFAULT_FIGURE_SIZE
 
         return tuple(DEFAULT_FIGURE_SIZE)
     if kind == SOURCE_POTEC:
@@ -215,13 +215,13 @@ def _loader_columns() -> frozenset:
     canonical ones, the recognized optional ones, and the per-fixation fields
     the builders compute — plus the two non-column ``color_by`` values."""
     from .chart_axes import ELAPSED
-    from .constants import UNIFORM_COLOR_FIELD
     from .data import (
         FIX_OPTIONAL_FIELDS,
         WORD_OPTIONAL_FIELDS,
         empty_fixations_frame,
         empty_words_frame,
     )
+    from .figure_style import UNIFORM_COLOR_FIELD
 
     return frozenset(
         {
@@ -1002,7 +1002,7 @@ def _inert(key: str, settings: dict) -> bool:
     """Whether ``key`` changes nothing on this figure: it styles a layer that
     is off, a highlight with no highlight column, class colors in *One color*,
     or a color scale on uniformly colored fixations."""
-    from .constants import UNIFORM_COLOR_FIELD
+    from .figure_style import UNIFORM_COLOR_FIELD
 
     layer = _STYLED_BY.get(key)
     if layer is not None and settings.get(layer, True) is False:
@@ -1036,7 +1036,7 @@ def _inert(key: str, settings: dict) -> bool:
 def _heatmap_self_scaled(settings: dict, mode: Mode) -> bool:
     """Whether the figure's heatmap ignores ``heatmap_range``: a smoothed style,
     which scales to its own peak, outside a comparison (always word boxes)."""
-    from .constants import SELF_SCALED_HEATMAP_STYLES
+    from .figure_style import SELF_SCALED_HEATMAP_STYLES
 
     return (
         mode is not Mode.COMPARISON
@@ -1068,7 +1068,7 @@ def _same_flags(a, b) -> bool:
 
 
 def _visible_classes(classes) -> frozenset | None:
-    from .constants import SACCADE_CLASS_ORDER
+    from .figure_style import SACCADE_CLASS_ORDER
 
     if classes is None or set(classes) >= set(SACCADE_CLASS_ORDER):
         return None
@@ -1174,7 +1174,7 @@ def _choice(flag: str) -> _Emit:
 
 
 def _saccade_class_list(flag: str) -> Any:
-    from .constants import NO_SACCADE_TYPES
+    from .figure_style import NO_SACCADE_TYPES
 
     def emit(value):
         return [] if value is None else [flag, ",".join(value) or NO_SACCADE_TYPES]
@@ -1262,7 +1262,7 @@ def _saccade_class_colors(value, baseline: dict | None = None):
     just written (so a stock color it moved is moved back)."""
     if not isinstance(value, dict):
         return []
-    from .constants import SACCADE_CLASS_COLORS, SACCADE_CLASS_EDITABLE
+    from .figure_style import SACCADE_CLASS_COLORS, SACCADE_CLASS_EDITABLE
 
     reference = baseline if isinstance(baseline, dict) else SACCADE_CLASS_COLORS
     argv = []
@@ -1277,7 +1277,7 @@ def _effective_color(key: str, value):
     """``saccade_class_colors=None`` means the stock class colors, so compare
     it as those — otherwise the default palette would read as a change."""
     if key == "saccade_class_colors" and value is None:
-        from .constants import SACCADE_CLASS_COLORS
+        from .figure_style import SACCADE_CLASS_COLORS
 
         return dict(SACCADE_CLASS_COLORS)
     return value
@@ -1308,7 +1308,7 @@ def _matching_palette(settings: dict, defaults: dict) -> tuple[str | None, dict]
 
     Returns ``(name, colors)`` — the colors the named palette supplies — or
     ``(None, {})``."""
-    from .constants import PALETTES
+    from .figure_style import PALETTES
 
     best: tuple[str | None, dict] = (None, {})
     best_score = 0
@@ -1937,7 +1937,7 @@ def _id_argument(flag: str, value: str) -> list[str]:
 
 def _cli_comparison_filters(settings: dict) -> dict:
     """The CLI sets A's filters on the figure and overrides them for B."""
-    from .constants import SACCADE_CLASS_ORDER
+    from .figure_style import SACCADE_CLASS_ORDER
 
     style_a = settings.get("style_a")
     if not isinstance(style_a, dict) or not {

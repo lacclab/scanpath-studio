@@ -51,7 +51,8 @@ from streamlit.runtime.scriptrunner import (
 )
 
 from scanpath_studio import progress
-from scanpath_studio.constants import SELECTOR_ROW_GRID, icon_html
+from scanpath_studio.constants import SELECTOR_ROW_GRID
+from scanpath_studio.icons import icon_html
 from scanpath_studio.progress import Snapshot
 from scanpath_studio.styles import selector_track_floor
 

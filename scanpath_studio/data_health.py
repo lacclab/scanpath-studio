@@ -20,8 +20,8 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from .constants import DRAWABLE_PX_LIMIT
 from .data import DURATION_MISSING, synthesized_onset_mask
+from .figure_style import DRAWABLE_PX_LIMIT
 from .multipart import SCREEN_ID
 
 #: How many offending rows a finding quotes.

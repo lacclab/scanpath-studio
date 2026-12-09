@@ -21,7 +21,13 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 from PIL.PngImagePlugin import PngInfo
 
-from scanpath_studio import aggregation, citation, constants, corpus_figures, datasets
+from scanpath_studio import (
+    aggregation,
+    citation,
+    corpus_figures,
+    datasets,
+    figure_style,
+)
 from scanpath_studio.api import save_figure
 
 
@@ -42,7 +48,7 @@ FIGS = _figures_dir()
 ONESTOP_ROOT = "data/OneStop"
 
 WIDTH = 1180  # panel canvas width, px
-FONT = constants.FONT_FAMILY
+FONT = figure_style.FONT_FAMILY
 BASE_FONT = 15
 # A paragraph with many readers; picked as the most-read text in the loaded slice.
 MEASURE = aggregation.MEASURES["tfd"]

@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio.constants import md_literal
 from scanpath_studio.controls import describe_filter_keys, format_filter_item
+from scanpath_studio.icons import md_literal
 from scanpath_studio.tabs import pool_count_text
 from scanpath_studio.trial_filters import (
     Annotation,

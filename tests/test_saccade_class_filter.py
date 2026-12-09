@@ -26,9 +26,9 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio.constants import SACCADE_CLASS_ORDER
 from scanpath_studio.data import load_sample_data, normalize
 from scanpath_studio.data_fields import TableKind
+from scanpath_studio.figure_style import SACCADE_CLASS_ORDER
 from scanpath_studio.measures import classify_saccades
 from scanpath_studio.plots import make_scanpath_figure
 from tests.conftest import infer_fix_schema, infer_word_schema

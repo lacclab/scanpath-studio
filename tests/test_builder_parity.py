@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio.constants import (
+from scanpath_studio.figure_style import (
     COMPARISON_PALETTE,
     HIGHLIGHTED_TEXT_COLOR,
     WORD_LABEL_COLOR,

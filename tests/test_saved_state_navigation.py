@@ -39,12 +39,12 @@ from scanpath_studio.constants import (
     DATA_LIBRARY,
     DATA_STORAGE,
     DATA_WORKSPACE_KEY,
-    PALETTES,
     data_checks_enabled,
     drift_correction_enabled,
     sentence_analysis_enabled,
 )
 from scanpath_studio.figure_fields import FIELDS, Choice, Color
+from scanpath_studio.figure_style import PALETTES
 from scanpath_studio.link_fields import LINK_FIELDS, WireType
 from scanpath_studio.session_keys import CORPUS_GROUP_BY, CORPUS_SUBTAB, CorpusSection
 from tests.conftest import (

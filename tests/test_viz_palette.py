@@ -11,7 +11,7 @@ from __future__ import annotations
 import pytest
 
 from scanpath_studio import api
-from scanpath_studio.constants import (
+from scanpath_studio.figure_style import (
     CUSTOM_PALETTE,
     DEFAULT_PALETTE,
     FIXATION_GLYPH_SYMBOLS,

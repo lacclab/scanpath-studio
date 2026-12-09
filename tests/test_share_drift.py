@@ -110,8 +110,8 @@ def _config_roundtrip_app():
     import streamlit as st
 
     from scanpath_studio.tabs import _build_studio_config
+    from scanpath_studio.trial_picker import build_combo_options
     from scanpath_studio.url_state import _restore_plot_config
-    from scanpath_studio.utils import build_combo_options
 
     viz_settings = {
         "heatmap_metric": "duration_ms",

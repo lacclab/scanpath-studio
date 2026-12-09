@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
-# Defaults duplicated from ``constants.py`` rather than imported: this module is
+# Defaults duplicated from ``figure_style.py`` rather than imported: this module is
 # the pure bottom of the dependency graph and must stay importable on its own.
 _DEFAULT_CANVAS = (2560, 1440)
 _DEFAULT_MONITOR_WIDTH_MM = 597.0

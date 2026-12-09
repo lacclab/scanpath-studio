@@ -20,7 +20,7 @@ from scanpath_studio.data_source import SecondaryDataset
 from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
 from scanpath_studio.plots import FigureSettings, make_comparison_figure
 from scanpath_studio.trial_filters import Participants, TrialFilters
-from scanpath_studio.utils import unqualify_for_export
+from scanpath_studio.trial_picker import unqualify_for_export
 from tests.conftest import editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -825,7 +825,7 @@ def test_compare_qualification_preserves_the_labs_dataset_column_through_export(
 def test_b_qualified_for_compare_is_named_by_its_source_and_dataset():
     """B's namespaced copy is new every rerun: it is named, not hashed."""
     from scanpath_studio.data import Assigned, frame_fingerprint, vouch_for_frames
-    from scanpath_studio.utils import qualify_for_compare
+    from scanpath_studio.trial_picker import qualify_for_compare
 
     reading = pd.DataFrame({"participant_id": ["p1"] * 3, "trial_id": ["t1"] * 3})
     vouch_for_frames(reading)

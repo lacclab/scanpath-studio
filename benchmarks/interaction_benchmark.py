@@ -87,7 +87,7 @@ def profile_interactions(
     from streamlit.testing.v1 import AppTest
 
     from scanpath_studio import app, data, tabs
-    from scanpath_studio.utils import split_reading_key
+    from scanpath_studio.trial_picker import split_reading_key
 
     stages = {
         "read_demo": (data, "read_sample_tables"),

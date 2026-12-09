@@ -27,7 +27,7 @@ from streamlit.testing.v1 import AppTest
 import scanpath_studio as sps
 from scanpath_studio import api, cli
 from scanpath_studio import export as export_mod
-from scanpath_studio.constants import (
+from scanpath_studio.figure_style import (
     DEFAULT_MARKER_DURATION_RANGE,
     DEFAULT_MARKER_SIZE_RANGE,
     DEFAULT_MARKER_SIZE_SCALE,

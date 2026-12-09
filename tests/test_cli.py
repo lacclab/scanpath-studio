@@ -1217,7 +1217,7 @@ def test_an_explicit_flag_wins_over_the_illustration_preset(tmp_path, monkeypatc
 
 
 def test_the_illustration_preset_alone_is_unchanged(tmp_path, monkeypatch):
-    from scanpath_studio.constants import UNIFORM_COLOR_FIELD
+    from scanpath_studio.figure_style import UNIFORM_COLOR_FIELD
 
     captured = _captured_static(tmp_path, monkeypatch, ["--illustration"])
     assert captured["color_by"] == UNIFORM_COLOR_FIELD

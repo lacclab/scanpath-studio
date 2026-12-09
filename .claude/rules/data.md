@@ -16,7 +16,7 @@ paths:
   - "scanpath_studio/update_sample_data.py"
   - "scanpath_studio/synthetic.py"
   - "scanpath_studio/api.py"
-  - "scanpath_studio/utils.py"
+  - "scanpath_studio/trial_picker.py"
   - "scanpath_studio/data_health.py"
   - "scanpath_studio/study_checks.py"
   - "tests/synthetic_data.py"
@@ -38,7 +38,7 @@ paths:
   annotations & filtering*.
 - **One trial pool, the union, on every surface**: a trial is listed when any
   table has it, and a table that lacks it draws as an empty layer
-  (`data.trial_pool`; `utils.combo_source` in the app).
+  (`data.trial_pool`; `trial_picker.combo_source` in the app).
 - **Raw gaze can be a dataset's only table**; nothing derives fixations from
   samples, and the Raw gaze layer then turns on by default.
 - **Column auto-detection** (`data.pick_column`) ignores case and separators

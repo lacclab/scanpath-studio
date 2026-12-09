@@ -9,7 +9,15 @@ import pytest
 import streamlit
 
 import scanpath_studio as sps
-from scanpath_studio import alignment, api, constants, controls, plots, tabs
+from scanpath_studio import (
+    alignment,
+    api,
+    constants,
+    controls,
+    figure_style,
+    plots,
+    tabs,
+)
 from scanpath_studio import data as data_module
 from tests.synthetic_data import (
     EXPECTED,
@@ -599,7 +607,7 @@ def test_plot_scanpath_rejects_unnormalized_raw_gaze(sample):
 def test_an_unset_fixation_opacity_draws_the_default_in_both_builders(sample):
     """``fixation_opacity=None`` is the option's default in the static figure
     and in the replay alike."""
-    from scanpath_studio.constants import DEFAULT_FIXATION_OPACITY
+    from scanpath_studio.figure_style import DEFAULT_FIXATION_OPACITY
 
     words, fixations = sample
     pid, tid = sps.list_trials(words, fixations).iloc[0]
@@ -812,7 +820,7 @@ def _app_figure_defaults(words, fixations, monkeypatch):
     # host — these are its `setdefault` values).
     settings["x_field"] = viz["x_field"]
     settings["y_field"] = viz["y_field"]
-    settings["line_spacing"] = float(constants.DEFAULT_LINE_SPACING)
+    settings["line_spacing"] = float(figure_style.DEFAULT_LINE_SPACING)
     settings["scale_text_to_boxes"] = True
     return settings
 
@@ -856,7 +864,7 @@ def test_headless_defaults_match_the_app_for_every_non_layer_option(
         cat["mode"] == "Off" for cat in app_settings["fixation_flags"].values()
     )  # ≡ fixation_flags=None
     assert app_settings["saccade_class_colors"] == {
-        name: constants.SACCADE_CLASS_COLORS[name]
+        name: figure_style.SACCADE_CLASS_COLORS[name]
         for name in app_settings["saccade_class_colors"]
     }  # ≡ saccade_class_colors=None (plots merges over SACCADE_CLASS_COLORS)
     # The app's Highlight words switch starts off ("None"); the API leaves the
@@ -1296,7 +1304,7 @@ def test_a_failed_layer_export_leaves_no_empty_folder(tmp_path, monkeypatch):
 def test_a_palette_is_found_by_any_of_its_names(spelling):
     """A palette is found by its name (US spelling) or short name, any case."""
     from scanpath_studio.api import resolve_palette
-    from scanpath_studio.constants import PALETTES
+    from scanpath_studio.figure_style import PALETTES
 
     name = resolve_palette(spelling)
     assert name in PALETTES and "print" in name.lower()

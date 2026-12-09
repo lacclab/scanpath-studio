@@ -115,7 +115,7 @@ cheaper than a reviewer and never forgets.
 ## Compare
 
 19. **Trigger:** code that shows or exports a scanpath B id.
-    **Check:** it goes through `utils.unqualify_for_export` — the namespaced id
+    **Check:** it goes through `trial_picker.unqualify_for_export` — the namespaced id
     exists only in the throwaway compare frames.
 20. **Trigger:** a scanpath-B counterpart of something A has: a `cmp*` key, a
     `--compare-*` flag, a `CompareTarget` field, a `*_b` keyword.

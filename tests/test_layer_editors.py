@@ -7,7 +7,11 @@ from streamlit.testing.v1 import AppTest
 
 from scanpath_studio import tabs
 from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
-from scanpath_studio.constants import CUSTOM_PALETTE, DEFAULT_PALETTE, palette_settings
+from scanpath_studio.figure_style import (
+    CUSTOM_PALETTE,
+    DEFAULT_PALETTE,
+    palette_settings,
+)
 from tests.conftest import APP_SCRIPT, editor_key, editor_owners
 
 

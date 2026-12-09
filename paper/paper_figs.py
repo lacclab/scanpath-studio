@@ -14,8 +14,8 @@ import os
 from pathlib import Path
 
 import scanpath_studio as sps
-from scanpath_studio import constants, plots
 from scanpath_studio import data as _data
+from scanpath_studio import figure_style, plots
 from scanpath_studio.api import save_figure
 
 
@@ -49,7 +49,7 @@ def scanpath_fig(words, fixations):
         fixations,
         pid,
         tid,
-        canvas_size=constants.DEFAULT_FIGURE_SIZE,
+        canvas_size=figure_style.DEFAULT_FIGURE_SIZE,
         fit_to_monitor=False,
         show_order=True,
         show_heatmap=False,
@@ -74,9 +74,9 @@ def comparison_fig(words, fixations):
         fixations,
         (pa, ta),
         (pb, tb),
-        canvas_width=constants.DEFAULT_FIGURE_SIZE[0],
-        canvas_height=constants.DEFAULT_FIGURE_SIZE[1],
-        font_family=constants.FONT_FAMILY,
+        canvas_width=figure_style.DEFAULT_FIGURE_SIZE[0],
+        canvas_height=figure_style.DEFAULT_FIGURE_SIZE[1],
+        font_family=figure_style.FONT_FAMILY,
         base_font_size=16,
         show_words=False,
         show_word_labels=True,
@@ -109,7 +109,7 @@ def replay_fig(words, fixations):
             sub,
             pid,
             tid,
-            canvas_size=constants.DEFAULT_FIGURE_SIZE,
+            canvas_size=figure_style.DEFAULT_FIGURE_SIZE,
             fit_to_monitor=False,
             show_order=True,
             show_heatmap=False,

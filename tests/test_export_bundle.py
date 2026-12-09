@@ -58,7 +58,7 @@ def test_export_bundle_writes_what_bulk_export_builds(tmp_path):
     """The script's ZIP is the writer's own for the request the app makes of
     the same frames: every trial any table has, in the trial picker's order, on
     the recorded screen, the tables under the dataset's column names."""
-    from scanpath_studio.utils import build_combo_options_for, combo_source
+    from scanpath_studio.trial_picker import build_combo_options_for, combo_source
 
     data = sps.load_sample_data(names="canonical")
     words, fixations = data

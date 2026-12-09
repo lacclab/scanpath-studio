@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio.constants import md_literal
+from scanpath_studio.icons import md_literal
 from scanpath_studio.tabs import _funnel_state_css
 from tests.conftest import APP_SCRIPT, editor_key, pin_view
 

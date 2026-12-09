@@ -35,7 +35,7 @@ def _app(opacity: float | None = None):
 @pytest.mark.timeout(180)
 def test_picking_a_fill_over_a_faint_one_makes_it_show(monkeypatch):
     from scanpath_studio import controls, tabs
-    from scanpath_studio.constants import WORD_BOX_FILL_OPACITY
+    from scanpath_studio.figure_style import WORD_BOX_FILL_OPACITY
 
     built: list = []
     real = tabs.make_scanpath_figure

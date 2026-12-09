@@ -1,4 +1,10 @@
-"""Utility functions for trial selection, statistics, and labelling."""
+"""The trial picker: the readings a pool offers, how each is labelled, sorted
+and stepped through, and the comparison options beside it.
+
+Also what the picker's callers share with it: one trial sliced out of a frame
+(`extract_trial`), the cross-dataset comparison frames, and per-trial summary
+statistics.
+"""
 
 from __future__ import annotations
 
@@ -16,12 +22,7 @@ from . import progress, ui_mode
 from .annotations import current_dataset as annotations_dataset
 from .annotations import get_entry, store_for_prefix
 from .column_names import COMPUTED_SUFFIX, active_all
-from .constants import (
-    SELECTOR_ROW_GRID,
-    SELECTOR_ROW_TRIO,
-    SELECTOR_SCREEN_TRACK,
-    spoken,
-)
+from .constants import SELECTOR_ROW_GRID, SELECTOR_ROW_TRIO, SELECTOR_SCREEN_TRACK
 from .data import (
     Assigned,
     assign_derived,
@@ -33,6 +34,7 @@ from .data import (
     stable_id,
 )
 from .fields import labeled
+from .icons import spoken
 from .session_keys import COMPARE_IDENTITY_STATE_KEY
 from .styles import widen_menu
 from .widget_model import ModelMenu, commit_pending_choice, dataset_owner

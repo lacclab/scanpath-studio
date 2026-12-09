@@ -11,8 +11,8 @@ import pytest
 
 import scanpath_studio as sps
 from scanpath_studio import api, cli, plots
-from scanpath_studio.constants import DEFAULT_CROP_MARGIN_PX
 from scanpath_studio.export import _plot_config_dict
+from scanpath_studio.figure_style import DEFAULT_CROP_MARGIN_PX
 
 
 @pytest.fixture(scope="module")

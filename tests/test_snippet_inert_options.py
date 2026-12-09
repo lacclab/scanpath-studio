@@ -6,8 +6,8 @@ from __future__ import annotations
 
 from scanpath_studio import api
 from scanpath_studio import code_snippet as cs
-from scanpath_studio.constants import palette_settings
 from scanpath_studio.figure_mode import Mode
+from scanpath_studio.figure_style import palette_settings
 
 DEMO = cs.SnippetSource(kind=cs.SOURCE_DEMO, label="Bundled demo")
 

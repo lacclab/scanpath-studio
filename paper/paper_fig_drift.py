@@ -15,7 +15,7 @@ import os
 from pathlib import Path
 
 import scanpath_studio as sps
-from scanpath_studio import alignment, constants, plots
+from scanpath_studio import alignment, figure_style, plots
 from scanpath_studio.api import save_figure
 
 POTEC_ROOT = Path("data/PoTeC")
@@ -54,7 +54,7 @@ def main() -> None:
         canvas_width=1680,
         canvas_height=1050,
         base_font_size=16,
-        font_family=constants.FONT_FAMILY,
+        font_family=figure_style.FONT_FAMILY,
         x_field="x",
         y_field="y",
         show_words=False,
@@ -65,11 +65,11 @@ def main() -> None:
         show_heatmap=False,
         color_by="duration_ms",
         heatmap_metric=None,
-        marker_size_range=constants.DEFAULT_MARKER_SIZE_RANGE,
+        marker_size_range=figure_style.DEFAULT_MARKER_SIZE_RANGE,
         # The manuscript's figure draws its markers fully opaque.
         fixation_opacity=1.0,
         order_font_size=16,
-        order_font_color=constants.DEFAULT_ORDER_FONT_COLOR,
+        order_font_color=figure_style.DEFAULT_ORDER_FONT_COLOR,
         show_fixation_colorbar=False,
         show_heatmap_colorbar=False,
         fixation_color_range=None,

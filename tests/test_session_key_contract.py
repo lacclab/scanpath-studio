@@ -540,14 +540,14 @@ def _restore_config_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.constants import SACCADE_CLASS_EDITABLE
     from scanpath_studio.controls import color_field_options, numeric_field_options
+    from scanpath_studio.figure_style import SACCADE_CLASS_EDITABLE
     from scanpath_studio.settings_document import LAYER_STATE_KEYS
+    from scanpath_studio.trial_picker import build_combo_options
     from scanpath_studio.url_state import (
         _restore_plot_config,
         apply_pending_preprocessing,
     )
-    from scanpath_studio.utils import build_combo_options
 
     fixations = pd.DataFrame(st.session_state["_fix"])
     combos, _, _ = build_combo_options(fixations)

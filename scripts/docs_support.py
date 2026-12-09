@@ -703,7 +703,7 @@ def option_views_reference(*, heading: str = "##") -> str:
 #: The app's own figure config (`tabs._render_true_scale_chart`): Plotly's zoom
 #: re-lays-out the axes and leaves markers and text at their pixel sizes, which
 #: is exactly what the true-scale embed exists to avoid. No "Share chart…"
-#: upload to Plotly Cloud, as in the app (`constants.PLOTLY_CONFIG`).
+#: upload to Plotly Cloud, as in the app (`figure_style.PLOTLY_CONFIG`).
 _PLOT_CONFIG = {
     "showSendToCloud": False,
     "displaylogo": False,
@@ -723,7 +723,7 @@ _PLOT_CONFIG = {
 
 def saccade_class_legend() -> list[tuple[str, str]]:
     """The reading classes' labels and colours, as the app draws them."""
-    from scanpath_studio.constants import (
+    from scanpath_studio.figure_style import (
         SACCADE_CLASS_COLORS,
         SACCADE_CLASS_LABELS,
         SACCADE_CLASS_ORDER,

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio.utils import reading_key
+from scanpath_studio.trial_picker import reading_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -37,8 +37,8 @@ def _restore_app():
     import pandas as pd
     import streamlit as st
 
+    from scanpath_studio.trial_picker import build_combo_options
     from scanpath_studio.url_state import _restore_plot_config
-    from scanpath_studio.utils import build_combo_options
 
     fixations = pd.DataFrame(st.session_state["_fix"])
     combos, _, _ = build_combo_options(fixations)
@@ -54,8 +54,8 @@ def _apply_app():
     import pandas as pd
     import streamlit as st
 
+    from scanpath_studio.trial_picker import build_combo_options
     from scanpath_studio.url_state import _apply_uploaded_plot_config
-    from scanpath_studio.utils import build_combo_options
 
     class _FakeUpload:
         def __init__(self, data: bytes):
@@ -78,8 +78,8 @@ def _reupload_app():
     import pandas as pd
     import streamlit as st
 
+    from scanpath_studio.trial_picker import build_combo_options
     from scanpath_studio.url_state import _apply_uploaded_plot_config
-    from scanpath_studio.utils import build_combo_options
 
     class _FakeUpload:
         def __init__(self, data: bytes, file_id: str):

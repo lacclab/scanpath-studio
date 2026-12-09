@@ -1,4 +1,4 @@
-"""The app's icon vocabulary lives in one registry, `constants.ICONS`.
+"""The app's icon vocabulary lives in one registry, `icons.ICONS`.
 
 Two guards. Every entry must name a real Material Symbols icon — Streamlit ships
 the list it validates against, so a typo fails here rather than as a blank box
@@ -17,7 +17,7 @@ import pytest
 from streamlit.material_icon_names import ALL_MATERIAL_ICONS
 
 from scanpath_studio import constants, controls, fields, styles
-from scanpath_studio.constants import ICONS, icon_html, icons_to_html
+from scanpath_studio.icons import ICONS, icon_html, icons_to_html
 
 PACKAGE = Path(__file__).resolve().parents[1] / "scanpath_studio"
 SHORTCODE = re.compile(r"^:material/([a-z0-9_]+):$")
@@ -161,4 +161,4 @@ def test_no_icon_argument_is_a_literal():
         for path in sorted(PACKAGE.glob("*.py"))
         if (hits := _icon_literals(path))
     }
-    assert not offenders, f"use constants.ICONS for icon=: {offenders}"
+    assert not offenders, f"use icons.ICONS for icon=: {offenders}"

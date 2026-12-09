@@ -17,7 +17,6 @@ from PIL import Image, ImageSequence
 
 from scanpath_studio.animation_export import export_animation
 from scanpath_studio.api import CANONICAL_FIGURE_DEFAULTS
-from scanpath_studio.constants import HIGHLIGHTED_TEXT_COLOR, WORD_LABEL_COLOR
 from scanpath_studio.data import (
     compute_canvas_size,
     load_sample_data,
@@ -26,6 +25,7 @@ from scanpath_studio.data import (
     propose_word_schema,
 )
 from scanpath_studio.data_fields import TableKind
+from scanpath_studio.figure_style import HIGHLIGHTED_TEXT_COLOR, WORD_LABEL_COLOR
 from scanpath_studio.plots import (
     make_comparison_figure,
     make_scanpath_animation,

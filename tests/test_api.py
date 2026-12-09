@@ -567,7 +567,7 @@ def test_fix_index_range_rejects_a_window_that_selects_nothing(sample):
 def test_fixation_window_requires_positive_whole_indices(sample, bad):
     from scanpath_studio import view_links
     from scanpath_studio.session_keys import COMPARE_FIX_RANGE_PARAM, FIX_RANGE_PARAM
-    from scanpath_studio.url_state import _URL_PRESETS
+    from scanpath_studio.settings_kinds import read_link_value
 
     words, fixations = sample
     pid, tid = sps.list_trials(words, fixations).iloc[0]
@@ -577,7 +577,7 @@ def test_fixation_window_requires_positive_whole_indices(sample, bad):
         view_links._fix_index_range(bad)
     for param in (FIX_RANGE_PARAM, COMPARE_FIX_RANGE_PARAM):
         with pytest.raises(ValueError, match="fix_index_range"):
-            _URL_PRESETS[param][1](",".join(map(str, bad)))
+            read_link_value(param, ",".join(map(str, bad)))
 
 
 def test_full_decimal_window_draws_the_original_without_a_subset_label(sample):

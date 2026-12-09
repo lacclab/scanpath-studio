@@ -49,9 +49,10 @@ Optional passthrough columns go through the `WORD_OPTIONAL_FIELDS` /
 1. **Visual UI** — `controls.py` widget with a `global_*` / `single_*` /
    `filter_*` session key, read by `_collect_viz_settings`. Never rename
    existing widget keys — deep-link restore depends on them.
-2. **Deep link / Share** — `url_state.py`: `_URL_PRESETS` +
-   `_apply_url_preset` (read) and `_build_share_query` (write); add to
-   `_URL_BOUNDED` if it needs clamping. Without this the Share widget won't
+2. **Deep link / Share** — the control's `Setting` in
+   `settings_kinds.SETTINGS` (a figure option's derives from
+   `figure_fields.FIELDS`; a `Bounded` or `Range` is clamped), read by
+   `url_state._apply_url_preset` and written by `_build_share_query`. Without this the Share widget won't
    round-trip it. A plot setting also goes into the settings file
    (🔗 Share → Settings file).
 3. **CLI** — a `render` flag in `cli.py` (follow the per-layer `--no-*`

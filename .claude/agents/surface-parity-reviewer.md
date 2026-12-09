@@ -20,9 +20,9 @@ present/missing:
 1. **UI** — a `controls.py` (or `tabs.py` rail/popover) widget with a
    `global_*` / `single_*` / `filter_*` session key, read by
    `_collect_viz_settings`.
-2. **Deep link / Share** — `url_state.py`: seeded in `_URL_PRESETS` /
-   `_apply_url_preset`, emitted by `_build_share_query`, clamped via
-   `_URL_BOUNDED` if numeric; plus the settings file (🔗 Share → Settings file) if it's
+2. **Deep link / Share** — a `Setting` in `settings_kinds.SETTINGS`
+   (clamped if it is a `Bounded` or `Range`), seeded by
+   `url_state._apply_url_preset`, emitted by `_build_share_query`; plus the settings file (🔗 Share → Settings file) if it's
    a plot setting.
 3. **CLI** — a `render` flag in `cli.py`.
 4. **Headless API** — a parameter on the `api.py` builder, plus an entry in

@@ -143,6 +143,7 @@ from scanpath_studio.constants import (
     TRIAL_IDENTITY_FULL_KEY,
     UPLOAD_CHOICE,
     UPLOAD_FILE_TYPES,
+    WIZARD_FOOTER_DIVIDER_GAP,
     WIZARD_STAY_KEY,
     data_checks_enabled,
     plural,
@@ -478,6 +479,8 @@ LOGO_PATH = Path(__file__).parent / "assets" / "scanpath_studio_title_logo.png"
 #: The same wordmark with light text, for the dark theme. Both are
 #: transparent, so neither theme draws a tile behind them.
 LOGO_DARK_PATH = LOGO_PATH.with_name("scanpath_studio_title_logo_dark.png")
+#: The wordmark's height in the header, in CSS pixels; Streamlit caps it to fit.
+_LOGO_HEIGHT_PX = 44
 
 
 @functools.cache
@@ -553,7 +556,9 @@ def render_app_logo() -> None:
             "App logo not found at %s; header left bare.", LOGO_PATH
         )
         return
-    st.logo(str(LOGO_PATH), size="large", link=build_info().docs_url)
+    # The named sizes top out at 32 px, small beside the top nav's links; the
+    # PNG is cropped tight, so the pixel height is the mark's own height.
+    st.logo(str(LOGO_PATH), size=_LOGO_HEIGHT_PX, link=build_info().docs_url)
     if css := _logo_theme_css():
         # A style-only `st.html` goes to Streamlit's event container: no block.
         st.html(css)
@@ -3588,7 +3593,7 @@ def _render_builtin_editor_footer(host, *, mapping: bool = True) -> None:
         _save_builtin_mapping(mapping)
         st.rerun()
     box = host.container()
-    box.container(key="wizard_footer_divider_edit").divider()
+    box.divider(gap=WIZARD_FOOTER_DIVIDER_GAP)
     for table_key, messages in (st.session_state.get("_remap_problems") or {}).items():
         label = _TABLE_LABELS.get(table_key, table_key)
         for message in messages:

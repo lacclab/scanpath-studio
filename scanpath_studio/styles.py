@@ -435,9 +435,6 @@ def get_app_css() -> str:
         font-size: 0.86rem;
         line-height: 1.45;
     }
-    /* The dividers between the page's stages would otherwise do the
-       spacing job twice — a rule plus a margin either side of it. */
-    .st-key-data_setup_page hr { margin: 0.7rem 0; }
     .st-key-data_setup_page [data-testid="stExpander"] { margin-bottom: 0.35rem; }
 
     div[data-testid="stPopover"] button { border-radius: 999px; }
@@ -1722,16 +1719,6 @@ def get_app_css() -> str:
         min-width: 0 !important;
         padding: 0 !important;
     }
-    /* Real breathing room around the footer's own divider, on both
-       sides: Streamlit's default `st.divider()` margin reads as barely more
-       than the mapping blocks' own tight `.sps-wiz-blockgap` hairline, which
-       undersells that this line is the boundary before the page's one commit,
-       not another block gap. */
-    [class*="st-key-wizard_footer_divider"] hr {
-        margin-top: 1.25rem !important;
-        margin-bottom: 1.5rem !important;
-    }
-
     /* The dataset name leads the wizard and names the whole thing, so it is set
        larger than an ordinary field rather than looking like the first of them.
        Its label is the part's own title, so the box gets the room under that
@@ -1929,32 +1916,6 @@ def get_app_css() -> str:
         width: 10px !important;
         height: 10px !important;
     }
-
-    /* The header wordmark. `st.logo`'s only sizing control is
-       small/medium/large, and even `large` leaves it small beside the nav, in a
-       link that carries its own padding. So the height is set here instead, and
-       the wrapper's spacing zeroed.
-
-       The PNG itself is cropped tight: CSS cannot reach a margin inside an
-       image. Sized in `rem` so it tracks the browser's text size rather than
-       pinning to one display. */
-    [data-testid="stLogo"] {
-        height: 2.75rem !important;
-        max-height: none !important;
-        width: auto !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        object-fit: contain;
-    }
-    [data-testid="stLogoLink"] {
-        margin: 0 !important;
-        padding: 0 !important;
-        display: inline-flex;
-        align-items: center;
-    }
-    /* The spacer Streamlit reserves beside the logo assumes the default height;
-       with a taller mark it leaves a gap the nav then starts after. */
-    [data-testid="stLogoSpacer"] { display: none !important; }
 
     /* The add-dataset screen's one permanent row: title, guide, docs
        link, cancel. It stays put while the page scrolls.
@@ -2234,9 +2195,6 @@ def get_app_css() -> str:
     }
     .st-key-scanpath_rail div[data-testid="stVerticalBlock"] { gap: 0.3rem !important; }
     .st-key-scanpath_rail h5 { margin: 0.15rem 0 0.1rem; }
-    /* Section dividers default to 32px top+bottom margin — far too airy for the
-       narrow rail. Tighten them so the sections sit close together. */
-    .st-key-scanpath_rail hr { margin: 0.5rem 0 !important; }
     /* Layer names open their settings. Visibility has a separate, fixed-width
        switch so a long layer name can wrap without displacing it. */
     .st-key-plot_editor_tabs [role="tablist"] { gap: 0; }

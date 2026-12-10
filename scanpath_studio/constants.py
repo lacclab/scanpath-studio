@@ -521,6 +521,13 @@ DATA_EDITOR_OFFSCREEN_KEY = "data_dataset_editor_offscreen"
 # into a render/resolve pair.
 DATA_PAGE_KEY = "data_setup_page"
 DATA_PAGE_OFFSCREEN_KEY = "data_setup_page_offscreen"
+#: Pixels above and below a divider between the data page's stages. The page's
+#: own block gap already spaces them, so Streamlit's 32 px default would double it.
+DATA_PAGE_DIVIDER_GAP = 11
+#: Pixels above and below the divider over the dataset editor's Save row, wider
+#: than the mapping blocks' own hairline (`.sps-wiz-blockgap`): it is the break
+#: before the page's one commit, not another block gap.
+WIZARD_FOOTER_DIVIDER_GAP = 22
 
 #: The view the user answered *Keep setting up* for. The prompt is
 #: suppressed while the nav sits on exactly that view, so choosing to stay does

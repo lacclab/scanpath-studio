@@ -40,7 +40,7 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Visualization",
 ]
 dependencies = [
-    "streamlit[performance]>=1.67.0",
+    "streamlit[performance]>=1.68.0",
     # Build versions sort and compare as PEP 440 (`build_info.py`, `updates.py`).
     "packaging>=26.3",
     "pandas>=3.1",

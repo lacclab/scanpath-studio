@@ -625,7 +625,7 @@ NAMES_SOURCE = "source"
 NAMES_CANONICAL = "canonical"
 
 
-class ScanpathData(tuple):
+class ScanpathData(tuple[pd.DataFrame, pd.DataFrame]):
     """The ``(words, fixations)`` frames ``load_scanpath_data`` returns, with their names.
 
     It is a tuple, so ``words, fixations = load_scanpath_data(…)`` unpacks it, and

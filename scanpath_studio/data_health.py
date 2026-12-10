@@ -177,6 +177,57 @@ def _box_masks(frame: pd.DataFrame) -> dict[str, pd.Series]:
     }
 
 
+#: How far a fixation may run into the next one's onset before it counts as an
+#: overlap: a report that writes a fixation's end as its last sample's time
+#: still puts it a millisecond past.
+OVERLAP_TOLERANCE_MS = 1.0
+#: How far past the screen's edge, as a share of its width or height, a
+#: fixation may sit before it counts as off the screen: calibration drift
+#: puts some just outside.
+OFF_SCREEN_MARGIN = 0.1
+
+
+def _overlap_masks(frame: pd.DataFrame) -> dict[str, pd.Series]:
+    """Fixations of one reading (and screen), in onset order, that share
+    their onset with another or end after the next one starts. Only measured
+    onsets: a made-up one (the reading order) is no clock."""
+    none = pd.Series(False, index=frame.index)
+    keys = [c for c in ("participant_id", "trial_id", SCREEN_ID) if c in frame]
+    if not {"participant_id", "trial_id"} <= set(keys):
+        return {"shares its onset": none, "overlaps the next fixation": none}
+    onset, duration = _number(frame, "timestamp_ms"), _number(frame, "duration_ms")
+    timed = ~synthesized_onset_mask(frame) & np.isfinite(onset)
+    order = (
+        frame.loc[timed]
+        .assign(_onset=onset[timed])
+        .sort_values([*keys, "_onset"], kind="stable")
+    )
+    groups = [order[k] for k in keys]
+    start = order["_onset"]
+    following = start.groupby(groups, dropna=False).shift(-1)
+    preceding = start.groupby(groups, dropna=False).shift(1)
+    shared = (start == following) | (start == preceding)
+    end = start + duration[order.index].clip(lower=0)
+    overlaps = ~shared & (end - following > OVERLAP_TOLERANCE_MS)
+    return {
+        "shares its onset": none | shared.reindex(frame.index, fill_value=False),
+        "overlaps the next fixation": none
+        | overlaps.reindex(frame.index, fill_value=False),
+    }
+
+
+def _off_screen_masks(frame: pd.DataFrame) -> dict[str, pd.Series]:
+    """Finite fixations beyond `OFF_SCREEN_MARGIN` of their usable screen;
+    one too far to draw at all is `_position_masks`' to report."""
+    xs, ys = _number(frame, "x"), _number(frame, "y")
+    width, height = _number(frame, "canvas_width"), _number(frame, "canvas_height")
+    usable = np.isfinite(width) & np.isfinite(height) & (width > 0) & (height > 0)
+    drawable = np.isfinite(xs) & np.isfinite(ys) & ~_too_far(xs, ys)
+    dx, dy = width * OFF_SCREEN_MARGIN, height * OFF_SCREEN_MARGIN
+    outside = (xs < -dx) | (xs > width + dx) | (ys < -dy) | (ys > height + dy)
+    return {"off the screen": usable & drawable & outside}
+
+
 #: What a per-screen screen size the figure cannot use does, on either table.
 _CANVAS_CONSEQUENCE = (
     "These rows stay in your tables and exports. Each screen needs "
@@ -240,6 +291,30 @@ CHECKS: tuple[_Check, ...] = (
         "Their timestamps and other recorded fields stay in the table and its "
         "export. A sample needs both coordinates to appear on the spatial plot. "
         "Missing positions are common during blinks or tracking loss.",
+    ),
+    _Check(
+        "fixation_overlap",
+        "fixations",
+        "Fixations that overlap in time",
+        "fixation timing",
+        ("duration_ms", "timestamp_ms"),
+        _overlap_masks,
+        "They stay in every table and export, and their durations count in "
+        "every total. The plot and replay order fixations by onset, so two that "
+        "share one are drawn in their table order. Overlapping fixations often "
+        "mean both eyes were reported, or a fixation report was joined twice.",
+    ),
+    _Check(
+        "fixation_off_screen",
+        "fixations",
+        "Fixations off the screen",
+        "fixation positions",
+        ("x", "y", "canvas_width", "canvas_height"),
+        _off_screen_masks,
+        "They stay in every table and export. The plot draws them where they "
+        "were recorded, past the edge of the screen, and a fixation that hits "
+        "no word box counts toward no word. Off the screen means more than "
+        "a tenth of the screen's width or height past its edge.",
     ),
     _Check(
         "word_box_size",

@@ -1,0 +1,94 @@
+# After a deploy, check the hosted demo runs the commit its branch points at
+# and draws a reading (scripts/deploy_canary.py). Dev deploys from `dev`, which
+# "Update Dev app" advances; Stable from `stable`, which "Publish to PyPI"
+# advances. A push made with the workflow token starts no workflow, so this
+# follows those workflows' runs instead, and runs daily as well. A pre-release
+# tag leaves `stable` where it was, so its check passes at once.
+name: Deploy canary
+
+on:
+  workflow_run:
+    workflows: ["Update Dev app", "Publish to PyPI"]
+    types: [completed]
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Which demo to check
+        type: choice
+        options: [dev, stable, both]
+        default: both
+
+permissions:
+  contents: read
+
+concurrency:
+  group: canary-${{ github.event.workflow_run.name || inputs.target || github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    # A failed deploy workflow advanced nothing, so there is nothing to check.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    # The script waits up to 20 minutes, plus a last poll and the draw check;
+    # past this a run is cancelled and keeps no screenshot.
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: dev
+            url: https://scanpath-studio-dev.streamlit.app
+            branch: dev
+            after: Update Dev app
+          - target: stable
+            url: https://scanpath-studio.streamlit.app
+            branch: stable
+            after: Publish to PyPI
+    steps:
+      - name: Decide whether this demo is checked
+        id: want
+        env:
+          EVENT: ${{ github.event_name }}
+          RAN: ${{ github.event.workflow_run.name }}
+          AFTER: ${{ matrix.after }}
+          PICKED: ${{ inputs.target }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          case "$EVENT" in
+            workflow_run) want=$([ "$RAN" = "$AFTER" ] && echo true || echo false) ;;
+            workflow_dispatch) want=$([ "$PICKED" = both ] || [ "$PICKED" = "$TARGET" ] && echo true || echo false) ;;
+            *) want=true ;;
+          esac
+          echo "run=$want" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        if: steps.want.outputs.run == 'true'
+
+      - uses: actions/setup-python@v7
+        if: steps.want.outputs.run == 'true'
+        with:
+          python-version: "3.12"
+
+      # Pinned like the browser smoke test's; bump them together.
+      - name: Install Playwright
+        if: steps.want.outputs.run == 'true'
+        run: |
+          pip install playwright==1.63.0
+          playwright install --with-deps chromium
+
+      - name: Wait for the deploy and check it draws
+        if: steps.want.outputs.run == 'true'
+        run: |
+          python scripts/deploy_canary.py --url "${{ matrix.url }}" \
+            --branch "${{ matrix.branch }}" --screenshot canary-${{ matrix.target }}.png
+
+      - name: Keep the screenshot of a failed check
+        if: failure() && steps.want.outputs.run == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: canary-${{ matrix.target }}
+          path: canary-${{ matrix.target }}.png
+          if-no-files-found: ignore

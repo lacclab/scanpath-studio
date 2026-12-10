@@ -105,12 +105,11 @@ def test_recorded_without_recorded_saccades_warns_and_draws_the_derived():
     assert _lines(fig) == _lines(_plot(plain, saccade_source="Derived"))
 
 
-def test_by_default_recorded_saccades_are_drawn_when_there_are_any():
-    """The default is Recorded, and fixations without recorded saccades draw
-    the derived ones without a warning."""
+def test_by_default_the_derived_saccades_are_drawn():
+    """Derived is the default, silently, with or without recorded saccades."""
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        assert _lines(_plot(_fixations()))[0][0] == (125.0, 190.0)
+        assert _lines(_plot(_fixations()))[0][0] == (120.0, 200.0)
         assert _lines(_plot(_plain()))[0][0] == (120.0, 200.0)
 
 
@@ -155,7 +154,12 @@ def test_saccade_table_holds_the_recorded_saccade_beside_the_derived():
 def test_compare_draws_the_recorded_saccades_too():
     words, fixations = api.load_scanpath_data(_WORDS, _fixations())
     fig = api.compare_scanpaths(
-        words, fixations, ("p", "t"), ("p", "t"), show_saccade_arrows=False
+        words,
+        fixations,
+        ("p", "t"),
+        ("p", "t"),
+        show_saccade_arrows=False,
+        saccade_source="Recorded",
     )
     lines = [list(zip(t.x, t.y)) for t in fig.data if t.meta == "saccades"]
     assert lines
@@ -231,7 +235,9 @@ def test_a_reading_whose_recorded_columns_are_empty_draws_the_derived_lines():
         NEXT_SAC_END_X=np.nan,
         NEXT_SAC_END_Y=np.nan,
     )
-    assert _lines(_plot(empty)) == _lines(_plot(empty, saccade_source="Derived"))
+    with pytest.warns(UserWarning, match="no recorded saccades"):
+        recorded = _plot(empty, saccade_source="Recorded")
+    assert _lines(recorded) == _lines(_plot(empty))
 
 
 def test_the_saccade_leaving_the_last_fixation_is_not_drawn():
@@ -242,16 +248,9 @@ def test_the_saccade_leaving_the_last_fixation_is_not_drawn():
         NEXT_SAC_END_X=[245.0, 345.0, 500.0],
         NEXT_SAC_END_Y=[205.0, 190.0, 300.0],
     )
-    assert _lines(_plot(last)) == _lines(_plot(_fixations()))
-
-
-def test_the_illustration_design_draws_marker_to_marker():
-    words, fixations = api.load_scanpath_data(_WORDS, _fixations())
-    fig = api.plot_scanpath(words, fixations, "p", "t", illustration=True)
-    plain = api.plot_scanpath(
-        words, fixations, "p", "t", illustration=True, saccade_source="Derived"
+    assert _lines(_plot(last, saccade_source="Recorded")) == _lines(
+        _plot(_fixations(), saccade_source="Recorded")
     )
-    assert _lines(fig) == _lines(plain)
 
 
 def test_recorded_on_empty_columns_warns_too():

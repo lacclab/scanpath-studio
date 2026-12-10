@@ -899,9 +899,8 @@ _VIZ_WIDGET_DEFAULTS = {
     # straight connectors, and/or snap each fixation up or down onto its
     # text line, at a position on it in line heights.
     "global_saccade_render_mode": "Straight",
-    # Draw the recorded saccades (when the fixations carry them) or the
-    # derived ones (consecutive fixations).
-    "global_saccade_source": "Recorded",
+    # Draw the derived saccades (consecutive fixations) or the recorded ones.
+    "global_saccade_source": "Derived",
     "global_fixation_snap_to_line": False,
     "global_fixation_snap_position": DEFAULT_SNAP_POSITION,
     "global_illustration_label": "Auto",
@@ -6243,7 +6242,7 @@ def _collect_viz_settings(
         saccade_classes=_ordered_saccade_classes("global_saccade_classes"),
         # Linear-reading mode (arced saccades + snap to line).
         saccade_render_mode=ss.get("global_saccade_render_mode") or "Straight",
-        saccade_source=ss.get("global_saccade_source") or "Recorded",
+        saccade_source=ss.get("global_saccade_source") or "Derived",
         fixation_snap_to_line=bool(ss.get("global_fixation_snap_to_line")),
         fixation_snap_position=float(
             ss.get("global_fixation_snap_position", DEFAULT_SNAP_POSITION)

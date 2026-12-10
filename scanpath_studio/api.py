@@ -2631,9 +2631,9 @@ def _apply_drift_correction(
 
 
 def _check_recorded_saccades(settings: FigureSettings, fixations: pd.DataFrame) -> None:
-    """Warn that an explicit ``saccade_source="Recorded"`` draws the derived
-    saccades on screen axes for fixations that carry no recorded ones, as the
-    default and the app do without a word."""
+    """Warn that ``saccade_source="Recorded"`` draws the derived saccades on
+    screen axes for fixations that carry no recorded ones, as the app does
+    without a word for a link opened on such a dataset."""
     if (
         settings.saccade_source != "Recorded"
         or not settings.show_saccades
@@ -2682,7 +2682,6 @@ ILLUSTRATION_PRESET = {
     "color_by": UNIFORM_COLOR_FIELD,
     "saccade_color_mode": "One color",
     "saccade_render_mode": "Arc",
-    "saccade_source": "Derived",
     "fixation_snap_to_line": True,
     "fixation_opacity": 1.0,
 }

@@ -271,7 +271,7 @@ SACCADE_CLASS_EDITABLE = SACCADE_CLASS_ORDER[:-1]
 SACCADE_COLOR_MODES = ("One color", "Forward / regression", "By type")
 #: Where the saccade lines come from: consecutive fixations, or the tracker's
 #: recorded saccade events (`constants.RECORDED_SACCADE_ENDS`).
-SACCADE_SOURCES = ("Recorded", "Derived")
+SACCADE_SOURCES = ("Derived", "Recorded")
 SACCADE_DIRECTION_CLASSES = ("forward", "regression")
 # reading class → the bucket it is drawn in under "Forward / regression".
 # ``other`` stays ``other`` (grey catch-all) so unclassifiable saccades aren't

@@ -17,9 +17,12 @@ import pytest
 import scanpath_studio.annotations as ann
 import scanpath_studio.api as sps
 from scanpath_studio import cli, persistence
-from scanpath_studio.constants import DEMO_CHOICE
+from scanpath_studio.constants import AUTHOR_CHOICE, DATASET_ALIASES_KEY, DEMO_CHOICE
 from scanpath_studio.data import read_sample_tables
 from tests.conftest import APP_SCRIPT, editor_key
+
+#: One of the bundled demo's readings, as its trial picker keys it.
+DEMO_READING = ("l37_273", "l37_273_2_1_1_Ele")
 
 
 @pytest.fixture
@@ -267,11 +270,152 @@ def test_an_unknown_mode_is_refused(pilot):
         sps.write_annotations("Pilot", [], mode="append")
 
 
-def test_a_name_no_saved_dataset_has_is_not_found(pilot):
+def test_a_name_no_dataset_has_is_not_found(pilot):
     with pytest.raises(sps.StoredDatasetNotFoundError, match="Nope"):
         sps.read_annotations("Nope")
-    with pytest.raises(sps.StoredDatasetNotFoundError, match="in the app"):
-        sps.write_annotations(DEMO_CHOICE, [])
+    with pytest.raises(sps.StoredDatasetNotFoundError, match="Nope"):
+        sps.write_annotations("Nope", [{"participant_id": "p", "trial_id": "t"}])
+    # The upload and authoring slots are data sources, not datasets.
+    with pytest.raises(sps.StoredDatasetNotFoundError):
+        sps.read_annotations("Upload tables")
+
+
+class TestBuiltinDatasets:
+    """The built-in and public datasets' annotations, filed in the cache under
+    the key the app's dataset list uses."""
+
+    def test_the_demo_reads_empty_before_anything_is_saved(self, cache_dir):
+        frame = sps.read_annotations("bundled DEMO")
+        assert frame.empty
+        assert list(frame.columns) == list(ann.FRAME_COLUMNS)
+        assert not (cache_dir / "manifest.json").exists()
+
+    def test_the_demo_is_written_checked_against_its_readings(self, cache_dir):
+        p, t = DEMO_READING
+        result = sps.write_annotations(
+            "Bundled demo",
+            pd.DataFrame(
+                {
+                    "participant_id": [p, p, p, "ghost"],
+                    "trial_id": [t, t, t, "t9"],
+                    "screen_id": ["Title", "Nope", None, None],
+                    "tags": ["Title", "Page", "Trial", "Ghost"],
+                }
+            ),
+        )
+        assert (result.dataset, result.written, result.annotated) == (
+            DEMO_CHOICE,
+            2,
+            2,
+        )
+        assert _rows(result.unknown) == [
+            {"participant_id": "ghost", "trial_id": "t9", "screen_id": None},
+            {"participant_id": p, "trial_id": t, "screen_id": "Nope"},
+        ]
+        owners = _manifest(cache_dir)["annotations"]["datasets"]
+        assert set(owners) == {DEMO_CHOICE}
+        frame = sps.read_annotations(DEMO_CHOICE)
+        assert _rows(frame[["screen_id", "tags"]]) == [
+            {"screen_id": None, "tags": ["Trial"]},
+            {"screen_id": "Title", "tags": ["Title"]},
+        ]
+
+    def test_a_public_corpus_is_written_without_loading_it(self, cache_dir):
+        # The list shows a public corpus by its short name.
+        result = sps.write_annotations(
+            "potec",
+            [{"participant_id": "0", "trial_id": "b0", "tags": ["QC"]}],
+        )
+        assert (result.written, len(result.unknown)) == (1, 0)
+        assert result.dataset == "PoTeC"
+        frame = sps.read_annotations("PoTeC — Potsdam Textbook Corpus")
+        assert "screen_id" not in frame
+        assert frame["tags"].tolist() == [["QC"]]
+        # The OneStop regimes keep screens, so their table always lists them.
+        assert "screen_id" in sps.read_annotations("OneStop · Ordinary reading")
+        assert "screen_id" in sps.read_annotations("OneStop — Ordinary reading")
+
+    def test_a_hand_drawn_sample_is_found_by_its_shown_name(self, cache_dir):
+        sps.write_annotations(
+            "Hand-drawn sample (Hebrew)",
+            [{"participant_id": "p", "trial_id": "t", "star": True}],
+        )
+        owners = _manifest(cache_dir)["annotations"]["datasets"]
+        assert set(owners) == {"builtin:manual_sample_he"}
+        assert sps.read_annotations("builtin:manual_sample_he")[
+            "favorite"
+        ].tolist() == [True]
+
+    def test_a_saved_datasets_annotations_are_left_as_they_were(self, pilot):
+        p, t = pilot[0]
+        sps.write_annotations(
+            "Pilot", [{"participant_id": p, "trial_id": t, "note": "A"}]
+        )
+        sps.write_annotations(
+            DEMO_CHOICE, [{"participant_id": p, "trial_id": t, "note": "B"}]
+        )
+        assert sps.read_annotations("Pilot")["note"].tolist() == ["A"]
+        assert sps.read_annotations(DEMO_CHOICE)["note"].tolist() == ["B"]
+
+    def test_the_cli_exports_and_imports_the_demos(self, cache_dir, tmp_path, capsys):
+        p, t = DEMO_READING
+        table = tmp_path / "flags.csv"
+        table.write_text(
+            f"participant_id,trial_id,tags\n{p},{t},QC\n", encoding="utf-8"
+        )
+        cli.main(["annotations", "import", "Bundled demo", str(table)])
+        assert "Saved annotations on 1 reading of 'Bundled demo'" in (
+            capsys.readouterr().out
+        )
+        out = tmp_path / "out.json"
+        cli.main(["annotations", "export", "bundled demo", "-o", str(out)])
+        assert json.loads(out.read_text(encoding="utf-8"))["dataset"] == DEMO_CHOICE
+
+    def test_the_app_filters_the_demo_by_a_tag_a_script_wrote(self, cache_dir):
+        """End to end: the app opens on the demo, offers a script's tag as a
+        trial filter, and filtering by it leaves exactly the tagged reading."""
+        from streamlit.testing.v1 import AppTest
+
+        from tests.conftest import picker_trial_id
+
+        p, t = DEMO_READING
+        sps.write_annotations(
+            DEMO_CHOICE, [{"participant_id": p, "trial_id": t, "tags": ["From QC"]}]
+        )
+        at = AppTest.from_file(APP_SCRIPT)
+        at.run(timeout=180)
+        assert not at.exception, [e.value for e in at.exception]
+        assert at.session_state["data_source_choice"] == DEMO_CHOICE
+        tags = at.multiselect(key=editor_key(at, "filter_req_tags"))
+        assert "From QC" in tags.options
+        tags.set_value(["From QC"]).run(timeout=180)
+        assert not at.exception, [e.value for e in at.exception]
+        picker = at.selectbox(key=editor_key(at, "single_trial_id"))
+        assert [picker_trial_id(o).split()[0] for o in picker.options] == [t]
+
+    def test_a_renamed_built_in_is_found_by_its_new_name(self, cache_dir):
+        p, t = DEMO_READING
+        sps.write_annotations(DEMO_CHOICE, [{"participant_id": p, "trial_id": t}])
+        manifest = _manifest(cache_dir)
+        manifest["session"][DATASET_ALIASES_KEY] = {DEMO_CHOICE: "Class demo"}
+        (cache_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        result = sps.write_annotations(
+            "class demo", [{"participant_id": p, "trial_id": t, "tags": ["A"]}]
+        )
+        assert (result.dataset, result.written) == ("Class demo", 1)
+        assert sps.read_annotations("Bundled demo")["tags"].tolist() == [["A"]]
+
+
+def test_every_built_in_dataset_is_found_by_the_name_the_list_shows():
+    """The built-ins a script can annotate are every dataset the app lists
+    that is not an upload, each under the name its picker renders."""
+    from scanpath_studio import app
+
+    listed = {*app.public_dataset_registry(), *app._BUILTIN_DATASET_ABOUT}
+    listed -= {AUTHOR_CHOICE}
+    assert set(persistence.BUILTIN_ANNOTATION_DATASETS) == listed
+    for token, shown in persistence.BUILTIN_ANNOTATION_DATASETS.items():
+        assert shown == app.picker_name_for(token), token
 
 
 def test_saving_turned_off_is_an_error(pilot, monkeypatch):

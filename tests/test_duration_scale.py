@@ -70,8 +70,9 @@ def test_bounds_map_to_the_size_range_and_beyond_them_clamp(scale):
     assert _size(600, scale=scale) == pytest.approx(HI_SIZE)
     assert _size(5, scale=scale) == pytest.approx(LO_SIZE)
     assert _size(4000, scale=scale) == pytest.approx(HI_SIZE)
-    # A missing duration is the smallest marker, never a NaN size.
-    assert _size(float("nan"), scale=scale) == pytest.approx(LO_SIZE)
+    # A missing duration is the middle marker, neither short nor long, never a
+    # NaN size.
+    assert _size(float("nan"), scale=scale) == pytest.approx((LO_SIZE + HI_SIZE) / 2)
     grid = _compute_marker_sizes(pd.Series(np.linspace(50, 600, 12)), scale=scale)
     assert np.all(np.diff(grid) > 0)
 

@@ -5258,7 +5258,8 @@ def _annotations_parser() -> argparse.ArgumentParser:
     parser = _ShortErrorParser(
         prog="scanpath-studio annotations",
         description="Read or write the favorites, tags and notes saved on a "
-        "dataset you added, without opening the app. Same as "
+        "dataset, one you added or a built-in or public one such as 'Bundled "
+        "demo', without opening the app. Same as "
         "api.read_annotations and api.write_annotations.",
     )
     commands = parser.add_subparsers(dest="action", metavar="{export,import}")
@@ -5267,7 +5268,7 @@ def _annotations_parser() -> argparse.ArgumentParser:
         "export",
         prog="scanpath-studio annotations export",
         help="write a dataset's annotations to a file",
-        description="Write a saved dataset's annotations to a file: .json is the "
+        description="Write a dataset's annotations to a file: .json is the "
         "file the app's Data Management → Annotations → Export saves, .csv a "
         "table with one row per annotated reading (tags separated by ';').",
     )
@@ -5286,7 +5287,7 @@ def _annotations_parser() -> argparse.ArgumentParser:
         "import",
         prog="scanpath-studio annotations import",
         help="save annotations from a file on a dataset",
-        description="Save annotations from a file on a saved dataset: the app's "
+        description="Save annotations from a file on a dataset: the app's "
         "exported .json, or a .csv with participant_id, trial_id, optional "
         "screen_id, and any of favorite, tags (separated by ';') and note. "
         "Tags are added to a reading's own, and a favorite or note given "

@@ -965,7 +965,8 @@ def _trial_reading_time_ms(fixations: pd.DataFrame) -> pd.DataFrame:
     grp = df.groupby(keys)
     estimated = grp["_synth"].any()
     span = grp["_end"].max() - grp["_start"].min()
-    summed = grp["_d"].sum()
+    # No duration at all sums to unknown, not to 0 ms.
+    summed = grp["_d"].sum(min_count=1)
     out = pd.DataFrame(
         {
             "reading_time_ms": summed.where(estimated, span),
@@ -1043,10 +1044,16 @@ def _run_summary(fixations: pd.DataFrame, n_words: int) -> dict[str, float]:
     runs["visit_index"] = runs.groupby("word_id", sort=False).cumcount()
     first = runs["visit_index"] == 0
     denominator = n_words or int(runs["word_id"].nunique())
+    # A reading without durations has run counts, but no times to add up.
+    timed = bool(visits["duration_ms"].notna().any())
     return {
         "nrun": len(runs),
-        "first_pass_ms": float(runs.loc[first, "duration_ms"].sum()),
-        "rereading_ms": float(runs.loc[~first, "duration_ms"].sum()),
+        "first_pass_ms": float(runs.loc[first, "duration_ms"].sum())
+        if timed
+        else np.nan,
+        "rereading_ms": float(runs.loc[~first, "duration_ms"].sum())
+        if timed
+        else np.nan,
         "refixation_rate": float(
             (runs.loc[first, "n_fixations"] > 1).sum() / denominator
         )
@@ -1359,20 +1366,26 @@ def reader_summary_table(
 
 
 def summary_inputs(
-    words: pd.DataFrame, fixations: pd.DataFrame
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    *,
+    cache_measures: bool = True,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """``(measured words, analysis fixations)`` the derived tables are built
     from: the per-word measures (`data.compute_word_metrics`: the ones the
     words brought, the rest computed) and the fixations assigned to words,
     with runs and saccades. Either is passed through as given when the other
-    table is empty."""
-    from .data import compute_word_metrics
+    table is empty. ``cache_measures=False`` leaves the measures out of
+    `compute_word_metrics`' per-trial cache, for a caller that caches a whole
+    corpus' result itself."""
+    from .data import compute_word_metrics, measured_words
     from .measures import assign_fixations_to_words, enrich_fixations
 
     if fixations.empty or words.empty:
         return words, fixations
+    measure = compute_word_metrics if cache_measures else measured_words
     return (
-        compute_word_metrics(words, fixations),
+        measure(words, fixations),
         enrich_fixations(assign_fixations_to_words(fixations, words)),
     )
 

@@ -26,6 +26,7 @@ import streamlit as st
 from streamlit.runtime.scriptrunner import StopException
 
 from . import dialogs
+from .constants import DATASET_ALIASES_KEY
 from .crash_report import guarded
 from .icons import ICONS
 
@@ -338,14 +339,70 @@ def _state_snapshot() -> list[dict[str, str]]:
     add("Dataset / source", ss.get("data_source") or ss.get("_active_source_name"))
     add("Participant", ss.get("_deeplink_participant"))
 
-    # Frame shapes for any cached DataFrame-like objects in session_state.
+    # Frame shapes for any cached DataFrame-like objects in session_state,
+    # and for each loaded dataset's tables.
     for key, val in list(ss.items()):
-        shape = getattr(val, "shape", None)
-        if shape is not None and isinstance(shape, tuple) and len(shape) == 2:
-            add(f"{key} (rows×cols)", f"{shape[0]} × {shape[1]}")
+        if shape := _frame_shape(val):
+            add(f"{key} (rows×cols)", shape)
+    # Added datasets are keyed by an internal name; label each by the name
+    # the user sees.
+    datasets = ss.get("_datasets")
+    aliases = ss.get(DATASET_ALIASES_KEY) or {}
+    if isinstance(datasets, dict):
+        for name, tables in datasets.items():
+            if not isinstance(tables, dict):
+                continue
+            label = aliases.get(name, name) if isinstance(aliases, dict) else name
+            for table, frame in tables.items():
+                if shape := _frame_shape(frame):
+                    add(f"{label} · {table} (rows×cols)", shape)
 
     rows.append({"key": "session_state keys", "value": str(len(ss))})
     return rows
+
+
+def _frame_shape(value: object) -> str | None:
+    """``rows × cols`` of a frame-like ``value``, else ``None``."""
+    shape = getattr(value, "shape", None)
+    if isinstance(shape, tuple) and len(shape) == 2:
+        return f"{shape[0]} × {shape[1]}"
+    return None
+
+
+def environment() -> dict[str, str]:
+    """What a bug report needs to place the app: its version and commit, and
+    the Python, platform and main libraries it runs on."""
+    import platform
+    from importlib.metadata import PackageNotFoundError, version
+
+    from .build_info import build_info, install_kind
+
+    build = build_info()
+    facts = {
+        "version": build.version,
+        "commit": build.commit + (" (modified)" if build.dirty else ""),
+        "install": install_kind(build),
+        "python": platform.python_version(),
+        "platform": platform.platform(terse=True),
+    }
+    for package in ("streamlit", "pandas", "numpy", "plotly", "pyarrow"):
+        try:
+            facts[package] = version(package)
+        except PackageNotFoundError:
+            facts[package] = "not installed"
+    return facts
+
+
+def export_json(records: list[dict[str, Any]], snapshot: list[dict[str, str]]) -> str:
+    """The Debug panel's download: the log ``records``, the state
+    ``snapshot`` and the `environment`, as indented JSON."""
+    export = {
+        "exported_at": datetime.now().isoformat(timespec="seconds"),
+        "environment": environment(),
+        "records": records,
+        "state": snapshot,
+    }
+    return json.dumps(export, indent=2, default=str)
 
 
 def render_debug_panel(host=None) -> None:
@@ -426,20 +483,16 @@ def render_debug_panel(host=None) -> None:
         st.caption(
             "App / session state",
             help="The size of each table this browser session holds (rows × "
-            "columns) and the number of session-state keys. Include it in a "
-            "bug report.",
+            "columns), named by its dataset, and the number of session-state "
+            "keys. The download also names the app's version and the Python "
+            "and libraries it runs on. Include it in a bug report.",
         )
         snapshot = _state_snapshot()
         st.dataframe(snapshot, hide_index=True, width="stretch")
 
-        export = {
-            "exported_at": datetime.now().isoformat(timespec="seconds"),
-            "records": records,
-            "state": snapshot,
-        }
         st.download_button(
             f"{ICONS['download']} Download logs (JSON)",
-            data=json.dumps(export, indent=2, default=str),
+            data=export_json(records, snapshot),
             file_name="scanpath_studio_debug.json",
             mime="application/json",
             width="stretch",

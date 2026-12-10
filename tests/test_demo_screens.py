@@ -256,6 +256,53 @@ def test_the_demo_declares_onestops_font_on_every_screen():
     assert ONESTOP_FONT_PX * 1234 / 2048 == pytest.approx(19.0)
 
 
+def test_the_demos_title_screen_is_labelled_in_bold_as_its_image_is():
+    """OneStop drew the article title in bold and every other screen in
+    regular weight; the labels follow, on every surface that draws them."""
+    from scanpath_studio import api
+
+    data = api.load_sample_data(names="canonical")
+    by_screen = data.words.groupby("screen_id")["stimulus_font_weight"].unique()
+    assert by_screen.map(list).to_dict() == {
+        "Answers": [400],
+        "Feedback": [400],
+        "Paragraph": [400],
+        "Question_Preview": [400],
+        "Questions": [400],
+        "Title": [700],
+    }
+
+    def label_weights(screen):
+        fig = api.plot_scanpath(
+            data.words, data.fixations, "l37_273", "l37_273_2_2_1_Adv", screen=screen
+        )
+        return set(next(t for t in fig.data if t.name == "words").textfont.weight)
+
+    assert label_weights("Title") == {700}
+    assert label_weights("Paragraph") == {400}
+
+
+def test_the_render_command_labels_the_title_in_bold(tmp_path):
+    from scanpath_studio import cli
+
+    out = tmp_path / "title.html"
+    cli.main(
+        [
+            "render",
+            "--sample",
+            "--participant",
+            "l37_273",
+            "--trial",
+            "l37_273_2_2_1_Adv",
+            "--screen",
+            "Title",
+            "-o",
+            str(out),
+        ]
+    )
+    assert '"weight":[700' in out.read_text(encoding="utf-8").replace(" ", "")
+
+
 def test_plot_scanpath_draws_the_declared_font_unless_told_otherwise():
     from scanpath_studio import api
 

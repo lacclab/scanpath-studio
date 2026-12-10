@@ -245,6 +245,27 @@ def test_nested_manifest_maps_arbitrary_source_selectors():
     assert attached["screen_index"].tolist() == [1, 2]
 
 
+def test_a_screen_with_no_fixations_loads_and_draws_its_word_boxes_alone():
+    """A screen the recording missed stays in the trial: it is listed, and it
+    plots its word boxes over an empty fixation layer."""
+    from scanpath_studio.multipart import ScreensWithoutFixationsWarning
+
+    words, fixations = make_multipart_synthetic_data()
+    fixations = fixations[fixations[SCREEN_ID] != "question"]
+    with pytest.warns(ScreensWithoutFixationsWarning, match="multipart_demo/question"):
+        words, fixations = api.load_scanpath_data(words, fixations, names="canonical")
+
+    parts = api.list_parts(words, fixations)
+    assert parts[SCREEN_ID].tolist() == ["intro", "question"]
+    figure = api.plot_scanpath(
+        words, fixations, "synthetic", "multipart_demo", screen="question"
+    )
+    assert figure.layout.width == 800  # the question screen's own canvas
+    # The words, and no fixation or saccade layer.
+    assert [trace.name for trace in figure.data] == ["words"]
+    assert len(figure.data[0].x) == 2
+
+
 def test_parent_render_records_user_selected_transition_timing():
     words, fixations = make_multipart_synthetic_data()
     figures = api.render_parent_trial(
@@ -881,3 +902,112 @@ def test_export_panel_offers_a_screens_picker():
     assert any("screens=None" in md.value for md in at.markdown)
     picker.set_value(["question"]).run()
     assert any("screens=('question',)" in md.value for md in at.markdown)
+
+
+def test_a_replay_of_each_screen_leaves_out_one_with_no_fixations():
+    """Replaying every screen of a trial skips a screen the recording missed,
+    with a warning naming it; asking for that screen by name is refused."""
+    words, fixations = make_multipart_synthetic_data()
+    fixations = fixations[fixations[SCREEN_ID] != "question"]
+    with pytest.warns(UserWarning):
+        words, fixations = api.load_scanpath_data(words, fixations, names="canonical")
+
+    with pytest.warns(UserWarning, match="Screen 'question'.*left out"):
+        figures = api._render_parent_trial(
+            words,
+            fixations,
+            "synthetic",
+            "multipart_demo",
+            animate=True,
+            transition_mode="instant",
+            screens=None,
+            options={},
+        )
+    assert list(figures) == ["intro"]
+    with pytest.raises(ValueError, match="Screen 'question'"):
+        api._render_parent_trial(
+            words,
+            fixations,
+            "synthetic",
+            "multipart_demo",
+            animate=True,
+            transition_mode="instant",
+            screens=["question"],
+            options={},
+        )
+
+
+def test_a_missed_middle_screen_keeps_its_place_in_the_trial():
+    """With no screen order mapped, the fixations order the screens; a screen
+    only the words list goes after the one the words list before it."""
+    words = pd.DataFrame(
+        {
+            "participant_id": ["p"] * 3,
+            "trial_id": ["t"] * 3,
+            "page": ["p1", "p2", "p3"],
+            "word_id": [0, 0, 0],
+            "text": ["one", "two", "three"],
+            "x": [0.0] * 3,
+            "y": [0.0] * 3,
+            "width": [40.0] * 3,
+            "height": [20.0] * 3,
+        }
+    )
+    fixations = pd.DataFrame(
+        {
+            "participant_id": ["p", "p"],
+            "trial_id": ["t", "t"],
+            "page": ["p1", "p3"],
+            "x": [10.0, 10.0],
+            "y": [5.0, 5.0],
+            "duration_ms": [100, 120],
+        }
+    )
+    with pytest.warns(UserWarning, match="p/t/p2"):
+        words, fixations = api.load_scanpath_data(words, fixations, names="canonical")
+    parts = api.list_parts(words, fixations)
+    assert parts[SCREEN_ID].tolist() == ["p1", "p2", "p3"]
+
+
+def test_rows_with_no_screen_id_keep_their_place_when_screens_interleave():
+    """A blank Screen ID cell in either table neither breaks the screen order
+    nor gets a number of its own."""
+    words = pd.DataFrame(
+        {
+            "participant_id": ["p"] * 4,
+            "trial_id": ["t"] * 4,
+            "page": ["p1", None, "p2", "p3"],
+            "word_id": [0, 1, 0, 0],
+            "text": ["one", "x", "two", "three"],
+            "x": [0.0] * 4,
+            "y": [0.0] * 4,
+            "width": [40.0] * 4,
+            "height": [20.0] * 4,
+        }
+    )
+    fixations = pd.DataFrame(
+        {
+            "participant_id": ["p"] * 3,
+            "trial_id": ["t"] * 3,
+            "page": ["p1", "p3", None],
+            "x": [10.0] * 3,
+            "y": [5.0] * 3,
+            "duration_ms": [100, 120, 90],
+        }
+    )
+    with pytest.warns(UserWarning):
+        words, fixations = api.load_scanpath_data(words, fixations, names="canonical")
+    parts = api.list_parts(words, fixations)
+    assert parts[SCREEN_ID].tolist() == ["p1", "p2", "p3"]
+
+
+def test_a_replay_of_a_trial_with_no_fixations_on_any_screen_is_refused():
+    words, fixations = make_multipart_synthetic_data()
+    other = words.assign(trial_id="words_only")
+    words = pd.concat([words, other], ignore_index=True)
+    with pytest.warns(UserWarning):
+        words, fixations = api.load_scanpath_data(words, fixations, names="canonical")
+    with pytest.raises(ValueError, match="no fixations to replay"):
+        api.render_parent_trial(
+            words, fixations, "synthetic", "words_only", animate=True
+        )

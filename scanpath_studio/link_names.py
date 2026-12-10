@@ -41,6 +41,8 @@ _NOT_GLOBAL = {
     "playback_speed": "single_playback_speed",
     # The trial summary above the plot is view chrome: Reset keeps it.
     "show_chips": "single_show_chips",
+    # So is the data panel beside it: closed, or the table it shows.
+    "data_panel": "single_data_panel",
     # A window belongs to its reading, so the recovery cache leaves it out.
     "fix_index_range": "single_fix_range",
     "fix_index_range_b": "single_compare_fix_range",

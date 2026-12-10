@@ -88,6 +88,7 @@ from .figure_style import (
     compare_palette_color,
 )
 from .illustration import MANUAL_LABEL_REASON
+from .measures import has_durations
 from .multipart import SCREEN_ID
 from .styles import APP_THEME
 
@@ -1728,23 +1729,31 @@ def _compute_marker_sizes(
     other fixations drawn beside it. ``"relative"`` is linear between this
     set's own shortest and longest durations, which is why it is only
     comparable within one figure.
+
+    A fixation with no duration (a scanpath that has none) gets the middle
+    size: it is neither short nor long.
     """
-    durations = pd.to_numeric(durations, errors="coerce").fillna(0)
+    read = pd.to_numeric(pd.Series(durations), errors="coerce")
+    unknown = read.isna().to_numpy()
+    filled = read.fillna(0)
     min_size, max_size = size_range
+    middle = (min_size + max_size) / 2
+    if unknown.all():
+        return np.full(len(filled), middle, dtype=float)
     if scale == "relative":
-        d_min, d_max = relative_bounds or (
-            float(durations.min()),
-            float(durations.max()),
-        )
+        known = filled[~unknown]
+        d_min, d_max = relative_bounds or (float(known.min()), float(known.max()))
         if d_max - d_min > 0:
-            return np.interp(durations, (d_min, d_max), (min_size, max_size))
-        return np.full(len(durations), (min_size + max_size) / 2)
+            sizes = np.interp(filled, (d_min, d_max), (min_size, max_size))
+        else:
+            sizes = np.full(len(filled), middle, dtype=float)
+        return np.where(unknown, middle, sizes)
     transform = _scale_transform(scale)
     lo, hi = _duration_bounds(duration_range)
-    clipped = np.clip(durations.to_numpy(dtype=float), lo, hi)
+    clipped = np.clip(filled.to_numpy(dtype=float), lo, hi)
     f_lo, f_hi = float(transform(lo)), float(transform(hi))
     frac = (transform(clipped) - f_lo) / (f_hi - f_lo)
-    return min_size + frac * (max_size - min_size)
+    return np.where(unknown, middle, min_size + frac * (max_size - min_size))
 
 
 def _settings_size_scale(settings: FigureSettings) -> dict:
@@ -1768,7 +1777,7 @@ def _comparison_duration_scale(
         fix = track.shown_fixations
         if fix.empty:
             continue
-        durations.append(pd.to_numeric(fix["duration_ms"], errors="coerce").fillna(0))
+        durations.append(pd.to_numeric(fix["duration_ms"], errors="coerce").dropna())
     if durations:
         series = pd.concat(durations, ignore_index=True)
         if not series.empty:
@@ -3878,6 +3887,9 @@ def _word_label_traces(
                 color=label_color,
                 size=font_px,
                 family=font_family,
+                # The weight each word declares it was drawn in, so a bold
+                # stimulus line (OneStop's title) is labelled in bold too.
+                weight=word_font_weights(words),
                 lineposition=np.where(underline, "under", "none").tolist()
                 if underline is not None
                 else None,
@@ -3895,6 +3907,29 @@ def _word_label_traces(
         **drawn,
     )
     return [*traces, trace]
+
+
+#: A weight given by name, as CSS spells it.
+_NAMED_FONT_WEIGHTS = {"normal": 400, "bold": 700}
+
+
+def word_font_weights(words: pd.DataFrame) -> list[int] | None:
+    """Each word's declared font weight (``stimulus_font_weight``), as Plotly's
+    ``textfont.weight`` takes it, or ``None`` when no word declares one.
+
+    A number is a CSS weight, held to 1–1000; ``"normal"`` and ``"bold"`` are
+    400 and 700. A word with a blank or unreadable value is regular (400):
+    Plotly's per-word weights take no blank."""
+    if words.empty or "stimulus_font_weight" not in words.columns:
+        return None
+    raw = words["stimulus_font_weight"]
+    text = raw.astype(str).str.strip().str.casefold()
+    named = text.map(_NAMED_FONT_WEIGHTS)
+    numeric = pd.to_numeric(raw, errors="coerce").clip(1, 1000).round()
+    weights = numeric.where(numeric.notna(), named)
+    if weights.isna().all():
+        return None
+    return [int(w) for w in weights.fillna(_NAMED_FONT_WEIGHTS["normal"])]
 
 
 def _marked_words(words: pd.DataFrame, settings: FigureSettings) -> np.ndarray | None:
@@ -6166,20 +6201,22 @@ def _scanpath_anim_specs(
     does: the duration scale stays shared — one duration is one *fraction* of
     the range on either side — and each side maps that fraction onto its own.
     """
-    from .measures import fixation_clock
+    from .measures import fixation_clock, paced_durations
 
     if size_ranges is None:
         size_ranges = [marker_size_range] * len(entries)
     specs = []
+    recorded: list[pd.Series] = []
     for side, ((fix_df, color, label), size_range) in enumerate(
         zip(entries, size_ranges)
     ):
         if fix_df is None or fix_df.empty:
             continue
         ordered = fix_df.sort_values("timestamp_ms").reset_index(drop=True)
-        dur = pd.to_numeric(ordered["duration_ms"], errors="coerce").fillna(0)
         # The replay and the reading summary use the same onset provenance.
         onsets, recorded_clock = fixation_clock(ordered)
+        dur = paced_durations(ordered)
+        recorded.append(pd.to_numeric(ordered["duration_ms"], errors="coerce"))
         specs.append(
             dict(
                 side=side,
@@ -6198,7 +6235,7 @@ def _scanpath_anim_specs(
         # own scanpath's range — identical to sizing the combined durations in
         # one range whenever the two ranges agree.
         fractions = _compute_marker_sizes(
-            pd.concat([s["dur"] for s in specs], ignore_index=True),
+            pd.concat(recorded, ignore_index=True),
             (0.0, 1.0),
             scale,
             duration_range,
@@ -9336,6 +9373,22 @@ def _resolve_figure_settings(
     return FigureSettings.from_mapping(settings, **dict(overrides))
 
 
+def _counted_when_untimed(
+    settings: FigureSettings, fixations: pd.DataFrame | None
+) -> FigureSettings:
+    """``settings`` with the heatmap counting fixations when they have no
+    durations to add up: a dwell-time heatmap of no durations is blank."""
+    placed = fixations is not None and not fixations.empty
+    if (
+        placed
+        and settings.heatmap_metric == "duration_ms"
+        and not has_durations(fixations)
+    ):
+        # A range pinned on a timed reading is in ms, not in fixations.
+        return replace(settings, heatmap_metric="counts", heatmap_range=None)
+    return settings
+
+
 def make_scanpath_figure(
     words: pd.DataFrame,
     fixations: pd.DataFrame,
@@ -9352,6 +9405,7 @@ def make_scanpath_figure(
     """
     resolved = _resolve_figure_settings(settings, overrides)
     resolved = _with_stimulus_pages(resolved, (words, fixations))
+    resolved = _counted_when_untimed(resolved, fixations)
     fields_xy = (resolved.x_field, resolved.y_field)
     words = _finite_for_plotting(words, drop_on=_WORD_BOX_COLUMNS)
     if resolved.redact_text:
@@ -9769,6 +9823,10 @@ def make_comparison_figure(
     _require_one_screen_per_reading(words, fixations, trials)
     resolved = _resolve_figure_settings(settings, overrides)
     resolved = replace(resolved, layout=str(parse_field("layout", resolved.layout)))
+    # Both readings share one heatmap scale: if either has no durations, both
+    # count fixations (a model's prediction beside a human reading).
+    for reading in (trial_a, trial_b):
+        resolved = _counted_when_untimed(resolved, _reading_rows(fixations, reading))
     if resolved.show_stimulus_image and (resolved.x_field, resolved.y_field) == (
         "x",
         "y",
@@ -9836,7 +9894,9 @@ def _maybe_add_duration_key(
     fixed scale and the caller asked for it (``duration_size_legend``)."""
     if not settings.duration_size_legend or settings.marker_size_scale == "relative":
         return
-    if not any(f is not None and not f.empty for f in fixation_frames):
+    # A key needs a fixation with a duration: without any, every marker is
+    # the middle size and the key would claim a scale nothing is drawn on.
+    if not any(has_durations(f) for f in fixation_frames):
         return
     _add_duration_size_key(
         fig,

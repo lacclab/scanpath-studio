@@ -2414,9 +2414,9 @@ def test_multipleye_uploads_stimulus_without_aoi():
     )
     assert "Lit_Demo_1" in set(words["text_id"])  # has boxes
     assert "Arg_Other_2" not in set(words["text_id"])  # no AOI → no boxes, no raise
-    # Screens are part of the identity, and multipart forbids a
-    # screen present in one report and absent from the other — so a stimulus with
-    # no uploaded AOI loses its fixations (loudly) instead of crashing the load.
+    # Screens are part of the identity, and multipart refuses fixations on a
+    # screen with no word boxes — so a stimulus with no uploaded AOI loses its
+    # fixations (loudly) instead of crashing the load.
     assert set(fixations["text_id"]) == {"Lit_Demo_1"}
 
 

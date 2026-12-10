@@ -897,7 +897,7 @@ class TestUnreadableNumbers:
                     named += 1
                 else:
                     assert (name, holds) == (field.key, "")
-        assert named == 20
+        assert named == 22
 
     def test_values_that_cannot_be_right_are_said_at_import(self):
         raw = self._fixations(
@@ -2067,7 +2067,7 @@ class TestFrameFingerprint:
         words = pd.DataFrame()
 
         def total(frame):
-            summary = tabs._c_trial_summary(
+            _, summary = tabs._c_summary_tables(
                 words, frame, frame_fingerprint(words), frame_fingerprint(frame)
             )
             return summary.filter(like="reading_time").iloc[0, 0]

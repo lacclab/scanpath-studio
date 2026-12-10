@@ -34,6 +34,7 @@ from scanpath_studio import (
     chart_axes,
     corpus_navigation,
     corpus_overview,
+    data_panel,
     dataset_credit,
     dialogs,
     loading,
@@ -69,7 +70,6 @@ from scanpath_studio.aggregation import (
     per_reader_word_measure,
     progressive_regressive_counts,
     reader_means,
-    reader_summary,
     reader_summary_table,
     reader_vs_cohort_values,
     reading_word_contributions,
@@ -283,7 +283,13 @@ from scanpath_studio.data import (
     vouch_for_frames,
     with_onset_provenance,
 )
-from scanpath_studio.data_fields import ALTERNATIVES, BROUGHT_MEASURES, FIELD, TableKind
+from scanpath_studio.data_fields import (
+    ALTERNATIVES,
+    BROUGHT_MEASURES,
+    FIELD,
+    TableKind,
+    column_fields,
+)
 from scanpath_studio.data_source import (
     COMPARE_SOURCE_KEY,
     COMPARE_SOURCE_RESOLVED_KEY,
@@ -375,10 +381,13 @@ from scanpath_studio.illustration import illustration_reasons, resolve_label_rea
 from scanpath_studio.multipart import (
     SCREEN_ID,
     SCREEN_INDEX,
+    ScreensWithoutFixationsWarning,
     extract_part,
     has_screen_identity,
     screen_canvas_size,
     screen_rows,
+    screens_without_fixations,
+    screens_without_fixations_notice,
 )
 from scanpath_studio.plot_navigation import detail_section
 from scanpath_studio.plots import (
@@ -4340,9 +4349,11 @@ def _span_fixated_note(
     n = int(mask.sum())
     if n == 0:
         return ' <span style="color:#dc3545;">— not fixated</span>'
-    dwell = float(pd.to_numeric(trial_fixations.loc[mask, "duration_ms"]).sum())
-    fixed = plural(n, "fixation")
-    return f' <span style="color:#198754;">— {fixed}, {dwell:.0f} ms</span>'
+    dwell = float(
+        pd.to_numeric(trial_fixations.loc[mask, "duration_ms"]).sum(min_count=1)
+    )
+    fixed = plural(n, "fixation") + (f", {dwell:.0f} ms" if pd.notna(dwell) else "")
+    return f' <span style="color:#198754;">— {fixed}</span>'
 
 
 def _render_paragraph_panel(
@@ -4643,7 +4654,7 @@ def _summary_rows(
         )
     )
     rows = []
-    if recorded_dwell or has_fixations:
+    if (recorded_dwell or has_fixations) and pd.notna(stats["total_reading_time_s"]):
         rows.append(
             {
                 "Field": SUMMARY_CHIP_FIELDS["@reading_time_s"],
@@ -6865,6 +6876,7 @@ def render_single_trial_tab(
             _render_pool_filters(box, words_all, fixations_all, raw_gaze_all)
             # After the filters, so the dot reflects this run's edits.
             funnel.html(_funnel_state_css(has_active_trial_filters()))
+            data_panel.render_toggle(host)
             # The chips' menu closes A's cluster (◀ ▶ ⇅ 🔎 ✏️), so the chip
             # table below has the plot's whole width, and hiding it
             # leaves no row behind. Drawn here, before the table reads
@@ -6929,13 +6941,27 @@ def render_single_trial_tab(
         chips_slot = ui_mode.advanced_only(st, ui_mode.TRIAL_CHIPS).container(
             key="tour_grp_chips"
         )
-        # Notes about the figure that come *before* it sit above the
-        # stage, so the figure is always the stage's second child and a figure
-        # already on screen stays put while the next one is built.
-        plot_notes_slot = st.container()
-        plot_slot = st.container(key="tour_grp_plot")
-        # The stage's first child: the size box + loading card (styles.py).
-        plot_loading_slot = plot_slot.empty()
+        # The data panel, when open, takes a column left of the figure; the
+        # subtabs below keep the plot column's whole width.
+        data_panel_slot = None
+        figure_area: Any = st.container(key="scanpath_figure_area")
+        if data_panel.panel_table() is not None:
+            panel_col, figure_col = figure_area.columns(
+                [1.35, 2.65], gap="small", vertical_alignment="top"
+            )
+            # Filled once the reading is resolved. A plain container, not an
+            # `st.empty`: a placeholder drawn first would replace the panel on
+            # every rerun, remounting the table (losing its scroll) and the link.
+            data_panel_slot = panel_col.container(key="data_panel")
+            figure_area = figure_col
+        with figure_area:
+            # Notes about the figure that come *before* it sit above the
+            # stage, so the figure is always the stage's second child and a
+            # figure already on screen stays put while the next one is built.
+            plot_notes_slot = st.container()
+            plot_slot = st.container(key="tour_grp_plot")
+            # The stage's first child: the size box + loading card (styles.py).
+            plot_loading_slot = plot_slot.empty()
 
         # Keep the panels immediately below the plot even when the controls
         # extend farther down the right side.
@@ -8738,6 +8764,27 @@ def render_single_trial_tab(
             ):
                 st.caption(note)
 
+    if data_panel_slot is not None:
+        linkable = mode is Mode.STATIC
+        data_panel.render_panel(
+            data_panel_slot,
+            trial_words,
+            plot_fixations if linkable else fig_fixations,
+            data_panel.FigureLink(
+                plot_id=_true_scale_plot_id("single") if linkable else None,
+                spatial=fields == ("x", "y"),
+                note="The table is linked to the figure in the static view, "
+                "without Animate or Compare.",
+            ),
+            (
+                st.session_state.get("data_source_choice"),
+                selected_participant,
+                selected_trial,
+                selected_screen,
+                fix_range if windowed else None,
+            ),
+        )
+
     # Per-trial panels sit directly BELOW the plot, in the next row's left
     # column. The chips above the plot carry the trial's identity, conditions
     # and summary stats (configurable via the ✏️ chip editor).
@@ -9962,15 +10009,43 @@ def _c_word_rate(
     )
 
 
-@st.cache_data(show_spinner=False)
-def _c_cohort_summary(_words, _fix, fwkey, ffkey):
-    return reader_summary_table(_words, _fix)
+@st.cache_data(show_spinner=False, max_entries=8)
+def _c_summary_tables(
+    _words: pd.DataFrame, _fix: pd.DataFrame, fwkey: object, ffkey: object
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """``(participant summary, trial summary)`` of a pool, built as the Data
+    page's, the Export bundle's and ``analyze``'s are
+    (`aggregation.summary_inputs`), so a summary has its computed skip and
+    regression rates whether or not the words brought them.
+
+    Only the two tables are kept, a pool's worth of rows each: the measured
+    words and fixations they are built from stay out of every cache
+    (``cache_measures=False``), since a corpus' worth of them per pool would
+    fill memory."""
+    from scanpath_studio.aggregation import summary_inputs
+
+    progress.report()  # A miss: real work, so the gated card may show.
+    del fwkey, ffkey  # the cache's key for the two frames, not read
+    measured, analysis_fixations = summary_inputs(_words, _fix, cache_measures=False)
+    trials = trial_summary_table(measured, analysis_fixations)
+    cohort = reader_summary_table(measured, analysis_fixations, trial_summary=trials)
+    return cohort, trials
+
+
+def _corpus_summary_tables(
+    words: pd.DataFrame, fixations: pd.DataFrame, *, key: str
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """`_c_summary_tables` of a pool, from the words and fixations as loaded
+    (so every subtab shares one cache entry), under a card that shows only
+    while a new pool's measures are being worked out."""
+    keys = frame_fingerprint(words), frame_fingerprint(fixations)
+    with loading.card(
+        st.empty(), key=key, title="Summarizing the readings", reveal_on_work=True
+    ):
+        return _c_summary_tables(words, fixations, *keys)
 
 
 # Per participant's views, each over one participant's rows of the pool.
-@st.cache_data(show_spinner=False, max_entries=32)
-def _c_reader_summary(_words, _fix, fwkey, ffkey, pid):
-    return reader_summary(_words, _fix, pid)
 
 
 @st.cache_data(show_spinner=False, max_entries=32)
@@ -9996,11 +10071,6 @@ def _c_landing_positions(_words, _fix, fwkey, ffkey, pid):
 @st.cache_data(show_spinner=False, max_entries=32)
 def _c_participant_rows(_frame, fkey, pid):
     return _frame[_frame["participant_id"].astype(str) == str(pid)]
-
-
-@st.cache_data(show_spinner=False)
-def _c_trial_summary(_words, _fix, fwkey, ffkey):
-    return trial_summary_table(_words, _fix)
 
 
 @st.cache_data(show_spinner=False, max_entries=4)
@@ -11563,13 +11633,25 @@ def _render_overview(ctx: CorpusContext) -> None:
     )
 
 
-@st.cache_data(show_spinner="Computing sentence measures…", show_time=True)
+@st.cache_data(
+    show_spinner="Computing sentence measures…", show_time=True, max_entries=4
+)
 def _c_sentence_measures(_words, _fix, fwkey, ffkey):
+    from scanpath_studio.aggregation import summary_inputs
     from scanpath_studio.preprocessing import sentence_measures
 
     # Derived from the fixations, not the supplied word measures — why the
-    # subtab is behind the experimental flag.
-    return sentence_measures(_words, _fix)
+    # subtab is behind the experimental flag. The inputs stay out of every
+    # cache, as in `_c_summary_tables`.
+    progress.report()  # A miss: real work.
+    del fwkey, ffkey  # the cache's key for the two frames, not read
+    measured, analysis_fixations = summary_inputs(_words, _fix, cache_measures=False)
+    # `summary_inputs` numbers the runs unless it passed a table through.
+    return sentence_measures(
+        measured,
+        analysis_fixations,
+        runs_numbered=not (_words.empty or _fix.empty),
+    )
 
 
 #: Per sentence's measures, in picker order, with what each one says and its
@@ -12670,10 +12752,21 @@ def _render_reader_comparison(r: _ReaderScope) -> None:
 
 def _render_reading_summary(r: _ReaderScope) -> None:
     """Reading summary: this participant's headline numbers, ranked among the others."""
-    words, fix_e, pid = r.ctx.words, r.fixations, r.pid
-    keys = frame_fingerprint(words), frame_fingerprint(fix_e)
-    summary = _c_reader_summary(words, fix_e, *keys, pid)
-    cohort = _c_cohort_summary(words, fix_e, *keys)
+    pid = r.pid
+    cohort, trials = _corpus_summary_tables(
+        r.ctx.words, r.ctx.fixations, key="corpus_reader_summary"
+    )
+    # This participant's headline is their row of the table it is ranked in.
+    row = cohort[cohort["participant_id"].astype(str) == str(pid)]
+    summary = (
+        {
+            k: v
+            for k, v in row.iloc[0].items()
+            if not (pd.api.types.is_scalar(v) and pd.isna(v))
+        }
+        if not row.empty
+        else {}
+    )
     speed_estimated = summary.get("reading_time_source") == READING_TIME_ESTIMATED
     if speed_estimated:
         st.caption(
@@ -12720,7 +12813,6 @@ def _render_reading_summary(r: _ReaderScope) -> None:
         "lower value for that measure. The count includes only participants "
         "with a value; no percentile is shown when none are available."
     )
-    trials = _c_trial_summary(words, fix_e, *keys)
     trials = trials[trials["participant_id"].astype(str) == str(pid)]
     with st.expander("Summary tables", expanded=False):
         reader_table, trial_table = st.tabs(["Participant", "Trials"])
@@ -12939,6 +13031,9 @@ class _GroupScope:
     fixations: pd.DataFrame
     n_readers: int
     n_fixations: int
+    #: The group's fixations before the app's measures are derived from them,
+    #: which the summary tables derive their own way (`_c_summary_tables`).
+    fixations_as_loaded: pd.DataFrame
 
     def recipe(self, **choices: Any) -> dict[str, Any]:
         """A table's recipe: the view, the group, ``choices`` and its counts."""
@@ -13060,12 +13155,12 @@ def _render_group_word_profile(g: _GroupScope) -> None:
 def _render_group_summary_table(g: _GroupScope) -> None:
     """Participant summary table: the group's participants and trials, one
     summary row each."""
-    keys = (frame_fingerprint(g.words), frame_fingerprint(g.fixations))
-    table = _c_cohort_summary(g.words, g.fixations, *keys)
+    table, trials = _corpus_summary_tables(
+        g.words, g.fixations_as_loaded, key="corpus_group_summary"
+    )
     if table.empty:
         st.info("No per-participant summaries for this group.")
         return
-    trials = _c_trial_summary(g.words, g.fixations, *keys)
     tables = (
         (table, "group_reader_summaries.csv", "dl_pgrp16"),
         (trials, "group_trial_summaries.csv", "dl_pgrp16_trials"),
@@ -13179,6 +13274,7 @@ def render_per_group_tab(ctx: CorpusContext, toolbar: Any = None) -> None:
             fix_g,
             n_readers,
             n_fix,
+            fix_in,
         )
     )
 
@@ -16082,6 +16178,8 @@ _FIX_REMAP_CANON = {
     "fixation_id": "fixation_id",
     "text_id": "text_id",
     "word_id": "word_id",
+    "landing_letter": "landing_letter",
+    "landing_offset": "landing_offset_px",
 }
 _RAW_GAZE_REMAP_CANON = {
     "participant": "participant_id",
@@ -16182,9 +16280,10 @@ def _remap_proposed(schema: dict | None, frame_columns, canon: dict) -> dict:
     return proposed
 
 
-#: What a ✅ Save changes' stimulus join warned about (some readings
-#: found no word boxes), shown under the success line on the screen the save
-#: returns to. Not a `_remap_*` key: those are cleared when the save ends.
+#: What a ✅ Save changes warned about (some readings found no word boxes,
+#: or some screens have word boxes but no fixations), shown under the success
+#: line on the screen the save returns to. Not a `_remap_*` key: those are
+#: cleared when the save ends.
 STIMULUS_JOIN_NOTICE_KEY = "_stimulus_join_notice"
 
 
@@ -16196,7 +16295,8 @@ def _harmonize_noting_join(
     fixations: pd.DataFrame,
     rewrites: list | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """``harmonize_frames``, keeping its ``StimulusJoinWarning`` for the page
+    """``harmonize_frames``, keeping its ``StimulusJoinWarning`` and
+    ``ScreensWithoutFixationsWarning`` for the page
     (`_noting_join`). The columns whose values it changed (``data.Rewrite``)
     go into ``rewrites``."""
     words, fixations, _join, changed = _noting_join(
@@ -16208,7 +16308,8 @@ def _harmonize_noting_join(
 
 
 def _noting_join(build: Callable[[], _Built]) -> _Built:
-    """``build()``, keeping a ``StimulusJoinWarning`` it raises for the page.
+    """``build()``, keeping a ``StimulusJoinWarning`` or
+    ``ScreensWithoutFixationsWarning`` it raises for the page.
 
     ✅ Save changes reruns as soon as it saves, so a warning would only reach
     the server's terminal; this parks its text under
@@ -16219,7 +16320,9 @@ def _noting_join(build: Callable[[], _Built]) -> _Built:
         result = build()
     notices = []
     for record in caught:
-        if issubclass(record.category, StimulusJoinWarning):
+        if issubclass(
+            record.category, (StimulusJoinWarning, ScreensWithoutFixationsWarning)
+        ):
             notices.append(str(record.message))
         else:
             warnings.warn_explicit(
@@ -16729,10 +16832,15 @@ def _converted_entry(
             _DATASET_PROBLEM: [mapping_failure_problem(exc)]
         }
         return None
+    # Said again from the result, for a conversion the preview made: its
+    # warnings went by then, when nothing was being saved.
+    notices = []
     if result.join is not None and result.join.needs_warning:
-        # Said again for a conversion the preview made: its warning went by
-        # then, when nothing was being saved.
-        st.session_state[STIMULUS_JOIN_NOTICE_KEY] = [result.join.describe()]
+        notices.append(result.join.describe())
+    if missing := screens_without_fixations(result.words, result.fixations):
+        notices.append(screens_without_fixations_notice(missing))
+    if notices:
+        st.session_state[STIMULUS_JOIN_NOTICE_KEY] = notices
     if "raw_gaze" in added and (
         problem := raw_gaze_identity_problem(
             result.raw_gaze, {"words": result.words, "fixations": result.fixations}
@@ -17914,12 +18022,6 @@ def _metadata_census_rows(
 _PREVIEW_CENSUS_KEY = "_remap_preview_census"
 
 
-def remap_reading_changes(frames, pending, annotations) -> pd.DataFrame:
-    """Distinct current and proposed reading keys of stored frames, including
-    merges, splits and unmatched notes (`reading_changes`)."""
-    return reading_changes(_reading_pairs(frames, pending), annotations)
-
-
 def _reading_pairs(frames: dict, pending: dict) -> pd.DataFrame:
     """Each stored frame's reading keys now and under the pending mapping, row
     by row — ``old_``/``new_`` participant and trial — once per pair."""
@@ -18399,7 +18501,12 @@ def _with_gaze_as_stored(entry: dict, stored: dict) -> dict:
     edit maps as saved, which is not read again (`_converted_copy`): the
     columns it left out, and those of its mapping derived from text."""
     mapping = (stored.get("schemas") or {}).get("raw_gaze") or {}
-    mapped = {str(c) for v in mapping.values() if v for c in trial_mapping_columns(v)}
+    mapped = {
+        str(c)
+        for v in column_fields(mapping).values()
+        if v
+        for c in trial_mapping_columns(v)
+    }
     derived = (stored.get("source_recipe") or {}).get("derived") or []
     recipe = entry["source_recipe"]
     return {

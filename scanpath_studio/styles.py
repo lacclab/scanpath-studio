@@ -368,6 +368,11 @@ def get_app_css() -> str:
         white-space: nowrap;
     }
     .sps-ds-gap { opacity: 0.6; font-size: 0.85rem; }
+    /* A blank count says why on hover: its word, not the whole cell, takes
+       the pointer, so a click beside it still opens the row. A touch screen
+       shows no hover title, so there a tap on it opens the row as well. */
+    .sps-ds-why { pointer-events: auto; cursor: help; }
+    @media (hover: none) { .sps-ds-why { pointer-events: none; cursor: auto; } }
     .sps-ds-status { white-space: nowrap; font-size: 0.9rem; }
     /* Header labels are sort buttons; keep them quiet and on one line. */
     .st-key-dsrow_head button {

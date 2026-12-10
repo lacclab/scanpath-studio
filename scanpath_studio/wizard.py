@@ -139,6 +139,11 @@ from .figure_style import DEFAULT_LINE_SPACING, FONT_FAMILY
 from .icons import ICONS, spoken
 from .menu import view_label
 from .metadata_editor import commit_deferred_metadata, render_metadata_section
+from .multipart import (
+    Part,
+    screens_without_fixations,
+    screens_without_fixations_notice,
+)
 from .persistence import is_loopback_url, persistence_enabled
 from .settings_document import SETTINGS_FILE
 from .source_tables import (
@@ -1107,6 +1112,20 @@ def _readers_do_not_line_up(words: pd.DataFrame, fixations: pd.DataFrame) -> boo
 
     key = (frame_fingerprint(words), frame_fingerprint(fixations))
     return frame_cache("wizard_readers_line_up", key, check)
+
+
+def _screens_without_fixations(
+    words: pd.DataFrame, fixations: pd.DataFrame
+) -> list[Part]:
+    """`multipart.screens_without_fixations` for the normalized pair, read once
+    per pair — the load's own warning fires only on a cache miss, and reaches
+    only the terminal."""
+    key = (frame_fingerprint(words), frame_fingerprint(fixations))
+    return frame_cache(
+        "wizard_screens_without_fixations",
+        key,
+        lambda: screens_without_fixations(words, fixations),
+    )
 
 
 def _text_word_id_issues(words: pd.DataFrame, fixations: pd.DataFrame) -> list[str]:
@@ -4153,6 +4172,7 @@ MAP_LINES = {
         ("trial", "participant", "text_id", "screen_id"),
         ("x", "y", "word_id"),
         ("timestamp", "duration", "fixation_id"),
+        ("landing_letter", "landing_offset"),
     ),
     "words": (
         ("trial", "participant", "text_id", "screen_id"),
@@ -4624,7 +4644,16 @@ _SHARED_IDS = (
 #: format radio plus four coordinate selects that lay themselves out on a line
 #: of their own.
 _OWN_FIELDS = {
-    TableKind.FIXATIONS: ("word_id", "fixation_id", "x", "y", "timestamp", "duration"),
+    TableKind.FIXATIONS: (
+        "word_id",
+        "fixation_id",
+        "x",
+        "y",
+        "timestamp",
+        "duration",
+        "landing_letter",
+        "landing_offset",
+    ),
     TableKind.WORDS: ("word_id", "text", "line", "box"),
 }
 
@@ -5360,6 +5389,12 @@ def _render_data_setup(active: bool) -> _UploadResult:
         if both:
             for line in _text_word_id_issues(words_norm, fixations_norm):
                 s6.warning(f"{ICONS['warning']} {line}")
+            # A screen with word boxes but no fixations loads (a gap in the
+            # recording), so it is said here rather than blocking ✅ Add dataset.
+            if missing := _screens_without_fixations(words_norm, fixations_norm):
+                s6.warning(
+                    f"{ICONS['warning']} {screens_without_fixations_notice(missing)}"
+                )
 
     # A Words table with no Participant ID is shared by the readings
     # of its texts, so say which key attached it — the trial ID or the Text

@@ -44,6 +44,7 @@ def branch_head(repo: str, branch: str) -> str:
         capture_output=True,
         text=True,
         check=True,
+        timeout=60,
     ).stdout.split()
     if not out:
         raise SystemExit(f"no branch {branch!r} on {repo}")
@@ -82,11 +83,11 @@ def read_marker(page: Page, app_url: str) -> str:
             ".getPropertyValue('--sps-commit') !== ''",
             timeout=60_000,
         )
+        value = page.evaluate(
+            "getComputedStyle(document.documentElement).getPropertyValue('--sps-commit')"
+        )
     except PlaywrightError:
         return ""
-    value = page.evaluate(
-        "getComputedStyle(document.documentElement).getPropertyValue('--sps-commit')"
-    )
     return str(value).strip().strip('"')
 
 
@@ -96,13 +97,13 @@ def fixations_drawn(page: Page) -> int:
     The figure is drawn into a same-origin frame (``srcdoc``); its fixations
     are the points of its Plotly scatter traces. ``0`` when none appear.
     """
-    from playwright.sync_api import TimeoutError as PlaywrightTimeout
+    from playwright.sync_api import Error as PlaywrightError
 
     try:
         handle = page.wait_for_function(_COUNT_POINTS, timeout=120_000)
-    except PlaywrightTimeout:
+        return int(handle.json_value())
+    except PlaywrightError:
         return 0
-    return int(handle.json_value())
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -135,7 +136,11 @@ def _current_head(repo: str, branch: str, expected: str) -> str:
     """The branch's head, or ``expected`` when ``git ls-remote`` fails for now."""
     try:
         return branch_head(repo, branch)
-    except (subprocess.CalledProcessError, SystemExit) as exc:
+    except (
+        subprocess.CalledProcessError,
+        subprocess.TimeoutExpired,
+        SystemExit,
+    ) as exc:
         print(f"Could not read {branch}'s head ({exc}); assuming it has not moved.")
         return expected
 

@@ -88,7 +88,8 @@ def _run_check(monkeypatch, tmp_path, *, markers, heads, drawn=5, timeout=1000.0
 
     markers, heads = iter(markers), iter(heads)
     clock = [0.0]
-    monkeypatch.setattr(deploy_canary, "wake", lambda *_a: None)
+    woken = []
+    monkeypatch.setattr(deploy_canary, "wake", lambda *_a: woken.append(1))
     monkeypatch.setattr(deploy_canary, "read_marker", lambda *_a: next(markers))
     monkeypatch.setattr(deploy_canary, "branch_head", lambda *_a: next(heads))
     monkeypatch.setattr(deploy_canary, "fixations_drawn", lambda _p: drawn)
@@ -106,6 +107,7 @@ def _run_check(monkeypatch, tmp_path, *, markers, heads, drawn=5, timeout=1000.0
     )
     page = _Page()
     code = deploy_canary._check(page, args, FULL, "https://demo.test/~/+/", timeout)
+    _run_check.woken = len(woken)
     return code, page.shots
 
 
@@ -149,3 +151,10 @@ def test_a_failed_ls_remote_mid_wait_keeps_waiting(monkeypatch, tmp_path):
 
     monkeypatch.setattr(deploy_canary, "branch_head", flaky)
     assert deploy_canary._current_head("r", "dev", FULL) == FULL
+
+
+def test_an_awake_app_is_woken_only_once(monkeypatch, tmp_path):
+    _run_check(monkeypatch, tmp_path, markers=["aaaaaaa", FULL[:9]], heads=[FULL])
+    assert _run_check.woken == 1
+    _run_check(monkeypatch, tmp_path, markers=["", FULL[:9]], heads=[FULL])
+    assert _run_check.woken == 2

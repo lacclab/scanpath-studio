@@ -6249,6 +6249,58 @@ def _renumber_screens_like(
     return out
 
 
+def _interleave_screen_orders(
+    words: pd.DataFrame, fixations: pd.DataFrame
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Number both tables' screens in one order when neither mapped one.
+
+    The fixations' order is the reader's, so it leads. A screen only the words
+    list (one the recording missed) goes right after the screen the words list
+    before it, so a missed middle page stays in the middle rather than after
+    the reading's last screen. Rows with no Screen ID keep their number."""
+    part_key = [*PARENT_KEY, SCREEN_ID]
+    ref = (
+        fixations.loc[fixations[SCREEN_ID].notna(), [*part_key, SCREEN_INDEX]]
+        .drop_duplicates(part_key)
+        .rename(columns={SCREEN_INDEX: "_ref_index"})
+    )
+    ref["_ref_index"] = ref["_ref_index"].astype(float)
+    own = (
+        words.loc[words[SCREEN_ID].notna(), [*part_key, SCREEN_INDEX]]
+        .drop_duplicates(part_key)
+        .sort_values([*PARENT_KEY, SCREEN_INDEX], kind="stable")
+        .merge(ref, on=part_key, how="left")
+    )
+    if not own["_ref_index"].isna().any():
+        return _renumber_screens_like(words, fixations), fixations
+    # The last fixated screen before each one, in the words' own order; a
+    # missed screen sorts just after it, missed neighbours in their own order.
+    groups = [own[c] for c in PARENT_KEY]
+    before = own["_ref_index"].groupby(groups, dropna=False).ffill().fillna(0.0)
+    step = own["_ref_index"].isna().groupby(groups, dropna=False).cumsum()
+    own["_key"] = own["_ref_index"].fillna(before + step / (len(own) + 1))
+    keys = pd.concat(
+        [own[[*part_key, "_key"]], ref.rename(columns={"_ref_index": "_key"})]
+    ).drop_duplicates(part_key)
+    keys[SCREEN_INDEX] = (
+        keys.groupby(list(PARENT_KEY), dropna=False)["_key"]
+        .rank(method="dense")
+        .astype(int)
+    )
+    numbers = keys.set_index(part_key)[SCREEN_INDEX]
+
+    def renumbered(frame: pd.DataFrame) -> pd.DataFrame:
+        out = frame.copy()
+        index = pd.MultiIndex.from_frame(frame[part_key])
+        found = pd.Series(numbers.reindex(index).to_numpy(), index=frame.index)
+        out[SCREEN_INDEX] = found.where(found.notna(), frame[SCREEN_INDEX]).astype(
+            frame[SCREEN_INDEX].dtype
+        )
+        return out
+
+    return renumbered(words), renumbered(fixations)
+
+
 def _align_derived_screen_order(
     words: pd.DataFrame, fixations: pd.DataFrame
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -6262,7 +6314,9 @@ def _align_derived_screen_order(
     (`multipart.part_catalog`). So a derived order takes the other table's
     numbers, and when neither table mapped one, the fixations' order wins,
     since it is the reader's own. Two mapped orders are left as they are, so a
-    real disagreement is still refused."""
+    real disagreement is still refused. A screen only the derived table has
+    goes after the reading's last screen when the other table's order was
+    mapped, and between its neighbours when neither was."""
     if not (
         SCREEN_ID in words.columns
         and SCREEN_ID in fixations.columns
@@ -6272,6 +6326,8 @@ def _align_derived_screen_order(
         return words, fixations
     if words.empty or fixations.empty:
         return words, fixations
+    if _screen_order_derived(words) and _screen_order_derived(fixations):
+        return _interleave_screen_orders(words, fixations)
     if _screen_order_derived(words):
         return _renumber_screens_like(words, fixations), fixations
     if _screen_order_derived(fixations):

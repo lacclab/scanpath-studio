@@ -1161,8 +1161,8 @@ def _onestop_drop_unmatched_screens(
     """Keep only the screens both reports have, loudly.
 
     Several parts make each part a screen, and ``multipart.validate_matching_parts``
-    rejects a screen present in one report and absent from the other — which
-    the OSF release has: its *Answers* fixation report holds 31 fixations of
+    rejects fixations on a screen the interest-area report has no boxes for —
+    which the OSF release has: its *Answers* fixation report holds 31 fixations of
     ``l55_519``'s first reading of ``2_9_2_Ele`` that its interest-area report
     has no row for. One such gap would otherwise abort the whole load, as
     ``_multipleye_drop_screens_without_boxes`` already guards against for
@@ -2380,11 +2380,11 @@ def _multipleye_words_per_reader(
 
     The stimulus-level boxes are replicated onto the ``(reader, stimulus, page)``
     triples present in that reader's fixations — an **inner** join, so a page the
-    reader skipped never becomes an orphan screen for
-    ``multipart.validate_matching_parts`` to reject. That reader's pre-aggregated
-    reading measures merge on ``(participant, stimulus, page, word_idx)``
-    (``word_idx`` restarts per page, so page MUST be in the key). Question-screen
-    boxes are already per reader and are appended as they are."""
+    reader skipped never becomes a screen with boxes and no fixations. That
+    reader's pre-aggregated reading measures merge on
+    ``(participant, stimulus, page, word_idx)`` (``word_idx`` restarts per page,
+    so page MUST be in the key). Question-screen boxes are already per reader
+    and are appended as they are."""
     if stim_boxes.empty:
         words = stim_boxes
     else:
@@ -2480,8 +2480,8 @@ def _multipleye_drop_screens_without_boxes(
 ) -> pd.DataFrame:
     """Drop fixations on screens that have no word boxes, loudly.
 
-    ``multipart.validate_matching_parts`` rejects a screen present in one report
-    and absent from the other, so a screen we could not build boxes for (a
+    ``multipart.validate_matching_parts`` rejects fixations on a screen with no
+    word boxes, so a screen we could not build boxes for (a
     question screen whose layout version is unknown, a stimulus whose AOI file
     was not uploaded) must be dropped here rather than crashing the whole load
     inside ``data.harmonize_frames``."""

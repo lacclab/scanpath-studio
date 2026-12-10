@@ -523,6 +523,19 @@ def _logo_theme_css() -> str:
     )
 
 
+def build_marker_css(commit: str) -> str:
+    """A style-only `st.html` naming the build's commit as ``--sps-commit`` on
+    the page root, for the post-deploy canary to read. Nothing is drawn: a
+    style-only `st.html` goes to Streamlit's event container, not a block."""
+    safe = "".join(c for c in commit if c in "0123456789abcdef")
+    return f'<style>:root {{ --sps-commit: "{safe}"; }}</style>'
+
+
+def render_build_marker() -> None:
+    """Name the running build's commit in the page, every run (`build_marker_css`)."""
+    st.html(build_marker_css(build_info().commit))
+
+
 def render_app_logo() -> None:
     """Put the wordmark in the top-left of Streamlit's header.
 
@@ -9369,6 +9382,7 @@ def _run_app() -> None:
     # Before the nav — `st.logo` writes into the same header strip
     # `st.navigation` draws into, and has to be there when it renders.
     render_app_logo()
+    render_build_marker()
     # Active top-level view, resolved BEFORE `render_top_menu` so the wizard
     # hold-override below can land before that call rather than after it.
     active_view = render_nav()

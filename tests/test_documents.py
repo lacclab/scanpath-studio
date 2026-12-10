@@ -110,9 +110,13 @@ def test_the_document_is_copied_before_a_step_changes_it():
 
 def test_a_newer_document_is_refused_as_newer():
     strict = DocumentFormat(name="strict file", version=1, not_this="Not strict.")
-    with pytest.raises(DocumentError, match="newer version") as refused:
+    with pytest.raises(DocumentError) as refused:
         decode(strict, {"schema": 2})
     assert refused.value.newer
+    assert str(refused.value) == (
+        "This strict file is from a newer version of Scanpath Studio "
+        "(format 2; this one reads format 1). Update Scanpath Studio to open it."
+    )
 
 
 def test_a_format_with_an_older_note_refuses_an_older_document():
@@ -145,6 +149,21 @@ def test_missing_must_be_a_version_the_migrations_start_from():
         )
 
 
+def test_missing_may_be_the_current_version():
+    """A format that has always read an unversioned file as its current one
+    (the annotations file) reads it without a migration."""
+    current = DocumentFormat(
+        name="toy file", version=4, not_this="", migrations=(_step(3),), missing=4
+    )
+    assert decode(current, {"body": 1}) == {"body": 1, "schema": 4}
+
+
+def test_a_version_with_more_digits_than_python_reads_is_refused():
+    with pytest.raises(DocumentError) as refused:
+        version_of(TOY, {"schema": "9" * 5000})
+    assert str(refused.value) == "Not a toy file."
+
+
 def test_a_document_nested_too_deep_to_migrate_is_refused():
     """`json.loads` reads nesting deeper than a migration's copy can take: the
     reader refuses the file rather than raise `RecursionError` at its caller.
@@ -161,3 +180,12 @@ def test_the_envelope_comes_first_in_the_order_files_have_always_had():
     written = envelope(TOY, {"body": 1}, app="1.0")
     assert list(written) == ["kind", "schema", "app", "body"]
     assert written["app"] == {"name": "Scanpath Studio", "version": "1.0"}
+
+
+def test_a_body_that_supplies_the_header_is_refused_by_name():
+    """The error names every header key the body would overwrite, so the
+    writer's bug is found from the message alone."""
+    with pytest.raises(
+        ValueError, match=r"^toy file: the body supplies the header's kind, schema$"
+    ):
+        envelope(TOY, {"schema": 9, "kind": "other", "body": 1})

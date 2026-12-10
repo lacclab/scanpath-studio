@@ -513,3 +513,31 @@ exclude_also = [
     "if __name__ == .__main__.:",
     "@(abc\\.)?abstractmethod",
 ]
+
+[tool.mutmut]
+# A bounded mutation run over the parsers and geometry that decide what a
+# saved file, a link or a fixation means. Run by hand, not in CI: the command
+# and the functions it covers are in CONTRIBUTING.md -> *Mutation testing*.
+# `only_mutate` names whole files; the names given to `mutmut run` pick the
+# functions whose mutants run, and the test selection the files that test them.
+source_paths = ["scanpath_studio"]
+only_mutate = [
+    "scanpath_studio/documents.py",
+    "scanpath_studio/measures.py",
+    "scanpath_studio/data.py",
+    "scanpath_studio/settings_kinds.py",
+    "scanpath_studio/url_state.py",
+]
+also_copy = ["pytest.ini", "desktop", "streamlit_app.py"]
+pytest_add_cli_args = ["-p", "no:cacheprovider", "-q", "--no-header", "-o", "addopts="]
+pytest_add_cli_args_test_selection = [
+    "tests/test_documents.py",
+    "tests/test_measures.py",
+    "tests/test_word_box_geometry.py",
+    "tests/test_composite_ids.py",
+    "tests/test_properties.py",
+    "tests/test_parser_fuzz.py",
+    "tests/test_url_garbage.py",
+    "tests/test_widget_bounds.py",
+    "tests/test_text_word_ids.py",
+]

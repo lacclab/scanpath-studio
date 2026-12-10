@@ -80,6 +80,40 @@ uv run --python 3.12 --extra lint python scripts/lint_debt.py check --base origi
   Share, the CLI and the headless API (AGENTS.md → *Exposing a feature on every
   surface*).
 
+## Mutation testing
+
+Mutation testing changes the code one small edit at a time and reruns its
+tests. An edit no test notices shows a check the tests are missing. The
+`[tool.mutmut]` section of `pyproject.toml` limits it to these:
+
+- the versioned-file reader (`documents.py`);
+- the word and line assignment in `measures.py`;
+- `data.compose_id`;
+- the share-link and stored-setting readers in `settings_kinds.py` and
+  `url_state.py`.
+
+Run it by hand when you change one of them, not on every PR. Each function
+takes a few minutes:
+
+```bash
+uv run --python 3.12 --extra test --with mutmut mutmut run \
+  "scanpath_studio.documents.*" \
+  "scanpath_studio.measures.x_assign_fixations_to_words*" \
+  "scanpath_studio.measures.x_assign_fixation_lines*" \
+  "scanpath_studio.data.x_compose_id*" \
+  "scanpath_studio.url_state.x_parse_compare_value*" \
+  "scanpath_studio.settings_kinds.x__check_pair*"
+uv run --python 3.12 --extra test --with mutmut mutmut results
+uv run --python 3.12 --extra test --with mutmut mutmut show <mutant>
+```
+
+mutmut mutates whole files, and the names you pass pick which functions'
+mutants it runs. It works in `mutants/`, which is ignored by git.
+
+For each mutant that survives, either write the smallest test that would have
+caught it, or decide it changes nothing a caller can see. Examples are a
+`dtype=` the value already has, or an error message no one is shown.
+
 ## Working together
 
 - Work is tracked in [GitHub Issues](https://github.com/lacclab/scanpath-studio/issues)

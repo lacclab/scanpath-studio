@@ -2614,6 +2614,7 @@
 </ul>
 <h3 id="exec-18--changed">Changed<a class="headerlink" href="#exec-18--changed" title="Permanent link">&para;</a></h3>
 <ul>
+<li>A multipart dataset whose Words table has screens with no fixations (screens the recording missed) now loads, with a warning naming them, instead of being refused; those screens show their word boxes with no fixations.</li>
 <li>Compare's scanpath B lists every reading any of its tables has, as A does: a reading with words or raw gaze but no fixations is offered and drawn without a scanpath, B's raw gaze follows B's filters, <code>compare_scanpaths</code> and <code>render --compare-raw-gaze</code> accept such a B, and a replay whose B has nothing to replay shows A alone with a warning instead of raising. In <code>compare_scanpaths</code>, a table of B's dataset left out (<code>fixations_b</code> beside <code>words_b</code>) is now empty rather than A's, and <code>raw_gaze_b</code> alone makes B a samples-only dataset of its own rather than a reading of A's.</li>
 <li>The API and the render command now refuse an opacity outside 0–1 for every layer (word boxes, heatmap, raw gaze, stimulus image), not only for fixations and saccades.</li>
 <li>An export bundle's words table from a OneStop dataset gains a stimulus_font_weight column (700 on the Title screen, 400 elsewhere).</li>

@@ -7622,7 +7622,9 @@ Each figure's <code>screen_index</code> meta stays the screen's place in the tri
           –
           <div class="doc-md-description">
             <p><code>{screen_id: figure}</code> in the trial's order, ready to save as per-screen files.
-A single-screen trial gives <code>{"screen-1": figure}</code>.</p>
+A single-screen trial gives <code>{"screen-1": figure}</code>. With
+<code>animate=True</code>, a screen with no fixations to replay is left out,
+with a <code>UserWarning</code> naming it.</p>
           </div>
         </li>
     </ul>
@@ -7634,8 +7636,9 @@ A single-screen trial gives <code>{"screen-1": figure}</code>.</p>
               <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError">ValueError</a></code>
             –
           <div class="doc-md-description">
-            <p>A screen ID the trial does not have, or <code>screens</code> for a trial with
-no screens to choose from.</p>
+            <p>A screen ID the trial does not have, <code>screens</code> for a trial with
+no screens to choose from, a screen named in <code>screens</code> with no
+fixations to replay, or a replay of a trial no screen of which has any.</p>
           </div>
         </li>
     </ul>

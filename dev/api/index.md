@@ -930,11 +930,11 @@ Parameters:
 
 Returns:
 
-- `dict[str, Figure]` – {screen_id: figure} in the trial's order, ready to save as per-screen files. A single-screen trial gives {"screen-1": figure}.
+- `dict[str, Figure]` – {screen_id: figure} in the trial's order, ready to save as per-screen files. A single-screen trial gives {"screen-1": figure}. With animate=True, a screen with no fixations to replay is left out, with a UserWarning naming it.
 
 Raises:
 
-- `ValueError` – A screen ID the trial does not have, or screens for a trial with no screens to choose from.
+- `ValueError` – A screen ID the trial does not have, screens for a trial with no screens to choose from, a screen named in screens with no fixations to replay, or a replay of a trial no screen of which has any.
 
 ### plot_corpus_figure
 

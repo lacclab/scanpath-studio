@@ -110,9 +110,12 @@ def run_app() -> None:
     """One script run of the app, crash note included — every entry script calls this."""
     with guarded():
         from scanpath_studio.app import main
+        from scanpath_studio.debug_log import timed
 
         try:
-            main()
+            # The whole run's time, one line in the Debug panel's log.
+            with timed("rerun"):
+                main()
         except StopException:
             _finish_restore()
             raise

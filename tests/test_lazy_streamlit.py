@@ -57,3 +57,21 @@ def test_no_session_state_before_streamlit_is_imported(monkeypatch):
     monkeypatch.delitem(sys.modules, "streamlit", raising=False)
     with pytest.raises(RuntimeError):
         lazy_streamlit.session_state()
+
+
+def test_session_state_is_streamlits_once_it_is_imported():
+    import streamlit as st
+
+    assert lazy_streamlit.session_state() is st.session_state
+
+
+def test_inspecting_a_deferred_cache_imports_no_streamlit():
+    code = (
+        "import inspect, sys, scanpath_studio.data as d; "
+        "inspect.signature(d.raw_gaze_trial_keys); hasattr(d.raw_gaze_trial_keys, '__wrapped__'); "
+        "print('streamlit' in sys.modules)"
+    )
+    out = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    )
+    assert out.stdout.strip() == "False"

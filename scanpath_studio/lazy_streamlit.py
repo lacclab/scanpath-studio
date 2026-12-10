@@ -8,9 +8,10 @@ function's first *call*, so importing the module costs nothing; once built,
 the function is exactly ``st.cache_data(**options)(func)`` — the same hashing,
 the same ``.clear()``, and the same entry in ``st.cache_data.clear()``.
 
-:func:`session_state` is ``st.session_state`` when Streamlit has been imported,
-and raises :class:`RuntimeError` otherwise: nothing has started a script run,
-so there is no session to read. Callers already treat that as "no runtime".
+:func:`session_state` is ``st.session_state`` once anything has imported
+Streamlit, script run or not (the API and CLI get a working one), and raises
+:class:`RuntimeError` only while Streamlit was never imported. Callers already
+treat that as "no runtime".
 """
 
 from __future__ import annotations
@@ -53,17 +54,22 @@ class Deferred(Generic[P, R]):
 
     def __getattr__(self, name: str) -> object:
         """The built cache's attributes (Streamlit's ``_info`` and the like)."""
-        if name in {"_func", "_kind", "_options", "_built", "_lock"}:
-            raise AttributeError(name)  # not yet set: copying, unpickling
+        # Unset slots (copying, unpickling) and dunder probes (inspect,
+        # hasattr) never build the cache, so introspection imports nothing.
+        if name in {"_func", "_kind", "_options", "_built", "_lock"} or (
+            name.startswith("__") and name.endswith("__")
+        ):
+            raise AttributeError(name)
         return getattr(self._cached(), name)
 
     def __call__(self, *args: P.args, **kwargs: P.kwargs) -> R:
         return self._cached()(*args, **kwargs)
 
-    def clear(self) -> None:
-        """Streamlit's ``.clear()``; nothing to clear before the first call."""
+    def clear(self, *args: object, **kwargs: object) -> None:
+        """Streamlit's ``.clear()`` (all entries, or the one for these
+        arguments); nothing to clear before the first call."""
         if self._built is not None:
-            self._built.clear()  # ty: ignore[missing-attribute] -- Streamlit's cached function has clear()
+            self._built.clear(*args, **kwargs)  # ty: ignore[missing-attribute] -- Streamlit's cached function has clear()
 
 
 @overload

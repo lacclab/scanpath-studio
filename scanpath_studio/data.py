@@ -16,7 +16,7 @@ import warnings
 import weakref
 import zipfile
 from collections import OrderedDict
-from collections.abc import Callable, Generator, Hashable, Iterable, Sequence
+from collections.abc import Callable, Generator, Hashable, Iterable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field, replace
 from importlib import resources
@@ -49,6 +49,7 @@ from .constants import (
     plural,
 )
 from .data_fields import (
+    ALL_UNIT_KEYS,
     ALTERNATIVES,
     BROUGHT_MEASURES,
     FIELD,
@@ -56,11 +57,16 @@ from .data_fields import (
     NUMERIC_SCHEMA_FIELDS,
     READING_MEASURE_COLUMNS,
     READING_MEASURE_KEYS,
+    TIME_UNITS,
     UNFIXATED_BLANK_MEASURES,
+    UNIT_KEYS,
+    UNIT_SUFFIX,
     VALUES,
     Field,
     TableKind,
     Value,
+    column_fields,
+    unit_key,
 )
 from .figure_style import DEFAULT_FIGURE_SIZE, DRAWABLE_PX_LIMIT
 from .multipart import (
@@ -1110,23 +1116,62 @@ _TIME_UNIT_MS = {
 _SECONDS_WITHOUT_A_SUFFIX = frozenset({"fpogd", "fpogs", "starttimestamp"})
 
 
-def time_unit_ms(column) -> float:
+def time_unit_ms(column, declared: str | None = None) -> float:
     """Milliseconds per unit of the time column named ``column``.
 
-    Read from the header's trailing unit block (``[s]``, ``(ns)``, ``[μs]``) or,
-    for a vendor column that carries none, from its documented unit. Anything
-    else — no block, ``[ms]``, a block that names no time unit — is 1: the app's
-    unit, and the only safe guess.
+    A ``declared`` unit (a key of ``data_fields.TIME_UNITS``, set on the
+    mapping) wins. Otherwise the unit is read from the header's trailing unit
+    block (``[s]``, ``(ns)``, ``[μs]``) or, for a vendor column that carries
+    none, from its documented unit. Anything else — no block, ``[ms]``, a block
+    that names no time unit — is 1: the app's unit, and the only safe guess.
     """
+    if declared:
+        return _TIME_UNIT_MS[str(declared).lower()]
     _, unit = _column_and_unit(column)
     if unit is not None:
         return _TIME_UNIT_MS.get(unit.lower(), 1.0)
     return 1000.0 if _norm_col(column) in _SECONDS_WITHOUT_A_SUFFIX else 1.0
 
 
-def _as_ms(values: pd.Series, column) -> pd.Series:
+def declared_unit(schema: Mapping[str, Any] | None, field_key: str) -> str | None:
+    """The unit ``schema`` declares for its time field ``field_key``, or
+    ``None`` to read it from the column's header."""
+    unit = (schema or {}).get(unit_key(field_key))
+    return str(unit) if unit else None
+
+
+def check_declared_units(table: str, schema: Mapping[str, Any] | None) -> list[str]:
+    """A message for each unit ``schema`` declares that is not a time unit,
+    or that declares the unit of a field this table has no time field for."""
+    return [problem for _key, problem in _unit_problems(table, schema)]
+
+
+def _unit_problems(
+    table: str, schema: Mapping[str, Any] | None
+) -> list[tuple[str, str]]:
+    """:func:`check_declared_units`, each message with its unit key."""
+    problems = []
+    for key, unit in (schema or {}).items():
+        if key not in ALL_UNIT_KEYS or not unit:
+            continue
+        if key not in UNIT_KEYS[TableKind(table)]:
+            problems.append(
+                (key, f"{key!r} declares a unit for no time field of this table")
+            )
+        elif str(unit).lower() not in TIME_UNITS:
+            problems.append(
+                (
+                    key,
+                    f"{key!r} is {unit!r}; a time unit is one of "
+                    + ", ".join(TIME_UNITS),
+                )
+            )
+    return problems
+
+
+def _as_ms(values: pd.Series, column, declared: str | None = None) -> pd.Series:
     """``values`` of the time column ``column`` converted to milliseconds."""
-    factor = time_unit_ms(column)
+    factor = time_unit_ms(column, declared)
     return values if factor == 1.0 else values * factor
 
 
@@ -1547,6 +1592,10 @@ def mapping_blockers(table: str, schema: dict) -> list[MappingBlocker]:
         groups = either.groups.values()
         missing = tuple(k for g in groups for k in g if not schema.get(k))
         issues.append(MappingBlocker(either.missing, missing))
+    issues.extend(
+        MappingBlocker(problem, (key.removesuffix(UNIT_SUFFIX),))
+        for key, problem in _unit_problems(table, schema)
+    )
     return issues
 
 
@@ -2695,6 +2744,20 @@ def mapping_value_preview(
             assert_never(kind)
 
 
+def time_value_preview(
+    df: pd.DataFrame | None, column: str, declared: str | None, *, limit: int = 3
+) -> str:
+    """:func:`mapping_value_preview` of a time column read in its
+    ``declared`` unit, each value shown as written beside what it reads as."""
+    if df is None or not isinstance(column, str) or column not in df.columns:
+        return ""
+    values = df.head(_PREVIEW_ROWS)[column].dropna().head(limit)
+    if values.empty:
+        return "No values in the first rows"
+    factor = time_unit_ms(column, declared)
+    return _number_preview(values, " ms", factor, converted=True)
+
+
 def _number_preview(
     values: pd.Series, unit: str, factor: float = 1.0, *, converted: bool = False
 ) -> str:
@@ -3052,7 +3115,7 @@ def value_range_issues(
         shown: list[pd.Series] = []
         infinite = np.isinf(parsed)
         if key == "duration":
-            ms = _as_ms(parsed, column)
+            ms = _as_ms(parsed, column, declared_unit(schema, "duration"))
             negative = ms < 0
             too_long = (ms > _LONGEST_FIXATION_MS) & ~infinite
             for mask, what in (
@@ -4228,13 +4291,15 @@ def table_kind_of_columns(columns: Iterable[str]) -> str | None:
     table — ``"fixations"``, ``"words"`` or ``None`` when it is neither or both.
 
     Reuses the mapping's own detection: a fixation table has a duration column
-    and no word box, a word table has a word box and no fixation duration. An
-    EyeLink Fixation Report and Interest Area Report land on opposite sides.
+    — or, without durations (a predicted scanpath), a fixation number — and no
+    word box; a word table has a word box and no fixation duration. An EyeLink
+    Fixation Report and Interest Area Report land on opposite sides.
     """
     frame = pd.DataFrame(columns=list(dict.fromkeys(map(str, columns))))
     has_box = _WORD_BOX.met_by(propose_word_schema(frame))
-    has_duration = bool(propose_fix_schema(frame).get("duration"))
-    if has_duration and not has_box:
+    proposed = propose_fix_schema(frame)
+    has_duration = bool(proposed.get("duration"))
+    if (has_duration or proposed.get("fixation_id")) and not has_box:
         return "fixations"
     if has_box and not has_duration:
         return "words"
@@ -5083,8 +5148,9 @@ def _normalize_raw_gaze(
     }
     skip = schema_source_columns(schema)
     if onset := schema.get("timestamp"):
-        df["timestamp_ms"] = _as_ms(_to_number(raw_gaze[onset]), onset)
-        names["timestamp_ms"] = _time_name(onset)
+        unit = declared_unit(schema, "timestamp")
+        df["timestamp_ms"] = _as_ms(_to_number(raw_gaze[onset]), onset, unit)
+        names["timestamp_ms"] = _time_name(onset, unit)
     else:
         # No clock: the samples keep their order (1, 2, … per trial) and no
         # time. Nothing says how far apart they were recorded, so a made-up
@@ -5757,7 +5823,12 @@ def fill_fixation_xy_from_words(
     fill = (missing & fixations[keys].notna().all(axis=1)).to_numpy()
     if not fill.any():
         return fixations
-    from .measures import word_box_bounds
+    from .measures import (
+        word_box_bounds,
+        word_char_advance,
+        word_char_counts,
+        word_glyph_span,
+    )
 
     # The interest area's own centre, which is inside the box the
     # assignment will then test it against.
@@ -5765,15 +5836,93 @@ def fill_fixation_xy_from_words(
     centers = words[keys].copy()
     centers["_word_cx"] = (x0 + x1) / 2.0
     centers["_word_cy"] = (y0 + y1) / 2.0
+    centers["_word_x0"] = x0
+    centers["_word_x1"] = x1
+    centers["_word_y0"] = y0
+    centers["_word_y1"] = y1
+    if LANDING_LETTER in fixations.columns and "text" in words.columns:
+        letters = word_char_counts(words)
+        centers["_glyph_start"] = word_glyph_span(words)[0]
+        centers["_advance"] = word_char_advance(words, chars=letters)
+        centers["_letters"] = letters
+        centers["_rtl"] = (
+            words["right_to_left"].fillna(False).astype(bool).to_numpy()
+            if "right_to_left" in words.columns
+            else False
+        )
     centers = centers.dropna(subset=keys).drop_duplicates(keys)
     merged = fixations[keys].merge(centers, on=keys, how="left")
+    x = merged["_word_cx"].to_numpy(dtype=float)
+    within = _within_word_x(fixations, merged)
+    if within is not None:
+        placed, fell_back = within
+        x = np.where(np.isnan(placed), x, placed)
+        fell_back &= fill & ~np.isnan(merged["_word_cx"].to_numpy(dtype=float))
+        if fell_back.any():
+            n = int(fell_back.sum())
+            warnings.warn(
+                f"Fixations: {n} fixation{'s' if n != 1 else ''} with a within-word "
+                "position that is blank or outside its word "
+                f"{'were' if n != 1 else 'was'} placed at the word's center.",
+                UserWarning,
+                stacklevel=3,
+            )
     fixations = fixations.copy()
     # A centre can be fractional, and an axis read as whole numbers (or as
     # float32) cannot hold it: positions written here are float64.
     fixations[["x", "y"]] = fixations[["x", "y"]].astype("float64")
-    fixations.loc[fill, "x"] = merged["_word_cx"].to_numpy()[fill]
+    fixations.loc[fill, "x"] = x[fill]
     fixations.loc[fill, "y"] = merged["_word_cy"].to_numpy()[fill]
     return fixations
+
+
+#: The within-word positions a fixation table can give for fixations placed
+#: by their Word ID alone: the landing letter (1 = the word's first letter, in
+#: reading order) and the offset in px from the box's left edge.
+LANDING_LETTER = "landing_letter"
+LANDING_OFFSET = "landing_offset_px"
+
+
+def _within_word_x(
+    fixations: pd.DataFrame, boxes: pd.DataFrame
+) -> tuple[np.ndarray, np.ndarray] | None:
+    """Each fixation's x within its word box, from the within-word column it
+    carries (``NaN`` where it gives none it can use), and which rows gave one
+    that is blank or outside the word; ``None`` when it carries neither.
+
+    A letter is placed at its centre on the word's glyph run
+    (``measures.word_glyph_span``), counted from the right on an RTL word; an
+    offset is read from the box's left edge. With both mapped, the letter is
+    used."""
+    from .measures import word_box_contains
+
+    if LANDING_LETTER in fixations.columns:
+        letter = pd.to_numeric(fixations[LANDING_LETTER], errors="coerce").to_numpy(
+            dtype=float
+        )
+        if "_letters" not in boxes.columns:
+            # Words without their text have no letters to count.
+            return np.full(len(boxes), np.nan), np.ones(len(boxes), dtype=bool)
+        letters = boxes["_letters"].to_numpy(dtype=float)
+        advance = boxes["_advance"].to_numpy(dtype=float)
+        start = boxes["_glyph_start"].to_numpy(dtype=float)
+        rtl = boxes["_rtl"].fillna(False).to_numpy(dtype=bool)
+        into = (letter - 0.5) * advance
+        x = np.where(rtl, start + letters * advance - into, start + into)
+        usable = (letter >= 1) & (letter <= letters) & np.isfinite(x)
+    elif LANDING_OFFSET in fixations.columns:
+        offset = pd.to_numeric(fixations[LANDING_OFFSET], errors="coerce").to_numpy(
+            dtype=float
+        )
+        x0, y0, x1, y1, cy = (
+            boxes[c].to_numpy(dtype=float)
+            for c in ("_word_x0", "_word_y0", "_word_x1", "_word_y1", "_word_cy")
+        )
+        x = x0 + offset
+        usable = word_box_contains(x, cy, x0, y0, x1, y1)
+    else:
+        return None
+    return np.where(usable, x, np.nan), ~usable
 
 
 #: How the column-name map says a Word ID read as text was numbered
@@ -6403,9 +6552,16 @@ def harmonize_frames_reporting(
     # A fixation placed from its word takes both axes from the box, so both
     # columns say so, whichever one was blank.
     if blank is not None and (blank & fixations[["x", "y"]].notna().all(axis=1)).any():
+        within = (
+            ", within the word box by its landing letter"
+            if LANDING_LETTER in fixations.columns
+            else ", within the word box by its landing offset"
+            if LANDING_OFFSET in fixations.columns
+            else ", the word box's center"
+        )
         rewrites += [
-            ("fixations", axis, ", the word box's center where X or Y was blank")
-            for axis in ("x", "y")
+            ("fixations", "x", f"{within} where X or Y was blank"),
+            ("fixations", "y", ", the word box's center where X or Y was blank"),
         ]
     set_aside = word_ids_set_aside(keyed)
     if (
@@ -6871,7 +7027,7 @@ FIX_OPTIONAL_FIELDS = [
 def schema_source_columns(schema: dict) -> set:
     """Set of raw source column names a normalization schema references."""
     cols: set = set()
-    for value in schema.values():
+    for value in column_fields(schema).values():
         if not value:
             continue
         if isinstance(value, list):
@@ -7126,7 +7282,9 @@ def _copy_screen_fields(
         values = source[column]
         names[destination] = SourceName((str(column),))
         if schema_key == "screen_timestamp":
-            df[destination] = _as_ms(_to_number(values), column)
+            df[destination] = _as_ms(
+                _to_number(values), column, declared_unit(schema, schema_key)
+            )
         else:
             df[destination] = _to_number(values) if numeric else values
     # This function rebuilds the frame from the mapping, so a `screen_index`
@@ -7159,12 +7317,35 @@ def _id_name(mapping: str | Sequence[str]) -> SourceName:
     return SourceName(columns, COMPOSITE if len(columns) > 1 else MAPPED)
 
 
-def _time_name(column: str) -> SourceName:
+def _time_name(column: str, declared: str | None = None) -> SourceName:
     """What a time column was read from: converted when :func:`_as_ms` changes
     its unit, else as it is."""
+    if declared:
+        # The declared unit is said in the note, since the header does not.
+        name = TIME_UNITS[str(declared).lower()]
+        return SourceName((str(column),), CONVERTED, f"{column} ({name}), in ms")
     if time_unit_ms(column) != 1.0:
         return SourceName((str(column),), CONVERTED, f"{column}, in ms")
     return SourceName((str(column),))
+
+
+def declared_unit_of(entry: SourceName | None) -> str | None:
+    """The unit a time ``entry`` was read in when the mapping declared it
+    (:func:`_time_name` notes it), else ``None``."""
+    if entry is None or entry.kind != CONVERTED or len(entry.sources) != 1:
+        return None
+    for unit, name in TIME_UNITS.items():
+        if entry.note == f"{entry.sources[0]} ({name}), in ms":
+            return unit
+    return None
+
+
+def source_time_unit(entry: SourceName | None) -> float:
+    """Milliseconds per unit of the column a time ``entry`` was read from: the
+    unit :func:`_time_name` noted as declared, else its header's."""
+    if entry is None or not entry.sources:
+        return 1.0
+    return time_unit_ms(entry.sources[0], declared_unit_of(entry))
 
 
 #: What a table with no Participant ID calls its one reader.
@@ -7634,8 +7815,16 @@ def _read_fixation_times(
     seconds (Gazepoint), microseconds (Tobii) or nanoseconds (Pupil Labs Neon)
     is read in milliseconds. With no onset mapped, a fixation's time is its
     order in its trial."""
-    duration = schema["duration"]
-    duration_ms = _as_ms(_to_number(fixations[duration]), duration)
+    duration = schema.get("duration")
+    if not duration:
+        # No durations at all (a predicted or hand-placed scanpath): every
+        # duration stays missing, never 0 ms, so nothing reads it as data.
+        df["duration_ms"] = np.nan
+        names["duration_ms"] = SourceName((), GENERATED, "not in the data")
+        _read_fixation_onsets(df, fixations, schema, names)
+        return
+    unit = declared_unit(schema, "duration")
+    duration_ms = _as_ms(_to_number(fixations[duration]), duration, unit)
     missing = duration_ms.isna()
     if renormalizing and duration == "duration_ms" and DURATION_MISSING in fixations:
         # Re-reading its own filled durations: the blanks are already 0 ms,
@@ -7644,10 +7833,21 @@ def _read_fixation_times(
     if missing.any():
         df[DURATION_MISSING] = missing
     df["duration_ms"] = duration_ms.fillna(0)
-    names["duration_ms"] = _time_name(duration)
+    names["duration_ms"] = _time_name(duration, unit)
+    _read_fixation_onsets(df, fixations, schema, names)
+
+
+def _read_fixation_onsets(
+    df: pd.DataFrame,
+    fixations: pd.DataFrame,
+    schema: dict[str, Any],
+    names: dict[str, SourceName],
+) -> None:
+    """Write each fixation's ``timestamp_ms``: its mapped onset, or its order."""
     if onset := schema.get("timestamp"):
-        df["timestamp_ms"] = _as_ms(_to_number(fixations[onset]), onset).fillna(0)
-        names["timestamp_ms"] = _time_name(onset)
+        unit = declared_unit(schema, "timestamp")
+        df["timestamp_ms"] = _as_ms(_to_number(fixations[onset]), onset, unit).fillna(0)
+        names["timestamp_ms"] = _time_name(onset, unit)
     else:
         df["timestamp_ms"] = df.groupby(list(PARENT_KEY), sort=False).cumcount()
         names["timestamp_ms"] = SourceName(
@@ -7687,6 +7887,32 @@ def _read_fixation_ids(
         names["word_id"] = SourceName((), COMPUTED, "assigned from the word boxes")
 
 
+def _placed_from(schema: dict[str, Any], coord: str) -> str:
+    """What an unmapped fixation ``coord`` is filled from (:func:`_within_word_x`)."""
+    if coord == "x" and schema.get("landing_letter"):
+        return "the fixated word's landing letter"
+    if coord == "x" and schema.get("landing_offset"):
+        return "the fixated word's box, at its landing offset"
+    return "the fixated word's box center"
+
+
+def _read_landing_positions(
+    df: pd.DataFrame,
+    fixations: pd.DataFrame,
+    schema: dict[str, Any],
+    names: dict[str, SourceName],
+) -> None:
+    """Write where in its word a fixation placed by Word ID alone landed
+    (:func:`_within_word_x`), for each such column the mapping names."""
+    for key, canonical in (
+        ("landing_letter", LANDING_LETTER),
+        ("landing_offset", LANDING_OFFSET),
+    ):
+        if column := schema.get(key):
+            df[canonical] = _to_number(fixations[column])
+            names[canonical] = SourceName((str(column),))
+
+
 def _normalize_fixations(
     fixations: pd.DataFrame,
     schema: dict,
@@ -7721,9 +7947,10 @@ def _normalize_fixations(
             names[coord] = SourceName((str(column),))
         else:
             df[coord] = np.nan
-            names[coord] = SourceName((), COMPUTED, "the fixated word's box center")
+            names[coord] = SourceName((), COMPUTED, _placed_from(schema, coord))
     _read_fixation_times(df, fixations, schema, names, renormalizing=renormalizing)
     _read_fixation_ids(df, fixations, schema, names)
+    _read_landing_positions(df, fixations, schema, names)
 
     # pass_index / saccade_type / saccade_amplitude / eye are not schema
     # fields — they ride through _apply_optional_fields (FIX_OPTIONAL_FIELDS) when
@@ -7740,6 +7967,9 @@ def _normalize_fixations(
             schema_source_columns(schema)
             | emitted
             | {WORD_KEY, DURATION_MISSING}
+            # Placement follows the mapping: an unmapped landing column of
+            # the same name is never carried into the frame that places.
+            | {LANDING_LETTER, LANDING_OFFSET}
             | fixation_source.PRIVATE_COLUMNS,
         )
 
@@ -7838,7 +8068,7 @@ def _composite_copies(
     referenced = set(schema_source_columns(schema))
     used = [
         value
-        for field, value in schema.items()
+        for field, value in column_fields(schema).items()
         if field != "trial" and isinstance(value, str) and value in frame.columns
     ]
 
@@ -9384,8 +9614,16 @@ def _preprocess_fixation_stage_cached(
 def _compute_word_metrics_cached(
     _words: pd.DataFrame, _fixations: pd.DataFrame, cache_key
 ) -> pd.DataFrame:
+    return measured_words(_words, _fixations)
+
+
+def measured_words(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.DataFrame:
+    """`compute_word_metrics` without its cache, for a caller that caches
+    the result itself: a whole corpus' words, which the per-trial cache is
+    not sized for."""
     from .measures import compute_per_word_measures
 
+    _words, _fixations = words, fixations
     if _words.empty:
         return _words.copy()
 

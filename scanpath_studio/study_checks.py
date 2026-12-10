@@ -7,6 +7,7 @@ from typing import Any
 import pandas as pd
 
 from .data import time_unit_ms, trial_keys
+from .data_fields import column_fields
 
 _READING = ["participant_id", "trial_id"]
 
@@ -130,7 +131,7 @@ def compare_file_mapping(
         return re.sub(r"\s*[\[(][^\[\]()]*[\])]\s*$", "", name).strip().casefold()
 
     rows = []
-    for field, mapped in mapping.items():
+    for field, mapped in column_fields(mapping).items():
         names = mapped if isinstance(mapped, list) else [mapped]
         for name in names:
             if not isinstance(name, str) or name in header:

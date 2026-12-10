@@ -344,7 +344,7 @@ class TestDatasetUnavailableState:
         # The demo stands in for PoTeC; unmap a field it needs (as a restored
         # settings file can), and the run leaves at the mapping-problems
         # return, before the note is shown.
-        at.session_state["col_map_fix_duration"] = None
+        at.session_state["col_map_fix_trial"] = []
         at.run()
         assert not at.exception, at.exception
         assert not missing_note(at)
@@ -371,7 +371,7 @@ class TestADeadEndStillShowsTheWayOut:
 
         at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
         at.run()
-        at.session_state["col_map_fix_duration"] = None
+        at.session_state["col_map_fix_trial"] = []
         at.run()
         pin_view(at, _VIEW_DATA)
         at.run()

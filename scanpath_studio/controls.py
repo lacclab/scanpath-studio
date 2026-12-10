@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import html
 import math
-from collections.abc import Callable, Generator, Iterator, Sequence
+from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from copy import deepcopy
@@ -42,17 +42,23 @@ from .data import (
     coerce_bool_or_na,
     frame_fingerprint,
     mapping_value_preview,
+    time_unit_ms,
+    time_value_preview,
     user_columns,
     wrong_column_note,
 )
 from .data_fields import (
+    ALL_UNIT_KEYS,
     ALTERNATIVES,
     BOX_ROW,
     FIELD,
     FORM_ORDER,
+    TIME_UNITS,
+    UNIT_SUFFIX,
     Place,
     TableKind,
     keys_placed,
+    unit_key,
 )
 from .documents import DocumentError
 from .export import (
@@ -160,6 +166,7 @@ from .figure_style import (
     palette_tile_key,
 )
 from .icons import ICONS, icon_html, icons_to_html, md_literal, spoken
+from .measures import has_durations
 from .plot_navigation import detail_section, render_setting_finder
 from .session_keys import (
     COMPARE_IDENTITY_STATE_KEY,
@@ -782,6 +789,19 @@ def _mode_gate(
         + " / ".join(modes)
         + " mode. Your value is kept."
     )
+
+
+def _compared_have_durations(
+    fixations: pd.DataFrame, compare_meta: Mapping[str, Any] | None
+) -> bool:
+    """Whether the drawn scanpaths all have durations: the heatmap of a pair
+    counts fixations when either side has none, so one scale serves both."""
+    if not has_durations(fixations):
+        return False
+    other = (compare_meta or {}).get("fixations")
+    if not isinstance(other, pd.DataFrame) or other.empty:
+        return True
+    return has_durations(other)
 
 
 def _gated_help(base: str | None, reason: str) -> str | None:
@@ -2628,6 +2648,7 @@ def _assemble_mapping(
     pick: Callable[..., str | None],
     pick_box_format: Callable[[dict], str],
     pick_multi: Callable[..., list[str]],
+    pick_unit: Callable[[str], str | None],
 ) -> dict[str, str | None]:
     """Build the schema dict, deferring every *choice* to the caller.
 
@@ -2673,6 +2694,10 @@ def _assemble_mapping(
                 mapping[key] = list(chosen_cols)
             continue
         mapping[key] = pick(key, label, spec.get("help"))
+        if mapping[key] and unit_key(key) in ALL_UNIT_KEYS:
+            # A mapped time column's declared unit — None reads it from the
+            # header — returned even when None, so clearing a saved one clears it.
+            mapping[unit_key(key)] = pick_unit(key)
     return mapping
 
 
@@ -2820,6 +2845,8 @@ def _mapping_state_keys(state_key_prefix: str, field_specs: list[dict]) -> list[
             keys.extend(f"{state_key_prefix}_{box_key}" for box_key in _ALL_BOX_KEYS)
             continue
         keys.append(f"{state_key_prefix}_{spec['key']}")
+        if unit_key(spec["key"]) in ALL_UNIT_KEYS:
+            keys.append(f"{state_key_prefix}_{unit_key(spec['key'])}")
     return keys
 
 
@@ -2891,6 +2918,13 @@ def forget_mapping_for_other_table(
         stored = st.session_state.get(key)
         if isinstance(stored, str) and stored != NONE_OPTION and stored in columns:
             continue
+        # A declared unit goes with its column: kept while that column is.
+        if (
+            key.endswith(UNIT_SUFFIX)
+            and stored in TIME_UNITS
+            and str(st.session_state.get(key.removesuffix(UNIT_SUFFIX))) in columns
+        ):
+            continue
         # The multi-capable Trial ID. Keep a composite whose every component
         # survived; a partial one is not a mapping the user can have meant.
         if (
@@ -2924,6 +2958,30 @@ def _mapping_options(df: pd.DataFrame, state_key_prefix: str) -> list:
     """
     full_header = st.session_state.get(f"{state_key_prefix}_header")
     return list(full_header) if full_header else user_columns(df)
+
+
+#: A time unit's name, by its milliseconds per unit (`data.time_unit_ms`).
+_TIME_UNIT_NAMES = {
+    1000.0: "seconds",
+    1.0: "milliseconds",
+    1e-3: "microseconds",
+    1e-6: "nanoseconds",
+}
+
+
+#: A time column's unit choices: ``None`` reads it from the header.
+_UNIT_OPTIONS: tuple[str | None, ...] = (None, *TIME_UNITS)
+
+
+def _seed_unit_key(state_key: str, default: object) -> None:
+    """:func:`_seed_select_key` for a time unit, whose stored spelling may be
+    upper case (`"S"`), which every reader takes as its lower-case unit."""
+    if default:
+        default = str(default).lower()
+    stored = st.session_state.get(state_key)
+    if isinstance(stored, str) and stored.lower() != stored:
+        st.session_state[state_key] = stored.lower()
+    _seed_select_key(state_key, default, list(_UNIT_OPTIONS))
 
 
 def _seed_select_key(state_key: str, default, options: list) -> None:
@@ -3012,6 +3070,12 @@ def column_mapping_from_state(
         _seed_multi_key(state_key, default, df)
         return list(st.session_state[state_key])
 
+    def _pick_unit(field_key: str) -> str | None:
+        state_key = f"{state_key_prefix}_{unit_key(field_key)}"
+        _seed_unit_key(state_key, proposed.get(unit_key(field_key)))
+        unit = st.session_state[state_key]
+        return unit if isinstance(unit, str) else None
+
     return _assemble_mapping(
         field_specs,
         proposed,
@@ -3019,6 +3083,7 @@ def column_mapping_from_state(
         pick=_pick,
         pick_box_format=_pick_box_format,
         pick_multi=_pick_multi,
+        pick_unit=_pick_unit,
     )
 
 
@@ -3044,6 +3109,12 @@ def column_mapping_in_state(
         parts = chosen if isinstance(chosen, (list, tuple)) else [chosen]
         return [c for c in parts if c not in (None, NONE_OPTION, "")]
 
+    def _pick_unit(field_key: str) -> str | None:
+        key = unit_key(field_key)
+        chosen = session.get(f"{state_key_prefix}_{key}", proposed.get(key))
+        unit = str(chosen).lower() if chosen else None
+        return unit if unit in _UNIT_OPTIONS else None
+
     return _assemble_mapping(
         field_specs,
         proposed,
@@ -3051,6 +3122,7 @@ def column_mapping_in_state(
         pick=_pick,
         pick_box_format=_pick_box_format,
         pick_multi=_pick_multi,
+        pick_unit=_pick_unit,
     )
 
 
@@ -3138,6 +3210,8 @@ def column_mapping_ui(
     #: as ONE <style> block at the end. Per-row style tags would be one extra
     #: element per field on a page whose whole problem is length.
     tint_cells: dict[str, list[str]] = {}
+    #: Each time field's declared unit, picked under its column (`_time_unit`).
+    units: dict[str, str | None] = {}
     # Every row is `label | field`, and the multipart fields and the reading
     # measures sit in groups of their own after the ordinary rows: they are all
     # optional, and meaningless for most datasets. The groups are skipped when
@@ -3225,6 +3299,31 @@ def column_mapping_ui(
         row_label(label_col, field_label, help_text)
         return field_col, note_col
 
+    def _time_unit(
+        field_col: DeltaGenerator, field_key: str, column: str
+    ) -> str | None:
+        """The unit picked for a time column: ``None`` reads it from the
+        header (or the vendor's documented unit), the default."""
+        state_key = f"{state_key_prefix}_{unit_key(field_key)}"
+        choices = list(_UNIT_OPTIONS)
+        _seed_unit_key(state_key, proposed.get(unit_key(field_key)))
+        detected = _TIME_UNIT_NAMES.get(time_unit_ms(column), "milliseconds")
+        return editor.draw(
+            field_col.selectbox,
+            "Unit",
+            options=choices,
+            format_func=lambda unit: (
+                f"In {detected} (from the header)"
+                if unit is None
+                else f"In {TIME_UNITS[unit]}"
+            ),
+            key=state_key,
+            help="The unit this column's times are in. They are read in "
+            "milliseconds. By default the unit comes from the header, such as "
+            "`dur [s]`, or the tracker's documented unit; otherwise milliseconds.",
+            label_visibility="collapsed",
+        )
+
     def _selectbox(field_key: str, field_label: str, help_text=None) -> str | None:
         default = proposed.get(field_key)
         field_col, note_col = _row(field_key, field_label, help_text)
@@ -3294,9 +3393,17 @@ def column_mapping_ui(
                 "bottom": "bottom edge",
             }[field_key]
             field_col.caption(f"Choose the {coordinate} column for the Words table.")
+        declared = None
+        if chosen and unit_key(field_key) in ALL_UNIT_KEYS:
+            declared = _time_unit(field_col, field_key, chosen)
+            units[unit_key(field_key)] = declared
         if field_key == "duration" and chosen:
-            samples = mapping_value_preview(
-                df, field_key, chosen, limit=2, show_time_input=True
+            samples = (
+                time_value_preview(df, chosen, declared, limit=2)
+                if declared
+                else mapping_value_preview(
+                    df, field_key, chosen, limit=2, show_time_input=True
+                )
             )
             if samples:
                 field_col.caption(samples)
@@ -3320,7 +3427,7 @@ def column_mapping_ui(
             note_col,
             state=state,
             hover=hover,
-            preview=value_preview_tip(df, field_key, chosen),
+            preview=value_preview_tip(df, field_key, chosen, declared),
             confirm_label=f"Confirm the detected {field_label} column",
             confirm_help=f"{hover}. Click to confirm this column and clear the mark.",
             cell_key=cell_key,
@@ -3501,6 +3608,7 @@ def column_mapping_ui(
             pick=_selectbox,
             pick_box_format=_render_box_format,
             pick_multi=_render_multi,
+            pick_unit=lambda field_key: units.get(unit_key(field_key)),
         )
         _emit_field_tints(tint_cells)
     return mapping
@@ -3572,11 +3680,18 @@ def wrong_column_caption(df, field_key: str, column, *, fixations: bool) -> str:
     )
 
 
-def value_preview_tip(df, field_key: str, column) -> str:
-    """`data.mapping_value_preview` for a picked column, as a tooltip line."""
+def value_preview_tip(
+    df: pd.DataFrame | None, field_key: str, column, declared: str | None = None
+) -> str:
+    """`data.mapping_value_preview` for a picked column, as a tooltip line;
+    ``declared`` is a time column's declared unit."""
     if column in (None, NONE_OPTION, "", []):
         return ""
-    preview = mapping_value_preview(df, field_key, column)
+    preview = (
+        time_value_preview(df, column, declared)
+        if declared
+        else mapping_value_preview(df, field_key, column)
+    )
     return f"Values: {preview}" if preview else ""
 
 
@@ -8055,8 +8170,19 @@ def render_plot_controls(
         heat_bar = detail_section("Color bar", key="plot_detail_heat_bar")
         if heatmap_grp.open:
             with primary:
+                # Fixations without durations have no dwell to add: the
+                # figure counts them, and the menu says so instead of offering
+                # a choice it would ignore.
+                untimed = has_fixations and not _compared_have_durations(
+                    fix_range_fixations
+                    if fix_range_fixations is not None
+                    else trial_fixations,
+                    compare_meta if mode.compares else None,
+                )
                 metric_text = _gated_help(
-                    "Dwell time adds fixation durations. Fixation count gives each fixation equal weight.",
+                    "These fixations have no durations, so the heatmap counts them."
+                    if untimed
+                    else "Dwell time adds fixation durations. Fixation count gives each fixation equal weight.",
                     heat_reason,
                 )
                 metric_disabled_h, metric_help = form.grey(heat_disabled, metric_text)
@@ -8072,7 +8198,7 @@ def render_plot_controls(
                     key="global_heatmap_metric",
                     # A pinned range is in the old metric's units: back to auto.
                     on_change=partial(forget_color_range, "global_heatmap_range"),
-                    disabled=metric_disabled_h,
+                    disabled=metric_disabled_h or untimed,
                     help=metric_help,
                     label_visibility="collapsed",
                 )
@@ -8189,7 +8315,7 @@ def render_plot_controls(
                 # not by the longest single fixation, which refixations exceed.
                 # The dwell groupby runs only while the heatmap is shown; switched off,
                 # the greyed range is drawn from the single-fixation span instead.
-                counts = heatmap_metric == "counts"
+                counts = heatmap_metric == "counts" or untimed
                 heat_bounds = (
                     _heatmap_bounds_for_rail(trial_fixations, words, counts=counts)
                     if show_heatmap

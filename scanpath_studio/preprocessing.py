@@ -17,7 +17,7 @@ import pandas as pd
 import plotly.graph_objects as go
 
 from .constants import RECORDED_SACCADE_COLUMNS
-from .measures import RUN_COLUMNS, materialize_runs
+from .measures import RUN_COLUMNS, blank_untimed, materialize_runs
 from .multipart import SCREEN_ID, grouping_columns
 
 DEFAULT_PREPROCESSING = {
@@ -488,7 +488,22 @@ def sentence_measures(
                 ),
             }
         )
-    return pd.DataFrame(rows)
+    return blank_untimed(pd.DataFrame(rows), fixations, _SENTENCE_TIMES)
+
+
+#: The per-sentence columns that add up durations: missing on a reading
+#: whose fixations have none.
+_SENTENCE_TIMES = (
+    "total_dur",
+    "rate_wpm",
+    "firstpass_dur",
+    "gopast",
+    "gopast_sel",
+    "firstpass_forward_dur",
+    "firstpass_reread_dur",
+    "lookback_dur",
+    "lookfrom_dur",
+)
 
 
 def character_grid(words: pd.DataFrame) -> pd.DataFrame:

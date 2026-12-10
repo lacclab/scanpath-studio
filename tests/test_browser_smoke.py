@@ -1453,7 +1453,9 @@ def test_live_comparison_exports_a_physical_svg_and_reopenable_panel_settings(
         assert "A · " in "".join(root.itertext()) and "B · " in "".join(root.itertext())
 
 
-def test_upload_blocker_focuses_duration_then_shows_two_conversions(app_url, browser):
+def test_upload_blocker_focuses_its_field_and_a_time_shows_its_conversions(
+    app_url, browser
+):
     page = _open(browser, f"{app_url}/?ui=full")
     try:
         upload = page.locator(".st-key-col_map_fix_upload input[type=file]")
@@ -1464,16 +1466,14 @@ def test_upload_blocker_focuses_duration_then_shows_two_conversions(app_url, bro
             {
                 "name": "pilot.csv",
                 "mimeType": "text/csv",
-                "buffer": b"participant_id,trial_id,x,y,looking [s]\np1,t1,20,30,0.12\np1,t1,23,35,0.245\n",
+                "buffer": b"participant_id,reading,x,y,looking [s]\np1,t1,20,30,0.12\np1,t1,23,35,0.245\n",
             }
         )
-        field = page.locator(
-            ".st-key-col_map_fix_duration_cell input:not([type=hidden])"
-        )
+        field = page.locator(".st-key-col_map_fix_trial_cell input:not([type=hidden])")
         field.wait_for()
         _settle(page)
         page.get_by_role("button", name="Add dataset", exact=True).click()
-        blocker = page.get_by_role("link", name="missing Duration")
+        blocker = page.get_by_role("link", name="missing Trial ID")
         blocker.focus()
         blocker.press("Enter")
         sync_api.expect(field).to_be_focused()
@@ -1481,10 +1481,17 @@ def test_upload_blocker_focuses_duration_then_shows_two_conversions(app_url, bro
         # keyboard before filtering, just as a reader following the link can.
         field.press("ArrowDown")
         sync_api.expect(field).to_have_attribute("aria-expanded", "true")
-        field.fill("looking")
+        field.fill("reading")
+        page.get_by_role("option", name="reading", exact=True).click()
+        blocker.wait_for(state="detached")
+        # A time column in seconds reads in milliseconds, shown as it maps.
+        duration = page.locator(
+            ".st-key-col_map_fix_duration_cell input:not([type=hidden])"
+        )
+        duration.click()
+        duration.fill("looking")
         page.get_by_role("option", name="looking [s]", exact=True).click()
         page.get_by_text("0.12 → 120 ms, 0.245 → 245 ms", exact=False).wait_for()
-        blocker.wait_for(state="detached")
     finally:
         page.context.close()
 

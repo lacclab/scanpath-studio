@@ -179,18 +179,15 @@ def test_fixations_schema_error_names_field_candidates_and_columns():
         sps.load_scanpath_data(fixations=fixations, names="canonical")
     message = str(excinfo.value)
 
-    assert (
-        "Fixations column mapping problems: missing Trial ID; missing Duration"
-        in message
-    )
-    assert "Duration (fix_schema key 'duration'): no column matched" in message
-    assert "Looked for: duration_ms, CURRENT_FIX_DURATION" in message
+    assert "Fixations column mapping problems: missing Trial ID;" in message
+    # Duration is optional: a predicted scanpath loads without one.
+    assert "missing Duration" not in message
     assert (
         "Fixation location (fix_schema keys): need either (x, y) or (word_id)"
         in message
     )
     assert "Fields that did resolve: participant='participant_id'" in message
-    assert "fix_schema={'trial': '<column>', 'duration': '<column>'" in message
+    assert "fix_schema={'trial': '<column>'" in message
 
 
 def test_schema_error_truncates_a_wide_table():

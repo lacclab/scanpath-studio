@@ -458,7 +458,8 @@ def test_mapping_blocker_links_follow_the_fields_and_duration_units():
     links, targets = wizard._mapping_blocker_links(
         [("Fixations", "col_map_fix", errors)]
     )
-    assert targets["sps-map-col_map_fix-duration"] == ["col_map_fix_duration"]
+    # Duration is optional: a predicted scanpath has none.
+    assert "sps-map-col_map_fix-duration" not in targets
     assert targets["sps-map-col_map_fix-y"] == ["col_map_fix_y", "col_map_fix_word_id"]
     assert targets["sps-map-col_map_fix-word-id"] == ["col_map_fix_word_id"]
     assert all(f"#{anchor}" in links[0] for anchor in targets)

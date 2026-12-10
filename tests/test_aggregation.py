@@ -1967,19 +1967,42 @@ def test_corpus_analysis_summaries_are_the_data_pages(enriched):
     expected = agg.derived_tables(words, fixations)
     shown = tabs._enriched_corpus_fixations(fixations, words) if enriched else fixations
     keys = frame_fingerprint(words), frame_fingerprint(shown)
-    for name, build in (
-        ("trial_summary", tabs._c_trial_summary),
-        ("reader_summary", tabs._c_cohort_summary),
-        ("sentence_measures", tabs._c_sentence_measures),
-    ):
+    cohort, trials = tabs._c_summary_tables(words, shown, *keys)
+    built = {
+        "trial_summary": trials,
+        "reader_summary": cohort,
+        "sentence_measures": tabs._c_sentence_measures(words, shown, *keys),
+    }
+    for name, table in built.items():
         pd.testing.assert_frame_equal(
-            build(words, shown, *keys).reset_index(drop=True),
+            table.reset_index(drop=True),
             expected[name].reset_index(drop=True),
             check_like=True,
             obj=name,
         )
-    assert tabs._c_trial_summary(words, shown, *keys)["skip_rate"].notna().any()
+    assert trials["skip_rate"].notna().any()
     # What the Per participant and Groups subtabs draw from, as loaded.
     cohort, trials = tabs._corpus_summary_tables(words, fixations, key="test")
     pd.testing.assert_frame_equal(cohort, expected["reader_summary"], check_like=True)
     pd.testing.assert_frame_equal(trials, expected["trial_summary"], check_like=True)
+
+
+def test_a_corpus_summary_keeps_its_inputs_out_of_the_per_trial_cache(monkeypatch):
+    """A pool's summary reports its work, so its gated card shows, and leaves
+    the measured words out of `compute_word_metrics`' per-trial cache, which is
+    not sized for a corpus' worth of them per pool."""
+    from scanpath_studio import api, data, progress, tabs
+    from scanpath_studio.data import frame_fingerprint
+
+    words, fixations = api.load_sample_data(names="canonical")
+    words = words.iloc[:-1]  # a pool no other test has cached
+    reports, cached = [], []
+    monkeypatch.setattr(progress, "report", lambda *a, **k: reports.append(a))
+    monkeypatch.setattr(
+        data, "_compute_word_metrics_cached", lambda *a, **k: cached.append(a)
+    )
+    keys = frame_fingerprint(words), frame_fingerprint(fixations)
+    cohort, trials = tabs._c_summary_tables(words, fixations, *keys)
+    assert not cohort.empty and not trials.empty
+    assert reports
+    assert not cached

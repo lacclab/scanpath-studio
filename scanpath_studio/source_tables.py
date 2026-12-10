@@ -59,7 +59,7 @@ from .data import (
     split_named_columns,
     trial_mapping_columns,
 )
-from .data_fields import TableKind
+from .data_fields import TableKind, column_fields
 
 if TYPE_CHECKING:
     from _typeshed import WriteableBuffer
@@ -789,7 +789,7 @@ def source_recipe(sources: SourceTables, schemas: Schemas) -> dict[str, object]:
         str(column)
         for kind, table in sources.tables.items()
         if (schema := schemas.get(kind))
-        for value in schema.values()
+        for value in column_fields(schema).values()
         if value
         for column in trial_mapping_columns(value)
         if str(column) in table.derived

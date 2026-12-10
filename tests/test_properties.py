@@ -2471,15 +2471,15 @@ _MAPPED_TO = st.one_of(st.none(), st.just(""), st.text(min_size=1, max_size=5))
 
 @given(table=st.sampled_from(list(TableKind)), pick=st.data())
 def test_a_mapping_is_blocked_by_exactly_what_it_lacks(table, pick):
-    """Words need a trial, a word ID and one whole box; fixations a trial, a
-    duration, and X and Y or a word ID; raw gaze a trial, X and Y. Each blocker
+    """Words need a trial, a word ID and one whole box; fixations a trial, and
+    X and Y or a word ID; raw gaze a trial, X and Y. Each blocker
     names only controls still unmapped."""
     keys = [f.key for f in FIELDS[table]]
     schema = pick.draw(st.dictionaries(st.sampled_from(keys), _MAPPED_TO))
     have = {key for key, column in schema.items() if column}
     required = {
         TableKind.WORDS: (("trial", "Trial ID"), ("word_id", "Word ID")),
-        TableKind.FIXATIONS: (("trial", "Trial ID"), ("duration", "Duration")),
+        TableKind.FIXATIONS: (("trial", "Trial ID"),),
         TableKind.RAW_GAZE: (("trial", "Trial ID"), ("x", "X"), ("y", "Y")),
     }[table]
     expected = [f"missing {name}" for key, name in required if key not in have]
@@ -3303,6 +3303,85 @@ def test_a_fingerprint_names_exactly_one_content(frame, draw):
     assert frame_fingerprint(relabelled) != key
 
 
+@given(st.sampled_from(["ms", "s", "us", "ns"]), st.text(max_size=12))
+def test_a_declared_time_unit_wins_over_any_header(unit, header):
+    """Whatever a time column's header says, a declared unit is the one read."""
+    from scanpath_studio.data import time_unit_ms
+
+    expected = {"ms": 1.0, "s": 1000.0, "us": 1e-3, "ns": 1e-6}[unit]
+    assert time_unit_ms(header, unit) == expected
+
+
+@given(
+    letters=st.integers(min_value=1, max_value=12),
+    advance=st.floats(min_value=4.0, max_value=30.0),
+    tiling=st.booleans(),
+    rtl=st.booleans(),
+    data=st.data(),
+)
+def test_a_landing_letter_is_read_back_by_the_landing_measure(
+    letters, advance, tiling, rtl, data
+):
+    """A fixation placed over letter n of its word, by Word ID alone, reads
+    landing position n + 0.5 (the letter's centre) — glyph-tight or tiling,
+    left to right or right to left."""
+    from scanpath_studio import api, measures
+
+    n = data.draw(st.integers(min_value=1, max_value=letters))
+    char = "ש" if rtl else "a"
+    text = [char * letters, char * 3]
+    width = [(letters + tiling) * advance, (3 + tiling) * advance]
+    words = pd.DataFrame(
+        {
+            "participant_id": "p",
+            "trial_id": "t",
+            "word_id": [1, 2],
+            "text": text,
+            "x": [0.0, width[0]],
+            "y": 0.0,
+            "width": width,
+            "height": 20.0,
+        }
+    )
+    fixations = pd.DataFrame(
+        {"participant_id": "p", "trial_id": "t", "word_id": [1], "landing_letter": [n]}
+    )
+    w, f = api.load_scanpath_data(words, fixations, names="canonical")
+    # The measure reads the direction the load gave the words.
+    base = w[[c for c in [*words.columns, "right_to_left"] if c in w.columns]]
+    out = measures.compute_per_word_measures(f, base).set_index("word_id")
+    assert out.loc[1, "initial_landing_position"] == pytest.approx(n + 0.5)
+
+
+@given(
+    st.lists(
+        st.one_of(
+            st.none(),
+            st.floats(allow_nan=True, allow_infinity=True),
+            st.integers(),
+            st.text(max_size=8),
+            st.sampled_from(["bold", "BOLD", " normal ", "700"]),
+        ),
+        min_size=1,
+        max_size=12,
+    )
+)
+def test_a_declared_font_weight_is_always_one_plotly_draws(values):
+    """Whatever a words table declares, the labels' weights are one per word
+    and accepted by Plotly's own validator."""
+    import plotly.graph_objects as go
+
+    words = pd.DataFrame({"stimulus_font_weight": pd.Series(values, dtype=object)})
+    weights = plots.word_font_weights(words)
+    if weights is None:
+        return
+    assert len(weights) == len(values)
+    trace = go.Scatter(
+        mode="text", text=[""] * len(values), textfont={"weight": weights}
+    )
+    assert list(trace.textfont.weight) == weights
+
+
 _POSITION = st.floats(min_value=0, max_value=1000, allow_nan=False, width=32)
 
 
@@ -3374,32 +3453,3 @@ def test_recorded_saccades_between_the_fixations_draw_the_derived_lines(
             np.array((x, y), dtype=float),
             atol=1e-6,
         )
-
-
-@given(
-    st.lists(
-        st.one_of(
-            st.none(),
-            st.floats(allow_nan=True, allow_infinity=True),
-            st.integers(),
-            st.text(max_size=8),
-            st.sampled_from(["bold", "BOLD", " normal ", "700"]),
-        ),
-        min_size=1,
-        max_size=12,
-    )
-)
-def test_a_declared_font_weight_is_always_one_plotly_draws(values):
-    """Whatever a words table declares, the labels' weights are one per word
-    and accepted by Plotly's own validator."""
-    import plotly.graph_objects as go
-
-    words = pd.DataFrame({"stimulus_font_weight": pd.Series(values, dtype=object)})
-    weights = plots.word_font_weights(words)
-    if weights is None:
-        return
-    assert len(weights) == len(values)
-    trace = go.Scatter(
-        mode="text", text=[""] * len(values), textfont={"weight": weights}
-    )
-    assert list(trace.textfont.weight) == weights

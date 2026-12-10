@@ -167,7 +167,7 @@ Raises:
 
 ### ScanpathData
 
-Bases: `tuple`
+Bases: `tuple[DataFrame, DataFrame]`
 
 The `(words, fixations)` frames `load_scanpath_data` returns, with their names.
 

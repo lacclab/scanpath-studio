@@ -2722,6 +2722,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#environment-variables" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Environment variables
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -3276,6 +3287,17 @@
     <span class="md-ellipsis">
       
         cite
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#environment-variables" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Environment variables
       
     </span>
   </a>
@@ -6436,6 +6458,63 @@ public corpus you used.</p>
 <p>You don't have to add the citation to your files by hand: every figure <code>render</code>
 writes carries it in its file metadata. The same entries are
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;cite&lt;/span&gt;" href="../api/#scanpath_studio.api.cite"><code>cite</code></a> in Python.</p>
+<h2 id="environment-variables">Environment variables<a class="headerlink" href="#environment-variables" title="Permanent link">&para;</a></h2>
+<p>These change how an installed or self-hosted copy behaves. Set them before
+starting the app, for example <code>SCANPATH_STUDIO_PERSIST=0 scanpath-studio</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SCANPATH_STUDIO_PERSIST</code></td>
+<td><code>0</code> turns off the on-device recovery cache (<a href="#cache">cache</a>)</td>
+</tr>
+<tr>
+<td><code>SCANPATH_STUDIO_STATE_DIR</code></td>
+<td>moves the recovery cache's folder</td>
+</tr>
+<tr>
+<td><code>SCANPATH_STUDIO_DOWNLOAD_DIR</code></td>
+<td>the folder public corpora download into, unless one is chosen on the Data page</td>
+</tr>
+<tr>
+<td><code>SCANPATH_STUDIO_DATA_HOME</code></td>
+<td>the per-user data folder an installed copy uses</td>
+</tr>
+<tr>
+<td><code>SCANPATH_LOCAL_FS</code></td>
+<td><code>1</code> keeps the folder controls on when the app is served on a network, <code>0</code> turns them off everywhere (<a href="#launch-the-app">Launch the app</a>)</td>
+</tr>
+<tr>
+<td><code>SCANPATH_DATA_ROOT</code></td>
+<td>keeps every folder path inside this one</td>
+</tr>
+<tr>
+<td><code>SCANPATH_PUBLIC_DATASETS</code></td>
+<td><code>0</code> hides the Public datasets source</td>
+</tr>
+<tr>
+<td><code>SCANPATH_MAX_UPLOAD_MB</code></td>
+<td>a lower per-file upload limit, in MB</td>
+</tr>
+<tr>
+<td><code>SCANPATH_ZIP_MAX_MEMBER_GB</code></td>
+<td>the largest file a zip may unpack to (default 32)</td>
+</tr>
+<tr>
+<td><code>SCANPATH_ZIP_MAX_TOTAL_GB</code></td>
+<td>the most a whole zip may unpack to (default 64)</td>
+</tr>
+<tr>
+<td><code>SCANPATH_ZIP_MAX_RATIO</code></td>
+<td>how far a large zip may expand before it is refused (default 200×)</td>
+</tr>
+</tbody>
+</table>
 
 
 

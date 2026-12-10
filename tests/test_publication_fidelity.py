@@ -625,6 +625,10 @@ def test_redaction_lists_selected_free_text_and_omitting_it_removes_the_payload(
     assert selected_hover_text(
         words, fixations, fields, ["duration_ms", "condition"]
     ) == ["Words · wording_for_editor", "Fixations · condition"]
+    # A dataset with no words table lists only the fixation fields.
+    assert selected_hover_text(
+        None, fixations, fields, ["duration_ms", "condition"]
+    ) == ["Fixations · condition"]
     for chosen, retained in ((fields, True), (["text", "word_id", "height"], False)):
         fig = api.plot_scanpath(
             words,

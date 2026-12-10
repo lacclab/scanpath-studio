@@ -21,6 +21,7 @@
 - A blank count in the dataset table ("Not counted", "Not applicable", …) now says why on hover.
 - The Debug panel's log download now records the app's version and commit, how it was installed, the Python, platform and main library versions, and the size of each added dataset's words, fixations and raw-gaze tables, so a bug report says what ran.
 - The experimental Data checks (with `SCANPATH_EXPERIMENTAL=1`) and `check_data_health` now also report fixations that overlap in time (one ending more than 1 ms after the next begins, or two sharing an onset, compared per eye) and fixations more than a tenth of the screen past its edge. The Scanpath view's notice about wrong-looking values does not include them.
+- Each GitHub release now carries SHA-256 sums and a build manifest for the wheel, the sdist and the desktop downloads, with signed build provenance for each, which `gh attestation verify` checks.
 - The CLI guide lists the environment variables an installed or self-hosted copy reads.
 
 ### Changed

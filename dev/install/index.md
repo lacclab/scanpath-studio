@@ -13,6 +13,7 @@
   - macOS 14+, Apple silicon: open the DMG, drag to Applications, then launch. If blocked: System Settings → Privacy & Security → Open Anyway. Intel Mac or older macOS? Use Python below.
   - Windows: run the installer, then launch from Start. If SmartScreen warns: More info → Run anyway. A [portable ZIP](https://github.com/lacclab/scanpath-studio/releases/latest/download/ScanpathStudio-windows-x86_64.zip) is also available.
   - Linux: extract, then run `./ScanpathStudio/ScanpathStudio`.
+  - Each release lists its downloads' checksums in `SHA256SUMS-desktop`.
 
   [All downloads](https://github.com/lacclab/scanpath-studio/releases/latest)
 

@@ -2989,6 +2989,177 @@ def _saved_render_args(
     return args, view
 
 
+#: What a ``render`` input loads: words, fixations, the loader's map of the
+#: dataset's own column names, and the screen the source fixes, if any.
+_RenderTables = tuple[
+    pd.DataFrame, pd.DataFrame, dict[str, Any], tuple[int, int] | None
+]
+
+
+def _render_sample(_args: argparse.Namespace) -> _RenderTables:
+    from . import api
+
+    try:
+        data = api.load_sample_data(names="canonical")
+    except FileNotFoundError as exc:
+        raise SystemExit(str(exc)) from None
+    words, fixations = data
+    return words, fixations, dict(data.column_names), source_canvas(SOURCE_DEMO)
+
+
+def _render_authoring(args: argparse.Namespace) -> _RenderTables:
+    from . import api
+
+    try:
+        words, fixations = api.load_authored_scanpath(args.authoring)
+    except FileNotFoundError:
+        raise SystemExit(f"--authoring: file not found: {args.authoring}") from None
+    except (ValueError, OSError) as exc:
+        raise SystemExit(str(exc)) from exc
+    return words, fixations, {}, api._recorded_screen(words, fixations)
+
+
+def _render_potec(args: argparse.Namespace) -> _RenderTables:
+    from .data import split_composite_id
+    from .datasets import load_potec
+
+    try:
+        data = load_potec(
+            args.potec,
+            names="canonical",
+            # Narrow the 900-file load when the trial is known — its
+            # text is the part after the reader (`0_b0` → `b0`); reader
+            # ids always need the full reader list for --list-trials so
+            # only narrow with an explicit -p.
+            readers=[args.participant] if args.participant else None,
+            texts=[split_composite_id(args.trial)[-1]] if args.trial else None,
+            download=True,
+        )
+    except (ValueError, FileNotFoundError, OSError) as exc:
+        raise SystemExit(str(exc))
+    words, fixations = data
+    return words, fixations, dict(data.column_names), source_canvas(SOURCE_POTEC)
+
+
+def _render_onestop(args: argparse.Namespace) -> _RenderTables:
+    from .datasets import load_onestop
+
+    try:
+        data = load_onestop(
+            args.onestop,
+            regime=args.onestop_regime,
+            parts=args.onestop_part,  # None → Paragraph default
+            variant=args.onestop_variant,
+            # The lacclab variant is local (no download); the public one
+            # fetches the chosen regime + parts from OSF on first use.
+            download=args.onestop_variant == "public",
+            names="canonical",
+        )
+    except (ValueError, FileNotFoundError, OSError) as exc:
+        raise SystemExit(str(exc))
+    words, fixations = data
+    return words, fixations, dict(data.column_names), source_canvas(SOURCE_ONESTOP)
+
+
+def _render_multipleye(args: argparse.Namespace) -> _RenderTables:
+    try:
+        data, args.participant = _load_multipleye_render(
+            args.multipleye, args.participant
+        )
+    except (ValueError, FileNotFoundError, OSError) as exc:
+        raise SystemExit(str(exc))
+    words, fixations = data
+    # Each fixation carries the session set's monitor (`canvas_width`), so
+    # the screen is read off the data.
+    return (
+        words,
+        fixations,
+        dict(data.column_names),
+        source_canvas(SOURCE_MULTIPLEYE),
+    )
+
+
+def _render_eyelink(args: argparse.Namespace) -> _RenderTables:
+    from . import api
+
+    try:
+        words, fixations, display = _load_eyelink_render(
+            args.eyelink_study, args.participant, args.trial
+        )
+    except (ValueError, ImportError, FileNotFoundError, OSError) as exc:
+        raise SystemExit(str(exc))
+    return words, fixations, {}, display or api._recorded_screen(words, fixations)
+
+
+def _render_own_tables(
+    args: argparse.Namespace,
+    word_schema: dict[str, Any] | None,
+    fix_schema: dict[str, Any] | None,
+) -> _RenderTables:
+    from . import api
+
+    manifest = _trial_parts_manifest(args.trial_parts_manifest)
+    # Guarded like every other input source: otherwise a missing file or an
+    # unrecognised column ends the run in a traceback whose hint names a
+    # `word_schema=` argument the command line cannot pass.
+    if not (args.words or args.fixations):
+        # Raw gaze alone. The two frames are the empty canonical
+        # ones `load_scanpath_data` returns for a table it is not given;
+        # `render` loads the samples with every other raw-gaze input.
+        from .data import empty_fixations_frame, empty_words_frame
+
+        return empty_words_frame(), empty_fixations_frame(), {}, None
+    try:
+        data = api.load_scanpath_data(
+            args.words,
+            args.fixations,
+            word_schema=word_schema,
+            fix_schema=fix_schema,
+            image_root=args.image_root,
+            image_pattern=args.image_pattern,
+            trial_parts_manifest=manifest,
+            keep_columns=args.keep_columns,
+            names="canonical",
+        )
+    except (ValueError, OSError) as exc:
+        raise SystemExit(_load_error_message(exc)) from exc
+    words, fixations = data
+    return words, fixations, dict(data.column_names), None
+
+
+#: ``render``'s built-in sources, in the order their flags are checked; the
+#: first one set wins, else the user's own tables.
+_RENDER_SOURCES = (
+    ("sample", _render_sample),
+    ("authoring", _render_authoring),
+    ("potec", _render_potec),
+    ("onestop", _render_onestop),
+    ("multipleye", _render_multipleye),
+    ("eyelink_study", _render_eyelink),
+)
+
+
+def _load_render_tables(
+    args: argparse.Namespace,
+    word_schema: dict[str, Any] | None,
+    fix_schema: dict[str, Any] | None,
+) -> _RenderTables:
+    """``render``'s words and fixations from whichever input it was given.
+
+    `render` works in the internal names, which the metadata joins, the trial
+    checks and every option below are written against, and keeps each
+    loader's map of the dataset's own names (`ScanpathData.column_names`) for
+    what it prints, writes and draws. Each fixed-screen source's monitor is
+    `code_snippet.source_canvas`, the table `api.figure_code` reads too, so
+    both flavours of a recipe agree. Every loader failure ends the run with a
+    message, never a traceback.
+    """
+    for flag, load in _RENDER_SOURCES:
+        if getattr(args, flag):
+            return load(args)
+    return _render_own_tables(args, word_schema, fix_schema)
+
+
 def render(argv: list[str]) -> None:
     parser = _render_parser()
     args, saved_view = _saved_render_args(parser, argv)
@@ -3215,119 +3386,10 @@ def render(argv: list[str]) -> None:
 
     from . import api
 
-    # `render` works in the internal names, which the metadata joins,
-    # the trial checks and every option below are written against, and keeps
-    # each loader's map of the dataset's own names (`ScanpathData.column_names`)
-    # for what it prints, writes and draws.
-    column_names: dict = {}
-    # Each fixed-screen source's monitor is `code_snippet.source_canvas`, the
-    # table `api.figure_code` reads too, so both flavours of a recipe agree.
-    if args.sample:
-        try:
-            data = api.load_sample_data(names="canonical")
-        except FileNotFoundError as exc:
-            raise SystemExit(str(exc)) from None
-        words, fixations = data
-        column_names = dict(data.column_names)
-        canvas = canvas or source_canvas(SOURCE_DEMO)
-    elif args.authoring:
-        try:
-            words, fixations = api.load_authored_scanpath(args.authoring)
-        except FileNotFoundError:
-            raise SystemExit(f"--authoring: file not found: {args.authoring}") from None
-        except (ValueError, OSError) as exc:
-            raise SystemExit(str(exc)) from exc
-        canvas = canvas or api._recorded_screen(words, fixations)
-    elif args.potec:
-        from .data import split_composite_id
-        from .datasets import load_potec
-
-        try:
-            data = load_potec(
-                args.potec,
-                names="canonical",
-                # Narrow the 900-file load when the trial is known — its
-                # text is the part after the reader (`0_b0` → `b0`); reader
-                # ids always need the full reader list for --list-trials so
-                # only narrow with an explicit -p.
-                readers=[args.participant] if args.participant else None,
-                texts=[split_composite_id(args.trial)[-1]] if args.trial else None,
-                download=True,
-            )
-        except (ValueError, FileNotFoundError, OSError) as exc:
-            raise SystemExit(str(exc))
-        words, fixations = data
-        column_names = dict(data.column_names)
-        canvas = canvas or source_canvas(SOURCE_POTEC)
-    elif args.onestop:
-        from .datasets import load_onestop
-
-        try:
-            data = load_onestop(
-                args.onestop,
-                regime=args.onestop_regime,
-                parts=args.onestop_part,  # None → Paragraph default
-                variant=args.onestop_variant,
-                # The lacclab variant is local (no download); the public one
-                # fetches the chosen regime + parts from OSF on first use.
-                download=args.onestop_variant == "public",
-                names="canonical",
-            )
-        except (ValueError, FileNotFoundError, OSError) as exc:
-            raise SystemExit(str(exc))
-        words, fixations = data
-        column_names = dict(data.column_names)
-        canvas = canvas or source_canvas(SOURCE_ONESTOP)
-    elif args.multipleye:
-        try:
-            data, args.participant = _load_multipleye_render(
-                args.multipleye, args.participant
-            )
-        except (ValueError, FileNotFoundError, OSError) as exc:
-            raise SystemExit(str(exc))
-        words, fixations = data
-        column_names = dict(data.column_names)
-        # Each fixation carries the session set's monitor (`canvas_width`), so
-        # the screen is read off the data.
-        canvas = canvas or source_canvas(SOURCE_MULTIPLEYE)
-    elif args.eyelink_study:
-        try:
-            words, fixations, display = _load_eyelink_render(
-                args.eyelink_study, args.participant, args.trial
-            )
-        except (ValueError, ImportError, FileNotFoundError, OSError) as exc:
-            raise SystemExit(str(exc))
-        column_names = {}
-        canvas = canvas or display or api._recorded_screen(words, fixations)
-    else:
-        manifest = _trial_parts_manifest(args.trial_parts_manifest)
-        # Guarded like every other input branch: otherwise a missing file or an
-        # unrecognised column ends the run in a traceback whose hint names a
-        # `word_schema=` argument the command line cannot pass.
-        if not (args.words or args.fixations):
-            # Raw gaze alone. The two frames are the empty canonical
-            # ones `load_scanpath_data` returns for a table it is not given;
-            # the samples are loaded below with every other raw-gaze input.
-            from .data import empty_fixations_frame, empty_words_frame
-
-            words, fixations = empty_words_frame(), empty_fixations_frame()
-        else:
-            try:
-                data = api.load_scanpath_data(
-                    args.words,
-                    args.fixations,
-                    word_schema=word_schema,
-                    fix_schema=fix_schema,
-                    image_root=args.image_root,
-                    image_pattern=args.image_pattern,
-                    trial_parts_manifest=manifest,
-                    keep_columns=args.keep_columns,
-                    names="canonical",
-                )
-            except (ValueError, OSError) as exc:
-                raise SystemExit(_load_error_message(exc)) from exc
-            words, fixations = data
-            column_names = dict(data.column_names)
+    words, fixations, column_names, source_screen = _load_render_tables(
+        args, word_schema, fix_schema
+    )
+    canvas = canvas or source_screen
 
     if args.image_root and not (args.words or args.fixations):
         # --sample and the corpora take the folder the way a script

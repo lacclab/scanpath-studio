@@ -523,7 +523,7 @@ def load_potec(
     texts: Iterable[str] | None = None,
     download: bool = False,
     names: str = "source",
-) -> tuple[pd.DataFrame, pd.DataFrame]:
+) -> ScanpathData:
     """Load PoTeC as normalized ``(words, fixations)`` frames, ready to plot.
 
     A participant is a PoTeC reader id, as a string. A trial is one reader's reading of
@@ -545,7 +545,9 @@ def load_potec(
             internal ones (see `api.load_scanpath_data`).
 
     Returns:
-        The normalized ``(words, fixations)`` frames.
+        A :class:`~scanpath_studio.api.ScanpathData`: the normalized
+        ``(words, fixations)`` frames, with ``.column_names`` mapping the
+        dataset's own column names.
 
     Examples:
         ```python
@@ -1208,7 +1210,7 @@ def load_onestop(
     variant: str = "public",
     download: bool = False,
     names: str = "source",
-) -> tuple[pd.DataFrame, pd.DataFrame]:
+) -> ScanpathData:
     """Load OneStop as normalized ``(words, fixations)`` frames, ready to plot.
 
     OneStop's presentation monitor was 2560×1440 px (Dell U2715H; Berzak et al. 2025,
@@ -1233,7 +1235,9 @@ def load_onestop(
             internal ones (see `api.load_scanpath_data`).
 
     Returns:
-        The normalized ``(words, fixations)`` frames.
+        A :class:`~scanpath_studio.api.ScanpathData`: the normalized
+        ``(words, fixations)`` frames, with ``.column_names`` mapping the
+        dataset's own column names.
 
     Examples:
         ```python

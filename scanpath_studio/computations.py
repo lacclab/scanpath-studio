@@ -1156,7 +1156,11 @@ REGISTER: tuple[Computation, ...] = (
         missing=(
             "A missing flag is no observation: it is left out of that rate and "
             "its participant count, never read as 0. A rate below the minimum "
-            "participants is hidden; the word stays while its other rate stands."
+            "participants is hidden; the word stays while its other rate stands. "
+            "With the computed reading measures turned on and no flags in the "
+            "dataset, the flags come from `measure.skip` and "
+            "`measure.regressions`, measured over every word of the text's "
+            "readings."
         ),
         tiers="A, C",
         status=STATUS_PARTIAL,

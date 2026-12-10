@@ -9988,6 +9988,64 @@ def _c_word_rate(
     )
 
 
+_TEXT_RATE_COLUMNS = (
+    "participant_id",
+    "trial_id",
+    SCREEN_ID,
+    SCREEN_INDEX,
+    "word_id",
+    "text",
+    "skip_flag",
+    "regression_in_flag",
+)
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def _c_text_measured_words(
+    _words: pd.DataFrame,
+    _fix: pd.DataFrame,
+    text_col: str,
+    text_id: object,
+    fwkey: object,
+    ffkey: object,
+) -> pd.DataFrame:
+    """One text's words with the skip and regression flags the app computes
+    from the fixations (`data.measured_words`): what Per text's rates read
+    when the dataset brought no flags, with the computed measures turned on.
+
+    Every word of the text's readings is measured, not only the text's: a
+    reading can hold several texts, and a fixation on another text's word
+    must stay on a word, or it would end a run and drop the regressions that
+    start there. The result then keeps the text's rows and only the columns
+    the rate profile reads, so an entry stays small."""
+    from scanpath_studio.data import measured_words
+
+    progress.report()  # A miss: real work.
+    del fwkey, ffkey  # the cache's key for the two frames, not read
+    in_text = (_words[text_col].astype(str) == str(text_id)).to_numpy()
+    keys = [c for c in ("participant_id", "trial_id") if c in _words and c in _fix]
+    if not keys or not in_text.any() or _fix.empty:
+        text_words = _words.loc[in_text]
+        assert isinstance(text_words, pd.DataFrame)
+        return text_words
+    # Raw values, as the measures group them.
+    readings = pd.MultiIndex.from_frame(_words.loc[in_text, keys].drop_duplicates())
+    in_readings = pd.MultiIndex.from_frame(_words[keys]).isin(readings)
+    measured = measured_words(
+        _words.loc[in_readings],
+        _fix.loc[pd.MultiIndex.from_frame(_fix[keys]).isin(readings)],
+    )
+    # `measured_words` keeps the words' row order and leaves out `text_col`,
+    # so the text's rows are found by position and the column put back.
+    text_rows = in_text[in_readings]
+    out = measured.loc[
+        text_rows, [c for c in _TEXT_RATE_COLUMNS if c in measured.columns]
+    ].copy()
+    out[text_col] = _words.loc[in_text, text_col].to_numpy()
+    assert isinstance(out, pd.DataFrame)
+    return out
+
+
 @st.cache_data(show_spinner=False, max_entries=8)
 def _c_summary_tables(
     _words: pd.DataFrame, _fix: pd.DataFrame, fwkey: object, ffkey: object
@@ -12166,7 +12224,23 @@ def _text_measure(
 def _render_text_rates(t: _TextScope) -> None:
     """Skip / regression rate: each word's share of skips and regressions in."""
     words = t.ctx.words
-    if not {"skip_flag", "regression_in_flag"} & set(words.columns):
+    flags = {"skip_flag", "regression_in_flag"}
+    computed = not flags & set(words.columns) and computed_measures_enabled()
+    fkey: object = t.fkey
+    if computed:
+        # The summaries elsewhere on the page compute their rates from the
+        # fixations; with nothing supplied, this view does the same.
+        fkey = (t.fkey, frame_fingerprint(t.ctx.fixations))
+        with loading.card(
+            st.empty(),
+            key="corpus_text_rates",
+            title="Measuring the readings",
+            reveal_on_work=True,
+        ):
+            words = _c_text_measured_words(
+                words, t.ctx.fixations, t.text_col, t.text_id, *fkey
+            )
+    if not flags & set(words.columns):
         st.info(
             "This dataset maps no skip or regression-in flag, so there is no "
             "rate to show."
@@ -12183,8 +12257,19 @@ def _render_text_rates(t: _TextScope) -> None:
     t.top[1].markdown(" · ".join(rates))
     min_readers = _min_readers_input(t.options, key="ptext6_min")
     rate = _c_word_rate(
-        words, t.text_col, t.text_id, min_readers, t.fkey, t.screen_id, **t.versioned
+        words,
+        t.text_col,
+        t.text_id,
+        min_readers,
+        fkey,
+        t.screen_id,
+        **t.versioned,
     )
+    if computed:
+        st.caption(
+            "Computed from the fixations: the dataset brings no skip or "
+            "regression flag of its own."
+        )
     rate = _apply_rate_min_readers(st, rate, min_readers)
     _chart(make_word_rate_figure(rate, **t.ctx.fonts))
     _download_tidy(
@@ -12192,7 +12277,10 @@ def _render_text_rates(t: _TextScope) -> None:
         rate,
         name=f"word_rates_{t.text_id}.csv",
         key="dl_ptext6",
-        recipe=t.recipe(min_readers=min_readers),
+        recipe=t.recipe(
+            min_readers=min_readers,
+            **({"flags": "computed from fixations"} if computed else {}),
+        ),
     )
 
 
@@ -12446,51 +12534,57 @@ def _render_text_stimulus(t: _TextScope) -> None:
     if agg_words.empty:
         st.info("This text has no word geometry to tint.")
         return
-    fig = make_scanpath_figure(
+    # Cached as a grid panel is, keyed on the tinted words and every option,
+    # so a rerun that changes neither reuses the figure.
+    fig = _panel_figure(
         agg_words,
         pd.DataFrame(),
-        canvas_width=int(ctx.canvas_width),
-        canvas_height=int(ctx.canvas_height),
-        base_font_size=int(ctx.base_font_size),
-        font_family=ctx.font_family,
-        x_field="x",
-        y_field="y",
-        column_labels=active_figure_labels(st.session_state, words=agg_words.columns),
-        show_words=True,
-        show_word_labels=viz_settings.get("show_labels", True),
-        show_fixations=False,
-        show_order=False,
-        show_saccades=False,
-        show_heatmap=True,
-        color_by="value",
-        heatmap_metric=None,
-        heatmap_style="Word boxes",
-        heatmap_norm=viz_settings.get("heatmap_norm", "Linear"),
-        marker_size_range=viz_settings.get(
-            "marker_size_range", DEFAULT_MARKER_SIZE_RANGE
+        dict(
+            canvas_width=int(ctx.canvas_width),
+            canvas_height=int(ctx.canvas_height),
+            base_font_size=int(ctx.base_font_size),
+            font_family=ctx.font_family,
+            x_field="x",
+            y_field="y",
+            column_labels=active_figure_labels(
+                st.session_state, words=agg_words.columns
+            ),
+            show_words=True,
+            show_word_labels=viz_settings.get("show_labels", True),
+            show_fixations=False,
+            show_order=False,
+            show_saccades=False,
+            show_heatmap=True,
+            color_by="value",
+            heatmap_metric=None,
+            heatmap_style="Word boxes",
+            heatmap_norm=viz_settings.get("heatmap_norm", "Linear"),
+            marker_size_range=viz_settings.get(
+                "marker_size_range", DEFAULT_MARKER_SIZE_RANGE
+            ),
+            **{
+                name: viz_settings.get(name, field_default(name))
+                for name in INDEX_LABEL_OPTIONS
+            },
+            **{
+                key: viz_settings.get(key, default)
+                for key, default in COLORBAR_DEFAULTS.items()
+            },
+            fixation_color_range=None,
+            heatmap_range=None,
+            heatmap_colorscale=viz_settings.get(
+                "heatmap_colorscale", DEFAULT_HEATMAP_COLORSCALE
+            ),
+            text_color=viz_settings.get("text_color", WORD_LABEL_COLOR),
+            redact_text=viz_settings.get("redact_text", False),
+            background_color=viz_settings.get("background_color"),
+            line_spacing=ctx.line_spacing,
+            scale_text_to_boxes=ctx.scale_text_to_boxes,
+            fit_to_monitor=viz_settings.get("fit_to_monitor", True),
+            crop_margin=viz_settings.get("crop_margin"),
+            word_heatmap_col="value",
+            word_heatmap_title=measure.axis_label,
         ),
-        **{
-            name: viz_settings.get(name, field_default(name))
-            for name in INDEX_LABEL_OPTIONS
-        },
-        **{
-            key: viz_settings.get(key, default)
-            for key, default in COLORBAR_DEFAULTS.items()
-        },
-        fixation_color_range=None,
-        heatmap_range=None,
-        heatmap_colorscale=viz_settings.get(
-            "heatmap_colorscale", DEFAULT_HEATMAP_COLORSCALE
-        ),
-        text_color=viz_settings.get("text_color", WORD_LABEL_COLOR),
-        redact_text=viz_settings.get("redact_text", False),
-        background_color=viz_settings.get("background_color"),
-        line_spacing=ctx.line_spacing,
-        scale_text_to_boxes=ctx.scale_text_to_boxes,
-        fit_to_monitor=viz_settings.get("fit_to_monitor", True),
-        crop_margin=viz_settings.get("crop_margin"),
-        word_heatmap_col="value",
-        word_heatmap_title=measure.axis_label,
     )
     if chosen:
         fig.update_layout(

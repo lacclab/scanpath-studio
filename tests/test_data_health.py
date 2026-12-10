@@ -513,3 +513,27 @@ class TestTimingAndScreenChecks:
         assert "fixation_off_screen" not in _by_check(
             check_data_health(None, fixations)
         )
+
+    def test_each_eye_keeps_its_own_clock(self):
+        # Both eyes' fixations interleave; each eye's own run is clean.
+        fixations = self._timed(
+            [0.0, 0.0, 250.0, 252.0, 500.0, 498.0], [240.0, 245.0] * 3
+        ).assign(eye=["L", "R"] * 3)
+        assert "fixation_overlap" not in _by_check(check_data_health(None, fixations))
+        merged = fixations.drop(columns="eye")
+        assert "fixation_overlap" in _by_check(check_data_health(None, merged))
+
+    def test_repeated_index_labels_are_read_by_position(self):
+        fixations = self._timed([0.0, 100.0, 0.0, 400.0], [300.0, 50.0, 10.0, 5.0])
+        fixations = fixations.assign(trial_id=["t1", "t1", "t2", "t2"])
+        fixations.index = [0, 1, 0, 1]
+        found = _by_check(check_data_health(None, fixations))["fixation_overlap"]
+        assert found.breakdown == {"overlaps the next fixation": 1}
+        assert found.examples[0]["trial_id"] == "t1"
+
+    def test_the_scanpath_notice_leaves_the_new_checks_out(self):
+        from scanpath_studio.tabs import serious_health_lines
+
+        fixations = self._timed([0.0, 0.0, 0.0], [100.0] * 3)
+        findings = check_data_health(None, fixations)
+        assert findings and not serious_health_lines(findings)

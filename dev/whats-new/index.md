@@ -138,6 +138,7 @@
 - A dataset stored and then removed again from a script (`scanpath-studio` or `api.remove_stored_dataset`) no longer makes app tabs opened before it reload before they can save.
 - Opening the app in two tabs at once no longer makes the second one skip your saved session with "Your last session didn't finish opening".
 - A table without a trial or text ID column no longer takes its stimulus_font_px or stimulus_font_family column as that ID.
+- Corpus Analysis shows a loading card while it summarizes a new selection's readings, and keeps far less of each selection in memory.
 
 ## Release v0.50.0
 

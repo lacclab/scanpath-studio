@@ -3156,7 +3156,7 @@ def _bundle_cite_lines(refs: list[dict[str, Any]], corpus: str | None) -> list[s
     return cite_lines
 
 
-@dataclass(frozen=True)
+@dataclass
 class _ReadmeFacts:
     """What the bundle README's opening sections say, decided before any
     trial is written."""

@@ -3099,13 +3099,13 @@ def _render_own_tables(
     from . import api
 
     manifest = _trial_parts_manifest(args.trial_parts_manifest)
-    # Guarded like every other input branch: otherwise a missing file or an
+    # Guarded like every other input source: otherwise a missing file or an
     # unrecognised column ends the run in a traceback whose hint names a
     # `word_schema=` argument the command line cannot pass.
     if not (args.words or args.fixations):
         # Raw gaze alone. The two frames are the empty canonical
         # ones `load_scanpath_data` returns for a table it is not given;
-        # the samples are loaded below with every other raw-gaze input.
+        # `render` loads the samples with every other raw-gaze input.
         from .data import empty_fixations_frame, empty_words_frame
 
         return empty_words_frame(), empty_fixations_frame(), {}, None

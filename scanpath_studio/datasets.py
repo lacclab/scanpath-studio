@@ -545,7 +545,9 @@ def load_potec(
             internal ones (see `api.load_scanpath_data`).
 
     Returns:
-        The normalized ``(words, fixations)`` frames.
+        A :class:`~scanpath_studio.api.ScanpathData`: the normalized
+        ``(words, fixations)`` frames, with ``.column_names`` mapping the
+        dataset's own column names.
 
     Examples:
         ```python
@@ -1233,7 +1235,9 @@ def load_onestop(
             internal ones (see `api.load_scanpath_data`).
 
     Returns:
-        The normalized ``(words, fixations)`` frames.
+        A :class:`~scanpath_studio.api.ScanpathData`: the normalized
+        ``(words, fixations)`` frames, with ``.column_names`` mapping the
+        dataset's own column names.
 
     Examples:
         ```python

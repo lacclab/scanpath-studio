@@ -17,6 +17,7 @@
 
 - Compare's scanpath B lists every reading any of its tables has, as A does: a reading with words or raw gaze but no fixations is offered and drawn without a scanpath, B's raw gaze follows B's filters, `compare_scanpaths` and `render --compare-raw-gaze` accept such a B, and a replay whose B has nothing to replay shows A alone with a warning instead of raising. In `compare_scanpaths`, a table of B's dataset left out (`fixations_b` beside `words_b`) is now empty rather than A's, and `raw_gaze_b` alone makes B a samples-only dataset of its own rather than a reading of A's.
 - The API and the render command now refuse an opacity outside 0–1 for every layer (word boxes, heatmap, raw gaze, stimulus image), not only for fixations and saccades.
+- An export bundle's words table from a OneStop dataset gains a stimulus_font_weight column (700 on the Title screen, 400 elsewhere).
 - Data checks are now experimental: the Data Management panel, `scanpath-studio check` and `check_data_health` need `SCANPATH_EXPERIMENTAL=1`. The Scanpath view still warns when most of a table looks wrong.
 - render --order-label-position also takes top, center, middle and bottom, as the API does.
 - scanpath-studio analyze and api.analysis_tables run about a quarter faster, and the app's Participant summary no longer recomputes every trial's summary, with the same output.
@@ -67,6 +68,7 @@
 
 - Corpus Analysis's per-word views no longer average readers who saw different words under one word id (answers in an order drawn per reader, feedback on the reader's own answer): Per text and the Groups word views pool one word version at a time, the most-read one unless you pick another under **Word version**, and analysis recipes record and replay that version. A recipe saved before this from such a screen replays the most-read version.
 - The sentence, trial and participant summaries are now built the same way on the Data page, in the Export bundle's analysis tables, by `scanpath-studio analyze` and by the API's `analysis_tables`, `trial_summary` and `reader_summary`. Each now carries skip and regression-in rates for words that brought no reading measures, and the Data page's summaries gain saccade sizes, regression rate and question accuracy.
+- OneStop's Title screens, which the experiment drew in bold, now label their words in bold, and a Words table can declare each word's weight with a stimulus_font_weight column.
 - The dataset library and the current dataset's Overview show Unknown under Participants for a dataset with no participant column, instead of counting its placeholder reader as 1.
 - The Scanpath view no longer shakes back and forth at some window sizes in browsers whose scrollbars take room (Windows, Linux, a Mac set to always show scroll bars): the page keeps its scrollbar's room, so the figure's fit no longer flips as the scrollbar comes and goes.
 - Turning Debug mode on or off adds or removes the Synthetic test trial in the dataset list right away, with the Debug drawer kept open, instead of on your next click.
@@ -130,6 +132,7 @@
 - A Mermaid CDN outage no longer fails the docs build once the site has been built before.
 - A dataset stored and then removed again from a script (`scanpath-studio` or `api.remove_stored_dataset`) no longer makes app tabs opened before it reload before they can save.
 - Opening the app in two tabs at once no longer makes the second one skip your saved session with "Your last session didn't finish opening".
+- A table without a trial or text ID column no longer takes its stimulus_font_px or stimulus_font_family column as that ID.
 
 ## Release v0.50.0
 

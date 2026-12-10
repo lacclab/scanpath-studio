@@ -50,6 +50,7 @@ The app recognizes column names from common eye-tracker exports. Check the mappi
 - Word IDs as numbers, or as text such as `w1`. Text IDs must match exactly in the Fixations and Words tables. With text IDs, the order of the rows in the Words table sets the word order.
 - Several files for one table, such as one file per trial, are stacked into one table, with each file's name in a `source_file` column. When an ID is only in the file name, use **Derive columns from text** to extract it into a column you can map. When you click **Apply**, a derived column named like an ID, such as `participant`, `trial` or `stimulus`, fills that ID field if it is empty.
 - Trial and Text IDs are matched exactly, so spell them the same way in both tables, including upper and lower case. The import screen says when they differ only in case.
+- The typeface the text was shown in, as Words columns, makes the word labels match a stimulus image: `stimulus_font_px` (the font size in screen pixels), `stimulus_font_family` (a CSS font family) and `stimulus_font_weight` (a CSS weight such as `700`, or `bold` / `normal`). The weight is read per word, so one bold screen, such as OneStop's article title, is labelled in bold.
 - Words tables with one box per character, as in Chinese or Japanese: turn on **Merge character boxes into word boxes**. The import screen suggests it when a word's rows are at different positions. On a dataset that kept a copy of its files, **Edit dataset** can turn it on or off.
 
 ### Trials over several screens

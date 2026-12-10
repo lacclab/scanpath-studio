@@ -2616,6 +2616,7 @@
 <ul>
 <li>Compare's scanpath B lists every reading any of its tables has, as A does: a reading with words or raw gaze but no fixations is offered and drawn without a scanpath, B's raw gaze follows B's filters, <code>compare_scanpaths</code> and <code>render --compare-raw-gaze</code> accept such a B, and a replay whose B has nothing to replay shows A alone with a warning instead of raising. In <code>compare_scanpaths</code>, a table of B's dataset left out (<code>fixations_b</code> beside <code>words_b</code>) is now empty rather than A's, and <code>raw_gaze_b</code> alone makes B a samples-only dataset of its own rather than a reading of A's.</li>
 <li>The API and the render command now refuse an opacity outside 0–1 for every layer (word boxes, heatmap, raw gaze, stimulus image), not only for fixations and saccades.</li>
+<li>An export bundle's words table from a OneStop dataset gains a stimulus_font_weight column (700 on the Title screen, 400 elsewhere).</li>
 <li>Data checks are now experimental: the Data Management panel, <code>scanpath-studio check</code> and <code>check_data_health</code> need <code>SCANPATH_EXPERIMENTAL=1</code>. The Scanpath view still warns when most of a table looks wrong.</li>
 <li>render --order-label-position also takes top, center, middle and bottom, as the API does.</li>
 <li>scanpath-studio analyze and api.analysis_tables run about a quarter faster, and the app's Participant summary no longer recomputes every trial's summary, with the same output.</li>
@@ -2666,6 +2667,7 @@
 <ul>
 <li>Corpus Analysis's per-word views no longer average readers who saw different words under one word id (answers in an order drawn per reader, feedback on the reader's own answer): Per text and the Groups word views pool one word version at a time, the most-read one unless you pick another under <strong>Word version</strong>, and analysis recipes record and replay that version. A recipe saved before this from such a screen replays the most-read version.</li>
 <li>The sentence, trial and participant summaries are now built the same way on the Data page, in the Export bundle's analysis tables, by <code>scanpath-studio analyze</code> and by the API's <code>analysis_tables</code>, <code>trial_summary</code> and <code>reader_summary</code>. Each now carries skip and regression-in rates for words that brought no reading measures, and the Data page's summaries gain saccade sizes, regression rate and question accuracy.</li>
+<li>OneStop's Title screens, which the experiment drew in bold, now label their words in bold, and a Words table can declare each word's weight with a stimulus_font_weight column.</li>
 <li>The dataset library and the current dataset's Overview show Unknown under Participants for a dataset with no participant column, instead of counting its placeholder reader as 1.</li>
 <li>The Scanpath view no longer shakes back and forth at some window sizes in browsers whose scrollbars take room (Windows, Linux, a Mac set to always show scroll bars): the page keeps its scrollbar's room, so the figure's fit no longer flips as the scrollbar comes and goes.</li>
 <li>Turning Debug mode on or off adds or removes the Synthetic test trial in the dataset list right away, with the Debug drawer kept open, instead of on your next click.</li>
@@ -2729,6 +2731,7 @@
 <li>A Mermaid CDN outage no longer fails the docs build once the site has been built before.</li>
 <li>A dataset stored and then removed again from a script (<code>scanpath-studio</code> or <code>api.remove_stored_dataset</code>) no longer makes app tabs opened before it reload before they can save.</li>
 <li>Opening the app in two tabs at once no longer makes the second one skip your saved session with "Your last session didn't finish opening".</li>
+<li>A table without a trial or text ID column no longer takes its stimulus_font_px or stimulus_font_family column as that ID.</li>
 </ul>
 <h2 id="exec-18--release-v0500">Release v0.50.0<a class="headerlink" href="#exec-18--release-v0500" title="Permanent link">&para;</a></h2>
 <h3 id="exec-18--added_1">Added<a class="headerlink" href="#exec-18--added_1" title="Permanent link">&para;</a></h3>

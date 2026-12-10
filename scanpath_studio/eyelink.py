@@ -146,6 +146,9 @@ class AscRecording:
     # sample line does not name its eyes, so when blocks differ the samples
     # are left out (``samples`` is empty).
     eyes: tuple[tuple[str, ...], ...] = ()
+    # EyeLink's own saccade events (`SACCADE_EVENT_COLUMNS`), from the ESACC
+    # lines; a value the tracker could not measure is missing.
+    saccades: pd.DataFrame | None = None
 
     @property
     def eyes_switched(self) -> bool:
@@ -305,13 +308,14 @@ def _parse_asc(lines: list[str], name: str):
 
 def _scan_lines(lines: list[str]):
     """The facts pymovements does not keep: each EFIX line's position and
-    duration, the START / END lines, the eyes each START line records (in
-    order, each set once) and what the ``PUPIL`` line says the samples' pupil
+    duration, the ESACC lines (`_saccade_event`), the START / END lines, the
+    eyes each START line records (in order, each set once) and what the ``PUPIL`` line says the samples' pupil
     values measure (``"area"`` / ``"diameter"``).
 
     Raises ``ValueError`` naming an ``EFIX``, ``START`` or ``END`` line that
     lacks the fields it is read for, or holds no number where one is."""
     efix: dict[tuple[str, int], tuple[int, float, float]] = {}
+    esacc: list[_SaccadeEvent | None] = []
     order: list[tuple[str, int]] = []
     eyes: list[tuple[str, ...]] = []
     pupil: str | None = None
@@ -323,6 +327,8 @@ def _scan_lines(lines: list[str]):
                 raise ValueError(
                     f"The ASC file has a line that cannot be read: {line.strip()[:80]!r}"
                 ) from None
+        elif line.startswith("ESACC"):
+            esacc.append(_saccade_event(line.split()))
         elif pupil is None and line.startswith("PUPIL"):
             f = line.split()
             if len(f) > 1 and f[1].lower() in ("area", "diameter"):
@@ -339,7 +345,52 @@ def _scan_lines(lines: list[str]):
             open_start = None
     if open_start is not None:
         blocks.append((open_start, None))
-    return efix, blocks, eyes, pupil
+    saccades = pd.DataFrame(
+        [row for row in esacc if row is not None], columns=SACCADE_EVENT_COLUMNS
+    )
+    return efix, blocks, eyes, pupil, saccades
+
+
+#: An ESACC line's fields after its eye: onset, offset, duration, start x / y,
+#: end x / y, amplitude (degrees) and peak velocity (degrees per second).
+SACCADE_EVENT_COLUMNS = [
+    "eye",
+    "onset",
+    "offset",
+    "duration_ms",
+    "start_x",
+    "start_y",
+    "end_x",
+    "end_y",
+    "amplitude_deg",
+    "peak_velocity_deg_s",
+]
+
+
+#: One ESACC line's values, in `SACCADE_EVENT_COLUMNS` order.
+_SaccadeEvent = tuple[str | int | float, ...]
+
+
+def _number(field: str) -> float:
+    """An ESACC value; EyeLink writes ``.`` for one it lost (around a blink)."""
+    try:
+        return float(field)
+    except ValueError:
+        return np.nan
+
+
+def _saccade_event(fields: list[str]) -> _SaccadeEvent | None:
+    """One ESACC line's values (`SACCADE_EVENT_COLUMNS`), or ``None`` for a
+    line too short to be one.  A line with resolution columns (``-res``) has
+    two more fields after the peak velocity, which are not kept."""
+    if len(fields) < 11 or fields[1] not in ("L", "R"):
+        return None
+    try:
+        onset, offset = int(fields[2]), int(fields[3])
+    except ValueError:
+        return None
+    values = [_number(field) for field in fields[4:11]]
+    return (fields[1], onset, offset, *values)
 
 
 def _scan_event_line(
@@ -432,15 +483,16 @@ def _sample_frame(frame, eyes: tuple[str, ...]) -> pd.DataFrame:
 
 
 def read_asc(path: Path, *, samples: bool = False) -> AscRecording:
-    """Read an EyeLink ASC file: its fixation events, messages, recording blocks
-    and display size, and with ``samples`` its raw gaze samples.
+    """Read an EyeLink ASC file: its fixation and saccade events, messages,
+    recording blocks and display size, and with ``samples`` its raw gaze
+    samples.
 
     Raises ``ValueError`` for an event line it cannot read (`_scan_lines`)."""
     _require_enabled("read_asc")
     path = Path(path)
     lines = _asc_lines(path, samples=samples)
     gaze = _parse_asc(lines, str(path))
-    efix, blocks, eyes, pupil = _scan_lines(lines)
+    efix, blocks, eyes, pupil, saccades = _scan_lines(lines)
     del lines
     messages = _message_frame(gaze.messages)
     frame = None
@@ -458,6 +510,7 @@ def read_asc(path: Path, *, samples: bool = False) -> AscRecording:
         display=_display_size(messages),
         pupil=pupil,
         eyes=tuple(eyes),
+        saccades=saccades,
     )
 
 
@@ -1071,6 +1124,17 @@ FIXATION_COLUMNS = [
     "eye",
     "image_path",
 ]
+#: The recorded saccade leaving each fixation, as the fixation table carries it:
+#: each `SACCADE_EVENT_COLUMNS` value → its canonical fixation column.
+NEXT_SACCADE_COLUMNS = {
+    "start_x": "next_saccade_start_x",
+    "start_y": "next_saccade_start_y",
+    "end_x": "next_saccade_end_x",
+    "end_y": "next_saccade_end_y",
+    "duration_ms": "next_saccade_duration_ms",
+    "amplitude_deg": "next_saccade_amplitude_deg",
+    "peak_velocity_deg_s": "next_saccade_peak_velocity_deg_s",
+}
 # ``pupil`` is named by what the recording's PUPIL line says it measures:
 # ``pupil_area`` or ``pupil_diameter``.
 RAW_GAZE_COLUMNS = [
@@ -1233,6 +1297,36 @@ def _text_ids(screens: pd.DataFrame) -> dict[str, str]:
     return ids
 
 
+def _next_saccades(
+    fixations: pd.DataFrame, saccades: pd.DataFrame | None
+) -> pd.DataFrame:
+    """The recorded saccade leaving each fixation (`NEXT_SACCADE_COLUMNS`), in
+    ``fixations``' row order: the eye's first saccade that starts at or after
+    the fixation's offset and before the eye's next fixation.  A fixation that
+    no saccade leaves (the reading's last, or the tracker parsed none) has
+    missing values."""
+    out = pd.DataFrame(
+        np.nan, index=fixations.index, columns=list(NEXT_SACCADE_COLUMNS.values())
+    )
+    if saccades is None or saccades.empty:
+        return out
+    for eye, own in fixations.groupby("eye", sort=False):
+        events = saccades[saccades["eye"] == eye].sort_values("onset", kind="stable")
+        if events.empty:
+            continue
+        own = own.sort_values("onset", kind="stable")
+        starts = events["onset"].to_numpy()
+        at = np.searchsorted(starts, own["offset"].to_numpy(), side="left")
+        found = at < len(starts)
+        # The saccade must begin before the eye's next fixation does.
+        following = np.append(own["onset"].to_numpy()[1:], np.iinfo(np.int64).max)
+        found[found] &= starts[at[found]] < following[found]
+        rows = events.iloc[at[found]]
+        for source, column in NEXT_SACCADE_COLUMNS.items():
+            out.loc[own.index[found], column] = rows[source].to_numpy()
+    return out
+
+
 def _fixation_table(
     rec: AscRecording, trials: pd.DataFrame, screens: pd.DataFrame, notes: list[str]
 ) -> pd.DataFrame:
@@ -1240,8 +1334,10 @@ def _fixation_table(
 
     A fixation that begins before its trial's first screen, or outside every
     trial (calibration, drift checks), is left out and counted in ``notes``.
+    Each carries the recorded saccade leaving it (`_next_saccades`).
     """
     fixations = rec.fixations.sort_values(["onset", "eye"], kind="stable")
+    fixations = pd.concat([fixations, _next_saccades(fixations, rec.saccades)], axis=1)
     onsets = fixations["onset"].to_numpy()
     parts, early = [], 0
     by_trial = dict(tuple(screens.groupby("trial_id", sort=False)))
@@ -1267,6 +1363,10 @@ def _fixation_table(
                     "timestamp_ms": inside["onset"].to_numpy() - trial.start,
                     "eye": inside["eye"].to_numpy(),
                     "image_path": shown["image_path"].to_numpy(),
+                    **{
+                        column: inside[column].to_numpy()
+                        for column in NEXT_SACCADE_COLUMNS.values()
+                    },
                 }
             )
         )
@@ -1436,7 +1536,14 @@ def session_tables(
         )
         return frame[columns].reset_index(drop=True)
 
-    fixations = _finish(_fixation_table(rec, trials, screens, notes), FIXATION_COLUMNS)
+    fixations = _fixation_table(rec, trials, screens, notes)
+    # A recording converted with no saccade events carries no saccade columns.
+    recorded = [
+        column
+        for column in NEXT_SACCADE_COLUMNS.values()
+        if column in fixations and fixations[column].notna().any()
+    ]
+    fixations = _finish(fixations, FIXATION_COLUMNS + recorded)
     words = _finish(_word_table(screens), WORD_COLUMNS)
     metadata = trial_vars(rec, trials)
     metadata.insert(0, "participant_id", participant)
@@ -1468,7 +1575,7 @@ def session_tables(
 
 #: Bumped whenever the tables read from the same recording change, so that a
 #: study folder reads every session again.
-PARSER_VERSION = 5
+PARSER_VERSION = 6
 MANIFEST_VERSION = 1
 _MANIFEST = "manifest.json"
 STUDY_MANIFEST = DocumentFormat(

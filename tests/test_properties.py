@@ -29,6 +29,7 @@ from hypothesis import strategies as st
 from scanpath_studio import (
     aggregation,
     analysis_recipe,
+    api,
     authoring,
     cohort_audit,
     controls,
@@ -3379,3 +3380,76 @@ def test_a_declared_font_weight_is_always_one_plotly_draws(values):
         mode="text", text=[""] * len(values), textfont={"weight": weights}
     )
     assert list(trace.textfont.weight) == weights
+
+
+_POSITION = st.floats(min_value=0, max_value=1000, allow_nan=False, width=32)
+
+
+@settings(max_examples=25, suppress_health_check=[HealthCheck.too_slow], deadline=None)
+@given(
+    st.lists(st.tuples(_POSITION, _POSITION), min_size=2, max_size=8),
+    st.booleans(),
+    st.sampled_from(["Straight", "Arc"]),
+)
+def test_recorded_saccades_between_the_fixations_draw_the_derived_lines(
+    points, snap, shape
+):
+    """When each recorded saccade runs exactly from its fixation to the next,
+    "Recorded" draws the lines "Derived" does, under Snap to line and in
+    either shape: the two sources differ only in where the data says the
+    saccades went."""
+    xs, ys = (list(axis) for axis in zip(*points, strict=True))
+    n = len(points)
+    fixations = pd.DataFrame(
+        {
+            "participant_id": "p",
+            "trial_id": "t",
+            "fixation_id": range(1, n + 1),
+            "x": xs,
+            "y": ys,
+            "duration_ms": 200,
+            "timestamp_ms": [300 * i for i in range(n)],
+            "next_saccade_start_x": xs,
+            "next_saccade_start_y": ys,
+            "next_saccade_end_x": [*xs[1:], np.nan],
+            "next_saccade_end_y": [*ys[1:], np.nan],
+        }
+    )
+    words = pd.DataFrame(
+        {
+            "participant_id": "p",
+            "trial_id": "t",
+            "word_id": [1, 2],
+            "text": ["a", "b"],
+            "x": [0, 500],
+            "y": [0, 500],
+            "width": [500, 500],
+            "height": [500, 500],
+        }
+    )
+    words, fixations = api.load_scanpath_data(words, fixations)
+    options = dict(
+        fixation_snap_to_line=snap,
+        saccade_render_mode=shape,
+        saccade_color_mode="By type",
+        show_saccade_arrows=False,
+    )
+
+    def lines(source: str) -> dict:
+        fig = api.plot_scanpath(
+            words, fixations, "p", "t", saccade_source=source, **options
+        )
+        return {
+            trace.name: (list(trace.x), list(trace.y))
+            for trace in fig.data
+            if trace.mode == "lines"
+        }
+
+    derived, recorded = lines("Derived"), lines("Recorded")
+    assert derived.keys() == recorded.keys()
+    for name, (x, y) in derived.items():
+        np.testing.assert_allclose(
+            np.array(recorded[name], dtype=float),
+            np.array((x, y), dtype=float),
+            atol=1e-6,
+        )

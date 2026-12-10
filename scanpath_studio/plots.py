@@ -19,7 +19,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, Literal, NamedTuple
+from typing import Any, Literal, NamedTuple, cast
 from unicodedata import bidirectional
 
 import numpy as np
@@ -29,7 +29,7 @@ from plotly.validator_cache import ValidatorCache
 
 from . import chart_axes, js_assets, progress, replay_frames
 from .column_names import humanize_column
-from .constants import SAMPLE_INDEX, WORD_KEY
+from .constants import RECORDED_SACCADE_ENDS, SAMPLE_INDEX, WORD_KEY
 
 # Re-exported: scripts copied from the gallery's "Across the experiment" recipe
 # import the trend chart from this module.
@@ -4289,6 +4289,11 @@ def _add_saccade_layer(
     ``saccade_render_mode="Arc"`` each saccade is an upward arch. Drawn
     before the fixation markers so the dots sit on top.
 
+    With ``saccade_source="Recorded"`` and fixations that carry recorded
+    saccades, each line runs from a recorded saccade's own start to its end
+    instead (`_recorded_saccade_ends`), in the class of the fixation it
+    leaves; fixations without the columns keep the derived lines.
+
     Returns ``True`` when legend entries were added, so the caller reserves
     margin for the legend.
     """
@@ -4305,13 +4310,7 @@ def _add_saccade_layer(
             classes = classify_saccades(view.fixations, view.words)
     arch_frac = _ARCH_FRAC if settings.saccade_render_mode == "Arc" else None
     x_field, y_field = view.fields
-    segs = None
-    if classes is not None:
-        segs = _saccade_segments_by_class(
-            view.drawn, x_field, y_field, classes, arch_frac
-        )
-        if keep is not None:
-            segs = {c: s for c, s in segs.items() if c in keep}
+    recorded, segs = _layer_segments(view, settings, classes, keep, arch_frac)
     legend = by_class and _add_class_saccades(fig, segs or {}, settings)
     if not by_class:
         sx, sy = (
@@ -4333,7 +4332,11 @@ def _add_saccade_layer(
                 )
             )
     if settings.show_saccade_arrows:
-        amx, amy, aang = _saccade_arrows(view.drawn, arch_frac, classes, keep)
+        amx, amy, aang = (
+            _saccade_arrows(view.drawn, arch_frac, classes, keep)
+            if recorded is None
+            else _recorded_arrows(recorded, arch_frac, classes, keep)
+        )
         if amx:
             fig.add_trace(
                 go.Scatter(
@@ -4348,6 +4351,141 @@ def _add_saccade_layer(
                 )
             )
     return legend
+
+
+#: One class's saccade lines: x and y, each segment's points then ``None``.
+_Segment = tuple[list[float | None], list[float | None]]
+
+
+def _layer_segments(
+    view: _StaticView,
+    settings: FigureSettings,
+    classes: pd.Series | None,
+    keep: set[str] | None,
+    arch_frac: float | None,
+) -> tuple[pd.DataFrame | None, dict[str, _Segment] | None]:
+    """What the saccade layer draws: the recorded saccades' ends (``None``
+    when it draws the derived saccades) and the lines by class, without the
+    classes ``keep`` leaves out (``None`` when nothing needs the classes)."""
+    recorded = _recorded_saccades(settings, view.fixations, view.drawn)
+    segs: dict[str, _Segment] | None = None
+    if recorded is not None:
+        segs = _ends_by_class(recorded, classes, arch_frac)
+    elif classes is not None:
+        segs = cast(
+            "dict[str, _Segment]",
+            _saccade_segments_by_class(view.drawn, *view.fields, classes, arch_frac),
+        )
+    if segs is not None and keep is not None:
+        segs = {c: s for c, s in segs.items() if c in keep}
+    return recorded, segs
+
+
+def _recorded_saccades(
+    settings: FigureSettings, fixations: pd.DataFrame, drawn: pd.DataFrame
+) -> pd.DataFrame | None:
+    """The recorded saccades' ends to draw (`_recorded_saccade_ends`), or
+    ``None`` when the figure draws the derived saccades: ``saccade_source`` is
+    "Derived", or this reading's fixations carry no recorded saccades (the
+    columns are missing, or empty in every row, as for a session its tracker
+    parsed no saccades in)."""
+    if settings.saccade_source != "Recorded" or not set(RECORDED_SACCADE_ENDS) <= set(
+        fixations.columns
+    ):
+        return None
+    ends = _recorded_saccade_ends(fixations, drawn)
+    return None if ends.empty else ends
+
+
+def _recorded_saccade_ends(
+    fixations: pd.DataFrame, drawn: pd.DataFrame
+) -> pd.DataFrame:
+    """Each recorded saccade's ends where it is drawn: columns ``x0, y0, x1,
+    y1``, one row per fixation a recorded saccade leaves, indexed as that
+    fixation and in time order. ``drawn`` is ``fixations`` where the markers
+    are drawn.
+
+    Snap to line and drift correction move the fixations, not the recorded
+    saccades, so each saccade's start moves as the fixation it leaves did and
+    its end as the next fixation did, which keeps the lines on the drawn
+    markers' lines."""
+    recorded = fixations
+    fixations = recorded.sort_values("timestamp_ms", kind="stable")
+    sx, sy, ex, ey = (
+        pd.to_numeric(fixations[column], errors="coerce")
+        for column in RECORDED_SACCADE_ENDS
+    )
+    dx = pd.Series(0.0, index=fixations.index)
+    dy = pd.Series(0.0, index=fixations.index)
+    if drawn.index.equals(recorded.index):
+        placed = drawn.reindex(fixations.index)
+        recorded_y = fixations.get("y_original", fixations["y"])
+        dx = (_numeric(placed["x"]) - _numeric(fixations["x"])).fillna(0.0)
+        dy = (_numeric(placed["y"]) - _numeric(recorded_y)).fillna(0.0)
+    next_dx = dx.shift(-1)
+    next_dy = dy.shift(-1)
+    ends = pd.DataFrame(
+        {"x0": sx + dx, "y0": sy + dy, "x1": ex + next_dx, "y1": ey + next_dy}
+    )
+    # The saccade leaving the reading's last fixation lands on none of its
+    # fixations: it has no reading class, and the derived lines have none.
+    return ends.dropna()
+
+
+def _numeric(values: pd.Series) -> pd.Series:
+    return pd.Series(
+        pd.to_numeric(values, errors="coerce"), index=values.index, dtype=float
+    )
+
+
+def _ends_by_class(
+    ends: pd.DataFrame, classes: pd.Series | None, arch_frac: float | None
+) -> dict[str, _Segment]:
+    """``ends``' segments grouped by the class of the fixation each leaves →
+    ``{class: (xs, ys)}``, as `_saccade_segments_by_class`; with no classes
+    they are all ``"other"``."""
+    out: dict[str, _Segment] = {}
+    for index, x0, y0, x1, y1 in ends.itertuples(name=None):
+        c = classes.get(index) if classes is not None else None
+        xs, ys = out.setdefault("other" if pd.isna(c) else str(c), ([], []))
+        _extend_segment(xs, ys, x0, y0, x1, y1, arch_frac)
+    return out
+
+
+def _recorded_arrows(
+    ends: pd.DataFrame,
+    arch_frac: float | None,
+    classes: pd.Series | None,
+    keep: set[str] | None,
+) -> tuple[list[float], list[float], list[float]]:
+    """The arrowheads of recorded saccades, as `_saccade_arrows` places them on
+    derived ones: none on a saccade too short to have a direction, nor on one
+    of the classes ``keep`` leaves out."""
+    if ends.empty:
+        return [], [], []
+    points = ends[["x0", "x1"]].to_numpy(), ends[["y0", "y1"]].to_numpy()
+    extent = np.hypot(np.ptp(points[0]), np.ptp(points[1]))
+    min_len = extent * _ARROW_MIN_LEN_FRAC
+    mid_x: list[float] = []
+    mid_y: list[float] = []
+    angles: list[float] = []
+    for index, x0, y0, x1, y1 in ends.itertuples(name=None):
+        if keep is not None and classes is not None:
+            c = classes.get(index)
+            if ("other" if pd.isna(c) else c) not in keep:
+                continue
+        dx, dy = x1 - x0, y1 - y0
+        length = float(np.hypot(dx, dy))
+        if length == 0.0 or length < min_len:
+            continue
+        if arch_frac is None:
+            mx, my, hx, hy = (x0 + x1) / 2.0, (y0 + y1) / 2.0, dx, dy
+        else:
+            mx, my, hx, hy = _arch_point_and_tangent(x0, y0, x1, y1, arch_frac)
+        mid_x.append(mx)
+        mid_y.append(my)
+        angles.append(float(np.degrees(np.arctan2(hx, -hy))))
+    return mid_x, mid_y, angles
 
 
 def _saccade_line(color: str, settings: FigureSettings) -> dict:
@@ -8076,8 +8214,17 @@ def _add_comparison_fixation_trace(
     # Comparison figures always draw straight connectors (no Arc mode here); bind
     # it once so the segments and the arrowheads can never disagree.
     arch_frac: float | None = None
+    recorded = _recorded_saccades(settings, trial_fix, trial_fix) if spatial else None
     if spatial and show_saccades and len(trial_fix) > 1:
-        if class_series is not None:
+        if recorded is not None:
+            sx, sy = _joined_segments(
+                {
+                    c: seg
+                    for c, seg in _ends_by_class(recorded, class_series, None).items()
+                    if keep is None or c in keep
+                }
+            )
+        elif class_series is not None:
             segs = _saccade_segments_by_class(
                 trial_fix, "x", "y", class_series, arch_frac
             )
@@ -8110,7 +8257,11 @@ def _add_comparison_fixation_trace(
                 col=cell.col,
             )
     if spatial and settings.show_saccade_arrows and len(trial_fix) > 1:
-        amx, amy, aang = _saccade_arrows(trial_fix, arch_frac, class_series, keep)
+        amx, amy, aang = (
+            _saccade_arrows(trial_fix, arch_frac, class_series, keep)
+            if recorded is None
+            else _recorded_arrows(recorded, arch_frac, class_series, keep)
+        )
         if amx:
             fig.add_trace(
                 go.Scatter(

@@ -10,9 +10,13 @@ Figure defaults and palettes are in `figure_style`, the icon vocabulary in
 from __future__ import annotations
 
 import os
+from typing import TYPE_CHECKING
 
 from .build_info import DOCS_ROOT
 from .icons import ICONS
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 PACKAGE_NAME = "scanpath_studio"
 
@@ -21,6 +25,35 @@ PACKAGE_NAME = "scanpath_studio"
 #: (`data.normalize`). A column the user sees and exports, the sample
 #: number, so the plot can colour by order without calling it time.
 SAMPLE_INDEX = "sample_index"
+
+#: The recorded saccade leaving a fixation, on that fixation's row: its own
+#: start and end points (screen px, like ``x`` / ``y``), duration and peak
+#: velocity, as the tracker parsed it. Its amplitude is
+#: ``next_saccade_amplitude_deg``. A dataset brings them (Data Viewer's
+#: ``NEXT_SAC_*`` columns, the EyeLink import); the figure's "Recorded"
+#: saccades and `preprocessing.saccade_table` read them.
+RECORDED_SACCADE_ENDS = (
+    "next_saccade_start_x",
+    "next_saccade_start_y",
+    "next_saccade_end_x",
+    "next_saccade_end_y",
+)
+RECORDED_SACCADE_COLUMNS = (
+    *RECORDED_SACCADE_ENDS,
+    "next_saccade_duration_ms",
+    "next_saccade_peak_velocity_deg_s",
+)
+
+
+def carries_recorded_saccades(frame: pd.DataFrame | None) -> bool:
+    """Whether ``frame``'s fixations hold recorded saccades to draw: every
+    `RECORDED_SACCADE_ENDS` column, each with a value somewhere (a Data Viewer
+    export writes ``.`` for each one it lacks)."""
+    return frame is not None and all(
+        column in frame.columns and frame[column].notna().any()
+        for column in RECORDED_SACCADE_ENDS
+    )
+
 
 #: A Word ID the data spells as text (``w1``, ``Hello_3``) rather than as a
 #: number, as the file spells it. The numeric ``word_id`` every consumer joins

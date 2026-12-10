@@ -2256,6 +2256,7 @@ _VIZ_FIELDS = (
     "show_highlight_legend",
     "saccade_classes",
     "saccade_render_mode",
+    "saccade_source",
     "fixation_snap_to_line",
     "fixation_snap_position",
     "hollow_fixations",

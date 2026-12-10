@@ -2678,11 +2678,12 @@ def _cached_panel_figure(
     _options: dict,
     fig_key,
 ):
-    """Build + cache one panel of a grid of readings, as
-    `_cached_scanpath_figure` does for the main figure. Enough entries for a
-    few pages of `_GEN_PAGE_SIZE` panels, so paging back draws nothing new."""
+    """Build + cache one panel of a grid of readings, or Per text's measure on
+    the stimulus, as `_cached_scanpath_figure` does for the main figure.
+    Enough entries for a few pages of `_GEN_PAGE_SIZE` panels, so paging back
+    draws nothing new."""
     with timed(
-        "build grid panel (cache miss)",
+        "build panel figure (cache miss)",
         words=len(_words),
         fixations=len(_fixations),
     ):
@@ -10034,7 +10035,8 @@ def _c_text_measured_words(
     in_text = (_words[text_col].astype(str) == str(text_id)).to_numpy()
     keys = [c for c in ("participant_id", "trial_id") if c in _words and c in _fix]
     if not keys or not in_text.any() or _fix.empty:
-        text_words = _words.loc[in_text]
+        kept = [c for c in (*_TEXT_RATE_COLUMNS, text_col) if c in _words.columns]
+        text_words = _words.loc[in_text, list(dict.fromkeys(kept))]
         assert isinstance(text_words, pd.DataFrame)
         return text_words
     # Raw values, as the measures group them.

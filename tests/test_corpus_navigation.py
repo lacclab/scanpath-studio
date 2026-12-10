@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import functools
+import json
+
 import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 from streamlit.util import calc_hash
 
-from scanpath_studio import api, dialogs
+from scanpath_studio import api, dialogs, tabs
 from scanpath_studio.aggregation import MEASURES
 from scanpath_studio.constants import _VIEW_CORPUS
 from scanpath_studio.data import TEXT_ID_MAPPED
@@ -416,6 +419,16 @@ def test_per_text_rates_on_a_dataset_without_flags(tmp_path, monkeypatch, experi
         columns=[c for c in words.columns if "SKIP" in c or "REGRESSION" in c]
     )
     sps.add_dataset("No flags", words, fixations)
+    # The recipe is built when its button is clicked, which AppTest cannot do:
+    # record what the button's callable is bound to, then build it from that.
+    bound: list = []
+
+    def recording_partial(func, *args, **kwargs):
+        if func is tabs._recipe_json:
+            bound.append(args)
+        return functools.partial(func, *args, **kwargs)
+
+    monkeypatch.setattr(tabs, "partial", recording_partial)
 
     at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
     pin_view(at, _VIEW_CORPUS)
@@ -431,6 +444,8 @@ def test_per_text_rates_on_a_dataset_without_flags(tmp_path, monkeypatch, experi
     if experimental:
         assert not any("no skip or regression-in flag" in s for s in said)
         assert "Computed from the fixations" in captions
+        recipe = json.loads(tabs._recipe_json(*bound[-1]))
+        assert recipe["analysis"]["flags"] == "computed from fixations"
     else:
         assert any("no skip or regression-in flag" in s for s in said)
         assert "Computed from the fixations" not in captions

@@ -236,14 +236,6 @@ def _on_pick() -> None:
     st.session_state[_SCROLL_KEY] = True
 
 
-def _close_panel() -> None:
-    state = st.session_state
-    current = state.get(SINGLE_DATA_PANEL)
-    if current in PANEL_TABLES:
-        state[_LAST_TABLE_KEY] = current
-    state[SINGLE_DATA_PANEL] = PANEL_OFF
-
-
 def _detail(table: str, frame: pd.DataFrame, row: int | None) -> str:
     """One line about the selected row, or how to pick one."""
     if row is None:

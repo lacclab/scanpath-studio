@@ -143,6 +143,8 @@ VIEWS = {
         {md.TRIAL_SESSION_KEY: _trial_halves()},
         {metadata_filter_key("half", grain="trial"): ["x"]},
     ),
+    "scanpath · fixations panel": (_VIEW_SCANPATH, {"single_data_panel": "Fixations"}),
+    "scanpath · AOIs panel": (_VIEW_SCANPATH, {"single_data_panel": "AOIs"}),
     "replay": (_VIEW_SCANPATH, {"single_animate": True}),
     "compare": (_VIEW_SCANPATH, {"single_compare_toggle": True}),
     "compare · raw gaze": (

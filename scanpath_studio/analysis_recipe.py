@@ -128,8 +128,12 @@ def analysis_choices(
     feature: str | None = None,
     x_axis: str | None = None,
     groups: Sequence[dict[str, Any]] | None = None,
+    flags: str | None = None,
 ) -> dict[str, Any]:
     """The choices that made one table, with what does not apply left out.
+
+    ``flags`` says where the skip and regression flags came from when the
+    app computed them rather than reading the dataset's own.
 
     ``measure`` is a ``data_fields.Measure`` (anything with ``key`` / ``label``
     / ``is_rate``). ``normalize`` is recorded as it was *applied*: the
@@ -182,6 +186,8 @@ def analysis_choices(
         out["x_axis"] = x_axis
     if groups:
         out["groups"] = list(groups)
+    if flags:
+        out["flags"] = flags
     return out
 
 

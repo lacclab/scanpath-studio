@@ -75,6 +75,8 @@ from .column_names import ColumnNames  # noqa: E402
 from .constants import (  # noqa: E402
     DEFAULT_STIMULUS_IMAGE_PATTERN,
     EXPERIMENTAL_ENV_VAR,
+    RECORDED_SACCADE_ENDS,
+    carries_recorded_saccades,
     computed_measures_enabled,
     data_checks_enabled,
     drift_correction_enabled,
@@ -2652,6 +2654,26 @@ def _apply_drift_correction(
     return corrected
 
 
+def _check_recorded_saccades(settings: FigureSettings, fixations: pd.DataFrame) -> None:
+    """Warn that ``saccade_source="Recorded"`` draws the derived saccades on
+    screen axes for fixations that carry no recorded ones, as the app does
+    without a word for a link opened on such a dataset."""
+    if (
+        settings.saccade_source != "Recorded"
+        or not settings.show_saccades
+        or (settings.x_field, settings.y_field) != ("x", "y")
+        or carries_recorded_saccades(fixations)
+    ):
+        return
+    warnings.warn(
+        'saccade_source="Recorded": these fixations carry no recorded saccades '
+        f"(values in {', '.join(RECORDED_SACCADE_ENDS)}, or Data Viewer's "
+        "NEXT_SAC_START_X / _Y and NEXT_SAC_END_X / _Y), so the saccades are "
+        "drawn between consecutive fixations.",
+        stacklevel=3,
+    )
+
+
 def _check_canvas_size(canvas_size) -> None:
     """Require a ``(width, height)`` pair: a string such as ``"1920x1080"`` would
     be read character by character into a 1 x 9 px canvas and draw an empty
@@ -3093,6 +3115,8 @@ def plot_scanpath(
         # colour in every trial drawn from these frames, as in the app.
         color_categories=category_vocabulary(settings.get("color_by"), fixations),
     )
+    if "saccade_source" in figure_overrides:
+        _check_recorded_saccades(render_settings, trial_fixations)
     fig = make_scanpath_figure(
         trial_words,
         trial_fixations,

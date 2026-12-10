@@ -1,6 +1,7 @@
 """The Data page's *Data checks*: values that parsed but cannot be right.
 
-Negative or zero fixation durations, infinite durations and onsets, positions
+Negative or zero fixation durations, infinite durations and onsets, fixations
+that overlap in time or sit off the screen, positions
 that are not finite numbers (fixations and raw gaze), word boxes with no area or
 at infinity and unusable per-screen screen sizes are counted, quoted and
 explained — under the dataset's own column names — and never removed.
@@ -424,3 +425,121 @@ class TestDurationMissingMark:
         ).frame
         assert data.DURATION_MISSING not in edited
         assert "fixation_duration" not in _by_check(check_data_health(None, edited))
+
+
+class TestTimingAndScreenChecks:
+    """Fixations that overlap in time, and fixations off the screen."""
+
+    @staticmethod
+    def _timed(onsets, durations, screens=None):
+        frame = pd.DataFrame(
+            {
+                "participant_id": "p1",
+                "trial_id": "t1",
+                "x": 10.0,
+                "y": 10.0,
+                "timestamp_ms": onsets,
+                "duration_ms": durations,
+            }
+        )
+        return frame if screens is None else frame.assign(screen_id=screens)
+
+    def test_a_fixation_that_ends_after_the_next_begins_overlaps(self):
+        # In onset order: 0–300 runs into 200; 200–301 ends 1 ms into 300,
+        # which a report writing a fixation's end as its last sample's time does.
+        fixations = self._timed([200.0, 0.0, 300.0], [101.0, 300.0, 50.0])
+        found = _by_check(check_data_health(None, fixations))["fixation_overlap"]
+        assert found.breakdown == {"overlaps the next fixation": 1}
+        assert found.examples[0]["timestamp_ms"] == 0.0
+
+    def test_fixations_that_share_an_onset_are_both_named(self):
+        fixations = self._timed([0.0, 0.0, 400.0], [100.0, 120.0, 50.0])
+        found = _by_check(check_data_health(None, fixations))["fixation_overlap"]
+        assert found.breakdown == {"shares its onset": 2}
+
+    def test_each_screen_and_reading_keeps_its_own_clock(self):
+        fixations = self._timed([0.0, 100.0], [300.0, 50.0], screens=["s1", "s2"])
+        assert "fixation_overlap" not in _by_check(check_data_health(None, fixations))
+        other_reading = self._timed([0.0, 100.0], [300.0, 50.0]).assign(
+            trial_id=["t1", "t2"]
+        )
+        assert "fixation_overlap" not in _by_check(
+            check_data_health(None, other_reading)
+        )
+
+    def test_a_reading_order_is_no_clock_for_overlaps(self):
+        raw = pd.DataFrame(
+            {
+                "participant_id": ["p1"] * 3,
+                "trial_id": ["t1"] * 3,
+                "CURRENT_FIX_DURATION": [200.0, 200.0, 200.0],
+                "CURRENT_FIX_X": [1.0, 2.0, 3.0],
+                "CURRENT_FIX_Y": [1.0, 1.0, 1.0],
+            }
+        )
+        fixations = api.load_scanpath_data(fixations=raw, names="canonical").fixations
+        assert "fixation_overlap" not in _by_check(check_data_health(None, fixations))
+
+    def test_a_fixation_past_the_margin_is_off_the_screen(self):
+        fixations = pd.DataFrame(
+            {
+                "participant_id": "p1",
+                "trial_id": "t1",
+                # 1,000 × 500 screen: the margin is 100 px across, 50 px down.
+                "x": [500.0, 1099.0, 1101.0, -101.0, 500.0, np.inf, 5e6],
+                "y": [250.0, 250.0, 250.0, 250.0, 551.0, 250.0, 250.0],
+                "duration_ms": 200.0,
+                "canvas_width": 1000.0,
+                "canvas_height": 500.0,
+            }
+        )
+        found = _by_check(check_data_health(None, fixations))
+        assert found["fixation_off_screen"].rows == 3
+        # Infinite or too far to draw is the position check's to report.
+        assert found["fixation_position"].rows == 2
+
+    def test_no_usable_screen_size_means_no_screen_to_be_off(self):
+        fixations = pd.DataFrame(
+            {
+                "participant_id": "p1",
+                "trial_id": "t1",
+                "x": [5000.0],
+                "y": [10.0],
+                "duration_ms": 200.0,
+                "canvas_width": [0.0],
+                "canvas_height": [500.0],
+            }
+        )
+        assert "fixation_off_screen" not in _by_check(
+            check_data_health(None, fixations)
+        )
+
+    def test_each_eye_keeps_its_own_clock(self):
+        # Both eyes' fixations interleave; each eye's own run is clean.
+        fixations = self._timed(
+            [0.0, 0.0, 250.0, 252.0, 500.0, 498.0], [240.0, 245.0] * 3
+        ).assign(eye=["L", "R"] * 3)
+        assert "fixation_overlap" not in _by_check(check_data_health(None, fixations))
+        merged = fixations.drop(columns="eye")
+        assert "fixation_overlap" in _by_check(check_data_health(None, merged))
+
+    def test_repeated_index_labels_are_read_by_position(self):
+        fixations = self._timed([0.0, 100.0, 0.0, 400.0], [300.0, 50.0, 10.0, 5.0])
+        fixations = fixations.assign(trial_id=["t1", "t1", "t2", "t2"])
+        fixations.index = [0, 1, 0, 1]
+        found = _by_check(check_data_health(None, fixations))["fixation_overlap"]
+        assert found.breakdown == {"overlaps the next fixation": 1}
+        assert found.examples[0]["trial_id"] == "t1"
+
+    def test_the_scanpath_notice_leaves_the_new_checks_out(self):
+        from scanpath_studio.tabs import serious_health_lines
+
+        fixations = self._timed([0.0, 0.0, 0.0], [100.0] * 3).assign(
+            x=5000.0, canvas_width=1000.0, canvas_height=500.0
+        )
+        findings = check_data_health(None, fixations)
+        assert {f.check for f in findings} == {
+            "fixation_overlap",
+            "fixation_off_screen",
+        }
+        assert not serious_health_lines(findings)

@@ -374,6 +374,7 @@ def test_deep_link_seeds_frozen_state_keys():
             "preproc_short_policy": "Merge",
             "saccade_color_mode": "By type",
             "saccade_render_mode": "Arc",
+            "saccade_source": "Recorded",
             "saccade_style": "Dashed",
         }
     )
@@ -577,6 +578,7 @@ def _restore_config_app():
             "saccade_width": 2.0,
             "saccade_opacity": 0.5,
             "saccade_render_mode": "Arc",
+            "saccade_source": "Recorded",
             "saccade_color_mode": "One color",
             "saccade_type_legend": True,
             "show_color_legend": True,

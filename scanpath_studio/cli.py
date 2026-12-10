@@ -1166,6 +1166,7 @@ def _render_parser() -> argparse.ArgumentParser:
         help="Draw saccades as upward arcs instead of straight lines (the "
         "app's Shape: Arc).",
     )
+    _add_field_flag(viz, "saccade_source")
     _add_field_flags(viz, "fixation_snap_to_line", "fixation_snap_position")
     viz.add_argument(
         "--illustration",

@@ -42,6 +42,7 @@ from .constants import (
     ONESTOP_FONT_FAMILY,
     ONESTOP_FONT_PX,
     PACKAGE_NAME,
+    RECORDED_SACCADE_COLUMNS,
     SAMPLE_INDEX,
     UPLOAD_FILE_TYPES,
     WORD_KEY,
@@ -6927,6 +6928,29 @@ WORD_OPTIONAL_FIELDS = [
     ("aoi_block", "aoi_block", "passthrough", "meta"),
 ]
 
+#: The recorded saccade leaving each fixation (`RECORDED_SACCADE_COLUMNS`),
+#: each under Data Viewer's fixation-report name and under its own, which a
+#: later entry wins over when both are present.
+RECORDED_SACCADE_FIELDS = [
+    entry
+    for source, column in zip(
+        (
+            "NEXT_SAC_START_X",
+            "NEXT_SAC_START_Y",
+            "NEXT_SAC_END_X",
+            "NEXT_SAC_END_Y",
+            "NEXT_SAC_DURATION",
+            "NEXT_SAC_PEAK_VELOCITY",
+        ),
+        RECORDED_SACCADE_COLUMNS,
+        strict=True,
+    )
+    for entry in (
+        (source, column, "numeric", "fixation"),
+        (column, column, "numeric", "fixation"),
+    )
+]
+
 FIX_OPTIONAL_FIELDS = [
     (SOURCE_FILE_COLUMN, SOURCE_FILE_COLUMN, "passthrough", "meta"),
     ("TRIAL_INDEX", "TRIAL_INDEX", "passthrough", "meta"),
@@ -6961,6 +6985,12 @@ FIX_OPTIONAL_FIELDS = [
     ("saccade_amplitude", "saccade_amplitude", "numeric", "fixation"),
     ("NEXT_SAC_AMPLITUDE", "next_saccade_amplitude_deg", "numeric", "fixation"),
     ("PREVIOUS_SAC_AMPLITUDE", "prev_saccade_amplitude_deg", "numeric", "fixation"),
+    # The recorded saccade leaving each fixation, as Data Viewer's fixation
+    # report names it and as the EyeLink import writes it: its own start and
+    # end points (screen px, like x / y), duration, amplitude and peak
+    # velocity. The figure's "recorded" saccades and `saccade_table` read them.
+    *RECORDED_SACCADE_FIELDS,
+    ("next_saccade_amplitude_deg", "next_saccade_amplitude_deg", "numeric", "fixation"),
     ("eye", "eye", "string", "fixation"),
     ("EYE_USED", "eye", "string", "fixation"),
     ("EYE_TRACKED", "eye", "string", "fixation"),

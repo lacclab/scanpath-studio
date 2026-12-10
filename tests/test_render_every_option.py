@@ -124,6 +124,7 @@ NON_DEFAULT = {
     "show_highlight_legend": False,
     "saccade_classes": ["forward", "regression"],
     "saccade_render_mode": "Arc",
+    "saccade_source": "Recorded",
     "critical_span_style": "Mark border",
     "highlight_column": "is_in_aspan",
     "text_color": "#333333",

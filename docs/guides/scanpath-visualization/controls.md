@@ -181,6 +181,7 @@ Click **Saccades** to edit the lines between fixations. The switch shows or hide
 | **Line and arrow appearance** → **Style** | Choose the saccade line style: solid, dashed, dotted or dash-dot. |
 | **Width** | Set the saccade line width (thickness), in px. |
 | **Line and arrow appearance** → **Opacity** | Set the saccade line and arrow opacity. Lower it to bring the fixations forward. |
+| **Source** | Shown when the fixations carry the tracker's recorded saccades (EyeLink Data Viewer's `NEXT_SAC_START_X` / `_Y`, `NEXT_SAC_END_X` / `_Y` columns). **Derived**, the default, draws each saccade from one fixation to the next. **Recorded** draws the tracker's own saccades, from their recorded start to their recorded end point, in the type of the fixation they leave; a reading without recorded saccades keeps the derived ones. Link: `saccade_source=Recorded`; command line: `--saccade-source recorded`; Python: `saccade_source="Recorded"`. |
 | **Line and arrow appearance** → **Shape** | Choose the saccade shape. **Straight** draws lines. **Arc** draws arcs over the text, a schematic labeled *Illustration*. |
 | **Direction arrows** → **Show** | Show saccade direction arrows: an arrowhead on each saccade, pointing where the eye went. |
 | **Line and arrow appearance** → **Arrow size** | Set the saccade arrowhead size. |

@@ -599,3 +599,22 @@ print(cli_reference("cite"))
 You don't have to add the citation to your files by hand: every figure `render`
 writes carries it in its file metadata. The same entries are
 [`cite`][scanpath_studio.api.cite] in Python.
+
+## Environment variables
+
+These change how an installed or self-hosted copy behaves. Set them before
+starting the app, for example `SCANPATH_STUDIO_PERSIST=0 scanpath-studio`.
+
+| Variable | What it does |
+| --- | --- |
+| `SCANPATH_STUDIO_PERSIST` | `0` turns off the on-device recovery cache ([cache](#cache)) |
+| `SCANPATH_STUDIO_STATE_DIR` | moves the recovery cache's folder |
+| `SCANPATH_STUDIO_DOWNLOAD_DIR` | the folder public corpora download into, unless one is chosen on the Data page |
+| `SCANPATH_STUDIO_DATA_HOME` | the per-user data folder an installed copy uses |
+| `SCANPATH_LOCAL_FS` | `1` keeps the folder controls on when the app is served on a network, `0` turns them off everywhere ([Launch the app](#launch-the-app)) |
+| `SCANPATH_DATA_ROOT` | keeps every folder path inside this one |
+| `SCANPATH_PUBLIC_DATASETS` | `0` hides the Public datasets source |
+| `SCANPATH_MAX_UPLOAD_MB` | a lower per-file upload limit, in MB |
+| `SCANPATH_ZIP_MAX_MEMBER_GB` | the largest file a zip may unpack to (default 32) |
+| `SCANPATH_ZIP_MAX_TOTAL_GB` | the most a whole zip may unpack to (default 64) |
+| `SCANPATH_ZIP_MAX_RATIO` | how far a large zip may expand before it is refused (default 200×) |

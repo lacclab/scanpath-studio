@@ -3912,14 +3912,17 @@ def hover_field_options(
 
 
 def selected_hover_text(
-    words: pd.DataFrame, fixations: pd.DataFrame, word_fields, fixation_fields
+    words: pd.DataFrame | None, fixations: pd.DataFrame, word_fields, fixation_fields
 ) -> list[str]:
-    """Selected text-valued tooltip columns that remain visible after masking."""
+    """Selected text-valued tooltip columns that remain visible after masking.
+    A dataset with no words table has no word fields to show."""
     selected = []
     for table, frame, fields in (
         ("Words", words, word_fields),
         ("Fixations", fixations, fixation_fields),
     ):
+        if frame is None:
+            continue
         names = cn.active(st.session_state, table.lower())
         for field in fields or ():
             if (
@@ -6902,6 +6905,138 @@ def _draw_grid_popover(
                 )
 
 
+def _draw_hover_popover(
+    hover: PopoverContainer,
+    *,
+    trial_fixations: pd.DataFrame,
+    words: pd.DataFrame | None,
+    fixation_off: bool,
+    word_off: bool,
+) -> None:
+    """The Hover fields popover: which fields a fixation's and a word's hover
+    show, drawn only while it is open."""
+    if hover.open:
+        with hover, _popover_rows("hover"):
+            editor = ModelMenu("plot_menu_hover")
+            _hover_fields_picker(
+                editor,
+                "fixation",
+                "global_fixation_hover_fields",
+                hover_field_options(trial_fixations),
+                _rail_names(),
+                disabled=fixation_off,
+            )
+            _hover_fields_picker(
+                editor,
+                "word",
+                "global_word_hover_fields",
+                hover_field_options(words, words=True),
+                cn.active(st.session_state, "words"),
+                disabled=word_off,
+            )
+            if st.session_state.get("global_redact_text"):
+                selected = selected_hover_text(
+                    words,
+                    trial_fixations,
+                    st.session_state.get("global_word_hover_fields"),
+                    st.session_state.get("global_fixation_hover_fields"),
+                )
+                if selected:
+                    st.caption(
+                        "Saved HTML includes these text fields. Remove a selection above to omit it."
+                    )
+                    st.text(", ".join(selected))
+
+
+def _draw_legends_popover(
+    legends: PopoverContainer,
+    *,
+    mode: Mode,
+    legends_drawn: Callable[[], list[str]],
+) -> None:
+    """The Legends popover. It offers each legend while the figure can draw
+    it (``legends_drawn``, asked only while the popover is open), including
+    when that legend's own visibility switch is off."""
+    with legends, _popover_rows("legends"):
+        primary = st.container()
+        drawn = legends_drawn() if legends.open else []
+        layout = (
+            detail_section(
+                "Legend position and style",
+                key="plot_detail_legend_layout",
+            )
+            if drawn or not legends.open
+            else None
+        )
+        if legends.open:
+            with primary:
+                editor = ModelMenu("plot_menu_legends")
+                if drawn:
+                    st.markdown("**Show on the figure**")
+                else:
+                    st.caption(
+                        "The current layers have no legend. You can add one by coloring "
+                        "fixations by a category or choosing a fixed marker-size scale."
+                    )
+                size_mismatch = mode.compares and tuple(
+                    st.session_state.get(
+                        "cmp0_marker_size_range", DEFAULT_MARKER_SIZE_RANGE
+                    )
+                ) != tuple(
+                    st.session_state.get(
+                        "cmp1_marker_size_range", DEFAULT_MARKER_SIZE_RANGE
+                    )
+                )
+                for kind in drawn:
+                    editor.draw(
+                        st.checkbox,
+                        LEGEND_KIND_LABELS[kind],
+                        key=_LEGEND_SHOW_KEYS[kind],
+                        disabled=kind == "size_key" and size_mismatch,
+                        help="Both readings need the same marker size range for one size key."
+                        if kind == "size_key" and size_mismatch
+                        else _LEGEND_ROW_HELP[kind],
+                    )
+                if layout is not None:
+                    for kind in drawn:
+                        label = LEGEND_KIND_LABELS[kind]
+                        shown = st.session_state[_LEGEND_SHOW_KEYS[kind]] and not (
+                            kind == "size_key" and size_mismatch
+                        )
+                        pos_key = f"global_legend_{kind}_position"
+                        editor.draw(
+                            layout.selectbox,
+                            f"{label} legend position",
+                            disabled=not shown,
+                            options=list(LEGEND_POSITION_LABELS),
+                            format_func=LEGEND_POSITION_LABELS.__getitem__,
+                            key=pos_key,
+                            help="An outside position makes room at the edge. An inside position places the legend over the plot.",
+                        )
+                        editor.draw(
+                            layout.selectbox,
+                            f"{label} legend arrangement",
+                            disabled=not shown or kind == "highlight",
+                            options=list(LEGEND_ARRANGEMENT_LABELS),
+                            format_func=LEGEND_ARRANGEMENT_LABELS.__getitem__,
+                            key=f"global_legend_{kind}_arrangement",
+                            help="The text highlight has a single entry."
+                            if kind == "highlight"
+                            else None,
+                        )
+                        editor.draw(
+                            layout.number_input,
+                            f"{label} legend text size (px)",
+                            disabled=not shown,
+                            min_value=6,
+                            max_value=72,
+                            step=1,
+                            key=f"global_legend_{kind}_size",
+                            value=None,
+                            placeholder="Use figure text size",
+                        )
+
+
 def _prefill_pattern(show_key: str, pattern_key: str, default: str) -> None:
     # Switching one on fills an empty box with a starting pattern, rather
     # than leaving one the user has to know the field syntax to fill. It
@@ -9011,129 +9146,26 @@ def render_plot_controls(
         words=words,
     )
 
-    if hover.open:
-        with hover, _popover_rows("hover"):
-            editor = ModelMenu("plot_menu_hover")
-            _hover_fields_picker(
-                editor,
-                "fixation",
-                "global_fixation_hover_fields",
-                hover_field_options(trial_fixations),
-                _rail_names(),
-                disabled=not (show_fix and has_markers),
-            )
-            _hover_fields_picker(
-                editor,
-                "word",
-                "global_word_hover_fields",
-                hover_field_options(words, words=True),
-                cn.active(st.session_state, "words"),
-                disabled=chart_axes
-                or not (show_stimulus and show_labels and has_words),
-            )
-            if st.session_state.get("global_redact_text"):
-                selected = selected_hover_text(
-                    words,
-                    trial_fixations,
-                    st.session_state.get("global_word_hover_fields"),
-                    st.session_state.get("global_fixation_hover_fields"),
-                )
-                if selected:
-                    st.caption(
-                        "Saved HTML includes these text fields. Remove a selection above to omit it."
-                    )
-                    st.text(", ".join(selected))
-
-    # Offer each legend while this figure can draw it, including when its
-    # own visibility switch is off.
-    with legends, _popover_rows("legends"):
-        primary = st.container()
-        if legends.open:
-            drawn = _legends_drawn(
-                show_fix=show_fix and has_markers,
-                show_saccades=show_saccades,
-                mode=mode,
-                numeric_fields=numeric_fields,
-                chart_axes=chart_axes,
-                raw_available=has_raw_gaze and not raw_axis_off,
-            )
-        else:
-            drawn = []
-        layout = (
-            detail_section(
-                "Legend position and style",
-                key="plot_detail_legend_layout",
-            )
-            if drawn or not legends.open
-            else None
-        )
-        if legends.open:
-            with primary:
-                editor = ModelMenu("plot_menu_legends")
-                if drawn:
-                    st.markdown("**Show on the figure**")
-                else:
-                    st.caption(
-                        "The current layers have no legend. You can add one by coloring "
-                        "fixations by a category or choosing a fixed marker-size scale."
-                    )
-                size_mismatch = mode.compares and tuple(
-                    st.session_state.get(
-                        "cmp0_marker_size_range", DEFAULT_MARKER_SIZE_RANGE
-                    )
-                ) != tuple(
-                    st.session_state.get(
-                        "cmp1_marker_size_range", DEFAULT_MARKER_SIZE_RANGE
-                    )
-                )
-                for kind in drawn:
-                    editor.draw(
-                        st.checkbox,
-                        LEGEND_KIND_LABELS[kind],
-                        key=_LEGEND_SHOW_KEYS[kind],
-                        disabled=kind == "size_key" and size_mismatch,
-                        help="Both readings need the same marker size range for one size key."
-                        if kind == "size_key" and size_mismatch
-                        else _LEGEND_ROW_HELP[kind],
-                    )
-                if layout is not None:
-                    for kind in drawn:
-                        label = LEGEND_KIND_LABELS[kind]
-                        shown = st.session_state[_LEGEND_SHOW_KEYS[kind]] and not (
-                            kind == "size_key" and size_mismatch
-                        )
-                        pos_key = f"global_legend_{kind}_position"
-                        editor.draw(
-                            layout.selectbox,
-                            f"{label} legend position",
-                            disabled=not shown,
-                            options=list(LEGEND_POSITION_LABELS),
-                            format_func=LEGEND_POSITION_LABELS.__getitem__,
-                            key=pos_key,
-                            help="An outside position makes room at the edge. An inside position places the legend over the plot.",
-                        )
-                        editor.draw(
-                            layout.selectbox,
-                            f"{label} legend arrangement",
-                            disabled=not shown or kind == "highlight",
-                            options=list(LEGEND_ARRANGEMENT_LABELS),
-                            format_func=LEGEND_ARRANGEMENT_LABELS.__getitem__,
-                            key=f"global_legend_{kind}_arrangement",
-                            help="The text highlight has a single entry."
-                            if kind == "highlight"
-                            else None,
-                        )
-                        editor.draw(
-                            layout.number_input,
-                            f"{label} legend text size (px)",
-                            disabled=not shown,
-                            min_value=6,
-                            max_value=72,
-                            step=1,
-                            key=f"global_legend_{kind}_size",
-                            value=None,
-                            placeholder="Use figure text size",
-                        )
+    _draw_hover_popover(
+        hover,
+        trial_fixations=trial_fixations,
+        words=words,
+        fixation_off=not (show_fix and has_markers),
+        word_off=chart_axes or not (show_stimulus and show_labels and has_words),
+    )
+    _draw_legends_popover(
+        legends,
+        mode=mode,
+        legends_drawn=partial(
+            _legends_drawn,
+            show_fix=show_fix and has_markers,
+            show_saccades=show_saccades,
+            mode=mode,
+            numeric_fields=numeric_fields,
+            chart_axes=chart_axes,
+            raw_available=has_raw_gaze and not raw_axis_off,
+        ),
+    )
 
     # Build the dict from session_state so it matches viz_settings_from_state
     # exactly; then fill in the per-scanpath comparison styling, shown only when

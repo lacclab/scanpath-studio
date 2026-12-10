@@ -10,7 +10,8 @@ on:
   workflow_dispatch:
 
 # Least privilege by default; the `release` job below raises its own to
-# `contents: write`, which is the only thing here that writes.
+# `contents: write` plus the attestation permissions, and is the only thing
+# here that writes. It runs on a dispatch too, where its writing steps skip.
 permissions:
   contents: read
 
@@ -394,7 +395,7 @@ jobs:
   # publish.yml) creating the release. publish.yml owns the release notes and
   # overwrites (`gh release edit`) whatever exists once it succeeds.
   release:
-    name: Attach archives to the release
+    name: Attach archives, sums and provenance to the release
     # Runs on a dispatch too, so its checks are rehearsed; attesting and
     # uploading happen only on a tag.
     needs: build
@@ -406,7 +407,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Download all archives
+      - name: Download all archives, sums and manifests
         uses: actions/download-artifact@v8
         with:
           merge-multiple: true

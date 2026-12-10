@@ -129,6 +129,7 @@ from scanpath_studio.computations import measure_description, measure_entry
 from scanpath_studio.constants import (
     AUTHOR_CHOICE,
     DATA_INSPECTION_KEY,
+    DATA_PAGE_DIVIDER_GAP,
     DATA_RUN_SHEETS_KEY,
     DATASET_EDITOR_OPEN_KEY,
     FOCUS_MAPPING_KEY,
@@ -147,6 +148,7 @@ from scanpath_studio.constants import (
     SYNTHETIC_CHOICE,
     TRIAL_IDENTITY_FULL_KEY,
     UPLOAD_FILE_TYPES,
+    WIZARD_FOOTER_DIVIDER_GAP,
     WORD_KEY,
     computed_measures_enabled,
     data_checks_enabled,
@@ -19313,7 +19315,7 @@ def _render_remap_editor(
 
     setup_box = st if setup_host is None else setup_host
     if setup_host is None:
-        st.divider()
+        st.divider(gap=DATA_PAGE_DIVIDER_GAP)
         st.markdown("##### Recording setup")
         st.caption(
             "Screen resolution, monitor dimensions, and the size and font of the "
@@ -19830,8 +19832,7 @@ def render_dataset_editor_footer(host) -> None:
         st.rerun()
     problems = st.session_state.get("_remap_problems") or {}
     box = host.container()
-    divider_host = box.container(key="wizard_footer_divider_edit")
-    divider_host.divider()
+    box.divider(gap=WIZARD_FOOTER_DIVIDER_GAP)
     for table_key, messages in problems.items():
         label = _TABLE_LABELS.get(table_key)
         for message in messages:

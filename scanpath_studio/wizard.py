@@ -42,6 +42,7 @@ from .constants import (
     DATASET_NAME_MAX_CHARS,
     DATASET_STIMULUS_IMAGES_KEY,
     DEMO_CHOICE,
+    WIZARD_FOOTER_DIVIDER_GAP,
     WORD_KEY,
     multipleye_format_enabled,
     plural,
@@ -2697,17 +2698,16 @@ def _wizard_footer(
     compact desktop width leaves each button too few pixels there, and the
     labels wrap to two lines.
 
-    It has a real `st.divider()` above — heavier and more spaced (its own
-    keyed container, `styles.py` widens the margin on both sides) than the
-    mapping blocks' own hairline (`.sps-wiz-blockgap`) on purpose: this is the
-    one commit for the *whole* wizard, not the end of the last part, and it
-    should read as a clear break rather than one more row under it.
+    It has a real `st.divider()` above — heavier and more spaced
+    (`WIZARD_FOOTER_DIVIDER_GAP`) than the mapping blocks' own hairline
+    (`.sps-wiz-blockgap`) on purpose: this is the one commit for the *whole*
+    wizard, not the end of the last part, and it should read as a clear break
+    rather than one more row under it.
     """
     if st.session_state.pop(_WIZARD_ADD_KEY, False) and on_add and not disabled:
         on_add()
         st.rerun()
-    divider_host = host.container(key="wizard_footer_divider")
-    divider_host.divider()
+    host.divider(gap=WIZARD_FOOTER_DIVIDER_GAP)
     row = host.container(key="wizard_footer_row")
     save_col, add_col, _rest = row.columns(
         _FOOTER_ROW_W, gap="small", vertical_alignment="center"

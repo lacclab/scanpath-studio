@@ -457,3 +457,52 @@ def test_app_warnings_reach_the_terminal_once():
     ]
     assert len(terminal) == 1
     assert terminal[0].level == _logging.WARNING
+
+
+def test_the_export_places_the_app_and_its_libraries():
+    """A bug report's JSON says which build ran, on which Python and
+    libraries, and names no path of the user's."""
+    import json
+    import platform
+    from pathlib import Path
+
+    exported = json.loads(debug_log.export_json([], []))
+    facts = exported["environment"]
+    assert facts["python"] == platform.python_version()
+    assert facts["version"]
+    for package in ("streamlit", "pandas", "plotly"):
+        assert facts[package] not in ("", "not installed")
+    assert str(Path.home()) not in json.dumps(facts)
+
+
+def test_the_snapshot_gives_each_loaded_table_s_shape(monkeypatch):
+    from types import SimpleNamespace
+
+    import pandas as pd
+
+    session = {
+        "_datasets": {
+            "upload-1a2b": {"words": pd.DataFrame({"a": [1, 2, 3]}), "note": "x"}
+        },
+        "_dataset_display_aliases": {"upload-1a2b": "Lab"},
+        "frame": pd.DataFrame({"a": [1], "b": [2]}),
+    }
+    monkeypatch.setattr(debug_log, "st", SimpleNamespace(session_state=session))
+    rows = {row["key"]: row["value"] for row in debug_log._state_snapshot()}
+    assert rows["Lab · words (rows×cols)"] == "3 × 1"
+    assert rows["frame (rows×cols)"] == "1 × 2"
+    assert "Lab · note (rows×cols)" not in rows
+
+
+def test_each_app_run_logs_its_time(monkeypatch, caplog):
+    """`run_app` times the whole run for the Debug panel's log."""
+    import logging
+    from types import SimpleNamespace
+
+    from scanpath_studio import app, crash_report
+
+    monkeypatch.setattr(app, "main", lambda: None)
+    monkeypatch.setattr(crash_report, "st", SimpleNamespace(session_state={}))
+    with caplog.at_level(logging.INFO, logger="scanpath_studio"):
+        crash_report.run_app()
+    assert any(r.getMessage().startswith("rerun · ") for r in caplog.records)

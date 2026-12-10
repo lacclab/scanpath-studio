@@ -4168,9 +4168,17 @@ def _upload_header(
     sources = list(uploaded) if multi else [uploaded]
     header: list[str] = []
     for source in sources:
-        columns = _upload_columns_cached(source, _uploaded_file_key(source), kind)
+        columns = _upload_columns_cached(
+            source, _uploaded_file_key(source), _cache_kind(kind)
+        )
         header.extend(c for c in columns if c not in header)
     return header
+
+
+def _cache_kind(kind: TableName | None) -> TableName | None:
+    """``kind`` as its plain name: Streamlit hashes a `TableKind` member and
+    its name to different cache keys."""
+    return None if kind is None else cast("TableName", str(kind))
 
 
 @st.cache_data(show_spinner=False, max_entries=64)
@@ -4210,7 +4218,7 @@ def upload_sample(state_prefix: str, kind: TableName | None) -> pd.DataFrame:
     first = next((f for f in files if f is not None), None)
     if first is None or not hasattr(first, "read"):
         return pd.DataFrame()
-    return _upload_sample_cached(first, _uploaded_file_key(first), kind)
+    return _upload_sample_cached(first, _uploaded_file_key(first), _cache_kind(kind))
 
 
 def upload_zip_notes(uploaded, kind: TableName | None) -> list[str]:
@@ -4221,7 +4229,7 @@ def upload_zip_notes(uploaded, kind: TableName | None) -> list[str]:
     notes = []
     for f in files:
         if str(getattr(f, "name", "")).lower().endswith(".zip"):
-            note = _zip_split_cached(f, _uploaded_file_key(f), kind)
+            note = _zip_split_cached(f, _uploaded_file_key(f), _cache_kind(kind))
             if note:
                 notes.append(note)
     return notes
@@ -4360,7 +4368,7 @@ def _read_uploaded_frame(
             differences = []
             for source in sources:
                 header = _upload_columns_cached(
-                    source, _uploaded_file_key(source), kind
+                    source, _uploaded_file_key(source), _cache_kind(kind)
                 )
                 differences.extend(compare_file_mapping(source.name, header, mapping))
             if differences:
@@ -4465,7 +4473,7 @@ def upload_text_columns(
     files = list(uploaded) if multi else [uploaded]
     return read_as_text(
         upload_read_plan(
-            _upload_columns_cached(f, _uploaded_file_key(f), kind),
+            _upload_columns_cached(f, _uploaded_file_key(f), _cache_kind(kind)),
             kind,
             chosen=read.chosen,
             text_column=read.text_column,

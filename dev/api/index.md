@@ -441,7 +441,9 @@ Parameters:
 
 Returns:
 
-- `tuple[DataFrame, DataFrame]` – The normalized (words, fixations) frames.
+- **`A`** ( `ScanpathData` ) – class:~scanpath_studio.api.ScanpathData: the normalized
+- `ScanpathData` – (words, fixations) frames, with .column_names mapping the
+- `ScanpathData` – dataset's own column names.
 
 Examples:
 
@@ -481,7 +483,9 @@ Parameters:
 
 Returns:
 
-- `tuple[DataFrame, DataFrame]` – The normalized (words, fixations) frames.
+- **`A`** ( `ScanpathData` ) – class:~scanpath_studio.api.ScanpathData: the normalized
+- `ScanpathData` – (words, fixations) frames, with .column_names mapping the
+- `ScanpathData` – dataset's own column names.
 
 Examples:
 

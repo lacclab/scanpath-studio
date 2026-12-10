@@ -92,19 +92,28 @@ tests. An edit no test notices shows a check the tests are missing. The
 - the share-link and stored-setting readers in `settings_kinds.py` and
   `url_state.py`.
 
-Run it by hand when you change one of them, not on every PR. Each function
-takes a few minutes:
+Run it by hand when you change one of them, not on every PR. Pass only the
+functions you changed: a run over one function takes about six minutes, most
+of it the first pass that maps each test to the functions it calls. The full
+set:
 
 ```bash
-uv run --python 3.12 --extra test --with mutmut mutmut run \
+uv run --python 3.12 --extra test --with "mutmut>=3.10" mutmut run \
   "scanpath_studio.documents.*" \
+  "scanpath_studio.measures.x_word_box_contains*" \
   "scanpath_studio.measures.x_assign_fixations_to_words*" \
+  "scanpath_studio.measures.x__assign_word_ids_single*" \
   "scanpath_studio.measures.x_assign_fixation_lines*" \
   "scanpath_studio.data.x_compose_id*" \
+  "scanpath_studio.url_state.x_compare_value*" \
   "scanpath_studio.url_state.x_parse_compare_value*" \
-  "scanpath_studio.settings_kinds.x__check_pair*"
-uv run --python 3.12 --extra test --with mutmut mutmut results
-uv run --python 3.12 --extra test --with mutmut mutmut show <mutant>
+  "scanpath_studio.settings_kinds.x_read_link_value*" \
+  "scanpath_studio.settings_kinds.x_clamp*" \
+  "scanpath_studio.settings_kinds.x__pair*" \
+  "scanpath_studio.settings_kinds.x__check_pair*" \
+  "scanpath_studio.settings_kinds.x__bounded_number*"
+uv run --python 3.12 --extra test --with "mutmut>=3.10" mutmut results
+uv run --python 3.12 --extra test --with "mutmut>=3.10" mutmut show <mutant>
 ```
 
 mutmut mutates whole files, and the names you pass pick which functions'

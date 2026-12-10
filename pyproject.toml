@@ -528,6 +528,7 @@ only_mutate = [
     "scanpath_studio/settings_kinds.py",
     "scanpath_studio/url_state.py",
 ]
+# pytest.ini puts desktop/ on the path; conftest loads streamlit_app.py.
 also_copy = ["pytest.ini", "desktop", "streamlit_app.py"]
 pytest_add_cli_args = ["-p", "no:cacheprovider", "-q", "--no-header", "-o", "addopts="]
 pytest_add_cli_args_test_selection = [

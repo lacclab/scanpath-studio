@@ -299,10 +299,12 @@ def assign_fixations_to_words(
 
     When the fixations carry a ``word_id`` (the user mapped one, e.g. EyeLink's
     ``CURRENT_FIX_INTEREST_AREA_ID``), it is used exactly as given — a blank
-    stays blank, since the data's own "no word" is an answer, not a gap — and
-    nothing is computed. Only a frame with no word ids at all (or
-    ``overwrite=True``) is assigned from geometry: the word box the fixation
-    falls in, else NaN.
+    stays blank, since the data's own "no word" is an answer, not a gap. With
+    the ``FIX_WORD_ID_MAPPED`` column, only the blanks it marks True are such
+    answers; a blank marked False or left blank there (an id normalization set
+    aside) is placed from geometry. Without that column, only a frame with no
+    word ids at all (or ``overwrite=True``) is assigned from geometry: the word
+    box the fixation falls in, else NaN.
 
     Box edges come from :func:`word_box_bounds` — the experiment's own
     rectangles — so on a tiling corpus a fixation on the space after a

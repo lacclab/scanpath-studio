@@ -69,7 +69,7 @@ class TestAssignFixationsToWords:
         self, four_word_layout
     ):
         """A blank the data's own Word ID gave is "no word"; a blank left
-        where the mapped id could not be used, or with no flag at all, is
+        where the mapped id could not be used, or whose flag is blank, is
         placed from the boxes, also after a trial with no words. A given id
         is kept, flagged or not."""
         from scanpath_studio.data import FIX_WORD_ID_MAPPED

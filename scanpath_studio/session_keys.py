@@ -384,6 +384,22 @@ COMPARE_DATASET_DIGEST_PARAM = "cmp_dataset_digest"
 #: B's screen of a multipart trial — `screen=` is A's. Emitted only beside
 #: `compare=`, and seeded into B's own navigator (`single_compare_screen_id`).
 COMPARE_SCREEN_PARAM = "cmp_screen"
+#: Scanpaths C and D (`COMPARE_EXTRA_SLOTS`): ``compare2`` / ``compare3`` name
+#: each reading as `compare` names B's, ``cmp2_screen`` / ``cmp3_screen`` its
+#: screen and ``cmp2_source`` / ``cmp3_source`` its built-in corpus, as
+#: `cmp_screen` and `cmp_source` do B's. A slot with neither is A's dataset.
+COMPARE_EXTRA_PARAMS: Mapping[int, Mapping[str, str]] = MappingProxyType(
+    {
+        slot: MappingProxyType(
+            {
+                "trial": f"compare{slot}",
+                "screen": f"cmp{slot}_screen",
+                "source": f"cmp{slot}_source",
+            }
+        )
+        for slot in (2, 3)
+    }
+)
 #: The compare layout and the overlay's stimulus source. Closed
 #: vocabularies, so a bad value raises and the reader's "Ignored bad URL param"
 #: warning fires rather than the widget wedging on an option it has never heard of.
@@ -430,6 +446,33 @@ MATCH_SHARE_STATE_KEY = "_match_share"
 SINGLE_COMPARE_SCREEN_ID = "single_compare_screen_id"
 #: Scanpath A's screen of a multipart trial (`tabs._render_screen_navigator`).
 SINGLE_SCREEN_ID = "single_screen_id"
+#: How many scanpaths Compare draws after B (0 to 2): C, then D.
+COMPARE_EXTRA_COUNT = "single_compare_extra_count"
+#: Compare's slots after B, numbered as the ``cmp{idx}_*`` styles are: 2 is C,
+#: 3 is D.
+COMPARE_EXTRA_SLOTS = (2, 3)
+
+
+def compare_extra_key(slot: int, part: str) -> str:
+    """Scanpath ``slot``'s (C's or D's) own ``part``: its ``dataset`` (a
+    *Compare with* name), its ``trial`` (``url_state.compare_value``) or its
+    ``screen_id`` (its screen navigator's)."""
+    return f"single_compare{slot}_{part}"
+
+
+#: Every session key Compare's slots after B keep: a link and a settings file
+#: write them, so their names are wire format.
+COMPARE_EXTRA_STATE_KEYS = frozenset(
+    {
+        COMPARE_EXTRA_COUNT,
+        *(
+            compare_extra_key(slot, part)
+            for slot in COMPARE_EXTRA_SLOTS
+            for part in ("dataset", "trial", "screen_id")
+        ),
+    }
+)
+
 
 # ---------------------------------------------------------------------------
 # Frozen groupings — `url_key -> session_state key`, one mapping per encoding.
@@ -481,6 +524,11 @@ URL_SELECTION_PARAMS = frozenset(
         COMPARE_DATASET_ID_PARAM,
         COMPARE_DATASET_DIGEST_PARAM,
         COMPARE_SCREEN_PARAM,
+        *(
+            param
+            for params in COMPARE_EXTRA_PARAMS.values()
+            for param in params.values()
+        ),
         PARAM_MATCH,
         PARAM_MATCH_VIEW,
     }
@@ -562,6 +610,11 @@ URL_OPTIONAL_PARAMS = frozenset(
         COMPARE_DATASET_ID_PARAM,
         COMPARE_DATASET_DIGEST_PARAM,
         COMPARE_SCREEN_PARAM,
+        *(
+            param
+            for params in COMPARE_EXTRA_PARAMS.values()
+            for param in params.values()
+        ),
         PARAM_CORPUS,
         PARAM_DATASET,
         PARAM_DATASET_DIGEST,
@@ -605,6 +658,8 @@ URL_SEEDED_STATE_KEYS = frozenset(
         LINK_SETUP_STATE_KEY,
         # `?match=`, waiting for the Comparisons subtab to check it.
         MATCH_LINK_STATE_KEY,
+        # `?compare2=` / `?compare3=`: scanpaths C and D.
+        *COMPARE_EXTRA_STATE_KEYS,
     }
 )
 
@@ -654,6 +709,8 @@ PLOT_CONFIG_OTHER_STATE_KEYS = frozenset(
         COMPARE_SOURCE_STATE_KEY,
         PENDING_COMPARE_STATE_KEY,
         SINGLE_COMPARE_SCREEN_ID,
+        # Scanpaths C and D, from the selection's `compare_extras`.
+        *COMPARE_EXTRA_STATE_KEYS,
         # The config's `export` section.
         EXPORT_FIGURE_WIDTH,
         EXPORT_FIGURE_WIDTH_UNIT,

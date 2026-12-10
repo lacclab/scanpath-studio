@@ -16,6 +16,7 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
+from .constants import RECORDED_SACCADE_COLUMNS
 from .measures import RUN_COLUMNS, blank_untimed, materialize_runs
 from .multipart import SCREEN_ID, grouping_columns
 
@@ -716,11 +717,23 @@ def saccade_table(
     raw_gaze: pd.DataFrame | None = None,
     words: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
-    """Materialize one row per saccade with geometry and visual-angle units."""
+    """Materialize one row per saccade with geometry and visual-angle units.
+
+    Each row is the saccade between two consecutive fixations. When the
+    fixations carry the tracker's recorded saccade (`RECORDED_SACCADE_COLUMNS`,
+    ``next_saccade_amplitude_deg``), the row also holds the one recorded as
+    leaving its first fixation, each column renamed ``recorded_*`` (its start
+    and end points, duration, amplitude and peak velocity), beside the values
+    derived from the fixation pair."""
     from .data import TIMESTAMP_SYNTHESIZED, with_onset_provenance
 
     if fixations.empty:
         return pd.DataFrame()
+    recorded = {
+        column: column.replace("next_saccade_", "recorded_", 1)
+        for column in (*RECORDED_SACCADE_COLUMNS, "next_saccade_amplitude_deg")
+        if column in fixations.columns
+    }
     if pixels_per_degree is not None and not (
         np.isfinite(pixels_per_degree) and pixels_per_degree > 0
     ):
@@ -813,6 +826,8 @@ def saccade_table(
                         end, word_geometry, identity
                     ),
                 )
+                for column, name in recorded.items():
+                    row[name] = start.get(column)
                 if "eye" in start:
                     row["eye"] = start["eye"]
                 out.append(row)

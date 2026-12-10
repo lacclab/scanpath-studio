@@ -15,7 +15,7 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import MISSING, dataclass, field, fields, replace
 from decimal import Decimal, InvalidOperation
 from types import MappingProxyType
-from typing import Any, Literal, SupportsFloat, assert_never
+from typing import Any, Literal, SupportsFloat, assert_never, cast
 
 from .figure_mode import Builder, Mode
 from .figure_style import (
@@ -61,6 +61,7 @@ from .figure_style import (
     SACCADE_COLOR,
     SACCADE_COLOR_MODES,
     SACCADE_DASH_OPTIONS,
+    SACCADE_SOURCES,
     SACCADE_WIDTH_BOUNDS,
     TITLE_FONT_SIZE_BOUNDS,
     UNIFORM_COLOR_FIELD,
@@ -191,6 +192,11 @@ class FigureSettings:
     show_highlight_legend: bool = True
     saccade_classes: Iterable[str] | None = None
     saccade_render_mode: str = "Straight"
+    #: Where the saccade lines run: between consecutive fixations
+    #: ("Derived"), or from each recorded saccade's own start to its end
+    #: ("Recorded", when the fixations carry `RECORDED_SACCADE_ENDS`; else as
+    #: derived).
+    saccade_source: str = "Derived"
     #: Move each fixation vertically onto its text line (it keeps its
     #: x), ``fixation_snap_position`` line heights from the line's middle.
     #: The static figure only, and only while ``show_fixations`` is on.
@@ -304,6 +310,23 @@ class FigureSettings:
     # each panel owns its own stimulus, and hiding one panel's boxes would just
     # leave a blank half.
     compare_stimulus: str = "both"
+    #: The scanpaths after B (C, then D), each sequence aligned by position:
+    #: entry ``i`` is scanpath ``i + 2``'s, read as its B counterpart is.
+    #: ``labels_extra`` names a co-animation's trails (``label_b``),
+    #: ``styles_extra`` styles each (``style_b``), ``canvases_extra`` /
+    #: ``background_images_extra`` (``(path, size, origin)``) give a split
+    #: layout's panel its own screen and page (``canvas_b`` /
+    #: ``background_image*_b``), and ``fixation_flags_extra`` filters a
+    #: co-animation's trail (``fixation_flags_b``). A missing entry is unset.
+    labels_extra: tuple[str, ...] = ()
+    styles_extra: tuple[dict[str, object] | None, ...] = ()
+    canvases_extra: tuple[tuple[int, int] | None, ...] = ()
+    background_images_extra: tuple[
+        tuple[str | None, tuple[float, float] | None, tuple[float, float] | None]
+        | None,
+        ...,
+    ] = ()
+    fixation_flags_extra: tuple[dict[str, dict[str, object]] | None, ...] = ()
     # The dataset's own names for the columns the figure's text names
     # (hover rows, colour-bar and legend titles, non-spatial axis titles),
     # canonical column → label. Built by the caller (`tabs`); not a figure
@@ -818,6 +841,15 @@ FIELDS: tuple[Field, ...] = (
         views=STATIC_ONLY,
         help="Draw saccades as straight segments or upward arcs.",
     ),
+    Choice(
+        "saccade_source",
+        values=SACCADE_SOURCES,
+        aliases={"fixations": "Derived", "tracker": "Recorded", "events": "Recorded"},
+        views=STILL,
+        help="Draw each saccade between consecutive fixations (Derived, the "
+        "default), or the tracker's recorded saccades, from their recorded "
+        "start to end point, when the fixations carry them (Recorded).",
+    ),
     Switch(
         "fixation_snap_to_line",
         views=STATIC_ONLY,
@@ -1119,7 +1151,14 @@ FIELDS: tuple[Field, ...] = (
     Text("background_image_b", views=COMPARISON_ONLY),
     Pair("background_image_size_b", views=COMPARISON_ONLY),
     Pair("background_image_origin_b", views=COMPARISON_ONLY),
-    Choice("compare_stimulus", values=("both", "a", "b"), views=TWO_SCANPATHS),
+    Choice(
+        "compare_stimulus", values=("both", "a", "b", "c", "d"), views=TWO_SCANPATHS
+    ),
+    Context("labels_extra", views=CO_REPLAY),
+    Context("styles_extra", views=TWO_SCANPATHS),
+    Context("canvases_extra", views=COMPARISON_ONLY),
+    Context("background_images_extra", views=COMPARISON_ONLY),
+    Context("fixation_flags_extra", views=CO_REPLAY),
     Context("column_labels", views=NOWHERE),
     Context("color_categories", views=NOWHERE),
 )
@@ -1459,4 +1498,13 @@ def parse_all(options: Mapping[str, object]) -> dict[str, Any]:
         style = out.get(side)
         if isinstance(style, Mapping):
             out[side] = parse_style(side, style)
+    if out.get("styles_extra"):
+        out["styles_extra"] = tuple(
+            parse_style(f"extra_scanpaths[{position}].style", style)
+            if isinstance(style, Mapping)
+            else style
+            for position, style in enumerate(
+                cast("Sequence[object]", out["styles_extra"])
+            )
+        )
     return out

@@ -24,7 +24,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from importlib import resources
 from pathlib import Path
-from typing import TYPE_CHECKING, assert_never
+from typing import TYPE_CHECKING, Any, assert_never
 
 import pandas as pd
 
@@ -97,6 +97,7 @@ from .figure_style import (
 from .multipart import DatasetCanvas
 
 if TYPE_CHECKING:
+    from .api import CompareScanpath
     from .export import ExportOptions
     from .saved_view import SavedView
 
@@ -1165,6 +1166,7 @@ def _render_parser() -> argparse.ArgumentParser:
         help="Draw saccades as upward arcs instead of straight lines (the "
         "app's Shape: Arc).",
     )
+    _add_field_flag(viz, "saccade_source")
     _add_field_flags(viz, "fixation_snap_to_line", "fixation_snap_position")
     viz.add_argument(
         "--illustration",
@@ -1579,6 +1581,29 @@ def _render_parser() -> argparse.ArgumentParser:
         "drawn from one screen.",
     )
     cmp_group.add_argument(
+        "--compare-extra",
+        metavar="PARTICIPANT:TRIAL",
+        action="append",
+        help="A third scanpath, C, from the loaded dataset, as "
+        "PARTICIPANT:TRIAL (a colon inside the participant written \\:); "
+        "repeat it for a fourth, D. Needs --compare-participant/--compare-trial. "
+        "Every layout and --animate draw it.",
+    )
+    cmp_group.add_argument(
+        "--compare-extra-screen",
+        metavar="SCREEN_ID",
+        action="append",
+        help="C's screen in a multipart trial, then D's, in --compare-extra's "
+        "order; an empty one, or none, keeps that reading's first screen.",
+    )
+    cmp_group.add_argument(
+        "--compare-extra-label",
+        metavar="LABEL",
+        action="append",
+        help="C's name in the legend, then D's, in --compare-extra's order; an "
+        "empty one, or none, keeps that reading's default name.",
+    )
+    cmp_group.add_argument(
         "--compare-layout",
         "--layout",
         type=_choice_type("layout"),
@@ -1889,6 +1914,78 @@ def _comparison_ids(args: argparse.Namespace) -> tuple[str, str] | None:
     if not args.compare_participant or not args.compare_trial:
         raise SystemExit("--compare-participant and --compare-trial require both IDs.")
     return args.compare_participant, args.compare_trial
+
+
+def _comparison_extras(
+    args: argparse.Namespace,
+) -> tuple[tuple[str, str, str | None], ...]:
+    """Scanpaths C and D, ``(participant, trial, screen)`` each, from
+    ``--compare-extra`` / ``--compare-extra-screen``."""
+    from .figure_style import MAX_COMPARE_SCANPATHS
+
+    values = list(getattr(args, "compare_extra", None) or ())
+    screens = list(getattr(args, "compare_extra_screen", None) or ())
+    if not values:
+        for flag in ("screen", "label"):
+            if getattr(args, f"compare_extra_{flag}", None):
+                raise SystemExit(f"--compare-extra-{flag} needs --compare-extra.")
+        return ()
+    if args.compare_ids is None:
+        raise SystemExit(
+            "--compare-extra adds a scanpath after B, so it needs "
+            "--compare-participant and --compare-trial too."
+        )
+    if len(values) > MAX_COMPARE_SCANPATHS - 2:
+        raise SystemExit(
+            f"A comparison draws at most {MAX_COMPARE_SCANPATHS} scanpaths, so "
+            f"--compare-extra takes at most {MAX_COMPARE_SCANPATHS - 2}."
+        )
+    if len(screens) > len(values):
+        raise SystemExit(
+            "--compare-extra-screen is given more often than --compare-extra."
+        )
+    if len(getattr(args, "compare_extra_label", None) or ()) > len(values):
+        raise SystemExit(
+            "--compare-extra-label is given more often than --compare-extra."
+        )
+    # `api` first: it quiets Streamlit's warnings for a script with no app,
+    # and `url_state` imports Streamlit.
+    from . import api  # noqa: F401
+    from .url_state import parse_compare_value
+
+    extras: list[tuple[str, str, str | None]] = []
+    for position, value in enumerate(values):
+        ids = parse_compare_value(value)
+        if ids is None:
+            raise SystemExit(
+                f"--compare-extra {value!r}: expected PARTICIPANT:TRIAL, "
+                "e.g. --compare-extra l37_273:l37_273_2_1_1_Ele."
+            )
+        screen = str(screens[position]) if position < len(screens) else ""
+        extras.append((ids[0], ids[1], screen or None))
+    return tuple(extras)
+
+
+def _extra_scanpaths(args: argparse.Namespace) -> list[CompareScanpath]:
+    """`extra_scanpaths` for `compare_scanpaths` / `animate_scanpath`."""
+    from .api import CompareScanpath
+
+    labels = _extra_labels(args)
+    return [
+        CompareScanpath(
+            trial=(participant, trial),
+            screen=screen,
+            label=labels[position] if position < len(labels) else None,
+        )
+        for position, (participant, trial, screen) in enumerate(args.compare_extras)
+    ]
+
+
+def _extra_labels(args: argparse.Namespace) -> tuple[str | None, ...]:
+    """``--compare-extra-label``'s names, C's first; an empty one is none."""
+    return tuple(
+        str(label) or None for label in getattr(args, "compare_extra_label", None) or ()
+    )
 
 
 def _compare_schemas(args) -> dict[str, dict]:
@@ -2468,6 +2565,9 @@ def _print_reproduction_code(
                 args.compare_raw_gaze
                 and not (args.compare_words or args.compare_fixations)
             ),
+            extras=args.compare_extras,
+            palette=args.palette if args.compare_extras else None,
+            extra_labels=_extra_labels(args),
             # The mappings this run read B's tables with.
             schemas=_compare_schemas(args) if second else {},
         )
@@ -2894,6 +2994,7 @@ def render(argv: list[str]) -> None:
     args, saved_view = _saved_render_args(parser, argv)
     args.sample_raw_gaze = _use_sample_gaze(args)
     args.compare_ids = _comparison_ids(args)
+    args.compare_extras = _comparison_extras(args)
     mode = Mode.from_flags(animate=args.animate, compare=args.compare_ids is not None)
     # Reject an output the flags can't size before loading the dataset.
     output = _render_output(parser, args, mode)
@@ -3318,6 +3419,8 @@ def render(argv: list[str]) -> None:
         if args.compare_ids
         else ""
     )
+    for participant_x, trial_x, _screen_x in args.compare_extras:
+        against += f" and participant={participant_x!r} trial={trial_x!r}"
     print(
         f"Rendering participant={participant} trial={trial}{against}",
         file=sys.stderr,
@@ -3546,6 +3649,8 @@ def render(argv: list[str]) -> None:
                 if isinstance(common["canvas_size"], DatasetCanvas):
                     anim_kwargs.setdefault("setup", _compare_setup_snapshot(canvas))
                 anim_kwargs["compare_stimulus"] = args.compare_stimulus
+                if args.compare_extras:
+                    anim_kwargs["extra_scanpaths"] = _extra_scanpaths(args)
                 # `animate_scanpath` names the co-animation's two trace labels
                 # `label_a` / `label_b` where `compare_scanpaths` takes one
                 # `labels=` pair, but to the user they are the same thing, so
@@ -3556,7 +3661,7 @@ def render(argv: list[str]) -> None:
                     anim_kwargs["fix_index_range_b"] = _parse_compare_window(
                         args.compare_fix_index_range
                     )
-            animation_options = dict(
+            animation_options: dict[str, Any] = dict(
                 playback_speed=args.playback_speed,
                 autoplay=args.autoplay,
                 # The fixation-index window replays too — same parameter, same
@@ -3651,6 +3756,7 @@ def render(argv: list[str]) -> None:
                     # Each reading's samples under its scanpath.
                     raw_gaze=raw_gaze,
                     raw_gaze_b=raw_gaze_b,
+                    extra_scanpaths=_extra_scanpaths(args),
                     **overrides,
                     **common,  # carries canvas_size / fonts / title / caption
                 )

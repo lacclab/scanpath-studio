@@ -181,6 +181,7 @@ Click **Saccades** to edit the lines between fixations. The switch shows or hide
 | **Line and arrow appearance** → **Style** | Choose the saccade line style: solid, dashed, dotted or dash-dot. |
 | **Width** | Set the saccade line width (thickness), in px. |
 | **Line and arrow appearance** → **Opacity** | Set the saccade line and arrow opacity. Lower it to bring the fixations forward. |
+| **Source** | Shown when the fixations carry the tracker's recorded saccades (EyeLink Data Viewer's `NEXT_SAC_START_X` / `_Y`, `NEXT_SAC_END_X` / `_Y` columns). **Derived**, the default, draws each saccade from one fixation to the next. **Recorded** draws the tracker's own saccades, from their recorded start to their recorded end point, in the type of the fixation they leave; a reading without recorded saccades keeps the derived ones. Link: `saccade_source=Recorded`; command line: `--saccade-source recorded`; Python: `saccade_source="Recorded"`. |
 | **Line and arrow appearance** → **Shape** | Choose the saccade shape. **Straight** draws lines. **Arc** draws arcs over the text, a schematic labeled *Illustration*. |
 | **Direction arrows** → **Show** | Show saccade direction arrows: an arrowhead on each saccade, pointing where the eye went. |
 | **Line and arrow appearance** → **Arrow size** | Set the saccade arrowhead size. |
@@ -345,6 +346,7 @@ several menus split into a **Scanpath A** and a **Scanpath B** group.
 | **Dataset B** | Choose the dataset scanpath B comes from. To reopen a shared comparison with PoTeC or OneStop, the recipient needs the corpus on their computer. If the link opens only A, open the named corpus as the main dataset to locate or download its files, then reopen the link. |
 | **Trial B**, slider, **◀ ▶** | Choose scanpath B's trial: 📄 marks the same text, 👤 the same participant. |
 | **Screen B** | On a trial recorded over several screens: B's screen to show. |
+| **Add scanpath C**, then **D** | Compare up to four scanpaths. Each added row picks its own dataset, trial and screen; **✕** removes it. C and D take the palette's third and fourth colors and keep every fixation, with no filters or styles of their own. A Share link and a settings file keep them. |
 | **⇅** on B's row | Sort scanpath B's trial list, apart from A's. The default, **Same text, then same participant**, lists trials of A's text first, then A's participant, then the rest. You can also sort by any field, as on A's row. |
 | :material/filter_alt: on B's row | Filter scanpath B's trials, apart from A's. |
 | **Layers** → **Fixations** → **Scanpath A / B** → **Color**, **Size**, **Opacity** | Choose each scanpath's fixation marker color, size range and opacity. When the markers are colored by a column, **Color** becomes **Outline**. |

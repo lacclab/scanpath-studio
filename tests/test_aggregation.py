@@ -2006,3 +2006,52 @@ def test_a_corpus_summary_keeps_its_inputs_out_of_the_per_trial_cache(monkeypatc
     assert not cohort.empty and not trials.empty
     assert reports
     assert not cached
+
+
+@pytest.mark.parametrize("shape", ["one text a reading", "two texts a reading"])
+def test_per_text_rates_computed_from_fixations_match_the_whole_corpus_measures(
+    shape,
+):
+    """With nothing supplied, Per text's skip and regression rates come from
+    the fixations: the same flags the whole corpus' measures give the text's
+    words, also when a reading holds several texts and the fixations carry no
+    word id, so they are placed on words by position, and whatever the order
+    of the rows."""
+    from scanpath_studio import api, tabs
+    from scanpath_studio.data import frame_fingerprint, measured_words
+
+    words, fixations = api.load_sample_data(names="canonical")
+    flags = [
+        c for c in words.columns if "skip" in c.lower() or "regression" in c.lower()
+    ]
+    words = words.drop(columns=flags).sample(frac=1, random_state=0)
+    text_col = "text_id"
+    if shape == "two texts a reading":
+        # The first half of each reading's words is one text, the rest another.
+        order = words.groupby(["participant_id", "trial_id"])["word_id"].rank()
+        size = words.groupby(["participant_id", "trial_id"])["word_id"].transform(
+            "size"
+        )
+        words = words.assign(half=np.where(order <= size / 2, "a", "b"))
+        fixations = fixations.drop(columns=["word_id"])
+        text_col = "half"
+    whole = measured_words(words, fixations).assign(
+        **{text_col: words[text_col].to_numpy()}
+    )
+    keys = frame_fingerprint(words), frame_fingerprint(fixations)
+    for text_id in words[text_col].drop_duplicates()[:2]:
+        text_words = tabs._c_text_measured_words(
+            words, fixations, text_col, text_id, *keys
+        )
+        assert set(text_words[text_col].astype(str)) == {str(text_id)}
+        flags = ["skip_flag", "regression_in_flag"]
+        mine = whole[whole[text_col] == text_id]
+        assert text_words[flags].notna().any().all()
+        pd.testing.assert_frame_equal(
+            text_words[flags].reset_index(drop=True),
+            mine[flags].reset_index(drop=True),
+        )
+        pd.testing.assert_frame_equal(
+            agg.word_rate_profile(text_words, text_col, text_id),
+            agg.word_rate_profile(mine, text_col, text_id),
+        )

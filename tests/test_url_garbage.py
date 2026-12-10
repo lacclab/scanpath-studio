@@ -313,6 +313,7 @@ _MENUS_NOT_DRAWN_HERE: dict[str, str] = {
     "global_legend_saccades_position": _LEGEND_OFF,
     "global_legend_saccades_size": _LEGEND_OFF,
     "global_legend_size_key_size": _LEGEND_OFF,
+    "global_saccade_source": "drawn only for fixations that carry recorded saccades",
 }
 
 

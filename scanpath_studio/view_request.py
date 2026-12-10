@@ -81,6 +81,16 @@ class CompareTarget:
     #: B is a reading of A's own dataset that only its samples have, so the
     #: recipe loads A's samples to find B even with the raw-gaze layer off.
     found_in_samples: bool = False
+    #: Scanpaths C and D, readings of A's own dataset:
+    #: ``(participant, trial, screen)`` each, ``screen`` ``None`` for a
+    #: single-screen trial.
+    extras: tuple[tuple[str, str, str | None], ...] = ()
+    #: C's and D's legend names as the figure drew them, aligned with
+    #: ``extras``; ``None`` keeps a reading's default name.
+    extra_labels: tuple[str | None, ...] = ()
+    #: The palette C and D take their colours from, when it is not the default:
+    #: their styles follow it, and no flag or keyword spells them out.
+    palette: str | None = None
 
 
 @dataclass(frozen=True)

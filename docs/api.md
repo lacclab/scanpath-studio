@@ -101,6 +101,8 @@ print(words[columns].head(3))
 
 ::: scanpath_studio.api.compare_scanpaths
 
+::: scanpath_studio.api.CompareScanpath
+
 ::: scanpath_studio.api.render_parent_trial
 
 ::: scanpath_studio.api.plot_corpus_figure

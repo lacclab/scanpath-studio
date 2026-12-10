@@ -25,6 +25,16 @@ FIXATION_COLUMNS = [
     "eye",
     "image_path",
 ]
+# The recorded saccade leaving each fixation, from the fixture's ESACC lines.
+RECORDED_SACCADE_COLUMNS = [
+    "next_saccade_start_x",
+    "next_saccade_start_y",
+    "next_saccade_end_x",
+    "next_saccade_end_y",
+    "next_saccade_duration_ms",
+    "next_saccade_amplitude_deg",
+    "next_saccade_peak_velocity_deg_s",
+]
 WORD_COLUMNS = [
     "participant_id",
     "trial_id",
@@ -143,7 +153,7 @@ def _image_of(frame: pd.DataFrame, trial: str, screen: int) -> str:
 
 def test_session_fixations_match_expected(tmp_path):
     t = _tables(write_experiment(tmp_path), tmp_path)
-    assert list(t.fixations.columns) == FIXATION_COLUMNS
+    assert list(t.fixations.columns) == FIXATION_COLUMNS + RECORDED_SACCADE_COLUMNS
     assert _fixation_rows(t.fixations) == _expected_fixations(EXPECTED["trials"])
     assert (t.fixations["participant_id"] == "p01").all()
     assert t.fixations["text_id"].tolist() == [TEXT_IDS["1"]] * 4 + [TEXT_IDS["2"]] * 2

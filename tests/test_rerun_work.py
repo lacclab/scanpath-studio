@@ -186,6 +186,15 @@ VIEWS = {
         for name in (view.name for view in tabs._READER_VIEWS[1:])
     },
     **{
+        f"corpus · Per text · {name}": (
+            _VIEW_CORPUS,
+            {CORPUS_SUBTAB: "Per text"},
+            {"ptext_view": name},
+        )
+        # The first view is the default "corpus · Per text" draws.
+        for name in (view.name for view in tabs._TEXT_VIEWS[1:])
+    },
+    **{
         f"corpus · Groups · {name}": (
             _VIEW_CORPUS,
             {CORPUS_SUBTAB: "Groups"},
@@ -340,6 +349,36 @@ def test_a_rerun_that_changes_nothing_does_no_work(view, work):
     assert not redone, f"a rerun with nothing changed redid: {redone}"
     stopped = set(known) - set(work)
     assert not stopped, f"no longer redone on a rerun; drop from UNCACHED: {stopped}"
+
+
+@pytest.mark.timeout(300)
+def test_a_rerun_of_computed_per_text_rates_does_no_work(tmp_path, monkeypatch, work):
+    """Per text's rates measured from the fixations (a dataset with no flags,
+    the computed measures on) are measured once, not on every rerun."""
+    from scanpath_studio.constants import EXPERIMENTAL_ENV_VAR
+
+    monkeypatch.setenv(persistence.STATE_DIR_ENV_VAR, str(tmp_path / "cache"))
+    monkeypatch.setenv(persistence.PERSIST_ENV_VAR, "1")
+    monkeypatch.setenv(EXPERIMENTAL_ENV_VAR, "1")
+    words, fixations = (
+        frame[frame["part"].eq("Paragraph")].drop(columns=["part", "screen_index"])
+        for frame in data.read_sample_tables()
+    )
+    words = words.drop(
+        columns=[c for c in words.columns if "SKIP" in c or "REGRESSION" in c]
+    )
+    api.add_dataset("No flags", words, fixations)
+    at = _drawn(
+        _VIEW_CORPUS,
+        {CORPUS_SUBTAB: "Per text", "ptext_view": "Skip / regression rate"},
+    )
+    assert at.session_state["data_source_choice"] == "No flags"
+    assert "Computed from the fixations" in " ".join(c.value for c in at.caption)
+    work.reset()
+    at.run()
+    assert not at.exception, at.exception
+    redone = {name: n for name, n in work.items() if name != "drawing"}
+    assert not redone, f"a rerun with nothing changed redid: {redone}"
 
 
 #: The views a plot setting redraws: each builder, and the narrowed pools.

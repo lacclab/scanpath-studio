@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import functools
+import json
+
 import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 from streamlit.util import calc_hash
 
-from scanpath_studio import api, dialogs
+from scanpath_studio import api, dialogs, tabs
 from scanpath_studio.aggregation import MEASURES
+from scanpath_studio.constants import _VIEW_CORPUS
 from scanpath_studio.data import TEXT_ID_MAPPED
-from tests.conftest import APP_SCRIPT, editor_key
+from tests.conftest import APP_SCRIPT, editor_key, pin_view
 
 
 def _bookmarked(**query):
@@ -388,3 +392,60 @@ def test_profile_reads_the_measure_submitted_with_the_open_button():
     assert (
         at.selectbox(key=editor_key(at, "prdr_measure")).value == MEASURES["skip"].label
     )
+
+
+@pytest.mark.timeout(300)
+@pytest.mark.parametrize("experimental", [False, True], ids=["off", "on"])
+def test_per_text_rates_on_a_dataset_without_flags(tmp_path, monkeypatch, experimental):
+    """A dataset that brings no skip or regression flag shows no rate on Per
+    text, unless the computed measures are on: then the rates are computed
+    from the fixations, and the view says so."""
+    import scanpath_studio.api as sps
+    from scanpath_studio import persistence
+    from scanpath_studio.constants import EXPERIMENTAL_ENV_VAR
+    from scanpath_studio.data import read_sample_tables
+
+    monkeypatch.setenv(persistence.STATE_DIR_ENV_VAR, str(tmp_path / "cache"))
+    monkeypatch.setenv(persistence.PERSIST_ENV_VAR, "1")
+    if experimental:
+        monkeypatch.setenv(EXPERIMENTAL_ENV_VAR, "1")
+    else:
+        monkeypatch.delenv(EXPERIMENTAL_ENV_VAR, raising=False)
+    words, fixations = (
+        frame[frame["part"].eq("Paragraph")].drop(columns=["part", "screen_index"])
+        for frame in read_sample_tables()
+    )
+    words = words.drop(
+        columns=[c for c in words.columns if "SKIP" in c or "REGRESSION" in c]
+    )
+    sps.add_dataset("No flags", words, fixations)
+    # The recipe is built when its button is clicked, which AppTest cannot do:
+    # record what the button's callable is bound to, then build it from that.
+    bound: list = []
+
+    def recording_partial(func, *args, **kwargs):
+        if func is tabs._recipe_json:
+            bound.append(args)
+        return functools.partial(func, *args, **kwargs)
+
+    monkeypatch.setattr(tabs, "partial", recording_partial)
+
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
+    pin_view(at, _VIEW_CORPUS)
+    at.session_state["corpus_subtab"] = "Per text"
+    at.session_state["ptext_view"] = "Skip / regression rate"
+    at.run()
+    assert not at.exception, at.exception
+    assert at.session_state["data_source_choice"] == "No flags"
+    view = at.selectbox(key=editor_key(at, "ptext_view")).value
+    assert view == "Skip / regression rate"
+    said = [i.value for i in at.info]
+    captions = " ".join(c.value for c in at.caption)
+    if experimental:
+        assert not any("no skip or regression-in flag" in s for s in said)
+        assert "Computed from the fixations" in captions
+        recipe = json.loads(tabs._recipe_json(*bound[-1]))
+        assert recipe["analysis"]["flags"] == "computed from fixations"
+    else:
+        assert any("no skip or regression-in flag" in s for s in said)
+        assert "Computed from the fixations" not in captions

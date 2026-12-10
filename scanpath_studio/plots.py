@@ -19,7 +19,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, Literal, NamedTuple
+from typing import Any, Literal, NamedTuple, TypeVar, cast
 from unicodedata import bidirectional
 
 import numpy as np
@@ -29,7 +29,7 @@ from plotly.validator_cache import ValidatorCache
 
 from . import chart_axes, js_assets, progress, replay_frames
 from .column_names import humanize_column
-from .constants import SAMPLE_INDEX, WORD_KEY
+from .constants import RECORDED_SACCADE_ENDS, SAMPLE_INDEX, WORD_KEY
 
 # Re-exported: scripts copied from the gallery's "Across the experiment" recipe
 # import the trend chart from this module.
@@ -40,6 +40,7 @@ from .figure_style import (
     CANVAS_PAD_FRACTION,
     CANVAS_PAD_MIN_PX,
     COMPARE_FIXATION_OPACITY,
+    COMPARE_SIDE_LETTERS,
     COMPARISON_PALETTE,
     CURRENT_FIX_COLOR,
     CURRENT_FIX_OUTLINE,
@@ -68,6 +69,7 @@ from .figure_style import (
     LEGEND_KINDS,
     LEGEND_POSITIONS,
     MARKER_SIZE_SCALES,
+    MAX_COMPARE_SCANPATHS,
     ORDER_LABEL_POSITIONS,
     OUT_OF_TEXT_COLOR,
     QUALITATIVE_PALETTE,
@@ -590,6 +592,23 @@ _OVERLAY_TOP_PX = 64
 #: The Compare A/B legend is the only thing naming the two readings, so
 #: it reads larger than the figure's body text (overlay, split and co-animation).
 _COMPARE_LEGEND_FONT_SCALE = 1.3
+
+
+#: Room between the plot, or what sits under it, and a legend below it.
+_LEGEND_GAP_PX = 8
+
+
+def _legend_rows_height(labels: Sequence[str], width: int, font_size: int) -> int:
+    """The height a horizontal legend of ``labels`` takes when it wraps at
+    ``width``: each entry is its swatch and its text, at about 0.6 em a
+    character, and each row a line and a half of the font."""
+    rows, used = 1, 0.0
+    for label in labels:
+        entry = 40 + 0.6 * font_size * len(str(label))
+        if used and used + entry > width:
+            rows, used = rows + 1, 0.0
+        used += entry
+    return int(rows * font_size * 1.5 + 10 + _LEGEND_GAP_PX)
 
 
 def _compare_legend_font(base_font_size, font_family=None) -> dict:
@@ -4145,41 +4164,73 @@ def _reading_label(words: pd.DataFrame | None, fixations: pd.DataFrame | None) -
     return "this reading"
 
 
+def _found_page(frames: Sequence[pd.DataFrame | None]) -> _PageImage | None:
+    """One reading's own page for `_with_stimulus_pages`, or ``None`` with a
+    warning that names the reading."""
+    found = reading_stimulus_image(*frames)
+    if found is None:
+        warnings.warn(
+            f"show_stimulus_image: {_reading_label(*frames)} has no stimulus "
+            "image to draw — its rows name no image_path, or the file it "
+            "names is missing or not a PNG. Point image_root= at the folder "
+            "(load_scanpath_data, attach_stimulus_images; render "
+            "--image-root), or pass the page as background_image=.",
+            UserWarning,
+            stacklevel=4,
+        )
+        return None
+    path, (width, height), (x0, y0) = found
+    return path, (float(width), float(height)), (float(x0), float(y0))
+
+
 def _with_stimulus_pages(
     settings: FigureSettings,
     page: tuple[pd.DataFrame | None, pd.DataFrame | None],
     page_b: tuple[pd.DataFrame | None, pd.DataFrame | None] | None = None,
+    *,
+    pages_extra: Sequence[tuple[pd.DataFrame | None, pd.DataFrame | None]] = (),
 ) -> FigureSettings:
     """``settings`` with ``show_stimulus_image`` resolved: ``page``'s
-    reading fills ``background_image*`` and ``page_b``'s the split comparison's
-    ``background_image*_b``, each only where the caller left it empty.
+    reading fills ``background_image*``, ``page_b``'s the split comparison's
+    ``background_image*_b`` and each of ``pages_extra`` its panel's entry of
+    ``background_images_extra``, each only where the caller left it empty.
 
     A reading with no page draws none and says so in a ``UserWarning``, the
     way the loaders report what they could not read: a script cannot see a
     missing layer, and a batch over trials should not stop for one."""
     if not settings.show_stimulus_image:
         return settings
+
     updates: dict[str, Any] = {}
     for suffix, frames in (("", page), ("_b", page_b)):
         if frames is None or getattr(settings, f"background_image{suffix}"):
             continue
-        found = reading_stimulus_image(*frames)
+        found = _found_page(frames)
         if found is None:
-            warnings.warn(
-                f"show_stimulus_image: {_reading_label(*frames)} has no stimulus "
-                "image to draw — its rows name no image_path, or the file it "
-                "names is missing or not a PNG. Point image_root= at the folder "
-                "(load_scanpath_data, attach_stimulus_images; render "
-                "--image-root), or pass the page as background_image=.",
-                UserWarning,
-                stacklevel=3,
-            )
             continue
-        path, (width, height), (x0, y0) = found
+        path, size, origin = found
         updates[f"background_image{suffix}"] = path
-        updates[f"background_image_size{suffix}"] = (float(width), float(height))
-        updates[f"background_image_origin{suffix}"] = (float(x0), float(y0))
+        updates[f"background_image_size{suffix}"] = size
+        updates[f"background_image_origin{suffix}"] = origin
+    images = _extra_pages(settings, pages_extra)
+    if images != tuple(settings.background_images_extra):
+        updates["background_images_extra"] = images
     return settings.with_overrides(**updates) if updates else settings
+
+
+def _extra_pages(
+    settings: FigureSettings,
+    pages_extra: Sequence[tuple[pd.DataFrame | None, pd.DataFrame | None]],
+) -> tuple[_PageImage | None, ...]:
+    """``background_images_extra`` with each of ``pages_extra``'s readings'
+    own page filled in where the caller left its entry empty."""
+    images: list[_PageImage | None] = list(settings.background_images_extra)
+    images += [None] * (len(pages_extra) - len(images))
+    for position, frames in enumerate(pages_extra):
+        given = images[position]
+        if given is None or given[0] is None:
+            images[position] = _found_page(frames)
+    return tuple(images)
 
 
 def _background_image_spec(
@@ -4235,6 +4286,8 @@ _FIGURE_CELL = _Cell()
 
 #: A stimulus page as :func:`_add_background_image` takes it: image, size, origin.
 _PageImage = tuple[str | None, tuple[float, float] | None, tuple[float, float] | None]
+#: One entry of a ``*_extra`` setting (`_extra_entry`).
+_Entry = TypeVar("_Entry")
 
 
 def _stimulus_page(settings: FigureSettings) -> _PageImage:
@@ -4289,6 +4342,11 @@ def _add_saccade_layer(
     ``saccade_render_mode="Arc"`` each saccade is an upward arch. Drawn
     before the fixation markers so the dots sit on top.
 
+    With ``saccade_source="Recorded"`` and fixations that carry recorded
+    saccades, each line runs from a recorded saccade's own start to its end
+    instead (`_recorded_saccade_ends`), in the class of the fixation it
+    leaves; fixations without the columns keep the derived lines.
+
     Returns ``True`` when legend entries were added, so the caller reserves
     margin for the legend.
     """
@@ -4305,13 +4363,7 @@ def _add_saccade_layer(
             classes = classify_saccades(view.fixations, view.words)
     arch_frac = _ARCH_FRAC if settings.saccade_render_mode == "Arc" else None
     x_field, y_field = view.fields
-    segs = None
-    if classes is not None:
-        segs = _saccade_segments_by_class(
-            view.drawn, x_field, y_field, classes, arch_frac
-        )
-        if keep is not None:
-            segs = {c: s for c, s in segs.items() if c in keep}
+    recorded, segs = _layer_segments(view, settings, classes, keep, arch_frac)
     legend = by_class and _add_class_saccades(fig, segs or {}, settings)
     if not by_class:
         sx, sy = (
@@ -4333,7 +4385,11 @@ def _add_saccade_layer(
                 )
             )
     if settings.show_saccade_arrows:
-        amx, amy, aang = _saccade_arrows(view.drawn, arch_frac, classes, keep)
+        amx, amy, aang = (
+            _saccade_arrows(view.drawn, arch_frac, classes, keep)
+            if recorded is None
+            else _recorded_arrows(recorded, arch_frac, classes, keep)
+        )
         if amx:
             fig.add_trace(
                 go.Scatter(
@@ -4348,6 +4404,141 @@ def _add_saccade_layer(
                 )
             )
     return legend
+
+
+#: One class's saccade lines: x and y, each segment's points then ``None``.
+_Segment = tuple[list[float | None], list[float | None]]
+
+
+def _layer_segments(
+    view: _StaticView,
+    settings: FigureSettings,
+    classes: pd.Series | None,
+    keep: set[str] | None,
+    arch_frac: float | None,
+) -> tuple[pd.DataFrame | None, dict[str, _Segment] | None]:
+    """What the saccade layer draws: the recorded saccades' ends (``None``
+    when it draws the derived saccades) and the lines by class, without the
+    classes ``keep`` leaves out (``None`` when nothing needs the classes)."""
+    recorded = _recorded_saccades(settings, view.fixations, view.drawn)
+    segs: dict[str, _Segment] | None = None
+    if recorded is not None:
+        segs = _ends_by_class(recorded, classes, arch_frac)
+    elif classes is not None:
+        segs = cast(
+            "dict[str, _Segment]",
+            _saccade_segments_by_class(view.drawn, *view.fields, classes, arch_frac),
+        )
+    if segs is not None and keep is not None:
+        segs = {c: s for c, s in segs.items() if c in keep}
+    return recorded, segs
+
+
+def _recorded_saccades(
+    settings: FigureSettings, fixations: pd.DataFrame, drawn: pd.DataFrame
+) -> pd.DataFrame | None:
+    """The recorded saccades' ends to draw (`_recorded_saccade_ends`), or
+    ``None`` when the figure draws the derived saccades: ``saccade_source`` is
+    "Derived", or this reading's fixations carry no recorded saccades (the
+    columns are missing, or empty in every row, as for a session its tracker
+    parsed no saccades in)."""
+    if settings.saccade_source != "Recorded" or not set(RECORDED_SACCADE_ENDS) <= set(
+        fixations.columns
+    ):
+        return None
+    ends = _recorded_saccade_ends(fixations, drawn)
+    return None if ends.empty else ends
+
+
+def _recorded_saccade_ends(
+    fixations: pd.DataFrame, drawn: pd.DataFrame
+) -> pd.DataFrame:
+    """Each recorded saccade's ends where it is drawn: columns ``x0, y0, x1,
+    y1``, one row per fixation a recorded saccade leaves, indexed as that
+    fixation and in time order. ``drawn`` is ``fixations`` where the markers
+    are drawn.
+
+    Snap to line and drift correction move the fixations, not the recorded
+    saccades, so each saccade's start moves as the fixation it leaves did and
+    its end as the next fixation did, which keeps the lines on the drawn
+    markers' lines."""
+    recorded = fixations
+    fixations = recorded.sort_values("timestamp_ms", kind="stable")
+    sx, sy, ex, ey = (
+        pd.to_numeric(fixations[column], errors="coerce")
+        for column in RECORDED_SACCADE_ENDS
+    )
+    dx = pd.Series(0.0, index=fixations.index)
+    dy = pd.Series(0.0, index=fixations.index)
+    if drawn.index.equals(recorded.index):
+        placed = drawn.reindex(fixations.index)
+        recorded_y = fixations.get("y_original", fixations["y"])
+        dx = (_numeric(placed["x"]) - _numeric(fixations["x"])).fillna(0.0)
+        dy = (_numeric(placed["y"]) - _numeric(recorded_y)).fillna(0.0)
+    next_dx = dx.shift(-1)
+    next_dy = dy.shift(-1)
+    ends = pd.DataFrame(
+        {"x0": sx + dx, "y0": sy + dy, "x1": ex + next_dx, "y1": ey + next_dy}
+    )
+    # The saccade leaving the reading's last fixation lands on none of its
+    # fixations: it has no reading class, and the derived lines have none.
+    return ends.dropna()
+
+
+def _numeric(values: pd.Series) -> pd.Series:
+    return pd.Series(
+        pd.to_numeric(values, errors="coerce"), index=values.index, dtype=float
+    )
+
+
+def _ends_by_class(
+    ends: pd.DataFrame, classes: pd.Series | None, arch_frac: float | None
+) -> dict[str, _Segment]:
+    """``ends``' segments grouped by the class of the fixation each leaves →
+    ``{class: (xs, ys)}``, as `_saccade_segments_by_class`; with no classes
+    they are all ``"other"``."""
+    out: dict[str, _Segment] = {}
+    for index, x0, y0, x1, y1 in ends.itertuples(name=None):
+        c = classes.get(index) if classes is not None else None
+        xs, ys = out.setdefault("other" if pd.isna(c) else str(c), ([], []))
+        _extend_segment(xs, ys, x0, y0, x1, y1, arch_frac)
+    return out
+
+
+def _recorded_arrows(
+    ends: pd.DataFrame,
+    arch_frac: float | None,
+    classes: pd.Series | None,
+    keep: set[str] | None,
+) -> tuple[list[float], list[float], list[float]]:
+    """The arrowheads of recorded saccades, as `_saccade_arrows` places them on
+    derived ones: none on a saccade too short to have a direction, nor on one
+    of the classes ``keep`` leaves out."""
+    if ends.empty:
+        return [], [], []
+    points = ends[["x0", "x1"]].to_numpy(), ends[["y0", "y1"]].to_numpy()
+    extent = np.hypot(np.ptp(points[0]), np.ptp(points[1]))
+    min_len = extent * _ARROW_MIN_LEN_FRAC
+    mid_x: list[float] = []
+    mid_y: list[float] = []
+    angles: list[float] = []
+    for index, x0, y0, x1, y1 in ends.itertuples(name=None):
+        if keep is not None and classes is not None:
+            c = classes.get(index)
+            if ("other" if pd.isna(c) else c) not in keep:
+                continue
+        dx, dy = x1 - x0, y1 - y0
+        length = float(np.hypot(dx, dy))
+        if length == 0.0 or length < min_len:
+            continue
+        if arch_frac is None:
+            mx, my, hx, hy = (x0 + x1) / 2.0, (y0 + y1) / 2.0, dx, dy
+        else:
+            mx, my, hx, hy = _arch_point_and_tangent(x0, y0, x1, y1, arch_frac)
+        mid_x.append(mx)
+        mid_y.append(my)
+        angles.append(float(np.degrees(np.arctan2(hx, -hy))))
+    return mid_x, mid_y, angles
 
 
 def _saccade_line(color: str, settings: FigureSettings) -> dict:
@@ -7172,6 +7363,8 @@ def _render_scanpath_animation(
     raw_gaze_b: pd.DataFrame | None = None,
     fixations_b: pd.DataFrame | None = None,
     words_b: pd.DataFrame | None = None,
+    fixations_extra: Sequence[pd.DataFrame | None] = (),
+    words_extra: Sequence[pd.DataFrame | None] = (),
 ) -> tuple[go.Figure, float]:
     """Frame-by-frame scanpath replay on a real reading-time clock.
 
@@ -7179,7 +7372,9 @@ def _render_scanpath_animation(
     :func:`set_replay_clock` needs to re-time it.
 
     Pass ``fixations_b`` (and optionally ``words_b``) to overlay a SECOND
-    scanpath animated on the same clock. Every scanpath is rebased to its first
+    scanpath animated on the same clock, and ``fixations_extra`` /
+    ``words_extra`` for a third and fourth (C, D), each read as B is and styled
+    by the ``*_extra`` settings. Every scanpath is rebased to its first
     fixation's ``timestamp_ms``, so they share *real reading time* including the
     saccade/blink gaps between fixations; the frames sit on one uniform time
     grid across all scanpaths (:func:`_anim_timeline`), and the shorter reading
@@ -7229,24 +7424,44 @@ def _render_scanpath_animation(
     show_fixations = settings.show_fixations
     show_saccades = settings.show_saccades
     fade = settings.fade_fixations and show_fixations
+    # Every scanpath's frames, A first; C's and D's samples are not replayed.
+    all_fixations: list[pd.DataFrame | None] = [
+        fixations,
+        fixations_b,
+        *fixations_extra,
+    ]
+    count = len(all_fixations)
+    all_words: list[pd.DataFrame | None] = [
+        words,
+        words_b,
+        *(_extra_entry(words_extra, idx) for idx in range(2, count)),
+    ]
     labels = tuple(
-        _plotly_literal(label) for label in (settings.label_a, settings.label_b)
+        _plotly_literal(label)
+        for label in (
+            settings.label_a,
+            settings.label_b,
+            *(
+                _extra_entry(settings.labels_extra, idx)
+                or f"Scanpath {COMPARE_SIDE_LETTERS[idx]}"
+                for idx in range(2, count)
+            ),
+        )
     )
     fig = go.Figure()
     layers = _ReplayLayers(fig)
     font_settings = _figure_font(settings)
 
-    samples = [raw_gaze, raw_gaze_b]
+    samples = [raw_gaze, raw_gaze_b, *([None] * (count - 2))]
     if not show_fixations and not show_saccades:
-        fixations = fixations.iloc[:0]
-        fixations_b = None if fixations_b is None else fixations_b.iloc[:0]
+        all_fixations = [None if f is None else f.iloc[:0] for f in all_fixations]
+    fixations = cast("pd.DataFrame", all_fixations[0])
 
-    word_frames = [w for w in (words, words_b) if w is not None and not w.empty]
+    word_frames = [w for w in all_words if w is not None and not w.empty]
     x_range, y_range, *_ = _compute_axis_ranges(
         settings.canvas_width,
         settings.canvas_height,
-        (fixations, "x", "y"),
-        (fixations_b, "x", "y"),
+        *((frame, "x", "y") for frame in all_fixations),
         *((frame, "x", "y") for frame in samples),
         word_frames=word_frames,
         fit_to_monitor=settings.fit_to_monitor,
@@ -7265,14 +7480,18 @@ def _render_scanpath_animation(
     scale = _display_scale(x_range, y_range, fitted_w, fitted_h)
     # Which reading's stimulus the replay draws. The replay has ONE stimulus
     # layer, so "both" means A's here rather than stacking a second identical
-    # set of rectangles onto a same-dataset co-animation. "b" is the one that
-    # matters: a cross-dataset co-animation would otherwise run B's trace over
-    # A's text.
+    # set of rectangles onto a same-dataset co-animation. Naming a later
+    # scanpath is the one that matters: a cross-dataset co-animation would
+    # otherwise run that scanpath's trace over A's text.
     stimulus_words = words
-    if _compare_stimulus_sides(settings.compare_stimulus) == (False, True) and (
-        (fixations_b is not None and not fixations_b.empty) or samples[1] is not None
+    drawn = _compare_stimulus_sides(settings.compare_stimulus, count)
+    named = drawn.index(True) if drawn.count(True) == 1 else 0
+    named_fix = all_fixations[named]
+    if named and (
+        (named_fix is not None and not named_fix.empty) or samples[named] is not None
     ):
-        stimulus_words = words.iloc[:0] if words_b is None else words_b
+        named_words = all_words[named]
+        stimulus_words = words.iloc[:0] if named_words is None else named_words
     shapes = _add_stimulus_layers(fig, stimulus_words, settings, scale)
 
     # Fixation flags, mirroring the static figure: *Hide* drops
@@ -7281,41 +7500,55 @@ def _render_scanpath_animation(
     # AFTER the axis ranges above, exactly as in `make_scanpath_figure` — the view
     # is framed on the trial as recorded, not on what survives the filter.
     flags = settings.fixation_flags or {}
-    # B is flagged against its own word boxes when it brought them, else against
-    # A's (the overlay draws A's boxes, and two readings of one text share them).
+    # A later scanpath is flagged against its own word boxes when it brought
+    # them, else against A's (the overlay draws A's boxes, and two readings of
+    # one text share them).
     entry_words = [
         words,
-        words_b if (words_b is not None and not words_b.empty) else words,
+        *(w if (w is not None and not w.empty) else words for w in all_words[1:]),
     ]
-    # B carries its own flags when it was given any — as
-    # `fixation_flags_b`, or (the comparison's spelling) on its `style_b`.
-    fixation_flags_b = settings.fixation_flags_b
-    if fixation_flags_b is None and isinstance(settings.style_b, dict):
-        fixation_flags_b = settings.style_b.get("fixation_flags")
-    flags_b = flags if fixation_flags_b is None else (fixation_flags_b or {})
-    entry_flags = [flags, flags_b]
-    if flags:
-        fixations = _discard_flagged_fixations(fixations, entry_words[0], flags)
-    if flags_b and fixations_b is not None:
-        fixations_b = _discard_flagged_fixations(fixations_b, entry_words[1], flags_b)
+    style_overrides = _scanpath_styles(settings, count)
+    # A later scanpath carries its own flags when it was given any — as
+    # `fixation_flags_b` / `fixation_flags_extra`, or (the comparison's
+    # spelling) on its style.
+    own_flags = [
+        settings.fixation_flags_b,
+        *(_extra_entry(settings.fixation_flags_extra, idx) for idx in range(2, count)),
+    ]
+    entry_flags = [flags]
+    for idx, given in enumerate(own_flags, start=1):
+        override = style_overrides[idx]
+        if given is None and isinstance(override, dict):
+            given = override.get("fixation_flags")
+        entry_flags.append(flags if given is None else (given or {}))
+    all_fixations = [
+        _discard_flagged_fixations(frame, entry_words[idx], entry_flags[idx])
+        if entry_flags[idx] and frame is not None
+        else frame
+        for idx, frame in enumerate(all_fixations)
+    ]
+    fixations = cast("pd.DataFrame", all_fixations[0])
 
     # The co-animation draws each scanpath in its own style, exactly as the
     # static comparison resolves it (`_comparison_scanpath_style`: the rail's
     # per-scanpath colour, size range, opacity, hollow and saccade line). A lone
     # scanpath keeps the figure-wide settings below.
-    dual = all(
-        (f is not None and not f.empty) or gaze is not None
-        for f, gaze in zip((fixations, fixations_b), samples)
+    dual = (
+        sum(
+            (f is not None and not f.empty) or gaze is not None
+            for f, gaze in zip(all_fixations, samples)
+        )
+        > 1
     )
     styles = [
         _comparison_scanpath_style(
             idx, style, default_marker_size_range=settings.marker_size_range
         )
-        for idx, style in enumerate((settings.style_a, settings.style_b))
+        for idx, style in enumerate(style_overrides)
     ]
     entries = [
         (frame, style["fix_color"], label)
-        for frame, style, label in zip((fixations, fixations_b), styles, labels)
+        for frame, style, label in zip(all_fixations, styles, labels)
     ]
     if compact:
         progress.report(0, 4, unit="stages", detail="Preparing the reading")
@@ -7561,6 +7794,13 @@ def _render_scanpath_animation(
     grid_left, grid_bottom = _grid_reserves(
         settings.show_coordinate_grid, settings.coordinate_grid_font_size
     )
+    # More than two readings name more than a corner of the plot holds, so
+    # their legend goes under the plot, in a margin of its own.
+    legend_font = _compare_legend_font(settings.base_font_size, settings.font_family)
+    legend_below = dual and count > 2 and settings.show_legend
+    legend_offset = bottom_reserve + grid_bottom
+    if legend_below:
+        bottom_reserve += _legend_rows_height(labels, fitted_w, legend_font["size"])
     xaxis, yaxis = _spatial_axes(
         x_range, y_range, settings, (fitted_w, fitted_h), automargin=False
     )
@@ -7602,8 +7842,13 @@ def _render_scanpath_animation(
             borderwidth=1,
         )
         if dual:
-            layout["legend"]["font"] = _compare_legend_font(
-                settings.base_font_size, settings.font_family
+            layout["legend"]["font"] = legend_font
+        if legend_below:
+            layout["legend"].update(
+                yanchor="top",
+                y=-(legend_offset + _LEGEND_GAP_PX) / fitted_h,
+                xanchor="left",
+                x=0,
             )
     fig.update_layout(**layout)
     # The replay's clock — each frame's reading time and the speed — for
@@ -7781,7 +8026,7 @@ class Track:
     are not coloured by a category.
     """
 
-    side: Literal["A", "B", ""]
+    side: str
     name: str
     words: pd.DataFrame
     fixations: pd.DataFrame
@@ -8076,8 +8321,17 @@ def _add_comparison_fixation_trace(
     # Comparison figures always draw straight connectors (no Arc mode here); bind
     # it once so the segments and the arrowheads can never disagree.
     arch_frac: float | None = None
+    recorded = _recorded_saccades(settings, trial_fix, trial_fix) if spatial else None
     if spatial and show_saccades and len(trial_fix) > 1:
-        if class_series is not None:
+        if recorded is not None:
+            sx, sy = _joined_segments(
+                {
+                    c: seg
+                    for c, seg in _ends_by_class(recorded, class_series, None).items()
+                    if keep is None or c in keep
+                }
+            )
+        elif class_series is not None:
             segs = _saccade_segments_by_class(
                 trial_fix, "x", "y", class_series, arch_frac
             )
@@ -8110,7 +8364,11 @@ def _add_comparison_fixation_trace(
                 col=cell.col,
             )
     if spatial and settings.show_saccade_arrows and len(trial_fix) > 1:
-        amx, amy, aang = _saccade_arrows(trial_fix, arch_frac, class_series, keep)
+        amx, amy, aang = (
+            _saccade_arrows(trial_fix, arch_frac, class_series, keep)
+            if recorded is None
+            else _recorded_arrows(recorded, arch_frac, class_series, keep)
+        )
         if amx:
             fig.add_trace(
                 go.Scatter(
@@ -8406,10 +8664,17 @@ def _comparison_heatmap_shapes(
     return _tint_rects(words, raw, colorscale, (heatmap.z_min, heatmap.z_max), settings)
 
 
-def _half_rect(rect: dict, half: str) -> dict:
-    """The ``"left"`` or ``"right"`` half of a word-box tint."""
-    midpoint = (rect["x0"] + rect["x1"]) / 2.0
-    return dict(rect, x1=midpoint) if half == "left" else dict(rect, x0=midpoint)
+def _strip_rect(rect: dict[str, Any], part: int, parts: int) -> dict[str, Any]:
+    """The ``part``-th of ``parts`` equal vertical strips of a word-box tint,
+    from the left. Only the interior cuts move, so the outer edges stay the
+    box's own."""
+    left, right = rect["x0"], rect["x1"]
+    out = dict(rect)
+    if part > 0:
+        out["x0"] = left + (right - left) * part / parts
+    if part < parts - 1:
+        out["x1"] = left + (right - left) * (part + 1) / parts
+    return out
 
 
 def _comparison_heatmap_colorbar_trace(
@@ -8452,15 +8717,26 @@ def _comparison_heatmap_colorbar_traces(
     overlay: bool,
 ) -> list[go.Scatter]:
     """The comparison heatmap's colour bar(s): none when no word is tinted, one
-    while A and B share a colour scale, else one per scanpath on the same range
-    (`_arrange_colorbars` sets them side by side). The overlay's titles say
-    which half is whose."""
+    while the scanpaths share a colour scale, else one per scanpath on the same
+    range (`_arrange_colorbars` sets them side by side). The overlay's titles
+    say which strip of each box is whose."""
     if not (settings.show_heatmap_colorbar and any(heatmap.values)):
         return []
     scales = [track.style.heatmap_colorscale for track in tracks]
-    sides = ("left A", "right B") if overlay else ("A", "B")
+    letters = [track.side for track in tracks]
+    if len(tracks) == 2:
+        strips: Sequence[str] = ("left", "right")
+        shared_note = " · A left half, B right"
+    else:
+        strips = [f"strip {n}" for n in range(1, len(tracks) + 1)]
+        shared_note = f" · {', '.join(letters)} left to right"
+    sides = (
+        [f"{strip} {letter}" for strip, letter in zip(strips, letters)]
+        if overlay
+        else letters
+    )
     if len(set(scales)) == 1:
-        named = [(scales[0], " · A left half, B right" if overlay else "")]
+        named = [(scales[0], shared_note if overlay else "")]
     else:
         named = [(scale, f" · {side}") for scale, side in zip(scales, sides)]
     return [
@@ -8547,7 +8823,8 @@ def _comparison_tracks(
     settings: FigureSettings,
     raw_gaze: pd.DataFrame | None,
 ) -> _Comparison:
-    """A and B as tracks, and what the comparison shares across them.
+    """Each compared reading (A, B and up to two more) as a track, and what the
+    comparison shares across them.
 
     On reading-chart axes each track's fixations and samples are projected on
     the chart's fields (elapsed seconds from the reading's own first onset), and
@@ -8555,6 +8832,7 @@ def _comparison_tracks(
     """
     fields = (settings.x_field, settings.y_field)
     spatial = fields == ("x", "y")
+    overrides = _scanpath_styles(settings, len(trials))
     tracks = []
     for idx, trial in enumerate(trials):
         participant, trial_id = trial
@@ -8585,14 +8863,12 @@ def _comparison_tracks(
         )
         tracks.append(
             Track(
-                side=("A", "B")[idx],
+                side=COMPARE_SIDE_LETTERS[idx],
                 name=_plotly_literal(name),
                 words=trial_words,
                 fixations=trial_fix,
                 raw_gaze=samples,
-                style=SideStyle.resolve(
-                    idx, (settings.style_a, settings.style_b)[idx], settings
-                ),
+                style=SideStyle.resolve(idx, overrides[idx], settings),
             )
         )
     color_by, color_by_line = settings.color_by, settings.color_by_line
@@ -8647,15 +8923,16 @@ def _comparison_tracks(
 
 
 def _chart_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure:
-    """The two readings on reading-chart axes: both in one panel for an
-    overlay, else one panel each on shared numeric ranges."""
+    """The readings on reading-chart axes: all in one panel for an overlay,
+    else one panel each on shared numeric ranges."""
     from plotly.subplots import make_subplots
 
     tracks = cmp.tracks
     fields = (settings.x_field, settings.y_field)
     overlaid = settings.layout == "overlay"
     is_stacked = settings.layout == "stacked"
-    rows, cols = (1, 1) if overlaid else (2, 1) if is_stacked else (1, 2)
+    count = len(tracks)
+    rows, cols = (1, 1) if overlaid else (count, 1) if is_stacked else (1, count)
     titles = [f"{track.side} · {track.name}" for track in tracks]
     fig = make_subplots(
         rows=rows,
@@ -8733,7 +9010,7 @@ def _chart_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure:
         _add_category_legend(fig, cmp.category_legend, cmp.category_label)
     fig.update_layout(
         width=1000,
-        height=800 if is_stacked else 480,
+        height=400 * len(tracks) if is_stacked else 480,
         template="plotly_white",
         font=_figure_font(settings),
         plot_bgcolor=settings.background_color,
@@ -8744,16 +9021,18 @@ def _chart_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure:
 
 
 def _split_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure:
-    """Two panels on screen axes, side by side or stacked.
+    """One panel per reading on screen axes, in a row (side by side) or a
+    column (stacked).
 
     Each panel computes its **own** axis ranges from its reading's words and
-    fixations, which is what lets the two panels sit in different coordinate
+    fixations, which is what lets the panels sit in different coordinate
     spaces at all.
 
-    The stimulus-page background image is added to both panels. B may come from
-    another corpus, so B's panel takes ``background_image_b`` (and its
+    The stimulus-page background image is added to every panel. B may come
+    from another corpus, so B's panel takes ``background_image_b`` (and its
     size/origin) when given; otherwise it shows A's page on a same-dataset
-    comparison (``canvas_b`` unset) and none across datasets.
+    comparison (``canvas_b`` unset) and none across datasets. C and D read
+    ``background_images_extra`` / ``canvases_extra`` the same way.
 
     Likewise ``canvas_b``: B's screen, defaulting to A's. It feeds B's axis
     ranges *and* its label-fitting pair, so B's reading text stays true-to-scale
@@ -8766,7 +9045,7 @@ def _split_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure:
     panel_canvas, panel_ranges, (total_width, total_height) = _split_geometry(
         tracks, settings
     )
-    panel_images = _split_panel_images(settings)
+    panel_images = _split_panel_images(settings, len(tracks))
     # A colour bar gets its own reserved band — below the panels when horizontal,
     # to their right when vertical — so the figure grows by it rather
     # than Plotly's automargin shrinking the panels under text already sized for
@@ -8783,13 +9062,21 @@ def _split_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure:
     figure_height = total_height + bottom_px + grid_bottom
     plot_area = (max(total_width, 1), max(total_height, 1))
     titles = [f"{track.side} · {track.name}" for track in tracks]
+    count = len(tracks)
     if is_stacked:
         fig = make_subplots(
-            rows=2, cols=1, vertical_spacing=0.08, subplot_titles=titles
+            rows=count,
+            cols=1,
+            # The 40 px gap per panel `_split_geometry` reserves.
+            vertical_spacing=0.08 if count == 2 else 0.16 / count,
+            subplot_titles=titles,
         )
     else:
         fig = make_subplots(
-            rows=1, cols=2, horizontal_spacing=0.04, subplot_titles=titles
+            rows=1,
+            cols=count,
+            horizontal_spacing=0.04 if count == 2 else 0.08 / count,
+            subplot_titles=titles,
         )
     fig.update_annotations(name=_PANEL_NAME)
 
@@ -8909,22 +9196,27 @@ def _split_geometry(
 ]:
     """Each split panel's screen and axis ranges, and the panels' size together.
 
-    A panel's screen is its reading's: B's is ``canvas_b``, falling back to A's,
-    which is every same-dataset comparison. Its axis ranges come from its own
-    words and fixations.
+    A panel's screen is its reading's: B's is ``canvas_b`` and C's and D's
+    their ``canvases_extra`` entry, each falling back to A's, which is every
+    same-dataset comparison. Its axis ranges come from its own words and
+    fixations.
 
     The size is chosen before anything is sized against it, from each panel's
-    share of its screen. Two panels that share a screen reuse the last panel's
-    fit. Two *different* screens can't be reconciled that way: the panels then
-    get the widest / tallest fit of the pair, so neither is clipped. (Which is
+    share of its screen. Panels that share a screen reuse the last panel's
+    fit. *Different* screens can't be reconciled that way: the panels then
+    get the widest / tallest fit of them all, so none is clipped. (Which is
     also why the caption in `tabs._render_comparison_figure` says sizes are not
     comparable across panels — each panel is true-to-scale on its own monitor.)
     The word labels are *not* sized from this fit: they are sized from the
     subplot space each panel finally gets."""
     canvas_width, canvas_height = settings.canvas_width, settings.canvas_height
     is_stacked = settings.layout == "stacked"
-    canvas_b = settings.canvas_b or (canvas_width, canvas_height)
-    panel_canvas = [(canvas_width, canvas_height), (int(canvas_b[0]), int(canvas_b[1]))]
+    count = len(tracks)
+    own_canvases = _own_canvases(settings, count)
+    panel_canvas = [
+        (int(own[0]), int(own[1])) if own else (canvas_width, canvas_height)
+        for own in own_canvases
+    ]
     panel_ranges = []
     panel_fits = []
     for track, (panel_cw, panel_ch) in zip(tracks, panel_canvas):
@@ -8940,42 +9232,67 @@ def _split_geometry(
         panel_ranges.append((x_range, y_range))
         panel_fits.append(
             _fit_display_size(
-                panel_cw if is_stacked else panel_cw // 2,
+                panel_cw if is_stacked else panel_cw // count,
                 panel_ch,
                 x_range,
                 y_range,
                 spatial_axes=True,
             )
         )
-    if settings.canvas_b is None:
+    if all(own is None for own in own_canvases):
         panel_w, panel_h = panel_fits[-1]
     else:
         panel_w = max(fit[0] for fit in panel_fits)
         panel_h = max(fit[1] for fit in panel_fits)
-    size = (panel_w, panel_h * 2 + 40) if is_stacked else (panel_w * 2, panel_h)
+    size = (
+        (panel_w, panel_h * count + 40 * (count - 1))
+        if is_stacked
+        else (panel_w * count, panel_h)
+    )
     return panel_canvas, panel_ranges, size
 
 
-def _split_panel_images(settings: FigureSettings) -> list[_PageImage]:
-    """Each split panel's stimulus page as ``(image, size, origin)``, A's then B's.
+def _own_canvases(settings: FigureSettings, count: int) -> list[tuple[int, int] | None]:
+    """Each of ``count`` panels' own screen, ``None`` where it shares A's."""
+    return [
+        None,
+        settings.canvas_b,
+        *(_extra_entry(settings.canvases_extra, idx) for idx in range(2, count)),
+    ][:count]
+
+
+def _split_panel_images(settings: FigureSettings, count: int = 2) -> list[_PageImage]:
+    """Each split panel's stimulus page as ``(image, size, origin)``, A's first.
 
     Inheriting A's page is right for a same-dataset pair (two readings of the
     same text) and *wrong* across datasets — a PoTeC panel with a OneStop page
-    under it is a picture of two different things. So when B has its own screen
-    (``canvas_b``, i.e. a cross-dataset pair) B's panel draws only an image
-    explicitly given for it, and otherwise draws none."""
+    under it is a picture of two different things. So a panel with its own
+    screen (``canvas_b`` / ``canvases_extra``, i.e. a cross-dataset reading)
+    draws only an image explicitly given for it, and otherwise draws none."""
     image_a = _stimulus_page(settings)
-    if settings.background_image_b is not None:
-        image_b = (
+    given: list[_PageImage | None] = [
+        image_a,
+        (
             settings.background_image_b,
             settings.background_image_size_b,
             settings.background_image_origin_b,
-        )
-    elif settings.canvas_b is None:
-        image_b = image_a
-    else:
-        image_b = (None, None, None)
-    return [image_a, image_b]
+        ),
+        *(
+            _extra_entry(settings.background_images_extra, idx)
+            for idx in range(2, count)
+        ),
+    ][:count]
+    own_canvases = _own_canvases(settings, count)
+    images: list[_PageImage] = [image_a]
+    for idx in range(1, count):
+        own = given[idx]
+        if own is not None and own[0] is not None:
+            images.append(own)
+        elif own_canvases[idx] is None:
+            images.append(image_a)
+        else:
+            images.append((None, None, None))
+    return images
 
 
 def _heatmap_limits(
@@ -8991,27 +9308,43 @@ def _heatmap_limits(
     return [heatmap.z_min, heatmap.z_max]
 
 
-def _compare_stimulus_sides(value: str | None) -> tuple[bool, bool]:
-    """``compare_stimulus`` → ``(draw A's stimulus, draw B's)``.
+def _compare_stimulus_sides(value: str | None, count: int = 2) -> tuple[bool, ...]:
+    """``compare_stimulus`` → whether each of ``count`` scanpaths draws its
+    stimulus: ``"a"`` … ``"d"`` names the one that does, anything else is all.
 
     Tolerant of an unrecognised value on purpose: this reads a share-link param
-    and a saved config, and drawing both sets of boxes is the honest fallback —
-    it shows what is there rather than silently hiding one reading's AOIs.
+    and a saved config, and drawing every set of boxes is the honest fallback —
+    it shows what is there rather than silently hiding one reading's AOIs. A
+    letter past ``count`` names no scanpath here, so it falls back the same way.
     """
     normalized = str(value or "both").strip().lower()
-    if normalized == "a":
-        return True, False
-    if normalized == "b":
-        return False, True
-    return True, True
+    letters = COMPARE_SIDE_LETTERS.lower()[:count]
+    if len(normalized) == 1 and normalized in letters:
+        return tuple(letter == normalized for letter in letters)
+    return (True,) * count
+
+
+def _scanpath_styles(
+    settings: FigureSettings, count: int
+) -> list[dict[str, Any] | None]:
+    """Each of ``count`` comparison scanpaths' style override, A first."""
+    styles = [settings.style_a, settings.style_b, *settings.styles_extra]
+    return [styles[idx] if idx < len(styles) else None for idx in range(count)]
+
+
+def _extra_entry(values: Sequence[_Entry], idx: int) -> _Entry | None:
+    """Scanpath ``idx``'s entry in one of the ``*_extra`` settings (``idx`` ≥ 2
+    counts from C), ``None`` where the sequence stops short."""
+    position = idx - 2
+    return values[position] if 0 <= position < len(values) else None
 
 
 def _add_overlay_heatmap(
     fig: go.Figure, cmp: _Comparison, settings: FigureSettings
 ) -> list[dict]:
-    """The overlay's word heatmap: one set of boxes split in two, A tinting the
-    left half and B the right. Adds its colour bars to ``fig`` and returns the
-    boxes, for the layout's shapes."""
+    """The overlay's word heatmap: one set of boxes split into one vertical
+    strip per reading, A's leftmost (halves for two). Adds its colour bars to
+    ``fig`` and returns the boxes, for the layout's shapes."""
     if not settings.show_heatmap:
         return []
     tracks, heatmap = cmp.tracks, cmp.heatmap
@@ -9019,9 +9352,9 @@ def _add_overlay_heatmap(
         (track.words for track in tracks if not track.words.empty), pd.DataFrame()
     )
     shapes: list[dict] = []
-    for track, values, half in zip(tracks, heatmap.values, ("left", "right")):
+    for part, (track, values) in enumerate(zip(tracks, heatmap.values)):
         shapes.extend(
-            _half_rect(rect, half)
+            _strip_rect(rect, part, len(tracks))
             for rect in _comparison_heatmap_shapes(
                 reference_words,
                 values,
@@ -9068,9 +9401,9 @@ def _overlay_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure
     )
     scale = _display_scale(x_range, y_range, fitted_w, fitted_h)
 
-    draws_stimulus = _compare_stimulus_sides(settings.compare_stimulus)
-    # Both readings' samples before either scanpath, so neither cloud covers the
-    # other reading's fixations.
+    draws_stimulus = _compare_stimulus_sides(settings.compare_stimulus, len(tracks))
+    # Every reading's samples before any scanpath, so no cloud covers another
+    # reading's fixations.
     for track in tracks:
         _add_track_raw_gaze(fig, track, settings)
     for idx, (track, drawn) in enumerate(zip(tracks, draws_stimulus, strict=True)):
@@ -9294,9 +9627,15 @@ def make_scanpath_animation(
     raw_gaze_b: pd.DataFrame | None = None,
     fixations_b: pd.DataFrame | None = None,
     words_b: pd.DataFrame | None = None,
+    fixations_extra: Sequence[pd.DataFrame | None] = (),
+    words_extra: Sequence[pd.DataFrame | None] = (),
     **overrides: Any,
 ) -> go.Figure:
-    """Build an animated replay from the shared rendering settings."""
+    """Build an animated replay from the shared rendering settings.
+
+    ``fixations_b`` co-animates a second scanpath on the same clock, and
+    ``fixations_extra`` up to two more (C, D); ``words_b`` / ``words_extra``
+    are their own word boxes, for a reading of another text."""
     fig, _frame_step_ms = build_scanpath_replay(
         words,
         fixations,
@@ -9306,6 +9645,8 @@ def make_scanpath_animation(
         raw_gaze_b=raw_gaze_b,
         fixations_b=fixations_b,
         words_b=words_b,
+        fixations_extra=fixations_extra,
+        words_extra=words_extra,
         **overrides,
     )
     return fig
@@ -9321,6 +9662,8 @@ def build_scanpath_replay(
     raw_gaze_b: pd.DataFrame | None = None,
     fixations_b: pd.DataFrame | None = None,
     words_b: pd.DataFrame | None = None,
+    fixations_extra: Sequence[pd.DataFrame | None] = (),
+    words_extra: Sequence[pd.DataFrame | None] = (),
     **overrides: Any,
 ) -> tuple[go.Figure, float]:
     """:func:`make_scanpath_animation`, returning the grid step with the figure.
@@ -9328,9 +9671,15 @@ def build_scanpath_replay(
     ``(figure, frame_step_ms)``: pass the step to :func:`set_replay_clock` to
     re-time the replay at another speed or autoplay without rebuilding a
     frame."""
+    if 2 + len(fixations_extra) > MAX_COMPARE_SCANPATHS:
+        raise ValueError(
+            f"A co-animation replays at most {MAX_COMPARE_SCANPATHS} scanpaths; "
+            f"got {2 + len(fixations_extra)}."
+        )
+    extra_words: list[pd.DataFrame | None] = list(words_extra)
+    extra_words += [None] * (len(fixations_extra) - len(extra_words))
+    words_extra = extra_words[: len(fixations_extra)]
     resolved = _resolve_figure_settings(settings, overrides)
-    # The replay draws one page, under the text it draws: B's when
-    # `compare_stimulus="b"` puts B's words on screen, else A's.
     raw_gaze = replay_frames.timed_samples(raw_gaze) if resolved.show_raw_gaze else None
     raw_gaze_b = (
         replay_frames.timed_samples(raw_gaze_b) if resolved.show_raw_gaze else None
@@ -9338,18 +9687,36 @@ def build_scanpath_replay(
     has_b = (
         fixations_b is not None and not fixations_b.empty
     ) or raw_gaze_b is not None
-    b_on_screen = resolved.compare_stimulus == "b" and has_b
-    resolved = _with_stimulus_pages(
-        resolved, (words_b, fixations_b) if b_on_screen else (words, fixations)
-    )
+    # The replay draws one page, under the text it draws: the named
+    # scanpath's when `compare_stimulus` puts its words on screen, else A's.
+    pages = [
+        (words, fixations),
+        (words_b, fixations_b),
+        *zip(words_extra, fixations_extra),
+    ]
+    drawn = _compare_stimulus_sides(resolved.compare_stimulus, len(pages))
+    shown = drawn.index(True) if drawn.count(True) == 1 else 0
+    shown_fix = pages[shown][1]
+    if shown and not (
+        (shown_fix is not None and not shown_fix.empty) or (shown == 1 and has_b)
+    ):
+        shown = 0
+    resolved = _with_stimulus_pages(resolved, pages[shown])
     words = _finite_for_plotting(words, drop_on=_WORD_BOX_COLUMNS)
     words_b = _finite_for_plotting(words_b, drop_on=_WORD_BOX_COLUMNS)
+    words_extra = [
+        _finite_for_plotting(frame, drop_on=_WORD_BOX_COLUMNS) for frame in words_extra
+    ]
+    fixations_extra = list(fixations_extra)
     if resolved.redact_text:
         words, words_b = redact_word_text(words), redact_word_text(words_b)
+        words_extra = [redact_word_text(frame) for frame in words_extra]
         fixations = without_word_keys(fixations)
         fixations_b = without_word_keys(fixations_b)
+        fixations_extra = [without_word_keys(frame) for frame in fixations_extra]
     fixations = _finite_for_plotting(fixations)
     fixations_b = _finite_for_plotting(fixations_b)
+    fixations_extra = [_finite_for_plotting(frame) for frame in fixations_extra]
     with _labelled_columns(resolved.column_labels):
         fig, frame_step_ms = _render_scanpath_animation(
             words,
@@ -9360,17 +9727,22 @@ def build_scanpath_replay(
             raw_gaze_b=raw_gaze_b,
             fixations_b=fixations_b,
             words_b=words_b,
+            fixations_extra=fixations_extra,
+            words_extra=words_extra,
         )
+    all_fixations = (fixations, fixations_b, *fixations_extra)
     apply_legend_layout(
         fig,
         resolved.legend_layout,
-        comparing=has_b,
+        comparing=has_b or any(f is not None and not f.empty for f in fixations_extra),
         show_colors=resolved.show_color_legend,
         show_highlight=resolved.show_highlight_legend,
     )
-    size_range = replay_size_key_range(resolved, fixations, fixations_b)
+    size_range = replay_size_key_range(
+        resolved, fixations, fixations_b, fixations_extra=fixations_extra
+    )
     if size_range is not None:
-        _maybe_add_duration_key(fig, resolved, size_range, fixations, fixations_b)
+        _maybe_add_duration_key(fig, resolved, size_range, *all_fixations)
     return fig, frame_step_ms
 
 
@@ -9378,22 +9750,37 @@ def replay_size_key_range(
     settings: FigureSettings,
     fixations: pd.DataFrame | None,
     fixations_b: pd.DataFrame | None = None,
+    *,
+    fixations_extra: Sequence[pd.DataFrame | None] = (),
 ) -> tuple[int, int] | None:
     """The size range a replay's duration key draws, or ``None`` for no key.
 
     A lone replay's is the figure's ``marker_size_range``. A co-animation sizes
-    each scanpath in its own style's range, and one key serves both only while
-    those agree — as on the static comparison."""
+    each scanpath in its own style's range, and one key serves them all only
+    while those agree — as on the static comparison."""
     if not settings.show_fixations:
         return None
-    dual = all(f is not None and not f.empty for f in (fixations, fixations_b))
-    if not dual:
+    all_fixations = (fixations, fixations_b, *fixations_extra)
+    drawn = [f is not None and not f.empty for f in all_fixations]
+    if sum(drawn) < 2:
         return tuple(settings.marker_size_range)
-    return _comparison_size_range(settings)
+    styles = _scanpath_styles(settings, len(all_fixations))
+    ranges = {
+        tuple(
+            _comparison_scanpath_style(
+                idx, style, default_marker_size_range=settings.marker_size_range
+            )["marker_size_range"]
+        )
+        for idx, style in enumerate(styles)
+        if drawn[idx]
+    }
+    return ranges.pop() if len(ranges) == 1 else None
 
 
-def _comparison_size_range(settings: FigureSettings) -> tuple[int, int] | None:
-    """The one size range both scanpaths' styles draw in, or ``None`` when
+def _comparison_size_range(
+    settings: FigureSettings, count: int = 2
+) -> tuple[int, int] | None:
+    """The one size range every scanpath's style draws in, or ``None`` when
     their ranges differ (Compare's own per-scanpath Size)."""
     ranges = {
         tuple(
@@ -9401,9 +9788,9 @@ def _comparison_size_range(settings: FigureSettings) -> tuple[int, int] | None:
                 idx, style, default_marker_size_range=settings.marker_size_range
             )["marker_size_range"]
         )
-        for idx, style in enumerate((settings.style_a, settings.style_b))
+        for idx, style in enumerate(_scanpath_styles(settings, count))
     }
-    return ranges.pop() if len(ranges) == 1 else None
+    return cast("tuple[int, int]", ranges.pop()) if len(ranges) == 1 else None
 
 
 def _require_one_screen_per_reading(
@@ -9590,18 +9977,30 @@ def make_comparison_figure(
     *,
     settings: FigureSettings | Mapping[str, Any] | None = None,
     raw_gaze: pd.DataFrame | None = None,
+    extra_trials: Sequence[tuple[str, str]] = (),
     **overrides: Any,
 ) -> go.Figure:
-    """Build a two-scanpath comparison from the shared rendering settings.
+    """Build a comparison of scanpath A, B and up to two more from the shared
+    rendering settings.
 
-    ``raw_gaze`` holds either reading's samples, keyed like ``words``
+    ``extra_trials`` are scanpaths C and D, keyed like ``trial_a`` / ``trial_b``
+    into the same frames; their per-scanpath settings are the ``*_extra``
+    fields of :class:`FigureSettings`.
+
+    ``raw_gaze`` holds any reading's samples, keyed like ``words``
     and ``fixations``; with ``show_raw_gaze`` each reading's are drawn under its
     scanpath, in its colour.
 
     Each scanpath must be one screen: a frame holding several screens of one
     multipart reading raises ``ValueError`` rather than pooling coordinate
     spaces (and drawing saccades across page boundaries)."""
-    _require_one_screen_per_reading(words, fixations, (trial_a, trial_b))
+    trials = (trial_a, trial_b, *(tuple(trial) for trial in extra_trials))
+    if len(trials) > MAX_COMPARE_SCANPATHS:
+        raise ValueError(
+            f"A comparison draws at most {MAX_COMPARE_SCANPATHS} scanpaths; "
+            f"got {len(trials)}."
+        )
+    _require_one_screen_per_reading(words, fixations, trials)
     resolved = _resolve_figure_settings(settings, overrides)
     resolved = replace(resolved, layout=str(parse_field("layout", resolved.layout)))
     # Both readings share one heatmap scale: if either has no durations, both
@@ -9618,22 +10017,25 @@ def make_comparison_figure(
 
         if resolved.layout in {"side_by_side", "stacked"}:
             # Each split panel over its own reading's page.
-            resolved = _with_stimulus_pages(resolved, page(trial_a), page(trial_b))
+            resolved = _with_stimulus_pages(
+                resolved,
+                page(trial_a),
+                page(trial_b),
+                pages_extra=[page(trial) for trial in trials[2:]],
+            )
         else:
             # One page under the overlay's one stimulus layer: the reading
             # whose text is drawn (`compare_stimulus`), A's for "both".
-            resolved = _with_stimulus_pages(
-                resolved, page(trial_b if resolved.compare_stimulus == "b" else trial_a)
-            )
+            drawn = _compare_stimulus_sides(resolved.compare_stimulus, len(trials))
+            shown = trials[drawn.index(True)] if drawn.count(True) == 1 else trial_a
+            resolved = _with_stimulus_pages(resolved, page(shown))
     words = _finite_for_plotting(words, drop_on=_WORD_BOX_COLUMNS)
     if resolved.redact_text:
         words, fixations = redact_word_text(words), without_word_keys(fixations)
     fixations = _finite_for_plotting(fixations)
     raw_gaze = _finite_for_plotting(raw_gaze)
     with _labelled_columns(resolved.column_labels):
-        cmp = _comparison_tracks(
-            words, fixations, (trial_a, trial_b), resolved, raw_gaze
-        )
+        cmp = _comparison_tracks(words, fixations, trials, resolved, raw_gaze)
         fig = _render_comparison_figure(cmp, resolved)
     _arrange_colorbars(fig)
     apply_legend_layout(
@@ -9643,9 +10045,9 @@ def make_comparison_figure(
         show_colors=resolved.show_color_legend,
         show_highlight=resolved.show_highlight_legend,
     )
-    # One key serves both scanpaths only while they share a size range; with
-    # per-scanpath ranges (Compare's own Size) one duration is two sizes.
-    size_range = _comparison_size_range(resolved)
+    # One key serves every scanpath only while they share a size range; with
+    # per-scanpath ranges (Compare's own Size) one duration is several sizes.
+    size_range = _comparison_size_range(resolved, len(trials))
     if (
         resolved.show_fixations
         and resolved.duration_size_legend

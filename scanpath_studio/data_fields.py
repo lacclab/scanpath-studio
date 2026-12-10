@@ -30,6 +30,10 @@ class TableKind(StrEnum):
     RAW_GAZE = "raw_gaze"
 
 
+#: A table's kind as the code passes it: the enum member, or its plain name.
+TableName = TableKind | Literal["words", "fixations", "raw_gaze"]
+
+
 class Value(StrEnum):
     """What a field's column holds: how the mapping form previews its first
     values, and whether EyeLink's ``.`` reads as missing there (:attr:`numeric`)."""

@@ -94,6 +94,7 @@ from .file_lock import file_lock
 from .session_keys import (
     COLUMN_MAPPING_PREFIX,
     COMPARE_B_FILTER_STATE_KEYS,
+    COMPARE_EXTRA_STATE_KEYS,
     COMPARE_IDENTITY_STATE_KEY,
     COMPARE_SOURCE_STATE_KEY,
     DESIGN_PRESETS,
@@ -257,6 +258,8 @@ _SESSION_KEYS = frozenset(PLOT_CONFIG_STATE_KEYS) | {
     # A screen the restored trial does not have falls back to its first.
     SINGLE_SCREEN_ID,
     SINGLE_COMPARE_SCREEN_ID,
+    # Scanpaths C and D: how many, and each one's dataset, trial and screen.
+    *COMPARE_EXTRA_STATE_KEYS,
     *compare_state_keys(0),
     *compare_state_keys(1),
     # B's fixation and saccade filters, kept as A's `global_*` ones are.

@@ -900,7 +900,10 @@ REGISTER: tuple[Computation, ...] = (
         summary="One row per saccade, with amplitude, angle and class.",
         formula=(
             "Consecutive fixation pairs within a trial; amplitude in px, and in "
-            "degrees only when `pixels_per_degree` is supplied."
+            "degrees only when `pixels_per_degree` is supplied. When the fixations "
+            "carry the tracker's recorded saccades (`next_saccade_*`), each row "
+            "also holds the one leaving its first fixation as `recorded_*`, "
+            "copied as recorded."
         ),
         code="scanpath_studio/preprocessing.py:saccade_table",
         output="Saccades table",
@@ -1175,7 +1178,11 @@ REGISTER: tuple[Computation, ...] = (
         missing=(
             "A missing flag is no observation: it is left out of that rate and "
             "its participant count, never read as 0. A rate below the minimum "
-            "participants is hidden; the word stays while its other rate stands."
+            "participants is hidden; the word stays while its other rate stands. "
+            "With the computed reading measures turned on and no flags in the "
+            "dataset, the flags come from `measure.skip` and "
+            "`measure.regressions`, measured over every word of the text's "
+            "readings."
         ),
         tiers="A, C",
         status=STATUS_PARTIAL,

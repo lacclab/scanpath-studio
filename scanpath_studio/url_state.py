@@ -11,8 +11,9 @@ from __future__ import annotations
 import json
 import math
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
+from typing import Any
 
 import pandas as pd
 import streamlit as st
@@ -90,6 +91,7 @@ from .experimental_setup import format_provenance_param, parse_provenance_param
 from .figure_style import (
     BACKGROUND_PRESETS,
     COLORSCALES,
+    COMPARE_SIDE_LETTERS,
     CUSTOM_PALETTE,
     FIXATION_DURATION_FLAGS,
     FIXATION_FLAG_CATEGORIES,
@@ -109,6 +111,9 @@ from .session_keys import (
     COMPARE_DATASET_DIGEST_PARAM,
     COMPARE_DATASET_ID_PARAM,
     COMPARE_DATASET_PARAM,
+    COMPARE_EXTRA_COUNT,
+    COMPARE_EXTRA_PARAMS,
+    COMPARE_EXTRA_SLOTS,
     COMPARE_FIX_RANGE_PARAM,
     COMPARE_IDENTITY_STATE_KEY,
     COMPARE_LAYOUT_PARAM,
@@ -151,6 +156,7 @@ from .session_keys import (
     SINGLE_COMPARE_TOGGLE,
     SINGLE_FIX_RANGE,
     SINGLE_FIX_RANGE_ALL_TRIALS,
+    compare_extra_key,
 )
 from .settings_document import (
     LAYER_STATE_KEYS,
@@ -353,6 +359,71 @@ _SHAREABLE_SOURCES = {
         for regime, token in ONESTOP_REGIME_SOURCE_TOKENS.items()
     },
 }
+
+
+def _extra_link_params(
+    extras: object, params: dict[str, str], caveats: list[str]
+) -> None:
+    """Scanpaths C and D's params (`COMPARE_EXTRA_PARAMS`), numbered in the
+    order they are kept. A reading from a dataset only a built-in token can
+    name travels; one from an upload or a public corpus is left out, and the
+    caveat says so."""
+    if not isinstance(extras, list):
+        return
+    slots = iter(COMPARE_EXTRA_SLOTS)
+    for position, extra in enumerate(extras[: len(COMPARE_EXTRA_SLOTS)]):
+        letter = "CD"[position]
+        if not isinstance(extra, dict) or any(
+            extra.get(key) in (None, "") for key in ("participant_id", "trial_id")
+        ):
+            continue
+        source = extra.get("source")
+        token = _SHAREABLE_SOURCES.get(source) if source else None
+        if source and not token:
+            caveats.append(
+                f"Scanpath {letter} comes from a dataset a link can't name, so "
+                "the link leaves it out."
+            )
+            continue
+        names = COMPARE_EXTRA_PARAMS[next(slots)]
+        params[names["trial"]] = compare_value(
+            extra["participant_id"], extra["trial_id"]
+        )
+        if token:
+            params[names["source"]] = token
+        if extra.get("screen_id") not in (None, ""):
+            params[names["screen"]] = str(extra["screen_id"])
+
+
+def _seed_linked_extras(qp: Mapping[str, str]) -> None:
+    """Seed Compare's slots after B from ``compare2`` / ``compare3`` and
+    their screen and source params, stopping at the first slot a link does
+    not name.
+
+    Every slot key is seeded, a slot the link leaves out with nothing, so the
+    recovery cache cannot put back the recipient's own C and D into a link's
+    comparison."""
+    state = st.session_state
+    count = 0
+    for slot in COMPARE_EXTRA_SLOTS:
+        names = COMPARE_EXTRA_PARAMS[slot]
+        ids = parse_compare_value(qp.get(names["trial"])) if count + 2 == slot else None
+        if ids is None:
+            for part in ("dataset", "trial", "screen_id"):
+                state.setdefault(compare_extra_key(slot, part), None)
+            continue
+        state.setdefault(compare_extra_key(slot, "trial"), compare_value(*ids))
+        state.setdefault(
+            compare_extra_key(slot, "dataset"),
+            _source_choice_for_param(qp.get(names["source"])) or SAME_DATASET,
+        )
+        screen = qp.get(names["screen"])
+        state.setdefault(
+            compare_extra_key(slot, "screen_id"),
+            str(screen) if screen not in (None, "") else None,
+        )
+        count += 1
+    state.setdefault(COMPARE_EXTRA_COUNT, count)
 
 
 def _source_choice_for_param(value) -> str | None:
@@ -709,6 +780,7 @@ def _apply_url_preset() -> str | None:
             st.session_state.setdefault(
                 SINGLE_COMPARE_SCREEN_ID, str(qp[COMPARE_SCREEN_PARAM])
             )
+        _seed_linked_extras(qp)
 
     author_source = (qp.get("source") or "").lower()
     if author_source in AUTHORING_LINK_SOURCES and any(
@@ -1355,7 +1427,7 @@ _PLAIN_SECTIONS = {
     "merge_distance_chars=preproc_merge_distance_chars",
     "coloring": "heatmap_style heatmap_sigma_auto heatmap_sigma_px heatmap_norm "
     "heatmap_metric show_fixation_colorbar show_heatmap_colorbar saccade_color "
-    "saccade_style saccade_width saccade_opacity saccade_render_mode "
+    "saccade_style saccade_width saccade_opacity saccade_render_mode saccade_source "
     "fixation_snap_to_line fixation_snap_position saccade_color_mode "
     "saccade_type_legend show_color_legend show_highlight_legend fixation_symbol "
     "fixation_color hollow_fixations fixation_opacity stimulus_image_opacity "
@@ -2151,6 +2223,40 @@ def _restore_figure_mode(
         put(SINGLE_COMPARE_SCREEN_ID, str(compare["screen_id"]))
     else:
         st.session_state.pop(SINGLE_COMPARE_SCREEN_ID, None)
+    _restore_compare_extras(selection, combos, put, skipped)
+
+
+def _restore_compare_extras(
+    selection: dict[str, Any],
+    combos: pd.DataFrame,
+    put: Callable[[str, object], None],
+    skipped: list[str],
+) -> None:
+    """Put Compare's slots after B back as the file names them, each checked
+    as B is; the slots stop at the first reading that cannot be named here."""
+    state = st.session_state
+    for slot in COMPARE_EXTRA_SLOTS:
+        for part in ("dataset", "trial", "screen_id"):
+            state.pop(compare_extra_key(slot, part), None)
+    saved = selection.get("compare_extras")
+    count = 0
+    for slot, entry in zip(
+        COMPARE_EXTRA_SLOTS, saved if isinstance(saved, list) else [], strict=False
+    ):
+        letter = COMPARE_SIDE_LETTERS[slot]
+        source, reason = _compare_b_problem(entry, combos)
+        if reason:
+            skipped.append(f"scanpath {letter} ({reason})")
+            break
+        put(compare_extra_key(slot, "dataset"), source or SAME_DATASET)
+        put(
+            compare_extra_key(slot, "trial"),
+            compare_value(str(entry["participant_id"]), str(entry["trial_id"])),
+        )
+        if entry.get("screen_id") not in (None, ""):
+            put(compare_extra_key(slot, "screen_id"), str(entry["screen_id"]))
+        count += 1
+    put(COMPARE_EXTRA_COUNT, count)
 
 
 def _apply_uploaded_plot_config(
@@ -2446,6 +2552,8 @@ def _build_share_query(
                     )
         if COMPARE_PARAM in params and compare.get("screen_id") not in (None, ""):
             params[COMPARE_SCREEN_PARAM] = str(compare["screen_id"])
+        if COMPARE_PARAM in params:
+            _extra_link_params(selection.get("compare_extras"), params, caveats)
 
     params.update(settings_params(st.session_state))
     # The two compare-view params describe a comparison, so they only travel

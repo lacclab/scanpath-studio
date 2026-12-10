@@ -319,6 +319,46 @@ def test_compare_link_value_round_trips(participant, trial):
     assert url_state.parse_compare_value(value) == (participant, trial)
 
 
+_READING = st.tuples(
+    st.text(min_size=1, max_size=12),
+    st.text(min_size=1, max_size=12),
+    st.one_of(st.none(), st.text(min_size=1, max_size=12)),
+)
+
+
+@given(st.lists(_READING, min_size=1, max_size=2))
+def test_compare_extras_link_round_trips(extras):
+    """C and D on a Share link read back as the readings and screens they
+    named, whatever their ids hold."""
+    from scanpath_studio.constants import DEMO_CHOICE
+    from scanpath_studio.session_keys import (
+        COMPARE_EXTRA_COUNT,
+        COMPARE_EXTRA_SLOTS,
+        compare_extra_key,
+    )
+
+    sender = {
+        "_share_selection": {
+            "compare": {"participant_id": "b", "trial_id": "t"},
+            "compare_extras": [
+                {"participant_id": pid, "trial_id": tid, "screen_id": screen}
+                for pid, tid, screen in extras
+            ],
+        }
+    }
+    recipient: dict = {}
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(url_state.st, "session_state", sender)
+        query, _ = url_state._build_share_query(DEMO_CHOICE)
+        patch.setattr(url_state.st, "session_state", recipient)
+        url_state._seed_linked_extras(dict(parse_qsl(query)))
+    assert recipient[COMPARE_EXTRA_COUNT] == len(extras)
+    for slot, (pid, tid, screen) in zip(COMPARE_EXTRA_SLOTS, extras, strict=False):
+        value = recipient[compare_extra_key(slot, "trial")]
+        assert url_state.parse_compare_value(value) == (pid, tid)
+        assert recipient.get(compare_extra_key(slot, "screen_id")) == screen
+
+
 @given(*(st.text(min_size=1, max_size=20) for _ in range(3)))
 def test_compare_upload_link_recovers_display_name_and_reading(
     name, participant, trial

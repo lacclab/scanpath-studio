@@ -67,7 +67,7 @@ views above. A setting that is not a figure option says where it applies.
 | `anim_autoplay`, replay grid step / max frames, `playback_speed` | Widgets in `tabs.py` (⚙ Playback) |
 | `grow_fixations`, `fade_fixations`, `grow_start`, `fade_opacity` | ⚙ Playback. The trail's and the flag highlights' marker size and opacity and the numbers' colour per frame (`replay_frames`); fading also dims the saccade line and arrowheads as a whole. A glyph shape (♥) neither grows nor fades, and numbers in a CSS-named colour don't fade |
 | `canvas_b`, `background_image_b*` | Split layouts only. B's own screen and page; `None` = same as A |
-| `labels_extra`, `styles_extra`, `canvases_extra`, `background_images_extra`, `fixation_flags_extra` | Scanpaths C and D, aligned by position, each read as B reads its `*_b` field: `make_comparison_figure(..., extra_trials=)` draws them, and the replay's `fixations_extra` / `words_extra` co-animate them (no samples). API and CLI only so far |
+| `labels_extra`, `styles_extra`, `canvases_extra`, `background_images_extra`, `fixation_flags_extra` | Scanpaths C and D, aligned by position, each read as B reads its `*_b` field: `make_comparison_figure(..., extra_trials=)` draws them, and the replay's `fixations_extra` / `words_extra` co-animate them (no samples). The app's Compare fills them from its slots after B |
 
 The canvas / font controls (`app.render_canvas_controls`: line spacing,
 scale-to-boxes, base font, canvas size, text colour) reach all three builders.

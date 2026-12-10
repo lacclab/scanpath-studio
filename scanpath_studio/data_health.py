@@ -177,6 +177,67 @@ def _box_masks(frame: pd.DataFrame) -> dict[str, pd.Series]:
     }
 
 
+#: How far a fixation may run into the next one's onset before it counts as an
+#: overlap: a report that writes a fixation's end as its last sample's time
+#: still puts it a millisecond past.
+OVERLAP_TOLERANCE_MS = 1.0
+#: The checks the Scanpath view's notice leaves out: they report only on the
+#: Data page and through `check_data_health`.
+REPORT_ONLY_CHECKS = frozenset({"fixation_overlap", "fixation_off_screen"})
+#: How far past the screen's edge, as a share of its width or height, a
+#: fixation may sit before it counts as off the screen: calibration drift
+#: puts some just outside.
+OFF_SCREEN_MARGIN = 0.1
+
+
+def _overlap_masks(frame: pd.DataFrame) -> dict[str, pd.Series]:
+    """Fixations of one reading, screen and eye, in onset order, that share
+    their onset with another or end after the next one starts. Only measured
+    onsets: a made-up one (the reading order) is no clock. Works by position,
+    so a frame that repeats index labels is read as it is."""
+    n = len(frame)
+    shared, overlaps = np.zeros(n, bool), np.zeros(n, bool)
+    keys = [c for c in ("participant_id", "trial_id", SCREEN_ID, "eye") if c in frame]
+    if {"participant_id", "trial_id"} <= set(keys):
+        onset = _number(frame, "timestamp_ms").to_numpy()
+        duration = _number(frame, "duration_ms").clip(lower=0).to_numpy()
+        timed = np.flatnonzero(
+            ~synthesized_onset_mask(frame).to_numpy(dtype=bool) & np.isfinite(onset)
+        )
+        group = (
+            frame[keys].iloc[timed].groupby(keys, dropna=False, sort=False).ngroup()
+        ).to_numpy()
+        # Sorted by group, then onset: neighbours in one group are consecutive.
+        # Two stable argsorts beat one lexsort several times over on a large table.
+        by_onset = np.argsort(onset[timed], kind="stable")
+        rank = by_onset[np.argsort(group[by_onset], kind="stable")]
+        order, gid = timed[rank], group[rank]
+        start, end = onset[order], onset[order] + duration[order]
+        same = gid[1:] == gid[:-1]
+        tie = same & (start[1:] == start[:-1])
+        late = same & ~tie & (end[:-1] - start[1:] > OVERLAP_TOLERANCE_MS)
+        shared[order[1:][tie]] = True
+        shared[order[:-1][tie]] = True
+        overlaps[order[:-1][late]] = True
+        overlaps &= ~shared
+    return {
+        "shares its onset": pd.Series(shared, index=frame.index),
+        "overlaps the next fixation": pd.Series(overlaps, index=frame.index),
+    }
+
+
+def _off_screen_masks(frame: pd.DataFrame) -> dict[str, pd.Series]:
+    """Finite fixations beyond `OFF_SCREEN_MARGIN` of their usable screen;
+    one too far to draw at all is `_position_masks`' to report."""
+    xs, ys = _number(frame, "x"), _number(frame, "y")
+    width, height = _number(frame, "canvas_width"), _number(frame, "canvas_height")
+    usable = np.isfinite(width) & np.isfinite(height) & (width > 0) & (height > 0)
+    drawable = np.isfinite(xs) & np.isfinite(ys) & ~_too_far(xs, ys)
+    dx, dy = width * OFF_SCREEN_MARGIN, height * OFF_SCREEN_MARGIN
+    outside = (xs < -dx) | (xs > width + dx) | (ys < -dy) | (ys > height + dy)
+    return {"off the screen": usable & drawable & outside}
+
+
 #: What a per-screen screen size the figure cannot use does, on either table.
 _CANVAS_CONSEQUENCE = (
     "These rows stay in your tables and exports. Each screen needs "
@@ -240,6 +301,33 @@ CHECKS: tuple[_Check, ...] = (
         "Their timestamps and other recorded fields stay in the table and its "
         "export. A sample needs both coordinates to appear on the spatial plot. "
         "Missing positions are common during blinks or tracking loss.",
+    ),
+    _Check(
+        "fixation_overlap",
+        "fixations",
+        "Fixations that overlap in time",
+        "fixation timing",
+        ("duration_ms", "timestamp_ms"),
+        _overlap_masks,
+        "They stay in every table and export, and their durations count in "
+        "every total. The plot and replay order fixations by onset, so two that "
+        "share one are drawn in no fixed order. Fixations of different eyes are "
+        "compared only when there is no eye column. Overlapping fixations often "
+        "mean both eyes were reported, or a fixation report was joined twice.",
+    ),
+    _Check(
+        "fixation_off_screen",
+        "fixations",
+        "Fixations off the screen",
+        "fixation positions",
+        ("x", "y", "canvas_width", "canvas_height"),
+        _off_screen_masks,
+        "They stay in every table and export. The figure's default full-screen "
+        "view leaves them outside the drawn area; cropping the view to the data "
+        "shows them. Where word ids come from positions, one that lands in no "
+        "word box counts toward no word. Off the screen means more than a tenth "
+        "of the screen's width or height past its edge, checked only where the "
+        "fixations carry their screen's size.",
     ),
     _Check(
         "word_box_size",

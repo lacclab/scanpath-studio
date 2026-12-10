@@ -2581,6 +2581,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#scanpath_studio.api.CompareScanpath" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-class"></code>&nbsp;CompareScanpath
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#scanpath_studio.api.render_parent_trial" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3646,6 +3657,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#scanpath_studio.api.CompareScanpath" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-class"></code>&nbsp;CompareScanpath
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#scanpath_studio.api.render_parent_trial" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4424,11 +4446,20 @@ builders also take the <a href="#figure-options">figure options</a> as keywords.
 </tr>
 <tr>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;animate_scanpath&lt;/span&gt;" href="#scanpath_studio.api.animate_scanpath"><code>animate_scanpath</code></a></td>
-<td>Build the animated replay of one trial's scanpath, or of two on one clock.</td>
+<td>Build the animated replay of one trial's scanpath, or of two to four on one clock.</td>
 </tr>
 <tr>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;compare_scanpaths&lt;/span&gt;" href="#scanpath_studio.api.compare_scanpaths"><code>compare_scanpaths</code></a></td>
-<td>Build a figure comparing two scanpaths: the app's <strong>Compare</strong> mode.</td>
+<td>Build a figure comparing two to four scanpaths: the app's <strong>Compare</strong> mode.</td>
+</tr>
+<tr>
+<td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;CompareScanpath&lt;/span&gt;
+
+
+  &lt;span class=&quot;doc doc-labels&quot;&gt;
+      &lt;small class=&quot;doc doc-label doc-label-dataclass&quot;&gt;&lt;code&gt;dataclass&lt;/code&gt;&lt;/small&gt;
+  &lt;/span&gt;" href="#scanpath_studio.api.CompareScanpath"><code>CompareScanpath</code></a></td>
+<td>A scanpath after B in <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;compare_scanpaths&lt;/span&gt;" href="#scanpath_studio.api.compare_scanpaths"><code>compare_scanpaths</code></a> and <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;animate_scanpath&lt;/span&gt;" href="#scanpath_studio.api.animate_scanpath"><code>animate_scanpath</code></a>: C or D.</td>
 </tr>
 <tr>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;render_parent_trial&lt;/span&gt;" href="#scanpath_studio.api.render_parent_trial"><code>render_parent_trial</code></a></td>
@@ -6619,13 +6650,15 @@ PNG). The figure draws none.</p>
 <a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>    <span class="n">dataset_b</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>    <span class="n">setup</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>    <span class="n">setup_b</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>    <span class="o">**</span><span class="n">animation_overrides</span><span class="p">,</span>
-<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a><span class="p">)</span>
+<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>    <span class="n">extra_scanpaths</span><span class="o">=</span><span class="p">(),</span>
+<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>    <span class="o">**</span><span class="n">animation_overrides</span><span class="p">,</span>
+<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents first">
 
-        <p>Build the animated replay of one trial's scanpath, or of two on one clock.</p>
+        <p>Build the animated replay of one trial's scanpath, or of two to four on one
+clock.</p>
 <p>Save it with <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;save_figure&lt;/span&gt;" href="#scanpath_studio.api.save_figure"><code>save_figure</code></a>: as
 interactive HTML, whose page keeps the replay's timing, or as a GIF or MP4,
 which keep the same timing. <code>fig.show()</code>
@@ -6644,6 +6677,17 @@ frames passed without either are taken to be from A's dataset, as <code>render</
 them for <code>--compare-participant</code> / <code>--compare-trial</code> alone, and are not checked: two readings of one corpus
 can span different extents, and inferring a canvas from each would refuse pairs that
 shared a screen.</p>
+<p><strong>More than two.</strong> <code>extra_scanpaths</code> co-animates scanpaths C and D after B, each
+a <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;CompareScanpath&lt;/span&gt;
+
+
+  &lt;span class=&quot;doc doc-labels&quot;&gt;
+      &lt;small class=&quot;doc doc-label doc-label-dataclass&quot;&gt;&lt;code&gt;dataclass&lt;/code&gt;&lt;/small&gt;
+  &lt;/span&gt;" href="#scanpath_studio.api.CompareScanpath"><code>CompareScanpath</code></a> or a
+<code>(participant, trial)</code> pair in A's frames, checked as B is: one with its own
+frames and a <code>dataset</code> or <code>setup</code> is held to A's screen. C and D replay their
+fixations only, never their samples, and one without fixations is left out with a
+<code>UserWarning</code>.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -6916,6 +6960,22 @@ them.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
+            <b><code>extra_scanpaths</code></b>
+              (<code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;CompareScanpath&lt;/span&gt;
+
+
+  &lt;span class=&quot;doc doc-labels&quot;&gt;
+      &lt;small class=&quot;doc doc-label doc-label-dataclass&quot;&gt;&lt;code&gt;dataclass&lt;/code&gt;&lt;/small&gt;
+  &lt;/span&gt; (&lt;code&gt;scanpath_studio.api.CompareScanpath&lt;/code&gt;)" href="#scanpath_studio.api.CompareScanpath">CompareScanpath</a> | <a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple">tuple</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>]]</code>, default:
+                  <code>()</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>Scanpaths C and D (at most two), co-animated after B, which
+they need.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
             <b><code>**animation_overrides</code></b>
               (<code><a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a></code>, default:
                   <code>{}</code>
@@ -7022,22 +7082,23 @@ filter), or B frames holding several trials without <code>trial_b</code>.</p>
 <a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>    <span class="n">labels</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>    <span class="n">style_a</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>    <span class="n">style_b</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>    <span class="n">base_font_size</span><span class="o">=</span><span class="mi">16</span><span class="p">,</span>
-<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>    <span class="n">font_family</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>    <span class="n">fix_index_range</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>    <span class="n">fix_index_range_b</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>    <span class="n">drift_correction</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>    <span class="n">title</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span>
-<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>    <span class="n">caption</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span>
-<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>    <span class="n">illustration_label</span><span class="o">=</span><span class="s2">"auto"</span><span class="p">,</span>
-<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>    <span class="n">column_names</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>    <span class="o">**</span><span class="n">figure_overrides</span><span class="p">,</span>
-<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a><span class="p">)</span>
+<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>    <span class="n">extra_scanpaths</span><span class="o">=</span><span class="p">(),</span>
+<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>    <span class="n">base_font_size</span><span class="o">=</span><span class="mi">16</span><span class="p">,</span>
+<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>    <span class="n">font_family</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>    <span class="n">fix_index_range</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>    <span class="n">fix_index_range_b</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>    <span class="n">drift_correction</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>    <span class="n">title</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span>
+<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>    <span class="n">caption</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span>
+<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>    <span class="n">illustration_label</span><span class="o">=</span><span class="s2">"auto"</span><span class="p">,</span>
+<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>    <span class="n">column_names</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>    <span class="o">**</span><span class="n">figure_overrides</span><span class="p">,</span>
+<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents first">
 
-        <p>Build a figure comparing two scanpaths: the app's <strong>Compare</strong> mode.</p>
+        <p>Build a figure comparing two to four scanpaths: the app's <strong>Compare</strong> mode.</p>
 <p><strong>Multipart trials.</strong> Each scanpath is one screen, never a whole multipart trial:
 every screen is its own coordinate space, so pooling them would draw saccades across
 page boundaries. <code>list_parts()</code> lists the screens.</p>
@@ -7133,6 +7194,17 @@ keys:</p>
 </table>
 <p>For a replay of two scanpaths, see
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;animate_scanpath&lt;/span&gt;" href="#scanpath_studio.api.animate_scanpath"><code>animate_scanpath</code></a> for the supported styles.</p>
+<p><strong>More than two.</strong> <code>extra_scanpaths</code> adds scanpaths C and D, each a
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;CompareScanpath&lt;/span&gt;
+
+
+  &lt;span class=&quot;doc doc-labels&quot;&gt;
+      &lt;small class=&quot;doc doc-label doc-label-dataclass&quot;&gt;&lt;code&gt;dataclass&lt;/code&gt;&lt;/small&gt;
+  &lt;/span&gt;" href="#scanpath_studio.api.CompareScanpath"><code>CompareScanpath</code></a> or a bare
+<code>(participant, trial)</code> pair from A's dataset. Each is read as B is: its own
+frames make it another dataset's, it may lack fixations, its style takes the keys
+above, and an overlay holds its screen to A's too. An overlay splits a word-box
+heatmap into one strip per reading; a split layout draws one panel each.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -7265,9 +7337,10 @@ spelling the app's menu or a link takes (<code>"side-by-side"</code>,
 )
           –
           <div class="doc-md-description">
-            <p>Whose word boxes and text an overlay draws: <code>"both"</code>,
-<code>"a"</code> or <code>"b"</code>. Two datasets' boxes coincide only when the text is
-identical. Split layouts ignore it, since each panel draws its own.</p>
+            <p>Whose word boxes and text an overlay draws: <code>"both"</code>
+(every reading's), or one reading's letter, <code>"a"</code> to <code>"d"</code>. Two
+datasets' boxes coincide only when the text is identical. Split layouts
+ignore it, since each panel draws its own.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -7304,12 +7377,12 @@ reads.</p>
         </li>
         <li class="doc-section-item field-body">
             <b><code>labels</code></b>
-              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple">tuple</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>] | None</code>, default:
+              (<code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>] | None</code>, default:
                   <code>None</code>
 )
           –
           <div class="doc-md-description">
-            <p>The two trace labels, when not the composed defaults.</p>
+            <p>The trace labels, one per scanpath, when not the composed defaults.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -7330,6 +7403,28 @@ reads.</p>
           –
           <div class="doc-md-description">
             <p>B's style.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>extra_scanpaths</code></b>
+              (<code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;CompareScanpath&lt;/span&gt;
+
+
+  &lt;span class=&quot;doc doc-labels&quot;&gt;
+      &lt;small class=&quot;doc doc-label doc-label-dataclass&quot;&gt;&lt;code&gt;dataclass&lt;/code&gt;&lt;/small&gt;
+  &lt;/span&gt; (&lt;code&gt;scanpath_studio.api.CompareScanpath&lt;/code&gt;)" href="#scanpath_studio.api.CompareScanpath">CompareScanpath</a> | <a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple">tuple</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>]]</code>, default:
+                  <code>()</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>Scanpaths C and D (at most two), each a
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;CompareScanpath&lt;/span&gt;
+
+
+  &lt;span class=&quot;doc doc-labels&quot;&gt;
+      &lt;small class=&quot;doc doc-label doc-label-dataclass&quot;&gt;&lt;code&gt;dataclass&lt;/code&gt;&lt;/small&gt;
+  &lt;/span&gt;" href="#scanpath_studio.api.CompareScanpath"><code>CompareScanpath</code></a> or a
+<code>(participant, trial)</code> pair in A's frames.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -7494,6 +7589,172 @@ a single-screen trial.</p>
         </li>
     </ul>
 
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="scanpath_studio.api.CompareScanpath" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-class"></code>            <span class="doc doc-object-name doc-class-name">CompareScanpath</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-dataclass"><code>dataclass</code></small>
+  </span>
+
+<a href="#scanpath_studio.api.CompareScanpath" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">CompareScanpath</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">trial</span><span class="p">,</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">words</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">fixations</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">dataset</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">screen</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">raw_gaze</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">setup</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">style</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">label</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">fix_index_range</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">fixation_flags</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents first">
+
+
+
+        <p>A scanpath after B in
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;compare_scanpaths&lt;/span&gt;" href="#scanpath_studio.api.compare_scanpaths"><code>compare_scanpaths</code></a> and
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;animate_scanpath&lt;/span&gt;" href="#scanpath_studio.api.animate_scanpath"><code>animate_scanpath</code></a>: C or D.</p>
+<p>Each field reads as B's counterpart does. Without <code>words</code>, <code>fixations</code>
+and <code>raw_gaze</code> the reading is looked up in A's frames; with any of them it
+is another dataset's, its participant IDs prefixed with <code>dataset</code> inside
+the figure, and a table of that dataset left out is empty, never A's.</p>
+
+
+<p><span class="doc-section-title">Attributes:</span></p>
+    <ul>
+        <li class="doc-section-item field-body">
+          <b><code><span title="scanpath_studio.api.CompareScanpath.trial">trial</span></code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple">tuple</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>]</code>)
+          –
+          <div class="doc-md-description">
+            <p>The reading's <code>(participant, trial)</code>.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+          <b><code><span title="scanpath_studio.api.CompareScanpath.words">words</span></code></b>
+              (<code><a class="autorefs autorefs-external" title="&lt;code&gt;pandas.DataFrame&lt;/code&gt;" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html#pandas.DataFrame">DataFrame</a> | None</code>)
+          –
+          <div class="doc-md-description">
+            <p>Its dataset's words frame, when it is not A's dataset.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+          <b><code><span title="scanpath_studio.api.CompareScanpath.fixations">fixations</span></code></b>
+              (<code><a class="autorefs autorefs-external" title="&lt;code&gt;pandas.DataFrame&lt;/code&gt;" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html#pandas.DataFrame">DataFrame</a> | None</code>)
+          –
+          <div class="doc-md-description">
+            <p>Its dataset's fixations frame, likewise.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+          <b><code><span title="scanpath_studio.api.CompareScanpath.dataset">dataset</span></code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a> | None</code>)
+          –
+          <div class="doc-md-description">
+            <p>The name its participant IDs are prefixed with across datasets;
+<code>"Dataset C"</code> / <code>"Dataset D"</code> when left out.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+          <b><code><span title="scanpath_studio.api.CompareScanpath.screen">screen</span></code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a> | None</code>)
+          –
+          <div class="doc-md-description">
+            <p>Its screen of a multipart trial, looked up in its own frames.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+          <b><code><span title="scanpath_studio.api.CompareScanpath.raw_gaze">raw_gaze</span></code></b>
+              (<code><a class="autorefs autorefs-external" title="&lt;code&gt;pandas.DataFrame&lt;/code&gt;" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html#pandas.DataFrame">DataFrame</a> | None</code>)
+          –
+          <div class="doc-md-description">
+            <p>Its samples, across datasets (one dataset's are <code>raw_gaze</code>).
+A co-animation does not replay them.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+          <b><code><span title="scanpath_studio.api.CompareScanpath.setup">setup</span></code></b>
+              (<code><span title="scanpath_studio.experimental_setup.SetupSnapshot">SetupSnapshot</span> | None</code>)
+          –
+          <div class="doc-md-description">
+            <p>Its <code>experimental_setup.SetupSnapshot</code>.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+          <b><code><span title="scanpath_studio.api.CompareScanpath.style">style</span></code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#dict">dict</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/functions.html#object">object</a>] | None</code>)
+          –
+          <div class="doc-md-description">
+            <p>Its style, with the keys <code>compare_scanpaths</code> lists.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+          <b><code><span title="scanpath_studio.api.CompareScanpath.label">label</span></code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a> | None</code>)
+          –
+          <div class="doc-md-description">
+            <p>Its legend name in a co-animation, when not <code>"Scanpath C"</code> /
+<code>"Scanpath D"</code>. <code>compare_scanpaths</code> takes its names in <code>labels</code>.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+          <b><code><span title="scanpath_studio.api.CompareScanpath.fix_index_range">fix_index_range</span></code></b>
+              (<code><span title="scanpath_studio.figure_fields.ComparisonWindow">ComparisonWindow</span> | None</code>)
+          –
+          <div class="doc-md-description">
+            <p>Its own <code>(start, end)</code> fixation window. Left out,
+every fixation is drawn, whatever window A and B have.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+          <b><code><span title="scanpath_studio.api.CompareScanpath.fixation_flags">fixation_flags</span></code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#dict">dict</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/functions.html#object">object</a>] | None</code>)
+          –
+          <div class="doc-md-description">
+            <p>Its own fixation flags in a co-animation.</p>
+          </div>
+        </li>
+    </ul>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+
+
+  </div>
 
     </div>
 
@@ -8774,7 +9035,7 @@ subset), or <code>"comparison"</code> for
 <tr>
 <td><code>compare_stimulus</code><br><code>--compare-stimulus</code></td>
 <td><code>'both'</code></td>
-<td>On an overlay, whose word boxes and text to draw. Two datasets' word boxes line up only when the text is the same. A two-scanpath replay shows B's text for 'b' and A's text for 'a' or 'both'. One of <code>'both'</code>, <code>'a'</code>, <code>'b'</code>.<br><em>Compare, Compare + Animate.</em></td>
+<td>On an overlay, whose word boxes and text to draw. Two datasets' word boxes line up only when the text is the same. A two-scanpath replay shows B's text for 'b' and A's text for 'a' or 'both'. One of <code>'both'</code>, <code>'a'</code>, <code>'b'</code>, <code>'c'</code>, <code>'d'</code>.<br><em>Compare, Compare + Animate.</em></td>
 </tr>
 <tr>
 <td><code>words_b</code></td>

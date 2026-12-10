@@ -3575,13 +3575,19 @@ Each ID is its own flag, so a colon in a trial ID needs no escaping:
 <a id="__codelineno-5-18" name="__codelineno-5-18" href="#__codelineno-5-18"></a><span class="w">  </span>--style-a<span class="w"> </span><span class="nv">fix_color</span><span class="o">=</span><span class="c1">#D55E00,opacity=0.5 --style-b saccade_style=dash \</span>
 <a id="__codelineno-5-19" name="__codelineno-5-19" href="#__codelineno-5-19"></a><span class="w">  </span>-o<span class="w"> </span>compare_styled.html
 <a id="__codelineno-5-20" name="__codelineno-5-20" href="#__codelineno-5-20"></a>
-<a id="__codelineno-5-21" name="__codelineno-5-21" href="#__codelineno-5-21"></a><span class="c1"># B from a second dataset</span>
-<a id="__codelineno-5-22" name="__codelineno-5-22" href="#__codelineno-5-22"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fix.csv<span class="w"> </span>-p<span class="w"> </span>p1<span class="w"> </span>-t<span class="w"> </span>t1<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-5-23" name="__codelineno-5-23" href="#__codelineno-5-23"></a><span class="w">  </span>--compare-participant<span class="w"> </span>p1<span class="w"> </span>--compare-trial<span class="w"> </span>t1<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-5-24" name="__codelineno-5-24" href="#__codelineno-5-24"></a><span class="w">  </span>--compare-words<span class="w"> </span>other/ia.csv<span class="w"> </span>--compare-fixations<span class="w"> </span>other/fix.csv<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-5-25" name="__codelineno-5-25" href="#__codelineno-5-25"></a><span class="w">  </span>--compare-dataset-name<span class="w"> </span><span class="s2">"Our lab"</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-5-26" name="__codelineno-5-26" href="#__codelineno-5-26"></a><span class="w">  </span>--canvas<span class="w"> </span>1680x1050<span class="w"> </span>--compare-canvas<span class="w"> </span>1680x1050<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-5-27" name="__codelineno-5-27" href="#__codelineno-5-27"></a><span class="w">  </span>-o<span class="w"> </span>cross.html
+<a id="__codelineno-5-21" name="__codelineno-5-21" href="#__codelineno-5-21"></a><span class="c1"># Four scanpaths: B, then C and D from the loaded dataset</span>
+<a id="__codelineno-5-22" name="__codelineno-5-22" href="#__codelineno-5-22"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--sample<span class="w"> </span>-p<span class="w"> </span>l37_273<span class="w"> </span>-t<span class="w"> </span>l37_273_2_1_1_Ele<span class="w"> </span>--screen<span class="w"> </span>Paragraph<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-23" name="__codelineno-5-23" href="#__codelineno-5-23"></a><span class="w">  </span>--compare-participant<span class="w"> </span>l7_183<span class="w"> </span>--compare-trial<span class="w"> </span>l7_183_2_1_1_Ele<span class="w"> </span>--compare-screen<span class="w"> </span>Paragraph<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-24" name="__codelineno-5-24" href="#__codelineno-5-24"></a><span class="w">  </span>--compare-extra<span class="w"> </span>l37_273:l37_273_2_1_2_Ele<span class="w"> </span>--compare-extra<span class="w"> </span>l7_183:l7_183_2_1_2_Ele<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-25" name="__codelineno-5-25" href="#__codelineno-5-25"></a><span class="w">  </span>--compare-layout<span class="w"> </span>side-by-side<span class="w"> </span>-o<span class="w"> </span>compare_four.html
+<a id="__codelineno-5-26" name="__codelineno-5-26" href="#__codelineno-5-26"></a>
+<a id="__codelineno-5-27" name="__codelineno-5-27" href="#__codelineno-5-27"></a><span class="c1"># B from a second dataset</span>
+<a id="__codelineno-5-28" name="__codelineno-5-28" href="#__codelineno-5-28"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fix.csv<span class="w"> </span>-p<span class="w"> </span>p1<span class="w"> </span>-t<span class="w"> </span>t1<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-29" name="__codelineno-5-29" href="#__codelineno-5-29"></a><span class="w">  </span>--compare-participant<span class="w"> </span>p1<span class="w"> </span>--compare-trial<span class="w"> </span>t1<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-30" name="__codelineno-5-30" href="#__codelineno-5-30"></a><span class="w">  </span>--compare-words<span class="w"> </span>other/ia.csv<span class="w"> </span>--compare-fixations<span class="w"> </span>other/fix.csv<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-31" name="__codelineno-5-31" href="#__codelineno-5-31"></a><span class="w">  </span>--compare-dataset-name<span class="w"> </span><span class="s2">"Our lab"</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-32" name="__codelineno-5-32" href="#__codelineno-5-32"></a><span class="w">  </span>--canvas<span class="w"> </span>1680x1050<span class="w"> </span>--compare-canvas<span class="w"> </span>1680x1050<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-33" name="__codelineno-5-33" href="#__codelineno-5-33"></a><span class="w">  </span>-o<span class="w"> </span>cross.html
 </code></pre></div>
 <table>
 <thead>
@@ -3596,8 +3602,12 @@ Each ID is its own flag, so a colon in a trial ID needs no escaping:
 <td><code>--compare-participant ID --compare-trial ID</code></td>
 </tr>
 <tr>
+<td>add scanpaths C and D (up to four in all)</td>
+<td><code>--compare-extra PARTICIPANT:TRIAL</code>, once for C and again for D, from the loaded dataset; a colon inside the participant is written <code>\:</code>. C and D take their colours from <code>--palette</code> and keep every fixation; their own style, label, window and flags are set in Python (<code>CompareScanpath</code>)</td>
+</tr>
+<tr>
 <td>pick each screen of a multipart trial</td>
-<td><code>--screen ID</code> (A), <code>--compare-screen ID</code> (B); each defaults to its trial's first screen</td>
+<td><code>--screen ID</code> (A), <code>--compare-screen ID</code> (B), <code>--compare-extra-screen ID</code> (C, then D); each defaults to its trial's first screen</td>
 </tr>
 <tr>
 <td>arrange the panels</td>
@@ -3605,7 +3615,7 @@ Each ID is its own flag, so a colon in a trial ID needs no escaping:
 </tr>
 <tr>
 <td>choose whose stimulus an overlay draws</td>
-<td><code>--compare-stimulus {both,a,b}</code> (default <code>both</code>)</td>
+<td><code>--compare-stimulus {both,a,b,c,d}</code> (default <code>both</code>)</td>
 </tr>
 <tr>
 <td>name the two scanpaths</td>
@@ -5194,6 +5204,18 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>B's screen in a multipart trial, looked up in B's trial (default: its first screen). <code>--screen</code> picks A's. Each scanpath is drawn from one screen.</td>
 </tr>
 <tr>
+<td><code>--compare-extra</code></td>
+<td><code>PARTICIPANT:TRIAL</code></td>
+<td>—</td>
+<td>A third scanpath, C, from the loaded dataset, as PARTICIPANT:TRIAL (a colon inside the participant written :); repeat it for a fourth, D. Needs <code>--compare-participant</code>/<code>--compare-trial</code>. Every layout and <code>--animate</code> draw it.</td>
+</tr>
+<tr>
+<td><code>--compare-extra-screen</code></td>
+<td><code>SCREEN_ID</code></td>
+<td>—</td>
+<td>C's screen in a multipart trial, then D's, in <code>--compare-extra</code>'s order; an empty one, or none, keeps that reading's first screen.</td>
+</tr>
+<tr>
 <td><code>--compare-layout</code><br><code>--layout</code></td>
 <td><code>overlay</code>, <code>side-by-side</code>, <code>stacked</code></td>
 <td><code>overlay</code></td>
@@ -5201,7 +5223,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 </tr>
 <tr>
 <td><code>--compare-stimulus</code></td>
-<td><code>both</code>, <code>a</code>, <code>b</code></td>
+<td><code>both</code>, <code>a</code>, <code>b</code>, <code>c</code>, <code>d</code></td>
 <td><code>both</code></td>
 <td>On an overlay, whose word boxes and text to draw (default: both). Two datasets' word boxes line up only when the text is the same. A two-scanpath replay shows B's text for 'b' and A's text for 'a' or 'both'.</td>
 </tr>

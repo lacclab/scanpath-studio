@@ -44,8 +44,9 @@ Every function on this page is importable from `scanpath_studio`. The figure bui
 | **Plot**                                      |                                                                                       |
 | figure_from_settings                          | Draw the reading saved by Share → Settings file or an export bundle.                  |
 | plot_scanpath                                 | Build one trial's scanpath figure, by default in the app's Scanpath design.           |
-| animate_scanpath                              | Build the animated replay of one trial's scanpath, or of two on one clock.            |
-| compare_scanpaths                             | Build a figure comparing two scanpaths: the app's **Compare** mode.                   |
+| animate_scanpath                              | Build the animated replay of one trial's scanpath, or of two to four on one clock.    |
+| compare_scanpaths                             | Build a figure comparing two to four scanpaths: the app's **Compare** mode.           |
+| CompareScanpath                               | A scanpath after B in compare_scanpaths and animate_scanpath: C or D.                 |
 | render_parent_trial                           | Render every screen of one multipart trial, each in its own coordinates.              |
 | plot_corpus_figure                            | Plot a corpus overview, profile, distribution or difference from a tidy table.        |
 | **Figure options**                            |                                                                                       |
@@ -738,17 +739,20 @@ animate_scanpath(
     dataset_b=None,
     setup=None,
     setup_b=None,
+    extra_scanpaths=(),
     **animation_overrides,
 )
 ```
 
-Build the animated replay of one trial's scanpath, or of two on one clock.
+Build the animated replay of one trial's scanpath, or of two to four on one clock.
 
 Save it with save_figure: as interactive HTML, whose page keeps the replay's timing, or as a GIF or MP4, which keep the same timing. `fig.show()` plays it on Plotly's frame queue, which runs slower than the reading did.
 
 The replay takes a subset of plot_scanpath's options (`figure_options("animation")`), and the ones they share default alike, so the replay matches the static figure. Set `show_fixations=False` to replay the saccades alone. Pass timestamped raw gaze to reveal samples alongside fixations or to replay a samples-only recording.
 
 **Two scanpaths.** `trial_b` co-animates a second trial, like the app's Animate + Compare. Both readings are drawn in A's coordinates, so a co-animation is an overlay, and a trial from another dataset has to share A's screen. Name that dataset with `dataset_b` (or give its `setup_b`), and the pair is checked the way compare_scanpaths checks an overlay. B's frames passed without either are taken to be from A's dataset, as `render` passes them for `--compare-participant` / `--compare-trial` alone, and are not checked: two readings of one corpus can span different extents, and inferring a canvas from each would refuse pairs that shared a screen.
+
+**More than two.** `extra_scanpaths` co-animates scanpaths C and D after B, each a CompareScanpath or a `(participant, trial)` pair in A's frames, checked as B is: one with its own frames and a `dataset` or `setup` is held to A's screen. C and D replay their fixations only, never their samples, and one without fixations is left out with a `UserWarning`.
 
 Parameters:
 
@@ -776,6 +780,7 @@ Parameters:
 - **`dataset_b`** (`str | None`, default: `None` ) – The name of B's dataset, when it is another one. The pair is then checked as an overlay, and B's participant IDs are prefixed with it, so a hover says which dataset the participant is from.
 - **`setup`** (`SetupSnapshot | None`, default: `None` ) – A's experimental_setup.SetupSnapshot, the screen the overlay check reads. A side without one is read off its data: the extent of that one trial, which rarely spans the whole screen, so state both when you know them.
 - **`setup_b`** (`SetupSnapshot | None`, default: `None` ) – B's.
+- **`extra_scanpaths`** (`Sequence[CompareScanpath | tuple[str, str]]`, default: `()` ) – Scanpaths C and D (at most two), co-animated after B, which they need.
 - **`**animation_overrides`** (`Any`, default: `{}` ) – Any figure option the replay takes. Also: words_b / fixations_b: B's frames. Without trial_b they must hold one trial. style_a / style_b: each scanpath's style, with the keys compare_scanpaths takes for markers and saccades (fix_color, marker_size_range, opacity, hollow, saccade_color, saccade_style, saccade_width), so the replay and the static comparison draw each trial alike. A lone replay ignores them. fixation_flags_b: B's own fixation flags. None uses A's fixation_flags, or style_b's when it names some. show_stimulus_image=True draws the trial's own page, as in plot_scanpath. A co-animation draws one page, under the text it draws: B's when compare_stimulus="b", else A's. palette= works here too. Colors it implies that the replay doesn't take are dropped rather than raising, since you named a look, not those keys.
 
 Returns:
@@ -812,6 +817,7 @@ compare_scanpaths(
     labels=None,
     style_a=None,
     style_b=None,
+    extra_scanpaths=(),
     base_font_size=16,
     font_family=None,
     fix_index_range=None,
@@ -825,7 +831,7 @@ compare_scanpaths(
 )
 ```
 
-Build a figure comparing two scanpaths: the app's **Compare** mode.
+Build a figure comparing two to four scanpaths: the app's **Compare** mode.
 
 **Multipart trials.** Each scanpath is one screen, never a whole multipart trial: every screen is its own coordinate space, so pooling them would draw saccades across page boundaries. `list_parts()` lists the screens.
 
@@ -855,6 +861,8 @@ Build a figure comparing two scanpaths: the app's **Compare** mode.
 
 For a replay of two scanpaths, see animate_scanpath for the supported styles.
 
+**More than two.** `extra_scanpaths` adds scanpaths C and D, each a CompareScanpath or a bare `(participant, trial)` pair from A's dataset. Each is read as B is: its own frames make it another dataset's, it may lack fixations, its style takes the keys above, and an overlay holds its screen to A's too. An overlay splits a word-box heatmap into one strip per reading; a split layout draws one panel each.
+
 Parameters:
 
 - **`words`** (`DataFrame`) – The words frame holding both trials, or A's when words_b is given.
@@ -869,13 +877,14 @@ Parameters:
 - **`raw_gaze`** (`DataFrame | None`, default: `None` ) – Samples from load_raw_gaze, drawn under each reading's scanpath in its color. It serves both readings of one dataset; across datasets it is A's. Passing it turns the layer on; show_raw_gaze=False keeps it off.
 - **`raw_gaze_b`** (`DataFrame | None`, default: `None` ) – B's samples, across datasets. Alone, they are B's whole dataset: a samples-only recording, drawn without a scanpath.
 - **`layout`** (`str`, default: `'overlay'` ) – "overlay", "side_by_side" or "stacked", in any spelling the app's menu or a link takes ("side-by-side", "Side by side").
-- **`compare_stimulus`** (`str`, default: `'both'` ) – Whose word boxes and text an overlay draws: "both", "a" or "b". Two datasets' boxes coincide only when the text is identical. Split layouts ignore it, since each panel draws its own.
+- **`compare_stimulus`** (`str`, default: `'both'` ) – Whose word boxes and text an overlay draws: "both" (every reading's), or one reading's letter, "a" to "d". Two datasets' boxes coincide only when the text is identical. Split layouts ignore it, since each panel draws its own.
 - **`setup`** (`SetupSnapshot | None`, default: `None` ) – A's experimental_setup.SetupSnapshot, the screen the overlay gate reads.
 - **`setup_b`** (`SetupSnapshot | None`, default: `None` ) – B's.
 - **`canvas_size`** (`tuple[int, int] | None`, default: `None` ) – A's monitor size, when you only have a resolution. Left out with setup, the canvas is read off the data.
-- **`labels`** (`tuple[str, str] | None`, default: `None` ) – The two trace labels, when not the composed defaults.
+- **`labels`** (`Sequence[str] | None`, default: `None` ) – The trace labels, one per scanpath, when not the composed defaults.
 - **`style_a`** (`dict | None`, default: `None` ) – A's style, with the keys above.
 - **`style_b`** (`dict | None`, default: `None` ) – B's style.
+- **`extra_scanpaths`** (`Sequence[CompareScanpath | tuple[str, str]]`, default: `()` ) – Scanpaths C and D (at most two), each a CompareScanpath or a (participant, trial) pair in A's frames.
 - **`base_font_size`** (`int`, default: `16` ) – The base font size in px.
 - **`font_family`** (`str | None`, default: `None` ) – The font family. Left out, the font the data declares for its stimulus (OneStop's Lucida Sans Typewriter), else monospace.
 - **`fix_index_range`** (`tuple[int, int] | None`, default: `None` ) – (start, end): draw only that window of both scanpaths' fixations.
@@ -896,6 +905,42 @@ Raises:
 - `ValueError` – fixations is None: a dataset recorded as raw gaze alone has no scanpath to compare.
 - `ValueError` – An overlay of two different screens (see the overlay gate), or a screen / screen_b the trial does not have or that names a screen of a single-screen trial.
 - `TypeError` – An unknown keyword. The message names the closest valid ones.
+
+### CompareScanpath
+
+```
+CompareScanpath(
+    trial,
+    words=None,
+    fixations=None,
+    dataset=None,
+    screen=None,
+    raw_gaze=None,
+    setup=None,
+    style=None,
+    label=None,
+    fix_index_range=None,
+    fixation_flags=None,
+)
+```
+
+A scanpath after B in compare_scanpaths and animate_scanpath: C or D.
+
+Each field reads as B's counterpart does. Without `words`, `fixations` and `raw_gaze` the reading is looked up in A's frames; with any of them it is another dataset's, its participant IDs prefixed with `dataset` inside the figure, and a table of that dataset left out is empty, never A's.
+
+Attributes:
+
+- **`trial`** (`tuple[str, str]`) – The reading's (participant, trial).
+- **`words`** (`DataFrame | None`) – Its dataset's words frame, when it is not A's dataset.
+- **`fixations`** (`DataFrame | None`) – Its dataset's fixations frame, likewise.
+- **`dataset`** (`str | None`) – The name its participant IDs are prefixed with across datasets; "Dataset C" / "Dataset D" when left out.
+- **`screen`** (`str | None`) – Its screen of a multipart trial, looked up in its own frames.
+- **`raw_gaze`** (`DataFrame | None`) – Its samples, across datasets (one dataset's are raw_gaze). A co-animation does not replay them.
+- **`setup`** (`SetupSnapshot | None`) – Its experimental_setup.SetupSnapshot.
+- **`style`** (`dict[str, object] | None`) – Its style, with the keys compare_scanpaths lists.
+- **`label`** (`str | None`) – Its legend name in a co-animation, when not "Scanpath C" / "Scanpath D". compare_scanpaths takes its names in labels.
+- **`fix_index_range`** (`ComparisonWindow | None`) – Its own (start, end) fixation window. Left out, every fixation is drawn, whatever window A and B have.
+- **`fixation_flags`** (`dict[str, object] | None`) – Its own fixation flags in a co-animation.
 
 ### render_parent_trial
 
@@ -1220,7 +1265,7 @@ Every option not listed here changes all four views.
 | `style_a` `--style-a`                                     | `None`         | Style for scanpath A, repeatable: KEY=VALUE[,...]. Colors (#RRGGBB): fix_color, saccade_color, box_color (word-box outline; default fix_color), box_fill_color (default `--word-box-fill-color`), raw_gaze_color (default fix_color). Also heatmap_colorscale (default `--heatmap-colorscale`, on the shared range), saccade_style (solid |
 | `style_b` `--style-b`                                     | `None`         | Style for scanpath B, repeatable: KEY=VALUE[,...]. Colors (#RRGGBB): fix_color, saccade_color, box_color (word-box outline; default fix_color), box_fill_color (default `--word-box-fill-color`), raw_gaze_color (default fix_color). Also heatmap_colorscale (default `--heatmap-colorscale`, on the shared range), saccade_style (solid |
 | `show_legend` `--no-show-legend` `--show-legend`          | `True`         | Draw the legend naming scanpaths A and B in a comparison or replay. *Compare, Compare + Animate.*                                                                                                                                                                                                                                         |
-| `compare_stimulus` `--compare-stimulus`                   | `'both'`       | On an overlay, whose word boxes and text to draw. Two datasets' word boxes line up only when the text is the same. A two-scanpath replay shows B's text for 'b' and A's text for 'a' or 'both'. One of `'both'`, `'a'`, `'b'`. *Compare, Compare + Animate.*                                                                              |
+| `compare_stimulus` `--compare-stimulus`                   | `'both'`       | On an overlay, whose word boxes and text to draw. Two datasets' word boxes line up only when the text is the same. A two-scanpath replay shows B's text for 'b' and A's text for 'a' or 'both'. One of `'both'`, `'a'`, `'b'`, `'c'`, `'d'`. *Compare, Compare + Animate.*                                                                |
 | `words_b`                                                 | `None`         | Scanpath B's Words table when it comes from a second dataset. *Compare, Compare + Animate.*                                                                                                                                                                                                                                               |
 | `fixations_b`                                             | `None`         | Scanpath B's Fixations table when it comes from a second dataset. *Compare, Compare + Animate.*                                                                                                                                                                                                                                           |
 | `fixation_flags_b` `--fixation-flags-b`                   | `None`         | Filters & highlights for scanpath B only. Repeatable. Same SPEC as `--fixation-flag`, e.g. `--compare-fixation-flag` short=hide,threshold_ms=80. Replaces `--fixation-flag` for B. In Python, pass `style_b={'fixation_flags': flags}` to `compare_scanpaths`. *Compare, Compare + Animate.*                                              |

@@ -4,6 +4,7 @@
 
 ### Added
 
+- Compare draws up to four scanpaths from Python and the command line: `compare_scanpaths` and `animate_scanpath` take scanpaths C and D through `extra_scanpaths` (each from A's dataset or its own, as a `CompareScanpath`), and `render` takes them with `--compare-extra PARTICIPANT:TRIAL`, overlaid, side by side, stacked or replayed on one clock.
 - `figure_options(choices=True)` also gives each option's kind of value, its bounds, the `render` flags that set it and a description of what it does.
 - Scripts can read and write the favorites, tags and notes on the built-in and public datasets, such as the bundled demo, with read_annotations, write_annotations and the annotations command, as on a dataset you added.
 - `save_figure` and the CLI's `render --animate` write a replay as GIF or MP4, with the app's Resolution (`scale` / `--scale`) and Frame cap (`frame_cap` / `--frame-cap`).

@@ -47,7 +47,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple, assert_never, cast
+from typing import TYPE_CHECKING, Any, NamedTuple, assert_never, cast
 
 import pandas as pd
 import streamlit as st
@@ -236,7 +236,7 @@ from scanpath_studio.data import (
     validate_word_schema,
     zip_member_split,
 )
-from scanpath_studio.data_fields import TableKind
+from scanpath_studio.data_fields import TableKind, TableName
 from scanpath_studio.dataset_table import DATASET_COUNT_FIELDS, DatasetRow
 from scanpath_studio.datasets import (
     POTEC_FIX_SCHEMA,
@@ -3681,7 +3681,7 @@ def declared_schemas_for(data_choice: str) -> tuple[dict | None, dict | None]:
     return None, None
 
 
-def _proposed_schema(kind: str, frame: pd.DataFrame) -> dict:
+def _proposed_schema(kind: TableName, frame: pd.DataFrame) -> dict[str, Any]:
     """The auto-detected mapping for one raw table, worked out once per table.
 
     Detection reads values, not only names — a box column is ruled out when no
@@ -4128,7 +4128,7 @@ def _columns_chosen_in_state(state, header) -> set:
 
 
 def upload_read_plan(
-    header, kind: str, *, chosen=(), text_column: str | None = None, identity=()
+    header, kind: TableName, *, chosen=(), text_column: str | None = None, identity=()
 ) -> ReadPlan:
     """Plan an uploaded table's read from its header.
 
@@ -4153,7 +4153,9 @@ def upload_read_plan(
     )
 
 
-def _upload_header(uploaded, *, multi: bool, kind: str | None = None) -> list:
+def _upload_header(
+    uploaded, *, multi: bool, kind: TableName | None = None
+) -> list[str]:
     """Every column name across an upload, in first-seen order.
 
     The *union*, not the first file's: one upload is commonly one file per
@@ -4164,7 +4166,7 @@ def _upload_header(uploaded, *, multi: bool, kind: str | None = None) -> list:
     offer it at all.
     """
     sources = list(uploaded) if multi else [uploaded]
-    header: list = []
+    header: list[str] = []
     for source in sources:
         columns = _upload_columns_cached(source, _uploaded_file_key(source), kind)
         header.extend(c for c in columns if c not in header)
@@ -4172,7 +4174,9 @@ def _upload_header(uploaded, *, multi: bool, kind: str | None = None) -> list:
 
 
 @st.cache_data(show_spinner=False, max_entries=64)
-def _upload_columns_cached(_uploaded, file_key, kind: str | None = None) -> list:
+def _upload_columns_cached(
+    _uploaded, file_key, kind: TableName | None = None
+) -> list[str]:
     """One uploaded file's column names, read once per file (the header pass).
 
     Archives may need to decompress a member to inspect its schema. Keep that
@@ -4182,7 +4186,7 @@ def _upload_columns_cached(_uploaded, file_key, kind: str | None = None) -> list
 
 
 @st.cache_data(show_spinner=False, max_entries=64)
-def _zip_split_cached(_uploaded, file_key, kind: str | None) -> str:
+def _zip_split_cached(_uploaded, file_key, kind: TableName | None) -> str:
     """The note an upload row shows when its zip mixes fixation and
     interest-area reports: which members it used, which it left out.
     Empty for anything else."""
@@ -4193,12 +4197,12 @@ def _zip_split_cached(_uploaded, file_key, kind: str | None) -> str:
 
 
 @st.cache_data(show_spinner=False, max_entries=32)
-def _upload_sample_cached(_uploaded, file_key, kind: str | None) -> pd.DataFrame:
+def _upload_sample_cached(_uploaded, file_key, kind: TableName | None) -> pd.DataFrame:
     """The first rows of one upload, every column parsed."""
     return read_table_sample(_uploaded, kind=kind)
 
 
-def upload_sample(state_prefix: str, kind: str | None) -> pd.DataFrame:
+def upload_sample(state_prefix: str, kind: TableName | None) -> pd.DataFrame:
     """A sample of the first file uploaded under ``state_prefix`` — what the
     wizard judges a column the planned read left out by. Empty without one."""
     uploaded = st.session_state.get(f"{state_prefix}_upload")
@@ -4209,7 +4213,7 @@ def upload_sample(state_prefix: str, kind: str | None) -> pd.DataFrame:
     return _upload_sample_cached(first, _uploaded_file_key(first), kind)
 
 
-def upload_zip_notes(uploaded, kind: str | None) -> list[str]:
+def upload_zip_notes(uploaded, kind: TableName | None) -> list[str]:
     """One note per zip in an upload that left members out for ``kind``."""
     if kind is None or not uploaded:
         return []
@@ -4241,7 +4245,7 @@ def _read_uploaded_frame(
     state_prefix: str,
     multi: bool,
     container=None,
-    kind: str | None = None,
+    kind: TableName | None = None,
     raw_gaze: bool = False,
     label_visibility: str = "visible",
     messages=None,
@@ -4413,7 +4417,7 @@ def _upload_read(
     state_prefix: str,
     *,
     multi: bool,
-    kind: str | None,
+    kind: TableName | None,
     raw_gaze: bool = False,
 ) -> _UploadRead:
     """What the upload box ``state_prefix`` reads its files for now."""
@@ -4447,7 +4451,7 @@ def upload_text_columns(
     state_prefix: str,
     *,
     multi: bool,
-    kind: str | None,
+    kind: TableName | None,
     raw_gaze: bool = False,
 ) -> frozenset[str]:
     """The columns the upload box ``state_prefix`` reads as text — its ids and

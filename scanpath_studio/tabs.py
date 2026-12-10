@@ -19685,7 +19685,8 @@ def _dataset_health_findings(words, fixations, raw_gaze) -> list:
 
 def serious_health_lines(findings) -> list[str]:
     """One line per *warning* finding that flags most of its table's rows
-    (`SERIOUS_HEALTH_SHARE`)."""
+    (`SERIOUS_HEALTH_SHARE`), leaving out the report-only checks
+    (`data_health.REPORT_ONLY_CHECKS`)."""
     from .data_health import REPORT_ONLY_CHECKS
 
     lines = []

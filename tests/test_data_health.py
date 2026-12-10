@@ -534,6 +534,12 @@ class TestTimingAndScreenChecks:
     def test_the_scanpath_notice_leaves_the_new_checks_out(self):
         from scanpath_studio.tabs import serious_health_lines
 
-        fixations = self._timed([0.0, 0.0, 0.0], [100.0] * 3)
+        fixations = self._timed([0.0, 0.0, 0.0], [100.0] * 3).assign(
+            x=5000.0, canvas_width=1000.0, canvas_height=500.0
+        )
         findings = check_data_health(None, fixations)
-        assert findings and not serious_health_lines(findings)
+        assert {f.check for f in findings} == {
+            "fixation_overlap",
+            "fixation_off_screen",
+        }
+        assert not serious_health_lines(findings)

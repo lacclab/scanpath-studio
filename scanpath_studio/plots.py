@@ -594,6 +594,23 @@ _OVERLAY_TOP_PX = 64
 _COMPARE_LEGEND_FONT_SCALE = 1.3
 
 
+#: Room between the plot, or what sits under it, and a legend below it.
+_LEGEND_GAP_PX = 8
+
+
+def _legend_rows_height(labels: Sequence[str], width: int, font_size: int) -> int:
+    """The height a horizontal legend of ``labels`` takes when it wraps at
+    ``width``: each entry is its swatch and its text, at about 0.6 em a
+    character, and each row a line and a half of the font."""
+    rows, used = 1, 0.0
+    for label in labels:
+        entry = 40 + 0.6 * font_size * len(str(label))
+        if used and used + entry > width:
+            rows, used = rows + 1, 0.0
+        used += entry
+    return int(rows * font_size * 1.5 + 10 + _LEGEND_GAP_PX)
+
+
 def _compare_legend_font(base_font_size, font_family=None) -> dict:
     """The A/B legend's font in every Compare figure."""
     font = {"size": round(float(base_font_size or 16) * _COMPARE_LEGEND_FONT_SCALE)}
@@ -7777,6 +7794,13 @@ def _render_scanpath_animation(
     grid_left, grid_bottom = _grid_reserves(
         settings.show_coordinate_grid, settings.coordinate_grid_font_size
     )
+    # More than two readings name more than a corner of the plot holds, so
+    # their legend goes under the plot, in a margin of its own.
+    legend_font = _compare_legend_font(settings.base_font_size, settings.font_family)
+    legend_below = dual and count > 2 and settings.show_legend
+    legend_offset = bottom_reserve + grid_bottom
+    if legend_below:
+        bottom_reserve += _legend_rows_height(labels, fitted_w, legend_font["size"])
     xaxis, yaxis = _spatial_axes(
         x_range, y_range, settings, (fitted_w, fitted_h), automargin=False
     )
@@ -7818,8 +7842,13 @@ def _render_scanpath_animation(
             borderwidth=1,
         )
         if dual:
-            layout["legend"]["font"] = _compare_legend_font(
-                settings.base_font_size, settings.font_family
+            layout["legend"]["font"] = legend_font
+        if legend_below:
+            layout["legend"].update(
+                yanchor="top",
+                y=-(legend_offset + _LEGEND_GAP_PX) / fitted_h,
+                xanchor="left",
+                x=0,
             )
     fig.update_layout(**layout)
     # The replay's clock — each frame's reading time and the speed — for

@@ -690,3 +690,72 @@ def test_api_refuses_a_stimulus_letter_past_the_scanpaths_drawn():
         api.compare_scanpaths(
             words, fixations, ("p1", "t1"), ("p2", "t1"), compare_stimulus="c"
         )
+
+
+def test_api_names_a_later_reading_by_its_own_label():
+    from scanpath_studio import api
+
+    words, fixations, setup = _api_frames()
+    fig = api.compare_scanpaths(
+        words,
+        fixations,
+        ("p1", "t1"),
+        ("p2", "t1"),
+        extra_scanpaths=[api.CompareScanpath(trial=("p3", "t1"), label="third")],
+        labels=("first", "second"),
+        setup=setup,
+    )
+    assert [m.name for m in _markers(fig)] == ["first", "second", "third"]
+
+
+def test_a_replay_of_four_lists_them_under_the_plot():
+    words, _ = _frames(1)
+    two = make_scanpath_animation(
+        words,
+        _fixations("p1"),
+        fixations_b=_fixations("p2"),
+        canvas_width=800,
+        canvas_height=400,
+        base_font_size=12,
+        show_legend=True,
+    )
+    four = make_scanpath_animation(
+        words,
+        _fixations("p1"),
+        fixations_b=_fixations("p2"),
+        fixations_extra=[_fixations("p3"), _fixations("p4")],
+        canvas_width=800,
+        canvas_height=400,
+        base_font_size=12,
+        show_legend=True,
+    )
+    assert two.layout.legend.y > 0
+    assert four.layout.legend.y < 0
+    assert four.layout.margin.b > two.layout.margin.b
+    assert four.layout.height - four.layout.margin.b == (
+        two.layout.height - two.layout.margin.b
+    )
+
+
+@pytest.mark.parametrize("language", ["cli", "python"])
+def test_a_printed_recipe_keeps_c_and_d_names(tmp_path, monkeypatch, capsys, language):
+    import shlex
+
+    import scanpath_studio as sps
+    from scanpath_studio import cli
+
+    named = ("--compare-extra-label", "", "--compare-extra-label", "Fourth")
+    built = _render_four(tmp_path, monkeypatch, *named)
+    expected = [trace.name for trace in _markers(built[-1])]
+    assert expected[3] == "Fourth"
+    _render_four(tmp_path, monkeypatch, *named, "--print-code", language)
+    recipe = capsys.readouterr().out
+    if language == "cli":
+        cli.render(
+            shlex.split(recipe.replace(chr(92) + chr(10), " "), comments=True)[2:]
+        )
+    else:
+        monkeypatch.setattr(sps, "save_figure", lambda *a, **k: None)
+        monkeypatch.chdir(tmp_path)
+        exec(compile(recipe, "recipe", "exec"), {})  # noqa: S102
+    assert [trace.name for trace in _markers(built[-1])] == expected

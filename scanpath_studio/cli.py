@@ -1597,6 +1597,13 @@ def _render_parser() -> argparse.ArgumentParser:
         "order; an empty one, or none, keeps that reading's first screen.",
     )
     cmp_group.add_argument(
+        "--compare-extra-label",
+        metavar="LABEL",
+        action="append",
+        help="C's name in the legend, then D's, in --compare-extra's order; an "
+        "empty one, or none, keeps that reading's default name.",
+    )
+    cmp_group.add_argument(
         "--compare-layout",
         "--layout",
         type=_choice_type("layout"),
@@ -1919,8 +1926,9 @@ def _comparison_extras(
     values = list(getattr(args, "compare_extra", None) or ())
     screens = list(getattr(args, "compare_extra_screen", None) or ())
     if not values:
-        if screens:
-            raise SystemExit("--compare-extra-screen needs --compare-extra.")
+        for flag in ("screen", "label"):
+            if getattr(args, f"compare_extra_{flag}", None):
+                raise SystemExit(f"--compare-extra-{flag} needs --compare-extra.")
         return ()
     if args.compare_ids is None:
         raise SystemExit(
@@ -1935,6 +1943,10 @@ def _comparison_extras(
     if len(screens) > len(values):
         raise SystemExit(
             "--compare-extra-screen is given more often than --compare-extra."
+        )
+    if len(getattr(args, "compare_extra_label", None) or ()) > len(values):
+        raise SystemExit(
+            "--compare-extra-label is given more often than --compare-extra."
         )
     # `api` first: it quiets Streamlit's warnings for a script with no app,
     # and `url_state` imports Streamlit.
@@ -1958,10 +1970,22 @@ def _extra_scanpaths(args: argparse.Namespace) -> list[CompareScanpath]:
     """`extra_scanpaths` for `compare_scanpaths` / `animate_scanpath`."""
     from .api import CompareScanpath
 
+    labels = _extra_labels(args)
     return [
-        CompareScanpath(trial=(participant, trial), screen=screen)
-        for participant, trial, screen in args.compare_extras
+        CompareScanpath(
+            trial=(participant, trial),
+            screen=screen,
+            label=labels[position] if position < len(labels) else None,
+        )
+        for position, (participant, trial, screen) in enumerate(args.compare_extras)
     ]
+
+
+def _extra_labels(args: argparse.Namespace) -> tuple[str | None, ...]:
+    """``--compare-extra-label``'s names, C's first; an empty one is none."""
+    return tuple(
+        str(label) or None for label in getattr(args, "compare_extra_label", None) or ()
+    )
 
 
 def _compare_schemas(args) -> dict[str, dict]:
@@ -2543,6 +2567,7 @@ def _print_reproduction_code(
             ),
             extras=args.compare_extras,
             palette=args.palette if args.compare_extras else None,
+            extra_labels=_extra_labels(args),
             # The mappings this run read B's tables with.
             schemas=_compare_schemas(args) if second else {},
         )

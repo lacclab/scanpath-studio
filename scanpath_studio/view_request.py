@@ -85,6 +85,9 @@ class CompareTarget:
     #: ``(participant, trial, screen)`` each, ``screen`` ``None`` for a
     #: single-screen trial.
     extras: tuple[tuple[str, str, str | None], ...] = ()
+    #: C's and D's legend names as the figure drew them, aligned with
+    #: ``extras``; ``None`` keeps a reading's default name.
+    extra_labels: tuple[str | None, ...] = ()
     #: The palette C and D take their colours from, when it is not the default:
     #: their styles follow it, and no flag or keyword spells them out.
     palette: str | None = None

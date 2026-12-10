@@ -2516,6 +2516,24 @@ def _amend_snippet_title_caption(
     )
 
 
+def _amend_snippet_extra_labels(
+    metas: Sequence[dict[str, Any]], labels: Sequence[str | None]
+) -> None:
+    """Give the published snippet C's and D's legend names as the figure
+    drew them, for the readings it names (those of A's dataset)."""
+    state = st.session_state.get(SNIPPET_STATE_KEY)
+    if state is None or state.compare is None:
+        return
+    kept = tuple(
+        label
+        for meta, label in zip(metas, labels, strict=True)
+        if not meta.get("dataset")
+    )
+    st.session_state[SNIPPET_STATE_KEY] = replace(
+        state, compare=replace(state.compare, extra_labels=kept)
+    )
+
+
 def _amend_snippet_compare_labels(labels: tuple[str, str]) -> None:
     """Correct the published snippet's trace labels to the figure's own.
 
@@ -6099,9 +6117,11 @@ def _replay_extras(
     its fixations drift-corrected as B's are, and its legend label. A reading
     without fixations has nothing to replay and is left out."""
     extras: list[tuple[pd.DataFrame, pd.DataFrame, str]] = []
+    labels: list[str | None] = []
     for position, meta in enumerate(metas):
         fixations = meta["fixations"]
         if fixations is None or fixations.empty:
+            labels.append(None)
             continue
         fixations = _drift_corrected(fixations, meta["words"], align_algorithm)
         label = _resolve_compare_label(
@@ -6113,6 +6133,8 @@ def _replay_extras(
             dataset_name=_compare_dataset_name(meta),
         )
         extras.append((meta["words"], fixations, label))
+        labels.append(label)
+    _amend_snippet_extra_labels(metas, labels)
     return tuple(extras)
 
 
@@ -10143,7 +10165,7 @@ def _render_comparison_figure(
         )
 
     _amend_snippet_compare_labels((primary_label, compare_label))
-    extra_labels = [
+    extra_labels: list[str] = [
         friendly_trial_label(
             meta["raw_participant"],
             meta["trial"],
@@ -10156,6 +10178,7 @@ def _render_comparison_figure(
         )
         for meta in extra_metas
     ]
+    _amend_snippet_extra_labels(extra_metas, extra_labels)
 
     overrides: dict = dict(
         trial_labels=(primary_label, compare_label, *extra_labels),

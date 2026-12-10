@@ -4534,7 +4534,9 @@ def compare_scanpaths(
         _finish_compare_reading(
             reading, _requested_window(fix_index_range), fields, drift_correction
         )
-    labels = _separate_repeated_readings(readings, labels)
+    labels = _separate_repeated_readings(
+        readings, _with_extra_labels(readings, labels, extras)
+    )
     merged_words, _ = align_compare_frames(*(r.trial_words for r in readings))
     merged_fix, _ = align_compare_frames(*(r.trial_fix for r in readings))
     raws = [r.trial_raw for r in readings]
@@ -4633,8 +4635,8 @@ class CompareScanpath:
             A co-animation does not replay them.
         setup: Its `experimental_setup.SetupSnapshot`.
         style: Its style, with the keys ``compare_scanpaths`` lists.
-        label: Its legend name in a co-animation, when not ``"Scanpath C"`` /
-            ``"Scanpath D"``. ``compare_scanpaths`` takes its names in ``labels``.
+        label: Its legend name, when not the default. In ``compare_scanpaths``
+            a name ``labels`` gives for its position wins.
         fix_index_range: Its own ``(start, end)`` fixation window. Left out,
             every fixation is drawn, whatever window A and B have.
         fixation_flags: Its own fixation flags in a co-animation.
@@ -4982,6 +4984,27 @@ def _finish_compare_reading(
         reading.trial_fix, reading.trial_raw, fields
     )
     reading.trial_raw = pd.DataFrame() if samples is None else samples
+
+
+def _with_extra_labels(
+    readings: list[_CompareReading],
+    labels: Sequence[str] | None,
+    extras: Sequence[CompareScanpath],
+) -> Sequence[str] | None:
+    """``labels``, with each C or D it leaves out named by its own ``label``;
+    a reading named by neither takes its default."""
+    if not any(extra.label for extra in extras):
+        return labels
+    given = list(labels or ())
+    names = [
+        _resolve_trial_display_name(r.figure_pid, r.tid, r.trial_words, None, idx)
+        for idx, r in enumerate(readings)
+    ]
+    names[: len(given)] = given
+    for position, extra in enumerate(extras, start=2):
+        if extra.label and position >= len(given):
+            names[position] = extra.label
+    return names
 
 
 def _separate_repeated_readings(

@@ -206,3 +206,5 @@ paper/figures/
 
 # Personal Claude Code instructions, never shared
 CLAUDE.local.md
+# mutmut's working copy (CONTRIBUTING.md -> Mutation testing)
+mutants/

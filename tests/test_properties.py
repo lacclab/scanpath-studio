@@ -230,6 +230,37 @@ def test_a_restored_colour_range_keeps_its_fractional_ends(key):
     assert settings_kinds.sanitize_session_value(key, [0.5, 2.5]) == (0.5, 2.5)
 
 
+@pytest.mark.parametrize(
+    ("key", "stored", "restored"),
+    [
+        # Bounded: each end clamped to the slider, ends in order, whole numbers.
+        ("global_marker_size_range", [50, -3], (4, 40)),
+        ("global_marker_size_range", [12.0, 8.0], (8, 12)),
+        # Unbounded: in order, the ends as they were.
+        ("global_heatmap_range", [3.5, -1.25], (-1.25, 3.5)),
+        # A fixation window: whole fixation numbers, in order.
+        ("single_fix_range", [7.0, 2], (2, 7)),
+    ],
+)
+def test_a_restored_range_is_ordered_clamped_and_of_its_slider_s_type(
+    key, stored, restored
+):
+    """A settings file can hold a range backwards, out of bounds or written
+    as floats; it restores as the sorted tuple its slider writes, with ints
+    where the slider takes whole numbers."""
+    value = settings_kinds.sanitize_session_value(key, stored)
+    assert value == restored
+    assert [type(end) for end in value] == [type(end) for end in restored]
+
+
+def test_a_link_value_at_the_length_limit_reads_and_one_past_it_is_refused():
+    limit = settings_kinds.MAX_LINK_VALUE_CHARS
+    key, value, _ = settings_kinds.read_link_value("font_family", "x" * limit)
+    assert (key, value) == ("global_font_family", "x" * limit)
+    with pytest.raises(ValueError, match="longer than"):
+        settings_kinds.read_link_value("font_family", "x" * (limit + 1))
+
+
 @given(st.lists(st.integers(), min_size=1, max_size=50, unique=True))
 def test_plot_history_round_trips_the_last_thirty_edits(values):
     from scanpath_studio.viz_history import Design, PlotHistory
@@ -312,11 +343,20 @@ def test_extract_trial_preserves_source_rows_and_slices_contiguous_readings(keys
     st.text(min_size=1, max_size=12),
     st.text(min_size=1, max_size=12),
 )
+@example(participant="a\\", trial="t")
+@example(participant=":", trial="t")
+@example(participant="\\:", trial="a:b")
 def test_compare_link_value_round_trips(participant, trial):
     """``?compare=`` reads back the reading it named, whatever the ids hold —
     colons and backslashes included."""
     value = url_state.compare_value(participant, trial)
     assert url_state.parse_compare_value(value) == (participant, trial)
+
+
+@pytest.mark.parametrize("raw", [":t", "p:", ":", "", None, "pt", "p\\:t"])
+def test_a_compare_value_without_both_ids_reads_as_none(raw):
+    """No separator, or nothing on one side of it, names no reading."""
+    assert url_state.parse_compare_value(raw) is None
 
 
 _READING = st.tuples(

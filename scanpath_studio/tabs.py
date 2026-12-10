@@ -288,6 +288,7 @@ from scanpath_studio.data_fields import (
     BROUGHT_MEASURES,
     FIELD,
     TableKind,
+    TableName,
     column_fields,
 )
 from scanpath_studio.data_source import (
@@ -17446,7 +17447,7 @@ def _converted_entry(
         added_tables[kind] = SourceTable(
             st.session_state[_added_raw_key(name, table_key)]
         )
-        files = _added_kept_table(name, table_key)
+        files = _added_kept_table(name, kind)
         copy = copy.with_table(kind, files) if copy and files else None
     try:
         result = _noting_join(
@@ -17500,7 +17501,7 @@ def _converted_entry(
     return entry
 
 
-def _added_kept_table(name: str, table_key: str) -> KeptTable | None:
+def _added_kept_table(name: str, table_key: TableName) -> KeptTable | None:
     """A copy of the files uploaded on this screen for a table the dataset
     lacked, read as that upload box reads them; ``None`` without their bytes."""
     uploads = st.session_state.get(f"remap_add_upload_{name}_{table_key}") or []
@@ -17877,7 +17878,7 @@ def _added_table_picks(name: str, table_key: str) -> tuple:
     return tuple(picks)
 
 
-def _added_table_plan(name: str, table_key: str, header) -> ReadPlan:
+def _added_table_plan(name: str, table_key: TableName, header) -> ReadPlan:
     """How to read a table being added on ✏️ Edit dataset — as the add screen does.
 
     The ids as text and the word text verbatim, decided before pandas infers
@@ -17895,7 +17896,9 @@ def _added_table_plan(name: str, table_key: str, header) -> ReadPlan:
     return identity_text_plan(names, schema, kind=table_key)
 
 
-def _literal_columns(name: str, table_key: str, header) -> tuple:
+def _literal_columns(
+    name: str, table_key: TableName, header
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """The columns `_added_table_plan` reads as literal text, for ``header``."""
     plan = _added_table_plan(name, table_key, header)
     return (tuple(sorted(plan.verbatim)), tuple(sorted(plan.identity)))

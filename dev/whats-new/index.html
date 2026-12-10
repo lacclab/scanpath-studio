@@ -2617,6 +2617,7 @@
 <li>Open and edit a right-to-left Hebrew scanpath alongside the English example in the dataset picker.</li>
 <li>A blank count in the dataset table ("Not counted", "Not applicable", …) now says why on hover.</li>
 <li>The Debug panel's log download now records the app's version and commit, how it was installed, the Python, platform and main library versions, and the size of each added dataset's words, fixations and raw-gaze tables, so a bug report says what ran.</li>
+<li>The experimental Data checks (with <code>SCANPATH_EXPERIMENTAL=1</code>) and <code>check_data_health</code> now also report fixations that overlap in time (one ending more than 1 ms after the next begins, or two sharing an onset, compared per eye) and fixations more than a tenth of the screen past its edge. The Scanpath view's notice about wrong-looking values does not include them.</li>
 </ul>
 <h3 id="exec-18--changed">Changed<a class="headerlink" href="#exec-18--changed" title="Permanent link">&para;</a></h3>
 <ul>

@@ -157,7 +157,13 @@ TRENDLINE_COLOR = "#dc3545"
 CURRENT_FIX_COLOR = "rgba(255, 127, 14, 0.6)"
 CURRENT_FIX_OUTLINE = "#ff7f0e"
 FIX_MARKER_OUTLINE = "#111"
-COMPARISON_PALETTE = ["#1f77b4", "#e45756"]
+#: One flat colour per comparison scanpath, A to D: blue and red, then a green
+#: and a purple that stay apart from both and from each other.
+COMPARISON_PALETTE = ["#1f77b4", "#e45756", "#2ca02c", "#9467bd"]
+#: The most scanpaths one comparison draws: A, B and up to two more.
+MAX_COMPARE_SCANPATHS = 4
+#: Each comparison scanpath's letter, by index.
+COMPARE_SIDE_LETTERS = "ABCD"
 # Plotly's own qualitative colours: the series of a chart, in turn, and the
 # number of entries a scanpath's colour legend lists by name.
 QUALITATIVE_PALETTE = [
@@ -175,7 +181,7 @@ QUALITATIVE_PALETTE = [
 
 
 def compare_palette_color(idx: int) -> str:
-    """Default A/B colour for comparison scanpath ``idx`` — the single source of
+    """Default colour for comparison scanpath ``idx`` (A to D) — the single source of
     truth shared by the per-scanpath style controls (``controls._seed_compare_styles``
     / ``_collect_compare_styles``) and the figure builders
     (``plots._comparison_scanpath_style``), so the swatch shown in the controls can
@@ -186,13 +192,23 @@ def compare_palette_color(idx: int) -> str:
 def comparison_palette_style(name: str, idx: int) -> dict[str, Any]:
     """Comparison mark defaults for a named palette, shared by UI and API."""
     printing = name == "Print / grayscale"
-    color = ("#242424", "#666666")[idx] if printing else compare_palette_color(idx)
+    # In print, each scanpath is told apart by its grey, its line and whether
+    # its markers are hollow, as colour cannot.
+    grey = _PRINT_GREYS[idx % len(_PRINT_GREYS)]
+    color = grey if printing else compare_palette_color(idx)
     return {
         "fix_color": color,
         "saccade_color": color,
-        "saccade_style": "dash" if printing and idx == 1 else "solid",
-        "hollow": printing and idx == 1,
+        "saccade_style": _PRINT_DASHES[idx % len(_PRINT_DASHES)]
+        if printing
+        else "solid",
+        "hollow": printing and idx % 2 == 1,
     }
+
+
+#: Print / grayscale's grey and saccade line per comparison scanpath, A to D.
+_PRINT_GREYS = ("#242424", "#666666", "#242424", "#666666")
+_PRINT_DASHES = ("solid", "dash", "dot", "dashdot")
 
 
 #: Each comparison scanpath's default marker alpha, shared the same way: the

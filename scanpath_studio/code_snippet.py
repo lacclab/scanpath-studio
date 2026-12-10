@@ -1333,6 +1333,27 @@ def _matching_palette(settings: dict, defaults: dict) -> tuple[str | None, dict]
     return best
 
 
+def _extras_palette(
+    state: ViewRequest, defaults: dict[str, Any]
+) -> tuple[str | None, dict[str, Any]]:
+    """The palette a comparison with C or D names, and the colors it supplies.
+
+    A comparison spells A's and B's styles out, but C's and D's come from the
+    palette alone, so a recipe drawing them names it; ``(None, {})`` when it
+    draws neither or the palette is the default."""
+    compare = state.compare
+    if not (state.mode.compares and compare and compare.extras and compare.palette):
+        return None, {}
+    from .figure_style import DEFAULT_PALETTE
+
+    if compare.palette == DEFAULT_PALETTE:
+        return None, {}
+    colors = {
+        k: v for k, v in _palette_colors(compare.palette).items() if k in defaults
+    }
+    return compare.palette, colors
+
+
 def _restate_against_palette(
     kwargs: dict, settings: dict, defaults: dict, palette_colors: dict
 ) -> dict:
@@ -1895,6 +1916,8 @@ def python_snippet(
             args.append(f"trial_b={_py(state.second_ids)}")
     if other is not None:
         args += _second_dataset_kwargs(other)
+    if state.mode.compares and state.compare is not None and state.compare.extras:
+        args.append(f"extra_scanpaths={_extra_scanpaths_py(state.compare.extras)}")
     if _passes_raw_gaze(source, state):
         args.append("raw_gaze=raw_gaze")
     if raw_gaze_b is not None:
@@ -1918,9 +1941,16 @@ def python_snippet(
             call.append(f"    labels={_py(tuple(compare.labels))},")
     for name, value in state.call_arguments(explicit=explicit):
         call.append(f"    {name}={_py(value)},")
-    kwargs = figure_kwargs(
-        state.settings, state.mode, explicit=explicit, compare=state.compare
+    settings, defaults = _snippet_options(
+        state.settings, state.mode, state.compare, explicit=explicit
     )
+    kwargs = _figure_kwargs(settings, state.mode, defaults, explicit=explicit)
+    palette, palette_colors = _extras_palette(state, defaults)
+    if palette:
+        kwargs = {
+            "palette": palette,
+            **_restate_against_palette(kwargs, settings, defaults, palette_colors),
+        }
     kwargs.update(_file_label_overrides(source, state))
     for name, value in kwargs.items():
         if name == "critical_span_style" and value == "None":
@@ -1946,6 +1976,34 @@ def _comment_lines(note: str, width: int = 79) -> list[str]:
 
     plain = note.replace("**", "").replace("`", "")
     return [f"# {line}" for line in textwrap.wrap(plain, width - 2)]
+
+
+def _extra_scanpaths_py(extras: tuple[tuple[str, str, str | None], ...]) -> str:
+    """``extra_scanpaths=``'s value: a bare pair for a single-screen reading,
+    a `CompareScanpath` naming the screen of a multipart one."""
+    items = [
+        _py((participant, trial))
+        if screen is None
+        else f"sps.CompareScanpath({_py((participant, trial))}, screen={_py(screen)})"
+        for participant, trial, screen in extras
+    ]
+    return f"[{', '.join(items)}]"
+
+
+def _extra_scanpaths_cli(extras: tuple[tuple[str, str, str | None], ...]) -> list[str]:
+    """``--compare-extra`` for each of C and D, and ``--compare-extra-screen``
+    up to the last one with a screen (an empty one keeps a reading's first)."""
+    from .url_state import compare_value
+
+    argv: list[str] = []
+    for participant, trial, _screen in extras:
+        argv += _id_argument("--compare-extra", compare_value(participant, trial))
+    screens = [screen or "" for _participant, _trial, screen in extras]
+    while screens and not screens[-1]:
+        screens.pop()
+    for screen in screens:
+        argv += _id_argument("--compare-extra-screen", screen)
+    return argv
 
 
 def _id_argument(flag: str, value: str) -> list[str]:
@@ -2025,6 +2083,8 @@ def cli_snippet(
         argv += _id_argument("--screen", state.screen)
     if state.names_screen_b:
         argv += _id_argument("--compare-screen", state.compare.screen)
+    if state.mode.compares and state.compare is not None:
+        argv += _extra_scanpaths_cli(state.compare.extras)
     if state.canvas:
         argv += ["--canvas", f"{int(state.canvas[0])}x{int(state.canvas[1])}"]
     if explicit or state.base_font_size != 16:
@@ -2117,7 +2177,7 @@ def cli_snippet(
     # A two-reading palette changes the individual markers and lines too.
     # Spell those styles out so an explicit override survives copying the command.
     palette, palette_colors = (
-        (None, {})
+        _extras_palette(state, defaults)
         if state.mode is Mode.COMPARISON or state.compare
         else _matching_palette(settings, defaults)
     )

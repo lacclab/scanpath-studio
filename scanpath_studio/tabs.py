@@ -2516,7 +2516,9 @@ def _amend_snippet_compare_labels(labels: tuple[str, str]) -> None:
 
 
 #: Build inputs that name an image file the figure embeds (`plots._image_to_data_uri`).
-_IMAGE_PATH_INPUTS = frozenset({"background_image", "background_image_b"})
+_IMAGE_PATH_INPUTS = frozenset(
+    {"background_image", "background_image_b", "background_images_extra"}
+)
 
 
 def _file_version(path: str) -> tuple[int, int, int, int] | None:
@@ -2529,6 +2531,17 @@ def _file_version(path: str) -> tuple[int, int, int, int] | None:
     except OSError:
         return None
     return stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+
+
+def _page_key(value: object) -> object:
+    """A page path as a figure key holds it: with the file's version, so a
+    page re-exported at the same path is a new key. C's and D's pages come as a
+    tuple of them."""
+    if isinstance(value, (list, tuple)):
+        return tuple(_page_key(item) for item in value)
+    if isinstance(value, str) and not value.startswith("data:"):
+        return (value, _file_version(value))
+    return value
 
 
 def _figure_input_key(
@@ -2546,10 +2559,10 @@ def _figure_input_key(
     ]
     for k in sorted(build_kwargs):
         v = build_kwargs[k]
-        if k in _IMAGE_PATH_INPUTS and isinstance(v, str) and not v.startswith("data:"):
+        if k in _IMAGE_PATH_INPUTS:
             # The figure embeds the page's bytes, so a page re-exported over
             # the old one at the same path must build a new figure.
-            parts.append((k, (v, _file_version(v))))
+            parts.append((k, _page_key(v)))
         elif isinstance(v, pd.DataFrame):
             parts.append((k, frame_fingerprint(v)))
             if "_gaze_time_bounds" in v.attrs:

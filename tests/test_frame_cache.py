@@ -161,12 +161,10 @@ class TestFrameCache:
         """The API and CLI import this module outside a Streamlit runtime."""
         import scanpath_studio.data as data_module
 
-        class _NoState:
-            @property
-            def session_state(self):
-                raise RuntimeError("no runtime")
+        def _no_state():
+            raise RuntimeError("no runtime")
 
-        monkeypatch.setattr(data_module, "st", _NoState())
+        monkeypatch.setattr(data_module.lazy_streamlit, "session_state", _no_state)
         built = _frame()
         assert frame_cache("t_bare", "k", lambda: built) is built
 
@@ -221,12 +219,10 @@ class TestClearFrameCache:
         import scanpath_studio.data as data_module
         from scanpath_studio.data import clear_frame_cache
 
-        class _NoState:
-            @property
-            def session_state(self):
-                raise RuntimeError("no runtime")
+        def _no_state():
+            raise RuntimeError("no runtime")
 
-        monkeypatch.setattr(data_module, "st", _NoState())
+        monkeypatch.setattr(data_module.lazy_streamlit, "session_state", _no_state)
         clear_frame_cache()  # must not raise
 
 

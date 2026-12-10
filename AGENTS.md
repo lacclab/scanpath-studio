@@ -119,6 +119,7 @@ scanpath_studio/
 │  ├─ documents.py       the versioned JSON files read back (settings, designs, drafts, recipes,
 │  │                     snapshots, the cache and study manifests): `DocumentFormat`, `decode`
 │  ├─ data_health.py     the Data page's *Data checks* (experimental)
+│  ├─ lazy_streamlit.py  `st.cache_data` / `st.cache_resource` / `st.session_state`, Streamlit imported on first use, so `data` and its dependents import without it
 │  ├─ synthetic.py       the hand-built ground-truth trial and the example import pair
 │  └─ update_sample_data.py, onestop_shard.py
 │                        maintainer scripts: regenerate the bundled demo; shard full OneStop

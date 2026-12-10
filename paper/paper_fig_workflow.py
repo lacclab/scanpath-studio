@@ -347,8 +347,8 @@ def _load_strip(canvas: _Canvas, top: float) -> None:
     canvas.card(top, STRIP_H)
     canvas.heading(top + 0.2, 1, "Load", "Data Management")
     groups = (
-        (1.75, "Eye-tracking data", ("Fixations", "Words", "Raw gaze"), False),
-        (4.05, "Optional metadata", ("Participants", "Texts", "Trials"), True),
+        (1.75, "Recording and stimulus tables", ("Raw gaze", "Fixations", "AOIs"), False),
+        (4.05, "Optional metadata", ("Participants", "Trials", "Texts"), True),
     )
     for x, title, labels, optional in groups:
         canvas.text(

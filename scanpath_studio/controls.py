@@ -6902,12 +6902,6 @@ def _draw_grid_popover(
                 )
 
 
-# Title/caption on the figure — set here, so it's visible live rather than
-# a setting a user has to remember to go find under Export. This is the
-# single source of truth: the Export panel's bulk section reads these two
-# patterns back instead of keeping its own copy, and the live figure on
-# screen (all three render paths) carries the same title/caption a bulk
-# export would produce.
 def _prefill_pattern(show_key: str, pattern_key: str, default: str) -> None:
     # Switching one on fills an empty box with a starting pattern, rather
     # than leaving one the user has to know the field syntax to fill. It
@@ -6924,7 +6918,15 @@ def _draw_labels_popover(
     title_fields: Callable[[dict[str, Any]], dict[str, Any]] | None,
     words: pd.DataFrame | None,
 ) -> None:
-    """The Labels popover: the title, text size and color, and the illustration label."""
+    """The Title & labels popover: the title and caption, text size and color,
+    and the illustration label.
+
+    The figure's title and caption are set here, so they show live rather than
+    as a setting to find under Export. This is their single source of truth:
+    the Export panel's bulk section reads these two patterns back instead of
+    keeping its own copy, and the live figure on screen (all three render
+    paths) carries the same title and caption a bulk export would produce.
+    """
     with labels, _popover_rows("labels"):
         primary = st.container()
         text_style = detail_section("Text size and color", key="plot_detail_text_style")

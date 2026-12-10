@@ -10,7 +10,8 @@ on:
   workflow_dispatch:
 
 # Least privilege by default; the `release` job below raises its own to
-# `contents: write`, which is the only thing here that writes.
+# `contents: write` plus the attestation permissions, and is the only thing
+# here that writes. It runs on a dispatch too, where its writing steps skip.
 permissions:
   contents: read
 
@@ -348,6 +349,27 @@ jobs:
           for ($i = 0; $i -lt 30 -and (Test-Path (Join-Path $dir '_internal')); $i++) { Start-Sleep 2 }
           if (Test-Path (Join-Path $dir '_internal')) { throw "uninstall left $dir\_internal behind" }
 
+      # What this leg was built from (revision, OS, Python, every installed
+      # distribution — PyInstaller bundles them) and its files' SHA-256s. The
+      # release job joins the legs' sums into SHA256SUMS-desktop.
+      - name: Write the build manifest
+        shell: bash
+        env:
+          FILES: ${{ matrix.archive }} ${{ matrix.installer }}
+        run: |
+          # FILES is the archive and, on Windows, the installer: word-split on purpose.
+          os="$(printf '%s' "$RUNNER_OS" | tr '[:upper:]' '[:lower:]')"
+          # shellcheck disable=SC2086
+          python scripts/build_manifest.py $FILES --out provenance \
+            --name "build-manifest-desktop-$os" --sums "SHA256SUMS-desktop-$os"
+
+      - name: Upload the build manifest
+        uses: actions/upload-artifact@v7
+        with:
+          name: provenance-${{ matrix.os }}
+          path: provenance/
+          if-no-files-found: error
+
       - name: Upload the installer
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v7
@@ -373,21 +395,63 @@ jobs:
   # publish.yml) creating the release. publish.yml owns the release notes and
   # overwrites (`gh release edit`) whatever exists once it succeeds.
   release:
-    name: Attach archives to the release
-    if: startsWith(github.ref, 'refs/tags/v')
+    name: Attach archives, sums and provenance to the release
+    # Runs on a dispatch too, so its checks are rehearsed; attesting and
+    # uploading happen only on a tag.
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write  # signs the provenance attestation
+      attestations: write  # stores it
     steps:
       - uses: actions/checkout@v7
 
-      - name: Download all archives
+      - name: Download all archives, sums and manifests
         uses: actions/download-artifact@v8
         with:
           merge-multiple: true
 
+      # One sums file for every desktop asset, checked against the files
+      # downloaded here before anything is attested or uploaded.
+      - name: Join and check the SHA-256 sums
+        run: |
+          cat SHA256SUMS-desktop-* | tr -d '\r' | sort -k2 > SHA256SUMS-desktop
+          rm SHA256SUMS-desktop-*
+          sha256sum -c SHA256SUMS-desktop
+          # The sums list exactly the archives downloaded: one missing from
+          # either side would go out unattested, or be attested but absent.
+          listed="$(cut -c67- SHA256SUMS-desktop | sort)"
+          present="$(printf '%s\n' ScanpathStudio-* | sort)"
+          if [ "$listed" != "$present" ]; then
+            echo "::error::SHA256SUMS-desktop does not list exactly the downloaded archives"
+            diff <(echo "$listed") <(echo "$present") || true
+            exit 1
+          fi
+          shopt -s nullglob
+          archives=(ScanpathStudio-*.tar.gz ScanpathStudio-*.zip ScanpathStudio-*.dmg ScanpathStudio-*-setup.exe)
+          manifests=(build-manifest-desktop-*.json)
+          if [ ${#archives[@]} -ne 4 ] || [ ${#manifests[@]} -ne 3 ]; then
+            echo "::error::expected 4 archives and 3 manifests, got ${#archives[@]} and ${#manifests[@]}"
+            exit 1
+          fi
+
+      - name: Attest the archives' build provenance
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/attest@v4
+        with:
+          subject-checksums: SHA256SUMS-desktop
+
+      - name: Attest the sums and manifests too
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            SHA256SUMS-desktop
+            build-manifest-desktop-*.json
+
       - name: Create release if missing and upload
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
@@ -406,11 +470,9 @@ jobs:
           # missing pattern here drops an asset from the release silently —
           # `if-no-files-found` guards the artifact upload, not this loop.
           shopt -s nullglob
-          assets=(ScanpathStudio-*.tar.gz ScanpathStudio-*.zip ScanpathStudio-*.dmg ScanpathStudio-*-setup.exe)
-          if [ ${#assets[@]} -eq 0 ]; then
-            echo "::error::no ScanpathStudio-* archives were downloaded"
-            exit 1
-          fi
+          # Counted and checked against the sums in the step above.
+          archives=(ScanpathStudio-*.tar.gz ScanpathStudio-*.zip ScanpathStudio-*.dmg ScanpathStudio-*-setup.exe)
+          assets=("${archives[@]}" SHA256SUMS-desktop build-manifest-desktop-*.json)
           for f in "${assets[@]}"; do
             ok=""
             for attempt in 1 2 3; do

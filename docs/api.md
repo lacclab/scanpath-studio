@@ -242,7 +242,8 @@ url = sps.app_link("Pilot 3", "p07", "t12", show_heatmap=True)
 
 ::: scanpath_studio.api.remove_dataset
 
-A saved dataset's favorites, tags and notes can be read and written too:
+A dataset's favorites, tags and notes can be read and written too, on a
+dataset you added and on a built-in or public one such as `"Bundled demo"`:
 `write_annotations` tags the readings a script flags, so reviewers find them in
 the app, and `read_annotations` gives back what they marked.
 

@@ -47,7 +47,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple, assert_never
+from typing import TYPE_CHECKING, NamedTuple, assert_never, cast
 
 import pandas as pd
 import streamlit as st
@@ -2927,8 +2927,12 @@ _RAW_GAZE_LAYER_KEY = "global_show_raw_gaze"
 _RAW_GAZE_LINK_SPENT = "\x00spent"
 
 
-def _narrowed_raw_gaze(
-    raw_gaze: pd.DataFrame, filters: tf.TrialFilters, *, by_condition: bool
+def narrowed_raw_gaze(
+    raw_gaze: pd.DataFrame,
+    filters: tf.TrialFilters,
+    *,
+    by_condition: bool,
+    slot: str = "raw_gaze_narrowed",
 ) -> pd.DataFrame:
     """The samples table narrowed by the trial filters that apply to it.
 
@@ -2936,7 +2940,9 @@ def _narrowed_raw_gaze(
     (a raw-gaze-only dataset), and the trial-metadata readings. With no filter
     set it is ``raw_gaze`` itself; otherwise it is built once per filter change
     in a `frame_cache` and the same object is handed back on every rerun after
-    that, rather than re-masking every sample each time."""
+    that, rather than re-masking every sample each time. ``slot`` is the
+    `frame_cache` slot the copy is kept in: scanpath B narrows its own samples
+    in one of its own, so A's and B's do not evict each other."""
     participants, metadata, ranges, drop_unknown = filters.select_params()
     if not by_condition:
         metadata, ranges, drop_unknown = {}, {}, ()
@@ -2944,6 +2950,7 @@ def _narrowed_raw_gaze(
     if raw_gaze is None or raw_gaze.empty:
         return raw_gaze
     if participants is None and not metadata and not ranges and readings is None:
+        forget_frame_cache(slot)
         return raw_gaze
 
     def _build() -> pd.DataFrame:
@@ -2967,7 +2974,7 @@ def _narrowed_raw_gaze(
         filters.readings_digest,
         hashable_key(drop_unknown),
     )
-    return frame_cache("raw_gaze_narrowed", key, _build)
+    return cast("pd.DataFrame", frame_cache(slot, key, _build))
 
 
 #: The words frame `filter_trials` is handed beside the samples — built once.
@@ -9800,9 +9807,9 @@ def _run_app() -> None:
                 "recording setup and any table you added are saved.",
                 icon=ICONS["success"],
             )
-            # A save whose word boxes reached only some readings says
-            # so here — its warning was raised in the run that saved, which
-            # reran before drawing anything.
+            # A save whose word boxes reached only some readings, or that left
+            # screens without fixations, says so here — its warning was raised
+            # in the run that saved, which reran before drawing anything.
             for notice in join_notices or []:
                 data_notices_slot.warning(notice, icon=ICONS["warning"])
         # Rendered *inside* the slot rather than handed it: the table is a
@@ -10237,7 +10244,7 @@ def _run_app() -> None:
     # (`tabs.render_single_trial_tab` → `_render_filters`); beside fixations
     # they name *their* columns, and a raw-gaze column of the same name (a
     # `text_id` that merely mirrors the trial id) means something else.
-    raw_gaze_df = _narrowed_raw_gaze(
+    raw_gaze_df = narrowed_raw_gaze(
         raw_gaze_df,
         trial_filters,
         by_condition=words_all.empty and fixations_all.empty,

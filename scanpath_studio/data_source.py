@@ -39,7 +39,6 @@ from .session_keys import (
     COMPARE_IDENTITY_STATE_KEY,
     COMPARE_SOURCE_STATE_KEY,
     SAME_DATASET,
-    SINGLE_ANIMATE,
 )
 
 if TYPE_CHECKING:
@@ -435,8 +434,10 @@ def load_secondary_dataset(name: str | None) -> SecondaryDataset | None:
         if schema and names is not None:
             column_names["raw_gaze"] = names
     has_fixations = fixations is not None and not fixations.empty
-    replay_samples = raw_gaze if st.session_state.get(SINGLE_ANIMATE) else None
-    if not has_fixations and (replay_samples is None or replay_samples.empty):
+    raw_gaze = raw_gaze if raw_gaze is not None and not raw_gaze.empty else None
+    # Any one table is a source: a reading B has no fixations for is listed
+    # and drawn without that layer, as A's are.
+    if not has_fixations and (words is None or words.empty) and raw_gaze is None:
         return None
     from scanpath_studio import app
 
@@ -449,19 +450,19 @@ def load_secondary_dataset(name: str | None) -> SecondaryDataset | None:
         words, fixations = images.words, images.fixations
     words = empty_words_frame() if words is None else words
     fixations = empty_fixations_frame() if fixations is None else fixations
-    pool = (
-        combo_source(fixations, words, replay_samples, composite_cols=composite)
-        if replay_samples is not None
-        else fixations
+    # Every reading any of B's tables has (`data.trial_pool`'s rule).
+    combos, _, _ = build_combo_options_for(
+        combo_source(fixations, words, raw_gaze, composite_cols=composite), composite
     )
-    combos, _, _ = build_combo_options_for(pool, composite)
     return SecondaryDataset(
         name=name,
         words=words,
         fixations=fixations,
         combos=combos,
-        setup=snapshot_for(name, words, fixations if has_fixations else raw_gaze),
+        setup=snapshot_for(
+            name, words, fixations if has_fixations or raw_gaze is None else raw_gaze
+        ),
         composite_trial_columns=composite,
-        raw_gaze=raw_gaze if raw_gaze is not None and not raw_gaze.empty else None,
+        raw_gaze=raw_gaze,
         column_names=column_names,
     )

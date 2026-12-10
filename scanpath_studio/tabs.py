@@ -69,7 +69,6 @@ from scanpath_studio.aggregation import (
     per_reader_word_measure,
     progressive_regressive_counts,
     reader_means,
-    reader_summary,
     reader_summary_table,
     reader_vs_cohort_values,
     reading_word_contributions,
@@ -257,6 +256,8 @@ from scanpath_studio.data import (
     propose_fix_schema,
     propose_raw_gaze_schema,
     propose_word_schema,
+    raw_gaze_in_pool,
+    raw_gaze_trial_keys,
     read_tables,
     remap_normalized_frame,
     repeat_bases,
@@ -373,10 +374,13 @@ from scanpath_studio.illustration import illustration_reasons, resolve_label_rea
 from scanpath_studio.multipart import (
     SCREEN_ID,
     SCREEN_INDEX,
+    ScreensWithoutFixationsWarning,
     extract_part,
     has_screen_identity,
     screen_canvas_size,
     screen_rows,
+    screens_without_fixations,
+    screens_without_fixations_notice,
 )
 from scanpath_studio.plot_navigation import detail_section
 from scanpath_studio.plots import (
@@ -475,6 +479,7 @@ from scanpath_studio.trial_picker import (
     at_list_end,
     build_combo_options_for,
     build_comparison_options,
+    combo_source,
     commit_trial_choices,
     compare_step_linked,
     compute_trial_stats,
@@ -3036,7 +3041,11 @@ def _compare_pool(source: SecondaryDataset, chosen: str) -> SecondaryDataset:
     """Apply B's filters to the complete source. A dataset switch discards
     the previous dataset's selection before the popover seeds the new one."""
     filters = read_trial_filters(
-        _COMPARE_FILTER_PREFIX, (source.words, source.fixations, source.raw_gaze)
+        _COMPARE_FILTER_PREFIX,
+        (
+            *pool_filter_frames(source.words, source.fixations, source.raw_gaze),
+            source.raw_gaze,
+        ),
     )
     if st.session_state.get(_COMPARE_SOURCE_RESOLVED_KEY) != chosen:
         filters = TrialFilters()
@@ -3123,17 +3132,22 @@ def _render_compare_filters(host, source: SecondaryDataset) -> None:
         f"Filter the trials of **{md_literal(_dataset_label(source.name))}**. "
         "These apply to scanpath B only."
     )
+    # Offered from the frames B's pool is narrowed by, as A's panel is: a
+    # raw-gaze-only B's readers and trials are in its samples.
+    words, fixations = pool_filter_frames(
+        source.words, source.fixations, source.raw_gaze
+    )
     render_narrow_by(
-        source.words,
-        source.fixations,
+        words,
+        fixations,
         source.raw_gaze,
         prefix=_COMPARE_FILTER_PREFIX,
         text_host=box,
         part_host=box,
     )
     render_trial_filters(
-        source.words,
-        source.fixations,
+        words,
+        fixations,
         source.raw_gaze,
         prefix=_COMPARE_FILTER_PREFIX,
         host=box,
@@ -3146,8 +3160,10 @@ COMPARE_NARROWING_SLOTS = (
     "cmp_trial_filters",
     "cmp_trial_metadata_filter",
     "cmp_annotation_filter_readings",
-    "cmp_replay_trial_list",
     "cmp_annotation_filter",
+    "cmp_raw_gaze_narrowed",
+    "cmp_raw_gaze_annotations",
+    "cmp_raw_gaze_pool",
 )
 
 
@@ -3163,16 +3179,24 @@ def _narrow_secondary(
 ) -> SecondaryDataset:
     """Apply B's own (``cmp``-prefixed) trial filters to a comparison source.
 
+    B's pool is narrowed as A's is in `app._run_app`: its words and fixations
+    by every filter, its samples by participant, trial-metadata keys and
+    annotations (by condition too when they are B's only table), then to the
+    readings the other two tables kept or never knew (`data.raw_gaze_in_pool`).
+    Its picker lists every reading any of the three narrowed tables has
+    (`trial_picker.combo_source`), so a reading B has no fixations for is still
+    offered and draws without that layer.
+
     Its ⭐ / tag filters read B's own dataset's annotations
     (``annotations.store_for_prefix("cmp")``): the open dataset's for
     "This dataset", and another corpus' own when B comes from one — never A's,
     whose matching-looking ids name other trials.
     """
+    from scanpath_studio.app import narrowed_raw_gaze
+
     # Each step names its new frames by its inputs and settings, as A's chain
-    # in `app._run_app` does, so B's pool is not re-hashed per rerun. Decided
-    # per reading across B's two tables, once per filter change — in a slot of
-    # its own, or A's and B's would evict each other each run.
-    params = filters.select_params()
+    # does, so B's pool is not re-hashed per rerun. Every copy is kept in a
+    # slot of its own, or A's and B's would evict each other each run.
     selected = select_trials_cached(
         source.words, source.fixations, filters, slot="cmp_trial_filters"
     )
@@ -3181,7 +3205,7 @@ def _narrow_secondary(
         (words, fixations),
         "filter_trials",
         (source.words, source.fixations),
-        params,
+        filters.select_params(),
     )
     words, fixations = filter_to_keys_cached(
         words,
@@ -3190,75 +3214,78 @@ def _narrow_secondary(
         slot="cmp_trial_metadata_filter",
         digest=filters.readings_digest,
     )
-    # A replay can offer a reading known only to its samples. Narrow the
-    # one-row-per-reading picker table without scanning every sample.
-    replay_combos = source.combos if st.session_state.get(SINGLE_ANIMATE) else None
-    if replay_combos is not None and (
-        params[0] is not None
-        or selected.selection is not None
-        or filters.readings is not None
-    ):
-
-        def narrow_replay_combos():
-            combos = source.combos
-            participants = params[0]
-            if participants is not None:
-                combos = combos.loc[
-                    combos["participant_id"].astype(str).isin(map(str, participants))
-                ]
-            if selected.selection is not None:
-                allowed = set(selected.selection.kept)
-                if selected.selection.keeps_unknown:
-                    known = _c_trial_keys(
-                        source.words, frame_fingerprint(source.words)
-                    ) | _c_trial_keys(
-                        source.fixations, frame_fingerprint(source.fixations)
-                    )
-                    allowed |= trial_keys(combos) - known
-                combos = filter_frame_to_keys(combos, allowed)
-            if filters.readings is not None:
-                combos = filter_frame_to_keys(combos, filters.readings)
-            return combos
-
-        replay_combos = frame_cache(
-            "cmp_replay_trial_list",
-            (
-                frame_fingerprint(source.combos),
-                frame_fingerprint(source.words),
-                frame_fingerprint(source.fixations),
-                hashable_key(params),
-                filters.readings_digest,
-            ),
-            narrow_replay_combos,
+    samples = source.raw_gaze
+    if samples is not None and not samples.empty:
+        samples = narrowed_raw_gaze(
+            samples,
+            filters,
+            by_condition=source.words.empty and source.fixations.empty,
+            slot="cmp_raw_gaze_narrowed",
         )
+    else:
+        samples = None
     kept = None
     if filters.annotations:
-        if replay_combos is None:
-            present = frame_cache(
-                "cmp_annotation_filter_readings",
-                (frame_fingerprint(words), frame_fingerprint(fixations)),
-                lambda: trial_keys(words) | trial_keys(fixations),
-            )
-        else:
-            present = _c_trial_keys(replay_combos, frame_fingerprint(replay_combos))
+        sample_key = frame_fingerprint(samples) if samples is not None else None
+        sample_trials = (
+            raw_gaze_trial_keys(samples, cache_key=sample_key)
+            if samples is not None
+            else set()
+        )
+        present = frame_cache(
+            "cmp_annotation_filter_readings",
+            (frame_fingerprint(words), frame_fingerprint(fixations), sample_key),
+            lambda: trial_keys(words) | trial_keys(fixations) | sample_trials,
+        )
         kept = set(
             filter_keys(
                 list(present), **filters.annotations, prefix=_COMPARE_FILTER_PREFIX
             )
         )
+        if samples is not None and not sample_trials.issubset(kept):
+            narrowed = samples
+            samples = frame_cache(
+                "cmp_raw_gaze_annotations",
+                (sample_key, set_digest(kept)),
+                lambda: filter_frame_to_keys(narrowed, kept),
+            )
+        else:
+            forget_frame_cache("cmp_raw_gaze_annotations")
     else:
         forget_frame_cache("cmp_annotation_filter_readings")
+        forget_frame_cache("cmp_raw_gaze_annotations")
     words, fixations = filter_to_keys_cached(
         words, fixations, kept, slot="cmp_annotation_filter"
     )
-    if replay_combos is not None:
-        if kept is not None:
-            replay_combos = filter_frame_to_keys(replay_combos, kept)
-        return replace(source, words=words, fixations=fixations, combos=replay_combos)
-    if fixations is source.fixations and words is source.words:
+    if samples is not None:
+        samples = raw_gaze_in_pool(
+            samples,
+            source.words,
+            source.fixations,
+            words,
+            fixations,
+            keep_unknown=selected.selection is None or selected.selection.keeps_unknown,
+            slot="cmp_raw_gaze_pool",
+        )
+        if samples.empty:
+            samples = None
+    if (
+        fixations is source.fixations
+        and words is source.words
+        and samples is source.raw_gaze
+    ):
         return source
-    combos, _, _ = build_combo_options_for(fixations, source.composite_trial_columns)
-    return replace(source, words=words, fixations=fixations, combos=combos)
+    pool = combo_source(
+        fixations, words, samples, composite_cols=source.composite_trial_columns
+    )
+    # Filtered to nothing: no table is left to read the identity columns off,
+    # so the empty fixations frame, which has them, lists no reading.
+    combos, _, _ = build_combo_options_for(
+        fixations if pool.empty else pool, source.composite_trial_columns
+    )
+    return replace(
+        source, words=words, fixations=fixations, raw_gaze=samples, combos=combos
+    )
 
 
 def _render_compare_selector(
@@ -3274,6 +3301,7 @@ def _render_compare_selector(
     loading_slot=None,
     screen_cells: dict | None = None,
     screen_track: bool = False,
+    raw_gaze_all: pd.DataFrame | None = None,
 ) -> tuple[
     str | None,
     str | None,
@@ -3308,6 +3336,10 @@ def _render_compare_selector(
     The row ends in a screen cell — stored as ``screen_cells["b"]`` for B's
     screen navigator — when B's pool has screens or ``screen_track`` asks for
     one (A's row has one, so the two rows keep the same tracks).
+
+    ``raw_gaze_all`` is A's dataset's samples before A's filters: with
+    "This dataset" B's pool is narrowed from them too, so a reading only the
+    samples have is offered for B as it is for A.
     """
     names, ready_by_name, reason_by_name = _compare_source_choices()
     filter_source, source_notice = _resolve_compare_source(
@@ -3356,6 +3388,11 @@ def _render_compare_selector(
             setup=snapshot_for(current_name, full_words, full_fixations),
             composite_trial_columns=tuple(
                 st.session_state.get("_composite_trial_columns") or ()
+            ),
+            raw_gaze=(
+                raw_gaze_all
+                if raw_gaze_all is not None and not raw_gaze_all.empty
+                else None
             ),
             column_names={
                 table: active_column_names(st.session_state, table)
@@ -7026,6 +7063,7 @@ def render_single_trial_tab(
                     loading_slot=plot_loading_slot,
                     screen_cells=screen_cells,
                     screen_track=has_screens,
+                    raw_gaze_all=raw_gaze_all,
                 )
             )
         # B's own screen navigator, at the end of B's own row — built from
@@ -8278,6 +8316,13 @@ def render_single_trial_tab(
                     data_source is not None
                     and data_source.fixations.empty
                     and data_source.words.empty
+                ),
+                # A B of A's dataset only its samples have is found in them.
+                found_in_samples=bool(
+                    not compare_meta.get("dataset")
+                    and compare_meta["words"].empty
+                    and compare_meta["fixations"].empty
+                    and not compare_meta["raw_gaze"].empty
                 ),
                 # An uploaded B's column mapping, so the recipe reads B's
                 # files as the app did, and what its add did that the
@@ -9674,6 +9719,28 @@ def _render_comparison_figure(
     )
     if text_note:
         st.warning(text_note, icon=ICONS["warning"])
+    if compare_meta is not None and compare_meta["fixations"].empty:
+        # B's reading is listed because its words or samples have it; the
+        # note names what of it the figure draws.
+        drawn = [
+            name
+            for name, shown in (
+                ("word boxes", not compare_meta["words"].empty),
+                (
+                    "samples",
+                    raw_gaze is not None and not compare_meta["raw_gaze"].empty,
+                ),
+            )
+            if shown
+        ]
+        st.caption(
+            f"{ICONS['info']} Scanpath B has no fixations on this trial, so "
+            + (
+                f"only its {' and '.join(drawn)} are drawn."
+                if drawn
+                else "nothing of it is drawn."
+            )
+        )
     if cross_dataset and (settings.x_field, settings.y_field) == ("x", "y"):
         # The one thing a cross-dataset figure must never be is silent
         # about its own geometry. Each panel is true-to-scale on its *own*
@@ -9886,14 +9953,49 @@ def _c_word_rate(
 
 
 @st.cache_data(show_spinner=False)
-def _c_cohort_summary(_words, _fix, fwkey, ffkey):
-    return reader_summary_table(_words, _fix)
+def _c_cohort_summary(
+    _words: pd.DataFrame, _fix: pd.DataFrame, fwkey: object, ffkey: object
+) -> pd.DataFrame:
+    measured, analysis_fixations = _c_summary_inputs(_words, _fix, fwkey, ffkey)
+    return reader_summary_table(
+        measured,
+        analysis_fixations,
+        trial_summary=_c_trial_summary(_words, _fix, fwkey, ffkey),
+    )
+
+
+def _corpus_summary_tables(
+    words: pd.DataFrame, fixations: pd.DataFrame, *, key: str
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """``(participant summary, trial summary)`` of a pool, from the words and
+    fixations as loaded (`_c_summary_inputs` derives the rest, so every
+    subtab shares one cache entry), under a card that shows only while a new
+    pool's measures are being worked out."""
+    keys = frame_fingerprint(words), frame_fingerprint(fixations)
+    with loading.card(
+        st.empty(), key=key, title="Summarizing the readings", reveal_on_work=True
+    ):
+        return (
+            _c_cohort_summary(words, fixations, *keys),
+            _c_trial_summary(words, fixations, *keys),
+        )
+
+
+@st.cache_data(show_spinner=False, max_entries=2)
+def _c_summary_inputs(
+    _words: pd.DataFrame, _fix: pd.DataFrame, fwkey: object, ffkey: object
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """`aggregation.summary_inputs`, cached by the two frames' fingerprints:
+    what the summaries here are built from, as the Data page's, the Export
+    bundle's and ``analyze``'s are, so a summary has its computed skip and
+    regression rates whether or not the words brought them."""
+    from scanpath_studio.aggregation import summary_inputs
+
+    del fwkey, ffkey  # the cache's key for the two frames, not read
+    return summary_inputs(_words, _fix)
 
 
 # Per participant's views, each over one participant's rows of the pool.
-@st.cache_data(show_spinner=False, max_entries=32)
-def _c_reader_summary(_words, _fix, fwkey, ffkey, pid):
-    return reader_summary(_words, _fix, pid)
 
 
 @st.cache_data(show_spinner=False, max_entries=32)
@@ -9922,8 +10024,10 @@ def _c_participant_rows(_frame, fkey, pid):
 
 
 @st.cache_data(show_spinner=False)
-def _c_trial_summary(_words, _fix, fwkey, ffkey):
-    return trial_summary_table(_words, _fix)
+def _c_trial_summary(
+    _words: pd.DataFrame, _fix: pd.DataFrame, fwkey: object, ffkey: object
+) -> pd.DataFrame:
+    return trial_summary_table(*_c_summary_inputs(_words, _fix, fwkey, ffkey))
 
 
 @st.cache_data(show_spinner=False, max_entries=4)
@@ -11492,7 +11596,13 @@ def _c_sentence_measures(_words, _fix, fwkey, ffkey):
 
     # Derived from the fixations, not the supplied word measures — why the
     # subtab is behind the experimental flag.
-    return sentence_measures(_words, _fix)
+    measured, analysis_fixations = _c_summary_inputs(_words, _fix, fwkey, ffkey)
+    # `summary_inputs` numbers the runs unless it passed a table through.
+    return sentence_measures(
+        measured,
+        analysis_fixations,
+        runs_numbered=not (_words.empty or _fix.empty),
+    )
 
 
 #: Per sentence's measures, in picker order, with what each one says and its
@@ -12593,10 +12703,21 @@ def _render_reader_comparison(r: _ReaderScope) -> None:
 
 def _render_reading_summary(r: _ReaderScope) -> None:
     """Reading summary: this participant's headline numbers, ranked among the others."""
-    words, fix_e, pid = r.ctx.words, r.fixations, r.pid
-    keys = frame_fingerprint(words), frame_fingerprint(fix_e)
-    summary = _c_reader_summary(words, fix_e, *keys, pid)
-    cohort = _c_cohort_summary(words, fix_e, *keys)
+    pid = r.pid
+    cohort, trials = _corpus_summary_tables(
+        r.ctx.words, r.ctx.fixations, key="corpus_reader_summary"
+    )
+    # This participant's headline is their row of the table it is ranked in.
+    row = cohort[cohort["participant_id"].astype(str) == str(pid)]
+    summary = (
+        {
+            k: v
+            for k, v in row.iloc[0].items()
+            if not (pd.api.types.is_scalar(v) and pd.isna(v))
+        }
+        if not row.empty
+        else {}
+    )
     speed_estimated = summary.get("reading_time_source") == READING_TIME_ESTIMATED
     if speed_estimated:
         st.caption(
@@ -12643,7 +12764,6 @@ def _render_reading_summary(r: _ReaderScope) -> None:
         "lower value for that measure. The count includes only participants "
         "with a value; no percentile is shown when none are available."
     )
-    trials = _c_trial_summary(words, fix_e, *keys)
     trials = trials[trials["participant_id"].astype(str) == str(pid)]
     with st.expander("Summary tables", expanded=False):
         reader_table, trial_table = st.tabs(["Participant", "Trials"])
@@ -12862,6 +12982,9 @@ class _GroupScope:
     fixations: pd.DataFrame
     n_readers: int
     n_fixations: int
+    #: The group's fixations before the app's measures are derived from them,
+    #: which the summary tables derive their own way (`_c_summary_inputs`).
+    fixations_as_loaded: pd.DataFrame
 
     def recipe(self, **choices: Any) -> dict[str, Any]:
         """A table's recipe: the view, the group, ``choices`` and its counts."""
@@ -12983,12 +13106,12 @@ def _render_group_word_profile(g: _GroupScope) -> None:
 def _render_group_summary_table(g: _GroupScope) -> None:
     """Participant summary table: the group's participants and trials, one
     summary row each."""
-    keys = (frame_fingerprint(g.words), frame_fingerprint(g.fixations))
-    table = _c_cohort_summary(g.words, g.fixations, *keys)
+    table, trials = _corpus_summary_tables(
+        g.words, g.fixations_as_loaded, key="corpus_group_summary"
+    )
     if table.empty:
         st.info("No per-participant summaries for this group.")
         return
-    trials = _c_trial_summary(g.words, g.fixations, *keys)
     tables = (
         (table, "group_reader_summaries.csv", "dl_pgrp16"),
         (trials, "group_trial_summaries.csv", "dl_pgrp16_trials"),
@@ -13102,6 +13225,7 @@ def render_per_group_tab(ctx: CorpusContext, toolbar: Any = None) -> None:
             fix_g,
             n_readers,
             n_fix,
+            fix_in,
         )
     )
 
@@ -16105,9 +16229,10 @@ def _remap_proposed(schema: dict | None, frame_columns, canon: dict) -> dict:
     return proposed
 
 
-#: What a ✅ Save changes' stimulus join warned about (some readings
-#: found no word boxes), shown under the success line on the screen the save
-#: returns to. Not a `_remap_*` key: those are cleared when the save ends.
+#: What a ✅ Save changes warned about (some readings found no word boxes,
+#: or some screens have word boxes but no fixations), shown under the success
+#: line on the screen the save returns to. Not a `_remap_*` key: those are
+#: cleared when the save ends.
 STIMULUS_JOIN_NOTICE_KEY = "_stimulus_join_notice"
 
 
@@ -16119,7 +16244,8 @@ def _harmonize_noting_join(
     fixations: pd.DataFrame,
     rewrites: list | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """``harmonize_frames``, keeping its ``StimulusJoinWarning`` for the page
+    """``harmonize_frames``, keeping its ``StimulusJoinWarning`` and
+    ``ScreensWithoutFixationsWarning`` for the page
     (`_noting_join`). The columns whose values it changed (``data.Rewrite``)
     go into ``rewrites``."""
     words, fixations, _join, changed = _noting_join(
@@ -16131,7 +16257,8 @@ def _harmonize_noting_join(
 
 
 def _noting_join(build: Callable[[], _Built]) -> _Built:
-    """``build()``, keeping a ``StimulusJoinWarning`` it raises for the page.
+    """``build()``, keeping a ``StimulusJoinWarning`` or
+    ``ScreensWithoutFixationsWarning`` it raises for the page.
 
     ✅ Save changes reruns as soon as it saves, so a warning would only reach
     the server's terminal; this parks its text under
@@ -16142,7 +16269,9 @@ def _noting_join(build: Callable[[], _Built]) -> _Built:
         result = build()
     notices = []
     for record in caught:
-        if issubclass(record.category, StimulusJoinWarning):
+        if issubclass(
+            record.category, (StimulusJoinWarning, ScreensWithoutFixationsWarning)
+        ):
             notices.append(str(record.message))
         else:
             warnings.warn_explicit(
@@ -16652,10 +16781,15 @@ def _converted_entry(
             _DATASET_PROBLEM: [mapping_failure_problem(exc)]
         }
         return None
+    # Said again from the result, for a conversion the preview made: its
+    # warnings went by then, when nothing was being saved.
+    notices = []
     if result.join is not None and result.join.needs_warning:
-        # Said again for a conversion the preview made: its warning went by
-        # then, when nothing was being saved.
-        st.session_state[STIMULUS_JOIN_NOTICE_KEY] = [result.join.describe()]
+        notices.append(result.join.describe())
+    if missing := screens_without_fixations(result.words, result.fixations):
+        notices.append(screens_without_fixations_notice(missing))
+    if notices:
+        st.session_state[STIMULUS_JOIN_NOTICE_KEY] = notices
     if "raw_gaze" in added and (
         problem := raw_gaze_identity_problem(
             result.raw_gaze, {"words": result.words, "fixations": result.fixations}
@@ -17835,12 +17969,6 @@ def _metadata_census_rows(
 #: The editor asked for the pending-change census (a `_remap_*` key, so it ends
 #: with the edit).
 _PREVIEW_CENSUS_KEY = "_remap_preview_census"
-
-
-def remap_reading_changes(frames, pending, annotations) -> pd.DataFrame:
-    """Distinct current and proposed reading keys of stored frames, including
-    merges, splits and unmatched notes (`reading_changes`)."""
-    return reading_changes(_reading_pairs(frames, pending), annotations)
 
 
 def _reading_pairs(frames: dict, pending: dict) -> pd.DataFrame:

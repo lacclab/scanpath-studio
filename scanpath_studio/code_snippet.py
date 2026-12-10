@@ -1638,12 +1638,33 @@ def _second_raw_gaze(state: ViewRequest) -> list[str] | None:
     return list(other.raw_gaze) or [B_RAW_GAZE_PLACEHOLDER]
 
 
+def _finds_b_in_samples(state: ViewRequest, source: SnippetSource) -> bool:
+    """A comparison whose B may be one only A's dataset's samples have: they
+    are what B is looked up in, so they are loaded whether or not the layer
+    is drawn. Known when the app says so; a source that names its samples'
+    files (`render --print-code`, `figure_code`) loads them for any B of
+    its own dataset, since it does not know which tables B is in."""
+    return (
+        state.mode.compares
+        and state.compare is not None
+        and not second_dataset(state)
+        and (state.compare.found_in_samples or _raw_gaze_paths(source) is not None)
+    )
+
+
+def _loads_primary_raw_gaze(state: ViewRequest, source: SnippetSource) -> bool:
+    """Whether the recipe loads A's dataset's samples: to draw them, or to
+    find a B only they have."""
+    return _draws_primary_raw_gaze(state) or _finds_b_in_samples(state, source)
+
+
 def _passes_raw_gaze(source: SnippetSource, state: ViewRequest) -> bool:
     """Whether the builder call names ``raw_gaze=raw_gaze``.
 
     Wherever the layer is drawn — and always for a raw-gaze-only source,
-    whose samples are the data the trial is looked up in."""
-    return _draws_primary_raw_gaze(state) or (
+    whose samples are the data the trial is looked up in, or a B only the
+    samples have."""
+    return _loads_primary_raw_gaze(state, source) or (
         source.kind == SOURCE_RAW_GAZE and state.mode is Mode.STATIC
     )
 
@@ -1655,6 +1676,8 @@ def _raw_gaze_layer_off(source: SnippetSource, state: ViewRequest) -> bool:
     samples-only source the frame is always handed (it is the data), so *off*
     has to be written out — ``show_raw_gaze=False`` / ``--no-show-raw-gaze`` — or
     the recipe would draw the samples the figure on screen does not."""
+    if _finds_b_in_samples(state, source) and not draws_raw_gaze(state):
+        return True
     return (
         source.kind == SOURCE_RAW_GAZE
         and state.mode is Mode.STATIC
@@ -1814,7 +1837,7 @@ def python_snippet(
     if _writes_image_folder(source, state):
         lines += _image_folder_python(source)
     # A raw-gaze-only source loaded its samples as its data half already.
-    if _draws_primary_raw_gaze(state) and source.kind != SOURCE_RAW_GAZE:
+    if _loads_primary_raw_gaze(state, source) and source.kind != SOURCE_RAW_GAZE:
         lines.append(_raw_gaze_python(source))
     if other is not None:
         lines += _second_dataset_python(other, kept_columns(state.settings))
@@ -2057,7 +2080,7 @@ def cli_snippet(
         value = "all" if window == "all" else f"{window[0]}:{window[1]}"
         argv += ["--fix-index-range-b", value]
     # A raw-gaze-only source's input flags *are* its --raw-gaze.
-    if _draws_primary_raw_gaze(state) and source.kind != SOURCE_RAW_GAZE:
+    if _loads_primary_raw_gaze(state, source) and source.kind != SOURCE_RAW_GAZE:
         argv += _raw_gaze_cli(source)
     if _raw_gaze_layer_off(source, state):
         argv.append("--no-show-raw-gaze")
@@ -2213,7 +2236,7 @@ def state_caveats(source: SnippetSource, state: ViewRequest) -> list[str]:
     notes = []
     if source.note:
         notes.append(source.note)
-    if _draws_primary_raw_gaze(state) and not _raw_gaze_named(source):
+    if _loads_primary_raw_gaze(state, source) and not _raw_gaze_named(source):
         notes.append(
             "The raw gaze was loaded in the app, so the snippet can't name its "
             f"file and loads `{_RAW_GAZE_PLACEHOLDER}` instead. Point it at your "

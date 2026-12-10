@@ -3158,3 +3158,72 @@ def test_a_reading_the_edited_mapping_leaves_out_lists_its_annotations():
         ["p2", "c", "Left out"]
     ]
     assert changes.loc[0, "annotations losing their reading"] == "Whole trial · check"
+
+
+def test_a_save_that_leaves_a_screen_without_fixations_says_so_on_the_page():
+    """✅ Save changes on a dataset that kept its files: a screen with word boxes
+    and no fixations is named under the success line, even when the preview
+    already made the conversion the save stores, so no warning fires then."""
+    import warnings
+
+    import streamlit as st
+
+    from scanpath_studio import tabs
+
+    raw_w = pd.DataFrame(
+        {
+            "subj": ["p1"] * 4,
+            "tr": ["t1"] * 4,
+            "page": ["a", "a", "b", "b"],
+            "wid": [0, 1, 0, 1],
+            "txt": ["The", "cat", "Dogs", "bark"],
+            "L": [0.0, 50.0, 0.0, 50.0],
+            "R": [40.0, 90.0, 40.0, 90.0],
+            "T": [0.0] * 4,
+            "B": [20.0] * 4,
+        }
+    )
+    raw_f = pd.DataFrame(
+        {
+            "subj": ["p1", "p1"],
+            "tr": ["t1", "t1"],
+            "page": ["a", "a"],
+            "fx": [10.0, 60.0],
+            "fy": [5.0, 5.0],
+            "dur": [100, 150],
+            "dur_alt": [110, 160],
+        }
+    )
+    schemas = {
+        "words": {
+            **TestStimulusLevelWordsRemap._WORD_SCHEMA,
+            "participant": "subj",
+            "screen_id": "page",
+        },
+        "fixations": {**TestStimulusLevelWordsRemap._FIX_SCHEMA, "screen_id": "page"},
+    }
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        entry = kept_upload_entry({"words": raw_w, "fixations": raw_f}, schemas)
+        # A changed mapping, so the save converts the kept files again; the
+        # preview converts first, so the save's conversion is a cache hit.
+        pending = {
+            "words": schemas["words"],
+            "fixations": {**schemas["fixations"], "duration": "dur_alt"},
+        }
+        st.session_state.clear()
+        st.session_state["data_source_choice"] = "study"
+        st.session_state["_datasets"] = {"study": entry}
+        st.session_state["_remap_pending_schemas"] = pending
+        st.session_state["_remap_added_tables"] = []
+        kept = entry[tabs.KEPT_UPLOAD_KEY].with_aggregate(
+            aggregate=tabs._aggregating("study", entry)
+        )
+        tabs._kept_conversion(entry, kept, tabs._edited_schemas(entry, pending))
+        tabs._apply_remap()
+        problems = st.session_state.get("_remap_problems")
+        saved = st.session_state["_datasets"]["study"]
+    assert sorted(saved["fixations"]["duration_ms"]) == [110, 160]
+    assert not problems
+    notices = st.session_state.get(tabs.STIMULUS_JOIN_NOTICE_KEY)
+    assert notices and any("p1/t1/b" in notice for notice in notices), notices

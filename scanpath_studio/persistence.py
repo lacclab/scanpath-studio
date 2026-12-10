@@ -42,13 +42,15 @@ import hashlib
 import ipaddress
 import json
 import logging
+import math
 import os
 import re
 import secrets
+import sys
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Iterable, MutableMapping
+from collections.abc import Callable, Iterable, Mapping, MutableMapping
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
@@ -67,14 +69,23 @@ from .constants import (
     DATASET_NAME_MAX_CHARS,
     DATASET_SETUP_OVERRIDES_KEY,
     DATASET_STIMULUS_IMAGES_KEY,
+    DEMO_CHOICE,
     DOWNLOAD_DIR_KEY,
     GUIDE_RETURN_KEY,
+    HEBREW_SAMPLE_CHOICE,
+    MANUAL_SAMPLE_CHOICE,
+    MANUAL_SAMPLE_CHOICES,
+    ONESTOP_CHOICE,
+    ONESTOP_REGIME_CHOICES,
+    ONESTOP_REGIME_LABELS,
+    POTEC_CHOICE,
     RAW_GAZE_SEEDED_FOR_KEY,
     RAW_GAZE_SNAP_RESTORE_KEY,
     RESERVED_SOURCE_NAMES,
     SETUP_OVERRIDE_FOR_KEY,
     SETUP_OVERRIDE_RESTORE_KEY,
     SETUP_OVERRIDE_SESSION_KEYS,
+    SYNTHETIC_CHOICE,
 )
 from .data_fields import TableKind
 from .dataset_identity import DATASET_IDS_KEY, dataset_share_id, forget_dataset_identity
@@ -141,12 +152,17 @@ SAVE_FAILED_KEY = "_local_persistence_save_failed"
 _LAST_FINGERPRINT_KEY = "_local_persistence_fingerprint"
 _LAST_DATASET_IDENTITY_KEY = "_local_persistence_dataset_identity"
 _LAST_DATASET_ENTRIES_KEY = "_local_persistence_dataset_entries"
-#: The crash-loop breaker. Written beside the manifest just before a
-#: restore is applied, removed once a run that applied one reaches
-#: `save_local_state` (the epilogue, i.e. the run rendered). Finding it at the
-#: start of a session means the last session to restore this cache never got
-#: that far, so this one opens without it — see `restore_local_state`.
+#: The crash-loop breaker. Each session that applies the cache writes its own
+#: marker beside the manifest (this name, then a token) just before, and
+#: removes it once a run that applied it reaches `save_local_state` (the
+#: epilogue, i.e. the run rendered). A marker counts against the next session
+#: only when its session broke (`_marker_broke`); one whose session is still
+#: opening is another tab at work — see `restore_local_state`.
 RESTORE_MARKER_NAME = "restore-in-progress"
+#: How long a session's first run with the cache may take before its marker
+#: counts as a hang rather than a slow open. A first run slower than this (a
+#: huge corpus on a slow disk) makes a tab opened meanwhile skip the cache.
+_RESTORE_RUN_TIMEOUT_S = 600.0
 _RESTORE_PENDING_KEY = "_local_persistence_restore_pending"
 _RESTORE_SKIPPED_KEY = "_local_persistence_restore_skipped"
 #: Stored datasets this session could not read back, ``{name: {"entry": the
@@ -528,8 +544,10 @@ def _atomic_file(destination: Path, write: Callable[[Path], object]) -> None:
         ) as handle:
             temporary = Path(handle.name)
         write(temporary)
+        _sync_file(temporary)
         os.replace(temporary, destination)
         temporary = None
+        _sync_directory(destination.parent)
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
@@ -547,13 +565,40 @@ def _atomic_text(source: str, destination: Path) -> None:
             suffix=".tmp",
             delete=False,
         ) as handle:
-            handle.write(source)
             temporary = Path(handle.name)
+            handle.write(source)
+            handle.flush()
+            os.fsync(handle.fileno())
         os.replace(temporary, destination)
         temporary = None
+        _sync_directory(destination.parent)
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
+
+
+def _sync_file(path: Path) -> None:
+    """Flush ``path``'s bytes to the disk, so a rename never publishes a file
+    a power cut can leave empty."""
+    with path.open("rb+") as handle:
+        os.fsync(handle.fileno())
+
+
+def _sync_directory(path: Path) -> None:
+    """Flush ``path``'s entries (a rename into it) to the disk, as far as
+    its filesystem allows. Best effort: the rename has already published the
+    file, so a filesystem that cannot sync a folder (some network and shared
+    mounts) must not fail the write. Windows opens no folder handle to sync."""
+    if os.name == "nt":
+        return
+    try:
+        descriptor = os.open(path, os.O_RDONLY)
+        try:
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
+    except OSError:
+        _LOGGER.debug("Could not sync the folder %s", path, exc_info=True)
 
 
 def _new_token() -> str:
@@ -1987,7 +2032,8 @@ def forget_state(root: Path) -> None:
         manifest = root / "manifest.json"
         if manifest.exists():
             manifest.unlink()
-        (root / RESTORE_MARKER_NAME).unlink(missing_ok=True)
+        for marker in _restore_markers(root):
+            marker.unlink(missing_ok=True)
         for path in _metadata_files(root):
             path.unlink(missing_ok=True)
         frames_dir = root / "datasets"
@@ -2400,18 +2446,74 @@ def _stored_dataset(manifest: dict[str, Any], label: str) -> tuple[str, str]:
     ``label``, or :class:`StoredDatasetNotFoundError`."""
     tokens = _stored_tokens(manifest, label)
     if not tokens:
-        hint = (
-            " A built-in or public dataset's annotations are exported and "
-            "imported in the app, on Data Management → Annotations."
-            if label.casefold() in {n.casefold() for n in RESERVED_SOURCE_NAMES}
-            else ""
-        )
         raise StoredDatasetNotFoundError(
-            f"No dataset named {label!r} is saved on this computer.{hint}"
+            f"No dataset named {label!r} is saved on this computer."
         )
     token = tokens[0]
     aliases = _session_map(manifest["session"], DATASET_ALIASES_KEY)
     return token, str(aliases.get(token) or token)
+
+
+#: The built-in and public datasets that keep annotations, by the key the app
+#: files them under (the dataset list's choice) → the name the list shows by
+#: default (`app.picker_name_for`: a public corpus' ``short``, a hand-drawn
+#: sample's language-marked name). A name is matched by either.
+BUILTIN_ANNOTATION_DATASETS: dict[str, str] = {
+    DEMO_CHOICE: DEMO_CHOICE,
+    SYNTHETIC_CHOICE: SYNTHETIC_CHOICE,
+    MANUAL_SAMPLE_CHOICE: MANUAL_SAMPLE_CHOICES[MANUAL_SAMPLE_CHOICE],
+    HEBREW_SAMPLE_CHOICE: MANUAL_SAMPLE_CHOICES[HEBREW_SAMPLE_CHOICE],
+    POTEC_CHOICE: "PoTeC",
+    ONESTOP_CHOICE: ONESTOP_CHOICE,
+    **{
+        ONESTOP_REGIME_CHOICES[regime]: f"OneStop · {label}"
+        for regime, label in ONESTOP_REGIME_LABELS.items()
+    },
+}
+
+#: The built-in datasets recorded over several screens, whose annotations
+#: list a ``screen_id`` even before any is on a screen.
+_MULTIPART_BUILTINS = frozenset(
+    {DEMO_CHOICE, ONESTOP_CHOICE, *ONESTOP_REGIME_CHOICES.values()}
+)
+
+
+def builtin_annotation_dataset(
+    label: str, aliases: Mapping[str, object] | None = None
+) -> tuple[str, str] | None:
+    """``(store key, shown name)`` of the built-in or public dataset named
+    ``label``, else ``None``. Case is ignored, and the dataset is found by its
+    key, its default name, or the name it was renamed to in the app
+    (``aliases``, the saved session's `DATASET_ALIASES_KEY`), which is then
+    the name shown."""
+    wanted = str(label or "").strip().casefold()
+    aliases = aliases or {}
+    for token, default in BUILTIN_ANNOTATION_DATASETS.items():
+        alias = str(aliases.get(token) or "")
+        if wanted in {token.casefold(), default.casefold(), alias.casefold()} - {""}:
+            return token, alias or default
+    return None
+
+
+def _annotation_dataset(
+    manifest: dict[str, Any] | None, label: str
+) -> tuple[str, str, bool]:
+    """``(store key, shown name, built in)`` of the dataset whose annotations
+    ``label`` names: a saved dataset first, then a built-in or public one, so
+    a saved dataset's shown name wins, as in the list. Raises
+    :class:`StoredDatasetNotFoundError` when neither has it."""
+    if manifest is not None and _stored_tokens(manifest, label):
+        token, shown = _stored_dataset(manifest, label)
+        return token, shown, False
+    aliases = (
+        _session_map(manifest["session"], DATASET_ALIASES_KEY) if manifest else None
+    )
+    builtin = builtin_annotation_dataset(label, aliases)
+    if builtin is None:
+        raise StoredDatasetNotFoundError(
+            f"No dataset named {label!r} is saved on this computer or built in."
+        )
+    return *builtin, True
 
 
 def _stored_readings(
@@ -2485,35 +2587,64 @@ def _annotation_owners(
     return payload, dict(_as_mapping(payload.get("datasets") or {}))
 
 
+def _owner_store(
+    owners: dict[str, Any], token: str
+) -> dict[annotations_mod.Key, annotations_mod.Entry]:
+    """The store of the annotations ``owners`` (`_annotation_owners`) files
+    under ``token``, as `annotations.records_to_store` builds it."""
+    records = owners.get(token)
+    return annotations_mod.records_to_store(
+        [
+            r
+            for r in (records if isinstance(records, list) else [])
+            if isinstance(r, dict)
+        ]
+    )
+
+
 def stored_annotations(
     name: str, *, root: Path | None = None
 ) -> tuple[str, dict[tuple[str, ...], dict[str, object]], bool]:
-    """A saved dataset's annotations, read from outside the app.
+    """A dataset's annotations, read from outside the app: a saved dataset's,
+    or a built-in or public one's (`BUILTIN_ANNOTATION_DATASETS`).
 
     Returns ``(shown name, store, multipart)``: the store as
     `annotations.records_to_store` builds it. Raises
-    :class:`StoredDatasetNotFoundError` when no saved dataset has the name.
+    :class:`StoredDatasetNotFoundError` when no dataset has the name.
     """
     label = str(name or "").strip()
     root = state_directory() if root is None else Path(root)
     if not (root / "manifest.json").exists():
-        raise StoredDatasetNotFoundError(
-            f"No dataset named {label!r} is saved on this computer."
-        )
+        token, shown, _ = _annotation_dataset(None, label)
+        return shown, {}, token in _MULTIPART_BUILTINS
     with _cache_file_lock(root, reading=True):
         manifest = _read_manifest_for_update(root)
-        token, shown = _stored_dataset(manifest, label)
+        token, shown, builtin = _annotation_dataset(manifest, label)
         _, owners = _annotation_owners(manifest)
-        records = owners.get(token)
-        store = annotations_mod.records_to_store(
-            [
-                r
-                for r in (records if isinstance(records, list) else [])
-                if isinstance(r, dict)
-            ]
-        )
-        multipart = _stored_multipart(root, manifest["datasets"][token])
+        store = _owner_store(owners, token)
+        if builtin:
+            multipart = token in _MULTIPART_BUILTINS or any(len(k) > 2 for k in store)
+        else:
+            multipart = _stored_multipart(root, manifest["datasets"][token])
     return shown, store, multipart
+
+
+#: What `write_stored_annotations` asks for a built-in dataset's readings: its
+#: ``(trials, screens)`` as `_stored_readings` gives a saved one's, or ``None``
+#: when its tables are not to hand, which writes every reading given.
+BuiltinReadings = Callable[
+    [str], tuple[frozenset[tuple[str, str]], frozenset[tuple[str, str, str]]] | None
+]
+
+
+def _peek_manifest(root: Path) -> dict[str, Any] | None:
+    """The manifest as stored now, read without the lock, or ``None`` when
+    there is none or it does not read: only a guess, for work worth doing
+    before the lock is taken."""
+    try:
+        return _read_manifest_for_update(root)
+    except ValueError:
+        return None
 
 
 def write_stored_annotations(
@@ -2522,31 +2653,53 @@ def write_stored_annotations(
     *,
     replace: bool = False,
     root: Path | None = None,
+    builtin_readings: BuiltinReadings | None = None,
 ) -> tuple[str, int, list[tuple[str, ...]], dict[tuple[str, ...], dict[str, object]]]:
-    """Write annotations into a saved dataset from outside the app.
+    """Write annotations into a dataset from outside the app: a saved one, or
+    a built-in or public one (`BUILTIN_ANNOTATION_DATASETS`).
 
     ``incoming`` is ``{reading key: given fields}``
     (`annotations.frame_entries` / `record_entries`). The readings the
-    dataset's stored tables have are written — merged with its annotations
-    by `annotations.apply_entries`, or with ``replace`` in place of them —
+    dataset has are written — merged with its annotations by
+    `annotations.apply_entries`, or with ``replace`` in place of them —
     under the cache lock, the manifest swapped in one rename; the others are
-    left out. An app tab already open merges its own edits with these by
-    reading on its next save, and shows these once reloaded.
+    left out. A saved dataset's readings are read from its stored tables; a
+    built-in one's come from ``builtin_readings``, and where that gives
+    ``None`` every reading given is written. An app tab already open merges
+    its own edits with these by reading on its next save, and shows these
+    once reloaded.
 
     Returns ``(shown name, readings written, unknown keys, the dataset's
     store afterwards)``. Raises :class:`StoredDatasetNotFoundError` when no
-    saved dataset has the name.
+    dataset has the name.
     """
     label = str(name or "").strip()
     root = state_directory() if root is None else Path(root)
-    if not (root / "manifest.json").exists():
-        raise StoredDatasetNotFoundError(
-            f"No dataset named {label!r} is saved on this computer."
-        )
+    # A built-in dataset's readings are loaded before the cache lock is taken,
+    # so an open app's save does not wait on it; the name is resolved again
+    # under the lock, and the readings loaded there only if it changed.
+    loaded: dict[str, Any] = {}
+    try:
+        guess, _, builtin = _annotation_dataset(_peek_manifest(root), label)
+    except StoredDatasetNotFoundError:
+        if not (root / "manifest.json").exists():
+            raise
+        guess, builtin = "", False
+    if builtin and builtin_readings is not None:
+        loaded[guess] = builtin_readings(guess)
     with _manifest_update(root) as (manifest, _written):
-        token, shown = _stored_dataset(manifest, label)
-        trials, screens, _ = _stored_readings(root, manifest["datasets"][token])
-        known, unknown = annotations_mod.resolve_readings(incoming, trials, screens)
+        token, shown, builtin = _annotation_dataset(manifest, label)
+        if builtin:
+            if token not in loaded and builtin_readings is not None:
+                loaded[token] = builtin_readings(token)
+            readings = loaded.get(token)
+        else:
+            trials, screens, _ = _stored_readings(root, manifest["datasets"][token])
+            readings = (trials, screens)
+        if readings is None:
+            known, unknown = dict(incoming), list[tuple[str, ...]]()
+        else:
+            known, unknown = annotations_mod.resolve_readings(incoming, *readings)
         if replace and not known:
             # Replacing with nothing — an empty file, or one made for another
             # dataset — would delete every annotation the dataset has.
@@ -2558,14 +2711,7 @@ def write_stored_annotations(
                 "replaced."
             )
         payload, owners = _annotation_owners(manifest)
-        records = owners.get(token)
-        before = annotations_mod.records_to_store(
-            [
-                r
-                for r in (records if isinstance(records, list) else [])
-                if isinstance(r, dict)
-            ]
-        )
+        before = _owner_store(owners, token)
         after = annotations_mod.apply_entries(before, known, replace=replace)
         if after:
             owners[token] = annotations_mod.store_to_records(after)
@@ -2637,31 +2783,24 @@ def restore_local_state(
     if session.get(_RESTORED_KEY):
         return False
     root = state_directory()
-    marker = root / RESTORE_MARKER_NAME
-    if marker.is_file():
-        # The last session that applied this cache never finished a run,
-        # and a restore that breaks the app breaks it before the Data page can
-        # offer a reset — so every launch would break again. Open
+    if _claim_restore(session, root):
+        # A session that applied this cache broke before its first run
+        # finished, and a restore that breaks the app breaks it before the Data
+        # page can offer a reset — so every launch would break again. Open
         # without it, once. The files stay, and saving is paused so this
         # session's (empty) state cannot overwrite them; the marker goes, so a
-        # reload tries again — one strike, because a tab closed mid-way through a
-        # slow first run leaves the marker too, and that must not cost the cache.
+        # reload tries again — one strike, because a tab closed mid-way through
+        # a slow first run can leave its marker too, and that must not cost the
+        # cache.
         session[_RESTORED_KEY] = True
         session[_RESTORE_SKIPPED_KEY] = True
         session[_PAUSED_KEY] = True
-        _unlink_quietly(marker)
         _LOGGER.warning(
             "The previous session never finished opening with the recovery cache "
             "at %s; opened without restoring it (the files are kept).",
             root,
         )
         return False
-    if (root / "manifest.json").is_file():
-        try:
-            marker.write_text(datetime.now().isoformat(timespec="seconds"), "utf-8")
-            session[_RESTORE_PENDING_KEY] = str(marker)
-        except OSError:
-            pass  # a cache we cannot write to simply goes without the breaker
 
     def protected_keys():
         protected = {"data_source_choice"} if protect_data_source else set()
@@ -2671,7 +2810,7 @@ def restore_local_state(
         return protected
 
     if not restore_state(session, root, skip_session_keys=protected_keys):
-        _finish_restore(session)
+        finish_restore(session)
         return False
     return restored_from_cache(session)
 
@@ -2747,8 +2886,122 @@ def _unlink_quietly(path: Path) -> None:
         _LOGGER.warning("Could not remove %s.", path)
 
 
-def _finish_restore(session) -> None:
-    """This session's restore held (or never happened): drop its marker."""
+def _claim_restore(session: MutableMapping[str, Any], root: Path) -> bool:
+    """Whether a session that applied the cache at ``root`` broke, its
+    markers then removed; otherwise, with a manifest to apply, this session's
+    own marker is written. Checked and written under the cache lock, so two
+    tabs opening at once each see the other's marker as at work."""
+    if not root.is_dir():
+        return False
+    try:
+        with _STATE_LOCK, _cache_file_lock(root):
+            now = time.time()
+            broken = [m for m in _restore_markers(root) if _marker_broke(m, now)]
+            for marker in broken:
+                _unlink_quietly(marker)
+            if broken or not (root / "manifest.json").is_file():
+                return bool(broken)
+            marker = root / f"{RESTORE_MARKER_NAME}.{secrets.token_hex(8)}"
+            _atomic_text(json.dumps({"pid": os.getpid(), "started": now}), marker)
+            session[_RESTORE_PENDING_KEY] = str(marker)
+    except OSError:
+        # A cache we cannot lock or write to goes without the breaker; the
+        # restore that follows reports why it cannot be read.
+        pass
+    return False
+
+
+def _restore_markers(root: Path) -> list[Path]:
+    """Every session's restore marker under ``root``."""
+    return sorted(
+        path for path in root.glob(f"{RESTORE_MARKER_NAME}*") if path.is_file()
+    )
+
+
+def _marker_broke(path: Path, now: float) -> bool:
+    """Whether the session that wrote ``path`` stopped before its first run
+    with the cache finished: its run raised (`abandon_restore`), its process
+    is gone, or it has run past `_RESTORE_RUN_TIMEOUT_S`. A marker that does
+    not read as one — an older build's, which held only a time — counts as
+    broken, as every marker did then."""
+    try:
+        record = json.loads(path.read_text("utf-8"))
+        pid = int(record["pid"])
+        started = float(record["started"])
+        crashed = record.get("crashed") is True
+    except (OSError, ValueError, TypeError, KeyError):
+        return True
+    return (
+        crashed
+        or not math.isfinite(started)
+        or abs(now - started) > _RESTORE_RUN_TIMEOUT_S  # a clock set back, too
+        or not _process_alive(pid)
+    )
+
+
+def _process_alive(pid: int) -> bool:
+    """Whether a process ``pid`` runs. On Windows, signal 0 would be Ctrl+C,
+    so the process is opened and its exit code read instead."""
+    if pid == os.getpid():
+        return True
+    if os.name == "nt":
+        return _windows_process_alive(pid)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True  # it runs, as another user
+    return True
+
+
+def _windows_process_alive(pid: int) -> bool:
+    """Whether Windows runs a process ``pid``: one it will not open for us
+    (another user's) counts as running."""
+    if sys.platform != "win32":
+        return True
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel32.GetExitCodeProcess.argtypes = (wintypes.HANDLE, wintypes.LPDWORD)
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    query_limited_information, still_active, access_denied = 0x1000, 259, 5
+    handle = kernel32.OpenProcess(query_limited_information, False, pid)
+    if not handle:
+        return ctypes.get_last_error() == access_denied
+    try:
+        code = wintypes.DWORD()
+        if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+            return True
+        return code.value == still_active
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def abandon_restore(session: MutableMapping[Any, Any]) -> None:
+    """This session's first run with the cache raised: mark its marker, so
+    the next session opens without the cache though this server still runs.
+    Nothing to do once the run that applied it has finished."""
+    marker = session.get(_RESTORE_PENDING_KEY)
+    if not marker:
+        return
+    path = Path(marker)
+    try:
+        record = json.loads(path.read_text("utf-8"))
+        _atomic_text(json.dumps({**record, "crashed": True}), path)
+    except (OSError, ValueError, TypeError):
+        _LOGGER.warning("Could not mark %s as a broken restore.", path)
+
+
+def finish_restore(session: MutableMapping[Any, Any]) -> None:
+    """This session's restore held (or never happened): drop its marker.
+    `crash_report.run_app` calls it when a run ends without an error, on
+    every path, early returns included. A stopped run counts as clean, so a
+    tab closed on a hang that still calls Streamlit clears its marker; one
+    that never does is left to the timeout."""
     marker = session.pop(_RESTORE_PENDING_KEY, None)
     if marker:
         _unlink_quietly(Path(marker))
@@ -2868,7 +3121,7 @@ def clear_saved_work(session) -> bool:
 
 def _cache_files(root: Path) -> list[Any]:
     """The files this module owns under ``root`` (mirrors forget_state)."""
-    files = [root / "manifest.json", root / RESTORE_MARKER_NAME, *_metadata_files(root)]
+    files = [root / "manifest.json", *_restore_markers(root), *_metadata_files(root)]
     frames_dir = root / "datasets"
     if frames_dir.is_dir():
         files.extend(sorted(frames_dir.glob("*.parquet")))
@@ -3042,7 +3295,7 @@ def save_local_state(session, url: str) -> bool:
     # Reaching the epilogue means this run rendered, so a restore it
     # applied is not the kind that breaks the app — before any early return, since
     # a paused save still ran to here.
-    _finish_restore(session)
+    finish_restore(session)
     if not persistence_enabled(url) or persistence_paused(session):
         return False
     try:

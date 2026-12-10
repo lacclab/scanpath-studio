@@ -965,7 +965,8 @@ def _trial_reading_time_ms(fixations: pd.DataFrame) -> pd.DataFrame:
     grp = df.groupby(keys)
     estimated = grp["_synth"].any()
     span = grp["_end"].max() - grp["_start"].min()
-    summed = grp["_d"].sum()
+    # No duration at all sums to unknown, not to 0 ms.
+    summed = grp["_d"].sum(min_count=1)
     out = pd.DataFrame(
         {
             "reading_time_ms": summed.where(estimated, span),
@@ -1043,10 +1044,16 @@ def _run_summary(fixations: pd.DataFrame, n_words: int) -> dict[str, float]:
     runs["visit_index"] = runs.groupby("word_id", sort=False).cumcount()
     first = runs["visit_index"] == 0
     denominator = n_words or int(runs["word_id"].nunique())
+    # A reading without durations has run counts, but no times to add up.
+    timed = bool(visits["duration_ms"].notna().any())
     return {
         "nrun": len(runs),
-        "first_pass_ms": float(runs.loc[first, "duration_ms"].sum()),
-        "rereading_ms": float(runs.loc[~first, "duration_ms"].sum()),
+        "first_pass_ms": float(runs.loc[first, "duration_ms"].sum())
+        if timed
+        else np.nan,
+        "rereading_ms": float(runs.loc[~first, "duration_ms"].sum())
+        if timed
+        else np.nan,
         "refixation_rate": float(
             (runs.loc[first, "n_fixations"] > 1).sum() / denominator
         )

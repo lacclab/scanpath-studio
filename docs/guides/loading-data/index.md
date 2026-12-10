@@ -68,7 +68,7 @@ the Arabic word on the second line.
 
 | Table | Contents |
 | --- | --- |
-| Fixations | One row per fixation: trial ID, duration, and x/y or a word ID |
+| Fixations | One row per fixation: trial ID, x/y or a word ID, and optionally a duration |
 | Words (interest areas) | One row per word: trial ID, word ID and word box |
 | Raw gaze | One row per gaze sample: trial ID, x and y |
 | Participants | One row per participant, with metadata |
@@ -85,7 +85,19 @@ metadata field.
 - CSV, TSV, TXT, Parquet, Feather, Excel, or a ZIP of these files
 - Positions in pixels
 - Times in milliseconds. A time column whose header names its unit, such as
-  `[s]`, `[μs]` or `[ns]`, is converted.
+  `[s]`, `[μs]` or `[ns]`, is converted. For a column whose header doesn't,
+  pick its unit in the box under the column on the import screen, such as
+  **In seconds**. The unit is saved with the dataset.
+- Fixations without durations, such as a model's predicted scanpath: leave
+  **Duration (ms)** empty. Fixations then draw at one size, the heatmap counts
+  fixations, and the replay gives each fixation 250 ms. Duration measures are
+  left empty, while counts, skips, regressions and landing positions are
+  still computed.
+- Fixations with a word ID and no x/y are drawn at the center of their word.
+  To place each one where it landed in the word, map **Landing letter** (1 is
+  the word's first letter) or **Landing offset (px)** (from the word box's
+  left edge). A blank or out-of-word value uses the center, and the import
+  says how many did.
 - Word boxes as `x/y/width/height` or EyeLink's `IA_LEFT/RIGHT/TOP/BOTTOM`
 - Word IDs as numbers, or as text such as `w1`. Text IDs must match exactly in
   the Fixations and Words tables. With text IDs, the order of the rows in the

@@ -283,7 +283,13 @@ from scanpath_studio.data import (
     vouch_for_frames,
     with_onset_provenance,
 )
-from scanpath_studio.data_fields import ALTERNATIVES, BROUGHT_MEASURES, FIELD, TableKind
+from scanpath_studio.data_fields import (
+    ALTERNATIVES,
+    BROUGHT_MEASURES,
+    FIELD,
+    TableKind,
+    column_fields,
+)
 from scanpath_studio.data_source import (
     COMPARE_SOURCE_KEY,
     COMPARE_SOURCE_RESOLVED_KEY,
@@ -4330,9 +4336,11 @@ def _span_fixated_note(
     n = int(mask.sum())
     if n == 0:
         return ' <span style="color:#dc3545;">— not fixated</span>'
-    dwell = float(pd.to_numeric(trial_fixations.loc[mask, "duration_ms"]).sum())
-    fixed = plural(n, "fixation")
-    return f' <span style="color:#198754;">— {fixed}, {dwell:.0f} ms</span>'
+    dwell = float(
+        pd.to_numeric(trial_fixations.loc[mask, "duration_ms"]).sum(min_count=1)
+    )
+    fixed = plural(n, "fixation") + (f", {dwell:.0f} ms" if pd.notna(dwell) else "")
+    return f' <span style="color:#198754;">— {fixed}</span>'
 
 
 def _render_paragraph_panel(
@@ -4633,7 +4641,7 @@ def _summary_rows(
         )
     )
     rows = []
-    if recorded_dwell or has_fixations:
+    if (recorded_dwell or has_fixations) and pd.notna(stats["total_reading_time_s"]):
         rows.append(
             {
                 "Field": SUMMARY_CHIP_FIELDS["@reading_time_s"],
@@ -16157,6 +16165,8 @@ _FIX_REMAP_CANON = {
     "fixation_id": "fixation_id",
     "text_id": "text_id",
     "word_id": "word_id",
+    "landing_letter": "landing_letter",
+    "landing_offset": "landing_offset_px",
 }
 _RAW_GAZE_REMAP_CANON = {
     "participant": "participant_id",
@@ -18478,7 +18488,12 @@ def _with_gaze_as_stored(entry: dict, stored: dict) -> dict:
     edit maps as saved, which is not read again (`_converted_copy`): the
     columns it left out, and those of its mapping derived from text."""
     mapping = (stored.get("schemas") or {}).get("raw_gaze") or {}
-    mapped = {str(c) for v in mapping.values() if v for c in trial_mapping_columns(v)}
+    mapped = {
+        str(c)
+        for v in column_fields(mapping).values()
+        if v
+        for c in trial_mapping_columns(v)
+    }
     derived = (stored.get("source_recipe") or {}).get("derived") or []
     recipe = entry["source_recipe"]
     return {

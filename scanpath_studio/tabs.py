@@ -34,6 +34,7 @@ from scanpath_studio import (
     chart_axes,
     corpus_navigation,
     corpus_overview,
+    data_panel,
     dataset_credit,
     dialogs,
     loading,
@@ -6854,6 +6855,7 @@ def render_single_trial_tab(
             _render_pool_filters(box, words_all, fixations_all, raw_gaze_all)
             # After the filters, so the dot reflects this run's edits.
             funnel.html(_funnel_state_css(has_active_trial_filters()))
+            data_panel.render_toggle(host)
             # The chips' menu closes A's cluster (◀ ▶ ⇅ 🔎 ✏️), so the chip
             # table below has the plot's whole width, and hiding it
             # leaves no row behind. Drawn here, before the table reads
@@ -6918,13 +6920,27 @@ def render_single_trial_tab(
         chips_slot = ui_mode.advanced_only(st, ui_mode.TRIAL_CHIPS).container(
             key="tour_grp_chips"
         )
-        # Notes about the figure that come *before* it sit above the
-        # stage, so the figure is always the stage's second child and a figure
-        # already on screen stays put while the next one is built.
-        plot_notes_slot = st.container()
-        plot_slot = st.container(key="tour_grp_plot")
-        # The stage's first child: the size box + loading card (styles.py).
-        plot_loading_slot = plot_slot.empty()
+        # The data panel, when open, takes a column left of the figure; the
+        # subtabs below keep the plot column's whole width.
+        data_panel_slot = None
+        figure_area: Any = st.container(key="scanpath_figure_area")
+        if data_panel.panel_table() is not None:
+            panel_col, figure_col = figure_area.columns(
+                [1.35, 2.65], gap="small", vertical_alignment="top"
+            )
+            # Filled once the reading is resolved. A plain container, not an
+            # `st.empty`: a placeholder drawn first would replace the panel on
+            # every rerun, remounting the table (losing its scroll) and the link.
+            data_panel_slot = panel_col.container(key="data_panel")
+            figure_area = figure_col
+        with figure_area:
+            # Notes about the figure that come *before* it sit above the
+            # stage, so the figure is always the stage's second child and a
+            # figure already on screen stays put while the next one is built.
+            plot_notes_slot = st.container()
+            plot_slot = st.container(key="tour_grp_plot")
+            # The stage's first child: the size box + loading card (styles.py).
+            plot_loading_slot = plot_slot.empty()
 
         # Keep the panels immediately below the plot even when the controls
         # extend farther down the right side.
@@ -8726,6 +8742,27 @@ def render_single_trial_tab(
                 "y",
             ):
                 st.caption(note)
+
+    if data_panel_slot is not None:
+        linkable = mode is Mode.STATIC
+        data_panel.render_panel(
+            data_panel_slot,
+            trial_words,
+            plot_fixations if linkable else fig_fixations,
+            data_panel.FigureLink(
+                plot_id=_true_scale_plot_id("single") if linkable else None,
+                spatial=fields == ("x", "y"),
+                note="The table is linked to the figure in the static view, "
+                "without Animate or Compare.",
+            ),
+            (
+                st.session_state.get("data_source_choice"),
+                selected_participant,
+                selected_trial,
+                selected_screen,
+                fix_range if windowed else None,
+            ),
+        )
 
     # Per-trial panels sit directly BELOW the plot, in the next row's left
     # column. The chips above the plot carry the trial's identity, conditions

@@ -562,6 +562,12 @@ def _settings() -> dict[str, Setting | None]:
             what="compare stimulus source",
             stored=Spelling.WORDS,
         ),
+        "single_data_panel": Choice(
+            ("Off", "Fixations", "AOIs"),
+            link=Spelling.WORDS,
+            what="data panel",
+            stored=Spelling.WORDS,
+        ),
         **{f"global_saccade_color_{kind}": Color() for kind in SACCADE_CLASS_EDITABLE},
         **{
             f"global_fixclass_{c}_{part}": setting

@@ -157,6 +157,7 @@
     "cmp_stimulus": "single_compare_stimulus",
     "color_by": "global_color_by",
     "critical_span_style": "global_critical_span_style",
+    "data_panel": "single_data_panel",
     "export_width_unit": "export_figure_width_unit",
     "fixation_color": "global_fixation_color",
     "fixation_colorbar_orientation": "global_fixation_colorbar_orientation",

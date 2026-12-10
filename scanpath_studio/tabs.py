@@ -3452,7 +3452,7 @@ def _render_compare_extras(context: _ExtraContext) -> list[dict[str, Any]]:
         letter = COMPARE_SIDE_LETTERS[count + 2]
         st.button(
             f"Add scanpath {letter}",
-            icon=":material/add:",
+            icon=ICONS["add"],
             key="compare_extra_add",
             type="tertiary",
             on_click=_add_compare_extra,
@@ -3538,8 +3538,8 @@ def _render_compare_extra(
         help=f"The dataset scanpath {letter} comes from.",
     )
     trail.button(
-        "",
-        icon=":material/close:",
+        spoken(f"Remove scanpath {letter}"),
+        icon=ICONS["close"],
         key=f"compare_extra_remove_{slot}",
         type="tertiary",
         on_click=_remove_compare_extra,

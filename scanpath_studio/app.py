@@ -7022,13 +7022,15 @@ def _field_slug(count_field: str) -> str:
 
 
 def _dataset_count_cell_html(row: DatasetRow, count_field: str) -> str:
-    """One count cell: the grouped number, or its reason in a muted voice."""
+    """One count cell: the grouped number, or its reason in a muted voice,
+    with why on hover (`DatasetRow.gap_explanation`)."""
     value = row.value(count_field)
     if value is not None:
         return f'<span class="sps-ds-num">{dataset_table.format_count(value)}</span>'
+    why = html.escape(row.gap_explanation(count_field), quote=True)
     return (
-        f'<span class="sps-ds-num sps-ds-gap">{html.escape(row.gap(count_field))}'
-        "</span>"
+        f'<span class="sps-ds-num sps-ds-gap"><span class="sps-ds-why" title="{why}">'
+        f"{html.escape(row.gap(count_field))}</span></span>"
     )
 
 
@@ -9807,9 +9809,9 @@ def _run_app() -> None:
                 "recording setup and any table you added are saved.",
                 icon=ICONS["success"],
             )
-            # A save whose word boxes reached only some readings says
-            # so here — its warning was raised in the run that saved, which
-            # reran before drawing anything.
+            # A save whose word boxes reached only some readings, or that left
+            # screens without fixations, says so here — its warning was raised
+            # in the run that saved, which reran before drawing anything.
             for notice in join_notices or []:
                 data_notices_slot.warning(notice, icon=ICONS["warning"])
         # Rendered *inside* the slot rather than handed it: the table is a

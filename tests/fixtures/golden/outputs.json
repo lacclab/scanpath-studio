@@ -694,6 +694,13 @@
       "unit": null
      },
      {
+      "canonical": "stimulus_font_weight",
+      "column": "stimulus_font_weight",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
       "canonical": "right_to_left",
       "column": "right_to_left",
       "identifier": false,
@@ -1288,6 +1295,7 @@
     "image_y",
     "stimulus_font_px",
     "stimulus_font_family",
+    "stimulus_font_weight",
     "right_to_left"
    ]
   }

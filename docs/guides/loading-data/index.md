@@ -111,6 +111,11 @@ metadata field.
 - Trial and Text IDs are matched exactly, so spell them the same way in both
   tables, including upper and lower case. The import screen says when they
   differ only in case.
+- The typeface the text was shown in, as Words columns, makes the word labels
+  match a stimulus image: `stimulus_font_px` (the font size in screen pixels),
+  `stimulus_font_family` (a CSS font family) and `stimulus_font_weight` (a CSS
+  weight such as `700`, or `bold` / `normal`). The weight is read per word, so
+  one bold screen, such as OneStop's article title, is labelled in bold.
 - Words tables with one box per character, as in Chinese or Japanese: turn on
   **Merge character boxes into word boxes**. The import screen suggests it
   when a word's rows are at different positions. On a dataset that kept a

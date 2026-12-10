@@ -2265,6 +2265,31 @@ def test_a_bounded_number_is_kept_inside_its_range_and_refused_outside(data):
         figure_fields.parse(option.name, outside)
 
 
+@given(st.data())
+def test_built_figure_settings_read_again_are_the_same_settings(data):
+    """Any spelling of choices and any in-range numbers, built into
+    `FigureSettings`, are read once: building again from its own values
+    gives the same settings."""
+    from dataclasses import asdict
+
+    from scanpath_studio.figure_fields import FigureSettings
+
+    drawn: dict[str, object] = {}
+    for option, _value, spelling in data.draw(st.lists(_choice_spelling(), max_size=6)):
+        drawn[option.name] = spelling
+    for option in data.draw(st.lists(st.sampled_from(_BOUNDED), max_size=6)):
+        lo, hi = option.bounds
+        drawn[option.name] = data.draw(
+            st.integers(math.ceil(lo), math.floor(hi))
+            if option.integer
+            else st.floats(lo, hi, allow_nan=False)
+        )
+    built = FigureSettings(
+        canvas_width=200, canvas_height=100, base_font_size=16, **drawn
+    )
+    assert built.with_overrides(**asdict(built)) == built
+
+
 @functools.cache
 def _render_parser():
     from scanpath_studio import cli
@@ -3325,3 +3350,32 @@ def test_a_landing_letter_is_read_back_by_the_landing_measure(
     base = w[[c for c in [*words.columns, "right_to_left"] if c in w.columns]]
     out = measures.compute_per_word_measures(f, base).set_index("word_id")
     assert out.loc[1, "initial_landing_position"] == pytest.approx(n + 0.5)
+
+
+@given(
+    st.lists(
+        st.one_of(
+            st.none(),
+            st.floats(allow_nan=True, allow_infinity=True),
+            st.integers(),
+            st.text(max_size=8),
+            st.sampled_from(["bold", "BOLD", " normal ", "700"]),
+        ),
+        min_size=1,
+        max_size=12,
+    )
+)
+def test_a_declared_font_weight_is_always_one_plotly_draws(values):
+    """Whatever a words table declares, the labels' weights are one per word
+    and accepted by Plotly's own validator."""
+    import plotly.graph_objects as go
+
+    words = pd.DataFrame({"stimulus_font_weight": pd.Series(values, dtype=object)})
+    weights = plots.word_font_weights(words)
+    if weights is None:
+        return
+    assert len(weights) == len(values)
+    trace = go.Scatter(
+        mode="text", text=[""] * len(values), textfont={"weight": weights}
+    )
+    assert list(trace.textfont.weight) == weights

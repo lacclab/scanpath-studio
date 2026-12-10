@@ -15,8 +15,8 @@ tests pin:
   the stimulus id (``question_01111``) while the fixations do not
   (``question_1111``), so a string match finds nothing and the screens vanish.
 * **Word boxes are inner-joined to the screens the reader actually fixated** —
-  ``multipart.validate_matching_parts`` rejects a screen present in one report
-  and absent from the other, so a skipped page must degrade, not crash.
+  a skipped page has no fixations, and boxes copied onto it would only add a
+  screen the reader never saw.
 
 The tree below is deliberately adversarial about all three: the question AOI
 rows are written out of reading order, two readers get different answer layouts,
@@ -418,19 +418,24 @@ def test_question_word_ids_are_screen_unique_and_in_reading_order(screens_root):
 # --- 5. A skipped page degrades instead of crashing --------------------------
 
 
-def test_a_reader_who_skipped_a_page_produces_no_orphan_screen(screens_root):
-    """`harmonize_frames` rejects orphan screens, so the boxes must be scoped."""
+def test_a_reader_who_skipped_a_page_gets_no_screen_for_it(screens_root):
+    """The boxes are scoped to the pages each reader saw, so a skipped page
+    adds no screen with boxes and no fixations."""
     words, fixations = datasets.load_multipleye(screens_root, names="canonical")
 
     # Reader B never fixated page_2, so it is simply absent for them — and its
-    # word boxes are absent too, rather than orphaning the screen.
+    # word boxes are absent too, rather than making an empty screen.
     assert "page_2" in set(_screens(words, READER_A)["screen_id"])
     assert "page_2" not in set(_screens(words, READER_B)["screen_id"])
     assert "page_2" not in set(_screens(fixations, READER_B)["screen_id"])
 
+    import warnings
+
     from scanpath_studio.multipart import validate_matching_parts
 
-    validate_matching_parts(words, fixations)  # would raise on an orphan
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")  # a screen with boxes and no fixations warns
+        validate_matching_parts(words, fixations)
 
 
 # --- 6/7. Degradation: no versions file, and the opt-out ---------------------

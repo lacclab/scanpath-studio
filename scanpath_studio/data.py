@@ -1032,6 +1032,13 @@ def _col_tokens(name) -> list[str]:
     return [tok.lower() for tok in _COL_SEPARATORS.split(text) if tok]
 
 
+#: The Words columns that declare the stimulus typeface, normalized
+#: (`with_stimulus_font`, `with_onestop_title_weight`).
+_TYPEFACE_COLUMNS = frozenset(
+    {"stimulusfontpx", "stimulusfontfamily", "stimulusfontweight"}
+)
+
+
 def pick_column(df: pd.DataFrame, candidates: Iterable[str]) -> str | None:
     """Return the first matching column name from a candidate list.
 
@@ -1060,7 +1067,11 @@ def pick_column(df: pd.DataFrame, candidates: Iterable[str]) -> str | None:
     the word-id candidate ``aoi``, but only ``AOI_ID``'s other token (``id``,
     from ``word_id`` / ``IA_ID``) belongs to the word-id list, while ``left``
     does not. The same uniqueness applies to what is left: one column, or
-    none."""
+    none.
+
+    A column that declares the stimulus typeface (``stimulus_font_px`` and
+    its siblings) counts toward that ambiguity but is never the answer: it is
+    its own column, not a decorated ``stimulus`` (a trial or text id)."""
     lookup: dict[str, str] = {}
     for col in df.columns:
         lookup.setdefault(_norm_col(col), col)
@@ -1075,7 +1086,7 @@ def pick_column(df: pd.DataFrame, candidates: Iterable[str]) -> str | None:
     if len(survivors) > 1:
         vocabulary = {tok for name in candidates for tok in _col_tokens(name)}
         survivors = [col for col in survivors if set(_col_tokens(col)) <= vocabulary]
-    if len(survivors) == 1:
+    if len(survivors) == 1 and _norm_col(survivors[0]) not in _TYPEFACE_COLUMNS:
         return survivors[0]
     return None
 
@@ -4962,7 +4973,30 @@ def read_sample_tables() -> tuple[pd.DataFrame, pd.DataFrame]:
 
 def _with_onestop_font(words: pd.DataFrame) -> pd.DataFrame:
     """OneStop's words, declaring the font its experiment drew them in."""
-    return with_stimulus_font(words, ONESTOP_FONT_PX, ONESTOP_FONT_FAMILY)
+    return with_onestop_title_weight(
+        with_stimulus_font(words, ONESTOP_FONT_PX, ONESTOP_FONT_FAMILY)
+    )
+
+
+#: The screen OneStop's experiment drew in bold: the article's title.
+ONESTOP_BOLD_PART = "Title"
+#: CSS font weights: regular and bold.
+FONT_WEIGHT_REGULAR, FONT_WEIGHT_BOLD = 400, 700
+
+
+def with_onestop_title_weight(words: pd.DataFrame) -> pd.DataFrame:
+    """OneStop's words declaring their weight (``stimulus_font_weight``): bold
+    on the Title screen, which the experiment drew in bold, regular on every
+    other. Words without OneStop's ``part`` column are returned as they are."""
+    if words.empty or "part" not in words.columns:
+        return words
+    words = words.copy()
+    words["stimulus_font_weight"] = np.where(
+        words["part"].astype(str).eq(ONESTOP_BOLD_PART),
+        FONT_WEIGHT_BOLD,
+        FONT_WEIGHT_REGULAR,
+    )
+    return words
 
 
 def declared_font_family(words: pd.DataFrame | None) -> str | None:
@@ -6364,6 +6398,58 @@ def _renumber_screens_like(
     return out
 
 
+def _interleave_screen_orders(
+    words: pd.DataFrame, fixations: pd.DataFrame
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Number both tables' screens in one order when neither mapped one.
+
+    The fixations' order is the reader's, so it leads. A screen only the words
+    list (one the recording missed) goes right after the screen the words list
+    before it, so a missed middle page stays in the middle rather than after
+    the reading's last screen. Rows with no Screen ID keep their number."""
+    part_key = [*PARENT_KEY, SCREEN_ID]
+    ref = (
+        fixations.loc[fixations[SCREEN_ID].notna(), [*part_key, SCREEN_INDEX]]
+        .drop_duplicates(part_key)
+        .rename(columns={SCREEN_INDEX: "_ref_index"})
+    )
+    ref["_ref_index"] = ref["_ref_index"].astype(float)
+    own = (
+        words.loc[words[SCREEN_ID].notna(), [*part_key, SCREEN_INDEX]]
+        .drop_duplicates(part_key)
+        .sort_values([*PARENT_KEY, SCREEN_INDEX], kind="stable")
+        .merge(ref, on=part_key, how="left")
+    )
+    if not own["_ref_index"].isna().any():
+        return _renumber_screens_like(words, fixations), fixations
+    # The last fixated screen before each one, in the words' own order; a
+    # missed screen sorts just after it, missed neighbours in their own order.
+    groups = [own[c] for c in PARENT_KEY]
+    before = own["_ref_index"].groupby(groups, dropna=False).ffill().fillna(0.0)
+    step = own["_ref_index"].isna().groupby(groups, dropna=False).cumsum()
+    own["_key"] = own["_ref_index"].fillna(before + step / (len(own) + 1))
+    keys = pd.concat(
+        [own[[*part_key, "_key"]], ref.rename(columns={"_ref_index": "_key"})]
+    ).drop_duplicates(part_key)
+    keys[SCREEN_INDEX] = (
+        keys.groupby(list(PARENT_KEY), dropna=False)["_key"]
+        .rank(method="dense")
+        .astype(int)
+    )
+    numbers = keys.set_index(part_key)[SCREEN_INDEX]
+
+    def renumbered(frame: pd.DataFrame) -> pd.DataFrame:
+        out = frame.copy()
+        index = pd.MultiIndex.from_frame(frame[part_key])
+        found = pd.Series(numbers.reindex(index).to_numpy(), index=frame.index)
+        out[SCREEN_INDEX] = found.where(found.notna(), frame[SCREEN_INDEX]).astype(
+            frame[SCREEN_INDEX].dtype
+        )
+        return out
+
+    return renumbered(words), renumbered(fixations)
+
+
 def _align_derived_screen_order(
     words: pd.DataFrame, fixations: pd.DataFrame
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -6377,7 +6463,9 @@ def _align_derived_screen_order(
     (`multipart.part_catalog`). So a derived order takes the other table's
     numbers, and when neither table mapped one, the fixations' order wins,
     since it is the reader's own. Two mapped orders are left as they are, so a
-    real disagreement is still refused."""
+    real disagreement is still refused. A screen only the derived table has
+    goes after the reading's last screen when the other table's order was
+    mapped, and between its neighbours when neither was."""
     if not (
         SCREEN_ID in words.columns
         and SCREEN_ID in fixations.columns
@@ -6387,6 +6475,8 @@ def _align_derived_screen_order(
         return words, fixations
     if words.empty or fixations.empty:
         return words, fixations
+    if _screen_order_derived(words) and _screen_order_derived(fixations):
+        return _interleave_screen_orders(words, fixations)
     if _screen_order_derived(words):
         return _renumber_screens_like(words, fixations), fixations
     if _screen_order_derived(fixations):
@@ -6824,6 +6914,10 @@ WORD_OPTIONAL_FIELDS = [
     # with — the app snaps its font controls to these so the reading text matches.
     ("stimulus_font_px", "stimulus_font_px", "numeric", "meta"),
     ("stimulus_font_family", "stimulus_font_family", "passthrough", "meta"),
+    # The weight each word was drawn in (a CSS weight, 400 regular and 700
+    # bold, or the words "normal" / "bold"): per word, since one screen of a
+    # trial can be bold where the rest are not (OneStop's article title).
+    ("stimulus_font_weight", "stimulus_font_weight", "passthrough", "meta"),
     ("genre", "genre", "string", "meta"),
     # Multipart screens: what a screen *is* (`reading` / `question` on
     # MultiplEYE — a trial mixes both, and their fixations have different

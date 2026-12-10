@@ -514,24 +514,6 @@
       },
       {
         "rule": "missing-type-argument",
-        "startColumn": 19,
-        "endColumn": 24,
-        "lineCount": 1
-      },
-      {
-        "rule": "unsound-return",
-        "startColumn": 15,
-        "endColumn": 22,
-        "lineCount": 1
-      },
-      {
-        "rule": "unsound-return",
-        "startColumn": 15,
-        "endColumn": 22,
-        "lineCount": 1
-      },
-      {
-        "rule": "missing-type-argument",
         "startColumn": 9,
         "endColumn": 13,
         "lineCount": 1
@@ -750,12 +732,6 @@
         "rule": "missing-type-argument",
         "startColumn": 68,
         "endColumn": 72,
-        "lineCount": 1
-      },
-      {
-        "rule": "invalid-argument-type",
-        "startColumn": 19,
-        "endColumn": 43,
         "lineCount": 1
       },
       {
@@ -5979,12 +5955,6 @@
       {
         "rule": "unsound-return",
         "startColumn": 11,
-        "endColumn": 66,
-        "lineCount": 1
-      },
-      {
-        "rule": "unsound-return",
-        "startColumn": 11,
         "endColumn": 49,
         "lineCount": 1
       },
@@ -5993,12 +5963,6 @@
         "startColumn": 11,
         "endColumn": 5,
         "lineCount": 4
-      },
-      {
-        "rule": "unsound-return",
-        "startColumn": 11,
-        "endColumn": 88,
-        "lineCount": 1
       },
       {
         "rule": "unsound-return",
@@ -6157,12 +6121,6 @@
         "lineCount": 1
       },
       {
-        "rule": "unsound-return",
-        "startColumn": 11,
-        "endColumn": 5,
-        "lineCount": 7
-      },
-      {
         "rule": "invalid-argument-type",
         "startColumn": 59,
         "endColumn": 63,
@@ -6173,12 +6131,6 @@
         "startColumn": 32,
         "endColumn": 36,
         "lineCount": 1
-      },
-      {
-        "rule": "unsound-return",
-        "startColumn": 11,
-        "endColumn": 5,
-        "lineCount": 7
       }
     ],
     "scanpath_studio/export.py": [

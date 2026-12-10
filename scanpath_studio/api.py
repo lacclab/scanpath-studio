@@ -632,7 +632,7 @@ NAMES_SOURCE = "source"
 NAMES_CANONICAL = "canonical"
 
 
-class ScanpathData(tuple):
+class ScanpathData(tuple[pd.DataFrame, pd.DataFrame]):
     """The ``(words, fixations)`` frames ``load_scanpath_data`` returns, with their names.
 
     It is a tuple, so ``words, fixations = load_scanpath_data(…)`` unpacks it, and
@@ -3760,11 +3760,14 @@ def render_parent_trial(
 
     Returns:
         ``{screen_id: figure}`` in the trial's order, ready to save as per-screen files.
-            A single-screen trial gives ``{"screen-1": figure}``.
+            A single-screen trial gives ``{"screen-1": figure}``. With
+            ``animate=True``, a screen with no fixations to replay is left out,
+            with a ``UserWarning`` naming it.
 
     Raises:
-        ValueError: A screen ID the trial does not have, or ``screens`` for a trial with
-            no screens to choose from.
+        ValueError: A screen ID the trial does not have, ``screens`` for a trial with
+            no screens to choose from, a screen named in ``screens`` with no
+            fixations to replay, or a replay of a trial no screen of which has any.
     """
     return _render_parent_trial(
         words,
@@ -3776,6 +3779,65 @@ def render_parent_trial(
         screens=screens,
         options=options,
     )
+
+
+def _fixated_screens(fixations: pd.DataFrame, pid: str, tid: str) -> set[str]:
+    """The screens of one reading that have at least one fixation."""
+    frame = _cn.to_canonical_frame(fixations)
+    if frame is None or frame.empty or SCREEN_ID not in frame:
+        return set()
+    own = (frame["participant_id"].astype(str) == str(pid)) & (
+        frame["trial_id"].astype(str) == str(tid)
+    )
+    return set(frame.loc[own, SCREEN_ID].dropna().astype(str))
+
+
+def _chosen_screens(
+    screens: Sequence[str] | str | None, screen_ids: list[str], pid: str, tid: str
+) -> set[str] | None:
+    """The screens asked for, as IDs, or ``None`` for all; refuses one the
+    trial does not have."""
+    if screens is None:
+        return None
+    asked = [str(s) for s in ([screens] if isinstance(screens, str) else screens)]
+    if missing := [s for s in asked if s not in screen_ids]:
+        raise ValueError(
+            f"Trial {tid!r} of participant {pid!r} has no screen "
+            f"{', '.join(map(repr, missing))}; its screens are "
+            f"{', '.join(screen_ids)}."
+        )
+    return set(asked)
+
+
+def _leave_out_empty_replay(
+    exc: ValueError, screen: str, *, replayable: bool, named: bool
+) -> None:
+    """Warn that a screen with nothing to replay is left out, or raise.
+
+    A screen the recording missed loads with its word boxes and no fixations;
+    its replay has nothing to play, so the trial's other screens are still
+    drawn, and one asked for by name is refused. Any other failure is raised
+    as it was."""
+    if replayable or "no fixations to replay" not in str(exc):
+        raise exc
+    if named:
+        raise ValueError(f"{screen} has no fixations to replay.") from exc
+    warnings.warn(
+        f"{screen} has no fixations to replay; it was left out.",
+        UserWarning,
+        stacklevel=4,
+    )
+
+
+def _time_transition(previous: go.Figure, fig: go.Figure) -> None:
+    """Record on ``previous`` how long the recording ran before ``fig``'s
+    screen began, after its own last frame."""
+    start = getattr(fig, "_scanpath_recording_start_ms", None)
+    prev_meta = previous.layout.meta
+    prev_start = getattr(previous, "_scanpath_recording_start_ms", None)
+    times = prev_meta.get("scanpath_frame_times_ms")
+    if start is not None and prev_start is not None and times:
+        prev_meta["transition_after_ms"] = max(0.0, start - prev_start - times[-1])
 
 
 def _render_parent_trial(
@@ -3823,32 +3885,34 @@ def _render_parent_trial(
 
     screen_indices = dict(zip(catalog[SCREEN_ID].astype(str), catalog[SCREEN_INDEX]))
     screen_ids = list(screen_indices)
-    if isinstance(screens, str):
-        screens = [screens]
-    if screens is not None:
-        missing = [str(s) for s in screens if str(s) not in screen_ids]
-        if missing:
-            raise ValueError(
-                f"Trial {tid!r} of participant {pid!r} has no screen "
-                f"{', '.join(map(repr, missing))}; its screens are "
-                f"{', '.join(screen_ids)}."
-            )
-    chosen = None if screens is None else {str(s) for s in screens}
+    chosen = _chosen_screens(screens, screen_ids, pid, tid)
     # The screens drawn, in the trial's order; a recorded transition runs to
     # the next one *drawn*, and the last drawn has none.
     drawn = [s for s in screen_ids if chosen is None or s in chosen]
     rendered: dict[str, go.Figure] = {}
     renderer = animate_scanpath if animate else plot_scanpath
+    fixated = _fixated_screens(fixations, pid, tid) if animate else set()
+    skipped = False
     previous = None
     for screen_id in drawn:
-        fig = renderer(
-            words,
-            fixations,
-            pid,
-            tid,
-            screen=screen_id,
-            **(options | (screen_options(screen_id) if screen_options else {})),
-        )
+        try:
+            fig = renderer(
+                words,
+                fixations,
+                pid,
+                tid,
+                screen=screen_id,
+                **(options | (screen_options(screen_id) if screen_options else {})),
+            )
+        except ValueError as exc:
+            _leave_out_empty_replay(
+                exc,
+                f"Screen {screen_id!r} of trial {tid!r} (participant {pid!r})",
+                replayable=not animate or screen_id in fixated,
+                named=chosen is not None,
+            )
+            skipped = True
+            continue
         existing_meta = fig.layout.meta if isinstance(fig.layout.meta, dict) else {}
         fig.update_layout(
             meta={
@@ -3862,16 +3926,14 @@ def _render_parent_trial(
             }
         )
         if animate and transition_mode == "recorded" and previous is not None:
-            start = getattr(fig, "_scanpath_recording_start_ms", None)
-            prev_meta = previous.layout.meta
-            prev_start = getattr(previous, "_scanpath_recording_start_ms", None)
-            times = prev_meta.get("scanpath_frame_times_ms")
-            if start is not None and prev_start is not None and times:
-                prev_meta["transition_after_ms"] = max(
-                    0.0, start - prev_start - times[-1]
-                )
+            _time_transition(previous, fig)
         previous = fig
         rendered[screen_id] = fig
+    if skipped and not rendered:
+        raise ValueError(
+            f"participant={pid!r}, trial={tid!r} has no fixations to replay "
+            "on any screen."
+        )
     return rendered
 
 
@@ -5981,14 +6043,36 @@ def _annotation_entries(annotations: Any) -> dict:
     )
 
 
+def _builtin_readings(
+    token: str,
+) -> tuple[frozenset[tuple[str, str]], frozenset[tuple[str, str, str]]] | None:
+    """A built-in dataset's readings, for ``write_annotations`` to check
+    against: the ones that ship in the package. A public corpus is not loaded
+    (it may not be downloaded, and is large), and a hand-drawn sample's
+    readings are whatever the app's editor made of it, so those give ``None``."""
+    from .annotations import frame_readings
+    from .constants import DEMO_CHOICE, SYNTHETIC_CHOICE
+
+    if token == DEMO_CHOICE:
+        return frame_readings(*load_sample_data(names=NAMES_CANONICAL))
+    if token == SYNTHETIC_CHOICE:
+        from .synthetic import load_synthetic_data
+
+        return frame_readings(
+            *load_scanpath_data(*load_synthetic_data(), names=NAMES_CANONICAL)
+        )
+    return None
+
+
 def read_annotations(dataset: str) -> pd.DataFrame:
     """Read the favorites, tags and notes saved on a dataset's readings.
 
-    What the 🗂️ **Data** page's **Annotations** shows for a dataset you added
-    (in the app or with [`add_dataset`][scanpath_studio.api.add_dataset]), read
-    from the app's saved work on this computer: what reviewers marked in the app,
-    for an analysis to use. An app that is open saves an edit within moments of
-    it being made.
+    What the 🗂️ **Data** page's **Annotations** shows for a dataset, read from
+    the app's saved work on this computer: what reviewers marked in the app,
+    for an analysis to use. The dataset is one you added (in the app or with
+    [`add_dataset`][scanpath_studio.api.add_dataset]), or a built-in or public
+    one such as ``"Bundled demo"`` or ``"PoTeC"``.
+    An app that is open saves an edit within moments of it being made.
 
     Args:
         dataset: The name the dataset list shows, ignoring case.
@@ -6003,9 +6087,8 @@ def read_annotations(dataset: str) -> pd.DataFrame:
         the same columns, when the dataset has no annotations.
 
     Raises:
-        StoredDatasetNotFoundError: No saved dataset has this name. The built-in
-            and public datasets' annotations are exported in the app. A
-            ``LookupError``.
+        StoredDatasetNotFoundError: No saved, built-in or public dataset has
+            this name. A ``LookupError``.
         ValueError: The saved work can't be read or was written by another version.
 
     Examples:
@@ -6032,9 +6115,10 @@ def write_annotations(
     A quality-control script can tag the readings it flags, and reviewers find
     them in the app — under the trial's **Annotations**, and with the ⭐ / tag trial
     filters. The dataset is one you added (in the app or with
-    [`add_dataset`][scanpath_studio.api.add_dataset]); the annotations are saved
-    with it on this computer, as the 🗂️ **Data** page's **Annotations → Import**
-    saves an imported file.
+    [`add_dataset`][scanpath_studio.api.add_dataset]), or a built-in or public
+    one such as ``"Bundled demo"``; the annotations are saved with it on this
+    computer, as the 🗂️ **Data** page's **Annotations → Import** saves an
+    imported file.
 
     In ``"merge"`` mode a reading's tags are added to the ones it has, and a
     favorite or note you give replaces its own; what a row leaves blank, an empty
@@ -6046,7 +6130,9 @@ def write_annotations(
 
     Each reading is looked up in the dataset's tables, as the trial picker lists
     it. One the dataset does not have is left out and listed in the result's
-    ``unknown``. A browser tab that has the app open shows the new annotations
+    ``unknown``. A public corpus, and a hand-drawn sample you may have edited,
+    are not loaded to check: every reading given is saved, and one the dataset
+    lacks is never shown. A browser tab that has the app open shows the new annotations
     once reloaded. Edits made in it in the meantime are kept beside them, except
     an edit of the same reading, which the tab reports as a conflict.
 
@@ -6069,8 +6155,8 @@ def write_annotations(
             ones the dataset does not have.
 
     Raises:
-        StoredDatasetNotFoundError: No saved dataset has this name. A
-            ``LookupError``.
+        StoredDatasetNotFoundError: No saved, built-in or public dataset has
+            this name. A ``LookupError``.
         ValueError: ``mode`` is neither ``"merge"`` nor ``"replace"``; the
             annotations are not in a form above (a missing id column, a favorite
             that is not true or false, two rows on one reading with different
@@ -6103,7 +6189,10 @@ def write_annotations(
         )
     incoming = _annotation_entries(annotations)
     shown, written, unknown, after = _persistence.write_stored_annotations(
-        dataset, incoming, replace=mode == "replace"
+        dataset,
+        incoming,
+        replace=mode == "replace",
+        builtin_readings=_builtin_readings,
     )
     unknown_frame = pd.DataFrame(
         [

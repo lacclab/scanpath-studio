@@ -1,0 +1,1 @@
+Figure settings built in a script (`FigureSettings(...)`, `FigureSettings.from_mapping`, `with_overrides`, and the `plots` figure builders' `settings=` and keyword options) now refuse a value out of range or none of a field's choices when they are built, as the `api` calls already did, even for a setting that figure would not draw. `None` is not read as a choice field's default.

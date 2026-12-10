@@ -57,6 +57,7 @@
 - Editing a dataset's column mapping now works from a copy of the files it was added from, which the app keeps with the dataset whether it was added in the app, with `add_dataset` or with `scanpath-studio add`, so every column in them can be chosen, including those not kept when it was added, and Merge character boxes into word boxes can be turned on or off; datasets added with an earlier version keep the old behaviour until added again, and running an earlier version on the same saved data removes every dataset's copy.
 - The original hand-drawn example is now listed as "Hand-drawn sample (English)", so figure titles and export file names built from the dataset name use the new label.
 - A dataset you added opens faster after a restart, because the app no longer reads through all its rows to recognize it. 📂 Available datasets also keeps its counts across the first restart after you add or edit it, unless it was counted while open with fixation preprocessing on or with stimulus images attached.
+- Figure settings built in a script (`FigureSettings(...)`, `FigureSettings.from_mapping`, `with_overrides`, and the `plots` figure builders' `settings=` and keyword options) now refuse a value out of range or none of a field's choices when they are built, as the `api` calls already did, even for a setting that figure would not draw. `None` is not read as a choice field's default.
 
 ### Removed
 

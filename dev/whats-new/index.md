@@ -8,6 +8,7 @@
 - Scripts can read and write the favorites, tags and notes on the built-in and public datasets, such as the bundled demo, with read_annotations, write_annotations and the annotations command, as on a dataset you added.
 - `save_figure` and the CLI's `render --animate` write a replay as GIF or MP4, with the app's Resolution (`scale` / `--scale`) and Frame cap (`frame_cap` / `--frame-cap`).
 - Export bundles can be written from Python with `export_bundle` and from the command line with `scanpath-studio export`, giving the same ZIP the app builds from the same choices.
+- A data panel beside the Scanpath plot lists the trial's fixations or word boxes; clicking a row rings it in the figure, and clicking a fixation or word box in the figure selects and scrolls to its row (link: data_panel=Fixations or data_panel=AOIs).
 - Render a figure saved by Share → Settings file or an export bundle with the render command’s --settings option or the Python function figure_from_settings.
 - Replay timestamped raw gaze alone or alongside fixations. Choose the current point, a timed trail or full history, step through individual samples, and carry the display into shared replays and movie exports.
 - A reproducible benchmark compares CSV import results, diagnostics, time and peak memory with PyArrow.

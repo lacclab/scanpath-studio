@@ -12,6 +12,7 @@
 - Replay timestamped raw gaze alone or alongside fixations. Choose the current point, a timed trail or full history, step through individual samples, and carry the display into shared replays and movie exports.
 - A reproducible benchmark compares CSV import results, diagnostics, time and peak memory with PyArrow.
 - Open and edit a right-to-left Hebrew scanpath alongside the English example in the dataset picker.
+- A blank count in the dataset table ("Not counted", "Not applicable", …) now says why on hover.
 
 ### Changed
 

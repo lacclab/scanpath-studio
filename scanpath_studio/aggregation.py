@@ -1359,20 +1359,26 @@ def reader_summary_table(
 
 
 def summary_inputs(
-    words: pd.DataFrame, fixations: pd.DataFrame
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    *,
+    cache_measures: bool = True,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """``(measured words, analysis fixations)`` the derived tables are built
     from: the per-word measures (`data.compute_word_metrics`: the ones the
     words brought, the rest computed) and the fixations assigned to words,
     with runs and saccades. Either is passed through as given when the other
-    table is empty."""
-    from .data import compute_word_metrics
+    table is empty. ``cache_measures=False`` leaves the measures out of
+    `compute_word_metrics`' per-trial cache, for a caller that caches a whole
+    corpus' result itself."""
+    from .data import compute_word_metrics, measured_words
     from .measures import assign_fixations_to_words, enrich_fixations
 
     if fixations.empty or words.empty:
         return words, fixations
+    measure = compute_word_metrics if cache_measures else measured_words
     return (
-        compute_word_metrics(words, fixations),
+        measure(words, fixations),
         enrich_fixations(assign_fixations_to_words(fixations, words)),
     )
 

@@ -9988,47 +9988,40 @@ def _c_word_rate(
     )
 
 
-@st.cache_data(show_spinner=False)
-def _c_cohort_summary(
+@st.cache_data(show_spinner=False, max_entries=8)
+def _c_summary_tables(
     _words: pd.DataFrame, _fix: pd.DataFrame, fwkey: object, ffkey: object
-) -> pd.DataFrame:
-    measured, analysis_fixations = _c_summary_inputs(_words, _fix, fwkey, ffkey)
-    return reader_summary_table(
-        measured,
-        analysis_fixations,
-        trial_summary=_c_trial_summary(_words, _fix, fwkey, ffkey),
-    )
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """``(participant summary, trial summary)`` of a pool, built as the Data
+    page's, the Export bundle's and ``analyze``'s are
+    (`aggregation.summary_inputs`), so a summary has its computed skip and
+    regression rates whether or not the words brought them.
+
+    Only the two tables are kept, a pool's worth of rows each: the measured
+    words and fixations they are built from stay out of every cache
+    (``cache_measures=False``), since a corpus' worth of them per pool would
+    fill memory."""
+    from scanpath_studio.aggregation import summary_inputs
+
+    progress.report()  # A miss: real work, so the gated card may show.
+    del fwkey, ffkey  # the cache's key for the two frames, not read
+    measured, analysis_fixations = summary_inputs(_words, _fix, cache_measures=False)
+    trials = trial_summary_table(measured, analysis_fixations)
+    cohort = reader_summary_table(measured, analysis_fixations, trial_summary=trials)
+    return cohort, trials
 
 
 def _corpus_summary_tables(
     words: pd.DataFrame, fixations: pd.DataFrame, *, key: str
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """``(participant summary, trial summary)`` of a pool, from the words and
-    fixations as loaded (`_c_summary_inputs` derives the rest, so every
-    subtab shares one cache entry), under a card that shows only while a new
-    pool's measures are being worked out."""
+    """`_c_summary_tables` of a pool, from the words and fixations as loaded
+    (so every subtab shares one cache entry), under a card that shows only
+    while a new pool's measures are being worked out."""
     keys = frame_fingerprint(words), frame_fingerprint(fixations)
     with loading.card(
         st.empty(), key=key, title="Summarizing the readings", reveal_on_work=True
     ):
-        return (
-            _c_cohort_summary(words, fixations, *keys),
-            _c_trial_summary(words, fixations, *keys),
-        )
-
-
-@st.cache_data(show_spinner=False, max_entries=2)
-def _c_summary_inputs(
-    _words: pd.DataFrame, _fix: pd.DataFrame, fwkey: object, ffkey: object
-) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """`aggregation.summary_inputs`, cached by the two frames' fingerprints:
-    what the summaries here are built from, as the Data page's, the Export
-    bundle's and ``analyze``'s are, so a summary has its computed skip and
-    regression rates whether or not the words brought them."""
-    from scanpath_studio.aggregation import summary_inputs
-
-    del fwkey, ffkey  # the cache's key for the two frames, not read
-    return summary_inputs(_words, _fix)
+        return _c_summary_tables(words, fixations, *keys)
 
 
 # Per participant's views, each over one participant's rows of the pool.
@@ -10057,13 +10050,6 @@ def _c_landing_positions(_words, _fix, fwkey, ffkey, pid):
 @st.cache_data(show_spinner=False, max_entries=32)
 def _c_participant_rows(_frame, fkey, pid):
     return _frame[_frame["participant_id"].astype(str) == str(pid)]
-
-
-@st.cache_data(show_spinner=False)
-def _c_trial_summary(
-    _words: pd.DataFrame, _fix: pd.DataFrame, fwkey: object, ffkey: object
-) -> pd.DataFrame:
-    return trial_summary_table(*_c_summary_inputs(_words, _fix, fwkey, ffkey))
 
 
 @st.cache_data(show_spinner=False, max_entries=4)
@@ -11626,13 +11612,19 @@ def _render_overview(ctx: CorpusContext) -> None:
     )
 
 
-@st.cache_data(show_spinner="Computing sentence measures…", show_time=True)
+@st.cache_data(
+    show_spinner="Computing sentence measures…", show_time=True, max_entries=4
+)
 def _c_sentence_measures(_words, _fix, fwkey, ffkey):
+    from scanpath_studio.aggregation import summary_inputs
     from scanpath_studio.preprocessing import sentence_measures
 
     # Derived from the fixations, not the supplied word measures — why the
-    # subtab is behind the experimental flag.
-    measured, analysis_fixations = _c_summary_inputs(_words, _fix, fwkey, ffkey)
+    # subtab is behind the experimental flag. The inputs stay out of every
+    # cache, as in `_c_summary_tables`.
+    progress.report()  # A miss: real work.
+    del fwkey, ffkey  # the cache's key for the two frames, not read
+    measured, analysis_fixations = summary_inputs(_words, _fix, cache_measures=False)
     # `summary_inputs` numbers the runs unless it passed a table through.
     return sentence_measures(
         measured,
@@ -13019,7 +13011,7 @@ class _GroupScope:
     n_readers: int
     n_fixations: int
     #: The group's fixations before the app's measures are derived from them,
-    #: which the summary tables derive their own way (`_c_summary_inputs`).
+    #: which the summary tables derive their own way (`_c_summary_tables`).
     fixations_as_loaded: pd.DataFrame
 
     def recipe(self, **choices: Any) -> dict[str, Any]:

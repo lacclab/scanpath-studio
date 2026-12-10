@@ -9354,8 +9354,16 @@ def _preprocess_fixation_stage_cached(
 def _compute_word_metrics_cached(
     _words: pd.DataFrame, _fixations: pd.DataFrame, cache_key
 ) -> pd.DataFrame:
+    return measured_words(_words, _fixations)
+
+
+def measured_words(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.DataFrame:
+    """`compute_word_metrics` without its cache, for a caller that caches
+    the result itself: a whole corpus' words, which the per-trial cache is
+    not sized for."""
     from .measures import compute_per_word_measures
 
+    _words, _fixations = words, fixations
     if _words.empty:
         return _words.copy()
 

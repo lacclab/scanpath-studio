@@ -938,7 +938,7 @@ Attributes:
 - **`raw_gaze`** (`DataFrame | None`) – Its samples, across datasets (one dataset's are raw_gaze). A co-animation does not replay them.
 - **`setup`** (`SetupSnapshot | None`) – Its experimental_setup.SetupSnapshot.
 - **`style`** (`dict[str, object] | None`) – Its style, with the keys compare_scanpaths lists.
-- **`label`** (`str | None`) – Its legend name in a co-animation, when not "Scanpath C" / "Scanpath D". compare_scanpaths takes its names in labels.
+- **`label`** (`str | None`) – Its legend name, when not the default. In compare_scanpaths a name labels gives for its position wins.
 - **`fix_index_range`** (`ComparisonWindow | None`) – Its own (start, end) fixation window. Left out, every fixation is drawn, whatever window A and B have.
 - **`fixation_flags`** (`dict[str, object] | None`) – Its own fixation flags in a co-animation.
 

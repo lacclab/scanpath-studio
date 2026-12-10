@@ -3603,7 +3603,11 @@ Each ID is its own flag, so a colon in a trial ID needs no escaping:
 </tr>
 <tr>
 <td>add scanpaths C and D (up to four in all)</td>
-<td><code>--compare-extra PARTICIPANT:TRIAL</code>, once for C and again for D, from the loaded dataset; a colon inside the participant is written <code>\:</code>. C and D take their colours from <code>--palette</code> and keep every fixation; their own style, label, window and flags are set in Python (<code>CompareScanpath</code>)</td>
+<td><code>--compare-extra PARTICIPANT:TRIAL</code>, once for C and again for D, from the loaded dataset; a colon inside the participant is written <code>\:</code>. C and D take their colours from <code>--palette</code> and keep every fixation; their own style, window and flags are set in Python (<code>CompareScanpath</code>)</td>
+</tr>
+<tr>
+<td>name C and D in the legend</td>
+<td><code>--compare-extra-label LABEL</code>, C's then D's; an empty one keeps that reading's default name</td>
 </tr>
 <tr>
 <td>pick each screen of a multipart trial</td>
@@ -5214,6 +5218,12 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>SCREEN_ID</code></td>
 <td>—</td>
 <td>C's screen in a multipart trial, then D's, in <code>--compare-extra</code>'s order; an empty one, or none, keeps that reading's first screen.</td>
+</tr>
+<tr>
+<td><code>--compare-extra-label</code></td>
+<td><code>LABEL</code></td>
+<td>—</td>
+<td>C's name in the legend, then D's, in <code>--compare-extra</code>'s order; an empty one, or none, keeps that reading's default name.</td>
 </tr>
 <tr>
 <td><code>--compare-layout</code><br><code>--layout</code></td>

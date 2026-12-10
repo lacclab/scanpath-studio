@@ -3138,6 +3138,148 @@ def bulk_export(
         )
 
 
+def _bundle_cite_lines(refs: list[dict[str, Any]], corpus: str | None) -> list[str]:
+    """The README's *Cite* section: the software, then the references the
+    dataset carries, or the corpus's own when it carries none."""
+    if refs:
+        cite_lines = [f"- {software_apa()}"]
+        for ref in refs:
+            role = (
+                "Dataset for the exported trials"
+                if ref["side"] == "A"
+                else "Second dataset in the on-screen comparison"
+            )
+            cite_lines.append(f"- {role}: {dataset_credit.reference_text(ref, 'apa')}")
+        cite_lines.extend(("", "`CITATION.bib` contains the references in BibTeX."))
+    else:
+        cite_lines = _cite_lines(corpus)
+    return cite_lines
+
+
+@dataclass
+class _ReadmeFacts:
+    """What the bundle README's opening sections say, decided before any
+    trial is written."""
+
+    options: ExportOptions
+    combos: pd.DataFrame
+    units: pd.DataFrame
+    cite_lines: list[str]
+    has_annotations: bool
+    #: Each written table's columns, as `columns.json` lists them.
+    written: dict[str, list[dict[str, Any]]]
+    maps: dict[str, ColumnNames]
+    measures_wanted: bool
+    #: The reading measures the dataset brought.
+    brought: list[str]
+
+
+def _bundle_readme_lines(facts: _ReadmeFacts) -> list[str]:
+    """The bundle README's lines up to its reading measures; the writer adds
+    the rest as it learns what the bundle holds."""
+    options, combos, units = facts.options, facts.combos, facts.units
+    written, maps = facts.written, facts.maps
+    measures_wanted, brought = facts.measures_wanted, facts.brought
+    measure_headers = {
+        row["canonical"]: row["column"] for row in written.get("words", [])
+    }
+    return [
+        "# Bulk export",
+        f"Generated: {_local_stamp()}",
+        "",
+        f"Made with: {CITATION['title']}",
+        f"Version: {_package_version()}",
+        f"DOI: https://doi.org/{CITATION['doi']}",
+        "",
+        "## Cite",
+        *facts.cite_lines,
+        "",
+        "## Scope",
+        *_scope_lines(options, combos, units),
+        "",
+        "## Layout",
+        "- `index.csv` lists every file in this bundle (its path, what it is, "
+        "its participant, trial and screen), plus every requested file that "
+        "failed (`status` = `failed`) or was skipped (`skipped`). File types "
+        "you did not request are not listed.",
+        "- `per_trial/<participant>__<trial>/` holds each trial's files, "
+        "unless the File naming pattern put them elsewhere (`index.csv` has "
+        "every path). A file whose name is already taken in the bundle has "
+        "`-2`, `-3` … added to its name.",
+        "- A trial shown on several screens adds `screens/screen-001-<id>/` "
+        "inside its folder.",
+        *(
+            [
+                "- `aggregate/` holds each table once, with all trials in this "
+                "run (*Combine all trials into one file per table*)."
+            ]
+            if options.combine_trials and options.any_table()
+            else (
+                ["- `aggregate/` holds the reader summary across all trials."]
+                if options.include_analysis_family
+                else []
+            )
+        ),
+        *(
+            [
+                "- `annotations.json` holds the favorites, tags and notes on "
+                "these trials; import it on the app's Data Management page → Annotations."
+            ]
+            if facts.has_annotations
+            else []
+        ),
+        "",
+        "## Data dictionary",
+        *(
+            [
+                "Columns keep the names they have in the dataset's files. A "
+                "column Scanpath Studio built, converted or computed has its "
+                "internal name. `columns.json` maps each column below to its "
+                "internal name, for scripts that work across datasets. Columns "
+                "not listed keep their names. Tables the app derives (summaries, "
+                "saccades) use the dataset's names for the ids and the app's "
+                "names for the values they add.",
+                *dictionary_lines(written, maps),
+                *(
+                    ["", "Reading measures in the word tables:"]
+                    if measures_wanted
+                    else []
+                ),
+            ]
+            if any(written.values())
+            else [
+                "Column names (Scanpath Studio's standard names):",
+                "- participant_id, trial_id, text_id, word_id",
+                "- screen_id, screen_index (multipart trials only)",
+                "- x, y, width, height (word bounding boxes in screen px)",
+                "- x, y, duration_ms, timestamp_ms (fixations)",
+            ]
+        ),
+        *(
+            [f"- {measure_headers.get(column, column)}" for column in brought]
+            if brought
+            else ["- (no reading measures; see below)"]
+            if measures_wanted
+            else []
+        ),
+        "",
+        "## Reading measures",
+        "The word tables carry the reading measures that came with the dataset, "
+        "as mapped on the app's Data Management page. Scanpath Studio computes "
+        "none of them.",
+        *(
+            [
+                "",
+                "This dataset has none, so the bundle has no word-measure table. "
+                "To add them, map them in the app on Data Management → Edit "
+                "dataset → Reading measures.",
+            ]
+            if measures_wanted and not brought
+            else []
+        ),
+    ]
+
+
 def write_bundle(
     request: ExportRequest,
     options: ExportOptions,
@@ -3295,119 +3437,22 @@ def write_bundle(
         for table, frame in whole.items()
         if exported[table]
     }
-    measure_headers = {
-        row["canonical"]: row["column"] for row in written.get("words", [])
-    }
 
     corpus = corpus_for(settings.get("data_source") or options.dataset_name)
     refs = settings.get("dataset_references") or []
-    if refs:
-        cite_lines = [f"- {software_apa()}"]
-        for ref in refs:
-            role = (
-                "Dataset for the exported trials"
-                if ref["side"] == "A"
-                else "Second dataset in the on-screen comparison"
-            )
-            cite_lines.append(f"- {role}: {dataset_credit.reference_text(ref, 'apa')}")
-        cite_lines.extend(("", "`CITATION.bib` contains the references in BibTeX."))
-    else:
-        cite_lines = _cite_lines(corpus)
-    readme_lines = [
-        "# Bulk export",
-        f"Generated: {_local_stamp()}",
-        "",
-        f"Made with: {CITATION['title']}",
-        f"Version: {_package_version()}",
-        f"DOI: https://doi.org/{CITATION['doi']}",
-        "",
-        "## Cite",
-        *cite_lines,
-        "",
-        "## Scope",
-        *_scope_lines(options, combos, units),
-        "",
-        "## Layout",
-        "- `index.csv` lists every file in this bundle (its path, what it is, "
-        "its participant, trial and screen), plus every requested file that "
-        "failed (`status` = `failed`) or was skipped (`skipped`). File types "
-        "you did not request are not listed.",
-        "- `per_trial/<participant>__<trial>/` holds each trial's files, "
-        "unless the File naming pattern put them elsewhere (`index.csv` has "
-        "every path). A file whose name is already taken in the bundle has "
-        "`-2`, `-3` … added to its name.",
-        "- A trial shown on several screens adds `screens/screen-001-<id>/` "
-        "inside its folder.",
-        *(
-            [
-                "- `aggregate/` holds each table once, with all trials in this "
-                "run (*Combine all trials into one file per table*)."
-            ]
-            if options.combine_trials and options.any_table()
-            else (
-                ["- `aggregate/` holds the reader summary across all trials."]
-                if options.include_analysis_family
-                else []
-            )
-        ),
-        *(
-            [
-                "- `annotations.json` holds the favorites, tags and notes on "
-                "these trials; import it on the app's Data Management page → Annotations."
-            ]
-            if annotations_kept
-            else []
-        ),
-        "",
-        "## Data dictionary",
-        *(
-            [
-                "Columns keep the names they have in the dataset's files. A "
-                "column Scanpath Studio built, converted or computed has its "
-                "internal name. `columns.json` maps each column below to its "
-                "internal name, for scripts that work across datasets. Columns "
-                "not listed keep their names. Tables the app derives (summaries, "
-                "saccades) use the dataset's names for the ids and the app's "
-                "names for the values they add.",
-                *dictionary_lines(written, maps),
-                *(
-                    ["", "Reading measures in the word tables:"]
-                    if measures_wanted
-                    else []
-                ),
-            ]
-            if any(written.values())
-            else [
-                "Column names (Scanpath Studio's standard names):",
-                "- participant_id, trial_id, text_id, word_id",
-                "- screen_id, screen_index (multipart trials only)",
-                "- x, y, width, height (word bounding boxes in screen px)",
-                "- x, y, duration_ms, timestamp_ms (fixations)",
-            ]
-        ),
-        *(
-            [f"- {measure_headers.get(column, column)}" for column in brought]
-            if brought
-            else ["- (no reading measures; see below)"]
-            if measures_wanted
-            else []
-        ),
-        "",
-        "## Reading measures",
-        "The word tables carry the reading measures that came with the dataset, "
-        "as mapped on the app's Data Management page. Scanpath Studio computes "
-        "none of them.",
-        *(
-            [
-                "",
-                "This dataset has none, so the bundle has no word-measure table. "
-                "To add them, map them in the app on Data Management → Edit "
-                "dataset → Reading measures.",
-            ]
-            if measures_wanted and not brought
-            else []
-        ),
-    ]
+    readme_lines = _bundle_readme_lines(
+        _ReadmeFacts(
+            options=options,
+            combos=combos,
+            units=units,
+            cite_lines=_bundle_cite_lines(refs, corpus),
+            has_annotations=bool(annotations_kept),
+            written=written,
+            maps=maps,
+            measures_wanted=measures_wanted,
+            brought=brought,
+        )
+    )
     csv_dictionary = CsvDictionary()
     readme_path = members.own("README.md")
     _inventory(readme_path, "readme", "written")

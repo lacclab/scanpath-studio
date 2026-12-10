@@ -5747,12 +5747,6 @@
     ],
     "scanpath_studio/export_archive.py": [
       {
-        "rule": "unsound-return",
-        "startColumn": 15,
-        "endColumn": 51,
-        "lineCount": 1
-      },
-      {
         "rule": "missing-union-attribute",
         "startColumn": 8,
         "endColumn": 22,

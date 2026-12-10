@@ -26,9 +26,7 @@ description: "Download Scanpath Studio for Windows, macOS or Linux, install it w
           If SmartScreen warns: More info → Run anyway.
           A [portable ZIP](https://github.com/lacclab/scanpath-studio/releases/latest/download/ScanpathStudio-windows-x86_64.zip) is also available.
         - Linux: extract, then run `./ScanpathStudio/ScanpathStudio`.
-        - To check a download, compare it with the release's `SHA256SUMS-desktop`,
-          or verify its signed build provenance with the GitHub CLI:
-          `gh attestation verify <file> --repo lacclab/scanpath-studio`.
+        - Each release lists its downloads' checksums in `SHA256SUMS-desktop`.
 
         [All downloads](https://github.com/lacclab/scanpath-studio/releases/latest)
 

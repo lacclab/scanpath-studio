@@ -7957,7 +7957,7 @@ subset), or <code>"comparison"</code> for
 </tr>
 <tr>
 <td>Single plot, Compare</td>
-<td><code>show_heatmap</code>, <code>heatmap_metric</code>, <code>heatmap_colorscale</code>, <code>heatmap_norm</code>, <code>heatmap_range</code>, <code>heatmap_opacity</code>, <code>show_heatmap_colorbar</code>, <code>heatmap_colorbar_orientation</code>, <code>heatmap_colorbar_length</code>, <code>heatmap_colorbar_thickness</code>, <code>heatmap_colorbar_tickangle</code>, <code>heatmap_colorbar_tickfont_size</code>, <code>saccade_classes</code>, <code>x_field</code>, <code>y_field</code>, <code>reverse_x_axis</code>, <code>reverse_y_axis</code>, <code>illustration_reasons</code></td>
+<td><code>saccade_source</code>, <code>show_heatmap</code>, <code>heatmap_metric</code>, <code>heatmap_colorscale</code>, <code>heatmap_norm</code>, <code>heatmap_range</code>, <code>heatmap_opacity</code>, <code>show_heatmap_colorbar</code>, <code>heatmap_colorbar_orientation</code>, <code>heatmap_colorbar_length</code>, <code>heatmap_colorbar_thickness</code>, <code>heatmap_colorbar_tickangle</code>, <code>heatmap_colorbar_tickfont_size</code>, <code>saccade_classes</code>, <code>x_field</code>, <code>y_field</code>, <code>reverse_x_axis</code>, <code>reverse_y_axis</code>, <code>illustration_reasons</code></td>
 </tr>
 <tr>
 <td>Single replay, Compare + Animate</td>
@@ -8172,6 +8172,11 @@ subset), or <code>"comparison"</code> for
 <td><code>saccade_render_mode</code><br><code>--saccade-render-mode</code></td>
 <td><code>'Straight'</code></td>
 <td>Draw saccades as straight segments or upward arcs. One of <code>'Straight'</code>, <code>'Arc'</code>.<br><em>Single plot.</em></td>
+</tr>
+<tr>
+<td><code>saccade_source</code><br><code>--saccade-source</code></td>
+<td><code>'Derived'</code></td>
+<td>Draw each saccade between consecutive fixations (Derived, the default), or the tracker's recorded saccades, from their recorded start to end point, when the fixations carry them (Recorded). One of <code>'Derived'</code>, <code>'Recorded'</code>.<br><em>Single plot, Compare.</em></td>
 </tr>
 <tr>
 <td><code>saccade_color_mode</code><br><code>--saccade-color-mode</code></td>

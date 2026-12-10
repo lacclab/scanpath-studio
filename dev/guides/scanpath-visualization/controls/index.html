@@ -3230,6 +3230,10 @@ saved:</p>
 <td>Set the saccade line and arrow opacity. Lower it to bring the fixations forward.</td>
 </tr>
 <tr>
+<td><strong>Source</strong></td>
+<td>Shown when the fixations carry the tracker's recorded saccades (EyeLink Data Viewer's <code>NEXT_SAC_START_X</code> / <code>_Y</code>, <code>NEXT_SAC_END_X</code> / <code>_Y</code> columns). <strong>Derived</strong>, the default, draws each saccade from one fixation to the next. <strong>Recorded</strong> draws the tracker's own saccades, from their recorded start to their recorded end point, in the type of the fixation they leave; a reading without recorded saccades keeps the derived ones. Link: <code>saccade_source=Recorded</code>; command line: <code>--saccade-source recorded</code>; Python: <code>saccade_source="Recorded"</code>.</td>
+</tr>
+<tr>
 <td><strong>Line and arrow appearance</strong> → <strong>Shape</strong></td>
 <td>Choose the saccade shape. <strong>Straight</strong> draws lines. <strong>Arc</strong> draws arcs over the text, a schematic labeled <em>Illustration</em>.</td>
 </tr>

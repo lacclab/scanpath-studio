@@ -235,6 +235,8 @@ scanpath-studio render --words ia.csv --fixations fix.csv \
 
 A mapping replaces auto-detection for that table, so it has to name every required field, not only the one that failed. It is the same dict `load_scanpath_data(word_schema=…, fix_schema=…)` takes in Python. A second dataset's tables in a comparison take theirs as `--compare-word-schema`, `--compare-fix-schema` and `--compare-raw-gaze-schema`.
 
+A time column whose header does not name its unit can declare it in the mapping, beside the column: `"duration": "dur", "duration_unit": "s"` reads `dur` as seconds. The units are `ms`, `s`, `us` and `ns`, for `duration`, `timestamp` and `screen_timestamp` (`timestamp` on raw gaze). Without one, the header's unit (`dur [s]`) or milliseconds is used.
+
 ## render flags
 
 Every `render` flag, generated from the command's parser, with the defaults and help that `--help` prints. The figure flags are grouped like the [figure options](https://lacclab.github.io/scanpath-studio/dev/api/#figure-options) they set.

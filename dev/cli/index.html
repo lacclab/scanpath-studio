@@ -3792,6 +3792,11 @@ required field, not only the one that failed. It is the same dict
 <code>load_scanpath_data(word_schema=…, fix_schema=…)</code> takes in Python. A second
 dataset's tables in a comparison take theirs as <code>--compare-word-schema</code>,
 <code>--compare-fix-schema</code> and <code>--compare-raw-gaze-schema</code>.</p>
+<p>A time column whose header does not name its unit can declare it in the
+mapping, beside the column: <code>"duration": "dur", "duration_unit": "s"</code> reads
+<code>dur</code> as seconds. The units are <code>ms</code>, <code>s</code>, <code>us</code> and <code>ns</code>, for <code>duration</code>,
+<code>timestamp</code> and <code>screen_timestamp</code> (<code>timestamp</code> on raw gaze). Without one, the
+header's unit (<code>dur [s]</code>) or milliseconds is used.</p>
 <h2 id="render-flags">render flags<a class="headerlink" href="#render-flags" title="Permanent link">&para;</a></h2>
 <p>Every <code>render</code> flag, generated from the command's parser, with the defaults
 and help that <code>--help</code> prints. The figure flags are grouped like the

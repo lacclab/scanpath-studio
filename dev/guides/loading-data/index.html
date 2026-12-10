@@ -2782,7 +2782,7 @@ the Arabic word on the second line.</p>
 <tbody>
 <tr>
 <td>Fixations</td>
-<td>One row per fixation: trial ID, duration, and x/y or a word ID</td>
+<td>One row per fixation: trial ID, x/y or a word ID, and optionally a duration</td>
 </tr>
 <tr>
 <td>Words (interest areas)</td>
@@ -2815,7 +2815,19 @@ metadata field.</p>
 <li>CSV, TSV, TXT, Parquet, Feather, Excel, or a ZIP of these files</li>
 <li>Positions in pixels</li>
 <li>Times in milliseconds. A time column whose header names its unit, such as
-  <code>[s]</code>, <code>[μs]</code> or <code>[ns]</code>, is converted.</li>
+  <code>[s]</code>, <code>[μs]</code> or <code>[ns]</code>, is converted. For a column whose header doesn't,
+  pick its unit in the box under the column on the import screen, such as
+  <strong>In seconds</strong>. The unit is saved with the dataset.</li>
+<li>Fixations without durations, such as a model's predicted scanpath: leave
+  <strong>Duration (ms)</strong> empty. Fixations then draw at one size, the heatmap counts
+  fixations, and the replay gives each fixation 250 ms. Duration measures are
+  left empty, while counts, skips, regressions and landing positions are
+  still computed.</li>
+<li>Fixations with a word ID and no x/y are drawn at the center of their word.
+  To place each one where it landed in the word, map <strong>Landing letter</strong> (1 is
+  the word's first letter) or <strong>Landing offset (px)</strong> (from the word box's
+  left edge). A blank or out-of-word value uses the center, and the import
+  says how many did.</li>
 <li>Word boxes as <code>x/y/width/height</code> or EyeLink's <code>IA_LEFT/RIGHT/TOP/BOTTOM</code></li>
 <li>Word IDs as numbers, or as text such as <code>w1</code>. Text IDs must match exactly in
   the Fixations and Words tables. With text IDs, the order of the rows in the

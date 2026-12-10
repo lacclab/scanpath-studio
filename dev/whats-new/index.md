@@ -12,6 +12,9 @@
 - Render a figure saved by Share → Settings file or an export bundle with the render command’s --settings option or the Python function figure_from_settings.
 - Replay timestamped raw gaze alone or alongside fixations. Choose the current point, a timed trail or full history, step through individual samples, and carry the display into shared replays and movie exports.
 - A reproducible benchmark compares CSV import results, diagnostics, time and peak memory with PyArrow.
+- Fixations placed by Word ID without x/y can now be drawn where they landed in the word: map a Landing letter (1 = the word's first letter) or a Landing offset in pixels, and each fixation sits over that letter or offset instead of the box center.
+- A time column's unit can now be declared on the mapping (seconds, milliseconds, microseconds or nanoseconds), so a duration or timestamp column whose header doesn't name its unit is read correctly; it is the unit box under the column on the import screen, and duration_unit / timestamp_unit in a mapping for the API and render.
+- A fixation table without a Duration column, such as a model's predicted scanpath, now loads: its fixations draw at one size, the heatmap counts them, the replay gives each 250 ms, and duration measures are left empty instead of 0 ms.
 - Open and edit a right-to-left Hebrew scanpath alongside the English example in the dataset picker.
 - A blank count in the dataset table ("Not counted", "Not applicable", …) now says why on hover.
 - The Debug panel's log download now records the app's version and commit, how it was installed, the Python, platform and main library versions, and the size of each added dataset's words, fixations and raw-gaze tables, so a bug report says what ran.

@@ -102,7 +102,6 @@ def fixations_drawn(page: Page) -> int:
     return int(handle.json_value())
 
 
-
 def main(argv: list[str] | None = None) -> int:
     """Wait for the deploy, check it draws; see the module docstring."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])

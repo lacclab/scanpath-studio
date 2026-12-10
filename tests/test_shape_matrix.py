@@ -266,6 +266,26 @@ def _composite_trial_id() -> Shape:
     )
 
 
+def _no_durations() -> Shape:
+    """A predicted scanpath: positions and an order, no fixation durations.
+    Every fixation draws, and the reader's dwell comes from the Words table."""
+    standard = _standard()
+    fixations = standard.fixations.drop(
+        columns=[c for c in standard.fixations if "DURATION" in c.upper()]
+    )
+    fixations = fixations[
+        [*_READING, "CURRENT_FIX_INDEX", "CURRENT_FIX_X", "CURRENT_FIX_Y"]
+    ]
+    return Shape(
+        standard.words,
+        fixations,
+        readings=standard.readings,
+        figures=2,
+        dwell="IA_DWELL_TIME",
+        reading_columns=tuple(_READING),
+    )
+
+
 SHAPES = {
     "standard": _standard,
     "raw gaze only": _raw_gaze_only,
@@ -273,6 +293,7 @@ SHAPES = {
     "multipart": _multipart,
     "text word ids": _text_word_ids,
     "composite trial id": _composite_trial_id,
+    "no durations": _no_durations,
 }
 
 

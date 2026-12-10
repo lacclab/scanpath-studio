@@ -963,6 +963,7 @@ _LAYER_OPTIONS = {
         "show_saccade_arrows",
         # The arcs bend the saccade lines, and nothing else.
         "saccade_render_mode",
+        "saccade_source",
         "saccade_arrow_size",
     ),
     # The snap moves the fixations, and only while they are drawn; the

@@ -74,6 +74,8 @@ from .column_names import ColumnNames  # noqa: E402
 from .constants import (  # noqa: E402
     DEFAULT_STIMULUS_IMAGE_PATTERN,
     EXPERIMENTAL_ENV_VAR,
+    RECORDED_SACCADE_ENDS,
+    carries_recorded_saccades,
     computed_measures_enabled,
     data_checks_enabled,
     drift_correction_enabled,
@@ -84,7 +86,13 @@ from .corpus_figures import (  # noqa: E402
     make_distribution_figure,
     make_word_profile_figure,
 )
-from .data_fields import ALTERNATIVES, FIELD, TableKind  # noqa: E402
+from .data_fields import (  # noqa: E402
+    ALTERNATIVES,
+    FIELD,
+    UNIT_KEYS,
+    TableKind,
+    column_fields,
+)
 from .data_fields import FIELDS as DATA_FIELDS  # noqa: E402
 from .data_fields import Field as DataField  # noqa: E402
 from .experimental_setup import Provenance, SetupSnapshot  # noqa: E402
@@ -415,7 +423,7 @@ def _schema_columns(schema: dict) -> list[tuple[str, str]]:
     Multi-column (composite) mappings — the trial / participant / text id may be
     a list, see :func:`data.trial_id_series` — expand to one pair per column."""
     pairs: list = []
-    for key, value in schema.items():
+    for key, value in column_fields(schema).items():
         if value is None:
             continue
         if isinstance(value, (list, tuple, set)):
@@ -459,7 +467,8 @@ def _check_mapped_columns(kind: str, frame: pd.DataFrame, schema: dict) -> None:
 
 def _known_schema_keys(kind: str) -> set:
     """Every key a ``kind`` column mapping can set."""
-    return {f.key for f in DATA_FIELDS[TableKind(kind)]} | {"block"}
+    table = TableKind(kind)
+    return {f.key for f in DATA_FIELDS[table]} | {"block"} | UNIT_KEYS[table]
 
 
 def _unknown_schema_keys(kind: str, schema: dict) -> list:
@@ -2628,6 +2637,26 @@ def _apply_drift_correction(
     return corrected
 
 
+def _check_recorded_saccades(settings: FigureSettings, fixations: pd.DataFrame) -> None:
+    """Warn that ``saccade_source="Recorded"`` draws the derived saccades on
+    screen axes for fixations that carry no recorded ones, as the app does
+    without a word for a link opened on such a dataset."""
+    if (
+        settings.saccade_source != "Recorded"
+        or not settings.show_saccades
+        or (settings.x_field, settings.y_field) != ("x", "y")
+        or carries_recorded_saccades(fixations)
+    ):
+        return
+    warnings.warn(
+        'saccade_source="Recorded": these fixations carry no recorded saccades '
+        f"(values in {', '.join(RECORDED_SACCADE_ENDS)}, or Data Viewer's "
+        "NEXT_SAC_START_X / _Y and NEXT_SAC_END_X / _Y), so the saccades are "
+        "drawn between consecutive fixations.",
+        stacklevel=3,
+    )
+
+
 def _check_canvas_size(canvas_size) -> None:
     """Require a ``(width, height)`` pair: a string such as ``"1920x1080"`` would
     be read character by character into a 1 x 9 px canvas and draw an empty
@@ -3069,6 +3098,8 @@ def plot_scanpath(
         # colour in every trial drawn from these frames, as in the app.
         color_categories=category_vocabulary(settings.get("color_by"), fixations),
     )
+    if "saccade_source" in figure_overrides:
+        _check_recorded_saccades(render_settings, trial_fixations)
     fig = make_scanpath_figure(
         trial_words,
         trial_fixations,
@@ -6322,7 +6353,7 @@ def _condition_fields(frames: dict, schemas: dict) -> list[str]:
         str(column)
         for schema in schemas.values()
         if schema
-        for value in schema.values()
+        for value in column_fields(schema).values()
         if value
         for column in (value if isinstance(value, (list, tuple)) else [value])
     }

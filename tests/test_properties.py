@@ -29,6 +29,7 @@ from hypothesis import strategies as st
 from scanpath_studio import (
     aggregation,
     analysis_recipe,
+    api,
     authoring,
     cohort_audit,
     controls,
@@ -2470,15 +2471,15 @@ _MAPPED_TO = st.one_of(st.none(), st.just(""), st.text(min_size=1, max_size=5))
 
 @given(table=st.sampled_from(list(TableKind)), pick=st.data())
 def test_a_mapping_is_blocked_by_exactly_what_it_lacks(table, pick):
-    """Words need a trial, a word ID and one whole box; fixations a trial, a
-    duration, and X and Y or a word ID; raw gaze a trial, X and Y. Each blocker
+    """Words need a trial, a word ID and one whole box; fixations a trial, and
+    X and Y or a word ID; raw gaze a trial, X and Y. Each blocker
     names only controls still unmapped."""
     keys = [f.key for f in FIELDS[table]]
     schema = pick.draw(st.dictionaries(st.sampled_from(keys), _MAPPED_TO))
     have = {key for key, column in schema.items() if column}
     required = {
         TableKind.WORDS: (("trial", "Trial ID"), ("word_id", "Word ID")),
-        TableKind.FIXATIONS: (("trial", "Trial ID"), ("duration", "Duration")),
+        TableKind.FIXATIONS: (("trial", "Trial ID"),),
         TableKind.RAW_GAZE: (("trial", "Trial ID"), ("x", "X"), ("y", "Y")),
     }[table]
     expected = [f"missing {name}" for key, name in required if key not in have]
@@ -3302,6 +3303,56 @@ def test_a_fingerprint_names_exactly_one_content(frame, draw):
     assert frame_fingerprint(relabelled) != key
 
 
+@given(st.sampled_from(["ms", "s", "us", "ns"]), st.text(max_size=12))
+def test_a_declared_time_unit_wins_over_any_header(unit, header):
+    """Whatever a time column's header says, a declared unit is the one read."""
+    from scanpath_studio.data import time_unit_ms
+
+    expected = {"ms": 1.0, "s": 1000.0, "us": 1e-3, "ns": 1e-6}[unit]
+    assert time_unit_ms(header, unit) == expected
+
+
+@given(
+    letters=st.integers(min_value=1, max_value=12),
+    advance=st.floats(min_value=4.0, max_value=30.0),
+    tiling=st.booleans(),
+    rtl=st.booleans(),
+    data=st.data(),
+)
+def test_a_landing_letter_is_read_back_by_the_landing_measure(
+    letters, advance, tiling, rtl, data
+):
+    """A fixation placed over letter n of its word, by Word ID alone, reads
+    landing position n + 0.5 (the letter's centre) — glyph-tight or tiling,
+    left to right or right to left."""
+    from scanpath_studio import api, measures
+
+    n = data.draw(st.integers(min_value=1, max_value=letters))
+    char = "ש" if rtl else "a"
+    text = [char * letters, char * 3]
+    width = [(letters + tiling) * advance, (3 + tiling) * advance]
+    words = pd.DataFrame(
+        {
+            "participant_id": "p",
+            "trial_id": "t",
+            "word_id": [1, 2],
+            "text": text,
+            "x": [0.0, width[0]],
+            "y": 0.0,
+            "width": width,
+            "height": 20.0,
+        }
+    )
+    fixations = pd.DataFrame(
+        {"participant_id": "p", "trial_id": "t", "word_id": [1], "landing_letter": [n]}
+    )
+    w, f = api.load_scanpath_data(words, fixations, names="canonical")
+    # The measure reads the direction the load gave the words.
+    base = w[[c for c in [*words.columns, "right_to_left"] if c in w.columns]]
+    out = measures.compute_per_word_measures(f, base).set_index("word_id")
+    assert out.loc[1, "initial_landing_position"] == pytest.approx(n + 0.5)
+
+
 @given(
     st.lists(
         st.one_of(
@@ -3329,3 +3380,76 @@ def test_a_declared_font_weight_is_always_one_plotly_draws(values):
         mode="text", text=[""] * len(values), textfont={"weight": weights}
     )
     assert list(trace.textfont.weight) == weights
+
+
+_POSITION = st.floats(min_value=0, max_value=1000, allow_nan=False, width=32)
+
+
+@settings(max_examples=25, suppress_health_check=[HealthCheck.too_slow], deadline=None)
+@given(
+    st.lists(st.tuples(_POSITION, _POSITION), min_size=2, max_size=8),
+    st.booleans(),
+    st.sampled_from(["Straight", "Arc"]),
+)
+def test_recorded_saccades_between_the_fixations_draw_the_derived_lines(
+    points, snap, shape
+):
+    """When each recorded saccade runs exactly from its fixation to the next,
+    "Recorded" draws the lines "Derived" does, under Snap to line and in
+    either shape: the two sources differ only in where the data says the
+    saccades went."""
+    xs, ys = (list(axis) for axis in zip(*points, strict=True))
+    n = len(points)
+    fixations = pd.DataFrame(
+        {
+            "participant_id": "p",
+            "trial_id": "t",
+            "fixation_id": range(1, n + 1),
+            "x": xs,
+            "y": ys,
+            "duration_ms": 200,
+            "timestamp_ms": [300 * i for i in range(n)],
+            "next_saccade_start_x": xs,
+            "next_saccade_start_y": ys,
+            "next_saccade_end_x": [*xs[1:], np.nan],
+            "next_saccade_end_y": [*ys[1:], np.nan],
+        }
+    )
+    words = pd.DataFrame(
+        {
+            "participant_id": "p",
+            "trial_id": "t",
+            "word_id": [1, 2],
+            "text": ["a", "b"],
+            "x": [0, 500],
+            "y": [0, 500],
+            "width": [500, 500],
+            "height": [500, 500],
+        }
+    )
+    words, fixations = api.load_scanpath_data(words, fixations)
+    options = dict(
+        fixation_snap_to_line=snap,
+        saccade_render_mode=shape,
+        saccade_color_mode="By type",
+        show_saccade_arrows=False,
+    )
+
+    def lines(source: str) -> dict:
+        fig = api.plot_scanpath(
+            words, fixations, "p", "t", saccade_source=source, **options
+        )
+        return {
+            trace.name: (list(trace.x), list(trace.y))
+            for trace in fig.data
+            if trace.mode == "lines"
+        }
+
+    derived, recorded = lines("Derived"), lines("Recorded")
+    assert derived.keys() == recorded.keys()
+    for name, (x, y) in derived.items():
+        np.testing.assert_allclose(
+            np.array(recorded[name], dtype=float),
+            np.array((x, y), dtype=float),
+            atol=1e-6,
+        )

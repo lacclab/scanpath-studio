@@ -1355,7 +1355,7 @@ _PLAIN_SECTIONS = {
     "merge_distance_chars=preproc_merge_distance_chars",
     "coloring": "heatmap_style heatmap_sigma_auto heatmap_sigma_px heatmap_norm "
     "heatmap_metric show_fixation_colorbar show_heatmap_colorbar saccade_color "
-    "saccade_style saccade_width saccade_opacity saccade_render_mode "
+    "saccade_style saccade_width saccade_opacity saccade_render_mode saccade_source "
     "fixation_snap_to_line fixation_snap_position saccade_color_mode "
     "saccade_type_legend show_color_legend show_highlight_legend fixation_symbol "
     "fixation_color hollow_fixations fixation_opacity stimulus_image_opacity "

@@ -785,15 +785,7 @@ def pattern_fields(
         dataset_name=dataset_name,
         n_fixations=len(trial_fixations),
         n_words=len(trial_words),
-        reading_time_s=round(
-            float(
-                pd.to_numeric(trial_fixations.get("duration_ms"), errors="coerce").sum()
-            )
-            / 1000.0,
-            1,
-        )
-        if "duration_ms" in getattr(trial_fixations, "columns", [])
-        else 0.0,
+        reading_time_s=_reading_time_s(trial_fixations),
         settings=_settings_summary(settings),
     )
     fields.setdefault("text_id", trial)
@@ -808,6 +800,15 @@ def pattern_fields(
         for canonical, header in column_names.export_headers(named).items():
             fields.setdefault(header, fields[canonical])
     return fields
+
+
+def _reading_time_s(fixations: pd.DataFrame | None) -> float | str:
+    """The reading's summed fixation time in seconds for a file name, or ""
+    when its fixations have no durations (never a made-up 0.0)."""
+    if fixations is None or "duration_ms" not in fixations.columns:
+        return 0.0
+    total = pd.to_numeric(fixations["duration_ms"], errors="coerce").sum(min_count=1)
+    return "" if pd.isna(total) else round(float(total) / 1000.0, 1)
 
 
 def reading_label(

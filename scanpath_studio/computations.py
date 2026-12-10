@@ -156,7 +156,12 @@ REGISTER: tuple[Computation, ...] = (
         code="scanpath_studio/data.py:normalize",
         output="participant_id, trial_id, x, y, duration_ms, timestamp_ms, …",
         grouping="(participant_id, trial_id[, screen_id])",
-        missing="Rows with no coordinates survive when a word/AoI id is mapped.",
+        missing=(
+            "Rows with no coordinates survive when a word/AoI id is mapped. With "
+            "no Duration mapped every `duration_ms` is missing (not 0), and every "
+            "time measure of that reading with it; a blank cell in a mapped "
+            "Duration reads as 0 ms and is flagged."
+        ),
         tiers="C, D",
         status=STATUS_PARTIAL,
         consumers=(_UI, _API, _CLI, _EXPORT),
@@ -254,12 +259,22 @@ REGISTER: tuple[Computation, ...] = (
         id="norm.aoi_center_placement",
         name="AoI-only fixation placement",
         category=CATEGORY_NORMALIZATION,
-        summary="Place a fixation with no x/y at its word box's center.",
-        formula="x = word.x + width/2 · y = word.y + height/2.",
+        summary=(
+            "Place a fixation with no x/y in its word box: at a mapped landing "
+            "letter or offset, else at the center."
+        ),
+        formula=(
+            "y = word.y + height/2. x = word.x + width/2; with a landing letter n "
+            "(1 = first letter), the centre of letter n on the word's glyph run "
+            "(`word_glyph_span`), counted from the right on an RTL word: "
+            "start + (n − ½)·advance; with a landing offset d px, word.x + d."
+        ),
         code="scanpath_studio/data.py:harmonize_frames",
         unit="px",
         precedence="Only when x/y are absent; recorded coordinates always win.",
         missing=(
+            "A landing letter outside 1..len(text), an offset outside the box, or a "
+            "blank one ⇒ the center, counted in a load warning. "
             "No matching word box, or no word id (blank, or a text id that names "
             "no word) ⇒ the fixation keeps no coordinates — a missing id never "
             "matches a box with none. No x/y, text Word IDs involved "
@@ -269,7 +284,11 @@ REGISTER: tuple[Computation, ...] = (
         tiers="A, C",
         status=STATUS_VERIFIED,
         consumers=(_UI, _API, _CLI),
-        tests=("tests/test_data.py", "tests/test_text_word_ids.py"),
+        tests=(
+            "tests/test_data.py",
+            "tests/test_text_word_ids.py",
+            "tests/test_within_word_placement.py",
+        ),
     ),
     Computation(
         id="norm.text_word_ids",
@@ -881,7 +900,10 @@ REGISTER: tuple[Computation, ...] = (
         summary="One row per saccade, with amplitude, angle and class.",
         formula=(
             "Consecutive fixation pairs within a trial; amplitude in px, and in "
-            "degrees only when `pixels_per_degree` is supplied."
+            "degrees only when `pixels_per_degree` is supplied. When the fixations "
+            "carry the tracker's recorded saccades (`next_saccade_*`), each row "
+            "also holds the one leaving its first fixation as `recorded_*`, "
+            "copied as recorded."
         ),
         code="scanpath_studio/preprocessing.py:saccade_table",
         output="Saccades table",

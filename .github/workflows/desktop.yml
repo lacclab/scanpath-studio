@@ -415,11 +415,27 @@ jobs:
           cat SHA256SUMS-desktop-* | sort -k2 > SHA256SUMS-desktop
           rm SHA256SUMS-desktop-*
           sha256sum -c SHA256SUMS-desktop
+          # The sums list exactly the archives downloaded: one missing from
+          # either side would go out unattested, or be attested but absent.
+          listed="$(cut -c67- SHA256SUMS-desktop | sort)"
+          present="$(printf '%s\n' ScanpathStudio-* | sort)"
+          if [ "$listed" != "$present" ]; then
+            echo "::error::SHA256SUMS-desktop does not list exactly the downloaded archives"
+            diff <(echo "$listed") <(echo "$present") || true
+            exit 1
+          fi
 
       - name: Attest the archives' build provenance
         uses: actions/attest@v4
         with:
           subject-checksums: SHA256SUMS-desktop
+
+      - name: Attest the sums and manifests too
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            SHA256SUMS-desktop
+            build-manifest-desktop-*.json
 
       - name: Create release if missing and upload
         env:
@@ -440,12 +456,17 @@ jobs:
           # missing pattern here drops an asset from the release silently —
           # `if-no-files-found` guards the artifact upload, not this loop.
           shopt -s nullglob
-          assets=(ScanpathStudio-*.tar.gz ScanpathStudio-*.zip ScanpathStudio-*.dmg ScanpathStudio-*-setup.exe
-            SHA256SUMS-desktop build-manifest-desktop-*.json)
-          if ! compgen -G "ScanpathStudio-*" >/dev/null; then
-            echo "::error::no ScanpathStudio-* archives were downloaded"
+          archives=(ScanpathStudio-*.tar.gz ScanpathStudio-*.zip ScanpathStudio-*.dmg ScanpathStudio-*-setup.exe)
+          if [ ${#archives[@]} -ne 4 ]; then
+            echo "::error::expected 4 desktop archives, got ${#archives[@]}: ${archives[*]}"
             exit 1
           fi
+          manifests=(build-manifest-desktop-*.json)
+          if [ ${#manifests[@]} -ne 3 ]; then
+            echo "::error::expected 3 build manifests, got ${#manifests[@]}"
+            exit 1
+          fi
+          assets=("${archives[@]}" SHA256SUMS-desktop "${manifests[@]}")
           for f in "${assets[@]}"; do
             ok=""
             for attempt in 1 2 3; do

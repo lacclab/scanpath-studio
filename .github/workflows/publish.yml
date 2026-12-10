@@ -99,7 +99,9 @@ jobs:
       - name: Attest the distributions' build provenance
         uses: actions/attest@v4
         with:
-          subject-path: dist/*
+          subject-path: |
+            dist/*
+            provenance/*
 
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1

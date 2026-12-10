@@ -191,7 +191,14 @@ def test_the_mapping_form_declares_a_unit_under_a_time_column():
     assert "0.12 → 120 ms" in captions
 
 
-def test_an_edit_restates_a_declared_unit_in_the_files_names():
+@pytest.mark.parametrize(
+    "unit_entry",
+    [{}, {"duration_unit": None}],
+    ids=["no unit key", "blank unit key, as the editor builds it"],
+)
+def test_an_edit_restates_a_declared_unit_in_the_files_names(
+    unit_entry: dict[str, str | None],
+) -> None:
     """✏️ Edit dataset maps the stored frame's ``duration_ms``, already in ms;
     Share → Code restates it as the file's ``dur``, so it must say seconds."""
     from scanpath_studio.column_names import source_schema
@@ -202,7 +209,9 @@ def test_an_edit_restates_a_declared_unit_in_the_files_names():
         TableKind.FIXATIONS, FIXATIONS, SCHEMA | {"duration_unit": "s"}
     )
     restated, _unresolved = source_schema(
-        {"trial": "trial_id", "x": "x", "y": "y", "duration": "duration_ms"}, names
+        {"trial": "trial_id", "x": "x", "y": "y", "duration": "duration_ms"}
+        | unit_entry,
+        names,
     )
     assert restated["duration"] == "dur"
     assert restated["duration_unit"] == "s"
@@ -241,3 +250,31 @@ def test_a_saved_unit_seeds_the_box_and_clearing_it_returns_none():
     unit.select_index(0).run(timeout=30)
     assert not at.exception, at.exception
     assert at.session_state["_m"]["duration_unit"] is None
+
+
+def _grown_frame_app() -> None:
+    import pandas as pd
+    import streamlit as st
+
+    from scanpath_studio.controls import (
+        FIX_FIELD_SPECS,
+        forget_mapping_for_other_table,
+    )
+
+    df = pd.DataFrame({"trial": [1], "x": [1.0], "y": [1.0], "dur": [0.1]})
+    forget_mapping_for_other_table(df, "col_map_fix", FIX_FIELD_SPECS, dataset="d")
+    st.session_state["col_map_fix_duration"] = "dur"
+    st.session_state["col_map_fix_duration_unit"] = "s"
+    grown = df.assign(file_part_1="a")
+    forget_mapping_for_other_table(grown, "col_map_fix", FIX_FIELD_SPECS, dataset="d")
+
+
+def test_a_declared_unit_survives_the_table_gaining_a_column() -> None:
+    """A unit names no column, so it is kept for as long as its column is."""
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_function(_grown_frame_app)
+    at.run(timeout=60)
+    assert not at.exception
+    assert at.session_state["col_map_fix_duration"] == "dur"
+    assert at.session_state["col_map_fix_duration_unit"] == "s"

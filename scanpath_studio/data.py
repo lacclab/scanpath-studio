@@ -5788,7 +5788,12 @@ def fill_fixation_xy_from_words(
     fill = (missing & fixations[keys].notna().all(axis=1)).to_numpy()
     if not fill.any():
         return fixations
-    from .measures import word_box_bounds, word_char_counts, word_glyph_span
+    from .measures import (
+        word_box_bounds,
+        word_char_advance,
+        word_char_counts,
+        word_glyph_span,
+    )
 
     # The interest area's own centre, which is inside the box the
     # assignment will then test it against.
@@ -5798,15 +5803,18 @@ def fill_fixation_xy_from_words(
     centers["_word_cy"] = (y0 + y1) / 2.0
     centers["_word_x0"] = x0
     centers["_word_x1"] = x1
-    start, run = word_glyph_span(words)
-    centers["_glyph_start"] = start
-    centers["_glyph_run"] = run
-    centers["_letters"] = word_char_counts(words) if "text" in words.columns else np.nan
-    centers["_rtl"] = (
-        words["right_to_left"].fillna(False).astype(bool).to_numpy()
-        if "right_to_left" in words.columns
-        else False
-    )
+    centers["_word_y0"] = y0
+    centers["_word_y1"] = y1
+    if LANDING_LETTER in fixations.columns and "text" in words.columns:
+        letters = word_char_counts(words)
+        centers["_glyph_start"] = word_glyph_span(words)[0]
+        centers["_advance"] = word_char_advance(words, chars=letters)
+        centers["_letters"] = letters
+        centers["_rtl"] = (
+            words["right_to_left"].fillna(False).astype(bool).to_numpy()
+            if "right_to_left" in words.columns
+            else False
+        )
     centers = centers.dropna(subset=keys).drop_duplicates(keys)
     merged = fixations[keys].merge(centers, on=keys, how="left")
     x = merged["_word_cx"].to_numpy(dtype=float)
@@ -5851,12 +5859,17 @@ def _within_word_x(
     (``measures.word_glyph_span``), counted from the right on an RTL word; an
     offset is read from the box's left edge. With both mapped, the letter is
     used."""
+    from .measures import word_box_contains
+
     if LANDING_LETTER in fixations.columns:
         letter = pd.to_numeric(fixations[LANDING_LETTER], errors="coerce").to_numpy(
             dtype=float
         )
+        if "_letters" not in boxes.columns:
+            # Words without their text have no letters to count.
+            return np.full(len(boxes), np.nan), np.ones(len(boxes), dtype=bool)
         letters = boxes["_letters"].to_numpy(dtype=float)
-        advance = boxes["_glyph_run"].to_numpy(dtype=float) / letters
+        advance = boxes["_advance"].to_numpy(dtype=float)
         start = boxes["_glyph_start"].to_numpy(dtype=float)
         rtl = boxes["_rtl"].fillna(False).to_numpy(dtype=bool)
         into = (letter - 0.5) * advance
@@ -5866,11 +5879,12 @@ def _within_word_x(
         offset = pd.to_numeric(fixations[LANDING_OFFSET], errors="coerce").to_numpy(
             dtype=float
         )
-        x0 = boxes["_word_x0"].to_numpy(dtype=float)
-        x1 = boxes["_word_x1"].to_numpy(dtype=float)
+        x0, y0, x1, y1, cy = (
+            boxes[c].to_numpy(dtype=float)
+            for c in ("_word_x0", "_word_y0", "_word_x1", "_word_y1", "_word_cy")
+        )
         x = x0 + offset
-        # Half-open, as `word_box_contains`: the right edge is the next word's.
-        usable = (offset >= 0) & (x < x1) & np.isfinite(x)
+        usable = word_box_contains(x, cy, x0, y0, x1, y1)
     else:
         return None
     return np.where(usable, x, np.nan), ~usable

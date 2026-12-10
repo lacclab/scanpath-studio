@@ -121,6 +121,12 @@ def test_the_heatmap_counts_fixations_when_there_is_no_dwell():
     assert plots._counted_when_untimed(settings, timed).heatmap_metric == "duration_ms"
 
 
+def test_a_dwell_range_pinned_on_a_timed_reading_is_not_applied_to_counts():
+    _words, fixations = _load()
+    settings = _settings(heatmap_metric="duration_ms", heatmap_range=(0.0, 900.0))
+    assert plots._counted_when_untimed(settings, fixations).heatmap_range is None
+
+
 def test_the_replay_paces_each_fixation_at_a_nominal_length():
     _words, fixations = _load()
     onsets, recorded = measures.fixation_clock(fixations.sort_values("timestamp_ms"))

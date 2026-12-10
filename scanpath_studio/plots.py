@@ -9205,7 +9205,8 @@ def _counted_when_untimed(
         and settings.heatmap_metric == "duration_ms"
         and not has_durations(fixations)
     ):
-        return replace(settings, heatmap_metric="counts")
+        # A range pinned on a timed reading is in ms, not in fixations.
+        return replace(settings, heatmap_metric="counts", heatmap_range=None)
     return settings
 
 

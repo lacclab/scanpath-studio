@@ -806,8 +806,13 @@ def source_schema(
     out: dict[str, Any] = {}
     unresolved: list[str] = []
     for key, value in schema.items():
-        if not value or key in ALL_UNIT_KEYS:
-            # A declared unit names no column, and stays as declared.
+        if key in ALL_UNIT_KEYS:
+            # A declared unit names no column, and stays as declared; a blank
+            # one leaves a unit restated from its column's source in place.
+            if value or key not in out:
+                out[key] = value
+            continue
+        if not value:
             out[key] = value
             continue
         columns: list[str] = []

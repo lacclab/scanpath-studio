@@ -753,12 +753,11 @@ def untimed_readings(fixations: pd.DataFrame) -> pd.DataFrame:
     if fixations.empty or "duration_ms" not in fixations.columns:
         return pd.DataFrame()
     keys = grouping_columns(fixations)
-    timed = (
-        pd.to_numeric(fixations["duration_ms"], errors="coerce")
-        .notna()
-        .groupby([fixations[k] for k in keys], sort=False)
-        .any()
-    )
+    known = pd.to_numeric(fixations["duration_ms"], errors="coerce").notna()
+    if known.all():
+        # Recorded data, the usual case: no reading can be untimed.
+        return pd.DataFrame(columns=keys)
+    timed = known.groupby([fixations[k] for k in keys], sort=False).any()
     return pd.DataFrame(timed[~timed].reset_index(), columns=keys)
 
 

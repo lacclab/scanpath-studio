@@ -53,6 +53,7 @@ from .data_fields import (
     FIELD,
     FORM_ORDER,
     TIME_UNITS,
+    UNIT_SUFFIX,
     Place,
     TableKind,
     keys_placed,
@@ -2913,6 +2914,13 @@ def forget_mapping_for_other_table(
     for key in keys:
         stored = st.session_state.get(key)
         if isinstance(stored, str) and stored != NONE_OPTION and stored in columns:
+            continue
+        # A declared unit goes with its column: kept while that column is.
+        if (
+            key.endswith(UNIT_SUFFIX)
+            and stored in TIME_UNITS
+            and str(st.session_state.get(key.removesuffix(UNIT_SUFFIX))) in columns
+        ):
             continue
         # The multi-capable Trial ID. Keep a composite whose every component
         # survived; a partial one is not a mapping the user can have meant.
@@ -8127,7 +8135,10 @@ def render_plot_controls(
                 # figure counts them, and the menu says so instead of offering
                 # a choice it would ignore.
                 untimed = has_fixations and not _compared_have_durations(
-                    trial_fixations, compare_meta if mode.compares else None
+                    fix_range_fixations
+                    if fix_range_fixations is not None
+                    else trial_fixations,
+                    compare_meta if mode.compares else None,
                 )
                 metric_text = _gated_help(
                     "These fixations have no durations, so the heatmap counts them."
@@ -8265,7 +8276,7 @@ def render_plot_controls(
                 # not by the longest single fixation, which refixations exceed.
                 # The dwell groupby runs only while the heatmap is shown; switched off,
                 # the greyed range is drawn from the single-fixation span instead.
-                counts = heatmap_metric == "counts"
+                counts = heatmap_metric == "counts" or untimed
                 heat_bounds = (
                     _heatmap_bounds_for_rail(trial_fixations, words, counts=counts)
                     if show_heatmap

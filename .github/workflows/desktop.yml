@@ -346,6 +346,27 @@ jobs:
           for ($i = 0; $i -lt 30 -and (Test-Path (Join-Path $dir '_internal')); $i++) { Start-Sleep 2 }
           if (Test-Path (Join-Path $dir '_internal')) { throw "uninstall left $dir\_internal behind" }
 
+      # What this leg was built from (revision, OS, Python, every installed
+      # distribution — PyInstaller bundles them) and its files' SHA-256s. The
+      # release job joins the legs' sums into SHA256SUMS-desktop.
+      - name: Write the build manifest
+        shell: bash
+        env:
+          FILES: ${{ matrix.archive }} ${{ matrix.installer }}
+        run: |
+          # FILES is the archive and, on Windows, the installer: word-split on purpose.
+          os="$(printf '%s' "$RUNNER_OS" | tr '[:upper:]' '[:lower:]')"
+          # shellcheck disable=SC2086
+          python scripts/build_manifest.py $FILES --out provenance \
+            --name "build-manifest-desktop-$os" --sums "SHA256SUMS-desktop-$os"
+
+      - name: Upload the build manifest
+        uses: actions/upload-artifact@v7
+        with:
+          name: provenance-${{ matrix.os }}
+          path: provenance/
+          if-no-files-found: error
+
       - name: Upload the installer
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v7
@@ -377,6 +398,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write  # signs the provenance attestation
+      attestations: write  # stores it
     steps:
       - uses: actions/checkout@v7
 
@@ -384,6 +407,19 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           merge-multiple: true
+
+      # One sums file for every desktop asset, checked against the files
+      # downloaded here before anything is attested or uploaded.
+      - name: Join and check the SHA-256 sums
+        run: |
+          cat SHA256SUMS-desktop-* | sort -k2 > SHA256SUMS-desktop
+          rm SHA256SUMS-desktop-*
+          sha256sum -c SHA256SUMS-desktop
+
+      - name: Attest the archives' build provenance
+        uses: actions/attest@v4
+        with:
+          subject-checksums: SHA256SUMS-desktop
 
       - name: Create release if missing and upload
         env:
@@ -404,8 +440,9 @@ jobs:
           # missing pattern here drops an asset from the release silently —
           # `if-no-files-found` guards the artifact upload, not this loop.
           shopt -s nullglob
-          assets=(ScanpathStudio-*.tar.gz ScanpathStudio-*.zip ScanpathStudio-*.dmg ScanpathStudio-*-setup.exe)
-          if [ ${#assets[@]} -eq 0 ]; then
+          assets=(ScanpathStudio-*.tar.gz ScanpathStudio-*.zip ScanpathStudio-*.dmg ScanpathStudio-*-setup.exe
+            SHA256SUMS-desktop build-manifest-desktop-*.json)
+          if ! compgen -G "ScanpathStudio-*" >/dev/null; then
             echo "::error::no ScanpathStudio-* archives were downloaded"
             exit 1
           fi

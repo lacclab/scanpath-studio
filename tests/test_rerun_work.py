@@ -69,8 +69,11 @@ DATA_WORK = [
     (measures, "enrich_fixations"),
     (measures, "assign_fixations_to_words"),
     (aggregation, "corpus_overview"),
+    # The summary tables, each a pass over the pool.
+    (aggregation, "summary_inputs"),
+    (aggregation, "trial_summary_table"),
+    (aggregation, "reader_summary_table"),
     # Per participant's views, each a pass over the pool for one reader.
-    (aggregation, "reader_summary"),
     (aggregation, "metric_over_time"),
     (aggregation, "saccade_vs_duration"),
     (aggregation, "progressive_regressive_counts"),
@@ -179,6 +182,15 @@ VIEWS = {
         )
         # The first view is the default "corpus · Per participant" draws.
         for name in (view.name for view in tabs._READER_VIEWS[1:])
+    },
+    **{
+        f"corpus · Groups · {name}": (
+            _VIEW_CORPUS,
+            {CORPUS_SUBTAB: "Groups"},
+            {"pgrp_view": name},
+        )
+        # The first view is the default "corpus · Groups" draws.
+        for name in (view.name for view in tabs._GROUP_VIEWS[1:])
     },
     **{
         f"data · {name}": (_VIEW_DATA, {DATA_INSPECTION_KEY: name})

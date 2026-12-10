@@ -2067,7 +2067,7 @@ class TestFrameFingerprint:
         words = pd.DataFrame()
 
         def total(frame):
-            summary = tabs._c_trial_summary(
+            _, summary = tabs._c_summary_tables(
                 words, frame, frame_fingerprint(words), frame_fingerprint(frame)
             )
             return summary.filter(like="reading_time").iloc[0, 0]

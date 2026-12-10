@@ -72,3 +72,80 @@ def test_the_app_marker_carries_only_the_hash():
         build_marker_css('z"; } q { r') == '<style>:root { --sps-commit: ""; }</style>'
     )
     assert deploy_canary.same_commit("", FULL) is False
+
+
+class _Page:
+    def __init__(self):
+        self.shots: list[str] = []
+
+    def screenshot(self, path, **_kwargs):
+        self.shots.append(path)
+
+
+def _run_check(monkeypatch, tmp_path, *, markers, heads, drawn=5, timeout=1000.0):
+    """Drive `_check` with the browser and the clock faked out."""
+    import argparse
+
+    markers, heads = iter(markers), iter(heads)
+    clock = [0.0]
+    monkeypatch.setattr(deploy_canary, "wake", lambda *_a: None)
+    monkeypatch.setattr(deploy_canary, "read_marker", lambda *_a: next(markers))
+    monkeypatch.setattr(deploy_canary, "branch_head", lambda *_a: next(heads))
+    monkeypatch.setattr(deploy_canary, "fixations_drawn", lambda _p: drawn)
+    monkeypatch.setattr(deploy_canary.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(
+        deploy_canary.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s)
+    )
+    args = argparse.Namespace(
+        url="https://demo.test",
+        branch="dev",
+        repo="r",
+        timeout=timeout,
+        poll=60.0,
+        screenshot=tmp_path / "shot.png",
+    )
+    page = _Page()
+    code = deploy_canary._check(page, args, FULL, "https://demo.test/~/+/", timeout)
+    return code, page.shots
+
+
+def test_the_check_passes_once_the_app_runs_the_commit_and_draws(monkeypatch, tmp_path):
+    code, shots = _run_check(
+        monkeypatch, tmp_path, markers=["", "aaaaaaa", FULL[:9]], heads=[FULL, FULL]
+    )
+    assert (code, shots) == (0, [])
+
+
+def test_a_branch_that_moves_on_is_superseded_not_failed(monkeypatch, tmp_path):
+    code, shots = _run_check(
+        monkeypatch, tmp_path, markers=["aaaaaaa"], heads=["f" * 40]
+    )
+    assert (code, shots) == (0, [])
+
+
+def test_running_out_of_time_fails_with_a_screenshot(monkeypatch, tmp_path):
+    code, shots = _run_check(
+        monkeypatch,
+        tmp_path,
+        markers=["aaaaaaa"] * 10,
+        heads=[FULL] * 10,
+        timeout=150.0,
+    )
+    assert code == 1
+    assert shots == [str(tmp_path / "shot.png")]
+
+
+def test_an_app_that_draws_nothing_fails_with_a_screenshot(monkeypatch, tmp_path):
+    code, shots = _run_check(
+        monkeypatch, tmp_path, markers=[FULL[:9]], heads=[], drawn=0
+    )
+    assert code == 1
+    assert len(shots) == 1
+
+
+def test_a_failed_ls_remote_mid_wait_keeps_waiting(monkeypatch, tmp_path):
+    def flaky(*_a):
+        raise subprocess.CalledProcessError(128, "git")
+
+    monkeypatch.setattr(deploy_canary, "branch_head", flaky)
+    assert deploy_canary._current_head("r", "dev", FULL) == FULL

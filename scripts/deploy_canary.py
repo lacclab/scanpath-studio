@@ -56,30 +56,33 @@ def same_commit(marker: str, full: str) -> bool:
 
 
 def wake(page: Page, url: str) -> None:
-    """Open the outer page and press the wake-up button if the app sleeps."""
-    from playwright.sync_api import TimeoutError as PlaywrightTimeout
+    """Open the outer page and press the wake-up button if the app sleeps.
 
-    page.goto(url, wait_until="domcontentloaded")
-    button = page.get_by_role("button", name=_WAKE)
+    A page that fails to load (Cloud rebuilding) counts as nothing to press.
+    """
+    from playwright.sync_api import Error as PlaywrightError
+
     try:
-        button.click(timeout=5_000)
+        page.goto(url, wait_until="domcontentloaded")
+        page.get_by_role("button", name=_WAKE).click(timeout=5_000)
         print("The app was asleep; woke it.")
-    except PlaywrightTimeout:
+    except PlaywrightError:
         pass
 
 
 def read_marker(page: Page, app_url: str) -> str:
-    """The commit the app names, or ``""`` before it has drawn its first run."""
-    from playwright.sync_api import TimeoutError as PlaywrightTimeout
+    """The commit the app names, or ``""`` before it has drawn its first run
+    or while the page fails to load."""
+    from playwright.sync_api import Error as PlaywrightError
 
-    page.goto(app_url, wait_until="domcontentloaded")
     try:
+        page.goto(app_url, wait_until="domcontentloaded")
         page.wait_for_function(
             "getComputedStyle(document.documentElement)"
             ".getPropertyValue('--sps-commit') !== ''",
             timeout=60_000,
         )
-    except PlaywrightTimeout:
+    except PlaywrightError:
         return ""
     value = page.evaluate(
         "getComputedStyle(document.documentElement).getPropertyValue('--sps-commit')"
@@ -128,23 +131,35 @@ def main(argv: list[str] | None = None) -> int:
             browser.close()
 
 
+def _current_head(repo: str, branch: str, expected: str) -> str:
+    """The branch's head, or ``expected`` when ``git ls-remote`` fails for now."""
+    try:
+        return branch_head(repo, branch)
+    except (subprocess.CalledProcessError, SystemExit) as exc:
+        print(f"Could not read {branch}'s head ({exc}); assuming it has not moved.")
+        return expected
+
+
 def _check(
     page: Page, args: argparse.Namespace, expected: str, app_url: str, deadline: float
 ) -> int:
-    marker = ""
-    while True:
-        wake(page, args.url)
-        marker = read_marker(page, app_url)
-        if same_commit(marker, expected):
-            break
-        head = branch_head(args.repo, args.branch)
+    """Poll until the app names ``expected``, then count what it draws.
+
+    No wait starts past ``deadline``, so the last poll ends within about two
+    minutes of it (one page load and the marker wait).
+    """
+    wake(page, args.url)
+    marker = read_marker(page, app_url)
+    while not same_commit(marker, expected):
+        head = _current_head(args.repo, args.branch, expected)
         if head != expected:
             print(
                 f"::notice::{args.branch} moved on to {head[:9]} while waiting for "
                 f"{expected[:9]}; the newer deploy gets its own check."
             )
             return 0
-        if time.monotonic() >= deadline:
+        left = deadline - time.monotonic()
+        if left <= 0:
             page.screenshot(path=str(args.screenshot), full_page=True)
             print(
                 f"::error::{args.url} still runs {marker or 'an unknown commit'} after "
@@ -152,13 +167,11 @@ def _check(
             )
             return 1
         print(f"Running {marker or 'nothing yet'}; checking again shortly.")
-        time.sleep(args.poll)
-    from playwright.sync_api import TimeoutError as PlaywrightTimeout
-
-    try:
-        drawn = fixations_drawn(page)
-    except PlaywrightTimeout:
-        drawn = 0
+        time.sleep(min(args.poll, left))
+        if not marker:
+            wake(page, args.url)
+        marker = read_marker(page, app_url)
+    drawn = fixations_drawn(page)
     if drawn < 1:
         page.screenshot(path=str(args.screenshot), full_page=True)
         print(f"::error::{args.url} runs {marker} but its Scanpath view drew nothing.")

@@ -2,7 +2,8 @@
 # and draws a reading (scripts/deploy_canary.py). Dev deploys from `dev`, which
 # "Update Dev app" advances; Stable from `stable`, which "Publish to PyPI"
 # advances. A push made with the workflow token starts no workflow, so this
-# follows those workflows' runs instead, and runs daily as well.
+# follows those workflows' runs instead, and runs daily as well. A pre-release
+# tag leaves `stable` where it was, so its check passes at once.
 name: Deploy canary
 
 on:
@@ -23,7 +24,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: canary-${{ github.event.workflow_run.name || github.event_name }}
+  group: canary-${{ github.event.workflow_run.name || inputs.target || github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -31,7 +32,9 @@ jobs:
     # A failed deploy workflow advanced nothing, so there is nothing to check.
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The script waits up to 20 minutes, plus a last poll and the draw check;
+    # past this a run is cancelled and keeps no screenshot.
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:

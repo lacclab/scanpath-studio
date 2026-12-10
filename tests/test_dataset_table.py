@@ -205,3 +205,34 @@ def test_the_record_keeps_values_and_cells_apart():
     assert record["_cells"]["Screens"] == dt.NOT_REPORTED
     assert record["Counts"] == "Published"
     assert record["Status"] == dt.AVAILABLE
+
+
+@pytest.mark.parametrize(
+    ("row", "field"),
+    [
+        (_row("Demo", 0, source="loaded", counts={"Participants": 3}), "Fixations"),
+        (_row("PoTeC", 0, source="published", counts={"Participants": 75}), "Screens"),
+    ],
+)
+def test_a_blank_count_cell_says_why_on_hover(row, field):
+    """The table's cell for a count it has no number for carries the reason
+    for that field as its hover title, quoted for the attribute."""
+    import html
+
+    from scanpath_studio.app import _dataset_count_cell_html
+
+    cell = _dataset_count_cell_html(row, field)
+    assert f'title="{html.escape(row.gap_explanation(field), quote=True)}"' in cell
+    assert html.escape(row.gap(field)) in cell
+    assert "title=" not in _dataset_count_cell_html(row, "Participants")
+
+
+def test_only_the_blank_count_s_word_takes_the_pointer():
+    """The row opens on a click through its cells; the reason's word alone
+    takes the pointer for its title, and on a touch screen not even that."""
+    from scanpath_studio.styles import get_app_css
+
+    css = " ".join(get_app_css().split())
+    assert ".sps-ds-why { pointer-events: auto; cursor: help; }" in css
+    assert "@media (hover: none) { .sps-ds-why { pointer-events: none;" in css
+    assert ".sps-ds-gap { opacity: 0.6; font-size: 0.85rem; }" in css

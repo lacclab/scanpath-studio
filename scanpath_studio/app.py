@@ -7022,13 +7022,15 @@ def _field_slug(count_field: str) -> str:
 
 
 def _dataset_count_cell_html(row: DatasetRow, count_field: str) -> str:
-    """One count cell: the grouped number, or its reason in a muted voice."""
+    """One count cell: the grouped number, or its reason in a muted voice,
+    with why on hover (`DatasetRow.gap_explanation`)."""
     value = row.value(count_field)
     if value is not None:
         return f'<span class="sps-ds-num">{dataset_table.format_count(value)}</span>'
+    why = html.escape(row.gap_explanation(count_field), quote=True)
     return (
-        f'<span class="sps-ds-num sps-ds-gap">{html.escape(row.gap(count_field))}'
-        "</span>"
+        f'<span class="sps-ds-num sps-ds-gap"><span class="sps-ds-why" title="{why}">'
+        f"{html.escape(row.gap(count_field))}</span></span>"
     )
 
 

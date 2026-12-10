@@ -85,6 +85,9 @@ class CompareTarget:
     #: ``(participant, trial, screen)`` each, ``screen`` ``None`` for a
     #: single-screen trial.
     extras: tuple[tuple[str, str, str | None], ...] = ()
+    #: The palette C and D take their colours from, when it is not the default:
+    #: their styles follow it, and no flag or keyword spells them out.
+    palette: str | None = None
 
 
 @dataclass(frozen=True)

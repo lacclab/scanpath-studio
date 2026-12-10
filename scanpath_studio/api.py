@@ -4542,8 +4542,8 @@ class CompareScanpath:
         style: Its style, with the keys ``compare_scanpaths`` lists.
         label: Its legend name in a co-animation, when not ``"Scanpath C"`` /
             ``"Scanpath D"``. ``compare_scanpaths`` takes its names in ``labels``.
-        fix_index_range: Its own ``(start, end)`` fixation window, or ``"all"``.
-            Left out, ``compare_scanpaths`` applies A's window, as it does to B.
+        fix_index_range: Its own ``(start, end)`` fixation window. Left out,
+            every fixation is drawn, whatever window A and B have.
         fixation_flags: Its own fixation flags in a co-animation.
     """
 
@@ -4857,11 +4857,15 @@ def _finish_compare_reading(
             for frame in (reading.trial_words, reading.trial_fix, reading.trial_raw)
         )
         reading.figure_pid = qualified_participant(dataset, reading.pid)
+    requested = comparison_window(reading.window)
     if reading.letter == "A":
         window = window_a
+    elif requested is not None:
+        window = requested
     else:
-        requested = comparison_window(reading.window)
-        window = window_a if requested is None else requested
+        # B follows A's window, as the app's B slider starts on it; C and D
+        # have no slider and keep every fixation, in the replay as here.
+        window = window_a if reading.letter == "B" else "all"
     reading.trial_fix = _apply_fix_index_range(
         reading.trial_fix,
         None if window == "all" else window,

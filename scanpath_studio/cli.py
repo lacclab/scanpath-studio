@@ -2541,6 +2541,7 @@ def _print_reproduction_code(
                 and not (args.compare_words or args.compare_fixations)
             ),
             extras=args.compare_extras,
+            palette=args.palette if args.compare_extras else None,
             # The mappings this run read B's tables with.
             schemas=_compare_schemas(args) if second else {},
         )

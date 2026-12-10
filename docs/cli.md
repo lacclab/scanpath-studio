@@ -182,7 +182,7 @@ scanpath-studio render --words ia.csv --fixations fix.csv -p p1 -t t1 \
 | Goal | Flags |
 | --- | --- |
 | pick B | `--compare-participant ID --compare-trial ID` |
-| add scanpaths C and D (up to four in all) | `--compare-extra PARTICIPANT:TRIAL`, once for C and again for D, from the loaded dataset; a colon inside the participant is written `\:` |
+| add scanpaths C and D (up to four in all) | `--compare-extra PARTICIPANT:TRIAL`, once for C and again for D, from the loaded dataset; a colon inside the participant is written `\:`. C and D take their colours from `--palette` and keep every fixation; their own style, label, window and flags are set in Python (`CompareScanpath`) |
 | pick each screen of a multipart trial | `--screen ID` (A), `--compare-screen ID` (B), `--compare-extra-screen ID` (C, then D); each defaults to its trial's first screen |
 | arrange the panels | `--compare-layout {overlay,side-by-side,stacked}` (default `overlay`) |
 | choose whose stimulus an overlay draws | `--compare-stimulus {both,a,b,c,d}` (default `both`) |

@@ -1332,6 +1332,27 @@ def _matching_palette(settings: dict, defaults: dict) -> tuple[str | None, dict]
     return best
 
 
+def _extras_palette(
+    state: ViewRequest, defaults: dict[str, Any]
+) -> tuple[str | None, dict[str, Any]]:
+    """The palette a comparison with C or D names, and the colors it supplies.
+
+    A comparison spells A's and B's styles out, but C's and D's come from the
+    palette alone, so a recipe drawing them names it; ``(None, {})`` when it
+    draws neither or the palette is the default."""
+    compare = state.compare
+    if not (state.mode.compares and compare and compare.extras and compare.palette):
+        return None, {}
+    from .figure_style import DEFAULT_PALETTE
+
+    if compare.palette == DEFAULT_PALETTE:
+        return None, {}
+    colors = {
+        k: v for k, v in _palette_colors(compare.palette).items() if k in defaults
+    }
+    return compare.palette, colors
+
+
 def _restate_against_palette(
     kwargs: dict, settings: dict, defaults: dict, palette_colors: dict
 ) -> dict:
@@ -1919,9 +1940,16 @@ def python_snippet(
             call.append(f"    labels={_py(tuple(compare.labels))},")
     for name, value in state.call_arguments(explicit=explicit):
         call.append(f"    {name}={_py(value)},")
-    kwargs = figure_kwargs(
-        state.settings, state.mode, explicit=explicit, compare=state.compare
+    settings, defaults = _snippet_options(
+        state.settings, state.mode, state.compare, explicit=explicit
     )
+    kwargs = _figure_kwargs(settings, state.mode, defaults, explicit=explicit)
+    palette, palette_colors = _extras_palette(state, defaults)
+    if palette:
+        kwargs = {
+            "palette": palette,
+            **_restate_against_palette(kwargs, settings, defaults, palette_colors),
+        }
     kwargs.update(_file_label_overrides(source, state))
     for name, value in kwargs.items():
         if name == "critical_span_style" and value == "None":
@@ -2148,7 +2176,7 @@ def cli_snippet(
     # A two-reading palette changes the individual markers and lines too.
     # Spell those styles out so an explicit override survives copying the command.
     palette, palette_colors = (
-        (None, {})
+        _extras_palette(state, defaults)
         if state.mode is Mode.COMPARISON or state.compare
         else _matching_palette(settings, defaults)
     )

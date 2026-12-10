@@ -562,6 +562,44 @@ def test_render_prints_a_recipe_that_names_c_and_d(tmp_path, monkeypatch, capsys
     )
 
 
+def _marker_colors(fig) -> list:
+    return [str(trace.marker.color) for trace in _markers(fig)]
+
+
+@pytest.mark.parametrize("language", ["cli", "python"])
+def test_a_printed_recipe_keeps_c_and_d_in_the_palette(
+    tmp_path, monkeypatch, capsys, language
+):
+    import shlex
+
+    import scanpath_studio as sps
+    from scanpath_studio import cli
+
+    built = _render_four(tmp_path, monkeypatch, "--palette", "print")
+    expected = _marker_colors(built[-1])
+    _render_four(tmp_path, monkeypatch, "--palette", "print", "--print-code", language)
+    recipe = capsys.readouterr().out
+    if language == "cli":
+        cli.render(
+            shlex.split(recipe.replace(chr(92) + chr(10), " "), comments=True)[2:]
+        )
+    else:
+        monkeypatch.setattr(sps, "save_figure", lambda *a, **k: None)
+        monkeypatch.chdir(tmp_path)
+        exec(compile(recipe, "recipe", "exec"), {})  # noqa: S102
+    assert _marker_colors(built[-1]) == expected
+
+
+def test_c_and_d_keep_every_fixation_under_a_window(tmp_path, monkeypatch):
+    whole = [
+        len(trace.x) for trace in _markers(_render_four(tmp_path, monkeypatch)[-1])
+    ]
+    built = _render_four(tmp_path, monkeypatch, "--fix-index-range", "2:3")
+    sizes = [len(trace.x) for trace in _markers(built[-1])]
+    assert sizes[:2] == [2, 2]
+    assert sizes[2:] == whole[2:]
+
+
 @pytest.mark.parametrize(
     ("argv", "message"),
     [

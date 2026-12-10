@@ -59,7 +59,7 @@ from .data import (
     split_named_columns,
     trial_mapping_columns,
 )
-from .data_fields import TableKind, column_fields
+from .data_fields import TableKind, TableName, column_fields
 
 if TYPE_CHECKING:
     from _typeshed import WriteableBuffer
@@ -205,7 +205,7 @@ class KeptTable:
     #: Read like a multi-file upload, each row tagged with its file's name.
     multi: bool
     #: The report a zip's members are read for (``data.zip_member_split``).
-    read_kind: str | None
+    read_kind: TableName | None
     #: The columns kept beyond the mapping (with those normalization reads by
     #: name); ``None`` keeps every recognized optional field and nothing else.
     keep: frozenset[str] | None = None
@@ -349,7 +349,7 @@ def table_from_record(record: Mapping[str, Any], path: Path) -> KeptTable:
         token=token,
         columns=tuple(map(str, record["columns"])),
         multi=bool(record["multi"]),
-        read_kind=None if read_kind is None else str(read_kind),
+        read_kind=None if read_kind is None else TableKind(read_kind),
         keep=None if keep is None else frozenset(map(str, keep)),
         derive=tuple(DeriveLine(**line) for line in record["derive"]),
         # A record without ``as_text`` reads its mapping's ids alone as text.
@@ -476,7 +476,9 @@ class _Unpacking(io.RawIOBase):
         return self._at
 
 
-def file_columns(files: Iterable[KeptFile], read_kind: str | None) -> tuple[str, ...]:
+def file_columns(
+    files: Iterable[KeptFile], read_kind: TableName | None
+) -> tuple[str, ...]:
     """Every column the files' headers name, in first-seen order
     (:attr:`KeptTable.columns`)."""
     return tuple(

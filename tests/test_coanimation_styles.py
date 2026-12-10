@@ -382,6 +382,8 @@ def test_app_co_animation_wears_the_rail_styles_and_static_gets_them_back(
         anim_key,
         _raw_gaze=None,
         _raw_gaze_b=None,
+        _fixations_extra=(),
+        _words_extra=(),
     ):
         seen["anim"].append(settings)
         return real_anim(
@@ -390,6 +392,8 @@ def test_app_co_animation_wears_the_rail_styles_and_static_gets_them_back(
             settings=settings,
             fixations_b=fixations_b,
             words_b=words_b,
+            fixations_extra=_fixations_extra,
+            words_extra=_words_extra,
             raw_gaze=_raw_gaze,
             raw_gaze_b=_raw_gaze_b,
         )

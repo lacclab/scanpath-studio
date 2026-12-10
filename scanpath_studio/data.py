@@ -63,6 +63,7 @@ from .data_fields import (
     VALUES,
     Field,
     TableKind,
+    TableName,
     Value,
     column_fields,
     unit_key,
@@ -3540,7 +3541,7 @@ def verbatim_text_plan(header: Sequence[str], schema: dict | None = None) -> Rea
 
 
 def identity_text_plan(
-    header: Sequence[str], schema: dict | None = None, *, kind: str = "fixations"
+    header: Sequence[str], schema: dict | None = None, *, kind: TableName = "fixations"
 ) -> ReadPlan:
     """A whole-table plan that reads only the identity columns as text.
 
@@ -3659,7 +3660,9 @@ def _schema_identity_columns(schema: dict) -> list[str]:
     return columns
 
 
-def read_table_columns(file_like_or_path, *, kind: str | None = None) -> list[str]:
+def read_table_columns(
+    file_like_or_path, *, kind: TableName | None = None
+) -> list[str]:
     """A table's column names, without parsing its rows.
 
     The header pass that :func:`plan_table_read` plans from. Delimited text
@@ -3891,7 +3894,9 @@ def _member_layout(zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> tuple[list, st
     return _header(io.BytesIO(line + b"\n"), sep), sep
 
 
-def _zipped_table_columns(file_like_or_path, *, kind: str | None = None) -> list[str]:
+def _zipped_table_columns(
+    file_like_or_path, *, kind: TableName | None = None
+) -> list[str]:
     """Column names of a ``.zip``'s members, without decompressing the rows.
 
     A OneStop report is a single ~4 GB CSV inside its zip, so the fallback of
@@ -3934,7 +3939,7 @@ def _rewind(file_like_or_path) -> None:
 def read_mapped_table(
     file_like_or_path,
     *,
-    kind: str,
+    kind: TableName,
     declared: dict | None = None,
     filter_fields: Iterable[str] | None = None,
 ) -> pd.DataFrame:
@@ -4364,7 +4369,7 @@ def _zip_member_columns(zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> list[str]
 
 
 def _zip_split(
-    zf: zipfile.ZipFile, infos: list[zipfile.ZipInfo], kind: str | None
+    zf: zipfile.ZipFile, infos: list[zipfile.ZipInfo], kind: TableName | None
 ) -> ZipMemberSplit:
     """Split ``infos`` into the members ``kind`` reads and those it leaves out."""
     every = ZipMemberSplit(
@@ -4393,7 +4398,7 @@ def _zip_split(
     )
 
 
-def zip_member_split(file_like_or_path, kind: str | None) -> ZipMemberSplit:
+def zip_member_split(file_like_or_path, kind: TableName | None) -> ZipMemberSplit:
     """Which members of a ``.zip`` the ``kind`` table reads, and which it
     leaves out — what the upload row reports. A non-zip, or a zip
     holding one kind of table, uses everything."""
@@ -4416,7 +4421,7 @@ _SAMPLE_BYTES = 4 * 1024 * 1024
 
 
 def read_table_sample(
-    file_like_or_path, *, kind: str | None = None, nrows: int = _SAMPLE_ROWS
+    file_like_or_path, *, kind: TableName | None = None, nrows: int = _SAMPLE_ROWS
 ) -> pd.DataFrame:
     """The first rows of a delimited table, every column parsed.
 
@@ -4476,7 +4481,7 @@ def _read_zipped_table(
     file_like_or_path,
     *,
     plan: ReadPlan | None = None,
-    kind: str | None = None,
+    kind: TableName | None = None,
     nrows: int | None = None,
 ) -> pd.DataFrame:
     """Read table(s) from a ``.zip`` archive (e.g. ``data.csv.zip``).
@@ -4624,7 +4629,7 @@ def read_table(
     file_like_or_path,
     *,
     plan: ReadPlan | None = None,
-    kind: str | None = None,
+    kind: TableName | None = None,
     nrows: int | None = None,
 ) -> pd.DataFrame:
     """Read a tabular file by extension: csv, tsv, parquet, feather, or a
@@ -4687,7 +4692,7 @@ def read_tables(
     source_column: str | None = SOURCE_FILE_COLUMN,
     *,
     plan_for=None,
-    kind: str | None = None,
+    kind: TableName | None = None,
     nrows: int | None = None,
 ) -> pd.DataFrame:
     """Read one or many tabular files and concatenate them into one frame.
@@ -8169,7 +8174,7 @@ def remap_normalized_frame(
     frame: pd.DataFrame,
     schema: dict[str, str | None],
     *,
-    kind: str,
+    kind: TableName,
     repeat_of: dict | None = None,
     stored_schema: dict | None = None,
 ) -> Normalized:

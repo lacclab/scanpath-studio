@@ -316,6 +316,17 @@ def test_deep_link_seeds_frozen_state_keys():
         # assertion below vacuous for them.
         sk.COMPARE_PARAM: "p2:t2",
         sk.COMPARE_SOURCE_PARAM: "synthetic",
+        # Scanpaths C and D, each with its screen and source.
+        **{
+            names[part]: value
+            for slot, reading in zip(sk.COMPARE_EXTRA_SLOTS, ("p1:t2", "p2:t1"))
+            for part, value in (
+                ("trial", reading),
+                ("screen", "1"),
+                ("source", "synthetic"),
+            )
+            for names in (sk.COMPARE_EXTRA_PARAMS[slot],)
+        },
         # Parked for the Comparisons subtab (`MATCH_LINK_STATE_KEY`).
         sk.PARAM_MATCH: "same_text",
     }
@@ -728,6 +739,11 @@ def _restore_config_app():
                 "screen_id": "2",
                 "fixation_window": [3, 5],
             },
+            # Scanpaths C and D, each with a screen.
+            "compare_extras": [
+                {"participant_id": "p1", "trial_id": "t2", "screen_id": "1"},
+                {"participant_id": "p2", "trial_id": "t1", "screen_id": "1"},
+            ],
         },
         "mode": {"animate": True, "compare": True},
         # The finer design choices.

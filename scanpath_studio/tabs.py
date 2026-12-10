@@ -17,7 +17,7 @@ import re
 import warnings
 import zlib
 from collections import Counter
-from collections.abc import Callable, Hashable, Mapping
+from collections.abc import Callable, Hashable, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from dataclasses import fields as dataclass_fields
@@ -288,6 +288,7 @@ from scanpath_studio.data_fields import (
     BROUGHT_MEASURES,
     FIELD,
     TableKind,
+    TableName,
     column_fields,
 )
 from scanpath_studio.data_source import (
@@ -356,6 +357,7 @@ from scanpath_studio.figure_fields import default as field_default
 from scanpath_studio.figure_fields import parse as parse_field
 from scanpath_studio.figure_mode import Mode
 from scanpath_studio.figure_style import (
+    COMPARE_SIDE_LETTERS,
     DEFAULT_FADE_OPACITY,
     DEFAULT_FIXATION_COLOR,
     DEFAULT_GROW_START,
@@ -363,6 +365,7 @@ from scanpath_studio.figure_style import (
     DEFAULT_LINE_SPACING,
     DEFAULT_MARKER_DURATION_RANGE,
     DEFAULT_MARKER_SIZE_RANGE,
+    DEFAULT_PALETTE,
     DEFAULT_SACCADE_WIDTH,
     DEFAULT_SNAP_POSITION,
     FIXATION_GLYPH_SYMBOLS,
@@ -373,6 +376,7 @@ from scanpath_studio.figure_style import (
     UNIFORM_COLOR_FIELD,
     WORD_LABEL_COLOR,
     compare_palette_color,
+    comparison_palette_style,
 )
 from scanpath_studio.file_citation import png_text_chunks, stamp_html, svg_metadata
 from scanpath_studio.html_embed import embed_html_iframe, plotlyjs_script
@@ -419,6 +423,8 @@ from scanpath_studio.plots import (
 )
 from scanpath_studio.preprocessing import annotate_report, report_row
 from scanpath_studio.session_keys import (
+    COMPARE_EXTRA_COUNT,
+    COMPARE_EXTRA_SLOTS,
     COMPARE_IDENTITY_STATE_KEY,
     CORPUS_MEASURE,
     DESIGN_COLOR_PARAMS,
@@ -443,6 +449,7 @@ from scanpath_studio.session_keys import (
     SINGLE_SHOW_CHIPS,
     SINGLE_TRIAL_ID,
     CorpusSection,
+    compare_extra_key,
 )
 from scanpath_studio.similarity import (
     METRICS,
@@ -483,6 +490,7 @@ from scanpath_studio.trial_picker import (
     TRIAL_SORT_DATA_ORDER,
     TRIAL_SORT_DEFAULT,
     align_compare_columns,
+    align_compare_frames,
     at_list_end,
     build_combo_options_for,
     build_comparison_options,
@@ -569,6 +577,13 @@ def _demo_opening_screen(*, compare: bool = False) -> str | None:
     return DEMO_UNNAMED_SCREEN if source == DEMO_CHOICE else None
 
 
+def _screen_label(key_prefix: str) -> str:
+    """A screen navigator's label: whose screen it picks, B's to D's in
+    Compare, else A's plain "Screen"."""
+    letter = {"single_compare": "B", "single_compare2": "C", "single_compare3": "D"}
+    return f"Screen {letter[key_prefix]}" if key_prefix in letter else "Screen"
+
+
 def _render_screen_navigator(
     catalog: pd.DataFrame, *, key_prefix: str = "single", host=None
 ) -> str | None:
@@ -593,7 +608,7 @@ def _render_screen_navigator(
     options = tuple(catalog[SCREEN_ID].astype(str))
     current = st.session_state.get(id_key)
     if current not in options:
-        opening = _demo_opening_screen(compare=key_prefix == "single_compare")
+        opening = _demo_opening_screen(compare=key_prefix.startswith("single_compare"))
         st.session_state[id_key] = opening if opening in options else options[0]
     labels = {
         str(row.screen_id): f"{int(row.screen_index)}/{len(catalog)} · {row.screen_id}"
@@ -608,6 +623,13 @@ def _render_screen_navigator(
     )
 
     def owner() -> tuple:
+        slot = key_prefix.removeprefix("single_compare")
+        if slot.isdigit():
+            return (
+                *reading_owner(),
+                submitted_choice(compare_extra_key(int(slot), "dataset"), ""),
+                submitted_choice(compare_extra_key(int(slot), "trial"), ""),
+            )
         if key_prefix == "single_compare":
             return (
                 *reading_owner(),
@@ -619,7 +641,7 @@ def _render_screen_navigator(
 
     selected = ModelMenu(owner=owner).draw(
         cell.container(key=id_key).selectbox,
-        "**Screen B**" if key_prefix == "single_compare" else "**Screen**",
+        f"**{_screen_label(key_prefix)}**",
         options=options,
         vocabulary=tuple(labels.items()),
         key=id_key,
@@ -631,7 +653,7 @@ def _render_screen_navigator(
     # On a phone this line of text stands in for the dropdown (`styles.py`), so
     # the screen steps fit on the trial's ◀ ▶ line without making it taller.
     # The dropdown's label leaves with it, so a screen reader hears it here.
-    whose = "Screen B" if key_prefix == "single_compare" else "Screen"
+    whose = _screen_label(key_prefix)
     cell.container(key=f"{key_prefix}_screen_brief").markdown(
         f'<span class="sps-sr-only">{whose} </span>{md_literal(labels[str(selected)])}',
         unsafe_allow_html=True,
@@ -2495,6 +2517,24 @@ def _amend_snippet_title_caption(
     )
 
 
+def _amend_snippet_extra_labels(
+    metas: Sequence[dict[str, Any]], labels: Sequence[str | None]
+) -> None:
+    """Give the published snippet C's and D's legend names as the figure
+    drew them, for the readings it names (those of A's dataset)."""
+    state = st.session_state.get(SNIPPET_STATE_KEY)
+    if state is None or state.compare is None:
+        return
+    kept = tuple(
+        label
+        for meta, label in zip(metas, labels, strict=True)
+        if not meta.get("dataset")
+    )
+    st.session_state[SNIPPET_STATE_KEY] = replace(
+        state, compare=replace(state.compare, extra_labels=kept)
+    )
+
+
 def _amend_snippet_compare_labels(labels: tuple[str, str]) -> None:
     """Correct the published snippet's trace labels to the figure's own.
 
@@ -2573,14 +2613,24 @@ def _figure_input_key(
             # `repr`, not `str`: `{1: …}` and `{"1": …}` must not share a key.
             parts.append((k, tuple(sorted((repr(a), repr(b)) for a, b in v.items()))))
         elif isinstance(v, (list, tuple)):
-            parts.append((k, tuple(v)))
+            parts.append((k, tuple(_key_entry(item) for item in v)))
         else:
-            try:
-                hash(v)
-                parts.append((k, v))
-            except TypeError:
-                parts.append((k, str(v)))
+            parts.append((k, _key_entry(v)))
     return tuple(parts)
+
+
+def _key_entry(value: object) -> object:
+    """One value of a figure key, hashable: a frame by its fingerprint, a
+    dict by its sorted items (C's and D's frames and styles sit in tuples)."""
+    if isinstance(value, pd.DataFrame):
+        return frame_fingerprint(value)
+    if isinstance(value, dict):
+        return tuple(sorted((repr(a), repr(b)) for a, b in value.items()))
+    try:
+        hash(value)
+    except TypeError:
+        return str(value)
+    return value
 
 
 @st.cache_data(show_spinner=False, max_entries=16)
@@ -2680,7 +2730,13 @@ def _cached_comparison_figure(
         fixations=len(_fixations),
     ):
         return make_comparison_figure(
-            _words, _fixations, *_trials, settings=_settings, raw_gaze=_raw_gaze
+            _words,
+            _fixations,
+            _trials[0],
+            _trials[1],
+            extra_trials=_trials[2:],
+            settings=_settings,
+            raw_gaze=_raw_gaze,
         )
 
 
@@ -2723,6 +2779,8 @@ def _cached_scanpath_animation(
     anim_key,
     _raw_gaze: pd.DataFrame | None = None,
     _raw_gaze_b: pd.DataFrame | None = None,
+    _fixations_extra: tuple[pd.DataFrame, ...] = (),
+    _words_extra: tuple[pd.DataFrame, ...] = (),
 ):
     """Build + cache the animated scanpath, as ``_cached_scanpath_figure`` does
     for the static one. Returns ``(figure, frame_step_ms)``.
@@ -2749,6 +2807,8 @@ def _cached_scanpath_animation(
             raw_gaze_b=_raw_gaze_b,
             fixations_b=_fixations_b,
             words_b=_words_b,
+            fixations_extra=_fixations_extra,
+            words_extra=_words_extra,
         )
 
 
@@ -3307,6 +3367,339 @@ def _narrow_secondary(
     return replace(
         source, words=words, fixations=fixations, raw_gaze=samples, combos=combos
     )
+
+
+def _add_compare_extra() -> None:
+    """**Add scanpath** — one more slot after B, C then D."""
+    st.session_state[COMPARE_EXTRA_COUNT] = min(
+        _extra_count() + 1, len(COMPARE_EXTRA_SLOTS)
+    )
+
+
+def _remove_compare_extra(position: int) -> None:
+    """Drop slot ``position`` (0 is C); D moves up to C when C goes."""
+    state = st.session_state
+    count = _extra_count()
+    parts = ("dataset", "trial", "screen_id")
+    for later in range(position, count - 1):
+        for part in parts:
+            source = compare_extra_key(COMPARE_EXTRA_SLOTS[later + 1], part)
+            target = compare_extra_key(COMPARE_EXTRA_SLOTS[later], part)
+            if source in state:
+                state[target] = state[source]
+            else:
+                state.pop(target, None)
+    for part in parts:
+        state.pop(compare_extra_key(COMPARE_EXTRA_SLOTS[count - 1], part), None)
+    state[COMPARE_EXTRA_COUNT] = max(count - 1, 0)
+
+
+def _extra_count() -> int:
+    """How many slots after B Compare draws, 0 to 2, whatever the state holds."""
+    try:
+        count = int(st.session_state.get(COMPARE_EXTRA_COUNT) or 0)
+    except (TypeError, ValueError):
+        count = 0
+    return max(0, min(count, len(COMPARE_EXTRA_SLOTS)))
+
+
+def _this_dataset_pool(
+    words: pd.DataFrame | None,
+    fixations: pd.DataFrame | None,
+    combos: pd.DataFrame,
+    raw_gaze: pd.DataFrame | None,
+) -> SecondaryDataset:
+    """Scanpath A's whole dataset as a pool a slot after B draws from."""
+    name = str(st.session_state.get("data_source_choice") or THIS_DATASET)
+    words = pd.DataFrame() if words is None else words
+    fixations = pd.DataFrame() if fixations is None else fixations
+    return SecondaryDataset(
+        name=name,
+        words=words,
+        fixations=fixations,
+        combos=combos,
+        setup=snapshot_for(name, words, fixations),
+        raw_gaze=raw_gaze if raw_gaze is not None and not raw_gaze.empty else None,
+    )
+
+
+@dataclass(frozen=True)
+class _ExtraContext:
+    """What Compare's slots after B read: scanpath A's dataset before A's
+    filters (a slot of "This dataset" draws from it; built only when one
+    does), the datasets loaded this run by name (B's among them), the readings
+    already drawn (A, then B) and what `_build_compare_meta` needs of A."""
+
+    this_dataset: Callable[[], SecondaryDataset]
+    loaded: dict[str, SecondaryDataset]
+    selected: tuple[str, str, str | None]
+    taken: tuple[tuple[str, str], ...]
+    dataset_canvas: tuple[int, int] | None
+    elapsed_axis: bool
+
+
+@dataclass(frozen=True)
+class _SlotSources:
+    """The datasets a slot after B can pick, as `_compare_source_choices`
+    gives them: their names, which are ready, and why the others are not."""
+
+    names: list[str]
+    ready: dict[str, bool]
+    reasons: dict[str, str]
+
+
+def _render_compare_extras(context: _ExtraContext) -> list[dict[str, Any]]:
+    """Compare's scanpaths after B: a row each — ``[Dataset C] [Trial C]
+    [screen] [✕]`` under B's — and **Add scanpath** while fewer than two.
+
+    A slot picks any dataset B could come from and any of its readings, with
+    no filters of its own. Returns each drawn slot's `_build_compare_meta`
+    result, with its ``letter``."""
+    count = _extra_count()
+    metas: list[dict[str, Any]] = []
+    if count:
+        sources = _SlotSources(*_compare_source_choices())
+        for position in range(count):
+            meta = _render_compare_extra(context, position, sources)
+            if meta is not None:
+                metas.append(meta)
+                # A later slot starts on a reading not drawn yet.
+                context = replace(
+                    context,
+                    taken=(*context.taken, (meta["raw_participant"], meta["trial"])),
+                )
+    if count < len(COMPARE_EXTRA_SLOTS):
+        letter = COMPARE_SIDE_LETTERS[count + 2]
+        st.button(
+            f"Add scanpath {letter}",
+            icon=ICONS["add"],
+            key="compare_extra_add",
+            type="tertiary",
+            on_click=_add_compare_extra,
+            help="Compare up to four scanpaths. Each one after B picks its own "
+            "dataset and reading.",
+        )
+    return metas
+
+
+def _extra_pool(
+    context: _ExtraContext,
+    chosen: str,
+    sources: _SlotSources,
+    *,
+    letter: str,
+    host: DeltaGenerator,
+) -> tuple[SecondaryDataset | None, SecondaryDataset | None, str]:
+    """``(pool, source, problem)`` for a slot of dataset ``chosen``: A's
+    dataset with no source, a loaded dataset as both, or no pool and why —
+    a slot never falls back to A's dataset behind a picker naming another."""
+    if chosen == THIS_DATASET:
+        return context.this_dataset(), None, ""
+    label = md_literal(_dataset_label(chosen))
+    if not sources.ready.get(chosen, False):
+        reason = sources.reasons.get(chosen) or f"**{label}** isn't set up here."
+        return None, None, f"{ICONS['warning']} {reason}"
+    source = context.loaded.get(chosen)
+    if source is None:
+        with loading.card(
+            host.empty(),
+            key=f"compare_extra_dataset_{letter}",
+            title=f"Loading {_dataset_label(chosen)} for scanpath {letter}",
+            # Cached after the first load, so the card shows only for one.
+            reveal_on_work=True,
+        ):
+            source = load_secondary_dataset(chosen)
+        if source is None:
+            return (
+                None,
+                None,
+                f"{ICONS['warning']} Couldn't load **{label}** for scanpath {letter}.",
+            )
+        context.loaded[chosen] = source
+    return source, source, ""
+
+
+def _render_compare_extra(
+    context: _ExtraContext, position: int, sources: _SlotSources
+) -> dict[str, Any] | None:
+    """One slot after B (``position`` 0 is C): its row, and its reading's
+    `_build_compare_meta`, or ``None`` when it has none to draw.
+
+    The pickers edit plain session values (`ModelMenu`), so a slot keeps its
+    reading through runs that do not draw it."""
+    from scanpath_studio.url_state import compare_value, parse_compare_value
+
+    state = st.session_state
+    slot = COMPARE_EXTRA_SLOTS[position]
+    letter = COMPARE_SIDE_LETTERS[slot]
+    dataset_key = compare_extra_key(slot, "dataset")
+    if state.get(dataset_key) not in sources.names:
+        state[dataset_key] = THIS_DATASET
+    dataset_labels = {
+        token: _dataset_label(token)
+        if sources.ready.get(token, True)
+        else f"{_dataset_label(token)} (needs setup)"
+        for token in sources.names
+        if token != THIS_DATASET
+    }
+    dataset_labels[THIS_DATASET] = "This dataset"
+    # B's dataset track first, so the dataset pickers line up down the page;
+    # the screen needs room for its dropdown and steps, the ✕ only its icon.
+    lead, sel, screen_cell, trail = st.columns(
+        [SELECTOR_ROW_GRID[0], 4.4, 2.6, 0.4], vertical_alignment="bottom"
+    )
+    ModelMenu(owner=reading_owner).draw(
+        lead.selectbox,
+        f"Dataset {letter}",
+        options=sources.names,
+        vocabulary=tuple(dataset_labels.items()),
+        key=dataset_key,
+        format_func=dataset_labels.__getitem__,
+        help=f"The dataset scanpath {letter} comes from.",
+    )
+    trail.button(
+        spoken(f"Remove scanpath {letter}"),
+        icon=ICONS["close"],
+        key=f"compare_extra_remove_{slot}",
+        type="tertiary",
+        on_click=_remove_compare_extra,
+        args=(position,),
+        help=f"Remove scanpath {letter}.",
+    )
+    pool, source, problem = _extra_pool(
+        context, str(state[dataset_key]), sources, letter=letter, host=sel
+    )
+    if pool is None:
+        sel.caption(problem)
+        return None
+    pid_a, tid_a, text_a = context.selected
+    options = build_comparison_options(
+        pool.combos, pid_a, tid_a, text_a, cross_dataset=source is not None
+    )
+    if not options:
+        sel.caption(f"{ICONS['warning']} No readings to pick.")
+        return None
+    values = [compare_value(pid, tid) for pid, tid, _label, _markers in options]
+    labels = dict(zip(values, (label for *_ids, label, _m in options), strict=True))
+    trial_key = compare_extra_key(slot, "trial")
+    saved = state.get(trial_key)
+    if saved not in labels:
+        taken = {compare_value(*ids) for ids in context.taken}
+        state[trial_key] = next((v for v in values if v not in taken), values[0])
+        missing = parse_compare_value(saved) if saved else None
+        if missing is not None:
+            st.caption(
+                f"{ICONS['warning']} Scanpath {letter}'s reading "
+                f"{md_literal(' · '.join(missing))} isn't in this dataset, so "
+                "it shows another."
+            )
+    ModelMenu(owner=lambda: (*reading_owner(), submitted_choice(dataset_key, ""))).draw(
+        sel.selectbox,
+        f"Trial {letter}",
+        options=values,
+        vocabulary=tuple(labels.items()),
+        key=trial_key,
+        format_func=labels.__getitem__,
+        help=f"Scanpath {letter}'s reading.",
+    )
+    ids = parse_compare_value(state[trial_key])
+    if ids is None:
+        return None
+    participant, trial = ids
+    samples = pool.raw_gaze
+    screens, _error = _screen_catalog_status(
+        extract_trial(pool.words, participant, trial),
+        extract_trial(pool.fixations, participant, trial),
+        extract_trial(samples, participant, trial)
+        if samples is not None and SCREEN_ID in samples
+        else None,
+    )
+    screen = _render_screen_navigator(
+        screens, key_prefix=f"single_compare{slot}", host=screen_cell
+    )
+    meta = _build_compare_meta(
+        pool.words,
+        pool.fixations,
+        pid_a,
+        tid_a,
+        participant,
+        trial,
+        screen,
+        source=source,
+        raw_gaze=pool.raw_gaze,
+        dataset_canvas=context.dataset_canvas,
+        screen_canvas=screen_canvas_size(screen_rows(screens, screen))
+        if screen is not None
+        else None,
+        elapsed_axis=context.elapsed_axis,
+    )
+    if meta is not None:
+        meta["letter"] = letter
+        meta["screen_id"] = screen
+    return meta
+
+
+def _merge_compare_extras(
+    frames: tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame | None],
+    metas: list[dict[str, Any]],
+    *,
+    taken: tuple[tuple[str, str], ...],
+    fields: tuple[str, str],
+    align_algorithm: str,
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame | None]:
+    """A and B's merged comparison frames with the slots after B appended,
+    each drift-corrected and placed as B is. A reading already drawn is
+    renamed apart with its letter, as B is when it is A's own trial; each
+    meta's ``figure_participant`` is the id it is sliced by."""
+    words, fixations, samples = frames
+    seen = set(taken)
+    parts_words, parts_fix, parts_raw = [words], [fixations], [samples]
+    for meta in metas:
+        fix = _drift_corrected(meta["fixations"], meta["words"], align_algorithm)
+        fix, raw = chart_axes.comparison_coordinates(fix, meta["raw_gaze"], fields)
+        extra_words = meta["words"]
+        figure_id = str(meta["participant"])
+        if (figure_id, str(meta["trial"])) in seen:
+            letter = meta["letter"]
+            extra_words, fix = (
+                separate_self_compare(frame, figure_id, letter)
+                for frame in (extra_words, fix)
+            )
+            if raw is not None:
+                raw = separate_self_compare(raw, figure_id, letter)
+            figure_id = self_compare_participant(figure_id, letter)
+        seen.add((figure_id, str(meta["trial"])))
+        meta["figure_participant"] = figure_id
+        parts_words.append(extra_words)
+        parts_fix.append(fix)
+        parts_raw.append(raw)
+    merged_words = pd.concat(align_compare_frames(*parts_words)[0])
+    merged_fix = pd.concat(align_compare_frames(*parts_fix)[0])
+    merged_raw = samples
+    if samples is not None:
+        raws = [raw for raw in parts_raw if raw is not None and not raw.empty]
+        merged_raw = pd.concat(align_compare_frames(*raws)[0]) if raws else samples
+        # Named by how it was made, so the figure's key does not hash every
+        # sample of every reading on each run.
+        parents = [samples] + [
+            frame
+            for meta in metas
+            for frame in (meta["raw_gaze"], meta["fixations"], meta["words"])
+            if frame is not None
+        ]
+        assign_derived(
+            merged_raw,
+            "comparison_raw_gaze_extras",
+            tuple(parents),
+            (
+                fields,
+                align_algorithm,
+                tuple(
+                    (meta["figure_participant"], str(meta["trial"])) for meta in metas
+                ),
+            ),
+        )
+    return merged_words, merged_fix, merged_raw
 
 
 def _render_compare_selector(
@@ -5719,6 +6112,34 @@ def _replay_style(style: dict | None) -> dict | None:
     }
 
 
+def _replay_extras(
+    metas: Sequence[dict[str, Any]], align_algorithm: str
+) -> tuple[tuple[pd.DataFrame, pd.DataFrame, str], ...]:
+    """The readings after B as the co-animation takes them: each one's words,
+    its fixations drift-corrected as B's are, and its legend label. A reading
+    without fixations has nothing to replay and is left out."""
+    extras: list[tuple[pd.DataFrame, pd.DataFrame, str]] = []
+    labels: list[str | None] = []
+    for position, meta in enumerate(metas):
+        fixations = meta["fixations"]
+        if fixations is None or fixations.empty:
+            labels.append(None)
+            continue
+        fixations = _drift_corrected(fixations, meta["words"], align_algorithm)
+        label = _resolve_compare_label(
+            position + 2,
+            meta["raw_participant"],
+            meta["trial"],
+            meta["words"],
+            fixations,
+            dataset_name=_compare_dataset_name(meta),
+        )
+        extras.append((meta["words"], fixations, label))
+        labels.append(label)
+    _amend_snippet_extra_labels(metas, labels)
+    return tuple(extras)
+
+
 @dataclass(frozen=True)
 class _ReplayPlan:
     """What one replay is built from, worked out before its card opens.
@@ -5765,6 +6186,7 @@ def _plan_replay(
     raw_gaze_b: pd.DataFrame | None = None,
     drift_corrected: bool = False,
     dataset_name_b: str = "",
+    extras: Sequence[tuple[pd.DataFrame, pd.DataFrame, str]] = (),
 ) -> _ReplayPlan:
     """The replay's `_ReplayPlan` — drawing nothing, so the call site can run it
     before the card opens: the replay's task is keyed by its frames.
@@ -5774,8 +6196,13 @@ def _plan_replay(
     ``trial_fixations`` / ``fixations_b`` arrive already drift-corrected (the
     caller applies it once for all three render paths); ``drift_corrected``
     just says so, so the single replay can force colour-by-line the way the static
-    figure does. There is no connector layer here — see the note at the hoist."""
+    figure does. There is no connector layer here — see the note at the hoist.
+
+    ``extras`` are the readings after B (C, D) as ``(words, fixations, label)``,
+    co-animated with A and B in the comparison palette's next colours."""
     dual = fixations_b is not None and (not fixations_b.empty or raw_gaze_b is not None)
+    extras = tuple(extras) if dual else ()
+    palette = str(st.session_state.get("global_palette") or DEFAULT_PALETTE)
     grid_step_ms = viz_settings.get("anim_grid_step_ms")
     max_frames = viz_settings.get("anim_max_frames")
     # The reading-time / playback info renders in the rail's Animate popover
@@ -5823,6 +6250,11 @@ def _plan_replay(
         # saccade-class filter — so they would only split the cache key.
         style_a=_replay_style(viz_settings.get("compare_style_a")) if dual else None,
         style_b=_replay_style(viz_settings.get("compare_style_b")) if dual else None,
+        labels_extra=tuple(label for _words, _fix, label in extras),
+        styles_extra=tuple(
+            _replay_style(comparison_palette_style(palette, position + 2)) or {}
+            for position in range(len(extras))
+        ),
     )
     # The frames depend on neither the speed nor autoplay, nor on the
     # Illustration reasons (the builder never reads them — but a non-1× speed
@@ -5872,6 +6304,8 @@ def _plan_replay(
     }
     anim_inputs["fixations_b"] = fixations_b if dual else None
     anim_inputs["words_b"] = words_b if dual else None
+    anim_inputs["words_extra"] = tuple(words for words, _fix, _label in extras)
+    anim_inputs["fixations_extra"] = tuple(fix for _words, fix, _label in extras)
     if settings.show_raw_gaze:
         if raw_gaze is not None:
             anim_inputs["raw_gaze"] = raw_gaze
@@ -5965,6 +6399,8 @@ def _build_and_render_animation(
             anim_key=anim_key,
             _raw_gaze=anim_inputs.get("raw_gaze"),
             _raw_gaze_b=anim_inputs.get("raw_gaze_b"),
+            _fixations_extra=anim_inputs["fixations_extra"],
+            _words_extra=anim_inputs["words_extra"],
         )
         # The frames exist; what is left is the player — the clock, the
         # labels and the 10 MB of markup `_ReplayView.from_figure` writes.
@@ -7078,6 +7514,7 @@ def render_single_trial_tab(
     animate = animate_requested and (trial_has_fixations or samples_play)
     compare_requested = st.session_state.setdefault(SINGLE_COMPARE_TOGGLE, False)
     compare_participant, compare_trial = None, None
+    extra_metas: list[dict[str, Any]] = []
     data_source: SecondaryDataset | None = None
     compare_pool: SecondaryDataset | None = None
     selected_compare_screen: str | None = None
@@ -7150,6 +7587,32 @@ def render_single_trial_tab(
             compare_screen_canvas = screen_canvas_size(
                 screen_rows(compare_screens, selected_compare_screen)
             )
+        if compare_participant is not None and compare_trial is not None:
+            with compare_slot:
+                extra_metas = _render_compare_extras(
+                    _ExtraContext(
+                        this_dataset=partial(
+                            _this_dataset_pool,
+                            words_all if words_all is not None else words_filtered,
+                            fixations_all
+                            if fixations_all is not None
+                            else fixations_filtered,
+                            combos_all if combos_all is not None else combos,
+                            raw_gaze_all if raw_gaze_all is not None else raw_gaze,
+                        ),
+                        # B's dataset, already loaded, for a slot naming it.
+                        loaded={data_source.name: data_source}
+                        if data_source is not None
+                        else {},
+                        selected=(selected_participant, selected_trial, selected_text),
+                        taken=(
+                            (selected_participant, selected_trial),
+                            (compare_participant, compare_trial),
+                        ),
+                        dataset_canvas=dataset_canvas,
+                        elapsed_axis=elapsed_axis,
+                    )
+                )
     else:
         # Compare off loads no second dataset — stop the one an
         # earlier run left loading for B — and keeps no copy of B's pool.
@@ -7179,6 +7642,14 @@ def render_single_trial_tab(
     compare_comparable, compare_setup_note = _compare_setups(
         compare_meta, trial_words, trial_fixations, canvas_width, canvas_height
     )
+    for extra_meta in extra_metas if comparing else ():
+        # C and D share A's screen as B does, or none of them is overlaid.
+        extra_comparable, extra_note = _compare_setups(
+            extra_meta, trial_words, trial_fixations, canvas_width, canvas_height
+        )
+        if compare_comparable and not extra_comparable:
+            compare_comparable = False
+            compare_setup_note = f"Scanpath {extra_meta['letter']}: {extra_note}"
     timed_b = (
         _timed_trial_samples(compare_meta["raw_gaze"], "b")
         if animate and comparing and global_raw_toggle
@@ -7910,6 +8381,19 @@ def render_single_trial_tab(
             }
         else:
             share_selection.pop("compare", None)
+        if comparing and extra_metas:
+            # C and D, as B: their real ids, dataset and screen.
+            share_selection["compare_extras"] = [
+                {
+                    "participant_id": meta["raw_participant"],
+                    "trial_id": meta["trial"],
+                    "source": meta.get("dataset"),
+                    "screen_id": meta.get("screen_id"),
+                }
+                for meta in extra_metas
+            ]
+        else:
+            share_selection.pop("compare_extras", None)
     # From here on, B's *figure* id is the namespaced one — the merged
     # frames below carry it, and `make_comparison_figure` slices by exactly that.
     figure_compare_participant = (
@@ -8173,6 +8657,20 @@ def render_single_trial_tab(
             )
         if cross_dataset:
             shared_numeric = shared_fix
+        if extra_metas:
+            cmp_words, cmp_fixations, cmp_raw_gaze = _merge_compare_extras(
+                (cmp_words, cmp_fixations, cmp_raw_gaze),
+                extra_metas,
+                taken=(
+                    (str(selected_participant), str(selected_trial)),
+                    (
+                        str(self_compare_figure_id or figure_compare_participant),
+                        str(compare_trial),
+                    ),
+                ),
+                fields=fields,
+                align_algorithm=align_algorithm,
+            )
     else:
         cmp_words = trial_words
         cmp_fixations = plot_fixations
@@ -8326,6 +8824,20 @@ def render_single_trial_tab(
                 trial=str(compare_meta["trial"]),
                 # B's own screen, from its own navigator (`screen_b=`).
                 screen=selected_compare_screen,
+                # C and D of A's own dataset; the snippet names no
+                # other dataset's reading after B.
+                extras=tuple(
+                    (
+                        str(meta["raw_participant"]),
+                        str(meta["trial"]),
+                        meta.get("screen_id"),
+                    )
+                    for meta in extra_metas
+                    if not meta.get("dataset")
+                ),
+                palette=str(st.session_state.get("global_palette") or DEFAULT_PALETTE)
+                if extra_metas
+                else None,
                 layout=str(compare_layout),
                 # Only a screen overlay draws word boxes to choose between.
                 compare_stimulus=str(compare_stimulus)
@@ -8496,6 +9008,9 @@ def render_single_trial_tab(
                 playback_speed=playback_speed,
                 drift_corrected=drift_corrected_primary,
                 dataset_name_b=dataset_name_b,
+                extras=_replay_extras(extra_metas, align_algorithm)
+                if mode is Mode.CO_REPLAY
+                else (),
             )
             anim_task = _animation_task_key(
                 selected_participant,
@@ -8536,7 +9051,7 @@ def render_single_trial_tab(
                 # what it says; the gate's reason (`compare_setup_note`) says
                 # only why the pair cannot share a screen.
                 st.warning(
-                    "An animated comparison needs both trials on the same "
+                    "An animated comparison needs all its trials on the same "
                     f"screen. {compare_setup_note} Only scanpath A is replayed.",
                     icon=ICONS["warning"],
                 )
@@ -8597,6 +9112,7 @@ def render_single_trial_tab(
                     figure_participant_b=self_compare_figure_id
                     or figure_compare_participant,
                     raw_gaze=cmp_raw_gaze,
+                    extra_metas=extra_metas,
                 )
         else:
             # The corrected frame (`plot_fixations`) was built above and is
@@ -9542,8 +10058,11 @@ def _render_comparison_figure(
     download_name: str = "scanpath",
     figure_participant_b: str | None = None,
     raw_gaze: pd.DataFrame | None = None,
+    extra_metas: Sequence[dict[str, Any]] = (),
 ):
-    """Render comparison figure for two trials.
+    """Render comparison figure for two trials, or up to four with
+    ``extra_metas`` (`_render_compare_extras`, merged into the frames by
+    `_merge_compare_extras`).
 
     ``raw_gaze`` is both readings' samples, keyed like the merged
     frames, or ``None`` when the layer is off or neither reading has any.
@@ -9648,9 +10167,23 @@ def _render_comparison_figure(
         )
 
     _amend_snippet_compare_labels((primary_label, compare_label))
+    extra_labels: list[str] = [
+        friendly_trial_label(
+            meta["raw_participant"],
+            meta["trial"],
+            meta.get("text_id")
+            or _lookup_text_id(str(meta["raw_participant"]), str(meta["trial"])),
+            label_pool,
+            prefix=f"{_dataset_label(meta['dataset'])}{_COMPARE_DATASET_SEP}"
+            if meta.get("dataset")
+            else "",
+        )
+        for meta in extra_metas
+    ]
+    _amend_snippet_extra_labels(extra_metas, extra_labels)
 
     overrides: dict = dict(
-        trial_labels=(primary_label, compare_label),
+        trial_labels=(primary_label, compare_label, *extra_labels),
         layout=layout,
         compare_stimulus=compare_stimulus,
         style_a=viz_settings.get("compare_style_a"),
@@ -9723,11 +10256,24 @@ def _render_comparison_figure(
         if _unshared(overrides["heatmap_metric"]):
             dropped_metric = str(overrides["heatmap_metric"])
             overrides["heatmap_metric"] = "duration_ms"
+    if extra_metas:
+        overrides["canvases_extra"] = tuple(
+            tuple(int(v) for v in meta["canvas"])
+            if meta.get("canvas") is not None
+            else canvas_a
+            for meta in extra_metas
+        )
+        palette = str(st.session_state.get("global_palette") or DEFAULT_PALETTE)
+        overrides["styles_extra"] = tuple(
+            comparison_palette_style(palette, position + 2)
+            for position in range(len(extra_metas))
+        )
     comparison_settings = settings.with_overrides(**overrides)
     _amend_snippet_settings(comparison_settings)
     trials = (
         (selected_participant, selected_trial),
         (frame_participant_b, compare_trial),
+        *((meta["figure_participant"], meta["trial"]) for meta in extra_metas),
     )
     fig_compare = _cached_comparison_figure(
         words_filtered,
@@ -16901,7 +17447,7 @@ def _converted_entry(
         added_tables[kind] = SourceTable(
             st.session_state[_added_raw_key(name, table_key)]
         )
-        files = _added_kept_table(name, table_key)
+        files = _added_kept_table(name, kind)
         copy = copy.with_table(kind, files) if copy and files else None
     try:
         result = _noting_join(
@@ -16955,7 +17501,7 @@ def _converted_entry(
     return entry
 
 
-def _added_kept_table(name: str, table_key: str) -> KeptTable | None:
+def _added_kept_table(name: str, table_key: TableName) -> KeptTable | None:
     """A copy of the files uploaded on this screen for a table the dataset
     lacked, read as that upload box reads them; ``None`` without their bytes."""
     uploads = st.session_state.get(f"remap_add_upload_{name}_{table_key}") or []
@@ -17332,7 +17878,7 @@ def _added_table_picks(name: str, table_key: str) -> tuple:
     return tuple(picks)
 
 
-def _added_table_plan(name: str, table_key: str, header) -> ReadPlan:
+def _added_table_plan(name: str, table_key: TableName, header) -> ReadPlan:
     """How to read a table being added on ✏️ Edit dataset — as the add screen does.
 
     The ids as text and the word text verbatim, decided before pandas infers
@@ -17350,7 +17896,9 @@ def _added_table_plan(name: str, table_key: str, header) -> ReadPlan:
     return identity_text_plan(names, schema, kind=table_key)
 
 
-def _literal_columns(name: str, table_key: str, header) -> tuple:
+def _literal_columns(
+    name: str, table_key: TableName, header
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """The columns `_added_table_plan` reads as literal text, for ``header``."""
     plan = _added_table_plan(name, table_key, header)
     return (tuple(sorted(plan.verbatim)), tuple(sorted(plan.identity)))

@@ -227,8 +227,16 @@ def _animate(viz: dict, monkeypatch, *, drift_corrected: bool = False, dual=Fals
         anim_key,
         _raw_gaze=None,
         _raw_gaze_b=None,
+        _fixations_extra=(),
+        _words_extra=(),
     ):
-        kwargs = {"settings": settings, "fixations_b": fixations_b, "words_b": words_b}
+        kwargs = {
+            "settings": settings,
+            "fixations_b": fixations_b,
+            "words_b": words_b,
+            "fixations_extra": _fixations_extra,
+            "words_extra": _words_extra,
+        }
         seen.update(vars(settings))
         seen.update(kwargs)
         seen["_fixations"] = fixations
@@ -654,11 +662,15 @@ class TestDriftCorrectionReachesEveryPath:
             anim_key,
             _raw_gaze=None,
             _raw_gaze_b=None,
+            _fixations_extra=(),
+            _words_extra=(),
         ):
             kwargs = {
                 "settings": settings,
                 "fixations_b": fixations_b,
                 "words_b": words_b,
+                "fixations_extra": _fixations_extra,
+                "words_extra": _words_extra,
             }
             flattened = {**vars(settings), **kwargs}
             seen["anim"].append((words, fixations, flattened))

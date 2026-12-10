@@ -976,3 +976,15 @@ def test_a_commercial_font_is_named_without_a_link():
     )
     assert name == "Lucida Sans Typewriter"
     assert url is None
+
+
+def test_upload_caches_get_a_table_kind_as_its_plain_name():
+    """Streamlit hashes a `TableKind` member and its name to different keys, so
+    the upload caches are always handed the name: one upload, one entry."""
+    from scanpath_studio.app import _cache_kind
+    from scanpath_studio.data_fields import TableKind
+
+    for kind in (TableKind.WORDS, "words"):
+        assert type(_cache_kind(kind)) is str
+        assert _cache_kind(kind) == "words"
+    assert _cache_kind(None) is None

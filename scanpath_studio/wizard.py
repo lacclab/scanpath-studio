@@ -110,6 +110,7 @@ from .data_fields import (
     TEXT_ID_CANDIDATES,
     TRIAL_CANDIDATES,
     TableKind,
+    TableName,
 )
 from .dataset_identity import (
     dataset_share_id,
@@ -229,7 +230,7 @@ class _TableSpec:
     noun: str
     multi: bool
     #: The report a zip's members are read for (`app.upload_zip_notes`).
-    read_kind: str | None
+    read_kind: TableName | None
     #: The line above the row, and what it must map until a file is in.
     caption: str
     needs: str

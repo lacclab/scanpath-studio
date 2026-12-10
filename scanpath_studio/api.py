@@ -92,6 +92,7 @@ from .data_fields import (  # noqa: E402
     FIELD,
     UNIT_KEYS,
     TableKind,
+    TableName,
     column_fields,
 )
 from .data_fields import FIELDS as DATA_FIELDS  # noqa: E402
@@ -325,7 +326,7 @@ CANONICAL_FIGURE_DEFAULTS: dict = FigureSettings.defaults(
 
 
 def _as_dataframe(
-    table: TablesLike, label: str, *, plan_for=None, kind: str | None = None
+    table: TablesLike, label: str, *, plan_for=None, kind: TableName | None = None
 ) -> pd.DataFrame:
     if isinstance(table, pd.DataFrame):
         # A frame this API returned under the dataset's own names goes back to
@@ -368,12 +369,12 @@ _SCHEMA_SPECS: dict[TableKind, _SchemaSpec] = {
 }
 
 
-def _required_fields(kind: str) -> list[DataField]:
+def _required_fields(kind: TableName) -> list[DataField]:
     """The fields whose absence makes ``data.validate_*_schema`` fail."""
     return [f for f in DATA_FIELDS[TableKind(kind)] if f.required is not None]
 
 
-def _alternative_groups(kind: str) -> tuple[tuple[str, ...], ...]:
+def _alternative_groups(kind: TableName) -> tuple[tuple[str, ...], ...]:
     """The groups of which one must be complete (the word box's two encodings)."""
     either = ALTERNATIVES.get(TableKind(kind))
     return tuple(either.groups.values()) if either else ()
@@ -409,7 +410,7 @@ class SchemaError(ValueError):
         super().__init__(f"{self.detail}\n{hint}")
 
 
-def _schema_skeleton_mapping(kind: str, schema: dict) -> dict:
+def _schema_skeleton_mapping(kind: TableName, schema: dict[str, Any]) -> dict[str, Any]:
     """What was detected, ``'<column>'`` for the rest. An explicit schema
     replaces auto-detection wholesale, so every required key has to be in it —
     not just the ones that failed."""
@@ -425,7 +426,7 @@ def _schema_skeleton_mapping(kind: str, schema: dict) -> dict:
     return {key: schema[key] if schema.get(key) else "<column>" for key in keys}
 
 
-def _schema_skeleton(kind: str, schema: dict) -> str:
+def _schema_skeleton(kind: TableName, schema: dict[str, Any]) -> str:
     """:func:`_schema_skeleton_mapping` as a copy-pasteable Python literal."""
     items = ", ".join(
         f"{key!r}: {value!r}"
@@ -450,7 +451,9 @@ def _schema_columns(schema: dict) -> list[tuple[str, str]]:
     return pairs
 
 
-def _check_mapped_columns(kind: str, frame: pd.DataFrame, schema: dict) -> None:
+def _check_mapped_columns(
+    kind: TableName, frame: pd.DataFrame, schema: dict[str, Any]
+) -> None:
     """Reject a schema that maps a column the table doesn't have.
 
     Only reachable with a caller-supplied schema — auto-detection only ever
@@ -482,20 +485,24 @@ def _check_mapped_columns(kind: str, frame: pd.DataFrame, schema: dict) -> None:
     )
 
 
-def _known_schema_keys(kind: str) -> set:
+def _known_schema_keys(kind: TableName) -> set[str]:
     """Every key a ``kind`` column mapping can set."""
     table = TableKind(kind)
     return {f.key for f in DATA_FIELDS[table]} | {"block"} | UNIT_KEYS[table]
 
 
-def _unknown_schema_keys(kind: str, schema: dict) -> list:
+def _unknown_schema_keys(kind: TableName, schema: dict[str, Any]) -> list[str]:
     """The keys of ``schema`` that name no field (``x_pos`` for ``x``)."""
     known = _known_schema_keys(kind)
     return [key for key in schema if key not in known]
 
 
 def _schema_error(
-    kind: str, frame: pd.DataFrame, schema: dict, problems: list, explicit: bool = False
+    kind: TableName,
+    frame: pd.DataFrame,
+    schema: dict[str, Any],
+    problems: list[str],
+    explicit: bool = False,
 ) -> SchemaError:
     """Build the ``ValueError`` for a table whose canonical fields don't resolve.
 
@@ -4534,7 +4541,9 @@ def compare_scanpaths(
         _finish_compare_reading(
             reading, _requested_window(fix_index_range), fields, drift_correction
         )
-    labels = _separate_repeated_readings(readings, labels)
+    labels = _separate_repeated_readings(
+        readings, _with_extra_labels(readings, labels, extras)
+    )
     merged_words, _ = align_compare_frames(*(r.trial_words for r in readings))
     merged_fix, _ = align_compare_frames(*(r.trial_fix for r in readings))
     raws = [r.trial_raw for r in readings]
@@ -4633,8 +4642,8 @@ class CompareScanpath:
             A co-animation does not replay them.
         setup: Its `experimental_setup.SetupSnapshot`.
         style: Its style, with the keys ``compare_scanpaths`` lists.
-        label: Its legend name in a co-animation, when not ``"Scanpath C"`` /
-            ``"Scanpath D"``. ``compare_scanpaths`` takes its names in ``labels``.
+        label: Its legend name, when not the default. In ``compare_scanpaths``
+            a name ``labels`` gives for its position wins.
         fix_index_range: Its own ``(start, end)`` fixation window. Left out,
             every fixation is drawn, whatever window A and B have.
         fixation_flags: Its own fixation flags in a co-animation.
@@ -4982,6 +4991,27 @@ def _finish_compare_reading(
         reading.trial_fix, reading.trial_raw, fields
     )
     reading.trial_raw = pd.DataFrame() if samples is None else samples
+
+
+def _with_extra_labels(
+    readings: list[_CompareReading],
+    labels: Sequence[str] | None,
+    extras: Sequence[CompareScanpath],
+) -> Sequence[str] | None:
+    """``labels``, with each C or D it leaves out named by its own ``label``;
+    a reading named by neither takes its default."""
+    if not any(extra.label for extra in extras):
+        return labels
+    given = list(labels or ())
+    names = [
+        _resolve_trial_display_name(r.figure_pid, r.tid, r.trial_words, None, idx)
+        for idx, r in enumerate(readings)
+    ]
+    names[: len(given)] = given
+    for position, extra in enumerate(extras, start=2):
+        if extra.label and position >= len(given):
+            names[position] = extra.label
+    return names
 
 
 def _separate_repeated_readings(
@@ -6323,7 +6353,7 @@ def _text_plan(
     (`_kept_files`)."""
     if kind is TableKind.WORDS:
         return lambda header: _data.verbatim_text_plan(header, schema)
-    return lambda header: _data.identity_text_plan(header, schema, kind=str(kind))
+    return lambda header: _data.identity_text_plan(header, schema, kind=kind)
 
 
 def _kept_files(
@@ -6350,7 +6380,7 @@ def _kept_files(
         items = _data.expand_table_inputs(table)
         if not all(isinstance(item, (str, os.PathLike)) for item in items):
             return {}
-        read_kind = None if kind is TableKind.RAW_GAZE else str(kind)
+        read_kind = None if kind is TableKind.RAW_GAZE else kind
         files, headers = [], []
         for item in items:
             # Named as `data.read_tables` labels the file it reads, so reading

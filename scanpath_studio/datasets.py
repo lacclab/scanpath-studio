@@ -523,7 +523,7 @@ def load_potec(
     texts: Iterable[str] | None = None,
     download: bool = False,
     names: str = "source",
-) -> tuple[pd.DataFrame, pd.DataFrame]:
+) -> ScanpathData:
     """Load PoTeC as normalized ``(words, fixations)`` frames, ready to plot.
 
     A participant is a PoTeC reader id, as a string. A trial is one reader's reading of
@@ -1208,7 +1208,7 @@ def load_onestop(
     variant: str = "public",
     download: bool = False,
     names: str = "source",
-) -> tuple[pd.DataFrame, pd.DataFrame]:
+) -> ScanpathData:
     """Load OneStop as normalized ``(words, fixations)`` frames, ready to plot.
 
     OneStop's presentation monitor was 2560×1440 px (Dell U2715H; Berzak et al. 2025,

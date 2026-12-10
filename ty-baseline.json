@@ -3434,18 +3434,6 @@
       },
       {
         "rule": "invalid-argument-type",
-        "startColumn": 28,
-        "endColumn": 33,
-        "lineCount": 1
-      },
-      {
-        "rule": "invalid-argument-type",
-        "startColumn": 28,
-        "endColumn": 36,
-        "lineCount": 1
-      },
-      {
-        "rule": "invalid-argument-type",
         "startColumn": 20,
         "endColumn": 25,
         "lineCount": 1

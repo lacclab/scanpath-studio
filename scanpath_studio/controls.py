@@ -197,6 +197,7 @@ from .widget_model import (
 
 if TYPE_CHECKING:
     from streamlit.delta_generator import DeltaGenerator
+    from streamlit.elements.lib.mutable_popover_container import PopoverContainer
 
 NONE_OPTION = "(none)"
 
@@ -6844,6 +6845,222 @@ def _render_saccade_source(form: Form, *, disabled: bool, reason: str) -> None:
     )
 
 
+def _draw_grid_popover(
+    *, chart_axes: bool, chart_reason: str, grid: PopoverContainer
+) -> None:
+    """The Grid popover: gridlines, their spacing and labels."""
+    # Keep the native disclosures mounted between visits so they remember
+    # expansion locally. Only open menus need their field widgets.
+    with grid, _popover_rows("grid"):
+        primary = st.container()
+        grid_details = detail_section(
+            "Grid spacing and labels", key="plot_detail_grid_spacing"
+        )
+        if grid.open:
+            with primary:
+                editor = ModelMenu("plot_menu_grid")
+                if chart_axes:
+                    st.caption(
+                        "The coordinate grid marks screen pixels. Choose **Screen X and Y** under **Axes** to show it."
+                    )
+                show_coordinate_grid = editor.draw(
+                    st.checkbox,
+                    "Show coordinate grid",
+                    key="global_show_coordinate_grid",
+                    disabled=chart_axes,
+                    help=_gated_help(
+                        "Mark horizontal and vertical positions in screen pixels.",
+                        chart_reason,
+                    ),
+                )
+                grid_off = chart_axes or not show_coordinate_grid
+                automatic_grid = editor.draw(
+                    grid_details.checkbox,
+                    "Set spacing automatically",
+                    key="global_coordinate_grid_auto",
+                    disabled=grid_off,
+                )
+                editor.draw(
+                    grid_details.number_input,
+                    "Distance between grid lines (px)",
+                    min_value=10.0,
+                    max_value=5000.0,
+                    step=10.0,
+                    key="global_coordinate_grid_spacing",
+                    disabled=grid_off or automatic_grid,
+                )
+                # Stacked, its label above it like the box's above: no title column.
+                _numeric_slider(
+                    grid_details.columns(_SLIDER_W, vertical_alignment="bottom"),
+                    "Grid label size (px)",
+                    key="global_coordinate_grid_font_size",
+                    editor=editor,
+                    min_value=GRID_FONT_SIZE_BOUNDS[0],
+                    max_value=GRID_FONT_SIZE_BOUNDS[1],
+                    disabled=grid_off,
+                    label_visibility="visible",
+                )
+
+
+# Title/caption on the figure — set here, so it's visible live rather than
+# a setting a user has to remember to go find under Export. This is the
+# single source of truth: the Export panel's bulk section reads these two
+# patterns back instead of keeping its own copy, and the live figure on
+# screen (all three render paths) carries the same title/caption a bulk
+# export would produce.
+def _prefill_pattern(show_key: str, pattern_key: str, default: str) -> None:
+    # Switching one on fills an empty box with a starting pattern, rather
+    # than leaving one the user has to know the field syntax to fill. It
+    # has to be the switch's callback: `_seed_viz_state` already seeded the
+    # pattern to "" this run, so a `setdefault` here would be a no-op.
+    if st.session_state.get(show_key) and not st.session_state.get(pattern_key):
+        st.session_state[pattern_key] = default
+
+
+def _draw_labels_popover(
+    *,
+    fix_range_fixations: pd.DataFrame | None,
+    labels: PopoverContainer,
+    title_fields: Callable[[dict[str, Any]], dict[str, Any]] | None,
+    words: pd.DataFrame | None,
+) -> None:
+    """The Labels popover: the title, text size and color, and the illustration label."""
+    with labels, _popover_rows("labels"):
+        primary = st.container()
+        text_style = detail_section("Text size and color", key="plot_detail_text_style")
+        illustration_note = detail_section(
+            "Illustration label",
+            key="plot_detail_illustration_label",
+        )
+        if labels.open:
+            with primary:
+                editor = ModelMenu("plot_menu_labels")
+                # The *selected* trial's frames, not the corpus the rail was
+                # handed — its tables name the `{table.field}` fields the boxes validate
+                # against and the list shows, and "one value per trial" has to be read
+                # off one trial.
+                _sel_fix = (
+                    fix_range_fixations
+                    if fix_range_fixations is not None
+                    else pd.DataFrame()
+                )
+                # Read only while one is shown: with both off, the greyed boxes ask
+                # nothing of the fields (`preview=False`), so the default rerun does no
+                # title/caption work at all.
+                #
+                # The fields are the ones the figure itself renders with — the selected
+                # trial, its `combos` row and the live settings, from `title_fields` — so
+                # the list, the validation and the preview agree with the figure. A
+                # stand-in trial without its row would show made-up ids in the preview
+                # and refuse fields the figure accepts (`{TRIAL_INDEX}`, a composite id's
+                # parts, a reader table's columns) as unknown.
+                _title_caption_fields = {}
+                if st.session_state.get("global_show_title") or st.session_state.get(
+                    "global_show_caption"
+                ):
+                    if title_fields is not None:
+                        _title_caption_fields = title_fields(_title_settings_state())
+                    else:
+                        _participant, _trial = (
+                            str(_sel_fix[column].iloc[0])
+                            if column in _sel_fix.columns and not _sel_fix.empty
+                            else ""
+                            for column in ("participant_id", "trial_id")
+                        )
+                        _title_caption_fields = pattern_fields(
+                            _participant,
+                            _trial,
+                            _trial_rows(words, _sel_fix),
+                            _sel_fix,
+                            {},
+                            dataset_name=current_dataset_name(),
+                            metadata_rows=_selected_metadata_rows(_sel_fix),
+                            # The field list offers the dataset's own names too.
+                            column_names=_rail_names(),
+                        )
+                for name, show_key, pattern_key, default, help_text in (
+                    (
+                        "Title",
+                        "global_show_title",
+                        "global_title_pattern",
+                        DEFAULT_TITLE_PATTERN,
+                        "Place a title above the plot. Use {participant_id} or another trial field to fill it in for each reading.",
+                    ),
+                    (
+                        "Caption",
+                        "global_show_caption",
+                        "global_caption_pattern",
+                        DEFAULT_CAPTION_PATTERN,
+                        "Place a caption below the plot. It can include values from the current reading.",
+                    ),
+                ):
+                    shown = editor.draw(
+                        st.checkbox,
+                        f"Show {name.lower()}",
+                        key=show_key,
+                        on_change=partial(
+                            _prefill_pattern, show_key, pattern_key, default
+                        ),
+                        help=help_text,
+                    )
+                    render_pattern_input(
+                        st,
+                        name,
+                        pattern_key,
+                        _title_caption_fields,
+                        disabled=not shown,
+                        label_visibility="collapsed",
+                        preview=shown,
+                        editor=editor,
+                    )
+                if _title_caption_fields:
+                    render_pattern_help(st, _title_caption_fields)
+                editor.draw(
+                    st.checkbox,
+                    "Add “Made with Scanpath Studio” below the plot",
+                    key="global_show_credit",
+                )
+                for name, bounds in (
+                    ("title", TITLE_FONT_SIZE_BOUNDS),
+                    ("caption", CAPTION_FONT_SIZE_BOUNDS),
+                ):
+                    editor.draw(
+                        text_style.number_input,
+                        f"{name.capitalize()} size (px)",
+                        min_value=bounds[0],
+                        max_value=bounds[1],
+                        step=1,
+                        key=f"global_{name}_font_size",
+                        disabled=not st.session_state[f"global_show_{name}"],
+                    )
+                editor.draw(
+                    text_style.color_picker,
+                    "Caption color",
+                    key="global_caption_color",
+                    disabled=not st.session_state["global_show_caption"],
+                )
+                label_mode = editor.draw(
+                    illustration_note.selectbox,
+                    "When to show the label",
+                    options=["Auto", "Show", "Hide"],
+                    format_func={
+                        "Auto": "Automatically",
+                        "Show": "Always",
+                        "Hide": "Never",
+                    }.__getitem__,
+                    key="global_illustration_label",
+                    help="Automatically labels a figure when a setting changes its data or geometry, such as moving fixations onto a line.",
+                )
+                editor.draw(
+                    illustration_note.text_input,
+                    "Label text",
+                    key="global_illustration_text",
+                    placeholder="Use the automatic explanation",
+                    disabled=label_mode == "Hide",
+                    help="Leave this empty to show “Illustration” and the reason for the label.",
+                )
+
+
 def render_plot_controls(
     trial_fixations: pd.DataFrame,
     *,
@@ -8783,203 +9000,14 @@ def render_plot_controls(
     grid = _plot_menu(
         axes, "Coordinate grid", icon=ICONS["axes"], slug="grid", lazy=True
     )
-    # Keep the native disclosures mounted between visits so they remember
-    # expansion locally. Only open menus need their field widgets.
-    with grid, _popover_rows("grid"):
-        primary = st.container()
-        grid_details = detail_section(
-            "Grid spacing and labels", key="plot_detail_grid_spacing"
-        )
-        if grid.open:
-            with primary:
-                editor = ModelMenu("plot_menu_grid")
-                if chart_axes:
-                    st.caption(
-                        "The coordinate grid marks screen pixels. Choose **Screen X and Y** under **Axes** to show it."
-                    )
-                show_coordinate_grid = editor.draw(
-                    st.checkbox,
-                    "Show coordinate grid",
-                    key="global_show_coordinate_grid",
-                    disabled=chart_axes,
-                    help=_gated_help(
-                        "Mark horizontal and vertical positions in screen pixels.",
-                        chart_reason,
-                    ),
-                )
-                grid_off = chart_axes or not show_coordinate_grid
-                automatic_grid = editor.draw(
-                    grid_details.checkbox,
-                    "Set spacing automatically",
-                    key="global_coordinate_grid_auto",
-                    disabled=grid_off,
-                )
-                editor.draw(
-                    grid_details.number_input,
-                    "Distance between grid lines (px)",
-                    min_value=10.0,
-                    max_value=5000.0,
-                    step=10.0,
-                    key="global_coordinate_grid_spacing",
-                    disabled=grid_off or automatic_grid,
-                )
-                # Stacked, its label above it like the box's above: no title column.
-                _numeric_slider(
-                    grid_details.columns(_SLIDER_W, vertical_alignment="bottom"),
-                    "Grid label size (px)",
-                    key="global_coordinate_grid_font_size",
-                    editor=editor,
-                    min_value=GRID_FONT_SIZE_BOUNDS[0],
-                    max_value=GRID_FONT_SIZE_BOUNDS[1],
-                    disabled=grid_off,
-                    label_visibility="visible",
-                )
+    _draw_grid_popover(chart_axes=chart_axes, chart_reason=chart_reason, grid=grid)
 
-    # Title/caption on the figure — set here, so it's visible live rather than
-    # a setting a user has to remember to go find under Export. This is the
-    # single source of truth: the Export panel's bulk section reads these two
-    # patterns back instead of keeping its own copy, and the live figure on
-    # screen (all three render paths) carries the same title/caption a bulk
-    # export would produce.
-    def _prefill(show_key: str, pattern_key: str, default: str) -> None:
-        # Switching one on fills an empty box with a starting pattern, rather
-        # than leaving one the user has to know the field syntax to fill. It
-        # has to be the switch's callback: `_seed_viz_state` already seeded the
-        # pattern to "" this run, so a `setdefault` here would be a no-op.
-        if st.session_state.get(show_key) and not st.session_state.get(pattern_key):
-            st.session_state[pattern_key] = default
-
-    with labels, _popover_rows("labels"):
-        primary = st.container()
-        text_style = detail_section("Text size and color", key="plot_detail_text_style")
-        illustration_note = detail_section(
-            "Illustration label",
-            key="plot_detail_illustration_label",
-        )
-        if labels.open:
-            with primary:
-                editor = ModelMenu("plot_menu_labels")
-                # The *selected* trial's frames, not the corpus the rail was
-                # handed — its tables name the `{table.field}` fields the boxes validate
-                # against and the list shows, and "one value per trial" has to be read
-                # off one trial.
-                _sel_fix = (
-                    fix_range_fixations
-                    if fix_range_fixations is not None
-                    else pd.DataFrame()
-                )
-                # Read only while one is shown: with both off, the greyed boxes ask
-                # nothing of the fields (`preview=False`), so the default rerun does no
-                # title/caption work at all.
-                #
-                # The fields are the ones the figure itself renders with — the selected
-                # trial, its `combos` row and the live settings, from `title_fields` — so
-                # the list, the validation and the preview agree with the figure. A
-                # stand-in trial without its row would show made-up ids in the preview
-                # and refuse fields the figure accepts (`{TRIAL_INDEX}`, a composite id's
-                # parts, a reader table's columns) as unknown.
-                _title_caption_fields = {}
-                if st.session_state.get("global_show_title") or st.session_state.get(
-                    "global_show_caption"
-                ):
-                    if title_fields is not None:
-                        _title_caption_fields = title_fields(_title_settings_state())
-                    else:
-                        _ids = [
-                            str(_sel_fix[column].iloc[0])
-                            if column in _sel_fix.columns and not _sel_fix.empty
-                            else ""
-                            for column in ("participant_id", "trial_id")
-                        ]
-                        _title_caption_fields = pattern_fields(
-                            *_ids,
-                            _trial_rows(words, _sel_fix),
-                            _sel_fix,
-                            {},
-                            dataset_name=current_dataset_name(),
-                            metadata_rows=_selected_metadata_rows(_sel_fix),
-                            # The field list offers the dataset's own names too.
-                            column_names=_rail_names(),
-                        )
-                for name, show_key, pattern_key, default, help_text in (
-                    (
-                        "Title",
-                        "global_show_title",
-                        "global_title_pattern",
-                        DEFAULT_TITLE_PATTERN,
-                        "Place a title above the plot. Use {participant_id} or another trial field to fill it in for each reading.",
-                    ),
-                    (
-                        "Caption",
-                        "global_show_caption",
-                        "global_caption_pattern",
-                        DEFAULT_CAPTION_PATTERN,
-                        "Place a caption below the plot. It can include values from the current reading.",
-                    ),
-                ):
-                    shown = editor.draw(
-                        st.checkbox,
-                        f"Show {name.lower()}",
-                        key=show_key,
-                        on_change=partial(_prefill, show_key, pattern_key, default),
-                        help=help_text,
-                    )
-                    render_pattern_input(
-                        st,
-                        name,
-                        pattern_key,
-                        _title_caption_fields,
-                        disabled=not shown,
-                        label_visibility="collapsed",
-                        preview=shown,
-                        editor=editor,
-                    )
-                if _title_caption_fields:
-                    render_pattern_help(st, _title_caption_fields)
-                editor.draw(
-                    st.checkbox,
-                    "Add “Made with Scanpath Studio” below the plot",
-                    key="global_show_credit",
-                )
-                for name, bounds in (
-                    ("title", TITLE_FONT_SIZE_BOUNDS),
-                    ("caption", CAPTION_FONT_SIZE_BOUNDS),
-                ):
-                    editor.draw(
-                        text_style.number_input,
-                        f"{name.capitalize()} size (px)",
-                        min_value=bounds[0],
-                        max_value=bounds[1],
-                        step=1,
-                        key=f"global_{name}_font_size",
-                        disabled=not st.session_state[f"global_show_{name}"],
-                    )
-                editor.draw(
-                    text_style.color_picker,
-                    "Caption color",
-                    key="global_caption_color",
-                    disabled=not st.session_state["global_show_caption"],
-                )
-                label_mode = editor.draw(
-                    illustration_note.selectbox,
-                    "When to show the label",
-                    options=["Auto", "Show", "Hide"],
-                    format_func={
-                        "Auto": "Automatically",
-                        "Show": "Always",
-                        "Hide": "Never",
-                    }.__getitem__,
-                    key="global_illustration_label",
-                    help="Automatically labels a figure when a setting changes its data or geometry, such as moving fixations onto a line.",
-                )
-                editor.draw(
-                    illustration_note.text_input,
-                    "Label text",
-                    key="global_illustration_text",
-                    placeholder="Use the automatic explanation",
-                    disabled=label_mode == "Hide",
-                    help="Leave this empty to show “Illustration” and the reason for the label.",
-                )
+    _draw_labels_popover(
+        fix_range_fixations=fix_range_fixations,
+        labels=labels,
+        title_fields=title_fields,
+        words=words,
+    )
 
     if hover.open:
         with hover, _popover_rows("hover"):

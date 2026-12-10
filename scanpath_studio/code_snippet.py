@@ -1917,7 +1917,7 @@ def python_snippet(
     if other is not None:
         args += _second_dataset_kwargs(other)
     if state.mode.compares and state.compare is not None and state.compare.extras:
-        args.append(f"extra_scanpaths={_extra_scanpaths_py(state.compare.extras)}")
+        args.append(f"extra_scanpaths={_extra_scanpaths_py(state.compare)}")
     if _passes_raw_gaze(source, state):
         args.append("raw_gaze=raw_gaze")
     if raw_gaze_b is not None:
@@ -1978,31 +1978,52 @@ def _comment_lines(note: str, width: int = 79) -> list[str]:
     return [f"# {line}" for line in textwrap.wrap(plain, width - 2)]
 
 
-def _extra_scanpaths_py(extras: tuple[tuple[str, str, str | None], ...]) -> str:
-    """``extra_scanpaths=``'s value: a bare pair for a single-screen reading,
-    a `CompareScanpath` naming the screen of a multipart one."""
-    items = [
-        _py((participant, trial))
-        if screen is None
-        else f"sps.CompareScanpath({_py((participant, trial))}, screen={_py(screen)})"
-        for participant, trial, screen in extras
-    ]
+def _extra_scanpaths_py(compare: CompareTarget) -> str:
+    """``extra_scanpaths=``'s value: a bare pair for a single-screen reading
+    under its default name, else a `CompareScanpath` naming its screen and
+    its legend name."""
+    items = []
+    for position, (participant, trial, screen) in enumerate(compare.extras):
+        label = _extra_label(compare, position)
+        if screen is None and label is None:
+            items.append(_py((participant, trial)))
+            continue
+        fields = [_py((participant, trial))]
+        if screen is not None:
+            fields.append(f"screen={_py(screen)}")
+        if label is not None:
+            fields.append(f"label={_py(label)}")
+        items.append(f"sps.CompareScanpath({', '.join(fields)})")
     return f"[{', '.join(items)}]"
 
 
-def _extra_scanpaths_cli(extras: tuple[tuple[str, str, str | None], ...]) -> list[str]:
-    """``--compare-extra`` for each of C and D, and ``--compare-extra-screen``
-    up to the last one with a screen (an empty one keeps a reading's first)."""
+def _extra_label(compare: CompareTarget, position: int) -> str | None:
+    """The legend name of the reading after B at ``position``, if it has one."""
+    labels = compare.extra_labels
+    return labels[position] if position < len(labels) else None
+
+
+def _extra_scanpaths_cli(compare: CompareTarget) -> list[str]:
+    """``--compare-extra`` for each of C and D, then ``--compare-extra-screen``
+    and ``--compare-extra-label`` up to the last one given (an empty one keeps
+    a reading's first screen, or its default name)."""
     from .url_state import compare_value
 
     argv: list[str] = []
-    for participant, trial, _screen in extras:
+    for participant, trial, _screen in compare.extras:
         argv += _id_argument("--compare-extra", compare_value(participant, trial))
-    screens = [screen or "" for _participant, _trial, screen in extras]
-    while screens and not screens[-1]:
-        screens.pop()
-    for screen in screens:
-        argv += _id_argument("--compare-extra-screen", screen)
+    for flag, values in (
+        ("--compare-extra-screen", [screen for *_ids, screen in compare.extras]),
+        (
+            "--compare-extra-label",
+            [_extra_label(compare, i) for i in range(len(compare.extras))],
+        ),
+    ):
+        given = [value or "" for value in values]
+        while given and not given[-1]:
+            given.pop()
+        for value in given:
+            argv += _id_argument(flag, value)
     return argv
 
 
@@ -2084,7 +2105,7 @@ def cli_snippet(
     if state.names_screen_b:
         argv += _id_argument("--compare-screen", state.compare.screen)
     if state.mode.compares and state.compare is not None:
-        argv += _extra_scanpaths_cli(state.compare.extras)
+        argv += _extra_scanpaths_cli(state.compare)
     if state.canvas:
         argv += ["--canvas", f"{int(state.canvas[0])}x{int(state.canvas[1])}"]
     if explicit or state.base_font_size != 16:

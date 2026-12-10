@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from .analysis_recipe import jsonable
@@ -207,6 +207,8 @@ def build_plot_config(
         app_version=app_version,
         gaze_points=gaze_points,
         comparison=(state.get("_share_selection") or {}).get("compare"),
+        comparison_extras=(state.get("_share_selection") or {}).get("compare_extras")
+        or (),
         window=_saved_window(state, SINGLE_FIX_RANGE, "full_fix_range"),
         window_b=_saved_window(
             state, SINGLE_COMPARE_FIX_RANGE, "compare_full_fix_range"
@@ -264,6 +266,7 @@ def _view_document(
     app_version: str,
     comparison: Mapping | None,
     compare_styles: list | None,
+    comparison_extras: Sequence[Mapping[str, Any]] = (),
     gaze_points: int = 0,
     window: list[int] | None = None,
     window_b: list[int] | None = None,
@@ -296,6 +299,18 @@ def _view_document(
                 if comparison.get(key)
             },
         }
+        if comparison_extras:
+            selection["compare_extras"] = [
+                {
+                    "participant_id": str(extra["participant_id"]),
+                    "trial_id": str(extra["trial_id"]),
+                    "source": extra.get("source") or None,
+                    "screen_id": str(extra["screen_id"])
+                    if extra.get("screen_id") not in (None, "")
+                    else None,
+                }
+                for extra in comparison_extras
+            ]
     return envelope(
         SETTINGS_FILE,
         {

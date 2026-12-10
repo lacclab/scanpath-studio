@@ -25,9 +25,8 @@ from typing import TYPE_CHECKING, Any, NamedTuple, assert_never, cast
 
 import numpy as np
 import pandas as pd
-import streamlit as st
 
-from . import fixation_source, progress
+from . import fixation_source, lazy_streamlit, progress
 from .column_names import (
     COMPOSITE,
     COMPUTED,
@@ -281,7 +280,7 @@ SOURCE_TOKEN_ATTR = "_sps_source_token"
 def stamp_source(value):
     """Label a loader's frames with a fresh random token, for `adopt_source`.
 
-    Call it on the return value **inside** an ``@st.cache_data`` loader: the
+    Call it on the return value **inside** an ``@lazy_streamlit.cache_data`` loader: the
     token is drawn once per real load, so every cache hit carries the same one
     and a reload — a new upload, another read plan, a cleared cache — a new one.
     Returns ``value``.
@@ -595,7 +594,7 @@ def frame_cache(slot: str, key, build, *, keep: int = 1):
     still returns its value to its own caller either way.
     """
     try:
-        store = st.session_state.setdefault(_FRAME_CACHE_KEY, {})
+        store = lazy_streamlit.session_state().setdefault(_FRAME_CACHE_KEY, {})
     except (RuntimeError, AttributeError, KeyError) as exc:
         # No Streamlit runtime (api.py, cli.py, a bare import) — nothing to
         # cache into, and nothing that reruns. Logged rather than silent: the
@@ -668,7 +667,7 @@ def forget_frame_cache(slot: str) -> None:
     """Drop one `frame_cache` slot's entries, when what it holds is no longer
     wanted — so a cached frame does not outlive its use in session state."""
     try:
-        store = st.session_state.get(_FRAME_CACHE_KEY)
+        store = lazy_streamlit.session_state().get(_FRAME_CACHE_KEY)
     except (RuntimeError, AttributeError, KeyError):
         return  # No runtime: there is no cache.
     if store:
@@ -687,7 +686,7 @@ def clear_frame_cache() -> None:
     Streamlit's cache would leave a just-deleted dataset's frames alive.
     """
     try:
-        st.session_state.pop(_FRAME_CACHE_KEY, None)
+        lazy_streamlit.session_state().pop(_FRAME_CACHE_KEY, None)
     except (RuntimeError, AttributeError, KeyError):
         pass  # No runtime: there is no cache to clear.
 
@@ -695,7 +694,7 @@ def clear_frame_cache() -> None:
 def frame_fingerprint(df: pd.DataFrame | None) -> FrameKey:
     """Exact, content-sensitive identity for a DataFrame.
 
-    Used as an *explicit* ``@st.cache_data`` key for functions that take an
+    Used as an *explicit* ``@lazy_streamlit.cache_data`` key for functions that take an
     underscore-prefixed (un-hashed) frame argument — so Streamlit never re-hashes
     a multi-million-row frame on every rerun just to look up the cache.
 
@@ -753,7 +752,7 @@ def share_dataset_fingerprint(entry: dict) -> str:
     return _share_dataset_digest(keys, tables)
 
 
-@st.cache_data(show_spinner=False, max_entries=128)
+@lazy_streamlit.cache_data(show_spinner=False, max_entries=128)
 def _share_dataset_digest(keys: tuple[FrameKey, ...], _tables: tuple) -> str:
     # A cache key may describe a local loader or path. Only table contents
     # belong on a link another installation must be able to verify.
@@ -914,7 +913,7 @@ def onestop_data_provenance(participant: str | None = None) -> dict:
 
 
 # The dataset card lists this step.
-@st.cache_data(show_spinner=False)
+@lazy_streamlit.cache_data(show_spinner=False)
 def load_onestop_server_bundle(
     participant: str | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -929,6 +928,8 @@ def load_onestop_server_bundle(
     RAM for the L2 cohort). Used when no participant is specified, or when
     a deep link points at a pid whose shard hasn't been generated yet.
     """
+    import streamlit as st  # the app's server bundle: it reports in the page
+
     progress.report()  # A miss — real work, so the gated card may show
     base = onestop_data_dir()
     if base is None:
@@ -5028,7 +5029,7 @@ def with_stimulus_font(
     return words
 
 
-@st.cache_data
+@lazy_streamlit.cache_data
 def load_sample_data() -> tuple[pd.DataFrame, pd.DataFrame]:
     """The bundled demo for app sessions, with its missing-installation message."""
     try:
@@ -5036,6 +5037,8 @@ def load_sample_data() -> tuple[pd.DataFrame, pd.DataFrame]:
         # than hashed on every run (`adopt_source` in `app.main`).
         return stamp_source(read_sample_tables())
     except FileNotFoundError as exc:
+        import streamlit as st  # an app session's loader: it reports in the page
+
         st.error(str(exc))
         return pd.DataFrame(), pd.DataFrame()
 
@@ -5076,7 +5079,7 @@ def normalized_sample_raw_gaze() -> tuple[
     return frame, dict(schema), names
 
 
-@st.cache_resource(show_spinner=False)
+@lazy_streamlit.cache_resource(show_spinner=False)
 def _shared_sample_raw_gaze() -> tuple[
     pd.DataFrame, dict | None, ColumnNames | None, tuple[str, str]
 ]:
@@ -9040,14 +9043,14 @@ def raw_gaze_in_pool(
     return cast("pd.DataFrame", frame_cache(slot, key, _build))
 
 
-@st.cache_data(show_spinner=False, max_entries=8)
+@lazy_streamlit.cache_data(show_spinner=False, max_entries=8)
 def raw_gaze_trial_keys(_raw_gaze: pd.DataFrame, cache_key) -> set:
     """`trial_keys` of one (narrowed) raw-gaze table, cached on its fingerprint."""
     progress.report()
     return trial_keys(_raw_gaze)
 
 
-@st.cache_data(show_spinner=False, max_entries=8)
+@lazy_streamlit.cache_data(show_spinner=False, max_entries=8)
 def _known_trial_keys(
     _words_all: pd.DataFrame, _fixations_all: pd.DataFrame, cache_key
 ) -> set:
@@ -9588,14 +9591,14 @@ def trial_part_catalog(*frames: pd.DataFrame | None) -> pd.DataFrame:
     )
 
 
-@st.cache_data(show_spinner=False, max_entries=PER_TRIAL_CACHE_ENTRIES)
+@lazy_streamlit.cache_data(show_spinner=False, max_entries=PER_TRIAL_CACHE_ENTRIES)
 def _trial_part_catalog_cached(
     _frames: tuple[pd.DataFrame | None, ...], cache_key: tuple
 ) -> pd.DataFrame:
     return part_catalog(*_frames)
 
 
-@st.cache_data(
+@lazy_streamlit.cache_data(
     show_spinner="Preprocessing fixations…", max_entries=PER_TRIAL_CACHE_ENTRIES
 )
 def _preprocess_fixation_stage_cached(
@@ -9608,7 +9611,7 @@ def _preprocess_fixation_stage_cached(
     return preprocess_fixations(assigned, _words, settings=settings)
 
 
-@st.cache_data(
+@lazy_streamlit.cache_data(
     show_spinner="Computing reading measures…", max_entries=PER_TRIAL_CACHE_ENTRIES
 )
 def _compute_word_metrics_cached(
@@ -9753,7 +9756,7 @@ def default_filters(words: pd.DataFrame, fixations: pd.DataFrame) -> dict:
     )
 
 
-@st.cache_data(show_spinner=False)
+@lazy_streamlit.cache_data(show_spinner=False)
 def _default_filters_cached(
     _words: pd.DataFrame, _fixations: pd.DataFrame, cache_key
 ) -> dict:

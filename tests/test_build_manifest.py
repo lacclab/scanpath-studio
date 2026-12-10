@@ -60,7 +60,9 @@ def test_the_manifest_and_sums_name_every_file(built, tmp_path, monkeypatch):
     assert files["pkg-1.0-py3-none-any.whl"]["backend"] == "setuptools (80.9.0)"
     assert "backend" not in files["pkg-1.0.tar.gz"]
     # The format `sha256sum -c` reads, from the files' own folder.
-    sums = (out / "SHA256SUMS").read_text().splitlines()
+    raw = (out / "SHA256SUMS").read_bytes()
+    assert b"\r" not in raw  # written as bytes, never text-mode CRLF
+    sums = raw.decode().splitlines()
     by_name = sorted(built, key=lambda p: p.name)
     assert sums == [f"{files[p.name]['sha256']}  {p.name}" for p in by_name]
 

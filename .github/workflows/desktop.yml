@@ -393,7 +393,8 @@ jobs:
   # overwrites (`gh release edit`) whatever exists once it succeeds.
   release:
     name: Attach archives to the release
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Runs on a dispatch too, so its checks are rehearsed; attesting and
+    # uploading happen only on a tag.
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -412,7 +413,7 @@ jobs:
       # downloaded here before anything is attested or uploaded.
       - name: Join and check the SHA-256 sums
         run: |
-          cat SHA256SUMS-desktop-* | sort -k2 > SHA256SUMS-desktop
+          cat SHA256SUMS-desktop-* | tr -d '\r' | sort -k2 > SHA256SUMS-desktop
           rm SHA256SUMS-desktop-*
           sha256sum -c SHA256SUMS-desktop
           # The sums list exactly the archives downloaded: one missing from
@@ -424,13 +425,22 @@ jobs:
             diff <(echo "$listed") <(echo "$present") || true
             exit 1
           fi
+          shopt -s nullglob
+          archives=(ScanpathStudio-*.tar.gz ScanpathStudio-*.zip ScanpathStudio-*.dmg ScanpathStudio-*-setup.exe)
+          manifests=(build-manifest-desktop-*.json)
+          if [ ${#archives[@]} -ne 4 ] || [ ${#manifests[@]} -ne 3 ]; then
+            echo "::error::expected 4 archives and 3 manifests, got ${#archives[@]} and ${#manifests[@]}"
+            exit 1
+          fi
 
       - name: Attest the archives' build provenance
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: actions/attest@v4
         with:
           subject-checksums: SHA256SUMS-desktop
 
       - name: Attest the sums and manifests too
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: actions/attest@v4
         with:
           subject-path: |
@@ -438,6 +448,7 @@ jobs:
             build-manifest-desktop-*.json
 
       - name: Create release if missing and upload
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
@@ -456,17 +467,9 @@ jobs:
           # missing pattern here drops an asset from the release silently —
           # `if-no-files-found` guards the artifact upload, not this loop.
           shopt -s nullglob
+          # Counted and checked against the sums in the step above.
           archives=(ScanpathStudio-*.tar.gz ScanpathStudio-*.zip ScanpathStudio-*.dmg ScanpathStudio-*-setup.exe)
-          if [ ${#archives[@]} -ne 4 ]; then
-            echo "::error::expected 4 desktop archives, got ${#archives[@]}: ${archives[*]}"
-            exit 1
-          fi
-          manifests=(build-manifest-desktop-*.json)
-          if [ ${#manifests[@]} -ne 3 ]; then
-            echo "::error::expected 3 build manifests, got ${#manifests[@]}"
-            exit 1
-          fi
-          assets=("${archives[@]}" SHA256SUMS-desktop "${manifests[@]}")
+          assets=("${archives[@]}" SHA256SUMS-desktop build-manifest-desktop-*.json)
           for f in "${assets[@]}"; do
             ok=""
             for attempt in 1 2 3; do

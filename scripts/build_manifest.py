@@ -73,7 +73,7 @@ def installed() -> dict[str, str]:
     """Every distribution in this environment, by normalised name."""
     found: dict[str, str] = {}
     for dist in metadata.distributions():
-        name = dist.metadata["Name"]
+        name = dist.metadata.get("Name")
         if name:
             found[name.lower().replace("_", "-")] = dist.version
     return dict(sorted(found.items()))
@@ -122,12 +122,13 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     data = manifest(sorted(args.files, key=lambda p: p.name))
     args.out.mkdir(parents=True, exist_ok=True)
-    (args.out / f"{args.name}.json").write_text(
-        json.dumps(data, indent=2) + "\n", encoding="utf-8"
+    # Bytes, not text: on Windows text mode writes CRLF, and a name read back
+    # from a sums line would end in a carriage return.
+    (args.out / f"{args.name}.json").write_bytes(
+        (json.dumps(data, indent=2) + "\n").encode("utf-8")
     )
-    (args.out / args.sums).write_text(
-        "".join(f"{f['sha256']}  {f['name']}\n" for f in data["files"]),
-        encoding="utf-8",
+    (args.out / args.sums).write_bytes(
+        "".join(f"{f['sha256']}  {f['name']}\n" for f in data["files"]).encode()
     )
     return 0
 

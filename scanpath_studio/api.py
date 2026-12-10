@@ -75,6 +75,7 @@ from .constants import (  # noqa: E402
     DEFAULT_STIMULUS_IMAGE_PATTERN,
     EXPERIMENTAL_ENV_VAR,
     RECORDED_SACCADE_ENDS,
+    carries_recorded_saccades,
     computed_measures_enabled,
     data_checks_enabled,
     drift_correction_enabled,
@@ -2631,19 +2632,22 @@ def _apply_drift_correction(
 
 def _check_recorded_saccades(settings: FigureSettings, fixations: pd.DataFrame) -> None:
     """Warn that an explicit ``saccade_source="Recorded"`` draws the derived
-    saccades for fixations that carry no recorded ones, as the default and the
-    app do without a word."""
-    if settings.saccade_source != "Recorded" or not settings.show_saccades:
+    saccades on screen axes for fixations that carry no recorded ones, as the
+    default and the app do without a word."""
+    if (
+        settings.saccade_source != "Recorded"
+        or not settings.show_saccades
+        or (settings.x_field, settings.y_field) != ("x", "y")
+        or carries_recorded_saccades(fixations)
+    ):
         return
-    missing = [c for c in RECORDED_SACCADE_ENDS if c not in fixations.columns]
-    if missing:
-        warnings.warn(
-            'saccade_source="Recorded": these fixations carry no recorded '
-            f"saccades (no {', '.join(missing)}, nor Data Viewer's "
-            "NEXT_SAC_START_X / _Y and NEXT_SAC_END_X / _Y), so the saccades are "
-            "drawn between consecutive fixations.",
-            stacklevel=3,
-        )
+    warnings.warn(
+        'saccade_source="Recorded": these fixations carry no recorded saccades '
+        f"(values in {', '.join(RECORDED_SACCADE_ENDS)}, or Data Viewer's "
+        "NEXT_SAC_START_X / _Y and NEXT_SAC_END_X / _Y), so the saccades are "
+        "drawn between consecutive fixations.",
+        stacklevel=3,
+    )
 
 
 def _check_canvas_size(canvas_size) -> None:

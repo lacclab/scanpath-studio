@@ -252,3 +252,25 @@ def test_the_illustration_design_draws_marker_to_marker():
         words, fixations, "p", "t", illustration=True, saccade_source="Derived"
     )
     assert _lines(fig) == _lines(plain)
+
+
+def test_recorded_on_empty_columns_warns_too():
+    empty = _fixations(
+        NEXT_SAC_START_X=np.nan,
+        NEXT_SAC_START_Y=np.nan,
+        NEXT_SAC_END_X=np.nan,
+        NEXT_SAC_END_Y=np.nan,
+    )
+    with pytest.warns(UserWarning, match="no recorded saccades"):
+        _plot(empty, saccade_source="Recorded")
+
+
+def test_recorded_on_chart_axes_does_not_warn():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        _plot(
+            _plain(),
+            saccade_source="Recorded",
+            x_field="timestamp_ms",
+            y_field="x",
+        )

@@ -10,9 +10,13 @@ Figure defaults and palettes are in `figure_style`, the icon vocabulary in
 from __future__ import annotations
 
 import os
+from typing import TYPE_CHECKING
 
 from .build_info import DOCS_ROOT
 from .icons import ICONS
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 PACKAGE_NAME = "scanpath_studio"
 
@@ -39,6 +43,17 @@ RECORDED_SACCADE_COLUMNS = (
     "next_saccade_duration_ms",
     "next_saccade_peak_velocity_deg_s",
 )
+
+
+def carries_recorded_saccades(frame: pd.DataFrame | None) -> bool:
+    """Whether ``frame``'s fixations hold recorded saccades to draw: every
+    `RECORDED_SACCADE_ENDS` column, each with a value somewhere (a Data Viewer
+    export writes ``.`` for each one it lacks)."""
+    return frame is not None and all(
+        column in frame.columns and frame[column].notna().any()
+        for column in RECORDED_SACCADE_ENDS
+    )
+
 
 #: A Word ID the data spells as text (``w1``, ``Hello_3``) rather than as a
 #: number, as the file spells it. The numeric ``word_id`` every consumer joins

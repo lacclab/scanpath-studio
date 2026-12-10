@@ -29,8 +29,8 @@ from .constants import (
     RAW_GAZE_LINK_FOR_KEY,
     RAW_GAZE_SEEDED_FOR_KEY,
     RAW_GAZE_SNAP_RESTORE_KEY,
-    RECORDED_SACCADE_ENDS,
     WORD_KEY,
+    carries_recorded_saccades,
     drift_correction_enabled,
     upload_limit_mb,
 )
@@ -6851,10 +6851,9 @@ def render_plot_controls(
     # On a reading chart the Saccades layer joins the fixations in order.
     sequence = chart_axes
     # The Saccades menu offers recorded saccades only when the fixations carry them.
-    recorded_saccades = any(
-        frame is not None and set(RECORDED_SACCADE_ENDS) <= set(frame.columns)
-        for frame in (trial_fixations, b_fix)
-    )
+    recorded_saccades = carries_recorded_saccades(
+        trial_fixations
+    ) or carries_recorded_saccades(b_fix)
     screen_help = "Choose screen X and Y to draw this layer."
     # Why Fixations greys when the trial has fixations but none of them can be
     # placed on the chosen axes (a pupil-area chart, say).

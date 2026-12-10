@@ -11212,7 +11212,8 @@ version. Nothing is removed then.</p>
 
     </div>
 
-</div><p>A saved dataset's favorites, tags and notes can be read and written too:
+</div><p>A dataset's favorites, tags and notes can be read and written too, on a
+dataset you added and on a built-in or public one such as <code>"Bundled demo"</code>:
 <code>write_annotations</code> tags the readings a script flags, so reviewers find them in
 the app, and <code>read_annotations</code> gives back what they marked.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">flags</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">({</span><span class="s2">"participant_id"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"p01"</span><span class="p">],</span> <span class="s2">"trial_id"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"3"</span><span class="p">],</span> <span class="s2">"tags"</span><span class="p">:</span> <span class="s2">"Review"</span><span class="p">})</span>
@@ -11235,11 +11236,12 @@ the app, and <code>read_annotations</code> gives back what they marked.</p>
     <div class="doc doc-contents first">
 
         <p>Read the favorites, tags and notes saved on a dataset's readings.</p>
-<p>What the 🗂️ <strong>Data</strong> page's <strong>Annotations</strong> shows for a dataset you added
-(in the app or with <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;add_dataset&lt;/span&gt;" href="#scanpath_studio.api.add_dataset"><code>add_dataset</code></a>), read
-from the app's saved work on this computer: what reviewers marked in the app,
-for an analysis to use. An app that is open saves an edit within moments of
-it being made.</p>
+<p>What the 🗂️ <strong>Data</strong> page's <strong>Annotations</strong> shows for a dataset, read from
+the app's saved work on this computer: what reviewers marked in the app,
+for an analysis to use. The dataset is one you added (in the app or with
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;add_dataset&lt;/span&gt;" href="#scanpath_studio.api.add_dataset"><code>add_dataset</code></a>), or a built-in or public
+one such as <code>"Bundled demo"</code> or <code>"PoTeC"</code>.
+An app that is open saves an edit within moments of it being made.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -11315,9 +11317,8 @@ it being made.</p>
               <code><span title="scanpath_studio.persistence.StoredDatasetNotFoundError">StoredDatasetNotFoundError</span></code>
             –
           <div class="doc-md-description">
-            <p>No saved dataset has this name. The built-in
-and public datasets' annotations are exported in the app. A
-<code>LookupError</code>.</p>
+            <p>No saved, built-in or public dataset has
+this name. A <code>LookupError</code>.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -11357,9 +11358,10 @@ and public datasets' annotations are exported in the app. A
 <p>A quality-control script can tag the readings it flags, and reviewers find
 them in the app — under the trial's <strong>Annotations</strong>, and with the ⭐ / tag trial
 filters. The dataset is one you added (in the app or with
-<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;add_dataset&lt;/span&gt;" href="#scanpath_studio.api.add_dataset"><code>add_dataset</code></a>); the annotations are saved
-with it on this computer, as the 🗂️ <strong>Data</strong> page's <strong>Annotations → Import</strong>
-saves an imported file.</p>
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;add_dataset&lt;/span&gt;" href="#scanpath_studio.api.add_dataset"><code>add_dataset</code></a>), or a built-in or public
+one such as <code>"Bundled demo"</code>; the annotations are saved with it on this
+computer, as the 🗂️ <strong>Data</strong> page's <strong>Annotations → Import</strong> saves an
+imported file.</p>
 <p>In <code>"merge"</code> mode a reading's tags are added to the ones it has, and a
 favorite or note you give replaces its own; what a row leaves blank, an empty
 note included, stays as it was. This differs from the app's <strong>Import</strong>, which
@@ -11369,7 +11371,9 @@ none of the given readings is in the dataset, so a file made for another
 dataset deletes nothing.</p>
 <p>Each reading is looked up in the dataset's tables, as the trial picker lists
 it. One the dataset does not have is left out and listed in the result's
-<code>unknown</code>. A browser tab that has the app open shows the new annotations
+<code>unknown</code>. A public corpus, and a hand-drawn sample you may have edited,
+are not loaded to check: every reading given is saved, and one the dataset
+lacks is never shown. A browser tab that has the app open shows the new annotations
 once reloaded. Edits made in it in the meantime are kept beside them, except
 an edit of the same reading, which the tab reports as a conflict.</p>
 
@@ -11443,8 +11447,8 @@ ones the dataset does not have.</p>
               <code><span title="scanpath_studio.persistence.StoredDatasetNotFoundError">StoredDatasetNotFoundError</span></code>
             –
           <div class="doc-md-description">
-            <p>No saved dataset has this name. A
-<code>LookupError</code>.</p>
+            <p>No saved, built-in or public dataset has
+this name. A <code>LookupError</code>.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">

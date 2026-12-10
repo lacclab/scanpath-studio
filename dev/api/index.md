@@ -1868,7 +1868,7 @@ Examples:
 sps.remove_dataset("Pilot 3")
 ```
 
-A saved dataset's favorites, tags and notes can be read and written too: `write_annotations` tags the readings a script flags, so reviewers find them in the app, and `read_annotations` gives back what they marked.
+A dataset's favorites, tags and notes can be read and written too, on a dataset you added and on a built-in or public one such as `"Bundled demo"`: `write_annotations` tags the readings a script flags, so reviewers find them in the app, and `read_annotations` gives back what they marked.
 
 ```
 flags = pd.DataFrame({"participant_id": ["p01"], "trial_id": ["3"], "tags": "Review"})
@@ -1884,7 +1884,7 @@ read_annotations(dataset)
 
 Read the favorites, tags and notes saved on a dataset's readings.
 
-What the 🗂️ **Data** page's **Annotations** shows for a dataset you added (in the app or with add_dataset), read from the app's saved work on this computer: what reviewers marked in the app, for an analysis to use. An app that is open saves an edit within moments of it being made.
+What the 🗂️ **Data** page's **Annotations** shows for a dataset, read from the app's saved work on this computer: what reviewers marked in the app, for an analysis to use. The dataset is one you added (in the app or with add_dataset), or a built-in or public one such as `"Bundled demo"` or `"PoTeC"`. An app that is open saves an edit within moments of it being made.
 
 Parameters:
 
@@ -1902,7 +1902,7 @@ Returns:
 
 Raises:
 
-- `StoredDatasetNotFoundError` – No saved dataset has this name. The built-in and public datasets' annotations are exported in the app. A LookupError.
+- `StoredDatasetNotFoundError` – No saved, built-in or public dataset has this name. A LookupError.
 - `ValueError` – The saved work can't be read or was written by another version.
 
 Examples:
@@ -1920,11 +1920,11 @@ write_annotations(dataset, annotations, *, mode='merge')
 
 Save favorites, tags and notes on a dataset's readings from a script.
 
-A quality-control script can tag the readings it flags, and reviewers find them in the app — under the trial's **Annotations**, and with the ⭐ / tag trial filters. The dataset is one you added (in the app or with add_dataset); the annotations are saved with it on this computer, as the 🗂️ **Data** page's **Annotations → Import** saves an imported file.
+A quality-control script can tag the readings it flags, and reviewers find them in the app — under the trial's **Annotations**, and with the ⭐ / tag trial filters. The dataset is one you added (in the app or with add_dataset), or a built-in or public one such as `"Bundled demo"`; the annotations are saved with it on this computer, as the 🗂️ **Data** page's **Annotations → Import** saves an imported file.
 
 In `"merge"` mode a reading's tags are added to the ones it has, and a favorite or note you give replaces its own; what a row leaves blank, an empty note included, stays as it was. This differs from the app's **Import**, which adds new readings and keeps or swaps a reading's whole entry. `"replace"` makes the dataset's annotations exactly the ones given, and is refused when none of the given readings is in the dataset, so a file made for another dataset deletes nothing.
 
-Each reading is looked up in the dataset's tables, as the trial picker lists it. One the dataset does not have is left out and listed in the result's `unknown`. A browser tab that has the app open shows the new annotations once reloaded. Edits made in it in the meantime are kept beside them, except an edit of the same reading, which the tab reports as a conflict.
+Each reading is looked up in the dataset's tables, as the trial picker lists it. One the dataset does not have is left out and listed in the result's `unknown`. A public corpus, and a hand-drawn sample you may have edited, are not loaded to check: every reading given is saved, and one the dataset lacks is never shown. A browser tab that has the app open shows the new annotations once reloaded. Edits made in it in the meantime are kept beside them, except an edit of the same reading, which the tab reports as a conflict.
 
 Parameters:
 
@@ -1938,7 +1938,7 @@ Returns:
 
 Raises:
 
-- `StoredDatasetNotFoundError` – No saved dataset has this name. A LookupError.
+- `StoredDatasetNotFoundError` – No saved, built-in or public dataset has this name. A LookupError.
 - `ValueError` – mode is neither "merge" nor "replace"; the annotations are not in a form above (a missing id column, a favorite that is not true or false, two rows on one reading with different notes); "replace" names no reading the dataset has; or the saved work can't be read or was written by another version. Nothing is saved then.
 - `TypeError` – annotations is none of the forms above.
 - `RuntimeError` – Saving is turned off (SCANPATH_STUDIO_PERSIST=0).

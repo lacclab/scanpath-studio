@@ -7718,7 +7718,7 @@ class _StaticReading:
     #: The screen being drawn, or ``None`` for a whole trial.
     screen: str | None
     words: pd.DataFrame
-    #: Every fixation of the trial, for the figure's alt text.
+    #: Every fixation of the trial, or of the screen drawn, for the alt text.
     fixations: pd.DataFrame
     #: The fixations in the selected index window, before drift correction.
     window_fixations: pd.DataFrame
@@ -7747,7 +7747,7 @@ class _StaticView:
 
 
 def _render_static_scanpath(reading: _StaticReading, view: _StaticView) -> go.Figure:
-    """Draw the static Scanpath figure and the notes beside it; returns it.
+    """Draw the static Scanpath figure and the notes above it; returns it.
 
     The corrected frame (``plot_fixations``) is built by the caller and shared
     with the animation and comparison paths. Only the static figure can colour
@@ -7890,7 +7890,7 @@ def _render_unsnapped_preview(
     static_settings: FigureSettings,
     displayed_fig: go.Figure,
 ) -> None:
-    """The reading's fixations where the trial recorded them, on the
+    """The reading's fixations at the trial's own coordinates, on the
     displayed figure's axes, beside it."""
     reasons = [
         reason

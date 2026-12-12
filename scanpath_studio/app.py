@@ -9264,6 +9264,166 @@ def _open_private_link(private_choice: str, page_notices: DeltaGenerator) -> Non
         page_notices.info(f"{match} Check that you have the sender’s data.")
 
 
+@dataclass(frozen=True)
+class _ViewInputs:
+    """What the Corpus and Scanpath views draw from: the dataset's frames,
+    whole and filtered, the screen and text layout, and the callbacks the
+    Scanpath rail draws into."""
+
+    data_choice: str
+    words_all: pd.DataFrame
+    fixations_all: pd.DataFrame
+    raw_gaze_all: pd.DataFrame
+    words_filtered: pd.DataFrame
+    fixations_filtered: pd.DataFrame
+    raw_gaze_filtered: pd.DataFrame
+    combos: pd.DataFrame
+    combos_all: pd.DataFrame
+    trial_filters: tf.TrialFilters
+    viz_settings: dict[str, Any]
+    canvas_width: int
+    canvas_height: int
+    base_font_size: int
+    font_family: str
+    line_spacing: float
+    scale_text_to_boxes: bool
+    canvas_renderer: Callable[..., None]
+    mapping_editor_rendered: bool
+    #: Opens the task guides once a reading is chosen, given whether it has
+    #: fixations.
+    on_reading_selected: Callable[[bool], None]
+
+
+def _render_corpus_view(view: _ViewInputs) -> None:
+    """The Corpus Analysis view, with its dataset picker and pool bar."""
+    # Corpus Analysis has no trial-picker row, so the dataset picker
+    # gets its own compact row at the top of the page — it stays
+    # reachable on every analysis view.
+    dataset_row = st.container(
+        horizontal=True, vertical_alignment="bottom", gap="small"
+    )
+    render_data_source_picker(host=dataset_row.container(width=400))
+    # The pool the analysis reads — and the filters behind it —
+    # beside the dataset, where Scanpath keeps its own filter funnel.
+    pool = render_analysis_pool_bar(
+        dataset_row,
+        words_all=view.words_all,
+        fixations_all=view.fixations_all,
+        raw_gaze_all=view.raw_gaze_all,
+        combos=view.combos,
+        combos_all=view.combos_all,
+        show_inclusion=lambda: _render_inclusion_report(
+            view.words_all,
+            view.fixations_all,
+            view.raw_gaze_all,
+            view.combos,
+            view.trial_filters,
+        ),
+    )
+    # What each table's recipe shares — the dataset by the name
+    # the picker shows (and its stable token), and the pool above.
+    source_token = str(st.session_state.get("data_source_choice") or view.data_choice)
+    recipe_context = {
+        **pool,
+        "dataset": {
+            "name": _dataset_display_name(source_token),
+            "source": source_token,
+        },
+    }
+    with st.container(key="tutorial_corpus_analysis"):
+        render_corpus_analysis_tab(
+            view.words_filtered,
+            view.fixations_filtered,
+            canvas_width=view.canvas_width,
+            canvas_height=view.canvas_height,
+            base_font_size=view.base_font_size,
+            font_family=view.font_family,
+            viz_settings=view.viz_settings,
+            line_spacing=view.line_spacing,
+            scale_text_to_boxes=view.scale_text_to_boxes,
+            canvas_renderer=view.canvas_renderer,
+            has_raw_gaze=not view.raw_gaze_filtered.empty,
+            raw_gaze=view.raw_gaze_filtered,
+            recipe_context=recipe_context,
+            can_remap_builtin=view.mapping_editor_rendered,
+            dataset_words=view.words_all,
+        )
+
+
+def _render_share_settings_file(view: _ViewInputs) -> None:
+    """🔗 Share → Settings file: the settings file of the figure on screen.
+
+    Resolved only when the Settings file section is drawn — the trial from
+    ``_share_selection`` (written by the Scanpath view before its
+    subtabs), the figure settings from the rail's live keys.
+    """
+    live = viz_settings_from_state(
+        view.fixations_filtered,
+        words=view.words_filtered,
+        raw_gaze=view.raw_gaze_filtered,
+    )
+    selection = st.session_state.get("_share_selection") or {}
+    pid = str(selection.get("participant_id") or "")
+    trial = str(selection.get("trial_id") or "")
+    screen = selection.get("screen_id")
+    # Slice the indexed trial before filtering sample-level screen IDs.
+    trial_raw_gaze = (
+        extract_trial(view.raw_gaze_filtered, pid, trial)
+        if pid and trial and not view.raw_gaze_filtered.empty
+        else pd.DataFrame()
+    )
+    trial_raw_gaze = screen_rows(trial_raw_gaze, screen)
+    figure_settings = _build_figure_settings(live, not trial_raw_gaze.empty)
+    figure_settings["raw_gaze"] = trial_raw_gaze if not trial_raw_gaze.empty else None
+    figure_settings["line_spacing"] = view.line_spacing
+    figure_settings["scale_text_to_boxes"] = view.scale_text_to_boxes
+    render_settings_file(
+        pid,
+        trial,
+        view.canvas_width,
+        view.canvas_height,
+        live["x_field"],
+        live["y_field"],
+        figure_settings,
+        live,
+        view.base_font_size,
+        trial_raw_gaze,
+        font_family=view.font_family,
+    )
+
+
+def _render_scanpath_view(view: _ViewInputs) -> None:
+    """The Scanpath view: one reading's figure, its rail and its subtabs."""
+    # The Scanpath view renders the viz controls itself (right rail) and
+    # writes the global_* keys. Share is a subtab of this view — passed in as
+    # a renderer so the page owns its subtab bar — and its Settings file section
+    # re-reads those keys when it draws, which is after the rail has.
+    render_single_trial_tab(
+        view.words_filtered,
+        view.fixations_filtered,
+        view.combos,
+        canvas_width=view.canvas_width,
+        canvas_height=view.canvas_height,
+        base_font_size=view.base_font_size,
+        font_family=view.font_family,
+        raw_gaze=view.raw_gaze_filtered,
+        line_spacing=view.line_spacing,
+        scale_text_to_boxes=view.scale_text_to_boxes,
+        combos_all=view.combos_all,
+        words_all=view.words_all,
+        fixations_all=view.fixations_all,
+        raw_gaze_all=view.raw_gaze_all,
+        share_renderer=lambda visible: _render_share_body(
+            view.data_choice,
+            settings_file=lambda: _render_share_settings_file(view),
+            visible=visible,
+        ),
+        data_source_renderer=render_data_source_picker,
+        canvas_renderer=view.canvas_renderer,
+        on_reading_selected=view.on_reading_selected,
+    )
+
+
 def _run_app() -> None:
     """One script run, top to bottom (``main`` wraps it in a loading scope).
 
@@ -10611,6 +10771,32 @@ def _run_app() -> None:
         fixations=len(fixations_filtered),
     )
 
+    view = _ViewInputs(
+        data_choice=data_choice,
+        # Typed as possibly missing where they are loaded, but already read
+        # as frames above, where `combos_all` is built from them.
+        words_all=cast("pd.DataFrame", words_all),
+        fixations_all=cast("pd.DataFrame", fixations_all),
+        raw_gaze_all=raw_gaze_all,
+        words_filtered=words_filtered,
+        fixations_filtered=fixations_filtered,
+        raw_gaze_filtered=raw_gaze_filtered,
+        combos=combos,
+        combos_all=combos_all,
+        trial_filters=trial_filters,
+        viz_settings=viz_settings,
+        canvas_width=canvas_width,
+        canvas_height=canvas_height,
+        base_font_size=base_font_size,
+        font_family=font_family,
+        line_spacing=line_spacing,
+        scale_text_to_boxes=scale_text_to_boxes,
+        canvas_renderer=canvas_renderer,
+        mapping_editor_rendered=mapping_editor_rendered,
+        on_reading_selected=lambda has_fixations: _render_guides(
+            tutorial_context, has_fixations
+        ),
+    )
     if data_view:
         loading.release_page()
         # Library rows describe entire datasets. The current dataset's
@@ -10735,136 +10921,10 @@ def _run_app() -> None:
                 )
     elif active_view == _VIEW_CORPUS:
         with view_area:
-            # Corpus Analysis has no trial-picker row, so the dataset picker
-            # gets its own compact row at the top of the page — it stays
-            # reachable on every analysis view.
-            dataset_row = st.container(
-                horizontal=True, vertical_alignment="bottom", gap="small"
-            )
-            render_data_source_picker(host=dataset_row.container(width=400))
-            # The pool the analysis reads — and the filters behind it —
-            # beside the dataset, where Scanpath keeps its own filter funnel.
-            pool = render_analysis_pool_bar(
-                dataset_row,
-                words_all=words_all,
-                fixations_all=fixations_all,
-                raw_gaze_all=raw_gaze_all,
-                combos=combos,
-                combos_all=combos_all,
-                show_inclusion=lambda: _render_inclusion_report(
-                    words_all,
-                    fixations_all,
-                    raw_gaze_all,
-                    combos,
-                    trial_filters,
-                ),
-            )
-            # What each table's recipe shares — the dataset by the name
-            # the picker shows (and its stable token), and the pool above.
-            source_token = str(
-                st.session_state.get("data_source_choice") or data_choice
-            )
-            recipe_context = {
-                **pool,
-                "dataset": {
-                    "name": _dataset_display_name(source_token),
-                    "source": source_token,
-                },
-            }
-            with st.container(key="tutorial_corpus_analysis"):
-                render_corpus_analysis_tab(
-                    words_filtered,
-                    fixations_filtered,
-                    canvas_width=canvas_width,
-                    canvas_height=canvas_height,
-                    base_font_size=base_font_size,
-                    font_family=font_family,
-                    viz_settings=viz_settings,
-                    line_spacing=line_spacing,
-                    scale_text_to_boxes=scale_text_to_boxes,
-                    canvas_renderer=canvas_renderer,
-                    has_raw_gaze=not raw_gaze_filtered.empty,
-                    raw_gaze=raw_gaze_filtered,
-                    recipe_context=recipe_context,
-                    can_remap_builtin=mapping_editor_rendered,
-                    dataset_words=words_all,
-                )
+            _render_corpus_view(view)
     else:
-        # The Scanpath view renders the viz controls itself (right rail) and
-        # writes the global_* keys. Share is a subtab of this view — passed in as
-        # a renderer so the page owns its subtab bar — and its Settings file section
-        # re-reads those keys when it draws, which is after the rail has.
-
-        def _render_share_settings_file() -> None:
-            """🔗 Share → Settings file: the settings file of the figure on screen.
-
-            Resolved only when the Settings file section is drawn — the trial from
-            ``_share_selection`` (written by the Scanpath view before its
-            subtabs), the figure settings from the rail's live keys.
-            """
-            live = viz_settings_from_state(
-                fixations_filtered,
-                words=words_filtered,
-                raw_gaze=raw_gaze_filtered,
-            )
-            selection = st.session_state.get("_share_selection") or {}
-            pid = str(selection.get("participant_id") or "")
-            trial = str(selection.get("trial_id") or "")
-            screen = selection.get("screen_id")
-            # Slice the indexed trial before filtering sample-level screen IDs.
-            trial_raw_gaze = (
-                extract_trial(raw_gaze_filtered, pid, trial)
-                if pid and trial and not raw_gaze_filtered.empty
-                else pd.DataFrame()
-            )
-            trial_raw_gaze = screen_rows(trial_raw_gaze, screen)
-            figure_settings = _build_figure_settings(live, not trial_raw_gaze.empty)
-            figure_settings["raw_gaze"] = (
-                trial_raw_gaze if not trial_raw_gaze.empty else None
-            )
-            figure_settings["line_spacing"] = line_spacing
-            figure_settings["scale_text_to_boxes"] = scale_text_to_boxes
-            render_settings_file(
-                pid,
-                trial,
-                canvas_width,
-                canvas_height,
-                live["x_field"],
-                live["y_field"],
-                figure_settings,
-                live,
-                base_font_size,
-                trial_raw_gaze,
-                font_family=font_family,
-            )
-
         with view_area:
-            render_single_trial_tab(
-                words_filtered,
-                fixations_filtered,
-                combos,
-                canvas_width=canvas_width,
-                canvas_height=canvas_height,
-                base_font_size=base_font_size,
-                font_family=font_family,
-                raw_gaze=raw_gaze_filtered,
-                line_spacing=line_spacing,
-                scale_text_to_boxes=scale_text_to_boxes,
-                combos_all=combos_all,
-                words_all=words_all,
-                fixations_all=fixations_all,
-                raw_gaze_all=raw_gaze_all,
-                share_renderer=lambda visible: _render_share_body(
-                    data_choice,
-                    settings_file=_render_share_settings_file,
-                    visible=visible,
-                ),
-                data_source_renderer=render_data_source_picker,
-                canvas_renderer=canvas_renderer,
-                on_reading_selected=lambda has_fixations: _render_guides(
-                    tutorial_context, has_fixations
-                ),
-            )
+            _render_scanpath_view(view)
 
     # A view that never reached a slow region (no trial selected, an
     # empty view) still takes the skeleton down.

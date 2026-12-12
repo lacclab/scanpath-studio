@@ -1965,18 +1965,6 @@
         "startColumn": 20,
         "endColumn": 47,
         "lineCount": 1
-      },
-      {
-        "rule": "invalid-argument-type",
-        "startColumn": 16,
-        "endColumn": 35,
-        "lineCount": 1
-      },
-      {
-        "rule": "invalid-argument-type",
-        "startColumn": 16,
-        "endColumn": 43,
-        "lineCount": 1
       }
     ],
     "scanpath_studio/authoring.py": [

@@ -94,6 +94,8 @@ from .file_lock import file_lock
 from .session_keys import (
     COLUMN_MAPPING_PREFIX,
     COMPARE_B_FILTER_STATE_KEYS,
+    COMPARE_EXTRA_FILTER_STATE_KEYS,
+    COMPARE_EXTRA_FIX_RANGES,
     COMPARE_EXTRA_STATE_KEYS,
     COMPARE_IDENTITY_STATE_KEY,
     COMPARE_SOURCE_STATE_KEY,
@@ -262,8 +264,12 @@ _SESSION_KEYS = frozenset(PLOT_CONFIG_STATE_KEYS) | {
     *COMPARE_EXTRA_STATE_KEYS,
     *compare_state_keys(0),
     *compare_state_keys(1),
-    # B's fixation and saccade filters, kept as A's `global_*` ones are.
+    *compare_state_keys(2),
+    *compare_state_keys(3),
+    # B's, C's and D's fixation and saccade filters, kept as A's `global_*`
+    # ones are.
     *COMPARE_B_FILTER_STATE_KEYS,
+    *COMPARE_EXTRA_FILTER_STATE_KEYS,
     # The figure's print width and resolution, kept like the rest of the figure.
     EXPORT_FIGURE_WIDTH,
     EXPORT_FIGURE_WIDTH_UNIT,
@@ -331,6 +337,10 @@ NOT_CACHED: dict[str, str] = {
     "single_fix_range_user_set": _FIXATION_WINDOW,
     SINGLE_COMPARE_FIX_RANGE: _FIXATION_WINDOW,
     "single_compare_fix_range_user_set": _FIXATION_WINDOW,
+    **{key: _FIXATION_WINDOW for key in COMPARE_EXTRA_FIX_RANGES.values()},
+    **{
+        f"{key}_user_set": _FIXATION_WINDOW for key in COMPARE_EXTRA_FIX_RANGES.values()
+    },
 }
 #: The durable session keys that hold the user's work rather than a tab's
 #: view: two sessions sharing the cache must not overwrite each other's copy

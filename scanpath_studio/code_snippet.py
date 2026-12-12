@@ -38,10 +38,10 @@ from __future__ import annotations
 
 import json
 import shlex
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from types import CodeType
-from typing import Any, assert_never
+from typing import Any, TypeVar, assert_never
 
 from .column_names import encode_field_list
 from .figure_fields import (
@@ -1917,7 +1917,7 @@ def python_snippet(
     if other is not None:
         args += _second_dataset_kwargs(other)
     if state.mode.compares and state.compare is not None and state.compare.extras:
-        args.append(f"extra_scanpaths={_extra_scanpaths_py(state.compare)}")
+        args.append(f"extra_scanpaths={_extra_scanpaths_py(state)}")
     if _passes_raw_gaze(source, state):
         args.append("raw_gaze=raw_gaze")
     if raw_gaze_b is not None:
@@ -1978,23 +1978,115 @@ def _comment_lines(note: str, width: int = 79) -> list[str]:
     return [f"# {line}" for line in textwrap.wrap(plain, width - 2)]
 
 
-def _extra_scanpaths_py(compare: CompareTarget) -> str:
+def _extra_scanpaths_py(state: ViewRequest) -> str:
     """``extra_scanpaths=``'s value: a bare pair for a single-screen reading
-    under its default name, else a `CompareScanpath` naming its screen and
-    its legend name."""
+    under its default name, look, filters and window, else a `CompareScanpath`
+    naming what differs."""
+    compare = state.compare or CompareTarget()
     items = []
-    for position, (participant, trial, screen) in enumerate(compare.extras):
-        label = _extra_label(compare, position)
-        if screen is None and label is None:
-            items.append(_py((participant, trial)))
-            continue
+    for position, ((participant, trial, screen), recipe) in enumerate(
+        zip(compare.extras, _extra_recipes(state), strict=True)
+    ):
         fields = [_py((participant, trial))]
-        if screen is not None:
-            fields.append(f"screen={_py(screen)}")
-        if label is not None:
-            fields.append(f"label={_py(label)}")
-        items.append(f"sps.CompareScanpath({', '.join(fields)})")
+        for name, value in (
+            ("screen", screen),
+            ("label", _extra_label(compare, position)),
+            ("style", recipe.style),
+            ("fix_index_range", recipe.window),
+            ("fixation_flags", recipe.fixation_flags),
+        ):
+            if value is not None:
+                fields.append(f"{name}={_py(value)}")
+        items.append(
+            fields[0]
+            if len(fields) == 1
+            else f"sps.CompareScanpath({', '.join(fields)})"
+        )
     return f"[{', '.join(items)}]"
+
+
+@dataclass(frozen=True)
+class _ExtraRecipe:
+    """What a recipe says of scanpath C or D beyond its reading."""
+
+    #: What its style changes, its filters among them in a comparison.
+    style: dict[str, Any] | None
+    #: Its own fixation window.
+    window: tuple[int, int] | None
+    #: Its own fixation flags in a replay, which takes them apart from its
+    #: look (``CompareScanpath.fixation_flags``).
+    fixation_flags: dict[str, Any] | None
+
+
+def _extra_recipes(state: ViewRequest) -> tuple[_ExtraRecipe, ...]:
+    """`_ExtraRecipe` for each of ``compare.extras``.
+
+    A style is measured, as `compare_style_delta` measures A's and B's,
+    against what the recipe would draw without it: the reading's palette
+    colours for the letter it takes in the recipe, which is C for a D whose C
+    the recipe leaves out. Filters equal to the figure's are left out, as
+    the reading draws under the figure's without its own. A replay takes
+    only the fixation and saccade looks, and its flags apart."""
+    compare = state.compare or CompareTarget()
+    recipes = []
+    for position in range(len(compare.extras)):
+        style = _drop_inherited_filters(
+            dict(_aligned(compare.extra_styles, position) or {}), state.settings
+        )
+        flags = None
+        if state.mode.animates:
+            flags = style.pop("fixation_flags", None)
+            style = {
+                k: v
+                for k, v in style.items()
+                if k not in STATIC_COMPARISON_LAYER_STYLES and k != "saccade_classes"
+            }
+        window = _aligned(compare.extra_windows, position)
+        recipes.append(
+            _ExtraRecipe(
+                style=_extra_style_delta(state, style, position + 2),
+                window=(int(window[0]), int(window[1])) if window else None,
+                fixation_flags=flags,
+            )
+        )
+    return tuple(recipes)
+
+
+_T = TypeVar("_T")
+
+
+def _aligned(values: Sequence[_T], position: int) -> _T | None:
+    """``values[position]``, or ``None`` where the sequence stops short."""
+    return values[position] if position < len(values) else None
+
+
+def _extra_style_delta(
+    state: ViewRequest, style: dict[str, Any], idx: int
+) -> dict[str, Any] | None:
+    """What ``style`` changes for the reading the recipe draws as scanpath
+    ``idx``, against its palette colours there."""
+    if not style:
+        return None
+    from .figure_style import DEFAULT_PALETTE, comparison_palette_style
+    from .plots import _comparison_scanpath_style, normalize_palette
+
+    compare = state.compare or CompareTarget()
+    palette = (
+        normalize_palette(compare.palette)
+        if compare.palette and compare.palette != DEFAULT_PALETTE
+        else None
+    )
+    msr = state.settings.get("marker_size_range")
+    kwargs = {"default_marker_size_range": tuple(msr)} if msr else {}
+    baseline = comparison_palette_style(palette, idx) if palette else None
+    base = _comparison_scanpath_style(idx, baseline, **kwargs)
+    drawn = _comparison_scanpath_style(idx, style, **kwargs)
+    delta = {
+        key: drawn[key]
+        for key in drawn
+        if _comparable(drawn[key]) != _comparable(base.get(key))
+    }
+    return delta or None
 
 
 def _extra_label(compare: CompareTarget, position: int) -> str | None:
@@ -2003,12 +2095,14 @@ def _extra_label(compare: CompareTarget, position: int) -> str | None:
     return labels[position] if position < len(labels) else None
 
 
-def _extra_scanpaths_cli(compare: CompareTarget) -> list[str]:
+def _extra_scanpaths_cli(state: ViewRequest) -> list[str]:
     """``--compare-extra`` for each of C and D, then ``--compare-extra-screen``
     and ``--compare-extra-label`` up to the last one given (an empty one keeps
-    a reading's first screen, or its default name)."""
+    a reading's first screen, or its default name), then ``--style-c`` /
+    ``--style-d`` for each whose style changes anything."""
     from .url_state import compare_value
 
+    compare = state.compare or CompareTarget()
     argv: list[str] = []
     for participant, trial, _screen in compare.extras:
         argv += _id_argument("--compare-extra", compare_value(participant, trial))
@@ -2024,6 +2118,26 @@ def _extra_scanpaths_cli(compare: CompareTarget) -> list[str]:
             given.pop()
         for value in given:
             argv += _id_argument(flag, value)
+    for letter, recipe in zip("cd", _extra_recipes(state), strict=False):
+        argv += _extra_recipe_cli(letter, recipe)
+    return argv
+
+
+def _extra_recipe_cli(letter: str, recipe: _ExtraRecipe) -> list[str]:
+    """``--style-c`` and C's own filter and window flags (``-d`` for D)."""
+    style = recipe.style or {}
+    argv: list[str] = list(_style_spec(f"--style-{letter}")(style))
+    flags = style.get("fixation_flags", recipe.fixation_flags)
+    if flags is not None:
+        # An all-*Off* set is still said, or the reading would take A's.
+        flag = f"--fixation-flags-{letter}"
+        argv += _fixation_flags(flags, flag) or [flag, "short=off"]
+    argv += _saccade_class_list(f"--saccade-classes-{letter}")(
+        style.get("saccade_classes")
+    )
+    if recipe.window is not None:
+        lo, hi = recipe.window
+        argv += [f"--fix-index-range-{letter}", f"{lo}:{hi}"]
     return argv
 
 
@@ -2105,7 +2219,7 @@ def cli_snippet(
     if state.names_screen_b:
         argv += _id_argument("--compare-screen", state.compare.screen)
     if state.mode.compares and state.compare is not None:
-        argv += _extra_scanpaths_cli(state.compare)
+        argv += _extra_scanpaths_cli(state)
     if state.canvas:
         argv += ["--canvas", f"{int(state.canvas[0])}x{int(state.canvas[1])}"]
     if explicit or state.base_font_size != 16:
@@ -2349,32 +2463,55 @@ def state_caveats(source: SnippetSource, state: ViewRequest) -> list[str]:
         notes.append(
             "Fill in the missing participant or trial ID for scanpath B before running the code."
         )
-    other = second_dataset(state)
-    if other is not None:
-        note = (
-            f"Scanpath B comes from a second dataset (`{other.dataset}`), so "
-            f"`{other.participant}` is a participant in that dataset, not this one."
-        )
-        if not (other.samples_only or other.words or other.fixations):
-            note += (
-                f" The snippet loads it from `{B_WORDS_PLACEHOLDER}` / "
-                f"`{B_FIXATIONS_PLACEHOLDER}` (`--compare-words` / "
-                "`--compare-fixations` on the CLI). Point those at its tables."
-            )
-        if state.mode.animates and other.canvas is None:
-            # With `dataset_b=`, `animate_scanpath` checks the two screens as
-            # the app did before drawing this — and a screen nobody states is
-            # read off that trial's data, which rarely matches, so the note asks
-            # for B's.
-            note += (
-                " A co-animation needs both scanpaths on the same screen, so also "
-                "give B's screen, as `setup_b=` (`--canvas-b` on the CLI). "
-                "Without it, B's screen is read from its data and may not match."
-            )
-        if other.caveats:
-            note += f" About `{other.dataset}`: " + " ".join(other.caveats)
+    if note := _second_dataset_note(state):
+        notes.append(note)
+    if note := _omitted_extras_note(state):
         notes.append(note)
     return notes
+
+
+def _second_dataset_note(state: ViewRequest) -> str:
+    """Whose participant scanpath B is when it comes from a second dataset,
+    and what the snippets need from that dataset; empty otherwise."""
+    other = second_dataset(state)
+    if other is None:
+        return ""
+    note = (
+        f"Scanpath B comes from a second dataset (`{other.dataset}`), so "
+        f"`{other.participant}` is a participant in that dataset, not this one."
+    )
+    if not (other.samples_only or other.words or other.fixations):
+        note += (
+            f" The snippet loads it from `{B_WORDS_PLACEHOLDER}` / "
+            f"`{B_FIXATIONS_PLACEHOLDER}` (`--compare-words` / "
+            "`--compare-fixations` on the CLI). Point those at its tables."
+        )
+    if state.mode.animates and other.canvas is None:
+        # With `dataset_b=`, `animate_scanpath` checks the two screens as
+        # the app did before drawing this — and a screen nobody states is
+        # read off that trial's data, which rarely matches, so the note asks
+        # for B's.
+        note += (
+            " A co-animation needs both scanpaths on the same screen, so also "
+            "give B's screen, as `setup_b=` (`--canvas-b` on the CLI). "
+            "Without it, B's screen is read from its data and may not match."
+        )
+    if other.caveats:
+        note += f" About `{other.dataset}`: " + " ".join(other.caveats)
+    return note
+
+
+def _omitted_extras_note(state: ViewRequest) -> str:
+    """Name the scanpaths after B that the snippets leave out: they load only
+    readings of A's dataset after B."""
+    compare = state.compare
+    if not state.mode.compares or compare is None or not compare.omitted_extras:
+        return ""
+    named = " and ".join(
+        f"scanpath {letter} (from `{dataset}`)"
+        for letter, dataset in compare.omitted_extras
+    )
+    return f"The code adds scanpaths after B only from this dataset, so it leaves out {named}."
 
 
 def reproduction_code(

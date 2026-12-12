@@ -6,6 +6,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .session_keys import (
+    COMPARE_EXTRA_FIX_RANGE_PARAMS,
+    COMPARE_EXTRA_FIX_RANGES,
     COMPARE_FIX_RANGE_PARAM,
     FIX_RANGE_PARAM,
     SINGLE_COMPARE_FIX_RANGE,
@@ -14,9 +16,15 @@ from .session_keys import (
 from .view_request import LINK_ALIASES
 
 _LIMIT = 30
+#: Each reading's window and its link param, A to D, in the order the
+#: history's readings are recorded.
 _WINDOW_QUERY = {
     SINGLE_FIX_RANGE: FIX_RANGE_PARAM,
     SINGLE_COMPARE_FIX_RANGE: COMPARE_FIX_RANGE_PARAM,
+    **{
+        window: COMPARE_EXTRA_FIX_RANGE_PARAMS[slot]
+        for slot, window in COMPARE_EXTRA_FIX_RANGES.items()
+    },
 }
 
 
@@ -141,7 +149,7 @@ class PlotHistory:
                                     side.pop(window, None)
                                     param = _WINDOW_QUERY[window]
                                     side.pop(f"?{param}", None)
-                                    side.pop(f"?{LINK_ALIASES[param]}", None)
+                                    side.pop(f"?{LINK_ALIASES.get(param, param)}", None)
                             edit.designs = tuple(
                                 d.without_window(window) for d in edit.designs
                             )

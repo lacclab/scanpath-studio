@@ -222,10 +222,11 @@ COLUMN_MAPPING_PREFIX = "col_map_"
 # --- Scanpath B's own filters in Compare ------------------------------------
 # A's filters are the rail's ordinary ones (`global_fixclass_*`,
 # `global_saccade_classes`, `single_fix_range`), which is what makes a filter set
-# on one trial still apply once a second is brought in. Only B has keys of its
-# own — B-only on purpose rather than `cmp{idx}_*` templates, since a `cmp0_*`
-# copy would hand A a second, competing filter. B's Highlight marker and colour
-# are A's: what B chooses is *which* fixations, not how a flag is drawn.
+# on one trial still apply once a second is brought in. B, C and D have keys of
+# their own (`cmp1_*` here, C's and D's from `compare_filter_state_keys`); there
+# is no `cmp0_*` copy, which would hand A a second, competing filter. Their
+# Highlight marker and colour are A's: what each chooses is *which* fixations,
+# not how a flag is drawn.
 CMP_B_FIXCLASS_SHORT_MODE = "cmp1_fixclass_short_mode"
 CMP_B_FIXCLASS_SHORT_THRESHOLD_MS = "cmp1_fixclass_short_threshold_ms"
 CMP_B_FIXCLASS_LONG_MODE = "cmp1_fixclass_long_mode"
@@ -252,15 +253,16 @@ COMPARE_B_FILTER_STATE_KEYS = frozenset(
 )
 
 #: The link's spelling of the same styles: ``cmp_a_<field>`` for the
-#: first scanpath (``cmp0_*``) and ``cmp_b_<field>`` for the second (``cmp1_*``),
+#: first scanpath (``cmp0_*``), ``cmp_b_<field>`` for the second (``cmp1_*``),
+#: and ``cmp_c_`` / ``cmp_d_`` for C and D (``cmp2_*`` / ``cmp3_*``),
 #: ``<field>`` being the saved config's own name for it. The letters rather than
-#: the index because that is what every other surface calls the two scanpaths —
+#: the index because that is what every other surface calls the scanpaths —
 #: ``style_a`` / ``style_b``, ``--label-a`` / ``--label-b``, ``cmp_stimulus=A|B``.
-COMPARE_STYLE_SIDES = (("a", 0), ("b", 1))
+COMPARE_STYLE_SIDES = (("a", 0), ("b", 1), ("c", 2), ("d", 3))
 
 
 def compare_style_params(*fields: str) -> dict[str, str]:
-    """``{"cmp_a_<field>": "cmp0_<field>", "cmp_b_<field>": "cmp1_<field>"}``."""
+    """``{"cmp_a_<field>": "cmp0_<field>", …, "cmp_d_<field>": "cmp3_<field>"}``."""
     return {
         f"cmp_{side}_{name}": f"cmp{idx}_{name}"
         for side, idx in COMPARE_STYLE_SIDES
@@ -474,6 +476,32 @@ COMPARE_EXTRA_STATE_KEYS = frozenset(
 )
 
 
+def compare_filter_state_keys(slot: int) -> frozenset[str]:
+    """Scanpath ``slot``'s own filter keys — B's (1), C's (2) or D's (3):
+    each flag's mode and threshold, and its saccade types, the rail's
+    ``global_fixclass_*`` / ``global_saccade_classes`` for that scanpath."""
+    return frozenset(
+        key.replace("cmp1_", f"cmp{slot}_", 1) for key in COMPARE_B_FILTER_STATE_KEYS
+    )
+
+
+#: C's and D's own filters, as `COMPARE_B_FILTER_STATE_KEYS` holds B's.
+COMPARE_EXTRA_FILTER_STATE_KEYS = frozenset(
+    key for slot in COMPARE_EXTRA_SLOTS for key in compare_filter_state_keys(slot)
+)
+#: C's and D's fixation-index windows, as `SINGLE_COMPARE_FIX_RANGE` is B's,
+#: each with the ``_user_set`` flag its slider sets on a drag.
+COMPARE_EXTRA_FIX_RANGES: Mapping[int, str] = MappingProxyType(
+    {slot: compare_extra_key(slot, "fix_range") for slot in COMPARE_EXTRA_SLOTS}
+)
+#: …on the wire: ``fix_index_range_c`` / ``fix_index_range_d``, as
+#: ``fix_index_range_b`` is B's, beside the ``compare2`` / ``compare3``
+#: naming the reading they index into.
+COMPARE_EXTRA_FIX_RANGE_PARAMS: Mapping[int, str] = MappingProxyType(
+    {2: "fix_index_range_c", 3: "fix_index_range_d"}
+)
+
+
 # ---------------------------------------------------------------------------
 # Frozen groupings — `url_key -> session_state key`, one mapping per encoding.
 # The GROUP a param sits in is part of the wire format too: it decides how the
@@ -569,7 +597,19 @@ COMPARE_STYLE_PARAMS: Mapping[str, str] = MappingProxyType(
     {
         name: key
         for name, key in SHARE_PARAMS.items()
-        if key.startswith(("cmp0_", "cmp1_"))
+        if key.startswith(tuple(f"cmp{idx}_" for _side, idx in COMPARE_STYLE_SIDES))
+    }
+)
+#: C's and D's styles on the link, by slot (`COMPARE_EXTRA_SLOTS`): each
+#: travels only beside the ``compare2`` / ``compare3`` naming its reading.
+COMPARE_EXTRA_STYLE_PARAMS: Mapping[int, frozenset[str]] = MappingProxyType(
+    {
+        slot: frozenset(
+            name
+            for name, key in COMPARE_STYLE_PARAMS.items()
+            if key.startswith(f"cmp{slot}_")
+        )
+        for slot in COMPARE_EXTRA_SLOTS
     }
 )
 
@@ -622,6 +662,7 @@ URL_OPTIONAL_PARAMS = frozenset(
         FIX_RANGE_PARAM,
         FIX_RANGE_ALL_TRIALS_PARAM,
         COMPARE_FIX_RANGE_PARAM,
+        *COMPARE_EXTRA_FIX_RANGE_PARAMS.values(),
         REPLAY_FIXATIONS_PARAM,
         *SETUP_PARAMS,
         *COMPARE_STYLE_PARAMS,
@@ -699,8 +740,13 @@ PLOT_CONFIG_OTHER_STATE_KEYS = frozenset(
         SINGLE_COMPARE_STIMULUS,
         # The replay speed, restored from the config's `animation`.
         SINGLE_PLAYBACK_SPEED,
-        # B's filters, from the config's second `compare` entry.
+        # B's filters, from the config's second `compare` entry, and C's and
+        # D's from its third and fourth.
         *COMPARE_B_FILTER_STATE_KEYS,
+        *COMPARE_EXTRA_FILTER_STATE_KEYS,
+        # C's and D's windows, from the selection's `compare_extras`.
+        *COMPARE_EXTRA_FIX_RANGES.values(),
+        *(f"{key}_user_set" for key in COMPARE_EXTRA_FIX_RANGES.values()),
         # Schema 6 — the figure mode, and scanpath B by identity: its dataset,
         # its screen, and the one-shot request B's picker resolves (the same
         # handoff a `?compare=` link uses).
@@ -737,6 +783,8 @@ SETTINGS_FILE_STATE_KEYS = (
     | PLOT_CONFIG_OTHER_STATE_KEYS
     | compare_state_keys(0)
     | compare_state_keys(1)
+    | compare_state_keys(2)
+    | compare_state_keys(3)
 )
 
 #: Link settings a settings file leaves out, each with the reason. Any other link

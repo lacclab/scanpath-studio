@@ -75,7 +75,56 @@ STYLES_SENT = {
     "cmp1_fixclass_oob_mode": "Hide",
     "cmp1_fixclass_blink_mode": "Highlight",
     "cmp1_saccade_classes": ["forward", "regression"],
+    # C's and D's styles, beside the `compare2` / `compare3` naming them.
+    "cmp2_fix_color": "#118800",
+    "cmp2_saccade_color": "#881100",
+    "cmp2_saccade_style": "Dashed",
+    "cmp2_saccade_width": 2.5,
+    "cmp2_marker_size_range": (7, 21),
+    "cmp2_opacity": 0.3,
+    "cmp2_hollow": True,
+    "cmp2_label_pattern": "C: {trial_id}",
+    "cmp2_box_color": "#223344",
+    "cmp2_box_fill_color": "#445566",
+    "cmp2_box_line_opacity": 0.5,
+    "cmp2_box_fill_opacity": 0.2,
+    "cmp2_raw_gaze_color": "#667788",
+    "cmp2_heatmap_colorscale": "Reds",
+    "cmp3_fix_color": "#008811",
+    "cmp3_saccade_color": "#110088",
+    "cmp3_saccade_style": "Dotted",
+    "cmp3_saccade_width": 4.0,
+    "cmp3_marker_size_range": (8, 22),
+    "cmp3_opacity": 0.6,
+    "cmp3_hollow": True,
+    "cmp3_label_pattern": "D: {participant_id}",
+    "cmp3_box_color": "#998877",
+    "cmp3_box_fill_color": "#776655",
+    "cmp3_box_line_opacity": 0.75,
+    "cmp3_box_fill_opacity": 0.1,
+    "cmp3_raw_gaze_color": "#554433",
+    "cmp3_heatmap_colorscale": "Purples",
+    # …and their own filters.
+    **{
+        key: value
+        for side in ("cmp2", "cmp3")
+        for key, value in (
+            (f"{side}_fixclass_short_mode", "Highlight"),
+            (f"{side}_fixclass_short_threshold_ms", 100),
+            (f"{side}_fixclass_long_mode", "Hide"),
+            (f"{side}_fixclass_long_threshold_ms", 700),
+            (f"{side}_fixclass_oob_mode", "Highlight"),
+            (f"{side}_fixclass_blink_mode", "Hide"),
+            (f"{side}_saccade_classes", ["regression"]),
+        )
+    },
 }
+
+#: C and D on the selection a link names them from.
+EXTRAS_SELECTION = [
+    {"participant_id": "p3", "trial_id": "t3", "source": None, "screen_id": None},
+    {"participant_id": "p4", "trial_id": "t4", "source": None, "screen_id": None},
+]
 
 SENT = {**SETUP_SENT, **STYLES_SENT}
 
@@ -89,7 +138,10 @@ def test_the_new_params_are_exactly_the_saved_config_only_keys():
     assert set(sk.COMPARE_STYLE_PARAMS.values()) == (
         sk.compare_state_keys(0)
         | sk.compare_state_keys(1)
+        | sk.compare_state_keys(2)
+        | sk.compare_state_keys(3)
         | sk.COMPARE_B_FILTER_STATE_KEYS
+        | sk.COMPARE_EXTRA_FILTER_STATE_KEYS
     )
 
 
@@ -127,6 +179,7 @@ def _round_trip_app():
         "participant_id": "p1",
         "trial_id": "t1",
         "compare": {"participant_id": "p2", "trial_id": "t2"},
+        "compare_extras": st.session_state["_extras"],
     }
     query, _ = _build_share_query(st.session_state["_choice"])
     st.session_state["_query"] = query
@@ -146,6 +199,7 @@ def _round_trip(sent: dict, choice: str | None = None):
     at = AppTest.from_function(_round_trip_app)
     at.session_state["_sent"] = sent
     at.session_state["_choice"] = choice or DEMO_CHOICE
+    at.session_state["_extras"] = EXTRAS_SELECTION
     at.run(timeout=60)
     assert not at.exception, at.exception
     assert [w.value for w in at.warning] == []
@@ -273,6 +327,7 @@ def test_the_styles_travel_only_with_a_comparison():
     at = AppTest.from_function(_round_trip_app)
     at.session_state["_sent"] = STYLES_SENT
     at.session_state["_choice"] = DEMO_CHOICE
+    at.session_state["_extras"] = EXTRAS_SELECTION
     at.run(timeout=60)
     assert set(sk.COMPARE_STYLE_PARAMS) <= set(parse_qs(at.session_state["_query"]))
 
@@ -282,6 +337,83 @@ def test_the_styles_travel_only_with_a_comparison():
     assert not at.exception, at.exception
     emitted = set(parse_qs(at.session_state["_query"]))
     assert not emitted & set(sk.COMPARE_STYLE_PARAMS)
+
+
+def test_c_and_d_styles_travel_only_with_their_reading():
+    """C's styles ride beside the ``compare2`` naming C, and not without it:
+    a link with no D carries none of D's styles."""
+    from scanpath_studio.constants import DEMO_CHOICE
+
+    at = AppTest.from_function(_round_trip_app)
+    at.session_state["_sent"] = STYLES_SENT
+    at.session_state["_choice"] = DEMO_CHOICE
+    at.session_state["_extras"] = EXTRAS_SELECTION[:1]
+    at.run(timeout=60)
+    assert not at.exception, at.exception
+    emitted = set(parse_qs(at.session_state["_query"]))
+    assert "compare2" in emitted and "compare3" not in emitted
+    assert sk.COMPARE_EXTRA_STYLE_PARAMS[2] <= emitted
+    assert not emitted & sk.COMPARE_EXTRA_STYLE_PARAMS[3]
+    assert at.session_state["_got"]["cmp2_fix_color"] == "#118800"
+
+
+def test_d_keeps_its_own_settings_when_the_link_leaves_c_out():
+    """A C the link cannot name is left out and D moves up to ``compare2``;
+    D's own styles, filters and window move up with it, and C's stay home."""
+    from scanpath_studio.constants import DEMO_CHOICE
+
+    at = AppTest.from_function(_round_trip_app)
+    at.session_state["_sent"] = {
+        **STYLES_SENT,
+        "single_compare2_fix_range": [1, 2],
+        "single_compare2_fix_range_user_set": True,
+        "single_compare3_fix_range": [3, 5],
+        "single_compare3_fix_range_user_set": True,
+    }
+    at.session_state["_choice"] = DEMO_CHOICE
+    at.session_state["_extras"] = [
+        {**EXTRAS_SELECTION[0], "source": "some-upload", "slot": 2},
+        {**EXTRAS_SELECTION[1], "full_fix_range": [1, 9], "slot": 3},
+    ]
+    at.run(timeout=60)
+    assert not at.exception, at.exception
+    query = {
+        key: values[0] for key, values in parse_qs(at.session_state["_query"]).items()
+    }
+    assert query["compare2"] == "p4:t4" and "compare3" not in query
+    assert query["cmp_c_fix_color"] == STYLES_SENT["cmp3_fix_color"]
+    assert query["cmp_c_saccade_style"] == STYLES_SENT["cmp3_saccade_style"]
+    assert query["fix_index_range_c"] == "3,5"
+    assert not set(query) & sk.COMPARE_EXTRA_STYLE_PARAMS[3]
+    assert "fix_index_range_d" not in query
+    got = at.session_state["_got"]
+    assert got["cmp2_fix_color"] == STYLES_SENT["cmp3_fix_color"]
+    assert tuple(got["single_compare2_fix_range"]) == (3, 5)
+
+
+def test_a_moved_d_keeps_its_default_colour():
+    """D in its own default colour, moved up to C, still arrives in D's
+    colour: the recipient would otherwise seed C's."""
+    from scanpath_studio.constants import DEMO_CHOICE
+    from scanpath_studio.controls import compare_style_defaults
+
+    defaults = compare_style_defaults()
+    at = AppTest.from_function(_round_trip_app)
+    at.session_state["_sent"] = {
+        **STYLES_SENT,
+        "cmp3_fix_color": defaults["cmp3_fix_color"],
+    }
+    at.session_state["_choice"] = DEMO_CHOICE
+    at.session_state["_extras"] = [
+        {**EXTRAS_SELECTION[0], "source": "some-upload", "slot": 2},
+        {**EXTRAS_SELECTION[1], "slot": 3},
+    ]
+    at.run(timeout=60)
+    assert not at.exception, at.exception
+    assert defaults["cmp3_fix_color"] != defaults["cmp2_fix_color"]
+    query = parse_qs(at.session_state["_query"])
+    assert query["cmp_c_fix_color"] == [defaults["cmp3_fix_color"]]
+    assert at.session_state["_got"]["cmp2_fix_color"] == defaults["cmp3_fix_color"]
 
 
 # ---------------------------------------------------------------------------
@@ -628,6 +760,8 @@ def test_the_whole_app_reopens_the_senders_comparison():
     same session values, the same figure input — and no "not in the link"."""
     sender = AppTest.from_file(APP_SCRIPT, default_timeout=250)
     sender.session_state["single_compare_toggle"] = True
+    # C and D too, on the readings their rows start on.
+    sender.session_state[sk.COMPARE_EXTRA_COUNT] = 2
     sender.run()
     for key, value in APP_SENT.items():
         sender.session_state[key] = value
@@ -635,6 +769,9 @@ def test_the_whole_app_reopens_the_senders_comparison():
     assert not sender.exception, [e.message for e in sender.exception]
     query, caveats = sender.session_state["_share_query_current"]
     assert caveats == []
+    assert {"compare2", "compare3", "cmp_c_fix_color", "cmp_d_fix_color"} <= set(
+        parse_qs(query)
+    )
     sent_state = sender.session_state["_snippet_state"]
     assert sent_state.mode.builder == "comparison"
 

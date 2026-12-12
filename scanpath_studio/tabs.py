@@ -182,6 +182,8 @@ from scanpath_studio.controls import (
     column_mapping_in_state,
     column_mapping_ui,
     compare_b_filters,
+    compare_filters,
+    compare_window_keys,
     corpus_style_controls,
     current_dataset_name,
     field_help,
@@ -206,6 +208,7 @@ from scanpath_studio.controls import (
     render_viz_reset,
     selected_hover_text,
     shadow_widget_key,
+    shown_compare_scanpaths,
     static_plot_view,
 )
 from scanpath_studio.corpus_figures import (
@@ -379,7 +382,6 @@ from scanpath_studio.figure_style import (
     UNIFORM_COLOR_FIELD,
     WORD_LABEL_COLOR,
     compare_palette_color,
-    comparison_palette_style,
 )
 from scanpath_studio.file_citation import png_text_chunks, stamp_html, svg_metadata
 from scanpath_studio.html_embed import embed_html_iframe, plotlyjs_script
@@ -427,6 +429,7 @@ from scanpath_studio.plots import (
 from scanpath_studio.preprocessing import annotate_report, report_row
 from scanpath_studio.session_keys import (
     COMPARE_EXTRA_COUNT,
+    COMPARE_EXTRA_FIX_RANGES,
     COMPARE_EXTRA_SLOTS,
     COMPARE_IDENTITY_STATE_KEY,
     CORPUS_MEASURE,
@@ -453,6 +456,8 @@ from scanpath_studio.session_keys import (
     SINGLE_TRIAL_ID,
     CorpusSection,
     compare_extra_key,
+    compare_filter_state_keys,
+    compare_state_keys,
 )
 from scanpath_studio.similarity import (
     METRICS,
@@ -3379,21 +3384,35 @@ def _add_compare_extra() -> None:
     )
 
 
+def _extra_slot_keys(slot: int) -> list[str]:
+    """Every session key a slot after B owns: its reading, its ``cmp{slot}_*``
+    styles and filters, and its fixation window with the window's flags."""
+    window = COMPARE_EXTRA_FIX_RANGES[slot]
+    return [
+        *(compare_extra_key(slot, part) for part in ("dataset", "trial", "screen_id")),
+        *sorted(compare_state_keys(slot) | compare_filter_state_keys(slot)),
+        window,
+        f"{window}_user_set",
+        f"_compare{slot}_fix_range_trial",
+    ]
+
+
 def _remove_compare_extra(position: int) -> None:
-    """Drop slot ``position`` (0 is C); D moves up to C when C goes."""
+    """Drop slot ``position`` (0 is C); D moves up to C when C goes, with its
+    own styles, filters and window. The emptied slot's styles re-seed from the
+    palette on the next run."""
     state = st.session_state
     count = _extra_count()
-    parts = ("dataset", "trial", "screen_id")
     for later in range(position, count - 1):
-        for part in parts:
-            source = compare_extra_key(COMPARE_EXTRA_SLOTS[later + 1], part)
-            target = compare_extra_key(COMPARE_EXTRA_SLOTS[later], part)
+        sources = _extra_slot_keys(COMPARE_EXTRA_SLOTS[later + 1])
+        targets = _extra_slot_keys(COMPARE_EXTRA_SLOTS[later])
+        for source, target in zip(sources, targets, strict=True):
             if source in state:
                 state[target] = state[source]
             else:
                 state.pop(target, None)
-    for part in parts:
-        state.pop(compare_extra_key(COMPARE_EXTRA_SLOTS[count - 1], part), None)
+    for key in _extra_slot_keys(COMPARE_EXTRA_SLOTS[count - 1]):
+        state.pop(key, None)
     state[COMPARE_EXTRA_COUNT] = max(count - 1, 0)
 
 
@@ -5187,6 +5206,24 @@ def _current_figure_config(
     # Per-scanpath comparison styling (cmp{idx}_* widget keys, seeded by
     # controls._seed_compare_styles). Save the RAW values so they restore 1:1 —
     # the saccade style stays the friendly label ("Solid"), not the resolved dash.
+    # A and B always, then each C or D the file names in ``compare_extras``, in
+    # that order, so entry 3 styles the file's first extra even when that is D;
+    # without drawn extras, every row Compare shows.
+    extras = (st.session_state.get("_share_selection") or {}).get("compare_extras")
+    indices = (
+        [
+            0,
+            1,
+            *(
+                extra["slot"]
+                if extra.get("slot") in COMPARE_EXTRA_SLOTS
+                else COMPARE_EXTRA_SLOTS[position]
+                for position, extra in enumerate(extras[: len(COMPARE_EXTRA_SLOTS)])
+            ),
+        ]
+        if extras
+        else [idx for idx, _name in shown_compare_scanpaths()]
+    )
     compare_styles = [
         {
             "fix_color": st.session_state.get(f"cmp{idx}_fix_color"),
@@ -5218,9 +5255,10 @@ def _current_figure_config(
             "heatmap_colorscale": st.session_state.get(f"cmp{idx}_heatmap_colorscale")
             or "",
         }
-        for idx in range(2)
+        for idx in indices
     ]
-    compare_styles[1].update(compare_b_filters())
+    for idx, style in zip(indices[1:], compare_styles[1:], strict=True):
+        style.update(compare_filters(idx))
     config = _build_studio_config(
         selected_participant=selected_participant,
         selected_trial=selected_trial,
@@ -5944,16 +5982,17 @@ def _resolve_compare_label(
 def _render_compare_reading_labels(
     host, readings: list[tuple], *, disabled: bool
 ) -> None:
-    """Preview each label using the values from its own reading and dataset."""
+    """Preview each label using the values from its own reading and dataset.
+
+    ``readings`` are ``(idx, participant, trial, words, fixations, dataset)``,
+    ``idx`` 0 for A to 3 for D."""
     with host, _popover_rows("compare_labels"):
         st.caption(
             "These labels title the panels in split layouts and identify the readings "
             "in the comparison legend when it is shown."
         )
         available = {}
-        for idx, (participant, trial, words, fixations, dataset_name) in enumerate(
-            readings
-        ):
+        for idx, participant, trial, words, fixations, dataset_name in readings:
             fields = (
                 pattern_fields(
                     participant, trial, words, fixations, {}, dataset_name=dataset_name
@@ -5966,7 +6005,7 @@ def _render_compare_reading_labels(
             )
             render_pattern_input(
                 st,
-                f"Label {'AB'[idx]}",
+                f"Label {COMPARE_SIDE_LETTERS[idx]}",
                 f"cmp{idx}_label_pattern",
                 fields,
                 placeholder=DEFAULT_COMPARE_LABEL_PATTERN,
@@ -6115,29 +6154,120 @@ def _replay_style(style: dict | None) -> dict | None:
     }
 
 
+def _render_extra_filters(
+    rail_slots: dict[str, Any], metas: Sequence[dict[str, Any]], mode: Mode
+) -> None:
+    """C's and D's tabs of Filters & highlights: each drawn reading's own
+    window and filters, or a note where its row draws nothing."""
+    drawn = {_extra_index(meta): meta for meta in metas}
+    for slot in COMPARE_EXTRA_SLOTS:
+        host = rail_slots.get(f"compare_filter_{slot}")
+        if host is None:
+            continue
+        meta = drawn.get(slot)
+        if meta is None:
+            host.caption(
+                f"Choose scanpath {COMPARE_SIDE_LETTERS[slot]}'s reading above "
+                "the plot to filter its fixations."
+            )
+            continue
+        render_compare_filters(
+            host,
+            meta["all_fixations"],
+            bounds=meta["full_fix_range"],
+            mode=mode,
+            status=rail_slots.get("compare_filter_status"),
+            words=meta["words"],
+            slot=slot,
+        )
+
+
+def _window_extra(meta: dict[str, Any]) -> None:
+    """Resolve a slot's own fixation window against its reading, as B's is,
+    and keep only the window in ``meta["fixations"]``. The whole reading
+    stays in ``meta["all_fixations"]`` for its filter tab, its window's bounds
+    in ``meta["full_fix_range"]`` and the window itself, when it cuts, in
+    ``meta["fix_window"]``."""
+    window_key, trial_key = compare_window_keys(_extra_index(meta))
+    fixations = meta["fixations"]
+    full = prepare_fix_range(
+        fixations,
+        window_key=window_key,
+        trial_state_key=trial_key,
+        all_trials_key=None,
+    )
+    window = st.session_state.get(window_key)
+    meta["all_fixations"] = fixations
+    meta["full_fix_range"] = full
+    meta["fix_window"] = None
+    if full is not None and window is not None and tuple(window) != full:
+        meta["fixations"] = _slice_fix_range(fixations, window)
+        meta["fix_window"] = tuple(int(v) for v in window)
+
+
+class _ReplayExtra(NamedTuple):
+    """A reading after B as the co-animation takes it."""
+
+    words: pd.DataFrame
+    fixations: pd.DataFrame
+    label: str
+    #: Its own look, as `_replay_style` gives it.
+    style: dict[str, Any]
+    #: Its own fixation flags, which the replay takes apart from its look.
+    fixation_flags: dict[str, Any] | None
+
+
+def _extra_index(meta: dict[str, Any]) -> int:
+    """The scanpath index (2 for C, 3 for D) of a slot's `_build_compare_meta`,
+    the index its ``cmp{idx}_*`` keys are under."""
+    return COMPARE_SIDE_LETTERS.index(meta["letter"])
+
+
+def _extra_style(
+    styles: Sequence[dict[str, Any]] | None, meta: dict[str, Any]
+) -> dict[str, Any]:
+    """The rail's style for the reading ``meta`` names, from the
+    ``compare_styles_extra`` the viz settings collected (C's first)."""
+    position = _extra_index(meta) - 2
+    styles = styles or ()
+    return dict(styles[position]) if position < len(styles) else {}
+
+
 def _replay_extras(
-    metas: Sequence[dict[str, Any]], align_algorithm: str
-) -> tuple[tuple[pd.DataFrame, pd.DataFrame, str], ...]:
+    metas: Sequence[dict[str, Any]],
+    align_algorithm: str,
+    styles: Sequence[dict[str, Any]] | None = None,
+) -> tuple[_ReplayExtra, ...]:
     """The readings after B as the co-animation takes them: each one's words,
-    its fixations drift-corrected as B's are, and its legend label. A reading
-    without fixations has nothing to replay and is left out."""
-    extras: list[tuple[pd.DataFrame, pd.DataFrame, str]] = []
+    its fixations drift-corrected as B's are, its legend label and its look
+    (``styles``, the rail's ``compare_styles_extra``). A reading without
+    fixations has nothing to replay and is left out."""
+    extras: list[_ReplayExtra] = []
     labels: list[str | None] = []
-    for position, meta in enumerate(metas):
+    for meta in metas:
         fixations = meta["fixations"]
         if fixations is None or fixations.empty:
             labels.append(None)
             continue
         fixations = _drift_corrected(fixations, meta["words"], align_algorithm)
         label = _resolve_compare_label(
-            position + 2,
+            _extra_index(meta),
             meta["raw_participant"],
             meta["trial"],
             meta["words"],
             fixations,
             dataset_name=_compare_dataset_name(meta),
         )
-        extras.append((meta["words"], fixations, label))
+        own = _extra_style(styles, meta)
+        extras.append(
+            _ReplayExtra(
+                meta["words"],
+                fixations,
+                label,
+                _replay_style(own) or {},
+                own.get("fixation_flags"),
+            )
+        )
         labels.append(label)
     _amend_snippet_extra_labels(metas, labels)
     return tuple(extras)
@@ -6189,7 +6319,7 @@ def _plan_replay(
     raw_gaze_b: pd.DataFrame | None = None,
     drift_corrected: bool = False,
     dataset_name_b: str = "",
-    extras: Sequence[tuple[pd.DataFrame, pd.DataFrame, str]] = (),
+    extras: Sequence[_ReplayExtra] = (),
 ) -> _ReplayPlan:
     """The replay's `_ReplayPlan` — drawing nothing, so the call site can run it
     before the card opens: the replay's task is keyed by its frames.
@@ -6201,11 +6331,10 @@ def _plan_replay(
     just says so, so the single replay can force colour-by-line the way the static
     figure does. There is no connector layer here — see the note at the hoist.
 
-    ``extras`` are the readings after B (C, D) as ``(words, fixations, label)``,
-    co-animated with A and B in the comparison palette's next colours."""
+    ``extras`` are the readings after B (C, D), co-animated with A and B,
+    each in its own style."""
     dual = fixations_b is not None and (not fixations_b.empty or raw_gaze_b is not None)
     extras = tuple(extras) if dual else ()
-    palette = str(st.session_state.get("global_palette") or DEFAULT_PALETTE)
     grid_step_ms = viz_settings.get("anim_grid_step_ms")
     max_frames = viz_settings.get("anim_max_frames")
     # The reading-time / playback info renders in the rail's Animate popover
@@ -6253,11 +6382,9 @@ def _plan_replay(
         # saccade-class filter — so they would only split the cache key.
         style_a=_replay_style(viz_settings.get("compare_style_a")) if dual else None,
         style_b=_replay_style(viz_settings.get("compare_style_b")) if dual else None,
-        labels_extra=tuple(label for _words, _fix, label in extras),
-        styles_extra=tuple(
-            _replay_style(comparison_palette_style(palette, position + 2)) or {}
-            for position in range(len(extras))
-        ),
+        labels_extra=tuple(extra.label for extra in extras),
+        styles_extra=tuple(extra.style for extra in extras),
+        fixation_flags_extra=tuple(extra.fixation_flags for extra in extras),
     )
     # The frames depend on neither the speed nor autoplay, nor on the
     # Illustration reasons (the builder never reads them — but a non-1× speed
@@ -6307,8 +6434,8 @@ def _plan_replay(
     }
     anim_inputs["fixations_b"] = fixations_b if dual else None
     anim_inputs["words_b"] = words_b if dual else None
-    anim_inputs["words_extra"] = tuple(words for words, _fix, _label in extras)
-    anim_inputs["fixations_extra"] = tuple(fix for _words, fix, _label in extras)
+    anim_inputs["words_extra"] = tuple(extra.words for extra in extras)
+    anim_inputs["fixations_extra"] = tuple(extra.fixations for extra in extras)
     if settings.show_raw_gaze:
         if raw_gaze is not None:
             anim_inputs["raw_gaze"] = raw_gaze
@@ -8018,7 +8145,11 @@ def _render_replay(
         playback_speed=view.playback_speed,
         drift_corrected=view.drift_corrected,
         dataset_name_b=dataset_name_b,
-        extras=_replay_extras(readings.extra_metas, view.align_algorithm)
+        extras=_replay_extras(
+            readings.extra_metas,
+            view.align_algorithm,
+            view.viz_settings.get("compare_styles_extra"),
+        )
         if co_replay
         else (),
     )
@@ -8580,6 +8711,8 @@ def render_single_trial_tab(
                 timed_b = _windowed_gaze(
                     timed_b, compare_meta["raw_gaze"], fig_compare_fix, "b"
                 )
+        for extra_meta in extra_metas:
+            _window_extra(extra_meta)
     mode = Mode.from_flags(
         animate=bool(animate),
         compare=can_filter_b
@@ -8867,6 +9000,12 @@ def render_single_trial_tab(
                     "trial_id": meta["trial"],
                     "source": meta.get("dataset"),
                     "screen_id": meta.get("screen_id"),
+                    # Its window's bounds, which the link and the file test a
+                    # chosen window against, as `compare_full_fix_range` is B's.
+                    "full_fix_range": meta.get("full_fix_range"),
+                    # Whose ``cmp{slot}_*`` settings and window it draws with:
+                    # D keeps its own when C has no reading to draw.
+                    "slot": _extra_index(meta),
                 }
                 for meta in extra_metas
             ]
@@ -8893,6 +9032,7 @@ def render_single_trial_tab(
         rail_slots["compare_filter"].caption(
             "Choose a second reading above the plot to filter its fixations."
         )
+    _render_extra_filters(rail_slots, extra_metas if can_filter_b else [], mode)
     # Record the completed edit after both readings and their fixation windows
     # have resolved, in the slot already placed at the foot of the rail.
     render_viz_reset(plot_footer)
@@ -9061,6 +9201,7 @@ def render_single_trial_tab(
         compare_labels,
         [
             (
+                0,
                 selected_participant,
                 selected_trial,
                 trial_words,
@@ -9068,11 +9209,23 @@ def render_single_trial_tab(
                 current_dataset_name(),
             ),
             (
+                1,
                 compare_meta["raw_participant"] if comparing else None,
                 compare_trial,
                 compare_meta["words"] if comparing else None,
                 plot_compare_fix,
                 _compare_dataset_name(compare_meta),
+            ),
+            *(
+                (
+                    _extra_index(meta),
+                    meta["raw_participant"],
+                    meta["trial"],
+                    meta["words"],
+                    meta["fixations"],
+                    _compare_dataset_name(meta),
+                )
+                for meta in (extra_metas if comparing else ())
             ),
         ],
         disabled=not comparing,
@@ -9312,6 +9465,23 @@ def render_single_trial_tab(
                     )
                     for meta in extra_metas
                     if not meta.get("dataset")
+                ),
+                # Their own styles and windows, aligned with `extras`.
+                extra_styles=tuple(
+                    _extra_style(viz_settings.get("compare_styles_extra"), meta)
+                    for meta in extra_metas
+                    if not meta.get("dataset")
+                ),
+                extra_windows=tuple(
+                    meta.get("fix_window")
+                    for meta in extra_metas
+                    if not meta.get("dataset")
+                ),
+                # The rest, which the snippet's notes name as left out.
+                omitted_extras=tuple(
+                    (str(meta["letter"]), _dataset_label(meta["dataset"]))
+                    for meta in extra_metas
+                    if meta.get("dataset")
                 ),
                 palette=str(st.session_state.get("global_palette") or DEFAULT_PALETTE)
                 if extra_metas
@@ -10441,7 +10611,16 @@ def _render_comparison_figure(
 
     _amend_snippet_compare_labels((primary_label, compare_label))
     extra_labels: list[str] = [
-        friendly_trial_label(
+        _resolve_compare_label(
+            _extra_index(meta),
+            meta["raw_participant"],
+            meta["trial"],
+            meta["words"],
+            meta["fixations"],
+            dataset_name=_compare_dataset_name(meta),
+        )
+        if st.session_state.get(f"cmp{_extra_index(meta)}_label_pattern")
+        else friendly_trial_label(
             meta["raw_participant"],
             meta["trial"],
             meta.get("text_id")
@@ -10536,10 +10715,9 @@ def _render_comparison_figure(
             else canvas_a
             for meta in extra_metas
         )
-        palette = str(st.session_state.get("global_palette") or DEFAULT_PALETTE)
         overrides["styles_extra"] = tuple(
-            comparison_palette_style(palette, position + 2)
-            for position in range(len(extra_metas))
+            _extra_style(viz_settings.get("compare_styles_extra"), meta)
+            for meta in extra_metas
         )
     comparison_settings = settings.with_overrides(**overrides)
     _amend_snippet_settings(comparison_settings)

@@ -1646,8 +1646,8 @@ def _render_parser() -> argparse.ArgumentParser:
         "Draw the legend naming scanpaths A and B in a comparison or replay.",
     )
     # Named after `compare_scanpaths`'s `style_a` / `style_b`, like the
-    # `--label-a` / `--label-b` pair above.
-    for side, which in (("a", "A"), ("b", "B")):
+    # `--label-a` / `--label-b` pair above; C and D after their letters.
+    for side, which in (("a", "A"), ("b", "B"), ("c", "C"), ("d", "D")):
         cmp_group.add_argument(
             f"--style-{side}",
             dest=f"style_{side}",
@@ -1663,7 +1663,8 @@ def _render_parser() -> argparse.ArgumentParser:
             "box_line_opacity / box_fill_opacity (0–1; default "
             "--word-box-line-opacity / --word-box-fill-opacity), "
             f"hollow (true|false). E.g. --style-{side} fix_color=#D55E00,opacity=0.5. "
-            "A two-scanpath replay uses the fixation and saccade styles.",
+            "A replay uses the fixation and saccade styles."
+            + (f" Needs a scanpath {which} (--compare-extra)." if side in "cd" else ""),
         )
     # Scanpath B's own filters — the app's "· B" blocks under 🧹 Filter.
     # A's are the ordinary --fixation-flag / --saccade-classes /
@@ -1694,6 +1695,36 @@ def _render_parser() -> argparse.ArgumentParser:
         help="Draw only fixations START to END of scanpath B, counting from 1, "
         "both included. Use all to keep B’s full reading when A has a window.",
     )
+    # C's and D's own filters and window, named after their letters as B's
+    # `--fixation-flags-b` / `--fix-index-range-b` aliases are.
+    for letter in ("c", "d"):
+        which = letter.upper()
+        cmp_group.add_argument(
+            f"--fixation-flags-{letter}",
+            dest=f"fixation_flags_{letter}",
+            action="append",
+            metavar="SPEC",
+            help=f"Filters & highlights for scanpath {which} only. Repeatable. "
+            "Same SPEC as --fixation-flag. Replaces --fixation-flag for "
+            f"{which}. Needs a scanpath {which} (--compare-extra).",
+        )
+        cmp_group.add_argument(
+            f"--saccade-classes-{letter}",
+            dest=f"saccade_classes_{letter}",
+            metavar="CLASSES",
+            help=f"The saccade types scanpath {which} draws, comma-separated, "
+            f"named as in --saccade-classes. Replaces --saccade-classes for "
+            f"{which}. Not with --animate. Needs a scanpath {which} "
+            "(--compare-extra).",
+        )
+        cmp_group.add_argument(
+            f"--fix-index-range-{letter}",
+            dest=f"fix_index_range_{letter}",
+            metavar="START:END",
+            help=f"Draw only fixations START to END of scanpath {which}, "
+            "counting from 1, both included. Without it, every fixation of "
+            f"{which} is drawn, whatever window A and B have.",
+        )
     cmp_group.add_argument(
         "--stimulus-image-b",
         "--background-image-b",
@@ -1916,6 +1947,25 @@ def _comparison_ids(args: argparse.Namespace) -> tuple[str, str] | None:
     return args.compare_participant, args.compare_trial
 
 
+def _refuse_orphan_extra_flags(args: argparse.Namespace, count: int) -> None:
+    """Stop on a C or D flag (``--style-c``, ``--fix-index-range-d``, …) whose
+    scanpath ``--compare-extra`` does not add."""
+    for position, letter in enumerate("cd"):
+        if count > position:
+            continue
+        for option in ("style", "fixation_flags", "saccade_classes", "fix_index_range"):
+            if getattr(args, f"{option}_{letter}", None):
+                flag = f"--{option.replace('_', '-')}-{letter}"
+                needed = (
+                    "a --compare-extra"
+                    if position == 0
+                    else "two --compare-extra (C, then D)"
+                )
+                raise SystemExit(
+                    f"{flag} sets scanpath {letter.upper()}, so it needs {needed}."
+                )
+
+
 def _comparison_extras(
     args: argparse.Namespace,
 ) -> tuple[tuple[str, str, str | None], ...]:
@@ -1925,6 +1975,7 @@ def _comparison_extras(
 
     values = list(getattr(args, "compare_extra", None) or ())
     screens = list(getattr(args, "compare_extra_screen", None) or ())
+    _refuse_orphan_extra_flags(args, len(values))
     if not values:
         for flag in ("screen", "label"):
             if getattr(args, f"compare_extra_{flag}", None):
@@ -1971,14 +2022,68 @@ def _extra_scanpaths(args: argparse.Namespace) -> list[CompareScanpath]:
     from .api import CompareScanpath
 
     labels = _extra_labels(args)
+    styles = _extra_styles(args)
+    animates = bool(getattr(args, "animate", False))
     return [
         CompareScanpath(
             trial=(participant, trial),
             screen=screen,
             label=labels[position] if position < len(labels) else None,
+            # A replay takes the flags apart from the look.
+            style={
+                k: v
+                for k, v in (styles[position] or {}).items()
+                if k != "fixation_flags"
+            }
+            or None
+            if animates
+            else styles[position],
+            fix_index_range=_extra_windows(args)[position],
+            fixation_flags=(styles[position] or {}).get("fixation_flags")
+            if animates
+            else None,
         )
         for position, (participant, trial, screen) in enumerate(args.compare_extras)
     ]
+
+
+def _extra_styles(args: argparse.Namespace) -> tuple[dict[str, Any] | None, ...]:
+    """C's and D's styles, aligned with ``--compare-extra``: ``--style-c`` /
+    ``--style-d``, with ``--fixation-flags-c`` / ``--saccade-classes-c`` (and
+    D's) as its ``fixation_flags`` / ``saccade_classes``."""
+    styles: list[dict[str, Any] | None] = []
+    for letter, _extra in zip("cd", args.compare_extras, strict=False):
+        style = dict(
+            _parse_style_spec(
+                getattr(args, f"style_{letter}", None), f"--style-{letter}"
+            )
+            or {}
+        )
+        flags = getattr(args, f"fixation_flags_{letter}", None)
+        if flags:
+            style["fixation_flags"] = _parse_fixation_flags(flags)
+        classes = getattr(args, f"saccade_classes_{letter}", None)
+        if classes:
+            if getattr(args, "animate", False):
+                raise SystemExit(
+                    f"--saccade-classes-{letter} filters a comparison figure; "
+                    "the --animate co-animation has no saccade-class filter."
+                )
+            style["saccade_classes"] = _parse_saccade_classes_arg(
+                classes, f"--saccade-classes-{letter}"
+            )
+        styles.append(style or None)
+    return tuple(styles)
+
+
+def _extra_windows(args: argparse.Namespace) -> tuple[tuple[int, int] | None, ...]:
+    """``--fix-index-range-c`` / ``-d``, aligned with ``--compare-extra``."""
+    windows: list[tuple[int, int] | None] = []
+    for letter, _extra in zip("cd", args.compare_extras, strict=False):
+        windows.append(
+            _parse_fix_index_range(getattr(args, f"fix_index_range_{letter}", None))
+        )
+    return tuple(windows)
 
 
 def _extra_labels(args: argparse.Namespace) -> tuple[str | None, ...]:
@@ -2568,6 +2673,8 @@ def _print_reproduction_code(
             extras=args.compare_extras,
             palette=args.palette if args.compare_extras else None,
             extra_labels=_extra_labels(args),
+            extra_styles=_extra_styles(args),
+            extra_windows=_extra_windows(args),
             # The mappings this run read B's tables with.
             schemas=_compare_schemas(args) if second else {},
         )

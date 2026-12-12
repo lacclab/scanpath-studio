@@ -182,13 +182,14 @@ scanpath-studio render --words ia.csv --fixations fix.csv -p p1 -t t1 \
 | Goal | Flags |
 | --- | --- |
 | pick B | `--compare-participant ID --compare-trial ID` |
-| add scanpaths C and D (up to four in all) | `--compare-extra PARTICIPANT:TRIAL`, once for C and again for D, from the loaded dataset; a colon inside the participant is written `\:`. C and D take their colours from `--palette` and keep every fixation; their own style, window and flags are set in Python (`CompareScanpath`) |
+| add scanpaths C and D (up to four in all) | `--compare-extra PARTICIPANT:TRIAL`, once for C and again for D, from the loaded dataset; a colon inside the participant is written `\:`. C and D take their colours from `--palette` and keep every fixation unless given their own flags (next row) |
+| style, filter or window C and D | `--style-c SPEC` / `--style-d SPEC` ([keys below](#style-keys)), `--fixation-flags-c SPEC` (as `--fixation-flag`), `--saccade-classes-c CLASSES`, `--fix-index-range-c START:END`, and the same with `-d`; each needs its `--compare-extra` |
 | name C and D in the legend | `--compare-extra-label LABEL`, C's then D's; an empty one keeps that reading's default name |
 | pick each screen of a multipart trial | `--screen ID` (A), `--compare-screen ID` (B), `--compare-extra-screen ID` (C, then D); each defaults to its trial's first screen |
 | arrange the panels | `--compare-layout {overlay,side-by-side,stacked}` (default `overlay`) |
 | choose whose stimulus an overlay draws | `--compare-stimulus {both,a,b,c,d}` (default `both`) |
 | name the two scanpaths | `--label-a TEXT --label-b TEXT` (both or neither) |
-| style each scanpath | `--style-a SPEC`, `--style-b SPEC` ([keys below](#style-keys)) |
+| style each scanpath | `--style-a SPEC`, `--style-b SPEC`, `--style-c SPEC`, `--style-d SPEC` ([keys below](#style-keys)) |
 | leave out the A/B legend | `--no-compare-legend` |
 | give B a separate stimulus image (side by side or stacked) | `--stimulus-image-b PATH`, with `--stimulus-image-size-b WxH` / `--stimulus-image-origin-b X,Y` |
 | take B from another dataset | `--compare-words PATH… --compare-fixations PATH…`, plus `--compare-raw-gaze PATH…` and `--compare-dataset-name NAME` |
@@ -201,9 +202,9 @@ scanpath-studio render --words ia.csv --fixations fix.csv -p p1 -t t1 \
 
 #### Style keys
 
-`--style-a` and `--style-b` take a comma-separated `KEY=VALUE` list and can be
-repeated. They are the app's *Scanpath A* / *Scanpath B* rows and
-`compare_scanpaths`'s `style_a` / `style_b`. A key left out keeps that
+`--style-a` to `--style-d` take a comma-separated `KEY=VALUE` list and can be
+repeated. They are the app's *Scanpath A* to *Scanpath D* rows,
+`compare_scanpaths`'s `style_a` / `style_b` and `CompareScanpath`'s `style`. A key left out keeps that
 scanpath's default.
 
 | Key | Value | Left out |

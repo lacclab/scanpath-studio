@@ -90,6 +90,7 @@ from .figure_style import (
     COLORBAR_THICKNESS_BOUNDS,
     COLORSCALES,
     COMPARE_FIXATION_OPACITY,
+    COMPARE_SIDE_LETTERS,
     CROP_MARGIN_BOUNDS,
     CUSTOM_PALETTE,
     DEFAULT_BACKGROUND_COLOR,
@@ -137,6 +138,7 @@ from .figure_style import (
     LEGEND_POSITION_LABELS,
     MARKER_DURATION_BOUNDS,
     MARKER_SIZE_SCALES,
+    MAX_COMPARE_SCANPATHS,
     NO_SACCADE_TYPES,
     ORDER_FONT_SIZE_BOUNDS,
     OUT_OF_TEXT_COLOR,
@@ -169,6 +171,9 @@ from .icons import ICONS, icon_html, icons_to_html, md_literal, spoken
 from .measures import has_durations
 from .plot_navigation import detail_section, render_setting_finder
 from .session_keys import (
+    COMPARE_EXTRA_COUNT,
+    COMPARE_EXTRA_FIX_RANGES,
+    COMPARE_EXTRA_SLOTS,
     COMPARE_IDENTITY_STATE_KEY,
     COMPARE_SOURCE_STATE_KEY,
     GLOBAL_FIXATION_OPACITY,
@@ -179,9 +184,11 @@ from .session_keys import (
     LEGEND_PARAMS,
     SHARE_FLOAT_RANGE_PARAMS,
     SINGLE_ANIMATE,
+    SINGLE_COMPARE_FIX_RANGE,
     SINGLE_COMPARE_TOGGLE,
     SINGLE_PLAYBACK_SPEED,
     URL_PRESET_PARAMS,
+    compare_extra_key,
 )
 from .session_keys import DESIGN_PRESETS as _DESIGN_PRESETS_WIRE_KEY
 from .ui_mode import advanced_only, render_more_popover, simple_only
@@ -1177,12 +1184,12 @@ def _render_fixation_cleaning(
                 label_visibility="collapsed",
             )
 
-    if prefix == "cmp1":
+    if prefix != "global":
         if any(
-            ss.get(f"cmp1_fixclass_{cat}_mode") == "Highlight"
+            ss.get(f"{prefix}_fixclass_{cat}_mode") == "Highlight"
             for cat in FIXATION_FLAG_CATEGORIES
         ):
-            st.caption("Reading A’s highlight markers apply to both readings.")
+            st.caption("Reading A’s highlight markers apply to every reading.")
         return
 
     with detail_section("Highlight markers", key="plot_detail_highlight_markers"):
@@ -1194,14 +1201,21 @@ def _render_fixation_cleaning(
         row_label(head[2], "Color", muted=True)
         for category, spec in FIXATION_FLAG_CATEGORIES.items():
             active = (
-                show_markers
-                and not layer_disabled
-                and category in available
-                and ss.get(f"global_fixclass_{category}_mode") == "Highlight"
-            ) or (
-                secondary_available is not None
-                and category in secondary_available
-                and ss.get(f"cmp1_fixclass_{category}_mode") == "Highlight"
+                (
+                    show_markers
+                    and not layer_disabled
+                    and category in available
+                    and ss.get(f"global_fixclass_{category}_mode") == "Highlight"
+                )
+                or (
+                    secondary_available is not None
+                    and category in secondary_available
+                    and ss.get(f"cmp1_fixclass_{category}_mode") == "Highlight"
+                )
+                or any(
+                    ss.get(f"cmp{idx}_fixclass_{category}_mode") == "Highlight"
+                    for idx, _name in shown_compare_scanpaths()[2:]
+                )
             )
             cols = st.columns(rule_widths, gap=LABEL_GAP, vertical_alignment="center")
             row_label(cols[0], spec.label, spec.help)
@@ -1229,7 +1243,8 @@ def _collect_fixation_flags(prefix: str = "global") -> dict:
     ``blink`` have no threshold.
 
     ``prefix="cmp1"`` is scanpath B's set — its own modes and thresholds,
-    A's markers and colours (see ``_render_fixation_cleaning``)."""
+    A's markers and colours (see ``_render_fixation_cleaning``) — and
+    ``"cmp2"`` / ``"cmp3"`` C's and D's."""
     ss = st.session_state
     return {
         "short": {
@@ -4497,7 +4512,22 @@ def _render_duration_scale_rows() -> None:
 
 #: "A" and "B", as the ⚖️ Compare popover's *Label A* / *Label B* and the
 #: figure's A/B legend name them.
-_COMPARE_SCANPATHS = ((0, "Scanpath A"), (1, "Scanpath B"))
+_COMPARE_SCANPATHS = (
+    (0, "Scanpath A"),
+    (1, "Scanpath B"),
+    (2, "Scanpath C"),
+    (3, "Scanpath D"),
+)
+
+
+def shown_compare_scanpaths() -> tuple[tuple[int, str], ...]:
+    """A and B, then each of C and D that Compare has a row for: the
+    scanpaths whose own styles the layer menus show."""
+    try:
+        extra = int(st.session_state.get(COMPARE_EXTRA_COUNT) or 0)
+    except (TypeError, ValueError):
+        extra = 0
+    return _COMPARE_SCANPATHS[: 2 + max(0, min(extra, len(_COMPARE_SCANPATHS) - 2))]
 
 
 def render_pattern_help(host, fields: dict) -> None:
@@ -4747,15 +4777,19 @@ def compare_style_defaults() -> dict:
                 f"cmp{idx}_heatmap_colorscale": "",
             }
         )
-    # Scanpath B's own filters (A's are the rail's ordinary ones).
-    defaults.update(
-        {
-            "cmp1_saccade_classes": list(SACCADE_CLASS_ORDER),
-            **{f"cmp1_fixclass_{cat}_mode": "Off" for cat in FIXATION_FLAG_CATEGORIES},
-            "cmp1_fixclass_short_threshold_ms": 80,
-            "cmp1_fixclass_long_threshold_ms": 800,
-        }
-    )
+    # B's, C's and D's own filters (A's are the rail's ordinary ones).
+    for idx in range(1, MAX_COMPARE_SCANPATHS):
+        defaults.update(
+            {
+                f"cmp{idx}_saccade_classes": list(SACCADE_CLASS_ORDER),
+                **{
+                    f"cmp{idx}_fixclass_{cat}_mode": "Off"
+                    for cat in FIXATION_FLAG_CATEGORIES
+                },
+                f"cmp{idx}_fixclass_short_threshold_ms": 80,
+                f"cmp{idx}_fixclass_long_threshold_ms": 800,
+            }
+        )
     return defaults
 
 
@@ -4763,8 +4797,16 @@ def _seed_compare_styles() -> None:
     """Seed the per-scanpath comparison styling keys (so the collected dicts have
     values even when the relevant layer popover isn't open this run).
 
-    The layer editors read the same values when their popovers open.
+    The layer editors read the same values when their popovers open. C and D
+    start in the current palette's colours for their letters, as A and B do
+    once a palette is picked (`presets.palette_state`).
     """
+    from scanpath_studio.presets import palette_state
+
+    palette = str(st.session_state.get("global_palette") or DEFAULT_PALETTE)
+    for key, value in palette_state(palette, include_compare=True).items():
+        if key.startswith(("cmp2_", "cmp3_")):
+            _pin(key, value)
     for key, default in compare_style_defaults().items():
         if not key.endswith(
             (
@@ -4780,16 +4822,21 @@ def _seed_compare_styles() -> None:
 
 
 def _render_compare_fix_styles(*, uniform: bool = True) -> None:
-    """Scanpath B's fixation styling for the two-trial comparison, rendered in
-    the Fixations popover straight under the *Marker* group — which, in
-    Compare, is scanpath A's (its colour, size and opacity rows write A's
-    ``cmp0_*`` keys).
+    """The fixation styling of scanpath B, then of C and D when Compare draws
+    them, rendered in the Fixations popover straight under the *Marker*
+    group — which, in Compare, is scanpath A's (its colour, size and opacity
+    rows write A's ``cmp0_*`` keys).
 
     The scanpath's name as the group title and a caption per row
     (`Form.sub`). The widgets keep the prefixed label as their accessible name;
     only the visible text is shortened. With a colour-by column the markers are
     filled by it, so the scanpath's colour is captioned as their *Outline*."""
-    idx, name = _COMPARE_SCANPATHS[1]
+    for idx, name in shown_compare_scanpaths()[1:]:
+        _render_compare_fix_group(idx, name, uniform=uniform)
+
+
+def _render_compare_fix_group(idx: int, name: str, *, uniform: bool) -> None:
+    """One scanpath's group of fixation rows: colour, size and opacity."""
     caption = "Color" if uniform else "Outline"
     _compare_fix_color_picker(
         _form().sub(
@@ -4862,6 +4909,8 @@ _COMPARE_SECTION_SHARE = 0.62
 _COMPARE_SCANPATH_HELP = {
     0: "The selected trial.",
     1: "The trial it is compared with.",
+    2: "The third reading.",
+    3: "The fourth reading.",
 }
 
 
@@ -4912,21 +4961,22 @@ def _compare_saccade_line_rows(idx: int) -> None:
 
 
 def _render_compare_saccade_styles() -> None:
-    """Scanpath B's saccade styling for the two-trial comparison, rendered in
-    the Saccades popover under scanpath A's group — the popover's *Line* group,
-    retitled in Compare, whose colour, style and width rows write A's
-    ``cmp0_*`` keys. Laid out like :func:`_render_compare_fix_styles`."""
-    idx, name = _COMPARE_SCANPATHS[1]
-    _compare_saccade_color_picker(
-        _form().sub(
-            "Color",
-            section=name,
-            section_help=_COMPARE_SCANPATH_HELP[idx],
-            section_share=_COMPARE_SECTION_SHARE,
-        ),
-        idx,
-    )
-    _compare_saccade_line_rows(idx)
+    """The saccade styling of scanpath B, then of C and D when Compare draws
+    them, rendered in the Saccades popover under scanpath A's group — the
+    popover's *Line* group, retitled in Compare, whose colour, style and width
+    rows write A's ``cmp0_*`` keys. Laid out like
+    :func:`_render_compare_fix_styles`."""
+    for idx, name in shown_compare_scanpaths()[1:]:
+        _compare_saccade_color_picker(
+            _form().sub(
+                "Color",
+                section=name,
+                section_help=_COMPARE_SCANPATH_HELP[idx],
+                section_share=_COMPARE_SECTION_SHARE,
+            ),
+            idx,
+        )
+        _compare_saccade_line_rows(idx)
 
 
 def _render_heatmap_blur_row(
@@ -5286,7 +5336,7 @@ def _render_compare_box_groups(fill_help: str) -> None:
         st.session_state.get("global_word_box_fill_color") or WORD_BOX_FILL_COLOR
     )
     form = _form()
-    for idx, name in _COMPARE_SCANPATHS:
+    for idx, name in shown_compare_scanpaths():
         line_help = f"{name}'s word-box outline color. Defaults to its fixation color."
         line_col, line_opacity_col = _split(
             form.sub(
@@ -5417,56 +5467,59 @@ def _compare_raw_gaze_color_row(idx: int, *, disabled: bool) -> None:
 def _collect_compare_styles() -> tuple[dict, dict]:
     """Build the ``(style_a, style_b)`` dicts the comparison figure consumes from
     the ``cmp{idx}_*`` session keys (rendered under each layer's popover)."""
-    styles: list[dict] = []
-    for idx, _ in _COMPARE_SCANPATHS:
-        default_color = compare_palette_color(idx)
-        styles.append(
-            dict(
-                # `or default_color` so a falsy ("" / None) value can never escape
-                # as a colour (defensive against the color-picker black desync).
-                fix_color=st.session_state.get(f"cmp{idx}_fix_color") or default_color,
-                saccade_color=(
-                    st.session_state.get(f"cmp{idx}_saccade_color") or default_color
-                ),
-                saccade_style=SACCADE_DASH_OPTIONS.get(
-                    st.session_state.get(f"cmp{idx}_saccade_style", "Solid"), "solid"
-                ),
-                saccade_width=float(
-                    st.session_state.get(
-                        f"cmp{idx}_saccade_width", DEFAULT_SACCADE_WIDTH
-                    )
-                ),
-                marker_size_range=tuple(
-                    st.session_state.get(
-                        f"cmp{idx}_marker_size_range", DEFAULT_MARKER_SIZE_RANGE
-                    )
-                ),
-                hollow=bool(st.session_state.get(f"cmp{idx}_hollow", False)),
-                opacity=float(st.session_state.get(f"cmp{idx}_opacity", 1.0)),
-                # None (no override) is dropped by the builder, which then
-                # outlines the boxes in `fix_color`.
-                box_color=st.session_state.get(f"cmp{idx}_box_color") or None,
-                # Likewise: None fills with the figure's `word_box_fill_color`.
-                box_fill_color=(
-                    st.session_state.get(f"cmp{idx}_box_fill_color") or None
-                ),
-                # None (absent) draws at the figure's word-box opacities.
-                box_line_opacity=st.session_state.get(f"cmp{idx}_box_line_opacity"),
-                box_fill_opacity=st.session_state.get(f"cmp{idx}_box_fill_opacity"),
-                # None colours the samples in `fix_color`.
-                raw_gaze_color=(
-                    st.session_state.get(f"cmp{idx}_raw_gaze_color") or None
-                ),
-                # None draws the heatmap in the figure's colour scale.
-                heatmap_colorscale=(
-                    st.session_state.get(f"cmp{idx}_heatmap_colorscale") or None
-                ),
-            )
-        )
+    style_a, style_b = _compare_style(0), _compare_style(1)
     # B draws under its own filters. A's style names none, so the
     # builders give A the figure's — the rail's ordinary filters.
-    styles[1].update(compare_b_filters())
-    return styles[0], styles[1]
+    style_b.update(compare_b_filters())
+    return style_a, style_b
+
+
+def collect_extra_compare_styles(count: int) -> tuple[dict[str, Any], ...]:
+    """The styles of the first ``count`` scanpaths after B (C, then D), as
+    `_collect_compare_styles` builds B's: each under its own filters."""
+    return tuple(
+        {**_compare_style(idx), **compare_filters(idx)} for idx in range(2, 2 + count)
+    )
+
+
+def _compare_style(idx: int) -> dict[str, Any]:
+    """Scanpath ``idx``'s style dict, from its ``cmp{idx}_*`` session keys."""
+    default_color = compare_palette_color(idx)
+    return dict(
+        # `or default_color` so a falsy ("" / None) value can never escape
+        # as a colour (defensive against the color-picker black desync).
+        fix_color=st.session_state.get(f"cmp{idx}_fix_color") or default_color,
+        saccade_color=(
+            st.session_state.get(f"cmp{idx}_saccade_color") or default_color
+        ),
+        saccade_style=SACCADE_DASH_OPTIONS.get(
+            st.session_state.get(f"cmp{idx}_saccade_style", "Solid"), "solid"
+        ),
+        saccade_width=float(
+            st.session_state.get(f"cmp{idx}_saccade_width", DEFAULT_SACCADE_WIDTH)
+        ),
+        marker_size_range=tuple(
+            st.session_state.get(
+                f"cmp{idx}_marker_size_range", DEFAULT_MARKER_SIZE_RANGE
+            )
+        ),
+        hollow=bool(st.session_state.get(f"cmp{idx}_hollow", False)),
+        opacity=float(st.session_state.get(f"cmp{idx}_opacity", 1.0)),
+        # None (no override) is dropped by the builder, which then
+        # outlines the boxes in `fix_color`.
+        box_color=st.session_state.get(f"cmp{idx}_box_color") or None,
+        # Likewise: None fills with the figure's `word_box_fill_color`.
+        box_fill_color=(st.session_state.get(f"cmp{idx}_box_fill_color") or None),
+        # None (absent) draws at the figure's word-box opacities.
+        box_line_opacity=st.session_state.get(f"cmp{idx}_box_line_opacity"),
+        box_fill_opacity=st.session_state.get(f"cmp{idx}_box_fill_opacity"),
+        # None colours the samples in `fix_color`.
+        raw_gaze_color=(st.session_state.get(f"cmp{idx}_raw_gaze_color") or None),
+        # None draws the heatmap in the figure's colour scale.
+        heatmap_colorscale=(
+            st.session_state.get(f"cmp{idx}_heatmap_colorscale") or None
+        ),
+    )
 
 
 def _remove_empty_saccade_filter(key: str) -> None:
@@ -5501,10 +5554,24 @@ def _ordered_saccade_classes(key: str) -> list[str]:
 def compare_b_filters() -> dict:
     """Scanpath B's filters, as the comparison builders read them off its style
     — ``plots.COMPARE_FILTER_STYLE_KEYS``."""
+    return compare_filters(1)
+
+
+def compare_filters(slot: int) -> dict[str, Any]:
+    """Scanpath ``slot``'s own filters — B's (1), C's (2) or D's (3) — as the
+    comparison builders read them off its style."""
     return dict(
-        fixation_flags=_collect_fixation_flags("cmp1"),
-        saccade_classes=_ordered_saccade_classes("cmp1_saccade_classes"),
+        fixation_flags=_collect_fixation_flags(f"cmp{slot}"),
+        saccade_classes=_ordered_saccade_classes(f"cmp{slot}_saccade_classes"),
     )
+
+
+def compare_window_keys(slot: int) -> tuple[str, str]:
+    """Scanpath ``slot``'s fixation window and the key that remembers which
+    reading it was sized for (`prepare_fix_range`'s ``trial_state_key``)."""
+    if slot == 1:
+        return SINGLE_COMPARE_FIX_RANGE, "_compare_fix_range_trial"
+    return COMPARE_EXTRA_FIX_RANGES[slot], f"_compare{slot}_fix_range_trial"
 
 
 def render_compare_filters(
@@ -5515,18 +5582,24 @@ def render_compare_filters(
     bounds: tuple[int, int] | None,
     status=None,
     words: pd.DataFrame | None = None,
+    slot: int = 1,
 ) -> None:
-    """Scanpath B's half of the Filters & highlights section.
+    """One later scanpath's tab of the Filters & highlights section: B's
+    (``slot`` 1), C's (2) or D's (3).
 
-    Rendered into the second reading’s tab in Filters & highlights
-    after the rail, because B is picked (and its fixations loaded) below it. The
+    Rendered into that reading’s tab in Filters & highlights after the rail,
+    because the reading is picked (and its fixations loaded) below it. The
     same three filters A has: the fixation-index window, the short / long /
-    outside-the-text / blink flags, and which saccade classes are drawn. Every value
-    rides B's own keys (``session_keys.COMPARE_B_FILTER_STATE_KEYS`` and
-    ``single_compare_fix_range``), so the two readings are filtered apart.
+    outside-the-text / blink flags, and which saccade classes are drawn. Every
+    value rides the reading's own keys (``cmp{slot}_*`` —
+    ``session_keys.compare_filter_state_keys`` — and its window,
+    ``single_compare_fix_range`` for B), so the readings are filtered apart.
     """
     if host is None:
         return
+    prefix = f"cmp{slot}"
+    letter = COMPARE_SIDE_LETTERS[slot]
+    window_key, trial_state_key = compare_window_keys(slot)
     ss = st.session_state
     axes = ss.get("global_x_field", "x"), ss.get("global_y_field", "y")
     chart = not mode.animates and axes != ("x", "y")
@@ -5542,25 +5615,27 @@ def render_compare_filters(
         with (
             _rail_subsection(
                 st,
-                f"{ICONS['fixations']} Fixations{_fixation_filter_badge('cmp1')}",
+                f"{ICONS['fixations']} Fixations{_fixation_filter_badge(prefix)}",
                 first=True,
             ),
-            _popover_rows("filter_fix_b"),
+            _popover_rows(f"filter_fix_{letter.lower()}"),
         ):
             with _layer_off("Fixation index range", off=not window_active):
                 windowed = _draw_fix_range_slider(
                     bounds,
-                    window_key="single_compare_fix_range",
+                    window_key=window_key,
                     all_trials_key=None,
                     owner=(
                         _plot_history_owner(ss),
-                        ss.get(COMPARE_SOURCE_STATE_KEY),
-                        ss.get("_compare_fix_range_trial"),
+                        ss.get(COMPARE_SOURCE_STATE_KEY)
+                        if slot == 1
+                        else ss.get(compare_extra_key(slot, "dataset")),
+                        ss.get(trial_state_key),
                     ),
                 )
-            _mark_active_plot_filters(status, windowed, "cmp1")
+            _mark_active_plot_filters(status, windowed, prefix)
             _render_fixation_cleaning(
-                prefix="cmp1",
+                prefix=prefix,
                 available=_available_fixation_rules(
                     compare_fixations,
                     has_words=words is None or charts.has_word_boxes(words),
@@ -5573,20 +5648,21 @@ def render_compare_filters(
             _rail_subsection(
                 st,
                 f"{ICONS['saccades']} Saccades"
-                f"{_saccade_filter_badge('cmp1_saccade_classes')}",
+                f"{_saccade_filter_badge(f'{prefix}_saccade_classes')}",
                 note=_cls_reason,
             ),
-            _popover_rows("filter_sac_b") as form,
+            _popover_rows(f"filter_sac_{letter.lower()}") as form,
         ):
             form.field(
                 "multiselect",
-                "Show saccade types · B",
+                f"Show saccade types · {letter}",
                 display="Types",
-                **_saccade_picker("cmp1_saccade_classes"),
+                **_saccade_picker(f"{prefix}_saccade_classes"),
                 editor=ModelMenu(),
                 disabled=_cls_dis or chart or not lines,
                 help=_gated_help(
-                    "The saccade classes scanpath B draws. An empty list draws all.",
+                    f"The saccade classes scanpath {letter} draws. An empty list "
+                    "draws all.",
                     _cls_reason,
                 ),
             )
@@ -5765,6 +5841,16 @@ def _render_fix_range_slider(
     )
 
 
+#: Each later reading's window slider, named by its letter.
+_FIX_RANGE_LABELS = {
+    SINGLE_COMPARE_FIX_RANGE: "B fixation index range",
+    **{
+        key: f"{COMPARE_SIDE_LETTERS[slot]} fixation index range"
+        for slot, key in COMPARE_EXTRA_FIX_RANGES.items()
+    },
+}
+
+
 def _draw_fix_range_slider(
     bounds: tuple[int, int] | None,
     *,
@@ -5785,9 +5871,7 @@ def _draw_fix_range_slider(
     help_text = "Choose the first and last fixation to draw from this reading."
     _range_slider(
         _form().row("Index range", help_text, split=_RANGE_W),
-        "Fixation index range"
-        if window_key == "single_fix_range"
-        else "B fixation index range",
+        _FIX_RANGE_LABELS.get(window_key, "Fixation index range"),
         key=window_key,
         owner=owner,
         min_value=min_fix,
@@ -5950,7 +6034,11 @@ def _legends_drawn(
         and color_by != UNIFORM_COLOR_FIELD
         and (color_by == "line" or color_by not in set(numeric_fields or ()))
     )
-    prefixes = ("global", "cmp1") if mode.compares else ("global",)
+    prefixes = (
+        ("global", *(f"cmp{idx}" for idx, _name in shown_compare_scanpaths()[1:]))
+        if mode.compares
+        else ("global",)
+    )
     highlighted = any(
         ss.get(f"{prefix}_fixclass_{category}_mode") == "Highlight"
         for prefix in prefixes
@@ -6749,6 +6837,14 @@ def _record_plot_edit() -> PlotHistory:
             ss.get(COMPARE_IDENTITY_STATE_KEY),
             ss.get("single_compare_screen_id"),
         ),
+        # C and D, each of whose windows belongs to its own reading.
+        *(
+            tuple(
+                ss.get(compare_extra_key(slot, part))
+                for part in ("dataset", "trial", "screen_id")
+            )
+            for slot in COMPARE_EXTRA_SLOTS
+        ),
     )
     history.observe(settings, design, readings)
     # Keep the transient Custom slot in step with the new reading too.
@@ -7527,14 +7623,18 @@ def render_plot_controls(
     filter_grp.caption("Choose which fixations and saccades appear in this figure.")
     if (mode.compares or compare_meta is not None) and slots is not None:
         # Keep the window available when it excludes all of B's fixations.
-        reading_a, reading_b = filter_grp.tabs(
-            ["Reading A", "Reading B"],
+        # C and D get a tab each while Compare has a row for them.
+        shown = shown_compare_scanpaths()
+        reading_a, reading_b, *later = filter_grp.tabs(
+            [f"Reading {COMPARE_SIDE_LETTERS[idx]}" for idx, _name in shown],
             key="plot_filter_readings",
             on_change="rerun"
             if st.session_state.get("_plot_finder_used")
             else "ignore",
         )
         slots["compare_filter"] = reading_b
+        for (idx, _name), tab in zip(shown[2:], later, strict=True):
+            slots[f"compare_filter_{idx}"] = tab
         slots["compare_filter_status"] = filter_status
     else:
         reading_a = filter_grp
@@ -8571,7 +8671,7 @@ def render_plot_controls(
 
                 if mode.compares:
                     # The per-scanpath groups, after the rows both share.
-                    for idx, _ in _COMPARE_SCANPATHS:
+                    for idx, _ in shown_compare_scanpaths():
                         _compare_heatmap_colorscale_row(
                             idx, disabled=heat_disabled, reason=heat_reason
                         )
@@ -8781,14 +8881,19 @@ def render_plot_controls(
                 )
 
                 if sample_color is None:
-                    for idx, _ in _COMPARE_SCANPATHS:
+                    for idx, _ in shown_compare_scanpaths():
+                        # C's and D's samples load below the rail, so their
+                        # rows are gated on the layer alone.
                         _compare_raw_gaze_color_row(
                             idx,
                             disabled=raw_disabled
-                            or not charts.drawable_raw_samples(
-                                ("x", "y") if mode.animates else fields,
-                                (trial_samples, b_samples)[idx],
-                                (primary_fix, b_fix)[idx],
+                            or (
+                                idx < 2
+                                and not charts.drawable_raw_samples(
+                                    ("x", "y") if mode.animates else fields,
+                                    (trial_samples, b_samples)[idx],
+                                    (primary_fix, b_fix)[idx],
+                                )
                             ),
                         )
                 else:
@@ -9179,6 +9284,9 @@ def render_plot_controls(
         settings["compare_style_a"], settings["compare_style_b"] = (
             _collect_compare_styles()
         )
+        settings["compare_styles_extra"] = collect_extra_compare_styles(
+            len(shown_compare_scanpaths()) - 2
+        )
     return settings
 
 
@@ -9480,12 +9588,16 @@ def reset_viz_settings() -> None:
     from . import session_keys as _sk
 
     keys = set(_sk.PLOT_CONFIG_STATE_KEYS)
-    keys |= set(_sk.compare_state_keys(0)) | set(_sk.compare_state_keys(1))
-    # B's own filters and window.
+    for idx in range(MAX_COMPARE_SCANPATHS):
+        keys |= set(_sk.compare_state_keys(idx))
+    # B's, C's and D's own filters and windows.
     keys |= set(_sk.COMPARE_B_FILTER_STATE_KEYS) | {
         _sk.SINGLE_COMPARE_FIX_RANGE,
         f"{_sk.SINGLE_COMPARE_FIX_RANGE}_user_set",
     }
+    keys |= set(_sk.COMPARE_EXTRA_FILTER_STATE_KEYS)
+    for window_key in _sk.COMPARE_EXTRA_FIX_RANGES.values():
+        keys |= {window_key, f"{window_key}_user_set"}
     keys |= {k for k in st.session_state if str(k).startswith("global_")}
     keys |= {
         "single_fix_range",

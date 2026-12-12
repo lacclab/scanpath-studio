@@ -492,7 +492,8 @@ def _words(name: str, what: str) -> Choice:
     return Choice(ff.choice(name).values, link=Spelling.WORDS, what=what)
 
 
-_SIDES = ("cmp0", "cmp1")
+#: Each comparison scanpath's own keys, A to D.
+_SIDES = ("cmp0", "cmp1", "cmp2", "cmp3")
 _BARS = ("fixation", "heatmap")
 
 
@@ -528,6 +529,8 @@ def _settings() -> dict[str, Setting | None]:
                     "fix_range_all_trials",
                     "cmp_a_hollow",
                     "cmp_b_hollow",
+                    "cmp_c_hollow",
+                    "cmp_d_hollow",
                 ],
             ),
             Toggle(),
@@ -620,13 +623,21 @@ def _settings() -> dict[str, Setting | None]:
                 ),
             )
         },
-        "cmp1_saccade_classes": Custom(check=_saccade_classes_value),
-        **{f"cmp1_fixclass_{c}_mode": flag_mode for c in FIXATION_FLAG_CATEGORIES},
+        # B's, C's and D's own filters (A's are the rail's `global_*`).
+        **{
+            f"{side}_saccade_classes": Custom(check=_saccade_classes_value)
+            for side in _SIDES[1:]
+        },
+        **{
+            f"{side}_fixclass_{c}_mode": flag_mode
+            for side in _SIDES[1:]
+            for c in FIXATION_FLAG_CATEGORIES
+        },
         **{
             f"{side}_fixclass_{kind}_threshold_ms": Bounded(
                 FIXATION_FLAG_THRESHOLD_BOUNDS
             )
-            for side in ("global", "cmp1")
+            for side in ("global", *_SIDES[1:])
             for kind in ("short", "long")
         },
         # The editor's own ranges. Mirrors the widgets
@@ -653,6 +664,8 @@ def _settings() -> dict[str, Setting | None]:
         },
         "single_fix_range": Window(),
         "single_compare_fix_range": Window(),
+        # C's and D's (`session_keys.COMPARE_EXTRA_FIX_RANGES`).
+        **{f"single_compare{slot}_fix_range": Window() for slot in (2, 3)},
         **{f"{side}_marker_size_range": Range(_MARKER_BOUNDS) for side in _SIDES},
         # Figure options whose control differs from the option.
         "global_canvas_width": Bounded(_CANVAS_BOUNDS),
@@ -724,6 +737,8 @@ _UNLINKED: dict[str, Setting] = {
             "single_compare_toggle",
             "single_fix_range_user_set",
             "single_compare_fix_range_user_set",
+            "single_compare2_fix_range_user_set",
+            "single_compare3_fix_range_user_set",
         ),
         Toggle(),
     ),

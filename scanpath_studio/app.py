@@ -9433,8 +9433,9 @@ class _BuiltinLoad:
     dataset_owner: str
     #: A deep link's participant, for a source that loads one reader at a time.
     participant: str | None
-    #: A public dataset's caption and data-location controls draw here.
+    #: A public dataset's caption draws here.
     description_slot: DeltaGenerator
+    #: A public dataset's data-location controls draw here.
     data_location_slot: DeltaGenerator
     #: The Data page's Column mapping section, drawn while ✏️ Edit dataset is open.
     mapping_body_slot: DeltaGenerator

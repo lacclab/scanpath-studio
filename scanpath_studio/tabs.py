@@ -7938,6 +7938,174 @@ def _render_unsnapped_preview(
     )
 
 
+@dataclass(frozen=True)
+class _ReplayReadings:
+    """The readings the Scanpath view replays: A, and B in a co-replay."""
+
+    #: ``Mode.REPLAY`` replays A alone, ``Mode.CO_REPLAY`` A and B together.
+    mode: Mode
+    participant: str
+    trial: str
+    screen: str | None
+    words: pd.DataFrame
+    #: Every fixation of A's trial (or screen), for the different-texts note.
+    fixations: pd.DataFrame
+    #: The fixations A's replay draws: its window, drift corrected when on.
+    plot_fixations: pd.DataFrame
+    #: A's and B's timed gaze samples, when their raw gaze replays.
+    timed: tuple[pd.DataFrame | None, pd.DataFrame | None]
+    #: B's reading (its frames, dataset and own page), while comparing.
+    compare_meta: dict[str, Any] | None
+    #: B's fixations in its own window, and drawn after drift correction.
+    compare_fix: pd.DataFrame
+    plot_compare_fix: pd.DataFrame
+    compare_participant: str | None
+    compare_trial: str | None
+    compare_screen: str | None
+    #: C and D, the readings beyond B.
+    extra_metas: list[dict[str, Any]]
+    #: Whose stimulus the comparison draws: "a", "b" or "both".
+    compare_stimulus: str
+    #: Compare readings is on with a second reading picked.
+    comparing: bool
+    #: The pair can share one screen, and why not when it can't.
+    comparable: bool
+    setup_note: str
+
+
+@dataclass(frozen=True)
+class _ReplayBuild:
+    """How the replay is built and where it goes."""
+
+    settings: FigureSettings
+    viz_settings: dict[str, Any]
+    playback_speed: float
+    drift_corrected: bool
+    align_algorithm: str
+    canvas: tuple[int, int]
+    #: The card that covers the plot while the frames build.
+    loading_slot: DeltaGenerator
+
+
+def _render_replay(
+    readings: _ReplayReadings, view: _ReplayBuild
+) -> tuple[Any, str, str]:
+    """Build and draw the Scanpath view's replay, then say what a comparison
+    could not replay. Returns the player's view, the save slug and the file
+    stem the animation's exports use."""
+    co_replay = readings.mode is Mode.CO_REPLAY
+    replay_inputs = (
+        readings.words,
+        readings.plot_fixations,
+        readings.compare_meta["words"] if co_replay and readings.compare_meta else None,
+        readings.plot_compare_fix if co_replay else None,
+        readings.participant,
+        readings.trial,
+        readings.compare_participant,
+        readings.compare_trial,
+    )
+    dataset_name_b = _compare_dataset_name(readings.compare_meta)
+    # Planned before the card opens, since the replay's task is keyed by its
+    # frames — a setting that changes them cancels the build under way — and
+    # the build below uses this very plan.
+    replay = _plan_replay(
+        *replay_inputs,
+        settings=_replay_settings(readings, view),
+        raw_gaze=readings.timed[0],
+        raw_gaze_b=readings.timed[1] if co_replay else None,
+        viz_settings=view.viz_settings,
+        playback_speed=view.playback_speed,
+        drift_corrected=view.drift_corrected,
+        dataset_name_b=dataset_name_b,
+        extras=_replay_extras(readings.extra_metas, view.align_algorithm)
+        if co_replay
+        else (),
+    )
+    anim_task = _animation_task_key(
+        readings.participant,
+        readings.trial,
+        readings.screen,
+        compare=(
+            (
+                readings.compare_participant,
+                readings.compare_trial,
+                readings.compare_screen,
+            )
+            if co_replay
+            else None
+        ),
+        inputs=replay.key,
+    )
+    _claim_animation_task(anim_task)
+    canvas_width, canvas_height = view.canvas
+    with loading.card(
+        view.loading_slot,
+        key="single_anim",
+        title="Building the animation",
+        steps=("Building frames", "Preparing the player"),
+        size=loading.plot_size(
+            "single_anim", canvas_width, canvas_height, animation=True
+        ),
+        task_key=anim_task,
+        cancel=loading.Cancel("Show static plot", _cancel_animation, args=(anim_task,)),
+    ):
+        drawn = _build_and_render_animation(
+            # Every frame but B's words, which `replay` carries.
+            *replay_inputs[:2],
+            *replay_inputs[3:],
+            viz_settings=view.viz_settings,
+            plan=replay,
+            dataset_name_b=dataset_name_b,
+        )
+    _release_animation_task(anim_task)
+    _replay_compare_note(readings)
+    return drawn
+
+
+def _replay_settings(readings: _ReplayReadings, view: _ReplayBuild) -> FigureSettings:
+    """The replay's settings: a co-replay of B's stimulus puts its one page
+    under the text it draws."""
+    if readings.mode is not Mode.CO_REPLAY or readings.compare_stimulus != "b":
+        return view.settings
+    settings = view.settings.with_overrides(
+        **_page_under_text_b(view.settings, view.viz_settings, readings.compare_meta)
+    )
+    _amend_snippet_own_pages(
+        {"": _own_page_b(view.viz_settings, readings.compare_meta)}
+    )
+    return settings
+
+
+def _replay_compare_note(readings: _ReplayReadings) -> None:
+    """Say what a comparison's replay leaves out, or that its texts differ."""
+    if readings.comparing and not readings.comparable:
+        # The replay has no split layout and shows A alone, so that is what it
+        # says; the gate's reason (`setup_note`) says only why the pair cannot
+        # share a screen.
+        st.warning(
+            "An animated comparison needs all its trials on the same "
+            f"screen. {readings.setup_note} Only scanpath A is replayed.",
+            icon=ICONS["warning"],
+        )
+    elif readings.comparing and readings.mode is not Mode.CO_REPLAY:
+        st.warning(
+            "Scanpath B has no fixations or visible timed samples here, so only scanpath A is replayed."
+            if readings.compare_fix.empty
+            else "Scanpath B’s index range contains no fixations. Only scanpath A is replayed."
+        )
+    elif readings.mode is Mode.CO_REPLAY and readings.compare_meta:
+        # A co-replay is always one coordinate space (its layout is forced to
+        # overlay), so the overlay wording applies.
+        text_note = _different_texts_note(
+            _metadata_mod.trial_text_id(readings.fixations, readings.words),
+            _metadata_mod.trial_text_id(
+                readings.compare_meta["fixations"], readings.compare_meta["words"]
+            ),
+        )
+        if text_note:
+            st.warning(text_note, icon=ICONS["warning"])
+
+
 def render_single_trial_tab(
     words_filtered: pd.DataFrame,
     fixations_filtered: pd.DataFrame,
@@ -9287,100 +9455,38 @@ def render_single_trial_tab(
         if window_note:
             plot_notes_slot.info(window_note, icon=ICONS["plot_filter"])
         if mode.animates:
-            replay_inputs = (
-                trial_words,
-                plot_fixations,
-                compare_meta["words"] if mode is Mode.CO_REPLAY else None,
-                plot_compare_fix if mode is Mode.CO_REPLAY else None,
-                selected_participant,
-                selected_trial,
-                compare_participant,
-                compare_trial,
-            )
-            dataset_name_b = _compare_dataset_name(compare_meta)
-            # Planned before the card opens, since the replay's task is
-            # keyed by its frames — a setting that changes them cancels the
-            # build under way — and the build below uses this very plan.
-            replay_settings = render_settings
-            if mode is Mode.CO_REPLAY and compare_stimulus == "b":
-                # The replay's one page goes under the text it draws.
-                replay_settings = render_settings.with_overrides(
-                    **_page_under_text_b(render_settings, viz_settings, compare_meta)
-                )
-                _amend_snippet_own_pages({"": _own_page_b(viz_settings, compare_meta)})
-            replay = _plan_replay(
-                *replay_inputs,
-                settings=replay_settings,
-                raw_gaze=timed_a,
-                raw_gaze_b=timed_b if mode is Mode.CO_REPLAY else None,
-                viz_settings=viz_settings,
-                playback_speed=playback_speed,
-                drift_corrected=drift_corrected_primary,
-                dataset_name_b=dataset_name_b,
-                extras=_replay_extras(extra_metas, align_algorithm)
-                if mode is Mode.CO_REPLAY
-                else (),
-            )
-            anim_task = _animation_task_key(
-                selected_participant,
-                selected_trial,
-                selected_screen,
-                compare=(
-                    (compare_participant, compare_trial, selected_compare_screen)
-                    if mode is Mode.CO_REPLAY
-                    else None
+            anim_view, save_slug, anim_file_stem = _render_replay(
+                _ReplayReadings(
+                    mode=mode,
+                    participant=selected_participant,
+                    trial=selected_trial,
+                    screen=selected_screen,
+                    words=trial_words,
+                    fixations=trial_fixations,
+                    plot_fixations=plot_fixations,
+                    timed=(timed_a, timed_b),
+                    compare_meta=compare_meta,
+                    compare_fix=compare_fix,
+                    plot_compare_fix=plot_compare_fix,
+                    compare_participant=compare_participant,
+                    compare_trial=compare_trial,
+                    compare_screen=selected_compare_screen,
+                    extra_metas=extra_metas,
+                    compare_stimulus=compare_stimulus,
+                    comparing=comparing,
+                    comparable=compare_comparable,
+                    setup_note=compare_setup_note,
                 ),
-                inputs=replay.key,
-            )
-            _claim_animation_task(anim_task)
-            with loading.card(
-                plot_loading_slot,
-                key="single_anim",
-                title="Building the animation",
-                steps=("Building frames", "Preparing the player"),
-                size=loading.plot_size(
-                    "single_anim", canvas_width, canvas_height, animation=True
-                ),
-                task_key=anim_task,
-                cancel=loading.Cancel(
-                    "Show static plot", _cancel_animation, args=(anim_task,)
-                ),
-            ):
-                anim_view, save_slug, anim_file_stem = _build_and_render_animation(
-                    # Every frame but B's words, which `replay` carries.
-                    *replay_inputs[:2],
-                    *replay_inputs[3:],
+                _ReplayBuild(
+                    settings=render_settings,
                     viz_settings=viz_settings,
-                    plan=replay,
-                    dataset_name_b=dataset_name_b,
-                )
-            _release_animation_task(anim_task)
-            if comparing and not compare_comparable:
-                # The replay has no split layout and shows A alone, so that is
-                # what it says; the gate's reason (`compare_setup_note`) says
-                # only why the pair cannot share a screen.
-                st.warning(
-                    "An animated comparison needs all its trials on the same "
-                    f"screen. {compare_setup_note} Only scanpath A is replayed.",
-                    icon=ICONS["warning"],
-                )
-            elif comparing and mode is not Mode.CO_REPLAY:
-                st.warning(
-                    "Scanpath B has no fixations or visible timed samples here, so only scanpath A is replayed."
-                    if compare_fix.empty
-                    else "Scanpath B’s index range contains no fixations. Only scanpath A is replayed."
-                )
-            elif mode is Mode.CO_REPLAY:
-                # A co-replay is always one coordinate space (`requested_layout`
-                # is forced to overlay above), so the overlay wording applies.
-                text_note = _different_texts_note(
-                    _metadata_mod.trial_text_id(trial_fixations, trial_words),
-                    _metadata_mod.trial_text_id(
-                        compare_meta["fixations"], compare_meta["words"]
-                    ),
-                )
-                if text_note:
-                    st.warning(text_note, icon=ICONS["warning"])
+                    playback_speed=playback_speed,
+                    drift_corrected=drift_corrected_primary,
+                    align_algorithm=align_algorithm,
+                    canvas=(canvas_width, canvas_height),
+                    loading_slot=plot_loading_slot,
+                ),
+            )
         elif mode is Mode.COMPARISON:
             save_slug = (
                 f"{selected_participant}__{selected_trial}__vs__"

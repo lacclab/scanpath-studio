@@ -8871,24 +8871,6 @@
         "lineCount": 1
       },
       {
-        "rule": "not-subscriptable",
-        "startColumn": 16,
-        "endColumn": 37,
-        "lineCount": 1
-      },
-      {
-        "rule": "not-subscriptable",
-        "startColumn": 24,
-        "endColumn": 49,
-        "lineCount": 1
-      },
-      {
-        "rule": "not-subscriptable",
-        "startColumn": 51,
-        "endColumn": 72,
-        "lineCount": 1
-      },
-      {
         "rule": "invalid-argument-type",
         "startColumn": 20,
         "endColumn": 39,

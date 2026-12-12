@@ -158,3 +158,110 @@ def test_an_awake_app_is_woken_only_once(monkeypatch, tmp_path):
     assert _run_check.woken == 1
     _run_check(monkeypatch, tmp_path, markers=["", FULL[:9]], heads=[FULL])
     assert _run_check.woken == 2
+
+
+@pytest.mark.parametrize(
+    ("source", "marked"),
+    [
+        ('return f"<style>:root {{ --sps-commit: ...', True),
+        ("def main():\n    st.title('Scanpath Studio')\n", False),
+    ],
+)
+def test_a_build_names_its_commit_when_its_source_writes_the_marker(
+    monkeypatch, source, marked
+):
+    calls = []
+
+    def fake_run(cmd, **_kwargs):
+        calls.append(cmd[:2])
+        return subprocess.CompletedProcess(cmd, 0, stdout=source)
+
+    monkeypatch.setattr(deploy_canary.subprocess, "run", fake_run)
+    assert deploy_canary.names_its_commit("r", FULL) is marked
+    assert calls == [["git", "fetch"], ["git", "show"]]
+
+
+def test_a_build_whose_source_cannot_be_read_is_held_to_the_marker(monkeypatch):
+    def failing(cmd, **_kwargs):
+        raise subprocess.CalledProcessError(128, cmd)
+
+    monkeypatch.setattr(deploy_canary.subprocess, "run", failing)
+    assert deploy_canary.names_its_commit("r", FULL) is True
+
+
+def test_a_build_without_the_marker_is_checked_only_for_drawing(monkeypatch, tmp_path):
+    import argparse
+
+    woken = []
+    monkeypatch.setattr(deploy_canary, "wake", lambda *a: woken.append(a[2]))
+    monkeypatch.setattr(deploy_canary, "read_marker", lambda *_a: "")
+    args = argparse.Namespace(url="https://demo.test", screenshot=tmp_path / "s.png")
+    for drawn, code in ((3, 0), (0, 1)):
+        monkeypatch.setattr(deploy_canary, "fixations_drawn", lambda _p, n=drawn: n)
+        page = _Page()
+        deadline = deploy_canary.time.monotonic() + 100
+        assert deploy_canary._check_draws(page, args, "u", deadline) == code
+        assert len(page.shots) == (code == 1)
+    assert all(0 < budget <= 100 for budget in woken)
+
+
+class _PlaywrightError(Exception):
+    pass
+
+
+@pytest.fixture
+def fake_playwright(monkeypatch):
+    """`wake` catches `playwright.sync_api.Error`; the tests need no browser."""
+    import types
+
+    module = types.ModuleType("playwright.sync_api")
+    module.Error = _PlaywrightError  # ty: ignore[unresolved-attribute] -- a stand-in module
+    monkeypatch.setitem(sys.modules, "playwright", types.ModuleType("playwright"))
+    monkeypatch.setitem(sys.modules, "playwright.sync_api", module)
+
+
+class _WakePage:
+    """The outer page: a wake-up button when ``asleep``, and a frame wait."""
+
+    def __init__(self, asleep: bool, wakes: bool = True):
+        self.asleep, self.wakes, self.error = asleep, wakes, _PlaywrightError
+        self.events: list[object] = []
+
+    def goto(self, url, **_kwargs):
+        self.events.append(("goto", url))
+
+    def get_by_role(self, _role, **_kwargs):
+        return self
+
+    def click(self, **_kwargs):
+        if not self.asleep:
+            raise self.error("no wake-up button")
+        self.events.append("click")
+
+    def wait_for_selector(self, selector, timeout):
+        self.events.append(("wait", selector, timeout))
+        if not self.wakes:
+            raise self.error("timed out")
+
+
+@pytest.mark.usefixtures("fake_playwright")
+def test_a_sleeping_app_is_waited_for_on_the_page_that_woke_it():
+    """Leaving the outer page right after the click leaves the app asleep, so
+    wake stays there until the app's frame appears, within its budget."""
+    page = _WakePage(asleep=True)
+    deploy_canary.wake(page, "https://demo.test", budget=90)
+    assert page.events == [
+        ("goto", "https://demo.test"),
+        "click",
+        ("wait", 'iframe[title="streamlitApp"]', 90_000),
+    ]
+    capped = _WakePage(asleep=True, wakes=False)
+    deploy_canary.wake(capped, "https://demo.test", budget=10_000)
+    assert capped.events[-1] == ("wait", 'iframe[title="streamlitApp"]', 600_000)
+
+
+@pytest.mark.usefixtures("fake_playwright")
+def test_an_awake_app_is_not_waited_for():
+    page = _WakePage(asleep=False)
+    deploy_canary.wake(page, "https://demo.test")
+    assert page.events == [("goto", "https://demo.test")]

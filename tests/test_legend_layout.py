@@ -666,6 +666,64 @@ class TestTheSizeKeyAboveThePlot:
         assert fig.layout.margin.t > 0
         assert _plot_region(fig) == pytest.approx((800, 600))
 
+    @staticmethod
+    def _circles_box(fig) -> tuple:
+        """The key's circles, in px from the plot's bottom-left corner."""
+        width, height = _plot_region(fig)
+        circles = [s for s in fig.layout.shapes if s.type == "circle"]
+        xs = [
+            float(s.xanchor) * width + float(v) for s in circles for v in (s.x0, s.x1)
+        ]
+        ys = [
+            float(s.yanchor) * height + float(v) for s in circles for v in (s.y0, s.y1)
+        ]
+        return min(xs), min(ys), max(xs), max(ys)
+
+    @staticmethod
+    def _legend_box(fig, kind: str) -> tuple:
+        """Where `_LegendSlots` put the legend of ``kind``, from its layout."""
+        width, height = _plot_region(fig)
+        legend = fig.layout[plots._LEGEND_IDS[kind]]
+        box = fig._sps_legend_slots.boxes[0]
+        w, h = box[2] - box[0], box[3] - box[1]
+        x0 = legend.x * width - _ANCHOR[legend.xanchor] * w
+        y0 = legend.y * height - _ANCHOR[legend.yanchor] * h
+        return x0, y0, x0 + w, y0 + h
+
+    @pytest.mark.parametrize("key_spot", ["top-center-outside", "top-left-outside"])
+    def test_a_wide_legend_it_would_cover_lifts_it_clear(self, key_spot):
+        """A row legend as wide as most of the plot on the top edge, and the key
+        beside it: the key rises above the legend rather than over it."""
+        fig = self._key(40, layout={"size_key": {"position": key_spot}})
+        layout = {
+            "saccades": {
+                "position": "top-left-outside",
+                "arrangement": "side-by-side",
+                "size": 30,
+            },
+            "size_key": {"position": key_spot},
+        }
+        fig = go.Figure(fig.data)
+        for name in ("forward", "regression", "return sweep", "refixation"):
+            fig.add_trace(
+                go.Scatter(x=[None], y=[None], name=name, legendgroup="saccade_type")
+            )
+        fig.update_layout(
+            width=800,
+            height=600,
+            margin=dict(l=0, r=0, t=0, b=0),
+            xaxis={"range": [0, 800]},
+            yaxis={"range": [600, 0]},
+        )
+        apply_legend_layout(fig, layout)
+        plots._add_duration_size_key(
+            fig, (8, 24), "sqrt", (50.0, 600.0), legend_layout=layout
+        )
+        legend = self._legend_box(fig, "saccades")
+        assert legend[2] - legend[0] > 400
+        assert not _overlap(self._circles_box(fig), legend)
+        assert _plot_region(fig) == pytest.approx((800, 600))
+
 
 class TestTheHighlightNote:
     """The note naming the highlighted words is a Legends row of its own:
@@ -705,6 +763,18 @@ class TestTheHighlightNote:
         assert (note.x, note.xanchor, note.yanchor) == (0.5, "center", "bottom")
         assert note.font.size == 16
         assert _plot_region(fig) == pytest.approx((800, 600))
+
+    def test_a_legend_moved_to_its_corner_on_auto_stacks_above_it(self):
+        fig = self._fig()
+        apply_legend_layout(
+            fig, {"saccades": {"position": "bottom-left-inside", "size": 20}}
+        )
+        (note,) = self._notes(fig)
+        legend = fig.layout[plots._LEGEND_IDS["saccades"]]
+        assert (note.x, note.y, note.xshift, note.yshift) == (0, 0, 6, 6)
+        # Above the note's line of 12 px text, with the gap between.
+        assert legend.yanchor == "bottom"
+        assert legend.y * 600 >= 6 + 12 + plots._LEGEND_GAP_PX
 
     def test_every_builder_honours_the_switch(self):
         import scanpath_studio as sps
@@ -913,3 +983,122 @@ def test_no_two_legends_or_keys_overlap_wherever_they_are_placed(placements, plo
         fits = stacks[position] <= (plot[1] if vertical else plot[0])
         if fits and w <= plot[0] and h <= plot[1]:
             assert _within(box, figure), (position, box)
+
+
+@settings(max_examples=200)
+@given(
+    placements=st.lists(
+        st.tuples(st.sampled_from(_SPOTS), st.floats(20, 300), st.floats(16, 120)),
+        min_size=1,
+        max_size=3,
+    ),
+    key=st.tuples(
+        st.sampled_from(
+            ["top-left-outside", "top-center-outside", "top-right-outside"]
+        ),
+        st.floats(60, 300),
+        st.floats(16, 40),
+    ),
+    at=st.integers(0, 3),
+    plot=st.sampled_from([(800, 600), (400, 300)]),
+)
+def test_a_box_its_owner_pins_neither_covers_nor_is_covered(placements, key, at, plot):
+    """The size key above the plot is pinned to the screen's top line rather
+    than stacked at its spot. Placed before or after the legends, it still
+    ends up clear of every box outside the plot, and they of it."""
+    width, height = plot
+    fig = go.Figure(
+        layout={
+            "width": width + 100,
+            "height": height + 110,
+            "margin": {"l": 50, "r": 50, "t": 60, "b": 50},
+        }
+    )
+    slots = plots._LegendSlots(fig, top_start=0.0, inset=0.0)
+    gap = plots._LEGEND_GAP_PX
+    boxes = []
+    entries = [("place", *p) for p in placements]
+    entries.insert(min(at, len(entries)), ("claim", *key))
+    for how, position, w, h in entries:
+        if how == "claim":
+            along = position.split("-")[1]
+            out = {"x": _ANCHOR[along], "xanchor": along, "dx": 0.0}
+            out |= {"y": 1.0, "yanchor": "bottom", "dy": -5.0}
+            got = slots.claim(fig, position, out, (w, h), gap=gap)
+        else:
+            got = slots.place(fig, position, w, h, gap=gap)
+        plot_w, plot_h, _margin = plots._plot_px(fig)
+        x0 = got["x"] * plot_w + got["dx"] - _ANCHOR[got["xanchor"]] * w
+        y0 = got["y"] * plot_h + got["dy"] - _ANCHOR[got["yanchor"]] * h
+        boxes.append((how, position, (x0, y0, x0 + w, y0 + h)))
+    (key_box,) = [box for how, _p, box in boxes if how == "claim"]
+    for how, position, box in boxes:
+        if how == "place" and position.endswith("-outside"):
+            assert not _overlap(box, key_box), (position, box, key_box)
+
+
+# --- a row legend wider than its room wraps ------------------------------------
+
+
+@given(
+    names=st.lists(st.text(min_size=1, max_size=20), min_size=1, max_size=8),
+    font_px=st.floats(8, 72),
+    max_width=st.floats(50, 2000),
+)
+def test_a_row_legend_is_reserved_as_the_grid_plotly_wraps_it_into(
+    names, font_px, max_width
+):
+    """Within ``max_width`` the row keeps its own width and one row's height;
+    wider, it becomes a grid of equal cells, as many to a row as fit (at least
+    one), with a row's height for each row of the grid."""
+    row_w, row_h = plots._legend_extent(names, font_px, True)
+    w, h = plots._legend_extent(names, font_px, True, max_width)
+    if row_w <= max_width:
+        assert (w, h) == (row_w, row_h)
+        return
+    cell = max(40.0 + 0.6 * font_px * len(n) for n in names)
+    per_row = round((w - 10.0) / cell)
+    assert 1 <= per_row <= len(names)
+    assert w <= max_width or per_row == 1
+    # As many cells to a row as fit.
+    assert per_row == len(names) or (per_row + 1) * cell + 10.0 > max_width
+    rows = round((h - 10.0) / (row_h - 10.0))
+    assert per_row * rows >= len(names) > per_row * (rows - 1)
+
+
+def test_a_wrapped_row_legend_above_the_plot_grows_the_figure_by_its_rows():
+    """A side-by-side legend too wide for the plot wraps; the top margin holds
+    every row, so the rows past the first don't reach over the plot."""
+
+    def top(size: int) -> float:
+        fig = _figure()
+        apply_legend_layout(
+            fig,
+            {
+                "saccades": {
+                    "position": "top-left-outside",
+                    "arrangement": "side-by-side",
+                    "size": size,
+                }
+            },
+        )
+        assert _plot_region(fig) == pytest.approx((800, 540))
+        return fig.layout.margin.t
+
+    # "forward" and "regression" fit one 800 px row at 60 px, not at 80.
+    one_row, two_rows = top(60), top(80)
+    assert two_rows - one_row > 80 * 1.3
+
+
+def test_a_side_legend_keeps_room_for_its_row_as_the_figure_grows():
+    """Beside the plot a row legend wraps at half the figure's final width,
+    which later boxes can widen until the row fits unwrapped: its margin holds
+    the whole row."""
+    fig = _figure()
+    layout = {
+        "saccades": {"position": "left-outside", "arrangement": "side-by-side"},
+        "colors": {"position": "right-outside", "size": 60},
+    }
+    apply_legend_layout(fig, layout)
+    row_w, _h = plots._legend_extent(["forward", "regression"], 12.0, True)
+    assert fig.layout.margin.l >= row_w

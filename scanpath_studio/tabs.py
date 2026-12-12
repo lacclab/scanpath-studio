@@ -7220,7 +7220,7 @@ class _PlaybackFacts:
     gate: str
     #: Either reading's timed gaze samples, when its raw gaze replays.
     timed: tuple[pd.DataFrame | None, pd.DataFrame | None]
-    #: Either reading has gaze samples with a clock, so *Gaze history* applies.
+    #: A has raw gaze, or B has gaze with a clock, so *Gaze history* applies.
     has_gaze_clock: bool
     #: The Raw gaze layer is on.
     raw_gaze_shown: bool
@@ -7280,6 +7280,7 @@ def _render_playback_settings(
         if facts.has_gaze_clock:
             _playback_gaze_rows(form, facts)
         _playback_fixation_rows(form, facts)
+        # The duration depends on both readings when comparing.
         anim_timing_slot = st.container() if facts.animate else None
         anim_frames_slot = _playback_frame_rows(form, facts)
     return playback_speed, anim_timing_slot, anim_frames_slot
@@ -7410,7 +7411,6 @@ def _playback_fixation_rows(form: Form, facts: _PlaybackFacts) -> None:
         disabled=anim_disabled or bool(marks_reason) or fade_off,
         help=fade_help,
     )
-    # The duration depends on both readings when comparing.
 
 
 def _playback_frame_rows(form: Form, facts: _PlaybackFacts) -> DeltaGenerator | None:
@@ -7610,7 +7610,7 @@ def _render_compare_mode(
                 else ""
             )
             # Seed so the control shows "Overlay" selected by default
-            # (the body reads this key to resolve compare_layout).
+            # (`render_single_trial_tab` reads this key to resolve compare_layout).
             st.session_state.setdefault(SINGLE_COMPARE_LAYOUT, "Overlay")
             chart_fields = (
                 st.session_state.get("global_x_field", "x"),

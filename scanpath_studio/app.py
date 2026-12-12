@@ -9156,6 +9156,114 @@ ANNOTATION_FILTER_SLOTS = (
 )
 
 
+def _linked_source_choice(
+    url_source: str | None, private_choice: str | None, page_notices: DeltaGenerator
+) -> str | None:
+    """The dataset a link's ``?source=`` opens, or ``None`` when it opens none
+    here. A built-in or corpus entry is seeded as the picker's choice unless
+    the session already has one.
+
+    A built-in source token seeds its entry; ``upload`` opens the import
+    screen instead. A private dataset matched by the link is reopened once per
+    dataset, with a note when the link could not check its tables.
+    """
+    if url_source == "upload":
+        _open_upload_link()
+        return None
+    if url_source == CORPUS_SOURCE_TOKEN:
+        return _corpus_link_choice(page_notices)
+    token_choice = _source_token_choice(url_source)
+    if token_choice is not None:
+        return _seed_source_choice(token_choice)
+    if private_choice is not None:
+        _open_private_link(private_choice, page_notices)
+    return private_choice
+
+
+def _seed_source_choice(choice: str) -> str:
+    """Seed the picker with ``choice`` unless the session already holds one,
+    and return the session's choice."""
+    return cast("str", st.session_state.setdefault("data_source_choice", choice))
+
+
+def _source_token_choice(url_source: str | None) -> str | None:
+    """The picker entry a built-in ``?source=`` token names, if this build
+    offers it."""
+    if url_source == "onestop" and onestop_data_dir() is not None:
+        return ONESTOP_CHOICE
+    if url_source == "demo":
+        return DEMO_CHOICE
+    if url_source == "synthetic":
+        return SYNTHETIC_CHOICE
+    if url_source in AUTHORING_LINK_SOURCES:
+        return AUTHORING_LINK_SOURCES[url_source]
+    if url_source in ONESTOP_REGIME_TOKEN_CHOICES and public_datasets_enabled():
+        # One public OneStop dataset per regime, each its own token.
+        return ONESTOP_REGIME_TOKEN_CHOICES[url_source]
+    return None
+
+
+def _corpus_link_choice(page_notices: DeltaGenerator) -> str | None:
+    """The public corpus ``?source=corpus&corpus=<slug>`` names.
+
+    The slug names ONE entry of `public_dataset_registry()`. Writing the
+    registry label into `data_source_choice` is all the picker's healing path
+    needs: it accepts the label as an entry and collapses it back to
+    PUBLIC_DATASETS_CHOICE, re-stashing it on `public_dataset_choice` itself.
+    Seeding that key here as well would be a second copy of the same answer —
+    and a `setdefault` of it is dead anyway, since a recovery-cached value (the
+    only case where seeding could matter) is exactly what `setdefault` won't
+    replace.
+
+    The resolution is gated on the feature flag, but the *message* is not: a
+    build with public datasets switched off can't open the corpus either, and
+    saying nothing at all would leave the recipient with a link that silently
+    did nothing.
+    """
+    slug = str(st.query_params.get(PARAM_CORPUS) or "")
+    corpus_choice = corpus_choice_for_slug(slug) if public_datasets_enabled() else None
+    if corpus_choice:
+        return _seed_source_choice(corpus_choice)
+    if slug:
+        # A corpus this app does not offer. Say which corpus was named and
+        # leave the picker exactly where it was — never wedge it, and never
+        # silently open a different corpus.
+        page_notices.warning(
+            f"This link opens the dataset `{slug}`, which isn't available "
+            "here. The link's view settings still apply to whatever you open."
+        )
+    return None
+
+
+def _open_upload_link() -> None:
+    """``?source=upload`` opens the import screen, once per session."""
+    if "_show_upload_wizard" not in st.session_state:
+        st.session_state["_show_upload_wizard"] = True
+        st.session_state["main_nav"] = _VIEW_DATA
+        # Keep a direct import link from showing the sample invitation
+        # when the viewer later opens Scanpath.
+        st.session_state["tour_seen"] = True
+
+
+def _open_private_link(private_choice: str, page_notices: DeltaGenerator) -> None:
+    """Reopen the private dataset a link matched, once per dataset, and say
+    when the link could not check its recording tables."""
+    if st.session_state.get(_LINK_DATASET_OPENED_KEY) != private_choice:
+        st.session_state[_LINK_DATASET_OPENED_KEY] = private_choice
+        st.session_state["_pending_source_choice"] = private_choice
+    if not st.query_params.get(PARAM_DATASET_DIGEST) and private_choice in (
+        st.session_state.get("_pending_source_choice"),
+        st.session_state.get("data_source_choice"),
+    ):
+        name = md_literal(_dataset_display_name(private_choice))
+        match = (
+            f"This link opened **{name}** without checking the recording tables."
+            if st.query_params.get(PARAM_DATASET_ID)
+            else f"This link matched **{name}** by name alone."
+        )
+        page_notices.info(f"{match} Check that you have the sender’s data.")
+
+
 def _run_app() -> None:
     """One script run, top to bottom (``main`` wraps it in a loading scope).
 
@@ -9301,79 +9409,7 @@ def _run_app() -> None:
     # until it is retried or removed — never silently, and never by replacing
     # it (the held-back parts are kept by every save).
     render_cache_recovery_notice(page_notices, app_url, key="cache_recovery")
-    linked_choice = None
-    if url_source == "onestop" and onestop_data_dir() is not None:
-        linked_choice = st.session_state.setdefault(
-            "data_source_choice", ONESTOP_CHOICE
-        )
-    elif url_source == "demo":
-        linked_choice = st.session_state.setdefault("data_source_choice", DEMO_CHOICE)
-    elif url_source == "synthetic":
-        linked_choice = st.session_state.setdefault(
-            "data_source_choice", SYNTHETIC_CHOICE
-        )
-    elif url_source in AUTHORING_LINK_SOURCES:
-        linked_choice = st.session_state.setdefault(
-            "data_source_choice", AUTHORING_LINK_SOURCES[url_source]
-        )
-    elif url_source in ONESTOP_REGIME_TOKEN_CHOICES and public_datasets_enabled():
-        # One public OneStop dataset per regime, each its own token.
-        linked_choice = st.session_state.setdefault(
-            "data_source_choice", ONESTOP_REGIME_TOKEN_CHOICES[url_source]
-        )
-    elif url_source == CORPUS_SOURCE_TOKEN:
-        # `?source=corpus&corpus=<slug>` names ONE entry of
-        # `public_dataset_registry()`. Writing the registry label into
-        # `data_source_choice` is all the picker's healing path needs: it accepts
-        # the label as an entry and collapses it back to PUBLIC_DATASETS_CHOICE,
-        # re-stashing it on `public_dataset_choice` itself. Seeding that key here
-        # as well would be a second copy of the same answer — and a `setdefault`
-        # of it is dead anyway, since a recovery-cached value (the only case
-        # where seeding could matter) is exactly what `setdefault` won't replace.
-        #
-        # The resolution is gated on the feature flag, but the *message* is not:
-        # a build with public datasets switched off can't open the corpus either,
-        # and saying nothing at all would leave the recipient with a link that
-        # silently did nothing.
-        slug = str(st.query_params.get(PARAM_CORPUS) or "")
-        corpus_choice = (
-            corpus_choice_for_slug(slug) if public_datasets_enabled() else None
-        )
-        if corpus_choice:
-            linked_choice = st.session_state.setdefault(
-                "data_source_choice", corpus_choice
-            )
-        elif slug:
-            # A corpus this app does not offer. Say which corpus was named and
-            # leave the picker exactly where it was — never wedge it, and never
-            # silently open a different corpus.
-            page_notices.warning(
-                f"This link opens the dataset `{slug}`, which isn't available "
-                "here. The link's view settings still apply to whatever you open."
-            )
-    elif url_source == "upload":
-        if "_show_upload_wizard" not in st.session_state:
-            st.session_state["_show_upload_wizard"] = True
-            st.session_state["main_nav"] = _VIEW_DATA
-            # Keep a direct import link from showing the sample invitation
-            # when the viewer later opens Scanpath.
-            st.session_state["tour_seen"] = True
-    elif private_choice is not None:
-        linked_choice = private_choice
-        if st.session_state.get(_LINK_DATASET_OPENED_KEY) != private_choice:
-            st.session_state[_LINK_DATASET_OPENED_KEY] = private_choice
-            st.session_state["_pending_source_choice"] = private_choice
-        if not st.query_params.get(PARAM_DATASET_DIGEST) and private_choice in (
-            st.session_state.get("_pending_source_choice"),
-            st.session_state.get("data_source_choice"),
-        ):
-            name = md_literal(_dataset_display_name(private_choice))
-            match = (
-                f"This link opened **{name}** without checking the recording tables."
-                if st.query_params.get(PARAM_DATASET_ID)
-                else f"This link matched **{name}** by name alone."
-            )
-            page_notices.info(f"{match} Check that you have the sender’s data.")
+    linked_choice = _linked_source_choice(url_source, private_choice, page_notices)
     if notice := link_dataset_notice(st.session_state.get("data_source_choice")):
         page_notices.warning(notice, icon=ICONS["warning"])
     if notice := resolve_link_compare_source(

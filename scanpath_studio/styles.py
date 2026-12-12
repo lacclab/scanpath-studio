@@ -759,6 +759,45 @@ def get_app_css() -> str:
         padding: 0.1rem 0.4rem;
     }
 
+    /* The first-visit notice beside the sample (`tour.maybe_show_welcome_tour`),
+       in the same light blue as `.st-key-sps_cancelled_notice`. It is often the first thing
+       on the page, and the 3rem top padding of `.stMainBlockContainer` ends
+       just above the bottom of Streamlit's 3.75rem header, so the margin keeps
+       its border and buttons out from under the header. */
+    .st-key-sample_invitation {
+        margin-top: 0.75rem;
+        background: var(--sps-accent-soft);
+        border: 1px solid var(--sps-accent-border);
+        border-radius: 0.6rem;
+        padding: 0.4rem 0.4rem 0.4rem 0.85rem;
+    }
+    /* Streamlit pulls a markdown block's next sibling up with a -1rem bottom
+       margin, which here leaves the text 1rem below the buttons it sits
+       beside. */
+    .st-key-sample_invitation [data-testid="stMarkdownContainer"] {
+        margin-bottom: 0;
+    }
+    .st-key-sample_invitation [data-testid="stMarkdownContainer"] p {
+        margin: 0;
+    }
+    .st-key-sample_invitation [data-testid="stMarkdownContainer"] [data-testid="stIconMaterial"] {
+        color: var(--sps-accent);
+        vertical-align: -0.2em;
+    }
+    .st-key-sample_invitation_replay button,
+    .st-key-sample_invitation_import button {
+        min-height: 2rem;
+        padding: 0.15rem 0.75rem;
+    }
+    .st-key-sample_invitation_import button {
+        border-color: var(--sps-accent-border);
+        background: var(--sps-page-bg);
+    }
+    .st-key-sample_invitation_dismiss button {
+        min-height: 2rem;
+        padding: 0.1rem 0.4rem;
+    }
+
     /* Empty-state panels — "no trials match" and "this corpus isn't here
        yet": a single amber-tinted card, so the diagnosis visibly belongs to the
        headline above it. Amber (not red) on purpose: nothing is broken, the user

@@ -7,6 +7,8 @@ import re
 import pytest
 
 from scanpath_studio import dialogs
+from scanpath_studio.icons import spoken
+from scanpath_studio.tour import SAMPLE_INVITATION_TEXT
 from tests.conftest import editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -65,12 +67,12 @@ class TestSampleInvitation:
     def test_inline_offer_is_dismissible(self):
         at = AppTest.from_function(_fresh_demo).run()
         assert not at.exception, at.exception
-        assert any(m.value == "A sample reading is open." for m in at.markdown)
+        assert any(m.value == SAMPLE_INVITATION_TEXT for m in at.markdown)
         assert not at.progress
         assert {b.label for b in at.button} == {
             "Import my data",
-            "Replay this reading",
-            "Dismiss",
+            "Take a quick tour",
+            spoken("Dismiss"),
         }
         at.button(key="sample_invitation_dismiss").click().run()
         assert at.session_state["_tour_dismissed"]

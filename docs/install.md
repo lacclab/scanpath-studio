@@ -69,7 +69,7 @@ revision in your original install command when you are ready to move.
 ## Replay a sample reading { #replay-a-sample-reading }
 
 On your first visit, the app opens a reading from the [OneStop demo](guides/loading-data/index.md#onestop).
-Choose **Replay this reading** to follow the reader’s fixations over the text.
+Choose **Take a quick tour** to follow the reader’s fixations over the text.
 Press **Pause**, then **Next fixation** to step through the recording. You can
 return to the sample walkthrough from **Help → Task guides**.
 

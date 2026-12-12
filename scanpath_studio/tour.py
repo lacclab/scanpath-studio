@@ -1531,6 +1531,12 @@ def _arm_tour() -> None:
     _arm(SAMPLE_GUIDE, 0)
 
 
+#: The first-visit notice's greeting, beside its Take a quick tour button.
+SAMPLE_INVITATION_TEXT = (
+    f"{ICONS['app']} **Welcome!** This is a sample reading from the bundled demo."
+)
+
+
 def maybe_show_welcome_tour(active_view: str | None = None) -> None:
     """Offer the sample on a fresh demo visit, in the page beside the work."""
     from .persistence import session_was_restored
@@ -1567,22 +1573,35 @@ def maybe_show_welcome_tour(active_view: str | None = None) -> None:
         state.pop("_sample_invitation", None)
     if not state.get("_sample_invitation"):
         return
+    # A light notice, as wide as the page, like the app's other notices: a
+    # greeting, the two ways forward, and a ✕ at the far end. Essentials
+    # already plays the replay, so the first action names what it adds: the
+    # guided tour of that replay.
     with st.container(
         key="sample_invitation",
         horizontal=True,
         vertical_alignment="center",
         gap="small",
     ):
-        st.markdown("A sample reading is open.", width="content")
+        st.markdown(SAMPLE_INVITATION_TEXT, width="content")
         st.button(
-            "Replay this reading", key="sample_invitation_replay", on_click=_arm_tour
+            "Take a quick tour",
+            key="sample_invitation_replay",
+            icon=ICONS["tutorials"],
+            type="primary",
+            on_click=_arm_tour,
         )
         st.button(
-            "Import my data", key="sample_invitation_import", on_click=_use_own_data
+            "Import my data",
+            key="sample_invitation_import",
+            icon=ICONS["upload"],
+            on_click=_use_own_data,
         )
+        st.space("stretch")
         st.button(
-            "Dismiss",
+            spoken("Dismiss"),
             key="sample_invitation_dismiss",
+            icon=ICONS["close"],
             type="tertiary",
             on_click=_dismiss_invitation,
         )

@@ -9424,6 +9424,140 @@ def _render_scanpath_view(view: _ViewInputs) -> None:
     )
 
 
+@dataclass(frozen=True)
+class _BuiltinLoad:
+    """What loading a built-in source needs from the run."""
+
+    data_choice: str
+    #: The dataset the page files annotations under (`annotations_owner`).
+    dataset_owner: str
+    #: A deep link's participant, for a source that loads one reader at a time.
+    participant: str | None
+    #: A public dataset's caption draws here.
+    description_slot: DeltaGenerator
+    #: A public dataset's data-location controls draw here.
+    data_location_slot: DeltaGenerator
+    #: The Data page's Column mapping section, drawn while ✏️ Edit dataset is open.
+    mapping_body_slot: DeltaGenerator
+    dataset_card: loading.Card | None
+    data_view: bool
+    editing: bool
+
+
+class _BuiltinTables(NamedTuple):
+    """A built-in source's tables as read and as normalized."""
+
+    raw_words: pd.DataFrame
+    raw_fixations: pd.DataFrame
+    words: pd.DataFrame
+    fixations: pd.DataFrame
+    problems: list[Any]
+    #: Whether the page's Column mapping section decides this source's mapping.
+    mapping_editor_rendered: bool
+
+
+def _load_builtin_source(
+    source: data_source.Demo
+    | data_source.Synthetic
+    | data_source.Public
+    | data_source.ServerBundle,
+    load: _BuiltinLoad,
+) -> _BuiltinTables:
+    """Load a built-in source (demo, synthetic, OneStop, public) and normalize
+    it with its auto-detected or declared mapping."""
+    # Built-in sources (demo / synthetic / OneStop / public) auto-detect
+    # their mapping, so they skip the wizard entirely. Drop any wizard filter
+    # fields left over from a prior upload so the funnel falls back to the
+    # built-in default conditions for these sources.
+    st.session_state.pop("wizard_filter_fields", None)
+    # Re-propose the column mapping when the monitor-defining source changes.
+    # The `col_map_*` widget keys persist across reruns, so a previous corpus'
+    # mapping sticks to the next one — e.g. PoTeC maps Trial → `text_id`, and
+    # a next corpus that *also* has a `text_id` column would not be caught by
+    # the stale-column reset (which only fires when a mapped column
+    # vanishes), so its own `trial_id` would be ignored and its trials
+    # collapsed into one per text. Clearing on source change lets each
+    # corpus auto-detect its own mapping; same-source reruns (and restores)
+    # keep their keys. Mirrors the canvas re-seed in seed_canvas_state.
+    source_key = (load.data_choice, st.session_state.get("public_dataset_choice"))
+    if st.session_state.get("_colmap_seeded_for") != source_key:
+        reset_column_mapping()
+        st.session_state["_colmap_seeded_for"] = source_key
+    restore_builtin_mapping(source_key)
+    raw_words_df, raw_fixations_df = load_words_and_fixations(
+        source,
+        participant=load.participant,
+        # A public dataset renders its caption / data-location controls
+        # into these reserved sub-slots.
+        description_host=load.description_slot,
+        location_host=load.data_location_slot,
+    )
+    # The loader's own ID for these tables, so the normalization
+    # below is keyed on which load they came from rather than re-hashed.
+    adopt_source(raw_words_df, raw_fixations_df)
+    # A corpus this server can't fetch: open the demo as itself instead.
+    _switch_missing_corpus_to_demo()
+    # The demo may have stood in for a corpus that isn't here.
+    _file_annotations_under_shown_dataset(load.dataset_owner)
+    if load.dataset_card is not None and len(load.dataset_card.steps) == 3:
+        if st.session_state.get(_UNAVAILABLE_KEY):
+            # The corpus isn't here, so the rows just read are the
+            # bundled demo's stand-in — not counts for the corpus the card
+            # names. The step moves on under its plain label.
+            load.dataset_card.step(1)
+        else:
+            load.dataset_card.step(
+                1,
+                f"Mapping {len(raw_words_df):,} word rows and "
+                f"{len(raw_fixations_df):,} fixations",
+            )
+    declared_word_schema, declared_fix_schema = declared_schemas_for(load.data_choice)
+    mapping_editor_rendered = load.data_choice in (PUBLIC_DATASETS_CHOICE, DEMO_CHOICE)
+    words_df, fixations_df, mapping_problems = prepare_data(
+        raw_words_df,
+        raw_fixations_df,
+        # Show the Column-mapping panels for public datasets AND the Bundled
+        # Demo so the re-mapping capability is discoverable on the
+        # default first-load source; pre-filled with auto-detection, so an
+        # untouched mapping normalizes identically.
+        allow_override=mapping_editor_rendered,
+        # Mode A of the Data page's one Column mapping section, drawn only
+        # while ✏️ Edit dataset shows it; every other run reads the same
+        # picks from their keys.
+        mapping_host=load.mapping_body_slot,
+        render_mapping=load.data_view and load.editing,
+        # A corpus that publishes its schema starts from it, not from
+        # auto-detection. The panels stay editable — this only changes what
+        # they start at.
+        declared_word_schema=declared_word_schema,
+        declared_fix_schema=declared_fix_schema,
+        # The add-dataset wizard writes these same `col_map_*` keys
+        # and its field widgets persist, so coming back here from it would
+        # otherwise inherit its picks whenever the headers match.
+        mapping_dataset=source_key,
+        # While ✏️ Edit dataset is open the panels are a draft and the
+        # dataset keeps its mapping until ✅ Save changes.
+        held_schemas=(
+            held_builtin_mapping(source_key)
+            if load.editing and mapping_editor_rendered
+            else None
+        ),
+    )
+    if mapping_editor_rendered:
+        if load.editing:
+            st.session_state[_REMAP_DIRTY_KEY] = builtin_mapping_is_dirty(source_key)
+        else:
+            hold_builtin_mapping(source_key)
+    return _BuiltinTables(
+        raw_words_df,
+        raw_fixations_df,
+        words_df,
+        fixations_df,
+        mapping_problems,
+        mapping_editor_rendered=mapping_editor_rendered,
+    )
+
+
 def _run_app() -> None:
     """One script run, top to bottom (``main`` wraps it in a loading scope).
 
@@ -10174,91 +10308,24 @@ def _run_app() -> None:
                 else None,
             )
     else:
-        # Built-in sources (demo / synthetic / OneStop / public) auto-detect
-        # their mapping, so they skip the wizard entirely. Drop any wizard filter
-        # fields left over from a prior upload so the funnel falls back to the
-        # built-in default conditions for these sources.
-        st.session_state.pop("wizard_filter_fields", None)
-        # Re-propose the column mapping when the monitor-defining source changes.
-        # The `col_map_*` widget keys persist across reruns, so a previous corpus'
-        # mapping sticks to the next one — e.g. PoTeC maps Trial → `text_id`, and
-        # a next corpus that *also* has a `text_id` column would not be caught by
-        # the stale-column reset (which only fires when a mapped column
-        # vanishes), so its own `trial_id` would be ignored and its trials
-        # collapsed into one per text. Clearing on source change lets each
-        # corpus auto-detect its own mapping; same-source reruns (and restores)
-        # keep their keys. Mirrors the canvas re-seed in seed_canvas_state.
-        source_key = (data_choice, st.session_state.get("public_dataset_choice"))
-        if st.session_state.get("_colmap_seeded_for") != source_key:
-            reset_column_mapping()
-            st.session_state["_colmap_seeded_for"] = source_key
-        restore_builtin_mapping(source_key)
-        raw_words_df, raw_fixations_df = load_words_and_fixations(
+        builtin = _load_builtin_source(
             source,
-            participant=deep_link_pid,
-            # A public dataset renders its caption / data-location controls
-            # into these reserved sub-slots.
-            description_host=description_slot,
-            location_host=data_location_slot,
-        )
-        # The loader's own ID for these tables, so the normalization
-        # below is keyed on which load they came from rather than re-hashed.
-        adopt_source(raw_words_df, raw_fixations_df)
-        # A corpus this server can't fetch: open the demo as itself instead.
-        _switch_missing_corpus_to_demo()
-        # The demo may have stood in for a corpus that isn't here.
-        _file_annotations_under_shown_dataset(_dataset_owner)
-        if dataset_card is not None and len(dataset_card.steps) == 3:
-            if st.session_state.get(_UNAVAILABLE_KEY):
-                # The corpus isn't here, so the rows just read are the
-                # bundled demo's stand-in — not counts for the corpus the card
-                # names. The step moves on under its plain label.
-                dataset_card.step(1)
-            else:
-                dataset_card.step(
-                    1,
-                    f"Mapping {len(raw_words_df):,} word rows and "
-                    f"{len(raw_fixations_df):,} fixations",
-                )
-        declared_word_schema, declared_fix_schema = declared_schemas_for(data_choice)
-        mapping_editor_rendered = data_choice in (PUBLIC_DATASETS_CHOICE, DEMO_CHOICE)
-        words_df, fixations_df, mapping_problems = prepare_data(
-            raw_words_df,
-            raw_fixations_df,
-            # Show the Column-mapping panels for public datasets AND the Bundled
-            # Demo so the re-mapping capability is discoverable on the
-            # default first-load source; pre-filled with auto-detection, so an
-            # untouched mapping normalizes identically.
-            allow_override=mapping_editor_rendered,
-            # Mode A of the Data page's one Column mapping section, drawn only
-            # while ✏️ Edit dataset shows it; every other run reads the same
-            # picks from their keys.
-            mapping_host=mapping_body_slot,
-            render_mapping=data_view and editing,
-            # A corpus that publishes its schema starts from it, not from
-            # auto-detection. The panels stay editable — this only changes what
-            # they start at.
-            declared_word_schema=declared_word_schema,
-            declared_fix_schema=declared_fix_schema,
-            # The add-dataset wizard writes these same `col_map_*` keys
-            # and its field widgets persist, so coming back here from it would
-            # otherwise inherit its picks whenever the headers match.
-            mapping_dataset=source_key,
-            # While ✏️ Edit dataset is open the panels are a draft and the
-            # dataset keeps its mapping until ✅ Save changes.
-            held_schemas=(
-                held_builtin_mapping(source_key)
-                if editing and mapping_editor_rendered
-                else None
+            _BuiltinLoad(
+                data_choice=data_choice,
+                dataset_owner=_dataset_owner,
+                participant=deep_link_pid,
+                description_slot=description_slot,
+                data_location_slot=data_location_slot,
+                mapping_body_slot=mapping_body_slot,
+                dataset_card=dataset_card,
+                data_view=data_view,
+                editing=editing,
             ),
         )
-        if mapping_editor_rendered:
-            if editing:
-                st.session_state[_REMAP_DIRTY_KEY] = builtin_mapping_is_dirty(
-                    source_key
-                )
-            else:
-                hold_builtin_mapping(source_key)
+        raw_words_df, raw_fixations_df = builtin.raw_words, builtin.raw_fixations
+        words_df, fixations_df = builtin.words, builtin.fixations
+        mapping_problems = builtin.problems
+        mapping_editor_rendered = builtin.mapping_editor_rendered
     if not mapping_editor_rendered:
         # Another kind of source is open: no built-in snapshot may be restored
         # over the mapping keys it (or the add wizard) shares.

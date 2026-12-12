@@ -404,7 +404,7 @@ def _popover_rows(slug: str) -> Generator[Form]:
         yield form
 
 
-def plot_popover_on_change() -> str:
+def plot_popover_on_change() -> Literal["ignore", "rerun"]:
     """Track open menus when a search or a history action needs to update them."""
     return (
         "rerun"

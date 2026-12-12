@@ -167,6 +167,7 @@ from scanpath_studio.controls import (
     SUMMARY_CHIP_FIELDS,
     TOUCHED_FIELDS_KEY,
     WORD_FIELD_SPECS,
+    Form,
     _collect_compare_styles,
     _drop_stale,
     _drop_stale_multi,
@@ -7209,6 +7210,505 @@ def _render_chip_menu(host, words: pd.DataFrame, fixations: pd.DataFrame) -> Non
         render_trial_chip_picker(words, fixations, host=st.container())
 
 
+@dataclass(frozen=True)
+class _PlaybackFacts:
+    """What the **Playback settings** menu needs to know about the reading."""
+
+    #: The view is a replay; while it is static the menu's fields are greyed.
+    animate: bool
+    #: Why the fields are greyed, shown at the top of the menu ("" while live).
+    gate: str
+    #: Either reading's timed gaze samples, when its raw gaze replays.
+    timed: tuple[pd.DataFrame | None, pd.DataFrame | None]
+    #: Either reading has gaze samples with a clock, so *Gaze history* applies.
+    has_gaze_clock: bool
+    #: The Raw gaze layer is on.
+    raw_gaze_shown: bool
+    #: Why the fixation marks can't grow or fade ("" when they can).
+    marks_reason: str
+
+
+def _replay_marks_reason(
+    *, trial_has_fixations: bool, compare_meta: dict[str, Any] | None
+) -> str:
+    """Why the replay's fixations can't grow or fade, or "" when they can."""
+    if not trial_has_fixations and not (
+        compare_meta and not compare_meta["fixations"].empty
+    ):
+        return "This replay has no fixations."
+    if not st.session_state.get("global_show_fixations", True):
+        return "Turn on **Fixations** to use this."
+    if st.session_state.get("global_fixation_symbol") in FIXATION_GLYPH_SYMBOLS:
+        return "A glyph shape (♥) neither grows nor fades."
+    return ""
+
+
+def _render_playback_settings(
+    menu: DeltaGenerator, facts: _PlaybackFacts
+) -> tuple[Any, DeltaGenerator | None, DeltaGenerator | None]:
+    """The **Playback settings** menu beside the Playback switch.
+
+    Returns the chosen playback speed and the two slots the replay fills once
+    its frames are built: its timing note and its frame count (both ``None``
+    while the view is static).
+    """
+    anim_disabled = not facts.animate
+    with menu, _popover_rows("animation") as form:
+        st.session_state.setdefault("single_playback_speed", _ANIM_DEFAULT_SPEED)
+        if facts.gate:
+            st.caption(facts.gate)
+        playback_speed = form.field(
+            "select_slider",
+            "Playback speed",
+            display="Speed",
+            options=_ANIM_SPEED_OPTIONS,
+            format_func=lambda x: _ANIM_SPEED_LABELS[_ANIM_SPEED_OPTIONS.index(x)],
+            key="single_playback_speed",
+            editor=ModelMenu(),
+            disabled=anim_disabled,
+            help="At ×1 one second of reading time takes one second to play.",
+        )
+        form.check(
+            "Autoplay",
+            "Start the replay when you open the reading.",
+            label="Play on load",
+            split=_ANIM_CHECK_W,
+            key="global_autoplay",
+            editor=ModelMenu(),
+            disabled=anim_disabled,
+        )
+        if facts.has_gaze_clock:
+            _playback_gaze_rows(form, facts)
+        _playback_fixation_rows(form, facts)
+        anim_timing_slot = st.container() if facts.animate else None
+        anim_frames_slot = _playback_frame_rows(form, facts)
+    return playback_speed, anim_timing_slot, anim_frames_slot
+
+
+def _playback_gaze_rows(form: Form, facts: _PlaybackFacts) -> None:
+    """*Gaze history* and the rows that go with the chosen history."""
+    gaze_disabled = (
+        not facts.animate
+        or not facts.raw_gaze_shown
+        or all(timed is None for timed in facts.timed)
+    )
+    gaze_modes = {
+        "current": "Current point",
+        "trail": "Trail",
+        "all": "Full history",
+    }
+    gaze_mode = form.field(
+        "selectbox",
+        "Gaze history",
+        options=list(gaze_modes),
+        format_func=gaze_modes.get,
+        key="global_gaze_history",
+        editor=ModelMenu(),
+        disabled=gaze_disabled,
+        help="Show the latest measured point, a moving time window, or all points reached so far.",
+    )
+    if gaze_mode == "current":
+        form.check(
+            "Tracking gaps",
+            "Keep the last measured position visible during a blink or a gap. With this off, the point disappears at an invalid sample or after three typical sampling intervals.",
+            label="Hold last point",
+            key="global_gaze_hold",
+            editor=ModelMenu(),
+            disabled=gaze_disabled,
+        )
+    else:
+        form.check(
+            "Earlier samples",
+            "Reduce the opacity of older points, down to one fifth of the layer opacity.",
+            label="Fade by age",
+            key="global_gaze_fade",
+            editor=ModelMenu(),
+            disabled=gaze_disabled,
+        )
+    if gaze_mode == "trail":
+        st.session_state.setdefault("global_gaze_trail_ms", 250)
+        form.field(
+            "number_input",
+            "Trail length (ms)",
+            min_value=1,
+            max_value=60000,
+            step=1,
+            key="global_gaze_trail_ms",
+            editor=ModelMenu(),
+            disabled=gaze_disabled,
+            help="Milliseconds of recording time. Playback speed and frame spacing do not change the length of the trail.",
+        )
+    if gaze_mode != "current" and any(
+        g is not None and len(g) > 2000 for g in facts.timed
+    ):
+        st.caption(
+            "The player’s Sampled preview can speed up long trails. Exports use every visible sample."
+        )
+
+
+def _playback_fixation_rows(form: Form, facts: _PlaybackFacts) -> None:
+    """Growing the current fixation and fading the earlier ones.
+
+    Both restyle the fixation markers, so they do nothing while fixations
+    are hidden or drawn as a glyph (♥, a text layer).
+    """
+    anim_disabled = not facts.animate
+    marks_reason = facts.marks_reason
+    form.check(
+        "Current fixation",
+        "The current fixation starts small and reaches its "
+        "full size when its duration has passed."
+        + (f" {marks_reason}" if marks_reason else ""),
+        label="Grow over its duration",
+        split=_ANIM_CHECK_W,
+        key="global_grow_fixations",
+        editor=ModelMenu(),
+        disabled=anim_disabled or bool(marks_reason),
+    )
+    grow_off = not st.session_state.get("global_grow_fixations")
+    grow_help = (
+        "The share of its full size a fixation starts at: "
+        "0.15 starts at 15 %."
+        + (" Used only with **Grow over its duration** on." if grow_off else "")
+    )
+    _numeric_slider(
+        form.row("Start size", grow_help, split=_SLIDER_W),
+        "Start size",
+        key="global_grow_start",
+        min_value=field_bounds("grow_start")[0],
+        max_value=field_bounds("grow_start")[1],
+        step=0.05,
+        slider_format="%.2f",
+        disabled=anim_disabled or bool(marks_reason) or grow_off,
+        help=grow_help,
+    )
+    form.check(
+        "Earlier fixations",
+        "Draw the fixations before the current one, their "
+        "numbers and the saccades faded, so the current fixation "
+        "stands out." + (f" {marks_reason}" if marks_reason else ""),
+        label="Fade",
+        split=_ANIM_CHECK_W,
+        key="global_fade_fixations",
+        editor=ModelMenu(),
+        disabled=anim_disabled or bool(marks_reason),
+    )
+    fade_off = not st.session_state.get("global_fade_fixations")
+    fade_help = (
+        "The share of its opacity what has faded keeps: 0 "
+        "hides it, 1 leaves it as it is."
+        + (" Used only with **Fade** on." if fade_off else "")
+    )
+    _numeric_slider(
+        form.row("Faded opacity", fade_help, split=_SLIDER_W),
+        "Faded opacity",
+        key="global_fade_opacity",
+        min_value=field_bounds("fade_opacity")[0],
+        max_value=field_bounds("fade_opacity")[1],
+        step=0.05,
+        slider_format="%.2f",
+        disabled=anim_disabled or bool(marks_reason) or fade_off,
+        help=fade_help,
+    )
+    # The duration depends on both readings when comparing.
+
+
+def _playback_frame_rows(form: Form, facts: _PlaybackFacts) -> DeltaGenerator | None:
+    """*Smoothness* and its *Frame timing*; returns the slot for the frame count."""
+    anim_disabled = not facts.animate
+
+    # The frame grid is a real tradeoff — smoothness against frame
+    # count, which is what export size and render time are made of —
+    # so the user sets it, and `_render_anim_info` says when the
+    # frame limit coarsened it.
+    def _apply_anim_quality(widget_key: str) -> None:
+        if widget_key not in st.session_state:
+            return  # the menu was not drawn: no pick to apply
+        quality = st.session_state[widget_key]
+        st.session_state["global_anim_quality"] = quality
+        if quality == "Custom":
+            st.session_state["plot_detail_frame_timing"] = True
+        elif quality in _ANIM_QUALITY_PRESETS:
+            interval, limit = _ANIM_QUALITY_PRESETS[quality]
+            st.session_state["global_anim_grid_step_ms"] = interval
+            st.session_state["global_anim_max_frames"] = limit
+
+    current_grid = (
+        int(st.session_state.get("global_anim_grid_step_ms", 100)),
+        int(st.session_state.get("global_anim_max_frames", 360)),
+    )
+    matched_quality = next(
+        (
+            name
+            for name, values in _ANIM_QUALITY_PRESETS.items()
+            if values == current_grid
+        ),
+        None,
+    )
+    # Picking Custom on the smoothness control has to be
+    # "sticky" even while the grid still equals a preset
+    # exactly (the state right after switching, before
+    # either slider is touched) — otherwise this re-inference
+    # would snap it straight back to that preset's name. Only
+    # infer a preset when the mode isn't already Custom; a
+    # grid matching no preset is unambiguous either way.
+    previous_quality = st.session_state.get("global_anim_quality")
+    if matched_quality is None:
+        st.session_state["global_anim_quality"] = "Custom"
+    elif previous_quality != "Custom":
+        st.session_state["global_anim_quality"] = matched_quality
+    presets_help = " ".join(
+        f"{name} uses a {step} ms interval with up to {cap} frames."
+        for name, (step, cap) in _ANIM_QUALITY_PRESETS.items()
+    )
+    # A shadow of the quality worked out above: Undo, Reset, a
+    # design or a settings file changes the grid, and with it the
+    # quality, without this control. Under one fixed key, a closed
+    # menu would send its last-shown quality back, and the callback
+    # would apply that preset's grid over the change.
+    quality_options = [*_ANIM_QUALITY_PRESETS, "Custom"]
+    quality = st.session_state["global_anim_quality"]
+    quality_key = shadow_widget_key("anim_quality", quality, seed=False)
+    form.field(
+        "selectbox",
+        "Animation smoothness",
+        display="Smoothness",
+        options=quality_options,
+        index=quality_options.index(quality),
+        key=quality_key,
+        on_change=_apply_anim_quality,
+        args=(quality_key,),
+        disabled=anim_disabled,
+        help="More frames give smoother motion and take longer to build. "
+        + presets_help,
+    )
+    anim_frames_slot = st.container() if facts.animate else None
+
+    def _mark_anim_quality_custom() -> None:
+        st.session_state["global_anim_quality"] = "Custom"
+
+    # Both values remain mounted inside the disclosure, including
+    # when a preset changes them or a settings file restores them.
+    with detail_section(
+        "Frame timing",
+        key="plot_detail_frame_timing",
+        expanded=st.session_state["global_anim_quality"] == "Custom",
+        track=True,
+    ):
+        interval_help = "Milliseconds of reading time between frames."
+        _numeric_slider(
+            form.row("Frame interval", interval_help, split=_SLIDER_W),
+            "Frame interval",
+            key="global_anim_grid_step_ms",
+            min_value=20,
+            max_value=500,
+            step=10,
+            slider_format="%d ms",
+            number_format="%d",
+            on_change=_mark_anim_quality_custom,
+            disabled=anim_disabled,
+            help=interval_help,
+        )
+        limit_help = "Longer readings use a wider frame interval to fit this limit."
+        _numeric_slider(
+            form.row("Frame limit", limit_help, split=_SLIDER_W),
+            "Frame limit",
+            key="global_anim_max_frames",
+            min_value=30,
+            max_value=2000,
+            step=10,
+            slider_format="%d frames",
+            number_format="%d",
+            on_change=_mark_anim_quality_custom,
+            disabled=anim_disabled,
+            help=limit_help,
+        )
+    return anim_frames_slot
+
+
+def _render_compare_mode(
+    compare_host: DeltaGenerator,
+    *,
+    animate: bool,
+    compare_requested: bool,
+    comparing: bool,
+    has_reading: bool,
+) -> DeltaGenerator:
+    """The **Compare readings** switch and its **Compare settings** menu.
+
+    ``has_reading`` says the selected trial has fixations, or gaze samples that
+    replay. Returns the menu's *Reading labels* section, which the plot stage
+    fills once it knows both readings.
+    """
+    with compare_host.container(
+        horizontal=True,
+        wrap=False,
+        vertical_alignment="center",
+        gap=None,
+        key="split_mode_compare",
+    ):
+        # This key is wire format (`?compare=` turns it on), so it
+        # is seeded rather than given a `value=`: an explicit default fights
+        # the deep link the same way it would fight a restored config.
+        compare_unavailable = (
+            not animate
+            and not st.session_state[SINGLE_COMPARE_TOGGLE]
+            and static_plot_view() == "illustration"
+        )
+        if compare_unavailable:
+            # On returning to an illustration, disabling the widget would
+            # discard the just-received click that switched comparison off.
+            st.session_state[SINGLE_COMPARE_TOGGLE] = False
+        edit_model(
+            st.container(key=SINGLE_COMPARE_TOGGLE, width="content").toggle,
+            f"{ICONS['compare']} Compare readings",
+            key=SINGLE_COMPARE_TOGGLE,
+            wrap=True,
+            disabled=compare_unavailable,
+            help="Choose Scanpath, Animation or Heatmap to compare readings."
+            if compare_unavailable
+            else "Add a second scanpath to the figure, overlaid or in a separate panel.",
+        )
+        cmp_disabled = not comparing
+        if not compare_requested:
+            cmp_gate = (
+                f"{ICONS['warning']} Turn on **Compare readings** to change these."
+            )
+        elif not has_reading:
+            cmp_gate = f"{ICONS['warning']} This trial has no fixations to compare."
+        elif not comparing:
+            cmp_gate = f"{ICONS['warning']} Choose a second reading above the plot."
+        else:
+            cmp_gate = ""
+        with (
+            st.popover(
+                "Compare settings",
+                width="content",
+                key="split_mode_compare_popover",
+                on_change=plot_popover_on_change(),
+                help="Compare settings. "
+                + (
+                    "Replay scanpath B in step with A."
+                    if animate
+                    else "Overlay another trial's scanpath or view them side by side."
+                ),
+            ),
+            _popover_rows("compare") as form,
+        ):
+            # Animate does not hide this block: hidden, it would read
+            # as "Compare has almost no settings" and hide one control
+            # (Stimulus from) that a co-replay honours perfectly
+            # well. Same contract as the two ▾ triggers
+            # themselves: what a mode offers stays on screen, and only
+            # what genuinely does not apply goes grey, with the reason
+            # in its tooltip.
+            if cmp_gate:
+                st.caption(cmp_gate)
+            layout_gate = cmp_gate or (
+                f"{ICONS['warning']} An animated comparison is always an overlay."
+                if animate
+                else ""
+            )
+            # Seed so the control shows "Overlay" selected by default
+            # (the body reads this key to resolve compare_layout).
+            st.session_state.setdefault(SINGLE_COMPARE_LAYOUT, "Overlay")
+            chart_fields = (
+                st.session_state.get("global_x_field", "x"),
+                st.session_state.get("global_y_field", "y"),
+            )
+            chart_layout = not animate and chart_fields != ("x", "y")
+            # The three segments need the room a narrower title column
+            # leaves; at the popovers' width they wrap.
+            replace(form, label_w=0.2).field(
+                "segmented_control",
+                "Layout",
+                options=["Overlay", "Side by side", "Stacked"],
+                required=True,
+                format_func=lambda value: (
+                    "Top & bottom" if value == "Stacked" else value
+                ),
+                width="stretch",
+                key=SINGLE_COMPARE_LAYOUT,
+                editor=ModelMenu(),
+                disabled=cmp_disabled or animate,
+                help=_gated_help(
+                    "Overlay both scanpaths, or give each its own panel.",
+                    layout_gate,
+                ),
+            )
+            # "Resolve, don't rewrite": the stored layout is untouched
+            # while Animate holds the figure on overlay, so say where
+            # the user's own choice went instead of letting a greyed
+            # control show a layout the plot isn't in.
+            stored_layout = st.session_state.get(SINGLE_COMPARE_LAYOUT)
+            if animate and stored_layout != "Overlay":
+                st.caption(
+                    "Overlaid in **Animation**. Your layout "
+                    "comes back when you turn it off."
+                )
+            # Overlay pools both trials into one axis range, so
+            # across datasets an overlay with a screen-position axis
+            # is allowed only when both were recorded on the same
+            # screen size. This note
+            # stays generic. The caption under the
+            # figure has the specific answer, and the resolve happens
+            # there too, *without* rewriting the key, so a
+            # same-dataset pair gets the user's Overlay back.
+            # A reading chart draws no word boxes, so only a screen
+            # overlay has a stimulus to choose.
+            overlaid = animate or (stored_layout == "Overlay" and not chart_layout)
+            screen_gated = overlaid or (
+                stored_layout == "Overlay" and chart_axes.in_screen_pixels(chart_fields)
+            )
+            if _compare_source_name() is not None and screen_gated:
+                st.caption(
+                    "Across datasets, Overlay needs both to be recorded on "
+                    "the same screen size."
+                )
+            # Two datasets' AOIs coincide only when the text
+            # is identical, so an overlay can otherwise stack two
+            # offset sets of rectangles. Overlay-only — each panel of
+            # a split layout owns its own stimulus, and dropping one
+            # would just blank half the figure, so there it greys. A
+            # co-replay *is* an overlay, and `make_scanpath_animation`
+            # reads `compare_stimulus` (it is what stops a
+            # cross-dataset replay running B's trace over A's text),
+            # so this one is live under Animate rather than greyed.
+            st.session_state.setdefault(SINGLE_COMPARE_STIMULUS, "Both")
+            form.field(
+                "segmented_control",
+                "Stimulus from",
+                display="Overlay text",
+                options=["Both", "A", "B"],
+                key=SINGLE_COMPARE_STIMULUS,
+                editor=ModelMenu(),
+                disabled=cmp_disabled or not overlaid,
+                help=_gated_help(
+                    "Which trial's word boxes and text an overlay draws."
+                    + (
+                        " A replay draws one stimulus layer, so **Both** means A's."
+                        if animate
+                        else ""
+                    ),
+                    cmp_gate,
+                ),
+            )
+            form.check(
+                "Trial arrows",
+                "Move each trial picker by one reading when you use the arrows.",
+                label="Step A and B together",
+                split=(0.9, 0.1),
+                key=COMPARE_STEP_LINK_KEY,
+                editor=ModelMenu(),
+                disabled=cmp_disabled,
+            )
+            # Both label previews use the fixation windows selected below.
+            compare_labels = detail_section(
+                "Reading labels", key="plot_detail_compare_labels", track=True
+            )
+    return compare_labels
+
+
 def render_single_trial_tab(
     words_filtered: pd.DataFrame,
     fixations_filtered: pd.DataFrame,
@@ -7714,7 +8214,6 @@ def render_single_trial_tab(
         )
         with modes:
             compare_host = modes.container(key="rail_compare")
-            anim_disabled = not animate
             anim_gate = (
                 ""
                 if animate
@@ -7744,450 +8243,29 @@ def render_single_trial_tab(
                 on_change=plot_popover_on_change(),
                 help="Playback settings. Adjust speed, autoplay and frame timing.",
             )
-            with animation_settings, _popover_rows("animation") as form:
-                st.session_state.setdefault(
-                    "single_playback_speed", _ANIM_DEFAULT_SPEED
-                )
-                if anim_gate:
-                    st.caption(anim_gate)
-                playback_speed = form.field(
-                    "select_slider",
-                    "Playback speed",
-                    display="Speed",
-                    options=_ANIM_SPEED_OPTIONS,
-                    format_func=lambda x: _ANIM_SPEED_LABELS[
-                        _ANIM_SPEED_OPTIONS.index(x)
-                    ],
-                    key="single_playback_speed",
-                    editor=ModelMenu(),
-                    disabled=anim_disabled,
-                    help="At ×1 one second of reading time takes one second to play.",
-                )
-                form.check(
-                    "Autoplay",
-                    "Start the replay when you open the reading.",
-                    label="Play on load",
-                    split=_ANIM_CHECK_W,
-                    key="global_autoplay",
-                    editor=ModelMenu(),
-                    disabled=anim_disabled,
-                )
-                gaze_disabled = (
-                    anim_disabled
-                    or not global_raw_toggle
-                    or (timed_a is None and timed_b is None)
-                )
-                if trial_has_raw_gaze or b_has_clock:
-                    gaze_modes = {
-                        "current": "Current point",
-                        "trail": "Trail",
-                        "all": "Full history",
-                    }
-                    gaze_mode = form.field(
-                        "selectbox",
-                        "Gaze history",
-                        options=list(gaze_modes),
-                        format_func=gaze_modes.get,
-                        key="global_gaze_history",
-                        editor=ModelMenu(),
-                        disabled=gaze_disabled,
-                        help="Show the latest measured point, a moving time window, or all points reached so far.",
-                    )
-                    if gaze_mode == "current":
-                        form.check(
-                            "Tracking gaps",
-                            "Keep the last measured position visible during a blink or a gap. With this off, the point disappears at an invalid sample or after three typical sampling intervals.",
-                            label="Hold last point",
-                            key="global_gaze_hold",
-                            editor=ModelMenu(),
-                            disabled=gaze_disabled,
-                        )
-                    else:
-                        form.check(
-                            "Earlier samples",
-                            "Reduce the opacity of older points, down to one fifth of the layer opacity.",
-                            label="Fade by age",
-                            key="global_gaze_fade",
-                            editor=ModelMenu(),
-                            disabled=gaze_disabled,
-                        )
-                    if gaze_mode == "trail":
-                        st.session_state.setdefault("global_gaze_trail_ms", 250)
-                        form.field(
-                            "number_input",
-                            "Trail length (ms)",
-                            min_value=1,
-                            max_value=60000,
-                            step=1,
-                            key="global_gaze_trail_ms",
-                            editor=ModelMenu(),
-                            disabled=gaze_disabled,
-                            help="Milliseconds of recording time. Playback speed and frame spacing do not change the length of the trail.",
-                        )
-                    if gaze_mode != "current" and any(
-                        g is not None and len(g) > 2000 for g in (timed_a, timed_b)
-                    ):
-                        st.caption(
-                            "The player’s Sampled preview can speed up long trails. Exports use every visible sample."
-                        )
-                # Both restyle the fixation markers, so they do nothing while
-                # fixations are hidden or drawn as a glyph (♥, a text layer).
-                marks_reason = (
-                    "This replay has no fixations."
-                    if not trial_has_fixations
-                    and not (compare_meta and not compare_meta["fixations"].empty)
-                    else "Turn on **Fixations** to use this."
-                    if not st.session_state.get("global_show_fixations", True)
-                    else "A glyph shape (♥) neither grows nor fades."
-                    if st.session_state.get("global_fixation_symbol")
-                    in FIXATION_GLYPH_SYMBOLS
-                    else ""
-                )
-                form.check(
-                    "Current fixation",
-                    "The current fixation starts small and reaches its "
-                    "full size when its duration has passed."
-                    + (f" {marks_reason}" if marks_reason else ""),
-                    label="Grow over its duration",
-                    split=_ANIM_CHECK_W,
-                    key="global_grow_fixations",
-                    editor=ModelMenu(),
-                    disabled=anim_disabled or bool(marks_reason),
-                )
-                grow_off = not st.session_state.get("global_grow_fixations")
-                grow_help = (
-                    "The share of its full size a fixation starts at: "
-                    "0.15 starts at 15 %."
-                    + (
-                        " Used only with **Grow over its duration** on."
-                        if grow_off
-                        else ""
-                    )
-                )
-                _numeric_slider(
-                    form.row("Start size", grow_help, split=_SLIDER_W),
-                    "Start size",
-                    key="global_grow_start",
-                    min_value=field_bounds("grow_start")[0],
-                    max_value=field_bounds("grow_start")[1],
-                    step=0.05,
-                    slider_format="%.2f",
-                    disabled=anim_disabled or bool(marks_reason) or grow_off,
-                    help=grow_help,
-                )
-                form.check(
-                    "Earlier fixations",
-                    "Draw the fixations before the current one, their "
-                    "numbers and the saccades faded, so the current fixation "
-                    "stands out." + (f" {marks_reason}" if marks_reason else ""),
-                    label="Fade",
-                    split=_ANIM_CHECK_W,
-                    key="global_fade_fixations",
-                    editor=ModelMenu(),
-                    disabled=anim_disabled or bool(marks_reason),
-                )
-                fade_off = not st.session_state.get("global_fade_fixations")
-                fade_help = (
-                    "The share of its opacity what has faded keeps: 0 "
-                    "hides it, 1 leaves it as it is."
-                    + (" Used only with **Fade** on." if fade_off else "")
-                )
-                _numeric_slider(
-                    form.row("Faded opacity", fade_help, split=_SLIDER_W),
-                    "Faded opacity",
-                    key="global_fade_opacity",
-                    min_value=field_bounds("fade_opacity")[0],
-                    max_value=field_bounds("fade_opacity")[1],
-                    step=0.05,
-                    slider_format="%.2f",
-                    disabled=anim_disabled or bool(marks_reason) or fade_off,
-                    help=fade_help,
-                )
-                # The duration depends on both readings when comparing.
-                anim_timing_slot = st.container() if animate else None
-
-                # The frame grid is a real tradeoff — smoothness against frame
-                # count, which is what export size and render time are made of —
-                # so the user sets it, and `_render_anim_info` says when the
-                # frame limit coarsened it.
-                def _apply_anim_quality(widget_key: str) -> None:
-                    if widget_key not in st.session_state:
-                        return  # the menu was not drawn: no pick to apply
-                    quality = st.session_state[widget_key]
-                    st.session_state["global_anim_quality"] = quality
-                    if quality == "Custom":
-                        st.session_state["plot_detail_frame_timing"] = True
-                    elif quality in _ANIM_QUALITY_PRESETS:
-                        interval, limit = _ANIM_QUALITY_PRESETS[quality]
-                        st.session_state["global_anim_grid_step_ms"] = interval
-                        st.session_state["global_anim_max_frames"] = limit
-
-                current_grid = (
-                    int(st.session_state.get("global_anim_grid_step_ms", 100)),
-                    int(st.session_state.get("global_anim_max_frames", 360)),
-                )
-                matched_quality = next(
-                    (
-                        name
-                        for name, values in _ANIM_QUALITY_PRESETS.items()
-                        if values == current_grid
-                    ),
-                    None,
-                )
-                # Picking Custom on the smoothness control has to be
-                # "sticky" even while the grid still equals a preset
-                # exactly (the state right after switching, before
-                # either slider is touched) — otherwise this re-inference
-                # would snap it straight back to that preset's name. Only
-                # infer a preset when the mode isn't already Custom; a
-                # grid matching no preset is unambiguous either way.
-                previous_quality = st.session_state.get("global_anim_quality")
-                if matched_quality is None:
-                    st.session_state["global_anim_quality"] = "Custom"
-                elif previous_quality != "Custom":
-                    st.session_state["global_anim_quality"] = matched_quality
-                presets_help = " ".join(
-                    f"{name} uses a {step} ms interval with up to {cap} frames."
-                    for name, (step, cap) in _ANIM_QUALITY_PRESETS.items()
-                )
-                # A shadow of the quality worked out above: Undo, Reset, a
-                # design or a settings file changes the grid, and with it the
-                # quality, without this control. Under one fixed key, a closed
-                # menu would send its last-shown quality back, and the callback
-                # would apply that preset's grid over the change.
-                quality_options = [*_ANIM_QUALITY_PRESETS, "Custom"]
-                quality = st.session_state["global_anim_quality"]
-                quality_key = shadow_widget_key("anim_quality", quality, seed=False)
-                form.field(
-                    "selectbox",
-                    "Animation smoothness",
-                    display="Smoothness",
-                    options=quality_options,
-                    index=quality_options.index(quality),
-                    key=quality_key,
-                    on_change=_apply_anim_quality,
-                    args=(quality_key,),
-                    disabled=anim_disabled,
-                    help="More frames give smoother motion and take longer to build. "
-                    + presets_help,
-                )
-                anim_frames_slot = st.container() if animate else None
-
-                def _mark_anim_quality_custom() -> None:
-                    st.session_state["global_anim_quality"] = "Custom"
-
-                # Both values remain mounted inside the disclosure, including
-                # when a preset changes them or a settings file restores them.
-                with detail_section(
-                    "Frame timing",
-                    key="plot_detail_frame_timing",
-                    expanded=st.session_state["global_anim_quality"] == "Custom",
-                    track=True,
-                ):
-                    interval_help = "Milliseconds of reading time between frames."
-                    _numeric_slider(
-                        form.row("Frame interval", interval_help, split=_SLIDER_W),
-                        "Frame interval",
-                        key="global_anim_grid_step_ms",
-                        min_value=20,
-                        max_value=500,
-                        step=10,
-                        slider_format="%d ms",
-                        number_format="%d",
-                        on_change=_mark_anim_quality_custom,
-                        disabled=anim_disabled,
-                        help=interval_help,
-                    )
-                    limit_help = (
-                        "Longer readings use a wider frame interval to fit this limit."
-                    )
-                    _numeric_slider(
-                        form.row("Frame limit", limit_help, split=_SLIDER_W),
-                        "Frame limit",
-                        key="global_anim_max_frames",
-                        min_value=30,
-                        max_value=2000,
-                        step=10,
-                        slider_format="%d frames",
-                        number_format="%d",
-                        on_change=_mark_anim_quality_custom,
-                        disabled=anim_disabled,
-                        help=limit_help,
-                    )
-            with compare_host.container(
-                horizontal=True,
-                wrap=False,
-                vertical_alignment="center",
-                gap=None,
-                key="split_mode_compare",
-            ):
-                # This key is wire format (`?compare=` turns it on), so it
-                # is seeded rather than given a `value=`: an explicit default fights
-                # the deep link the same way it would fight a restored config.
-                compare_unavailable = (
-                    not animate
-                    and not st.session_state[SINGLE_COMPARE_TOGGLE]
-                    and static_plot_view() == "illustration"
-                )
-                if compare_unavailable:
-                    # On returning to an illustration, disabling the widget would
-                    # discard the just-received click that switched comparison off.
-                    st.session_state[SINGLE_COMPARE_TOGGLE] = False
-                edit_model(
-                    st.container(key=SINGLE_COMPARE_TOGGLE, width="content").toggle,
-                    f"{ICONS['compare']} Compare readings",
-                    key=SINGLE_COMPARE_TOGGLE,
-                    wrap=True,
-                    disabled=compare_unavailable,
-                    help="Choose Scanpath, Animation or Heatmap to compare readings."
-                    if compare_unavailable
-                    else "Add a second scanpath to the figure, overlaid or in a separate panel.",
-                )
-                cmp_disabled = not comparing
-                if not compare_requested:
-                    cmp_gate = f"{ICONS['warning']} Turn on **Compare readings** to change these."
-                elif not (trial_has_fixations or samples_play):
-                    cmp_gate = (
-                        f"{ICONS['warning']} This trial has no fixations to compare."
-                    )
-                elif not comparing:
-                    cmp_gate = (
-                        f"{ICONS['warning']} Choose a second reading above the plot."
-                    )
-                else:
-                    cmp_gate = ""
-                with (
-                    st.popover(
-                        "Compare settings",
-                        width="content",
-                        key="split_mode_compare_popover",
-                        on_change=plot_popover_on_change(),
-                        help="Compare settings. "
-                        + (
-                            "Replay scanpath B in step with A."
-                            if animate
-                            else "Overlay another trial's scanpath or view them "
-                            "side by side."
+            playback_speed, anim_timing_slot, anim_frames_slot = (
+                _render_playback_settings(
+                    animation_settings,
+                    _PlaybackFacts(
+                        animate=animate,
+                        gate=anim_gate,
+                        timed=(timed_a, timed_b),
+                        has_gaze_clock=trial_has_raw_gaze or b_has_clock,
+                        raw_gaze_shown=global_raw_toggle,
+                        marks_reason=_replay_marks_reason(
+                            trial_has_fixations=trial_has_fixations,
+                            compare_meta=compare_meta,
                         ),
                     ),
-                    _popover_rows("compare") as form,
-                ):
-                    # Animate does not hide this block: hidden, it would read
-                    # as "Compare has almost no settings" and hide one control
-                    # (Stimulus from) that a co-replay honours perfectly
-                    # well. Same contract as the two ▾ triggers
-                    # themselves: what a mode offers stays on screen, and only
-                    # what genuinely does not apply goes grey, with the reason
-                    # in its tooltip.
-                    if cmp_gate:
-                        st.caption(cmp_gate)
-                    layout_gate = cmp_gate or (
-                        f"{ICONS['warning']} An animated comparison is always "
-                        "an overlay."
-                        if animate
-                        else ""
-                    )
-                    # Seed so the control shows "Overlay" selected by default
-                    # (the body reads this key to resolve compare_layout).
-                    st.session_state.setdefault(SINGLE_COMPARE_LAYOUT, "Overlay")
-                    chart_fields = (
-                        st.session_state.get("global_x_field", "x"),
-                        st.session_state.get("global_y_field", "y"),
-                    )
-                    chart_layout = not animate and chart_fields != ("x", "y")
-                    # The three segments need the room a narrower title column
-                    # leaves; at the popovers' width they wrap.
-                    replace(form, label_w=0.2).field(
-                        "segmented_control",
-                        "Layout",
-                        options=["Overlay", "Side by side", "Stacked"],
-                        required=True,
-                        format_func=lambda value: (
-                            "Top & bottom" if value == "Stacked" else value
-                        ),
-                        width="stretch",
-                        key=SINGLE_COMPARE_LAYOUT,
-                        editor=ModelMenu(),
-                        disabled=cmp_disabled or animate,
-                        help=_gated_help(
-                            "Overlay both scanpaths, or give each its own panel.",
-                            layout_gate,
-                        ),
-                    )
-                    # "Resolve, don't rewrite": the stored layout is untouched
-                    # while Animate holds the figure on overlay, so say where
-                    # the user's own choice went instead of letting a greyed
-                    # control show a layout the plot isn't in.
-                    stored_layout = st.session_state.get(SINGLE_COMPARE_LAYOUT)
-                    if animate and stored_layout != "Overlay":
-                        st.caption(
-                            "Overlaid in **Animation**. Your layout "
-                            "comes back when you turn it off."
-                        )
-                    # Overlay pools both trials into one axis range, so
-                    # across datasets an overlay with a screen-position axis
-                    # is allowed only when both were recorded on the same
-                    # screen size. This note
-                    # stays generic. The caption under the
-                    # figure has the specific answer, and the resolve happens
-                    # there too, *without* rewriting the key, so a
-                    # same-dataset pair gets the user's Overlay back.
-                    # A reading chart draws no word boxes, so only a screen
-                    # overlay has a stimulus to choose.
-                    overlaid = animate or (
-                        stored_layout == "Overlay" and not chart_layout
-                    )
-                    screen_gated = overlaid or (
-                        stored_layout == "Overlay"
-                        and chart_axes.in_screen_pixels(chart_fields)
-                    )
-                    if _compare_source_name() is not None and screen_gated:
-                        st.caption(
-                            "Across datasets, Overlay needs both to be recorded on "
-                            "the same screen size."
-                        )
-                    # Two datasets' AOIs coincide only when the text
-                    # is identical, so an overlay can otherwise stack two
-                    # offset sets of rectangles. Overlay-only — each panel of
-                    # a split layout owns its own stimulus, and dropping one
-                    # would just blank half the figure, so there it greys. A
-                    # co-replay *is* an overlay, and `make_scanpath_animation`
-                    # reads `compare_stimulus` (it is what stops a
-                    # cross-dataset replay running B's trace over A's text),
-                    # so this one is live under Animate rather than greyed.
-                    st.session_state.setdefault(SINGLE_COMPARE_STIMULUS, "Both")
-                    form.field(
-                        "segmented_control",
-                        "Stimulus from",
-                        display="Overlay text",
-                        options=["Both", "A", "B"],
-                        key=SINGLE_COMPARE_STIMULUS,
-                        editor=ModelMenu(),
-                        disabled=cmp_disabled or not overlaid,
-                        help=_gated_help(
-                            "Which trial's word boxes and text an overlay draws."
-                            + (
-                                " A replay draws one stimulus layer, so "
-                                "**Both** means A's."
-                                if animate
-                                else ""
-                            ),
-                            cmp_gate,
-                        ),
-                    )
-                    form.check(
-                        "Trial arrows",
-                        "Move each trial picker by one reading when you use the arrows.",
-                        label="Step A and B together",
-                        split=(0.9, 0.1),
-                        key=COMPARE_STEP_LINK_KEY,
-                        editor=ModelMenu(),
-                        disabled=cmp_disabled,
-                    )
-                    # Both label previews use the fixation windows selected below.
-                    compare_labels = detail_section(
-                        "Reading labels", key="plot_detail_compare_labels", track=True
-                    )
+                )
+            )
+            compare_labels = _render_compare_mode(
+                compare_host,
+                animate=animate,
+                compare_requested=compare_requested,
+                comparing=comparing,
+                has_reading=trial_has_fixations or samples_play,
+            )
         # The selected trial's `combos` row, masked at most **once**
         # per rerun and only if something asks — the rail's title / caption
         # fields, the snippet publish, the static branch's

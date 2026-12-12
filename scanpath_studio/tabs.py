@@ -7956,8 +7956,9 @@ class _ReplayReadings:
     timed: tuple[pd.DataFrame | None, pd.DataFrame | None]
     #: B's reading (its frames, dataset and own page), while comparing.
     compare_meta: dict[str, Any] | None
-    #: B's fixations in its own window, and drawn after drift correction.
+    #: Every fixation of B's trial, for the note when B has none.
     compare_fix: pd.DataFrame
+    #: B's fixations in its window, drift corrected when on.
     plot_compare_fix: pd.DataFrame
     compare_participant: str | None
     compare_trial: str | None
@@ -7991,7 +7992,7 @@ def _render_replay(
     readings: _ReplayReadings, view: _ReplayBuild
 ) -> tuple[Any, str, str]:
     """Build and draw the Scanpath view's replay, then say what a comparison
-    could not replay. Returns the player's view, the save slug and the file
+    could not replay or that its texts differ. Returns the player's view, the save slug and the file
     stem the animation's exports use."""
     co_replay = readings.mode is Mode.CO_REPLAY
     replay_inputs = (

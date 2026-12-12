@@ -401,7 +401,8 @@ def capture(page: Page) -> None:
         if label == "Comparisons":
             # The demo has two readers, so *Same text* finds one other
             # reading; the reader's other texts fill the grid's first row.
-            page.locator(".st-key-multi_gen_col").first.click()
+            # A menu's widget key carries its vocabulary (`_multi_gen_col_<hash>`).
+            page.locator('[class*="st-key-_multi_gen_col_"]').first.click()
             page.get_by_role("option", name="Same participant — other texts").click()
             settle(page, quiet=3.0)
         # The Comparisons grid runs long; its table and first row say enough.

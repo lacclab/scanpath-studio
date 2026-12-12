@@ -9159,8 +9159,9 @@ ANNOTATION_FILTER_SLOTS = (
 def _linked_source_choice(
     url_source: str | None, private_choice: str | None, page_notices: DeltaGenerator
 ) -> str | None:
-    """The dataset a link's ``?source=`` opens, seeded as the picker's choice
-    unless the session already has one; ``None`` when the link names none.
+    """The dataset a link's ``?source=`` opens, or ``None`` when it opens none
+    here. A built-in or corpus entry is seeded as the picker's choice unless
+    the session already has one.
 
     A built-in source token seeds its entry; ``upload`` opens the import
     screen instead. A private dataset matched by the link is reopened once per

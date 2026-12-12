@@ -12,7 +12,12 @@ the time runs out or the view draws nothing, after saving a screenshot to
 ``--screenshot``.
 
 Streamlit Community Cloud serves the app itself under ``/~/+/`` and puts a
-sleeping app behind a wake-up button on the outer page, which this presses.
+sleeping app behind a wake-up button on the outer page. This presses it and
+stays on that page until the app's frame appears: leaving it at once leaves
+the app asleep.
+
+A build from before the marker existed (a release still on ``stable``) names
+no commit, so for one the check only asks that the view draws.
 """
 
 from __future__ import annotations
@@ -35,6 +40,12 @@ _COUNT_POINTS = """() => Math.max(0, ...[...document.querySelectorAll('iframe')]
   catch (e) { return 0; }
 }))"""
 _WAKE = re.compile(r"get this app back up", re.IGNORECASE)
+#: The frame the outer page shows the running app in.
+_APP_FRAME = 'iframe[title="streamlitApp"]'
+#: The longest a woken app is waited for before the next poll.
+_WAKE_WAIT_S = 600.0
+#: The file whose source writes the commit marker.
+_MARKER_SOURCE = "scanpath_studio/app.py"
 
 
 def branch_head(repo: str, branch: str) -> str:
@@ -56,8 +67,33 @@ def same_commit(marker: str, full: str) -> bool:
     return len(marker) >= 7 and full.startswith(marker)
 
 
-def wake(page: Page, url: str) -> None:
-    """Open the outer page and press the wake-up button if the app sleeps.
+def names_its_commit(repo: str, commit: str) -> bool:
+    """Whether the app built from ``commit`` writes the commit marker.
+
+    Fetches that one commit into the current checkout to read its source.
+    ``True`` when it cannot tell, so the check stays strict.
+    """
+    try:
+        subprocess.run(
+            ["git", "fetch", "--quiet", "--depth=1", repo, commit],
+            capture_output=True,
+            check=True,
+            timeout=120,
+        )
+        source = subprocess.run(
+            ["git", "show", f"{commit}:{_MARKER_SOURCE}"],
+            capture_output=True,
+            check=True,
+            timeout=60,
+        ).stdout
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError):
+        return True
+    return b"--sps-commit" in source
+
+
+def wake(page: Page, url: str, budget: float = _WAKE_WAIT_S) -> None:
+    """Open the outer page and, if the app sleeps, press the wake-up button
+    and wait there, up to ``budget`` seconds, for the app's frame.
 
     A page that fails to load (Cloud rebuilding) counts as nothing to press.
     """
@@ -66,9 +102,16 @@ def wake(page: Page, url: str) -> None:
     try:
         page.goto(url, wait_until="domcontentloaded")
         page.get_by_role("button", name=_WAKE).click(timeout=5_000)
-        print("The app was asleep; woke it.")
     except PlaywrightError:
-        pass
+        return
+    print("The app was asleep; pressed its wake-up button.")
+    try:
+        page.wait_for_selector(
+            _APP_FRAME, timeout=max(1.0, min(budget, _WAKE_WAIT_S)) * 1000
+        )
+        print("It woke up.")
+    except PlaywrightError:
+        print("It has not woken up yet.")
 
 
 def read_marker(page: Page, app_url: str) -> str:
@@ -119,7 +162,14 @@ def main(argv: list[str] | None = None) -> int:
 
     expected = branch_head(args.repo, args.branch)
     app_url = args.url.rstrip("/") + "/~/+/"
-    print(f"Waiting for {args.url} to run {args.branch} at {expected[:9]}.")
+    marked = names_its_commit(args.repo, expected)
+    if marked:
+        print(f"Waiting for {args.url} to run {args.branch} at {expected[:9]}.")
+    else:
+        print(
+            f"::notice::{args.branch} at {expected[:9]} predates the commit marker; "
+            "checking only that the app draws."
+        )
     deadline = time.monotonic() + args.timeout
     from playwright.sync_api import sync_playwright
 
@@ -127,6 +177,8 @@ def main(argv: list[str] | None = None) -> int:
         browser = pw.chromium.launch()
         page = browser.new_page(viewport={"width": 1400, "height": 900})
         try:
+            if not marked:
+                return _check_draws(page, args, app_url, deadline)
             return _check(page, args, expected, app_url, deadline)
         finally:
             browser.close()
@@ -153,7 +205,7 @@ def _check(
     No wait starts past ``deadline``, so the last poll ends within about two
     minutes of it (one page load and the marker wait).
     """
-    wake(page, args.url)
+    wake(page, args.url, deadline - time.monotonic())
     marker = read_marker(page, app_url)
     while not same_commit(marker, expected):
         head = _current_head(args.repo, args.branch, expected)
@@ -174,14 +226,38 @@ def _check(
         print(f"Running {marker or 'nothing yet'}; checking again shortly.")
         time.sleep(min(args.poll, left))
         if not marker:
-            wake(page, args.url)
+            wake(page, args.url, deadline - time.monotonic())
         marker = read_marker(page, app_url)
-    drawn = fixations_drawn(page)
+    return _report_drawing(page, args, marker, fixations_drawn(page))
+
+
+def _check_draws(
+    page: Page, args: argparse.Namespace, app_url: str, deadline: float
+) -> int:
+    """For a build that names no commit: poll, waking the app, until it draws
+    a fixation or the time runs out."""
+    while True:
+        wake(page, args.url, deadline - time.monotonic())
+        # Loads the app, waiting out the marker wait: there is no marker to read.
+        read_marker(page, app_url)
+        left = deadline - time.monotonic()
+        drawn = fixations_drawn(page)
+        if drawn > 0 or left <= 0:
+            return _report_drawing(page, args, "its build", drawn)
+        print("Nothing drawn yet; checking again shortly.")
+        time.sleep(min(args.poll, left))
+
+
+def _report_drawing(
+    page: Page, args: argparse.Namespace, running: str, drawn: int
+) -> int:
+    """0 when the app's Scanpath view drew ``drawn`` > 0 fixations; 1, with a
+    screenshot, when it drew none."""
     if drawn < 1:
         page.screenshot(path=str(args.screenshot), full_page=True)
-        print(f"::error::{args.url} runs {marker} but its Scanpath view drew nothing.")
+        print(f"::error::{args.url} runs {running} but its Scanpath view drew nothing.")
         return 1
-    print(f"{args.url} runs {marker} and draws {drawn} fixations.")
+    print(f"{args.url} runs {running} and draws {drawn} fixations.")
     return 0
 
 

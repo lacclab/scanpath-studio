@@ -32,8 +32,9 @@ jobs:
     # A failed deploy workflow advanced nothing, so there is nothing to check.
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
-    # The script waits up to 20 minutes, plus a last poll and the draw check;
-    # past this a run is cancelled and keeps no screenshot.
+    # The script reads the branch head's source (up to 3 minutes), then waits
+    # up to 20 minutes, plus a last poll and the draw check; past this a run
+    # is cancelled and keeps no screenshot.
     timeout-minutes: 40
     strategy:
       fail-fast: false

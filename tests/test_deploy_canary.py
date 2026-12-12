@@ -158,3 +158,166 @@ def test_an_awake_app_is_woken_only_once(monkeypatch, tmp_path):
     assert _run_check.woken == 1
     _run_check(monkeypatch, tmp_path, markers=["", FULL[:9]], heads=[FULL])
     assert _run_check.woken == 2
+
+
+@pytest.mark.parametrize(
+    ("source", "marked"),
+    [
+        ('return f"<style>:root {{ --sps-commit: ...', True),
+        ("def main():\n    st.title('Scanpath Studio')\n", False),
+    ],
+)
+def test_a_build_names_its_commit_when_its_source_writes_the_marker(
+    monkeypatch, source, marked
+):
+    calls = []
+
+    def fake_run(cmd, **_kwargs):
+        calls.append(cmd[:2])
+        return subprocess.CompletedProcess(cmd, 0, stdout=source.encode())
+
+    monkeypatch.setattr(deploy_canary.subprocess, "run", fake_run)
+    assert deploy_canary.names_its_commit("r", FULL) is marked
+    assert calls == [["git", "fetch"], ["git", "show"]]
+
+
+def test_a_build_whose_source_cannot_be_read_is_held_to_the_marker(monkeypatch):
+    def failing(cmd, **_kwargs):
+        raise subprocess.CalledProcessError(128, cmd)
+
+    monkeypatch.setattr(deploy_canary.subprocess, "run", failing)
+    assert deploy_canary.names_its_commit("r", FULL) is True
+
+
+def test_the_repo_s_own_app_writes_the_marker_the_check_looks_for():
+    """`names_its_commit` reads `_MARKER_SOURCE` for the marker: moving the
+    marker out of that file would quietly turn every check draw-only."""
+    source = (_SCRIPT.parent.parent / deploy_canary._MARKER_SOURCE).read_bytes()
+    assert b"--sps-commit" in source
+
+
+@pytest.mark.parametrize(
+    ("drawn", "code", "wakes"),
+    [
+        ([3], 0, 1),  # Draws at once.
+        ([0, 0, 4], 0, 3),  # Still booting twice, then draws.
+        ([0] * 10, 1, 3),  # Draws nothing before the time runs out.
+    ],
+)
+def test_a_build_without_the_marker_is_polled_until_it_draws(
+    monkeypatch, tmp_path, drawn, code, wakes
+):
+    import argparse
+
+    clock = [0.0]
+    woken = []
+    counts = iter(drawn)
+    monkeypatch.setattr(deploy_canary, "wake", lambda *a: woken.append(a[2]))
+    monkeypatch.setattr(deploy_canary, "read_marker", lambda *_a: "")
+    monkeypatch.setattr(deploy_canary, "fixations_drawn", lambda _p: next(counts))
+    monkeypatch.setattr(deploy_canary.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(
+        deploy_canary.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s)
+    )
+    args = argparse.Namespace(
+        url="https://demo.test", poll=60.0, screenshot=tmp_path / "s.png"
+    )
+    page = _Page()
+    assert deploy_canary._check_draws(page, args, "u", 120.0) == code
+    assert len(page.shots) == (code == 1)
+    assert woken == [120.0, 60.0, 0.0][:wakes]
+
+
+@pytest.mark.parametrize(
+    ("marked", "chosen"), [(True, "_check"), (False, "_check_draws")]
+)
+def test_main_holds_a_marked_build_to_its_commit_and_an_unmarked_one_to_drawing(
+    monkeypatch, marked, chosen
+):
+    import contextlib
+    import types
+
+    ran = []
+    browser = types.SimpleNamespace(new_page=lambda **_k: "page", close=lambda: None)
+    playwright = types.SimpleNamespace(
+        chromium=types.SimpleNamespace(launch=lambda: browser)
+    )
+    module = types.ModuleType("playwright.sync_api")
+    module.sync_playwright = lambda: contextlib.nullcontext(playwright)  # ty: ignore[unresolved-attribute] -- a stand-in module
+    monkeypatch.setitem(sys.modules, "playwright", types.ModuleType("playwright"))
+    monkeypatch.setitem(sys.modules, "playwright.sync_api", module)
+    monkeypatch.setattr(deploy_canary, "branch_head", lambda *_a: FULL)
+    monkeypatch.setattr(deploy_canary, "names_its_commit", lambda *_a: marked)
+    for name in ("_check", "_check_draws"):
+        monkeypatch.setattr(deploy_canary, name, lambda *_a, n=name: ran.append(n) or 0)
+    assert deploy_canary.main(["--url", "https://demo.test", "--branch", "b"]) == 0
+    assert ran == [chosen]
+
+
+class _PlaywrightError(Exception):
+    pass
+
+
+@pytest.fixture
+def fake_playwright(monkeypatch):
+    """`wake` catches `playwright.sync_api.Error`; the tests need no browser."""
+    import types
+
+    module = types.ModuleType("playwright.sync_api")
+    module.Error = _PlaywrightError  # ty: ignore[unresolved-attribute] -- a stand-in module
+    monkeypatch.setitem(sys.modules, "playwright", types.ModuleType("playwright"))
+    monkeypatch.setitem(sys.modules, "playwright.sync_api", module)
+
+
+class _WakePage:
+    """The outer page: a wake-up button when ``asleep``, and a frame wait."""
+
+    def __init__(self, asleep: bool, wakes: bool = True):
+        self.asleep, self.wakes, self.error = asleep, wakes, _PlaywrightError
+        self.events: list[object] = []
+
+    def goto(self, url, **_kwargs):
+        self.events.append(("goto", url))
+
+    def get_by_role(self, _role, **_kwargs):
+        return self
+
+    def click(self, **_kwargs):
+        if not self.asleep:
+            raise self.error("no wake-up button")
+        self.events.append("click")
+
+    def wait_for_selector(self, selector, timeout):
+        self.events.append(("wait", selector, timeout))
+        if not self.wakes:
+            raise self.error("timed out")
+
+
+@pytest.mark.usefixtures("fake_playwright")
+def test_a_sleeping_app_is_waited_for_on_the_page_that_woke_it():
+    """Leaving the outer page right after the click leaves the app asleep, so
+    wake stays there until the app's frame appears, within its budget."""
+    page = _WakePage(asleep=True)
+    deploy_canary.wake(page, "https://demo.test", budget=90)
+    assert page.events == [
+        ("goto", "https://demo.test"),
+        "click",
+        ("wait", 'iframe[title="streamlitApp"]', 90_000),
+    ]
+    capped = _WakePage(asleep=True, wakes=False)
+    deploy_canary.wake(capped, "https://demo.test", budget=10_000)
+    assert capped.events[-1] == ("wait", 'iframe[title="streamlitApp"]', 600_000)
+
+
+@pytest.mark.usefixtures("fake_playwright")
+def test_a_spent_wake_budget_still_waits_a_second():
+    page = _WakePage(asleep=True, wakes=False)
+    deploy_canary.wake(page, "https://demo.test", budget=-5)
+    assert page.events[-1] == ("wait", 'iframe[title="streamlitApp"]', 1_000)
+
+
+@pytest.mark.usefixtures("fake_playwright")
+def test_an_awake_app_is_not_waited_for():
+    page = _WakePage(asleep=False)
+    deploy_canary.wake(page, "https://demo.test")
+    assert page.events == [("goto", "https://demo.test")]

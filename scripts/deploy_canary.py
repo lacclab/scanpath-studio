@@ -83,13 +83,12 @@ def names_its_commit(repo: str, commit: str) -> bool:
         source = subprocess.run(
             ["git", "show", f"{commit}:{_MARKER_SOURCE}"],
             capture_output=True,
-            text=True,
             check=True,
             timeout=60,
         ).stdout
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError):
         return True
-    return "--sps-commit" in source
+    return b"--sps-commit" in source
 
 
 def wake(page: Page, url: str, budget: float = _WAKE_WAIT_S) -> None:
@@ -229,22 +228,31 @@ def _check(
         if not marker:
             wake(page, args.url, deadline - time.monotonic())
         marker = read_marker(page, app_url)
-    return _report_drawing(page, args, marker)
+    return _report_drawing(page, args, marker, fixations_drawn(page))
 
 
 def _check_draws(
     page: Page, args: argparse.Namespace, app_url: str, deadline: float
 ) -> int:
-    """For a build that names no commit: wake the app, then count what it draws."""
-    wake(page, args.url, deadline - time.monotonic())
-    read_marker(page, app_url)  # Loads the app; there is no marker to read.
-    return _report_drawing(page, args, "its build")
+    """For a build that names no commit: poll, waking the app, until it draws
+    a fixation or the time runs out."""
+    while True:
+        wake(page, args.url, deadline - time.monotonic())
+        # Loads the app, waiting out the marker wait: there is no marker to read.
+        read_marker(page, app_url)
+        left = deadline - time.monotonic()
+        drawn = fixations_drawn(page)
+        if drawn > 0 or left <= 0:
+            return _report_drawing(page, args, "its build", drawn)
+        print("Nothing drawn yet; checking again shortly.")
+        time.sleep(min(args.poll, left))
 
 
-def _report_drawing(page: Page, args: argparse.Namespace, running: str) -> int:
-    """0 when the loaded app's Scanpath view draws a fixation; 1, with a
-    screenshot, when it draws none."""
-    drawn = fixations_drawn(page)
+def _report_drawing(
+    page: Page, args: argparse.Namespace, running: str, drawn: int
+) -> int:
+    """0 when the app's Scanpath view drew ``drawn`` > 0 fixations; 1, with a
+    screenshot, when it drew none."""
     if drawn < 1:
         page.screenshot(path=str(args.screenshot), full_page=True)
         print(f"::error::{args.url} runs {running} but its Scanpath view drew nothing.")

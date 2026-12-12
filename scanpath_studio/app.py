@@ -9270,7 +9270,7 @@ class _ViewInputs:
     whole and filtered, the screen and text layout, and the callbacks the
     Scanpath rail draws into."""
 
-    data_choice: str | None
+    data_choice: str
     words_all: pd.DataFrame
     fixations_all: pd.DataFrame
     raw_gaze_all: pd.DataFrame
@@ -9414,9 +9414,7 @@ def _render_scanpath_view(view: _ViewInputs) -> None:
         fixations_all=view.fixations_all,
         raw_gaze_all=view.raw_gaze_all,
         share_renderer=lambda visible: _render_share_body(
-            # Passed through as the run has it: Share only looks it up, and
-            # `None` matches no stored or shareable dataset.
-            cast("str", view.data_choice),
+            view.data_choice,
             settings_file=lambda: _render_share_settings_file(view),
             visible=visible,
         ),
@@ -10775,8 +10773,8 @@ def _run_app() -> None:
 
     view = _ViewInputs(
         data_choice=data_choice,
-        # Typed as possibly missing where they are loaded, but read as frames
-        # above (the combos, the filters' log line) before any view draws.
+        # Typed as possibly missing where they are loaded, but already read
+        # as frames above, where `combos_all` is built from them.
         words_all=cast("pd.DataFrame", words_all),
         fixations_all=cast("pd.DataFrame", fixations_all),
         raw_gaze_all=raw_gaze_all,

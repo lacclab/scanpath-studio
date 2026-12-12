@@ -2675,7 +2675,7 @@ def _cached_scanpath_figure(
     _settings: FigureSettings,
     _raw_gaze: pd.DataFrame | None,
     fig_key,
-):
+) -> go.Figure:
     """Build + cache a static single-trial scanpath figure.
 
     Frames and settings are passed un-hashed; ``fig_key`` (from
@@ -7709,6 +7709,235 @@ def _render_compare_mode(
     return compare_labels
 
 
+@dataclass(frozen=True)
+class _StaticReading:
+    """The selected reading as the static figure draws it."""
+
+    participant: str
+    trial: str
+    #: The screen being drawn, or ``None`` for a whole trial.
+    screen: str | None
+    words: pd.DataFrame
+    #: Every fixation of the trial, for the figure's alt text.
+    fixations: pd.DataFrame
+    #: The fixations in the selected index window, before drift correction.
+    window_fixations: pd.DataFrame
+    #: The fixations the figure draws: the window, drift corrected when it is on.
+    plot_fixations: pd.DataFrame
+    #: Drift correction moved ``plot_fixations`` off ``window_fixations``.
+    drift_corrected: bool
+    raw_gaze: pd.DataFrame | None
+
+
+@dataclass(frozen=True)
+class _StaticView:
+    """How the static figure is drawn and where it goes."""
+
+    settings: FigureSettings
+    viz_settings: dict[str, Any]
+    #: Why the figure is an illustration (snapping, drift correction, …).
+    detected_reasons: list[str]
+    canvas: tuple[int, int]
+    save_slug: str
+    combo_row: Callable[[], dict[str, Any] | None]
+    #: The card that covers the plot while it draws.
+    loading_slot: DeltaGenerator
+    #: The notes and switches drawn just above the plot.
+    notes_slot: DeltaGenerator
+
+
+def _render_static_scanpath(reading: _StaticReading, view: _StaticView) -> go.Figure:
+    """Draw the static Scanpath figure and the notes beside it; returns it.
+
+    The corrected frame (``plot_fixations``) is built by the caller and shared
+    with the animation and comparison paths. Only the static figure can colour
+    by line *and* draw the faint original→corrected connectors, so those two
+    overrides are derived here. The corrected frame's snapped y already busts
+    the figure cache; the extra kwargs keep the key varying when only the
+    algorithm or the connectors change.
+    """
+    extra_settings: dict[str, Any] = {}
+    if reading.drift_corrected:
+        extra_settings["color_by_line"] = True
+        if view.viz_settings.get("align_connectors"):
+            extra_settings["show_connectors"] = True
+            extra_settings["connector_y"] = tuple(
+                pd.to_numeric(reading.window_fixations["y"], errors="coerce")
+            )
+    canvas_width, canvas_height = view.canvas
+    with loading.card(
+        view.loading_slot,
+        key="single",
+        title="Drawing the scanpath",
+        size=loading.plot_size("single", canvas_width, canvas_height),
+    ):
+        static_settings = view.settings.with_overrides(**extra_settings)
+        displayed_fig = _cached_static_figure(reading, static_settings)
+        _apply_preprocessing_caption(displayed_fig, reading.participant, reading.trial)
+        _apply_title_caption(
+            displayed_fig,
+            view.viz_settings,
+            reading.words,
+            reading.plot_fixations,
+            reading.participant,
+            reading.trial,
+            combo_row=view.combo_row,
+        )
+        _offer_heatmap_range_pin(displayed_fig, static_settings, view.notes_slot)
+        preview_positions = _position_preview_switch(reading, view)
+        left, right = (
+            st.columns(2)
+            if preview_positions
+            else (contextlib.nullcontext(), contextlib.nullcontext())
+        )
+        with left:
+            if preview_positions:
+                st.caption("Illustration · figure selected for export")
+            _render_true_scale_chart(
+                displayed_fig,
+                key="single",
+                download_name=f"scanpath_{_safe_filename(view.save_slug)}",
+                alt=_scanpath_alt(
+                    reading.participant,
+                    _metadata_mod.trial_text_id(reading.plot_fixations, reading.words)
+                    or reading.trial,
+                    len(reading.fixations),
+                    displayed_fig,
+                ),
+                fit_window=True,
+            )
+        if preview_positions:
+            with right:
+                _render_unsnapped_preview(reading, view, static_settings, displayed_fig)
+    note = _full_screen_note(view.viz_settings, canvas_width, canvas_height)
+    if note and (static_settings.x_field, static_settings.y_field) == ("x", "y"):
+        st.caption(note)
+    return displayed_fig
+
+
+def _cached_static_figure(
+    reading: _StaticReading, static_settings: FigureSettings
+) -> go.Figure:
+    """The static figure, built through the figure cache."""
+    build_inputs = static_settings.for_builder(accepted("static"))
+    # The builder never reads the title/caption styling —
+    # `_apply_title_caption` stamps it on the copy after the cache —
+    # so it keys no rebuild.
+    for name in TEXT_STYLE_FIELDS:
+        build_inputs.pop(name, None)
+    _amend_snippet_settings(static_settings)
+    build_inputs["raw_gaze"] = reading.raw_gaze
+    if chart_axes.ELAPSED in (static_settings.x_field, static_settings.y_field):
+        origin = chart_axes.origin_ms(reading.plot_fixations)
+        build_inputs["reading_origin_ms"] = None if pd.isna(origin) else origin
+    # Not options, but the figure's text and its category colours.
+    build_inputs["column_labels"] = static_settings.column_labels
+    build_inputs["color_categories"] = static_settings.color_categories
+    return _cached_scanpath_figure(
+        reading.words,
+        reading.plot_fixations,
+        static_settings,
+        reading.raw_gaze,
+        fig_key=_figure_input_key(reading.words, reading.plot_fixations, build_inputs),
+    )
+
+
+def _offer_heatmap_range_pin(
+    fig: go.Figure, static_settings: FigureSettings, notes_slot: DeltaGenerator
+) -> None:
+    """Offer to keep a word heatmap's automatic range for other trials."""
+    if not static_settings.show_heatmap or static_settings.heatmap_range is not None:
+        return
+    for trace in fig.data:
+        if trace.name == "heatmap colorbar" and trace.meta:
+            bounds = tuple(trace.meta["word_heatmap_range"])
+            notes_slot.button(
+                "Use this heatmap range for other trials",
+                key="pin_word_heatmap_range",
+                on_click=pin_word_heatmap_range,
+                args=(bounds,),
+                help="Keep the raw values shown on this reading’s word-box legend as the fixed range.",
+            )
+            break
+
+
+def _position_preview_switch(reading: _StaticReading, view: _StaticView) -> bool:
+    """*Show positions before snapping*, offered while the figure snaps
+    fixations to lines. It turns off when another reading is selected."""
+    if "fixations snapped to lines" not in view.detected_reasons or reading.words.empty:
+        return False
+    preview_scope = (
+        st.session_state.get("data_source_choice"),
+        reading.participant,
+        reading.trial,
+        reading.screen,
+    )
+    if st.session_state.get("_position_preview_scope") != preview_scope:
+        st.session_state.pop("preview_unsnapped_positions", None)
+        st.session_state["_position_preview_scope"] = preview_scope
+    return bool(
+        view.notes_slot.toggle(
+            "Show positions before snapping",
+            key="preview_unsnapped_positions",
+            help="Compare the illustration with the trial’s original fixation coordinates on identical axes. Imports with missing coordinates may use word-box centers.",
+        )
+    )
+
+
+def _render_unsnapped_preview(
+    reading: _StaticReading,
+    view: _StaticView,
+    static_settings: FigureSettings,
+    displayed_fig: go.Figure,
+) -> None:
+    """The reading's fixations where the trial recorded them, on the
+    displayed figure's axes, beside it."""
+    reasons = [
+        reason
+        for reason in view.detected_reasons
+        if reason != "fixations snapped to lines"
+        and not reason.startswith("drift correction:")
+    ]
+    original = static_settings.with_overrides(
+        fixation_snap_to_line=False,
+        show_connectors=False,
+        illustration_reasons=tuple(
+            resolve_label_reasons(
+                view.viz_settings.get("illustration_label", "Auto"), reasons
+            )
+        ),
+    )
+    preview = _cached_scanpath_figure(
+        reading.words,
+        reading.window_fixations,
+        original,
+        reading.raw_gaze,
+        fig_key=_figure_input_key(
+            reading.words,
+            reading.window_fixations,
+            {
+                **original.for_builder(accepted("static")),
+                "raw_gaze": reading.raw_gaze,
+                "column_labels": original.column_labels,
+                "color_categories": original.color_categories,
+            },
+        ),
+    )
+    preview.update_layout(
+        xaxis_range=displayed_fig.layout.xaxis.range,
+        yaxis_range=displayed_fig.layout.yaxis.range,
+        width=displayed_fig.layout.width,
+        height=displayed_fig.layout.height,
+    )
+    st.caption("Trial coordinates before snapping")
+    _render_true_scale_chart(
+        preview,
+        key="unsnapped_preview",
+        fit_window=True,
+        alt=f"Fixation positions before snapping for {reading.participant}, {reading.trial}.",
+    )
+
+
 def render_single_trial_tab(
     words_filtered: pd.DataFrame,
     fixations_filtered: pd.DataFrame,
@@ -9195,172 +9424,29 @@ def render_single_trial_tab(
                     extra_metas=extra_metas,
                 )
         else:
-            # The corrected frame (`plot_fixations`) was built above and is
-            # shared with the animation + comparison paths. Only the static figure
-            # can colour by line *and* draw the faint original→corrected
-            # connectors, so those two overrides are derived here. The corrected
-            # frame's snapped y already busts the figure cache; the extra kwargs
-            # keep the key varying when only the algorithm/connectors change.
-            extra_settings: dict = {}
-            if drift_corrected_primary:
-                extra_settings["color_by_line"] = True
-                if viz_settings.get("align_connectors"):
-                    extra_settings["show_connectors"] = True
-                    extra_settings["connector_y"] = tuple(
-                        pd.to_numeric(fig_fixations["y"], errors="coerce")
-                    )
-            with loading.card(
-                plot_loading_slot,
-                key="single",
-                title="Drawing the scanpath",
-                size=loading.plot_size("single", canvas_width, canvas_height),
-            ):
-                static_settings = render_settings.with_overrides(**extra_settings)
-                build_inputs = static_settings.for_builder(accepted("static"))
-                # The builder never reads the title/caption styling —
-                # `_apply_title_caption` stamps it on the copy after the cache —
-                # so it keys no rebuild.
-                for name in TEXT_STYLE_FIELDS:
-                    build_inputs.pop(name, None)
-                _amend_snippet_settings(static_settings)
-                build_inputs["raw_gaze"] = figure_raw_gaze
-                if chart_axes.ELAPSED in (
-                    static_settings.x_field,
-                    static_settings.y_field,
-                ):
-                    origin = chart_axes.origin_ms(plot_fixations)
-                    build_inputs["reading_origin_ms"] = (
-                        None if pd.isna(origin) else origin
-                    )
-                # Not options, but the figure's text and its category colours.
-                build_inputs["column_labels"] = static_settings.column_labels
-                build_inputs["color_categories"] = static_settings.color_categories
-                displayed_fig = _cached_scanpath_figure(
-                    trial_words,
-                    plot_fixations,
-                    static_settings,
-                    figure_raw_gaze,
-                    fig_key=_figure_input_key(
-                        trial_words, plot_fixations, build_inputs
-                    ),
-                )
-                _apply_preprocessing_caption(
-                    displayed_fig, selected_participant, selected_trial
-                )
-                _apply_title_caption(
-                    displayed_fig,
-                    viz_settings,
-                    trial_words,
-                    plot_fixations,
-                    selected_participant,
-                    selected_trial,
+            displayed_fig = _render_static_scanpath(
+                _StaticReading(
+                    participant=selected_participant,
+                    trial=selected_trial,
+                    screen=selected_screen,
+                    words=trial_words,
+                    fixations=trial_fixations,
+                    window_fixations=fig_fixations,
+                    plot_fixations=plot_fixations,
+                    drift_corrected=drift_corrected_primary,
+                    raw_gaze=figure_raw_gaze,
+                ),
+                _StaticView(
+                    settings=render_settings,
+                    viz_settings=viz_settings,
+                    detected_reasons=detected_reasons,
+                    canvas=(canvas_width, canvas_height),
+                    save_slug=save_slug,
                     combo_row=primary_combo_row,
-                )
-                if (
-                    static_settings.show_heatmap
-                    and static_settings.heatmap_range is None
-                ):
-                    for trace in displayed_fig.data:
-                        if trace.name == "heatmap colorbar" and trace.meta:
-                            bounds = tuple(trace.meta["word_heatmap_range"])
-                            plot_notes_slot.button(
-                                "Use this heatmap range for other trials",
-                                key="pin_word_heatmap_range",
-                                on_click=pin_word_heatmap_range,
-                                args=(bounds,),
-                                help="Keep the raw values shown on this reading’s word-box legend as the fixed range.",
-                            )
-                            break
-                preview_positions = False
-                if (
-                    "fixations snapped to lines" in detected_reasons
-                    and not trial_words.empty
-                ):
-                    preview_scope = (
-                        st.session_state.get("data_source_choice"),
-                        selected_participant,
-                        selected_trial,
-                        selected_screen,
-                    )
-                    if st.session_state.get("_position_preview_scope") != preview_scope:
-                        st.session_state.pop("preview_unsnapped_positions", None)
-                        st.session_state["_position_preview_scope"] = preview_scope
-                    preview_positions = plot_notes_slot.toggle(
-                        "Show positions before snapping",
-                        key="preview_unsnapped_positions",
-                        help="Compare the illustration with the trial’s original fixation coordinates on identical axes. Imports with missing coordinates may use word-box centers.",
-                    )
-                panels = (
-                    st.columns(2) if preview_positions else (contextlib.nullcontext(),)
-                )
-                with panels[0]:
-                    if preview_positions:
-                        st.caption("Illustration · figure selected for export")
-                    _render_true_scale_chart(
-                        displayed_fig,
-                        key="single",
-                        download_name=f"scanpath_{_safe_filename(save_slug)}",
-                        alt=_scanpath_alt(
-                            selected_participant,
-                            _metadata_mod.trial_text_id(plot_fixations, trial_words)
-                            or selected_trial,
-                            len(trial_fixations),
-                            displayed_fig,
-                        ),
-                        fit_window=True,
-                    )
-                if preview_positions:
-                    reasons = [
-                        reason
-                        for reason in detected_reasons
-                        if reason != "fixations snapped to lines"
-                        and not reason.startswith("drift correction:")
-                    ]
-                    original = static_settings.with_overrides(
-                        fixation_snap_to_line=False,
-                        show_connectors=False,
-                        illustration_reasons=tuple(
-                            resolve_label_reasons(
-                                viz_settings.get("illustration_label", "Auto"), reasons
-                            )
-                        ),
-                    )
-                    preview = _cached_scanpath_figure(
-                        trial_words,
-                        fig_fixations,
-                        original,
-                        figure_raw_gaze,
-                        fig_key=_figure_input_key(
-                            trial_words,
-                            fig_fixations,
-                            {
-                                **original.for_builder(accepted("static")),
-                                "raw_gaze": figure_raw_gaze,
-                                "column_labels": original.column_labels,
-                                "color_categories": original.color_categories,
-                            },
-                        ),
-                    )
-                    preview.update_layout(
-                        xaxis_range=displayed_fig.layout.xaxis.range,
-                        yaxis_range=displayed_fig.layout.yaxis.range,
-                        width=displayed_fig.layout.width,
-                        height=displayed_fig.layout.height,
-                    )
-                    with panels[1]:
-                        st.caption("Trial coordinates before snapping")
-                        _render_true_scale_chart(
-                            preview,
-                            key="unsnapped_preview",
-                            fit_window=True,
-                            alt=f"Fixation positions before snapping for {selected_participant}, {selected_trial}.",
-                        )
-            note = _full_screen_note(viz_settings, canvas_width, canvas_height)
-            if note and (static_settings.x_field, static_settings.y_field) == (
-                "x",
-                "y",
-            ):
-                st.caption(note)
+                    loading_slot=plot_loading_slot,
+                    notes_slot=plot_notes_slot,
+                ),
+            )
 
     if data_panel_slot is not None:
         linkable = mode is Mode.STATIC

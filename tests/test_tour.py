@@ -8,7 +8,7 @@ import pytest
 
 from scanpath_studio import dialogs
 from scanpath_studio.icons import spoken
-from scanpath_studio.tour import SAMPLE_INVITATION_TEXT
+from scanpath_studio.tour import SAMPLE_GUIDE, SAMPLE_INVITATION_TEXT
 from tests.conftest import editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -168,9 +168,11 @@ class TestSampleInvitation:
             SINGLE_COMPARE_TOGGLE: True,
             "global_autoplay": False,
         }
-        assert any("milliseconds" in m.value for m in at.markdown)
-        at.button(key="tour_sp_next").click().run()
-        assert at.progress[0].text == "Step 2 of 2"
+        assert any("where a reader's eyes went" in m.value for m in at.markdown)
+        for step in range(2, len(SAMPLE_GUIDE.steps) + 1):
+            at.button(key="tour_sp_next").click().run()
+            assert not at.exception, at.exception
+            assert at.progress[0].text == f"Step {step} of {len(SAMPLE_GUIDE.steps)}"
         at.button(key="tour_sp_done").click().run()
         assert not at.exception, at.exception
         assert (
@@ -482,7 +484,7 @@ class TestUseCaseTutorials:
         assert "tutorial_start_load_inspect" in keys
         assert "tutorial_start_explore_corpus" in keys
         assert [topic.label for topic in at.expander] == [
-            "Replay a sample reading",
+            "Take a quick tour",
             "Import and check a recording",
             "Filter and mark trials",
             "Compare readings",
@@ -744,7 +746,14 @@ class TestSpotlightSelectorsResolve:
             (root / f"{module}.py").read_text(encoding="utf-8")
             for module in ("tabs", "app", "controls", "annotations", "menu")
         )
-        return set(re.findall(r'key="([\w]+)"', source))
+        keys = set(re.findall(r'key="([\w]+)"', source))
+        # The mode switch's box is keyed by its constant, in ui_mode.py.
+        from scanpath_studio import ui_mode
+
+        switch = (root / "ui_mode.py").read_text(encoding="utf-8")
+        if "container(key=SWITCH_BOX_KEY)" in switch:
+            keys.add(ui_mode.SWITCH_BOX_KEY)
+        return keys
 
     def _unresolved(self, selectors) -> list[str]:
         keys = self._keyed_containers()
@@ -1252,7 +1261,7 @@ class TestEveryGuideCardFolds:
 
     def test_the_welcome_tour(self):
         at = AppTest.from_function(_welcome_tour_app).run()
-        self._folds_and_opens(at, "tour", "tour_sp_next", "Replay a sample reading")
+        self._folds_and_opens(at, "tour", "tour_sp_next", "Take a quick tour")
 
     def test_closing_a_folded_sample_guide_returns_to_the_previous_plot(self):
         at = AppTest.from_function(_welcome_tour_app).run()
@@ -1418,3 +1427,32 @@ def _cookie_after_tutorial_app():
     }
     tour._start_use_case("filter_annotate")
     st.session_state["cookie_mode"] = ui_mode.cookie_mode()
+
+
+def _folded_rail_section():
+    import streamlit as st
+
+    from scanpath_studio import controls
+
+    st.session_state[controls._RAIL_FOLDED_KEY] = frozenset({"view"})
+    controls.rail_section(st, "view", "Presets")
+
+
+@pytest.mark.parametrize(
+    ("guide_state", "folded"),
+    [
+        ({}, True),
+        ({"tour_mode": "spotlight"}, False),
+        ({"tutorial_active": True}, False),
+    ],
+)
+def test_a_running_guide_unfolds_the_rail_sections_it_points_into(guide_state, folded):
+    """A folded section's body is hidden, so a guide card aimed into it (the
+    tour's views step) would spotlight nothing."""
+    at = AppTest.from_function(_folded_rail_section)
+    for key, value in guide_state.items():
+        at.session_state[key] = value
+    at.run()
+    assert not at.exception, at.exception
+    label = at.button(key="rail_view_fold").label
+    assert ("Show Presets" in label) is folded, label

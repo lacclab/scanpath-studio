@@ -154,24 +154,54 @@ class Guide:
 DOCS_URL = build_info().docs_url
 DOCS_TUTORIALS_URL = f"{DOCS_URL}tutorials/"
 
-#: Two optional steps on the sample's plot and trial picker, shared by both modes.
+#: The quick tour of the sample reading: a welcome, then one card for each
+#: part of the Scanpath page, all on controls both modes draw.
 SAMPLE_GUIDE = Guide(
     GuideKind.TOUR,
     "welcome",
-    "Replay a sample reading",
+    "Take a quick tour",
     (
         GuideStep(
+            "Welcome to Scanpath Studio",
+            "Scanpath Studio shows where a reader's eyes went while reading. "
+            "This sample is one reader of the bundled demo. The next cards point "
+            "out each part of the page.",
+        ),
+        GuideStep(
             "Follow the fixations",
-            "During a fixation, the eyes stay relatively still. The replay follows one "
-            "reader's fixations in time order. Choose **Pause**, then **Next fixation** "
-            "to see when a fixation began and how long it lasted, in milliseconds.",
+            "During a fixation, the eyes stay relatively still; the longer it "
+            "lasted, the bigger its circle. The lines between circles are saccades. "
+            "Choose **Pause**, then **Next fixation** to step through them, or "
+            "**Restart** to watch again.",
             ".st-key-tour_grp_plot",
         ),
         GuideStep(
-            "Try another reading",
-            "Choose another trial to see how the eyes moved during that reading. "
-            "To watch the same trial again, choose **Restart**, then **Play** above the plot.",
+            "Pick a reading",
+            "Choose another **trial** of the demo here, or go to the previous or "
+            "next one with ◀ ▶, to see how the eyes moved during another reading.",
             ".st-key-tour_grp_trial_picker",
+        ),
+        GuideStep(
+            "Choose a view",
+            "**Animation** replays the reading, **Scanpath** shows a still figure, "
+            "**Heatmap** shades each word by fixation time, **Illustration** draws "
+            "a schematic for slides and papers, and **Gaze over time** plots position "
+            "against time. The **Palette** tiles below change the colors.",
+            ".st-key-tour_grp_views",
+        ),
+        GuideStep(
+            "Export and share",
+            "**Export** downloads the figure or the replay. **Share** makes a "
+            "link that reopens this exact view, or the Python and command-line "
+            "code that draws it.",
+            ".st-key-tour_grp_subtabs",
+        ),
+        GuideStep(
+            "Essentials or Full",
+            "**Essentials** keeps the page simple. **Full** adds trial filters, "
+            "the Comparisons tab, annotations and every plot setting. Switch here at any "
+            "time; your settings stay as they are.",
+            f".st-key-{ui_mode.SWITCH_BOX_KEY}",
         ),
     ),
 )
@@ -1838,12 +1868,12 @@ def _tutorial_library_dialog() -> None:
     """Each row can be read locally, even when its walkthrough is unavailable."""
     _rerun_after_guide_navigation()
     context = st.session_state.get("_tutorial_context", {})
-    with st.expander("Replay a sample reading"):
+    with st.expander(SAMPLE_GUIDE.title):
         st.markdown(
-            "1. In **Scanpath View**, choose **Bundled demo**.\n"
-            "2. Pick a reading in **Select trial** and turn on **Animation**.\n"
-            "3. Press **Play** to watch the reading. Use **Pause** and **Next fixation** to inspect one fixation at a time. "
-            "Turn off **Animation** to return to your figure."
+            "In **Scanpath View**, open **Bundled demo**. The tour covers:\n"
+            + "\n".join(
+                f"{i}. **{step.title}**" for i, step in enumerate(SAMPLE_GUIDE.steps, 1)
+            )
         )
         if sample_reading_available():
             st.button(
@@ -1858,7 +1888,7 @@ def _tutorial_library_dialog() -> None:
                 "For a trial with several screens, choose a screen with fixations."
             )
         st.markdown(
-            f"[Read the replay guide online ↗]({DOCS_URL}install/#replay-a-sample-reading)"
+            f"[Read the tour guide online ↗]({DOCS_URL}install/#replay-a-sample-reading)"
         )
     for tutorial in TUTORIALS:
         with st.expander(tutorial.title):

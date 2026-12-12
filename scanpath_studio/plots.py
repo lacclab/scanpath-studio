@@ -1981,13 +1981,48 @@ def _trace_legend_kind(trace, comparing: bool) -> str:
     return "compare"
 
 
-def _legend_extent(names: list, font_px: float, horizontal: bool) -> tuple:
-    """A legend's estimated ``(width, height)`` in px, for reserving room."""
+def _legend_extent(
+    names: list[str], font_px: float, horizontal: bool, max_width: float | None = None
+) -> tuple[float, float]:
+    """A legend's estimated ``(width, height)`` in px, for reserving room.
+
+    A row wider than ``max_width`` wraps as Plotly wraps it: every entry then
+    takes the widest entry's width, so the row becomes a grid of as many of
+    those cells as fit, and the legend is as tall as its rows."""
     row = max(font_px * 1.3, 20.0) + 4.0
     widths = [40.0 + 0.6 * font_px * len(str(n)) for n in names] or [0.0]
-    if horizontal:
+    if not horizontal:
+        return max(widths) + 10.0, row * len(names) + 10.0
+    if max_width is None or sum(widths) + 10.0 <= max_width:
         return sum(widths) + 10.0, row + 10.0
-    return max(widths) + 10.0, row * len(names) + 10.0
+    cell = max(widths)
+    per_row = max(1, min(len(widths), int((max_width - 10.0) // cell)))
+    rows = math.ceil(len(widths) / per_row)
+    return per_row * cell + 10.0, rows * row + 10.0
+
+
+def _placed_legend_extent(
+    fig: go.Figure, position: str, names: list[str], font_px: float, *, horizontal: bool
+) -> tuple[float, float]:
+    """`_legend_extent` for a legend going to ``position``, wrapped where
+    Plotly wraps it: at the plot's width while the legend's anchor is over the
+    plot (every top and bottom spot, and the sides inside), and at half the
+    figure's width beside it.
+
+    Beside the plot, the figure — and so the width the legend wraps at — keeps
+    growing as later legends and the size key are placed, until the row may
+    not wrap at all: the reserve is the unwrapped row's width and the tallest
+    wrap at the figure's width now. A figure of no set width is never wrapped.
+    """
+    if not fig.layout.width:
+        return _legend_extent(names, font_px, horizontal)
+    plot_w, _plot_h, _margin = _plot_px(fig)
+    edge, _along, outside = _spot_parts(position)
+    if not (outside and edge in ("left", "right")):
+        return _legend_extent(names, font_px, horizontal, plot_w)
+    row_w, _row_h = _legend_extent(names, font_px, horizontal)
+    _w, h = _legend_extent(names, font_px, horizontal, float(fig.layout.width) / 2.0)
+    return row_w, h
 
 
 def _plot_px(fig: go.Figure) -> tuple:
@@ -2174,6 +2209,26 @@ class _LegendSlots:
             out["xanchor"] = edge
             out["dx"] = gap + used if edge == "left" else -(gap + used)
         return self._clear(fig, position, out, w, h, gap)
+
+    def claim(
+        self,
+        fig: go.Figure,
+        position: str,
+        out: dict[str, Any],
+        size: tuple[float, float],
+        *,
+        gap: float,
+    ) -> dict[str, Any]:
+        """Record a ``size`` (w, h) px box its owner put at ``out`` itself,
+        outside the spot's stack: moved clear of the boxes placed before it
+        like any other, so the boxes placed after it clear it in turn, but
+        neither taking the spot's carry nor adding to it."""
+        carry = self.carry.pop(position, None)
+        out = self._clear(fig, position, out, *size, gap)
+        self.carry.pop(position, None)
+        if carry is not None:
+            self.carry[position] = carry
+        return out
 
     @staticmethod
     def _off_figure(fig: go.Figure, x0: float, y0: float, w: float, h: float) -> bool:
@@ -2432,7 +2487,9 @@ def apply_legend_layout(
         )
         horizontal = _legend_horizontal(position, spec["arrangement"])
         font_px = float(spec["size"] or base_font)
-        w, h = _legend_extent(names[kind], font_px, horizontal)
+        w, h = _placed_legend_extent(
+            fig, position, names[kind], font_px, horizontal=horizontal
+        )
         at = slots.place(fig, position, w, h, gap=_LEGEND_GAP_PX)
         plot_w, plot_h, _margin = _plot_px(fig)
         cfg: dict = {
@@ -2501,7 +2558,7 @@ def _add_duration_size_key(
     label_font = float(placement["size"] or 10)
     label_px = 1.6 * label_font
     biggest = max(sizes)
-    pad = 8.0
+    pad = _SIZE_KEY_PAD_PX
     n = len(refs)
     # The key's own box, in px, origin bottom-left and y up: where each circle's
     # centre and each label sit inside it.
@@ -2586,7 +2643,8 @@ def _size_key_anchor(
 
     Above the plot, the key always sits right on the screen's top line: its
     labels' text (``clear`` px above the box's bottom) `_SIZE_KEY_LINE_GAP_PX`
-    over it — never lowered onto the text below or lifted into a legend's row.
+    over it — never lowered onto the text below. A legend already there that
+    it would cover lifts it just clear, and a legend placed after it clears it.
     A split comparison has no one screen line, and its panels' names sit on the
     plot's edge: there the key stacks above them like any legend.
     """
@@ -2595,10 +2653,27 @@ def _size_key_anchor(
         bottom = _SIZE_KEY_LINE_GAP_PX - clear
         _plot_w, _plot_h, margin = _plot_px(fig)
         _grow(fig, "t", max(0.0, bottom + h - _free_top_px(fig, margin)))
-        left = {"left": 0.0, "center": -w / 2.0, "right": -w}[along]
-        return left, bottom, {"left": 0.0, "center": 0.5, "right": 1.0}[along], 1.0
+        # The box claimed is the drawn part, inside the key's empty padding.
+        pad = _SIZE_KEY_PAD_PX
+        inward = {"left": pad, "center": 0.0, "right": -pad}[along]
+        at = _LegendSlots.of(fig).claim(
+            fig,
+            position,
+            {
+                "x": {"left": 0.0, "center": 0.5, "right": 1.0}[along],
+                "xanchor": along,
+                "dx": inward,
+                "y": 1.0,
+                "yanchor": "bottom",
+                "dy": bottom + pad,
+            },
+            (w - 2 * pad, h - 2 * pad),
+            gap=float(_LEGEND_GAP_PX),
+        )
+        left = at["dx"] - inward - {"left": 0.0, "center": w / 2.0, "right": w}[along]
+        return left, at["dy"] - pad, at["x"], 1.0
     gap = 0.0 if not outside else float(_LEGEND_GAP_PX)
-    at = _LegendSlots.of(fig).place(fig, position, w, h, gap=gap, pad=8.0)
+    at = _LegendSlots.of(fig).place(fig, position, w, h, gap=gap, pad=_SIZE_KEY_PAD_PX)
     left = at["dx"] - {"left": 0.0, "center": w / 2.0, "right": w}[at["xanchor"]]
     bottom = at["dy"] - {"bottom": 0.0, "middle": h / 2.0, "top": h}[at["yanchor"]]
     return left, bottom, at["x"], at["y"]
@@ -2606,6 +2681,8 @@ def _size_key_anchor(
 
 #: How far above the screen's top line the key's labels stand.
 _SIZE_KEY_LINE_GAP_PX = 3.0
+#: The empty space inside the size key's box, round its circles and labels.
+_SIZE_KEY_PAD_PX = 8.0
 
 
 # "Linear reading" mode: draw saccades as upward arcs instead of straight
@@ -3574,6 +3651,9 @@ def _hover_payload(
 
 #: The highlight key's annotation, so it is drawn once a figure.
 _HIGHLIGHT_KEY_NAME = "highlight_key"
+#: Where the highlight key sits on *Auto*, and how far in from the corner.
+_HIGHLIGHT_KEY_AUTO_POSITION = "bottom-left-inside"
+_HIGHLIGHT_KEY_INSET_PX = 6
 
 
 def _add_highlight_key(
@@ -3598,8 +3678,8 @@ def _add_highlight_key(
         yref="paper",
         xanchor="left",
         yanchor="bottom",
-        xshift=6,
-        yshift=6,
+        xshift=_HIGHLIGHT_KEY_INSET_PX,
+        yshift=_HIGHLIGHT_KEY_INSET_PX,
         text=text,
         showarrow=False,
         align="left",
@@ -3615,7 +3695,9 @@ def _place_highlight_key(
     """The text-highlight note's Legends row: hide it, or move and size it.
 
     On *Auto* it stays where `_add_highlight_key` drew it, the plot's
-    bottom-left corner. It is one line, so its arrangement does not apply."""
+    bottom-left corner, and claims that corner's slot, so a legend or size key
+    moved there stacks above it. It is one line, so its arrangement does not
+    apply."""
     notes = [a for a in fig.layout.annotations or () if a.name == _HIGHLIGHT_KEY_NAME]
     if not notes:
         return
@@ -3627,13 +3709,16 @@ def _place_highlight_key(
     note = notes[0]
     if spec["size"]:
         note.font.size = float(spec["size"])
-    if spec["position"] == "auto":
-        return
     font_px = float(note.font.size or 12)
     plain = re.sub(r"<[^>]+>", "", str(note.text or ""))
     w = 0.6 * font_px * len(plain) + 12.0
     h = font_px * 1.4 + 8.0
-    at = slots.place(fig, spec["position"], w, h, gap=_LEGEND_GAP_PX)
+    if spec["position"] == "auto":
+        at = slots.place(
+            fig, _HIGHLIGHT_KEY_AUTO_POSITION, w, h, gap=_HIGHLIGHT_KEY_INSET_PX
+        )
+    else:
+        at = slots.place(fig, spec["position"], w, h, gap=_LEGEND_GAP_PX)
     note.update(
         x=at["x"],
         y=at["y"],

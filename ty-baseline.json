@@ -6668,18 +6668,6 @@
       },
       {
         "rule": "missing-type-argument",
-        "startColumn": 26,
-        "endColumn": 30,
-        "lineCount": 1
-      },
-      {
-        "rule": "missing-type-argument",
-        "startColumn": 69,
-        "endColumn": 74,
-        "lineCount": 1
-      },
-      {
-        "rule": "missing-type-argument",
         "startColumn": 32,
         "endColumn": 37,
         "lineCount": 1

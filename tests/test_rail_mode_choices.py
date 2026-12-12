@@ -11,6 +11,8 @@ from __future__ import annotations
 import pytest
 
 from scanpath_studio import plots, tabs
+from scanpath_studio.figure_mode import Mode
+from tests.conftest import editor_key
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
 
@@ -66,12 +68,13 @@ def _rail_app():
 
     words, fixations = _frames()
     st.session_state["_viz"] = controls.render_plot_controls(
-        fixations, 16, words=words, fix_range_fixations=fixations
+        fixations, words=words, fix_range_fixations=fixations
     )
 
 
 def _rail(**state) -> AppTest:
     at = AppTest.from_function(_rail_app)
+    at.session_state["plot_menu_fix"] = True
     for key, value in state.items():
         at.session_state[key] = value
     at.run(timeout=60)
@@ -116,7 +119,7 @@ def _span_outlines(fig) -> list:
 
 BORDER = {
     "global_show_stimulus": True,
-    "global_show_labels": False,
+    "global_show_word_labels": False,
     "global_show_words": False,
     "global_highlight_column": "flag",
     "global_critical_span_style": "Mark border",
@@ -151,7 +154,7 @@ def test_stimulus_master_switch_suppresses_and_restores_the_border():
 def test_label_highlight_stays_inactive_while_text_is_hidden(style):
     at = _rail(**{**BORDER, "global_critical_span_style": style})
     assert at.session_state["_viz"]["highlight_column"] is None
-    at.session_state["global_show_labels"] = True
+    at.session_state["global_show_word_labels"] = True
     _rerun(at)
     assert at.session_state["_viz"]["highlight_column"] == "flag"
 
@@ -223,7 +226,7 @@ LAYOUTS = ["overlay", "side_by_side", "stacked"]
 @pytest.mark.parametrize("layout", LAYOUTS)
 def test_compare_colours_a_categorical_column_on_one_shared_mapping(layout):
     at = _rail(global_color_by="eye", single_compare_toggle=True)
-    assert not at.selectbox(key="global_color_by").disabled
+    assert not at.selectbox(key=editor_key(at, "global_color_by")).disabled
     a, b = _scanpath_markers(_compare(at.session_state["_viz"], layout))
     # A reads L R L R, B reads R R B L: one colour per eye on both scanpaths.
     assert a.marker.color[0] == a.marker.color[2] == b.marker.color[3]
@@ -341,7 +344,7 @@ def _no_heart_markers(fig) -> bool:
 @pytest.mark.parametrize("mode", [{}, {"single_animate": True}])
 def test_heart_in_the_static_figure_and_the_replay(mode):
     at = _rail(global_fixation_symbol="heart", global_fixation_opacity=0.5, **mode)
-    assert not at.selectbox(key="global_fixation_symbol").disabled
+    assert not at.selectbox(key=editor_key(at, "global_fixation_symbol")).disabled
     words, fixations = _frames()
     settings = _settings(at.session_state["_viz"])
     for fig in (
@@ -361,7 +364,7 @@ def test_heart_in_the_static_figure_and_the_replay(mode):
 @pytest.mark.parametrize("layout", LAYOUTS)
 def test_heart_in_every_comparison_layout(layout):
     at = _rail(global_fixation_symbol="heart", single_compare_toggle=True)
-    assert not at.selectbox(key="global_fixation_symbol").disabled
+    assert not at.selectbox(key=editor_key(at, "global_fixation_symbol")).disabled
     viz = at.session_state["_viz"]
     flat = _compare(viz, layout)
     assert _no_heart_markers(flat)
@@ -435,7 +438,7 @@ def _color_bar_tip(at: AppTest) -> str:
 )
 def test_a_greyed_color_bar_row_says_why_and_where(color_by, says):
     at = _rail(global_color_by=color_by, global_show_fixation_colorbar=True)
-    show = at.checkbox(key="global_show_fixation_colorbar")
+    show = at.checkbox(key=editor_key(at, "global_show_fixation_colorbar"))
     assert show.disabled
     assert says in _color_bar_tip(at)
     # Nothing a Show box could hide: no bar is drawn.
@@ -445,7 +448,7 @@ def test_a_greyed_color_bar_row_says_why_and_where(color_by, says):
 
 def test_the_color_bar_show_box_drives_the_bar_for_a_numeric_column():
     at = _rail(global_color_by="duration_ms", global_show_fixation_colorbar=True)
-    show = at.checkbox(key="global_show_fixation_colorbar")
+    show = at.checkbox(key=editor_key(at, "global_show_fixation_colorbar"))
     assert not show.disabled
     assert "No color bar" not in _color_bar_tip(at)
     assert any(t.marker is not None and t.marker.showscale for t in _static(at).data)
@@ -485,7 +488,7 @@ def test_the_rail_offers_and_draws_a_retained_column_by_its_own_name():
             "global_color_by": "pupil_size",
         }
     )
-    picker = at.selectbox(key="global_color_by")
+    picker = at.selectbox(key=editor_key(at, "global_color_by"))
     assert "PUPIL_DIAMETER" in picker.options
     assert picker.value == "pupil_size"
     static = next(t for t in _static(at).data if t.name == "Fixations")
@@ -512,7 +515,7 @@ def _share_app():
         (fixations["participant_id"] == pid) & (fixations["trial_id"] == tid)
     ]
     st.session_state["_viz"] = controls.render_plot_controls(
-        fixations, 16, words=words, fix_range_fixations=trial_fix
+        fixations, words=words, fix_range_fixations=trial_fix
     )
     st.session_state["_share_selection"] = {"participant_id": pid, "trial_id": tid}
     query, _caveats = _build_share_query(DEMO_CHOICE)
@@ -565,8 +568,8 @@ def test_the_api_cli_and_snippet_colour_by_a_retained_column(tmp_path, monkeypat
         kind=cs.SOURCE_FILES,
         options={"words": [words_csv], "fixations": [fixations_csv]},
     )
-    state = cs.FigureState(
-        kind="static",
+    state = cs.ViewRequest(
+        mode=Mode.STATIC,
         settings={**api.figure_options("static"), "color_by": "pupil_size"},
         participant="p",
         trial="t",

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from functools import partial
+from typing import Any
 
 import pandas as pd
 import streamlit as st
@@ -13,11 +14,14 @@ from .aggregation import MEASURES, Measure, available_measures, corpus_overview
 from .analysis_recipe import OVERVIEW_VIEW
 from .column_names import active_all
 from .computations import measure_description
-from .constants import ICONS, PLOTLY_CONFIG, plural
-from .controls import _drop_stale, write_through
+from .constants import plural
+from .controls import _drop_stale
+from .corpus_figures import OVERVIEW_VISIBLE_ROWS, make_corpus_overview_figure
 from .data import AOI_TRIAL_ID, frame_fingerprint
-from .plots import OVERVIEW_VISIBLE_ROWS, make_corpus_overview_figure
+from .figure_style import PLOTLY_CONFIG
+from .icons import ICONS
 from .session_keys import CORPUS_MEASURE
+from .widget_model import commit_pending_choice, live_editor_key
 
 PENDING_TEXT = "_corpus_overview_open_text"
 GROUP_MEANS_VIEW = "Group means & difference"
@@ -30,26 +34,23 @@ def _summary(
     return corpus_overview(_words, MEASURES[measure_key], group_by)
 
 
-def _set_popover_choice(key: str, value) -> None:
-    # The settings persist after their first render. A new key has no older
-    # browser value to reassert against the user's first edit.
+def _open_profile(group_by: str) -> None:
     state = st.session_state
-    if key not in state or state[key] != value:
-        write_through(key, value, shown=state.get(key, value))
-
-
-def _open_profile(group_by: str, identifier, measure_label: str) -> None:
-    state = st.session_state
+    selection_key = f"corpus_inspect_{group_by}"
+    commit_pending_choice(CORPUS_MEASURE)
+    commit_pending_choice(selection_key)
+    identifier = state.get(selection_key)
+    measure_label = MEASURES[state[CORPUS_MEASURE]].label
     corpus_navigation.open_profile(group_by)
     if group_by == "text":
         if identifier is not None:
             state[PENDING_TEXT] = identifier
-        _set_popover_choice("ptext_view", "Cohort profile")
+        state["ptext_view"] = "Cohort profile"
         state["ptext_measure"] = measure_label
     else:
         if identifier is not None:
             state["prdr_pid"] = str(identifier)
-        _set_popover_choice("prdr_view", "Distribution vs cohort")
+        state["prdr_view"] = "Distribution vs cohort"
         state["prdr_measure"] = measure_label
 
 
@@ -61,23 +62,23 @@ def keep_first_group() -> None:
     mode = state.get(f"{source}_mode")
     if mode is None:
         return
-    _set_popover_choice(f"{target}_mode", mode)
+    state[f"{target}_mode"] = mode
     if mode == "Split a field":
         field = state.get(f"{source}_field")
         if field is None:
             return
         if adding and field != state.get("cmp_field"):
             state.pop("cmp_b", None)
-        _set_popover_choice(f"{target}_field", field)
+        state[f"{target}_field"] = field
         old_values, new_values = ("pgrp_g", "cmp_a") if adding else ("cmp_a", "pgrp_g")
-        _set_popover_choice(new_values, state.get(old_values, []))
+        state[new_values] = state.get(old_values, [])
     else:
         old, new = (
             ("pgrp_set0_", "cmp_setA_") if adding else ("cmp_setA_", "pgrp_set0_")
         )
-        for key in state:
+        for key in list(state):
             if key.startswith(old):
-                _set_popover_choice(new + key.removeprefix(old), state[key])
+                state[new + key.removeprefix(old)] = state[key]
 
 
 def _format_value(value: float, measure: Measure) -> str:
@@ -106,11 +107,23 @@ def _selection_details(host, row: pd.Series, group_by: str, measure: Measure) ->
         host.caption(f"This {group_by} has no recorded values for this measure.")
 
 
-def _inspect_point(chart_key: str, group_by: str, plotted_ids: list) -> None:
+def _chart_key(group_by: str) -> str:
+    # A chart click and the lookup choose the same row. Retire the chart's
+    # native ID whenever its lookup moves to a different dataset or summary.
+    return f"corpus_overview_chart_{live_editor_key(f'corpus_inspect_{group_by}')}"
+
+
+def _inspect_point(
+    chart_key: str, group_by: str, plotted_ids: list[Any], owner: tuple[Any, ...]
+) -> None:
     # A deselection can arrive after changing tabs or replacing the chart.
     chart = st.session_state.get(chart_key)
     points = chart["selection"]["points"] if chart is not None else []
-    if points:
+    if (
+        points
+        and owner == corpus_navigation.chart_owner()
+        and chart_key == _chart_key(group_by)
+    ):
         position = points[-1]["point_index"]
         if 0 <= position < len(plotted_ids):
             st.session_state[f"corpus_inspect_{group_by}"] = plotted_ids[position]
@@ -122,7 +135,7 @@ def render_corpus_overview(
     group_by: str,
     profile_host,
     measure_host,
-    download: Callable,
+    download: Callable[..., Any],
     canvas_width: int,
     base_font_size: int,
     font_family: str,
@@ -146,12 +159,12 @@ def render_corpus_overview(
     plot = st.container(key="corpus_overview_plot")
     keys = [m.key for m in available_measures(words, None, per_word_only=True)]
     _drop_stale(CORPUS_MEASURE, keys)
-    key = measure_host.selectbox(
+    key = corpus_navigation.edit_corpus_option(
+        measure_host.selectbox,
         "Reading measure",
-        keys,
+        options=keys,
         format_func=lambda k: MEASURES[k].label,
         key=CORPUS_MEASURE,
-        persist_state="session",
     )
     measure = MEASURES[key]
     contributors = "participants" if by_text else "readings"
@@ -182,13 +195,13 @@ def render_corpus_overview(
     selection_key = f"corpus_inspect_{group_by}"
     if st.session_state.get(selection_key) is not None:
         _drop_stale(selection_key, ids)
-    selected = lookup.selectbox(
+    selected = corpus_navigation.edit_corpus_option(
+        lookup.selectbox,
         f"Find a {group_by}",
-        ids,
+        options=ids,
         index=None,
         placeholder=f"Find a {group_by}…",
         key=selection_key,
-        persist_state="session",
         label_visibility="collapsed",
         width=280,
     )
@@ -197,7 +210,7 @@ def render_corpus_overview(
         key="corpus_open_profile",
         icon=ICONS["open"],
         on_click=_open_profile,
-        args=(group_by, selected, measure.label),
+        args=(group_by,),
     )
     if selected is not None:
         detail = lookup.container(key="corpus_overview_detail", width="stretch")
@@ -244,13 +257,19 @@ def render_corpus_overview(
                     "diamond" if i == selected else "circle" for i in page_ids
                 ]
             )
-        chart_key = f"corpus_overview_chart_{group_by}"
+        chart_key = _chart_key(group_by)
         chart.plotly_chart(
             fig,
             key=chart_key,
             width="stretch",
             config=PLOTLY_CONFIG,
-            on_select=partial(_inspect_point, chart_key, group_by, page_ids),
+            on_select=partial(
+                _inspect_point,
+                chart_key,
+                group_by,
+                page_ids,
+                corpus_navigation.chart_owner(),
+            ),
             selection_mode="points",
             alt=f"{measure.axis_label} by {group_by}. {explanation}",
         )

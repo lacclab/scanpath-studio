@@ -9,7 +9,15 @@ import pytest
 import streamlit
 
 import scanpath_studio as sps
-from scanpath_studio import alignment, api, constants, controls, plots, tabs
+from scanpath_studio import (
+    alignment,
+    api,
+    constants,
+    controls,
+    figure_style,
+    plots,
+    tabs,
+)
 from scanpath_studio import data as data_module
 from tests.synthetic_data import (
     EXPECTED,
@@ -171,18 +179,15 @@ def test_fixations_schema_error_names_field_candidates_and_columns():
         sps.load_scanpath_data(fixations=fixations, names="canonical")
     message = str(excinfo.value)
 
-    assert (
-        "Fixations column mapping problems: missing Trial ID; missing Duration"
-        in message
-    )
-    assert "Duration (fix_schema key 'duration'): no column matched" in message
-    assert "Looked for: duration_ms, CURRENT_FIX_DURATION" in message
+    assert "Fixations column mapping problems: missing Trial ID;" in message
+    # Duration is optional: a predicted scanpath loads without one.
+    assert "missing Duration" not in message
     assert (
         "Fixation location (fix_schema keys): need either (x, y) or (word_id)"
         in message
     )
     assert "Fields that did resolve: participant='participant_id'" in message
-    assert "fix_schema={'trial': '<column>', 'duration': '<column>'" in message
+    assert "fix_schema={'trial': '<column>'" in message
 
 
 def test_schema_error_truncates_a_wide_table():
@@ -293,7 +298,7 @@ def test_propose_schema_is_the_documented_repair_path():
     words_raw, fix_raw = data_module.load_sample_data()
     # Renamed to something with no candidate token at all (not "aoi_number" —
     # the whole-token second pass would auto-detect that one via the token
-    # "aoi", which is itself a WORD_ID_CANDIDATES entry; see
+    # "aoi", which is itself a Word ID candidate; see
     # TestPickColumnPrefixSuffixSecondPass in test_data.py).
     renamed = words_raw.rename(columns={"IA_ID": "internal_id"})
     # `IA_ID` was the only Word ID candidate present, so detection fails…
@@ -552,6 +557,42 @@ def test_fix_index_range_rejects_a_window_that_selects_nothing(sample):
         sps.plot_scanpath(words, fixations, pid, tid, fix_index_range=20)
 
 
+@pytest.mark.parametrize(
+    "bad",
+    [(0, 3), (1.5, 3), (True, 3), (1, float("inf")), ("1.0000000000000000001", 3)],
+)
+def test_fixation_window_requires_positive_whole_indices(sample, bad):
+    from scanpath_studio import view_links
+    from scanpath_studio.session_keys import COMPARE_FIX_RANGE_PARAM, FIX_RANGE_PARAM
+    from scanpath_studio.settings_kinds import read_link_value
+
+    words, fixations = sample
+    pid, tid = sps.list_trials(words, fixations).iloc[0]
+    with pytest.raises(ValueError, match="fix_index_range"):
+        sps.plot_scanpath(words, fixations, pid, tid, fix_index_range=bad)
+    with pytest.raises(ValueError, match="fix_index_range"):
+        view_links._fix_index_range(bad)
+    for param in (FIX_RANGE_PARAM, COMPARE_FIX_RANGE_PARAM):
+        with pytest.raises(ValueError, match="fix_index_range"):
+            read_link_value(param, ",".join(map(str, bad)))
+
+
+def test_full_decimal_window_draws_the_original_without_a_subset_label(sample):
+    words, fixations = sample
+    pid, tid = sps.list_trials(words, fixations).iloc[0]
+    _, reading = data_module.filter_data(
+        words, fixations, {"participants": [pid], "trials": [tid]}
+    )
+    order = reading["order_in_trial"]
+    full = (f"{bound}.0" for bound in (int(order.min()), int(order.max())))
+    figure = sps.plot_scanpath(words, fixations, pid, tid, fix_index_range=full)
+    assert "fixation subset" not in (figure.layout.meta or {}).get(
+        "illustration_reasons", []
+    )
+    original = sps.plot_scanpath(words, fixations, pid, tid)
+    assert figure.to_json() == original.to_json()
+
+
 def test_plot_scanpath_rejects_unnormalized_raw_gaze(sample):
     words, fixations = sample
     pid, tid = sps.list_trials(words, fixations).iloc[0]
@@ -563,7 +604,7 @@ def test_plot_scanpath_rejects_unnormalized_raw_gaze(sample):
 def test_an_unset_fixation_opacity_draws_the_default_in_both_builders(sample):
     """``fixation_opacity=None`` is the option's default in the static figure
     and in the replay alike."""
-    from scanpath_studio.constants import FIXATION_OPACITY
+    from scanpath_studio.figure_style import DEFAULT_FIXATION_OPACITY
 
     words, fixations = sample
     pid, tid = sps.list_trials(words, fixations).iloc[0]
@@ -575,7 +616,7 @@ def test_an_unset_fixation_opacity_draws_the_default_in_both_builders(sample):
         for trace in figure.data
         if trace.name in ("Fixations", "Scanpath A")
     ]
-    assert drawn == [FIXATION_OPACITY.default] * 2
+    assert drawn == [DEFAULT_FIXATION_OPACITY] * 2
 
 
 def test_animate_scanpath_rejects_static_only_options(sample):
@@ -588,11 +629,9 @@ def test_animate_scanpath_rejects_static_only_options(sample):
         sps.animate_scanpath(words, fixations, pid, tid, show_heatmap=True)
 
 
-#: The replay draws neither raw gaze nor a heatmap, so it styles neither.
+#: The replay has no heatmap.
 _REPLAY_DRAWS_NOT = {
     "raw_gaze_color": "#ff0000",
-    "raw_gaze_marker_size": 6.0,
-    "raw_gaze_opacity": 0.5,
     "show_heatmap_colorbar": False,
     "heatmap_colorbar_length": 0.5,
     "heatmap_colorbar_orientation": "Horizontal",
@@ -769,7 +808,7 @@ def _app_figure_defaults(words, fixations, monkeypatch):
     # The sample is the bundled demo, the one dataset the app seeds a highlight
     # on.
     streamlit.session_state["data_source_choice"] = constants.DEMO_CHOICE
-    controls._seed_viz_state(fixations, 16, words)
+    controls._seed_viz_state(fixations, words)
     viz = controls._collect_viz_settings(fixations, words)
     settings = tabs._build_figure_settings(viz, viz["show_raw_gaze"])
     # tabs.py passes these four outside _build_figure_settings: the axis fields
@@ -778,9 +817,19 @@ def _app_figure_defaults(words, fixations, monkeypatch):
     # host — these are its `setdefault` values).
     settings["x_field"] = viz["x_field"]
     settings["y_field"] = viz["y_field"]
-    settings["line_spacing"] = float(constants.DEFAULT_LINE_SPACING)
+    settings["line_spacing"] = float(figure_style.DEFAULT_LINE_SPACING)
     settings["scale_text_to_boxes"] = True
     return settings
+
+
+def test_the_rail_carries_every_figure_field_it_hands_on(sample, monkeypatch):
+    """`_build_figure_settings` draws the builders' default for a field the
+    rail's settings lack, so the rail has to carry each of them."""
+    words, fixations = sample
+    monkeypatch.setattr(streamlit, "session_state", {})
+    controls._seed_viz_state(fixations, words)
+    viz = controls._collect_viz_settings(fixations, words)
+    assert set(tabs._VIZ_FIELDS) <= set(viz)
 
 
 def test_headless_defaults_match_the_app_for_every_non_layer_option(
@@ -812,7 +861,7 @@ def test_headless_defaults_match_the_app_for_every_non_layer_option(
         cat["mode"] == "Off" for cat in app_settings["fixation_flags"].values()
     )  # ≡ fixation_flags=None
     assert app_settings["saccade_class_colors"] == {
-        name: constants.SACCADE_CLASS_COLORS[name]
+        name: figure_style.SACCADE_CLASS_COLORS[name]
         for name in app_settings["saccade_class_colors"]
     }  # ≡ saccade_class_colors=None (plots merges over SACCADE_CLASS_COLORS)
     # The app's Highlight words switch starts off ("None"); the API leaves the
@@ -1035,11 +1084,55 @@ def test_analysis_tables_computes_no_reading_measures(sample):
     """`word_measures` is the words table as it came — the
     measures the dataset brought — and a words table with none leaves it out."""
     from scanpath_studio.data import READING_MEASURE_COLUMNS
+    from tests.conftest import demo_text_slice
 
-    words, fixations = sample
+    words, fixations = demo_text_slice(*sample)
     assert sps.analysis_tables(words, fixations)["word_measures"] is words
     bare = words.drop(columns=[c for c in READING_MEASURE_COLUMNS if c in words])
     assert "word_measures" not in sps.analysis_tables(bare, fixations)
+
+
+@pytest.mark.parametrize("brought", [True, False])
+def test_analysis_tables_summaries_match_the_data_page(sample, brought):
+    """`analysis_tables`, `trial_summary` / `reader_summary` and the Data
+    page build the same summaries, from the per-word measures (brought or
+    computed): a words table that brought no measures still gives each reader
+    a skip and a regression-in rate, and question accuracy is kept."""
+    from scanpath_studio.data import READING_MEASURE_COLUMNS, frame_fingerprint
+    from scanpath_studio.tabs import _c_derived_tables
+    from tests.conftest import demo_text_slice
+
+    words, fixations = demo_text_slice(*sample)
+    if not brought:
+        words = words.drop(columns=[c for c in READING_MEASURE_COLUMNS if c in words])
+    tables = sps.analysis_tables(words, fixations)
+    page = _c_derived_tables(
+        words,
+        fixations,
+        pd.DataFrame(),
+        frame_fingerprint(words),
+        frame_fingerprint(fixations),
+        None,
+        None,
+    )
+    readers = tables["reader_summary"]
+    assert {"skip_rate", "regression_in_rate", "comprehension_accuracy"} <= set(readers)
+    assert "question_correct" in tables["trial_summary"]
+    for name, label in (
+        ("sentence_measures", "Sentences"),
+        ("trial_summary", "Trial summary"),
+        ("reader_summary", "Participant summary"),
+    ):
+        pd.testing.assert_frame_equal(
+            pd.DataFrame(tables[name]), pd.DataFrame(page[label])
+        )
+    pd.testing.assert_frame_equal(
+        pd.DataFrame(sps.reader_summary(words, fixations)), pd.DataFrame(readers)
+    )
+    pd.testing.assert_frame_equal(
+        pd.DataFrame(sps.trial_summary(words, fixations)),
+        pd.DataFrame(tables["trial_summary"]),
+    )
 
 
 def test_save_figure_html(sample, tmp_path):
@@ -1053,8 +1146,21 @@ def test_save_figure_html(sample, tmp_path):
 
 def test_save_figure_bad_extension(sample, tmp_path):
     fig = go.Figure()
-    with pytest.raises(ValueError, match="save_figure writes .html"):
+    with pytest.raises(ValueError, match=r"written as \.html.*not '\.docx'"):
         sps.save_figure(fig, tmp_path / "fig.docx")
+
+
+def test_save_figure_refuses_a_static_figure_as_a_replay(tmp_path):
+    with pytest.raises(ValueError, match="this figure has no frames"):
+        sps.save_figure(go.Figure(), tmp_path / "fig.gif")
+    assert not (tmp_path / "fig.gif").exists()
+
+
+def test_save_figure_refuses_frames_without_a_replay_clock(tmp_path):
+    fig = go.Figure(go.Scatter(x=[0], y=[0]), frames=[go.Frame(data=[go.Scatter()])])
+    with pytest.raises(ValueError, match="build it with animate_scanpath"):
+        sps.save_figure(fig, tmp_path / "fig.mp4")
+    assert not (tmp_path / "fig.mp4").exists()
 
 
 def test_save_figure_forwards_size(tmp_path, monkeypatch):
@@ -1238,7 +1344,7 @@ def test_a_failed_layer_export_leaves_no_empty_folder(tmp_path, monkeypatch):
 def test_a_palette_is_found_by_any_of_its_names(spelling):
     """A palette is found by its name (US spelling) or short name, any case."""
     from scanpath_studio.api import resolve_palette
-    from scanpath_studio.constants import PALETTES
+    from scanpath_studio.figure_style import PALETTES
 
     name = resolve_palette(spelling)
     assert name in PALETTES and "print" in name.lower()

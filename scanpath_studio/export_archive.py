@@ -19,10 +19,10 @@ _SMALL_ZIP = 32 * 1024**2
 #: pieces one after another, which can take minutes for a large bundle.
 RETIRED_BUNDLE_S = 30 * 60
 _ROOT_LOCK = Lock()
-_root: TemporaryDirectory | None = None
+_root: TemporaryDirectory[str] | None = None
 
 
-def _download_root() -> TemporaryDirectory:
+def _download_root() -> TemporaryDirectory[str]:
     global _root
     with _ROOT_LOCK:
         if _root is None:
@@ -171,7 +171,7 @@ def build_download(build, *args, **kwargs):
             closing(_PartWriter(bundle)) as writer,
             zipfile.ZipFile(writer, "w", zipfile.ZIP_DEFLATED) as archive,
         ):
-            result, progress = build(*args, _archive=archive, **kwargs)
+            result, progress = build(*args, sink=archive, **kwargs)
         if result is not None:  # A retry with no failures keeps its existing bundle.
             return result, progress
         if bundle.size <= _SMALL_ZIP:

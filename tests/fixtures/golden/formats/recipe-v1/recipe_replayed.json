@@ -1,0 +1,12 @@
+{
+ "columns": [
+  "CURRENT_FIX_INTEREST_AREA_ID",
+  "value",
+  "lo",
+  "hi",
+  "n",
+  "enough",
+  "word_text"
+ ],
+ "rows": 6
+}

@@ -4,14 +4,22 @@ from __future__ import annotations
 
 import hashlib
 import json
+from typing import Any
 
 import numpy as np
 import pandas as pd
 
 from .aggregation import MEASURES
 from .analysis_recipe import jsonable
+from .documents import DocumentFormat, decode, envelope
 
-_KIND = "scanpath-studio/cohort-snapshot"
+COHORT_SNAPSHOT = DocumentFormat(
+    name="cohort snapshot",
+    version=1,
+    not_this="Choose a version 1 Scanpath Studio cohort snapshot.",
+    version_key="version",
+    kind="scanpath-studio/cohort-snapshot",
+)
 _KEYS = ("participant_id", "trial_id", "screen_id", "word_id")
 
 
@@ -31,29 +39,25 @@ def _records(table):
 
 
 def profile_snapshot(
-    rows: pd.DataFrame, table: pd.DataFrame, csv: bytes, choices: dict
-) -> dict:
+    rows: pd.DataFrame, table: pd.DataFrame, csv: bytes, choices: dict[str, Any]
+) -> dict[str, Any]:
     """A data-bearing snapshot, written separately from the portable analysis recipe."""
-    return {
-        "kind": _KIND,
-        "version": 1,
+    body = {
         "choices": jsonable(choices),
         "observations": _records(rows),
         "profile": _records(table),
         "csv_sha256": hashlib.sha256(csv).hexdigest(),
     }
+    return envelope(COHORT_SNAPSHOT, body)
 
 
-def compare_profiles(before: dict, after: dict) -> tuple[pd.DataFrame, str]:
+def compare_profiles(
+    before: dict[str, Any], after: dict[str, Any]
+) -> tuple[pd.DataFrame, str]:
     """Compare observations at their recorded grain, ignoring source row order."""
 
     def group(snapshot):
-        if (
-            not isinstance(snapshot, dict)
-            or snapshot.get("kind") != _KIND
-            or snapshot.get("version") != 1
-        ):
-            raise ValueError("Choose a version 1 Scanpath Studio cohort snapshot.")
+        snapshot = decode(COHORT_SNAPSHOT, snapshot)
         rows = snapshot.get("observations")
         if not isinstance(rows, list) or not isinstance(snapshot.get("profile"), list):
             raise ValueError(
@@ -106,7 +110,7 @@ def compare_profiles(before: dict, after: dict) -> tuple[pd.DataFrame, str]:
     return pd.DataFrame(changes), " ".join(notes)
 
 
-def profile_methods(recipe: dict) -> str:
+def profile_methods(recipe: dict[str, Any]) -> str:
     """Editable methods for a cohort profile, with the corresponding recipe fields."""
     a = recipe["analysis"]
     m = MEASURES[a["measure"]["key"]]
@@ -138,6 +142,14 @@ def profile_methods(recipe: dict) -> str:
                 f"The measure was {m.label} ({unit}). Normalization was {a['normalization']}. [analysis.measure, analysis.normalization]",
                 f"For each word we used the {agg} across a participant's finite observations and then the {agg} across those participants. [analysis.aggregation]",
                 f"Words required at least {a['min_readers']} contributing participants. The spread shown was {spread}. [analysis.min_readers, analysis.spread]",
+                *(
+                    [
+                        "Participants saw different words under the same word IDs on this screen, so only the readings that saw the same words as participant "
+                        f"{a['word_version']['participant_id']} in trial {a['word_version']['trial_id']} were combined. [analysis.word_version]"
+                    ]
+                    if a.get("word_version")
+                    else []
+                ),
                 f"The analysis used {filters}. [trial_filters]",
                 "Add the sampling procedure, study design and rationale for exclusions before submission.",
             ]

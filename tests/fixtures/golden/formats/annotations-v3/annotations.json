@@ -1,0 +1,33 @@
+{
+  "schema": 3,
+  "dataset": "Bundled demo",
+  "annotations": [
+    {
+      "participant_id": "l37_273",
+      "trial_id": "l37_273_2_2_2_Adv",
+      "star": true,
+      "tags": [
+        "Review",
+        "skim"
+      ],
+      "note": "regression?"
+    },
+    {
+      "participant_id": "l37_273",
+      "trial_id": "l37_273_2_2_2_Adv",
+      "star": false,
+      "tags": [
+        "Paragraph"
+      ],
+      "note": "",
+      "screen_id": "Paragraph"
+    },
+    {
+      "participant_id": "l7_183",
+      "trial_id": "l7_183_2_2_2_Adv",
+      "star": true,
+      "tags": [],
+      "note": "clean reading"
+    }
+  ]
+}

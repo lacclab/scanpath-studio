@@ -23,6 +23,7 @@ from scanpath_studio.data import (
     read_table,
     read_table_columns,
 )
+from scanpath_studio.data_fields import TableKind
 
 CORE = {
     "RECORDING_SESSION_LABEL": ["p1"],
@@ -100,6 +101,30 @@ class TestHeterogeneousZipMembers:
         # column one member lacks, and NaN never equals NaN.
         for column in planned.columns:
             pd.testing.assert_series_equal(planned[column], full[column])
+
+    @pytest.mark.parametrize("layout", ["zip", "files"])
+    def test_a_file_holding_no_rows_keeps_the_others_types(self, tmp_path, layout):
+        """A header-only file reads as text; the table keeps the types of the
+        files that hold rows, and the header-only file's own columns where a
+        read of all of them puts them."""
+        texts = {
+            "a.csv": ",".join([*CORE, "IA_DWELL_TIME"]) + "\n",
+            "b.csv": pd.DataFrame(CORE).to_csv(index=False),
+        }
+        if layout == "zip":
+            path = tmp_path / "pair.zip"
+            with zipfile.ZipFile(path, "w") as zf:
+                for name, text in texts.items():
+                    zf.writestr(name, text)
+            frame = read_table(path)
+        else:
+            for name, text in texts.items():
+                (tmp_path / name).write_text(text)
+            frame = data_module.read_tables([tmp_path / name for name in texts])
+        assert len(frame) == 1
+        assert list(frame.columns) == [*CORE, "IA_DWELL_TIME", "source_file"]
+        assert frame["IA_LEFT"].dtype == "int64"
+        assert frame["IA_DWELL_TIME"].isna().all()
 
 
 class TestZippedBinaryMembers:
@@ -241,7 +266,7 @@ class TestWordTextIsReadVerbatim:
         table = self._table()
         table.loc[0, "IA_LABEL"] = None
         schema = propose_word_schema(table)
-        words = data_module.normalize_words(table, schema)
+        words = data_module.normalize(TableKind.WORDS, table, schema).frame
         assert words["text"].tolist()[0] == ""
         data_module.harmonize_frames(words, data_module.empty_fixations_frame())
 
@@ -429,7 +454,9 @@ class TestTheDelimiterIsReadOffTheHeader:
         )
         assert read_table_columns(path) == list(CORE)
         frame = read_table(path, plan=_plan(read_table_columns(path)))
-        words = data_module.normalize_words(frame, propose_word_schema(frame))
+        words = data_module.normalize(
+            TableKind.WORDS, frame, propose_word_schema(frame)
+        ).frame
         assert words["x"].tolist() == [10.5]
 
     def test_a_tab_separated_txt(self, tmp_path):

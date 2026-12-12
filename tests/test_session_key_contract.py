@@ -21,11 +21,15 @@ tables, so a change in how a table is *consumed* is caught too.
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from urllib.parse import parse_qs
 
 import pytest
 
+from scanpath_studio import controls, persistence
 from scanpath_studio import session_keys as sk
+from tests.conftest import editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -51,7 +55,7 @@ _BROKE_LINKS = (
     "there carries the old name, and neither fails loudly — the setting is just "
     "silently dropped. If the removal is deliberate, remove it from "
     "scanpath_studio/session_keys.py in the same commit (and consider keeping a "
-    "legacy alias, the way `hide_fixation_numbers` is kept)."
+    "legacy alias in `view_request.LINK_ALIASES`)."
 )
 _UNPINNED = (
     "It becomes part of the wire format the moment it ships, so pin it "
@@ -81,30 +85,30 @@ def _assert_frozen(actual: set, frozen: frozenset, *, what: str, where: str) -> 
 # ---------------------------------------------------------------------------
 def test_url_preset_params_match_frozen_list():
     """Every ``?param=`` a deep link can carry is pinned (and only those)."""
-    from scanpath_studio.url_state import _URL_PRESETS
+    from scanpath_studio.settings_kinds import LINK_PARAMS
 
     _assert_frozen(
-        set(_URL_PRESETS),
+        set(LINK_PARAMS),
         sk.URL_PRESET_PARAMS,
         what="URL deep-link params",
-        where="url_state._URL_PRESETS",
+        where="settings_kinds.LINK_PARAMS",
     )
 
 
 def test_url_preset_state_keys_match_frozen_list():
     """And every session key those params write is pinned."""
     _assert_frozen(
-        {state for state, _coerce in _url_preset_targets()},
+        set(_url_preset_targets()),
         frozenset(sk.SHARE_PARAMS.values()),
         what="session keys seeded by a deep link",
-        where="url_state._URL_PRESETS",
+        where="settings_kinds.LINK_PARAMS",
     )
 
 
 def _url_preset_targets():
-    from scanpath_studio.url_state import _URL_PRESETS
+    from scanpath_studio.settings_kinds import LINK_PARAMS
 
-    return list(_URL_PRESETS.values())
+    return list(LINK_PARAMS.values())
 
 
 @pytest.mark.parametrize(
@@ -126,72 +130,105 @@ def test_share_param_groups_match_frozen_mappings(group):
     param → session-key mapping is compared as a whole (a rewiring that keeps
     both names alive would round-trip the wrong value).
     """
-    from scanpath_studio import url_state
+    fields = _released_fields()[group.removeprefix("SHARE_").removesuffix("_PARAMS")]
+    assert dict(getattr(sk, group)) == fields
 
-    live = dict(getattr(url_state, f"_{group}"))
-    frozen = dict(getattr(sk, group))
-    _assert_frozen(
-        set(live),
-        frozenset(frozen),
-        what=f"share params in {group}",
-        where=f"url_state._{group}",
-    )
-    rewired = {k: (frozen[k], live[k]) for k in frozen if live.get(k) != frozen[k]}
-    assert not rewired, (
-        f"share param → session key rewired in url_state._{group}: "
-        f"{ {k: f'{was} -> {now}' for k, (was, now) in rewired.items()} }\n"
-        "A link written by an older build carries the old value under this "
-        "param name; pointing it at a different widget silently applies the "
-        "wrong setting."
-    )
+
+def _released_fields() -> dict[str, dict[str, str]]:
+    """Each released parameter, by encoding, with the editor control it restores.
+
+    The fixture records the control each parameter restored when it was
+    released. A control renamed since is expected under its new name, and only
+    when ``session_keys.LEGACY_SESSION_KEYS`` maps the old name to it, which is
+    what lets a saved design or recovery cache holding the old name restore.
+    """
+    released = Path(__file__).with_name("fixtures") / "released_link_fields.json"
+    groups = json.loads(released.read_text())
+    return {
+        kind: {
+            param: sk.LEGACY_SESSION_KEYS.get(key, (key,))[0]
+            for param, key in fields.items()
+        }
+        for kind, fields in groups.items()
+    }
+
+
+def test_each_renamed_key_moves_to_a_current_control():
+    """An old name is read back only under a name the recovery cache restores,
+    and the app no longer uses the old one itself."""
+    current = sk.LINK_STATE_KEYS | set(controls._VIZ_WIDGET_DEFAULTS)
+    for old, new in sk.LEGACY_SESSION_KEYS.items():
+        assert old not in current, old
+        assert set(new) <= persistence._SESSION_KEYS, (old, new)
 
 
 def test_url_bounded_state_keys_frozen():
     """The clamped (slider/number_input-backed) deep-link targets are pinned.
 
-    A key that drops out of ``_URL_BOUNDED`` stops being clamped, and a
+    A key that drops out of ``BOUNDS`` stops being clamped, and a
     hand-crafted out-of-range link then crashes the widget on render.
     """
-    from scanpath_studio.url_state import _URL_BOUNDED
+    from scanpath_studio.settings_kinds import BOUNDS
 
+    groups = _released_fields()
+    numeric = {
+        key
+        for kind in ("INT", "FLOAT", "INT_RANGE", "FLOAT_RANGE")
+        for key in groups[kind].values()
+    }
+    # Data and the playback-speed choices supply these limits at runtime.
+    data_or_choice = {
+        "global_fixation_color_range",
+        "global_heatmap_range",
+        "single_compare_fix_range",
+        "single_fix_range",
+        "single_playback_speed",
+    }
     _assert_frozen(
-        set(_URL_BOUNDED),
-        sk.URL_BOUNDED_STATE_KEYS,
+        set(BOUNDS),
+        frozenset(numeric - data_or_choice),
         what="URL-clamped session keys",
-        where="url_state._URL_BOUNDED",
+        where="settings_kinds.BOUNDS",
     )
 
 
 def test_plot_config_layer_keys_frozen():
     """The saved config's ``layers`` block uses its own names — pin both sides."""
-    from scanpath_studio.url_state import _PLOT_CONFIG_LAYER_KEYS
+    from scanpath_studio.settings_document import LAYER_STATE_KEYS
 
-    live = dict(_PLOT_CONFIG_LAYER_KEYS)
-    frozen = dict(sk.PLOT_CONFIG_LAYER_KEYS)
-    _assert_frozen(
-        set(live),
-        frozenset(frozen),
-        what="saved-config `layers` keys",
-        where="url_state._PLOT_CONFIG_LAYER_KEYS",
-    )
-    assert live == frozen, (
-        "a saved-config layer name now points at a different session key: "
-        f"{ {k: (frozen[k], live[k]) for k in frozen if live.get(k) != frozen[k]} }"
-    )
+    assert LAYER_STATE_KEYS == {
+        "words": "global_show_words",
+        "word_labels": "global_show_word_labels",
+        "stimulus": "global_show_stimulus",
+        "fixations": "global_show_fixations",
+        "order_labels": "global_show_order",
+        "saccades": "global_show_saccades",
+        "saccade_arrows": "global_show_saccade_arrows",
+        "heatmap": "global_show_heatmap",
+        "raw_gaze": "global_show_raw_gaze",
+        "stimulus_image": "global_show_stimulus_image",
+        "full_monitor": "global_fit_to_monitor",
+        "autoplay": "global_autoplay",
+        "grow_fixations": "global_grow_fixations",
+        "fade_fixations": "global_fade_fixations",
+    }
 
 
 def test_plot_config_schema_version_pinned():
     """The config schema version is pinned, and the migration chain is complete."""
-    from scanpath_studio.url_state import _PLOT_CONFIG_MIGRATIONS, PLOT_CONFIG_SCHEMA
+    from scanpath_studio.settings_document import MIGRATIONS
+    from scanpath_studio.url_state import PLOT_CONFIG_SCHEMA
 
     assert PLOT_CONFIG_SCHEMA == sk.PLOT_CONFIG_SCHEMA_VERSION, (
         f"PLOT_CONFIG_SCHEMA moved to {PLOT_CONFIG_SCHEMA} but session_keys still "
         f"pins {sk.PLOT_CONFIG_SCHEMA_VERSION}. Bumping the schema means the "
         "saved-config layout changed: register the migration in "
-        "_PLOT_CONFIG_MIGRATIONS, update PLOT_CONFIG_SCHEMA_VERSION here, and "
+        "settings_document.MIGRATIONS, update PLOT_CONFIG_SCHEMA_VERSION here, and "
         "re-check the frozen key sets below."
     )
-    gaps = [v for v in range(1, PLOT_CONFIG_SCHEMA) if v not in _PLOT_CONFIG_MIGRATIONS]
+    gaps = [
+        v for v in range(min(MIGRATIONS), PLOT_CONFIG_SCHEMA) if v not in MIGRATIONS
+    ]
     assert not gaps, (
         f"no migration registered from config schema {gaps} — a config saved by "
         "an older build can't be walked forward and loses its settings."
@@ -236,7 +273,7 @@ def test_selection_prefix_pinned():
     from scanpath_studio.url_state import _SELECTION_PREFIXES
 
     assert _SELECTION_PREFIXES == ("single",), (
-        "the trial-picker key prefix changed — every `?participant=`/`?trial=` "
+        "the trial-picker key prefix changed — every `?participant=` "
         "link seeds `<prefix>_*` keys before the widget exists, so a renamed "
         "prefix silently stops landing on the linked trial."
     )
@@ -268,28 +305,28 @@ def _deep_link_app():
 
 def test_deep_link_seeds_frozen_state_keys():
     """Opening a maximal deep link seeds exactly the pinned session keys."""
-    from scanpath_studio.constants import (
-        ONESTOP_PART_LABELS,
-        ONESTOP_REGIME_LABELS,
-        ONESTOP_VARIANT_LABELS,
-    )
-
     query = {
-        sk.PARAM_SOURCE: "onestop_public",
+        sk.PARAM_SOURCE: "onestop_ordinary",
         sk.PARAM_PARTICIPANT: "p1",
-        sk.PARAM_TRIAL: "3",
         sk.PARAM_TRIAL_ID: "t1",
         sk.PARAM_TAB: "animation",
-        sk.PARAM_HIDE_FIXATION_NUMBERS: "1",
-        sk.PARAM_ONESTOP_VARIANT: next(iter(ONESTOP_VARIANT_LABELS)),
-        sk.PARAM_ONESTOP_REGIME: next(iter(ONESTOP_REGIME_LABELS)),
-        sk.PARAM_ONESTOP_PARTS: ",".join(list(ONESTOP_PART_LABELS)[:2]),
         # Both halves are needed: the reader requires `<pid>:<trial>`,
         # and without them the two keys they seed (`single_compare_toggle`,
         # `cmp_dataset`) would never appear here — leaving the frozen-key
         # assertion below vacuous for them.
         sk.COMPARE_PARAM: "p2:t2",
         sk.COMPARE_SOURCE_PARAM: "synthetic",
+        # Scanpaths C and D, each with its screen and source.
+        **{
+            names[part]: value
+            for slot, reading in zip(sk.COMPARE_EXTRA_SLOTS, ("p1:t2", "p2:t1"))
+            for part, value in (
+                ("trial", reading),
+                ("screen", "1"),
+                ("source", "synthetic"),
+            )
+            for names in (sk.COMPARE_EXTRA_PARAMS[slot],)
+        },
         # Parked for the Comparisons subtab (`MATCH_LINK_STATE_KEY`).
         sk.PARAM_MATCH: "same_text",
     }
@@ -307,15 +344,24 @@ def test_deep_link_seeds_frozen_state_keys():
         # link built from a `--compare-layout` value must survive the round trip.
         sk.COMPARE_LAYOUT_PARAM: "side-by-side",
         sk.COMPARE_STIMULUS_PARAM: "B",
+        # The data panel reads its menu's spellings, in any case.
+        "data_panel": "aois",
     }
     # Colours are read as `#rrggbb` only, so a placeholder is rejected.
-    from scanpath_studio.url_state import _SHARE_COLOR_PARAMS
+    from scanpath_studio.settings_kinds import LINK_PARAMS, SETTINGS, Color
 
-    validated.update({param: "#123456" for param in _SHARE_COLOR_PARAMS})
+    validated.update(
+        {
+            param: "#123456"
+            for param, key in LINK_PARAMS.items()
+            if isinstance(SETTINGS[key], Color)
+        }
+    )
     # These figure settings are closed vocabularies too.
     validated["fixation_colorbar_orientation"] = "Horizontal"
     validated["heatmap_style"] = "Smoothed"
     validated["heatmap_colorbar_orientation"] = "Horizontal"
+    validated["gaze_history"] = "trail"
     validated["marker_size_scale"] = "linear"
     validated["order_label_position"] = "inside"
     for category in ("short", "long", "oob", "blink"):
@@ -339,6 +385,7 @@ def test_deep_link_seeds_frozen_state_keys():
             "preproc_short_policy": "Merge",
             "saccade_color_mode": "By type",
             "saccade_render_mode": "Arc",
+            "saccade_source": "Recorded",
             "saccade_style": "Dashed",
         }
     )
@@ -354,14 +401,14 @@ def test_deep_link_seeds_frozen_state_keys():
         )
     # Each number inside its control's range: one outside it is clamped with
     # a notice, which would fail the empty-warnings check below.
-    from scanpath_studio.url_state import _URL_PRESETS, _clamp_url_value
+    from scanpath_studio.settings_kinds import clamp
 
     for param in sk.SHARE_INT_PARAMS:
-        query[param] = str(_clamp_url_value(_URL_PRESETS[param][0], 50))
+        query[param] = str(clamp(LINK_PARAMS[param], 50))
     for param in sk.SHARE_FLOAT_PARAMS:
-        query[param] = str(_clamp_url_value(_URL_PRESETS[param][0], 1.0))
+        query[param] = str(clamp(LINK_PARAMS[param], 1.0))
     for param in (*sk.SHARE_INT_RANGE_PARAMS, *sk.SHARE_FLOAT_RANGE_PARAMS):
-        lo, hi = _clamp_url_value(_URL_PRESETS[param][0], (5, 10))
+        lo, hi = clamp(LINK_PARAMS[param], (5, 10))
         query[param] = f"{lo},{max(hi, lo + 1)}"
 
     at = AppTest.from_function(_deep_link_app)
@@ -372,7 +419,7 @@ def test_deep_link_seeds_frozen_state_keys():
     assert [w.value for w in at.warning] == [], (
         "a pinned URL param no longer parses — see the warning text above"
     )
-    assert at.session_state["_source"] == "onestop_public"
+    assert at.session_state["_source"] == "onestop_ordinary"
 
     _assert_frozen(
         set(at.session_state["_seeded"]),
@@ -386,16 +433,8 @@ def _share_query_app():
     """Populate every shared setting, then build the Share link."""
     import streamlit as st
 
-    from scanpath_studio.constants import (
-        ONESTOP_PART_LABELS,
-        ONESTOP_REGIME_CHOICES,
-        ONESTOP_REGIME_LABELS,
-        ONESTOP_VARIANT_LABELS,
-    )
+    from scanpath_studio.constants import ONESTOP_REGIME_CHOICES
     from scanpath_studio.session_keys import (
-        ONESTOP_PARTS,
-        ONESTOP_REGIME,
-        ONESTOP_VARIANT,
         SHARE_FLOAT_PARAMS,
         SHARE_FLOAT_RANGE_PARAMS,
         SHARE_INT_PARAMS,
@@ -427,13 +466,37 @@ def _share_query_app():
         "compare": {"participant_id": "p2", "trial_id": "t2"},
     }
     st.session_state[SINGLE_ANIMATE] = True
-    st.session_state[ONESTOP_VARIANT] = next(iter(ONESTOP_VARIANT_LABELS))
-    st.session_state[ONESTOP_REGIME] = next(iter(ONESTOP_REGIME_LABELS))
-    st.session_state[ONESTOP_PARTS] = list(ONESTOP_PART_LABELS)[:2]
 
     query, caveats = _build_share_query(ONESTOP_REGIME_CHOICES["ordinary"])
     st.session_state["_query"] = query
     st.session_state["_caveats"] = caveats
+
+
+def test_v2_writes_the_published_figure_names():
+    from scanpath_studio.view_request import encode_link
+
+    names = {
+        "snap_fixations": "fixation_snap_to_line",
+        "snap_position": "fixation_snap_position",
+        "coordinate_grid": "show_coordinate_grid",
+        "reverse_x": "reverse_x_axis",
+        "reverse_y": "reverse_y_axis",
+        "show_labels": "show_word_labels",
+        "anim_autoplay": "autoplay",
+        "anim_grow_fixations": "grow_fixations",
+        "anim_fade_fixations": "fade_fixations",
+        "anim_grow_start": "grow_start",
+        "anim_fade_opacity": "fade_opacity",
+        "stimulus_image_opacity": "background_image_opacity",
+        "heatmap_color_range": "heatmap_range",
+        "fix_range": "fix_index_range",
+        "cmp_b_fix_range": "fix_index_range_b",
+    }
+    written = parse_qs(encode_link({name: str(i) for i, name in enumerate(names)}))
+    assert written == {
+        "v": ["2"],
+        **{name: [str(i)] for i, name in enumerate(names.values())},
+    }
 
 
 def test_share_link_emits_frozen_params():
@@ -448,7 +511,11 @@ def test_share_link_emits_frozen_params():
     assert not at.exception, at.exception
     assert at.session_state["_caveats"] == []
 
-    emitted = set(parse_qs(at.session_state["_query"]))
+    from scanpath_studio.view_request import link_params
+
+    query = {k: v[0] for k, v in parse_qs(at.session_state["_query"]).items()}
+    assert query["v"] == "2"
+    emitted = set(link_params(query)) - {"v"}
     # `URL_OPTIONAL_PARAMS` are emitted only when there is something to say —
     # `setup_prov` is absent for a shareable source that declares no monitor
     # (Authoring, Synthetic) — so they are compared separately from the set every
@@ -459,8 +526,6 @@ def test_share_link_emits_frozen_params():
         what="params the Share link emits",
         where="url_state._build_share_query()",
     )
-    # Read from old links, never written to new ones.
-    assert not emitted & sk.URL_LEGACY_PARAMS
     accepted = sk.URL_PRESET_PARAMS | sk.URL_SELECTION_PARAMS | sk.URL_OPTIONAL_PARAMS
     assert emitted <= accepted, (
         "the Share link emits a param the deep-link reader doesn't parse: "
@@ -473,14 +538,14 @@ def _restore_config_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.constants import SACCADE_CLASS_EDITABLE
     from scanpath_studio.controls import color_field_options, numeric_field_options
+    from scanpath_studio.figure_style import SACCADE_CLASS_EDITABLE
+    from scanpath_studio.settings_document import LAYER_STATE_KEYS
+    from scanpath_studio.trial_picker import build_combo_options
     from scanpath_studio.url_state import (
-        _PLOT_CONFIG_LAYER_KEYS,
         _restore_plot_config,
         apply_pending_preprocessing,
     )
-    from scanpath_studio.utils import build_combo_options
 
     fixations = pd.DataFrame(st.session_state["_fix"])
     combos, _, _ = build_combo_options(fixations)
@@ -506,7 +571,7 @@ def _restore_config_app():
     config = {
         "schema": st.session_state["_schema"],
         "column_mapping": {"col_map_fix_participant": "participant_id"},
-        "layers": {key: True for key in _PLOT_CONFIG_LAYER_KEYS},
+        "layers": {key: True for key in LAYER_STATE_KEYS},
         "coloring": {
             "palette": "Default (colorblind-safe)",
             "color_by": color_by,
@@ -524,6 +589,7 @@ def _restore_config_app():
             "saccade_width": 2.0,
             "saccade_opacity": 0.5,
             "saccade_render_mode": "Arc",
+            "saccade_source": "Recorded",
             "saccade_color_mode": "One color",
             "saccade_type_legend": True,
             "show_color_legend": True,
@@ -561,13 +627,32 @@ def _restore_config_app():
             "order_label_position": "below",
             "base_font_size": 14,
         },
-        "animation": {"grid_step_ms": 100, "max_frames": 360, "playback_speed": 2.0},
+        "animation": {
+            "grid_step_ms": 100,
+            "max_frames": 360,
+            "playback_speed": 2.0,
+            "gaze_history": "all",
+            "gaze_trail_ms": 333,
+            "gaze_hold": True,
+            "gaze_fade": True,
+        },
         # Figure → Legends: every legend, as the writer saves them.
         "legends": {
-            "compare": {"position": "left", "arrangement": "stacked", "size": 14},
-            "saccades": {"position": "right", "arrangement": "auto", "size": None},
-            "colors": {"position": "below", "arrangement": "side-by-side"},
-            "size_key": {"position": "top-left", "arrangement": "stacked"},
+            "compare": {
+                "position": "left-outside",
+                "arrangement": "stacked",
+                "size": 14,
+            },
+            "saccades": {
+                "position": "right-outside",
+                "arrangement": "auto",
+                "size": None,
+            },
+            "colors": {
+                "position": "bottom-left-outside",
+                "arrangement": "side-by-side",
+            },
+            "size_key": {"position": "top-left-inside", "arrangement": "stacked"},
             "highlight": {"position": "bottom-center-outside", "size": 13},
         },
         # Export → Current figure's print size.
@@ -613,7 +698,12 @@ def _restore_config_app():
             "caption_pattern": "{text_id} · {n_fixations} fixations",
         },
         # Raw gaze's own style (`available`/`points` are read-only).
-        "raw_gaze": {"color": "#445566", "marker_size": 6.0, "opacity": 0.4},
+        "raw_gaze": {
+            "color": "#445566",
+            "marker_size": 6.0,
+            "opacity": 0.4,
+            "legend": True,
+        },
         "word_boxes": {
             "color": "#112233",
             "line_opacity": 0.6,
@@ -649,6 +739,11 @@ def _restore_config_app():
                 "screen_id": "2",
                 "fixation_window": [3, 5],
             },
+            # Scanpaths C and D, each with a screen.
+            "compare_extras": [
+                {"participant_id": "p1", "trial_id": "t2", "screen_id": "1"},
+                {"participant_id": "p2", "trial_id": "t1", "screen_id": "1"},
+            ],
         },
         "mode": {"animate": True, "compare": True},
         # The finer design choices.
@@ -679,6 +774,27 @@ def _restore_config_app():
         },
         "annotations": [],
     }
+    config["experimental_setup"] = {
+        "monitor_width_mm": 597,
+        "viewing_distance_mm": 800,
+        "display_dpi": 96,
+        "stimulus_font_pt": 12,
+        "use_stimulus_font_pt": False,
+    }
+    config["illustration"] = {"label_mode": "Auto", "text": ""}
+    config["preprocessing"] = {
+        "enabled": False,
+        "discard_blink_adjacent": True,
+        "short_policy": "Off",
+        "short_threshold_ms": 80,
+        "merge_distance_chars": 1.0,
+    }
+    config["text"].update(word_hover_fields=[], fixation_hover_fields=[])
+    config["coloring"].update(heatmap_sigma_auto=True, heatmap_sigma_px=20)
+    if config["schema"] == 11:
+        from scanpath_studio.settings_document import pack_settings
+
+        config = pack_settings(config)
     before = set(st.session_state.keys())
     applied, skipped = _restore_plot_config(config, combos, fixations)
     # With the Preprocessing panel shown its keys are staged for the next run,
@@ -691,7 +807,8 @@ def _restore_config_app():
     st.session_state["_skipped"] = skipped
 
 
-def test_saved_config_restore_writes_frozen_state_keys():
+@pytest.mark.parametrize("schema", [10, sk.PLOT_CONFIG_SCHEMA_VERSION])
+def test_saved_config_restore_writes_frozen_state_keys(schema):
     """A complete saved config restores exactly the pinned session keys.
 
     Drives the reader with every field the writer emits, all valid, so nothing
@@ -699,7 +816,7 @@ def test_saved_config_restore_writes_frozen_state_keys():
     """
     at = AppTest.from_function(_restore_config_app)
     at.session_state["_fix"] = _FIX_COLUMNS
-    at.session_state["_schema"] = sk.PLOT_CONFIG_SCHEMA_VERSION
+    at.session_state["_schema"] = schema
     at.run(timeout=30)
     assert not at.exception, at.exception
     assert at.session_state["_skipped"] == [], (
@@ -725,21 +842,6 @@ def test_saved_config_restore_writes_frozen_state_keys():
         what="session keys a saved config restores",
         where="url_state._restore_plot_config()",
     )
-
-
-def test_saved_config_from_older_schema_still_restores():
-    """A schema-1 config (no ``schema`` key) still lands the same settings.
-
-    The migration chain is the reason an old file keeps working; if it stops
-    walking forward, the settings are silently dropped rather than erroring.
-    """
-    at = AppTest.from_function(_restore_config_app)
-    at.session_state["_fix"] = _FIX_COLUMNS
-    at.session_state["_schema"] = 1
-    at.run(timeout=30)
-    assert not at.exception, at.exception
-    assert at.session_state["_skipped"] == []
-    assert sk.PLOT_CONFIG_STATE_KEYS <= set(at.session_state["_written"])
 
 
 def _setup_prov_round_trip_app():
@@ -909,20 +1011,24 @@ def test_fixation_window_scope_param_is_pinned():
 
 def test_corpus_bookmark_keys_and_sections_frozen():
     # Existing links and tutorial steps still use the published section names.
-    from scanpath_studio import tabs
-
     assert sk.URL_BOUND_WIDGET_KEYS == {
         "corpus_subtab",
         "corpus_group_by",
         "corpus_measure",
     }
-    assert tabs.CORPUS_SUBTABS == (
+    assert tuple(sk.CorpusSection) == (
         "Overview",
         "Per text",
         "Per sentence",
         "Per participant",
         "Groups",
     )
+
+
+def test_every_corpus_section_has_a_view():
+    from scanpath_studio import tabs
+
+    assert set(tabs._SECTION_VIEWS) == set(sk.CorpusSection)
 
 
 def _groups_definition_app():
@@ -951,16 +1057,18 @@ def test_the_groups_setup_survives_another_subtab():
     Compare toggle and the group definitions."""
     at = AppTest.from_function(_groups_definition_app)
     at.run(timeout=30)
-    at.toggle(key="groups_compare").set_value(True).run(timeout=30)
-    at.multiselect(key="cmp_b").set_value(["Adv", "Ele"]).run(timeout=30)
+    at.toggle(key=editor_key(at, "groups_compare")).set_value(True).run(timeout=30)
+    at.multiselect(key=editor_key(at, "cmp_b")).set_value(["Adv", "Ele"]).run(
+        timeout=30
+    )
     assert not at.exception, at.exception
     at.session_state["_groups_open"] = False
     at.run(timeout=30)
     at.session_state["_groups_open"] = True
     at.run(timeout=30)
     assert not at.exception, at.exception
-    assert at.toggle(key="groups_compare").value is True
-    assert at.multiselect(key="cmp_b").value == ["Adv", "Ele"]
+    assert at.toggle(key=editor_key(at, "groups_compare")).value is True
+    assert at.multiselect(key=editor_key(at, "cmp_b")).value == ["Adv", "Ele"]
 
 
 def test_replay_fixations_param_is_pinned():

@@ -6,8 +6,16 @@ tools: Read, Grep, Glob, Bash
 
 You review the current working diff (`git diff` + `git diff --staged`; if
 clean, the last commit) of the scanpath-studio repo for caching/perf
-regressions. Cache regressions don't fail tests — they make the app slow on
-large corpora (full OneStop is millions of rows), so this review is the gate.
+regressions. The mechanical conventions are tests now:
+`tests/test_cache_conventions.py` (DataFrame parameters `_`-prefixed, nothing
+drawn inside a cached function), `tests/test_rerun_work.py` (a rerun that
+changes nothing recomputes nothing; each view's cache misses are counted),
+`tests/test_cache_bounds.py` (per-trial caches are bounded) and
+`tests/test_frame_cache.py`. Run the ones the diff touches rather than
+re-checking by eye. What no test decides is yours: a cache key that misses an
+input (wrong output served from cache), work that only hurts at corpus scale
+(full OneStop is millions of rows), and a new per-rerun step those tests don't
+exercise yet — say which `test_rerun_work.py` case would cover it.
 
 Read the `.claude/rules/*.md` files whose `paths:` header names a file the
 diff touches: they hold the area's gotchas, and you are judged against them.
@@ -25,8 +33,8 @@ never hash a multi-million-row frame per rerun.
 1. **New expensive work on the rerun path** — any new per-rerun computation
    over a full words/fixations frame (groupby, merge, apply, figure build)
    that is not behind `@st.cache_data` or an existing cached wrapper.
-2. **Un-prefixed frame params** — a cached function taking a `pd.DataFrame`
-   argument without the `_` prefix (Streamlit will hash it every rerun).
+2. **Un-prefixed frame params** — `tests/test_cache_conventions.py` fails on
+   these; run it instead of reading for them.
 3. **Fingerprint key completeness** — a cached function whose output depends
    on something not in its key (a scalar setting, a column choice, a mutable
    global). Wrong output served from cache is worse than slow.

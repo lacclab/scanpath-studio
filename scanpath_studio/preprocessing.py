@@ -10,11 +10,14 @@ from __future__ import annotations
 import itertools
 import math
 from collections.abc import Mapping, Sequence
+from typing import Any
 
 import numpy as np
 import pandas as pd
+import plotly.graph_objects as go
 
-from .measures import materialize_runs
+from .constants import RECORDED_SACCADE_COLUMNS
+from .measures import RUN_COLUMNS, blank_untimed, materialize_runs
 from .multipart import SCREEN_ID, grouping_columns
 
 DEFAULT_PREPROCESSING = {
@@ -49,7 +52,7 @@ def add_text_direction(words: pd.DataFrame) -> pd.DataFrame:
         # than materialising the whole trial's joined text on every row and then
         # scanning it per row — that is quadratic in trial length, and on an
         # ordinary upload it would be the slowest step of the load.
-        # `dropna`: a frame that did not come through `normalize_words` can
+        # `dropna`: a frame that did not come through `data.normalize` can
         # still carry a missing word, and `" ".join` raises on the float.
         out["right_to_left"] = out.groupby(keys, sort=False)["text"].transform(
             lambda values: detect_right_to_left(" ".join(values.dropna().astype(str)))
@@ -172,7 +175,7 @@ def preprocess_fixations(
     fixations: pd.DataFrame,
     words: pd.DataFrame,
     *,
-    settings: Mapping | None = None,
+    settings: Mapping[str, Any] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Run the optional preprocessing stage and return ``(fixations, QA report)``.
 
@@ -292,8 +295,33 @@ def infer_sentence_ids(words: pd.DataFrame) -> pd.DataFrame:
     return pd.concat(pieces).sort_index()
 
 
-def sentence_measures(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.DataFrame:
-    """First-class per-sentence reading table derived from run structure."""
+def _runs_renumber_alike(fixations: pd.DataFrame) -> bool:
+    """Whether ``fixations`` carry `measures.materialize_runs`' numbering, and
+    it would number them again exactly as it did.
+
+    It walks each trial in time order and takes two fixations at one time in
+    the order the frame held them. A frame it numbered has been re-sorted
+    since, so a tie could fall the other way; with no tie, the time order is
+    the whole order and the numbering is the same."""
+    order = [
+        *grouping_columns(fixations),
+        *(["timestamp_ms"] if "timestamp_ms" in fixations else []),
+    ]
+    if not order or fixations.empty or not set(RUN_COLUMNS) <= set(fixations):
+        return False
+    return not fixations.duplicated(order).any()
+
+
+def sentence_measures(
+    words: pd.DataFrame, fixations: pd.DataFrame, *, runs_numbered: bool = False
+) -> pd.DataFrame:
+    """First-class per-sentence reading table derived from run structure.
+
+    ``runs_numbered``: ``fixations`` already carry `measures.materialize_runs`'
+    columns, as `measures.enrich_fixations` returns them, so they are not
+    numbered again unless numbering them again could come out differently
+    (`_runs_renumber_alike`).
+    """
     words = infer_sentence_ids(words)
     if words.empty:
         return pd.DataFrame()
@@ -303,7 +331,12 @@ def sentence_measures(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.DataFr
     # would put every off-text fixation in that word's sentence.
     join = words[[*word_keys, "sentence_id"]].dropna(subset=["word_id"])
     join = join.drop_duplicates()
-    fix = materialize_runs(fixations).merge(join, on=word_keys, how="left")
+    runs = (
+        fixations
+        if runs_numbered and _runs_renumber_alike(fixations)
+        else materialize_runs(fixations)
+    )
+    fix = runs.merge(join, on=word_keys, how="left")
     rows = []
     included = (
         ~fix["excluded"].fillna(False).astype(bool)
@@ -455,7 +488,22 @@ def sentence_measures(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.DataFr
                 ),
             }
         )
-    return pd.DataFrame(rows)
+    return blank_untimed(pd.DataFrame(rows), fixations, _SENTENCE_TIMES)
+
+
+#: The per-sentence columns that add up durations: missing on a reading
+#: whose fixations have none.
+_SENTENCE_TIMES = (
+    "total_dur",
+    "rate_wpm",
+    "firstpass_dur",
+    "gopast",
+    "gopast_sel",
+    "firstpass_forward_dur",
+    "firstpass_reread_dur",
+    "lookback_dur",
+    "lookfrom_dur",
+)
 
 
 def character_grid(words: pd.DataFrame) -> pd.DataFrame:
@@ -535,70 +583,9 @@ def character_grid(words: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def duration_mass_table(
-    words: pd.DataFrame,
-    fixations: pd.DataFrame,
-    *,
-    sigma_chars: float = 1.0,
-) -> pd.DataFrame:
-    """Distribute fixation duration over nearby character centres.
-
-    Each fixation contributes a Gaussian kernel whose weights sum to its
-    duration. The returned character table is therefore a reproducible support
-    surface and preserves total included dwell time.
-    """
-    chars = character_grid(words)
-    if chars.empty:
-        return chars.assign(duration_mass_ms=pd.Series(dtype=float))
-    out = chars.copy()
-    out["duration_mass_ms"] = 0.0
-    analysis = fixations
-    keys = grouping_columns(fixations)
-    if keys != grouping_columns(out):
-        raise ValueError(
-            "Screen ID is set in only one of the word and fixation tables; set "
-            "it in both or neither."
-        )
-    groups = (
-        analysis.groupby(keys, sort=False, dropna=False) if keys else [((), analysis)]
-    )
-    for identity, chunk in groups:
-        identity = identity if isinstance(identity, tuple) else (identity,)
-        support = out
-        for key, value in zip(keys, identity):
-            support = support[support[key] == value]
-        if support.empty:
-            continue
-        widths = pd.to_numeric(support["width"], errors="coerce").dropna()
-        sigma_px = max(float(widths.median()) * float(sigma_chars), 1e-6)
-        sx = support["center_x"].to_numpy(dtype=float)
-        sy = support["center_y"].to_numpy(dtype=float)
-        for fixation in chunk.itertuples():
-            x = pd.to_numeric(getattr(fixation, "x", np.nan), errors="coerce")
-            y = pd.to_numeric(getattr(fixation, "y", np.nan), errors="coerce")
-            duration = pd.to_numeric(
-                getattr(fixation, "duration_ms", np.nan), errors="coerce"
-            )
-            if pd.isna(x) or pd.isna(y) or pd.isna(duration) or duration <= 0:
-                continue
-            kernel = np.exp(
-                -((sx - float(x)) ** 2 + (sy - float(y)) ** 2) / (2 * sigma_px**2)
-            )
-            total = float(kernel.sum())
-            if total <= 0:
-                kernel[int(np.argmin((sx - float(x)) ** 2 + (sy - float(y)) ** 2))] = (
-                    1.0
-                )
-                total = 1.0
-            out.loc[support.index, "duration_mass_ms"] += (
-                kernel / total * float(duration)
-            )
-    return out
-
-
 def _word_letter_geometry(
     words: pd.DataFrame | None, keys: Sequence[str]
-) -> dict[tuple, tuple[float, float, float, bool]]:
+) -> dict[tuple[Any, ...], tuple[float, float, float, bool]]:
     """``(identity…, word_id) -> (x, glyph run, character advance, right_to_left)``.
 
     Built once per :func:`saccade_table` call so the per-saccade letter-position
@@ -624,7 +611,7 @@ def _word_letter_geometry(
     counts = word_char_counts(words) if has_text else None
     advances = word_char_advance(words, chars=counts) if has_text else None
     rtl = words.get("right_to_left", None)
-    geometry: dict[tuple, tuple[float, float, float, bool]] = {}
+    geometry: dict[tuple[Any, ...], tuple[float, float, float, bool]] = {}
     for position, word_id in enumerate(ids.to_numpy()):
         if pd.isna(word_id):
             continue
@@ -646,9 +633,9 @@ def _word_letter_geometry(
 
 
 def _letter_position_in_word(
-    event: dict,
-    geometry: dict[tuple, tuple[float, float, int, bool]],
-    identity: tuple,
+    event: dict[str, Any],
+    geometry: dict[tuple[Any, ...], tuple[float, float, int, bool]],
+    identity: tuple[Any, ...],
 ) -> float:
     """Which character of its word a fixation landed on, 1-based."""
     word_id = event.get("word_id")
@@ -730,11 +717,23 @@ def saccade_table(
     raw_gaze: pd.DataFrame | None = None,
     words: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
-    """Materialize one row per saccade with geometry and visual-angle units."""
+    """Materialize one row per saccade with geometry and visual-angle units.
+
+    Each row is the saccade between two consecutive fixations. When the
+    fixations carry the tracker's recorded saccade (`RECORDED_SACCADE_COLUMNS`,
+    ``next_saccade_amplitude_deg``), the row also holds the one recorded as
+    leaving its first fixation, each column renamed ``recorded_*`` (its start
+    and end points, duration, amplitude and peak velocity), beside the values
+    derived from the fixation pair."""
     from .data import TIMESTAMP_SYNTHESIZED, with_onset_provenance
 
     if fixations.empty:
         return pd.DataFrame()
+    recorded = {
+        column: column.replace("next_saccade_", "recorded_", 1)
+        for column in (*RECORDED_SACCADE_COLUMNS, "next_saccade_amplitude_deg")
+        if column in fixations.columns
+    }
     if pixels_per_degree is not None and not (
         np.isfinite(pixels_per_degree) and pixels_per_degree > 0
     ):
@@ -827,6 +826,8 @@ def saccade_table(
                         end, word_geometry, identity
                     ),
                 )
+                for column, name in recorded.items():
+                    row[name] = start.get(column)
                 if "eye" in start:
                     row["eye"] = start["eye"]
                 out.append(row)
@@ -903,3 +904,44 @@ def measure_sensitivity(
                 columns
             ].min(axis=1)
     return merged, correction_report
+
+
+def report_row(
+    report: pd.DataFrame | None, participant: str, trial: str
+) -> dict[str, object] | None:
+    """The selected reading’s pre-processing report."""
+    if not isinstance(report, pd.DataFrame) or report.empty:
+        return None
+    row = report[
+        (report["participant_id"].astype(str) == str(participant))
+        & (report["trial_id"].astype(str) == str(trial))
+    ]
+    return None if row.empty else row.iloc[0].to_dict()
+
+
+def annotate_report(fig: go.Figure, item: Mapping[str, object] | None) -> None:
+    """Stamp one trial's cleaning report on the figure and in its metadata on ``fig``."""
+    if item is None:
+        return
+    text = (
+        f"Preprocessing · {int(item.get('n_excluded', 0))}/"
+        f"{int(item.get('n_fixations_before', 0))} excluded "
+        f"({float(item.get('excluded_pct', 0)):.1%}) · "
+        f"{int(item.get('n_merged', 0))} merged"
+    )
+    fig.add_annotation(
+        x=0,
+        y=0,
+        xref="paper",
+        yref="paper",
+        xanchor="left",
+        yanchor="bottom",
+        text=text,
+        showarrow=False,
+        font=dict(size=10, color="#5f6368"),
+        bgcolor="rgba(255,255,255,0.82)",
+        borderpad=3,
+    )
+    metadata = dict(fig.layout.meta or {})
+    metadata["preprocessing"] = dict(item)
+    fig.update_layout(meta=metadata)

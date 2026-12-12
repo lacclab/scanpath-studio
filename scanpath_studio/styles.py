@@ -1,17 +1,47 @@
-"""CSS styles for the Scanpath Studio Streamlit app."""
+"""The Scanpath Studio app's look: its Streamlit theme and the CSS injected over it."""
 
 from __future__ import annotations
 
 from scanpath_studio.constants import (
-    PALETTES,
     SELECTOR_ROW_FLOOR_CAPS,
     SELECTOR_ROW_FLOORS_REM,
     SELECTOR_ROW_WRAP_REM,
     SELECTOR_SCREEN_FLOOR_REM,
     SELECTOR_SCREEN_PICKER_REM,
     SELECTOR_STEPS_FLOOR_REM,
-    palette_tile_key,
 )
+from scanpath_studio.figure_style import PALETTES, palette_tile_key
+
+# --- App theme -----------------------------------------------------------------
+# The branded look. Streamlit only auto-loads ``.streamlit/config.toml`` relative
+# to the *launch* directory, so ``streamlit run streamlit_app.py`` from ``app/``
+# (Streamlit Cloud) picks it up but ``python -m scanpath_studio`` from anywhere
+# else — or a ``pip``-installed console script, which never ships that file —
+# falls back to Streamlit's default red accent. ``cli.launch_app`` injects these
+# as ``--theme.*`` flags so every launch path renders the same theme regardless
+# of the working directory. Kept in sync with ``app/.streamlit/config.toml`` —
+# ``tests/test_theme.py`` asserts parity so the two can't drift.
+APP_THEME = {
+    "base": "light",
+    "primaryColor": "#1f77b4",
+    "backgroundColor": "#ffffff",
+    "secondaryBackgroundColor": "#f5f7fa",
+    "textColor": "#212529",
+    "font": "sans-serif",
+    # No built-in gap under the last element (Streamlit's default is ~10rem of
+    # empty scroll), through Streamlit's own setting. Its top counterpart,
+    # `paddingTop`, is measured from *below* the header, so it cannot express
+    # the tighter `padding-top` in `get_app_css` — that one is CSS.
+    "paddingBottom": "0",
+}
+# Dark-variant overrides ([theme.dark] in config.toml). Users switch via the ☰
+# menu → Settings → Appearance, or follow their OS.
+APP_THEME_DARK = {
+    "primaryColor": "#5aa9e6",
+    "backgroundColor": "#0e1117",
+    "secondaryBackgroundColor": "#1c2030",
+    "textColor": "#e8eaed",
+}
 
 
 def get_app_css() -> str:
@@ -41,13 +71,26 @@ def get_app_css() -> str:
            narrower `overflow-x: auto` and are unaffected by clipping here. */
         overflow-x: hidden;
     }
+    /* The page keeps its scrollbar's room even while it fits the window, so
+       a column is as wide when the page scrolls as when it doesn't. The
+       Scanpath view fits its figure to its column's width and the window's
+       height, which can end the page within a few pixels of the window's
+       bottom edge. Where a scrollbar takes room (Windows, Linux, a Mac set to
+       always show scroll bars), the scrollbar appearing would narrow the
+       column and shrink the figure until the page fit, which takes the
+       scrollbar away, widens the column and grows the figure back — every
+       frame, shaking the whole page. Overlay scrollbars take no room, so
+       this changes nothing where they are drawn. */
+    [data-testid="stMain"] {
+        scrollbar-gutter: stable;
+    }
     /* The page's side gutters. Streamlit's wide layout reserves ~5rem
        either side, which on this app is ~10rem of nothing beside the widest
        things it draws — the scanpath canvas plus its rail, the Corpus tables,
        the dataset table. Trimmed to a gutter that still keeps text off the
        window edge. `!important` because Streamlit's own padding rule carries
        higher specificity than a bare class selector. The bottom gap is the
-       theme's `paddingBottom` (constants.APP_THEME). */
+       theme's `paddingBottom` (`APP_THEME`, above). */
     .stMainBlockContainer {
         padding-top: 3rem;
         padding-left: 1.5rem !important;
@@ -117,8 +160,7 @@ def get_app_css() -> str:
 
     /* === The Data page, off-screen ===========================================
        The setup widgets — the loaders' directory input and ⬇ Download
-       button, the source options, the column-mapping selectboxes — *drive*
-       `prepare_data` on every rerun, and Streamlit drops the key of a widget
+       button — *drive* `prepare_data` on every rerun, and Streamlit drops the key of a widget
        that did not render. So `app.main` builds the page every run and switches
        only its key: visible under `data_setup_page`, hidden under this one.
 
@@ -136,7 +178,7 @@ def get_app_css() -> str:
         background: linear-gradient(105deg, var(--sps-accent-soft), transparent 75%);
     }
     .st-key-data_identity h3 { overflow-wrap: anywhere; }
-    .st-key-data_inspection_panel { margin-block: 0.65rem 0.35rem; }
+    [class*="st-key-_data_inspection_panel_"] { margin-block: 0.65rem 0.35rem; }
     .st-key-data_totals { margin-top: 0.35rem; }
     .st-key-data_averages, .st-key-data_recording_tables {
         margin-block-start: 0.9rem;
@@ -181,7 +223,7 @@ def get_app_css() -> str:
     .sps-ds-mobile-status { display: none; }
     @media (max-width: 640px) {
         .sps-ds-mobile-status { display: block; font-size: 0.8rem; }
-        .st-key-data_inspection_panel button { padding-inline: 0.45rem; }
+        [class*="st-key-_data_inspection_panel_"] button { padding-inline: 0.45rem; }
         .st-key-data_workspace [role="tablist"] { gap: 0; }
         .st-key-data_workspace [role="tab"] { padding-inline: 0.4rem; }
         .st-key-data_totals [data-testid="stMetric"] { padding: 0.65rem; }
@@ -326,6 +368,11 @@ def get_app_css() -> str:
         white-space: nowrap;
     }
     .sps-ds-gap { opacity: 0.6; font-size: 0.85rem; }
+    /* A blank count says why on hover: its word, not the whole cell, takes
+       the pointer, so a click beside it still opens the row. A touch screen
+       shows no hover title, so there a tap on it opens the row as well. */
+    .sps-ds-why { pointer-events: auto; cursor: help; }
+    @media (hover: none) { .sps-ds-why { pointer-events: none; cursor: auto; } }
     .sps-ds-status { white-space: nowrap; font-size: 0.9rem; }
     /* Header labels are sort buttons; keep them quiet and on one line. */
     .st-key-dsrow_head button {
@@ -388,9 +435,6 @@ def get_app_css() -> str:
         font-size: 0.86rem;
         line-height: 1.45;
     }
-    /* The dividers between the page's stages would otherwise do the
-       spacing job twice — a rule plus a margin either side of it. */
-    .st-key-data_setup_page hr { margin: 0.7rem 0; }
     .st-key-data_setup_page [data-testid="stExpander"] { margin-bottom: 0.35rem; }
 
     div[data-testid="stPopover"] button { border-radius: 999px; }
@@ -437,7 +481,7 @@ def get_app_css() -> str:
         content: "⇅";
         content: "⇅" / "";
     }
-    /* An icon-only *button* names itself with `constants.spoken`, an
+    /* An icon-only *button* names itself with `icons.spoken`, an
        `<em>` in its label clipped the same way, so the glyph or icon stays
        all that is drawn. No button label uses emphasis for anything else
        (`tests/test_popover_names.py`). */
@@ -613,11 +657,11 @@ def get_app_css() -> str:
     .st-key-tour_grp_plot { display: grid !important; grid-template-columns: minmax(0, 1fr); }
     .st-key-tour_grp_plot > :nth-child(-n + 2) { grid-area: 1 / 1; }
     .st-key-tour_grp_plot > :first-child { z-index: 3; }
-    /* A trial change's card (loading.trial_loading_script): drawn by the page
-       at the click, fixed over the figure on screen, fading in only after
-       loading.DELAY_S (its animation delay is set where it is drawn), and gone
-       on the new figure's first draw. The same size box and card as the
-       script's own, which it gives way to when one shows. */
+    /* A trial change's card (the page script trial_loading.js): drawn by
+       the page at the click, fixed over the figure on screen, fading in only
+       after loading.DELAY_S (its animation delay is set where it is drawn),
+       and gone on the new figure's first draw. The same size box and card as
+       the script's own, which it gives way to when one shows. */
     .sps-trial-loading {
         position: fixed; z-index: 4; pointer-events: none;
         display: grid; place-items: center;
@@ -675,7 +719,7 @@ def get_app_css() -> str:
            Streamlit does set `color-scheme` on `.stApp` to match the active
            theme, and `light-dark()` resolves against it — so this follows a
            theme switch instantly, without a rerun. The two colors are
-           `constants.APP_THEME` / `APP_THEME_DARK`'s backgroundColor, pinned
+           `APP_THEME` / `APP_THEME_DARK`'s backgroundColor, pinned
            by tests/test_theme.py. */
         --sps-page-bg: light-dark(#ffffff, #0e1117);
     }
@@ -994,6 +1038,12 @@ def get_app_css() -> str:
         overflow: hidden;
         text-overflow: ellipsis;
     }
+    /* The mode switch and reading pickers each have a keyed block around
+       one widget. The outer block already takes the usual 0.25rem margin. */
+    :is(.st-key-ui_mode_switch, .st-key-single_trial_id, .st-key-single_trial_pos,
+        .st-key-cmp_dataset, .st-key-single_compare_trial, .st-key-single_compare_pos,
+        .st-key-single_screen_id, .st-key-single_compare_screen_id)
+        > [data-testid="stElementContainer"]:only-child { margin-bottom: 0 !important; }
     /* The picker and rail-switch names are bold here, not as `**`
        in the label string: Streamlit reads a label verbatim as the widget's
        accessible name, so the markdown would be announced. */
@@ -1138,7 +1188,7 @@ def get_app_css() -> str:
        plot. They are built in three different functions across two modules
        (the Narrow-by/More row and the chip strip's Details/✏️ in tabs.py, the
        comparison picker's ◀ ▶ ⇅ in tabs.py, and the main trial picker's ◀ ▶ ⇅
-       in utils.py), each with its own `st.columns` and its own width unit, so
+       in trial_picker.py), each with its own `st.columns` and its own width unit, so
        left alone they render at different heights and in two different shapes —
        square icon buttons beside pill-shaped labeled ones.
        Rather than hand-tuning each call site, every trigger in the block goes in
@@ -1306,7 +1356,7 @@ def get_app_css() -> str:
         /* A trial row with a screen cell splits its actions: ◀ ▶ stay by the
            slider on a narrow track of their own, and the row's last track
            (`SELECTOR_SCREEN_TRACK`) holds the screen dropdown + ◀ ▶ followed by
-           ⇅ 🔎 ✏️ (`utils.row_tail`). Both tracks keep the same floor on A's
+           ⇅ 🔎 ✏️ (`trial_picker.row_tail`). Both tracks keep the same floor on A's
            row and B's, so the two rows line up. Later than the actions floor
            above, which they override. */
         [data-testid="stColumn"]:has(> [data-testid="stVerticalBlock"]
@@ -1333,7 +1383,7 @@ def get_app_css() -> str:
     [class*="_screen_cell"] {
         flex-wrap: nowrap !important;
     }
-    [class*="_screen_cell"] > [data-testid="stElementContainer"] {
+    [class*="_screen_cell"] > [data-testid="stLayoutWrapper"]:has(> [class*="_screen_id"]) {
         flex: 1 1 0 !important;
         width: auto !important;
         min-width: 0 !important;
@@ -1356,7 +1406,7 @@ def get_app_css() -> str:
         [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]
             > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
             > [class*="_row_tail"]) {
-            column-gap: 0.5rem !important;
+            column-gap: 0.25rem !important;
             justify-content: flex-end;
         }
         [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:has(
@@ -1370,7 +1420,7 @@ def get_app_css() -> str:
             min-width: 0 !important;
             max-width: 100%;
         }
-        [class*="_screen_cell"] > [class*="st-key-"][class*="_screen_id"] {
+        [class*="_screen_cell"] > [data-testid="stLayoutWrapper"]:has(> [class*="_screen_id"]) {
             display: none !important;
         }
         /* Without its dropdown the cell is only as wide as what it holds,
@@ -1437,7 +1487,7 @@ def get_app_css() -> str:
 
     /* The rail's `label | field` rows: the title sits in a column to the
        LEFT of its field rather than above it, which keeps a style panel within
-       a screen. The split itself is built in Python (controls._labeled, one
+       a screen. The split itself is built in Python (`fields.row`, one
        `st.columns` per row) precisely so it does not depend on Streamlit's own
        label DOM; all this rule set owns is how the title TEXT behaves inside the
        column we made for it.
@@ -1474,7 +1524,7 @@ def get_app_css() -> str:
     /* A row whose title carries help. The dotted underline is the only hint
        that there is something to hover: the `?` icon is folded into the title
        itself. */
-    /* A row's caption inside a titled group of rows (`controls._sub_row`):
+    /* A row's caption inside a titled group of rows (`controls.Form.sub`):
        the group's title leads the first row, and each row's own caption is
        quieter so the title still reads as the heading of the run. */
     .sps-fsub {
@@ -1577,10 +1627,10 @@ def get_app_css() -> str:
         to { opacity: 1; }
     }
     /* Above the title instead, where the box that clips it (a rail
-       popover, the page) has no room below: `app._FIELD_TIP_PLACEMENT_SCRIPT`
-       sets the class on hover. Opened below there, a popover's last rows would
-       make it scroll while the tip shows, and a scrollbar that takes room
-       shakes the whole popover. */
+       popover, the page) has no room below: the page script
+       `field_tip_placement.js` sets the class on hover. Opened below there,
+       a popover's last rows would make it scroll while the tip shows, and a
+       scrollbar that takes room shakes the whole popover. */
     .sps-fhelp.sps-tip-up::after {
         top: auto;
         bottom: calc(100% + 0.3rem);
@@ -1669,16 +1719,6 @@ def get_app_css() -> str:
         min-width: 0 !important;
         padding: 0 !important;
     }
-    /* Real breathing room around the footer's own divider, on both
-       sides: Streamlit's default `st.divider()` margin reads as barely more
-       than the mapping blocks' own tight `.sps-wiz-blockgap` hairline, which
-       undersells that this line is the boundary before the page's one commit,
-       not another block gap. */
-    [class*="st-key-wizard_footer_divider"] hr {
-        margin-top: 1.25rem !important;
-        margin-bottom: 1.5rem !important;
-    }
-
     /* The dataset name leads the wizard and names the whole thing, so it is set
        larger than an ordinary field rather than looking like the first of them.
        Its label is the part's own title, so the box gets the room under that
@@ -1877,32 +1917,6 @@ def get_app_css() -> str:
         height: 10px !important;
     }
 
-    /* The header wordmark. `st.logo`'s only sizing control is
-       small/medium/large, and even `large` leaves it small beside the nav, in a
-       link that carries its own padding. So the height is set here instead, and
-       the wrapper's spacing zeroed.
-
-       The PNG itself is cropped tight: CSS cannot reach a margin inside an
-       image. Sized in `rem` so it tracks the browser's text size rather than
-       pinning to one display. */
-    [data-testid="stLogo"] {
-        height: 2.75rem !important;
-        max-height: none !important;
-        width: auto !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        object-fit: contain;
-    }
-    [data-testid="stLogoLink"] {
-        margin: 0 !important;
-        padding: 0 !important;
-        display: inline-flex;
-        align-items: center;
-    }
-    /* The spacer Streamlit reserves beside the logo assumes the default height;
-       with a taller mark it leaves a gap the nav then starts after. */
-    [data-testid="stLogoSpacer"] { display: none !important; }
-
     /* The add-dataset screen's one permanent row: title, guide, docs
        link, cancel. It stays put while the page scrolls.
 
@@ -2065,7 +2079,7 @@ def get_app_css() -> str:
     /* See `mapping_menu_css()` below: the option list is widened only
        on the two mapping surfaces, so this global sheet leaves dropdowns alone. */
 
-    /* `constants.icon_html`: a Material Symbols glyph inside raw HTML,
+    /* `icons.icon_html`: a Material Symbols glyph inside raw HTML,
        where a `:material/…:` shortcode is inert. Same font Streamlit loads for
        its own icons; the span's text is the ligature (the icon's name). */
     .sps-icon {
@@ -2181,9 +2195,6 @@ def get_app_css() -> str:
     }
     .st-key-scanpath_rail div[data-testid="stVerticalBlock"] { gap: 0.3rem !important; }
     .st-key-scanpath_rail h5 { margin: 0.15rem 0 0.1rem; }
-    /* Section dividers default to 32px top+bottom margin — far too airy for the
-       narrow rail. Tighten them so the sections sit close together. */
-    .st-key-scanpath_rail hr { margin: 0.5rem 0 !important; }
     /* Layer names open their settings. Visibility has a separate, fixed-width
        switch so a long layer name can wrap without displacing it. */
     .st-key-plot_editor_tabs [role="tablist"] { gap: 0; }
@@ -2592,7 +2603,7 @@ def get_app_css() -> str:
         pointer-events: none;
     }
     /* …and it is shown only while *its own* trigger is under the
-       pointer or holds *keyboard* focus. Streamlit 1.64's trigger will not
+       pointer or holds *keyboard* focus. Streamlit's trigger will not
        close on pointer-leave while focus is inside it, clicking a button puts
        focus there, and it can leave several panels in the page at once (some
        stuck half-closed) — so every button or popover with `help=` that was
@@ -2604,7 +2615,7 @@ def get_app_css() -> str:
        should not.
        Two selectors, because CSS cannot relate a portalled panel to the
        trigger that owns it:
-       · once `app._TOOLTIP_OWNER_SCRIPT` is running (its flag on `<html>`),
+       · once the page script `tooltip_owner.js` is running (its flag on `<html>`),
          a panel shows only while marked `[data-sps-tooltip-owned]` — its own
          trigger (the element whose `aria-describedby` names it) is hovered or
          keyboard-focused. That is what stops a hover on one button reviving
@@ -2744,9 +2755,6 @@ def get_app_css() -> str:
         .st-key-scanpath_rail [data-testid="stWidgetLabel"] p { overflow-wrap: anywhere; }
         /* A figure that somehow can't scale down far enough scrolls rather than
            being squeezed out of true scale (the one guarantee that must hold). */
-        /* Match both iframe titles: "st.iframe", and "components.html" on
-           older Streamlit builds. */
-        [data-testid="stElementContainer"]:has(iframe[title*="components.html"]),
         [data-testid="stElementContainer"]:has(iframe[title*="st.iframe"]) {
             overflow-x: auto;
             /* Without this, overflow-x alone makes the y axis auto as well. */

@@ -96,6 +96,8 @@ ALGORITHMS = (
     "slice",
     "consensus",
 )
+#: The drift-correction picker's options: Off, then each algorithm by name.
+OPTIONS = ("Off", *(name.title() for name in ALGORITHMS))
 
 # Deterministic seed for the k-means based algorithms (cluster / split) so the
 # same trial always yields the same assignment across reruns.

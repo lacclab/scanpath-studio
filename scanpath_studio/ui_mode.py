@@ -10,9 +10,9 @@ that decide take plain mappings, so they need no Streamlit runtime.
 from __future__ import annotations
 
 from collections.abc import Mapping, MutableMapping
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from scanpath_studio.constants import ICONS
+from scanpath_studio.icons import ICONS
 from scanpath_studio.session_keys import (
     PARAM_MATCH,
     PARAM_UI,
@@ -125,7 +125,11 @@ def resolve_mode(param: object, cookie: object) -> str:
     return parse_mode(param) or parse_mode(cookie) or SIMPLE
 
 
-def seed_mode(session: MutableMapping, query_params: Mapping, cookies: Mapping) -> str:
+def seed_mode(
+    session: MutableMapping[Any, Any],
+    query_params: Mapping[str, Any],
+    cookies: Mapping[str, Any],
+) -> str:
     """Fix the session's mode on its first run and return it.
 
     A mode already in the session wins: the header switch writes it, and a
@@ -149,7 +153,10 @@ def seed_mode(session: MutableMapping, query_params: Mapping, cookies: Mapping) 
 
 
 def seed_simple_start(
-    session: MutableMapping, query_params: Mapping, *, restored: bool
+    session: MutableMapping[Any, Any],
+    query_params: Mapping[str, Any],
+    *,
+    restored: bool,
 ) -> None:
     """Open a fresh Essentials session on the playing replay.
 
@@ -203,9 +210,9 @@ def cookie_script(mode: str) -> str:
     )
 
 
-def has_link_params(query_params: Mapping) -> bool:
-    """Whether the URL carries anything besides ``?ui=``, i.e. is a deep link."""
-    return any(key != PARAM_UI for key in query_params)
+def has_link_params(query_params: Mapping[str, Any]) -> bool:
+    """Whether the URL asks to open a view, beyond its UI mode and wire version."""
+    return any(key not in (PARAM_UI, "v") for key in query_params)
 
 
 def mode_css(mode: str) -> str:
@@ -474,7 +481,8 @@ _SWITCH_FALLBACK_PX = 520
 
 #: The switch's stacking order: just above Streamlit's header (999990), whose
 #: bar it sits in and would otherwise swallow its clicks, and under the
-#: tour's card (`tour.GUIDE_Z_INDEX`) so a running tour is never covered by it.
+#: tour's card (z-index 999995, `tour._CARD_CSS`) so a running tour is never
+#: covered by it.
 #: Streamlit's popovers and modals (1000060 and up) stay above both.
 SWITCH_Z_INDEX = 999991
 
@@ -579,17 +587,18 @@ def render_switch(host: DeltaGenerator, *, visible: bool = True) -> None:
     import streamlit as st
 
     from scanpath_studio.html_embed import embed_html_iframe
+    from scanpath_studio.widget_model import edit_model
 
     st.session_state[SWITCH_KEY] = current_mode()
     box = host.container(key=SWITCH_BOX_KEY)
     box.html(switch_css(visible))
-    box.segmented_control(
+    edit_model(
+        box.container(key=SWITCH_KEY).segmented_control,
         "Interface",
         options=list(MODES),
         format_func=_LABELS.__getitem__,
         key=SWITCH_KEY,
         label_visibility="collapsed",
-        persist_state="session",
         on_change=_on_switch,
     )
     # Drawn every run, so the switch's box holds the same elements whether or

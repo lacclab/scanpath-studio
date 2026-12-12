@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import sys
 from collections import Counter
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -31,35 +32,58 @@ from streamlit.runtime.caching import cache_utils
 from streamlit.testing.v1 import AppTest
 
 import scanpath_studio.app  # noqa: F401 — every importer exists before the patch
-from scanpath_studio import aggregation, api, data, measures, plots, progress, tabs
+from scanpath_studio import (
+    aggregation,
+    api,
+    data,
+    measures,
+    persistence,
+    plots,
+    progress,
+    source_tables,
+    tabs,
+)
 from scanpath_studio import metadata as md
 from scanpath_studio.constants import (
     _VIEW_CORPUS,
     _VIEW_DATA,
     _VIEW_SCANPATH,
     DATA_INSPECTION_KEY,
+    DATASET_EDITOR_OPEN_KEY,
 )
-from scanpath_studio.controls import trial_metadata_filter_key
+from scanpath_studio.controls import metadata_filter_key
 from scanpath_studio.session_keys import CORPUS_SUBTAB
-from tests.conftest import APP_SCRIPT, pin_view
+from tests.conftest import APP_SCRIPT, editor_key, pin_data_view, pin_view
 
 #: The data work a rerun must not redo outside a cache.
 DATA_WORK = [
-    (data, "normalize_words"),
-    (data, "normalize_fixations"),
-    (data, "normalize_raw_gaze"),
+    (data, "normalize"),
     (data, "harmonize_frames"),
-    (data, "infer_word_schema"),
-    (data, "infer_fix_schema"),
+    # The auto-detected mappings, kept per table (`app._proposed_schema`): the
+    # Words one reads cells, not only the header.
+    (data, "propose_word_schema"),
+    (data, "propose_fix_schema"),
     (data, "filter_to_keys"),
     (data, "trial_keys"),
     (measures, "compute_per_word_measures"),
     (measures, "enrich_fixations"),
     (measures, "assign_fixations_to_words"),
     (aggregation, "corpus_overview"),
+    # The summary tables, each a pass over the pool.
+    (aggregation, "summary_inputs"),
+    (aggregation, "trial_summary_table"),
+    (aggregation, "reader_summary_table"),
+    # Per participant's views, each a pass over the pool for one reader.
+    (aggregation, "metric_over_time"),
+    (aggregation, "saccade_vs_duration"),
+    (aggregation, "progressive_regressive_counts"),
+    (aggregation, "landing_positions"),
     # The Comparisons subtab's options and matches, each a pass over the pool.
     (tabs, "_generation_column_options"),
     (tabs, "_collect_generations"),
+    # ✏️ Edit dataset's reads of a dataset's copy of its files, and its counts.
+    (source_tables, "read_kept_table"),
+    (tabs, "census_rows"),
 ]
 #: The figure builders: a plot setting may redraw, nothing else may.
 FIGURE_WORK = [
@@ -90,7 +114,7 @@ def _trial_halves():
     ids = sorted(_FIXATIONS["trial_id"].astype(str).unique())
     halves = ["x" if i % 2 else "y" for i in range(len(ids))]
     frame = pd.DataFrame({"trial_id": ids, "half": halves})
-    return md.build_trial_metadata(frame, "trial_id", source_name="trials.csv")
+    return md.Grain.TRIAL.build(frame, "trial_id", source_name="trials.csv")
 
 
 def _subtab(name: str) -> str:
@@ -120,8 +144,10 @@ VIEWS = {
     "scanpath · trial metadata filter": (
         _VIEW_SCANPATH,
         {md.TRIAL_SESSION_KEY: _trial_halves()},
-        {trial_metadata_filter_key("half"): ["x"]},
+        {metadata_filter_key("half", grain="trial"): ["x"]},
     ),
+    "scanpath · fixations panel": (_VIEW_SCANPATH, {"single_data_panel": "Fixations"}),
+    "scanpath · AOIs panel": (_VIEW_SCANPATH, {"single_data_panel": "AOIs"}),
     "replay": (_VIEW_SCANPATH, {"single_animate": True}),
     "compare": (_VIEW_SCANPATH, {"single_compare_toggle": True}),
     "compare · raw gaze": (
@@ -136,9 +162,46 @@ VIEWS = {
         },
         {"cmpfilter_favorites": True},
     ),
+    # B's samples are narrowed with its pool (`tabs._narrow_secondary`).
+    "compare · B filtered · raw gaze": (
+        _VIEW_SCANPATH,
+        {
+            "single_compare_toggle": True,
+            "global_show_raw_gaze": True,
+            "trial_annotations": {_READING: _STAR, _demo_reading(1): _STAR},
+        },
+        {"cmpfilter_participants": [_READING[0]], "cmpfilter_favorites": True},
+    ),
     **{
         f"corpus · {name}": (_VIEW_CORPUS, {CORPUS_SUBTAB: name})
         for name in ("Overview", "Per text", "Per participant", "Groups")
+    },
+    **{
+        f"corpus · Per participant · {name}": (
+            _VIEW_CORPUS,
+            {CORPUS_SUBTAB: "Per participant"},
+            {"prdr_view": name},
+        )
+        # The first view is the default "corpus · Per participant" draws.
+        for name in (view.name for view in tabs._READER_VIEWS[1:])
+    },
+    **{
+        f"corpus · Per text · {name}": (
+            _VIEW_CORPUS,
+            {CORPUS_SUBTAB: "Per text"},
+            {"ptext_view": name},
+        )
+        # The first view is the default "corpus · Per text" draws.
+        for name in (view.name for view in tabs._TEXT_VIEWS[1:])
+    },
+    **{
+        f"corpus · Groups · {name}": (
+            _VIEW_CORPUS,
+            {CORPUS_SUBTAB: "Groups"},
+            {"pgrp_view": name},
+        )
+        # The first view is the default "corpus · Groups" draws.
+        for name in (view.name for view in tabs._GROUP_VIEWS[1:])
     },
     **{
         f"data · {name}": (_VIEW_DATA, {DATA_INSPECTION_KEY: name})
@@ -226,9 +289,9 @@ def work(monkeypatch) -> Work:
 
     real_miss = cache_utils.CachedFunc._handle_cache_miss
 
-    def miss(self, cache, value_key, func_args, func_kwargs):
+    def miss(self, cache, value_key, func_args, func_kwargs, *rest):
         record(f"miss in {self._info.func.__qualname__}", func_args, func_kwargs)
-        return real_miss(self, cache, value_key, func_args, func_kwargs)
+        return real_miss(self, cache, value_key, func_args, func_kwargs, *rest)
 
     monkeypatch.setattr(cache_utils.CachedFunc, "_handle_cache_miss", miss)
 
@@ -261,10 +324,13 @@ def _drawn(view: str, state: dict, then: dict | None = None) -> AppTest:
         at.session_state[key] = value
     pin_view(at, view)
     at.run()
-    for key, value in (then or {}).items():
-        at.session_state[key] = value
-    at.run()
-    at.run()
+    if then:
+        # A filter key written to session state, not through its widget's
+        # callback, takes a second run to settle.
+        for key, value in then.items():
+            at.session_state[key] = value
+        at.run()
+        at.run()
     assert not at.exception, at.exception
     for key, value in (then or {}).items():
         assert at.session_state[key] == value, f"{key} did not hold"
@@ -285,6 +351,36 @@ def test_a_rerun_that_changes_nothing_does_no_work(view, work):
     assert not stopped, f"no longer redone on a rerun; drop from UNCACHED: {stopped}"
 
 
+@pytest.mark.timeout(300)
+def test_a_rerun_of_computed_per_text_rates_does_no_work(tmp_path, monkeypatch, work):
+    """Per text's rates measured from the fixations (a dataset with no flags,
+    the computed measures on) are measured once, not on every rerun."""
+    from scanpath_studio.constants import EXPERIMENTAL_ENV_VAR
+
+    monkeypatch.setenv(persistence.STATE_DIR_ENV_VAR, str(tmp_path / "cache"))
+    monkeypatch.setenv(persistence.PERSIST_ENV_VAR, "1")
+    monkeypatch.setenv(EXPERIMENTAL_ENV_VAR, "1")
+    words, fixations = (
+        frame[frame["part"].eq("Paragraph")].drop(columns=["part", "screen_index"])
+        for frame in data.read_sample_tables()
+    )
+    words = words.drop(
+        columns=[c for c in words.columns if "SKIP" in c or "REGRESSION" in c]
+    )
+    api.add_dataset("No flags", words, fixations)
+    at = _drawn(
+        _VIEW_CORPUS,
+        {CORPUS_SUBTAB: "Per text", "ptext_view": "Skip / regression rate"},
+    )
+    assert at.session_state["data_source_choice"] == "No flags"
+    assert "Computed from the fixations" in " ".join(c.value for c in at.caption)
+    work.reset()
+    at.run()
+    assert not at.exception, at.exception
+    redone = {name: n for name, n in work.items() if name != "drawing"}
+    assert not redone, f"a rerun with nothing changed redid: {redone}"
+
+
 #: The views a plot setting redraws: each builder, and the narrowed pools.
 REDRAWN = [
     "scanpath",
@@ -294,6 +390,7 @@ REDRAWN = [
     "scanpath · Comparisons",
     "scanpath · trial metadata filter",
     "compare · B filtered",
+    "compare · B filtered · raw gaze",
 ]
 
 
@@ -316,3 +413,189 @@ def test_a_plot_setting_only_redraws_the_figure(view, work):
     # The redraw is what puts a builder's own tables on the scale.
     assert work.keys() & {name for _module, name in FIGURE_WORK}, "nothing redrew"
     work.check_drawn_sizes()
+
+
+def _hashed_and_grouped(monkeypatch) -> dict[str, list[int]]:
+    """The rows of every frame hashed or whose reading keys are grouped from
+    now on, by the function that did it."""
+    sizes: dict[str, list[int]] = {}
+    for name in ("_compute_frame_fingerprint", "_group_key_codes"):
+        real = getattr(data, name)
+
+        def counted(frame, *args, _name=name, _real=real):
+            sizes.setdefault(_name, []).append(len(frame))
+            return _real(frame, *args)
+
+        monkeypatch.setattr(data, name, counted)
+    return sizes
+
+
+def _assert_nothing_large(sizes: dict[str, list[int]]) -> None:
+    large = {name: n for name, n in sizes.items() if max(n) > TRIAL_ROWS}
+    assert not large, f"a rerun hashed or grouped frames of these sizes: {large}"
+
+
+@pytest.mark.timeout(300)
+@pytest.mark.parametrize("view", VIEWS)
+def test_a_rerun_hashes_or_groups_no_frame_larger_than_a_trial(view, monkeypatch):
+    """A corpus-sized frame is keyed by where it came from (its loader, its
+    cache slot, the step that derived it), so a rerun neither hashes it nor
+    groups its reading keys again."""
+    at = _drawn(*VIEWS[view])
+    sizes = _hashed_and_grouped(monkeypatch)
+    at.run()
+    assert not at.exception, at.exception
+    _assert_nothing_large(sizes)
+
+
+def _edited_with_counts(monkeypatch, root: Path, *tables, x: str, **more) -> AppTest:
+    """The dataset ``study`` added from ``tables`` and ``more``
+    (`api.add_dataset`), as a restart restores it, and ✏️ Edit dataset open on
+    it with Fixations X changed to ``x`` and its counts shown."""
+    monkeypatch.setenv(persistence.STATE_DIR_ENV_VAR, str(root))
+    monkeypatch.setenv(persistence.PERSIST_ENV_VAR, "1")
+    api.add_dataset("study", *tables, **more)
+    session: dict = {}
+    assert persistence.restore_state(session, root)
+    monkeypatch.setenv(persistence.PERSIST_ENV_VAR, "0")
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
+    for key, value in session.items():
+        at.session_state[key] = value
+    at.session_state[DATASET_EDITOR_OPEN_KEY] = True
+    pin_data_view(at)
+    at.run()
+    at.selectbox(key=editor_key(at, "remap_study_fixations_x")).set_value(x).run()
+    at.button(key="remap_preview_census_study").click().run()
+    assert not at.exception, at.exception
+    assert tabs._PREVIEW_CENSUS_KEY in at.session_state
+    return at
+
+
+@pytest.fixture()
+def counted_edit(tmp_path, monkeypatch) -> AppTest:
+    """The demo added with a copy of its files, raw gaze included, and its
+    editor showing the counts of another Fixations X."""
+    samples = Path(api.__file__).parent / "sample_data"
+    return _edited_with_counts(
+        monkeypatch,
+        tmp_path / "cache",
+        samples / "ia.csv",
+        samples / "fixations.csv",
+        raw_gaze=samples / "raw_gaze.parquet",
+        x="CURRENT_FIX_Y",
+    )
+
+
+@pytest.mark.timeout(300)
+def test_a_rerun_of_the_editor_showing_counts_does_no_work(
+    counted_edit, work, monkeypatch
+):
+    """The editor of a dataset that kept its files, its counts shown, reruns
+    from what it read: no data work, and nothing corpus-sized hashed or
+    grouped."""
+    work.reset()
+    sizes = _hashed_and_grouped(monkeypatch)
+    counted_edit.run()
+    assert not counted_edit.exception, counted_edit.exception
+    assert not work, f"a rerun with nothing changed redid: {dict(work)}"
+    _assert_nothing_large(sizes)
+
+
+@pytest.mark.timeout(300)
+def test_counts_are_let_go_when_the_editor_leaves_the_page(counted_edit, monkeypatch):
+    """Away from the 🗂️ Data page the counts and what they read are dropped,
+    so coming back asks for them again; the reading keys of the mapping in
+    force are kept, so counting again does not make them again."""
+    from tests.test_remap import _held_conversions
+
+    pin_view(counted_edit, _VIEW_SCANPATH)
+    counted_edit.run()
+    assert not counted_edit.exception, counted_edit.exception
+    assert tabs._PREVIEW_CENSUS_KEY not in counted_edit.session_state
+    assert _held_conversions(counted_edit) == 0
+    pin_data_view(counted_edit)
+    counted_edit.run()
+    assert not counted_edit.exception, counted_edit.exception
+    keyed: list = []
+    monkeypatch.setattr(tabs, "reading_keys", lambda *a: keyed.append(a))
+    counted_edit.button(key="remap_preview_census_study").click().run()
+    assert not counted_edit.exception, counted_edit.exception
+    assert keyed == []
+
+
+def _cancelled(at: AppTest) -> AppTest:
+    """``at`` after ✕ Cancel on its changed editor, confirmed."""
+    at.button(key="dataset_editor_close").click().run()
+    at.button(key="dataset_editor_leave_confirm").click().run()
+    assert not at.exception, at.exception
+    return at
+
+
+@pytest.mark.timeout(300)
+def test_what_an_edit_made_from_the_copy_goes_when_it_ends(counted_edit):
+    """✕ Cancel ends the edit, and the reading keys of the mapping in force
+    and the screen estimated go with it: they are kept only for the edit's
+    return to the page."""
+    counted_edit.button(key="edit_study_setup_reestimate_btn").click().run()
+    assert not counted_edit.exception, counted_edit.exception
+    slots = (tabs._KEPT_KEYS_SLOT, tabs._KEPT_ESTIMATE_SLOT)
+    assert all(s in counted_edit.session_state[data._FRAME_CACHE_KEY] for s in slots)
+    held = _cancelled(counted_edit).session_state[data._FRAME_CACHE_KEY]
+    assert not any(slot in held for slot in slots)
+
+
+@pytest.mark.timeout(300)
+def test_the_counts_of_a_dataset_without_a_copy_stay_asked_for(tmp_path, monkeypatch):
+    """A dataset added from frames keeps no copy, and its counts come from its
+    stored frames: leaving the 🗂️ Data page keeps them asked for, until the
+    edit ends."""
+    at = _edited_with_counts(monkeypatch, tmp_path / "cache", _WORDS, _FIXATIONS, x="y")
+    pin_view(at, _VIEW_SCANPATH)
+    at.run()
+    pin_data_view(at)
+    at.run()
+    assert not at.exception, at.exception
+    assert tabs._PREVIEW_CENSUS_KEY in at.session_state
+    # The request names a mapping, not the dataset: it ends with the edit.
+    assert tabs._PREVIEW_CENSUS_KEY not in _cancelled(at).session_state
+
+
+def _restored_study(monkeypatch, root: Path) -> dict:
+    """The demo added as the dataset ``study`` (`api.add_dataset`), as the
+    next session restores it."""
+    samples = Path(api.__file__).parent / "sample_data"
+    monkeypatch.setenv(persistence.STATE_DIR_ENV_VAR, str(root))
+    monkeypatch.setenv(persistence.PERSIST_ENV_VAR, "1")
+    api.add_dataset("study", samples / "ia.csv", samples / "fixations.csv")
+    session: dict = {}
+    assert persistence.restore_state(session, root)
+    monkeypatch.setenv(persistence.PERSIST_ENV_VAR, "0")
+    return session
+
+
+@pytest.mark.timeout(300)
+@pytest.mark.parametrize("view", ["scanpath", "corpus · Overview", "data · Overview"])
+def test_a_restored_dataset_is_never_hashed(view, tmp_path, monkeypatch):
+    """A stored dataset's tables are named by the files they were read from:
+    neither its first run in a new session nor a rerun hashes them, or any
+    frame larger than a trial."""
+    session = _restored_study(monkeypatch, tmp_path / "cache")
+    stored = session["_datasets"]["study"]
+    tables = {id(stored[k]) for k in ("words", "fixations")}
+    hashed: dict[int, int] = {}
+    real = data._compute_frame_fingerprint
+
+    def counted(frame):
+        hashed[id(frame)] = len(frame)
+        return real(frame)
+
+    monkeypatch.setattr(data, "_compute_frame_fingerprint", counted)
+    page, state = VIEWS[view][:2]
+    at = _drawn(page, {**session, **state, "data_source_choice": "study"})
+    sizes = _hashed_and_grouped(monkeypatch)
+    at.run()
+    assert not at.exception, at.exception
+    assert at.session_state["_datasets"]["study"]["words"] is stored["words"]
+    assert not tables & set(hashed), "a restored table was hashed"
+    assert max(hashed.values(), default=0) <= TRIAL_ROWS, sorted(hashed.values())
+    _assert_nothing_large(sizes)

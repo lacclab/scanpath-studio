@@ -14,16 +14,15 @@ from urllib.parse import parse_qsl, urlsplit
 import pytest
 
 import scanpath_studio.api as sps
-from scanpath_studio import cli, code_snippet, persistence, script_link, url_state
+from scanpath_studio import cli, code_snippet, persistence, url_state, view_links
 from scanpath_studio.code_snippet import _comparable
+from scanpath_studio.figure_mode import Mode
 from tests.conftest import APP_SCRIPT
 from tests.test_render_every_option import NON_DEFAULT
 
 #: Every option a link carries, off its default.
 LINKED = {
-    key: value
-    for key, value in NON_DEFAULT.items()
-    if key in script_link.LINKED_OPTIONS
+    key: value for key, value in NON_DEFAULT.items() if key in view_links.LINKED_OPTIONS
 }
 
 
@@ -97,7 +96,7 @@ def test_the_app_draws_the_figure_the_options_describe(color_by_line, monkeypatc
     off_figure = {
         "line_spacing": state.get("global_line_spacing"),
         "scale_text_to_boxes": state.get("global_scale_text_to_boxes"),
-        "background_image_opacity": state.get("global_stimulus_image_opacity"),
+        "background_image_opacity": state.get("global_background_image_opacity"),
         "anim_grid_step_ms": viz["anim_grid_step_ms"],
         "anim_max_frames": viz["anim_max_frames"],
         "grow_fixations": viz["anim_grow_fixations"],
@@ -137,8 +136,7 @@ def test_a_link_and_share_write_the_same_view_alike(monkeypatch):
     }
     linked = _query(sps.app_link("D", "p1", "t1", **options))
     state = {
-        **script_link.options_state(options),
-        "global_marker_size_scale": "sqrt",
+        **view_links.options_state(options),
         "_share_selection": {"participant_id": "p1", "trial_id": "t1"},
     }
     monkeypatch.setattr(st, "session_state", state)
@@ -164,8 +162,6 @@ def test_an_option_a_link_cannot_carry_is_named():
     with pytest.raises(TypeError, match="title .*pattern"):
         sps.app_link("D", title="Pilot")
     # Values the app would read otherwise than `plot_scanpath` draws them.
-    with pytest.raises(ValueError, match="draws no saccades"):
-        sps.app_link("D", saccade_classes=[])
     with pytest.raises(ValueError, match="whole number"):
         sps.app_link(
             "D", fixation_flags={"short": {"mode": "Hide", "threshold_ms": 80.5}}
@@ -180,7 +176,7 @@ def test_a_replay_without_fixations_reopens_without_them(monkeypatch):
     assert query["replay_fixations"] == "0"
     _, _, state = _rail_figure(query, monkeypatch)
     assert state["single_animate"] is True
-    assert state["global_show_fix"] is False
+    assert state["global_show_fixations"] is False
 
 
 def test_ids_are_spelled_as_the_app_spells_them():
@@ -201,7 +197,7 @@ def test_none_keeps_the_app_s_own_value():
             saccade_style=None,
             highlight_column=None,
         )
-    ) == {"dataset": "D"}
+    ) == {"dataset": "D", "v": "2"}
     assert _query(sps.app_link("D", heatmap_metric=None))["heatmap_metric"] == "counts"
 
 
@@ -217,13 +213,14 @@ def test_the_link_names_the_dataset_reading_and_port():
     )
     assert url.startswith("http://localhost:8600/?")
     assert _query(url) == {
+        "v": "2",
         "dataset": "Pilot 3",
         "participant": "p 7",
         "trial_id": "t&12",
         "screen": "intro",
         "tab": "animation",
     }
-    assert _query(sps.app_link("Pilot 3")) == {"dataset": "Pilot 3"}
+    assert _query(sps.app_link("Pilot 3")) == {"dataset": "Pilot 3", "v": "2"}
 
 
 def test_the_link_opens_comparisons_on_a_match_field(capsys):
@@ -274,8 +271,8 @@ def test_a_match_view_needs_a_match_and_a_view(kwargs, message):
 def _render_flags(options: dict) -> list[str]:
     """The `render` flags the Share → Code snippet writes for ``options``."""
     defaults = sps.figure_options("static")
-    state = code_snippet.FigureState(
-        kind="static",
+    state = code_snippet.ViewRequest(
+        mode=Mode.STATIC,
         settings={**defaults, **options},
         participant="p",
         trial="t",
@@ -307,11 +304,15 @@ def test_open_takes_render_s_figure_flags_as_they_are(capsys):
     # The options the snippet writes a flag for: the rest style a layer that
     # is off, or belong to the replay.
     written = code_snippet.figure_kwargs(
-        {**sps.figure_options("static"), **options}, "static"
+        {**sps.figure_options("static"), **options}, Mode.STATIC
     )
     assert set(options) - set(written) <= {
         "anim_grid_step_ms",
         "anim_max_frames",
+        "gaze_history",
+        "gaze_trail_ms",
+        "gaze_hold",
+        "gaze_fade",
         "grow_fixations",
         "fade_fixations",
         "grow_start",
@@ -328,6 +329,12 @@ def test_open_takes_render_s_figure_flags_as_they_are(capsys):
         "50",
         "--anim-max-frames",
         "200",
+        "--gaze-history",
+        "trail",
+        "--gaze-trail-ms",
+        "300",
+        "--gaze-hold",
+        "--gaze-fade",
         "--grow-fixations",
         "--fade-fixations",
         "--grow-start",
@@ -347,6 +354,10 @@ def test_open_takes_render_s_figure_flags_as_they_are(capsys):
             **written,
             anim_grid_step_ms=50.0,
             anim_max_frames=200,
+            gaze_history="trail",
+            gaze_trail_ms=300,
+            gaze_hold=True,
+            gaze_fade=True,
             grow_fixations=True,
             fade_fixations=True,
             grow_start=0.4,
@@ -429,7 +440,7 @@ def test_open_starts_the_app_when_none_is_running(monkeypatch):
     monkeypatch.setattr("threading.Thread", _Inline)
     cli.main(["open", "D", "--port", "8600"])
     assert started == [["--server.port=8600", "--server.headless=true"]]
-    assert waiting == [("http://localhost:8600/?dataset=D", 8600)]
+    assert waiting == [("http://localhost:8600/?dataset=D&v=2", 8600)]
 
 
 # ---------------------------------------------------------------------------
@@ -479,7 +490,7 @@ def test_an_added_dataset_opens_on_the_linked_reading(cache_dir):
 def test_a_dataset_not_saved_here_is_named_alone(cache_dir):
     """Nothing saved under the name: the link names it, and the app says it is
     missing when it opens the link."""
-    assert _query(sps.app_link("Elsewhere")) == {"dataset": "Elsewhere"}
+    assert _query(sps.app_link("Elsewhere")) == {"dataset": "Elsewhere", "v": "2"}
 
 
 def test_a_saved_dataset_is_named_as_its_list_shows_it(cache_dir):
@@ -487,7 +498,7 @@ def test_a_saved_dataset_is_named_as_its_list_shows_it(cache_dir):
     sps.add_dataset("Pilot 3", words, fixations)
     query = _query(sps.app_link("pilot 3"))
     assert query["dataset"] == "Pilot 3"
-    assert set(query) == {"dataset", "dataset_id", "dataset_digest"}
+    assert set(query) == {"dataset", "dataset_id", "dataset_digest", "v"}
 
 
 @pytest.mark.parametrize(
@@ -508,15 +519,13 @@ def test_a_dataset_the_app_ships_is_named_as_share_names_it(name, expected):
     """The app reads ``?dataset=`` as one someone added, so the demo and the
     public corpora travel as ``?source=``, as 🔗 Share writes them. A name is
     the one the list shows: a public corpus's short name."""
-    assert _query(sps.app_link(name)) == expected
+    assert _query(sps.app_link(name)) == {**expected, "v": "2"}
 
 
 def test_a_renamed_dataset_the_app_ships_is_found_by_its_new_name():
     renamed = {"Bundled demo": "Wolf pilot"}
-    assert script_link.builtin_source_params("wolf PILOT", renamed) == {
-        "source": "demo"
-    }
-    assert script_link.builtin_source_params("Wolf pilot") is None
+    assert view_links.builtin_source_params("wolf PILOT", renamed) == {"source": "demo"}
+    assert view_links.builtin_source_params("Wolf pilot") is None
 
 
 def test_the_saved_names_reach_the_link(cache_dir):
@@ -534,7 +543,7 @@ def test_the_saved_names_reach_the_link(cache_dir):
     manifest_path.write_text(json.dumps(manifest))
 
     assert persistence.stored_dataset_aliases() == {"Bundled demo": "Wolf pilot"}
-    assert _query(sps.app_link("Wolf pilot")) == {"source": "demo"}
+    assert _query(sps.app_link("Wolf pilot")) == {"source": "demo", "v": "2"}
 
 
 @pytest.mark.parametrize("kind", ["static", "comparison"])
@@ -543,7 +552,14 @@ def test_every_figure_option_is_linked_or_named_unlinkable(kind):
     refuse it as unknown, though `figure_options` lists it."""
     missing = (
         set(sps.figure_options(kind))
-        - script_link.LINKED_OPTIONS
-        - set(script_link.UNLINKABLE_OPTIONS)
+        - view_links.LINKED_OPTIONS
+        - set(view_links.UNLINKABLE_OPTIONS)
     )
     assert not missing, sorted(missing)
+
+
+def test_link_can_hide_every_saccade_type(monkeypatch):
+    figure, _, _ = _rail_figure(
+        _query(sps.app_link("D", saccade_classes=[])), monkeypatch
+    )
+    assert list(figure["saccade_classes"]) == []

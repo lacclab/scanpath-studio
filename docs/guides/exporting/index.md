@@ -30,7 +30,7 @@ Open **Scanpath → Export → Prepare figure for export**. The preview shows th
 - For a replay, **Replay clip** lets you choose the interval, speed and poster frame. **Prepare MP4 and poster** produces a ZIP with the clip, poster and editable file. Rendering PDF or video in the app requires Chromium on the server.
 - When a journal specifies dimensions, open **Print settings** to set the width, resolution or minimum text size. In Full mode on the Scanpath View, **Use this size for batch export** prints each bundle figure at the prepared artwork’s width and resolution; the crop, labels and caption stay with the prepared figure.
 
-Under **Save or open**, save a copy on this device or download an editable file for a coauthor. The file includes the plotted data, tooltip fields and embedded images. Open it here, under **Data Management → Saved work → Saved figures**, or via **Share → Settings file**. A Share link opens the editor on the source view. An editable file also restores your crop, labels and caption. Older files containing several figures open with their saved layout.
+Under **Save or open**, save a copy on this device or download an editable file for a coauthor. The file includes the plotted data, tooltip fields and embedded images. Open it here, under **Data Management → Saved work → Saved figures**, or via **Share → Settings file**. A Share link opens the editor on the source view. An editable file also restores your crop, labels and caption. A file that holds several figures opens with its saved layout.
 
 ## Reproduce a coauthor's results
 
@@ -70,7 +70,7 @@ To add a visible credit to the figure, use **Figure** → **Title & labels** →
 A link can find an imported dataset on the same computer after you rename it.
 On another computer, import the sender’s data under the name in the link.
 The link checks that the recording tables match, including those for a second
-imported dataset in a comparison. Older links can open without checking the tables.
+imported dataset in a comparison. A link that carries no table check opens without one.
 [All controls → Under the plot](../scanpath-visualization/controls.md#under-the-plot)
 says what the recipient needs.
 
@@ -115,7 +115,9 @@ the working directory to the extracted bundle and run `source("read_csv.R")`
 with the jsonlite package installed. The example preserves reader IDs such as
 `01` and `1` as text. A blank measurement becomes `NA` and zero stays zero.
 
-For a scripted batch, loop over the trial list.
+From a script, [`export_bundle`](../../api.md#export-bundles) writes the same
+bundle, and from the command line [`scanpath-studio export`](../../cli.md#export)
+does. To save figures one at a time instead, loop over the trial list.
 
 ??? example "Python: one HTML figure per trial"
 
@@ -140,31 +142,30 @@ For a scripted batch, loop over the trial list.
 ## Replay export { #replays-as-gif-or-mp4 }
 
 With :material/movie: **Animation** selected, **Export** → **Current figure** saves the
-replay as HTML, GIF or MP4. In a saved HTML replay, **Previous fixation** and
-**Next fixation** move to individual onsets and show the fixation’s duration and
-assigned word when available. The time slider scrubs through the whole reading.
-Each frame of a GIF or MP4 shows the state reached at that frame’s start, and the
-last frame shows the complete scanpath. With a low frame cap, a fixation that
-begins between two frames first shows in the later one.
+replay as HTML, GIF or MP4. HTML preserves the player, including sample and fixation stepping. Choose the step source beside the arrows to inspect a gaze sample’s coordinates and recorded timestamp, a tracking-loss row, or a fixation’s duration and assigned word.
 
-The CLI’s `render --animate` saves interactive HTML. For a GIF or MP4 in Python:
+GIF and MP4 capture the gaze display selected in Playback settings. A frame contains the current point, the chosen trail, or all samples reached by its recording time. A frame cap can skip short-lived positions between frames. **Sampled preview** affects only interactive drawing. Movies use every visible sample at each exported time, and a saved HTML replay opens at full detail. The raw gaze table in a bundle retains the recorded rows, including tracking loss.
+
+From Python, `save_figure` writes a replay to a `.gif` or `.mp4` path; from the
+CLI, `render --animate -o replay.mp4` does. Both take the app's **Resolution**
+as `scale` / `--scale` (1, the on-screen size, by default) and its **Frame cap**
+as `frame_cap` / `--frame-cap`. The app caps a replay longer than 250 frames
+at 250 unless you untick it; Python and the CLI render every frame unless given a
+cap, so pass `frame_cap=250` for the app's file.
 
 ??? example "Python: save a GIF or MP4"
 
     ```python
-    from pathlib import Path
-
     import scanpath_studio as sps
-    from scanpath_studio.animation_export import export_animation
 
     words, fixations = sps.load_sample_data()
     replay = sps.animate_scanpath(
         words, fixations, "l37_273", "l37_273_2_1_1_Ele", screen="Paragraph"
     )
-    Path("replay.mp4").write_bytes(export_animation(replay, fmt="mp4"))
+    sps.save_figure(replay, "replay.mp4")
     ```
 
-    Use `fmt="gif"` and a `.gif` filename for GIF output.
+    Use a `.gif` filename for GIF output.
 
 [Export setup and troubleshooting](../../faq.md#export-fails) ·
 [Python save options](../../api.md#save) · [CLI options](../../cli.md#common-tasks)
@@ -178,5 +179,5 @@ Use the Fixations or Heatmap controls to choose your own limits.
 
 **Prepare manuscript SVG** provides the lettered vector panels at that
 physical width. **Save panel settings** preserves their order, styles, width
-and selected limits. Open the settings file in **Share → File**, replace
+and selected limits. Open the settings file in **Share → Settings file**, replace
 one reading and prepare the revised SVG.

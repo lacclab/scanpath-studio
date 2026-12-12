@@ -18,13 +18,13 @@ from scanpath_studio.controls import (
     _default_box_format,
     numeric_field_options,
 )
-from scanpath_studio.export import ExportOptions, bulk_export
+from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
 from scanpath_studio.plots import make_scanpath_figure, split_scanpath_layers
 from scanpath_studio.synthetic import (
     example_import_tables,
     make_multipart_synthetic_data,
 )
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_key
 
 
 def _trace(figure, name):
@@ -164,13 +164,13 @@ def test_fixations_say_why_they_grey_on_axes_they_lack():
     """Fixations carry no pupil area: the switch greys with the reason, and its
     menu gives the same one rather than asking to turn the layer on."""
     at = AppTest.from_file(APP_SCRIPT, default_timeout=60).run()
-    at.toggle(key="single_animate").set_value(False).run()
+    at.toggle(key=editor_key(at, "single_animate")).set_value(False).run()
     at.selectbox(key="_plot_axis_preset").set_value(
         "Pupil area over recorded time"
     ).run()
     assert not at.exception
     reason = "Both axes must be fields available in the fixations."
-    switch = at.toggle(key="global_show_fix")
+    switch = at.toggle(key=editor_key(at, "global_show_fixations"))
     assert switch.disabled
     assert switch.help == reason
     menu = next(p for p in at.get("popover") if p.key == "plot_menu_fix")
@@ -185,7 +185,7 @@ def test_fixation_index_by_word_number_preset():
     from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
 
     at = AppTest.from_file(APP_SCRIPT, default_timeout=60).run()
-    at.toggle(key="single_animate").set_value(False).run()
+    at.toggle(key=editor_key(at, "single_animate")).set_value(False).run()
     at.selectbox(key="_plot_axis_preset").set_value(
         "Fixation index by word number"
     ).run()
@@ -198,7 +198,7 @@ def test_fixation_index_by_word_number_preset():
     assert (settings["x_field"], settings["y_field"]) == ("word_id", "order_in_trial")
 
     # The first fixation can sit at the top: the vertical axis runs reversed.
-    reverse = at.checkbox(key="global_reverse_y_axis")
+    reverse = at.checkbox(key=editor_key(at, "global_reverse_y_axis"))
     assert not reverse.disabled
     reverse.check().run()
     assert not at.exception
@@ -206,7 +206,7 @@ def test_fixation_index_by_word_number_preset():
 
     # The screen view keeps the stimulus as shown, so the switch greys there.
     at.selectbox(key="_plot_axis_preset").set_value("Screen X and Y").run()
-    assert at.checkbox(key="global_reverse_y_axis").disabled
+    assert at.checkbox(key=editor_key(at, "global_reverse_y_axis")).disabled
 
 
 def test_gaze_over_time_keeps_its_small_onset_markers_in_compare():
@@ -216,15 +216,15 @@ def test_gaze_over_time_keeps_its_small_onset_markers_in_compare():
 
     def sizes():
         figure = at.session_state[SNIPPET_STATE_KEY]
-        assert figure.kind == "comparison"
+        assert figure.mode.builder == "comparison"
         return [
             tuple(figure.settings[style]["marker_size_range"])
             for style in ("style_a", "style_b")
         ]
 
     at = AppTest.from_file(APP_SCRIPT, default_timeout=60).run()
-    at.toggle(key="single_animate").set_value(False).run()
-    at.toggle(key="single_compare_toggle").set_value(True).run()
+    at.toggle(key=editor_key(at, "single_animate")).set_value(False).run()
+    at.toggle(key=editor_key(at, "single_compare_toggle")).set_value(True).run()
     at.button(key="viz_view_gaze_over_time").click().run()
     assert not at.exception
     assert sizes() == [(4, 4), (4, 4)]
@@ -403,17 +403,19 @@ def test_chart_layer_exports_share_extents_and_keep_chart_fields_out_of_csv():
         screens=("question",),
     )
     payload, _ = bulk_export(
-        api.list_trials(w, f),
-        w,
-        f,
-        canvas_width=800,
-        canvas_height=600,
-        base_font_size=16,
-        font_family="Arial",
-        x_field=chart_axes.ELAPSED,
-        y_field="y",
-        settings={},
-        options=options,
+        ExportRequest(
+            api.list_trials(w, f),
+            w,
+            f,
+            canvas_width=800,
+            canvas_height=600,
+            base_font_size=16,
+            font_family="Arial",
+            x_field=chart_axes.ELAPSED,
+            y_field="y",
+            settings={},
+        ),
+        options,
     )
     with zipfile.ZipFile(io.BytesIO(payload)) as bundle:
         csv = next(path for path in bundle.namelist() if path.endswith("fixations.csv"))
@@ -503,13 +505,13 @@ def test_mode_round_trip_keeps_export_scope_and_artifacts():
     at = AppTest.from_file(APP_SCRIPT, default_timeout=60).run()
     at.session_state["single_subtab"] = SUBTAB_EXPORT
     at.run()
-    at.radio(key="bulk_export_scope").set_value("This trial")
-    at.pills(key="bulk_export_figfmts").set_value(["HTML"])
-    at.pills(key="bulk_export_tabular").set_value(["Fixations"])
+    at.radio(key=editor_key(at, "bulk_export_scope")).set_value("This trial")
+    at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value(["HTML"])
+    at.pills(key=editor_key(at, "bulk_export_tabular")).set_value(["Fixations"])
     at.run()
-    at.toggle(key="bulk_export_combine").set_value(True).run()
+    at.toggle(key=editor_key(at, "bulk_export_combine")).set_value(True).run()
     for mode in ("essentials", "full"):
-        at.segmented_control(key="ui_mode_switch").set_value(mode).run()
+        at.segmented_control(key=editor_key(at, "ui_mode_switch")).set_value(mode).run()
         assert not at.exception
         assert at.session_state["bulk_export_scope"] == "This trial"
         assert at.session_state["bulk_export_figfmts"] == ["HTML"]
@@ -518,17 +520,19 @@ def test_mode_round_trip_keeps_export_scope_and_artifacts():
 
 
 def test_time_view_replay_and_custom_restore():
-    at = AppTest.from_file(APP_SCRIPT, default_timeout=60).run()
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
+    at.session_state["plot_menu_fix"] = True
+    at.run()
     at.button(key="viz_view_custom").click().run()
     assert at.button(key="viz_view_custom").proto.type == "primary"
-    at.checkbox(key="global_show_order").check().run()
+    at.checkbox(key=editor_key(at, "global_show_order")).check().run()
     initial_palette = at.session_state["global_palette"]
     at.button(key="viz_view_gaze_over_time").click().run()
     assert tuple(at.session_state["global_marker_size_range"]) == (4, 4)
     at.button(key="viz_palette_high_contrast").click().run()
     for mode, animate in (("essentials", True), ("full", False)):
-        at.segmented_control(key="ui_mode_switch").set_value(mode).run()
-        at.toggle(key="single_animate").set_value(animate).run()
+        at.segmented_control(key=editor_key(at, "ui_mode_switch")).set_value(mode).run()
+        at.toggle(key=editor_key(at, "single_animate")).set_value(animate).run()
         assert not at.exception
         assert at.button(key="viz_view_gaze_over_time").proto.type == "primary"
         assert (
@@ -536,7 +540,7 @@ def test_time_view_replay_and_custom_restore():
             at.session_state["global_y_field"],
         ) == chart_axes.GAZE_OVER_TIME
     at.button(key="viz_view_custom").click().run()
-    assert at.checkbox(key="global_show_order").value
+    assert at.checkbox(key=editor_key(at, "global_show_order")).value
     assert at.session_state["global_palette"] == initial_palette
     assert at.session_state["global_x_field"] == "x"
     assert at.session_state["global_y_field"] == "y"
@@ -578,12 +582,12 @@ def test_time_view_falls_back_to_screen_axes_on_a_dataset_without_onsets():
 def test_choosing_scanpath_in_compare_replaces_the_underlying_time_chart():
     at = AppTest.from_file(APP_SCRIPT, default_timeout=60).run()
     at.button(key="viz_view_gaze_over_time").click().run()
-    at.toggle(key="single_compare_toggle").set_value(True).run()
+    at.toggle(key=editor_key(at, "single_compare_toggle")).set_value(True).run()
     assert not at.button(key="viz_view_gaze_over_time").disabled
     assert at.button(key="viz_view_gaze_over_time").proto.type == "primary"
     at.button(key="viz_view_scanpath").click().run()
-    assert at.toggle(key="single_compare_toggle").value
-    at.toggle(key="single_compare_toggle").set_value(False).run()
+    assert at.toggle(key=editor_key(at, "single_compare_toggle")).value
+    at.toggle(key=editor_key(at, "single_compare_toggle")).set_value(False).run()
     assert at.button(key="viz_view_scanpath").proto.type == "primary"
     assert (at.session_state["global_x_field"], at.session_state["global_y_field"]) == (
         "x",
@@ -614,14 +618,14 @@ def test_time_shortcuts_follow_the_clock_of_the_selected_reading():
     at.session_state["data_source_choice"] = "Mixed"
     at.run()
     at.button(key="viz_view_gaze_over_time").click().run()
-    at.selectbox(key="single_trial_id").set_value("untimed").run()
+    at.selectbox(key=editor_key(at, "single_trial_id")).set_value("untimed").run()
     assert not at.exception
     assert at.button(key="viz_view_gaze_over_time").disabled
     assert (
         "Horizontal position over time"
         not in at.selectbox(key="_plot_axis_preset").options
     )
-    at.selectbox(key="single_trial_id").set_value("recorded").run()
+    at.selectbox(key=editor_key(at, "single_trial_id")).set_value("recorded").run()
     assert at.button(key="viz_view_gaze_over_time").proto.type == "primary"
     assert (
         at.selectbox(key="_plot_axis_preset").value == "Horizontal position over time"
@@ -637,19 +641,23 @@ def test_axis_preset_and_compare_survive_mode_switch_until_a_tile_is_selected():
         chart_axes.ELAPSED,
         "y",
     )
-    at.toggle(key="single_animate").set_value(True).run()
+    at.toggle(key=editor_key(at, "single_animate")).set_value(True).run()
     assert at.session_state["single_animate"]
-    at.toggle(key="single_animate").set_value(False).run()
+    at.toggle(key=editor_key(at, "single_animate")).set_value(False).run()
     assert not at.session_state["single_animate"]
     assert at.session_state["global_x_field"] == chart_axes.ELAPSED
-    at.segmented_control(key="ui_mode_switch").set_value("essentials").run()
+    at.segmented_control(key=editor_key(at, "ui_mode_switch")).set_value(
+        "essentials"
+    ).run()
     assert any(chart_axes.ELAPSED_LABEL in c.value for c in at.caption)
     at.button(key="hidden_note_to_advanced").click().run()
-    at.toggle(key="single_compare_toggle").set_value(True).run()
-    at.segmented_control(key="ui_mode_switch").set_value("essentials").run()
+    at.toggle(key=editor_key(at, "single_compare_toggle")).set_value(True).run()
+    at.segmented_control(key=editor_key(at, "ui_mode_switch")).set_value(
+        "essentials"
+    ).run()
     assert at.session_state["single_compare_toggle"]
     assert at.button(key="viz_view_custom").proto.type == "primary"
-    at.toggle(key="single_compare_toggle").set_value(False).run()
+    at.toggle(key=editor_key(at, "single_compare_toggle")).set_value(False).run()
     assert at.session_state["global_x_field"] == chart_axes.ELAPSED
     at.button(key="viz_view_scanpath").click().run()
     assert not at.exception
@@ -663,6 +671,7 @@ def test_axis_preset_and_compare_survive_mode_switch_until_a_tile_is_selected():
 @pytest.mark.parametrize("all_trials", [False, True], ids=["per-trial", "all-trials"])
 def test_saved_reading_design_after_trial_mode_changes_and_reset(all_trials):
     at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
+    at.session_state["plot_menu_fix"] = True
     # The Paragraph screen has room for an eight-fixation window. Its
     # fixations are numbered after the earlier screens' in the reading.
     at.query_params["screen"] = "Paragraph"
@@ -670,9 +679,9 @@ def test_saved_reading_design_after_trial_mode_changes_and_reset(all_trials):
     next(box for box in at.selectbox if box.label == "Axis layout").set_value(
         "Elapsed time by fixation index"
     ).run()
-    at.checkbox(key="global_show_order").check().run()
+    at.checkbox(key=editor_key(at, "global_show_order")).check().run()
     if all_trials:
-        at.checkbox(key="single_fix_range_all_trials").check().run()
+        at.checkbox(key=editor_key(at, "single_fix_range_all_trials")).check().run()
     window = next(
         slider for slider in at.slider if slider.label == "Fixation index range"
     )
@@ -684,16 +693,23 @@ def test_saved_reading_design_after_trial_mode_changes_and_reset(all_trials):
 
     def check_clock():
         assert not at.exception
-        assert at.selectbox(key="global_x_field").value == "order_in_trial"
-        assert at.selectbox(key="global_y_field").value == chart_axes.ELAPSED
-        assert at.checkbox(key="global_show_order").value
+        assert (
+            at.selectbox(key=editor_key(at, "global_x_field")).value == "order_in_trial"
+        )
+        assert (
+            at.selectbox(key=editor_key(at, "global_y_field")).value
+            == chart_axes.ELAPSED
+        )
+        assert at.checkbox(key=editor_key(at, "global_show_order")).value
 
     check_clock()
-    trial = at.selectbox(key="single_trial_id").value
-    at.segmented_control(key="ui_mode_switch").set_value("essentials").run()
+    trial = at.selectbox(key=editor_key(at, "single_trial_id")).value
+    at.segmented_control(key=editor_key(at, "ui_mode_switch")).set_value(
+        "essentials"
+    ).run()
     assert tuple(at.session_state["single_fix_range"]) == picked
     at.button(key="single_next_trial").click().run()
-    other_trial = at.selectbox(key="single_trial_id").value
+    other_trial = at.selectbox(key=editor_key(at, "single_trial_id")).value
     assert other_trial != trial
     check_clock()
     other_window = next(s for s in at.slider if s.label == "Fixation index range")
@@ -703,8 +719,8 @@ def test_saved_reading_design_after_trial_mode_changes_and_reset(all_trials):
     )
     at.button(key="hidden_note_to_advanced").click().run()
     at.button(key="viz_view_illustration").click().run()
-    assert at.selectbox(key="global_x_field").value == "x"
-    assert at.checkbox(key="global_fixation_snap_to_line").value
+    assert at.selectbox(key=editor_key(at, "global_x_field")).value == "x"
+    assert at.checkbox(key=editor_key(at, "global_fixation_snap_to_line")).value
     at.button(key="design_apply_Reading clock").click().run()
     check_clock()
     assert tuple(at.session_state["single_fix_range"]) == picked
@@ -716,11 +732,11 @@ def test_saved_reading_design_after_trial_mode_changes_and_reset(all_trials):
     at.button(key="reset_viz_settings_btn").click().run()
     at.button(key="reset_viz_confirm").click().run()
     assert not at.exception
-    assert at.selectbox(key="single_trial_id").value == other_trial
-    assert at.selectbox(key="global_x_field").value == "x"
-    assert at.selectbox(key="global_y_field").value == "y"
-    assert not at.checkbox(key="global_show_order").value
-    assert not at.checkbox(key="single_fix_range_all_trials").value
+    assert at.selectbox(key=editor_key(at, "single_trial_id")).value == other_trial
+    assert at.selectbox(key=editor_key(at, "global_x_field")).value == "x"
+    assert at.selectbox(key=editor_key(at, "global_y_field")).value == "y"
+    assert not at.checkbox(key=editor_key(at, "global_show_order")).value
+    assert not at.checkbox(key=editor_key(at, "single_fix_range_all_trials")).value
     assert tuple(at.session_state["single_fix_range"]) == full_window
     at.button(key="design_apply_Reading clock").click().run()
     check_clock()

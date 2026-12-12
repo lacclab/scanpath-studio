@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio.constants import BACKGROUND_PRESETS, DEFAULT_BACKGROUND_COLOR
 from scanpath_studio.controls import BG_CUSTOM_CHOICE, resolved_background_color
+from scanpath_studio.figure_style import BACKGROUND_PRESETS, DEFAULT_BACKGROUND_COLOR
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -19,11 +19,10 @@ AppTest = streamlit_testing.AppTest
 def _row():
     import streamlit as st
 
-    from scanpath_studio.controls import BG_CHOICES, background_swatch
+    from scanpath_studio.controls import render_plot_background
 
     st.session_state.setdefault("global_bg_custom", "#ffffff")
-    st.selectbox("Plot background", BG_CHOICES, key="global_bg_choice")
-    background_swatch(st, label="Background color")
+    render_plot_background(st)
 
 
 def _run(**state) -> AppTest:

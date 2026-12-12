@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from streamlit.testing.v1 import AppTest
 
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_key
 
 
 def test_layers_pair_named_menus_with_their_own_visibility_switches():
@@ -13,14 +13,14 @@ def test_layers_pair_named_menus_with_their_own_visibility_switches():
     layers = next(tab for tab in at.tabs if tab.label == "Layers")
     menus = {menu.key: menu.proto.popover.label for menu in layers.get("popover")}
     for slug, key, label in (
-        ("fix", "global_show_fix", "Fixations"),
+        ("fix", "global_show_fixations", "Fixations"),
         ("sac", "global_show_saccades", "Saccades"),
         ("stim", "global_show_stimulus", "Stimulus"),
         ("boxes", "global_show_words", "Word boxes"),
         ("heatmap", "global_show_heatmap", "Heatmap"),
         ("rawgaze", "global_show_raw_gaze", "Raw gaze"),
     ):
-        switch = layers.toggle(key=key)
+        switch = layers.toggle(key=editor_key(at, key))
         assert menus[f"plot_menu_{slug}"] == label
         assert switch.label == label
     assert menus["plot_menu_filter"] == "Filters & highlights"
@@ -28,7 +28,7 @@ def test_layers_pair_named_menus_with_their_own_visibility_switches():
 
 def test_filter_status_tracks_the_window_of_either_reading():
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90).run()
-    at.toggle(key="single_compare_toggle").set_value(True).run()
+    at.toggle(key=editor_key(at, "single_compare_toggle")).set_value(True).run()
 
     def active():
         row = next(

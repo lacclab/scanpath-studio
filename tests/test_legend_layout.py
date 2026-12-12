@@ -10,11 +10,11 @@ from __future__ import annotations
 
 import plotly.graph_objects as go
 import pytest
-from hypothesis import given, settings
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from scanpath_studio import plots
-from scanpath_studio.constants import LEGEND_POSITIONS
+from scanpath_studio.figure_style import LEGEND_POSITIONS
 from scanpath_studio.plots import (
     apply_legend_layout,
     legend_spec_text,
@@ -60,7 +60,7 @@ class TestTheLayoutValue:
     @pytest.mark.parametrize(
         "bad",
         [
-            {"sacades": {"position": "right"}},
+            {"sacades": {"position": "right-outside"}},
             {"saccades": {"position": "middle"}},
             {"saccades": {"arrangement": "diagonal"}},
             {"saccades": {"size": 0}},
@@ -95,23 +95,6 @@ class TestTheLayoutValue:
         assert set(plots.LEGEND_POSITIONS) == {"auto"} | {
             f"{spot}-{side}" for spot in spots for side in ("outside", "inside")
         }
-
-    @pytest.mark.parametrize(
-        ("old", "new"),
-        [
-            ("above", "top-right-outside"),
-            ("below", "bottom-left-outside"),
-            ("left", "left-outside"),
-            ("right", "right-outside"),
-            ("top-left", "top-left-inside"),
-            ("bottom-right", "bottom-right-inside"),
-        ],
-    )
-    def test_an_old_position_reads_as_its_spot(self, old, new):
-        """Links, settings files and scripts written before the eight spots."""
-        assert parse_legend_spec(old)["position"] == new
-        layout = normalize_legend_layout({"colors": {"position": old}})
-        assert layout["colors"]["position"] == new
 
 
 class TestMovingTraceLegends:
@@ -199,7 +182,7 @@ class TestMovingTraceLegends:
             fig,
             {
                 "saccades": {
-                    "position": "right",
+                    "position": "right-outside",
                     "arrangement": "side-by-side",
                     "size": 20,
                 }
@@ -401,7 +384,9 @@ def _cli_parse(argv):
 
 class TestTheCli:
     def test_a_spec_per_flag(self):
-        assert _cli_parse(["saccades=right-outside,stacked,14", "size-key=below"]) == {
+        assert _cli_parse(
+            ["saccades=right-outside,stacked,14", "size-key=bottom-left-outside"]
+        ) == {
             "saccades": {
                 "position": "right-outside",
                 "arrangement": "stacked",
@@ -469,7 +454,7 @@ class TestStoredValues:
 
     def test_the_two_lists_of_kinds_agree(self):
         from scanpath_studio import session_keys
-        from scanpath_studio.constants import LEGEND_KINDS
+        from scanpath_studio.figure_style import LEGEND_KINDS
 
         assert session_keys.LEGEND_KIND_NAMES == LEGEND_KINDS
 
@@ -480,7 +465,6 @@ class TestStoredValues:
             ("global_legend_saccades_size", 2, 6),
             ("global_legend_saccades_size", None, None),
             ("global_legend_compare_position", "left-inside", "left-inside"),
-            ("global_legend_compare_position", "left", "left-outside"),
             ("global_legend_size_key_arrangement", "stacked", "stacked"),
         ],
     )
@@ -493,6 +477,7 @@ class TestStoredValues:
         ("key", "value"),
         [
             ("global_legend_compare_position", "bogus"),
+            ("global_legend_compare_position", "left"),
             ("global_legend_colors_arrangement", "diagonal"),
             ("global_legend_colors_size", True),
         ],
@@ -513,31 +498,31 @@ class TestStoredValues:
             600,
             "x",
             "y",
-            {"legend_layout": {"saccades": {"position": "right"}}},
+            {"legend_layout": {"saccades": {"position": "right-outside"}}},
         )
-        assert set(record["legends"]) == set(plots.LEGEND_KINDS)
-        assert record["legends"]["saccades"]["position"] == "right-outside"
-        assert record["legends"]["compare"]["position"] == "auto"
+        legends = record["settings"]["legend_layout"]
+        assert set(legends) == set(plots.LEGEND_KINDS)
+        assert legends["saccades"]["position"] == "right-outside"
+        assert legends["compare"]["position"] == "auto"
 
 
-def _linked_keys_app():
-    import streamlit as st
+def test_a_linked_legend_counts_as_a_departure_from_the_design(monkeypatch):
+    """A link that moves a legend opens on Custom, not on the design whose
+    other settings it matches: the first run compares every plot setting with
+    each design's own."""
+    from copy import deepcopy
 
-    from scanpath_studio.url_state import linked_state_keys
+    from scanpath_studio import controls, presets
+    from scanpath_studio.url_state import _legend_state
 
-    st.query_params["legend_saccades"] = "right"
-    st.session_state["_linked"] = sorted(linked_state_keys())
-
-
-def test_a_linked_legend_counts_as_a_departure_from_the_design():
-    at = AppTest.from_function(_linked_keys_app)
-    at.run(timeout=30)
-    assert not at.exception, at.exception
-    assert {
-        "global_legend_saccades_position",
-        "global_legend_saccades_arrangement",
-        "global_legend_saccades_size",
-    } <= set(at.session_state["_linked"])
+    store = deepcopy(controls._VIZ_WIDGET_DEFAULTS)
+    store.update(presets.palette_state(controls.DEFAULT_PALETTE, include_compare=True))
+    monkeypatch.setattr(controls.st, "session_state", store)
+    stock = controls._capture_quick_view_state()
+    assert controls._initial_plot_design(stock) == "scanpath"
+    store.update(_legend_state("saccades", parse_legend_spec("right-outside")))
+    linked = controls._capture_quick_view_state()
+    assert controls._initial_plot_design(linked) == controls._CUSTOM_VIEW
 
 
 class TestTheColourLegendSwitch:
@@ -553,14 +538,17 @@ def _drawn_app():
     import streamlit as st
 
     from scanpath_studio.controls import _legends_drawn
+    from scanpath_studio.figure_mode import Mode
 
     for key, value in st.session_state["_given"].items():
         st.session_state[key] = value
     st.session_state["_drawn"] = _legends_drawn(
         show_fix=True,
         show_saccades=True,
-        animating=st.session_state.get("_animating", False),
-        comparing=st.session_state.get("_comparing", False),
+        mode=Mode.from_flags(
+            animate=st.session_state.get("_animating", False),
+            compare=st.session_state.get("_comparing", False),
+        ),
         numeric_fields=["duration_ms"],
     )
 
@@ -848,7 +836,45 @@ def test_an_inside_box_with_no_room_keeps_its_spot_in_the_plot(placements):
     assert all(_within(box, plot_box) for _position, box in boxes)
 
 
+def test_a_box_pushed_out_by_its_own_move_keeps_its_spots_carry():
+    """The last box at a spot whose stack another spot already carried up would
+    leave the figure only by clearing a box elsewhere. It undoes just that move,
+    keeping the carry, so it never lands on the earlier boxes at its own spot."""
+    placements = [
+        ("bottom-center-inside", 100.0, 30.0, 0.0),
+        ("bottom-left-inside", 200.0, 20.0, 0.0),
+        ("bottom-left-inside", 20.0, 20.0, 0.0),
+        ("top-center-inside", 100.0, 200.0, 0.0),
+        ("bottom-left-inside", 300.0, 70.0, 0.0),
+    ]
+    boxes, _plot_box = _placed_boxes(placements, 400, 300)
+    last = boxes[-1][1]
+    own_spot = [box for position, box in boxes[:-1] if position == "bottom-left-inside"]
+    assert not any(_overlap(last, box) for box in own_spot), (last, own_spot)
+
+
 @settings(max_examples=300)
+@example(
+    # The first box at one inside spot clears the box at another, carrying the
+    # spot's stack; the next box at that spot would then run off the figure.
+    placements=[
+        ("left-inside", 20.0, 106.0, 0.0),
+        ("bottom-left-inside", 20.0, 90.0, 0.0),
+        ("bottom-left-inside", 20.0, 52.0, 0.0),
+    ],
+    plot=(400, 300),
+)
+@example(
+    # The same at a side spot: the carry alone takes the third box past the
+    # figure's left edge, so it goes back to its place in the stack.
+    placements=[
+        ("top-right-inside", 254.0, 108.0, 0.0),
+        ("right-inside", 55.0, 70.0, 0.0),
+        ("right-inside", 55.0, 16.0, 0.0),
+        ("right-inside", 55.0, 16.0, 0.0),
+    ],
+    plot=(400, 300),
+)
 @given(
     placements=st.lists(
         st.tuples(

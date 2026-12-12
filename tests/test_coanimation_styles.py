@@ -15,8 +15,8 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import api, cli, plots, tabs
-from scanpath_studio.constants import COMPARE_FIXATION_OPACITY, COMPARISON_PALETTE
-from tests.conftest import APP_SCRIPT
+from scanpath_studio.figure_style import COMPARE_FIXATION_OPACITY, COMPARISON_PALETTE
+from tests.conftest import APP_SCRIPT, editor_key
 
 STYLE_A = dict(
     fix_color="#00ff00",
@@ -341,8 +341,10 @@ def test_cli_animate_compare_forwards_the_styles(tmp_path, monkeypatch):
             participant,
             "-t",
             "l37_273_2_1_1_Ele",
-            "--compare-with",
-            f"{participant}:l37_273_2_1_3_Adv",
+            "--compare-participant",
+            participant,
+            "--compare-trial",
+            "l37_273_2_1_3_Adv",
             "--animate",
             "--style-a",
             "fix_color=#00ff00,opacity=0.2",
@@ -371,7 +373,18 @@ def test_app_co_animation_wears_the_rail_styles_and_static_gets_them_back(
     real_anim = plots.build_scanpath_replay
     real_compare = plots.make_comparison_figure
 
-    def anim(words, fixations, settings, fixations_b, words_b, anim_key):
+    def anim(
+        words,
+        fixations,
+        settings,
+        fixations_b,
+        words_b,
+        anim_key,
+        _raw_gaze=None,
+        _raw_gaze_b=None,
+        _fixations_extra=(),
+        _words_extra=(),
+    ):
         seen["anim"].append(settings)
         return real_anim(
             words,
@@ -379,6 +392,10 @@ def test_app_co_animation_wears_the_rail_styles_and_static_gets_them_back(
             settings=settings,
             fixations_b=fixations_b,
             words_b=words_b,
+            fixations_extra=_fixations_extra,
+            words_extra=_words_extra,
+            raw_gaze=_raw_gaze,
+            raw_gaze_b=_raw_gaze_b,
         )
 
     def compare(words, fixations, trial_a, trial_b, **kwargs):
@@ -393,6 +410,8 @@ def test_app_co_animation_wears_the_rail_styles_and_static_gets_them_back(
     tabs._cached_comparison_figure.clear()
 
     at = AppTest.from_file(APP_SCRIPT)
+    at.session_state["plot_menu_fix"] = True
+    at.session_state["plot_menu_sac"] = True
     at.run(timeout=90)
     assert not at.exception, at.exception
     at.session_state["single_compare_toggle"] = True
@@ -424,7 +443,7 @@ def test_app_co_animation_wears_the_rail_styles_and_static_gets_them_back(
     assert not set(settings.style_b) & plots.COMPARE_FILTER_STYLE_KEYS
     # Every A/B style row is live under Compare + Animate.
     for key in ("cmp0_fix_color", "cmp1_fix_color"):
-        assert not at.color_picker(key=key).proto.disabled
+        assert not at.color_picker(key=editor_key(at, key)).proto.disabled
 
     # Animate off: the static comparison draws the same, stored, styles.
     at.session_state["single_animate"] = False
@@ -436,3 +455,29 @@ def test_app_co_animation_wears_the_rail_styles_and_static_gets_them_back(
     assert [m.marker.color for m in markers][:2] == ["#00ff00", "#ff00ff"]
     assert [float(m.marker.opacity) for m in markers][:2] == pytest.approx([0.2, 0.9])
     assert at.session_state["cmp1_marker_size_range"] == (20, 40)
+
+
+@pytest.mark.parametrize("compact", [False, True])
+def test_two_sample_clocks_play_with_a_fixation_color_field(compact):
+    words, fixations = _frames("p")
+    samples = fixations[["timestamp_ms", "x", "y"]]
+    later = samples.assign(
+        timestamp_ms=[2000.0, 2300.0, 2800.0], x=[450.0, 455.0, 460.0]
+    )
+    fig = plots.make_scanpath_animation(
+        words,
+        fixations.iloc[:0],
+        raw_gaze=samples,
+        raw_gaze_b=later,
+        compact=compact,
+        settings=_settings(
+            show_raw_gaze=True, color_by="duration_ms", gaze_history="all"
+        ),
+    )
+    a, b = fig.layout.meta[plots.replay_frames.READINGS]
+    assert a["sample_times"] == [0.0, 200.0, 500.0]
+    assert b["sample_times"] == [0.0, 300.0, 800.0]
+    assert a["label"] == "Scanpath A"
+    assert b["label"] == "Scanpath B"
+    assert a["sample_slot"] != b["sample_slot"]
+    assert list(fig.data[fig.frames[-1].traces[b["sample_slot"]]].x) == [450.0]

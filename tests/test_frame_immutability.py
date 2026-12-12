@@ -47,11 +47,12 @@ def captured_frames():
     real = app_module._normalize_pair
 
     def spy(*args, **kwargs):
-        words, fixations = real(*args, **kwargs)
+        pair = real(*args, **kwargs)
+        words, fixations = pair.words, pair.fixations
         captured.append(
             (words, _content_hash(words), fixations, _content_hash(fixations))
         )
-        return words, fixations
+        return pair
 
     with mock.patch.object(app_module, "_normalize_pair", side_effect=spy):
         yield captured
@@ -118,7 +119,7 @@ def test_every_session_shares_the_demo_gaze_buffers(captured_demo_gaze):
     assert len(mine) > 100_000
     assert _shares_buffers(mine, theirs)
     # Named when it was loaded, so no session hashes it to key a cache.
-    assert data.frame_fingerprint(mine)[0] == "assigned"
+    assert isinstance(data.frame_fingerprint(mine), data.Assigned)
     assert data.frame_fingerprint(theirs) == data.frame_fingerprint(mine)
 
 
@@ -150,3 +151,49 @@ def test_drawing_the_demo_gaze_leaves_the_shared_frame_untouched(captured_demo_g
     assert captured_demo_gaze, "the spy is not wired to the app"
     for frame, content in captured_demo_gaze:
         assert _content_hash(frame) == content, "demo gaze frame mutated in place"
+
+
+def test_the_editor_leaves_the_files_it_read_untouched():
+    """✏️ Edit dataset holds the files it read from a dataset's copy of them,
+    and their conversions, while it is open, and its fields, preview and
+    census read them run after run."""
+    from scanpath_studio import source_tables, tabs
+    from tests.conftest import editor_key
+    from tests.test_remap import _kept_upload_editor_app
+
+    captured: list = []
+
+    def spying(name):
+        real = getattr(source_tables, name)
+
+        def spy(*args, **kwargs):
+            result = real(*args, **kwargs)
+            frames = (
+                [result.frame]
+                if isinstance(result, source_tables.SourceTable)
+                else [result.words, result.fixations]
+            )
+            captured.extend((frame, _content_hash(frame)) for frame in frames)
+            return result
+
+        return spy
+
+    with (
+        mock.patch.object(
+            tabs, "read_kept_table", side_effect=spying("read_kept_table")
+        ),
+        mock.patch.object(tabs, "convert", side_effect=spying("convert")),
+    ):
+        at = AppTest.from_function(_kept_upload_editor_app, default_timeout=60).run()
+        at.selectbox(key=editor_key(at, "remap_study_fixations_duration")).set_value(
+            "dur_alt"
+        )
+        at.selectbox(key=editor_key(at, "remap_study_fixations_participant")).set_value(
+            "private"
+        ).run()
+        at.button(key="remap_preview_census_study").click().run()
+        at.run()
+    assert not at.exception, at.exception
+    assert len(captured) >= 4, "the editor never read the copy"
+    for frame, digest in captured:
+        assert _content_hash(frame) == digest, "a frame read from the copy was mutated"

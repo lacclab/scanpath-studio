@@ -1,10 +1,10 @@
 """A hand-edited share link must never crash the app.
 
-Every URL param that feeds a min/max-bounded widget is clamped on the way in
-(`url_state._URL_BOUNDED`), every colour param is read as ``#rrggbb`` or
+Figure options outside their hard limits are skipped. Other bounded widgets clamp values on the way in
+(`settings_kinds.BOUNDS`), every colour param is read as ``#rrggbb`` or
 dropped with the "Ignored the link's invalid …" notice (`_parse_hex_color`), and
 every param whose control offers a closed set of options is checked against
-that set (`_CHOICE_STATE_PARSERS`, the recovery cache's rule too). Without
+that set (its `settings_kinds.Choice`, the recovery cache's rule too). Without
 a bound, ``?raw_gaze_opacity=5`` would crash the slider; read as any string,
 ``?order_font_color=zzz`` would crash Plotly inside the figure builder. This boots
 the real app with garbage in *every* such param at once, so a param added later
@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_owners
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -23,12 +23,25 @@ AppTest = streamlit_testing.AppTest
 
 def _bounded_params() -> dict[str, tuple[str, tuple]]:
     """``url param → (session key, (lo, hi))`` for every clamped deep-link param."""
-    from scanpath_studio.url_state import _URL_BOUNDED, _URL_PRESETS
+    from scanpath_studio.settings_kinds import BOUNDS, LINK_PARAMS
 
     return {
-        url_key: (state_key, _URL_BOUNDED[state_key])
-        for url_key, (state_key, _coerce) in _URL_PRESETS.items()
-        if state_key in _URL_BOUNDED
+        url_key: (state_key, BOUNDS[state_key])
+        for url_key, state_key in LINK_PARAMS.items()
+        if state_key in BOUNDS
+    }
+
+
+def _checked_keys() -> set[str]:
+    """The session keys whose value is checked against what the control
+    offers: a closed choice, or a setting with a check of its own."""
+    from scanpath_studio.settings_kinds import SETTINGS, Choice, Custom
+
+    return {
+        key
+        for key, setting in SETTINGS.items()
+        if isinstance(setting, Choice)
+        or (isinstance(setting, Custom) and setting.check is not None)
     }
 
 
@@ -48,7 +61,7 @@ def test_every_bounded_param_is_a_known_widget_bound():
 
 
 @pytest.mark.parametrize("side", ["above", "below"])
-def test_out_of_range_values_are_clamped_not_crashed_on(side):
+def test_the_link_rejects_invalid_figure_options_and_clamps_other_controls(side):
     params = _bounded_params()
     query = {}
     for url_key, (_state, (lo, hi)) in params.items():
@@ -62,7 +75,15 @@ def test_out_of_range_values_are_clamped_not_crashed_on(side):
     at = _boot(query)
 
     assert not at.exception, [e.message for e in at.exception]
+    warnings = [w.value for w in at.warning]
+    defaults = _boot({"source": "demo"})
     for url_key, (state_key, (lo, hi)) in params.items():
+        if f"Ignored the link's invalid {url_key}={query[url_key]}." in warnings:
+            if state_key in defaults.session_state:
+                assert at.session_state[state_key] == defaults.session_state[state_key]
+            else:
+                assert state_key not in at.session_state
+            continue
         got = at.session_state[state_key]
         want = hi if side == "above" else lo
         assert tuple(got) == (want, want) if isinstance(got, tuple) else got == want, (
@@ -72,34 +93,33 @@ def test_out_of_range_values_are_clamped_not_crashed_on(side):
 
 
 def test_garbage_colours_are_dropped_with_a_warning():
-    from scanpath_studio.url_state import _SHARE_COLOR_PARAMS, _URL_PRESETS
+    from scanpath_studio.settings_kinds import LINK_PARAMS, SETTINGS, Color
 
-    at = _boot({param: "zzz" for param in _SHARE_COLOR_PARAMS})
+    colours = [p for p, key in LINK_PARAMS.items() if isinstance(SETTINGS[key], Color)]
+    at = _boot(dict.fromkeys(colours, "zzz"))
 
     assert not at.exception, [e.message for e in at.exception]
     warned = " ".join(w.value for w in at.warning)
-    for param in _SHARE_COLOR_PARAMS:
+    for param in colours:
         assert f"invalid {param}=zzz" in warned, param
-        state_key = _URL_PRESETS[param][0]
+        state_key = LINK_PARAMS[param]
         if state_key in at.session_state:
             assert at.session_state[state_key] != "zzz", param
 
 
 def _choice_params() -> dict[str, str]:
     """``url param → session key`` for every link param whose control offers a
-    closed set of options (`url_state._CHOICE_STATE_PARSERS`). A param of a
+    closed set of options (`_checked_keys`). A param of a
     feature this build has off is ignored silently, by design, so it is left
     out."""
-    from scanpath_studio.url_state import (
-        _CHOICE_STATE_PARSERS,
-        _GATED_URL_PARAMS,
-        _URL_PRESETS,
-    )
+    from scanpath_studio.settings_kinds import LINK_PARAMS
+    from scanpath_studio.url_state import _GATED_URL_PARAMS
 
+    checked = _checked_keys()
     return {
         url_key: state_key
-        for url_key, (state_key, _coerce) in _URL_PRESETS.items()
-        if state_key in _CHOICE_STATE_PARSERS
+        for url_key, state_key in LINK_PARAMS.items()
+        if state_key in checked
         and (url_key not in _GATED_URL_PARAMS or _GATED_URL_PARAMS[url_key]())
     }
 
@@ -175,7 +195,7 @@ def test_a_non_finite_or_garbage_link_opens_the_app_with_notices():
     assert at.session_state["global_show_heatmap"] is False
     assert at.session_state["global_redact_text"] is False
     # The scanpath still drew.
-    assert at.session_state["global_show_fix"] is True
+    assert at.session_state["global_show_fixations"] is True
 
 
 def test_an_out_of_range_number_is_clamped_with_a_notice():
@@ -188,31 +208,46 @@ def test_an_out_of_range_number_is_clamped_with_a_notice():
     ]
 
 
+def test_v2_warnings_name_the_option_in_the_url():
+    at = _boot(
+        {
+            "source": "demo",
+            "v": "2",
+            "fixation_snap_position": "999",
+            "autoplay": "maybe",
+        }
+    )
+    assert not at.exception, [e.message for e in at.exception]
+    warnings = [w.value for w in at.warning]
+    assert any("fixation_snap_position=999" in text for text in warnings)
+    assert any("autoplay=maybe" in text for text in warnings)
+
+
 class TestTheParsers:
     @pytest.mark.parametrize(
         "raw", ["1", "true", "TRUE", "Yes", "on", " On ", "0", "false", "No", "OFF"]
     )
     def test_a_real_on_off_spelling_reads(self, raw):
-        from scanpath_studio.url_state import _coerce_bool
+        from scanpath_studio.settings_kinds import coerce_bool
 
-        assert _coerce_bool(raw) is (raw.strip().lower() in {"1", "true", "yes", "on"})
+        assert coerce_bool(raw) is (raw.strip().lower() in {"1", "true", "yes", "on"})
 
     @pytest.mark.parametrize("raw", ["maybe", "-1", "2", "", "y", "enabled"])
     def test_anything_else_raises(self, raw):
-        from scanpath_studio.url_state import _coerce_bool
+        from scanpath_studio.settings_kinds import coerce_bool
 
         with pytest.raises(ValueError):
-            _coerce_bool(raw)
+            coerce_bool(raw)
 
     def test_share_writes_only_spellings_the_reader_accepts(self):
-        from scanpath_studio.url_state import _coerce_bool
+        from scanpath_studio.settings_kinds import coerce_bool
 
-        assert _coerce_bool("1") is True
-        assert _coerce_bool("0") is False
+        assert coerce_bool("1") is True
+        assert coerce_bool("0") is False
 
     @pytest.mark.parametrize("raw", ["nan", "NaN", "inf", "-inf", "1e309", "x"])
     def test_numbers_must_be_finite(self, raw):
-        from scanpath_studio.url_state import (
+        from scanpath_studio.settings_kinds import (
             _parse_finite_float,
             _parse_float_range,
             _parse_int,
@@ -227,7 +262,7 @@ class TestTheParsers:
                 parse(f"1,{raw}")
 
     def test_whole_numbers_and_pairs_still_read(self):
-        from scanpath_studio.url_state import (
+        from scanpath_studio.settings_kinds import (
             _parse_float_range,
             _parse_int,
             _parse_int_range,
@@ -243,7 +278,10 @@ class TestTheParsers:
             _parse_int_range("1,2,3")
 
     def test_figure_text_is_capped(self):
-        from scanpath_studio.url_state import _MAX_LINK_TEXT_CHARS, _parse_figure_text
+        from scanpath_studio.settings_kinds import (
+            _MAX_LINK_TEXT_CHARS,
+            _parse_figure_text,
+        )
 
         fits = "a" * _MAX_LINK_TEXT_CHARS
         assert _parse_figure_text(fits) == fits
@@ -265,6 +303,7 @@ _MENUS_NOT_DRAWN_HERE: dict[str, str] = {
     "global_marker_size_scale": "its control writes the key from a callback",
     "global_critical_span_style": "drawn only while a highlight column is on",
     "export_figure_width_unit": "the Export subtab's print size",
+    "single_data_panel": "drawn only while the data panel is open",
     "global_legend_colors_size": _LEGEND_OFF,
     "global_legend_compare_size": _LEGEND_OFF,
     "global_legend_highlight_arrangement": _LEGEND_OFF,
@@ -274,6 +313,7 @@ _MENUS_NOT_DRAWN_HERE: dict[str, str] = {
     "global_legend_saccades_position": _LEGEND_OFF,
     "global_legend_saccades_size": _LEGEND_OFF,
     "global_legend_size_key_size": _LEGEND_OFF,
+    "global_saccade_source": "drawn only for fixations that carry recorded saccades",
 }
 
 
@@ -288,17 +328,18 @@ def test_every_value_a_menu_offers_survives_a_link(monkeypatch):
     from streamlit.delta_generator import DeltaGenerator
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import url_state
+    from scanpath_studio.settings_kinds import sanitize_session_value
 
+    checked = _checked_keys()
     offered: dict[str, list] = {}
+    drawn: dict[str, list] = {}
     menus = ("selectbox", "radio", "segmented_control", "pills", "multiselect")
     for name in (*menus, "select_slider"):
         real = getattr(DeltaGenerator, name)
 
         def recording(self, label, options=(), *args, _real=real, **kwargs):
-            if kwargs.get("key") in url_state._CHOICE_STATE_PARSERS:
-                seen = offered.setdefault(kwargs["key"], [])
-                seen += [option for option in options if option not in seen]
+            if (key := kwargs.get("key")) is not None:
+                drawn.setdefault(key, []).extend(options)
             return _real(self, label, options, *args, **kwargs)
 
         # A container's `col.selectbox` and the module's `st.selectbox`,
@@ -306,14 +347,33 @@ def test_every_value_a_menu_offers_survives_a_link(monkeypatch):
         monkeypatch.setattr(DeltaGenerator, name, recording)
         monkeypatch.setattr(streamlit, name, partial(recording, streamlit._main))
     for state in ({}, {"single_compare_toggle": True}, {"single_animate": True}):
+        drawn.clear()
         at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
-        for key in ("global_show_heatmap", "global_show_raw_gaze", "global_show_order"):
+        for key in (
+            "plot_menu_fix",
+            "plot_menu_sac",
+            "plot_menu_stim",
+            "plot_menu_heatmap",
+            "plot_menu_rawgaze",
+            "plot_menu_boxes",
+            "plot_menu_labels",
+            "plot_menu_legends",
+            "global_show_heatmap",
+            "global_show_raw_gaze",
+            "global_show_order",
+        ):
             at.session_state[key] = True
         for key, value in state.items():
             at.session_state[key] = value
         at.run()
         assert not at.exception, at.exception
-    unseen = set(url_state._CHOICE_STATE_PARSERS) - set(offered)
+        owners = editor_owners(at)
+        for widget, options in drawn.items():
+            key = owners.get(widget, widget)
+            if key in checked:
+                seen = offered.setdefault(key, [])
+                seen.extend(option for option in options if option not in seen)
+    unseen = checked - set(offered)
     assert unseen == set(_MENUS_NOT_DRAWN_HERE), (
         "every checked menu is drawn here or listed in _MENUS_NOT_DRAWN_HERE "
         f"with why: newly unseen {sorted(unseen - set(_MENUS_NOT_DRAWN_HERE))}, "
@@ -328,7 +388,7 @@ def test_every_value_a_menu_offers_survives_a_link(monkeypatch):
 
     refused = {}
     for key, options in offered.items():
-        parse = url_state._CHOICE_STATE_PARSERS[key]
+        parse = partial(sanitize_session_value, key)
         values = (
             [[option] for option in options] if key.endswith("_classes") else options
         )

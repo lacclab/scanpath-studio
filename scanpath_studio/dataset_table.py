@@ -25,6 +25,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import Any
 
 from scanpath_studio.constants import DATASET_NAME_MAX_CHARS
 
@@ -43,11 +44,8 @@ DATASET_COUNT_FIELDS: tuple[str, ...] = (
 )
 
 #: The four counts the table shows. The other three — Screens, Words and Gaze
-#: points — are in the open dataset's 📊 Stats, under the table.
+#: points — are in the open dataset's Overview, under the table.
 TABLE_COUNT_FIELDS: tuple[str, ...] = ("Participants", "Texts", "Trials", "Fixations")
-
-#: The one count kept on a phone-width screen, beside the name and the actions.
-KEY_COUNT_FIELD = "Participants"
 
 NOT_LOADED = "Not counted"
 NOT_REPORTED = "Not reported"
@@ -262,7 +260,7 @@ def filter_rows(
     ]
 
 
-def row_record(row: DatasetRow) -> dict:
+def row_record(row: DatasetRow) -> dict[str, Any]:
     """``row`` as a flat record — the table's inspection seam for tests.
 
     Keys follow the columns' names; a count is the integer or ``None`` (the

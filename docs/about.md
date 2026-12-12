@@ -57,9 +57,12 @@ copy is saved.
 A local install (`scanpath-studio`) and the desktop app save your work on your
 computer, so a refresh or a restart picks up where you left off.
 
-- **What is saved:** the datasets you added, with their column mappings,
-  your annotations, your saved designs, attached metadata tables, and your
-  view, trial and plot settings. The bundled demo and public datasets are not
+- **What is saved:** the datasets you added, with their column mappings
+  and, for a dataset that keeps one, a compressed copy of the files it was
+  added from, whole, columns it did not keep included
+  ([which keep one](guides/loading-data/index.md#manage-datasets)); your
+  annotations, your saved designs, attached metadata tables, and your view,
+  trial and plot settings. The bundled demo and public datasets are not
   copied, since they reload from their source.
 - **Where:** `~/.cache/scanpath-studio/session-v1` in your home folder
   (`C:\Users\<you>\.cache\scanpath-studio\session-v1` on Windows), or the

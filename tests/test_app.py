@@ -11,17 +11,18 @@ from scanpath_studio.app import (
     DEMO_CHOICE,
     UPLOAD_CHOICE,
 )
+from scanpath_studio.constants import HEBREW_SAMPLE_CHOICE
 from scanpath_studio.data import compute_canvas_size
-from scanpath_studio.url_state import (
-    _apply_url_preset,
-    _apply_url_trial_selection,
-    _build_share_query,
-)
-from scanpath_studio.utils import (
+from scanpath_studio.trial_picker import (
     build_combo_options,
     build_comparison_options,
     compute_trial_stats,
     reading_key,
+)
+from scanpath_studio.url_state import (
+    _apply_url_preset,
+    _apply_url_trial_selection,
+    _build_share_query,
 )
 
 
@@ -131,7 +132,7 @@ class TestComputeTrialStats:
 class TestBuildComparisonOptions:
     """Tests for build_comparison_options function."""
 
-    def test_build_comparison_options_text_mode(self):
+    def test_same_text_and_same_participant_lead(self):
         combos = pd.DataFrame(
             {
                 "participant_id": ["p1", "p1", "p2"],
@@ -140,7 +141,7 @@ class TestBuildComparisonOptions:
             }
         )
         options = build_comparison_options(
-            combos, "Text", "p1", "t1", "para1", include_primary=False
+            combos, "p1", "t1", "para1", include_primary=False
         )
         # (participant, trial, label, markers). p1/t2 is same participant AND same
         # text → both markers, sorts first; p2/t1 is same text only → 📄.
@@ -149,7 +150,7 @@ class TestBuildComparisonOptions:
         assert options[1][3] == "📄"
         assert options[0][2].endswith("t2")  # label shows the trial id
 
-    def test_build_comparison_options_participant_mode(self):
+    def test_same_text_leads_the_rest(self):
         combos = pd.DataFrame(
             {
                 "participant_id": ["p1", "p2", "p3"],
@@ -158,14 +159,14 @@ class TestBuildComparisonOptions:
             }
         )
         options = build_comparison_options(
-            combos, "Participant", "p1", "t1", "para1", include_primary=False
+            combos, "p1", "t1", "para1", include_primary=False
         )
         # Same-text (📄) trial leads, then the different-text one (no marker).
         assert [(o[0], o[1]) for o in options] == [("p2", "t1"), ("p3", "t1")]
         assert options[0][3] == "📄"
         assert options[1][3] == ""
 
-    def test_build_comparison_options_none_mode(self):
+    def test_include_primary_false_leaves_the_primary_out(self):
         combos = pd.DataFrame(
             {
                 "participant_id": ["p1", "p2"],
@@ -174,22 +175,30 @@ class TestBuildComparisonOptions:
             }
         )
         options = build_comparison_options(
-            combos, "None", "p1", "t1", None, include_primary=False
+            combos, "p1", "t1", None, include_primary=False
         )
-        assert len(options) > 0
-        # Asked for "anything else", the primary trial is left out
-        assert not any(opt[0] == "p1" and opt[1] == "t1" for opt in options)
+        # Asked for "anything else", the primary trial is left out, and the
+        # other trial shares neither text nor reader, so it carries no marker.
+        assert options == [("p2", "t1", "t1", "")]
 
     def test_build_comparison_options_with_unique_text_id(self):
+        # unique_text_id, when present, decides "same text" over text_id: p2
+        # shares it under another text_id, p3 shares only the text_id.
         combos = pd.DataFrame(
             {
-                "participant_id": ["p1", "p2"],
-                "trial_id": ["t1", "t1"],
-                "unique_text_id": ["up1", "up1"],
+                "participant_id": ["p1", "p2", "p3"],
+                "trial_id": ["t1", "t1", "t1"],
+                "unique_text_id": ["up1", "up1", "up2"],
+                "text_id": ["para1", "para2", "para1"],
             }
         )
-        options = build_comparison_options(combos, "Text", "p1", "t1", "up1")
-        assert len(options) > 0
+        options = build_comparison_options(combos, "p1", "t1", "up1")
+        # The selected trial stays in the pool (include_primary), first.
+        assert [(o[0], o[1], o[3]) for o in options] == [
+            ("p1", "t1", "📄👤"),
+            ("p2", "t1", "📄"),
+            ("p3", "t1", ""),
+        ]
 
 
 class _FakeSt:
@@ -243,19 +252,32 @@ def test_named_drawing_keeps_gaze_and_respects_screen_edits(
                     "setup": setup,
                 }
             },
-            "_author_save_payload": {
-                "words": pd.DataFrame(),
-                "fixations": updated,
-                "authoring": "new",
-                "setup": {**setup, "canvas_width": 1200, "canvas_height": 750},
-            },
         }
     )
-    app_module._save_authored_dataset("unused_copy_name")
+    app_module._save_authored_dataset(
+        "unused copy name",
+        {
+            "words": pd.DataFrame(),
+            "fixations": updated,
+            "authoring": "new",
+            "setup": {**setup, "canvas_width": 1200, "canvas_height": 750},
+        },
+    )
     saved = fake_st.session_state["_datasets"]["Class example"]
     assert saved["raw_gaze"] is original_gaze
     assert saved["setup"] == {**setup, "canvas_height": expected_height}
     assert saved["fixations"] is updated and saved["authoring"] == "new"
+
+
+@pytest.mark.parametrize(
+    "requested", ["Hand-drawn sample", "Hand-drawn sample (Hebrew)", "My scanpath"]
+)
+def test_drawing_saved_under_a_sample_name_is_marked_saved(fake_st, requested):
+    fake_st.session_state["data_source_choice"] = HEBREW_SAMPLE_CHOICE
+    app_module._save_authored_dataset(
+        requested, {"words": pd.DataFrame(), "fixations": pd.DataFrame()}
+    )
+    assert list(fake_st.session_state["_datasets"]) == [f"{requested} (saved)"]
 
 
 class TestBuildShareQuery:
@@ -265,7 +287,8 @@ class TestBuildShareQuery:
     def test_print_comparison_round_trips_both_readers_styles(
         self, fake_st, use_palette_styles
     ):
-        from scanpath_studio.controls import compare_style_defaults, palette_state
+        from scanpath_studio.controls import compare_style_defaults
+        from scanpath_studio.presets import palette_state
 
         palette = "Print / grayscale"
         styles = palette_state(palette, include_compare=True)
@@ -307,34 +330,40 @@ class TestBuildShareQuery:
         assert "**Class example**" in notes[0]
         assert _snippet_source(key).options["path"] == "Class-example.json"
 
-    def test_manual_sample_link_is_scoped_to_the_sample(self, fake_st):
+    @pytest.mark.parametrize(
+        ("source", "token"),
+        [
+            ("Hand-drawn sample", "manual_sample"),
+            (HEBREW_SAMPLE_CHOICE, "manual_sample_he"),
+        ],
+    )
+    def test_manual_sample_link_is_scoped_to_the_sample(self, fake_st, source, token):
         from scanpath_studio.authoring import (
             DEFAULT_LAYOUT,
             default_events,
             layout_text,
         )
-        from scanpath_studio.constants import MANUAL_SAMPLE_CHOICE
 
         private = default_events(layout_text("Private draft"))
         fake_st.session_state.update(
             author_text="Private draft", _authored_events_frame=private
         )
-        query, _ = _build_share_query(MANUAL_SAMPLE_CHOICE)
+        query, _ = _build_share_query(source)
         params = parse_qs(query)
-        assert params["source"] == ["manual_sample"]
+        assert params["source"] == [token]
         assert "author_text" not in params and "author_events" not in params
         sample = default_events(layout_text("Sample"))
         layout = {**DEFAULT_LAYOUT, "right_to_left": 1}
         fake_st.session_state["_manual_scanpath_drafts"] = {
-            MANUAL_SAMPLE_CHOICE: ("Sample", layout, sample)
+            source: ("Sample", layout, sample)
         }
-        query, _ = _build_share_query(MANUAL_SAMPLE_CHOICE)
+        query, _ = _build_share_query(source)
         fake_st.query_params = {k: v[0] for k, v in parse_qs(query).items()}
         fake_st.session_state.clear()
-        assert _apply_url_preset() == "manual_sample"
+        assert _apply_url_preset() == token
         text, restored_layout, events = fake_st.session_state[
             "_manual_scanpath_drafts"
-        ][MANUAL_SAMPLE_CHOICE]
+        ][source]
         assert (text, restored_layout) == ("Sample", layout)
         assert events.to_dict("records") == sample.to_dict("records")
 
@@ -430,12 +459,12 @@ class TestBuildShareQuery:
             "global_saccade_color": "#123456",
             "global_saccade_width": 4.5,
             "global_saccade_color_mode": "By type",
-            "global_saccade_class_color_regression": "#010203",
+            "global_saccade_color_regression": "#010203",
             "global_saccade_render_mode": "Arc",
             "global_fixation_snap_to_line": True,
             "global_fixation_snap_position": 0.25,
-            "global_anim_autoplay": False,
-            "global_stimulus_image_opacity": 0.5,
+            "global_autoplay": False,
+            "global_background_image_opacity": 0.5,
             "global_text_color": "#0a0b0c",
             "global_highlight_text_color": "#fedcba",
             "global_color_by": "duration_ms",
@@ -457,10 +486,10 @@ class TestBuildShareQuery:
         assert parsed["saccade_color_mode"] == ["By type"]
         assert parsed["saccade_color_regression"] == ["#010203"]
         assert parsed["saccade_render_mode"] == ["Arc"]
-        assert parsed["snap_fixations"] == ["1"]
-        assert parsed["snap_position"] == ["0.25"]
-        assert parsed["anim_autoplay"] == ["0"]
-        assert parsed["stimulus_image_opacity"] == ["0.5"]
+        assert parsed["fixation_snap_to_line"] == ["1"]
+        assert parsed["fixation_snap_position"] == ["0.25"]
+        assert parsed["autoplay"] == ["0"]
+        assert parsed["background_image_opacity"] == ["0.5"]
         assert parsed["text_color"] == ["#0a0b0c"]
         assert parsed["highlight_text_color"] == ["#fedcba"]
         assert parsed["color_by"] == ["duration_ms"]
@@ -484,12 +513,12 @@ class TestBuildShareQuery:
         assert ss["global_saccade_color"] == "#123456"
         assert ss["global_saccade_width"] == 4.5
         assert ss["global_saccade_color_mode"] == "By type"
-        assert ss["global_saccade_class_color_regression"] == "#010203"
+        assert ss["global_saccade_color_regression"] == "#010203"
         assert ss["global_saccade_render_mode"] == "Arc"
         assert ss["global_fixation_snap_to_line"] is True
         assert ss["global_fixation_snap_position"] == 0.25
-        assert ss["global_anim_autoplay"] is False
-        assert ss["global_stimulus_image_opacity"] == 0.5
+        assert ss["global_autoplay"] is False
+        assert ss["global_background_image_opacity"] == 0.5
         assert ss["global_text_color"] == "#0a0b0c"
         assert ss["global_highlight_text_color"] == "#fedcba"
         assert ss["global_color_by"] == "duration_ms"
@@ -501,9 +530,7 @@ class TestBuildShareQuery:
         assert ss["global_line_spacing"] == 2.5
         assert ss["global_scale_text_to_boxes"] is False
 
-    def test_out_of_bounds_url_values_are_clamped(self, fake_st):
-        # A hand-crafted link with out-of-range values must NOT reach the widget
-        # unclamped (Streamlit would raise on render). Clamp to widget bounds.
+    def test_links_skip_invalid_figure_values_and_clamp_widget_limits(self, fake_st):
         fake_st.query_params = {
             "marker_size_range": "1,99",  # widget bounds [4, 40]
             "line_spacing": "999",  # bounds [1.0, 10.0]
@@ -514,7 +541,7 @@ class TestBuildShareQuery:
         ss = fake_st.session_state
         assert ss["global_marker_size_range"] == (4, 40)
         assert ss["global_line_spacing"] == 10.0
-        assert ss["global_saccade_width"] == 10.0
+        assert "global_saccade_width" not in ss
         assert ss["global_order_font_size"] == 72
 
     def test_malformed_range_url_value_is_skipped(self, fake_st):
@@ -559,49 +586,19 @@ class TestBuildShareQuery:
         assert fake_st.session_state["global_anim_max_frames"] == 30
 
     def test_a_onestop_regime_shares_as_its_own_token(self, fake_st):
-        # Each OneStop regime is its own dataset and its own token;
-        # the session's leftover regime/parts keys don't ride along.
+        # Each OneStop regime is its own dataset and its own token.
         from scanpath_studio.constants import ONESTOP_REGIME_CHOICES
 
         fake_st.session_state = {
             "_share_selection": {"participant_id": "p1", "trial_id": "t1"},
-            "onestop_regime": "ordinary",
-            "onestop_parts": ["Paragraph", "Title"],
         }
         query, _ = _build_share_query(ONESTOP_REGIME_CHOICES["repeated"])
         parsed = parse_qs(query)
         assert parsed["source"] == ["onestop_repeated"]
-        assert "onestop_regime" not in parsed
-        assert "onestop_parts" not in parsed
 
         fake_st.session_state = {}
         fake_st.query_params = {k: v[0] for k, v in parsed.items()}
         assert _apply_url_preset() == "onestop_repeated"
-
-    def test_onestop_options_not_shared_for_other_sources(self, fake_st):
-        # The onestop_* params are emitted only when the source IS public OneStop.
-        fake_st.session_state = {
-            "onestop_variant": "public",
-            "onestop_regime": "repeated",
-        }
-        query, _ = _build_share_query(DEMO_CHOICE)
-        parsed = parse_qs(query)
-        assert "onestop_variant" not in parsed
-        assert "onestop_regime" not in parsed
-
-    def test_bad_onestop_url_options_ignored_on_apply(self, fake_st):
-        # A hand-edited link with junk options must not seed a bad widget value.
-        fake_st.query_params = {
-            "source": "onestop_public",
-            "onestop_variant": "bogus",
-            "onestop_regime": "nope",
-            "onestop_parts": "Paragraph,Garbage",
-        }
-        _apply_url_preset()  # must not raise
-        ss = fake_st.session_state
-        assert "onestop_variant" not in ss  # bogus variant dropped
-        assert "onestop_regime" not in ss  # bad regime dropped
-        assert ss["onestop_parts"] == ["Paragraph"]  # only the valid part kept
 
     def test_authored_link_restores_the_text_and_events_together(self, fake_st):
         events = [{"word_id": 2, "x": 123, "y": 45, "duration_ms": 456}]
@@ -791,38 +788,6 @@ class TestApplyUrlTrialSelection:
         assert fake_st.session_state["_single_trial_chosen"] == reading_key("p2", "t1")
 
 
-class TestSettlePickerSelection:
-    """A trial id alone in the picker's key — as an older session saved it —
-    opens its reading only when one reader has that id."""
-
-    _COMBOS = pd.DataFrame(
-        {"participant_id": ["p1", "p2", "p1"], "trial_id": ["shared", "shared", "own"]}
-    )
-
-    def _settle(self, fake_st, value):
-        from scanpath_studio.url_state import _settle_picker_selection
-
-        fake_st.session_state = {"single_trial_id": value}
-        return _settle_picker_selection(self._COMBOS)
-
-    def test_an_unambiguous_trial_id_becomes_its_reading(self, fake_st):
-        assert self._settle(fake_st, "own") is None
-        assert fake_st.session_state["single_trial_id"] == reading_key("p1", "own")
-
-    def test_a_shared_trial_id_picks_no_reader_and_says_so(self, fake_st):
-        message = self._settle(fake_st, "shared")
-        assert message is not None
-        assert "trial shared belongs to 2 participants" in message
-        assert "single_trial_id" not in fake_st.session_state
-
-    def test_a_reading_key_and_a_trial_out_of_the_pool_are_left_alone(self, fake_st):
-        key = reading_key("p2", "shared")
-        assert self._settle(fake_st, key) is None
-        assert fake_st.session_state["single_trial_id"] == key
-        assert self._settle(fake_st, "gone") is None
-        assert fake_st.session_state["single_trial_id"] == "gone"
-
-
 class TestDatasetFont:
     """`_dataset_font` reads the stimulus typeface a dataset stamps on its words."""
 
@@ -932,38 +897,16 @@ class TestResolveDataDir:
         assert resolved == str(Path("~/somewhere").expanduser())
 
 
-class TestForceLtrLocaleScript:
-    """`get_app_css`'s `direction: ltr` doesn't reach react-aria's own RTL
-    detection — Streamlit's Slider (`Slider.*.js`) reads `navigator.language`
-    directly and flips its thumb's percentage for a RTL locale, independent of
-    the page's CSS `direction`. Under `navigator.language = "he"` the
-    trial-position slider's thumb would sit at the *mirrored* position while
-    its filled track (styled in this app's own CSS) stays put. This script
-    overrides the browser's reported locale on the parent window (same-origin)
-    and re-dispatches `languagechange`, which is what react-aria's own locale
-    cache listens for to invalidate itself."""
-
-    def test_overrides_the_parent_windows_navigator_language(self):
-        script = app_module._FORCE_LTR_LOCALE_SCRIPT
-        assert "window.parent.navigator" in script
-        assert '"language"' in script
-        assert '"languages"' in script
-        assert 'return "en-US"' in script
-
-    def test_redispatches_languagechange_on_the_parent(self):
-        script = app_module._FORCE_LTR_LOCALE_SCRIPT
-        assert 'window.parent.dispatchEvent(new Event("languagechange"))' in script
-
-
 @pytest.mark.timeout(180)
 @pytest.mark.parametrize("view", ["Scanpath", "Corpus Analysis", "Data"])
-def test_every_view_installs_each_page_script_once(view):
-    """The scripts that reach into the parent page — the LTR locale, the
-    tooltip owner, the trial-change loading card and the rest — are drawn on
-    every view, each once, and take no room."""
+def test_every_view_installs_every_page_script_from_one_carrier(view):
+    """One zero-height carrier, drawn on every view and every run, holds every
+    script the page installs (`page_scripts.always_on`): the LTR locale, the
+    tooltip owner, the trial-change card, the keyboard shortcuts and the rest.
+    No other frame carries any of them."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import constants, keyboard, loading
+    from scanpath_studio import constants, page_scripts
     from tests.conftest import APP_SCRIPT, iframe_sources, pin_view
 
     views = {
@@ -971,31 +914,29 @@ def test_every_view_installs_each_page_script_once(view):
         "Corpus Analysis": constants._VIEW_CORPUS,
         "Data": constants._VIEW_DATA,
     }
+    scripts = page_scripts.always_on()
+    carrier = page_scripts.carrier_html(scripts)
     at = AppTest.from_file(APP_SCRIPT, default_timeout=150)
     pin_view(at, views[view])
-    at.run()
-    assert not at.exception, at.exception
-    frames = iframe_sources(at._tree)
-    for script in (
-        app_module._FORCE_LTR_LOCALE_SCRIPT,
-        app_module._TOOLTIP_OWNER_SCRIPT,
-        app_module._IFRAME_CLICK_CLOSES_POPOVER_SCRIPT,
-        app_module._A11Y_NAMES_SCRIPT,
-        app_module._FIELD_TIP_PLACEMENT_SCRIPT,
-        loading.trial_loading_script(),
-        keyboard.SCANPATH_SHORTCUTS,
-    ):
-        carriers = [frame for frame in frames if script in frame]
-        assert len(carriers) == 1, script[:80]
-        assert 'body style="margin:0;overflow:hidden"' in carriers[0]
+    for _run in range(2):
+        at.run()
+        assert not at.exception, at.exception
+        frames = iframe_sources(at._tree)
+        holders = [frame for frame in frames if carrier in frame]
+        assert len(holders) == 1
+        assert 'body style="margin:0;overflow:hidden"' in holders[0]
+        for script in scripts:
+            named = [frame for frame in frames if json.dumps(script.id) in frame]
+            assert named == holders, script.id
 
 
-class TestNormalizePairUncachedReportsItsParts:
+class TestConvertPairReportsItsParts:
     """Normalization reports its three parts (words, fixations, cross-checks),
     so a cancelled normalization has a checkpoint partway through instead of
     only at the very end — on a real corpus this stage alone is a ~20 s wait."""
 
-    def _schemas_and_frames(self):
+    def _convert(self) -> None:
+        """The app's uncached conversion of a (words, fixations) pair."""
         from scanpath_studio import data as data_module
         from tests.synthetic_data import make_synthetic_fixations, make_synthetic_words
 
@@ -1003,30 +944,29 @@ class TestNormalizePairUncachedReportsItsParts:
         fixations = make_synthetic_fixations()
         word_schema = data_module.propose_word_schema(words)
         fix_schema = data_module.propose_fix_schema(fixations)
-        return words, word_schema, fixations, fix_schema
+        app_module._convert_pair_logged(
+            app_module._pair_sources(
+                (words, word_schema, None), (fixations, fix_schema, None)
+            ),
+            {"words": word_schema, "fixations": fix_schema},
+        )
 
     def test_the_final_snapshot_is_done_equals_total_equals_three(self):
         from scanpath_studio import progress
 
-        words, word_schema, fixations, fix_schema = self._schemas_and_frames()
         with progress.task(("t", "normalize-parts"), title="Normalizing") as task:
-            app_module._normalize_pair_uncached(
-                words, word_schema, fixations, fix_schema, ("k", 1)
-            )
+            self._convert()
         snap = task.snapshot()
         assert snap.done == snap.total == 3
 
     def test_cancelling_first_raises_cancelled(self):
         from scanpath_studio import progress
 
-        words, word_schema, fixations, fix_schema = self._schemas_and_frames()
         key = ("t", "normalize-parts-cancel")
         with progress.task(key, title="Normalizing"):
             progress.cancel(key)
             with pytest.raises(progress.Cancelled):
-                app_module._normalize_pair_uncached(
-                    words, word_schema, fixations, fix_schema, ("k", 2)
-                )
+                self._convert()
 
 
 def test_a_commercial_font_is_named_without_a_link():
@@ -1036,3 +976,15 @@ def test_a_commercial_font_is_named_without_a_link():
     )
     assert name == "Lucida Sans Typewriter"
     assert url is None
+
+
+def test_upload_caches_get_a_table_kind_as_its_plain_name():
+    """Streamlit hashes a `TableKind` member and its name to different keys, so
+    the upload caches are always handed the name: one upload, one entry."""
+    from scanpath_studio.app import _cache_kind
+    from scanpath_studio.data_fields import TableKind
+
+    for kind in (TableKind.WORDS, "words"):
+        assert type(_cache_kind(kind)) is str
+        assert _cache_kind(kind) == "words"
+    assert _cache_kind(None) is None

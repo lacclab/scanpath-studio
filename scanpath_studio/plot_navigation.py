@@ -5,7 +5,7 @@ from __future__ import annotations
 import streamlit as st
 from streamlit.delta_generator import DeltaGenerator
 
-from .constants import ICONS
+from .icons import ICONS
 
 # Search the terms researchers see on the figure as well as the menu names.
 # A destination without a tab lives beside the shared view controls.
@@ -109,6 +109,11 @@ _DESTINATIONS = {
         "Figure",
         "plot_menu_legends",
         "plot_detail_legend_layout",
+    ),
+    "Replay raw gaze: current point, tracking gaps, trail, full history and fade": (
+        None,
+        "plot_menu_animation",
+        None,
     ),
     "Animation speed, autoplay and smoothness": (None, "plot_menu_animation", None),
     "Replay: grow the current fixation, fade earlier ones": (

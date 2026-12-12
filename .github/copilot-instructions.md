@@ -18,8 +18,9 @@ Read them before changing code. The rules most worth repeating:
   runs pandas 3 and ruff pinned in the `lint` extra.
 - **Run the app on loopback**: `scanpath-studio`, or
   `streamlit run streamlit_app.py --server.address 127.0.0.1`.
-- **Before every commit**: `ruff check .` and `ruff format .` (CI gates on both),
-  and the tests for what you changed (`pytest -n auto tests/test_<module>.py …`).
+- **Before every commit**: `ruff check .`, `ruff format .` and `ty check` (CI
+  gates on all three), and the tests for what you changed
+  (`pytest -n auto tests/test_<module>.py …`).
   CI runs the whole suite on every PR.
 - **A user-facing feature reaches every surface** — the UI, the deep link /
   Share, the CLI and the headless API (`AGENTS.md` → *Exposing a feature on

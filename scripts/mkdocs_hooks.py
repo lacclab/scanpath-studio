@@ -55,7 +55,7 @@ def on_config(config, **kwargs):
     return config
 
 
-#: ``:material/name:`` — the shortcode `constants.ICONS` holds, so a page and
+#: ``:material/name:`` — the shortcode `icons.ICONS` holds, so a page and
 #: the label it describes name an icon the same way.
 _ICON = re.compile(r":material/([a-z0-9_]+):")
 #: Fenced code and inline code, which keep a shortcode literal.

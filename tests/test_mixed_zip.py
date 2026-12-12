@@ -17,8 +17,7 @@ import pandas as pd
 from scanpath_studio import api
 from scanpath_studio.data import (
     diagnose_trial_identity,
-    normalize_fixations,
-    normalize_words,
+    normalize,
     propose_fix_schema,
     propose_word_schema,
     read_table,
@@ -28,6 +27,7 @@ from scanpath_studio.data import (
     trial_identity_warning,
     zip_member_split,
 )
+from scanpath_studio.data_fields import TableKind
 
 _IA_HEADER = (
     "RECORDING_SESSION_LABEL\tTRIAL_INDEX\titem\tIA_ID\tIA_LABEL\t"
@@ -117,12 +117,15 @@ def test_api_load_splits_the_same_zip(tmp_path):
 
 def test_identity_warning_names_mixed_files_not_source_file():
     raw = read_table(_mixed_zip())
-    fixations = normalize_fixations(
-        raw, propose_fix_schema(raw), keep_columns=list(raw.columns)
-    )
-    words = normalize_words(
-        raw, propose_word_schema(raw), keep_columns=list(raw.columns)
-    )
+    fixations = normalize(
+        TableKind.FIXATIONS,
+        raw,
+        propose_fix_schema(raw),
+        keep_columns=list(raw.columns),
+    ).frame
+    words = normalize(
+        TableKind.WORDS, raw, propose_word_schema(raw), keep_columns=list(raw.columns)
+    ).frame
     report = diagnose_trial_identity(words, fixations)
     assert report["mixed_source_shapes"]
     message = trial_identity_warning(report)

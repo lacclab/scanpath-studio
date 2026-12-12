@@ -24,6 +24,11 @@ To compare two reading conditions in the bundled demo, use the advanced
 For a different comparison, open **Chart settings** and choose a **View**. To
 explore Group A on its own, turn off **Compare two groups**.
 
+The word views (**Difference word profile** and **Two-group word heatmap**) compare
+both groups on the same words. If the groups' participants saw different
+words under the same word IDs, a **Word version** menu appears, as it does in
+[Analyze one text](analyze-one-text.md).
+
 For each participant, **Group means & difference** averages the words with a
 recorded value across all their selected trials. A trial with more measured
 words has more weight in that participant's mean. The group mean then gives

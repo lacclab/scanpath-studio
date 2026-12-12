@@ -13,6 +13,7 @@ from streamlit.testing.v1 import AppTest
 
 from scanpath_studio import api, export
 from scanpath_studio import code_snippet as cs
+from scanpath_studio.figure_mode import Mode
 from scanpath_studio.url_state import PLOT_CONFIG_SCHEMA
 
 
@@ -34,22 +35,24 @@ def _bundle(monkeypatch, words, fixations, settings, **kwargs):
 
     monkeypatch.setattr(export, "make_scanpath_figure", capture)
     data, progress = export.bulk_export(
-        pd.DataFrame({"participant_id": ["p"], "trial_id": ["t"]}),
-        words,
-        fixations,
-        canvas_width=1200,
-        canvas_height=800,
-        base_font_size=18,
-        font_family="Arial",
-        x_field="x",
-        y_field="y",
-        settings=settings,
-        options=export.ExportOptions(
+        export.ExportRequest(
+            pd.DataFrame({"participant_id": ["p"], "trial_id": ["t"]}),
+            words,
+            fixations,
+            canvas_width=1200,
+            canvas_height=800,
+            base_font_size=18,
+            font_family="Arial",
+            x_field="x",
+            y_field="y",
+            settings=settings,
+            **kwargs,
+        ),
+        export.ExportOptions(
             include_png=False,
             include_svg=False,
             include_html=True,
         ),
-        **kwargs,
     )
     assert not progress.errors
     with zipfile.ZipFile(io.BytesIO(data)) as z:
@@ -73,8 +76,8 @@ def test_bundle_discloses_its_transformed_geometry(monkeypatch, mode, visible):
         },
     )
     assert bool((fig.layout.meta or {}).get("illustration")) is visible
-    assert bool(config["illustration"]["reasons"]) is visible
-    assert config["illustration"]["label_mode"] == mode
+    assert bool(config["settings"]["illustration_reasons"]) is visible
+    assert config["settings"]["illustration_label"] == mode
 
 
 def test_bundle_uses_its_own_image_and_manual_placement(monkeypatch, tmp_path):
@@ -102,8 +105,8 @@ def test_bundle_uses_its_own_image_and_manual_placement(monkeypatch, tmp_path):
         48,
         0.4,
     )
-    assert config["layers"]["stimulus_image"] is True
-    assert config["coloring"]["stimulus_image_scale"] == 2
+    assert config["settings"]["show_stimulus_image"] is True
+    assert config["settings"]["stimulus_image_scale"] == 2
 
 
 def test_app_image_permission_check_also_applies_to_bundle(monkeypatch, tmp_path):
@@ -125,7 +128,7 @@ def test_app_image_permission_check_also_applies_to_bundle(monkeypatch, tmp_path
     )
     assert calls
     assert not fig.layout.images
-    assert config["layers"]["stimulus_image"] is False
+    assert config["settings"]["show_stimulus_image"] is False
 
 
 def _restore_bundle():
@@ -162,7 +165,7 @@ def test_bundle_settings_restore_the_rendered_style(monkeypatch):
     }
     _, config = _bundle(monkeypatch, words, fixations, settings)
     assert config["schema"] == PLOT_CONFIG_SCHEMA
-    assert config["mode"] == {"animate": False, "compare": False}
+    assert config["mode"] == "static"
     at = AppTest.from_function(_restore_bundle)
     at.session_state["config"] = config
     at.run()
@@ -200,18 +203,16 @@ def test_bundle_preserves_raw_gaze_style_with_sample_provenance(monkeypatch):
             "raw_gaze_color": "#ff0000",
             "raw_gaze_marker_size": 9,
             "raw_gaze_opacity": 0.25,
-            "raw_gaze_synthesized": True,
         },
         raw_gaze=raw,
     )
     assert config["raw_gaze"] == {
         "available": True,
         "points": 1,
-        "synthesized": True,
-        "color": "#ff0000",
-        "marker_size": 9,
-        "opacity": 0.25,
     }
+    assert config["settings"]["raw_gaze_color"] == "#ff0000"
+    assert config["settings"]["raw_gaze_marker_size"] == 9
+    assert config["settings"]["raw_gaze_opacity"] == 0.25
 
 
 def test_share_code_keeps_custom_word_highlight_and_hover(tmp_path):
@@ -227,8 +228,8 @@ def test_share_code_keeps_custom_word_highlight_and_hover(tmp_path):
             "fixations": [str(fix_path)],
         },
     )
-    state = cs.FigureState(
-        kind="static",
+    state = cs.ViewRequest(
+        mode=Mode.STATIC,
         participant="p",
         trial="t",
         settings={

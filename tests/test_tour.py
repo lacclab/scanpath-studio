@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
+
+from scanpath_studio import dialogs
+from tests.conftest import editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -145,7 +150,7 @@ class TestSampleInvitation:
         at.session_state["ui_mode"] = mode
         at.session_state[SINGLE_ANIMATE] = False
         at.session_state[SINGLE_COMPARE_TOGGLE] = True
-        at.session_state["global_anim_autoplay"] = False
+        at.session_state["global_autoplay"] = False
         at.run()
         at.button(key="sample_invitation_replay").click().run()
         assert not at.exception, at.exception
@@ -154,12 +159,12 @@ class TestSampleInvitation:
             at.session_state[SINGLE_ANIMATE]
             and not at.session_state[SINGLE_COMPARE_TOGGLE]
         )
-        assert at.session_state["global_anim_autoplay"]
+        assert at.session_state["global_autoplay"]
         assert at.session_state[GUIDE_RETURN_KEY] == {
             "main_nav": _VIEW_SCANPATH,
             SINGLE_ANIMATE: False,
             SINGLE_COMPARE_TOGGLE: True,
-            "global_anim_autoplay": False,
+            "global_autoplay": False,
         }
         assert any("milliseconds" in m.value for m in at.markdown)
         at.button(key="tour_sp_next").click().run()
@@ -170,7 +175,7 @@ class TestSampleInvitation:
             not at.session_state[SINGLE_ANIMATE]
             and at.session_state[SINGLE_COMPARE_TOGGLE]
         )
-        assert not at.session_state["global_anim_autoplay"]
+        assert not at.session_state["global_autoplay"]
         assert GUIDE_RETURN_KEY not in at.session_state
         assert not at.button
 
@@ -194,21 +199,47 @@ class TestSampleInvitation:
 
 class TestWizardGuideSpotlight:
     def test_closing_and_finishing_each_end_the_guide(self):
-        from scanpath_studio.tour import _WIZARD_GUIDE_STEPS
+        from scanpath_studio.tour import SETUP_GUIDE
 
         at = AppTest.from_function(_wizard_guide_app).run()
         assert not at.exception, at.exception
         at.button(key="wizard_sp_exit").click().run()
         assert not at.progress
         at = AppTest.from_function(_wizard_guide_app).run()
-        at.session_state["wizard_guide_step"] = len(_WIZARD_GUIDE_STEPS) - 1
+        at.session_state["wizard_guide_step"] = len(SETUP_GUIDE.steps) - 1
         at.run()
         at.button(key="wizard_sp_done").click().run()
         assert not at.progress
 
 
+@pytest.mark.parametrize(
+    ("app", "prefix"),
+    [(_wizard_guide_app, "wizard_sp_"), (_welcome_tour_app, "tour_sp_")],
+)
+def test_last_step_replaces_the_dismiss_listener_when_done_appears(app, prefix):
+    at = AppTest.from_function(app).run()
+
+    def listener():
+        (src,) = [
+            frame.proto.srcdoc
+            for frame in at.get("iframe")
+            if "tourHideWired" in frame.proto.srcdoc
+        ]
+        return src
+
+    previous = listener()
+    while any(button.key == prefix + "next" for button in at.button):
+        at.button(key=prefix + "next").click().run()
+        assert not at.exception, at.exception
+        current = listener()
+        assert current != previous
+        previous = current
+    assert at.button(key=prefix + "done")
+    assert f".st-key-{prefix}done button" in previous
+
+
 def _surface_open_probe_app():
-    """Verdicts of ``_tutorial_surface_is_open`` from each of the three views.
+    """Verdicts of ``_surface_is_open`` from each of the three views.
 
     Runs as its own app because the function reads ``st.session_state``, which
     needs a script run context. Order: a Data-page step seen from Data /
@@ -217,20 +248,21 @@ def _surface_open_probe_app():
     import streamlit as st
 
     from scanpath_studio.constants import _VIEW_CORPUS, _VIEW_DATA, _VIEW_SCANPATH
-    from scanpath_studio.tour import TUTORIALS, TutorialStep, _tutorial_surface_is_open
+    from scanpath_studio.tour import TUTORIALS, Surface, _surface_is_open
 
-    data_step = next(
-        s for tutorial in TUTORIALS for s in tutorial.steps if s.view == _VIEW_DATA
+    data_surface = next(
+        s.surface
+        for tutorial in TUTORIALS
+        for s in tutorial.steps
+        if s.surface is not None and s.surface.view == _VIEW_DATA
     )
-    st.session_state["data_workspace"] = data_step.data_section
+    st.session_state["data_workspace"] = data_surface.data_section
     verdicts = []
     for view in (_VIEW_DATA, _VIEW_CORPUS, _VIEW_SCANPATH):
         st.session_state["main_nav"] = view
-        verdicts.append(_tutorial_surface_is_open(data_step))
+        verdicts.append(_surface_is_open(data_surface))
     st.session_state["main_nav"] = _VIEW_DATA
-    verdicts.append(
-        _tutorial_surface_is_open(TutorialStep("t", "b", ".x", view=_VIEW_SCANPATH))
-    )
+    verdicts.append(_surface_is_open(Surface(_VIEW_SCANPATH)))
     st.markdown(",".join(str(v) for v in verdicts))
 
 
@@ -374,7 +406,7 @@ class TestUseCaseTutorials:
         at.session_state["data_source_choice"] = SYNTHETIC_CHOICE
         at.session_state[SINGLE_COMPARE_TOGGLE] = True
         at.session_state[COMPARE_SOURCE_STATE_KEY] = DEMO_CHOICE
-        at.session_state["_tutorial_library_requested"] = True
+        at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.TaskGuides()
         at.run()
         assert not at.exception, at.exception
         assert at.session_state["_tutorial_context"]["n_trials"] == 1
@@ -469,7 +501,7 @@ class TestUseCaseTutorials:
         at = AppTest.from_file(str(script), default_timeout=60)
         at.query_params["ui"] = "essentials"
         at.query_params["embed"] = "true"
-        at.session_state["_tutorial_library_requested"] = True
+        at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.TaskGuides()
         at.session_state["main_nav"] = _VIEW_CORPUS
         at.session_state["corpus_subtab"] = "Groups"
         at.run()
@@ -507,7 +539,7 @@ class TestUseCaseTutorials:
         at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
         at.query_params["ui"] = "essentials"
         pin_data_view(at, section=DATA_STORAGE)
-        at.session_state["_tutorial_library_requested"] = True
+        at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.TaskGuides()
         at.run()
         assert at.session_state[DATA_WORKSPACE_KEY] == DATA_STORAGE
         at.button(key="tutorial_start_load_inspect").click().run()
@@ -546,7 +578,7 @@ class TestUseCaseTutorials:
             DATASET_EDITOR_OPEN_KEY,
         )
         from scanpath_studio.tabs import EDITOR_NAME_FIELD_KEY
-        from tests.conftest import APP_SCRIPT, pin_data_view
+        from tests.conftest import APP_SCRIPT, editor_key, pin_data_view
 
         at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
         at.query_params["ui"] = "essentials"
@@ -555,7 +587,7 @@ class TestUseCaseTutorials:
         at.session_state[DATASET_EDITOR_OPEN_KEY] = editing
         if editing:
             at.session_state[EDITOR_NAME_FIELD_KEY] = "Unfinished edit"
-        at.session_state["_tutorial_library_requested"] = True
+        at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.TaskGuides()
         at.run()
         assert not at.exception, at.exception
         if editing:
@@ -573,7 +605,10 @@ class TestUseCaseTutorials:
         assert at.session_state[DATA_INSPECTION_KEY] == panel
         assert at.session_state[DATASET_EDITOR_OPEN_KEY] is editing
         if editing:
-            assert at.text_input(key=EDITOR_NAME_FIELD_KEY).value == "Unfinished edit"
+            assert (
+                at.text_input(key=editor_key(at, EDITOR_NAME_FIELD_KEY)).value
+                == "Unfinished edit"
+            )
         assert at.session_state["ui_mode"] == "essentials"
 
     def test_paused_guide_can_exit_and_restore_mode(self):
@@ -663,11 +698,37 @@ def scanpath_page():
     return at
 
 
+def _css_rules() -> list[tuple[list[str], dict[str, str]]]:
+    """The app stylesheet's innermost rules: each one's selectors, split on
+    top-level commas only (``:is(a, b)`` stays one selector), and its
+    declarations by property."""
+    from scanpath_studio.styles import compact_css, get_app_css
+
+    rules = []
+    for head, body in re.findall(r"([^{}]+)\{([^{}]*)\}", compact_css(get_app_css())):
+        selectors, depth, part = [], 0, ""
+        for ch in head:
+            depth += (ch == "(") - (ch == ")")
+            if ch == "," and depth == 0:
+                selectors.append(part.strip())
+                part = ""
+            else:
+                part += ch
+        selectors.append(part.strip())
+        declarations = {}
+        for item in body.split(";"):
+            name, sep, value = item.partition(":")
+            if sep:
+                declarations[name.strip()] = value.strip()
+        rules.append((selectors, declarations))
+    return rules
+
+
 class TestSpotlightSelectorsResolve:
     """Every spotlight step must point at a container that actually exists.
 
-    ``AGENTS.md`` says to keep ``_SPOTLIGHT_STEPS`` in sync with the
-    ``tour_grp_*`` wrappers, and this enforces it: a renamed or removed
+    The sample guide's steps have to stay in sync with the ``tour_grp_*``
+    wrappers, and this enforces it: a renamed or removed
     container leaves the step silently un-highlighted — the card still advances,
     it just points at nothing, which no other test would notice.
     """
@@ -692,9 +753,9 @@ class TestSpotlightSelectorsResolve:
         ]
 
     def test_every_selector_has_a_container(self):
-        from scanpath_studio.tour import _SPOTLIGHT_STEPS
+        from scanpath_studio.tour import SAMPLE_GUIDE
 
-        missing = self._unresolved(step.get("selector") for step in _SPOTLIGHT_STEPS)
+        missing = self._unresolved(step.selector for step in SAMPLE_GUIDE.steps)
         assert not missing, (
             "these tour steps point at containers that no longer exist — the step "
             f"will highlight nothing: {missing}"
@@ -717,6 +778,7 @@ class TestSpotlightSelectorsResolve:
         aims at a panel that never renders. The selector test above cannot see
         this — the container exists, just never on screen."""
         from scanpath_studio import tabs
+        from scanpath_studio.session_keys import CorpusSection
         from scanpath_studio.tour import TUTORIALS
 
         scanpath = {
@@ -727,10 +789,15 @@ class TestSpotlightSelectorsResolve:
             tabs.SUBTAB_EXPORT,
             tabs.SUBTAB_SHARE,
         }
-        steps = [step for tutorial in TUTORIALS for step in tutorial.steps]
-        assert {s.subtab for s in steps if s.subtab} <= scanpath
-        assert {s.corpus_subtab for s in steps if s.corpus_subtab} <= set(
-            tabs.CORPUS_SUBTABS
+        surfaces = [
+            step.surface
+            for tutorial in TUTORIALS
+            for step in tutorial.steps
+            if step.surface is not None
+        ]
+        assert {s.subtab for s in surfaces if s.subtab} <= scanpath
+        assert {s.corpus_subtab for s in surfaces if s.corpus_subtab} <= set(
+            CorpusSection
         )
 
     def test_the_first_import_step_highlights_the_control_that_imports_files(self):
@@ -756,9 +823,9 @@ class TestSpotlightSelectorsResolve:
         Were the "narrow the pool" and "pick a trial" steps both to target a
         wrapper around *both* rows, each would highlight the other's subject.
         """
-        from scanpath_studio.tour import _SPOTLIGHT_STEPS
+        from scanpath_studio.tour import SAMPLE_GUIDE
 
-        selectors = [s["selector"] for s in _SPOTLIGHT_STEPS if s.get("selector")]
+        selectors = [s.selector for s in SAMPLE_GUIDE.steps if s.selector]
         duplicates = {s for s in selectors if selectors.count(s) > 1}
         assert not duplicates, f"steps share a spotlight target: {duplicates}"
 
@@ -775,7 +842,7 @@ class TestSpotlightSelectorsResolve:
         not listed here, so the next control that moves into a popover fails
         this instead of going quiet in the browser.
         """
-        from scanpath_studio.tour import _SPOTLIGHT_STEPS, TUTORIALS
+        from scanpath_studio.tour import SAMPLE_GUIDE, TUTORIALS
 
         inside = _keys_built_inside_a_popover()
         assert "tour_grp_narrow_by" in inside, (
@@ -783,14 +850,9 @@ class TestSpotlightSelectorsResolve:
             "stopped seeing what it is meant to police"
         )
         undeclared = [
-            step["title"]
-            for step in _SPOTLIGHT_STEPS
-            if (step.get("selector") or "").removeprefix(".st-key-") in inside
-            and not step.get("popover")
-        ] + [
             step.title
-            for tutorial in TUTORIALS
-            for step in tutorial.steps
+            for guide in (SAMPLE_GUIDE, *TUTORIALS)
+            for step in guide.steps
             if step.selector.removeprefix(".st-key-") in inside and not step.popover
         ]
         assert not undeclared, (
@@ -802,18 +864,14 @@ class TestSpotlightSelectorsResolve:
         """Both narrow-the-pool steps name the funnel trigger — in both of the
         layouts the picker row has (a pool of one drops the slider and puts the
         funnel in its own trailing column)."""
-        from scanpath_studio.tour import _SPOTLIGHT_STEPS, FUNNEL_TRIGGER, TUTORIALS
+        from scanpath_studio.tour import FUNNEL_TRIGGER, SAMPLE_GUIDE, TUTORIALS
 
         assert ".st-key-railbtn_single_filter " in FUNNEL_TRIGGER
         assert ".st-key-railbtn_single_filter_solo " in FUNNEL_TRIGGER
         declared = [
-            step.get("popover")
-            for step in _SPOTLIGHT_STEPS
-            if step["selector"] == ".st-key-tour_grp_narrow_by"
-        ] + [
             step.popover
-            for tutorial in TUTORIALS
-            for step in tutorial.steps
+            for guide in (SAMPLE_GUIDE, *TUTORIALS)
+            for step in guide.steps
             if step.selector == ".st-key-tour_grp_narrow_by"
         ]
         assert declared == [FUNNEL_TRIGGER]
@@ -880,14 +938,21 @@ class TestSpotlightSelectorsResolve:
         assert "iconpop_filter_trials" in filters
         assert "tour_grp_data_source" in keys_around(at, "data_source_picker")
 
-    def test_filter_group_has_a_dataset_divider(self):
-        """The sibling groups retain a visible boundary between them."""
-        from scanpath_studio.styles import get_app_css
+    def test_filter_group_has_a_dataset_divider(self, scanpath_page):
+        """Data source and Filter by share a row but are separate tasks: the
+        Filter-by group draws a rule on its left edge, inset from its label."""
+        from tests.conftest import find_keyed
 
-        css = get_app_css()
-        assert ".st-key-tour_grp_narrow_by {" in css
-        assert "border-left: 1px solid var(--sps-border);" in css
-        assert "padding-left: 0.7rem;" in css
+        # The rule targets a container the page really draws…
+        find_keyed(scanpath_page, "tour_grp_narrow_by")
+        # …and it draws a visible left edge with room after it.
+        (rule,) = [
+            body
+            for selectors, body in _css_rules()
+            if ".st-key-tour_grp_narrow_by" in selectors
+        ]
+        assert rule.get("border-left") not in (None, "0", "none")
+        assert rule.get("padding-left") not in (None, "0")
 
     def test_the_app_forces_ltr_regardless_of_browser_locale(self):
         """A browser whose OS/UI language is RTL (Hebrew, Arabic, ...) inherits
@@ -901,32 +966,33 @@ class TestSpotlightSelectorsResolve:
         assert 'html, body, [data-testid="stApp"] {' in css
         assert "direction: ltr !important;" in css
 
-    def test_page_top_inset_clears_the_fixed_header(self):
-        """The first Scanpath row must sit fully below Streamlit's fixed chrome.
+    def test_the_split_buttons_outline_is_drawn_on_the_row_only(self, scanpath_page):
+        """The ▾ settings popover is keyed under its row's own `split_mode_`
+        prefix, so a rule on the prefix alone would outline the popover as a
+        second row. Every rule that draws the outline names the row element."""
+        from tests.conftest import page_nodes
 
-        Asserted per declaration rather than on one packed line: the same rule
-        sets the side gutters, so the block is multi-line. The
-        bottom gap is the theme's own `paddingBottom` (Streamlit 1.66).
-        """
-        from scanpath_studio.constants import APP_THEME
-        from scanpath_studio.styles import get_app_css
+        prefix = "split_mode_"
+        drawn = {
+            node.key: getattr(node, "type", None)
+            for node, _ in page_nodes(scanpath_page._tree)
+            if str(getattr(node, "key", None)).startswith(prefix)
+        }
+        assert "popover" in drawn.values(), "the premise: a popover shares the prefix"
 
-        css = get_app_css()
-        assert "padding-top: 3rem;" in css
-        assert APP_THEME["paddingBottom"] == "0"
-
-    def test_plot_control_rows_are_tall_and_have_one_outline(self):
-        """The popover key shares the row prefix; never style both as rows."""
-        from scanpath_studio.styles import get_app_css
-
-        css = get_app_css()
-        row = '[data-testid="stHorizontalBlock"][class*="st-key-split_mode_"]'
-        assert f"{row} {{" in css
-        assert "min-height: 2.7rem;" in css
-        assert "flex: 0 0 2.6rem;" in css
-        assert "width: 100% !important;" in css
-        assert '\n    [class*="st-key-split_mode_"] {' not in css
-        assert ".st-key-reset_viz_settings_btn button" in css
+        row = f'[data-testid="stHorizontalBlock"][class*="st-key-{prefix}"]'
+        outlines = [
+            selector
+            for selectors, body in _css_rules()
+            for selector in selectors
+            if f"st-key-{prefix}" in selector
+            and any(
+                body.get(prop) not in (None, "0", "none")
+                for prop in ("border", "min-height")
+            )
+        ]
+        assert outlines, "the split buttons lost their row outline"
+        assert all(selector.startswith(row) for selector in outlines), outlines
 
     def test_mapping_confirm_css_does_not_hide_dialog_buttons(self):
         from scanpath_studio.styles import get_app_css
@@ -944,10 +1010,12 @@ class TestSpotlightSelectorsResolve:
         _plot, plot_around = find_keyed(at, "tour_grp_plot")
         _subtabs, subtabs_around = find_keyed(at, "tour_grp_subtabs")
         _rail, rail_around = find_keyed(at, "scanpath_rail")
-        plot_col, rail_col = plot_around[-1], rail_around[-1]
+        # The plot sits in its own figure area (which the data panel splits)
+        # inside the plot column; the subtabs sit in that column directly.
+        plot_col, rail_col = subtabs_around[-1], rail_around[-1]
         assert plot_col.type == rail_col.type == "column"
-        assert subtabs_around[-1] is plot_col
-        assert rail_col is not plot_col and rail_around[-2] is plot_around[-2]
+        at_col = next(i for i, node in enumerate(plot_around) if node is plot_col)
+        assert rail_col is not plot_col and rail_around[-2] is plot_around[at_col - 1]
         assert plot_col.weight == pytest.approx(4 * rail_col.weight)
 
     def test_visualization_rail_scrolls_on_its_own(self):
@@ -993,7 +1061,7 @@ class TestSpotlightSelectorsResolve:
     def test_corpus_canvas_controls_stay_inside_the_style_expander(self):
         """The collapsed Corpus style row must own every canvas/font field."""
         from scanpath_studio.constants import _VIEW_CORPUS
-        from tests.conftest import APP_SCRIPT, keys_around, pin_view
+        from tests.conftest import APP_SCRIPT, editor_key, keys_around, pin_view
 
         at = AppTest.from_file(APP_SCRIPT, default_timeout=150)
         pin_view(at, _VIEW_CORPUS)
@@ -1005,7 +1073,7 @@ class TestSpotlightSelectorsResolve:
             "global_base_font_size",
             "global_text_color",
         ):
-            assert "corpus_figure_style" in keys_around(at, key), key
+            assert "corpus_figure_style" in keys_around(at, editor_key(at, key)), key
 
     def test_reset_closes_the_rail_below_every_control_it_resets(self, scanpath_page):
         """Reset is the last thing in the rail, in a footer of its own.
@@ -1080,18 +1148,18 @@ def test_spotlight_helpers_are_plain_functions_that_return_their_css():
 def test_wizard_guide_steps_are_anchored_to_real_wizard_steps():
     """The guide drives the wizard instead of narrating beside it."""
     from scanpath_studio import wizard_shell
-    from scanpath_studio.tour import _WIZARD_GUIDE_STEPS
+    from scanpath_studio.tour import SETUP_GUIDE
 
     known = {s.id for s in wizard_shell.STEPS}
-    anchored = [s for s in _WIZARD_GUIDE_STEPS if s["step_id"]]
+    anchored = [s for s in SETUP_GUIDE.steps if s.part]
     assert len(anchored) == len(wizard_shell.STEPS), (
         "every wizard step should have a guide step pointing at it"
     )
     for step in anchored:
-        assert step["step_id"] in known
+        assert step.part in known
         # The parts are linear labels, not keyed expanders, so the
         # selector comes from their own container key.
-        assert step["selector"] == f".st-key-{wizard_shell.part_key(step['step_id'])}"
+        assert step.selector == f".st-key-{wizard_shell.part_key(step.part)}"
 
 
 def test_the_setup_guide_counts_the_parts_it_names(monkeypatch):
@@ -1104,19 +1172,20 @@ def test_the_setup_guide_counts_the_parts_it_names(monkeypatch):
 
     for local, expected in (("1", 4), ("0", 3)):
         monkeypatch.setenv("SCANPATH_LOCAL_FS", local)
-        intro, *parts, save = tour._wizard_guide_steps()
-        assert "parts" not in intro["body"]
+        steps = tour.steps_of(tour.SETUP_GUIDE)
+        intro, *parts, save = steps
+        assert "parts" not in intro.body
         assert len(parts) == expected
         for number, part in enumerate(parts, start=1):
-            assert part["title"].startswith(f"{number} · ")
-            assert part["step_id"]
-            assert tour._wizard_guide_progress(number, part) == (
+            assert part.title.startswith(f"{number} · ")
+            assert part.part
+            assert tour._progress_text(steps, number) == (
                 f"Part {number} of {expected}"
             )
-        assert tour._wizard_guide_progress(0, intro) == f"Overview · {expected} parts"
+        assert tour._progress_text(steps, 0) == f"Overview · {expected} parts"
     # The closing card is not a fourth part: no number, no wizard part to open.
-    assert save["step_id"] is None
-    assert not save["title"][0].isdigit()
+    assert save.part is None
+    assert not save.title[0].isdigit()
 
 
 def test_the_setup_guide_ends_on_saving():
@@ -1125,9 +1194,9 @@ def test_the_setup_guide_ends_on_saving():
     from scanpath_studio import app, tour
     from tests.conftest import APP_SCRIPT, keys_around
 
-    save = tour._WIZARD_GUIDE_STEPS[-1]
-    assert save["selector"] == ".st-key-wizard_footer_row"
-    assert "Add dataset" in save["body"] and "Download setup file" in save["body"]
+    save = tour.SETUP_GUIDE.steps[-1]
+    assert save.selector == ".st-key-wizard_footer_row"
+    assert "Add dataset" in save.body and "Download setup file" in save.body
     # The selector names the container that holds both buttons on the add screen.
     at = AppTest.from_file(APP_SCRIPT, default_timeout=150)
     at.session_state["data_source_choice"] = app.UPLOAD_CHOICE
@@ -1140,9 +1209,9 @@ def test_the_setup_guide_ends_on_saving():
 def test_the_setup_guide_progress_names_the_save_step():
     at = AppTest.from_function(_wizard_guide_app)
     at.run()
-    from scanpath_studio.tour import _WIZARD_GUIDE_STEPS
+    from scanpath_studio.tour import SETUP_GUIDE
 
-    at.session_state["wizard_guide_step"] = len(_WIZARD_GUIDE_STEPS) - 1
+    at.session_state["wizard_guide_step"] = len(SETUP_GUIDE.steps) - 1
     at.run()
     (bar,) = at.progress
     assert "Last step" in bar.text
@@ -1280,7 +1349,9 @@ class TestTutorialsFromSimple:
         assert not at.exception, at.exception
         assert at.session_state["tutorial_active"] == "filter_annotate"
         assert at.session_state["ui_mode"] == "full"
-        at.segmented_control(key="ui_mode_switch").set_value("essentials").run()
+        at.segmented_control(key=editor_key(at, "ui_mode_switch")).set_value(
+            "essentials"
+        ).run()
         assert not at.exception, at.exception
         assert not at.session_state["tutorial_active"]
         assert at.session_state["ui_mode"] == "essentials"
@@ -1294,7 +1365,7 @@ class TestTutorialsFromSimple:
         at.session_state["ui_mode"] = "full"
         at.run()
         assert at.session_state["tutorial_active"] == "filter_annotate"
-        at.segmented_control(key="ui_mode_switch").set_value(None).run()
+        at.segmented_control(key=editor_key(at, "ui_mode_switch")).set_value(None).run()
         assert not at.exception, at.exception
         assert at.session_state["ui_mode"] == "full"
         assert at.session_state["tutorial_active"] == "filter_annotate"

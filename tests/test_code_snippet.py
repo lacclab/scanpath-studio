@@ -17,15 +17,26 @@ import pytest
 
 from scanpath_studio import api, cli, url_state
 from scanpath_studio import code_snippet as cs
+from scanpath_studio.figure_mode import Mode
 from scanpath_studio.plots import palette_slug
-from tests.conftest import APP_SCRIPT
+from tests.conftest import (
+    APP_SCRIPT,
+    infer_fix_schema,
+    infer_raw_gaze_schema,
+    infer_word_schema,
+)
 
 
-def _state(kind: str = "static", **overrides) -> cs.FigureState:
-    """A FigureState whose settings are the defaults plus ``figure=`` changes."""
+def _state(kind: str = "static", **overrides) -> cs.ViewRequest:
+    """A ViewRequest whose settings are the defaults plus ``figure=`` changes."""
     figure = overrides.pop("figure", {})
-    return cs.FigureState(
-        kind=kind,
+    return cs.ViewRequest(
+        mode=Mode.from_builder(
+            kind,
+            second_reading=bool(
+                overrides.get("compare") and overrides["compare"].trial
+            ),
+        ),
         settings={**api.figure_options(kind), **figure},
         participant="p1",
         trial="t1",
@@ -70,8 +81,8 @@ def test_generated_command_compares_the_intended_reading(
     source = cs.SnippetSource(
         kind=cs.SOURCE_FILES, options={"fixations": [lab_fixations]}
     )
-    state = cs.FigureState(
-        kind=kind,
+    state = cs.ViewRequest(
+        mode=Mode.from_builder(kind, second_reading=True),
         settings=api.figure_options(kind),
         participant="A",
         trial="1",
@@ -94,8 +105,8 @@ def test_generated_hover_command_preserves_order_values_and_empty_selection(
     source = cs.SnippetSource(
         kind=cs.SOURCE_FILES, options={"fixations": [lab_fixations]}
     )
-    state = cs.FigureState(
-        kind="static",
+    state = cs.ViewRequest(
+        mode=Mode.STATIC,
         settings={**api.figure_options(), "fixation_hover_fields": fields},
         participant="A",
         trial="1",
@@ -117,8 +128,8 @@ def test_untouched_settings_emit_no_figure_kwargs():
     assert figure_kwargs_of(_state()) == {}
 
 
-def figure_kwargs_of(state: cs.FigureState, **kwargs) -> dict:
-    return cs.figure_kwargs(state.settings, state.kind, **kwargs)
+def figure_kwargs_of(state: cs.ViewRequest, **kwargs) -> dict:
+    return cs.figure_kwargs(state.settings, state.mode, **kwargs)
 
 
 def test_only_the_changed_options_are_written():
@@ -207,14 +218,12 @@ def test_an_uploaded_raw_gaze_table_is_a_placeholder_and_a_caveat():
     assert any("raw gaze" in note for note in code.caveats)
 
 
-def test_a_replay_has_no_raw_gaze_layer_to_load():
-    """The replay draws no raw gaze; the rail greys the switch there,
-    so the figure on screen has no layer to rebuild."""
+def test_a_replay_loads_its_raw_gaze():
     code = cs.reproduction_code(
         DEMO, _state("animation", figure={"show_raw_gaze": True})
     )
-    assert "raw_gaze" not in code.python
-    assert "raw-gaze" not in code.cli
+    assert "raw_gaze=raw_gaze" in code.python
+    assert "--sample-raw-gaze" in code.cli
     assert not any("raw gaze" in note for note in code.caveats)
 
 
@@ -289,6 +298,7 @@ def test_the_replay_takes_the_fixation_index_window_too():
     """`animate_scanpath` has the same parameter, so the flag is not static-only."""
     code = cs.reproduction_code(DEMO, _state(kind="animation", fix_index_range=(3, 9)))
     assert "--animate" in code.cli
+    assert "fix_index_range=(3, 9)" in code.python
     assert "--fix-index-range 3:9" in code.cli
 
 
@@ -334,12 +344,12 @@ def test_the_fixation_flags_reach_the_cli_one_category_per_flag():
             }
         ),
     )
-    assert "--fixation-flag short=hide,threshold_ms=80" in code.cli
+    assert "--fixation-flags short=hide,threshold_ms=80" in code.cli
     # An Off category is the builder's default, so it is not written at all.
     assert "long=" not in code.cli
     # The `#` in a colour makes shlex quote the whole value — which is the point
     # of quoting it, since an unquoted `#` starts a shell comment.
-    assert "--fixation-flag 'oob=highlight,symbol=x,color=#ff0000'" in code.cli
+    assert "--fixation-flags 'oob=highlight,symbol=x,color=#ff0000'" in code.cli
     assert "fixation_flags" not in code.cli_unsupported
 
 
@@ -411,7 +421,7 @@ def test_a_comparison_names_both_scanpaths():
     assert "layout='side_by_side'" in code.python
     assert "--compare-participant p2 --compare-trial t2" in _one_line(code.cli)
     # The settings vocabulary's `side_by_side` is `side-by-side` on the CLI.
-    assert "--compare-layout side-by-side" in code.cli
+    assert "--layout side-by-side" in code.cli
 
 
 def test_an_animation_carries_its_playback_settings():
@@ -494,7 +504,7 @@ def test_every_render_flag_for_a_published_option_has_an_emitter():
     parser = cli._render_parser()
     dests = {action.dest for action in parser._actions}
     # Written by hand in `cli_snippet`'s comparison block rather than through
-    # the table, because they ride on `--compare-with` rather than standing alone.
+    # the table, because they ride on `--compare-participant` rather than standing alone.
     by_hand = {"compare_stimulus", "layout", "trial_labels"}
     for kind in cs.KINDS:
         for key in api.figure_options(kind):
@@ -637,8 +647,8 @@ def demo_trial():
 
 def test_the_python_snippet_rebuilds_the_same_figure(demo_trial):
     words, fixations, participant, trial = demo_trial
-    state = cs.FigureState(
-        kind="static",
+    state = cs.ViewRequest(
+        mode=Mode.STATIC,
         settings={**api.figure_options("static"), **CHANGED},
         participant=participant,
         trial=trial,
@@ -663,8 +673,8 @@ def test_the_python_snippet_rebuilds_the_same_figure(demo_trial):
 
 def test_the_cli_snippet_parses_and_runs(tmp_path, demo_trial):
     _words, _fixations, participant, trial = demo_trial
-    state = cs.FigureState(
-        kind="static",
+    state = cs.ViewRequest(
+        mode=Mode.STATIC,
         settings={**api.figure_options("static"), **CHANGED},
         participant=participant,
         trial=trial,
@@ -692,8 +702,8 @@ def test_an_animation_cli_snippet_replays_the_same_figure(
         "fixation_colorscale": "Viridis",
         "marker_size_range": (4, 12),
     }
-    state = cs.FigureState(
-        kind="animation",
+    state = cs.ViewRequest(
+        mode=Mode.REPLAY,
         settings={**api.figure_options("animation"), **changed},
         participant=participant,
         trial=trial,
@@ -733,7 +743,7 @@ def test_the_cli_prints_the_recipe_for_its_own_invocation(tmp_path, capsys):
     printed = capsys.readouterr().out
     assert "sps.plot_scanpath(" in printed
     assert "show_heatmap=True" in printed
-    assert "--heatmap" in printed
+    assert "--show-heatmap" in printed
     # `--print-code` is additive: the figure is still rendered.
     assert out.exists()
 
@@ -802,10 +812,84 @@ def test_figure_code_keeps_b_fixation_window(kind):
         flavor="both",
     )
     assert "fix_index_range_b=(5, 30)" in both
-    assert "--compare-fix-index-range 5:30" in both
+    assert "--fix-index-range-b 5:30" in both
     # Without a B there is no window of B's to write.
     alone = api.figure_code(kind=kind, fix_index_range_b=(5, 30), flavor="both")
     assert "fix_index_range_b" not in alone and "compare-fix-index" not in alone
+
+
+def test_co_replay_code_keeps_numeric_zero_id_labels_and_stimulus():
+    code = api.figure_code(
+        kind="animation",
+        compare=("b", 0),
+        compare_screen="page",
+        compare_labels=("Left", "Right"),
+        compare_stimulus="b",
+        flavor="both",
+    )
+    for option in (
+        "trial_b=('b', '0')",
+        "screen_b='page'",
+        "label_a='Left'",
+        "label_b='Right'",
+        "compare_stimulus='b'",
+        "--compare-trial 0",
+        "--compare-screen page",
+        "--label-a Left",
+        "--label-b Right",
+        "--compare-stimulus b",
+    ):
+        assert option in code
+
+
+def test_empty_replay_target_drops_b_window_from_both_forms():
+    code = api.figure_code(
+        kind="animation", compare=("b", ""), fix_index_range_b=(1, 2), flavor="both"
+    )
+    for option in (
+        "trial_b=",
+        "fix_index_range_b=",
+        "--compare-trial",
+        "--compare-fix-index-range",
+    ):
+        assert option not in code
+
+
+@pytest.mark.parametrize(
+    ("kind", "target", "ids"),
+    [
+        ("comparison", None, ("PARTICIPANT_B", "TRIAL_B")),
+        ("animation", ("", "t"), ("PARTICIPANT_B", "t")),
+    ],
+)
+def test_comparison_templates_identify_missing_ids(kind, target, ids):
+    both = api.figure_code(kind=kind, compare=target, flavor="both")
+    assert repr(ids) in both
+    assert f"--compare-participant {ids[0]}" in both
+    assert f"--compare-trial {ids[1]}" in both
+    assert "Fill in the missing participant or trial ID" in both
+
+
+def test_comparison_template_keeps_settings_for_the_missing_reading():
+    both = api.figure_code(
+        kind="comparison",
+        compare_layout="stacked",
+        compare_labels=("Left", "Right"),
+        compare_dataset="Pilot B",
+        compare_screen="second",
+        compare_source_options={"words": "bwords.csv", "fixations": "bfix.csv"},
+        flavor="both",
+    )
+    for argument in (
+        "layout='stacked'",
+        "labels=('Left', 'Right')",
+        "screen_b='second'",
+        "--layout stacked",
+        "--label-b Right",
+        "--compare-screen second",
+        "--compare-words bwords.csv",
+    ):
+        assert argument in both
 
 
 def test_figure_code_flavours():
@@ -929,7 +1013,7 @@ def test_a_palette_choice_reproduces_through_the_cli(
     ]
     _rendered_figures(monkeypatch, [original])
     printed = capsys.readouterr().out
-    assert "--saccade-type-color" not in printed
+    assert "--saccade-class-colors" not in printed
     assert "No `render` flag" not in printed
     assert f"--palette {palette_slug(palette)}" in printed  # a slug: no quotes
     replay = shlex.split(printed.strip().replace(" \\\n", " "))[1:]
@@ -942,13 +1026,13 @@ def test_a_palette_choice_reproduces_through_the_cli(
 def test_class_colours_a_uniform_figure_does_not_draw_are_not_emitted():
     """`--saccade-type-color` switches the mode, so it must never carry colours
     the figure is not drawing."""
-    from scanpath_studio.constants import palette_settings
+    from scanpath_studio.figure_style import palette_settings
 
     colors = palette_settings("High contrast")["saccade_class_colors"]
     colors["regression"] = "#abcdef"  # no palette matches this set
     state = _state(figure={"saccade_class_colors": colors})
     command, unsupported = cs.cli_snippet(DEMO, state)
-    assert "--saccade-type-color" not in command
+    assert "--saccade-class-colors" not in command
     assert "saccade_class_colors" not in unsupported
 
 
@@ -967,8 +1051,8 @@ def test_two_way_class_colours_reach_the_cli_beside_the_fold(tmp_path, monkeypat
     command, unsupported = cs.cli_snippet(
         DEMO, state, output=str(tmp_path / "fold.html")
     )
-    assert "--saccade-color-by-direction" in command
-    assert "--saccade-type-color 'regression=#abcdef'" in command
+    assert "--saccade-color-mode forward-regression" in command
+    assert "--saccade-class-colors 'regression=#abcdef'" in command
     assert "saccade_class_colors" not in unsupported
     seen: dict = {}
     real = api.plot_scanpath
@@ -1027,8 +1111,8 @@ def test_the_panel_says_what_to_do_before_a_figure_exists():
 
 
 def test_the_panel_writes_the_snippet_for_the_published_state():
-    state = cs.FigureState(
-        kind="static",
+    state = cs.ViewRequest(
+        mode=Mode.STATIC,
         settings={**api.figure_options("static"), "show_heatmap": True},
         participant="l7_101",
         trial="1_Adv_1",
@@ -1037,14 +1121,41 @@ def test_the_panel_writes_the_snippet_for_the_published_state():
     at = _panel(**{cs.SNIPPET_STATE_KEY: state})
     code = at.session_state["_snippet_code_current"]
     assert "show_heatmap=True" in code.python
-    assert "--heatmap" in code.cli
+    assert "--show-heatmap" in code.cli
     # Python is the flavour on show by default; the CLI is one click away.
     assert at.code[0].language == "python"
 
 
+@pytest.mark.parametrize(
+    ("fmt", "frames", "limit", "capped"),
+    [
+        ("GIF", 360, None, True),
+        ("GIF", 360, True, True),
+        ("MP4", 360, False, False),
+        ("MP4", 250, True, False),
+        ("HTML", 360, True, False),
+    ],
+)
+def test_replay_code_follows_the_selected_export_settings(fmt, frames, limit, capped):
+    session = {
+        cs.SNIPPET_STATE_KEY: _state("animation", replay_frames=frames),
+        "anim_export_format": fmt,
+        "anim_export_scale": 1.5,
+    }
+    if limit is not None:
+        session["anim_export_limit"] = limit
+    code = _panel(**session).session_state["_snippet_code_current"]
+    path = f"scanpath.{fmt.lower()}"
+    assert path in code.python and path in code.cli
+    assert ("scale=1.5" in code.python) == (fmt != "HTML")
+    assert ("--scale 1.5" in code.cli) == (fmt != "HTML")
+    assert ("frame_cap=250" in code.python) == capped
+    assert ("--frame-cap 250" in code.cli) == capped
+
+
 def test_the_panel_switches_flavour():
-    state = cs.FigureState(
-        kind="static",
+    state = cs.ViewRequest(
+        mode=Mode.STATIC,
         settings=api.figure_options("static"),
         participant="p1",
         trial="t1",
@@ -1069,8 +1180,8 @@ def test_the_panel_switches_flavour():
 def test_the_panel_names_what_the_cli_cannot_say(monkeypatch):
     # Every option has a flag; the caption is for a future one without.
     monkeypatch.delitem(cs._CLI_EMITTERS, "fixation_color_range")
-    state = cs.FigureState(
-        kind="static",
+    state = cs.ViewRequest(
+        mode=Mode.STATIC,
         settings={
             **api.figure_options("static"),
             "fixation_color_range": (1.0, 5.0),
@@ -1103,8 +1214,8 @@ def test_the_running_app_publishes_the_figure_it_drew():
     assert not at.exception, at.exception
 
     state = at.session_state[cs.SNIPPET_STATE_KEY]
-    assert isinstance(state, cs.FigureState)
-    assert state.kind == "static"
+    assert isinstance(state, cs.ViewRequest)
+    assert state.mode.builder == "static"
     assert state.participant and state.trial
     assert state.canvas and state.canvas[0] > 0
     # The published settings are the builder's own vocabulary, not the rail's.
@@ -1153,7 +1264,7 @@ def test_the_published_title_is_the_one_the_figure_actually_carries():
     at.run(timeout=200)
     assert not at.exception, at.exception
     static = at.session_state[cs.SNIPPET_STATE_KEY]
-    assert static.kind == "static"
+    assert static.mode.builder == "static"
     resolved = static.title.rpartition("|")[2]
     assert resolved, "the demo's combo row should resolve {trial_index}"
 
@@ -1163,7 +1274,7 @@ def test_the_published_title_is_the_one_the_figure_actually_carries():
     at.run(timeout=200)
     assert not at.exception, at.exception
     state = at.session_state[cs.SNIPPET_STATE_KEY]
-    assert state.kind == "animation"
+    assert state.mode.builder == "animation"
     assert state.title.rpartition("|")[2] != resolved, (
         f"published title still carries the static branch's context: {state.title!r}"
     )
@@ -1227,9 +1338,9 @@ def test_the_app_publishes_every_option_its_builder_accepts(label, session):
     assert not at.exception, at.exception
 
     state = at.session_state[cs.SNIPPET_STATE_KEY]
-    assert state.kind == label
+    assert state.mode.builder == label
     missing = (
-        set(api.figure_options(state.kind))
+        set(api.figure_options(state.mode.builder))
         - set(state.settings)
         - cs._DERIVED_SETTINGS
         - _UNPUBLISHABLE
@@ -1400,8 +1511,8 @@ def test_each_scanpaths_screen_is_named_in_both_forms(kind):
 
 
 def test_render_parses_option_like_ids_for_both_readings_and_screens():
-    state = cs.FigureState(
-        kind="comparison",
+    state = cs.ViewRequest(
+        mode=Mode.COMPARISON,
         participant="-reader",
         trial="--animate",
         screen="-page",
@@ -1454,7 +1565,7 @@ def _one_line(command: str) -> str:
 
 @pytest.mark.parametrize("kind", ["comparison", "animation"])
 def test_a_second_datasets_b_is_named_in_its_own_tables(kind):
-    """Both halves load B's tables and name B in them. `--compare-with` alone
+    """Both halves load B's tables and name B in them. `--compare-participant` alone
     would look B's reader up in A's corpus — an error, or somebody else's
     reading where the ids collide."""
     state = _state(
@@ -1473,7 +1584,7 @@ def test_a_second_datasets_b_is_named_in_its_own_tables(kind):
     assert "--compare-words B_WORDS" in cli_line
     assert "--compare-fixations B_FIXATIONS --compare-dataset-name PoTeC" in cli_line
     # No screen stated, so neither half invents one.
-    assert "setup_b" not in code.python and "--compare-canvas" not in cli_line
+    assert "setup_b" not in code.python and "--canvas-b" not in cli_line
     notes = " ".join(code.caveats)
     assert "`B_WORDS` / `B_FIXATIONS`" in notes
     assert "replays A alone" not in notes
@@ -1504,7 +1615,7 @@ def test_a_known_screen_for_b_is_stated_in_both_halves(kind):
         in (code.python)
     )
     assert "canvas_width=1680" in code.python and "setup_b=setup_b" in code.python
-    assert "--compare-canvas 1680x1050" in _one_line(code.cli)
+    assert "--canvas-b 1680x1050" in _one_line(code.cli)
     # The co-animation note asks for B's screen only while it is unknown.
     assert not any("setup_b=" in note for note in code.caveats)
 
@@ -1513,7 +1624,7 @@ def test_a_known_screen_for_b_is_stated_in_both_halves(kind):
 def test_render_accepts_a_second_datasets_command_line(kind, capsys):
     """Parse the emitted command with `render`'s own parser, B-side options and
     all — `--compare-stimulus`, the labels and the legend are refused without
-    `--compare-with`, which the second dataset's flags ride beside."""
+    `--compare-participant`, which the second dataset's flags ride beside."""
     state = _state(
         kind=kind,
         canvas=(2560, 1440),
@@ -1564,8 +1675,8 @@ def test_both_halves_of_a_second_datasets_snippet_draw_one_figure(
     combos = api.list_trials(words, fixations)
     other = combos[combos["trial_id"] != trial].iloc[0]
     b_words, b_fixations = second_dataset_tables
-    state = cs.FigureState(
-        kind=kind,
+    state = cs.ViewRequest(
+        mode=Mode.from_builder(kind, second_reading=True),
         settings=api.figure_options(kind),
         participant=participant,
         trial=trial,
@@ -1611,8 +1722,10 @@ def test_print_code_names_the_second_dataset_it_was_given(
             participant,
             "-t",
             trial,
-            "--compare-with",
-            f"{participant}:{trial}",
+            "--compare-participant",
+            participant,
+            "--compare-trial",
+            trial,
             "--compare-words",
             b_words,
             "--compare-fixations",
@@ -1631,7 +1744,7 @@ def test_print_code_names_the_second_dataset_it_was_given(
     assert "B_WORDS" not in printed and "B_FIXATIONS" not in printed
     assert f"--compare-words {b_words}" in _one_line(printed)
     assert repr(b_fixations) in printed
-    assert "--compare-canvas 2560x1440" in _one_line(printed)
+    assert "--canvas-b 2560x1440" in _one_line(printed)
     assert "canvas_width=2560" in printed
 
 
@@ -1644,13 +1757,11 @@ def hand_mapped_second_dataset(tmp_path):
 
     import pandas as pd
 
-    from scanpath_studio import data
-
     sample = Path(cs.__file__).parent / "sample_data"
     paths, schemas = [], {}
     for name, infer, option in (
-        ("ia", data.infer_word_schema, "word_schema"),
-        ("fixations", data.infer_fix_schema, "fix_schema"),
+        ("ia", infer_word_schema, "word_schema"),
+        ("fixations", infer_fix_schema, "fix_schema"),
     ):
         frame = pd.read_parquet(sample / f"{name}.parquet")
         mapped = {field: column for field, column in infer(frame).items() if column}
@@ -1676,8 +1787,8 @@ def test_a_hand_mapped_second_dataset_reproduces_from_both_halves(
     combos = api.list_trials(words, fixations)
     other = combos[combos["trial_id"] != trial].iloc[0]
     reader_b = (str(other["participant_id"]), str(other["trial_id"]))
-    state = cs.FigureState(
-        kind=kind,
+    state = cs.ViewRequest(
+        mode=Mode.from_builder(kind, second_reading=True),
         settings=api.figure_options(kind),
         participant=participant,
         trial=trial,
@@ -1755,8 +1866,10 @@ def test_print_code_carries_bs_mappings(
             participant,
             "-t",
             trial,
-            "--compare-with",
-            f"{participant}:{trial}",
+            "--compare-participant",
+            participant,
+            "--compare-trial",
+            trial,
             "--compare-words",
             b_words,
             "--compare-word-schema",
@@ -1798,8 +1911,10 @@ def test_a_mapping_for_b_needs_bs_table(flag, table, demo_trial, tmp_path):
                 participant,
                 "-t",
                 trial,
-                "--compare-with",
-                f"{participant}:{trial}",
+                "--compare-participant",
+                participant,
+                "--compare-trial",
+                trial,
                 flag,
                 '{"x": "X"}',
                 "-o",
@@ -1890,7 +2005,7 @@ def test_the_app_publishes_an_uploaded_bs_mapping():
     at.run()
     assert not at.exception, at.exception
     state = at.session_state[cs.SNIPPET_STATE_KEY]
-    assert state.kind == "comparison" and state.compare.dataset == "Pilot"
+    assert state.mode.builder == "comparison" and state.compare.dataset == "Pilot"
     assert state.compare.schemas == {
         "word_schema": schemas["words"],
         "fix_schema": schemas["fixations"],
@@ -1923,7 +2038,7 @@ def test_a_session_set_b_says_how_to_load_it(monkeypatch):
 
 
 def test_bs_tables_need_a_comparison(demo_trial, tmp_path):
-    """Without `--compare-with` there is no B to load them as."""
+    """Without `--compare-participant` there is no B to load them as."""
     _words, _fixations, participant, trial = demo_trial
     with pytest.raises(SystemExit, match="--compare-words load scanpath B's"):
         cli.main(
@@ -1949,15 +2064,13 @@ def test_render_reads_bs_raw_gaze_under_its_mapping(
     ``--compare-raw-gaze-schema`` and draw under B's scanpath."""
     import pandas as pd
 
-    from scanpath_studio import data
-
     _words, _fixations, participant, trial = demo_trial
     b_words, b_fixations, schemas = hand_mapped_second_dataset
     gaze = pd.read_parquet(
         cs.__file__.rsplit("/", 1)[0] + "/sample_data/raw_gaze.parquet"
     )
     gaze = gaze[gaze["unique_trial_id"] == trial]
-    mapped = {f: c for f, c in data.infer_raw_gaze_schema(gaze).items() if c}
+    mapped = {f: c for f, c in infer_raw_gaze_schema(gaze).items() if c}
     opaque = {column: f"g{i}" for i, column in enumerate(mapped.values())}
     gaze.rename(columns=opaque).to_parquet(tmp_path / "b_gaze.parquet")
     gaze_schema = {field: opaque[column] for field, column in mapped.items()}
@@ -1973,8 +2086,10 @@ def test_render_reads_bs_raw_gaze_under_its_mapping(
             trial,
             "--screen",
             "Paragraph",
-            "--compare-with",
-            f"{participant}:{trial}",
+            "--compare-participant",
+            participant,
+            "--compare-trial",
+            trial,
             "--compare-screen",
             "Paragraph",
             "--compare-words",
@@ -2048,7 +2163,7 @@ def test_figure_code_takes_bs_screen():
         flavor="both",
     )
     assert "setup_b=setup_b" in out
-    assert "--compare-canvas 1680x1050" in _one_line(out)
+    assert "--canvas-b 1680x1050" in _one_line(out)
 
 
 def test_figure_code_takes_bs_screen_of_a_multipart_trial():
@@ -2074,8 +2189,8 @@ def test_a_dual_animation_snippet_rebuilds_the_two_reading_replay(demo_trial):
     combos = api.list_trials(words, fixations)
     other = combos[combos["trial_id"] != trial].iloc[0]
     trial_b = (str(other["participant_id"]), str(other["trial_id"]))
-    state = cs.FigureState(
-        kind="animation",
+    state = cs.ViewRequest(
+        mode=Mode.CO_REPLAY,
         settings=api.figure_options("animation"),
         participant=participant,
         trial=trial,
@@ -2133,7 +2248,7 @@ def test_a_second_datasets_co_animation_note_names_its_screen_too():
     code = cs.reproduction_code(DEMO, state)
     assert "dataset_b='PoTeC'" in code.python
     notes = " ".join(code.caveats)
-    assert "setup_b=" in notes and "--compare-canvas" in notes
+    assert "setup_b=" in notes and "--canvas-b" in notes
 
 
 # ---------------------------------------------------------------------------
@@ -2145,7 +2260,7 @@ def test_the_materialized_rail_dicts_normalize_to_the_api_defaults():
     `api.figure_options` reports `None` for both — so unless they normalize, an
     untouched figure looks *changed* in both, and the CLI half carries a
     permanent "no flag for fixation_flags" warning about a setting nobody set."""
-    from scanpath_studio.constants import SACCADE_CLASS_COLORS
+    from scanpath_studio.figure_style import SACCADE_CLASS_COLORS
     from scanpath_studio.tabs import _snippet_settings_at_api_defaults
 
     stock = _snippet_settings_at_api_defaults(
@@ -2162,7 +2277,7 @@ def test_the_materialized_rail_dicts_normalize_to_the_api_defaults():
 
 
 def test_a_real_choice_survives_the_normalization():
-    from scanpath_studio.constants import SACCADE_CLASS_COLORS
+    from scanpath_studio.figure_style import SACCADE_CLASS_COLORS
     from scanpath_studio.tabs import _snippet_settings_at_api_defaults
 
     touched = _snippet_settings_at_api_defaults(
@@ -2195,7 +2310,7 @@ def test_a_stock_figure_writes_no_settings_at_all():
 # ---------------------------------------------------------------------------
 # Fidelity: labels, caveats and derived settings
 # ---------------------------------------------------------------------------
-def _compare_state(**compare) -> cs.FigureState:
+def _compare_state(**compare) -> cs.ViewRequest:
     """A comparison state with B named, plus whatever `CompareTarget` fields."""
     return _state(
         "comparison", compare=cs.CompareTarget(participant="p2", trial="t2", **compare)
@@ -2250,7 +2365,7 @@ def test_the_co_animations_labels_are_no_longer_cli_unsupported():
 def test_a_single_replay_writes_no_second_scanpath_flags():
     """A one-reading replay still carries the A/B legend switch and the default
     labels (the builder takes them and ignores them); writing them would hand
-    `render` flags it refuses without `--compare-with`."""
+    `render` flags it refuses without `--compare-participant`."""
     state = _state(
         "animation",
         figure={"show_legend": True, "label_a": "A", "compare_stimulus": "b"},
@@ -2270,8 +2385,10 @@ def test_render_takes_the_label_flags_it_is_handed():
             "x",
             "-t",
             "y",
-            "--compare-with",
-            "p2:t2",
+            "--compare-participant",
+            "p2",
+            "--compare-trial",
+            "t2",
             "--label-a",
             "Reader A",
             "--label-b",
@@ -2284,9 +2401,29 @@ def test_render_takes_the_label_flags_it_is_handed():
 @pytest.mark.parametrize(
     ("argv", "expected"),
     [
-        (["--compare-with", "p2:t2", "--label-a", "only"], "go together"),
-        (["--compare-with", "p2:t2", "--label-b", "only"], "go together"),
-        (["--label-a", "a", "--label-b", "b"], "need --compare-with"),
+        (
+            [
+                "--compare-participant",
+                "p2",
+                "--compare-trial",
+                "t2",
+                "--label-a",
+                "only",
+            ],
+            "go together",
+        ),
+        (
+            [
+                "--compare-participant",
+                "p2",
+                "--compare-trial",
+                "t2",
+                "--label-b",
+                "only",
+            ],
+            "go together",
+        ),
+        (["--label-a", "a", "--label-b", "b"], "need --compare-participant"),
     ],
 )
 def test_a_half_given_label_pair_is_refused_rather_than_dropped(
@@ -2362,12 +2499,13 @@ def _amended(
     script = f"""
 import streamlit as st
 import scanpath_studio.api as api
-from scanpath_studio.code_snippet import SNIPPET_STATE_KEY, FigureState
+from scanpath_studio.code_snippet import SNIPPET_STATE_KEY, ViewRequest
+from scanpath_studio.figure_mode import Mode
 from scanpath_studio.plots import FigureSettings
 from scanpath_studio.tabs import _amend_snippet_settings
 
-st.session_state[SNIPPET_STATE_KEY] = FigureState(
-    kind={kind!r},
+st.session_state[SNIPPET_STATE_KEY] = ViewRequest(
+    mode=Mode.from_builder({kind!r}),
     settings={{}} if {bare!r} else dict(api.figure_options({kind!r})),
     participant="p1", trial="t1",
 )
@@ -2375,7 +2513,6 @@ st.session_state[SNIPPET_STATE_KEY].settings.update({(figure or {})!r})
 _amend_snippet_settings(
     FigureSettings(canvas_width=1024, canvas_height=768, base_font_size=16)
     .with_overrides(**{built_overrides!r}),
-    {kind!r},
 )
 """
     at = AppTest.from_string(script)
@@ -2442,7 +2579,7 @@ def test_the_running_app_publishes_the_labels_the_comparison_drew():
     at.run(timeout=250)
     assert not at.exception, at.exception
     state = at.session_state[cs.SNIPPET_STATE_KEY]
-    assert state.kind == "comparison"
+    assert state.mode.builder == "comparison"
     assert state.compare is not None and state.compare.labels, (
         "a comparison publishes the labels its figure was built with"
     )
@@ -2515,7 +2652,8 @@ def _manual_store(**overrides) -> dict:
     """A stored dataset as the add screen leaves it."""
     import pandas as pd
 
-    from scanpath_studio.wizard import _source_recipe
+    from scanpath_studio.data_fields import TableKind
+    from scanpath_studio.source_tables import SourceTable, SourceTables, source_recipe
 
     words, fixations = api.load_scanpath_data(
         pd.DataFrame(_MANUAL_WORDS),
@@ -2528,23 +2666,26 @@ def _manual_store(**overrides) -> dict:
         "fixations": dict(_MANUAL_FIX_SCHEMA),
         "raw_gaze": None,
     }
+    sources = SourceTables(
+        {
+            TableKind.WORDS: SourceTable(pd.DataFrame(_MANUAL_WORDS)),
+            TableKind.FIXATIONS: SourceTable(pd.DataFrame(_MANUAL_FIXATIONS)),
+        }
+    )
     store = {
         "words": words,
         "fixations": fixations,
         "raw_gaze": pd.DataFrame(),
         "schemas": schemas,
-        "source_recipe": _source_recipe(
-            schemas,
-            {"words": set(_MANUAL_WORDS), "fixations": set(_MANUAL_FIXATIONS)},
-        ),
+        "source_recipe": source_recipe(sources, schemas),
     }
     store.update(overrides)
     return store
 
 
-def _manual_state() -> cs.FigureState:
-    return cs.FigureState(
-        kind="static",
+def _manual_state() -> cs.ViewRequest:
+    return cs.ViewRequest(
+        mode=Mode.STATIC,
         settings=api.figure_options("static"),
         participant="p",
         trial="t",
@@ -2595,12 +2736,18 @@ def test_a_fixations_only_dataset_loads_only_its_fixations(tmp_path, monkeypatch
 
 
 def test_what_the_loader_cannot_replay_is_named():
-    from scanpath_studio.wizard import _source_recipe
+    import pandas as pd
 
-    recipe = _source_recipe(
-        {"words": {"trial": "session_1", "text": "label"}, "fixations": None},
-        {"words": {"label"}},
-        aggregated=True,
+    from scanpath_studio.data_fields import TableKind
+    from scanpath_studio.source_tables import SourceTable, SourceTables, source_recipe
+
+    words = pd.DataFrame({"label": ["a"], "session_1": ["s"]})
+    sources = SourceTables(
+        {TableKind.WORDS: SourceTable(words, derived=frozenset({"session_1"}))},
+        aggregate_char_boxes=True,
+    )
+    recipe = source_recipe(
+        sources, {"words": {"trial": "session_1", "text": "label"}, "fixations": None}
     )
     assert recipe["derived"] == ["session_1"]
     source = cs.upload_source("Lab", recipe, words=True, fixations=False)
@@ -2629,20 +2776,26 @@ def test_what_the_loader_cannot_replay_is_named():
 def test_an_edited_mapping_is_restated_in_the_files_names():
     """✏️ Edit dataset stores a mapping onto the canonical columns; the
     snippet needs the columns of the files it reads."""
-    from scanpath_studio.column_names import from_schema, source_schema
+    import pandas as pd
 
-    names = from_schema(
-        "words",
+    from scanpath_studio import data
+    from scanpath_studio.column_names import source_schema
+    from scanpath_studio.data_fields import TableKind
+
+    columns = ["who", "episode", "wid", "L", "R", "T", "B", "extra"]
+    names = data.normalize(
+        TableKind.WORDS,
+        pd.DataFrame({column: [1] for column in columns}),
         {
             "participant": "who",
             "trial": ["who", "episode"],
+            "word_id": "wid",
             "left": "L",
             "right": "R",
             "top": "T",
             "bottom": "B",
         },
-        ["who", "episode", "L", "R", "T", "B", "extra"],
-    )
+    ).names
     edited = {
         "participant": "participant_id",
         "trial": "trial_id",
@@ -2703,3 +2856,61 @@ def test_render_args_hand_their_schemas_to_the_snippet_source():
     assert source.kind == cs.SOURCE_FILES
     assert source.options["word_schema"] == {"trial": "TRIAL"}
     assert "fix_schema" not in source.options
+
+
+@pytest.mark.parametrize(
+    "shared,b", [(None, None), (["regression"], None), (["forward"], ["skip"])]
+)
+def test_cli_emits_as_own_empty_filter_and_bs_inherited_or_explicit_filter(
+    shared, b, tmp_path, monkeypatch
+):
+    import shlex
+
+    import plotly.graph_objects as go
+
+    from scanpath_studio import cli
+    from scanpath_studio.figure_style import SACCADE_CLASS_ORDER
+
+    options = {"style_a": {"saccade_classes": iter([])}}
+    if shared is not None:
+        options["saccade_classes"] = shared
+    options["style_b"] = {"saccade_classes": iter(b) if b is not None else None}
+    command = api.figure_code(
+        kind="comparison",
+        participant="l37_273",
+        trial="l37_273_2_1_1_Ele",
+        compare=("l37_273", "l37_273_2_2_2_Adv"),
+        source="demo",
+        flavor="cli",
+        output=str(tmp_path / "compare.html"),
+        **options,
+    )
+    seen = {}
+
+    def draw(*args, **kwargs):
+        seen.update(kwargs)
+        return go.Figure()
+
+    monkeypatch.setattr(api, "compare_scanpaths", draw)
+    cli.main(shlex.split(command.replace("\\\n", " "))[1:])
+    assert seen["saccade_classes"] == []
+    assert set(seen["style_b"]["saccade_classes"]) == set(
+        b or shared or SACCADE_CLASS_ORDER
+    )
+
+
+def test_null_side_filters_keep_the_shared_fixation_and_saccade_filters():
+    command = api.figure_code(
+        kind="comparison",
+        compare=("p", "t"),
+        flavor="cli",
+        saccade_classes=["regression"],
+        fixation_flags={"short": {"mode": "Hide", "threshold_ms": 500}},
+        style_a={"saccade_classes": None, "fixation_flags": None},
+        style_b={"saccade_classes": None, "fixation_flags": None},
+    )
+    assert "--saccade-classes regression" in command
+    assert "short=hide,threshold_ms=500" in command
+    assert "--compare-saccade-classes" not in command
+    assert "--compare-fixation-flag" not in command
+    assert "--fixation-flags-b" not in command

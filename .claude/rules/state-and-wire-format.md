@@ -2,10 +2,16 @@
 paths:
   - "scanpath_studio/app.py"
   - "scanpath_studio/controls.py"
+  - "scanpath_studio/widget_model.py"
   - "scanpath_studio/url_state.py"
   - "scanpath_studio/session_keys.py"
   - "scanpath_studio/plot_config.py"
-  - "scanpath_studio/script_link.py"
+  - "scanpath_studio/settings_document.py"
+  - "scanpath_studio/view_links.py"
+  - "scanpath_studio/link_names.py"
+  - "scanpath_studio/settings_kinds.py"
+  - "scanpath_studio/persistence.py"
+  - "scanpath_studio/presets.py"
   - "scanpath_studio/tabs.py"
   - "scanpath_studio/ui_mode.py"
   - "scanpath_studio/menu.py"
@@ -18,15 +24,16 @@ paths:
   - "scanpath_studio/publication_ui.py"
   - "scanpath_studio/panel_proof_ui.py"
   - "scanpath_studio/tour.py"
-  - "scanpath_studio/reruns.py"
+  - "scanpath_studio/widget_model.py"
   - "scanpath_studio/viz_history.py"
   - "tests/test_session_key_contract.py"
   - "tests/test_widget_value_sync.py"
   - "tests/test_wire_golden.py"
-  - "scanpath_studio/utils.py"
+  - "scanpath_studio/trial_picker.py"
   - "scanpath_studio/export.py"
   - "scanpath_studio/dataset_credit.py"
   - "scanpath_studio/annotations.py"
+  - "scanpath_studio/annotations_ui.py"
   - "scanpath_studio/loading.py"
   - "scanpath_studio/styles.py"
 ---
@@ -36,13 +43,20 @@ paths:
 - **Widget keys, URL params and settings keys are a wire format.** Deep-link
   presets are applied before widgets render (`app.py`); renaming one breaks
   links and files already in users' hands (`tests/test_session_key_contract.py`).
+  Links and settings files decode by their released names; a renamed session
+  key also goes in `session_keys.LEGACY_SESSION_KEYS`, which the recovery cache
+  (`persistence._restorable_session`) and design import (`presets.read_designs`)
+  apply.
   A settings-file shape change bumps `session_keys.PLOT_CONFIG_SCHEMA_VERSION`
-  and registers a migration in `url_state._PLOT_CONFIG_MIGRATIONS`.
-- **`persist_state="session"` on every persisted widget**, or a control that
-  renders only sometimes remounts at its default
+  and registers a migration in `settings_document.MIGRATIONS`.
+- A plain model key survives while its control is unmounted. Draw the control
+  only while its menu is open, seed it from the model and commit edits in its
+  callback. `widget_model.ModelMenu` keeps delayed input from a previous
+  selection or column vocabulary out of the model. See `tests/test_popover_echo.py`.
+- **Keep saved settings in plain session keys.** Use `widget_model.edit_model` or
+  `ModelMenu.draw` for their controls. A panel can close and reopen with its saved
+  value, and late browser input cannot overwrite a restored setting
   (`tests/test_widget_value_sync.py`).
-- **Write a widget key inside a popover with `controls.write_through`** — the
-  browser keeps echoing the value it last showed.
 - **Never pass `value=` / `index=` to a gated (disabled) widget**; disabling
   must not rewrite what a link or saved file carries.
 - **Anything drawn only sometimes above a view goes in a container drawn every

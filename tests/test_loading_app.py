@@ -22,13 +22,13 @@ import pytest
 from scanpath_studio import (
     api,
     app,
-    compare_source,
     data,
+    data_source,
     datasets,
     loading,
     progress,
     tabs,
-    utils,
+    trial_picker,
 )
 from scanpath_studio.constants import (
     _VIEW_CORPUS,
@@ -268,7 +268,7 @@ def test_the_trial_list_and_the_identity_check_report_on_a_miss():
     words, fixations = _normalized_synthetic()
     fresh = ("t", "gated-miss", uuid.uuid4().hex)  # a key nothing has cached
     assert _reports_on_a_miss(
-        lambda: utils._build_combo_options_cached(fixations, (), cache_key=fresh)
+        lambda: trial_picker._build_combo_options_cached(fixations, (), cache_key=fresh)
     )
     assert _reports_on_a_miss(
         lambda: app._cached_trial_identity_report(words, fixations, cache_key=fresh)
@@ -290,8 +290,10 @@ def test_a_filter_changes_default_filters_report_on_a_miss():
 
 def test_compares_second_dataset_reports_on_a_miss():
     # The Corpus view computes no measures, so it has no miss to report.
-    compare_source._load_builtin_frames.clear()
-    assert _reports_on_a_miss(lambda: compare_source._load_builtin_frames(SYNTHETIC))
+    data_source._comparison_frames.clear()
+    assert _reports_on_a_miss(
+        lambda: data_source._comparison_frames(data_source.Synthetic())
+    )
 
 
 def test_a_just_added_dataset_shows_its_card_at_once(at, monkeypatch):
@@ -419,7 +421,7 @@ def test_the_synthetic_sample_shows_its_view_until_edited(at, monkeypatch):
         import streamlit as st
 
         st.markdown("author-editor")
-        return app._manual_sample_frames()
+        return app._manual_sample_frames(app.MANUAL_SAMPLE_CHOICE)
 
     def _view(*_args, **_kwargs):
         import streamlit as st
@@ -1193,7 +1195,8 @@ def test_animate_on_a_trial_with_no_fixations_stops_the_replay_left_building():
     assert not at.exception, at.exception
     # The static figure is drawn instead, and the note says why.
     assert any(
-        "**Animation** draws fixations" in caption.value for caption in at.caption
+        "Playback needs a visible raw gaze layer" in caption.value
+        for caption in at.caption
     )
     assert task.cancelled
     assert tabs.ANIM_TASK_KEY not in at.session_state
@@ -1204,7 +1207,7 @@ def test_the_synthetic_sample_declares_its_own_canvas(at):
     at.session_state["data_source_choice"] = app.MANUAL_SAMPLE_CHOICE
     at.run()
     assert not at.exception, at.exception
-    width, height = app._manual_sample_canvas()
+    width, height = app._manual_sample_canvas(app.MANUAL_SAMPLE_CHOICE)
     assert (width, height) == (1200, 480)
     assert app.resolve_source_monitor(app.MANUAL_SAMPLE_CHOICE, None, None) == (
         1200,

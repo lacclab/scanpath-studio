@@ -22,8 +22,9 @@ import pytest
 import scanpath_studio as sps
 from scanpath_studio import api, cli, plots, tabs
 from scanpath_studio import code_snippet as cs
+from scanpath_studio.figure_mode import Mode
 from scanpath_studio.plots import _image_to_data_uri, _png_pixel_size
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_key
 
 #: Two demo readings of different texts — so of different pages.
 TRIAL = ("l37_273", "l37_273_2_2_1_Adv")
@@ -424,8 +425,8 @@ class TestTheImageFolderInTheSnippet:
             kind=cs.SOURCE_DEMO,
             options={"image_root": str(folder), "image_pattern": "{text_id}.png"},
         )
-        state = cs.FigureState(
-            kind="static",
+        state = cs.ViewRequest(
+            mode=Mode.STATIC,
             settings={**api.figure_options("static"), **_drawn(page)},
             participant=TRIAL[0],
             trial=TRIAL[1],
@@ -558,7 +559,7 @@ def _compare_on_another_text(**state):
         single_compare_stimulus="B",
         **state,
     )
-    picker = at.selectbox(key="single_compare_trial")
+    picker = at.selectbox(key=editor_key(at, "single_compare_trial"))
     other = next(option for option in picker.options if "2_2_2_Adv" in str(option))
     picker.set_value(other)
     at.run(timeout=120)
@@ -573,7 +574,10 @@ class TestBsTextGetsBsPage:
 
     def test_the_overlay(self, demo):
         state = _compare_on_another_text()
-        assert (state.kind, state.compare.compare_stimulus) == ("comparison", "b")
+        assert (state.mode.builder, state.compare.compare_stimulus) == (
+            "comparison",
+            "b",
+        )
         page_b = _page(
             demo[0],
             (state.compare.participant, state.compare.trial),
@@ -588,7 +592,7 @@ class TestBsTextGetsBsPage:
 
     def test_the_co_animation(self, demo):
         state = _compare_on_another_text(single_animate=True)
-        assert state.kind == "animation"
+        assert state.mode.builder == "animation"
         page_b = _page(
             demo[0],
             (state.compare.participant, state.compare.trial),

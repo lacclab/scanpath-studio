@@ -6,7 +6,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from scanpath_studio.data_fields import TableKind
 from scanpath_studio.measures import (
+    assign_fixation_lines,
     assign_fixations_to_words,
     classify_saccades,
     compute_per_word_measures,
@@ -63,6 +65,82 @@ class TestAssignFixationsToWords:
         assert assigned["word_id"].iloc[0] == 3.0
         assert pd.isna(assigned["word_id"].iloc[1])
 
+    def test_a_mapped_blank_stays_blank_and_an_unusable_one_is_placed(
+        self, four_word_layout
+    ):
+        """A blank the data's own Word ID gave is "no word"; a blank left
+        where the mapped id could not be used, or whose flag is blank, is
+        placed from the boxes, also after a trial with no words. A given id
+        is kept, flagged or not."""
+        from scanpath_studio.data import FIX_WORD_ID_MAPPED
+
+        fix = _make_fixations(
+            [
+                (140, 70, 200, 0),
+                (240, 70, 250, 250),
+                (340, 70, 180, 500),
+                (140, 70, 200, 750),
+                (440, 70, 200, 1000),
+            ]
+        )
+        fix["word_id"] = [np.nan, np.nan, 4.0, 3.0, np.nan]
+        fix[FIX_WORD_ID_MAPPED] = [True, False, True, None, None]
+        orphan = fix.iloc[[0]].assign(trial_id="t0", **{FIX_WORD_ID_MAPPED: False})
+        fix = pd.concat([orphan, fix], ignore_index=True)
+        assigned = assign_fixations_to_words(fix, four_word_layout)
+        word_ids = assigned["word_id"]
+        assert pd.isna(word_ids.iloc[0])  # Its trial has no words.
+        assert pd.isna(word_ids.iloc[1])  # The data's own "no word".
+        assert word_ids.iloc[2:].tolist() == [2.0, 4.0, 3.0, 4.0]
+
+    def test_a_trial_without_words_does_not_stop_the_next_one(self, four_word_layout):
+        fix = _make_fixations([(140, 70, 200, 0), (240, 70, 250, 250)])
+        fix["trial_id"] = ["t0", "t1"]
+        assigned = assign_fixations_to_words(fix, four_word_layout, overwrite=True)
+        assert pd.isna(assigned["word_id"].iloc[0])
+        assert assigned["word_id"].iloc[1] == 2.0
+
+    def test_no_words_leaves_the_fixations_as_they_are(self, four_word_layout):
+        fix = _make_fixations([(140, 70, 200, 0)])
+        assert assign_fixations_to_words(fix, four_word_layout.iloc[:0]) is fix
+
+    def test_screen_ids_in_one_table_only_are_refused(self, four_word_layout):
+        fix = _make_fixations([(140, 70, 200, 0)]).assign(screen_id="s1")
+        with pytest.raises(ValueError, match="^Screen ID is set in only one table"):
+            assign_fixations_to_words(fix, four_word_layout, overwrite=True)
+
+
+class TestAssignFixationLines:
+    @pytest.fixture
+    def two_lines(self, four_word_layout):
+        """Words 1-2 on a line whose box spans y 100-140, words 3-4 on one
+        spanning 140-180: centres 120 and 160."""
+        return four_word_layout.assign(y=[100, 100, 140, 140], line_idx=[1, 1, 2, 2])
+
+    def test_a_fixation_goes_to_the_line_whose_centre_is_nearest(self, two_lines):
+        # y=139 is 19 px from the first line's centre and 21 from the second's,
+        # though only 1 px from the second line's top edge.
+        fix = _make_fixations([(140, 139, 200, 0), (140, 141, 200, 250)])
+        assert assign_fixation_lines(fix, two_lines).tolist() == [0.0, 1.0]
+
+    def test_a_fixation_without_a_position_has_no_line(self, two_lines):
+        fix = _make_fixations([(140, 120, 200, 0), (140, np.nan, 200, 250)])
+        lines = assign_fixation_lines(fix, two_lines)
+        assert lines.iloc[0] == 0.0
+        assert pd.isna(lines.iloc[1])
+
+    def test_no_fixations_or_no_words_give_a_float_series_on_their_index(
+        self, two_lines
+    ):
+        fix = _make_fixations([(140, 120, 200, 0)]).set_axis([7])
+        none = assign_fixation_lines(fix.iloc[:0], two_lines)
+        assert none.empty
+        assert none.dtype == "float64"
+        unplaced = assign_fixation_lines(fix, two_lines.iloc[:0])
+        assert unplaced.index.tolist() == [7]
+        assert unplaced.dtype == "float64"
+        assert unplaced.isna().all()
+
 
 class TestEnrichFixations:
     def test_saccade_amplitude(self, four_word_layout):
@@ -70,7 +148,7 @@ class TestEnrichFixations:
             [(140, 70, 200, 0), (240, 70, 250, 200), (440, 70, 180, 450)]
         )
         fix = assign_fixations_to_words(fix, four_word_layout, overwrite=True)
-        enriched = enrich_fixations(fix, four_word_layout)
+        enriched = enrich_fixations(fix)
         amps = enriched["saccade_amplitude"].tolist()
         assert pd.isna(amps[0])  # first fixation has no predecessor
         assert amps[1] == pytest.approx(100.0)
@@ -82,7 +160,7 @@ class TestEnrichFixations:
             [(140, 70, 200, 0), (240, 70, 250, 200), (140, 70, 180, 450)]
         )
         fix = assign_fixations_to_words(fix, four_word_layout, overwrite=True)
-        enriched = enrich_fixations(fix, four_word_layout)
+        enriched = enrich_fixations(fix)
         assert list(enriched["is_regression"]) == [False, False, True]
 
 
@@ -292,7 +370,7 @@ class TestSaccadeAmplitudePreserved:
         fix = _make_fixations([(140, 70, 200, 0), (240, 70, 250, 200)])
         fix["saccade_amplitude"] = [42.0, np.nan]
         fix = assign_fixations_to_words(fix, four_word_layout, overwrite=True)
-        enriched = enrich_fixations(fix, four_word_layout)
+        enriched = enrich_fixations(fix)
         assert enriched["saccade_amplitude"].iloc[0] == 42.0
         # NaN gets filled from x,y diff
         assert enriched["saccade_amplitude"].iloc[1] == pytest.approx(100.0)
@@ -305,6 +383,7 @@ class TestEyeLinkAmplitudesStayInDegrees:
 
     def test_normalization_gives_each_source_column_its_own_name(self):
         from scanpath_studio import data as data_mod
+        from tests.conftest import infer_fix_schema
 
         raw = pd.DataFrame(
             {
@@ -318,9 +397,11 @@ class TestEyeLinkAmplitudesStayInDegrees:
                 "PREVIOUS_SAC_AMPLITUDE": [0.8, 1.9],
             }
         )
-        schema = data_mod.infer_fix_schema(raw)
+        schema = infer_fix_schema(raw)
         keep = data_mod.compute_keep_columns(schema, optional_sources=list(raw.columns))
-        out = data_mod.normalize_fixations(raw, schema, keep_columns=keep)
+        out = data_mod.normalize(
+            TableKind.FIXATIONS, raw, schema, keep_columns=keep
+        ).frame
         assert out["next_saccade_amplitude_deg"].tolist() == [1.9, 2.1]
         assert out["prev_saccade_amplitude_deg"].tolist() == [0.8, 1.9]
         # The px column must NOT have been claimed by either of them.
@@ -330,7 +411,7 @@ class TestEyeLinkAmplitudesStayInDegrees:
         fix = _make_fixations([(140, 70, 200, 0), (240, 70, 250, 200)])
         fix["next_saccade_amplitude_deg"] = [1.9, 2.1]
         fix = assign_fixations_to_words(fix, four_word_layout, overwrite=True)
-        enriched = enrich_fixations(fix, four_word_layout)
+        enriched = enrich_fixations(fix)
         # 100 px apart — the degree column must not leak into the px one.
         assert enriched["saccade_amplitude"].iloc[1] == pytest.approx(100.0)
         assert enriched["next_saccade_amplitude_deg"].iloc[1] == 2.1

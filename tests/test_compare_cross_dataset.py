@@ -16,9 +16,11 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import tabs
-from scanpath_studio.compare_source import SecondaryDataset
+from scanpath_studio.data_source import SecondaryDataset
 from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
 from scanpath_studio.plots import FigureSettings, make_comparison_figure
+from scanpath_studio.trial_filters import Participants, TrialFilters
+from tests.conftest import editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -228,7 +230,7 @@ def _overlay_gate_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.compare_source import COMPARE_SOURCE_KEY
+    from scanpath_studio.data_source import COMPARE_SOURCE_KEY
     from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
     from scanpath_studio.tabs import _compare_setups
 
@@ -590,8 +592,8 @@ class TestCompareParamsOnlyTravelWithAComparison:
         """The control case: without this, the assertion below is vacuous."""
         params = self._params(with_comparison=True)
         assert params.get("compare") == ["p2:t2"]
-        assert params.get("cmp_layout") == ["Stacked"]
-        assert params.get("cmp_stimulus") == ["B"]
+        assert params.get("layout") == ["Stacked"]
+        assert params.get("compare_stimulus") == ["B"]
 
     def test_no_comparison_means_no_compare_params(self):
         at = AppTest.from_function(_orphan_compare_params_app)
@@ -599,8 +601,8 @@ class TestCompareParamsOnlyTravelWithAComparison:
         assert not at.exception, at.exception
         params = at.session_state["_params"]
         assert "compare" not in params
-        assert "cmp_layout" not in params
-        assert "cmp_stimulus" not in params
+        assert "layout" not in params
+        assert "compare_stimulus" not in params
         # The rest of the settings half of the link is unaffected.
         assert params
 
@@ -673,6 +675,10 @@ class TestBothPanelsNameTheirDataset:
         assert meta["label_compare"] == "p2"
 
 
+#: B's filters narrowed to a reader B does not have.
+_NOBODY_IN_B = TrialFilters((Participants(("nobody",), ("cmpfilter_participants",)),))
+
+
 class TestResolveCompareSource:
     """B's dataset resolves from state, before its one control line draws.
 
@@ -685,7 +691,7 @@ class TestResolveCompareSource:
     def test_this_dataset_resolves_to_no_source(self, monkeypatch):
         import streamlit as st
 
-        from scanpath_studio.compare_source import COMPARE_SOURCE_KEY, THIS_DATASET
+        from scanpath_studio.data_source import COMPARE_SOURCE_KEY, THIS_DATASET
 
         st.session_state[COMPARE_SOURCE_KEY] = THIS_DATASET
         source, notice = tabs._resolve_compare_source({}, {})
@@ -695,7 +701,7 @@ class TestResolveCompareSource:
     def test_an_unready_corpus_says_why_instead_of_falling_back(self):
         import streamlit as st
 
-        from scanpath_studio.compare_source import COMPARE_SOURCE_KEY
+        from scanpath_studio.data_source import COMPARE_SOURCE_KEY
 
         st.session_state[COMPARE_SOURCE_KEY] = "PoTeC"
         source, notice = tabs._resolve_compare_source(
@@ -707,7 +713,7 @@ class TestResolveCompareSource:
     def test_stored_filters_narrow_the_pool_without_rendering_them(self, monkeypatch):
         import streamlit as st
 
-        from scanpath_studio.compare_source import COMPARE_SOURCE_KEY
+        from scanpath_studio.data_source import COMPARE_SOURCE_KEY
 
         source = _secondary()
         monkeypatch.setattr(tabs, "load_secondary_dataset", lambda name: source)
@@ -715,34 +721,56 @@ class TestResolveCompareSource:
         # Pretend the previous run already resolved this dataset, so the stored
         # filter result belongs to it.
         st.session_state[tabs._COMPARE_SOURCE_RESOLVED_KEY] = "PoTeC"
-        st.session_state[f"{tabs._COMPARE_FILTER_PREFIX}_trial_filters"] = {
-            "participants": ["nobody"],
-            "metadata": {},
-            "ranges": {},
-        }
-        narrowed, notice = tabs._resolve_compare_source({"PoTeC": True}, {})
-        assert notice == ""
-        assert narrowed is not None
+        st.session_state[f"{tabs._COMPARE_FILTER_PREFIX}_trial_filters"] = _NOBODY_IN_B
+        full, notice = tabs._resolve_compare_source({"PoTeC": True}, {})
+        assert full is source and notice == ""
+        narrowed = tabs._compare_pool(full, "PoTeC")
         assert narrowed.fixations.empty, "B's own filters were not applied"
 
     def test_a_dataset_switch_ignores_the_previous_corpus_filters(self, monkeypatch):
         """Reader ids from the corpus you just left would empty the new pool."""
         import streamlit as st
 
-        from scanpath_studio.compare_source import COMPARE_SOURCE_KEY
+        from scanpath_studio.data_source import COMPARE_SOURCE_KEY
 
         source = _secondary()
         monkeypatch.setattr(tabs, "load_secondary_dataset", lambda name: source)
         st.session_state[COMPARE_SOURCE_KEY] = "PoTeC"
         st.session_state[tabs._COMPARE_SOURCE_RESOLVED_KEY] = "OneStop"
-        st.session_state[f"{tabs._COMPARE_FILTER_PREFIX}_trial_filters"] = {
-            "participants": ["nobody"],
-            "metadata": {},
-            "ranges": {},
-        }
-        narrowed, _ = tabs._resolve_compare_source({"PoTeC": True}, {})
+        st.session_state[f"{tabs._COMPARE_FILTER_PREFIX}_trial_filters"] = _NOBODY_IN_B
+        narrowed = tabs._compare_pool(source, "PoTeC")
         assert narrowed is source, "the switch run should not narrow at all"
         assert st.session_state[tabs._COMPARE_SOURCE_RESOLVED_KEY] == "PoTeC"
+
+
+def test_external_b_participant_filter_survives_reruns_and_can_be_cleared():
+    from scanpath_studio.session_keys import COMPARE_SOURCE_STATE_KEY
+    from tests.conftest import APP_SCRIPT
+
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
+    at.session_state["data_source_choice"] = "Synthetic test trial"
+    at.session_state["single_compare_toggle"] = True
+    at.session_state[COMPARE_SOURCE_STATE_KEY] = "Bundled demo"
+    at.run()
+    picker = at.multiselect(key=editor_key(at, "cmpfilter_participants"))
+    readers = list(picker.options)
+    assert len(readers) == 2
+    picker.select(readers[0]).run()
+    for _ in range(3):
+        assert not at.exception, at.exception
+        picker = at.multiselect(key=editor_key(at, "cmpfilter_participants"))
+        assert picker.options == readers
+        assert picker.value == [readers[0]]
+        trials = at.selectbox(key=editor_key(at, "single_compare_trial")).options
+        assert trials and all(readers[0] in trial for trial in trials)
+        at.run()
+    at.multiselect(key=editor_key(at, "cmpfilter_participants")).unselect(
+        readers[0]
+    ).run()
+    assert any(
+        readers[1] in trial
+        for trial in at.selectbox(key=editor_key(at, "single_compare_trial")).options
+    )
 
 
 @pytest.fixture(scope="module")
@@ -787,9 +815,14 @@ def test_a_cross_dataset_b_counts_its_own_gaze_samples(_synthetic_vs_demo):
     assert "18,583" in table, table
 
 
-def test_compare_qualification_preserves_the_labs_dataset_column_through_export():
-    source = _fixations("p1", "t1").assign(dataset="pilot")
-    restored = tabs._unqualify_for_export(
-        tabs._qualify_for_compare(source, "Corpus B"), "p1"
-    )
-    pd.testing.assert_frame_equal(restored, source)
+def test_b_qualified_for_compare_is_named_by_its_source_and_dataset():
+    """B's namespaced copy is new every rerun: it is named, not hashed."""
+    from scanpath_studio.data import Assigned, frame_fingerprint, vouch_for_frames
+    from scanpath_studio.trial_picker import qualify_for_compare
+
+    reading = pd.DataFrame({"participant_id": ["p1"] * 3, "trial_id": ["t1"] * 3})
+    vouch_for_frames(reading)
+    first = frame_fingerprint(qualify_for_compare(reading, "Corpus B"))
+    assert isinstance(first, Assigned)
+    assert frame_fingerprint(qualify_for_compare(reading, "Corpus B")) == first
+    assert frame_fingerprint(qualify_for_compare(reading, "Corpus C")) != first

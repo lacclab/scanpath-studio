@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from unittest import mock
+
 import pandas as pd
 import pytest
 
@@ -151,8 +153,12 @@ class TestTheSpreadMetrics:
         assert "." not in by_label["Fixations per trial"]
         assert "." not in by_label["Words per trial"]
 
-    def test_an_empty_spread_draws_nothing(self):
+    def test_an_empty_spread_draws_nothing(self, monkeypatch):
         from scanpath_studio import tabs
 
+        fake_st = mock.MagicMock()
+        monkeypatch.setattr(tabs, "st", fake_st)
         tabs._render_spread_cards(pd.DataFrame())
         tabs._render_spread_cards(None)
+        # Not even the "Averages" heading or its container.
+        assert fake_st.mock_calls == []

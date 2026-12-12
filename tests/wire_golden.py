@@ -9,6 +9,7 @@ they are valid by construction) and turn a session into comparable JSON.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import math
 from collections.abc import Iterator, Mapping
@@ -17,6 +18,8 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+
+from scanpath_studio import session_keys as sk
 
 GOLDEN = Path(__file__).resolve().parent / "fixtures" / "golden"
 #: A reading of the bundled demo, and a second one for comparisons.
@@ -120,17 +123,18 @@ def _off_default(default: Any, bounds: tuple) -> Any:
 def maximal_link_state() -> dict[str, Any]:
     """The defaults, with every linkable switch flipped and every bounded
     number moved off its default (inside its bounds)."""
-    from scanpath_studio import controls, url_state
+    from scanpath_studio import controls
+    from scanpath_studio.settings_kinds import BOUNDS
 
     state = dict(controls._VIZ_WIDGET_DEFAULTS)
-    for key in url_state._SHARE_TOGGLE_PARAMS.values():
+    for key in sk.SHARE_TOGGLE_PARAMS.values():
         state[key] = not bool(state.get(key, False))
-    for key, bounds in url_state._URL_BOUNDED.items():
+    for key, bounds in BOUNDS.items():
         if key in state and isinstance(state[key], (int, float)) and len(bounds) == 2:
             state[key] = _off_default(state[key], bounds)
     for key in (
-        *url_state._SHARE_INT_RANGE_PARAMS.values(),
-        *url_state._SHARE_FLOAT_RANGE_PARAMS.values(),
+        *sk.SHARE_INT_RANGE_PARAMS.values(),
+        *sk.SHARE_FLOAT_RANGE_PARAMS.values(),
     ):
         current = state.get(key)
         if isinstance(current, (list, tuple)) and len(current) == 2:
@@ -148,13 +152,13 @@ def maximal_link_state() -> dict[str, Any]:
 
 def palette_link_states() -> dict[str, dict[str, Any]]:
     """One state per named palette, Compare styles included."""
-    from scanpath_studio import controls
-    from scanpath_studio.constants import PALETTES
+    from scanpath_studio import controls, presets
+    from scanpath_studio.figure_style import PALETTES
 
     return {
         name: {
             **controls._VIZ_WIDGET_DEFAULTS,
-            **controls.palette_state(name, include_compare=True),
+            **presets.palette_state(name, include_compare=True),
             "global_palette": name,
         }
         for name in PALETTES
@@ -323,10 +327,11 @@ def cache_session() -> dict[str, Any]:
         }
     )
     import scanpath_studio.annotations as annotations_mod
-    from scanpath_studio.column_names import for_tables
+    import scanpath_studio.metadata as md
     from scanpath_studio.constants import DATASET_ALIASES_KEY
     from scanpath_studio.dataset_identity import DATASET_IDS_KEY
     from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
+    from scanpath_studio.source_tables import KEPT_UPLOAD_KEY
 
     # The names the user's own files gave the columns, as the wizard records
     # them beside the canonical frames.
@@ -335,9 +340,35 @@ def cache_session() -> dict[str, Any]:
         "fixations": {"participant": "Reader", "trial": "Paragraph", "duration": "Dur"},
         "raw_gaze": None,
     }
-    raw = {
-        "words": pd.DataFrame(columns=["Reader", "Paragraph", "Word", "Left", "Top"]),
-        "fixations": pd.DataFrame(columns=["Reader", "Paragraph", "Dur", "X", "Y"]),
+
+    def read(*sources: str, kind: str = "mapped", note: str = "") -> dict:
+        return {"sources": list(sources), "kind": kind, "note": note}
+
+    # What normalization read each column from, under those schemas.
+    names = {
+        "participant_id": read("Reader"),
+        "trial_id": read("Paragraph"),
+        "unique_trial_id": read("Paragraph"),
+        "text_id": read(kind="generated", note="the trial ID"),
+    }
+    column_names = {
+        "words": {
+            **names,
+            "word_id": read(kind="generated", note="the row order"),
+            "text": read("Word"),
+            "line_idx": read(kind="generated", note="1, a single line"),
+        },
+        "fixations": {
+            **names,
+            "x": read(kind="computed", note="the fixated word's box center"),
+            "y": read(kind="computed", note="the fixated word's box center"),
+            "duration_ms": read("Dur"),
+            "timestamp_ms": read(
+                kind="generated", note="the fixation's order in its trial"
+            ),
+            "fixation_id": read(kind="generated", note="1, 2, … per trial"),
+            "word_id": read(kind="computed", note="assigned from the word boxes"),
+        },
     }
     setup = SetupSnapshot(
         canvas_width=1280,
@@ -358,13 +389,14 @@ def cache_session() -> dict[str, Any]:
                 "filter_fields": ["condition"],
                 "composite_trial_columns": [],
                 "schemas": schemas,
-                "column_names": for_tables(schemas, raw),
+                "column_names": column_names,
                 "dropped_columns": {
                     "words": ["Notes"],
                     "fixations": [],
                     "raw_gaze": [],
                 },
                 "setup": setup.to_dict(),
+                KEPT_UPLOAD_KEY: _kept_copy(),
             }
         },
         "data_source_choice": CACHE_DATASET,
@@ -378,17 +410,105 @@ def cache_session() -> dict[str, Any]:
     session["trial_annotations"] = {
         ("p1", "t1"): {"star": True, "tags": ["Review"], "note": "regression?"}
     }
+    # A metadata table at each grain, each keyed in its own way: by reader, by
+    # reader and trial, and by a text id built from two columns.
+    md.activate_dataset(session, CACHE_DATASET)
+    session[md.Grain.PARTICIPANT.session_key] = md.Grain.PARTICIPANT.build(
+        pd.DataFrame({"Reader": ["p1", "p2"], "age": [31, 40], "L1": ["he", "en"]}),
+        "Reader",
+        source_name="readers.csv",
+    )
+    session[md.Grain.TRIAL.session_key] = md.Grain.TRIAL.build(
+        pd.DataFrame({"Reader": ["p1"], "Paragraph": ["t1"], "condition": ["easy"]}),
+        "Paragraph",
+        "Reader",
+        source_name="readings.csv",
+    )
+    session[md.Grain.TEXT.session_key] = md.Grain.TEXT.build(
+        pd.DataFrame({"item": ["t"], "list": [1], "genre": ["news"]}),
+        ["item", "list"],
+        source_name="texts.csv",
+    )
     return session
 
 
 CACHE_DATASET = "Golden corpus"
 
 
+def _kept_copy():
+    """The copy of the files the cache dataset was added from, as ➕ Add
+    dataset keeps it: the words and fixations as uploaded, with the columns
+    they were not mapped from."""
+    from scanpath_studio.data_fields import TableKind
+    from scanpath_studio.source_tables import (
+        DeriveLine,
+        KeptFile,
+        KeptTable,
+        KeptUpload,
+        pack_files,
+    )
+
+    words = (
+        b"Reader,Paragraph,Word,L,T,W,H,Notes\n"
+        b"p1,t1,The,10,20,45,30,first\np1,t1,quick,60,20,65,30,\n"
+        b"p1,t1,fox,130,20,40,30,last\n"
+    )
+    fixations = (
+        b"Reader,Paragraph,fx,fy,Dur,Dur_alt\n"
+        b"p1,t1,25,32,210,200\np1,t1,80,33,180,170\n"
+        b"p1,t1,30,35,240,230\np1,t1,140,31,200,190\n"
+    )
+    return KeptUpload(
+        {
+            TableKind.WORDS: KeptTable(
+                token="0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+                columns=("Reader", "Paragraph", "Word", "L", "T", "W", "H", "Notes"),
+                multi=True,
+                read_kind="words",
+                keep=frozenset({"source_file", "TRIAL_INDEX"}),
+                files=pack_files([KeptFile("pilot/words.csv", words)]),
+            ),
+            TableKind.FIXATIONS: KeptTable(
+                token="f9e8d7c6b5a4938271605f4e3d2c1b0a",
+                columns=("Reader", "Paragraph", "fx", "fy", "Dur", "Dur_alt"),
+                multi=True,
+                read_kind="fixations",
+                derive=(
+                    DeriveLine("Extract with a regex", pattern=r"(?P<site>[a-z]+)/"),
+                ),
+                files=pack_files([KeptFile("pilot/fixations.csv", fixations)]),
+            ),
+        }
+    )
+
+
+def _describe_copy(kept) -> dict[str, Any]:
+    """A restored copy of a dataset's files, as JSON: how each table reads
+    its files, and each file's name and digest."""
+    from scanpath_studio.source_tables import table_record
+
+    return {
+        "aggregate_char_boxes": kept.aggregate_char_boxes,
+        "tables": {
+            str(kind): {
+                **table_record(table),
+                "files": [
+                    [file.name, hashlib.sha256(file.data).hexdigest()]
+                    for file in table.load()
+                ],
+            }
+            for kind, table in kept.tables.items()
+        },
+    }
+
+
 def read_cache(root: Path) -> dict[str, Any]:
     """What a fresh session restores from the cache at `root`: the keys the
     cache saves for the user, each dataset's own fields (its column names,
-    recording setup, filter fields), its annotations, and its frames."""
+    recording setup, filter fields), its annotations, its metadata tables, and
+    its frames."""
     import scanpath_studio.annotations as annotations_mod
+    import scanpath_studio.metadata as md
     from scanpath_studio.persistence import _SESSION_KEYS, restore_state
 
     restored: dict[str, Any] = {}
@@ -409,6 +529,16 @@ def read_cache(root: Path) -> dict[str, Any]:
             {k: v for k, v in entry.items() if not isinstance(v, pd.DataFrame)}
         ).items()
     }
+    from scanpath_studio.source_tables import KEPT_UPLOAD_KEY, kept_upload
+
+    # The copy of the files a dataset was added from, which a snapshot skips.
+    fields.update(
+        {
+            f"{name}/{KEPT_UPLOAD_KEY}": _describe_copy(kept)
+            for name, entry in datasets.items()
+            if (kept := kept_upload(entry)) is not None
+        }
+    )
     annotations_mod.activate_dataset(restored, CACHE_DATASET)
     notes = sorted(
         (
@@ -417,11 +547,30 @@ def read_cache(root: Path) -> dict[str, Any]:
         ),
         key=lambda row: (row["participant_id"], row["trial_id"]),
     )
+    md.activate_dataset(restored, CACHE_DATASET)
+    metadata = {
+        str(grain): {
+            "source_name": table.source_name,
+            "id_column": table.id_column,
+            "id_columns": list(table.id_columns),
+            "participant_column": table.participant_column,
+            # A field's dtype picks its filter control (a range or a list).
+            "fields": [[field.name, field.dtype] for field in table.fields],
+            "frame": jsonable(
+                table.frame.astype(object)
+                .where(table.frame.notna(), None)
+                .to_dict("list")
+            ),
+        }
+        for grain in md.Grain
+        if (table := restored.get(grain.session_key)) is not None
+    }
     state = snapshot({k: v for k, v in restored.items() if k in _SESSION_KEYS})
     return {
         "state": state,
         "datasets": fields,
         "annotations": notes,
+        "metadata": metadata,
         "frames": frames,
     }
 
@@ -533,3 +682,205 @@ def build_figure(kind: str, options: Mapping[str, Any]):
     return api.compare_scanpaths(
         words, fixations, TRIAL, OTHER, screen=SCREEN, screen_b=SCREEN, **options
     )
+
+
+# ---------------------------------------------------------------------------
+# The other files a user holds, one capture per format version
+# ---------------------------------------------------------------------------
+#: One folder per file format and version, ``<format>-v<version>``: the file
+#: as the version writing that format wrote it, and what it read as then. A
+#: format version is captured once and never rewritten, as a release is.
+FORMATS = GOLDEN / "formats"
+#: What the CLI writes now: re-captured when a change means to alter it.
+OUTPUTS = GOLDEN / "outputs.json"
+
+
+def format_versions() -> dict[str, int]:
+    """Each file format the captures pin, at the version written now."""
+    import scanpath_studio.annotations as annotations_mod
+    from scanpath_studio import analysis_recipe, presets
+
+    return {
+        "settings": sk.PLOT_CONFIG_SCHEMA_VERSION,
+        "annotations": annotations_mod.SCHEMA_VERSION,
+        "designs": presets.DESIGNS_FILE_SCHEMA,
+        "recipe": analysis_recipe.RECIPE_VERSION,
+    }
+
+
+def format_dir(name: str, version: int) -> Path:
+    return FORMATS / f"{name}-v{version}"
+
+
+def write_annotations_file() -> str:
+    """The annotations file 🗂️ Data → Annotations exports: favorites, tags
+    and notes on two demo readings, one of them on a screen of its own."""
+    import scanpath_studio.annotations as annotations_mod
+    from scanpath_studio.constants import DEMO_CHOICE
+
+    store = {
+        TRIAL: {"star": True, "tags": ["Review", "skim"], "note": "regression?"},
+        (*TRIAL, SCREEN): {"star": False, "tags": ["Paragraph"], "note": ""},
+        OTHER: {"star": True, "tags": [], "note": "clean reading"},
+    }
+    return annotations_mod.serialize(store, dataset=DEMO_CHOICE)
+
+
+def read_annotations_file(text: str) -> list[dict]:
+    """What importing ``text`` restores, as the records an export writes."""
+    import scanpath_studio.annotations as annotations_mod
+
+    return annotations_mod.store_to_records(annotations_mod.deserialize(text))
+
+
+def write_designs_file() -> str:
+    """The file My presets → Export writes for two saved designs: the
+    maximal settings, and a palette's."""
+    from scanpath_studio import presets
+
+    def design(state: Mapping[str, Any]) -> dict[str, Any]:
+        return {k: v for k, v in state.items() if presets.is_design_key(k)}
+
+    library = {
+        "Maximal": design(maximal_link_state()),
+        "Print": design(palette_link_states()["Print / grayscale"]),
+    }
+    return presets.designs_to_json(json.loads(json.dumps(library)))
+
+
+def read_designs_file(text: str) -> dict[str, Any]:
+    """What My presets → Import restores from ``text``, and its notes."""
+    from scanpath_studio import presets
+
+    notes: list[str] = []
+    designs = presets.designs_from_json(text, report=notes)
+    return {
+        "designs": {name: snapshot(values) for name, values in designs.items()},
+        "notes": notes,
+    }
+
+
+def read_settings_view(config: dict) -> dict[str, Any]:
+    """What `api.figure_from_settings` and ``render --settings`` read from
+    ``config``: the reading, the mode and each figure option as its own
+    ``settings.<option>`` entry, so an option read from a key the file
+    already holds is one more entry, not a changed one."""
+    import dataclasses
+    import warnings
+
+    from scanpath_studio.saved_view import read_view
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        view = read_view(config)
+    fields = {
+        field.name: getattr(view, field.name) for field in dataclasses.fields(view)
+    }
+    options = fields.pop("settings")
+    fields |= {f"settings.{key}": value for key, value in options.items()}
+    return snapshot(fields)
+
+
+def write_recipe() -> str:
+    """The recipe Corpus Analysis → Per text downloads beside a filtered
+    cohort profile of the demo."""
+    import functools
+
+    from scanpath_studio import tabs
+    from tests.conftest import editor_key, pin_view
+
+    captured: list[functools.partial] = []
+    real = tabs.partial
+
+    def recording(func, *args, **kwargs):
+        callback = real(func, *args, **kwargs)
+        if func is tabs._recipe_json and args[2].startswith("cohort_profile_"):
+            captured.append(callback)
+        return callback
+
+    tabs.partial = recording
+    try:
+        at = _app()
+        at.session_state["filter_participants"] = [OTHER[0]]
+        at.run()
+        pin_view(at, "Corpus Analysis")
+        at.session_state["corpus_subtab"] = "Per text"
+        at.run()
+        at.selectbox(key=editor_key(at, "ptext_view")).select("Cohort profile").run()
+        at.selectbox(key=editor_key(at, "ptext_agg")).select("median").run()
+        assert not at.exception, at.exception
+    finally:
+        tabs.partial = real
+    assert captured, "Corpus Analysis offered no cohort profile recipe"
+    return captured[-1]()
+
+
+def _cli(argv: list[str]) -> None:
+    import contextlib
+    import io
+
+    from scanpath_studio import cli
+
+    with contextlib.redirect_stdout(io.StringIO()):
+        cli.main(argv)
+
+
+def replay_recipe(path: Path) -> dict[str, Any]:
+    """What ``scanpath-studio recipe … --sample`` writes for the recipe at
+    ``path``: its columns and how many rows."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "profile.csv"
+        _cli(["recipe", str(path), "--sample", "-o", str(out)])
+        table = pd.read_csv(out)
+    return {"columns": list(table.columns), "rows": len(table)}
+
+
+def export_bundle_outputs(annotations: Path) -> dict[str, Any]:
+    """What ``scanpath-studio export`` writes for one demo reading, with its
+    tables and ``annotations``: every file's path, ``index.csv``'s columns and
+    rows, ``columns.json``, and each table's columns."""
+    import io
+    import tempfile
+    import zipfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        bundle = Path(tmp) / "bundle.zip"
+        _cli(
+            [
+                "export",
+                "--sample",
+                "-o",
+                str(bundle),
+                "--formats",
+                "html",
+                "--tables",
+                "fixations,word-measures",
+                "-p",
+                TRIAL[0],
+                "-t",
+                TRIAL[1],
+                "--screens",
+                SCREEN,
+                "--annotations",
+                str(annotations),
+            ]
+        )
+        with zipfile.ZipFile(bundle) as archive:
+            members = sorted(archive.namelist())
+            files = {name: archive.read(name) for name in members}
+    index = pd.read_csv(
+        io.BytesIO(files["index.csv"]), dtype=str, keep_default_na=False
+    )
+    return {
+        "members": members,
+        "index_columns": list(index.columns),
+        "index": index[["path", "artifact", "format", "status"]].to_dict("records"),
+        "columns_json": json.loads(files["columns.json"]),
+        "table_columns": {
+            name: list(pd.read_csv(io.BytesIO(data), nrows=0).columns)
+            for name, data in files.items()
+            if name.endswith(".csv") and name != "index.csv"
+        },
+    }

@@ -24,13 +24,13 @@ from scanpath_studio import app
 from scanpath_studio.constants import DEMO_CHOICE, SYNTHETIC_CHOICE
 from scanpath_studio.data import (
     load_sample_data,
-    normalize_fixations,
-    normalize_words,
+    normalize,
     propose_fix_schema,
     propose_word_schema,
     read_sample_raw_gaze,
     text_ids,
 )
+from scanpath_studio.data_fields import TableKind
 from scanpath_studio.synthetic import load_synthetic_data
 
 
@@ -44,13 +44,27 @@ def _measure(words, fixations, raw_gaze=None, key=("k",)) -> dict:
     )
 
 
+def _published(token: str) -> dict:
+    """The figures the catalogue publishes for a dataset, or ``{}``, read as the
+    dataset table reads them: through `dataset_about`."""
+    return dict(app.dataset_about(token).get("published_counts") or {})
+
+
 def _normalized_sample() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     words_raw, fixations_raw = load_sample_data()
     return (
-        normalize_words(words_raw, propose_word_schema(words_raw), keep_columns=None),
-        normalize_fixations(
-            fixations_raw, propose_fix_schema(fixations_raw), keep_columns=None
-        ),
+        normalize(
+            TableKind.WORDS,
+            words_raw,
+            propose_word_schema(words_raw),
+            keep_columns=None,
+        ).frame,
+        normalize(
+            TableKind.FIXATIONS,
+            fixations_raw,
+            propose_fix_schema(fixations_raw),
+            keep_columns=None,
+        ).frame,
         read_sample_raw_gaze(),
     )
 
@@ -104,14 +118,14 @@ class TestDatasetsThatShipHere:
     def test_the_demo_figures_match_the_bundled_corpus(self):
         words, fixations, raw_gaze = _normalized_sample()
         measured = _measure(words, fixations, raw_gaze, key=("demo",))
-        published = app.published_dataset_counts(DEMO_CHOICE)
+        published = _published(DEMO_CHOICE)
         assert published, "the bundled demo publishes no figures"
         assert published == {k: v for k, v in measured.items() if v is not None}
 
     def test_the_synthetic_figures_match_the_fixture(self):
         words, fixations = load_synthetic_data()
         measured = _measure(words, fixations, key=("synthetic",))
-        published = app.published_dataset_counts(SYNTHETIC_CHOICE)
+        published = _published(SYNTHETIC_CHOICE)
         assert published, "the synthetic trial publishes no figures"
         assert published == {k: v for k, v in measured.items() if v is not None}
 
@@ -200,7 +214,7 @@ class TestTheLookup:
         """`dataset_about` hands out the entry's own figures; a caller that
         edited them in place would be editing the catalogue for the session."""
         app.dataset_about(DEMO_CHOICE)["published_counts"]["Participants"] = 999
-        assert app.published_dataset_counts(DEMO_CHOICE)["Participants"] == 2
+        assert _published(DEMO_CHOICE)["Participants"] == 2
 
 
 class TestTrialsAreTrialsNotTrialIds:
@@ -246,6 +260,75 @@ class TestTrialsAreTrialsNotTrialIds:
         assert _measure(words, fixations, key=("gap",))["Trials"] == 5
 
 
+class TestUnnamedParticipantsAreNotCounted:
+    """A dataset without a participant column gets a placeholder reader from the
+    loader; the table's Participants count is then unknown, not 1."""
+
+    words = pd.DataFrame(
+        {
+            "trial_id": [1, 1, 2],
+            "word_id": [1, 2, 1],
+            "word": ["a", "b", "c"],
+            "left": [0, 15, 0],
+            "right": [14, 30, 14],
+            "top": [0, 0, 0],
+            "bottom": [10, 10, 10],
+        }
+    )
+    fixations = pd.DataFrame(
+        {
+            "trial_id": [1, 1, 2],
+            "word_id": [1, 2, 1],
+            "x": [10.0, 20.0, 10.0],
+            "y": [5.0, 5.0, 5.0],
+            "duration": [200, 210, 190],
+        }
+    )
+
+    def test_both_tables_without_participants(self):
+        from scanpath_studio import api
+
+        loaded = api.load_scanpath_data(self.words, self.fixations, names="canonical")
+        counts = _measure(loaded.words, loaded.fixations, key=("no-participants",))
+        assert counts["Participants"] is None
+        assert counts["Trials"] == 2
+
+    def test_stimulus_words_alone(self):
+        words = normalize(
+            TableKind.WORDS, self.words, propose_word_schema(self.words)
+        ).frame
+        counts = _measure(words, pd.DataFrame(), key=("stimulus-words-only",))
+        assert counts["Participants"] is None
+
+    def test_the_stats_tab_says_unknown_too(self):
+        from scanpath_studio import api, tabs
+
+        loaded = api.load_scanpath_data(self.words, self.fixations, names="canonical")
+        stats = tabs._dataset_statistics(
+            loaded.words, loaded.fixations, pd.DataFrame(), ("stats-no-participants",)
+        )
+        assert stats["n_participants"] is None
+        assert stats["n_trials"] == 2
+        assert "Trials per participant" not in set(stats["stats_df"]["Metric"])
+
+    def test_no_trials_is_zero_participants_not_unknown(self):
+        from scanpath_studio import tabs
+
+        empty = pd.DataFrame(columns=["participant_id", "trial_id"])
+        stats = tabs._dataset_statistics(
+            empty, empty, pd.DataFrame(), ("stats-nothing-selected",)
+        )
+        assert stats["n_participants"] == 0
+
+    def test_named_participants_are_still_counted(self):
+        fixations = self.fixations.assign(participant_id=["p1", "p2", "p2"])
+        fixations = normalize(
+            TableKind.FIXATIONS, fixations, propose_fix_schema(fixations)
+        ).frame
+        counts = _measure(pd.DataFrame(), fixations, key=("named-participants",))
+        assert counts["Participants"] == 2
+
+
 class TestTextsAreCountedFromEveryTable:
     """The Texts figure reads the fixations too, so a fixations-only dataset
     whose fixations name twelve texts does not say there are none."""
@@ -285,12 +368,12 @@ class TestTextsAreCountedFromEveryTable:
 
 @pytest.mark.parametrize("token", [DEMO_CHOICE, SYNTHETIC_CHOICE])
 def test_the_packaged_sources_publish_figures(token):
-    assert app.published_dataset_counts(token)
+    assert _published(token)
 
 
 def test_the_public_corpora_publish_figures():
     """A corpus nobody has opened still has a filled row."""
-    assert app.published_dataset_counts("PoTeC — Potsdam Textbook Corpus")
+    assert _published("PoTeC — Potsdam Textbook Corpus")
 
 
 @pytest.mark.parametrize("regime", list(app.ONESTOP_REGIME_CHOICES))
@@ -299,7 +382,7 @@ def test_a_onestop_regime_publishes_only_its_own_measured_figures(regime):
     never quotes them. The reports are pinned to one OSF version, which makes a
     regime's own count stable enough to publish: a counted regime shows exactly what was
     measured, and one not yet counted says *Not counted* until it is opened."""
-    published = app.published_dataset_counts(app.ONESTOP_REGIME_CHOICES[regime])
+    published = _published(app.ONESTOP_REGIME_CHOICES[regime])
     assert published == app._ONESTOP_REGIME_COUNTS.get(regime, {})
     if published:
         assert set(published) <= set(app.DATASET_COUNT_FIELDS)
@@ -339,10 +422,11 @@ class TestTheTableItself:
         assert row["Counts"] == "Loaded"
         assert row["Participants"] == 2
 
-    def test_the_manual_sample_is_counted_without_being_opened(self, table):
+    @pytest.mark.parametrize("language", ["English", "Hebrew"])
+    def test_the_manual_sample_is_counted_without_being_opened(self, table, language):
         """It is built in memory, so it is counted even with no recovery cache
         to remember it — as on Streamlit Community Cloud."""
-        row = table.set_index("Dataset").loc["Hand-drawn sample"]
+        row = table.set_index("Dataset").loc[f"Hand-drawn sample ({language})"]
         assert row["Counts"] == "Loaded"
         assert row["Participants"] == 1
         assert row["Fixations"] > 0

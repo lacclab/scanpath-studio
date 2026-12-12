@@ -58,7 +58,9 @@ like any other change, and the tag is cut on `main` *after* that PR merges.
    version and release-year parity between the package and `CITATION.cff`).
 6. **Golden captures** — `uv run --extra test python scripts/capture_golden.py`
    writes `tests/fixtures/golden/v<version>/` (this release's share links,
-   settings files and recovery cache) and refreshes the figure digests.
+   settings files and recovery cache), captures any file format version not
+   captured yet under `formats/`, and refreshes the figure digests and the
+   CLI's output (`outputs.json`).
    `tests/test_wire_golden.py` then keeps every release's captures restoring,
    which is how a later refactor learns it broke a link users hold.
 7. **Commit + PR** — commit the changes (the three files, the golden captures and the deleted fragments) with message `Release v<version>`

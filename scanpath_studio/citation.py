@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import unicodedata
 from dataclasses import dataclass
+from typing import Any
 
 from scanpath_studio.constants import CITATION, CITATION_AUTHORS
 
@@ -227,7 +228,7 @@ class CorpusCitation:
         ]
         return "\n".join(lines)
 
-    def csl(self) -> dict:
+    def csl(self) -> dict[str, Any]:
         return {
             "id": self.key,
             "type": "article-journal",

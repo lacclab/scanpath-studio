@@ -10,14 +10,17 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio.constants import md_literal
-from scanpath_studio.controls import (
-    active_filter_keys,
-    describe_filter_keys,
-    format_filter_item,
-)
+from scanpath_studio.controls import describe_filter_keys, format_filter_item
+from scanpath_studio.icons import md_literal
 from scanpath_studio.tabs import pool_count_text
-from tests.conftest import APP_SCRIPT, pin_view
+from scanpath_studio.trial_filters import (
+    Annotation,
+    Membership,
+    Participants,
+    Range,
+    TrialFilters,
+)
+from tests.conftest import APP_SCRIPT, editor_key, pin_view
 
 
 class TestPoolCountText:
@@ -35,20 +38,23 @@ class TestPoolCountText:
 
 
 class TestFilterDescriptions:
-    def test_keys_follow_the_result_in_panel_order(self):
-        result = {
-            "participants": ["p1"],
-            "participant_filter_keys": ("filter_meta_language",),
-            "metadata": {"difficulty_level": {"Adv"}},
-            "metadata_keys": {
-                "difficulty_level": "filter_difficulty_level",
-                "TRIAL_INDEX": "filter_TRIAL_INDEX_range",
-            },
-            "favorites_only": True,
-            "required_tags": ["good"],
-            "excluded_tags": [],
-        }
-        assert active_filter_keys(result) == [
+    def test_keys_follow_the_filters_in_panel_order(self):
+        filters = TrialFilters(
+            (
+                Participants(
+                    ("p1",),
+                    ("filter_participants", "filter_meta_language"),
+                    by_metadata=True,
+                ),
+                Membership(
+                    "difficulty_level", frozenset({"Adv"}), ("filter_difficulty_level",)
+                ),
+                Range("TRIAL_INDEX", 3.0, 10.0, True, ("filter_TRIAL_INDEX_range",)),
+                Annotation("favorites_only", (), ("filter_favorites",)),
+                Annotation("required_tags", ("good",), ("filter_req_tags",)),
+            )
+        )
+        assert filters.widget_keys == [
             "filter_participants",
             "filter_meta_language",
             "filter_difficulty_level",
@@ -58,7 +64,7 @@ class TestFilterDescriptions:
         ]
 
     def test_no_constraint_lists_nothing(self):
-        assert active_filter_keys({"participants": None}) == []
+        assert TrialFilters().widget_keys == []
 
     def test_values_ranges_and_flags(self):
         items = describe_filter_keys(
@@ -152,11 +158,11 @@ def test_corpus_analysis_names_the_filtered_pool_and_clears_it():
     assert line.startswith("**12 of 24 trials · 1 of 2 participants**")
     # The filter value is drawn as written, never as markdown.
     assert md_literal("Participant: l7_183") in line
-    assert "filter_participants" not in {m.key for m in at.multiselect}
+    assert "Participant" not in {m.label for m in at.multiselect}
     at.session_state["corpus_pool_popover"] = True
     at.run(timeout=90)
     # The editor restores the same selections as the Scanpath funnel.
-    assert at.multiselect(key="filter_participants").value == [reader]
+    assert at.multiselect(key=editor_key(at, "filter_participants")).value == [reader]
     clear = at.button(key="corpus_pool_clear")
     assert not clear.disabled
 
@@ -166,11 +172,11 @@ def test_corpus_analysis_names_the_filtered_pool_and_clears_it():
     assert not at.exception, at.exception
     assert _pool_line(at) == "**24 trials · 2 participants**"
     assert "corpus_pool_clear" not in {b.key for b in at.button}
-    assert "filter_participants" not in {m.key for m in at.multiselect}
+    assert "Participant" not in {m.label for m in at.multiselect}
     at.session_state["corpus_pool_popover"] = True
     at.run(timeout=90)
-    assert at.multiselect(key="filter_participants").value == []
-    assert at.session_state["_trial_filters"]["participants"] is None
+    assert at.multiselect(key=editor_key(at, "filter_participants")).value == []
+    assert at.session_state["_trial_filters"].select_params()[0] is None
 
 
 @pytest.mark.timeout(240)

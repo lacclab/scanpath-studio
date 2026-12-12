@@ -12,10 +12,11 @@ import pytest
 from scanpath_studio import api
 from scanpath_studio.annotations import deserialize, serialize
 from scanpath_studio.data import frame_fingerprint
+from scanpath_studio.data_fields import TableKind
 from scanpath_studio.export import (
     ExportOptions,
+    ExportRequest,
     bulk_export,
-    plan_export,
     screen_choices,
 )
 from scanpath_studio.measures import compute_per_word_measures, enrich_fixations
@@ -36,6 +37,7 @@ from scanpath_studio.tabs import (
     _c_derived_tables,
     _part_catalog_for_display,
 )
+from tests.conftest import editor_key, plan_export
 
 
 def _multipart_navigator_app():
@@ -84,7 +86,7 @@ def test_multipleye_display_prefers_fixation_order_over_stale_word_order():
 
 def test_scientific_enrichment_and_measures_never_cross_screen_boundary():
     words, fixations = make_multipart_synthetic_data()
-    enriched = enrich_fixations(fixations, words)
+    enriched = enrich_fixations(fixations)
     # The first fixation of screen 2 has no incoming cross-screen saccade.
     first_second = enriched[enriched[SCREEN_ID] == "question"].iloc[0]
     assert pd.isna(first_second["saccade_amplitude"])
@@ -243,6 +245,27 @@ def test_nested_manifest_maps_arbitrary_source_selectors():
     assert attached["screen_index"].tolist() == [1, 2]
 
 
+def test_a_screen_with_no_fixations_loads_and_draws_its_word_boxes_alone():
+    """A screen the recording missed stays in the trial: it is listed, and it
+    plots its word boxes over an empty fixation layer."""
+    from scanpath_studio.multipart import ScreensWithoutFixationsWarning
+
+    words, fixations = make_multipart_synthetic_data()
+    fixations = fixations[fixations[SCREEN_ID] != "question"]
+    with pytest.warns(ScreensWithoutFixationsWarning, match="multipart_demo/question"):
+        words, fixations = api.load_scanpath_data(words, fixations, names="canonical")
+
+    parts = api.list_parts(words, fixations)
+    assert parts[SCREEN_ID].tolist() == ["intro", "question"]
+    figure = api.plot_scanpath(
+        words, fixations, "synthetic", "multipart_demo", screen="question"
+    )
+    assert figure.layout.width == 800  # the question screen's own canvas
+    # The words, and no fixation or saccade layer.
+    assert [trace.name for trace in figure.data] == ["words"]
+    assert len(figure.data[0].x) == 2
+
+
 def test_parent_render_records_user_selected_transition_timing():
     words, fixations = make_multipart_synthetic_data()
     figures = api.render_parent_trial(
@@ -274,17 +297,19 @@ def test_bulk_export_writes_deterministic_per_screen_folders():
     words, fixations = make_multipart_synthetic_data()
     combos = api.list_trials(words, fixations)
     payload, progress = bulk_export(
-        combos,
-        words,
-        fixations,
-        canvas_width=1200,
-        canvas_height=800,
-        base_font_size=16,
-        font_family="Arial",
-        x_field="x",
-        y_field="y",
-        settings={},
-        options=ExportOptions(
+        ExportRequest(
+            combos,
+            words,
+            fixations,
+            canvas_width=1200,
+            canvas_height=800,
+            base_font_size=16,
+            font_family="Arial",
+            x_field="x",
+            y_field="y",
+            settings={},
+        ),
+        ExportOptions(
             include_png=False,
             include_svg=False,
             include_plot_config=False,
@@ -312,17 +337,19 @@ def test_bulk_export_keeps_only_the_chosen_screens():
     plan = plan_export(combos, words, fixations, options)
     assert (plan.trials, plan.units) == (1, 1)
     payload, progress = bulk_export(
-        combos,
-        words,
-        fixations,
-        canvas_width=1200,
-        canvas_height=800,
-        base_font_size=16,
-        font_family="Arial",
-        x_field="x",
-        y_field="y",
-        settings={},
-        options=options,
+        ExportRequest(
+            combos,
+            words,
+            fixations,
+            canvas_width=1200,
+            canvas_height=800,
+            base_font_size=16,
+            font_family="Arial",
+            x_field="x",
+            y_field="y",
+            settings={},
+        ),
+        options,
     )
     assert progress.total_trials == 1
     with zipfile.ZipFile(io.BytesIO(payload)) as archive:
@@ -368,17 +395,19 @@ def test_each_screens_plot_config_records_its_own_canvas(with_figure):
     dataset's — with or without the figure."""
     words, fixations = make_multipart_synthetic_data()
     payload, _ = bulk_export(
-        api.list_trials(words, fixations),
-        words,
-        fixations,
-        canvas_width=2560,
-        canvas_height=1440,
-        base_font_size=16,
-        font_family="Arial",
-        x_field="x",
-        y_field="y",
-        settings={},
-        options=ExportOptions(
+        ExportRequest(
+            api.list_trials(words, fixations),
+            words,
+            fixations,
+            canvas_width=2560,
+            canvas_height=1440,
+            base_font_size=16,
+            font_family="Arial",
+            x_field="x",
+            y_field="y",
+            settings={},
+        ),
+        ExportOptions(
             include_png=False,
             include_svg=False,
             include_html=with_figure,
@@ -448,7 +477,7 @@ def test_cross_dataset_comparison_scopes_b_to_its_own_chosen_screen():
     `source is not None`) — each screen its own coordinate space, silently
     mixed into one frame. B choosing its own screen applies regardless of
     `source`, so a cross-dataset B is scoped exactly like a same-dataset one."""
-    from scanpath_studio.compare_source import SecondaryDataset
+    from scanpath_studio.data_source import SecondaryDataset
     from scanpath_studio.experimental_setup import SetupSnapshot
 
     words, fixations = make_multipart_synthetic_data()
@@ -479,12 +508,12 @@ def test_in_app_screen_navigator_keeps_parent_and_steps_in_recorded_order():
 
     at = AppTest.from_function(_multipart_navigator_app).run()
     assert not at.exception, at.exception
-    assert at.selectbox(key="single_screen_id").value == "intro"
+    assert at.selectbox(key=editor_key(at, "single_screen_id")).value == "intro"
     assert at.button(key="single_screen_previous").disabled
     assert not at.button(key="single_screen_next").disabled
 
     at.button(key="single_screen_next").click().run()
-    assert at.selectbox(key="single_screen_id").value == "question"
+    assert at.selectbox(key=editor_key(at, "single_screen_id")).value == "question"
     assert at.button(key="single_screen_next").disabled
 
 
@@ -509,14 +538,16 @@ def test_as_and_bs_screen_navigators_stay_independent():
 
     at = AppTest.from_function(_two_screen_navigators_app).run()
     assert not at.exception, at.exception
-    assert at.selectbox(key="single_screen_id").value == "intro"
-    assert at.selectbox(key="single_compare_screen_id").value == "intro"
+    assert at.selectbox(key=editor_key(at, "single_screen_id")).value == "intro"
+    assert at.selectbox(key=editor_key(at, "single_compare_screen_id")).value == "intro"
 
     at.button(key="single_compare_screen_next").click().run()
     assert not at.exception, at.exception
-    assert at.selectbox(key="single_compare_screen_id").value == "question"
+    assert (
+        at.selectbox(key=editor_key(at, "single_compare_screen_id")).value == "question"
+    )
     # A's own navigator is untouched by stepping B's.
-    assert at.selectbox(key="single_screen_id").value == "intro"
+    assert at.selectbox(key=editor_key(at, "single_screen_id")).value == "intro"
 
 
 def _single_screen_navigator_app():
@@ -538,11 +569,11 @@ def test_the_screen_navigator_steps_with_no_slider():
     at = AppTest.from_function(_multipart_navigator_app).run()
     assert not at.exception, at.exception
     assert len(at.select_slider) == 0
-    assert at.selectbox(key="single_screen_id").value == "intro"
+    assert at.selectbox(key=editor_key(at, "single_screen_id")).value == "intro"
     assert at.button(key="single_screen_previous").disabled
 
     at.button(key="single_screen_next").click().run()
-    assert at.selectbox(key="single_screen_id").value == "question"
+    assert at.selectbox(key=editor_key(at, "single_screen_id")).value == "question"
     assert not at.button(key="single_screen_previous").disabled
 
 
@@ -554,7 +585,7 @@ def test_single_screen_trial_renders_no_slider():
 
     at = AppTest.from_function(_single_screen_navigator_app).run()
     assert not at.exception, at.exception
-    assert at.selectbox(key="single_screen_id").value == "intro"
+    assert at.selectbox(key=editor_key(at, "single_screen_id")).value == "intro"
     assert len(at.select_slider) == 0
 
 
@@ -593,7 +624,7 @@ def test_a_stamped_screen_order_survives_a_mapping_that_does_not_name_it():
     Otherwise MultiplEYE's per-reader question order disagrees between the
     tables and the 🗂️ Data page crashes. A schema without `screen_index` must
     keep it."""
-    from scanpath_studio.data import normalize_words, propose_word_schema
+    from scanpath_studio.data import normalize, propose_word_schema
 
     words, _ = make_multipart_synthetic_data()
     # Rows in the *reverse* of the recorded screen order: row order is what
@@ -603,7 +634,7 @@ def test_a_stamped_screen_order_survives_a_mapping_that_does_not_name_it():
     ).iloc[::-1]
     schema = propose_word_schema(stamped)
     schema.pop("screen_index", None)
-    out = normalize_words(stamped, schema)
+    out = normalize(TableKind.WORDS, stamped, schema).frame
     order = out.drop_duplicates(SCREEN_ID).set_index(SCREEN_ID)["screen_index"]
     assert order.to_dict() == {"intro": 1, "question": 2}
 
@@ -714,7 +745,7 @@ def test_an_unmapped_screen_index_column_does_not_make_a_table_multipart():
     through the stamp path above — deriving a `screen_id` from it would leave an
     Words table multipart after its screen fields were cleared, and the pair
     would be refused ("Multipart identity is present in only one report")."""
-    from scanpath_studio.data import normalize_fixations, normalize_words
+    from scanpath_studio.data import normalize
     from scanpath_studio.multipart import has_screen_identity, validate_matching_parts
 
     words = pd.DataFrame(
@@ -756,9 +787,11 @@ def test_an_unmapped_screen_index_column_does_not_make_a_table_multipart():
         "y": "y",
         "duration": "duration_ms",
     }
-    out_words = normalize_words(words, word_schema)
+    out_words = normalize(TableKind.WORDS, words, word_schema).frame
     assert not has_screen_identity(out_words)
-    validate_matching_parts(out_words, normalize_fixations(fixations, fix_schema))
+    validate_matching_parts(
+        out_words, normalize(TableKind.FIXATIONS, fixations, fix_schema).frame
+    )
 
 
 def test_a_co_animation_draws_one_screen_of_a_multipart_second_reading():
@@ -808,13 +841,25 @@ def test_a_co_animation_draws_one_screen_of_a_multipart_second_reading():
 
 
 def _per_sentence_app():
+    import streamlit as st
+
     from scanpath_studio import tabs
     from scanpath_studio.synthetic import make_multipart_synthetic_data
 
     words, fixations = make_multipart_synthetic_data()
+    if not st.checkbox("Show sentence summary", value=True):
+        return
     # One text over both screens, so only the screen tells their sentence 1s apart.
     tabs._render_per_sentence_tab(
-        words.assign(text_id="same"), fixations.assign(text_id="same")
+        tabs.CorpusContext(
+            words.assign(text_id="same"),
+            fixations.assign(text_id="same"),
+            {},
+            1280,
+            720,
+            16,
+            "Arial",
+        )
     )
 
 
@@ -825,11 +870,16 @@ def test_per_sentence_keeps_each_screens_sentences_apart():
 
     at = AppTest.from_function(_per_sentence_app).run()
     assert not at.exception, at.exception
-    at.selectbox(key="sentence_measure").set_value("total_dur").run()
+    at.selectbox(key=editor_key(at, "sentence_measure")).set_value("total_dur").run()
     summary = at.dataframe[0].value
     assert list(summary[SCREEN_ID]) == ["intro", "question"]
     assert list(summary["sentence_id"]) == [1, 1]
     assert summary["Mean total fixation duration (ms)"].nunique() == 2
+    at.selectbox(key=editor_key(at, "sentence_measure")).set_value("n_words").run()
+    at.selectbox(key=editor_key(at, "sentence_aggregate")).set_value("Median").run()
+    at.checkbox[0].uncheck().run()
+    at.checkbox[0].check().run()
+    assert "Median sentence length (words)" in at.dataframe[0].value
 
 
 def _export_options_app():
@@ -847,8 +897,117 @@ def test_export_panel_offers_a_screens_picker():
     from streamlit.testing.v1 import AppTest
 
     at = AppTest.from_function(_export_options_app).run()
-    picker = at.multiselect(key="export_screens")
+    picker = at.multiselect(key=editor_key(at, "export_screens"))
     assert picker.options == ["intro", "question"]
     assert any("screens=None" in md.value for md in at.markdown)
     picker.set_value(["question"]).run()
     assert any("screens=('question',)" in md.value for md in at.markdown)
+
+
+def test_a_replay_of_each_screen_leaves_out_one_with_no_fixations():
+    """Replaying every screen of a trial skips a screen the recording missed,
+    with a warning naming it; asking for that screen by name is refused."""
+    words, fixations = make_multipart_synthetic_data()
+    fixations = fixations[fixations[SCREEN_ID] != "question"]
+    with pytest.warns(UserWarning):
+        words, fixations = api.load_scanpath_data(words, fixations, names="canonical")
+
+    with pytest.warns(UserWarning, match="Screen 'question'.*left out"):
+        figures = api._render_parent_trial(
+            words,
+            fixations,
+            "synthetic",
+            "multipart_demo",
+            animate=True,
+            transition_mode="instant",
+            screens=None,
+            options={},
+        )
+    assert list(figures) == ["intro"]
+    with pytest.raises(ValueError, match="Screen 'question'"):
+        api._render_parent_trial(
+            words,
+            fixations,
+            "synthetic",
+            "multipart_demo",
+            animate=True,
+            transition_mode="instant",
+            screens=["question"],
+            options={},
+        )
+
+
+def test_a_missed_middle_screen_keeps_its_place_in_the_trial():
+    """With no screen order mapped, the fixations order the screens; a screen
+    only the words list goes after the one the words list before it."""
+    words = pd.DataFrame(
+        {
+            "participant_id": ["p"] * 3,
+            "trial_id": ["t"] * 3,
+            "page": ["p1", "p2", "p3"],
+            "word_id": [0, 0, 0],
+            "text": ["one", "two", "three"],
+            "x": [0.0] * 3,
+            "y": [0.0] * 3,
+            "width": [40.0] * 3,
+            "height": [20.0] * 3,
+        }
+    )
+    fixations = pd.DataFrame(
+        {
+            "participant_id": ["p", "p"],
+            "trial_id": ["t", "t"],
+            "page": ["p1", "p3"],
+            "x": [10.0, 10.0],
+            "y": [5.0, 5.0],
+            "duration_ms": [100, 120],
+        }
+    )
+    with pytest.warns(UserWarning, match="p/t/p2"):
+        words, fixations = api.load_scanpath_data(words, fixations, names="canonical")
+    parts = api.list_parts(words, fixations)
+    assert parts[SCREEN_ID].tolist() == ["p1", "p2", "p3"]
+
+
+def test_rows_with_no_screen_id_keep_their_place_when_screens_interleave():
+    """A blank Screen ID cell in either table neither breaks the screen order
+    nor gets a number of its own."""
+    words = pd.DataFrame(
+        {
+            "participant_id": ["p"] * 4,
+            "trial_id": ["t"] * 4,
+            "page": ["p1", None, "p2", "p3"],
+            "word_id": [0, 1, 0, 0],
+            "text": ["one", "x", "two", "three"],
+            "x": [0.0] * 4,
+            "y": [0.0] * 4,
+            "width": [40.0] * 4,
+            "height": [20.0] * 4,
+        }
+    )
+    fixations = pd.DataFrame(
+        {
+            "participant_id": ["p"] * 3,
+            "trial_id": ["t"] * 3,
+            "page": ["p1", "p3", None],
+            "x": [10.0] * 3,
+            "y": [5.0] * 3,
+            "duration_ms": [100, 120, 90],
+        }
+    )
+    with pytest.warns(UserWarning):
+        words, fixations = api.load_scanpath_data(words, fixations, names="canonical")
+    parts = api.list_parts(words, fixations)
+    assert parts[SCREEN_ID].tolist() == ["p1", "p2", "p3"]
+
+
+def test_a_replay_of_a_trial_with_no_fixations_on_any_screen_is_refused():
+    words, fixations = make_multipart_synthetic_data()
+    other = words.assign(trial_id="words_only")
+    words = pd.concat([words, other], ignore_index=True)
+    with pytest.warns(UserWarning):
+        words, fixations = api.load_scanpath_data(words, fixations, names="canonical")
+    with pytest.raises(ValueError, match="no fixations to replay"):
+        api.render_parent_trial(
+            words, fixations, "synthetic", "words_only", animate=True
+        )

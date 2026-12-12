@@ -4,17 +4,17 @@ description: "Command-line reference for scanpath-studio: launch the app, or ren
 
 # CLI reference
 
-`scanpath-studio` launches the app. Use these commands to create figures,
-check data and manage saved work without opening the app:
+`scanpath-studio` launches the app. Use these commands to create figures
+and manage saved work without opening the app:
 
 | Command | What it does |
 | --- | --- |
 | [`scanpath-studio`](#launch-the-app), `run` | Launch the app |
 | [`render`](#render) | Write one trial's scanpath, heatmap or replay to a file |
+| [`export`](#export) | Write many trials' figures and tables to one ZIP, as the app's Export bundle |
 | [`publication`](#publication) | Export a saved figure recipe or open it as an offline editor |
 | [`corpus`](#corpus) | Render a corpus figure from a tidy CSV you already have |
 | [`recipe`](#recipe) | Recreate a cohort profile CSV from its saved recipe |
-| [`check`](#check) | Run the Data checks on your tables |
 | [`add`](#add) | Add your tables to the app's dataset list |
 | [`remove`](#remove) | Remove a dataset you added from that list |
 | [`annotations`](#annotations) | Read or write a dataset's favorites, tags and notes |
@@ -75,6 +75,17 @@ once; see the [FAQ](faq.md#export-fails)). The figure is the app's Scanpath
 design unless a flag changes it, and every [figure option](api.md#figure-options)
 has a flag.
 
+Figure flags use the Python option name with hyphens. For example, `show_word_labels=False` is `--no-show-word-labels`. Both switch positions can override a saved setting. Existing commands using spellings such as `--no-text` and `--word-boxes` still work.
+
+To draw the reading saved with **Share → Settings file**, supply the settings file and the dataset it describes. The same command reads a bundle’s `plot_config.json`. Explicit flags override saved choices.
+
+```bash
+scanpath-studio render --sample --settings scanpath_studio_settings.json -o reading.html
+scanpath-studio render --words words.csv --fixations fixations.csv --settings plot_config.json -o reading.svg
+```
+
+A file saved from the bundled demo can also be rendered with just `--settings` and `-o`. The CLI loads the demo’s raw gaze when the saved view shows it. For a comparison across datasets, give B’s tables with `--compare-words` and `--compare-fixations`. Add `--raw-gaze samples.csv` for recorded samples or `--sample-raw-gaze` for the demo.
+
 ```bash
 # List the trials to pick from
 scanpath-studio render --sample --list-trials
@@ -107,11 +118,11 @@ The Python API loads the same datasets with
 | --- | --- |
 | add a layer | `--word-boxes`, `--fixation-index`, `--heatmap` |
 | hide a layer | `--no-text`, `--no-fixations`, `--no-saccades` |
-| animate | `--animate`, optionally `--playback-speed X`. The replay uses every styling flag it can draw and names the rest in a warning |
+| animate | `--animate`, optionally `--playback-speed X`; `-o` a `.html`, `.gif` or `.mp4`. The replay uses every styling flag it can draw and names the rest in a warning |
 | set the screen size | `--canvas WIDTHxHEIGHT`. `--crop-to-data` frames the data instead of the whole screen, with `--crop-margin PX` around it (default: 5% of the data's extent, at least 20 px) |
 | color fixations | `--color-by FIELD`, including a column of your own once `--keep-columns COLUMN…` carries it through loading |
 | size fixations by duration | `--marker-size-scale sqrt\|linear\|log\|relative` (default `sqrt`), `--marker-duration-range LO HI` (ms, default `50 600`), `--marker-size-range MIN MAX` (px), `--duration-size-legend` (show the optional size key) |
-| draw only part of a trial | `--fix-index-range START:END` (1-based, both inclusive; `--animate` and `--compare-with` honor it too) |
+| draw only part of a trial | `--fix-index-range START:END` (1-based, both inclusive; `--animate` and comparisons honor it too) |
 | draw the stimulus | `--stimulus-image PATH` for one image. `--show-stimulus-image` draws each trial's stimulus image, named in the `image_path` column (`--sample` ships its images). `--image-root DIR --image-pattern '{text_id}.png'` fills `image_path` from a folder |
 | smooth the heatmap | `--heatmap-style smoothed --heatmap-sigma 20` (σ in px; leave it out for an automatic σ) |
 | style the word boxes | `--word-box-color`, `--word-box-line-opacity`, `--word-box-fill-color`, `--word-box-fill-opacity`. A fill opacity of 0 draws outlines only, and a line opacity of 0 the fill only |
@@ -129,34 +140,39 @@ layer accepts `--word-hover-fields-json` in the same way.
 ### Compare two scanpaths
 
 `--compare-participant ID --compare-trial ID` selects the second reading, B.
-For example, `--compare-participant B --compare-trial 'round:2'` preserves the
-colon in the trial ID. The shorthand `--compare-with PARTICIPANT:TRIAL` splits
-at the last colon.
+Each ID is its own flag, so a colon in a trial ID needs no escaping:
+`--compare-participant B --compare-trial 'round:2'`.
 
 ```bash
 # Two participants on the same paragraph, overlaid
 scanpath-studio render --sample -p l37_273 -t l37_273_2_1_1_Ele --screen Paragraph \
-  --compare-with l7_183:l7_183_2_1_1_Ele --compare-screen Paragraph -o compare.html
+  --compare-participant l7_183 --compare-trial l7_183_2_1_1_Ele --compare-screen Paragraph -o compare.html
 
 # The same overlay, drawing only B's word boxes and text
 scanpath-studio render --sample -p l37_273 -t l37_273_2_1_1_Ele --screen Paragraph \
-  --compare-with l7_183:l7_183_2_1_1_Ele --compare-screen Paragraph --compare-stimulus b \
+  --compare-participant l7_183 --compare-trial l7_183_2_1_1_Ele --compare-screen Paragraph --compare-stimulus b \
   -o compare_b.html
 
 # Side by side: each panel draws its trial's stimulus
 scanpath-studio render --sample -p l37_273 -t l37_273_2_1_1_Ele --screen Paragraph \
-  --compare-with l7_183:l7_183_2_1_1_Ele --compare-screen Paragraph \
+  --compare-participant l7_183 --compare-trial l7_183_2_1_1_Ele --compare-screen Paragraph \
   --compare-layout side-by-side -o compare.svg
 
 # A style for each scanpath
 scanpath-studio render --sample -p l37_273 -t l37_273_2_1_1_Ele --screen Paragraph \
-  --compare-with l7_183:l7_183_2_1_1_Ele --compare-screen Paragraph \
+  --compare-participant l7_183 --compare-trial l7_183_2_1_1_Ele --compare-screen Paragraph \
   --style-a fix_color=#D55E00,opacity=0.5 --style-b saccade_style=dash \
   -o compare_styled.html
 
+# Four scanpaths: B, then C and D from the loaded dataset
+scanpath-studio render --sample -p l37_273 -t l37_273_2_1_1_Ele --screen Paragraph \
+  --compare-participant l7_183 --compare-trial l7_183_2_1_1_Ele --compare-screen Paragraph \
+  --compare-extra l37_273:l37_273_2_1_2_Ele --compare-extra l7_183:l7_183_2_1_2_Ele \
+  --compare-layout side-by-side -o compare_four.html
+
 # B from a second dataset
 scanpath-studio render --words ia.csv --fixations fix.csv -p p1 -t t1 \
-  --compare-with p1:t1 \
+  --compare-participant p1 --compare-trial t1 \
   --compare-words other/ia.csv --compare-fixations other/fix.csv \
   --compare-dataset-name "Our lab" \
   --canvas 1680x1050 --compare-canvas 1680x1050 \
@@ -166,9 +182,11 @@ scanpath-studio render --words ia.csv --fixations fix.csv -p p1 -t t1 \
 | Goal | Flags |
 | --- | --- |
 | pick B | `--compare-participant ID --compare-trial ID` |
-| pick each screen of a multipart trial | `--screen ID` (A), `--compare-screen ID` (B); each defaults to its trial's first screen |
+| add scanpaths C and D (up to four in all) | `--compare-extra PARTICIPANT:TRIAL`, once for C and again for D, from the loaded dataset; a colon inside the participant is written `\:`. C and D take their colours from `--palette` and keep every fixation; their own style, window and flags are set in Python (`CompareScanpath`) |
+| name C and D in the legend | `--compare-extra-label LABEL`, C's then D's; an empty one keeps that reading's default name |
+| pick each screen of a multipart trial | `--screen ID` (A), `--compare-screen ID` (B), `--compare-extra-screen ID` (C, then D); each defaults to its trial's first screen |
 | arrange the panels | `--compare-layout {overlay,side-by-side,stacked}` (default `overlay`) |
-| choose whose stimulus an overlay draws | `--compare-stimulus {both,a,b}` (default `both`) |
+| choose whose stimulus an overlay draws | `--compare-stimulus {both,a,b,c,d}` (default `both`) |
 | name the two scanpaths | `--label-a TEXT --label-b TEXT` (both or neither) |
 | style each scanpath | `--style-a SPEC`, `--style-b SPEC` ([keys below](#style-keys)) |
 | leave out the A/B legend | `--no-compare-legend` |
@@ -176,7 +194,7 @@ scanpath-studio render --words ia.csv --fixations fix.csv -p p1 -t t1 \
 | take B from another dataset | `--compare-words PATH… --compare-fixations PATH…`, plus `--compare-raw-gaze PATH…` and `--compare-dataset-name NAME` |
 | map B's columns yourself | `--compare-word-schema JSON`, `--compare-fix-schema JSON`, `--compare-raw-gaze-schema JSON`, as `--word-schema` and its siblings map A's |
 | set the two screen sizes | `--canvas WxH`, `--compare-canvas WxH` |
-| replay both on one clock | add `--animate` (HTML output) |
+| replay both on one clock | add `--animate` (an `.html`, `.gif` or `.mp4` output) |
 
 `--label-a` / `--label-b` and `--style-a` / `--style-b` apply to the
 `--animate` replay too.
@@ -203,13 +221,12 @@ scanpath's default.
 | `opacity` | 0–1 | that scanpath's default |
 | `hollow` | `true` or `false` | that scanpath's default |
 
-The `--animate` replay draws one set of word boxes and no raw gaze, so it
-ignores the `box_*` keys and `raw_gaze_color`.
+The `--animate` replay draws one set of word boxes and ignores the per-reading `box_*` keys. It uses each reading’s `raw_gaze_color` for its samples.
 
 #### What a comparison can't combine
 
-- `--compare-with` cannot be combined with `--all-screens` or `--screens`. A
-  comparison is one figure of two trials, each drawn from one screen. B's
+- A comparison cannot be combined with `--all-screens` or `--screens`: it is
+  one figure of two trials, each drawn from one screen. B's
   `--compare-screen` is looked up in B's trial, so it can be a later screen,
   or a screen of the second dataset.
 - **An overlay of two datasets needs matching canvases.** On two different
@@ -230,10 +247,13 @@ ignores the `box_*` keys and `raw_gaze_color`.
 
 `--raw-gaze PATH…` reads a Raw gaze table, with its columns auto-detected like
 `--fixations`, and draws the plotted trial's samples under the fixations. With
-`--compare-with` it covers both scanpaths, each in its scanpath's color.
+a comparison it covers both scanpaths, each in its scanpath's color.
 `--compare-raw-gaze PATH…` gives B's samples when B comes from another
 dataset. With the bundled demo, `--sample-raw-gaze` draws the recorded samples
-for the selected reading. `--animate` ignores raw gaze with a warning.
+for the selected reading. Add `--animate` to replay timestamped screen positions.
+The current point disappears during tracking loss unless you pass `--gaze-hold`.
+`--show-raw-gaze-legend` names the samples in the legend, which they leave out by default. For a trail, use `--gaze-history trail --gaze-trail-ms 250`. For every position
+reached so far, use `--gaze-history all`. Either history can use `--gaze-fade`.
 
 ```bash
 scanpath-studio render --sample -p l37_273 -t l37_273_2_2_2_Adv --screen Paragraph \
@@ -242,13 +262,9 @@ scanpath-studio render --sample -p l37_273 -t l37_273_2_2_2_Adv --screen Paragra
 
 To plot the same reading's pupil area over its recorded clock, use
 `--x-field timestamp_ms --y-field pupil_area` with `--sample-raw-gaze`.
-`scanpath-studio check --sample` includes the raw table and reports how many
-samples have missing positions.
 
 When `--raw-gaze` is the only input, it is the dataset. `--list-trials` lists
-its trials, and `render` draws the chosen trial's samples as recorded. No
-fixations are detected from them, so `--animate` and `--compare-with` exit
-with an error that says so.
+its trials, and `render` draws the chosen trial's samples as recorded. Use `--animate` for timestamped samples or choose a static plot to inspect samples recorded without timestamps.
 
 ```bash
 scanpath-studio render --raw-gaze gaze_samples.csv --list-trials
@@ -257,9 +273,8 @@ scanpath-studio render --raw-gaze gaze_samples.csv -t t3 -o samples.png
 
 ### Multipart trials and many trials
 
-`render` writes one trial per run. For many figures, use the
-[Python batch recipe](guides/exporting/index.md#batch-pattern) or the
-**Export bundle** on the app's :material/file_export: **Export** tab.
+`render` writes one trial per run. For many figures, use [`export`](#export),
+which writes the app's :material/file_export: **Export** → **Export bundle**.
 
 A multipart trial is the exception. `--all-screens` writes one
 `__screen-001-<id>` file per screen of the selected trial, and
@@ -283,7 +298,7 @@ snake_case spellings). When one isn't, `render` stops and prints which field it
 could not find, the names it looked for, the columns your table has, and a
 mapping to start from. Pass that mapping back as JSON, inline or as a path to
 a `.json` file, with `--word-schema` (the `--words` table) and/or
-`--fix-schema` (the `--fixations` table). `check` takes the same two flags.
+`--fix-schema` (the `--fixations` table).
 
 ```bash
 scanpath-studio render --words ia.csv --fixations fix.csv \
@@ -298,6 +313,12 @@ required field, not only the one that failed. It is the same dict
 dataset's tables in a comparison take theirs as `--compare-word-schema`,
 `--compare-fix-schema` and `--compare-raw-gaze-schema`.
 
+A time column whose header does not name its unit can declare it in the
+mapping, beside the column: `"duration": "dur", "duration_unit": "s"` reads
+`dur` as seconds. The units are `ms`, `s`, `us` and `ns`, for `duration`,
+`timestamp` and `screen_timestamp` (`timestamp` on raw gaze). Without one, the
+header's unit (`dur [s]`) or milliseconds is used.
+
 ## render flags
 
 Every `render` flag, generated from the command's parser, with the defaults
@@ -308,6 +329,34 @@ and help that `--help` prints. The figure flags are grouped like the
 from docs_support import cli_reference
 
 print(cli_reference("render", heading="###"))
+```
+
+## export
+
+`export` writes many trials' figures and tables into one ZIP: the bundle the
+app's :material/file_export: **Export** → **Export bundle** builds from the same
+choices, with an `index.csv` of every file, a `README.md` and the citation. In
+Python, use [`export_bundle`][scanpath_studio.api.export_bundle].
+
+```bash
+scanpath-studio export --sample -o bundle.zip --formats html \
+  --tables fixations,word-measures --combine-trials -p l7_183 --screens Paragraph
+scanpath-studio export --words ia.csv --fixations fix.csv -o bundle.zip \
+  --trial-metadata trials.csv --path-pattern '{trials.condition}/{trial_id}/{artifact}.{ext}' \
+  --heatmap
+```
+
+Every trial goes in unless `-p` (one participant's trials), `-p` with `-t`
+(one trial) or `--text` (one text's readings) narrows it. The figures take the
+figure flags [`render`](#render-flags) takes, spelled the same. HTML figures
+need nothing else; PNG, SVG, PDF and TIFF need Chrome, Chromium or Edge. A
+figure that fails is listed in `index.csv`, the rest of the bundle is written,
+and the command exits with an error that names it.
+
+```python exec="true"
+from docs_support import cli_reference
+
+print(cli_reference("export"))
 ```
 
 ## corpus
@@ -353,40 +402,6 @@ from docs_support import cli_reference
 print(cli_reference("recipe"))
 ```
 
-## check
-
-`check` runs the **:material/database: Data Management** page's **Data checks**
-on your tables without opening the app. It looks for:
-
-- fixations lasting 0 ms or less, or with an infinite duration or onset;
-- fixations and raw gaze samples with no finite position, or one more than a
-  million pixels off the screen;
-- word boxes with no area, or no finite position or size within a million
-  pixels;
-- screen sizes that are not finite and positive.
-
-Each finding gives the rows and trials affected, a few example rows, and what
-the app does with them. `check` changes nothing and exits 0 whatever it finds.
-`--json` prints the table
-[`check_data_health`][scanpath_studio.api.check_data_health] returns. In example rows,
-missing values are `null` and infinite values are the strings `"Infinity"` or
-`"-Infinity"`. To save a QC record, use `--json-report`. Its `tables` object
-counts the source rows read, the rows with usable identifiers, and the
-normalized rows checked. Stimulus words shared across readings can expand into
-more checked rows. The report distinguishes empty tables, blank rows and rows
-with missing participant or trial IDs. Its `findings` list matches `--json`.
-
-```bash
-scanpath-studio check --words ia.csv --fixations fixations.csv
-scanpath-studio check --raw-gaze gaze_samples.csv --json
-```
-
-```python exec="true"
-from docs_support import cli_reference
-
-print(cli_reference("check"))
-```
-
 ## add
 
 `add` adds your tables to the app's dataset list, as **Add dataset** does,
@@ -406,6 +421,12 @@ links, description and recording setup (unless you give a new description or
 `--canvas`). Without `--canvas`, the app uses a screen the data records, or
 estimates one from the extent of the data. In Python, use
 [`add_dataset`][scanpath_studio.api.add_dataset].
+
+Like **Add dataset**, `add` saves a compressed copy of your files with the
+dataset, so **Edit dataset** can read them again under another mapping. The
+copy takes space in the cache folder and never leaves the app: exports, Share
+links and setup files never include it. A dataset added with
+`--trial-parts-manifest` keeps no copy.
 
 ```python exec="true"
 from docs_support import cli_reference
@@ -465,8 +486,8 @@ print(cli_reference("open"))
 
 ## annotations
 
-`annotations` reads and writes the favorites, tags and notes on a dataset you
-added. `export` writes the same `annotations.json` as **Data Management →
+`annotations` reads and writes the favorites, tags and notes on a dataset: one you
+added, or a built-in or public one such as `"Bundled demo"`. `export` writes the same `annotations.json` as **Data Management →
 Annotations → Export**, or a CSV table with one row per annotated reading. `import` reads either: a CSV needs `participant_id` and
 `trial_id`, optionally `screen_id`, and any of `favorite`, `tags` (separated by
 `;`, so a tag can't contain one in a CSV) and `note`. Importing adds a reading's tags to the ones it has, and a
@@ -474,7 +495,8 @@ favorite or note in the file replaces its own; a blank stays as it was. This
 differs from the app's **Import**, which keeps or swaps a reading's whole entry.
 `--replace` makes the dataset's annotations exactly the file's, and is refused
 when none of the file's readings is in the dataset. Readings the dataset does not have are listed
-and left out. If the app is open, reload its browser tab to see the new ones.
+and left out; on a public corpus or a hand-drawn sample, which are not loaded to
+check, every reading in the file is saved. If the app is open, reload its browser tab to see the new ones.
 
 ```bash
 scanpath-studio annotations import "Pilot 3" qc_flags.csv
@@ -503,7 +525,9 @@ print(cli_reference("annotations import"))
 ## cache
 
 A local or desktop run saves your session on your computer, so a refresh or a
-restart resumes where you left off. It saves uploaded datasets, column
+restart resumes where you left off. It saves uploaded datasets, with a
+compressed copy of the files a dataset was added from where it keeps one
+([which keep one](guides/loading-data/index.md#manage-datasets)), column
 mappings, view settings, saved designs, metadata tables and annotations.
 `cache` shows what is stored and can delete it.
 
@@ -575,3 +599,22 @@ print(cli_reference("cite"))
 You don't have to add the citation to your files by hand: every figure `render`
 writes carries it in its file metadata. The same entries are
 [`cite`][scanpath_studio.api.cite] in Python.
+
+## Environment variables
+
+These change how an installed or self-hosted copy behaves. Set them before
+starting the app, for example `SCANPATH_STUDIO_PERSIST=0 scanpath-studio`.
+
+| Variable | What it does |
+| --- | --- |
+| `SCANPATH_STUDIO_PERSIST` | `0` turns off the on-device recovery cache ([cache](#cache)) |
+| `SCANPATH_STUDIO_STATE_DIR` | moves the recovery cache's folder |
+| `SCANPATH_STUDIO_DOWNLOAD_DIR` | the folder public corpora download into, unless one is chosen on the Data page |
+| `SCANPATH_STUDIO_DATA_HOME` | the per-user data folder an installed copy uses |
+| `SCANPATH_LOCAL_FS` | `1` keeps the folder controls on when the app is served on a network, `0` turns them off everywhere ([Launch the app](#launch-the-app)) |
+| `SCANPATH_DATA_ROOT` | keeps every folder path inside this one |
+| `SCANPATH_PUBLIC_DATASETS` | `0` hides the Public datasets source |
+| `SCANPATH_MAX_UPLOAD_MB` | a lower per-file upload limit, in MB |
+| `SCANPATH_ZIP_MAX_MEMBER_GB` | the largest file a zip may unpack to (default 32) |
+| `SCANPATH_ZIP_MAX_TOTAL_GB` | the most a whole zip may unpack to (default 64) |
+| `SCANPATH_ZIP_MAX_RATIO` | how far a large zip may expand before it is refused (default 200×) |

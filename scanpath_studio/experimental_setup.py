@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
-# Defaults duplicated from ``constants.py`` rather than imported: this module is
+# Defaults duplicated from ``figure_style.py`` rather than imported: this module is
 # the pure bottom of the dependency graph and must stay importable on its own.
 _DEFAULT_CANVAS = (2560, 1440)
 _DEFAULT_MONITOR_WIDTH_MM = 597.0
@@ -88,7 +88,7 @@ _GENERIC_FAMILIES = {"monospace", "sans-serif", "serif", "cursive", "fantasy"}
 _QUOTES = "'\""
 
 #: The two units a font size is given in, and the range each is offered over
-#: (`url_state._URL_BOUNDED` clamps a link's sizes to the same).
+#: (`settings_kinds.BOUNDS` clamps a link's sizes to the same).
 FONT_UNITS = ("px", "pt")
 FONT_PX_RANGE = (6, 72)
 FONT_PT_RANGE = (4.0, 144.0)
@@ -243,6 +243,17 @@ class SetupSnapshot:
     viewing_distance_provenance: Provenance | None = Provenance.ASSUMED
 
     # -- derived ---------------------------------------------------------------
+
+    @classmethod
+    def from_canvas(cls, canvas: tuple[int, int] | None) -> SetupSnapshot | None:
+        """The screen the caller specified, with the other groups at their defaults."""
+        if canvas is None:
+            return None
+        return cls(
+            canvas_width=canvas[0],
+            canvas_height=canvas[1],
+            screen_provenance=Provenance.MEASURED,
+        )
 
     @property
     def provenance(self) -> dict[str, Provenance]:

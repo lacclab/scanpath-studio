@@ -4,23 +4,33 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from typing import Any
 
 import streamlit as st
 
 from . import panel_proof
+from .widget_model import edit_model
 
 
-def render(figure, print_size: dict, settings_for: Callable[[], dict]) -> None:
+def render(
+    figure, print_size: dict[str, Any], settings_for: Callable[[], dict[str, Any]]
+) -> None:
     """Offer a vector file and the standard restorable settings for its two panels."""
     group = st.expander("Manuscript panel proof", on_change="rerun")
     if not group.open:
         return
     initial = (print_size["width"] or 0) * (25.4 if print_size["unit"] == "in" else 1)
-    width = group.number_input(
+    initial = float(max(1, min(2000, initial or 170)))
+    if st.session_state.get("_proof_initial_width") != initial:
+        st.session_state["proof_width_mm"] = initial
+        st.session_state["_proof_initial_width"] = initial
+    width = edit_model(
+        group.number_input,
         "Total print width (mm)",
         min_value=1.0,
         max_value=2000.0,
-        value=float(max(1, min(2000, initial or 170))),
+        value=initial,
+        key="proof_width_mm",
         step=1.0,
     )
     try:
@@ -41,9 +51,11 @@ def render(figure, print_size: dict, settings_for: Callable[[], dict]) -> None:
     keep_limits = False
     if limits:
         group.text("Common limits · " + " · ".join(limits))
-        keep_limits = group.checkbox(
+        keep_limits = edit_model(
+            group.checkbox,
             "Keep these color limits when replacing a reading",
             value=True,
+            key="proof_keep_limits",
             help="Change the numerical limits under Fixations or Heatmap. Clear this to recalculate them for the replacement pair.",
         )
     recipe = panel_proof.settings(settings_for(), proof, keep_limits=keep_limits)
@@ -53,7 +65,7 @@ def render(figure, print_size: dict, settings_for: Callable[[], dict]) -> None:
         file_name="panel_settings.json",
         mime="application/json",
         on_click="ignore",
-        help="Open this file in Share → File to restore the readings, panel order, layout, print width and color settings.",
+        help="Open this file in Share → Settings file to restore the readings, panel order, layout, print width and color settings.",
     )
     if group.button("Prepare manuscript SVG"):
         try:

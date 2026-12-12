@@ -40,6 +40,7 @@ import psutil
 from scanpath_studio import (
     aggregation,
     alignment,
+    data_fields,
     experimental_setup,
     illustration,
     measures,
@@ -137,7 +138,7 @@ class Profiler:
 def _reader_column(path: Path) -> str | None:
     header = data_module.read_table_columns(path)
     return data_module.pick_column(
-        pd.DataFrame(columns=header), data_module.PARTICIPANT_CANDIDATES
+        pd.DataFrame(columns=header), data_fields.PARTICIPANT_CANDIDATES
     )
 
 
@@ -239,30 +240,43 @@ def profile(
     )
 
     word_schema = profiler.run(
-        "infer_word_schema",
+        "propose_word_schema",
         [],
-        lambda: data_module.infer_word_schema(words_raw),
+        lambda: data_module.propose_word_schema(words_raw),
         rows_in=len(words_raw),
     )
     fix_schema = profiler.run(
-        "infer_fix_schema",
+        "propose_fix_schema",
         [],
-        lambda: data_module.infer_fix_schema(fixations_raw),
+        lambda: data_module.propose_fix_schema(fixations_raw),
         rows_in=len(fixations_raw),
     )
-    if not word_schema or not fix_schema:
+    if (
+        not word_schema
+        or not fix_schema
+        or data_module.validate_word_schema(word_schema)
+        or data_module.validate_fix_schema(fix_schema)
+    ):
         raise SystemExit("schema inference failed on these tables")
 
     words = profiler.run(
         "normalize_words",
         ["norm.words", "norm.box_edges", "norm.flags"],
-        lambda: data_module.normalize_words(words_raw, word_schema),
+        lambda: (
+            data_module.normalize(
+                data_fields.TableKind.WORDS, words_raw, word_schema
+            ).frame
+        ),
         rows_in=len(words_raw),
     )
     fixations = profiler.run(
         "normalize_fixations",
         ["norm.fixations", "norm.trial_id_composite"],
-        lambda: data_module.normalize_fixations(fixations_raw, fix_schema),
+        lambda: (
+            data_module.normalize(
+                data_fields.TableKind.FIXATIONS, fixations_raw, fix_schema
+            ).frame
+        ),
         rows_in=len(fixations_raw),
     )
     if words is None or fixations is None:
@@ -323,7 +337,7 @@ def profile(
     enriched = profiler.run(
         "enrich_fixations",
         ["assign.progression", "fix.saccade_amplitude", "fix.angles"],
-        lambda: measures.enrich_fixations(fixations, words),
+        lambda: measures.enrich_fixations(fixations),
         rows_in=len(fixations),
     )
     if enriched is not None:

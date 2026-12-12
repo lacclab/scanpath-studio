@@ -136,7 +136,7 @@ def _image_app(folder: str, scenario: str) -> None:
 
     from scanpath_studio import api, tabs
     from scanpath_studio.plots import FigureSettings, _background_image_spec
-    from scanpath_studio.utils import separate_self_compare
+    from scanpath_studio.trial_picker import separate_self_compare
 
     def png(name, color):
         path = f"{folder}/{name}.png"

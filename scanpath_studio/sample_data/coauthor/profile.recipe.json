@@ -18,6 +18,13 @@
       ]
     }
   ],
+  "selection": {
+    "annotations": {
+      "excluded_tags": [
+        "exclude"
+      ]
+    }
+  },
   "pool": {
     "readers": 2,
     "trials": 2,

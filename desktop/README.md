@@ -32,6 +32,9 @@ released.
   macOS app's output on stdout. `SCANPATH_UPDATE_FEED` (a local JSON release in
   GitHub's shape, honoured only by `--update`) is what CI's end-to-end run
   offers the fresh build through.
+- `desktop_update.py` — the in-app updater behind About's *Update & restart*
+  and `--update`. Only the bundle ships it, as a top-level module the spec
+  names. The PyPI package leaves it out, and the app runs without it there.
 - `update_e2e.py` — CI's end-to-end check of the in-app updater: offers the
   fresh build back as a newer release and requires the swap, the relaunch and
   the boot report.

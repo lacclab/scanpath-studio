@@ -1,0 +1,1 @@
+Settings in an export bundle now preserve the word-hover measure, explicit empty hover lists and stimulus image opacity when the figure is reopened. An explicit empty saccade-type filter now hides the lines and arrows for that reading in the app and in comparisons.

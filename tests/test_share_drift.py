@@ -41,8 +41,8 @@ def _link_app():
     from scanpath_studio.url_state import _apply_url_preset
 
     _apply_url_preset()
-    st.session_state["_algorithm"] = st.session_state.get("global_align_algorithm")
-    st.session_state["_connectors"] = st.session_state.get("global_align_connectors")
+    st.session_state["_algorithm"] = st.session_state.get("global_drift_correction")
+    st.session_state["_connectors"] = st.session_state.get("global_drift_connectors")
 
 
 def _run_link(**params):
@@ -89,8 +89,8 @@ def _share_app():
     from scanpath_studio.constants import DEMO_CHOICE
     from scanpath_studio.url_state import _build_share_query
 
-    st.session_state["global_align_algorithm"] = "Regress"
-    st.session_state["global_align_connectors"] = True
+    st.session_state["global_drift_correction"] = "Regress"
+    st.session_state["global_drift_connectors"] = True
     st.session_state["_query"], _ = _build_share_query(DEMO_CHOICE)
 
 
@@ -100,8 +100,8 @@ def test_share_link_carries_the_correction():
     assert not at.exception, at.exception
 
     params = parse_qs(at.session_state["_query"])
-    assert params["align_algorithm"] == ["Regress"]
-    assert params["align_connectors"] == ["1"]
+    assert params["drift_correction"] == ["Regress"]
+    assert params["drift_connectors"] == ["1"]
 
 
 def _config_roundtrip_app():
@@ -110,8 +110,8 @@ def _config_roundtrip_app():
     import streamlit as st
 
     from scanpath_studio.tabs import _build_studio_config
+    from scanpath_studio.trial_picker import build_combo_options
     from scanpath_studio.url_state import _restore_plot_config
-    from scanpath_studio.utils import build_combo_options
 
     viz_settings = {
         "heatmap_metric": "duration_ms",
@@ -154,16 +154,16 @@ def _config_roundtrip_app():
         exported_at="2026-08-02T00:00:00",
     )
     st.session_state["_saved"] = {
-        "drift_correction": config["coloring"]["drift_correction"],
-        "drift_connectors": config["coloring"]["drift_connectors"],
+        "drift_correction": config["settings"]["drift_correction"],
+        "drift_connectors": config["settings"]["drift_connectors"],
     }
 
     fixations = pd.DataFrame(st.session_state["_fix"])
     combos, _, _ = build_combo_options(fixations)
     _, skipped = _restore_plot_config(config, combos, fixations)
     st.session_state["_skipped"] = skipped
-    st.session_state["_algorithm"] = st.session_state.get("global_align_algorithm")
-    st.session_state["_connectors"] = st.session_state.get("global_align_connectors")
+    st.session_state["_algorithm"] = st.session_state.get("global_drift_correction")
+    st.session_state["_connectors"] = st.session_state.get("global_drift_connectors")
 
 
 def test_saved_config_round_trips_the_correction():

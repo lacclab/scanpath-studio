@@ -16,8 +16,7 @@ import streamlit.config as st_config
 import streamlit.web.cli as st_cli
 
 from scanpath_studio import cli
-from scanpath_studio.constants import APP_THEME, APP_THEME_DARK
-from scanpath_studio.styles import get_app_css
+from scanpath_studio.styles import APP_THEME, APP_THEME_DARK, get_app_css
 
 _CONFIG_TOML = Path(__file__).resolve().parents[1] / ".streamlit" / "config.toml"
 

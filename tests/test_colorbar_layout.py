@@ -141,6 +141,155 @@ def test_a_comparison_separates_its_bars(layout, orientation):
         assert fig.layout.margin.r >= _COLORBAR_RESERVE_PX
 
 
+def _comparison(fixations, layout: str, **options):
+    words_a, fix_a = _frames("p")
+    words_b, fix_b = _frames("q")
+    return plots.make_comparison_figure(
+        pd.concat([words_a, words_b], ignore_index=True),
+        fixations(fix_a, fix_b),
+        ("p", "t"),
+        ("q", "t"),
+        layout=layout,
+        **{**_options("Vertical", heatmap=False), "color_by": "duration_ms", **options},
+    )
+
+
+LAYOUTS = ["overlay", "side_by_side", "stacked"]
+
+
+#: Hides every fixation: each is longer than 1 ms.
+_HIDE_ALL = {"fixation_flags": {"long": {"mode": "Hide", "threshold_ms": 1}}}
+#: Scanpath A's states: whether it draws filled, metric-coloured markers.
+_A_STATES = {
+    "A draws": ({}, True),
+    "A has no fixations": ({}, False),
+    "A hides them all": ({"style_a": _HIDE_ALL}, False),
+    "A is hollow": ({"style_a": {"hollow": True}}, False),
+}
+
+
+def _size(fig) -> tuple:
+    m = fig.layout.margin
+    return fig.layout.width, fig.layout.height, m.r, m.b
+
+
+@pytest.mark.parametrize("layout", LAYOUTS)
+@pytest.mark.parametrize("orientation", ["Vertical", "Horizontal"])
+@pytest.mark.parametrize("a_state", list(_A_STATES))
+@pytest.mark.parametrize("b_hollow", [False, True], ids=["B filled", "B hollow"])
+def test_a_bar_is_drawn_and_given_room_only_when_a_track_can_draw_it(
+    layout, orientation, a_state, b_hollow
+):
+    """Hollow markers carry no bar, so the first track with filled markers
+    left to draw draws it, and room is kept for it exactly when it is drawn."""
+    options, a_draws = _A_STATES[a_state]
+
+    def fixations(fix_a, fix_b):
+        if a_state == "A has no fixations":
+            return fix_b
+        return pd.concat([fix_a, fix_b], ignore_index=True)
+
+    options = {
+        **options,
+        "fixation_colorbar_orientation": orientation,
+        **({"style_b": {"hollow": True}} if b_hollow else {}),
+    }
+    coloured = _comparison(fixations, layout, **options)
+    plain = _comparison(fixations, layout, **options, color_by=None)
+    drawn = a_draws or not b_hollow
+    assert len(_bars(coloured)) == int(drawn)
+    # The overlay hangs a vertical bar off its right edge.
+    roomless = layout == "overlay" and orientation == "Vertical"
+    assert (_size(coloured) != _size(plain)) == (drawn and not roomless)
+
+
+@pytest.mark.parametrize("layout", LAYOUTS)
+@pytest.mark.parametrize("orientation", ["Vertical", "Horizontal"])
+def test_a_comparison_without_fixations_keeps_no_room_for_their_bar(
+    layout, orientation
+):
+    def both(fix_a, fix_b):
+        return pd.concat([fix_a, fix_b], ignore_index=True)
+
+    options = {"show_fixations": False, "fixation_colorbar_orientation": orientation}
+    coloured = _comparison(both, layout, **options)
+    plain = _comparison(both, layout, **options, color_by=None)
+    assert _bars(coloured) == []
+    assert _size(coloured) == _size(plain)
+
+
+def test_a_comparisons_colour_scale_spans_the_fixations_it_draws():
+    """As on the static figure, a fixation the *Hide* options drop does not
+    stretch the shared colour scale."""
+
+    def b_at_half_duration(fix_a, fix_b):
+        halved = fix_b.assign(duration_ms=fix_b["duration_ms"] / 2)
+        return pd.concat([fix_a, halved], ignore_index=True)
+
+    # A draws its 100 and 200 ms fixations; B draws 50 to 150 ms.
+    hide_long = {"fixation_flags": {"long": {"mode": "Hide", "threshold_ms": 250}}}
+    fig = _comparison(b_at_half_duration, "side_by_side", style_a=hide_long)
+    (owner,) = _colorbar_owners(fig)
+    assert (owner.cmin, owner.cmax) == (50, 200)
+
+
+def test_the_readings_overlay_bar_comes_from_the_first_reading_that_draws():
+    words, fixations = _frames()
+    options = {**_options("Vertical", heatmap=False), "color_by": "duration_ms"}
+    fig = plots.make_readings_overlay_figure(
+        words, [("A", fixations.iloc[:0]), ("B", fixations)], **options
+    )
+    assert len(_bars(fig)) == 1
+    off = plots.make_readings_overlay_figure(
+        words,
+        [("A", fixations), ("B", fixations)],
+        **{**options, "show_fixation_colorbar": False},
+    )
+    assert _bars(off) == []
+
+
+@pytest.mark.parametrize("symbol", ["circle", "heart"])
+def test_readings_with_no_finite_metric_do_not_claim_the_colour_bar(symbol):
+    words, fixations = _frames()
+    missing = fixations.assign(metric=float("nan"))
+    readings = [("Missing", missing)]
+    options = {
+        **_options("Vertical", heatmap=False),
+        "fixation_symbol": symbol,
+        "color_by": "metric",
+    }
+    coloured = plots.make_readings_overlay_figure(words, readings, **options)
+    plain = plots.make_readings_overlay_figure(
+        words, readings, **{**options, "color_by": None}
+    )
+    assert _bars(coloured) == []
+    assert _size(coloured) == _size(plain)
+
+    readings.append(("Measured", fixations.assign(metric=fixations["duration_ms"])))
+    mixed = plots.make_readings_overlay_figure(words, readings, **options)
+    (bar,) = _colorbar_owners(mixed)
+    assert (bar.cmin, bar.cmax) == (100, 300)
+    if symbol == "circle":
+        assert next(t.name for t in mixed.data if t.marker is bar) == "Measured"
+
+
+@pytest.mark.parametrize("orientation", ["Vertical", "Horizontal"])
+def test_the_readings_overlay_keeps_room_for_its_bar(orientation):
+    """As on the static figure, the bar takes room beside or below the plot
+    rather than from it, so the true-to-scale text keeps its size."""
+    words, fixations = _frames()
+    options = {**_options(orientation, heatmap=False), "color_by": "duration_ms"}
+    readings = [("A", fixations), ("B", fixations)]
+    fig = plots.make_readings_overlay_figure(words, readings, **options)
+    plain = plots.make_readings_overlay_figure(
+        words, readings, **{**options, "color_by": None}
+    )
+    assert _plot_size(fig) == _plot_size(plain)
+    static = plots.make_scanpath_figure(words, fixations, **options)
+    margin, static_margin = fig.layout.margin, static.layout.margin
+    assert (margin.r, margin.b) == (static_margin.r, static_margin.b)
+
+
 def test_the_word_heatmap_bar_names_dwell_not_fixation_duration():
     words, fixations = _frames()
     options = {

@@ -7,7 +7,13 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from scanpath_studio import data
-from tests.conftest import APP_SCRIPT, edit_builtin_mapping, pin_data_view, pin_view
+from tests.conftest import (
+    APP_SCRIPT,
+    edit_builtin_mapping,
+    editor_key,
+    pin_data_view,
+    pin_view,
+)
 
 
 def _profile_app():
@@ -17,13 +23,9 @@ def _profile_app():
     from scanpath_studio import tabs
 
     tabs.render_per_text_tab(
-        st.session_state["words"],
-        pd.DataFrame(),
-        viz_settings={},
-        canvas_width=700,
-        canvas_height=460,
-        base_font_size=14,
-        font_family="Arial",
+        tabs.CorpusContext(
+            st.session_state["words"], pd.DataFrame(), {}, 700, 460, 14, "Arial"
+        )
     )
 
 
@@ -87,19 +89,21 @@ def test_an_empty_cohort_profile_explains_the_cause_and_keeps_individual_reading
     options = next(
         p for p in at.get("popover") if p.proto.popover.label == "Chart settings"
     )
-    assert options.selectbox(key="ptext_view").value == "Cohort profile"
+    assert options.selectbox(key=editor_key(at, "ptext_view")).value == "Cohort profile"
     assert {s.key for s in options.selectbox} == {
-        "ptext_view",
-        "ptext_agg",
-        "ptext3_spread",
+        editor_key(at, "ptext_view"),
+        editor_key(at, "ptext_agg"),
+        editor_key(at, "ptext3_spread"),
     }
-    assert {s.key for s in at.selectbox} >= {"ptext_text", "ptext_measure"}
-    at.number_input(key="ptext3_min").set_value(2).run()
+    assert {s.key for s in at.selectbox} >= {
+        editor_key(at, key) for key in ("ptext_text", "ptext_measure")
+    }
+    at.number_input(key=editor_key(at, "ptext3_min")).set_value(2).run()
     assert not at.exception
     assert not at.get("plotly_chart")
     assert any("Lower it in **Chart settings**" in note.value for note in at.info)
     assert at.dataframe[0].value["source_value"].tolist() == [200.0]
-    at.number_input(key="ptext3_min").set_value(1).run()
+    at.number_input(key=editor_key(at, "ptext3_min")).set_value(1).run()
     assert not at.exception and at.get("plotly_chart")
 
 
@@ -115,13 +119,9 @@ def _group_word_app():
         else tabs.render_per_group_tab
     )
     render(
-        st.session_state["words"],
-        pd.DataFrame(),
-        viz_settings={},
-        canvas_width=700,
-        canvas_height=460,
-        base_font_size=14,
-        font_family="Arial",
+        tabs.CorpusContext(
+            st.session_state["words"], pd.DataFrame(), {}, 700, 460, 14, "Arial"
+        )
     )
 
 
@@ -172,15 +172,19 @@ def test_group_word_views_need_a_common_text_only_among_the_selected_readings(
     )
     at.run()
     assert not at.exception and at.get("plotly_chart")
-    assert at.selectbox(key=f"{prefix}_text").options == ["1  (2 participants)"]
+    assert at.selectbox(key=editor_key(at, f"{prefix}_text")).options == [
+        "1  (2 participants)"
+    ]
     assert download in {button.key for button in at.download_button}
 
     # One fallback reading is unambiguous, even if both groups include it.
     at.session_state["words"] = words
     key = "cmp_setB_participant_id" if comparison else "pgrp_set0_participant_id"
-    at.multiselect(key=key).set_value(["a"]).run()
+    at.multiselect(key=editor_key(at, key)).set_value(["a"]).run()
     assert not at.exception and at.get("plotly_chart")
-    assert at.selectbox(key=f"{prefix}_text").options == ["1  (1 participant)"]
+    assert at.selectbox(key=editor_key(at, f"{prefix}_text")).options == [
+        "1  (1 participant)"
+    ]
 
 
 def test_missing_demo_measures_can_be_remapped_from_corpus_analysis():
@@ -198,14 +202,14 @@ def test_missing_demo_measures_can_be_remapped_from_corpus_analysis():
     pin_data_view(at)
     at.run(timeout=90)
     assert not at.exception
-    at.selectbox(key="col_map_words_measure_tfd").select("IA_DWELL_TIME").run(
-        timeout=90
-    )
+    at.selectbox(key=editor_key(at, "col_map_words_measure_tfd")).select(
+        "IA_DWELL_TIME"
+    ).run(timeout=90)
     at.button(key="builtin_mapping_save").click().run(timeout=90)
     pin_view(at, "Corpus Analysis")
     at.run(timeout=90)
     assert not at.exception
-    assert at.selectbox(key="corpus_measure").value == "tfd"
+    assert at.selectbox(key=editor_key(at, "corpus_measure")).value == "tfd"
 
 
 def test_a_fixations_only_upload_can_open_its_words_table_uploader(
@@ -252,6 +256,54 @@ def test_filtering_out_existing_words_offers_mapping_for_the_dataset(
     assert not at.exception
     at.session_state["corpus_pool_popover"] = True
     at.run()
-    at.multiselect(key="filter_participants").set_value(["fixation-reader"]).run()
+    at.multiselect(key=editor_key(at, "filter_participants")).set_value(
+        ["fixation-reader"]
+    ).run()
     assert not at.exception
     assert at.button(key="corpus_map_measures").label == "Map reading measures"
+
+
+def _answer_screens():
+    """One text, two screens; on each, word 1 is one word for two readers and
+    another for the third — the third reader differs between the screens."""
+    rows = []
+    for screen, odd in (("s1", "p3"), ("s2", "p1")):
+        for reader in ("p1", "p2", "p3"):
+            word = "no" if reader == odd else "yes"
+            rows += [
+                [reader, "t", "story", screen, 1, word, 100.0],
+                [reader, "t", "story", screen, 2, "the", 50.0],
+            ]
+    return pd.DataFrame(
+        rows,
+        columns=[
+            "participant_id",
+            "trial_id",
+            "text_id",
+            "screen_id",
+            "word_id",
+            "text",
+            "total_fixation_duration_ms",
+        ],
+    )
+
+
+def _version_picker(at):
+    return next((s for s in at.selectbox if s.label == "Word version"), None)
+
+
+def test_a_word_version_is_chosen_per_screen():
+    at = _profile(_answer_screens())
+    picker = _version_picker(at)
+    assert picker is not None
+    assert [o.split(" · ")[1] for o in picker.options] == [
+        "2 reading(s)",
+        "1 reading(s)",
+    ]
+    picker.select_index(1).run()
+    assert not at.exception
+    assert _version_picker(at).index == 1
+    # Another screen's versions are other readers: the choice does not follow.
+    next(s for s in at.selectbox if s.label == "Screen").select("s2").run()
+    assert not at.exception
+    assert _version_picker(at).index == 0

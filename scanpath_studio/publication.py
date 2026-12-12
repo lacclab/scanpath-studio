@@ -12,6 +12,7 @@ import sys
 from importlib.resources import files
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Any
 
 import plotly.io as pio
 
@@ -36,7 +37,7 @@ def source(
     kind: str = "chart",
     settings=None,
     references=(),
-) -> dict:
+) -> dict[str, Any]:
     """Capture the figure as drawn, including its axes, reading clock and disclosures."""
     raw = pio.to_json(figure, validate=False, remove_uids=False, engine="json")
     content = json.loads(raw)
@@ -69,11 +70,13 @@ def source(
     return entry
 
 
-def new_panel(entry: dict) -> dict:
+def new_panel(entry: dict[str, Any]) -> dict[str, Any]:
     return {"source": entry["id"], "title": entry["title"], "labels": []}
 
 
-def project(sources, *, name="Untitled figure", width_mm=170, layout="stack") -> dict:
+def project(
+    sources, *, name="Untitled figure", width_mm=170, layout="stack"
+) -> dict[str, Any]:
     """Create a publication project with one panel for each source."""
     sources = list(sources)
     doc = {
@@ -109,7 +112,7 @@ def _finite_number(value) -> bool:
     )
 
 
-def _validate_figure_images(figure: dict) -> None:
+def _validate_figure_images(figure: dict[str, Any]) -> None:
     layout = figure.get("layout", {})
     if not isinstance(layout, dict) or not isinstance(layout.get("images", []), list):
         raise ValueError("The source figure has an invalid layout or image layer.")
@@ -134,7 +137,7 @@ def _validate_figure_images(figure: dict) -> None:
             )
 
 
-def validate_project(doc: dict) -> None:
+def validate_project(doc: dict[str, Any]) -> None:
     """Check a portable recipe before saving it or handing it to the editor."""
     if not isinstance(doc, dict) or doc.get("schema") != SCHEMA:
         raise ValueError("Choose a Scanpath Studio publication recipe.")
@@ -231,7 +234,7 @@ def validate_project(doc: dict) -> None:
 
 
 def editor_html(
-    doc: dict,
+    doc: dict[str, Any],
     *,
     plotly_script: str | None = None,
     session: str = "",
@@ -286,7 +289,7 @@ def editor_html(
 COMMAND_TIMEOUT_S = 120.0
 
 
-async def _draw(doc: dict, fmt: str):
+async def _draw(doc: dict[str, Any], fmt: str):
     """Draw in an isolated local Chromium tab at the same dimensions as the proof."""
     from choreographer import Browser
 
@@ -407,7 +410,7 @@ async def _draw(doc: dict, fmt: str):
         return base64.b64decode(await evaluate(f"publicationBytes({json.dumps(fmt)})"))
 
 
-def _render_local(doc: dict, fmt: str) -> bytes:
+def _render_local(doc: dict[str, Any], fmt: str) -> bytes:
     # Notebook kernels already own the caller's event loop.
     try:
         asyncio.get_running_loop()
@@ -419,7 +422,7 @@ def _render_local(doc: dict, fmt: str) -> bytes:
         return worker.submit(asyncio.run, _draw(doc, fmt)).result()
 
 
-def render(doc: dict, fmt: str) -> bytes:
+def render(doc: dict[str, Any], fmt: str) -> bytes:
     """Return publication artwork, its data-bearing recipe, or the offline editor."""
     validate_project(doc)
     fmt = fmt.lower().lstrip(".")
@@ -433,13 +436,13 @@ def render(doc: dict, fmt: str) -> bytes:
     return file_citation.stamp(result, fmt) if fmt == "pdf" else result
 
 
-def replay_poster(doc: dict) -> bytes:
+def replay_poster(doc: dict[str, Any]) -> bytes:
     """Draw the selected frame at the pixel dimensions used by the video encoder."""
     validate_project(doc)
     return _render_local(doc, "poster")
 
 
-def save(doc: dict, path: str | Path) -> Path:
+def save(doc: dict[str, Any], path: str | Path) -> Path:
     """Atomically write a rendered publication project."""
     path = Path(path)
     data = render(doc, path.suffix)

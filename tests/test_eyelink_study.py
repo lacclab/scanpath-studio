@@ -293,7 +293,10 @@ def test_failure_message_names_the_error(study):
     asc = experiment / "results" / "p02" / "p02.asc"
     asc.write_bytes(asc.read_bytes() + CORRUPT_LINE.encode())
     report = eyelink.import_eyelink(experiment, study_dir, workers=1)
-    assert report.failed["p02"].startswith("IndexError: ")
+    assert report.failed["p02"] == (
+        "ValueError: The ASC file has a line that cannot be read: "
+        f"{CORRUPT_LINE.strip()!r}"
+    )
 
 
 def test_corrupt_session_fails_alone_in_the_pool(study):
@@ -340,6 +343,19 @@ def test_write_error_fails_only_that_session(study, monkeypatch):
     assert report.failed == {"p02": "OSError: disk full"}
     assert not list(study_dir.rglob("p02.parquet"))
     assert _manifest(study_dir)["sessions"]["p02"]["status"] == "failed"
+
+
+@pytest.mark.parametrize(
+    ("version", "says"), [(2, "is from a newer version"), ("two", "not one")]
+)
+def test_a_study_folder_this_version_does_not_read_is_named(tmp_path, version, says):
+    study_dir = tmp_path / "study"
+    study_dir.mkdir()
+    manifest = {"version": version, "display": None, "sessions": {}}
+    (study_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(ValueError, match=says) as refused:
+        eyelink.load_eyelink(study_dir)
+    assert str(refused.value).startswith(f"{study_dir.resolve()}: ")
 
 
 def test_unsafe_participant_ids_refused(study, tmp_path):

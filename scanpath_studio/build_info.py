@@ -30,7 +30,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 from functools import cache
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from packaging.version import InvalidVersion, Version
 
@@ -185,7 +185,7 @@ def _git_env() -> dict[str, str]:
 def read_checkout(
     root: Path = _PACKAGE_DIR.parent,
     *,
-    run: Callable = subprocess.run,
+    run: Callable[..., Any] = subprocess.run,
     release: str | None = None,
 ) -> BuildInfo | None:
     """``git describe`` the checkout at ``root``, when it is this project's.
@@ -351,7 +351,7 @@ def resolve(
     *,
     root: Path = _PACKAGE_DIR.parent,
     stamp: Path = _PACKAGE_DIR / STAMP_NAME,
-    run: Callable = subprocess.run,
+    run: Callable[..., Any] = subprocess.run,
     read_text: Callable[[str], str | None] = _dist_text,
 ) -> BuildInfo:
     """The first source that knows this build; the release itself otherwise."""

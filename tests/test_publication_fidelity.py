@@ -33,6 +33,7 @@ from scanpath_studio.synthetic import (
     load_synthetic_data,
     make_multipart_synthetic_data,
 )
+from tests.conftest import editor_key
 
 
 def test_save_failure_preserves_the_previous_published_figure(tmp_path, monkeypatch):
@@ -206,6 +207,56 @@ def test_two_readers_share_a_relative_marker_scale(layout):
     assert [list(t.marker.size) for t in traces] == [[8, 14], [14, 32]]
 
 
+def test_overlaid_readings_share_a_relative_marker_scale():
+    """The Comparisons subtab's overlay sizes every reading on one duration scale."""
+    words, fixations = load_synthetic_data()
+    a = fixations.head(2).assign(duration_ms=[100, 300])
+    b = a.assign(participant_id="B", duration_ms=[300, 900])
+    fig = plots.make_readings_overlay_figure(
+        words,
+        [("A", a), ("B", b)],
+        canvas_width=1920,
+        canvas_height=1080,
+        base_font_size=14,
+        marker_size_scale="relative",
+        marker_size_range=(8, 32),
+    )
+    traces = [
+        t
+        for t in fig.data
+        if t.mode == "markers"
+        and np.ndim(t.marker.size) == 1
+        and len(t.marker.size) == 2
+    ]
+    assert [list(t.marker.size) for t in traces] == [[8, 14], [14, 32]]
+
+
+def test_overlaid_readings_size_on_every_fixation_they_draw():
+    """The overlay draws each reading without the figure's fixation filters,
+    so a fixation *Hide* would drop still sets the duration scale."""
+    words, fixations = load_synthetic_data()
+    a = fixations.head(2).assign(duration_ms=[100, 300])
+    b = a.assign(participant_id="B", duration_ms=[300, 900])
+    fig = plots.make_readings_overlay_figure(
+        words,
+        [("A", a), ("B", b)],
+        canvas_width=1920,
+        canvas_height=1080,
+        base_font_size=14,
+        marker_size_scale="relative",
+        marker_size_range=(8, 32),
+        fixation_flags={"long": {"mode": "Hide", "threshold_ms": 500}},
+    )
+    traces = [
+        t
+        for t in fig.data
+        if t.mode == "markers"
+        and np.ndim(t.marker.size) == 1
+        and len(t.marker.size) == 2
+    ]
+    assert [list(t.marker.size) for t in traces] == [[8, 14], [14, 32]]
+
+
 def test_dwell_uses_recorded_ids_including_blanks_and_batches_the_same_colors(
     monkeypatch,
 ):
@@ -243,31 +294,25 @@ def test_dwell_uses_recorded_ids_including_blanks_and_batches_the_same_colors(
 
     monkeypatch.setattr(plotly.colors, "sample_colorscale", spy)
     static = go.Figure()
-    rects = plots._add_word_level_heatmap(
-        static,
-        words,
-        fixations,
-        x_field="x",
-        y_field="y",
-        weights=fixations.duration_ms,
+    settings = plots.FigureSettings(
+        canvas_width=1920,
+        canvas_height=1080,
+        base_font_size=12,
+        heatmap_metric="duration_ms",
         heatmap_colorscale="Viridis",
         heatmap_range=(0, 200),
         heatmap_norm="Log",
-        show_colorbars=True,
     )
-    values, low, high, title = plots._comparison_word_heatmap_data(
-        [{"trial_words": words, "trial_fix": fixations}],
+    rects = plots._add_word_level_heatmap(static, words, fixations, settings)
+    heatmap = plots._comparison_word_heatmap_data(
+        [(words, fixations)],
         metric="duration_ms",
         heatmap_range=(0, 200),
         heatmap_norm="Log",
     )
+    values, low, high, title = heatmap
     compare = plots._comparison_heatmap_shapes(
-        words,
-        values[0],
-        heatmap_colorscale="Viridis",
-        heatmap_norm="Log",
-        z_min=low,
-        z_max=high,
+        words, values[0], "Viridis", heatmap, settings
     )
     assert compare == rects
     assert calls == [2, 2]
@@ -378,19 +423,22 @@ def test_capped_gif_paints_no_future_marker_before_ending_on_the_whole_scanpath(
 
 
 def _config(state, **settings):
+    from scanpath_studio.figure_mode import Mode
+    from scanpath_studio.view_request import ViewRequest
+
     base = asdict(plots.FigureSettings(800, 600, 16))
     return plot_config.build_plot_config(
-        selected_participant=PARTICIPANT,
-        selected_trial=TRIAL,
-        canvas_width=800,
-        canvas_height=600,
-        x_field="x",
-        y_field="y",
-        figure_settings=base,
+        ViewRequest(
+            mode=Mode.requested(state),
+            participant=PARTICIPANT,
+            trial=TRIAL,
+            canvas=(800, 600),
+            base_font_size=16,
+            font_family="Arial",
+            settings={**base, **settings},
+        ),
         viz_settings={**base, "heatmap_metric": "counts", **settings},
-        base_font_size=16,
-        font_family="Arial",
-        trial_raw_gaze=pd.DataFrame(),
+        gaze_points=0,
         data_source="Pilot",
         app_version="test",
         exported_at="now",
@@ -399,7 +447,7 @@ def _config(state, **settings):
 
 
 def test_reopening_saved_file_keeps_both_windows_and_linguistic_notation():
-    from scanpath_studio.url_state import _parse_figure_text
+    from scanpath_studio.settings_kinds import _parse_figure_text
     from tests.test_plot_config_restore import _restore_app, _run
 
     words, fixations = load_synthetic_data()
@@ -482,23 +530,25 @@ def test_raw_only_export_caption_tracks_the_visible_samples(enabled, usable, exp
         caption_pattern="{settings}",
     )
     blob, _ = export.bulk_export(
-        raw[["participant_id", "trial_id"]].drop_duplicates(),
-        data.empty_words_frame(),
-        data.empty_fixations_frame(),
-        canvas_width=800,
-        canvas_height=600,
-        x_field="x",
-        y_field="y",
-        base_font_size=16,
-        font_family="Arial",
-        settings=settings,
-        options=export.ExportOptions(
+        export.ExportRequest(
+            raw[["participant_id", "trial_id"]].drop_duplicates(),
+            data.empty_words_frame(),
+            data.empty_fixations_frame(),
+            canvas_width=800,
+            canvas_height=600,
+            x_field="x",
+            y_field="y",
+            base_font_size=16,
+            font_family="Arial",
+            settings=settings,
+            raw_gaze=raw,
+        ),
+        export.ExportOptions(
             include_html=True,
             include_svg=False,
             include_png=False,
             caption_pattern="{settings}",
         ),
-        raw_gaze=raw,
     )
     with zipfile.ZipFile(io.BytesIO(blob)) as archive:
         cfg = json.loads(
@@ -535,6 +585,7 @@ def test_index_connector_styles_the_line_and_gates_only_spatial_controls():
     from tests.test_rail_mode_choices import _rail, _rerun, _static
 
     at = _rail(
+        plot_menu_sac=True,
         global_x_field="order_in_trial",
         global_y_field="y",
         global_saccade_style="Dashed",
@@ -544,9 +595,9 @@ def test_index_connector_styles_the_line_and_gates_only_spatial_controls():
         global_saccade_render_mode="Arc",
         global_show_saccade_arrows=True,
     )
-    assert not at.selectbox(key="global_saccade_style").disabled
-    assert at.selectbox(key="global_saccade_color_mode").disabled
-    assert at.checkbox(key="global_show_saccade_arrows").disabled
+    assert not at.selectbox(key=editor_key(at, "global_saccade_style")).disabled
+    assert at.selectbox(key=editor_key(at, "global_saccade_color_mode")).disabled
+    assert at.checkbox(key=editor_key(at, "global_show_saccade_arrows")).disabled
     trace = next(
         t
         for t in _static(at, x_field="order_in_trial", y_field="y").data
@@ -574,6 +625,10 @@ def test_redaction_lists_selected_free_text_and_omitting_it_removes_the_payload(
     assert selected_hover_text(
         words, fixations, fields, ["duration_ms", "condition"]
     ) == ["Words · wording_for_editor", "Fixations · condition"]
+    # A dataset with no words table lists only the fixation fields.
+    assert selected_hover_text(
+        None, fixations, fields, ["duration_ms", "condition"]
+    ) == ["Fixations · condition"]
     for chosen, retained in ((fields, True), (["text", "word_id", "height"], False)):
         fig = api.plot_scanpath(
             words,

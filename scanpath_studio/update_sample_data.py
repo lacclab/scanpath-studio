@@ -29,7 +29,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import BinaryIO
+from typing import Any, BinaryIO
 
 import pandas as pd
 from PIL import Image
@@ -155,7 +155,7 @@ FIXATION_KEEP_COLUMNS = [
     "NEXT_SAC_DIRECTION",
     "NEXT_SAC_AMPLITUDE",
     "EYE_TRACKED",
-    "question_preview",  # needed by normalize_fixations so trial-level Hunting flag survives
+    "question_preview",  # needed by normalization so trial-level Hunting flag survives
 ]
 
 
@@ -347,7 +347,7 @@ def pick_demo_slice(
     rng = pd.Series(candidates)
     best_score = -1
     best_participants: list[str] = []
-    best_articles: list = []
+    best_articles: list[Any] = []
     for trial in range(200):
         sample = rng.sample(n=n_participants, random_state=rng_seed + trial).tolist()
         sample_diffs = pa_diffs[pa_diffs["participant_id"].isin(sample)]
@@ -976,15 +976,6 @@ def main() -> None:
         fixations=with_stimulus_images(fix_sample, images),
         raw_gaze=raw_gaze,
     )
-
-    # Remove any *_full CSVs an older build left behind, so they don't bloat
-    # the wheel.
-    for legacy in [
-        args.output_dir / "ia_full.csv",
-        args.output_dir / "fixations_full.csv",
-    ]:
-        if legacy.exists():
-            legacy.unlink()
 
     print(
         "Demo slice written:\n"

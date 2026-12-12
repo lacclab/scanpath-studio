@@ -9,7 +9,17 @@ import zipfile
 import pandas as pd
 import pytest
 
-from scanpath_studio.export import ExportOptions, bulk_export
+from scanpath_studio.export import (
+    AllTrials,
+    ExportOptions,
+    ExportRequest,
+    OneParticipant,
+    OneText,
+    OneTrial,
+    PreviousBundle,
+    bulk_export,
+)
+from scanpath_studio.metadata import Grain
 
 
 @pytest.fixture
@@ -93,17 +103,19 @@ class TestBulkExport:
             table_format="csv",
         )
         zip_bytes, progress = bulk_export(
-            minimal_combos,
-            minimal_words.assign(total_fixation_duration_ms=[200, 250, 220, 230]),
-            minimal_fixations,
-            canvas_width=800,
-            canvas_height=400,
-            base_font_size=14,
-            font_family="monospace",
-            x_field="x",
-            y_field="y",
-            settings=base_settings,
-            options=opts,
+            ExportRequest(
+                minimal_combos,
+                minimal_words.assign(total_fixation_duration_ms=[200, 250, 220, 230]),
+                minimal_fixations,
+                canvas_width=800,
+                canvas_height=400,
+                base_font_size=14,
+                font_family="monospace",
+                x_field="x",
+                y_field="y",
+                settings=base_settings,
+            ),
+            opts,
         )
         assert progress.finished_trials == 2
         assert progress.errors == []
@@ -150,17 +162,19 @@ class TestBulkExport:
         progress = []
         with pytest.raises(ValueError):
             bulk_export(
-                minimal_combos,
-                minimal_words,
-                minimal_fixations,
-                canvas_width=800,
-                canvas_height=400,
-                base_font_size=14,
-                font_family="monospace",
-                x_field="x",
-                y_field="y",
-                settings=base_settings,
-                options=opts,
+                ExportRequest(
+                    minimal_combos,
+                    minimal_words,
+                    minimal_fixations,
+                    canvas_width=800,
+                    canvas_height=400,
+                    base_font_size=14,
+                    font_family="monospace",
+                    x_field="x",
+                    y_field="y",
+                    settings=base_settings,
+                ),
+                opts,
                 progress_callback=progress.append,
             )
         assert progress == []  # nothing was rendered first
@@ -175,17 +189,19 @@ class TestBulkExport:
             table_format="csv",
         )
         zip_bytes, progress = bulk_export(
-            minimal_combos,
-            minimal_words.assign(total_fixation_duration_ms=[200, 250, 220, 230]),
-            minimal_fixations,
-            canvas_width=800,
-            canvas_height=400,
-            base_font_size=14,
-            font_family="monospace",
-            x_field="x",
-            y_field="y",
-            settings=base_settings,
-            options=opts,
+            ExportRequest(
+                minimal_combos,
+                minimal_words.assign(total_fixation_duration_ms=[200, 250, 220, 230]),
+                minimal_fixations,
+                canvas_width=800,
+                canvas_height=400,
+                base_font_size=14,
+                font_family="monospace",
+                x_field="x",
+                y_field="y",
+                settings=base_settings,
+            ),
+            opts,
         )
         assert progress.errors == []
         with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
@@ -198,6 +214,17 @@ class TestBulkExport:
             # reader summary, which has no per-trial form, is always there.
             assert "aggregate/all_saccades.csv" not in names
             assert "aggregate/all_reader_summary.csv" in names
+            readers = pd.read_csv(zf.open("aggregate/all_reader_summary.csv"))
+            trial = pd.read_csv(zf.open("per_trial/p1__t1/trial_summary.csv"))
+        # The bundle's family is `analyze`'s: the same builder, so the same
+        # columns, computed skip rate included.
+        from scanpath_studio.aggregation import derived_tables
+
+        words = minimal_words.assign(total_fixation_duration_ms=[200, 250, 220, 230])
+        built = derived_tables(words, minimal_fixations)
+        assert "skip_rate" in readers
+        assert list(readers.columns) == list(built["reader_summary"].columns)
+        assert list(trial.columns) == list(built["trial_summary"].columns)
 
     @pytest.mark.parametrize("table_format", ["csv", "both"])
     def test_every_zip_member_name_is_unique(
@@ -223,17 +250,19 @@ class TestBulkExport:
             table_format=table_format,
         )
         zip_bytes, progress = bulk_export(
-            minimal_combos,
-            minimal_words.assign(total_fixation_duration_ms=[200, 250, 220, 230]),
-            minimal_fixations,
-            canvas_width=800,
-            canvas_height=400,
-            base_font_size=14,
-            font_family="monospace",
-            x_field="x",
-            y_field="y",
-            settings=base_settings,
-            options=opts,
+            ExportRequest(
+                minimal_combos,
+                minimal_words.assign(total_fixation_duration_ms=[200, 250, 220, 230]),
+                minimal_fixations,
+                canvas_width=800,
+                canvas_height=400,
+                base_font_size=14,
+                font_family="monospace",
+                x_field="x",
+                y_field="y",
+                settings=base_settings,
+            ),
+            opts,
         )
         assert progress.errors == []
         with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
@@ -262,17 +291,19 @@ class TestBulkExport:
         assert opts.figure_formats() == ["html"]
         assert opts.raster_formats() == []
         zip_bytes, progress = bulk_export(
-            minimal_combos,
-            minimal_words,
-            minimal_fixations,
-            canvas_width=800,
-            canvas_height=400,
-            base_font_size=14,
-            font_family="monospace",
-            x_field="x",
-            y_field="y",
-            settings=base_settings,
-            options=opts,
+            ExportRequest(
+                minimal_combos,
+                minimal_words,
+                minimal_fixations,
+                canvas_width=800,
+                canvas_height=400,
+                base_font_size=14,
+                font_family="monospace",
+                x_field="x",
+                y_field="y",
+                settings=base_settings,
+            ),
+            opts,
         )
         assert progress.finished_trials == 2
         assert progress.errors == []
@@ -295,17 +326,19 @@ class TestBulkExport:
             table_format="parquet",
         )
         zip_bytes, _ = bulk_export(
-            minimal_combos,
-            minimal_words,
-            minimal_fixations,
-            canvas_width=800,
-            canvas_height=400,
-            base_font_size=14,
-            font_family="monospace",
-            x_field="x",
-            y_field="y",
-            settings=base_settings,
-            options=opts,
+            ExportRequest(
+                minimal_combos,
+                minimal_words,
+                minimal_fixations,
+                canvas_width=800,
+                canvas_height=400,
+                base_font_size=14,
+                font_family="monospace",
+                x_field="x",
+                y_field="y",
+                settings=base_settings,
+            ),
+            opts,
         )
         with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
             assert "per_trial/p1__t1/fixations.parquet" in zf.namelist()
@@ -328,17 +361,19 @@ class TestBulkExport:
             table_format="csv",
         )
         _, progress = bulk_export(
-            combos,
-            minimal_words,
-            minimal_fixations,
-            canvas_width=800,
-            canvas_height=400,
-            base_font_size=14,
-            font_family="monospace",
-            x_field="x",
-            y_field="y",
-            settings=base_settings,
-            options=opts,
+            ExportRequest(
+                combos,
+                minimal_words,
+                minimal_fixations,
+                canvas_width=800,
+                canvas_height=400,
+                base_font_size=14,
+                font_family="monospace",
+                x_field="x",
+                y_field="y",
+                settings=base_settings,
+            ),
+            opts,
         )
         assert progress.finished_trials == 2
         # The unknown participant trial should be reported as an error
@@ -361,17 +396,19 @@ class TestBulkExport:
             table_format="csv",
         )
         bulk_export(
-            minimal_combos,
-            minimal_words,
-            minimal_fixations,
-            canvas_width=800,
-            canvas_height=400,
-            base_font_size=14,
-            font_family="monospace",
-            x_field="x",
-            y_field="y",
-            settings=base_settings,
-            options=opts,
+            ExportRequest(
+                minimal_combos,
+                minimal_words,
+                minimal_fixations,
+                canvas_width=800,
+                canvas_height=400,
+                base_font_size=14,
+                font_family="monospace",
+                x_field="x",
+                y_field="y",
+                settings=base_settings,
+            ),
+            opts,
             progress_callback=cb,
         )
         assert seen == [1, 2]
@@ -379,17 +416,19 @@ class TestBulkExport:
 
 def _bulk(combos, words, fixations, settings, **options):
     zip_bytes, progress = bulk_export(
-        combos,
-        words,
-        fixations,
-        canvas_width=800,
-        canvas_height=400,
-        base_font_size=14,
-        font_family="monospace",
-        x_field="x",
-        y_field="y",
-        settings=settings,
-        options=ExportOptions(
+        ExportRequest(
+            combos,
+            words,
+            fixations,
+            canvas_width=800,
+            canvas_height=400,
+            base_font_size=14,
+            font_family="monospace",
+            x_field="x",
+            y_field="y",
+            settings=settings,
+        ),
+        ExportOptions(
             include_png=False, include_svg=False, include_plot_config=False, **options
         ),
     )
@@ -612,17 +651,19 @@ class TestBulkDriftCorrection:
             table_format="csv",
         )
         zip_bytes, progress = bulk_export(
-            combos,
-            two_line_words,
-            drifted_fixations,
-            canvas_width=800,
-            canvas_height=400,
-            base_font_size=14,
-            font_family="monospace",
-            x_field="x",
-            y_field="y",
-            settings=settings,
-            options=opts,
+            ExportRequest(
+                combos,
+                two_line_words,
+                drifted_fixations,
+                canvas_width=800,
+                canvas_height=400,
+                base_font_size=14,
+                font_family="monospace",
+                x_field="x",
+                y_field="y",
+                settings=settings,
+            ),
+            opts,
         )
         assert progress.errors == []
         # The figure was built from snapped fixations, coloured by line — the
@@ -633,9 +674,9 @@ class TestBulkDriftCorrection:
             # The manifest records which correction produced the batch, and the
             # effective (forced) line colouring.
             cfg = json.loads(zf.read("per_trial/p1__t1/plot_config.json"))
-            assert cfg["coloring"]["drift_correction"] == "Chain"
-            assert cfg["coloring"]["drift_connectors"] is False
-            assert cfg["coloring"]["color_by_line"] is True
+            assert cfg["settings"]["drift_correction"] == "Chain"
+            assert cfg["settings"]["drift_connectors"] is False
+            assert cfg["settings"]["color_by_line"] is True
             # …while the exported fixations table keeps the recorded y values.
             table = pd.read_csv(io.BytesIO(zf.read("per_trial/p1__t1/fixations.csv")))
             assert list(table["y"]) == [78.0, 85.0, 158.0, 179.0]
@@ -694,17 +735,19 @@ class TestSeparableLayers:
             separable_layers=True,
         )
         zip_bytes, progress = bulk_export(
-            minimal_combos,
-            minimal_words,
-            minimal_fixations,
-            canvas_width=800,
-            canvas_height=400,
-            base_font_size=14,
-            font_family="monospace",
-            x_field="x",
-            y_field="y",
-            settings=base_settings,
-            options=opts,
+            ExportRequest(
+                minimal_combos,
+                minimal_words,
+                minimal_fixations,
+                canvas_width=800,
+                canvas_height=400,
+                base_font_size=14,
+                font_family="monospace",
+                x_field="x",
+                y_field="y",
+                settings=base_settings,
+            ),
+            opts,
         )
         assert progress.errors == []
         with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
@@ -739,17 +782,19 @@ class TestSeparableLayers:
             separable_layers=True,
         )
         zip_bytes, _ = bulk_export(
-            minimal_combos,
-            minimal_words,
-            minimal_fixations,
-            canvas_width=800,
-            canvas_height=400,
-            base_font_size=14,
-            font_family="monospace",
-            x_field="x",
-            y_field="y",
-            settings=base_settings,
-            options=opts,
+            ExportRequest(
+                minimal_combos,
+                minimal_words,
+                minimal_fixations,
+                canvas_width=800,
+                canvas_height=400,
+                base_font_size=14,
+                font_family="monospace",
+                x_field="x",
+                y_field="y",
+                settings=base_settings,
+            ),
+            opts,
         )
         with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
             names = set(zf.namelist())
@@ -783,17 +828,19 @@ class TestSeparableLayers:
             separable_layers=True,  # …but the layer split blows up
         )
         zip_bytes, progress = bulk_export(
-            minimal_combos,
-            minimal_words,
-            minimal_fixations,
-            canvas_width=800,
-            canvas_height=400,
-            base_font_size=14,
-            font_family="monospace",
-            x_field="x",
-            y_field="y",
-            settings=base_settings,
-            options=opts,
+            ExportRequest(
+                minimal_combos,
+                minimal_words,
+                minimal_fixations,
+                canvas_width=800,
+                canvas_height=400,
+                base_font_size=14,
+                font_family="monospace",
+                x_field="x",
+                y_field="y",
+                settings=base_settings,
+            ),
+            opts,
         )
         with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
             names = set(zf.namelist())
@@ -829,17 +876,19 @@ class TestLocalPathsAreNotExported:
             table_format=fmt,
         )
         zip_bytes, _ = bulk_export(
-            combos,
-            words,
-            fixations,
-            canvas_width=800,
-            canvas_height=400,
-            base_font_size=12,
-            font_family="sans-serif",
-            x_field="x",
-            y_field="y",
-            settings=settings,
-            options=opts,
+            ExportRequest(
+                combos,
+                words,
+                fixations,
+                canvas_width=800,
+                canvas_height=400,
+                base_font_size=12,
+                font_family="sans-serif",
+                x_field="x",
+                y_field="y",
+                settings=settings,
+            ),
+            opts,
         )
         return zipfile.ZipFile(io.BytesIO(zip_bytes))
 
@@ -945,19 +994,21 @@ class TestAnnotationsInTheBundle:
             include_annotations=include,
         )
         zip_bytes, _ = bulk_export(
-            combos,
-            words,
-            fixations,
-            canvas_width=800,
-            canvas_height=400,
-            base_font_size=14,
-            font_family="monospace",
-            x_field="x",
-            y_field="y",
-            settings=settings,
-            options=opts,
-            annotation_records=self.RECORDS,
-            annotation_dataset="Pilot",
+            ExportRequest(
+                combos,
+                words,
+                fixations,
+                canvas_width=800,
+                canvas_height=400,
+                base_font_size=14,
+                font_family="monospace",
+                x_field="x",
+                y_field="y",
+                settings=settings,
+                annotation_records=self.RECORDS,
+                annotation_dataset="Pilot",
+            ),
+            opts,
         )
         return zipfile.ZipFile(io.BytesIO(zip_bytes))
 
@@ -1046,19 +1097,19 @@ class TestBuildSummary:
 
         monkeypatch.setattr(export_mod, "_figure_renderer", self._failing_renderer())
         return bulk_export(
-            combos,
-            words,
-            fixations,
-            canvas_width=800,
-            canvas_height=400,
-            base_font_size=14,
-            font_family="monospace",
-            x_field="x",
-            y_field="y",
-            settings=settings,
-            options=ExportOptions(
-                **{"include_png": False, "include_svg": False, **formats}
+            ExportRequest(
+                combos,
+                words,
+                fixations,
+                canvas_width=800,
+                canvas_height=400,
+                base_font_size=14,
+                font_family="monospace",
+                x_field="x",
+                y_field="y",
+                settings=settings,
             ),
+            ExportOptions(**{"include_png": False, "include_svg": False, **formats}),
         )
 
     def test_html_survives_a_failed_png_and_the_summary_says_partly(
@@ -1158,17 +1209,19 @@ class TestInventory:
     @staticmethod
     def _build(combos, words, fixations, settings, **options):
         data, progress = bulk_export(
-            combos,
-            words,
-            fixations,
-            canvas_width=800,
-            canvas_height=400,
-            base_font_size=14,
-            font_family="monospace",
-            x_field="x",
-            y_field="y",
-            settings=settings,
-            options=ExportOptions(include_png=False, include_svg=False, **options),
+            ExportRequest(
+                combos,
+                words,
+                fixations,
+                canvas_width=800,
+                canvas_height=400,
+                base_font_size=14,
+                font_family="monospace",
+                x_field="x",
+                y_field="y",
+                settings=settings,
+            ),
+            ExportOptions(include_png=False, include_svg=False, **options),
         )
         with zipfile.ZipFile(io.BytesIO(data)) as zf:
             names = zf.namelist()
@@ -1254,9 +1307,7 @@ class TestInventory:
             minimal_fixations,
             base_settings,
             include_fixations=True,
-            scope="trial",
-            scope_participant="p1",
-            scope_trial="t2",
+            scope=OneTrial("p1", "t2"),
         )
         assert f"Version: {__version__}" in readme
         assert "one trial (participant p1, trial t2)" in readme
@@ -1289,35 +1340,37 @@ class TestTheBundlesOwnFilesKeepTheirNames:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             data, progress = bulk_export(
-                combos,
-                words,
-                fixations,
-                canvas_width=800,
-                canvas_height=400,
-                base_font_size=14,
-                font_family="monospace",
-                x_field="x",
-                y_field="y",
-                settings={
-                    **settings,
-                    "participant_metadata": pd.DataFrame(
-                        {"participant_id": ["p1"], "age": [30]}
-                    ),
-                },
-                options=options,
-                annotation_records=[
-                    {
-                        "participant_id": "p1",
-                        "trial_id": "t1",
-                        "star": True,
-                        "tags": [],
-                        "note": "",
-                    }
-                ],
-                annotation_dataset="Pilot",
-                column_names={
-                    "fixations": ColumnNames({"x": SourceName(("CURRENT_FIX_X",))})
-                },
+                ExportRequest(
+                    combos,
+                    words,
+                    fixations,
+                    canvas_width=800,
+                    canvas_height=400,
+                    base_font_size=14,
+                    font_family="monospace",
+                    x_field="x",
+                    y_field="y",
+                    settings=settings,
+                    metadata={
+                        Grain.PARTICIPANT: pd.DataFrame(
+                            {"participant_id": ["p1"], "age": [30]}
+                        )
+                    },
+                    annotation_records=[
+                        {
+                            "participant_id": "p1",
+                            "trial_id": "t1",
+                            "star": True,
+                            "tags": [],
+                            "note": "",
+                        }
+                    ],
+                    annotation_dataset="Pilot",
+                    column_names={
+                        "fixations": ColumnNames({"x": SourceName(("CURRENT_FIX_X",))})
+                    },
+                ),
+                options,
             )
         assert progress.errors == []
         assert not [w for w in caught if "Duplicate name" in str(w.message)]
@@ -1407,8 +1460,9 @@ class TestExportPlan:
     def test_screens_and_formats_multiply(
         self, minimal_combos, minimal_words, minimal_fixations
     ):
-        from scanpath_studio.export import describe_plan, plan_export
+        from scanpath_studio.export import describe_plan
         from scanpath_studio.plots import SCANPATH_LAYER_ORDER
+        from tests.conftest import plan_export
 
         words, fixations = self._multipart(minimal_words, minimal_fixations)
         options = ExportOptions(include_png=True, include_svg=True)
@@ -1425,30 +1479,30 @@ class TestExportPlan:
     def test_the_plan_matches_what_the_build_writes(
         self, minimal_combos, minimal_words, minimal_fixations, base_settings
     ):
-        from scanpath_studio.export import plan_export
+        from tests.conftest import plan_export
 
         words, fixations = self._multipart(minimal_words, minimal_fixations)
         options = ExportOptions(
             include_png=False,
             include_svg=False,
             include_html=True,
-            scope="trial",
-            scope_participant="p1",
-            scope_trial="t1",
+            scope=OneTrial("p1", "t1"),
         )
         plan = plan_export(minimal_combos, words, fixations, options)
         _, progress = bulk_export(
-            minimal_combos,
-            words,
-            fixations,
-            canvas_width=800,
-            canvas_height=400,
-            base_font_size=14,
-            font_family="monospace",
-            x_field="x",
-            y_field="y",
-            settings=base_settings,
-            options=options,
+            ExportRequest(
+                minimal_combos,
+                words,
+                fixations,
+                canvas_width=800,
+                canvas_height=400,
+                base_font_size=14,
+                font_family="monospace",
+                x_field="x",
+                y_field="y",
+                settings=base_settings,
+            ),
+            options,
         )
         assert plan.units == progress.total_trials == 2
         assert plan.figure_files == progress.figures_written == 2
@@ -1469,17 +1523,19 @@ class TestExportPlan:
             pytest.raises(progress.Cancelled),
         ):
             bulk_export(
-                minimal_combos,
-                minimal_words,
-                minimal_fixations,
-                canvas_width=800,
-                canvas_height=400,
-                base_font_size=14,
-                font_family="monospace",
-                x_field="x",
-                y_field="y",
-                settings=base_settings,
-                options=ExportOptions(
+                ExportRequest(
+                    minimal_combos,
+                    minimal_words,
+                    minimal_fixations,
+                    canvas_width=800,
+                    canvas_height=400,
+                    base_font_size=14,
+                    font_family="monospace",
+                    x_field="x",
+                    y_field="y",
+                    settings=base_settings,
+                ),
+                ExportOptions(
                     include_png=False, include_svg=False, include_fixations=True
                 ),
                 progress_callback=cancel_after_first,
@@ -1494,17 +1550,19 @@ def test_bundle_html_follows_the_self_contained_choice(
     import re
 
     data, _ = bulk_export(
-        minimal_combos,
-        minimal_words,
-        minimal_fixations,
-        canvas_width=800,
-        canvas_height=400,
-        base_font_size=14,
-        font_family="monospace",
-        x_field="x",
-        y_field="y",
-        settings=base_settings,
-        options=ExportOptions(
+        ExportRequest(
+            minimal_combos,
+            minimal_words,
+            minimal_fixations,
+            canvas_width=800,
+            canvas_height=400,
+            base_font_size=14,
+            font_family="monospace",
+            x_field="x",
+            y_field="y",
+            settings=base_settings,
+        ),
+        ExportOptions(
             include_png=False,
             include_svg=False,
             include_html=True,
@@ -1518,20 +1576,20 @@ def test_bundle_html_follows_the_self_contained_choice(
 
 
 @pytest.mark.parametrize(
-    ("scope", "selection", "expected"),
+    ("scope", "expected"),
     [
-        ("text", {"scope_text": "para1"}, 0),
-        ("participant", {}, 0),
-        ("trial", {"scope_participant": "p1"}, 0),
-        ("trial", {"scope_trial": "t1"}, 0),
-        ("participant", {"scope_participant": "missing"}, 0),
-        ("all", {}, 2),
+        (OneText("para1"), 0),
+        (OneParticipant(None), 0),
+        (OneTrial("p1", None), 0),
+        (OneTrial(None, "t1"), 0),
+        (OneParticipant("missing"), 0),
+        (AllTrials(), 2),
     ],
 )
 def test_an_unresolved_scope_never_widens_the_bundle(
-    minimal_combos, minimal_words, minimal_fixations, scope, selection, expected
+    minimal_combos, minimal_words, minimal_fixations, scope, expected
 ):
-    from scanpath_studio.export import plan_export
+    from tests.conftest import plan_export
 
     combos = minimal_combos.drop(columns="text_id")
     options = ExportOptions(
@@ -1540,22 +1598,23 @@ def test_an_unresolved_scope_never_widens_the_bundle(
         include_plot_config=False,
         include_fixations=True,
         scope=scope,
-        **selection,
     )
     plan = plan_export(combos, minimal_words, minimal_fixations, options)
     assert (plan.trials, plan.units) == (expected, expected)
     payload, progress = bulk_export(
-        combos,
-        minimal_words,
-        minimal_fixations,
-        canvas_width=800,
-        canvas_height=400,
-        base_font_size=14,
-        font_family="monospace",
-        x_field="x",
-        y_field="y",
-        settings={},
-        options=options,
+        ExportRequest(
+            combos,
+            minimal_words,
+            minimal_fixations,
+            canvas_width=800,
+            canvas_height=400,
+            base_font_size=14,
+            font_family="monospace",
+            x_field="x",
+            y_field="y",
+            settings={},
+        ),
+        options,
     )
     with zipfile.ZipFile(io.BytesIO(payload)) as archive:
         assert (
@@ -1600,20 +1659,7 @@ def test_scoped_text_metadata_respects_recorded_ids_in_zip_and_preview(
     combos = minimal_combos.iloc[:1].assign(text_id="t1")
     words = minimal_words.assign(text_id="textA", **{TEXT_ID_MAPPED: True})
     fix = minimal_fixations.assign(text_id="t1", **{TEXT_ID_MAPPED: other_recorded})
-    settings = {
-        **base_settings,
-        "text_metadata": pd.DataFrame(
-            {"text_id": ["textA", "t1"], "credit": ["selected", "unrelated"]}
-        ),
-    }
-    options = ExportOptions(
-        include_png=False, include_svg=False, include_plot_config=False
-    )
-    preview = bundle_contents(
-        combos, words, fix, None, options=options, settings=settings
-    )
-    planned = {entry["Path"]: entry["Contents"] for entry in preview.files}
-    payload, _ = bulk_export(
+    request = ExportRequest(
         combos,
         words,
         fix,
@@ -1623,9 +1669,19 @@ def test_scoped_text_metadata_respects_recorded_ids_in_zip_and_preview(
         font_family="monospace",
         x_field="x",
         y_field="y",
-        settings=settings,
-        options=options,
+        settings=base_settings,
+        metadata={
+            Grain.TEXT: pd.DataFrame(
+                {"text_id": ["textA", "t1"], "credit": ["selected", "unrelated"]}
+            )
+        },
     )
+    options = ExportOptions(
+        include_png=False, include_svg=False, include_plot_config=False
+    )
+    preview = bundle_contents(request, options)
+    planned = {entry["Path"]: entry["Contents"] for entry in preview.files}
+    payload, _ = bulk_export(request, options)
     with zipfile.ZipFile(io.BytesIO(payload)) as archive:
         path = "metadata/texts.csv"
         if other_recorded:
@@ -1658,7 +1714,7 @@ def test_chunked_csv_preserves_exact_bytes_headers_and_paths():
     )
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
-        count = _write_table(
+        _write_table(
             archive,
             "gaze.csv",
             frame,
@@ -1667,7 +1723,7 @@ def test_chunked_csv_preserves_exact_bytes_headers_and_paths():
         )
     with zipfile.ZipFile(out) as archive:
         assert archive.read("gaze.csv") == expected
-        assert count == len(expected) == archive.getinfo("gaze.csv").file_size
+        assert archive.getinfo("gaze.csv").file_size == len(expected)
 
 
 @pytest.mark.parametrize("screens", [("intro",), ("intro", "question"), None])
@@ -1705,18 +1761,20 @@ def test_bundle_notes_follow_the_selected_reading_and_screen(screens):
         screens=screens,
     )
     payload, _ = bulk_export(
-        combos,
-        words,
-        fixations,
-        canvas_width=800,
-        canvas_height=400,
-        base_font_size=12,
-        font_family="monospace",
-        x_field="x",
-        y_field="y",
-        settings={},
-        options=options,
-        annotation_records=records,
+        ExportRequest(
+            combos,
+            words,
+            fixations,
+            canvas_width=800,
+            canvas_height=400,
+            base_font_size=12,
+            font_family="monospace",
+            x_field="x",
+            y_field="y",
+            settings={},
+            annotation_records=records,
+        ),
+        options,
     )
     with zipfile.ZipFile(io.BytesIO(payload)) as archive:
         notes = {
@@ -1749,24 +1807,7 @@ def test_handoff_plan_matches_collision_paths_and_discloses_stimulus_text(
         path_pattern="{artifact}.{ext}",
         metadata_fields=("group",),
     )
-    settings = {
-        **base_settings,
-        "redact_text": True,
-        "participant_metadata": pd.DataFrame(
-            {"participant_id": ["p1"], "group": ["c"], "initials": ["AB"]}
-        ),
-    }
-    records = [{"participant_id": "p1", "trial_id": "t2", "note": "review"}]
-    planned = bundle_contents(
-        minimal_combos,
-        words,
-        minimal_fixations,
-        None,
-        options=options,
-        settings=settings,
-        annotation_records=records,
-    )
-    payload, _ = bulk_export(
+    request = ExportRequest(
         minimal_combos,
         words,
         minimal_fixations,
@@ -1776,10 +1817,18 @@ def test_handoff_plan_matches_collision_paths_and_discloses_stimulus_text(
         font_family="monospace",
         x_field="x",
         y_field="y",
-        settings=settings,
-        options=options,
-        annotation_records=records,
+        settings={**base_settings, "redact_text": True},
+        metadata={
+            Grain.PARTICIPANT: pd.DataFrame(
+                {"participant_id": ["p1"], "group": ["c"], "initials": ["AB"]}
+            )
+        },
+        annotation_records=[
+            {"participant_id": "p1", "trial_id": "t2", "note": "review"}
+        ],
     )
+    planned = bundle_contents(request, options)
+    payload, _ = bulk_export(request, options)
     with zipfile.ZipFile(io.BytesIO(payload)) as archive:
         assert {row["Path"] for row in planned.files} == set(archive.namelist())
         for row in planned.files:
@@ -1813,15 +1862,7 @@ def test_a_figure_only_or_empty_bundle_has_no_csv_reader_or_schema(
         include_html=True,
         include_plot_config=False,
     )
-    preview = bundle_contents(
-        combos,
-        minimal_words,
-        minimal_fixations,
-        None,
-        options=options,
-        settings=base_settings,
-    )
-    data, _ = bulk_export(
+    request = ExportRequest(
         combos,
         minimal_words,
         minimal_fixations,
@@ -1831,9 +1872,10 @@ def test_a_figure_only_or_empty_bundle_has_no_csv_reader_or_schema(
         font_family="Arial",
         x_field="x",
         y_field="y",
-        options=options,
         settings=base_settings,
     )
+    preview = bundle_contents(request, options)
+    data, _ = bulk_export(request, options)
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         assert {row["Path"] for row in preview.files} == set(archive.namelist())
         assert {"columns.json", "read_csv.R"}.isdisjoint(archive.namelist())
@@ -1875,17 +1917,19 @@ def test_bulk_png_bounds_figure_preparation_and_attributes_build_failures(
     monkeypatch.setattr(export, "make_scanpath_figure", build)
     monkeypatch.setattr(export, "_figure_renderer", renderer)
     data, progress = bulk_export(
-        minimal_combos,
-        minimal_words,
-        minimal_fixations,
-        canvas_width=2560,
-        canvas_height=1440,
-        base_font_size=14,
-        font_family="Arial",
-        x_field="x",
-        y_field="y",
-        settings=base_settings,
-        options=ExportOptions(include_svg=False, png_scale=png_scale),
+        ExportRequest(
+            minimal_combos,
+            minimal_words,
+            minimal_fixations,
+            canvas_width=2560,
+            canvas_height=1440,
+            base_font_size=14,
+            font_family="Arial",
+            x_field="x",
+            y_field="y",
+            settings=base_settings,
+        ),
+        ExportOptions(include_svg=False, png_scale=png_scale),
     )
     assert len(builders) == 2 and len(set(builders)) == 1
     assert (builders[0] != caller) == build_ahead
@@ -1940,17 +1984,19 @@ def test_an_interrupted_download_discards_its_disk_parts(
     with pytest.raises(progress.Cancelled):
         export_archive.build_download(
             bulk_export,
-            minimal_combos,
-            minimal_words,
-            minimal_fixations,
-            canvas_width=800,
-            canvas_height=400,
-            base_font_size=14,
-            font_family="Arial",
-            x_field="x",
-            y_field="y",
-            settings=base_settings,
-            options=ExportOptions(),
+            ExportRequest(
+                minimal_combos,
+                minimal_words,
+                minimal_fixations,
+                canvas_width=800,
+                canvas_height=400,
+                base_font_size=14,
+                font_family="Arial",
+                x_field="x",
+                y_field="y",
+                settings=base_settings,
+            ),
+            ExportOptions(),
         )
     assert list(tmp_path.iterdir()) == []
 
@@ -1965,10 +2011,10 @@ def test_retry_renders_only_failed_formats_and_reuses_successful_contents(
     disk_download,
 ):
     from contextlib import contextmanager
+    from dataclasses import replace
     from functools import partial
 
     from scanpath_studio import export, export_archive
-    from scanpath_studio.export_retry import retry_failed_figures
 
     calls = []
     fail = True
@@ -1991,7 +2037,10 @@ def test_retry_renders_only_failed_formats_and_reuses_successful_contents(
         include_fixations=True,
         path_pattern="supplement",
     )
-    args = dict(
+    request = ExportRequest(
+        minimal_combos,
+        minimal_words,
+        minimal_fixations,
         canvas_width=800,
         canvas_height=400,
         base_font_size=14,
@@ -1999,29 +2048,26 @@ def test_retry_renders_only_failed_formats_and_reuses_successful_contents(
         x_field="x",
         y_field="y",
         settings=base_settings,
-        options=options,
     )
-    frames = minimal_combos, minimal_words, minimal_fixations
     build = bulk_export
-    retry = retry_failed_figures
     if disk_download:
         monkeypatch.setattr(export_archive, "_SMALL_ZIP", 0)
         monkeypatch.setattr(export_archive, "_PART_BYTES", 113)
         build = partial(export_archive.build_download, build)
-        retry = partial(export_archive.build_download, retry)
-    original, partial_progress = build(*frames, **args)
+    original, partial_progress = build(request, options)
     assert calls == ["png", "pdf", "png", "pdf"]
     assert partial_progress.retryable_figures == 2
-    cache = {
-        "data": original,
-        "sig": ("frames", "settings"),
-        "progress": partial_progress,
-    }
-    with pytest.raises(ValueError, match="changed"):
-        retry(cache, ("changed data", "settings"), *frames, **args)
+    previous = PreviousBundle(original, partial_progress)
+    # Data that no longer holds the failed readings draws nothing.
+    with pytest.raises(ValueError, match="missing"):
+        build(
+            replace(request, combos=minimal_combos.iloc[:0]),
+            options,
+            resume=previous,
+        )
     assert len(calls) == 4
     fail = False
-    repaired, progress = retry(cache, cache["sig"], *frames, **args)
+    repaired, progress = build(request, options, resume=previous)
     assert calls[4:] == ["pdf", "pdf"]
     assert (
         progress.figures_written,
@@ -2090,10 +2136,8 @@ def test_a_retried_zip64_bundle_keeps_valid_local_headers(
     import shutil
     import subprocess
     from contextlib import contextmanager
-    from functools import partial
 
     from scanpath_studio import export, export_archive
-    from scanpath_studio.export_retry import retry_failed_figures
 
     fail = True
 
@@ -2112,7 +2156,10 @@ def test_a_retried_zip64_bundle_keeps_valid_local_headers(
     monkeypatch.setattr(export, "_figure_renderer", renderer)
     monkeypatch.setattr(export_archive, "_SMALL_ZIP", 0)
     monkeypatch.setattr(export_archive, "_PART_BYTES", 4096)
-    args = dict(
+    request = ExportRequest(
+        minimal_combos,
+        minimal_words,
+        minimal_fixations,
         canvas_width=800,
         canvas_height=400,
         base_font_size=14,
@@ -2120,20 +2167,18 @@ def test_a_retried_zip64_bundle_keeps_valid_local_headers(
         x_field="x",
         y_field="y",
         settings=base_settings,
-        options=ExportOptions(
-            include_png=True,
-            include_svg=False,
-            include_pdf=True,
-            include_fixations=True,
-        ),
     )
-    frames = minimal_combos, minimal_words, minimal_fixations
-    original, progress = export_archive.build_download(bulk_export, *frames, **args)
+    options = ExportOptions(
+        include_png=True,
+        include_svg=False,
+        include_pdf=True,
+        include_fixations=True,
+    )
+    original, progress = export_archive.build_download(bulk_export, request, options)
     assert progress.retryable_figures == 2
-    cache = {"data": original, "sig": ("frames",), "progress": progress}
     fail = False
     repaired, progress = export_archive.build_download(
-        partial(retry_failed_figures, cache, cache["sig"]), *frames, **args
+        bulk_export, request, options, resume=PreviousBundle(original, progress)
     )
     assert progress.figures_failed == 0
     for name, bundle in (("original", original), ("repaired", repaired)):
@@ -2175,7 +2220,6 @@ def test_only_failures_another_try_can_fix_are_offered_for_retry(
     from contextlib import contextmanager
 
     from scanpath_studio import export
-    from scanpath_studio.export_retry import retry_failed_figures
 
     fail = True
 
@@ -2190,7 +2234,10 @@ def test_only_failures_another_try_can_fix_are_offered_for_retry(
         yield render
 
     monkeypatch.setattr(export, "_figure_renderer", renderer)
-    args = dict(
+    request = ExportRequest(
+        minimal_combos,
+        minimal_words,
+        minimal_fixations,
         canvas_width=800,
         canvas_height=400,
         base_font_size=14,
@@ -2198,18 +2245,18 @@ def test_only_failures_another_try_can_fix_are_offered_for_retry(
         x_field="x",
         y_field="y",
         settings=base_settings,
-        # The PNGs exceed the raster pixel cap, which no retry can change.
-        options=ExportOptions(
-            include_png=True, include_svg=False, include_pdf=True, png_scale=40
-        ),
     )
-    frames = minimal_combos, minimal_words, minimal_fixations
-    original, progress = bulk_export(*frames, **args)
+    # The PNGs exceed the raster pixel cap, which no retry can change.
+    options = ExportOptions(
+        include_png=True, include_svg=False, include_pdf=True, png_scale=40
+    )
+    original, progress = bulk_export(request, options)
     assert (progress.figures_failed, progress.retryable_figures) == (4, 2)
     assert sum("smaller raster width" in error for error in progress.errors) == 2
-    cache = {"data": original, "sig": ("frames",), "progress": progress}
     fail = False
-    _, progress = retry_failed_figures(cache, cache["sig"], *frames, **args)
+    _, progress = bulk_export(
+        request, options, resume=PreviousBundle(original, progress)
+    )
     assert (progress.figures_written, progress.figures_failed) == (2, 2)
     assert progress.retryable_figures == 0
 
@@ -2282,7 +2329,6 @@ def test_retry_layers_keeps_successful_files_and_retries_remaining_failures(
 
     from scanpath_studio import export
     from scanpath_studio import progress as jobs
-    from scanpath_studio.export_retry import retry_failed_figures
     from scanpath_studio.export_status import ExportStage
 
     # A single reading on two screens exercises the unit key. The naming
@@ -2296,16 +2342,10 @@ def test_retry_layers_keeps_successful_files_and_retries_remaining_failures(
             trial_id="t1",
         )
 
-    frames = combos, two_screens(minimal_words), two_screens(minimal_fixations)
-    options = ExportOptions(
-        include_png=True,
-        include_svg=False,
-        include_pdf=True,
-        include_fixations=True,
-        separable_layers=True,
-        path_pattern="panels/supplement",
-    )
-    args = dict(
+    request = ExportRequest(
+        combos,
+        two_screens(minimal_words),
+        two_screens(minimal_fixations),
         canvas_width=800,
         canvas_height=400,
         base_font_size=14,
@@ -2313,7 +2353,14 @@ def test_retry_layers_keeps_successful_files_and_retries_remaining_failures(
         x_field="x",
         y_field="y",
         settings=base_settings,
-        options=options,
+    )
+    options = ExportOptions(
+        include_png=True,
+        include_svg=False,
+        include_pdf=True,
+        include_fixations=True,
+        separable_layers=True,
+        path_pattern="panels/supplement",
     )
     attempt = 0
     calls = []
@@ -2375,7 +2422,7 @@ def test_retry_layers_keeps_successful_files_and_retries_remaining_failures(
             }
             return inventory, {p: archive.read(p) for p in names if p != "index.csv"}
 
-    original, progress = bulk_export(*frames, **args)
+    original, progress = bulk_export(request, options)
     before, retained = contents(original)
     assert ("A", "fixations", "pdf") in calls  # Continued past the first failed layer.
     assert progress.retryable_figures == (5 if first_set_failure == "figure" else 3)
@@ -2384,10 +2431,11 @@ def test_retry_layers_keeps_successful_files_and_retries_remaining_failures(
         (before.artifact == "layer:word_boxes") & (before.format == "png"), "path"
     ].item()
     assert path.startswith("panels/supplement")
-    cache = {"data": original, "sig": ("all data and settings",), "progress": progress}
     attempt = 1
     calls.clear()
-    updated, progress = retry_failed_figures(cache, cache["sig"], *frames, **args)
+    updated, progress = bulk_export(
+        request, options, resume=PreviousBundle(original, progress)
+    )
     middle, written = contents(updated)
     assert len(calls) == len(set(calls))
     expected = {
@@ -2415,7 +2463,7 @@ def test_retry_layers_keeps_successful_files_and_retries_remaining_failures(
         )
     ) == {True}
 
-    cache = {**cache, "data": updated, "progress": progress}
+    previous = PreviousBundle(updated, progress)
     attempt = 2
     stages = []
 
@@ -2431,19 +2479,16 @@ def test_retry_layers_keeps_successful_files_and_retries_remaining_failures(
         pytest.raises(jobs.Cancelled),
         jobs.task("layer retry", title="Repairing a bundle"),
     ):
-        retry_failed_figures(
-            cache, cache["sig"], *frames, status_callback=cancel_on_merge, **args
-        )
+        bulk_export(request, options, resume=previous, status_callback=cancel_on_merge)
     assert ExportStage.READY not in stages
-    assert cache["data"] == updated
+    assert previous.data == updated
     calls.clear()
     stages.clear()
-    final, progress = retry_failed_figures(
-        cache,
-        cache["sig"],
-        *frames,
+    final, progress = bulk_export(
+        request,
+        options,
+        resume=previous,
         status_callback=lambda s: stages.append(s.stage),
-        **args,
     )
     done, files = contents(final)
     assert stages.count(ExportStage.READY) == 1 and stages[-1] == ExportStage.READY

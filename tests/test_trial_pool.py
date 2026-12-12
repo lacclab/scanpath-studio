@@ -19,9 +19,10 @@ import pytest
 
 from scanpath_studio import api, cli
 from scanpath_studio.data import names_readings, trial_pool
-from scanpath_studio.export import ExportOptions, bulk_export
-from scanpath_studio.utils import build_combo_options_for, combo_source
-from tests.conftest import APP_SCRIPT, picked_trial_id, picker_trial_id
+from scanpath_studio.data_fields import TableKind
+from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
+from scanpath_studio.trial_picker import build_combo_options_for, combo_source
+from tests.conftest import APP_SCRIPT, editor_key, picked_trial_id, picker_trial_id
 
 WORD_SCHEMA = {
     "participant": "participant_id",
@@ -127,17 +128,19 @@ class TestEverySurfaceListsTheSameTrials:
         words, fixations = mixed
         combos, _, _ = build_combo_options_for(combo_source(fixations, words))
         payload, progress = bulk_export(
-            combos,
-            words,
-            fixations,
-            canvas_width=800,
-            canvas_height=400,
-            base_font_size=14,
-            font_family="monospace",
-            x_field="x",
-            y_field="y",
-            settings={"show_words": True, "show_fixations": True},
-            options=ExportOptions(
+            ExportRequest(
+                combos,
+                words,
+                fixations,
+                canvas_width=800,
+                canvas_height=400,
+                base_font_size=14,
+                font_family="monospace",
+                x_field="x",
+                y_field="y",
+                settings={"show_words": True, "show_fixations": True},
+            ),
+            ExportOptions(
                 include_png=False,
                 include_svg=False,
                 include_html=True,
@@ -168,11 +171,28 @@ class TestEachTrialPlots:
         names = [trace.name for trace in api.plot_scanpath(*mixed, "p", "both").data]
         assert "words" in names and "saccades" in names
 
-    def test_the_replay_and_the_comparison_say_they_need_fixations(self, mixed):
+    def test_the_replay_and_scanpath_a_need_fixations(self, mixed):
         with pytest.raises(ValueError, match="no fixations to replay"):
             api.animate_scanpath(*mixed, "p", "words_only")
-        with pytest.raises(ValueError, match="each trial needs fixations"):
-            api.compare_scanpaths(*mixed, ("p", "both"), ("p", "words_only"))
+        with pytest.raises(ValueError, match="scanpath A needs fixations"):
+            api.compare_scanpaths(*mixed, ("p", "words_only"), ("p", "both"))
+
+    def test_a_words_only_b_is_drawn_without_a_scanpath(self, mixed, caplog):
+        """B's pool is every reading any table has, so a B with words alone is
+        drawn: its word boxes, and no trace of a scanpath."""
+        with caplog.at_level("WARNING", logger="scanpath_studio.api"):
+            fig = api.compare_scanpaths(
+                *mixed, ("p", "both"), ("p", "words_only"), layout="side_by_side"
+            )
+        assert "has no fixations" in caplog.text
+        # B's panel holds its word box and nothing else; A's has its scanpath.
+        assert [t.name for t in fig.data if t.xaxis == "x2"] == ["words"]
+        assert any(t.name != "words" for t in fig.data if t.xaxis == "x")
+
+    def test_a_replay_with_a_words_only_b_replays_a_with_a_warning(self, mixed):
+        with pytest.warns(UserWarning, match="only scanpath A is replayed"):
+            fig = api.animate_scanpath(*mixed, "p", "both", trial_b=("p", "words_only"))
+        assert fig.frames
 
 
 class TestStimulusLevelWords:
@@ -206,11 +226,13 @@ class TestStimulusLevelWords:
         assert _listed(combos) == [("r1", "A"), ("r2", "A")]
 
     def test_before_the_broadcast_it_names_no_reading(self):
-        from scanpath_studio.data import normalize_words
+        from scanpath_studio.data import normalize
 
-        words = normalize_words(
-            self._stimulus_words(), {**WORD_SCHEMA, "participant": None}
-        )
+        words = normalize(
+            TableKind.WORDS,
+            self._stimulus_words(),
+            {**WORD_SCHEMA, "participant": None},
+        ).frame
         assert not names_readings(words)
         fixations = pd.DataFrame({"participant_id": ["r1"], "trial_id": ["A"]})
         assert _listed(trial_pool(fixations, words)) == [("r1", "A")]
@@ -243,11 +265,16 @@ def test_the_app_offers_and_draws_both_trials(mixed):
     at.session_state["data_source_choice"] = "Mixed"
     at.run()
     assert not at.exception, at.exception
-    picker = at.selectbox(key="single_trial_id")
+    picker = at.selectbox(key=editor_key(at, "single_trial_id"))
     by_id = {picker_trial_id(option): option for option in picker.options}
     assert set(by_id) == {"both", "fix_only", "words_only"}
     for trial in ("words_only", "fix_only"):
-        at.selectbox(key="single_trial_id").set_value(by_id[trial]).run()
+        at.selectbox(key=editor_key(at, "single_trial_id")).set_value(
+            by_id[trial]
+        ).run()
         assert not at.exception, at.exception
         assert not at.error, [e.value for e in at.error]
-        assert picked_trial_id(at.selectbox(key="single_trial_id").value) == trial
+        assert (
+            picked_trial_id(at.selectbox(key=editor_key(at, "single_trial_id")).value)
+            == trial
+        )

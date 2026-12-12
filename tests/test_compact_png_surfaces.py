@@ -65,8 +65,12 @@ def test_save_figure_layers_compacts_each_png_layer(drawn, tmp_path):
 def test_compact_png_is_refused_for_other_formats(drawn, tmp_path):
     with pytest.raises(ValueError, match=r"\.png"):
         api.save_figure(drawn, tmp_path / "a.svg", compact_png=True)
-    with pytest.raises(ValueError, match="fmt='png'"):
+    with pytest.raises(
+        ValueError, match="compact_png compresses PNG layers; choose fmt='png'"
+    ):
         api.save_figure_layers(drawn, tmp_path / "layers", fmt="svg", compact_png=True)
+    with pytest.raises(ValueError, match="width_in size PNG layers; choose fmt='png'"):
+        api.save_figure_layers(drawn, tmp_path / "layers", fmt="svg", width_mm=80.0)
 
 
 def _render(monkeypatch, argv):

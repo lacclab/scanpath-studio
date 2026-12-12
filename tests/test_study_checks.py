@@ -8,11 +8,10 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import aggregation as agg
-from scanpath_studio import cohort_audit, study_checks, utils
+from scanpath_studio import cohort_audit, study_checks, tabs, trial_picker
 from scanpath_studio.data import filter_to_keys
 from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
-from scanpath_studio.tabs import remap_reading_changes
-from tests.conftest import APP_SCRIPT, pin_view
+from tests.conftest import APP_SCRIPT, editor_key, pin_view
 
 
 @pytest.mark.parametrize(
@@ -37,22 +36,30 @@ def test_distribution_chart_labels_follow_normalization(section, compare, normal
         settings = next(
             p for p in at.get("popover") if p.proto.popover.label == "Chart settings"
         )
-        assert settings.selectbox(key="prdr_view").value == "Distribution vs cohort"
-        assert {s.key for s in settings.selectbox} == {"prdr_view", "prdr7_kind"}
-        assert {s.key for s in at.selectbox} >= {"prdr_pid", "prdr_measure"}
+        assert (
+            settings.selectbox(key=editor_key(at, "prdr_view")).value
+            == "Distribution vs cohort"
+        )
+        assert {s.key for s in settings.selectbox} == {
+            editor_key(at, "prdr_view"),
+            editor_key(at, "prdr7_kind"),
+        }
+        assert {s.key for s in at.selectbox} >= {
+            editor_key(at, key) for key in ("prdr_pid", "prdr_measure")
+        }
     for normalized in (False, True):
         if normalized:
-            at.toggle(key=normalize).set_value(True).run(timeout=60)
+            at.toggle(key=editor_key(at, normalize)).set_value(True).run(timeout=60)
         assert not at.exception
         (chart,) = at.get("plotly_chart")
         layout = json.loads(chart.proto.spec)["layout"]
-        label = agg.MEASURES["tfd"].value_label(normalized)
+        label = agg.MEASURES["tfd"].value_label(normalize=normalized)
         assert layout["yaxis"]["title"]["text"] == label
         assert layout["title"]["text"] == f"{label} distribution"
 
 
 def test_insufficient_word_breaks_profile_and_uncertainty_band():
-    from scanpath_studio.plots import make_word_profile_figure
+    from scanpath_studio.corpus_figures import make_word_profile_figure
 
     table = pd.DataFrame(
         {
@@ -65,7 +72,7 @@ def test_insufficient_word_breaks_profile_and_uncertainty_band():
     )
     fig = make_word_profile_figure(
         {"Cohort": table},
-        measure_label=agg.MEASURES["tfd"].value_label(True),
+        measure_label=agg.MEASURES["tfd"].value_label(normalize=True),
         spread_label="95% bootstrap CI",
         canvas_width=600,
         base_font_size=14,
@@ -200,7 +207,7 @@ def test_the_open_inclusion_report_is_reused_until_what_it_reads_changes(
     # filter excludes changes its reasons but not the kept readings.
     star = {"star": True, "tags": [], "note": ""}
     at.session_state["trial_annotations"] = {first: star}
-    at.checkbox(key="filter_favorites").check().run()
+    at.checkbox(key=editor_key(at, "filter_favorites")).check().run()
     assert reports[-1][0]["readings"].tolist() == [24, 1, 23]
     at.session_state["trial_annotations"] = {first: star, other: star}
     at.run()
@@ -281,9 +288,8 @@ def test_stimulus_revisions_and_remap_identify_the_concrete_readings():
         ("01", "c"): [("01", "c")],
     }
     assert versions == agg.stimulus_revisions(words.iloc[::-1], "text_id", "pilot")
-    changes = remap_reading_changes(
-        {"words": words},
-        {"words": {"trial": "passage"}},
+    changes = tabs.reading_changes(
+        tabs._reading_pairs({"words": words}, {"words": {"trial": "passage"}}),
         {("01", "b"): {"note": "pilot note"}},
     )
     assert changes.change.to_list() == ["Merged"] * 3
@@ -297,17 +303,17 @@ def test_trial_index_is_reused_and_released_with_its_source():
         {"participant_id": ["p", "p"], "trial_id": ["b", "a"], "value": [10, 1]}
     )
     other = frame.iloc[::-1].reset_index(drop=True).assign(value=[5, 50])
-    assert utils._trial_positions(frame) is utils._trial_positions(frame)
-    assert utils.extract_trial(frame, "p", "a").value.to_list() == [1]
-    assert utils.extract_trial(other, "p", "a").value.to_list() == [5]
+    assert trial_picker._trial_positions(frame) is trial_picker._trial_positions(frame)
+    assert trial_picker.extract_trial(frame, "p", "a").value.to_list() == [1]
+    assert trial_picker.extract_trial(other, "p", "a").value.to_list() == [5]
     ident, ref = id(frame), weakref.ref(frame)
     del frame
     gc.collect()
     assert ref() is None
     # The collected frame's entry is dropped by the next index access, never
     # from inside the garbage collector's callback.
-    utils._trial_positions(other)
-    assert ident not in utils._TRIAL_INDICES
+    trial_picker._trial_positions(other)
+    assert ident not in trial_picker._TRIAL_INDICES
 
 
 def test_copies_with_one_assigned_fingerprint_share_one_trial_index():
@@ -321,20 +327,22 @@ def test_copies_with_one_assigned_fingerprint_share_one_trial_index():
     assign_fingerprint(copy, ("test", "shared index"))
     other = frame.copy(deep=False)
     assign_fingerprint(other, ("test", "another frame"))
-    assert utils._trial_positions(copy) is utils._trial_positions(frame)
-    assert utils._trial_positions(other) is not utils._trial_positions(frame)
-    assert utils.extract_trial(copy, "p", "a").value.to_list() == [1]
+    assert trial_picker._trial_positions(copy) is trial_picker._trial_positions(frame)
+    assert trial_picker._trial_positions(other) is not trial_picker._trial_positions(
+        frame
+    )
+    assert trial_picker.extract_trial(copy, "p", "a").value.to_list() == [1]
     # The copy keeps the index alive after the frame that built it is gone.
     del frame
     gc.collect()
-    assert utils.extract_trial(copy, "p", "b").value.to_list() == [10]
+    assert trial_picker.extract_trial(copy, "p", "b").value.to_list() == [10]
 
 
 def test_a_trial_slice_is_named_by_its_source_and_reading(monkeypatch):
     """A rerun slices the reading again, so hashing the slice to key a cache
     would cost a full pass over its samples every time."""
     from scanpath_studio import data
-    from scanpath_studio.data import assign_fingerprint, frame_fingerprint
+    from scanpath_studio.data import Assigned, assign_fingerprint, frame_fingerprint
 
     frame = pd.DataFrame(
         {"participant_id": ["p", "p", "q"], "trial_id": ["a", "a", "a"], "x": [1, 2, 3]}
@@ -348,7 +356,7 @@ def test_a_trial_slice_is_named_by_its_source_and_reading(monkeypatch):
         data, "_compute_frame_fingerprint", lambda df: hashed.append(df) or real(df)
     )
     slices = {
-        name: utils.extract_trial(source, participant, "a")
+        name: trial_picker.extract_trial(source, participant, "a")
         for name, source, participant in (
             ("p", frame, "p"),
             ("p again", frame, "p"),
@@ -358,7 +366,7 @@ def test_a_trial_slice_is_named_by_its_source_and_reading(monkeypatch):
     }
     keys = {name: frame_fingerprint(rows) for name, rows in slices.items()}
     assert not hashed
-    assert keys["p"][0] == "assigned"
+    assert isinstance(keys["p"], Assigned)
     assert keys["p"] == keys["p again"]
     assert len({keys["p"], keys["q"], keys["q edited"]}) == 3
 

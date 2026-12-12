@@ -8,15 +8,10 @@ picks, a fake ``showSaveFilePicker`` and ``fetch``, and an ``<a>`` whose own
 from __future__ import annotations
 
 import json
-import shutil
-import subprocess
 from pathlib import Path
 
-import pytest
-
-from scanpath_studio import save_dialog
-
-NODE = shutil.which("node")
+from scanpath_studio import page_scripts
+from tests.conftest import needs_node, run_node
 
 HARNESS = r"""
 const scenario = __SCENARIO__;
@@ -52,7 +47,7 @@ globalThis.fetch = async (url, opts) => {
   }
   return { ok: true, body: new Blob([new Uint8Array(scenario.bytes)]).stream() };
 };
-// The hook's own source, from save_dialog._PARENT_JS — run as the page would.
+// The hook as the page installs it (`page_scripts`).
 eval(__SCRIPT__);
 (async () => {
   const a = new Anchor();
@@ -75,17 +70,13 @@ def _run(tmp_path: Path, **scenario) -> dict:
         **scenario,
     }
     script = HARNESS.replace("__SCENARIO__", json.dumps(scenario)).replace(
-        "__SCRIPT__", json.dumps(save_dialog._PARENT_JS)
+        "__SCRIPT__", json.dumps(_hook().source)
     )
-    path = tmp_path / "harness.js"
-    path.write_text(script)
-    out = subprocess.run(
-        [NODE, str(path)], capture_output=True, text=True, timeout=60, check=True
-    )
-    return json.loads(out.stdout)
+    return run_node(tmp_path, script)
 
 
-needs_node = pytest.mark.skipif(NODE is None, reason="needs node to run the hook")
+def _hook() -> page_scripts.PageScript:
+    return page_scripts.load("save_dialog")
 
 
 @needs_node
@@ -132,6 +123,4 @@ def test_a_link_that_is_no_download_is_left_alone(tmp_path):
 
 
 def test_the_app_installs_the_hook():
-    source = (Path(save_dialog.__file__).parent / "app.py").read_text()
-    assert "render_save_dialog()" in source
-    assert save_dialog.SCRIPT_ID in save_dialog.save_dialog_script()
+    assert _hook() in page_scripts.always_on()

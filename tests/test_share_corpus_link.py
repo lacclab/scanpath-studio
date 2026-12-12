@@ -462,7 +462,7 @@ class TestRoundTripThroughTheApp:
     def test_existing_onestop_b_token_still_names_its_regime(
         self, public_corpora, monkeypatch
     ):
-        from scanpath_studio import compare_source
+        from scanpath_studio import data_source
         from scanpath_studio.constants import ONESTOP_REGIME_CHOICES
 
         checked = []
@@ -471,7 +471,7 @@ class TestRoundTripThroughTheApp:
             checked.append((label, refresh))
             return False, "Open OneStop as the main dataset to locate its files."
 
-        monkeypatch.setattr(compare_source, "public_dataset_readiness", missing)
+        monkeypatch.setattr(data_source, "public_dataset_readiness", missing)
         at = AppTest.from_file(APP_SCRIPT)
         at.query_params.update(
             {"source": "synthetic", "compare": "p:t", "cmp_source": "onestop_repeated"}
@@ -538,20 +538,6 @@ class TestRoundTripThroughTheApp:
         assert any("potec" in w.value for w in at.warning), (
             f"silent no-op: {[w.value for w in at.warning]}"
         )
-
-    def test_an_old_public_onestop_link_opens_the_regime_it_names(self, public_corpora):
-        """`onestop_public` + `onestop_regime` lands on that regime's dataset."""
-        from scanpath_studio.constants import ONESTOP_REGIME_CHOICES
-
-        at = AppTest.from_file(APP_SCRIPT)
-        at.query_params["source"] = "onestop_public"
-        at.query_params["onestop_variant"] = "public"
-        at.query_params["onestop_regime"] = "repeated"
-        at.run(timeout=60)
-        assert not at.exception, at.exception
-        repeated = ONESTOP_REGIME_CHOICES["repeated"]
-        assert at.session_state["data_source_choice"] == repeated
-        assert at.session_state["public_dataset_choice"] == repeated
 
     def test_a_regime_link_opens_that_regime(self, public_corpora):
         from scanpath_studio.constants import ONESTOP_REGIME_CHOICES

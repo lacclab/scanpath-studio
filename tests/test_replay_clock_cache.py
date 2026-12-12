@@ -193,7 +193,7 @@ class TestTheAppReusesItsFrames:
             *frames, settings=settings, viz_settings=viz, playback_speed=speed
         )
         view, *_ = tabs._build_and_render_animation(
-            *frames, viz_settings=viz, plan=plan
+            *frames[:2], *frames[3:], viz_settings=viz, plan=plan
         )
         return view.figure()
 

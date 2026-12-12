@@ -31,14 +31,23 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from scanpath_studio.constants import _VIEW_SCANPATH, AUTHOR_CHOICE
+from scanpath_studio.constants import (
+    _VIEW_SCANPATH,
+    AUTHOR_CHOICE,
+    HEBREW_SAMPLE_CHOICE,
+    MANUAL_SAMPLE_CHOICES,
+)
 from scanpath_studio.data import load_sample_data
+from scanpath_studio.data_fields import TableKind
+from scanpath_studio.trial_filters import Membership, TrialFilters
 from tests.conftest import (
     APP_SCRIPT,
     SUBTAB_EXPORT,
     SUBTAB_KEY,
     VIEW_DATA,
     edit_builtin_mapping,
+    editor_key,
+    infer_raw_gaze_schema,
     open_dataset_editor,
     pin_view,
 )
@@ -127,12 +136,12 @@ def _trial_ids(at: AppTest) -> list[str]:
     Favorited trials are labelled ``<id> ★``. The options are the ids as shown;
     `picker_trial_id` gives each id back.
     """
-    from tests.conftest import picker_trial_id
+    from tests.conftest import picker_trial_id, rendered_keys
 
-    box = [s for s in at.selectbox if s.key == "single_trial_id"]
-    if not box:
+    if "single_trial_id" not in rendered_keys(at, at.selectbox):
         return []
-    return [picker_trial_id(o) for o in box[0].options]
+    picker = at.selectbox(key=editor_key(at, "single_trial_id"))
+    return [picker_trial_id(o) for o in picker.options]
 
 
 def _metric(at: AppTest, label: str) -> str | None:
@@ -161,7 +170,9 @@ def _frames_with(at: AppTest, *columns: str) -> list[pd.DataFrame]:
 
 
 def _inspect_tables(at: AppTest) -> None:
-    at.segmented_control(key="data_inspection_panel").set_value("Tables")
+    at.segmented_control(key=editor_key(at, "data_inspection_panel")).set_value(
+        "Tables"
+    )
     _rerun(at, view=VIEW_DATA)
     _clean(at, "inspecting tables")
 
@@ -209,7 +220,10 @@ class TestColumnMappingOverrideFlow:
         # selectbox itself; no read-only table repeats it underneath. ✅ Save
         # changes closed the editor, so open it again to read the panel.
         open_dataset_editor(at)
-        assert at.selectbox(key="col_map_words_text").value == "universal_pos"
+        assert (
+            at.selectbox(key=editor_key(at, "col_map_words_text")).value
+            == "universal_pos"
+        )
         # The panel says the auto-detected pick was overridden — on the ✨
         # flag's tooltip, so it is the `data-tip` that carries it, not a
         # caption.
@@ -266,7 +280,10 @@ class TestColumnMappingOverrideFlow:
         )
         assert _fixation_durations(at)[:5] == after_expected
         open_dataset_editor(at)
-        assert at.selectbox(key="col_map_fix_duration").value == "NEXT_SAC_AMPLITUDE"
+        assert (
+            at.selectbox(key=editor_key(at, "col_map_fix_duration")).value
+            == "NEXT_SAC_AMPLITUDE"
+        )
 
     def test_clearing_a_required_field_shows_guidance_and_recovers(self):
         # A mapping with a *required* field un-mapped — what a restored
@@ -288,7 +305,7 @@ class TestColumnMappingOverrideFlow:
         # The mapping control stays editable on ✏️ Edit dataset, beside the
         # raw (un-normalized) words table to choose the column from.
         open_dataset_editor(at)
-        assert "col_map_words_word_id" in {s.key for s in at.selectbox}
+        assert at.selectbox(key=editor_key(at, "col_map_words_word_id"))
         assert _frames_with(at, "IA_ID", "IA_LABEL"), "raw words table not shown"
 
         edit_builtin_mapping(at, {"col_map_words_word_id": "IA_ID"})
@@ -314,14 +331,16 @@ class TestTrialFilterFlow:
         assert len(_trial_ids(at)) == DEMO_TRIALS_IN_PICKER
 
         # (1) Condition filter: keep only the advanced-level readings.
-        difficulty = at.multiselect(key="filter_difficulty_level")
+        difficulty = at.multiselect(key=editor_key(at, "filter_difficulty_level"))
         assert sorted(difficulty.options) == ["Adv", "Ele"]
         difficulty.set_value(["Adv"])
         at.run(timeout=60)
         _clean(at, "after the difficulty filter:")
-        assert at.session_state["_trial_filters"]["metadata"] == {
-            "difficulty_level": {"Adv"}
-        }
+        assert at.session_state["_trial_filters"].filters == (
+            Membership(
+                "difficulty_level", frozenset({"Adv"}), ("filter_difficulty_level",)
+            ),
+        )
         assert len(_trial_ids(at)) == DEMO_ADV_TRIALS_IN_PICKER
 
         # The narrowing reached the data, not just the picker — checked on the
@@ -351,7 +370,9 @@ class TestTrialFilterFlow:
         (_pid, starred_trial), entry = next(iter(store.items()))
         assert entry["star"] is True
         assert len(_trial_ids(at)) == DEMO_ADV_TRIALS_IN_PICKER
-        picker = next(s for s in at.selectbox if s.key == "single_trial_id")
+        picker = next(
+            s for s in at.selectbox if s.key == editor_key(at, "single_trial_id")
+        )
         assert any("★" in str(option) for option in picker.options)
 
         # (3) Favorites-only narrows to exactly the starred trial.
@@ -362,10 +383,12 @@ class TestTrialFilterFlow:
         saved_store = dict(store)
         at = _boot()
         at.session_state["trial_annotations"] = saved_store
-        at.checkbox(key="filter_favorites").check()
+        at.checkbox(key=editor_key(at, "filter_favorites")).check()
         at.run(timeout=60)
         _clean(at, "after the favorites filter:")
-        assert at.session_state["_trial_filters"]["favorites_only"] is True
+        assert at.session_state["_trial_filters"].annotations == {
+            "favorites_only": True
+        }
         assert _trial_ids(at) == [starred_trial]
         # NOTE: this run is the last one possible on `at`; see the AppTest
         # format_func limitation above.
@@ -379,7 +402,7 @@ class TestTrialFilterFlow:
         at = _boot(synthetic=True)
         assert _trial_ids(at) == ["synthetic_2line_demo"]
 
-        at.checkbox(key="filter_favorites").check()
+        at.checkbox(key=editor_key(at, "filter_favorites")).check()
         at.run(timeout=60)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         assert at.error == [], f"st.error calls: {[e.value for e in at.error]}"
@@ -408,7 +431,7 @@ class TestTrialFilterFlow:
 
     def test_clear_all_filters_resets_every_widget(self):
         at = _boot(synthetic=True)
-        at.checkbox(key="filter_favorites").check()
+        at.checkbox(key=editor_key(at, "filter_favorites")).check()
         at.run(timeout=60)
         clear = [b for b in at.button if b.key == "clear_all_trial_filters"]
         assert clear
@@ -419,31 +442,9 @@ class TestTrialFilterFlow:
         # The reset reaches the widgets themselves (they re-seed to "no
         # constraint"), not just the derived result.
         assert at.session_state["filter_favorites"] is False
-        assert at.session_state["_trial_filters"] == {
-            "participants": None,
-            "metadata": {},
-            "ranges": {},  # the continuous filters, likewise unconstrained
-            # …and none of them leaves out the trials with no value.
-            "ranges_drop_unknown": (),
-            "metadata_keys": {},
-            # The widget keys behind a participant-grain metadata
-            # narrowing. Empty here — nothing was attached — and it must reset
-            # with the rest, or a cleared filter would still claim a cause.
-            "participant_filter_keys": (),
-            # The trial-grain sibling. `None` is "no constraint" — an
-            # empty set would mean a constraint nothing satisfies, which is the
-            # opposite of cleared.
-            "trial_keys": None,
-            "trial_filter_keys": (),
-            # The text-grain sibling of the two above — widget keys behind a
-            # text-metadata narrowing, folded into the existing "Narrow by →
-            # Text" slot (`metadata`/`metadata_keys`) rather than a value of
-            # its own.
-            "text_filter_keys": (),
-            "favorites_only": False,
-            "required_tags": [],
-            "excluded_tags": [],
-        }
+        # No filter at all — not an empty one, which would be a constraint
+        # nothing satisfies, the opposite of cleared.
+        assert at.session_state["_trial_filters"] == TrialFilters()
 
 
 @pytest.mark.timeout(180)
@@ -480,30 +481,80 @@ class TestBulkExportFlow:
 
         def capturing(*args, **kwargs):
             result = real_build_download(*args, **kwargs)
-            calls.append((kwargs, result[0]))
+            calls.append((args, result[0]))
             return result
 
         monkeypatch.setattr(tabs, "build_download", capturing)
 
         at = _boot(subtab=SUBTAB_EXPORT)
-        tabular = at.pills(key="bulk_export_tabular")
+        tabular = at.pills(key=editor_key(at, "bulk_export_tabular"))
         assert "Mega-table" not in tabular.options
-        at.multiselect(key="filter_participants").set_value(["l7_183"])
-        at.pills(key="bulk_export_figfmts").set_value([])
+        at.multiselect(key=editor_key(at, "filter_participants")).set_value(["l7_183"])
+        at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value([])
         tabular.set_value(["Fixations"])
         at.run(timeout=60)
-        at.toggle(key="bulk_export_combine").set_value(True)
+        at.toggle(key=editor_key(at, "bulk_export_combine")).set_value(True)
         at.run(timeout=60)
         _clean(at, "after combining the tables:")
         next(b for b in at.button if b.label == "Build export").click()
         at.run(timeout=120)
         _clean(at, "after building the combined export:")
 
-        kwargs, zip_bytes = calls[-1]
-        assert kwargs["options"].combine_trials is True
+        (_, _, options), zip_bytes = calls[-1]
+        assert options.combine_trials is True
         names = self._zip_names(zip_bytes)
         assert "aggregate/all_fixations.csv" in names
         assert not any(n.endswith("/fixations.csv") for n in names)
+
+    def test_a_script_writes_the_bundle_the_app_builds(self, monkeypatch, tmp_path):
+        """`api.export_bundle` with the choices the panel collected writes the
+        app's files and the same tables: one writer, two surfaces."""
+        import scanpath_studio as sps
+        from scanpath_studio import tabs
+
+        calls: list = []
+        real_build_download = tabs.build_download
+
+        def capturing(*args, **kwargs):
+            result = real_build_download(*args, **kwargs)
+            calls.append((args, result[0]))
+            return result
+
+        monkeypatch.setattr(tabs, "build_download", capturing)
+
+        at = _boot(subtab=SUBTAB_EXPORT)
+        at.radio(key=editor_key(at, "bulk_export_scope")).set_value(
+            "All trials of one participant"
+        )
+        at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value([])
+        at.pills(key=editor_key(at, "bulk_export_tabular")).set_value(
+            ["Fixations", "Word measures"]
+        )
+        at.multiselect(key=editor_key(at, "bulk_export_screens")).set_value(
+            ["Paragraph"]
+        )
+        at.run(timeout=60)
+        at.selectbox(key=editor_key(at, "bulk_export_scope_pid")).set_value("l7_183")
+        at.run(timeout=60)
+        _clean(at, "after picking the tables:")
+        next(b for b in at.button if b.label == "Build export").click()
+        at.run(timeout=120)
+        _clean(at, "after building the bundle:")
+
+        (_, _, options), app_zip = calls[-1]
+        words, fixations = sps.load_sample_data()
+        script_zip = sps.export_bundle(
+            words, fixations, tmp_path / "bundle.zip", options=options
+        ).read_bytes()
+        with (
+            zipfile.ZipFile(io.BytesIO(app_zip)) as app,
+            zipfile.ZipFile(io.BytesIO(script_zip)) as script,
+        ):
+            assert script.namelist() == app.namelist()
+            tables = [n for n in app.namelist() if n.endswith(".csv")]
+            assert any(n.endswith("/measures.csv") for n in tables)
+            for name in [*tables, "read_csv.R"]:
+                assert script.read(name) == app.read(name), name
 
     def test_build_export_zips_the_filtered_pool_and_honours_the_scope(
         self, monkeypatch
@@ -515,7 +566,7 @@ class TestBulkExportFlow:
 
         def capturing(*args, **kwargs):
             result = real_build_download(*args, **kwargs)
-            calls.append((kwargs, result[0], result[1]))
+            calls.append((args, result[0], result[1]))
             return result
 
         monkeypatch.setattr(tabs, "build_download", capturing)
@@ -528,7 +579,7 @@ class TestBulkExportFlow:
         )
 
         # Narrow to one reader — the export's default scope is the filtered pool.
-        participants = at.multiselect(key="filter_participants")
+        participants = at.multiselect(key=editor_key(at, "filter_participants"))
         participants.set_value(["l7_183"])
         at.run(timeout=60)
         _clean(at, "after narrowing to one participant:")
@@ -537,13 +588,15 @@ class TestBulkExportFlow:
 
         # Figures off (PDF is the default and needs Kaleido/Chrome); one table;
         # one screen of each trial, so each trial is one unit of the build.
-        at.pills(key="bulk_export_figfmts").set_value([])
-        at.pills(key="bulk_export_tabular").set_value(["Fixations"])
-        at.multiselect(key="bulk_export_screens").set_value(["Paragraph"])
+        at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value([])
+        at.pills(key=editor_key(at, "bulk_export_tabular")).set_value(["Fixations"])
+        at.multiselect(key=editor_key(at, "bulk_export_screens")).set_value(
+            ["Paragraph"]
+        )
         # Word boxes on, so the figure settings threaded into the export are
         # demonstrably the live ones rather than a default snapshot. (Their own
         # rail section's switch, not 📄 Stimulus.)
-        at.toggle(key="global_show_words").set_value(True)
+        at.toggle(key=editor_key(at, "global_show_words")).set_value(True)
         at.run(timeout=60)
         _clean(at, "after choosing export artifacts:")
 
@@ -554,11 +607,10 @@ class TestBulkExportFlow:
         _clean(at, "after building the export:")
 
         assert len(calls) == 1, "Build export should run exactly one export"
-        kwargs, zip_bytes, progress = calls[-1]
+        (_, request, options), zip_bytes, progress = calls[-1]
         assert progress.errors == []
         assert progress.finished_trials == len(pool)
-        assert kwargs["settings"]["show_words"] is True
-        options = kwargs["options"]
+        assert request.settings["show_words"] is True
         assert options.figure_formats() == []
         assert options.include_fixations is True
         assert options.export_unfiltered is False
@@ -596,7 +648,7 @@ class TestBulkExportFlow:
             )
         assert cfg["selection"]["participant_id"] == "l7_183"
         assert cfg["selection"]["trial_id"] == pool[0]
-        assert cfg["layers"]["words"] is True
+        assert cfg["settings"]["show_words"] is True
 
         # Each per-trial table holds that trial's fixations on that screen and
         # nothing else. Expectation comes from the bundled CSV, not from the
@@ -631,7 +683,7 @@ class TestBulkExportFlow:
 
         # Scope "All" ignores the participant filter: the other reader's trials
         # come back, while the picker stays narrowed.
-        at.radio(key="bulk_export_scope").set_value("All")
+        at.radio(key=editor_key(at, "bulk_export_scope")).set_value("All")
         at.run(timeout=60)
         _clean(at, "after switching the export scope:")
         assert _trial_ids(at) == pool, "the scope radio must not change the pool"
@@ -640,8 +692,8 @@ class TestBulkExportFlow:
         _clean(at, "after building the whole-dataset export:")
 
         assert len(calls) == 2
-        kwargs_all, zip_all, progress_all = calls[-1]
-        assert kwargs_all["options"].export_unfiltered is True
+        (_, _, options_all), zip_all, progress_all = calls[-1]
+        assert options_all.export_unfiltered is True
         assert progress_all.errors == []
         assert progress_all.finished_trials == DEMO_TRIALS_IN_PICKER
         names_all = self._zip_names(zip_all)
@@ -669,9 +721,9 @@ class TestBulkExportFlow:
 
         monkeypatch.setattr(export, "_figure_renderer", unavailable)
         at = _boot(subtab=SUBTAB_EXPORT)
-        at.radio(key="bulk_export_scope").set_value("This trial")
-        at.pills(key="bulk_export_figfmts").set_value(["HTML"])
-        at.toggle(key="bulk_export_layers").set_value(True)
+        at.radio(key=editor_key(at, "bulk_export_scope")).set_value("This trial")
+        at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value(["HTML"])
+        at.toggle(key=editor_key(at, "bulk_export_layers")).set_value(True)
         at.run(timeout=60)
         next(b for b in at.button if b.label == "Build export").click().run(timeout=60)
         _clean(at, "after the layer failures:")
@@ -707,9 +759,11 @@ class TestBulkExportFlow:
 
         monkeypatch.setattr(tabs, "bulk_export", stopped_at_once)
         at = _boot(subtab=SUBTAB_EXPORT)
-        at.radio(key="bulk_export_scope").set_value("This trial")
-        at.pills(key="bulk_export_figfmts").set_value(["HTML", "SVG"])
-        at.multiselect(key="bulk_export_screens").set_value(["Paragraph"])
+        at.radio(key=editor_key(at, "bulk_export_scope")).set_value("This trial")
+        at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value(["HTML", "SVG"])
+        at.multiselect(key=editor_key(at, "bulk_export_screens")).set_value(
+            ["Paragraph"]
+        )
         at.run(timeout=60)
         _clean(at, "after picking HTML + SVG:")
         captions = " ".join(str(c.value) for c in at.caption)
@@ -725,8 +779,11 @@ class TestBulkExportFlow:
         assert "Export stopped" in warnings
         assert "⬇ Download bundle (zip)" not in self._download_labels(at)
         # The session is as it was: the choices that led to the build stand.
-        assert at.radio(key="bulk_export_scope").value == "This trial"
-        assert list(at.pills(key="bulk_export_figfmts").value) == ["HTML", "SVG"]
+        assert at.radio(key=editor_key(at, "bulk_export_scope")).value == "This trial"
+        assert list(at.pills(key=editor_key(at, "bulk_export_figfmts")).value) == [
+            "HTML",
+            "SVG",
+        ]
 
     def test_smaller_png_files_rebuilds_figures_and_layers(self, monkeypatch):
         from contextlib import contextmanager
@@ -748,11 +805,11 @@ class TestBulkExportFlow:
 
         monkeypatch.setattr(export, "_figure_renderer", renderer)
         at = _boot(subtab=SUBTAB_EXPORT)
-        at.radio(key="bulk_export_scope").set_value("This trial")
-        at.pills(key="bulk_export_figfmts").set_value(["PNG", "SVG"])
-        at.toggle(key="bulk_export_layers").set_value(True)
+        at.radio(key=editor_key(at, "bulk_export_scope")).set_value("This trial")
+        at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value(["PNG", "SVG"])
+        at.toggle(key=editor_key(at, "bulk_export_layers")).set_value(True)
         at.run(timeout=60)
-        assert at.toggle(key="bulk_export_compact_pngs").value is False
+        assert at.toggle(key=editor_key(at, "bulk_export_compact_pngs")).value is False
 
         def build():
             next(b for b in at.button if b.label == "Build export").click().run(
@@ -767,7 +824,9 @@ class TestBulkExportFlow:
                 }
 
         fast = build()
-        at.toggle(key="bulk_export_compact_pngs").set_value(True).run(timeout=60)
+        at.toggle(key=editor_key(at, "bulk_export_compact_pngs")).set_value(True).run(
+            timeout=60
+        )
         assert "⬇ Download bundle (zip)" not in self._download_labels(at)
         smaller = build()
         assert smaller.keys() == fast.keys()
@@ -784,16 +843,16 @@ class TestBulkExportFlow:
         calls: list = []
         real_bulk_export = tabs.bulk_export
 
-        def capturing(*args, **kwargs):
-            calls.append(kwargs["options"])
-            return real_bulk_export(*args, **kwargs)
+        def capturing(request, options, **kwargs):
+            calls.append(options)
+            return real_bulk_export(request, options, **kwargs)
 
         monkeypatch.setattr(tabs, "bulk_export", capturing)
         at = _boot(subtab=SUBTAB_EXPORT)
-        at.radio(key="bulk_export_scope").set_value("This trial")
-        at.pills(key="bulk_export_figfmts").set_value(["HTML"])
+        at.radio(key=editor_key(at, "bulk_export_scope")).set_value("This trial")
+        at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value(["HTML"])
         at.run(timeout=60)
-        choice = at.checkbox(key="bulk_export_html_self_contained")
+        choice = at.checkbox(key=editor_key(at, "bulk_export_html_self_contained"))
         assert choice.value is False
         choice.set_value(True)
         at.run(timeout=60)
@@ -825,9 +884,11 @@ class TestBulkExportFlow:
         monkeypatch.setattr(export_mod, "_figure_renderer", no_browser)
 
         at = _boot(subtab=SUBTAB_EXPORT)
-        at.radio(key="bulk_export_scope").set_value("This trial")
-        at.pills(key="bulk_export_figfmts").set_value(["PNG", "HTML"])
-        at.multiselect(key="bulk_export_screens").set_value(["Paragraph"])
+        at.radio(key=editor_key(at, "bulk_export_scope")).set_value("This trial")
+        at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value(["PNG", "HTML"])
+        at.multiselect(key=editor_key(at, "bulk_export_screens")).set_value(
+            ["Paragraph"]
+        )
         at.run(timeout=60)
         _clean(at, "after picking PNG + HTML:")
         warnings = " ".join(str(w.value) for w in at.warning)
@@ -842,7 +903,7 @@ class TestBulkExportFlow:
         assert errors.proto.expanded is False
         assert "⬇ Download bundle (zip)" in self._download_labels(at)
 
-        at.pills(key="bulk_export_figfmts").set_value(["PNG"])
+        at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value(["PNG"])
         at.run(timeout=60)
         next(b for b in at.button if b.label == "Build export").click()
         at.run(timeout=120)
@@ -899,7 +960,7 @@ class TestRecoveryCachePanelFlow:
         copies it: the list names it, beside the datasets you added, with its
         size and folder, and its own 🗑
         deletes its files — only after a confirmation, and only its files."""
-        from scanpath_studio import app, datasets
+        from scanpath_studio import datasets
 
         potec = tmp_path / "downloads" / "PoTeC"
         tsv = potec / "eyetracking_data" / "scanpaths" / "reader1.tsv"
@@ -930,10 +991,8 @@ class TestRecoveryCachePanelFlow:
         body = " ".join(str(m.value) for m in at.markdown)
         assert "This deletes 1 file of **PoTeC** (2.0 KB)" in body
         assert tsv.is_file(), "nothing goes before Delete"
-        # AppTest replays the script when a dialog button is clicked.
-        at.session_state[app.DELETE_DOWNLOAD_REQUEST_KEY] = (
-            "PoTeC — Potsdam Textbook Corpus"
-        )
+        # A button inside the dialog reruns only the dialog, as in the browser;
+        # the dialog's own rerun brings the page and its toast back.
         at.button(key="saved_here_delete_confirm").click()
         _rerun(at, view=VIEW_DATA)
         assert not at.exception, at.exception
@@ -969,11 +1028,7 @@ class TestRecoveryCachePanelFlow:
         body = " ".join(str(m.value) for m in at.markdown)
         assert "the view, trial and plot settings you left" in body
         assert (tmp_path / "manifest.json").is_file(), "nothing goes before Delete"
-        # A dialog's click reruns only the dialog in a browser; AppTest replays
-        # the script, so re-arm it as `conftest.arm_debug_dialog` does.
-        from scanpath_studio import app
-
-        at.session_state[app.CLEAR_SAVED_REQUEST_KEY] = True
+        # A button inside the dialog reruns only the dialog, as in the browser.
         at.button(key="saved_here_clear_confirm").click()
         at.run(timeout=60)
         assert not at.exception, at.exception
@@ -1006,13 +1061,15 @@ class TestRecoveryCachePanelFlow:
         at = AppTest.from_file(APP_SCRIPT)
         at.run(timeout=90)
         _clean(at, "first session:")
-        readers = list(at.multiselect(key="filter_participants").options)
+        readers = list(
+            at.multiselect(key=editor_key(at, "filter_participants")).options
+        )
         languages = ["Hebrew"] + ["English"] * (len(readers) - 1)
-        attached = md.build_participant_metadata(
+        attached = md.Grain.PARTICIPANT.build(
             pd.DataFrame({"participant_id": readers, "native_language": languages}),
             "participant_id",
             source_name="readers.csv",
-            participants=readers,
+            keys=readers,
         )
         # As the uploader leaves it: the table, its raw frame, the file's id.
         at.session_state[md.SESSION_KEY] = attached
@@ -1028,7 +1085,9 @@ class TestRecoveryCachePanelFlow:
         refreshed.session_state["filter_meta_native_language"] = ["Hebrew"]
         refreshed.run(timeout=90)
         _clean(refreshed, "filtering on the restored field:")
-        assert refreshed.session_state["_trial_filters"]["participants"] == [readers[0]]
+        assert refreshed.session_state["_trial_filters"].select_params()[0] == [
+            readers[0]
+        ]
         # And visiting the Data page — whose uploader is empty now — keeps it.
         _rerun(refreshed, view=VIEW_DATA)
         _clean(refreshed, "on the Data page:")
@@ -1068,7 +1127,7 @@ class TestRecoveryCachePanelFlow:
 class TestAddDatasetMenu:
     """Creation actions and placeholders cannot become real sources."""
 
-    @pytest.mark.parametrize("source", [AUTHOR_CHOICE, "Hand-drawn sample"])
+    @pytest.mark.parametrize("source", [AUTHOR_CHOICE, *MANUAL_SAMPLE_CHOICES])
     def test_authoring_cancel_and_save_dataset(self, source):
         at = _boot(synthetic=True)
 
@@ -1077,8 +1136,8 @@ class TestAddDatasetMenu:
                 at.button(key="add_manual_dataset_btn").click().run(timeout=60)
             else:
                 at.selectbox(key="data_source_picker").select(source).run(timeout=60)
-                at.session_state["_author_editing"] = source  # the Edit button
-                at.run(timeout=60)
+                _rerun(at, view=VIEW_DATA)
+                at.button(key="data_edit_current").click().run(timeout=60)
 
         _open_editor()
         at.button(key="cancel_authoring").click().run(timeout=60)
@@ -1090,12 +1149,23 @@ class TestAddDatasetMenu:
         assert not any(t.key == "author_text" for t in at.text_area)
         _open_editor()
         if source == AUTHOR_CHOICE:
-            at.text_area(key="author_text").set_value("My example text").run()
+            at.text_area(key=editor_key(at, "author_text")).set_value(
+                "My example text"
+            ).run()
             at.button(key=f"author_reset_fixations_{source}").click().run()
-        at.text_input(key=f"author_dataset_name_{source}").set_value("My example").run(
-            timeout=60
-        )
-        at.button(key="save_authored_dataset").click().run(timeout=60)
+        at.text_input(key=editor_key(at, f"author_dataset_name_{source}")).set_value(
+            "My example"
+        ).run(timeout=60)
+        if source != AUTHOR_CHOICE:
+            stimulus = at.text_area(key=editor_key(at, "author_text"))
+            rtl = source == HEBREW_SAMPLE_CHOICE
+            assert at.checkbox(key=editor_key(at, "author_right_to_left")).value == rtl
+            assert stimulus.value == (
+                "החתול ישב\nעל השטיח." if rtl else "The cat sat\non the mat."
+            )
+            edited = stimulus.value + "!"
+            stimulus.set_value(edited)
+        next(b for b in at.button if b.label == "Save dataset").click().run(timeout=60)
         _clean(at)
         assert at.session_state["data_source_choice"] == "My example"
         saved = at.session_state["_datasets"]["My example"]
@@ -1104,6 +1174,19 @@ class TestAddDatasetMenu:
         assert saved["authoring"]
         assert at.selectbox(key="data_source_picker").value == "My example"
         assert not any(t.key == "author_text" for t in at.text_area)
+        if source == AUTHOR_CHOICE:
+            at.button(key="add_manual_dataset_btn").click().run(timeout=60)
+            name = at.text_input(key=editor_key(at, f"author_dataset_name_{source}"))
+            assert name.value == "My saved scanpath"
+            at.button(key="cancel_authoring").click().run(timeout=60)
+        else:
+            assert at.session_state["_manual_scanpath_drafts"][source][0] == edited
+            for _, line in saved["words"].groupby("line_idx"):
+                assert (
+                    line.x.is_monotonic_decreasing
+                    if source == HEBREW_SAMPLE_CHOICE
+                    else line.x.is_monotonic_increasing
+                )
         _rerun(at, view=VIEW_DATA)
         assert "My example" in _dataset_names(at)
 
@@ -1123,19 +1206,29 @@ class TestAddDatasetMenu:
         at.session_state["_author_editing"] = MANUAL_SAMPLE_CHOICE
         at.run(timeout=60)
         _clean(at)
-        assert at.text_area(key="author_text").value == "The cat sat\non the mat."
+        assert (
+            at.text_area(key=editor_key(at, "author_text")).value
+            == "The cat sat\non the mat."
+        )
         assert not any("Plot controls" in h.value for h in at.subheader)
         assert not any(s.label.startswith("Select trial") for s in at.selectbox)
-        at.text_area(key="author_text").set_value("An edited example.").run(timeout=60)
+        at.text_area(key=editor_key(at, "author_text")).set_value(
+            "An edited example."
+        ).run(timeout=60)
         _rerun(at, view=VIEW_DATA)
         at.button(key="create_manual_scanpath_btn").click().run(timeout=60)
         _clean(at)
-        assert at.text_area(key="author_text").value != "An edited example."
+        assert (
+            at.text_area(key=editor_key(at, "author_text")).value
+            != "An edited example."
+        )
         _rerun(at, view=VIEW_DATA)
         _clean(at)
         assert _dataset_names(at)
         assert "My scanpath" not in _dataset_names(at)
-        assert "Hand-drawn sample" in _dataset_names(at)
+        assert {"Hand-drawn sample (English)", "Hand-drawn sample (Hebrew)"} <= set(
+            _dataset_names(at)
+        )
         at.button(key="create_manual_scanpath_btn").click().run(timeout=60)
         _clean(at)
         assert at.session_state["main_nav"] == _VIEW_SCANPATH
@@ -1148,7 +1241,10 @@ class TestAddDatasetMenu:
         at.session_state["_author_editing"] = MANUAL_SAMPLE_CHOICE
         at.run(timeout=60)
         _clean(at)
-        assert at.text_area(key="author_text").value == "An edited example."
+        assert (
+            at.text_area(key=editor_key(at, "author_text")).value
+            == "An edited example."
+        )
 
     def test_manual_action_opens_the_editor_and_keeps_the_draft(self):
         at = _boot(synthetic=True)
@@ -1159,14 +1255,17 @@ class TestAddDatasetMenu:
         assert not any("Plot controls" in h.value for h in at.subheader)
         assert not any(s.label.startswith("Select trial") for s in at.selectbox)
         authored = at.session_state["_authored_events_frame"].copy()
-        at.text_area(key="author_text").set_value("A small manual trial.").run(
-            timeout=60
-        )
+        at.text_area(key=editor_key(at, "author_text")).set_value(
+            "A small manual trial."
+        ).run(timeout=60)
         _rerun(at, view="Corpus Analysis")
         at.selectbox(key="data_source_picker").select("Bundled demo").run(timeout=60)
         at.button(key="add_manual_dataset_btn").click().run(timeout=60)
         _clean(at)
-        assert at.text_area(key="author_text").value == "A small manual trial."
+        assert (
+            at.text_area(key=editor_key(at, "author_text")).value
+            == "A small manual trial."
+        )
         # Editing the text keeps the authored fixations rather than reseeding.
         kept = at.session_state["_authored_events_frame"]
         assert kept[["fixation_id", "x", "y"]].equals(
@@ -1217,7 +1316,7 @@ class TestAuthoringEditorFlow:
         at = AppTest.from_file(APP_SCRIPT)
         at.session_state["data_source_choice"] = AUTHOR_CHOICE
         at.run(timeout=60)
-        at.text_area(key="author_text").set_value(
+        at.text_area(key=editor_key(at, "author_text")).set_value(
             "Reading unfolds through several words."
         ).run()
         at.button(key=f"author_reset_fixations_{AUTHOR_CHOICE}").click().run()
@@ -1359,7 +1458,7 @@ class TestCrossDatasetCompareFlow:
     """
 
     def test_comparing_against_another_dataset_renders(self):
-        from scanpath_studio.compare_source import COMPARE_SOURCE_KEY
+        from scanpath_studio.data_source import COMPARE_SOURCE_KEY
 
         at = _boot()
         assert not at.exception, at.exception
@@ -1370,7 +1469,7 @@ class TestCrossDatasetCompareFlow:
 
         # The picker offers the other built-in sources; the active one is not
         # offered (that is what "This dataset" already means).
-        picker = at.selectbox(key=COMPARE_SOURCE_KEY)
+        picker = at.selectbox(key=editor_key(at, COMPARE_SOURCE_KEY))
         assert "This dataset" in picker.options
         assert SYNTHETIC_SOURCE in picker.options
         assert "Bundled demo" not in picker.options
@@ -1381,14 +1480,14 @@ class TestCrossDatasetCompareFlow:
         assert [e.value for e in at.error] == []
 
         # B now comes out of the synthetic corpus, whose single trial is `t1`.
-        compare = at.selectbox(key="single_compare_trial")
+        compare = at.selectbox(key=editor_key(at, "single_compare_trial"))
         assert compare.value is not None
         assert at.session_state["_share_selection"]["compare"]["source"] == (
             SYNTHETIC_SOURCE
         )
 
     def test_upload_named_this_dataset_selects_its_own_reading(self):
-        from scanpath_studio.compare_source import COMPARE_SOURCE_KEY
+        from scanpath_studio.data_source import COMPARE_SOURCE_KEY
         from scanpath_studio.synthetic import (
             make_synthetic_fixations,
             make_synthetic_words,
@@ -1405,7 +1504,7 @@ class TestCrossDatasetCompareFlow:
         }
         at.session_state["single_compare_toggle"] = True
         at.run(timeout=90)
-        picker = at.selectbox(key=COMPARE_SOURCE_KEY)
+        picker = at.selectbox(key=editor_key(at, COMPARE_SOURCE_KEY))
         assert {"Same dataset as A", "This dataset"} <= set(picker.options)
         picker.set_value("This dataset").run(timeout=90)
         _clean(at, "comparing with the similarly named upload:")
@@ -1416,8 +1515,8 @@ class TestCrossDatasetCompareFlow:
     @pytest.mark.parametrize("custom_labels", [False, True], ids=["default", "custom"])
     def test_renamed_datasets_in_the_plotted_legend(self, monkeypatch, custom_labels):
         from scanpath_studio import tabs
-        from scanpath_studio.compare_source import COMPARE_SOURCE_KEY
         from scanpath_studio.constants import DATASET_ALIASES_KEY, DEMO_CHOICE
+        from scanpath_studio.data_source import COMPARE_SOURCE_KEY
         from scanpath_studio.synthetic import (
             make_synthetic_fixations,
             make_synthetic_words,
@@ -1468,7 +1567,7 @@ class TestCrossDatasetCompareFlow:
         assert list(traces[b_label].x) == fixations["x"].tolist()
 
     def test_overlay_resolves_to_a_split_layout_without_losing_the_choice(self):
-        from scanpath_studio.compare_source import COMPARE_SOURCE_KEY
+        from scanpath_studio.data_source import COMPARE_SOURCE_KEY
 
         at = _boot()
         at.session_state["single_compare_toggle"] = True
@@ -1489,7 +1588,7 @@ class TestCrossDatasetCompareFlow:
         """The co-replay has no split layout and shows A alone, so its warning
         must not borrow the static figure's "shown side by side instead" (which
         the gate's reason does not carry)."""
-        from scanpath_studio.compare_source import COMPARE_SOURCE_KEY
+        from scanpath_studio.data_source import COMPARE_SOURCE_KEY
 
         at = _boot()
         at.session_state["single_compare_toggle"] = True
@@ -1503,13 +1602,16 @@ class TestCrossDatasetCompareFlow:
         assert warning.endswith("Only scanpath A is replayed.")
         assert "side by side" not in warning
         # And 🔗 Share's snippet reproduces what is drawn — A alone — rather than
-        # a co-animation (`trial_b=` / `--compare-with`) the app just refused.
+        # a co-animation (`trial_b=` / `--compare-participant`) the app just refused.
         state = at.session_state["_snippet_state"]
-        assert state.kind == "animation"
-        assert state.compare is None
+        from scanpath_studio import code_snippet
+
+        code = code_snippet.reproduction_code(code_snippet.SnippetSource(), state)
+        assert "--animate" in code.cli and "--compare-participant" not in code.cli
+        assert "sps.animate_scanpath(" in code.python and "trial_b=" not in code.python
 
     def test_bs_filters_do_not_disturb_the_main_pool(self):
-        from scanpath_studio.compare_source import COMPARE_SOURCE_KEY
+        from scanpath_studio.data_source import COMPARE_SOURCE_KEY
 
         at = _boot()
         at.session_state["single_compare_toggle"] = True
@@ -1528,9 +1630,9 @@ class TestCrossDatasetCompareFlow:
         main_filters = (
             at.session_state["_trial_filters"]
             if "_trial_filters" in at.session_state
-            else {}
+            else TrialFilters()
         )
-        assert main_filters.get("participants") is None
+        assert main_filters.select_params()[0] is None
 
 
 def test_raw_gaze_switch_left_on_can_be_turned_off_on_a_trial_without_samples():
@@ -1538,7 +1640,7 @@ def test_raw_gaze_switch_left_on_can_be_turned_off_on_a_trial_without_samples():
     at a trial with no samples of its own. It stays live there while the
     dataset has samples elsewhere, so the warning above the plot can be
     dismissed by switching it off."""
-    from scanpath_studio.data import infer_raw_gaze_schema, normalize_raw_gaze
+    from scanpath_studio.data import normalize
     from scanpath_studio.synthetic import (
         make_synthetic_fixations,
         make_synthetic_words,
@@ -1566,7 +1668,9 @@ def test_raw_gaze_switch_left_on_can_be_turned_off_on_a_trial_without_samples():
                 [fixations, fixations.assign(participant_id="reader2")],
                 ignore_index=True,
             ),
-            "raw_gaze": normalize_raw_gaze(samples, infer_raw_gaze_schema(samples)),
+            "raw_gaze": normalize(
+                TableKind.RAW_GAZE, samples, infer_raw_gaze_schema(samples)
+            ).frame,
             "filter_fields": [],
             "composite_trial_columns": [],
         }
@@ -1575,23 +1679,21 @@ def test_raw_gaze_switch_left_on_can_be_turned_off_on_a_trial_without_samples():
     at.run(timeout=60)
     at.session_state["single_participant_id"] = "synthetic"
     at.session_state["global_show_raw_gaze"] = True
-    at.toggle(key="single_animate").set_value(True).run(timeout=60)
+    at.toggle(key=editor_key(at, "single_animate")).set_value(True).run(timeout=60)
     _clean(at, "with Raw gaze on, animating:")
-    # The replay draws no raw gaze: the switch is greyed for the mode, and
-    # nothing is said to be missing.
-    assert at.toggle(key="global_show_raw_gaze").disabled
-    assert not any("No raw-gaze samples" in w.value for w in at.warning)
+    assert not at.toggle(key=editor_key(at, "global_show_raw_gaze")).disabled
+    assert any("No raw-gaze samples" in w.value for w in at.warning)
 
-    at.toggle(key="single_animate").set_value(False).run(timeout=60)
+    at.toggle(key=editor_key(at, "single_animate")).set_value(False).run(timeout=60)
     _clean(at, "with Raw gaze on:")
-    switch = at.toggle(key="global_show_raw_gaze")
+    switch = at.toggle(key=editor_key(at, "global_show_raw_gaze"))
     assert switch.value is True
     assert not switch.disabled
     assert any("No raw-gaze samples" in w.value for w in at.warning)
 
     switch.set_value(False).run(timeout=60)
     _clean(at, "after switching Raw gaze off:")
-    switch = at.toggle(key="global_show_raw_gaze")
+    switch = at.toggle(key=editor_key(at, "global_show_raw_gaze"))
     assert switch.value is False
     # Still live: the other reader's samples can be switched on from here.
     assert not switch.disabled
@@ -1601,7 +1703,7 @@ def test_raw_gaze_switch_left_on_can_be_turned_off_on_a_trial_without_samples():
     at.session_state["global_x_field"] = "@elapsed_seconds"
     switch.set_value(True).run(timeout=60)
     _clean(at, "with Raw gaze on, on time axes:")
-    switch = at.toggle(key="global_show_raw_gaze")
+    switch = at.toggle(key=editor_key(at, "global_show_raw_gaze"))
     assert switch.value is True
     assert not switch.disabled
 
@@ -1613,9 +1715,9 @@ def test_raw_gaze_switch_greys_in_a_dataset_without_samples():
     at.session_state["data_source_choice"] = SYNTHETIC_SOURCE
     at.run(timeout=60)
     at.session_state["global_show_raw_gaze"] = True
-    at.toggle(key="single_animate").set_value(False).run(timeout=60)
+    at.toggle(key=editor_key(at, "single_animate")).set_value(False).run(timeout=60)
     _clean(at, "with Raw gaze on:")
-    switch = at.toggle(key="global_show_raw_gaze")
+    switch = at.toggle(key=editor_key(at, "global_show_raw_gaze"))
     assert switch.disabled
     assert switch.help == "No raw gaze samples in the trials shown."
     assert not any("No raw-gaze samples" in w.value for w in at.warning)

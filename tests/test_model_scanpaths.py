@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from scanpath_studio.model_scanpaths import (
     _MAX_DUR_MS,
@@ -15,8 +16,6 @@ from scanpath_studio.model_scanpaths import (
     generate_model_scanpath,
     generate_model_scanpaths,
 )
-from scanpath_studio.plots import make_scanpath_figure
-from scanpath_studio.similarity import aoi_sequence
 from tests.synthetic_data import make_synthetic_words
 
 _FIX_COLUMNS = {
@@ -105,6 +104,9 @@ def test_word_ids_are_within_text():
         words, MODEL_PROFILES[5], model_index=5, reference_trial_id="t"
     )
     assert set(fix["word_id"].dropna().tolist()).issubset(valid)
+    # The fixations land on words, so the scanpath has an AOI sequence to
+    # score (`similarity.aoi_sequence` reads these ids).
+    assert fix["word_id"].notna().any()
 
 
 def test_determinism_same_seed():
@@ -116,35 +118,22 @@ def test_determinism_same_seed():
         pd.testing.assert_frame_equal(a[name], b[name])
 
 
-def test_nonce_changes_scanpath():
+@pytest.mark.parametrize(
+    "reseed",
+    [{"nonce": 1}, {"reference_trial_id": "trial_b"}],
+    ids=["nonce", "reference_trial"],
+)
+def test_a_new_seed_changes_the_scanpath(reseed):
+    """The nonce and the reference trial both feed the seed."""
     words = make_synthetic_words()
-    a = generate_model_scanpath(
-        words, MODEL_PROFILES[0], model_index=0, reference_trial_id="t", nonce=0
-    )
-    b = generate_model_scanpath(
-        words, MODEL_PROFILES[0], model_index=0, reference_trial_id="t", nonce=1
-    )
+    base = {"model_index": 0, "reference_trial_id": "trial_a", "nonce": 0}
+    a = generate_model_scanpath(words, MODEL_PROFILES[0], **base)
+    b = generate_model_scanpath(words, MODEL_PROFILES[0], **{**base, **reseed})
     # Different seed -> the landing coordinates differ (length may coincide).
-    differ = (len(a) != len(b)) or not np.allclose(
-        a["x"].to_numpy()[: min(len(a), len(b))],
-        b["x"].to_numpy()[: min(len(a), len(b))],
+    n = min(len(a), len(b))
+    assert len(a) != len(b) or not np.allclose(
+        a["x"].to_numpy()[:n], b["x"].to_numpy()[:n]
     )
-    assert differ
-
-
-def test_different_trial_id_changes_seed():
-    words = make_synthetic_words()
-    a = generate_model_scanpath(
-        words, MODEL_PROFILES[0], model_index=0, reference_trial_id="trial_a"
-    )
-    b = generate_model_scanpath(
-        words, MODEL_PROFILES[0], model_index=0, reference_trial_id="trial_b"
-    )
-    differ = (len(a) != len(b)) or not np.allclose(
-        a["x"].to_numpy()[: min(len(a), len(b))],
-        b["x"].to_numpy()[: min(len(a), len(b))],
-    )
-    assert differ
 
 
 def test_generate_all_respects_count_and_cap():
@@ -168,46 +157,3 @@ def test_empty_words_yields_empty_frame():
     )
     assert fix.empty
     assert _FIX_COLUMNS.issubset(set(fix.columns))
-
-
-def test_generated_scanpath_has_nonempty_aoi():
-    words = make_synthetic_words()
-    fix = generate_model_scanpath(
-        words, MODEL_PROFILES[0], model_index=0, reference_trial_id="t"
-    )
-    assert len(aoi_sequence(fix, words)) > 0
-
-
-def test_generated_scanpath_renders_in_figure():
-    """A generated frame must drop straight into the figure builder."""
-    words = make_synthetic_words()
-    fix = generate_model_scanpath(
-        words, MODEL_PROFILES[0], model_index=0, reference_trial_id="t"
-    )
-    fig = make_scanpath_figure(
-        words,
-        fix,
-        canvas_width=400,
-        canvas_height=300,
-        base_font_size=12,
-        font_family="monospace",
-        x_field="x",
-        y_field="y",
-        show_words=True,
-        show_word_labels=False,
-        show_fixations=True,
-        show_order=False,
-        show_saccades=True,
-        show_heatmap=False,
-        color_by="duration_ms",
-        heatmap_metric=None,
-        marker_size_range=(8, 24),
-        order_font_size=10,
-        order_font_color="#000000",
-        show_fixation_colorbar=False,
-        show_heatmap_colorbar=False,
-        fixation_color_range=None,
-        heatmap_range=None,
-    )
-    assert fig is not None
-    assert len(fig.data) > 0

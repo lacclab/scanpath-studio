@@ -1,0 +1,149 @@
+"""The data panel beside the Scanpath figure and its link to the figure."""
+
+from __future__ import annotations
+
+import math
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from scanpath_studio import data_panel
+from scanpath_studio.session_keys import SINGLE_DATA_PANEL
+
+streamlit_testing = pytest.importorskip("streamlit.testing.v1")
+AppTest = streamlit_testing.AppTest
+
+APP = Path(__file__).resolve().parents[1] / "streamlit_app.py"
+
+
+def _words() -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "word_id": [1, 2, 3],
+            "text": ["the", "cat", "the"],
+            "line_idx": [1, 1, 1],
+            "x": [10.0, 60.0, 110.0],
+            "y": [20.0, 20.0, 20.0],
+            "width": [50.0, 50.0, float("nan")],
+            "height": [30.0, 30.0, 30.0],
+        }
+    )
+
+
+def _fixations() -> pd.DataFrame:
+    # Out of reading order on purpose: the table lists them by onset.
+    return pd.DataFrame(
+        {
+            "order_in_trial": [2, 1, 3],
+            "timestamp_ms": [1300.0, 1000.0, 1600.0],
+            "duration_ms": [250.0, 200.0, 180.0],
+            "x": [70.25, 20.0, 400.0],
+            "y": [30.0, 31.0, 30.0],
+            "word_id": [2, 1, float("nan")],
+        }
+    )
+
+
+def test_fixations_are_listed_in_reading_order_with_their_words():
+    table = data_panel.fixation_table(_fixations(), _words())
+    assert list(table["#"]) == [1, 2, 3]
+    assert list(table["Onset (ms)"]) == [0.0, 300.0, 600.0]
+    assert list(table["Word"][:2]) == ["the", "cat"]
+    assert pd.isna(table["Word"][2])
+    assert table["X"][1] == pytest.approx(70.2, abs=0.05)
+
+
+def test_the_word_id_is_shown_as_the_data_spells_it():
+    words = _words().assign(word_key=["w1", "w2", "w3"])
+    table = data_panel.fixation_table(_fixations(), words)
+    assert list(table["Word ID"][:2]) == ["w1", "w2"]
+    assert list(data_panel.aoi_table(words)["Word ID"]) == ["w1", "w2", "w3"]
+
+
+def test_each_word_box_is_its_own_row_even_when_the_word_repeats():
+    table = data_panel.aoi_table(_words())
+    assert list(table["Word"]) == ["the", "cat", "the"]
+    boxes = data_panel.aoi_boxes(_words())
+    assert boxes[0] == [10.0, 20.0, 60.0, 50.0]
+    assert boxes[1] == [60.0, 20.0, 110.0, 50.0]
+    # A box missing an edge can't be found in the figure.
+    assert boxes[2] is None
+
+
+def test_empty_readings_give_empty_tables():
+    assert data_panel.fixation_table(pd.DataFrame(), _words()).empty
+    assert data_panel.aoi_table(pd.DataFrame()).empty
+    assert data_panel.aoi_boxes(pd.DataFrame()) == []
+
+
+def test_the_detail_line_reads_the_selected_row():
+    fix = data_panel.fixation_table(_fixations(), _words())
+    line = data_panel._detail(data_panel.PANEL_FIXATIONS, fix, 1)
+    assert line.startswith("**Fixation 2**")
+    assert "onset 300 ms" in line and "250 ms" in line and "“cat”" in line
+    aois = data_panel.aoi_table(_words())
+    assert "“cat”" in data_panel._detail(data_panel.PANEL_AOIS, aois, 1)
+    assert "word box" in data_panel._detail(data_panel.PANEL_AOIS, aois, None)
+
+
+def _run_with_panel(table: str) -> AppTest:
+    at = AppTest.from_file(str(APP), default_timeout=90)
+    at.session_state["data_source_choice"] = "Synthetic test trial"
+    at.session_state["tour_seen"] = True
+    at.query_params["data_panel"] = table
+    at.run()
+    assert not at.exception, at.exception
+    return at
+
+
+@pytest.mark.timeout(240)
+def test_a_link_opens_the_panel_and_a_figure_click_selects_its_row():
+    at = _run_with_panel("fixations")
+    assert at.session_state[SINGLE_DATA_PANEL] == data_panel.PANEL_FIXATIONS
+    frames = [df for df in at.dataframe if "Onset (ms)" in df.value.columns]
+    assert frames, "the fixation table is drawn"
+    n = len(frames[0].value)
+    assert n > 2
+
+    # The selection a click in the figure leaves (`test_a_figure_click_*`).
+    at.session_state[data_panel.TABLE_KEYS[data_panel.PANEL_FIXATIONS]] = {
+        "selection": {"rows": [2], "columns": [], "cells": []}
+    }
+    at.run()
+    assert not at.exception, at.exception
+    third = frames[0].value["#"].iloc[2]
+    assert any(m.value.startswith(f"**Fixation {third}**") for m in at.markdown)
+
+
+def test_a_figure_click_selects_its_row_and_scrolls_to_it(monkeypatch):
+    """`on_pick_change`: the component reports the row a click landed on."""
+    state: dict = {
+        data_panel.LINK_COMPONENT_KEY: {"pick": {"table": "AOIs", "row": 4, "nonce": 1}}
+    }
+    monkeypatch.setattr(data_panel.st, "session_state", state)
+    data_panel._on_pick()
+    assert state[data_panel.TABLE_KEYS["AOIs"]]["selection"]["rows"] == [4]
+    assert state[data_panel._SCROLL_KEY] is True
+    # A malformed report changes nothing.
+    state[data_panel.LINK_COMPONENT_KEY] = {"pick": {"table": "Saccades", "row": 1}}
+    data_panel._on_pick()
+    assert state[data_panel.TABLE_KEYS["AOIs"]]["selection"]["rows"] == [4]
+
+
+@pytest.mark.timeout(240)
+def test_the_toggle_closes_and_reopens_the_last_table():
+    at = _run_with_panel("aois")
+    assert any("Left" in df.value.columns for df in at.dataframe)
+    toggle = at.button(key="data_panel_toggle")
+    toggle.click().run()
+    assert at.session_state[SINGLE_DATA_PANEL] == data_panel.PANEL_OFF
+    assert not any("Left" in df.value.columns for df in at.dataframe)
+    at.button(key="data_panel_toggle").click().run()
+    assert at.session_state[SINGLE_DATA_PANEL] == data_panel.PANEL_AOIS
+
+
+def test_onsets_are_rounded_not_truncated():
+    fix = _fixations().assign(timestamp_ms=[1300.06, 1000.0, 1600.0])
+    table = data_panel.fixation_table(fix, _words())
+    assert math.isclose(table["Onset (ms)"][1], 300.1)

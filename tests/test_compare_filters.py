@@ -16,7 +16,7 @@ import pytest
 
 from scanpath_studio import api, cli
 from scanpath_studio.plots import FigureSettings, make_comparison_figure
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_key, editor_owners, widget_named
 
 
 def _words(participant: str, trial: str) -> pd.DataFrame:
@@ -119,6 +119,26 @@ class TestTheBuilder:
         assert _saccade_points(fig, "A") == 6
         assert _saccade_points(fig, "B") == 2
 
+    @pytest.mark.parametrize("layout", ["overlay", "side_by_side", "stacked"])
+    @pytest.mark.parametrize("hidden", ["A", "B"])
+    def test_an_empty_class_filter_hides_only_one_readings_lines_and_arrows(
+        self, layout, hidden
+    ):
+        visible = "B" if hidden == "A" else "A"
+        fig = _figure(
+            layout=layout,
+            saccade_classes=[] if hidden == "A" else ["regression"],
+            style_b={"saccade_classes": [] if hidden == "B" else ["regression"]},
+            show_saccade_arrows=True,
+        )
+        saccades = [t for t in fig.data if t.meta == "saccades"]
+        assert {(t.legendgroup, t.mode) for t in saccades} == {
+            (visible, "lines"),
+            (visible, "markers"),
+        }
+        assert _saccade_points(fig, visible) == 2
+        assert len(next(t for t in saccades if t.mode == "markers").x) == 1
+
     def test_highlight_overlays_the_flagged_fixation(self):
         fig = _figure(
             style_b={
@@ -174,8 +194,10 @@ class TestTheCli:
                 "l37_273",
                 "-t",
                 "l37_273_2_1_1_Ele",
-                "--compare-with",
-                "l37_273:l37_273_2_1_3_Adv",
+                "--compare-participant",
+                "l37_273",
+                "--compare-trial",
+                "l37_273_2_1_3_Adv",
                 "--compare-fixation-flag",
                 "short=hide,threshold_ms=90",
                 "--compare-saccade-classes",
@@ -192,7 +214,7 @@ class TestTheCli:
         assert "fixation_flags" not in seen  # A is left alone
 
     def test_the_compare_flags_need_a_comparison(self, tmp_path):
-        with pytest.raises(SystemExit, match="--compare-with"):
+        with pytest.raises(SystemExit, match="--compare-participant"):
             cli.main(
                 [
                     "render",
@@ -225,25 +247,85 @@ class TestTheRail:
     def test_b_has_its_own_filter_block_and_as_is_live(self):
         at = _boot_compare()
         keys = {w.key for w in at.selectbox} | {w.key for w in at.multiselect}
-        assert {"cmp1_fixclass_short_mode", "cmp1_saccade_classes"} <= keys
-        # B's window slider: drawn under a per-trial widget key; the window
-        # itself stays `single_compare_fix_range` (the slider's own docstring).
-        assert any(
-            str(s.key).startswith("_single_compare_fix_range__w") for s in at.slider
+        assert {
+            editor_key(at, "cmp1_fixclass_short_mode"),
+            editor_key(at, "cmp1_saccade_classes"),
+        } <= keys
+        assert (
+            widget_named(at.slider, "B fixation index range").value
+            == at.session_state["single_compare_fix_range"]
         )
         # A's flags are live in Compare, not greyed out.
-        assert not at.selectbox(key="global_fixclass_short_mode").disabled
-        assert not at.multiselect(key="global_saccade_classes").disabled
+        assert not at.selectbox(
+            key=editor_key(at, "global_fixclass_short_mode")
+        ).disabled
+        types = at.multiselect(key=editor_key(at, "global_saccade_classes"))
+        assert not types.disabled
+        assert list(types.proto.default) == list(range(len(types.options)))
 
     def test_bs_filters_reach_bs_style(self):
         at = _boot_compare()
-        at.selectbox(key="cmp1_fixclass_short_mode").set_value("Hide")
-        at.multiselect(key="cmp1_saccade_classes").set_value(["regression"])
+        at.selectbox(key=editor_key(at, "cmp1_fixclass_short_mode")).set_value("Hide")
+        at.multiselect(key=editor_key(at, "cmp1_saccade_classes")).set_value(
+            ["regression"]
+        )
         at.run(timeout=90)
         assert not at.exception, at.exception
         assert at.session_state["cmp1_fixclass_short_mode"] == "Hide"
         # A's own filter is untouched by B's.
         assert at.session_state["global_fixclass_short_mode"] == "Off"
+
+
+def test_replay_styles_follow_bs_window_while_the_window_stays_editable():
+    from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
+    from scanpath_studio.figure_mode import Mode
+    from scanpath_studio.synthetic import make_synthetic_fixations, make_synthetic_words
+
+    words = make_synthetic_words().assign(participant_id="A", trial_id="a")
+    fix = make_synthetic_fixations().assign(participant_id="A", trial_id="a")
+    other = fix.assign(
+        participant_id="B", trial_id="b", order_in_trial=10 * fix.order_in_trial
+    )
+    at = streamlit_testing.AppTest.from_file(APP_SCRIPT, default_timeout=90)
+    at.session_state["plot_menu_fix"] = True
+    at.session_state["_datasets"] = {
+        "Sparse": {
+            "words": pd.concat(
+                [words, words.assign(participant_id="B", trial_id="b")],
+                ignore_index=True,
+            ),
+            "fixations": pd.concat([fix, other], ignore_index=True),
+            "raw_gaze": pd.DataFrame(),
+        }
+    }
+    at.session_state["plot_menu_legends"] = True
+    at.session_state["data_source_choice"] = "Sparse"
+    at.session_state["single_compare_toggle"] = True
+    at.session_state["single_animate"] = True
+    at.run()
+    assert at.session_state[SNIPPET_STATE_KEY].mode is Mode.CO_REPLAY
+
+    for lo, hi, expected in ((12, 15, Mode.REPLAY), (10, 20, Mode.CO_REPLAY)):
+        window = widget_named(at.slider, "B fixation index range")
+        window.set_range(lo, hi).run()
+        assert not at.exception, at.exception
+        request = at.session_state[SNIPPET_STATE_KEY]
+        assert request.mode is expected
+        assert (
+            "fixation subset" in (request.settings.get("illustration_reasons") or [])
+        ) == expected.compares
+        assert (
+            any(
+                "index range contains no fixations" in note.value for note in at.warning
+            )
+            != expected.compares
+        )
+        assert at.session_state["single_compare_toggle"]
+        owners = editor_owners(at)
+        sliders = {owners.get(s.key, s.key) for s in at.slider}
+        assert ("cmp1_marker_size_range" in sliders) == expected.compares
+        assert ("global_marker_size_range" in sliders) != expected.compares
+        assert any(w.label == "Compare (A/B)" for w in at.checkbox) == expected.compares
 
 
 class TestTheShareLink:
@@ -253,12 +335,12 @@ class TestTheShareLink:
         at = streamlit_testing.AppTest.from_function(_share_app)
         at.session_state["_user_set"] = False
         at.run(timeout=30)
-        assert "cmp_b_fix_range" not in parse_qs(at.session_state["_query"])
+        assert "fix_index_range_b" not in parse_qs(at.session_state["_query"])
 
         at = streamlit_testing.AppTest.from_function(_share_app)
         at.session_state["_user_set"] = True
         at.run(timeout=30)
-        assert parse_qs(at.session_state["_query"])["cmp_b_fix_range"] == ["2,5"]
+        assert parse_qs(at.session_state["_query"])["fix_index_range_b"] == ["2,5"]
 
 
 def _share_app():

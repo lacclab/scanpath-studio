@@ -26,7 +26,7 @@ import pytest
 
 import scanpath_studio
 from scanpath_studio import aggregation, api, cli, plots
-from scanpath_studio.export import ExportOptions, bulk_export
+from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
 from scanpath_studio.synthetic import make_multipart_synthetic_data
 
 SAMPLE = Path(scanpath_studio.__file__).parent / "sample_data"
@@ -119,6 +119,36 @@ def _raw_gaze_only() -> Shape:
         raw_gaze,
         readings={(str(p), str(t)): 0 for p, t in pairs},
         figures=2,
+    )
+
+
+def _mixed() -> Shape:
+    """The standard shape plus a reading its fixations lack: a third reading
+    with words and samples alone, listed last and drawn without a scanpath."""
+    words = _paragraph_screen("ia")
+    fixations = _paragraph_screen("fixations")
+    raw_gaze = _paragraph_screen("raw_gaze")
+    reader = fixations["participant_id"].iloc[0]
+    trials = fixations.loc[fixations["participant_id"] == reader, _READING[1]]
+    kept = trials.drop_duplicates().iloc[:3].tolist()
+
+    def three(frame: pd.DataFrame) -> pd.DataFrame:
+        mask = (frame["participant_id"] == reader) & frame[_READING[1]].isin(kept)
+        return frame[mask].reset_index(drop=True)
+
+    fixations = three(fixations)
+    fixations = fixations[fixations[_READING[1]] != kept[2]].reset_index(drop=True)
+    counts = fixations.groupby(_READING).size()
+    readings = {(str(p), str(t)): int(n) for (p, t), n in counts.items()}
+    readings[(str(reader), str(kept[2]))] = 0
+    return Shape(
+        three(words),
+        fixations,
+        three(raw_gaze),
+        readings=readings,
+        figures=3,
+        dwell="IA_DWELL_TIME",
+        reading_columns=tuple(_READING),
     )
 
 
@@ -236,12 +266,34 @@ def _composite_trial_id() -> Shape:
     )
 
 
+def _no_durations() -> Shape:
+    """A predicted scanpath: positions and an order, no fixation durations.
+    Every fixation draws, and the reader's dwell comes from the Words table."""
+    standard = _standard()
+    fixations = standard.fixations.drop(
+        columns=[c for c in standard.fixations if "DURATION" in c.upper()]
+    )
+    fixations = fixations[
+        [*_READING, "CURRENT_FIX_INDEX", "CURRENT_FIX_X", "CURRENT_FIX_Y"]
+    ]
+    return Shape(
+        standard.words,
+        fixations,
+        readings=standard.readings,
+        figures=2,
+        dwell="IA_DWELL_TIME",
+        reading_columns=tuple(_READING),
+    )
+
+
 SHAPES = {
     "standard": _standard,
     "raw gaze only": _raw_gaze_only,
+    "mixed": _mixed,
     "multipart": _multipart,
     "text word ids": _text_word_ids,
     "composite trial id": _composite_trial_id,
+    "no durations": _no_durations,
 }
 
 
@@ -287,7 +339,11 @@ def _static(shape: Shape, tmp_path: Path) -> None:
 def _replay(shape: Shape, tmp_path: Path) -> None:
     words, fixations, raw_gaze = shape.load()
     reading = _pool(words, fixations, raw_gaze)[0]
-    fig = api.animate_scanpath(words, fixations, *reading)
+    fig = api.animate_scanpath(words, fixations, *reading, raw_gaze=raw_gaze)
+    if not shape.readings[reading]:
+        assert any(trace.name == "Raw gaze" for trace in fig.data)
+        assert fig.frames
+        return
     # The last frame shows every fixation of the replay, as its first trace.
     assert len(fig.frames[-1].data[0].x) == shape.readings[reading]
 
@@ -297,7 +353,9 @@ def _compare(shape: Shape, tmp_path: Path) -> None:
     pool = _pool(words, fixations, raw_gaze)
     a, b = pool[0], pool[-1]
     fig = api.compare_scanpaths(words, fixations, a, b, raw_gaze=raw_gaze)
-    assert _drawn_fixations(fig) == [shape.readings[a], shape.readings[b]]
+    # A reading with no fixations draws no scanpath, and is still compared.
+    expected = [shape.readings[r] for r in (a, b) if shape.readings[r]]
+    assert _drawn_fixations(fig) == expected
 
 
 def _render(shape: Shape, tmp_path: Path, *extra: str) -> None:
@@ -338,25 +396,29 @@ def _render_replay(shape: Shape, tmp_path: Path) -> None:
 
 def _render_compare(shape: Shape, tmp_path: Path) -> None:
     participant, trial = _pool(*shape.load())[-1]
-    _render(shape, tmp_path, "--compare-with", f"{participant}:{trial}")
+    _render(
+        shape, tmp_path, "--compare-participant", participant, "--compare-trial", trial
+    )
 
 
 def _export(shape: Shape, tmp_path: Path) -> None:
     words, fixations, raw_gaze = shape.load()
     combos = api.list_trials(words, fixations, raw_gaze=raw_gaze)
     payload, progress = bulk_export(
-        combos,
-        words if words is not None else pd.DataFrame(),
-        fixations if fixations is not None else pd.DataFrame(),
-        raw_gaze=raw_gaze,
-        canvas_width=1200,
-        canvas_height=800,
-        base_font_size=16,
-        font_family="Arial",
-        x_field="x",
-        y_field="y",
-        settings={},
-        options=ExportOptions(
+        ExportRequest(
+            combos,
+            words if words is not None else pd.DataFrame(),
+            fixations if fixations is not None else pd.DataFrame(),
+            raw_gaze=raw_gaze,
+            canvas_width=1200,
+            canvas_height=800,
+            base_font_size=16,
+            font_family="Arial",
+            x_field="x",
+            y_field="y",
+            settings={},
+        ),
+        ExportOptions(
             include_png=False,
             include_svg=False,
             include_html=True,
@@ -426,17 +488,9 @@ SURFACES = {
 
 #: The cells that are not meant to work: what the refusal must say, and why.
 UNSUPPORTED: dict[tuple[str, str], tuple[str, str]] = {
-    ("raw gaze only", "replay"): (
-        "no fixations to replay",
-        "a replay plays fixations, and nothing derives fixations from samples",
-    ),
     ("raw gaze only", "compare"): (
         "compares two readings' fixations",
         "a comparison draws two readings' fixations, which raw gaze alone lacks",
-    ),
-    ("raw gaze only", "render replay"): (
-        "fixation",
-        "a replay plays fixations, and nothing derives fixations from samples",
     ),
     ("raw gaze only", "render compare"): (
         "fixation",

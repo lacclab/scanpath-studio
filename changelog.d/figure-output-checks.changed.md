@@ -1,0 +1,1 @@
+`save_figure` and `render` refuse a size option that doesn't fit the output file in the same words, each naming the option as it spells it; `scale=2` given with a publication or panel-proof output, which passed as the default before, is now refused like any other scale, and so is a scale given beside a PNG's print width, which it used to ignore.

@@ -17,8 +17,9 @@ import argparse
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, constants, controls, feedback, tabs
-from tests.conftest import APP_SCRIPT, SUBTAB_KEY, pin_view
+from scanpath_studio import api, constants, controls, corpus_navigation, feedback, tabs
+from scanpath_studio.session_keys import CorpusSection
+from tests.conftest import APP_SCRIPT, SUBTAB_KEY, editor_key, pin_view
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -57,9 +58,9 @@ class TestTheRenderContractResolvesToOff:
         import streamlit as st
 
         st.session_state.clear()
-        st.session_state["global_align_algorithm"] = "warp"
-        st.session_state["global_align_connectors"] = True
-        settings = controls.viz_settings_from_state(pd.DataFrame(), 14)
+        st.session_state["global_drift_correction"] = "warp"
+        st.session_state["global_drift_connectors"] = True
+        settings = controls.viz_settings_from_state(pd.DataFrame())
         # Resolved once, here, rather than each consumer gating separately —
         # which is what makes a link naming it degrade silently and consistently.
         assert settings["align_algorithm"] == "Off"
@@ -103,7 +104,11 @@ class TestTheHeadlessSurfacesRefuseRatherThanIgnore:
             participant="p1",
             trial="t1",
         )
-        assert fig is not None
+        # The fixations plot where they were recorded, with no drift connectors.
+        fixations = next(t for t in fig.data if t.name == "Fixations")
+        assert list(fixations.x) == list(normalized_fixations_df["x"])
+        assert list(fixations.y) == list(normalized_fixations_df["y"])
+        assert not [t for t in fig.data if "connector" in str(t.name).lower()]
 
     def test_alignment_sensitivity_raises(
         self, normalized_words_df, normalized_fixations_df
@@ -151,8 +156,8 @@ class TestTheDeepLinkIsIgnoredSilently:
         # Silently — no "unavailable in this build" warning.
         state = at.session_state
         assert (
-            "global_align_algorithm" not in state
-            or state["global_align_algorithm"] == "Off"
+            "global_drift_correction" not in state
+            or state["global_drift_correction"] == "Off"
         )
         assert not [w for w in at.warning if "align" in str(w.value).lower()]
 
@@ -170,8 +175,11 @@ class TestTheUiSurfacesAreAbsent:
 
     def test_there_is_no_drift_correction_control(self):
         at = AppTest.from_file(APP_SCRIPT)
+        at.session_state["plot_menu_fix"] = True
         at.run(timeout=90)
-        assert not [s for s in at.selectbox if s.key == "global_align_algorithm"]
+        assert not at.exception, at.exception
+        assert any(s.label == "Color fixations by" for s in at.selectbox)
+        assert not [s for s in at.selectbox if s.label == "Drift correction"]
 
     def test_the_comparisons_panel_keeps_the_grid_but_drops_the_scoring(self):
         at = AppTest.from_file(APP_SCRIPT)
@@ -211,8 +219,8 @@ class TestTheExportManifestDoesNotAdvertiseIt:
         config = _plot_config_dict(
             "p1", "t1", 100, 100, "x", "y", {"align_algorithm": "warp"}
         )
-        assert "drift_correction" not in config["coloring"]
-        assert "drift_connectors" not in config["coloring"]
+        assert "drift_correction" not in config["settings"]
+        assert "drift_connectors" not in config["settings"]
 
     def test_they_are_present_with_the_flag_on(self, monkeypatch):
         monkeypatch.setenv(constants.EXPERIMENTAL_ENV_VAR, "1")
@@ -221,7 +229,7 @@ class TestTheExportManifestDoesNotAdvertiseIt:
         config = _plot_config_dict(
             "p1", "t1", 100, 100, "x", "y", {"align_algorithm": "warp"}
         )
-        assert config["coloring"]["drift_correction"] == "warp"
+        assert config["settings"]["drift_correction"] == "warp"
 
 
 def test_the_modules_themselves_are_untouched():
@@ -368,10 +376,17 @@ class TestDerivedAnalysisTablesGate:
 
     def test_the_stimuli_table_shows_each_version_readers_saw(self, monkeypatch):
         from scanpath_studio import constants
-        from tests.conftest import pin_data_view
+        from tests.conftest import DEMO_TEXT, pin_data_view
 
         monkeypatch.setenv(constants.EXPERIMENTAL_ENV_VAR, "1")
         at = AppTest.from_file(APP_SCRIPT)
+        at.run(timeout=60)
+        # Narrowed to a text whose Feedback differs by reader. The seven
+        # derived tables are built from the Scanpath pool, so this builds them
+        # for its two readings rather than all 24 of the demo — the same
+        # builders, at a twelfth of the cost.
+        at.multiselect(key=editor_key(at, "filter_text_id")).set_value([DEMO_TEXT])
+        at.run(timeout=60)
         at.session_state["data_inspection_panel"] = "Tables"
         at.session_state["data_derived_tables"] = True
         pin_data_view(at)
@@ -386,8 +401,9 @@ class TestDerivedAnalysisTablesGate:
         ]
         assert len(stimuli) == 1, [list(f.value.columns) for f in at.dataframe]
         stimuli = stimuli[0]
+        assert list(stimuli["Text ID"]) == [DEMO_TEXT]
         # The bundled demo's two readers saw their own Answers and Feedback.
-        row = stimuli.set_index("Text ID").loc["2_1_3_Adv"]
+        row = stimuli.set_index("Text ID").loc[DEMO_TEXT]
         assert "[Feedback · seen by l37_273] INCORRECT" in row["Text"]
         assert "[Feedback · seen by l7_183] CORRECT" in row["Text"]
         assert tabs.STIMULUS_VERSIONS_NOTE in [c.value for c in at.caption]
@@ -399,17 +415,16 @@ class TestPerSentenceGate:
 
     def test_it_is_hidden_by_default(self):
         assert not constants.sentence_analysis_enabled()
-        assert "Per sentence" not in tabs.corpus_subtabs()
-        assert tabs.corpus_subtabs() == (
-            "Overview",
-            "Per text",
-            "Per participant",
-            "Groups",
-        )
+        assert corpus_navigation.destinations() == ["Texts", "Participants", "Groups"]
 
     def test_the_experimental_flag_brings_it_back(self, monkeypatch):
         monkeypatch.setenv("SCANPATH_EXPERIMENTAL", "1")
-        assert tabs.corpus_subtabs() == tabs.CORPUS_SUBTABS
+        assert corpus_navigation.destinations() == [
+            "Texts",
+            "Participants",
+            "Groups",
+            "Sentences",
+        ]
 
     def test_the_corpus_view_draws_the_public_subtabs_and_no_sentence_table(
         self, monkeypatch
@@ -417,18 +432,31 @@ class TestPerSentenceGate:
         from streamlit.testing.v1 import AppTest
 
         calls = []
-        monkeypatch.setattr(
-            tabs, "_render_per_sentence_tab", lambda *a, **k: calls.append(1)
+        monkeypatch.setitem(
+            tabs._SECTION_VIEWS,
+            CorpusSection.PER_SENTENCE,
+            lambda *a, **k: calls.append(1),
         )
         at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
         pin_view(at, "Corpus Analysis")
         at.session_state["corpus_subtab"] = "Per sentence"
         at.run()
         assert not at.exception, at.exception
-        destination = at.segmented_control(key="corpus_destination")
+        destination = at.segmented_control(key=editor_key(at, "corpus_destination"))
         assert destination.options == ["Texts", "Participants", "Groups"]
         assert destination.value == "Texts"
         assert calls == []
+
+
+#: The Corpus Analysis views built on numbers the app works out from the
+#: fixations: reading speed, regression rate, landing positions, the summary
+#: tables.
+_COMPUTED_VIEWS = {
+    "Reading summary",
+    "Progressive vs regressive",
+    "Landing-position curve",
+    "Participant summary table",
+}
 
 
 class TestComputedMeasuresGate:
@@ -451,6 +479,22 @@ class TestComputedMeasuresGate:
     ):
         with pytest.raises(ValueError, match=constants.EXPERIMENTAL_ENV_VAR):
             getattr(api, name)(normalized_words_df, normalized_fixations_df)
+
+    def test_the_api_bundle_refuses_the_computed_measures(self, tmp_path):
+        words, fixations = api.load_sample_data()
+        options = api.ExportOptions(include_analysis_family=True)
+        with pytest.raises(ValueError, match=constants.EXPERIMENTAL_ENV_VAR):
+            api.export_bundle(words, fixations, tmp_path / "b.zip", options=options)
+        assert list(tmp_path.iterdir()) == []
+
+    def test_the_cli_bundle_does_not_offer_the_computed_measures(self, tmp_path):
+        from scanpath_studio import cli
+
+        with pytest.raises(SystemExit, match="unknown computed-measures"):
+            cli.main(
+                ["export", "--sample", "-o", str(tmp_path / "b.zip")]
+                + ["--tables", "computed-measures"]
+            )
 
     def test_the_flag_brings_the_api_back(
         self, monkeypatch, normalized_words_df, normalized_fixations_df
@@ -486,7 +530,7 @@ class TestComputedMeasuresGate:
         at.session_state[SUBTAB_KEY] = tabs.SUBTAB_EXPORT
         at.run()
         assert not at.exception, at.exception
-        offered = at.pills(key="bulk_export_tabular").options
+        offered = at.pills(key=editor_key(at, "bulk_export_tabular")).options
         assert "Word measures" in offered
         assert ("Computed measures" in offered) is enabled
 
@@ -502,9 +546,23 @@ class TestComputedMeasuresGate:
             at.session_state["groups_compare"] = False
         at.run(timeout=60)
         assert not at.exception, at.exception
-        views = set(at.selectbox(key=view_key).options)
+        views = set(at.selectbox(key=editor_key(at, view_key)).options)
         assert views, "no views offered"
-        assert not views & tabs._COMPUTED_READER_VIEWS
+        assert not views & _COMPUTED_VIEWS
+
+    def test_the_registries_flag_the_computed_views(self):
+        flagged = {
+            view.name
+            for views in (
+                tabs._TEXT_VIEWS,
+                tabs._READER_VIEWS,
+                tabs._GROUP_VIEWS,
+                tabs._GROUPS_VIEWS,
+            )
+            for view in views
+            if view.computed
+        }
+        assert flagged == _COMPUTED_VIEWS
 
     def test_a_session_on_a_hidden_view_falls_back(self):
         at = AppTest.from_file(APP_SCRIPT)
@@ -513,7 +571,10 @@ class TestComputedMeasuresGate:
         at.session_state["prdr_view"] = "Reading summary"
         at.run(timeout=60)
         assert not at.exception, at.exception
-        assert at.selectbox(key="prdr_view").value == "Distribution vs cohort"
+        assert (
+            at.selectbox(key=editor_key(at, "prdr_view")).value
+            == "Distribution vs cohort"
+        )
 
     def test_fixation_duration_over_time_opens_on_a_fixation_measure(self):
         at = AppTest.from_file(APP_SCRIPT)
@@ -522,7 +583,7 @@ class TestComputedMeasuresGate:
         at.session_state["prdr_view"] = "Fixation duration over time"
         at.run(timeout=60)
         assert not at.exception, at.exception
-        picker = at.selectbox(key="prdr9_measure")
+        picker = at.selectbox(key=editor_key(at, "prdr9_measure"))
         assert all(
             "fixation" in o.lower() or "saccade" in o.lower() for o in picker.options
         )
@@ -588,3 +649,87 @@ class TestMultiplEYEFormatGate:
         assert at.session_state["wizard_dataset_format"] == "Generic"
         labels = [element.label for element in at.get("button_group")]
         assert "Dataset format" not in labels
+
+
+def _zero_duration_notice_app() -> None:
+    import streamlit as st
+
+    from scanpath_studio import tabs
+    from scanpath_studio.synthetic import load_synthetic_data
+
+    words, fixations = load_synthetic_data()
+    tabs.render_data_health_notice(
+        st.container(), words, fixations.assign(duration_ms=0.0), None
+    )
+
+
+class TestDataChecksGate:
+    """The data checks are experimental: the Data page offers no *Data checks*
+    panel, the API refuses ``check_data_health`` and the CLI hides ``check``.
+    The Scanpath view's notice when most of a table fails a check stays."""
+
+    def test_it_is_hidden_by_default(self):
+        assert constants.data_checks_enabled() is False
+
+    def test_the_experimental_flag_brings_it_back(self, monkeypatch):
+        monkeypatch.setenv(constants.EXPERIMENTAL_ENV_VAR, "1")
+        assert constants.data_checks_enabled() is True
+
+    def test_the_api_refuses_naming_the_env_var(
+        self, normalized_words_df, normalized_fixations_df
+    ):
+        with pytest.raises(ValueError, match=constants.EXPERIMENTAL_ENV_VAR):
+            api.check_data_health(normalized_words_df, normalized_fixations_df)
+
+    def test_the_package_resolves_it_but_does_not_list_it(self):
+        import scanpath_studio as sps
+
+        assert "check_data_health" not in sps.__all__
+        assert callable(sps.check_data_health)
+
+    def test_the_cli_refuses_check(self):
+        from scanpath_studio import cli
+
+        with pytest.raises(SystemExit, match=constants.EXPERIMENTAL_ENV_VAR):
+            cli.main(["check", "--sample"])
+
+    def test_the_cli_help_does_not_list_check(self, capsys, monkeypatch):
+        from scanpath_studio import cli
+
+        cli.main(["--help"])
+        assert "scanpath-studio check" not in capsys.readouterr().out
+        assert "check" not in cli._commands()
+        monkeypatch.setenv(constants.EXPERIMENTAL_ENV_VAR, "1")
+        cli.main(["--help"])
+        assert "scanpath-studio check" in capsys.readouterr().out
+
+    def test_the_data_page_offers_no_data_checks_panel(self):
+        from tests.conftest import pin_data_view
+
+        at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
+        at.session_state["data_source_choice"] = "Synthetic test trial"
+        # A session saved with the flag on falls back to the Overview.
+        at.session_state["data_inspection_panel"] = "Data checks"
+        pin_data_view(at)
+        at.run()
+        assert not at.exception, at.exception
+        panels = at.segmented_control(key=editor_key(at, "data_inspection_panel"))
+        assert "Data checks" not in panels.options
+        assert panels.value == "Overview"
+        assert "Recording quality checks" not in [h.value for h in at.subheader]
+
+    @pytest.mark.parametrize("enabled", [False, True], ids=["default", "flag"])
+    def test_the_scanpath_notice_stays_and_links_only_with_the_flag(
+        self, monkeypatch, enabled
+    ):
+        if enabled:
+            monkeypatch.setenv(constants.EXPERIMENTAL_ENV_VAR, "1")
+        at = AppTest.from_function(_zero_duration_notice_app).run(timeout=60)
+        assert not at.exception, at.exception
+        (notice,) = [w.value for w in at.warning]
+        assert "Fixations lasting 0 ms or less" in notice
+        assert ("Data Management → Data checks" in notice) is enabled
+        assert (
+            bool([b for b in at.button if b.key == "data_health_notice_open"])
+            is enabled
+        )

@@ -22,6 +22,7 @@ import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 
 import truststore
 from packaging.version import InvalidVersion, Version
@@ -129,7 +130,7 @@ def _urlopen(request: urllib.request.Request, timeout: float):
 
 
 def latest_release(
-    timeout: float = TIMEOUT_S, *, opener: Callable | None = None
+    timeout: float = TIMEOUT_S, *, opener: Callable[..., Any] | None = None
 ) -> Release:
     """GitHub's latest release of Scanpath Studio. Raises :class:`UpdateCheckError`.
 

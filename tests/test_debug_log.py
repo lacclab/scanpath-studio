@@ -281,9 +281,9 @@ def test_the_run_logs_its_computations_and_selections():
 def _boot_with_debug_open(**session) -> AppTest:
     """Boot with the Debug drawer open.
 
-    Its widgets render only while it is open, and `arm_debug_dialog` has to be
-    repeated before every run (AppTest replays the whole script rather than
-    rerunning the dialog fragment).
+    Its widgets render only while it is open. A flip of its toggle reruns only
+    the drawer, which then keeps itself open; any other run replays the whole
+    script and needs `arm_debug_dialog` first.
     """
     at = AppTest.from_file(APP_SCRIPT)
     for key, value in session.items():
@@ -309,8 +309,7 @@ def test_the_toggle_reveals_the_panel():
     toggles = [t for t in at.toggle if t.key == debug_log._DEBUG_TOGGLE_KEY]
 
     # Turning it on renders the panel: a level filter, a Clear button, a state
-    # snapshot and the JSON download.
-    arm_debug_dialog(at)
+    # snapshot and the JSON download, in the drawer the flip kept open.
     at = toggles[0].set_value(True).run(timeout=90)
     assert not at.exception, at.exception
     assert [s for s in at.selectbox if s.key == "_debug_level"]
@@ -323,7 +322,7 @@ def test_the_toggle_reveals_the_panel():
 
 def test_debug_opens_from_about_not_the_help_menu():
     """About's App details tab opens the Debug drawer."""
-    from scanpath_studio import debug_log, menu
+    from scanpath_studio import dialogs, menu
 
     assert "help_debug" not in menu._HELP_PAGES
 
@@ -337,7 +336,7 @@ def test_debug_opens_from_about_not_the_help_menu():
     details = next(tab for tab in at.tabs if tab.label == "App details")
     details.button(key="about_open_debug").click().run()
     assert not at.exception, at.exception
-    assert at.session_state[debug_log._DEBUG_DIALOG_KEY] is True
+    assert at.session_state[dialogs.OPEN_DIALOG_KEY] == dialogs.Debug()
 
 
 def test_a_legacy_debug_url_param_still_arms_it():
@@ -364,11 +363,13 @@ class TestTheGroundTruthTrialIsAlwaysAvailable:
         assert "Hand-drawn sample" in at.session_state["_data_source_entries"]
         assert "Synthetic test trial" not in at.session_state["_data_source_entries"]
 
-        arm_debug_dialog(at)
+        # The flip reruns the page, so the list beside the drawer has it at once,
+        # and the drawer stays open.
         at.toggle(key=debug_log._DEBUG_TOGGLE_KEY).set_value(True).run(timeout=60)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         entries = at.session_state["_data_source_entries"]
         assert "Synthetic test trial" in entries, entries
+        assert at.toggle(key=debug_log._DEBUG_TOGGLE_KEY).value is True
 
     def test_selecting_it_loads_the_ground_truth_trial(self):
         """A `?source=synthetic` link resolves — the token stays in the
@@ -394,10 +395,10 @@ def test_the_url_param_does_not_override_turning_it_off():
     at.run(timeout=90)
     toggle = next(t for t in at.toggle if t.key == debug_log._DEBUG_TOGGLE_KEY)
     assert toggle.value is True, "the ?debug=1 seed should show the toggle on"
-    arm_debug_dialog(at)
     at = toggle.set_value(False).run(timeout=90)
     assert not at.exception, at.exception
     assert at.session_state[debug_log.DEBUG_STATE_KEY] is False
+    assert at.toggle(key=debug_log._DEBUG_TOGGLE_KEY).value is False
     assert not [s for s in at.selectbox if s.key == "_debug_level"]
 
 
@@ -456,3 +457,52 @@ def test_app_warnings_reach_the_terminal_once():
     ]
     assert len(terminal) == 1
     assert terminal[0].level == _logging.WARNING
+
+
+def test_the_export_places_the_app_and_its_libraries():
+    """A bug report's JSON says which build ran, on which Python and
+    libraries, and names no path of the user's."""
+    import json
+    import platform
+    from pathlib import Path
+
+    exported = json.loads(debug_log.export_json([], []))
+    facts = exported["environment"]
+    assert facts["python"] == platform.python_version()
+    assert facts["version"]
+    for package in ("streamlit", "pandas", "plotly"):
+        assert facts[package] not in ("", "not installed")
+    assert str(Path.home()) not in json.dumps(facts)
+
+
+def test_the_snapshot_gives_each_loaded_table_s_shape(monkeypatch):
+    from types import SimpleNamespace
+
+    import pandas as pd
+
+    session = {
+        "_datasets": {
+            "upload-1a2b": {"words": pd.DataFrame({"a": [1, 2, 3]}), "note": "x"}
+        },
+        "_dataset_display_aliases": {"upload-1a2b": "Lab"},
+        "frame": pd.DataFrame({"a": [1], "b": [2]}),
+    }
+    monkeypatch.setattr(debug_log, "st", SimpleNamespace(session_state=session))
+    rows = {row["key"]: row["value"] for row in debug_log._state_snapshot()}
+    assert rows["Lab · words (rows×cols)"] == "3 × 1"
+    assert rows["frame (rows×cols)"] == "1 × 2"
+    assert "Lab · note (rows×cols)" not in rows
+
+
+def test_each_app_run_logs_its_time(monkeypatch, caplog):
+    """`run_app` times the whole run for the Debug panel's log."""
+    import logging
+    from types import SimpleNamespace
+
+    from scanpath_studio import app, crash_report
+
+    monkeypatch.setattr(app, "main", lambda: None)
+    monkeypatch.setattr(crash_report, "st", SimpleNamespace(session_state={}))
+    with caplog.at_level(logging.INFO, logger="scanpath_studio"):
+        crash_report.run_app()
+    assert any(r.getMessage().startswith("rerun · ") for r in caplog.records)

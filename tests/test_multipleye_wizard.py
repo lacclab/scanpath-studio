@@ -436,13 +436,21 @@ def test_labels_in_a_cjk_font_sit_on_the_stimulus_text():
         | {"width": [56.0, 56.0], "height": [34.0, 34.0], "word_id": [1, 2]}
     )
     cjk = "'Noto Sans Mono CJK SC', 'Noto Sans CJK SC', monospace"
+
+    def settings(family):
+        return plots.FigureSettings(
+            canvas_width=1920, canvas_height=1080, base_font_size=28, font_family=family
+        )
+
     for family, drop in ((cjk, 0.15 * 28), ("monospace", 0.0)):
         fig = go.Figure()
-        plots._add_word_label_trace(fig, words, 28, family)
+        fig.add_traces(plots._word_label_traces(fig, words, settings(family), 28))
         assert list(fig.data[0].y) == pytest.approx([27.0 + drop, 27.0 + drop])
     # Half the screen px per data unit: the same drop is twice as many units.
     fig = go.Figure()
-    plots._add_word_label_trace(fig, words, 28, cjk, px_per_unit=0.5)
+    fig.add_traces(
+        plots._word_label_traces(fig, words, settings(cjk), 28, px_per_unit=0.5)
+    )
     assert fig.data[0].y[0] == pytest.approx(27.0 + 0.15 * 56)
 
 

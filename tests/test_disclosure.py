@@ -16,6 +16,8 @@ import pathlib
 import pandas as pd
 import pytest
 
+from scanpath_studio.data_fields import TableKind
+
 REPO = pathlib.Path(__file__).resolve().parents[1]
 
 
@@ -56,12 +58,10 @@ class TestTheNoteIsOnEverySurface:
         from scanpath_studio.constants import CITATION
 
         def script():
-            import streamlit as st
+            from scanpath_studio import app, dialogs
 
-            from scanpath_studio import app, feedback
-
-            if st.session_state.get(feedback._REQUESTED_KEY):
-                feedback.maybe_show_feedback()
+            if dialogs.armed() == dialogs.Feedback():
+                app._show_page_dialog("")
             else:
                 app._about_dialog()
 
@@ -143,7 +143,8 @@ class TestEyeLinkMeasuresWin:
     survive both normalization and the end of the pipeline."""
 
     def test_a_precomputed_column_survives_normalization_unchanged(self):
-        from scanpath_studio.data import infer_word_schema, normalize_words
+        from scanpath_studio.data import normalize
+        from tests.conftest import infer_word_schema
 
         raw = pd.DataFrame(
             {
@@ -159,7 +160,7 @@ class TestEyeLinkMeasuresWin:
                 "IA_DWELL_TIME": [4242.0, 7.0],
             }
         )
-        out = normalize_words(raw, infer_word_schema(raw))
+        out = normalize(TableKind.WORDS, raw, infer_word_schema(raw)).frame
         assert list(out["total_fixation_duration_ms"]) == [4242.0, 7.0]
 
     def test_compute_word_metrics_keeps_the_precomputed_values(self):

@@ -23,7 +23,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import alignment, plots, tabs
-from scanpath_studio.constants import DEFAULT_FIXATION_SYMBOL, WORD_LABEL_COLOR
+from scanpath_studio.figure_style import DEFAULT_FIXATION_SYMBOL, WORD_LABEL_COLOR
 from tests.conftest import APP_SCRIPT
 
 # The two text lines of the toy stimulus below sit at these y centers
@@ -218,12 +218,31 @@ def _animate(viz: dict, monkeypatch, *, drift_corrected: bool = False, dual=Fals
     # on the first spy and both dicts fill up.
     real = plots.build_scanpath_replay
 
-    def spy(words, fixations, settings, fixations_b, words_b, anim_key):
-        kwargs = {"settings": settings, "fixations_b": fixations_b, "words_b": words_b}
+    def spy(
+        words,
+        fixations,
+        settings,
+        fixations_b,
+        words_b,
+        anim_key,
+        _raw_gaze=None,
+        _raw_gaze_b=None,
+        _fixations_extra=(),
+        _words_extra=(),
+    ):
+        kwargs = {
+            "settings": settings,
+            "fixations_b": fixations_b,
+            "words_b": words_b,
+            "fixations_extra": _fixations_extra,
+            "words_extra": _words_extra,
+        }
         seen.update(vars(settings))
         seen.update(kwargs)
         seen["_fixations"] = fixations
-        return real(words, fixations, **kwargs)
+        return real(
+            words, fixations, raw_gaze=_raw_gaze, raw_gaze_b=_raw_gaze_b, **kwargs
+        )
 
     # The build is cached, so spy on the cached wrapper (bypassing the
     # cache): a builder spy would see nothing on a hit from an earlier test.
@@ -247,7 +266,10 @@ def _animate(viz: dict, monkeypatch, *, drift_corrected: bool = False, dual=Fals
         playback_speed=1.0,
         drift_corrected=drift_corrected,
     )
-    view, *_ = tabs._build_and_render_animation(*frames, viz_settings=viz, plan=plan)
+    # The build takes every frame but B's words, which the plan carries.
+    view, *_ = tabs._build_and_render_animation(
+        *frames[:2], *frames[3:], viz_settings=viz, plan=plan
+    )
     return view.figure(), seen
 
 
@@ -631,15 +653,30 @@ class TestDriftCorrectionReachesEveryPath:
             seen["static"].append((words, fixations))
             return real_static(words, fixations, settings, raw_gaze, fig_key)
 
-        def anim(words, fixations, settings, fixations_b, words_b, anim_key):
+        def anim(
+            words,
+            fixations,
+            settings,
+            fixations_b,
+            words_b,
+            anim_key,
+            _raw_gaze=None,
+            _raw_gaze_b=None,
+            _fixations_extra=(),
+            _words_extra=(),
+        ):
             kwargs = {
                 "settings": settings,
                 "fixations_b": fixations_b,
                 "words_b": words_b,
+                "fixations_extra": _fixations_extra,
+                "words_extra": _words_extra,
             }
             flattened = {**vars(settings), **kwargs}
             seen["anim"].append((words, fixations, flattened))
-            return real_anim(words, fixations, **kwargs)
+            return real_anim(
+                words, fixations, raw_gaze=_raw_gaze, raw_gaze_b=_raw_gaze_b, **kwargs
+            )
 
         def compare(words, fixations, trials, settings, raw_gaze, fig_key):
             seen["compare"].append((words, fixations, *trials))
@@ -671,7 +708,7 @@ class TestDriftCorrectionReachesEveryPath:
         # --- static -------------------------------------------------------
         words, raw_static = seen["static"][-1]
         seen["static"].clear()
-        at.session_state["global_align_algorithm"] = "Cluster"
+        at.session_state["global_drift_correction"] = "Cluster"
         at.run(timeout=90)
         assert not at.exception, at.exception
         _, corrected_static = seen["static"][-1]
@@ -682,7 +719,7 @@ class TestDriftCorrectionReachesEveryPath:
         self._assert_snapped(words, corrected_static["y"].to_numpy(dtype=float))
 
         # --- animation ----------------------------------------------------
-        at.session_state["global_align_algorithm"] = "Off"
+        at.session_state["global_drift_correction"] = "Off"
         at.session_state["single_animate"] = True
         at.run(timeout=90)
         assert not at.exception, at.exception
@@ -690,7 +727,7 @@ class TestDriftCorrectionReachesEveryPath:
         anim_words, raw_anim, raw_kwargs = seen["anim"][-1]
         seen["anim"].clear()
 
-        at.session_state["global_align_algorithm"] = "Cluster"
+        at.session_state["global_drift_correction"] = "Cluster"
         at.run(timeout=90)
         assert not at.exception, at.exception
         _, corrected_anim, corrected_kwargs = seen["anim"][-1]
@@ -704,7 +741,7 @@ class TestDriftCorrectionReachesEveryPath:
         assert corrected_kwargs["color_by_line"] is True
 
         # --- comparison ---------------------------------------------------
-        at.session_state["global_align_algorithm"] = "Off"
+        at.session_state["global_drift_correction"] = "Off"
         at.session_state["single_animate"] = False
         at.session_state["single_compare_toggle"] = True
         at.run(timeout=90)
@@ -713,7 +750,7 @@ class TestDriftCorrectionReachesEveryPath:
         cmp_words, raw_cmp, trial_a, trial_b = seen["compare"][-1]
         seen["compare"].clear()
 
-        at.session_state["global_align_algorithm"] = "Cluster"
+        at.session_state["global_drift_correction"] = "Cluster"
         at.run(timeout=90)
         assert not at.exception, at.exception
         _, corrected_cmp, trial_a2, trial_b2 = seen["compare"][-1]

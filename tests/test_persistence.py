@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -15,6 +16,7 @@ from scanpath_studio.constants import (
     DATASET_DESCRIPTIONS_KEY,
     GUIDE_RETURN_KEY,
 )
+from scanpath_studio.data_fields import TableKind
 from scanpath_studio.persistence import (
     cache_status,
     clear_local_state,
@@ -31,6 +33,7 @@ from scanpath_studio.persistence import (
     save_state,
 )
 from scanpath_studio.session_keys import DESIGN_PRESETS, SINGLE_COMPARE_TOGGLE
+from tests.conftest import is_restored
 
 
 def _dataset():
@@ -177,7 +180,7 @@ def test_closing_during_a_guide_restores_original_view_and_keeps_user_edits(tmp_
         "main_nav": _VIEW_CORPUS,
         "single_animate": False,
         SINGLE_COMPARE_TOGGLE: True,
-        "global_anim_autoplay": False,
+        "global_autoplay": False,
     }
     session = original.copy()
     assert save_state(session, tmp_path)
@@ -187,7 +190,7 @@ def test_closing_during_a_guide_restores_original_view_and_keeps_user_edits(tmp_
             "main_nav": _VIEW_SCANPATH,
             "single_animate": True,
             SINGLE_COMPARE_TOGGLE: False,
-            "global_anim_autoplay": True,
+            "global_autoplay": True,
         }
     )
     assert not save_state(session, tmp_path)
@@ -667,29 +670,30 @@ class TestAnnotationsPerDataset:
         manifest = json.loads((tmp_path / "manifest.json").read_text("utf-8"))
         assert set(manifest["annotations"]["datasets"]) == {"A", "B"}
 
-    def test_a_flat_annotations_manifest_migrates_to_the_dataset_it_had_open(
-        self, tmp_path
-    ):
-        """A manifest's one flat annotations list names no dataset. The session it
+    def test_unassigned_annotations_go_to_the_dataset_it_had_open(self, tmp_path):
+        """A manifest's unassigned annotations name no dataset. The session it
         restores opens on the dataset the manifest had selected, which adopts
         them; the next save writes them back under that name — once."""
         import scanpath_studio.annotations as annotations_mod
 
-        legacy = {
+        manifest = {
             "schema": persistence.SCHEMA_VERSION,
             "datasets": {},
             "session": {"data_source_choice": "Bundled demo"},
-            "annotations": [
-                {
-                    "participant_id": "p1",
-                    "trial_id": "t1",
-                    "star": True,
-                    "tags": ["Review"],
-                    "note": "kept",
-                }
-            ],
+            "annotations": {
+                "datasets": {},
+                "unassigned": [
+                    {
+                        "participant_id": "p1",
+                        "trial_id": "t1",
+                        "star": True,
+                        "tags": ["Review"],
+                        "note": "kept",
+                    }
+                ],
+            },
         }
-        (tmp_path / "manifest.json").write_text(json.dumps(legacy), "utf-8")
+        (tmp_path / "manifest.json").write_text(json.dumps(manifest), "utf-8")
         assert cache_status(tmp_path)["annotations"] == 1
 
         session: dict = {}
@@ -852,6 +856,66 @@ def test_cache_status_flags_an_unreadable_manifest(tmp_path):
     # A newer schema is present but restore_state refuses it, so the panel must
     # not claim the session is safely stored.
     assert newer["exists"] and not newer["readable"] and newer["schema"] == 99
+
+
+@pytest.mark.parametrize(
+    ("schema", "readable"),
+    [
+        ("1", True),
+        ("1.0", True),
+        ('"1"', True),
+        ("true", False),
+        ("Infinity", False),
+        ("NaN", False),
+        ('"abc"', False),
+        ("2", False),
+    ],
+)
+def test_cache_status_reads_the_version_as_the_restore_does(tmp_path, schema, readable):
+    """The panel says the work is stored exactly when the restore reads it, and
+    a version that is not a number never crashes it."""
+    manifest = f'{{"schema": {schema}, "datasets": {{}}}}'
+    (tmp_path / "manifest.json").write_text(manifest, encoding="utf-8")
+    status = cache_status(tmp_path, url="http://localhost:8501", environ={})
+    assert status["exists"] and status["readable"] is readable
+    session: dict = {}
+    restore_state(session, tmp_path)
+    assert (persistence.cache_failure(session) is None) is readable
+
+
+def test_a_refusal_reads_as_a_clause_after_couldnt_be_read(tmp_path):
+    """The reason is spliced into "…couldn't be read: <reason>"."""
+    (tmp_path / "manifest.json").write_text('{"schema": 2}', encoding="utf-8")
+    session: dict = {}
+    assert not restore_state(session, tmp_path)
+    assert persistence.cache_failure(session) == (
+        "this saved work is from a newer version of Scanpath Studio (format 2; "
+        "this one reads format 1). Update Scanpath Studio to open it"
+    )
+    (tmp_path / "manifest.json").write_text('{"datasets": {}}', encoding="utf-8")
+    session = {}
+    assert not restore_state(session, tmp_path)
+    assert persistence.cache_failure(session) == (
+        "its index file (manifest.json) is not one Scanpath Studio wrote"
+    )
+
+
+def test_an_index_nested_too_deep_to_read_is_damaged_not_a_crash(tmp_path):
+    """`json.loads` recurses too: an index nested deeper than it reads is
+    reported as damaged by every reader of it, never raised."""
+    deep = '{"schema": 1, "datasets": {}, "x": ' + "[" * 100_000 + "]" * 100_000 + "}"
+    (tmp_path / "manifest.json").write_text(deep, encoding="utf-8")
+    assert (
+        cache_status(tmp_path, url="http://localhost:8501", environ={})["readable"]
+        is False
+    )
+    session: dict = {}
+    assert not restore_state(session, tmp_path)
+    assert persistence.cache_failure(session) == (
+        "its index file (manifest.json) is damaged"
+    )
+    with pytest.raises(ValueError, match="is damaged"):
+        persistence._read_manifest_for_update(tmp_path)
 
 
 def test_a_paused_session_does_not_save(tmp_path, monkeypatch):
@@ -1269,6 +1333,250 @@ class TestRememberedDatasetCounts:
         app.forget_dataset_counts()
         assert app.remembered_dataset_counts("other", None, None) == {}
 
+    @staticmethod
+    def _restart(session: dict, root) -> tuple[dict, tuple]:
+        """Save ``session`` and restore it as the next session does; the
+        restored session and its ``corpus`` frames."""
+        import streamlit as st
+
+        from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
+
+        assert persistence.save_state(session, root)
+        restored: dict = {}
+        assert persistence.restore_state(restored, root)
+        st.session_state[DATASET_COUNTS_STORE_KEY] = restored.get(
+            DATASET_COUNTS_STORE_KEY, {}
+        )
+        stored = restored["_datasets"]["corpus"]
+        return restored, (stored["words"], stored["fixations"], stored["raw_gaze"])
+
+    @staticmethod
+    def _named(origin: str, *frames) -> None:
+        """Name ``frames`` by a token of their own, as the session that made
+        them does."""
+        import uuid
+
+        from scanpath_studio.data import assign_fingerprint
+
+        token = uuid.uuid4().hex
+        for label, frame in enumerate(frames):
+            assign_fingerprint(frame, (origin, token, label))
+
+    @staticmethod
+    def _counted(monkeypatch) -> list:
+        """The counts taken from now on, one item each."""
+        from scanpath_studio import app
+
+        calls: list = []
+        real = app._dataset_counts
+        monkeypatch.setattr(
+            app, "_dataset_counts", lambda *args: calls.append(args) or real(*args)
+        )
+        return calls
+
+    def test_a_dataset_just_added_is_not_counted_again_after_restarts(
+        self, monkeypatch, tmp_path
+    ):
+        """Before the first save a new dataset is named by how the session made
+        it; its counts are saved under the names its tables come back with."""
+        import streamlit as st
+
+        from scanpath_studio import app
+        from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
+
+        st.session_state.pop(DATASET_COUNTS_STORE_KEY, None)
+        words, fixations = self._frames()
+        self._named("added", words, fixations)
+        assert app.remembered_dataset_counts("corpus", words, fixations)["Trials"] == 2
+        session = {
+            "_datasets": {
+                "corpus": {**_dataset(), "words": words, "fixations": fixations}
+            },
+            DATASET_COUNTS_STORE_KEY: st.session_state[DATASET_COUNTS_STORE_KEY],
+        }
+        calls = self._counted(monkeypatch)
+        for _ in range(2):
+            session, frames = self._restart(session, tmp_path)
+            assert app.remembered_dataset_counts("corpus", *frames)["Trials"] == 2
+            assert not calls, "a restart counted the dataset again"
+
+    def test_a_dataset_saved_before_its_count_keeps_it_across_a_restart(
+        self, monkeypatch, tmp_path
+    ):
+        """Counted after an earlier save wrote it, and saved again without
+        being written again, it keeps its counts as well."""
+        import streamlit as st
+
+        from scanpath_studio import app
+        from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
+
+        st.session_state.pop(DATASET_COUNTS_STORE_KEY, None)
+        words, fixations = self._frames()
+        self._named("added", words, fixations)
+        session = {
+            "_datasets": {
+                "corpus": {**_dataset(), "words": words, "fixations": fixations}
+            }
+        }
+        assert persistence.save_state(session, tmp_path)
+        written = _manifest(tmp_path)["datasets"]["corpus"]
+        app.remembered_dataset_counts("corpus", words, fixations)
+        session[DATASET_COUNTS_STORE_KEY] = st.session_state[DATASET_COUNTS_STORE_KEY]
+        calls = self._counted(monkeypatch)
+        _, frames = self._restart(session, tmp_path)
+        assert _manifest(tmp_path)["datasets"]["corpus"] == written
+        assert app.remembered_dataset_counts("corpus", *frames)["Trials"] == 2
+        assert not calls, "a restart counted the dataset again"
+
+    def test_a_dataset_edited_after_a_restart_is_counted_again(
+        self, monkeypatch, tmp_path
+    ):
+        import streamlit as st
+
+        from scanpath_studio import app
+        from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
+
+        words, fixations = self._frames()
+        session = {
+            "_datasets": {
+                "corpus": {**_dataset(), "words": words, "fixations": fixations}
+            }
+        }
+        session, (words, fixations, _) = self._restart(session, tmp_path)
+        app.remembered_dataset_counts("corpus", words, fixations)
+        # What ✏️ Edit dataset's ✅ Save changes stores: new tables, named once.
+        fewer = fixations.iloc[:2].copy()
+        self._named("edited", words, fewer)
+        calls = self._counted(monkeypatch)
+        assert app.remembered_dataset_counts("corpus", words, fewer)["Fixations"] == 2
+        assert len(calls) == 1
+        session["_datasets"]["corpus"] = {
+            **session["_datasets"]["corpus"],
+            "fixations": fewer,
+        }
+        session[DATASET_COUNTS_STORE_KEY] = st.session_state[DATASET_COUNTS_STORE_KEY]
+        _, frames = self._restart(session, tmp_path)
+        assert app.remembered_dataset_counts("corpus", *frames)["Fixations"] == 2
+        assert len(calls) == 1, "the edit's counts were taken again after a restart"
+
+    def test_counts_of_tables_since_replaced_are_not_carried_over(
+        self, monkeypatch, tmp_path
+    ):
+        """Counts remembered for tables the dataset no longer holds describe
+        other rows: the restored dataset is counted again."""
+        import streamlit as st
+
+        from scanpath_studio import app
+        from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
+
+        st.session_state.pop(DATASET_COUNTS_STORE_KEY, None)
+        words, fixations = self._frames()
+        self._named("added", words, fixations)
+        app.remembered_dataset_counts("corpus", words, fixations)
+        fewer = fixations.iloc[:2].copy()
+        self._named("edited", fewer)
+        session = {
+            "_datasets": {"corpus": {**_dataset(), "words": words, "fixations": fewer}},
+            DATASET_COUNTS_STORE_KEY: st.session_state[DATASET_COUNTS_STORE_KEY],
+        }
+        calls = self._counted(monkeypatch)
+        _, frames = self._restart(session, tmp_path)
+        assert app.remembered_dataset_counts("corpus", *frames)["Fixations"] == 2
+        assert len(calls) == 1, "the restored dataset took the old tables' counts"
+
+    def test_a_restart_reuses_the_counts_of_the_frames_it_restored(
+        self, monkeypatch, tmp_path
+    ):
+        """Frames read back from the recovery cache are named by their files,
+        so their counts survive the next restart: the key goes through the
+        cache's JSON and still matches the frames that come back."""
+        import streamlit as st
+
+        from scanpath_studio import app
+        from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
+
+        words, fixations = self._frames()
+        session = {
+            "_datasets": {
+                "corpus": {**_dataset(), "words": words, "fixations": fixations}
+            }
+        }
+        session, frames = self._restart(session, tmp_path)
+        app.remembered_dataset_counts("corpus", *frames)
+        session[DATASET_COUNTS_STORE_KEY] = st.session_state[DATASET_COUNTS_STORE_KEY]
+        _, frames = self._restart(session, tmp_path)
+        calls = []
+        monkeypatch.setattr(
+            app, "_dataset_counts", lambda *args: calls.append(args) or {}
+        )
+        assert app.remembered_dataset_counts("corpus", *frames)["Trials"] == 2
+        assert not calls, "the restored entry did not match the restored rows"
+
+    def test_a_first_count_is_saved_on_its_own(self, tmp_path):
+        """A run that only counts a dataset still changes what is worth saving."""
+        from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
+
+        session = {"_datasets": {"corpus": _dataset()}}
+        assert persistence.save_state(session, tmp_path)
+        entry = {"key": ["k"], "counts": {"Trials": 1}}
+        session[DATASET_COUNTS_STORE_KEY] = {"corpus": entry}
+        assert persistence.save_state(session, tmp_path)
+        assert _manifest(tmp_path)["dataset_counts"] == {"corpus": entry}
+
+    def test_another_build_counts_rows_named_alike_again(self, monkeypatch):
+        """An assigned fingerprint names rows by how this build made them, so
+        counts remembered by another version of the app are not reused."""
+        import streamlit as st
+
+        import scanpath_studio
+        from scanpath_studio import app
+        from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
+        from scanpath_studio.data import assign_fingerprint
+
+        st.session_state.pop(DATASET_COUNTS_STORE_KEY, None)
+        words, fixations = self._frames()
+        made = ("derived", "a step", "same name", 0)
+        assign_fingerprint(fixations, made)
+        monkeypatch.setattr(scanpath_studio, "__version__", "1.0.0", raising=False)
+        assert (
+            app.remembered_dataset_counts("corpus", words, fixations)["Fixations"] == 3
+        )
+        # The next version's step keeps two of the rows under the same name.
+        fewer = fixations.iloc[:2].copy()
+        assign_fingerprint(fewer, made)
+        monkeypatch.setattr(scanpath_studio, "__version__", "1.1.0", raising=False)
+        assert app.remembered_dataset_counts("corpus", words, fewer)["Fixations"] == 2
+
+    def test_counts_taken_from_the_demo_standing_in_are_dropped(self):
+        """A corpus that isn't on disk is shown as the demo; counts remembered
+        under its name from the demo's rows are not the corpus' counts, and
+        counts from a load of the real corpus are."""
+        import streamlit as st
+
+        from scanpath_studio import app
+        from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
+
+        corpus = "Some corpus"
+        words, fixations = self._frames()
+
+        def listed_with_the_demo_standing_in() -> dict:
+            st.session_state["_data_source_entries"] = [corpus]
+            st.session_state[app._PLACEHOLDER_SHOWN_KEY] = True
+            try:
+                app._dataset_table_rows(
+                    active=corpus, words=words, fixations=fixations, raw_gaze=None
+                )
+            finally:
+                st.session_state.pop("_data_source_entries", None)
+                st.session_state.pop(app._PLACEHOLDER_SHOWN_KEY, None)
+            return app.remembered_dataset_counts(corpus, None, None)
+
+        st.session_state.pop(DATASET_COUNTS_STORE_KEY, None)
+        app.remembered_dataset_counts(corpus, words, fixations.iloc[:2])
+        assert listed_with_the_demo_standing_in()["Fixations"] == 2
+        app.remembered_dataset_counts(corpus, words, fixations)
+        assert listed_with_the_demo_standing_in() == {}
+
     def test_they_round_trip_through_the_recovery_cache(self, tmp_path):
         from scanpath_studio import persistence
         from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
@@ -1285,6 +1593,172 @@ class TestRememberedDatasetCounts:
         # …and forgetting the cache forgets them.
         persistence.clear_local_state(restored, tmp_path)
         assert DATASET_COUNTS_STORE_KEY not in restored
+
+
+class TestARestoredTableIsNamedByItsFile:
+    """A stored dataset's tables come back named by the files they are read
+    from, never hashed: every session restoring one manifest gives them one
+    name, and a dataset written again gets another, so nothing cached for its
+    old tables is served for the new."""
+
+    @staticmethod
+    def _restored(root) -> dict:
+        session: dict = {}
+        assert persistence.restore_state(session, root)
+        return session["_datasets"]["study"]
+
+    @staticmethod
+    def _names(entry: dict) -> list:
+        from scanpath_studio.data import frame_fingerprint
+
+        return [frame_fingerprint(entry[k]) for k in ("words", "fixations")]
+
+    def test_two_restores_give_one_name_and_hash_nothing(self, tmp_path, monkeypatch):
+        from scanpath_studio import data
+
+        assert save_state({"_datasets": {"study": _dataset()}}, tmp_path)
+        hashed: list = []
+        real = data._compute_frame_fingerprint
+        monkeypatch.setattr(
+            data, "_compute_frame_fingerprint", lambda f: hashed.append(f) or real(f)
+        )
+        first, second = self._restored(tmp_path), self._restored(tmp_path)
+        assert first["words"] is not second["words"]
+        assert self._names(first) == self._names(second)
+        assert all(isinstance(name, data.Assigned) for name in self._names(first))
+        assert not hashed, "a restored table was hashed"
+
+    def test_a_remapped_dataset_saved_again_is_new_to_every_cache(self, tmp_path):
+        """✏️ Edit dataset's ✅ Save changes, then a save and a restore: the
+        tables come back under new names, and a result cached on the old ones
+        is not served for them."""
+        import streamlit as st
+
+        from scanpath_studio.data import frame_fingerprint
+        from tests.test_remap import TestStimulusLevelWordsRemap as Remap
+
+        entry, pending = Remap()._entry_and_pending(*Remap()._stored())
+        assert save_state({"_datasets": {"study": entry}}, tmp_path)
+        session: dict = {}
+        assert restore_state(session, tmp_path)
+        before = session["_datasets"]["study"]
+        # Fixations X remapped onto their Y.
+        pending["fixations"] = {**pending["fixations"], "x": "y"}
+        problems, saved = Remap._apply(before, pending)
+        assert not problems
+        session["_datasets"]["study"] = saved
+        assert save_state(session, tmp_path)
+        after = self._restored(tmp_path)
+        assert self._names(after)[1] != self._names(before)[1]
+
+        @st.cache_data(show_spinner=False)
+        def x_total(name, _fixations: pd.DataFrame) -> float:
+            return float(_fixations["x"].sum())
+
+        totals = [
+            x_total(frame_fingerprint(e["fixations"]), e["fixations"])
+            for e in (before, after)
+        ]
+        assert totals == [before["fixations"]["x"].sum(), after["fixations"]["y"].sum()]
+        assert totals[0] != totals[1]
+
+    def test_the_legacy_clock_a_restore_drops_is_part_of_the_name(self, tmp_path):
+        """The same file read with and without its screen clock is two tables."""
+        entry = {
+            **_dataset(),
+            "fixations": pd.DataFrame(
+                {"trial_id": ["t1"], "duration_ms": [120], "screen_timestamp_ms": [3]}
+            ),
+            "schemas": {"fixations": {"trial": "trial_id"}},
+        }
+        assert save_state({"_datasets": {"study": entry}}, tmp_path)
+        dropped = self._restored(tmp_path)
+        manifest = _manifest(tmp_path)
+        schemas = manifest["datasets"]["study"]["metadata"]["schemas"]
+        schemas["fixations"]["screen_timestamp"] = "screen_timestamp_ms"
+        (tmp_path / "manifest.json").write_text(json.dumps(manifest), "utf-8")
+        kept = self._restored(tmp_path)
+        assert "screen_timestamp_ms" not in dropped["fixations"]
+        assert "screen_timestamp_ms" in kept["fixations"]
+        assert self._names(dropped)[0] == self._names(kept)[0]
+        assert self._names(dropped)[1] != self._names(kept)[1]
+
+    def test_a_file_replaced_where_it_was_is_another_table(self, tmp_path):
+        """Written under the name the manifest gives it, another table is not
+        taken for the one read from there before."""
+        assert save_state({"_datasets": {"study": _dataset()}}, tmp_path)
+        before = self._restored(tmp_path)
+        path = _frame_files(tmp_path, "study")["fixations"]
+        pd.DataFrame({"trial_id": ["t1", "t1"], "duration_ms": [90, 80]}).to_parquet(
+            path
+        )
+        after = self._restored(tmp_path)
+        assert after["fixations"]["duration_ms"].tolist() == [90, 80]
+        assert self._names(after)[0] == self._names(before)[0]
+        assert self._names(after)[1] != self._names(before)[1]
+
+    def test_a_file_rewritten_at_its_size_and_time_is_another_table(self, tmp_path):
+        """Rewritten from outside at the same size, with its old modification
+        time put back, a file still gives another table another name."""
+        import os
+
+        assert save_state({"_datasets": {"study": _dataset()}}, tmp_path)
+        before = self._restored(tmp_path)
+        path = _frame_files(tmp_path, "study")["fixations"]
+        old = path.stat()
+        # Written the way a save writes it, so only the value differs.
+        pd.DataFrame({"trial_id": ["t1"], "duration_ms": [121]}).to_parquet(
+            path, index=False
+        )
+        os.utime(path, ns=(old.st_atime_ns, old.st_mtime_ns))
+        assert (path.stat().st_size, path.stat().st_mtime_ns) == (
+            old.st_size,
+            old.st_mtime_ns,
+        )
+        after = self._restored(tmp_path)
+        assert after["fixations"]["duration_ms"].tolist() == [121]
+        assert self._names(after)[1] != self._names(before)[1]
+
+    def test_a_save_never_hashes_a_table_nobody_named(self, monkeypatch):
+        """Re-keying counts for the next session reads the tables'
+        fingerprints; a table outside the registry would be hashed on every
+        save, so its dataset's counts are left as they are."""
+        from scanpath_studio import data
+
+        tables = _dataset()
+        counts = {
+            "study": {
+                "key": persistence.counts_key(
+                    map(data.frame_fingerprint, (tables["words"], None, None))
+                ),
+                "counts": {"words": 1},
+            }
+        }
+        hashed: list = []
+        real = data._compute_frame_fingerprint
+        monkeypatch.setattr(
+            data, "_compute_frame_fingerprint", lambda f: hashed.append(f) or real(f)
+        )
+        session = {"_datasets": {"study": tables}}
+        entries = {"study": {"frames": {"words": "frames/x-words.parquet"}}}
+        rekeyed = persistence._counts_as_restored(session, Path(), entries, counts)
+        assert rekeyed == counts
+        assert not hashed
+
+    def test_two_restores_give_one_dataset_identity(self, tmp_path):
+        """What a save compares to decide a dataset is unchanged follows its
+        tables' names, not where they sit in memory, which a later table can
+        take over once they are freed."""
+        assert save_state({"_datasets": {"study": _dataset()}}, tmp_path)
+        identities = []
+        for _ in range(2):
+            session: dict = {}
+            assert restore_state(session, tmp_path)
+            [(_name, tables, _metadata)] = persistence._dataset_identity(session)
+            # The empty raw gaze table has no name, so it goes by its address.
+            identities.append([t for t in tables if t[0] != "raw_gaze"])
+        assert identities[0] == identities[1]
+        assert all(isinstance(table[1], str) for table in identities[0])
 
 
 class TestTheRecoveryToastPhrase:
@@ -1370,7 +1844,9 @@ class TestAMalformedCacheNeverStopsTheApp:
 
     def test_malformed_annotation_records_are_skipped(self, tmp_path):
         good = {"participant_id": "p1", "trial_id": "t1", "star": True}
-        self._write(tmp_path, self._manifest(annotations=["x", 5, good]))
+        self._write(
+            tmp_path, self._manifest(annotations={"unassigned": ["x", 5, good]})
+        )
         session = {}
         assert restore_state(session, tmp_path)
         import scanpath_studio.annotations as annotations_mod
@@ -1378,10 +1854,13 @@ class TestAMalformedCacheNeverStopsTheApp:
         annotations_mod.activate_dataset(session, "Bundled demo")
         assert list(session[ANNOTATIONS_STATE_KEY]) == [("p1", "t1")]
 
-        self._write(tmp_path, self._manifest(annotations={"a": 1}))
-        session = {}
-        assert restore_state(session, tmp_path)
-        assert session[ANNOTATIONS_STATE_KEY] == {}
+        # Neither an object of something else nor a bare list of records
+        # restores anything.
+        for stored in ({"a": 1}, [good]):
+            self._write(tmp_path, self._manifest(annotations=stored))
+            session = {}
+            assert restore_state(session, tmp_path)
+            assert session[ANNOTATIONS_STATE_KEY] == {}
 
     def test_values_a_widget_refuses_are_clamped_or_dropped(self, tmp_path):
         self._write(
@@ -1389,7 +1868,7 @@ class TestAMalformedCacheNeverStopsTheApp:
             self._manifest(
                 session={
                     "global_fixation_opacity": 7,
-                    "global_stimulus_image_opacity": -1,
+                    "global_background_image_opacity": -1,
                     "global_marker_size_range": "abc",
                     "global_order_font_color": "zzz",
                     "global_canvas_width": "wide",
@@ -1407,7 +1886,7 @@ class TestAMalformedCacheNeverStopsTheApp:
         session = {}
         assert restore_state(session, tmp_path)
         assert session["global_fixation_opacity"] == 1.0
-        assert session["global_stimulus_image_opacity"] == 0.1
+        assert session["global_background_image_opacity"] == 0.1
         for dropped in (
             "global_marker_size_range",
             "global_order_font_color",
@@ -1434,7 +1913,7 @@ class TestAMalformedCacheNeverStopsTheApp:
                 session={
                     DESIGN_PRESETS: {
                         "ok": {
-                            "global_show_fix": False,
+                            "global_show_fixations": False,
                             "global_fixation_opacity": "not-a-number",
                         },
                         "bad": "x",
@@ -1445,9 +1924,37 @@ class TestAMalformedCacheNeverStopsTheApp:
         session = {}
         assert restore_state(session, tmp_path)
         # A design's bad value is dropped, its good ones kept.
-        assert session[DESIGN_PRESETS]["ok"]["global_show_fix"] is False
+        assert session[DESIGN_PRESETS]["ok"]["global_show_fixations"] is False
         assert "global_fixation_opacity" not in session[DESIGN_PRESETS]["ok"]
         assert "bad" not in session[DESIGN_PRESETS]
+
+    def test_a_key_renamed_since_the_save_restores_under_its_new_name(self, tmp_path):
+        """In the session and in each saved design alike."""
+        old = {
+            "global_show_fix": False,
+            "global_anim_autoplay": False,
+            "global_heatmap_color_range": [10.0, 50.0],
+            "global_show_compare_legend": False,
+            "global_saccade_class_color_skip": "#010203",
+        }
+        self._write(
+            tmp_path,
+            self._manifest(session={**old, DESIGN_PRESETS: {"Mine": old}}),
+        )
+        session = {}
+        assert restore_state(session, tmp_path)
+        new = {
+            "global_show_fixations": False,
+            "global_autoplay": False,
+            "global_heatmap_range": (10.0, 50.0),
+            "global_show_legend": False,
+            "global_saccade_color_skip": "#010203",
+        }
+        assert {key: session.get(key) for key in new} == new
+        assert not old.keys() & session.keys()
+        design = session[DESIGN_PRESETS]["Mine"]
+        assert {key: design.get(key) for key in new} == new
+        assert not old.keys() & design.keys()
 
     @pytest.mark.parametrize("bad", [[], "x", None, 3])
     def test_a_malformed_credits_value_costs_only_the_credits(self, tmp_path, bad):
@@ -1484,10 +1991,12 @@ class TestAMalformedCacheNeverStopsTheApp:
 class TestTheRestoreCrashLoopBreaker:
     """A restore that breaks the app must not break every launch.
 
-    Its marker is written before the cache is applied and cleared when a run
-    that applied it reaches the epilogue (`save_local_state`). A session that
-    finds it opens without the cache, keeps the files, pauses saving so they
-    stay, and clears the marker so the next reload tries again.
+    Each session writes its own marker before the cache is applied and clears
+    it when a run that applied it reaches the epilogue (`save_local_state`). A
+    session that finds a broken one — its run raised, its process is gone, or
+    it ran past the timeout — opens without the cache, keeps the files, pauses
+    saving so they stay, and clears the marker so the next reload tries again.
+    A marker whose session is still opening is another tab at work.
     """
 
     @pytest.fixture
@@ -1497,13 +2006,53 @@ class TestTheRestoreCrashLoopBreaker:
         save_state({"_datasets": {"Corpus": _dataset()}}, tmp_path)
         return tmp_path
 
+    @staticmethod
+    def _markers(cache):
+        return persistence._restore_markers(cache)
+
     def test_a_run_that_finishes_clears_the_marker(self, cache):
-        marker = cache / persistence.RESTORE_MARKER_NAME
         session = {}
         assert restore_local_state(session, "http://localhost:8501")
-        assert marker.is_file()  # applied, not yet known to render
+        assert len(self._markers(cache)) == 1  # applied, not yet known to render
         save_local_state(session, "http://localhost:8501")
-        assert not marker.exists()
+        assert not self._markers(cache)
+
+    def test_two_tabs_opening_at_once_both_restore(self, cache):
+        """The second tab finds the first one's marker while it is still
+        opening: that is a tab at work, not a crash."""
+        first, second = {}, {}
+        assert restore_local_state(first, "http://localhost:8501")
+        assert restore_local_state(second, "http://localhost:8501")
+        assert second["_datasets"]
+        assert not persistence_paused(second)
+        assert not persistence.consume_restore_skipped(second)
+        assert len(self._markers(cache)) == 2
+        save_local_state(first, "http://localhost:8501")
+        save_local_state(second, "http://localhost:8501")
+        assert not self._markers(cache)
+
+    @pytest.mark.parametrize(
+        "how", ["raised", "process gone", "timed out", "clock set back", "old build"]
+    )
+    def test_a_broken_session_s_marker_skips_the_next_restore(self, cache, how):
+        broken = {}
+        restore_local_state(broken, "http://localhost:8501")
+        (marker,) = self._markers(cache)
+        record = json.loads(marker.read_text("utf-8"))
+        if how == "raised":
+            persistence.abandon_restore(broken)
+        elif how == "process gone":
+            marker.write_text(json.dumps({**record, "pid": _a_dead_pid()}), "utf-8")
+        elif how in ("timed out", "clock set back"):
+            off = persistence._RESTORE_RUN_TIMEOUT_S + 1
+            started = record["started"] + (-off if how == "timed out" else off)
+            marker.write_text(json.dumps({**record, "started": started}), "utf-8")
+        else:
+            marker.write_text("2026-12-01T10:00:00", "utf-8")
+        session = {}
+        assert not restore_local_state(session, "http://localhost:8501")
+        assert persistence.consume_restore_skipped(session)
+        assert not self._markers(cache)
 
     def test_nothing_to_restore_leaves_no_marker(self, tmp_path, monkeypatch):
         monkeypatch.setenv("SCANPATH_STUDIO_PERSIST", "1")
@@ -1511,10 +2060,11 @@ class TestTheRestoreCrashLoopBreaker:
         assert not restore_local_state({}, "http://localhost:8501")
         assert not (tmp_path / persistence.RESTORE_MARKER_NAME).exists()
 
-    def test_a_launch_after_one_that_never_finished_skips_the_restore(self, cache):
+    def test_a_launch_after_one_whose_run_raised_skips_the_restore(self, cache):
         manifest = (cache / "manifest.json").read_text(encoding="utf-8")
         crashed = {}
-        restore_local_state(crashed, "http://localhost:8501")  # …and never saved
+        restore_local_state(crashed, "http://localhost:8501")
+        persistence.abandon_restore(crashed)  # its run raised
 
         session = {}
         assert not restore_local_state(session, "http://localhost:8501")
@@ -1532,10 +2082,72 @@ class TestTheRestoreCrashLoopBreaker:
         assert restore_local_state(again, "http://localhost:8501")
         assert again["_datasets"]
 
+    @pytest.mark.parametrize("ending", ["returns", "stops"])
+    def test_every_run_that_ends_without_an_error_clears_the_marker(
+        self, cache, monkeypatch, ending
+    ):
+        """`run_app` drops the marker whichever way a run ends cleanly, so a
+        run that returns before the epilogue's save leaves no marker behind."""
+        from types import SimpleNamespace
+
+        from streamlit.runtime.scriptrunner_utils.exceptions import StopException
+
+        from scanpath_studio import app, crash_report
+
+        session = {}
+
+        def main():
+            restore_local_state(session, "http://localhost:8501")
+            if ending == "stops":
+                raise StopException()
+
+        monkeypatch.setattr(app, "main", main)
+        monkeypatch.setattr(crash_report, "st", SimpleNamespace(session_state=session))
+        if ending == "stops":
+            with pytest.raises(StopException):
+                crash_report.run_app()
+        else:
+            crash_report.run_app()
+        assert session["_datasets"]
+        assert not self._markers(cache)
+
+    def test_a_folder_that_cannot_be_synced_still_saves(self, cache, monkeypatch):
+        """Some network and shared mounts refuse to sync a folder; the rename
+        has published the file by then, so the save stands."""
+        import os
+        import stat
+
+        real_fsync = os.fsync
+
+        def fsync(descriptor):
+            if stat.S_ISDIR(os.fstat(descriptor).st_mode):
+                raise OSError(5, "Input/output error")
+            real_fsync(descriptor)
+
+        session = {}
+        restore_local_state(session, "http://localhost:8501")
+        session["_datasets"] = {**session["_datasets"], "Lab 2": _dataset()}
+        with monkeypatch.context() as patch:
+            patch.setattr(persistence.os, "fsync", fsync)
+            assert save_local_state(session, "http://localhost:8501")
+        fresh = {}
+        assert restore_local_state(fresh, "http://localhost:8501")
+        assert "Lab 2" in fresh["_datasets"]
+
     def test_clearing_the_cache_takes_the_marker_with_it(self, cache):
         restore_local_state({}, "http://localhost:8501")
         clear_local_state({}, cache)
-        assert not (cache / persistence.RESTORE_MARKER_NAME).exists()
+        assert not self._markers(cache)
+
+
+def _a_dead_pid() -> int:
+    """The pid of a process that has exited."""
+    import subprocess
+    import sys
+
+    child = subprocess.Popen([sys.executable, "-c", "pass"])
+    child.wait()
+    return child.pid
 
 
 def test_a_restore_that_crashes_the_app_does_not_crash_the_next_launch(
@@ -1587,7 +2199,7 @@ class TestMetadataTablesInTheRecoveryCache:
 
         return {
             md.OWNER_KEY: "study",
-            md.SESSION_KEY: md.build_participant_metadata(
+            md.SESSION_KEY: md.Grain.PARTICIPANT.build(
                 pd.DataFrame(
                     {
                         "participant_id": ["p1", "p2"],
@@ -1598,12 +2210,12 @@ class TestMetadataTablesInTheRecoveryCache:
                 "participant_id",
                 source_name="readers.csv",
             ),
-            md.TRIAL_SESSION_KEY: md.build_trial_metadata(
+            md.TRIAL_SESSION_KEY: md.Grain.TRIAL.build(
                 pd.DataFrame({"trial_id": ["t1", "t2"], "condition": ["easy", "hard"]}),
                 "trial_id",
                 source_name="trials.csv",
             ),
-            md.TEXT_SESSION_KEY: md.build_text_metadata(
+            md.TEXT_SESSION_KEY: md.Grain.TEXT.build(
                 pd.DataFrame({"text_id": ["x1"], "genre": ["news"]}),
                 "text_id",
                 source_name="texts.csv",
@@ -1646,14 +2258,14 @@ class TestMetadataTablesInTheRecoveryCache:
         restore_state(restored, tmp_path)
         md.activate_dataset(restored, "study")
         for grain in ("participant", "trial", "text"):
-            assert md.is_restored(restored, grain)
+            assert is_restored(restored, grain)
         assert restored[md.RAW_SESSION_KEY] is restored[md.SESSION_KEY].frame
 
     def test_a_table_already_attached_is_not_overwritten(self, tmp_path):
         from scanpath_studio import metadata as md
 
         save_state(self._attached(), tmp_path)
-        own = md.build_participant_metadata(
+        own = md.Grain.PARTICIPANT.build(
             pd.DataFrame({"participant_id": ["p9"], "hand": ["left"]}),
             "participant_id",
             source_name="mine.csv",
@@ -1661,7 +2273,7 @@ class TestMetadataTablesInTheRecoveryCache:
         restored = {md.OWNER_KEY: "study", md.SESSION_KEY: own}
         restore_state(restored, tmp_path)
         assert restored[md.SESSION_KEY] is own
-        assert not md.is_restored(restored, "participant")
+        assert not is_restored(restored, "participant")
         assert restored_summary(restored)["metadata"] == 2
 
     def test_attaching_or_changing_a_table_is_a_change_worth_saving(self, tmp_path):
@@ -1674,12 +2286,12 @@ class TestMetadataTablesInTheRecoveryCache:
         assert save_state(session, tmp_path)
         # Rebuilt from the same rows — what the Data page does on every render,
         # and the participant re-join on every run — is *not* a change …
-        session[md.SESSION_KEY] = md.build_participant_metadata(
+        session[md.SESSION_KEY] = md.Grain.PARTICIPANT.build(
             session[md.SESSION_KEY].frame, "participant_id", source_name="readers.csv"
         )
         assert not save_state(session, tmp_path)
         # … but a different row is.
-        session[md.TEXT_SESSION_KEY] = md.build_text_metadata(
+        session[md.TEXT_SESSION_KEY] = md.Grain.TEXT.build(
             pd.DataFrame({"text_id": ["x1"], "genre": ["fiction"]}),
             "text_id",
             source_name="texts.csv",
@@ -1744,7 +2356,7 @@ class TestMetadataTablesInTheRecoveryCache:
         session = self._attached()
         save_state(session, tmp_path)
         frame = session[md.TRIAL_SESSION_KEY].frame.iloc[::-1]
-        session[md.TRIAL_SESSION_KEY] = md.build_trial_metadata(
+        session[md.TRIAL_SESSION_KEY] = md.Grain.TRIAL.build(
             frame.reset_index(drop=True), "trial_id", source_name="trials.csv"
         )
         assert save_state(session, tmp_path)
@@ -1882,6 +2494,262 @@ def test_restoring_datasets_reports_each_one(tmp_path):
         assert restore_state({}, tmp_path)
     snap = task.snapshot()
     assert (snap.done, snap.total, snap.unit) == (1, 1, "datasets")
+
+
+class TestTheFilesADatasetKeptACopyOf:
+    """A dataset that kept a copy of the files it was added from keeps it
+    through the recovery cache: each table's files in one Parquet file named
+    by the copy's own token, written once and read only when ✏️ Edit dataset
+    needs them."""
+
+    @staticmethod
+    def _entry():
+        from tests.test_remap import TestEditingADatasetThatKeptItsUpload as Kept
+
+        raw_w, raw_f = Kept._raw()
+        return Kept()._entry(words=raw_w, fixations=raw_f)
+
+    @staticmethod
+    def _copy_files(root, name="study"):
+        tables = _manifest(root)["datasets"][name]["sources"]["tables"]
+        return {table: root / record["file"] for table, record in tables.items()}
+
+    @staticmethod
+    def _mtimes(files):
+        return {table: path.stat().st_mtime_ns for table, path in files.items()}
+
+    def test_they_restore_unread_and_the_dataset_can_still_be_edited(self, tmp_path):
+        from dataclasses import replace
+
+        from scanpath_studio.source_tables import KEPT_UPLOAD_KEY, kept_upload
+        from tests.test_remap import TestEditingADatasetThatKeptItsUpload as Kept
+
+        entry = self._entry()
+        copy = kept_upload(entry)
+        entry[KEPT_UPLOAD_KEY] = replace(
+            copy,
+            tables={
+                kind: replace(table, as_text=frozenset({"tr"}))
+                for kind, table in copy.tables.items()
+            },
+        )
+        assert save_state({"_datasets": {"study": entry}}, tmp_path)
+        restored = {}
+        assert restore_state(restored, tmp_path)
+        back = restored["_datasets"]["study"]
+        kept, before = kept_upload(back), kept_upload(entry)
+        assert kept is not None and before is not None
+        assert kept.signature() == before.signature()
+        for kind, table in before.tables.items():
+            again = kept.tables[kind]
+            # Left on disk until a read needs them.
+            assert again.files is None and again.path is not None
+            assert again.load() == table.load()
+            assert (again.columns, again.keep, again.derive, again.as_text) == (
+                table.columns,
+                table.keep,
+                table.derive,
+                table.as_text,
+            )
+
+        problems, saved = Kept._apply(
+            back, {"fixations": {**Kept._FIXATIONS, "duration": "dur_alt"}}
+        )
+        assert not problems
+        assert sorted(saved["fixations"]["duration_ms"]) == [190, 200, 220, 250]
+
+    def test_one_recorded_before_the_columns_read_as_text_reads_its_mappings(
+        self, tmp_path
+    ):
+        """A copy the cache recorded without the columns the add read as text
+        reads the ids its mapping names as text, and nothing else."""
+        from scanpath_studio.source_tables import (
+            kept_upload,
+            table_from_record,
+            table_record,
+        )
+
+        table = next(iter(kept_upload(self._entry()).tables.values()))
+        record = table_record(table)
+        del record["as_text"]
+        assert table_from_record(record, tmp_path / "files.parquet").as_text == set()
+
+    def test_once_saved_they_are_read_from_the_cache_not_held_in_memory(self, tmp_path):
+        """The live dataset's copy is read from the cache's files as soon as
+        a saved index names them: the same copy, the same bytes."""
+        from scanpath_studio.source_tables import kept_upload
+
+        entry = self._entry()
+        before = kept_upload(entry)
+        uploaded = {kind: table.load() for kind, table in before.tables.items()}
+        assert all(table.files is not None for table in before.tables.values())
+        assert save_state({"_datasets": {"study": entry}}, tmp_path)
+        after = kept_upload(entry)
+        assert after.signature() == before.signature()
+        files = self._copy_files(tmp_path)
+        for kind, table in after.tables.items():
+            assert table.files is None
+            assert table.path == files[str(kind)]
+            assert table.load() == uploaded[kind]
+
+    def test_one_read_from_the_cache_that_a_save_cannot_keep_is_held_in_memory(
+        self, tmp_path, monkeypatch
+    ):
+        """Read before the files it was read from are removed, so it lasts
+        until the app closes, as ✏️ Edit dataset says."""
+        from scanpath_studio.source_tables import kept_upload
+
+        assert save_state({"_datasets": {"study": self._entry()}}, tmp_path)
+        files = self._copy_files(tmp_path)
+        restored = {}
+        assert restore_state(restored, tmp_path)
+        back = restored["_datasets"]["study"]
+        uploaded = {kind: t.load() for kind, t in kept_upload(back).tables.items()}
+
+        def refuse(table):
+            raise OSError("No space left on device")
+
+        monkeypatch.setattr(persistence, "table_record", refuse)
+        back["fixations"] = back["fixations"].copy()
+        assert save_state(restored, tmp_path)
+        assert not any(path.exists() for path in files.values())
+        kept = kept_upload(back)
+        assert persistence.copy_unsaved(kept)
+        for kind, table in kept.tables.items():
+            assert table.files is not None
+            assert table.load() == uploaded[kind]
+
+    def test_they_are_named_by_the_copys_token(self, tmp_path):
+        """Not by the frames' token, so a save that rewrites the frames names
+        the same copy files; and like the frames' files, so a version that
+        knows nothing of the copy removes them rather than leaving litter."""
+        from scanpath_studio.source_tables import kept_upload
+
+        entry = self._entry()
+        assert save_state({"_datasets": {"study": entry}}, tmp_path)
+        frames = {
+            path.name.split("-")[0] for path in _frame_files(tmp_path, "study").values()
+        }
+        for kind, path in self._copy_files(tmp_path).items():
+            token = kept_upload(entry).tables[TableKind(kind)].token
+            assert path.name == f"{token}-{kind}.parquet"
+            assert persistence._FRAME_FILE_RE.match(path.name)
+            assert token not in frames
+
+    def test_a_restored_or_remapped_dataset_never_writes_them_again(self, tmp_path):
+        from tests.test_remap import TestEditingADatasetThatKeptItsUpload as Kept
+
+        assert save_state({"_datasets": {"study": self._entry()}}, tmp_path)
+        files = self._copy_files(tmp_path)
+        written = self._mtimes(files)
+        restored = {}
+        assert restore_state(restored, tmp_path)
+        restored["global_show_heatmap"] = False
+        assert save_state(restored, tmp_path)
+        assert self._copy_files(tmp_path) == files
+        assert self._mtimes(files) == written
+
+        frames = _frame_files(tmp_path, "study")
+        problems, saved = Kept._apply(
+            restored["_datasets"]["study"],
+            {"fixations": {**Kept._FIXATIONS, "duration": "dur_alt"}},
+        )
+        assert not problems
+        restored["_datasets"]["study"] = saved
+        assert save_state(restored, tmp_path)
+        assert _frame_files(tmp_path, "study") != frames
+        assert self._copy_files(tmp_path) == files
+        assert self._mtimes(files) == written
+
+    def test_a_replaced_dataset_takes_its_old_copy_with_it(self, tmp_path):
+        session = {"_datasets": {"study": self._entry()}}
+        assert save_state(session, tmp_path)
+        old = set(self._copy_files(tmp_path).values())
+        session["_datasets"] = {"study": self._entry()}
+        assert save_state(session, tmp_path)
+        on_disk = set((tmp_path / "datasets").glob("*.parquet"))
+        assert not old & on_disk
+        assert set(self._copy_files(tmp_path).values()) <= on_disk
+
+    def test_a_copy_whose_files_are_gone_costs_the_copy_not_the_dataset(self, tmp_path):
+        """What a version that knows nothing of the copy leaves behind."""
+        from scanpath_studio.source_tables import kept_upload
+
+        assert save_state({"_datasets": {"study": self._entry()}}, tmp_path)
+        for path in self._copy_files(tmp_path).values():
+            path.unlink()
+        restored = {}
+        assert restore_state(restored, tmp_path)
+        back = restored["_datasets"]["study"]
+        assert kept_upload(back) is None
+        assert not back["fixations"].empty
+        restored["global_show_heatmap"] = False
+        assert save_state(restored, tmp_path)
+        assert "sources" not in _manifest(tmp_path)["datasets"]["study"]
+
+    def test_a_copy_that_cannot_be_written_costs_the_copy_not_the_dataset(
+        self, tmp_path, monkeypatch, caplog
+    ):
+        """The dataset is saved without it, nothing half-written is left, and
+        later saves do not try again."""
+        from scanpath_studio.source_tables import kept_upload
+
+        calls = []
+
+        def full_disk(files, destination):
+            calls.append(destination)
+            Path(destination).write_bytes(b"half")
+            raise OSError("No space left on device")
+
+        monkeypatch.setattr(persistence, "save_files", full_disk)
+        entry = self._entry()
+        session = {"_datasets": {"study": entry}}
+        with caplog.at_level("WARNING", logger=persistence.__name__):
+            assert save_state(session, tmp_path)
+        assert "Could not save the files a dataset was added from" in caplog.text
+        assert len(calls) == 1
+        stored = _manifest(tmp_path)["datasets"]["study"]
+        assert "sources" not in stored
+        on_disk = {path.name for path in (tmp_path / "datasets").iterdir()}
+        assert on_disk == {
+            path.name for path in _frame_files(tmp_path, "study").values()
+        }
+        assert persistence.copy_unsaved(kept_upload(entry))
+
+        session["global_show_heatmap"] = False
+        assert save_state(session, tmp_path)
+        assert len(calls) == 1
+        restored = {}
+        assert restore_state(restored, tmp_path)
+        assert kept_upload(restored["_datasets"]["study"]) is None
+        assert not restored["_datasets"]["study"]["fixations"].empty
+
+    def test_the_index_holds_how_to_read_them_and_none_of_their_values(self, tmp_path):
+        assert save_state({"_datasets": {"study": self._entry()}}, tmp_path)
+        tables = _manifest(tmp_path)["datasets"]["study"]["sources"]["tables"]
+        fixations = tables["fixations"]
+        assert fixations["columns"] == [
+            "subj",
+            "tr",
+            "fx",
+            "fy",
+            "dur",
+            "dur_alt",
+            "FPOGD",
+            "private",
+        ]
+        assert fixations["read_kind"] == "fixations"
+        # The private column's values, as JSON strings: a token is hex.
+        assert not any(f'"{v}"' in json.dumps(tables) for v in ("a1", "b2", "c3"))
+
+    def test_cache_status_counts_their_bytes(self, tmp_path):
+        assert save_state({"_datasets": {"study": self._entry()}}, tmp_path)
+        frames_only = sum(
+            p.stat().st_size for p in _frame_files(tmp_path, "study").values()
+        )
+        copies = sum(p.stat().st_size for p in self._copy_files(tmp_path).values())
+        status = cache_status(root=tmp_path)
+        assert status["datasets"][0]["bytes"] == frames_only + copies
 
 
 def test_column_names_survive_a_cache_round_trip(tmp_path):
@@ -2218,7 +3086,7 @@ class TestASaveIsAllOrNothing:
             "_datasets": {"A": dataset("A"), "B": dataset("B")},
             "global_show_heatmap": heatmap,
             md.OWNER_KEY: "A",
-            md.SESSION_KEY: md.build_participant_metadata(
+            md.SESSION_KEY: md.Grain.PARTICIPANT.build(
                 pd.DataFrame({"participant_id": ["p"], "age": [age]}), "participant_id"
             ),
         }

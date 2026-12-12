@@ -19,7 +19,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from scanpath_studio.session_keys import PLOT_CONFIG_SCHEMA_VERSION
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_key
 
 STYLE = "global_critical_span_style"
 
@@ -31,7 +31,9 @@ def _shadow(widgets, stem: str):
 
 @pytest.mark.timeout(180)
 def test_an_undone_word_highlight_holds_against_the_closed_menus_echo():
-    at = AppTest.from_file(APP_SCRIPT, default_timeout=90).run()
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
+    at.session_state["plot_menu_stim"] = True
+    at.run()
     assert at.session_state[STYLE] == "None"
     switch = _shadow(at.checkbox, "highlight_span_on")
     assert switch.value is False and not switch.disabled
@@ -41,11 +43,13 @@ def test_an_undone_word_highlight_holds_against_the_closed_menus_echo():
     assert at.session_state[STYLE] == "Underline"
     shown_on = _shadow(at.checkbox, "highlight_span_on").key
     shown_style = _shadow(at.radio, "highlight_span_mode").key
+    at.session_state["plot_menu_stim"] = False
+    at.run()
 
     at.button(key="viz_undo").click().run()
     at.button(key="viz_undo").click().run()
     assert at.session_state[STYLE] == "None"
-    assert _shadow(at.checkbox, "highlight_span_on").value is False
+    assert not any(w.key == shown_on for w in at.checkbox)
     # The next run brings back what the closed menu last showed: the switch
     # on and Underline, under the keys the browser knew.
     at.session_state[shown_on] = True
@@ -54,6 +58,8 @@ def test_an_undone_word_highlight_holds_against_the_closed_menus_echo():
     at.run()
     assert not at.exception, at.exception
     assert at.session_state[STYLE] == "None"
+    at.session_state["plot_menu_stim"] = True
+    at.run()
     assert _shadow(at.checkbox, "highlight_span_on").value is False
 
 
@@ -63,7 +69,9 @@ def test_one_click_turns_the_highlight_on_after_a_design_change(change):
     """A view tile or Reset sets the highlight off without its controls. No
     widget sits on the style any more, so nothing echoes it and nothing holds
     it: the next click on the switch turns the highlight on."""
-    at = AppTest.from_file(APP_SCRIPT, default_timeout=90).run()
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
+    at.session_state["plot_menu_stim"] = True
+    at.run()
     _shadow(at.checkbox, "highlight_span_on").check().run()
     _shadow(at.radio, "highlight_span_mode").set_value("Underline").run()
     assert at.session_state[STYLE] == "Underline"
@@ -83,7 +91,9 @@ def test_one_click_turns_the_highlight_on_after_a_design_change(change):
 @pytest.mark.timeout(180)
 def test_the_style_chosen_while_on_is_kept_while_off():
     """Switching the highlight off and on again keeps its style."""
-    at = AppTest.from_file(APP_SCRIPT, default_timeout=90).run()
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
+    at.session_state["plot_menu_stim"] = True
+    at.run()
     _shadow(at.checkbox, "highlight_span_on").check().run()
     _shadow(at.radio, "highlight_span_mode").set_value("Mark border").run()
     _shadow(at.checkbox, "highlight_span_on").uncheck().run()
@@ -95,7 +105,7 @@ def test_the_style_chosen_while_on_is_kept_while_off():
 
 @pytest.mark.timeout(180)
 def test_a_palette_restored_elsewhere_holds_against_the_corpus_menus_echo():
-    from scanpath_studio import controls
+    from scanpath_studio import controls, presets
     from scanpath_studio.constants import _VIEW_CORPUS
     from tests.conftest import pin_view
 
@@ -103,12 +113,12 @@ def test_a_palette_restored_elsewhere_holds_against_the_corpus_menus_echo():
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
     pin_view(at, _VIEW_CORPUS)
     at.run()
-    _shadow(at.selectbox, "corpus_palette").set_value(picked).run()
+    at.selectbox(key=editor_key(at, "global_palette")).set_value(picked).run()
     at.run()  # the open menu's colour pickers take the palette's colours
     assert at.session_state["global_palette"] == picked
-    echoed = _shadow(at.selectbox, "corpus_palette").key
+    echoed = at.selectbox(key=editor_key(at, "global_palette")).key
     # A settings file restores another palette's colours.
-    for key, value in controls.palette_state(restored, include_compare=True).items():
+    for key, value in presets.palette_state(restored, include_compare=True).items():
         at.session_state[key] = value
     at.run()
     assert at.session_state["global_palette"] == restored
@@ -118,76 +128,74 @@ def test_a_palette_restored_elsewhere_holds_against_the_corpus_menus_echo():
     at.run()
     assert not at.exception, at.exception
     assert at.session_state["global_palette"] == restored
-    assert _shadow(at.selectbox, "corpus_palette").value == restored
+    assert at.selectbox(key=editor_key(at, "global_palette")).value == restored
 
 
-def test_a_dataset_switch_reseeds_the_stimulus_fields_against_the_menus_echo(
-    monkeypatch,
-):
-    """A dataset with other columns gets its own highlighted spans and context
-    fields, though the closed ⚙ Fields menu keeps sending the last dataset's."""
-    from scanpath_studio import controls, tabs
+def test_restoring_a_different_custom_palette_retires_the_old_choice():
+    from streamlit.proto.WidgetStates_pb2 import WidgetStates
 
-    state: dict = {}
-    monkeypatch.setattr(tabs.st, "session_state", state)
-    first = pd.DataFrame(
-        {"word": ["a", "b"], "is_target": [True, False], "question": ["q", "q"]}
+    from scanpath_studio.constants import _VIEW_CORPUS
+    from scanpath_studio.figure_style import CUSTOM_PALETTE, PALETTES
+    from tests.conftest import pin_view
+
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
+    pin_view(at, _VIEW_CORPUS)
+    at.session_state["global_fixation_color"] = "#1376a1"
+    at.run()
+
+    def picker():
+        return at.selectbox(key=editor_key(at, "global_palette"))
+
+    assert picker().value == CUSTOM_PALETTE
+    selected = next(iter(PALETTES))
+    old = picker().set_value(selected)._widget_state
+    at.session_state["plot_config_upload"] = _SettingsFile(
+        {
+            "schema": PLOT_CONFIG_SCHEMA_VERSION,
+            "coloring": {"fixation_color": "#8040c0"},
+        }
     )
-    second = pd.DataFrame(
-        {"word": ["a", "b"], "in_span": [False, True], "answer": ["x", "x"]}
+    at._run(
+        WidgetStates(
+            widgets=[w for w in at._tree.get_widget_states().widgets if w.id != old.id]
+        )
     )
-    spans, qa, *_ = tabs._stimulus_fields(first)
-    assert (spans, qa) == (["is_target"], ["question"])
-    # The next run: the user had the menu open; the dataset changes.
-    controls.reassert_pending_writes()
-    spans, qa, *_ = tabs._stimulus_fields(second)
-    assert (spans, qa) == (["in_span"], ["answer"])
-    # The run after: the closed menu sends the first dataset's columns back.
-    state[tabs._STIMULUS_SPAN_KEY] = ["is_target"]
-    state[tabs._STIMULUS_QA_KEY] = ["question"]
-    controls.reassert_pending_writes()
-    spans, qa, *_ = tabs._stimulus_fields(second)
-    assert (spans, qa) == (["in_span"], ["answer"])
+    assert picker().value == CUSTOM_PALETTE
+    at._run(WidgetStates(widgets=[*at._tree.get_widget_states().widgets, old]))
+    assert at.session_state["global_fixation_color"] == "#8040c0"
+    picker().set_value(selected).run()
+    assert at.session_state["global_palette"] == selected
+    assert not at.exception, at.exception
 
 
-@pytest.mark.parametrize("rerun", [False, True], ids=["plain", "script-rerun"])
-def test_a_script_write_over_a_held_value_holds_against_the_older_echo(
-    rerun, monkeypatch
-):
-    """A view tile holds two values; before the browser answers, a settings
-    file changes one and leaves the other. The closed menus still send back
-    what they showed before the tile, so both must hold against that — also
-    when the restore runs the script once more first, a run that brings no
-    values from the browser."""
-    from scanpath_studio import controls
+def test_a_dataset_switch_reseeds_the_stimulus_fields_against_the_menus_echo():
+    from streamlit.proto.WidgetStates_pb2 import WidgetStates
 
-    state: dict = {
-        "global_saccade_style": "Solid",
-        "global_order_label_position": "top",
-    }
-    monkeypatch.setattr(controls.st, "session_state", state)
-    # The tile's callback.
-    controls.write_through("global_saccade_style", "Dashed")
-    controls.write_through("global_order_label_position", "below")
-    controls.reassert_pending_writes()
-    # The next run: the closed menus echo, the hold puts the tile back, and a
-    # settings file then changes the style alone.
-    state["global_saccade_style"] = "Solid"
-    state["global_order_label_position"] = "top"
-    controls.reassert_pending_writes()
-    before = controls.design_state()
-    state["global_saccade_style"] = "Dotted"
-    controls.hold_script_writes(before)
-    if rerun:
-        # The script's own rerun, as `reruns.rerun` starts it.
-        controls.keep_holds_through_rerun()
-        controls.reassert_pending_writes()
-    # The run after: the menus echo what they showed before the tile.
-    state["global_saccade_style"] = "Solid"
-    state["global_order_label_position"] = "top"
-    controls.reassert_pending_writes()
-    assert state["global_saccade_style"] == "Dotted"
-    assert state["global_order_label_position"] == "below"
+    def app():
+        import pandas as pd
+        import streamlit as st
+
+        from scanpath_studio import tabs
+
+        if st.session_state.get("second"):
+            columns = {"in_span": [False, True], "answer": ["x", "x"]}
+        else:
+            columns = {"is_target": [True, False], "question": ["q", "q"]}
+        words = pd.DataFrame({"word": ["a", "b"], **columns})
+        spans, qa, span_options, qa_options = tabs._stimulus_fields(words)
+        tabs._render_stimulus_field_picker(st, span_options, qa_options)
+        st.session_state["shown"] = (spans, qa)
+
+    at = AppTest.from_function(app).run()
+    assert at.session_state["shown"] == (["is_target"], ["question"])
+    first = [picker._widget_state for picker in at.multiselect]
+    at.session_state["second"] = True
+    at.run()
+    current = list(at._tree.get_widget_states().widgets)
+    at._run(WidgetStates(widgets=[*current, *first]))
+    assert not at.exception, at.exception
+    assert at.session_state["shown"] == (["in_span"], ["answer"])
+    assert [picker.value for picker in at.multiselect] == [["in_span"], ["answer"]]
 
 
 @pytest.mark.timeout(180)
@@ -220,6 +228,7 @@ def test_a_datasets_text_sizing_holds_against_the_text_menus_echo():
             "setup": sized,
         }
     }
+    at.session_state["plot_menu_stim"] = True
     at.run()
     shown = {key: at.session_state[key] for key in keys}
     assert shown == {
@@ -227,6 +236,8 @@ def test_a_datasets_text_sizing_holds_against_the_text_menus_echo():
         "global_line_spacing": 3.0,
         "global_scale_text_to_boxes": True,
     }
+    old = [at.number_input(key=editor_key(at, key))._widget_state for key in keys[:2]]
+    old.append(at.checkbox(key=editor_key(at, keys[2]))._widget_state)
     at.session_state["_pending_source_choice"] = "Sized"
     at.run()
     expected = {
@@ -235,9 +246,9 @@ def test_a_datasets_text_sizing_holds_against_the_text_menus_echo():
         "global_scale_text_to_boxes": False,
     }
     assert {key: at.session_state[key] for key in keys} == expected
-    for key, value in shown.items():
-        at.session_state[key] = value
-    at.run()
+    states = at._tree.get_widget_states()
+    states.widgets.extend(old)
+    at._run(states)
     at.run()
     assert not at.exception, at.exception
     assert at.session_state["data_source_choice"] == "Sized"
@@ -267,9 +278,15 @@ def test_a_settings_file_holds_against_a_closed_menus_echo(staged, monkeypatch):
     before the browser answers."""
     if staged:
         monkeypatch.setenv("SCANPATH_EXPERIMENTAL", "1")
-    at = AppTest.from_file(APP_SCRIPT, default_timeout=90).run()
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
+    at.session_state["plot_menu_sac"] = True
+    at.run()
     assert at.session_state["global_saccade_style"] == "Solid"
     width = at.session_state["global_saccade_width"]
+    old_style = at.selectbox(key=editor_key(at, "global_saccade_style"))._widget_state
+    old_slider = at.slider(key=editor_key(at, "global_saccade_width"))._widget_state
+    at.session_state["plot_menu_sac"] = False
+    at.run()
     config = {
         "schema": PLOT_CONFIG_SCHEMA_VERSION,
         "coloring": {"saccade_style": "Dashed", "saccade_width": width + 2},
@@ -283,9 +300,9 @@ def test_a_settings_file_holds_against_a_closed_menus_echo(staged, monkeypatch):
     if staged:
         assert at.session_state["global_preproc_short_policy"] == "Merge"
     # The next run brings back what the closed Saccades menu last showed.
-    at.session_state["global_saccade_style"] = "Solid"
-    at.session_state["global_saccade_width"] = width
-    at.run()
+    states = at._tree.get_widget_states()
+    states.widgets.extend([old_style, old_slider])
+    at._run(states)
     at.run()
     assert not at.exception, at.exception
     assert at.session_state["global_saccade_style"] == "Dashed"
@@ -298,14 +315,15 @@ def test_a_colour_range_a_settings_file_sets_holds_against_the_menus_echo(before
     """A heatmap range on Auto, or set to another range, and a settings file
     that sets one. The closed Heatmap menu sends back *Auto* and the range it
     showed, under the keys the browser knew; the file's range stays."""
-    state = "global_heatmap_color_range"
+    state = "global_heatmap_range"
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
+    at.session_state["plot_menu_heatmap"] = True
     at.session_state["global_show_heatmap"] = True
     if before is not None:
         at.session_state[state] = before
     at.run()
-    auto = _shadow(at.checkbox, "heatmap_color_range_auto")
-    view = _shadow(at.slider, "heatmap_color_range_view")
+    auto = _shadow(at.checkbox, "heatmap_range_auto")
+    view = _shadow(at.slider, "heatmap_range_view")
     assert auto.value is (before is None)
     shown = {auto.key: auto.value, view.key: tuple(view.value)}
     at.session_state["plot_config_upload"] = _SettingsFile(
@@ -329,5 +347,53 @@ def test_a_colour_range_a_settings_file_sets_holds_against_the_menus_echo(before
     at.run()
     assert not at.exception, at.exception
     assert at.session_state[state] == (10.0, 50.0)
-    assert _shadow(at.checkbox, "heatmap_color_range_auto").value is False
-    assert tuple(_shadow(at.slider, "heatmap_color_range_view").value) == (10.0, 50.0)
+    assert _shadow(at.checkbox, "heatmap_range_auto").value is False
+    assert tuple(_shadow(at.slider, "heatmap_range_view").value) == (10.0, 50.0)
+
+
+@pytest.mark.timeout(180)
+def test_hover_fields_survive_undo_and_an_unmounted_menu():
+    from streamlit.proto.WidgetStates_pb2 import WidgetStates
+
+    from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
+    from tests.conftest import pin_view
+
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
+    at.session_state["plot_menu_hover"] = True
+    at.run()
+    model_key = "global_fixation_hover_fields"
+
+    def picker():
+        return next(w for w in at.multiselect if w.label == "Fields on a fixation")
+
+    original = picker().value
+    assert original
+    picker().set_value([]).run()
+    assert at.session_state[SNIPPET_STATE_KEY].settings["fixation_hover_fields"] == []
+    old_key = picker().key
+    stale = picker()._widget_state
+    at.session_state["plot_menu_hover"] = False
+    at.run()
+    at.button(key="viz_undo").click().run()
+    assert at.session_state[model_key] == original
+    assert not any(w.key == old_key for w in at.multiselect)
+    at.session_state[old_key] = []
+    pin_view(at, "Corpus Analysis")
+    at.run()
+    pin_view(at, "Scanpath")
+    at.session_state["plot_menu_hover"] = True
+    at.run()
+    assert picker().key != old_key
+    others = [w for w in at._tree.get_widget_states().widgets if w.id != stale.id]
+    at._run(WidgetStates(widgets=[*others, stale]))
+    assert (
+        at.session_state[SNIPPET_STATE_KEY].settings["fixation_hover_fields"]
+        == original
+    )
+    assert picker().value == at.session_state[model_key] == original
+    picker().set_value(["word_id", "duration_ms"]).run()
+    assert at.session_state[SNIPPET_STATE_KEY].settings["fixation_hover_fields"] == [
+        "word_id",
+        "duration_ms",
+    ]
+    assert not at.exception, at.exception

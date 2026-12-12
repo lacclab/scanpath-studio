@@ -14,60 +14,92 @@ an error.
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import os
 import re
 import shlex
 import sys
-from collections.abc import Mapping
-from dataclasses import replace
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, replace
 from importlib import resources
 from pathlib import Path
+from typing import TYPE_CHECKING, Any, assert_never
 
 import pandas as pd
 
 from . import __version__
 from . import column_names as _cn
 from .code_snippet import (
+    FIELD_FLAGS,
     SOURCE_DEMO,
     SOURCE_MULTIPLEYE,
     SOURCE_ONESTOP,
     SOURCE_POTEC,
     SnippetSource,
+    field_flag,
+    option_flags,
     source_canvas,
 )
 from .constants import (
-    DEFAULT_FADE_OPACITY,
-    DEFAULT_FIXATION_COLOR,
-    DEFAULT_FIXATION_COLORSCALE,
-    DEFAULT_FIXATION_SYMBOL,
-    DEFAULT_GROW_START,
-    DEFAULT_HEATMAP_COLORSCALE,
-    DEFAULT_SACCADE_WIDTH,
-    DEFAULT_SNAP_POSITION,
     DEFAULT_STIMULUS_IMAGE_PATTERN,
-    FADE_OPACITY_BOUNDS,
-    FIXATION_FLAG_CATEGORIES,
-    FIXATION_FLAG_MARKERS,
-    FIXATION_FLAG_MODES,
-    FIXATION_LABEL_OPTIONS,
-    FIXATION_SYMBOLS,
-    FONT_FAMILY,
-    GROW_START_BOUNDS,
-    OPACITY_OPTIONS,
-    SACCADE_CLASS_COLORS,
-    SACCADE_CLASS_EDITABLE,
-    SACCADE_CLASS_ORDER,
-    SACCADE_COLOR,
-    SACCADE_DASH_OPTIONS,
-    SACCADE_WIDTH_BOUNDS,
-    UNIFORM_COLOR_FIELD,
+    DEMO_CHOICE,
     drift_correction_enabled,
     eyelink_import_enabled,
     multipleye_format_enabled,
-    palette_settings,
-    parse_opacity,
 )
+from .export_formats import TABLE_FORMATS
+from .figure_fields import BY_NAME as FIELDS_BY_NAME
+from .figure_fields import (
+    REPLAY,
+    STYLE_KEY_FIELDS,
+    Choice,
+    Color,
+    Column,
+    ComparisonWindow,
+    Composite,
+    Context,
+    Many,
+    Number,
+    Pair,
+    Switch,
+    Text,
+    cli_choice,
+    fixation_window,
+)
+from .figure_fields import choice as field_choice
+from .figure_fields import help_text as field_help
+from .figure_fields import parse as parse_field
+from .figure_fields import parse_text as parse_field_text
+from .figure_mode import Mode
+from .figure_output import (
+    FigureOutput,
+    Interactive,
+    PanelProof,
+    Publication,
+    Sizes,
+    Video,
+    figure_output,
+)
+from .figure_style import (
+    DEFAULT_FIXATION_COLOR,
+    FIXATION_FLAG_CATEGORIES,
+    FIXATION_FLAG_MARKERS,
+    FIXATION_FLAG_MODES,
+    FONT_FAMILY,
+    NO_SACCADE_TYPES,
+    SACCADE_CLASS_COLORS,
+    SACCADE_CLASS_EDITABLE,
+    SACCADE_CLASS_ORDER,
+    SACCADE_DASH_OPTIONS,
+    palette_settings,
+)
+from .multipart import DatasetCanvas
+
+if TYPE_CHECKING:
+    from .api import CompareScanpath
+    from .export import ExportOptions
+    from .saved_view import SavedView
 
 
 def _spell_color(argv: list[str]) -> list[str]:
@@ -82,11 +114,26 @@ def _spell_color(argv: list[str]) -> list[str]:
     return out
 
 
+#: Flags the CLI no longer takes, with what replaces each, so an old script is
+#: told the replacement instead of the nearest spelling.
+_REMOVED_FLAGS = {
+    "--compare-with": "use --compare-participant ID --compare-trial ID",
+    "--colorbars": "the colour bars show without it",
+    **{
+        f"--colorbar-{setting}": (
+            f"use --fixation-colorbar-{setting} and --heatmap-colorbar-{setting}"
+        )
+        for setting in ("orientation", "tickangle", "tickfont-size")
+    },
+}
+
+
 class _ShortErrorParser(argparse.ArgumentParser):
-    """A parser whose error is three lines at most — the error, a
-    "did you mean" for a misspelled flag, and where every option is listed —
-    instead of the usage block (``render``'s alone runs to ~125 lines). The
-    "did you mean" is our own difflib pass, so it works on 3.11–3.13 too."""
+    """A parser whose error is a few lines — the error, what replaces each
+    removed flag, a "did you mean" for a misspelled one, and where every option
+    is listed — instead of the usage block (``render``'s alone runs to ~125
+    lines). The "did you mean" is our own difflib pass, so it works on
+    3.11–3.13 too."""
 
     def parse_known_args(self, args=None, namespace=None):
         args = sys.argv[1:] if args is None else list(args)
@@ -104,14 +151,15 @@ class _ShortErrorParser(argparse.ArgumentParser):
             for flag in action.option_strings
             if flag.startswith("--")
         ]
-        hints = []
+        hints, replaced = [], []
         for token in match.group(1).split():
-            if not token.startswith("--"):
-                continue
-            close = difflib.get_close_matches(token.split("=")[0], known, n=1)
-            if close:
-                hints.append(close[0])
-        return f"Did you mean {', '.join(hints)}?" if hints else ""
+            flag = token.split("=")[0]
+            if flag in _REMOVED_FLAGS:
+                replaced.append(f"{flag} is gone; {_REMOVED_FLAGS[flag]}.")
+            elif flag.startswith("--"):
+                hints.extend(difflib.get_close_matches(flag, known, n=1))
+        did_you_mean = [f"Did you mean {', '.join(hints)}?"] if hints else []
+        return "\n".join([*replaced, *did_you_mean])
 
     def error(self, message: str):
         lines = [f"{self.prog}: error: {message}"]
@@ -175,11 +223,81 @@ def _colorscale_name(value: str) -> str:
     return str(value)
 
 
-def _opacity(value: str) -> float:
-    try:
-        return parse_opacity(value)
-    except ValueError as exc:
-        raise argparse.ArgumentTypeError(str(exc)) from None
+def _field_type(name: str) -> Callable[[str], object]:
+    """An argparse ``type`` reading a figure field's value as the API does."""
+
+    def read(value: str) -> object:
+        try:
+            return parse_field_text(name, value)
+        except ValueError as exc:
+            raise argparse.ArgumentTypeError(str(exc)) from None
+
+    return read
+
+
+def _choice_type(name: str) -> Callable[[str], str]:
+    """An argparse ``type`` reading the choice option ``name`` in any spelling
+    or alias, as its command-line spelling. A value it does not know is left
+    as it is, for the flag's ``choices`` to refuse with the spellings."""
+
+    def read(value: str) -> str:
+        try:
+            return cli_choice(parse_field(name, value))
+        except ValueError:
+            return value
+
+    return read
+
+
+def _cli_choices(name: str) -> list[str]:
+    """The choice option ``name``'s values as a command line spells them."""
+    return [cli_choice(value) for value in field_choice(name).values]
+
+
+#: A help string's "(default: …)": a figure option's default is given on its
+#: own, so its description leaves it out.
+_DEFAULT_NOTE = re.compile(r"\s*\(default: [^()]*\)")
+
+
+@functools.cache
+def _render_flag_help() -> dict[str, str]:
+    """Each ``render`` flag's help as ``--help`` prints it, on one line and
+    without its "(default: …)"."""
+    parser = _render_parser()
+    formatter = parser._get_formatter()
+    return {
+        flag: " ".join(_DEFAULT_NOTE.sub("", formatter._expand_help(action)).split())
+        for action in parser._actions
+        if action.help and action.help != argparse.SUPPRESS
+        for flag in action.option_strings
+    }
+
+
+def _describing_flag(flags: tuple[str, ...], default: object) -> str | None:
+    """The flag whose help describes the option: the one that changes its
+    default (``--heatmap`` for an option that is off, ``--no-heatmap`` for
+    one that is on)."""
+    if len(flags) > 1 and isinstance(default, bool):
+        preferred = [flag for flag in flags if flag.startswith("--no-") == default]
+        if preferred:
+            return preferred[0]
+    return flags[0] if flags else None
+
+
+def option_description(name: str, default: object) -> str:
+    """What the figure option ``name`` does: the help of the ``render`` flag
+    that changes its ``default``, or its `figure_fields` entry's own words
+    for an option no flag sets."""
+    flag = _describing_flag(option_flags(name), default)
+    if not flag:
+        return field_help(name)
+    helps = _render_flag_help()
+    if flag not in helps:
+        raise RuntimeError(
+            f"The Code snippet sets {name} with {flag}, which is not a render "
+            "flag with help."
+        )
+    return helps[flag]
 
 
 def _json_hover_fields(value: str) -> list[str]:
@@ -203,6 +321,145 @@ def _fill_color(value: str) -> str:
     except ValueError as exc:
         raise argparse.ArgumentTypeError(str(exc))
     return str(value).strip()
+
+
+#: The checks a generated flag's value gets beyond its field's own: a colour
+#: scale Plotly knows, a fill colour with RGB channels to put an alpha on.
+_FLAG_TYPES: Mapping[str, Callable[[str], str]] = {
+    "fixation_colorscale": _colorscale_name,
+    "heatmap_colorscale": _colorscale_name,
+    "word_box_fill_color": _fill_color,
+}
+
+
+class _SaccadeColorShortcut(argparse.Action):
+    """The two released shortcuts give the five-way coloring priority over the two-way fold."""
+
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,  # noqa: ARG002 - argparse action signature
+        namespace: argparse.Namespace,
+        values: object,  # noqa: ARG002
+        option_string: str | None = None,  # noqa: ARG002
+    ) -> None:
+        # The canonical choice action stores 'by-type'. Only the old shortcut
+        # stores 'type', so a later explicit choice can always replace it.
+        if getattr(namespace, self.dest, None) != "type":
+            setattr(namespace, self.dest, self.const)
+
+
+# Released switches that turn the corresponding field on or off.
+_SWITCH_ON = {
+    "show_words": ("--word-boxes",),
+    "show_order": ("--fixation-index",),
+    "show_saccade_arrows": ("--saccade-arrows",),
+    "show_heatmap": ("--heatmap",),
+    "show_coordinate_grid": ("--coordinate-grid",),
+    "fixation_snap_to_line": ("--snap-fixations",),
+    "reverse_x_axis": ("--reverse-x",),
+    "reverse_y_axis": ("--reverse-y",),
+    "show_credit": ("--credit",),
+    "show_legend": ("--compare-legend",),
+}
+_SWITCH_OFF = {
+    "show_words": ("--no-words",),
+    "show_order": ("--no-order",),
+    "show_word_labels": ("--no-text", "--no-labels"),
+    "show_fixations": ("--no-fixations",),
+    "show_saccades": ("--no-saccades",),
+    "show_raw_gaze": ("--no-raw-gaze",),
+    "show_fixation_colorbar": ("--no-fixation-colorbar",),
+    "show_heatmap_colorbar": ("--no-heatmap-colorbar",),
+    "show_plot_frame": ("--no-plot-frame",),
+    "fit_to_monitor": ("--crop-to-data", "--no-full-monitor"),
+    "show_color_legend": ("--no-color-legend",),
+    "show_highlight_legend": ("--no-highlight-legend",),
+}
+
+
+def _add_switch(
+    group: argparse._ArgumentGroup,
+    name: str,
+    help_text: str,
+    *,
+    default: bool | None = None,
+) -> None:
+    flag = field_flag(name)
+    group.add_argument(
+        flag,
+        *_SWITCH_ON.get(name, ()),
+        dest=name,
+        action=argparse.BooleanOptionalAction,
+        default=default,
+        help=help_text,
+    )
+    if legacy := _SWITCH_OFF.get(name):
+        group.add_argument(
+            *legacy,
+            dest=name,
+            action="store_false",
+            default=argparse.SUPPRESS,
+            help=f"Alias for --no-{flag[2:]}.",
+        )
+
+
+def _add_field_flag(group: argparse._ArgumentGroup, name: str) -> None:
+    """The flag generated from the option ``name``'s `figure_fields` entry
+    (`code_snippet.field_flag`): a switch accepts either polarity, a
+    choice takes its values' command-line spellings, a number is read as a
+    finite one (whole for an ``integer`` entry) and held to the entry's
+    ``bounds`` when it has them; a valued flag also takes the entry's
+    released ``flags``. `_field_flag_values` hands its value to the
+    builder."""
+    option = FIELDS_BY_NAME[name]
+    flags = (*option.flags, field_flag(name))
+    match option:
+        case Switch():
+            _add_switch(group, name, option.help)
+        case Choice():
+            group.add_argument(
+                *flags,
+                dest=name,
+                type=_choice_type(name),
+                choices=_cli_choices(name),
+                help=option.help,
+            )
+        case Pair():
+            group.add_argument(
+                *flags,
+                dest=name,
+                nargs=2,
+                type=_field_type(name),
+                metavar=option.metavar,
+                help=option.help,
+            )
+        case Number():
+            group.add_argument(
+                *flags,
+                dest=name,
+                type=_field_type(name),
+                metavar=option.metavar,
+                help=option.help,
+            )
+        case Color() | Column() | Text():
+            group.add_argument(
+                *flags,
+                dest=name,
+                type=_FLAG_TYPES.get(name, str),
+                metavar=option.metavar,
+                help=option.help,
+            )
+        case Many() | Composite() | Context():
+            raise TypeError(
+                f"No flag is generated for {name}, a {type(option).__name__}."
+            )
+        case _:
+            assert_never(option)
+
+
+def _add_field_flags(group: argparse._ArgumentGroup, *names: str) -> None:
+    for name in names:
+        _add_field_flag(group, name)
 
 
 #: The API keyword each schema flag stands for.
@@ -364,8 +621,8 @@ def _theme_cli_flags() -> list[str]:
     directory, so ``python -m scanpath_studio`` from outside ``app/`` (or a
     ``pip``-installed console script) misses the bundled config and renders the
     default red accent. Passing the theme explicitly makes every launch path
-    match. Values live in ``constants`` (kept in sync with the config file)."""
-    from .constants import APP_THEME, APP_THEME_DARK
+    match. Values live in ``styles`` (kept in sync with the config file)."""
+    from .styles import APP_THEME, APP_THEME_DARK
 
     flags = [f"--theme.{key}={value}" for key, value in APP_THEME.items()]
     flags += [f"--theme.dark.{key}={value}" for key, value in APP_THEME_DARK.items()]
@@ -535,9 +792,14 @@ def _render_parser() -> argparse.ArgumentParser:
         prog="scanpath-studio render",
         description=(
             "Write one trial's scanpath to a file without opening the app. "
-            "HTML output needs nothing else. PNG, SVG and PDF need Chrome, "
-            "Chromium or Edge, or run `plotly_get_chrome -y` once."
+            "HTML output needs nothing else. PNG, SVG, PDF, GIF and MP4 need "
+            "Chrome, Chromium or Edge, or run `plotly_get_chrome -y` once."
         ),
+    )
+    parser.add_argument(
+        "--settings",
+        metavar="FILE",
+        help="Draw the view saved by Share → Settings file or plot_config.json in an export bundle. Explicit flags override the saved view.",
     )
     src = parser.add_argument_group(
         "input (the bundled demo, a public dataset, or your own tables)"
@@ -763,12 +1025,14 @@ def _render_parser() -> argparse.ArgumentParser:
         "-o",
         "--output",
         metavar="PATH",
-        help="Output file. Its extension sets the format: .html, .png, .svg or .pdf.",
+        help="Output file. Its extension sets the format: .html, .png, .svg or "
+        ".pdf, or .gif or .mp4 for an --animate replay.",
     )
     parser.add_argument(
         "--animate",
         action="store_true",
-        help="Create a replay as interactive HTML or an editable publication project.",
+        help="Create a replay: interactive HTML, a GIF or MP4, or an editable "
+        "publication project.",
     )
 
     viz = parser.add_argument_group(
@@ -777,50 +1041,8 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     # Every layer switch defaults to None — "not given" — so only a
     # flag on the line overrides the API's default (the app's Scanpath design).
-    viz.add_argument(
-        "--word-boxes",
-        dest="show_words",
-        action="store_true",
-        default=None,
-        help="Draw the word boxes.",
-    )
-    viz.add_argument(
-        "--no-word-boxes",
-        "--no-words",
-        dest="show_words",
-        action="store_false",
-        default=None,
-        help="Hide the word boxes (the default).",
-    )
-    viz.add_argument(
-        "--no-text",
-        "--no-labels",
-        dest="show_word_labels",
-        action="store_false",
-        default=None,
-        help="Hide the stimulus text.",
-    )
-    viz.add_argument(
-        "--no-fixations",
-        dest="show_fixations",
-        action="store_false",
-        default=None,
-        help="Hide the fixations.",
-    )
-    viz.add_argument(
-        "--fixation-index",
-        dest="show_order",
-        action="store_true",
-        default=None,
-        help="Number the fixations in order (the app's Fixation index).",
-    )
-    viz.add_argument(
-        "--no-fixation-index",
-        "--no-order",
-        dest="show_order",
-        action="store_false",
-        default=None,
-        help="Hide the fixation numbers (the default).",
+    _add_field_flags(
+        viz, "show_words", "show_word_labels", "show_fixations", "show_order"
     )
     for table in ("word", "fixation"):
         hover = viz.add_mutually_exclusive_group()
@@ -839,75 +1061,32 @@ def _render_parser() -> argparse.ArgumentParser:
             help=f"Ordered JSON array of {table} column names. Use this for names "
             "containing commas, or pass '[]' to leave the tooltip empty.",
         )
-    viz.add_argument(
-        "--no-saccades",
-        dest="show_saccades",
-        action="store_false",
-        default=None,
-        help="Hide the saccades.",
+    _add_field_flags(viz, "show_saccades", "show_heatmap", "show_saccade_arrows")
+    _add_field_flags(
+        viz, "saccade_color", "saccade_style", "saccade_width", "saccade_arrow_size"
     )
-    viz.add_argument(
-        "--heatmap",
-        dest="show_heatmap",
-        action="store_true",
-        default=None,
-        help="Draw the heatmap.",
-    )
-    viz.add_argument(
-        "--no-heatmap",
-        dest="show_heatmap",
-        action="store_false",
-        default=None,
-        help="Hide the heatmap (the default).",
-    )
-    viz.add_argument(
-        "--saccade-arrows",
-        dest="show_saccade_arrows",
-        action="store_true",
-        default=None,
-        help="Draw an arrowhead on each saccade (the app's Direction arrows).",
-    )
-    viz.add_argument(
-        "--saccade-color",
-        metavar="COLOR",
-        help=f"Saccade line and arrow color, as hex or a CSS name (default: "
-        f"{SACCADE_COLOR}).",
-    )
-    viz.add_argument(
-        "--saccade-style",
-        choices=list(SACCADE_DASH_OPTIONS.values()),
-        help="Saccade line dash style (default: solid).",
-    )
-    viz.add_argument(
-        "--saccade-width",
-        type=float,
-        metavar="PX",
-        help=f"Saccade line width in px, "
-        f"{SACCADE_WIDTH_BOUNDS[0]:g}–{SACCADE_WIDTH_BOUNDS[1]:g} "
-        f"(default: {DEFAULT_SACCADE_WIDTH:g}).",
-    )
-    viz.add_argument(
-        "--saccade-arrow-size",
-        type=float,
-        metavar="PX",
-        help="Size of the --saccade-arrows arrowheads, 4–40 px (default: 12).",
-    )
+    _add_field_flag(viz, "saccade_color_mode")
     viz.add_argument(
         "--saccade-color-by-type",
-        dest="saccade_color_by_type",
-        action="store_true",
+        dest="saccade_color_mode",
+        action=_SaccadeColorShortcut,
+        nargs=0,
+        const="type",
         help="Color each saccade by its type: forward, skip, refixation, return "
         "sweep or regression (the app's By type).",
     )
     viz.add_argument(
         "--saccade-color-by-direction",
-        dest="saccade_color_by_direction",
-        action="store_true",
+        dest="saccade_color_mode",
+        action=_SaccadeColorShortcut,
+        nargs=0,
+        const="direction",
         help="Color each saccade as forward or regression (the app's Forward / "
         "regression).",
     )
     viz.add_argument(
         "--saccade-type-color",
+        "--saccade-class-colors",
         dest="saccade_type_colors",
         metavar="CLASS=COLOR",
         action="append",
@@ -917,36 +1096,17 @@ def _render_parser() -> argparse.ArgumentParser:
         "--saccade-color-by-direction, it sets the forward and regression "
         "colors instead.",
     )
-    viz.add_argument(
-        "--no-highlight-legend",
-        dest="show_highlight_legend",
-        action="store_false",
-        help="Hide the Text highlight legend, which names the highlighted "
-        "words. The words stay marked. --legend highlight=SPEC places it.",
-    )
-    viz.add_argument(
-        "--no-color-legend",
-        dest="show_color_legend",
-        action="store_false",
-        help="Hide the Fixation colors legend, which lists the categories of a "
-        "categorical --color-by and the highlighted fixations. The markers "
-        "still draw.",
-    )
-    viz.add_argument(
-        "--no-saccade-type-legend",
-        dest="saccade_type_legend",
-        action="store_false",
-        help="With --saccade-color-by-type: hide the Saccade types legend. The "
-        "colored lines still draw.",
-    )
+    _add_field_flag(viz, "show_highlight_legend")
+    _add_field_flag(viz, "show_color_legend")
+    _add_field_flag(viz, "saccade_type_legend")
     viz.add_argument(
         "--fix-index-range",
         dest="fix_index_range",
         metavar="START:END",
         help="Draw only fixations START to END, counting from 1, both "
         "included, e.g. --fix-index-range 1:40. --animate then replays only "
-        "that range. With --compare-with it applies to both scanpaths, unless "
-        "--compare-fix-index-range sets B's.",
+        "that range. A saved comparison keeps B’s own window. In a new "
+        "comparison this range also applies to B unless you set --compare-fix-index-range.",
     )
     viz.add_argument(
         "--highlight-column",
@@ -956,16 +1116,10 @@ def _render_parser() -> argparse.ArgumentParser:
         "(e.g. is_in_aspan, OneStop's answer span; default: none). "
         "--critical-span-style sets how they are drawn.",
     )
-    viz.add_argument(
-        "--critical-span-style",
-        dest="critical_span_style",
-        choices=("mark-text", "mark-border", "underline", "none"),
-        help="How the --highlight-column words are marked: mark-text recolors "
-        "them, mark-border outlines their boxes, underline underlines each word, none hides the marks "
-        "(default: mark-text).",
-    )
+    _add_field_flag(viz, "critical_span_style")
     viz.add_argument(
         "--fixation-flag",
+        "--fixation-flags",
         dest="fixation_flags",
         action="append",
         metavar="SPEC",
@@ -979,6 +1133,7 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     viz.add_argument(
         "--legend",
+        "--legend-layout",
         dest="legend_layout",
         action="append",
         metavar="SPEC",
@@ -1000,38 +1155,26 @@ def _render_parser() -> argparse.ArgumentParser:
         help="Draw only these saccade types, comma-separated, e.g. "
         "--saccade-classes regression,return_sweep. Types: forward, skip, "
         "refixation, return_sweep, regression, other (off the text). A hidden "
-        "type loses its line and its arrow. Default: all.",
+        "type loses its line and its arrow. Use none to hide every type. Default: all.",
     )
+    _add_field_flag(viz, "saccade_render_mode")
     viz.add_argument(
         "--saccade-arcs",
-        dest="saccade_arcs",
-        action="store_true",
+        dest="saccade_render_mode",
+        action="store_const",
+        const="Arc",
         help="Draw saccades as upward arcs instead of straight lines (the "
         "app's Shape: Arc).",
     )
-    viz.add_argument(
-        "--snap-fixations",
-        dest="snap_fixations",
-        action="store_true",
-        help="Move each fixation up or down onto its text line: its word's "
-        "line, else the nearest. Its x stays. --snap-position sets where on "
-        "the line.",
-    )
-    viz.add_argument(
-        "--snap-position",
-        dest="snap_position",
-        type=float,
-        metavar="LINES",
-        help="Where on its line a snapped fixation sits, in line heights from the "
-        "line's middle: 0 centers it, -0.5 is the top edge, 0.5 the bottom edge "
-        f"(default: {DEFAULT_SNAP_POSITION:g}). Used with --snap-fixations.",
-    )
+    _add_field_flag(viz, "saccade_source")
+    _add_field_flags(viz, "fixation_snap_to_line", "fixation_snap_position")
     viz.add_argument(
         "--illustration",
         action="store_true",
         help="Apply the app's Illustration design: fixations snapped to their "
         "lines, arced saccades, one color for each, and no word boxes, "
-        "heatmap, fixation index or arrows. A flag you give still wins.",
+        "heatmap, fixation index, arrows or raw gaze (kept when the data has "
+        "no fixations). A flag you give still wins.",
     )
     viz.add_argument(
         "--illustration-label",
@@ -1041,11 +1184,7 @@ def _render_parser() -> argparse.ArgumentParser:
         "the data shows (e.g. snapped fixations or arced saccades), show "
         "always adds it, and hide leaves it out (default: auto).",
     )
-    viz.add_argument(
-        "--illustration-text",
-        metavar="TEXT",
-        help='The Illustration label\'s text (default: "Illustration · <reasons>").',
-    )
+    _add_field_flag(viz, "illustration_text")
     # Vertical drift correction. The algorithm list below is spelled out
     # for `--help`; `alignment.ALGORITHMS` stays the source of truth (the flag
     # validates against it via _drift_algorithm, and a test pins the two lists
@@ -1090,26 +1229,7 @@ def _render_parser() -> argparse.ArgumentParser:
         "high-contrast. The app's palette names work too. Each --*-color flag "
         "overrides it.",
     )
-    viz.add_argument(
-        "--color-by",
-        metavar="FIELD",
-        help=f"Fixations table column to color the fixations by, e.g. "
-        f"duration_ms, or 'line' for each fixation's text line (same as "
-        f"--color-by-line). Default: '{UNIFORM_COLOR_FIELD}', one color, since "
-        f"marker size already shows duration.",
-    )
-    viz.add_argument(
-        "--fixation-color",
-        metavar="COLOR",
-        help=f"Fixation color when --color-by is '{UNIFORM_COLOR_FIELD}' "
-        f"(default: {DEFAULT_FIXATION_COLOR}).",
-    )
-    viz.add_argument(
-        "--fixation-symbol",
-        choices=list(FIXATION_SYMBOLS),
-        help="Fixation marker shape. Unlike color, shape survives a "
-        f"grayscale print (default: {DEFAULT_FIXATION_SYMBOL}).",
-    )
+    _add_field_flags(viz, "color_by", "fixation_color", "fixation_symbol")
     viz.add_argument(
         "--heatmap-metric",
         metavar="COLUMN",
@@ -1117,77 +1237,19 @@ def _render_parser() -> argparse.ArgumentParser:
         "duration column, under your file's name or as duration_ms, or counts "
         "for the fixation count. Default: duration_ms.",
     )
-    viz.add_argument(
-        "--heatmap-style",
-        choices=["word-boxes", "smoothed"],
-        help="Heatmap style: word-boxes tints each word box, smoothed blurs "
-        "the fixations (default: word-boxes).",
+    _add_field_flags(
+        viz,
+        "heatmap_style",
+        "heatmap_sigma_px",
+        "heatmap_colorscale",
+        "heatmap_norm",
+        "heatmap_opacity",
+        "fixation_colorscale",
+        "marker_size_range",
+        "marker_size_scale",
+        "marker_duration_range",
     )
-    viz.add_argument(
-        "--heatmap-sigma",
-        type=float,
-        metavar="PX",
-        help="Blur of --heatmap-style smoothed, as a Gaussian σ in px "
-        "(default: 2%% of the data's larger span, at least 8 px).",
-    )
-    viz.add_argument(
-        "--heatmap-colorscale",
-        metavar="NAME",
-        type=_colorscale_name,
-        help=f"Heatmap color scale, e.g. Greens (default: {DEFAULT_HEATMAP_COLORSCALE}).",
-    )
-    viz.add_argument(
-        "--heatmap-norm",
-        choices=["linear", "log"],
-        help="Heatmap color scaling: linear (default) or log. Log keeps a few "
-        "words with long dwell times from washing out the rest.",
-    )
-    viz.add_argument(
-        "--heatmap-opacity",
-        type=float,
-        metavar="O",
-        help="Heatmap opacity, 0.05–1.0 (default: 0.5 for word-boxes, or 0.35 "
-        "for a trial with no word boxes; 0.45 for smoothed).",
-    )
-    viz.add_argument(
-        "--fixation-colorscale",
-        metavar="NAME",
-        type=_colorscale_name,
-        help=f"Color scale for --color-by, e.g. Viridis (default: "
-        f"{DEFAULT_FIXATION_COLORSCALE}).",
-    )
-    viz.add_argument(
-        "--marker-size-range",
-        nargs=2,
-        type=int,
-        metavar=("MIN", "MAX"),
-        help="Smallest and largest fixation marker size in px, e.g. 4 12 "
-        "(default: 8 24). A smaller range suits thumbnails.",
-    )
-    viz.add_argument(
-        "--marker-size-scale",
-        choices=("sqrt", "linear", "log", "relative"),
-        help="How duration sets marker size (default: sqrt). sqrt, linear and "
-        "log map --marker-duration-range onto --marker-size-range, so a "
-        "duration gets the same size in every trial, comparison and replay. "
-        "With sqrt, marker area grows with duration. relative stretches each "
-        "figure from its shortest to its longest fixation.",
-    )
-    viz.add_argument(
-        "--marker-duration-range",
-        nargs=2,
-        type=float,
-        metavar=("LO", "HI"),
-        help="The durations in ms that get the smallest and largest marker "
-        "(default: 50 600). Shorter and longer fixations are clamped to them. "
-        "Not used by --marker-size-scale relative.",
-    )
-    viz.add_argument(
-        "--duration-size-legend",
-        action=argparse.BooleanOptionalAction,
-        help="Show reference circles labeled in milliseconds for the sqrt, linear "
-        "or log fixation size scale (off by default).",
-    )
+    _add_field_flag(viz, "duration_size_legend")
     viz.add_argument(
         "--canvas",
         metavar="WxH",
@@ -1206,30 +1268,14 @@ def _render_parser() -> argparse.ArgumentParser:
         )
         + "otherwise estimated from the data).",
     )
-    viz.add_argument(
-        "--coordinate-grid",
-        action="store_true",
-        help="Draw a grid in screen pixels over the scanpath (the app's Axes & "
-        "grid → Grid).",
-    )
-    viz.add_argument(
-        "--coordinate-grid-spacing",
-        type=float,
-        metavar="PX",
-        help="The grid's major spacing in px. Implies --coordinate-grid. Leave "
-        "it out for an automatic spacing of 1, 2 or 5 × 10ⁿ px.",
-    )
-    viz.add_argument(
-        "--coordinate-grid-font-size",
-        type=int,
-        metavar="PX",
-        help="Size of the coordinate grid's labels, 6–36 px (default: 18).",
-    )
+    _add_field_flag(viz, "show_coordinate_grid")
+    _add_field_flags(viz, "coordinate_grid_spacing", "coordinate_grid_font_size")
     # Overlay an image stimulus (a screenshot of the reading screen) under the
     # scanpath: the API's background_image* options on the CLI. Works with
     # --animate too.
     viz.add_argument(
         "--stimulus-image",
+        "--background-image",
         metavar="PATH",
         help="Draw an image (PNG or JPG) under the scanpath as the stimulus. It "
         "is sized to the PNG's pixel size, else to the canvas. Use "
@@ -1238,304 +1284,86 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     viz.add_argument(
         "--stimulus-image-size",
+        "--background-image-size",
         metavar="WxH",
         help="Stimulus image size in px, e.g. 1310x991 (default: the PNG's "
         "pixel size, else the canvas). Use with --stimulus-image.",
     )
     viz.add_argument(
         "--stimulus-image-origin",
+        "--background-image-origin",
         metavar="X,Y",
         help="Top-left corner of the stimulus image in screen px, e.g. 305,44 "
         "(default: 0,0). Use with --stimulus-image to line a centered crop up "
         "with the fixations.",
     )
-    viz.add_argument(
-        "--stimulus-image-opacity",
-        type=float,
-        metavar="O",
-        help="Stimulus image opacity, 0.1–1.0 (default: 1.0 = opaque). Lower it "
-        "so the fixations, saccades and word boxes stand out on a busy image.",
-    )
+    _add_field_flag(viz, "background_image_opacity")
     # The trial's own page, which `--image-root` (or a dataset that
     # ships its pages, like --sample) put on its rows as `image_path`.
-    viz.add_argument(
-        "--show-stimulus-image",
-        action="store_true",
-        help="Draw each trial's stimulus image under the scanpath, from the "
-        "image_path column of its rows, placed at image_x / image_y. "
-        "--image-root fills that column, and --sample ships its images. "
-        "--stimulus-image takes precedence.",
+    _add_field_flag(viz, "show_stimulus_image")
+    # Every figure option has a flag, so the command the Share subtab prints
+    # (`code_snippet._CLI_EMITTERS`) draws the figure rather than naming what
+    # it left out. Those in `code_snippet.FIELD_FLAGS` are generated from
+    # `figure_fields` (`_add_field_flag`) and handed to the builder by
+    # `_field_flag_values`. The rest are written by hand — the flags not
+    # spelled after their option, the composites and the few whose value
+    # needs its own spelling — and handed on by `_figure_overrides`. The
+    # comparison's and
+    # the replay's own call arguments are passed by name where the builders
+    # are called.
+    _add_field_flags(
+        viz,
+        "fixation_opacity",
+        "saccade_opacity",
+        "fixation_outline_width",
+        "fixation_outline_color",
+        "hollow_fixations",
+        "color_by_line",
+        "fixation_color_range",
+        "heatmap_range",
+        "order_font_size",
+        "order_font_color",
+        "order_label_position",
+        "text_color",
+        "redact_text",
+        "highlight_text_color",
+        "span_border_color",
+        "background_color",
     )
-    # A flag for every remaining figure option, so the command the Share subtab
-    # prints (`code_snippet._CLI_EMITTERS`) draws the figure rather than naming
-    # what it left out. Each is spelled after its
-    # figure option and takes that option's own value; `_DIRECT_OPTION_FLAGS` /
-    # `_SWITCH_OPTION_FLAGS` below hand them to the builder.
-    for option in OPACITY_OPTIONS.values():
-        lo, hi = option.bounds
-        viz.add_argument(
-            option.flag,
-            type=_opacity,
-            metavar=option.metavar,
-            help=f"{option.description}, {lo:g}–{hi:g} (default: {option.default:g}).",
-        )
-    viz.add_argument(
-        "--fixation-outline-width",
-        type=float,
-        metavar="PX",
-        help="Outline width around each filled fixation marker, 0–5 px; 0 draws "
-        "none (default: 0.5).",
+    _add_field_flag(viz, "show_plot_frame")
+    _add_field_flags(
+        viz,
+        "plot_frame_color",
+        "line_spacing",
+        "scale_text_to_boxes",
+        "word_hover_measure",
+        "word_heatmap_col",
+        "word_heatmap_title",
+        "x_field",
+        "y_field",
     )
-    viz.add_argument(
-        "--fixation-outline-color",
-        metavar="COLOR",
-        help="Color of that outline (default: #111111).",
+    _add_field_flag(viz, "reverse_x_axis")
+    _add_field_flag(viz, "reverse_y_axis")
+    _add_field_flag(viz, "fit_to_monitor")
+    _add_field_flag(viz, "crop_margin")
+    _add_field_flag(viz, "show_fixation_colorbar")
+    _add_field_flags(
+        viz,
+        "fixation_colorbar_orientation",
+        "fixation_colorbar_tickangle",
+        "fixation_colorbar_tickfont_size",
+        "fixation_colorbar_thickness",
+        "fixation_colorbar_length",
     )
-    viz.add_argument(
-        "--hollow-fixations",
-        action="store_true",
-        help="Draw the fixations as outlines instead of filled markers.",
+    _add_field_flag(viz, "show_heatmap_colorbar")
+    _add_field_flags(
+        viz,
+        "heatmap_colorbar_orientation",
+        "heatmap_colorbar_tickangle",
+        "heatmap_colorbar_tickfont_size",
+        "heatmap_colorbar_thickness",
+        "heatmap_colorbar_length",
     )
-    viz.add_argument(
-        "--color-by-line",
-        action="store_true",
-        help="Color each fixation by the text line it lands on, with the lines "
-        "found from the word boxes. Overrides --color-by. Same as --color-by "
-        "line.",
-    )
-    viz.add_argument(
-        "--fixation-color-range",
-        nargs=2,
-        type=float,
-        metavar=("LO", "HI"),
-        help="Fix the --color-by color scale to LO..HI instead of the trial's "
-        "range, so several figures share one scale.",
-    )
-    viz.add_argument(
-        "--heatmap-range",
-        nargs=2,
-        type=float,
-        metavar=("LO", "HI"),
-        help="Fix the heatmap's color scale to LO..HI instead of the trial's range.",
-    )
-    for option in FIXATION_LABEL_OPTIONS.values():
-        viz.add_argument(
-            option.flag,
-            type=int if option.kind == "int" else str,
-            metavar=option.metavar,
-            choices=option.choices or None,
-            help=f"{option.description} (default: {option.default}).",
-        )
-    viz.add_argument(
-        "--text-color",
-        metavar="COLOR",
-        help="Stimulus text color (default: #000000).",
-    )
-    viz.add_argument(
-        "--redact-text",
-        action="store_true",
-        help=(
-            "Replace each word with a rounded block in the text color and hide its "
-            "text in tooltips. Preserves the text layout while concealing the words "
-            "(the app's Text → Redact)."
-        ),
-    )
-    viz.add_argument(
-        "--highlight-text-color",
-        metavar="COLOR",
-        help="Color of the --highlight-column words under --critical-span-style "
-        "mark-text (default: #D55E00).",
-    )
-    viz.add_argument(
-        "--span-border-color",
-        metavar="COLOR",
-        help="Box color under --critical-span-style mark-border (default: #000000).",
-    )
-    viz.add_argument(
-        "--background-color",
-        metavar="COLOR",
-        help="Plot background color (default: #ffffff).",
-    )
-    viz.add_argument(
-        "--no-plot-frame",
-        dest="show_plot_frame",
-        action="store_false",
-        help="Leave out the border around the plot area.",
-    )
-    viz.add_argument(
-        "--plot-frame-color",
-        metavar="COLOR",
-        help="Color of the border around the plot area (default: #000000).",
-    )
-    viz.add_argument(
-        "--line-spacing",
-        type=float,
-        metavar="N",
-        help="Line spacing, in font sizes: the text's font size is the distance "
-        "between lines ÷ N (default: 3, a blank line above and below).",
-    )
-    viz.add_argument(
-        "--no-scale-text-to-boxes",
-        dest="scale_text_to_boxes",
-        action="store_false",
-        help="Draw the text at --font-size instead of fitting it to the word "
-        "boxes (the app's Fit to word boxes).",
-    )
-    viz.add_argument(
-        "--word-hover-measure",
-        metavar="FIELD",
-        help="The reading measure a word's hover shows (default: "
-        "total_fixation_duration_ms; '' for none).",
-    )
-    viz.add_argument(
-        "--word-heatmap-col",
-        metavar="COLUMN",
-        help="With --heatmap, for a dataset with no fixations: tint each word box "
-        "by this numeric Words table column, e.g. gpt2_surprisal, instead of "
-        "its total fixation duration.",
-    )
-    viz.add_argument(
-        "--word-heatmap-title",
-        metavar="TEXT",
-        help="Color-bar title for --word-heatmap-col (default: Value).",
-    )
-    viz.add_argument(
-        "--x-field",
-        metavar="FIELD",
-        help="Horizontal axis of the static chart (default: x). Choose a numeric fixation "
-        "field, @elapsed_seconds from the first recorded fixation, or a raw sample field "
-        "such as timestamp_ms, sample_index, pupil_area or pupil_diameter.",
-    )
-    viz.add_argument(
-        "--y-field",
-        metavar="FIELD",
-        help="Vertical axis of the static chart (default: y). Takes the same fields as --x-field.",
-    )
-    viz.add_argument(
-        "--reverse-x",
-        dest="reverse_x_axis",
-        action="store_true",
-        help="Run the static chart's horizontal axis right to left (charts only; "
-        "the screen view keeps the stimulus as shown).",
-    )
-    viz.add_argument(
-        "--reverse-y",
-        dest="reverse_y_axis",
-        action="store_true",
-        help="Flip the static chart's vertical axis, so the end at the bottom goes "
-        "to the top (charts only; screen Y already runs top to bottom).",
-    )
-    viz.add_argument(
-        "--crop-to-data",
-        "--no-full-monitor",
-        dest="fit_to_monitor",
-        action="store_false",
-        help="Frame the plot on the data instead of the whole --canvas screen "
-        "(the app's Crop to data).",
-    )
-    viz.add_argument(
-        "--crop-margin",
-        type=float,
-        metavar="PX",
-        help="The margin around the data, in screen px, when cropping to it "
-        "(default: 5%% of the data's extent, at least 20 px). Implies "
-        "--crop-to-data.",
-    )
-    viz.add_argument(
-        "--no-fixation-colorbar",
-        dest="show_fixation_colorbar",
-        action="store_false",
-        help="Leave out --color-by's color bar.",
-    )
-    viz.add_argument(
-        "--fixation-colorbar-orientation",
-        choices=["vertical", "horizontal"],
-        help="Fixation color bar: beside the plot (vertical, default) or below it.",
-    )
-    viz.add_argument(
-        "--fixation-colorbar-tickangle",
-        type=int,
-        metavar="DEG",
-        help="Fixation color bar: tick-label angle, -90–90 (default: 0).",
-    )
-    viz.add_argument(
-        "--fixation-colorbar-tickfont-size",
-        type=int,
-        metavar="PX",
-        help="Fixation color bar: tick-label size (default: 12).",
-    )
-    viz.add_argument(
-        "--fixation-colorbar-thickness",
-        type=int,
-        metavar="PX",
-        help="Fixation color bar: thickness, 4–40 px (default: 14).",
-    )
-    viz.add_argument(
-        "--fixation-colorbar-length",
-        type=float,
-        metavar="F",
-        help="Fixation color bar: length as a share of the plot's side, 0.1–1.0 "
-        "(default: a third of its height upright, 0.6 of its width lying down).",
-    )
-    viz.add_argument(
-        "--no-heatmap-colorbar",
-        dest="show_heatmap_colorbar",
-        action="store_false",
-        help="Leave out the heatmap's color bar.",
-    )
-    viz.add_argument(
-        "--heatmap-colorbar-orientation",
-        choices=["vertical", "horizontal"],
-        help="Heatmap color bar: beside the plot (vertical, default) or below it.",
-    )
-    viz.add_argument(
-        "--heatmap-colorbar-tickangle",
-        type=int,
-        metavar="DEG",
-        help="Heatmap color bar: tick-label angle, -90–90 (default: 0).",
-    )
-    viz.add_argument(
-        "--heatmap-colorbar-tickfont-size",
-        type=int,
-        metavar="PX",
-        help="Heatmap color bar: tick-label size (default: 12).",
-    )
-    viz.add_argument(
-        "--heatmap-colorbar-thickness",
-        type=int,
-        metavar="PX",
-        help="Heatmap color bar: thickness, 4–40 px (default: 14).",
-    )
-    viz.add_argument(
-        "--heatmap-colorbar-length",
-        type=float,
-        metavar="F",
-        help="Heatmap color bar: length as a share of the plot's side, 0.1–1.0 "
-        "(default: a third of its height upright, 0.6 of its width lying down).",
-    )
-    # v0.33.0's shared colour-bar flags, kept so a script written for it still
-    # runs but not listed: `--colorbars` asks for the default, and each
-    # `--colorbar-*` sets both bars unless the bar's own flag is given too
-    # (`_apply_shared_colorbar_flags`).
-    viz.add_argument(
-        "--colorbars",
-        dest="shared_colorbars",
-        action="store_true",
-        help=argparse.SUPPRESS,
-    )
-    viz.add_argument(
-        "--colorbar-orientation",
-        dest="shared_colorbar_orientation",
-        choices=["vertical", "horizontal"],
-        help=argparse.SUPPRESS,
-    )
-    for setting in ("tickangle", "tickfont_size"):
-        viz.add_argument(
-            f"--colorbar-{setting.replace('_', '-')}",
-            dest=f"shared_colorbar_{setting}",
-            type=int,
-            help=argparse.SUPPRESS,
-        )
     viz.add_argument(
         "--raw-gaze",
         metavar="PATH",
@@ -1543,20 +1371,15 @@ def _render_parser() -> argparse.ArgumentParser:
         help="The Raw gaze table to draw under the fixations, in the formats "
         "--fixations reads and auto-detected the same way. Several paths, or a "
         "quoted glob, are stacked into one table. Drawn on static figures and "
-        "--compare-with comparisons, where each scanpath's samples take its "
-        "color, but not with --animate. As the only input it is the dataset: "
+        "comparisons. With --animate, samples with recorded timestamps play on "
+        "the reading clock. As the only input it is the dataset: "
         "its trials are listed and drawn as recorded, and no fixations are "
         "detected from the samples.",
     )
-    viz.add_argument(
-        "--no-raw-gaze",
-        dest="show_raw_gaze",
-        action="store_const",
-        const=False,
-        default=None,
-        help="Load the --raw-gaze table but hide its layer, like turning off "
-        "the app's Raw gaze switch. With raw gaze as the only input, the figure "
-        "then shows no gaze.",
+    _add_switch(
+        viz,
+        "show_raw_gaze",
+        "Draw the raw gaze samples supplied with --raw-gaze or --sample-raw-gaze.",
     )
     viz.add_argument(
         "--sample-raw-gaze",
@@ -1570,49 +1393,16 @@ def _render_parser() -> argparse.ArgumentParser:
         "auto-detection, in the form --fix-schema takes. Needed only when a "
         "column isn't recognized.",
     )
-    viz.add_argument(
-        "--word-box-color",
-        metavar="COLOR",
-        help="Word-box outline color (default: #6c757d). In a comparison, each "
-        "scanpath's boxes are outlined in its color instead.",
-    )
-    viz.add_argument(
-        "--word-box-line-opacity",
-        type=float,
-        metavar="O",
-        help="Word-box outline opacity, 0–1; 0 draws the fill only (default: 1). "
-        "Below 1 the outline color must be #rrggbb, #rgb or rgb(r, g, b).",
-    )
-    viz.add_argument(
-        "--word-box-fill-color",
-        metavar="COLOR",
-        type=_fill_color,
-        help="Word-box fill color, drawn at --word-box-fill-opacity: #rrggbb, "
-        "#rgb or rgb(r, g, b) (default: #646464).",
-    )
-    viz.add_argument(
-        "--word-box-fill-opacity",
-        type=float,
-        metavar="O",
-        help="Word-box fill opacity, 0–1; 0 draws outlines only (default: 0.05).",
-    )
-    viz.add_argument(
-        "--raw-gaze-color",
-        metavar="COLOR",
-        help="Raw gaze sample color (default: #888888). In a comparison, each "
-        "scanpath's samples are drawn in its color instead.",
-    )
-    viz.add_argument(
-        "--raw-gaze-marker-size",
-        type=float,
-        metavar="PX",
-        help="Raw gaze sample size, 1–12 px (default: 4).",
-    )
-    viz.add_argument(
-        "--raw-gaze-opacity",
-        type=float,
-        metavar="O",
-        help="Raw gaze sample opacity, 0.1–1.0 (default: 0.6).",
+    _add_field_flags(
+        viz,
+        "word_box_color",
+        "word_box_line_opacity",
+        "word_box_fill_color",
+        "word_box_fill_opacity",
+        "raw_gaze_color",
+        "raw_gaze_marker_size",
+        "raw_gaze_opacity",
+        "show_raw_gaze_legend",
     )
     viz.add_argument(
         "--width",
@@ -1630,9 +1420,10 @@ def _render_parser() -> argparse.ArgumentParser:
     viz.add_argument(
         "--scale",
         type=float,
-        default=2.0,
         metavar="X",
-        help="Pixel-density multiplier for PNG, SVG and PDF (default: 2.0).",
+        help="Render scale: the pixel-density multiplier for PNG, SVG and PDF "
+        "(default: 2), and the size of a GIF or MP4 against the screen "
+        "(default: 1).",
     )
     # The app's Export → Current figure Width + DPI.
     print_width = viz.add_mutually_exclusive_group()
@@ -1667,8 +1458,17 @@ def _render_parser() -> argparse.ArgumentParser:
         help="Compress a .png output, and its --separable-layers, losslessly: the "
         "same pixels and metadata in a smaller file, for a little more time.",
     )
+    # The app's Export → Current figure → Frame cap.
+    viz.add_argument(
+        "--frame-cap",
+        type=int,
+        metavar="N",
+        help="Render a .gif or .mp4 replay from at most N images, for a faster "
+        "render; the clip lasts as long.",
+    )
     viz.add_argument(
         "--font-size",
+        "--base-font-size",
         type=int,
         default=16,
         metavar="PX",
@@ -1696,32 +1496,8 @@ def _render_parser() -> argparse.ArgumentParser:
         metavar="TEXT",
         help="A caption on the figure.",
     )
-    viz.add_argument(
-        "--title-size",
-        dest="title_font_size",
-        type=int,
-        metavar="PX",
-        help="Size of the --title text, 8–48 px (default: 20).",
-    )
-    viz.add_argument(
-        "--caption-size",
-        dest="caption_font_size",
-        type=int,
-        metavar="PX",
-        help="Size of the --caption text, 6–36 px (default: 13).",
-    )
-    viz.add_argument(
-        "--caption-color",
-        metavar="COLOR",
-        help="Color of the --caption text (default: #555555).",
-    )
-    viz.add_argument(
-        "--credit",
-        dest="show_credit",
-        action="store_true",
-        help="A small 'Made with Scanpath Studio' line under the plot. "
-        "The figure grows to fit it.",
-    )
+    _add_field_flags(viz, "title_font_size", "caption_font_size", "caption_color")
+    _add_field_flag(viz, "show_credit")
     viz.add_argument(
         "--separable-layers",
         action="store_true",
@@ -1732,62 +1508,30 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     viz.add_argument(
         "--playback-speed",
-        type=float,
+        type=_field_type("playback_speed"),
         default=1.0,
         metavar="X",
         help="Animation speed multiplier for --animate (default: 1.0 = real time).",
     )
-    viz.add_argument(
-        "--no-autoplay",
-        dest="autoplay",
-        action="store_false",
-        help="With --animate: start the replay paused. By default the HTML "
-        "file starts playing when it opens.",
+    _add_switch(
+        viz, "autoplay", "Start the replay when its HTML file opens.", default=True
     )
-    viz.add_argument(
-        "--grow-fixations",
-        action="store_true",
-        help="With --animate: the current fixation starts small and reaches "
-        "its full size when its duration has passed.",
+    _add_field_flags(
+        viz,
+        "gaze_history",
+        "gaze_trail_ms",
+        "gaze_hold",
+        "gaze_fade",
+        "grow_fixations",
+        "fade_fixations",
+        "grow_start",
+        "fade_opacity",
+        "anim_grid_step_ms",
+        "anim_max_frames",
     )
-    viz.add_argument(
-        "--fade-fixations",
-        action="store_true",
-        help="With --animate: draw the fixations before the current one, their "
-        "numbers and the saccades faded.",
-    )
-    viz.add_argument(
-        "--grow-start",
-        type=float,
-        metavar="SHARE",
-        help="With --grow-fixations: the share of its full size a fixation "
-        f"starts at, {GROW_START_BOUNDS[0]:g}–{GROW_START_BOUNDS[1]:g} "
-        f"(default: {DEFAULT_GROW_START:g}).",
-    )
-    viz.add_argument(
-        "--fade-opacity",
-        type=float,
-        metavar="SHARE",
-        help="With --fade-fixations: the share of its opacity what has faded "
-        f"keeps, {FADE_OPACITY_BOUNDS[0]:g}–{FADE_OPACITY_BOUNDS[1]:g} "
-        f"(default: {DEFAULT_FADE_OPACITY:g}).",
-    )
-    viz.add_argument(
-        "--anim-grid-step-ms",
-        type=float,
-        default=None,
-        metavar="MS",
-        help="With --animate: one frame per MS of reading time (default: 100). "
-        "A smaller step is smoother and makes a larger file.",
-    )
-    viz.add_argument(
-        "--anim-max-frames",
-        type=int,
-        default=None,
-        metavar="N",
-        help="With --animate: at most N frames (default: 360). A trial too "
-        "long for that many at --anim-grid-step-ms gets a wider step.",
-    )
+    # A generated option not placed above still gets its flag, here.
+    placed = {action.dest for action in parser._actions}
+    _add_field_flags(viz, *(name for name in FIELD_FLAGS if name not in placed))
     # The same reproduction snippet the app's 🔗 Share subtab shows,
     # for the invocation you just typed. Chiefly a *translation*: "I have this
     # render command, give me the Python for my notebook."
@@ -1808,7 +1552,8 @@ def _render_parser() -> argparse.ArgumentParser:
     )
 
     # Compare mode's CLI surface. B comes either from the dataset
-    # already loaded (--compare-with alone) or from a second pair of tables.
+    # already loaded (--compare-participant / --compare-trial alone) or from a
+    # second pair of tables.
     # Deliberately files-only for the second dataset: twinning every source flag
     # (--compare-potec, --compare-onestop + its regime/part/variant, …) would
     # roughly double this parser for a narrow case, and `api.compare_scanpaths`
@@ -1817,18 +1562,11 @@ def _render_parser() -> argparse.ArgumentParser:
         "comparison (draw a second scanpath beside or over the first)"
     )
     cmp_group.add_argument(
-        "--compare-with",
-        metavar="PARTICIPANT:TRIAL",
-        help="The second scanpath, B, as PARTICIPANT:TRIAL. The last colon "
-        "separates the IDs. Use --compare-participant and --compare-trial "
-        "when the trial ID contains a colon. B comes from the "
-        "loaded dataset unless --compare-words / --compare-fixations load a "
-        "second one.",
-    )
-    cmp_group.add_argument(
         "--compare-participant",
         metavar="ID",
-        help="B's participant ID, paired with --compare-trial.",
+        help="The second scanpath, B: its participant ID, paired with "
+        "--compare-trial. B comes from the loaded dataset unless "
+        "--compare-words / --compare-fixations load a second one.",
     )
     cmp_group.add_argument(
         "--compare-trial",
@@ -1843,8 +1581,33 @@ def _render_parser() -> argparse.ArgumentParser:
         "drawn from one screen.",
     )
     cmp_group.add_argument(
+        "--compare-extra",
+        metavar="PARTICIPANT:TRIAL",
+        action="append",
+        help="A third scanpath, C, from the loaded dataset, as "
+        "PARTICIPANT:TRIAL (a colon inside the participant written \\:); "
+        "repeat it for a fourth, D. Needs --compare-participant/--compare-trial. "
+        "Every layout and --animate draw it.",
+    )
+    cmp_group.add_argument(
+        "--compare-extra-screen",
+        metavar="SCREEN_ID",
+        action="append",
+        help="C's screen in a multipart trial, then D's, in --compare-extra's "
+        "order; an empty one, or none, keeps that reading's first screen.",
+    )
+    cmp_group.add_argument(
+        "--compare-extra-label",
+        metavar="LABEL",
+        action="append",
+        help="C's name in the legend, then D's, in --compare-extra's order; an "
+        "empty one, or none, keeps that reading's default name.",
+    )
+    cmp_group.add_argument(
         "--compare-layout",
-        choices=["overlay", "side-by-side", "stacked"],
+        "--layout",
+        type=_choice_type("layout"),
+        choices=_cli_choices("layout"),
         default="overlay",
         help="How A and B are arranged (default: overlay). Across two datasets, "
         "an overlay with a screen-position axis (x or y) needs canvases of the "
@@ -1854,7 +1617,8 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     cmp_group.add_argument(
         "--compare-stimulus",
-        choices=["both", "a", "b"],
+        type=_choice_type("compare_stimulus"),
+        choices=_cli_choices("compare_stimulus"),
         default="both",
         help="On an overlay, whose word boxes and text to draw (default: both). "
         "Two datasets' word boxes line up only when the text is the same. "
@@ -1867,8 +1631,8 @@ def _render_parser() -> argparse.ArgumentParser:
         "--label-a",
         metavar="TEXT",
         help=(
-            "Name of scanpath A in the legend and tooltips. Requires --compare-with "
-            "and --label-b."
+            "Name of scanpath A in the legend and tooltips. Requires a comparison "
+            "(--compare-participant/--compare-trial) and --label-b."
         ),
     )
     cmp_group.add_argument(
@@ -1876,13 +1640,10 @@ def _render_parser() -> argparse.ArgumentParser:
         metavar="TEXT",
         help=("Name of scanpath B in the legend and tooltips. Requires --label-a."),
     )
-    cmp_group.add_argument(
-        "--compare-legend",
-        dest="show_legend",
-        action=argparse.BooleanOptionalAction,
-        default=None,
-        help="Draw the Compare (A/B) legend, which names the two scanpaths. On "
-        "by default; --no-compare-legend hides it. Also applies to --animate.",
+    _add_switch(
+        cmp_group,
+        "show_legend",
+        "Draw the legend naming scanpaths A and B in a comparison or replay.",
     )
     # Named after `compare_scanpaths`'s `style_a` / `style_b`, like the
     # `--label-a` / `--label-b` pair above.
@@ -1909,6 +1670,7 @@ def _render_parser() -> argparse.ArgumentParser:
     # --fix-index-range, which on their own filter both scanpaths.
     cmp_group.add_argument(
         "--compare-fixation-flag",
+        "--fixation-flags-b",
         dest="compare_fixation_flags",
         action="append",
         metavar="SPEC",
@@ -1926,13 +1688,15 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     cmp_group.add_argument(
         "--compare-fix-index-range",
+        "--fix-index-range-b",
         dest="compare_fix_index_range",
-        metavar="START:END",
+        metavar="START:END|all",
         help="Draw only fixations START to END of scanpath B, counting from 1, "
-        "both included. Replaces --fix-index-range for B.",
+        "both included. Use all to keep B’s full reading when A has a window.",
     )
     cmp_group.add_argument(
         "--stimulus-image-b",
+        "--background-image-b",
         metavar="PATH",
         help="Scanpath B's stimulus image, for a side-by-side or stacked "
         "comparison across two datasets, where each panel draws its image. "
@@ -1940,12 +1704,14 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     cmp_group.add_argument(
         "--stimulus-image-size-b",
+        "--background-image-size-b",
         metavar="WxH",
         help="Size of --stimulus-image-b in px (default: the PNG's pixel size, "
         "else --compare-canvas, else --canvas).",
     )
     cmp_group.add_argument(
         "--stimulus-image-origin-b",
+        "--background-image-origin-b",
         metavar="X,Y",
         help="Top-left corner of --stimulus-image-b in B's screen px (default: 0,0).",
     )
@@ -1968,8 +1734,9 @@ def _render_parser() -> argparse.ArgumentParser:
         metavar="PATH",
         nargs="+",
         help="The Raw gaze table for the second dataset, drawn under B's "
-        "scanpath. Same formats as --raw-gaze. With no second dataset, "
-        "--raw-gaze already covers both scanpaths.",
+        "scanpath. Same formats as --raw-gaze. Alone, it is a samples-only "
+        "second dataset; with no second dataset, --raw-gaze already covers "
+        "both scanpaths.",
     )
     for flag, table, mirrors in (
         ("--compare-word-schema", "--compare-words", "--word-schema"),
@@ -1991,6 +1758,7 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     cmp_group.add_argument(
         "--compare-canvas",
+        "--canvas-b",
         metavar="WxH",
         help="The second dataset's screen size in px, e.g. 1680x1050. Estimated "
         "from its data when left out. An overlay, or --animate with both "
@@ -2002,96 +1770,46 @@ def _render_parser() -> argparse.ArgumentParser:
     return parser
 
 
-#: Flags whose value *is* the figure option's value, each named after
-#: the option (`--fixation-opacity` → `fixation_opacity`), so they reach the
-#: builder unchanged whenever given.
-_DIRECT_OPTION_FLAGS = (
-    "duration_size_legend",
-    "marker_size_scale",
-    *OPACITY_OPTIONS,
-    *FIXATION_LABEL_OPTIONS,
-    "text_color",
-    "highlight_text_color",
-    "span_border_color",
-    "background_color",
-    "line_spacing",
-    "word_hover_measure",
-    "x_field",
-    "y_field",
-    "crop_margin",
-    "fixation_colorbar_tickangle",
-    "fixation_colorbar_tickfont_size",
-    "heatmap_colorbar_tickangle",
-    "heatmap_colorbar_tickfont_size",
-    # Figure design settings.
-    "fixation_colorbar_thickness",
-    "fixation_colorbar_length",
-    "heatmap_colorbar_thickness",
-    "heatmap_colorbar_length",
-    "heatmap_opacity",
-    "saccade_arrow_size",
-    "fixation_outline_width",
-    "fixation_outline_color",
-    "plot_frame_color",
-    "coordinate_grid_font_size",
-    "title_font_size",
-    "caption_font_size",
-    "caption_color",
-    "illustration_text",
-    "word_box_color",
-    "word_box_line_opacity",
-    "word_box_fill_color",
-    "word_box_fill_opacity",
-    "raw_gaze_color",
-    "raw_gaze_marker_size",
-    "raw_gaze_opacity",
-    "word_heatmap_col",
-    "word_heatmap_title",
-)
+#: The options whose ``None`` is a choice, written ``''`` on the command line.
+_NONE_WHEN_EMPTY = frozenset({"word_heatmap_col", "word_heatmap_title"})
 
-#: The direct options whose ``None`` is a choice, written ``''`` on the command
-#: line (`code_snippet._optional_valued`).
-_NONE_WHEN_EMPTY = frozenset(
-    {"word_hover_measure", "word_heatmap_col", "word_heatmap_title"}
-)
-
-#: The replay-only switches, handed to `animate_scanpath` beside the overrides
-#: (`plot_scanpath` takes neither) and only when set.
-ANIMATION_SWITCHES = ("grow_fixations", "fade_fixations")
-#: …and its valued options, handed over the same way when given.
-ANIMATION_VALUES = ("grow_start", "fade_opacity")
+#: The generated options a blank value leaves at their default rather than
+#: hands to the builder.
+_DEFAULT_WHEN_EMPTY = frozenset({"color_by", "fixation_color", "saccade_color"})
 
 
-def _animation_only(args: argparse.Namespace) -> dict:
+def _field_flag_values(
+    args: argparse.Namespace, *, replay_only: bool
+) -> dict[str, object]:
+    """The values of the flags `_add_field_flag` generated, as builder
+    keywords: only the flags given, a choice in the builder's spelling.
+
+    ``replay_only`` picks the options only a replay takes, which
+    `animate_scanpath` is handed beside the overrides (`plot_scanpath` and
+    `compare_scanpaths` refuse them); otherwise, the rest."""
+    values: dict[str, object] = {}
+    for name in FIELD_FLAGS:
+        option = FIELDS_BY_NAME[name]
+        value = getattr(args, name)
+        if (option.views <= REPLAY) != replay_only or value is None:
+            continue
+        if value == "" and name in _DEFAULT_WHEN_EMPTY:
+            continue
+        if isinstance(option, Choice):
+            value = parse_field(name, value)
+        elif isinstance(option, Pair):
+            value = tuple(value)
+        elif value == "" and name in _NONE_WHEN_EMPTY:
+            value = None
+        values[name] = value
+    return values
+
+
+def _animation_only(args: argparse.Namespace) -> dict[str, object]:
     """The replay-only options a command line sets, as `animate_scanpath`
     keywords."""
-    options = {name: True for name in ANIMATION_SWITCHES if getattr(args, name)}
-    options.update(
-        {
-            name: getattr(args, name)
-            for name in ANIMATION_VALUES
-            if getattr(args, name) is not None
-        }
-    )
-    return options
+    return _field_flag_values(args, replay_only=True)
 
-
-#: …and the switches, as ``option → the value the flag sets``. Passed only when
-#: flipped, so a bare `render` keeps handing the builder its own defaults.
-_SWITCH_OPTION_FLAGS = {
-    "hollow_fixations": True,
-    "redact_text": True,
-    "color_by_line": True,
-    "show_fixation_colorbar": False,
-    "show_heatmap_colorbar": False,
-    "scale_text_to_boxes": False,
-    "fit_to_monitor": False,
-    "show_stimulus_image": True,
-    "show_plot_frame": False,
-    "show_credit": True,
-    "reverse_x_axis": True,
-    "reverse_y_axis": True,
-}
 
 #: The keys `--style-a` / `--style-b` take, each with its value parser.
 _STYLE_KEYS = (
@@ -2155,8 +1873,8 @@ def _parse_style_spec(specs: list[str] | None, flag: str) -> dict | None:
                     if raw.lower() not in ("1", "0", "true", "false", "yes", "no"):
                         raise ValueError
                     style[name] = raw.lower() in ("1", "true", "yes")
-                elif name in ("opacity", "box_line_opacity", "box_fill_opacity"):
-                    style[name] = parse_opacity(raw)
+                elif name in STYLE_KEY_FIELDS:
+                    style[name] = parse_field(STYLE_KEY_FIELDS[name], raw)
                 else:  # saccade_width
                     style[name] = float(raw)
             except ValueError:
@@ -2176,38 +1894,98 @@ def _compare_labels(args) -> tuple[str, str] | None:
     Validated both-or-neither in `render`'s argument checks, so by the time
     this runs, one flag being set means both are.
     """
-    if args.label_a is None:
+    if args.label_a is None or args.label_b is None:
         return None
-    return (str(args.label_a), str(args.label_b))
+    return str(args.label_a), str(args.label_b)
 
 
-def _parse_compare_with(value: str) -> tuple[str, str]:
-    """Read the legacy PARTICIPANT:TRIAL form using its last colon."""
-    text = str(value or "")
-    participant, sep, trial = text.rpartition(":")
-    if not sep or not participant.strip() or not trial.strip():
-        raise SystemExit(
-            f"--compare-with expects PARTICIPANT:TRIAL, got {value!r}. "
-            "Use --list-trials to see the available pairs."
-        )
-    return participant.strip(), trial.strip()
+def _replay_label_overrides(args) -> dict[str, str]:
+    return {
+        key: value
+        for key in ("label_a", "label_b")
+        if (value := getattr(args, key)) is not None
+    }
 
 
 def _comparison_ids(args: argparse.Namespace) -> tuple[str, str] | None:
     """Resolve B once for rendering, diagnostics, and printed reproductions."""
     if args.compare_participant is None and args.compare_trial is None:
-        return (
-            None
-            if args.compare_with is None
-            else _parse_compare_with(args.compare_with)
-        )
-    if args.compare_with is not None:
-        raise SystemExit(
-            "Choose --compare-with or the separate --compare-participant and --compare-trial options."
-        )
+        return None
     if not args.compare_participant or not args.compare_trial:
         raise SystemExit("--compare-participant and --compare-trial require both IDs.")
     return args.compare_participant, args.compare_trial
+
+
+def _comparison_extras(
+    args: argparse.Namespace,
+) -> tuple[tuple[str, str, str | None], ...]:
+    """Scanpaths C and D, ``(participant, trial, screen)`` each, from
+    ``--compare-extra`` / ``--compare-extra-screen``."""
+    from .figure_style import MAX_COMPARE_SCANPATHS
+
+    values = list(getattr(args, "compare_extra", None) or ())
+    screens = list(getattr(args, "compare_extra_screen", None) or ())
+    if not values:
+        for flag in ("screen", "label"):
+            if getattr(args, f"compare_extra_{flag}", None):
+                raise SystemExit(f"--compare-extra-{flag} needs --compare-extra.")
+        return ()
+    if args.compare_ids is None:
+        raise SystemExit(
+            "--compare-extra adds a scanpath after B, so it needs "
+            "--compare-participant and --compare-trial too."
+        )
+    if len(values) > MAX_COMPARE_SCANPATHS - 2:
+        raise SystemExit(
+            f"A comparison draws at most {MAX_COMPARE_SCANPATHS} scanpaths, so "
+            f"--compare-extra takes at most {MAX_COMPARE_SCANPATHS - 2}."
+        )
+    if len(screens) > len(values):
+        raise SystemExit(
+            "--compare-extra-screen is given more often than --compare-extra."
+        )
+    if len(getattr(args, "compare_extra_label", None) or ()) > len(values):
+        raise SystemExit(
+            "--compare-extra-label is given more often than --compare-extra."
+        )
+    # `api` first: it quiets Streamlit's warnings for a script with no app,
+    # and `url_state` imports Streamlit.
+    from . import api  # noqa: F401
+    from .url_state import parse_compare_value
+
+    extras: list[tuple[str, str, str | None]] = []
+    for position, value in enumerate(values):
+        ids = parse_compare_value(value)
+        if ids is None:
+            raise SystemExit(
+                f"--compare-extra {value!r}: expected PARTICIPANT:TRIAL, "
+                "e.g. --compare-extra l37_273:l37_273_2_1_1_Ele."
+            )
+        screen = str(screens[position]) if position < len(screens) else ""
+        extras.append((ids[0], ids[1], screen or None))
+    return tuple(extras)
+
+
+def _extra_scanpaths(args: argparse.Namespace) -> list[CompareScanpath]:
+    """`extra_scanpaths` for `compare_scanpaths` / `animate_scanpath`."""
+    from .api import CompareScanpath
+
+    labels = _extra_labels(args)
+    return [
+        CompareScanpath(
+            trial=(participant, trial),
+            screen=screen,
+            label=labels[position] if position < len(labels) else None,
+        )
+        for position, (participant, trial, screen) in enumerate(args.compare_extras)
+    ]
+
+
+def _extra_labels(args: argparse.Namespace) -> tuple[str | None, ...]:
+    """``--compare-extra-label``'s names, C's first; an empty one is none."""
+    return tuple(
+        str(label) or None for label in getattr(args, "compare_extra_label", None) or ()
+    )
 
 
 def _compare_schemas(args) -> dict[str, dict]:
@@ -2260,83 +2038,56 @@ def _report_render_metadata(args, words, fixations, raw_gaze, column_names) -> N
     from . import api
     from . import metadata as _metadata
 
+    Grain = _metadata.Grain
     readings = _metadata.recording_keys(fixations, words, raw_gaze)
-    if args.participant_metadata:
-        try:
-            attached = api.load_participant_metadata(
-                args.participant_metadata, participants=readings
-            )
-        except (ValueError, FileNotFoundError, OSError) as exc:
-            raise SystemExit(str(exc))
-        report = attached.report
-        print(
-            f"Participant metadata: {_count(len(attached.fields), 'field')} "
-            f"({', '.join(attached.names)}) for "
-            f"{_count(len(report.matched), 'participant')}.",
-            file=sys.stderr,
-        )
-        _print_join_details(report)
-
-    attached_trials = None
-    if args.trial_metadata:
-        try:
-            attached_trials = api.load_trial_metadata(
-                args.trial_metadata,
-                participant_column=args.trial_metadata_reader_column,
-                trials=readings,
-            )
-        except (ValueError, FileNotFoundError, OSError) as exc:
-            raise SystemExit(str(exc))
-        report = attached_trials.report
-        keyed = (
-            "participant + trial"
-            if attached_trials.keyed_by_participant
-            else "trial id"
-        )
-        print(
-            f"Trial metadata: {_count(len(attached_trials.fields), 'field')} "
-            f"({', '.join(attached_trials.names)}) for "
-            f"{_count(len(report.matched), 'trial')}, keyed by {keyed}.",
-            file=sys.stderr,
-        )
-        _print_join_details(report, limit=20)
-    elif args.trial_metadata_reader_column:
+    reader_column = args.trial_metadata_reader_column
+    if reader_column and not args.trial_metadata:
         raise SystemExit(
             "--trial-metadata-participant-column needs --trial-metadata: it names a "
             "column in that table."
         )
-
-    attached_texts = None
-    if args.text_metadata:
+    loaders = {
+        Grain.PARTICIPANT: lambda path: api.load_participant_metadata(
+            path, participants=readings
+        ),
+        Grain.TRIAL: lambda path: api.load_trial_metadata(
+            path, participant_column=reader_column, trials=readings
+        ),
+        Grain.TEXT: lambda path: api.load_text_metadata(path, texts=readings),
+    }
+    attached = {}
+    for grain, load in loaders.items():
+        path = getattr(args, f"{grain}_metadata")
+        if not path:
+            continue
         try:
-            attached_texts = api.load_text_metadata(
-                args.text_metadata,
-                texts=readings,
-            )
+            table = attached[grain] = load(path)
         except (ValueError, FileNotFoundError, OSError) as exc:
             raise SystemExit(str(exc))
-        report = attached_texts.report
+        report = table.report
+        keyed = ""
+        if grain is Grain.TRIAL:
+            by = "participant + trial" if table.keyed_by_participant else "trial id"
+            keyed = f", keyed by {by}"
         print(
-            f"Text metadata: {_count(len(attached_texts.fields), 'field')} "
-            f"({', '.join(attached_texts.names)}) for "
-            f"{_count(len(report.matched), 'text')}.",
+            f"{grain.capitalize()} metadata: {_count(len(table.fields), 'field')} "
+            f"({', '.join(table.names)}) for "
+            f"{_count(len(report.matched), str(grain))}{keyed}.",
             file=sys.stderr,
         )
-        _print_join_details(report)
+        _print_join_details(report, limit=20 if grain is Grain.TRIAL else None)
 
     if not args.list_trials:
         return
 
     identity = ["participant_id", "trial_id"]
     combos = _metadata.unambiguous_readings(readings).sort_values(identity)
-    if args.participant_metadata:
-        combos = _metadata.project(attached, combos)
-    if attached_trials is not None:
-        combos = _metadata.project_trials(attached_trials, combos)
-    # Keep the listing's column order: reader/trial fields, then text ID and fields.
-    combos["text_id"] = combos.pop("text_id")
-    if attached_texts is not None:
-        combos = _metadata.project_texts(attached_texts, combos)
+    for grain in Grain:
+        if grain is Grain.TEXT:
+            # Keep the listing's column order: reader/trial fields, then text ID
+            # and fields.
+            combos["text_id"] = combos.pop("text_id")
+        combos = _metadata.project(attached.get(grain), combos)
     if sys.stderr.isatty():
         print(
             f"{len(combos)} trial{'' if len(combos) == 1 else 's'}. Pass the "
@@ -2355,6 +2106,29 @@ def _listed(table: pd.DataFrame, column_names: dict) -> pd.DataFrame:
     return _cn.as_written(table, _cn.across_tables(column_names).identity())
 
 
+def _load_compare_samples(api, args, cross_dataset):
+    raw_gaze_b = None
+    if args.compare_raw_gaze:
+        if not cross_dataset:
+            raise SystemExit(
+                "--compare-raw-gaze is the second dataset's raw gaze; pass "
+                "--compare-words/--compare-fixations too, or use "
+                "--raw-gaze, which covers both scanpaths of one dataset."
+            )
+        try:
+            raw_gaze_b = api.load_raw_gaze(
+                args.compare_raw_gaze,
+                raw_gaze_schema=_compare_schemas(args).get("raw_gaze_schema"),
+                names="canonical",
+            )
+        except (ValueError, FileNotFoundError, OSError) as exc:
+            raise SystemExit(
+                "--compare-raw-gaze: "
+                + _load_error_message(exc, schema_flags=_COMPARE_SCHEMA_FLAGS)
+            )
+    return raw_gaze_b
+
+
 def _compare_animation_frames(api, args, words, fixations, canvas) -> dict:
     """`animate_scanpath`'s keywords for scanpath B of a dual co-animation.
 
@@ -2365,25 +2139,18 @@ def _compare_animation_frames(api, args, words, fixations, canvas) -> dict:
     refuses ``layout="overlay"``, reading a screen the flags don't state off its
     data.
     """
-    from .data import respell_reading, trial_keys
-    from .utils import extract_trial
-
-    participant_b, trial_b = args.compare_with
+    participant_b, trial_b = args.compare_ids
     words_b, fixations_b, cross_dataset = _compare_second_dataset(
         api, args, words, fixations
     )
-    # An id spelled before composite ids escaped a `_` in a part still finds B.
-    participant_b, trial_b = respell_reading(
-        participant_b, trial_b, trial_keys(fixations_b)
-    )
-    trial_words_b = extract_trial(words_b, participant_b, trial_b)
-    trial_fix_b = extract_trial(fixations_b, participant_b, trial_b)
-    if trial_fix_b.empty:
-        raise SystemExit(
-            f"No fixations for the compared scanpath participant={participant_b!r}, "
-            f"trial={trial_b!r}. Use --list-trials to see the available pairs."
-        )
-    frames = {"words_b": trial_words_b, "fixations_b": trial_fix_b}
+    if args.compare_raw_gaze and not cross_dataset:
+        # A separate samples-only recording can supply B on its own.
+        words_b, fixations_b = words.iloc[:0], fixations.iloc[:0]
+        cross_dataset = True
+    samples_b = _load_compare_samples(api, args, cross_dataset)
+    frames = {"trial_b": (participant_b, trial_b)}
+    if cross_dataset:
+        frames.update(words_b=words_b, fixations_b=fixations_b, raw_gaze_b=samples_b)
     if args.compare_screen is not None:
         frames["screen_b"] = args.compare_screen
     if cross_dataset:
@@ -2434,14 +2201,10 @@ def _compare_setup_snapshot(canvas: tuple | None):
     would be a claim the caller never made. A stated canvas is a known screen:
     ``MEASURED``.
     """
-    from .experimental_setup import Provenance, SetupSnapshot
+    from .experimental_setup import SetupSnapshot
 
-    if canvas is None:
-        return None
-    return SetupSnapshot(
-        canvas_width=int(canvas[0]),
-        canvas_height=int(canvas[1]),
-        screen_provenance=Provenance.MEASURED,
+    return (
+        None if isinstance(canvas, DatasetCanvas) else SetupSnapshot.from_canvas(canvas)
     )
 
 
@@ -2491,44 +2254,40 @@ def _parse_canvas(value: str | None, flag: str = "--canvas") -> tuple | None:
     return (w, h)
 
 
-#: Figure options whose flag is not spelled after them.
-_OPTION_FLAG_NAMES = {
-    "background_image": "--stimulus-image",
-    "background_image_size": "--stimulus-image-size",
-    "background_image_origin": "--stimulus-image-origin",
-    "background_image_opacity": "--stimulus-image-opacity",
-    "saccade_render_mode": "--saccade-arcs",
-    "fixation_snap_to_line": "--snap-fixations",
-    "fixation_snap_position": "--snap-position",
-    "heatmap_sigma_px": "--heatmap-sigma",
-    "saccade_class_colors": "--saccade-type-color",
-    "saccade_color_mode": "--saccade-color-by-type",
-    "show_connectors": "--drift-connectors",
-    "connector_y": "--drift-connectors",
-    "illustration_reasons": "--illustration",
+# Flags that imply a figure option without sharing its argparse destination.
+_IMPLIED_FLAGS = {
+    "saccade_color_mode": ("--saccade-class-colors", "--saccade-type-color"),
+    "show_connectors": ("--drift-connectors",),
+    "connector_y": ("--drift-connectors",),
+    "illustration_reasons": ("--illustration",),
+    "raw_gaze": ("--sample-raw-gaze",),
 }
 
 
-def _flags_for(keys, overrides: dict) -> list[str]:
-    """The ``render`` flags that set figure options ``keys`` — the names a
-    warning should use, since those are what the user typed."""
-    by_dest: dict[str, list] = {}
-    for action in _render_parser()._actions:
-        by_dest.setdefault(action.dest, []).append(action)
+def _flags_for(
+    keys: list[str], parser: argparse.ArgumentParser, argv: list[str]
+) -> list[str]:
+    """Name the spelling the user supplied in a warning about an ignored setting."""
+    from .api import ILLUSTRATION_PRESET
+
+    supplied = [word.partition("=")[0] for word in argv if word.startswith("--")]
+    flags = parser._option_string_actions
     names = []
     for key in keys:
-        flag = _OPTION_FLAG_NAMES.get(key)
-        if flag is None:
-            value = overrides.get(key)
-            actions = by_dest.get(key, [])
-            match = [
-                a for a in actions if getattr(a, "const", None) is value
-            ] or actions
-            longs = [
-                o for a in match[:1] for o in a.option_strings if o.startswith("--")
-            ]
-            flag = longs[0] if longs else key
-        names.append(flag)
+        canonical = "--" + key.replace("_", "-")
+        action = flags.get(canonical)
+        dest = action.dest if action else key
+        related = {
+            flag
+            for entry in parser._actions
+            if entry.dest == dest
+            for flag in entry.option_strings
+        } | set(_IMPLIED_FLAGS.get(key, ()))
+        if key in ILLUSTRATION_PRESET:
+            related.add("--illustration")
+        names.append(
+            next((flag for flag in reversed(supplied) if flag in related), key)
+        )
     return sorted(set(names))
 
 
@@ -2542,6 +2301,8 @@ def _require_image(path: str, flag: str) -> None:
 def _parse_saccade_classes_arg(value: str, flag: str) -> list[str]:
     """A ``--saccade-classes``-style list → the classes in canonical order."""
     names = [p.strip() for p in value.split(",") if p.strip()]
+    if names == [NO_SACCADE_TYPES]:
+        return []
     unknown = [n for n in names if n not in SACCADE_CLASS_ORDER]
     if unknown or not names:
         raise SystemExit(
@@ -2556,26 +2317,15 @@ def _parse_fix_index_range(value: str | None) -> tuple | None:
     if not value:
         return None
     try:
-        lo, hi = (int(part) for part in value.replace("-", ":").split(":"))
-    except ValueError:
+        return fixation_window(value.split(":" if ":" in value else "-"))
+    except ValueError as exc:
         raise SystemExit(
-            f"--fix-index-range expects START:END (e.g. 1:40), got {value!r}"
-        )
-    if lo < 1 or hi < lo:
-        raise SystemExit(
-            f"--fix-index-range needs 1 <= START <= END (1-based, both "
-            f"inclusive), got {value!r}"
-        )
-    return (lo, hi)
+            f"--fix-index-range expects START:END (1-based, both inclusive): {exc}"
+        ) from exc
 
 
-#: `--critical-span-style` choice → the settings vocabulary's own spelling.
-_CRITICAL_SPAN_STYLES = {
-    "mark-text": "Mark text",
-    "mark-border": "Mark border",
-    "underline": "Underline",
-    "none": "None",
-}
+def _parse_compare_window(value: str | None) -> ComparisonWindow | None:
+    return "all" if value == "all" else _parse_fix_index_range(value)
 
 
 def _parse_legend_layout(specs: list[str]) -> dict:
@@ -2732,7 +2482,15 @@ def _snippet_data_source(args) -> SnippetSource:
 
 
 def _print_reproduction_code(
-    api, args, overrides: dict, canvas, participant, trial, *, raw_gaze: bool = False
+    api,
+    args,
+    mode: Mode,
+    overrides: dict,
+    canvas,
+    participant,
+    trial,
+    *,
+    raw_gaze: bool = False,
 ):
     """Print the snippet that rebuilds the figure this invocation renders.
 
@@ -2744,47 +2502,40 @@ def _print_reproduction_code(
     """
     from . import code_snippet as cs
 
-    kind = (
-        "animation"
-        if args.animate
-        else "comparison"
-        if args.compare_with is not None
-        else "static"
-    )
     settings = {
-        **api.figure_options(kind),
-        **api._expand_palette(overrides, comparing=args.compare_with is not None),
+        **api.figure_options(mode.builder),
+        **api._expand_palette(overrides, comparing=mode.compares),
     }
-    # `plot_scanpath` turns the raw-gaze layer on for the frame it is handed, so
-    # the flag never reaches `overrides`; the snippet reads it here. So does
-    # `compare_scanpaths` — whose samples may all be B's.
-    draws_b = kind == "comparison" and bool(args.compare_raw_gaze)
-    if (raw_gaze or draws_b) and kind in {"static", "comparison"}:
-        settings["show_raw_gaze"] = args.show_raw_gaze is not False
-    # These two are passed to `animate_scanpath` beside the overrides rather
-    # than through them, so they never reach `settings` on their own — without
-    # this, a silent drop of two real `figure_options("animation")` keys.
-    if kind == "animation":
-        for name, value in (
-            ("anim_grid_step_ms", args.anim_grid_step_ms),
-            ("anim_max_frames", args.anim_max_frames),
-        ):
-            if value is not None:
-                settings[name] = value
+    # `plot_scanpath` turns the raw-gaze layer on for the frame it is handed,
+    # so `overrides` holds the layer only when it is off (`--no-raw-gaze`, or
+    # `--illustration` over fixations). So does `compare_scanpaths` — whose
+    # samples may all be B's.
+    settings["show_raw_gaze"] = bool(raw_gaze or args.compare_raw_gaze) and (
+        overrides.get("show_raw_gaze") is not False
+    )
+    # The replay-only options are passed to `animate_scanpath` beside the
+    # overrides rather than through them, so they never reach `settings` on
+    # their own — without this, a silent drop of real
+    # `figure_options("animation")` keys.
+    if mode.animates:
         settings.update(_animation_only(args))
         # The co-animation's B-side keywords ride `anim_kwargs`, not
         # `overrides`, for the same reason — without this a printed recipe for
-        # `--animate --compare-with … --label-a …` would lose its labels and
+        # `--animate --compare-participant … --label-a …` would lose its labels and
         # stimulus.
-        if args.compare_with is not None:
+        if mode.compares:
             settings["compare_stimulus"] = args.compare_stimulus
-            labels = _compare_labels(args)
-            if labels is not None:
-                settings["label_a"], settings["label_b"] = labels
+            if args.settings:
+                # The file resolves an unnamed side from the reading it draws.
+                settings.pop("label_a", None)
+                settings.pop("label_b", None)
+            settings.update(_replay_label_overrides(args))
     compare = None
-    if args.compare_with is not None:
-        compare_participant, compare_trial = args.compare_with
-        second = bool(args.compare_words or args.compare_fixations)
+    if mode.compares:
+        compare_participant, compare_trial = args.compare_ids
+        second = bool(
+            args.compare_words or args.compare_fixations or args.compare_raw_gaze
+        )
         compare = cs.CompareTarget(
             participant=compare_participant,
             trial=compare_trial,
@@ -2810,16 +2561,23 @@ def _print_reproduction_code(
                 else None
             ),
             primary_raw_gaze=raw_gaze,
+            samples_only=bool(
+                args.compare_raw_gaze
+                and not (args.compare_words or args.compare_fixations)
+            ),
+            extras=args.compare_extras,
+            palette=args.palette if args.compare_extras else None,
+            extra_labels=_extra_labels(args),
             # The mappings this run read B's tables with.
             schemas=_compare_schemas(args) if second else {},
         )
-    state = cs.FigureState(
-        kind=kind,
+    state = cs.ViewRequest(
+        mode=mode,
         settings=settings,
         participant=str(participant),
         trial=str(trial),
         screen=args.screen,
-        canvas=canvas,
+        canvas=None if isinstance(canvas, DatasetCanvas) else canvas,
         base_font_size=args.font_size,
         font_family=args.font_family or "",
         # A font named on the command line is a choice: written even when it
@@ -2835,7 +2593,7 @@ def _print_reproduction_code(
         # silently widen the window back to the whole trial.
         fix_index_range=_parse_fix_index_range(args.fix_index_range),
         # B's own window, which both builders that draw a B take.
-        fix_index_range_b=_parse_fix_index_range(args.compare_fix_index_range)
+        fix_index_range_b=_parse_compare_window(args.compare_fix_index_range)
         if compare is not None
         else None,
         playback_speed=args.playback_speed,
@@ -2845,9 +2603,7 @@ def _print_reproduction_code(
     # `save_figure`'s own defaults, so a plain invocation writes a plain save
     # line and only a deliberate `--width` / `--scale` shows up.
     save_kwargs = {
-        name: value
-        for name, value in _save_kwargs(args).items()
-        if value is not None and not (name == "scale" and value == 2.0)
+        name: value for name, value in _save_kwargs(args).items() if value is not None
     }
     if "width_mm" in save_kwargs or "width_in" in save_kwargs:
         save_kwargs.pop("scale", None)  # the print width replaces it
@@ -2863,7 +2619,7 @@ def _print_reproduction_code(
             "snippet rebuilds one screen. Use api.render_parent_trial(...) for "
             "the whole set."
         )
-    # A `render` input that changes the figure but has no `FigureState` field is
+    # A `render` input that changes the figure but has no `ViewRequest` field is
     # named, never dropped — the same rule `cli_unsupported` applies in the other
     # direction. Translating a command into a notebook cell has to be honest
     # about the parts of the command that didn't come along.
@@ -2874,6 +2630,10 @@ def _print_reproduction_code(
             "snippet omits."
         )
     source = _snippet_source_from_args(args)
+    if args.settings:
+        source = replace(
+            source, options={**source.options, "settings_file": args.settings}
+        )
     if args.raw_gaze:
         # The raw-gaze table is part of the data half — the snippet's
         # loader reads it beside the corpus, under the same mapping.
@@ -2906,11 +2666,14 @@ def _print_reproduction_code(
 
 
 def _parse_xy(value: str | None, flag: str = "--stimulus-image-origin") -> tuple | None:
-    """Parse an ``X,Y`` origin (--stimulus-image-origin) to floats."""
+    """Parse an ``X,Y`` origin (--stimulus-image-origin) to two finite floats."""
     if not value:
         return None
     try:
-        x, y = (float(part) for part in value.split(","))
+        x, y = (
+            parse_field_text("background_image_origin", part)
+            for part in value.split(",")
+        )
     except ValueError:
         raise SystemExit(f"{flag} expects X,Y (e.g. 305,44), got {value!r}")
     return (x, y)
@@ -2975,26 +2738,12 @@ def _load_eyelink_render(
     return words, fixations, display
 
 
-def _apply_shared_colorbar_flags(args: argparse.Namespace) -> None:
-    """Hand v0.33.0's shared ``--colorbar-*`` values to each bar that was not
-    given its own; a bar's own flag wins, wherever it sits on the line.
-    ``--colorbars`` needs nothing: both bars are shown unless a ``--no-*``
-    leaves one out, which it still does beside ``--colorbars``."""
-    for setting in ("orientation", "tickangle", "tickfont_size"):
-        shared = getattr(args, f"shared_colorbar_{setting}")
-        if shared is None:
-            continue
-        for bar in ("fixation", "heatmap"):
-            if getattr(args, f"{bar}_colorbar_{setting}") is None:
-                setattr(args, f"{bar}_colorbar_{setting}", shared)
-
-
 def _save_kwargs(args) -> dict:
     """`api.save_figure`'s size keywords from the render flags; the print
-    width only when one was given."""
-    if args.proof_width_mm is not None:
-        return {"proof_width_mm": args.proof_width_mm}
+    width and proof width only when one was given."""
     kwargs = {"scale": args.scale, "width": args.width, "height": args.height}
+    if args.proof_width_mm is not None:
+        kwargs["proof_width_mm"] = args.proof_width_mm
     if args.width_mm is not None:
         kwargs["width_mm"] = args.width_mm
     if args.width_in is not None:
@@ -3003,7 +2752,37 @@ def _save_kwargs(args) -> dict:
         kwargs["dpi"] = args.dpi
     if args.compact_png:
         kwargs["compact_png"] = True
+    if args.frame_cap is not None:
+        kwargs["frame_cap"] = args.frame_cap
     return kwargs
+
+
+def _render_output(
+    parser: argparse.ArgumentParser, args: argparse.Namespace, mode: Mode
+) -> FigureOutput | None:
+    """The file `render -o` writes, once the size flags agree with it; ``None``
+    when only listing."""
+    if not args.output:
+        return None
+    try:
+        output = figure_output(
+            args.output,
+            Sizes(**_save_kwargs(args)),
+            spell=lambda name: "--" + name.replace("_", "-"),
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
+    if isinstance(output, PanelProof) and (
+        mode is not Mode.COMPARISON or args.compare_layout == "overlay"
+    ):
+        parser.error(
+            "--proof-width-mm requires a static side-by-side or stacked comparison."
+        )
+    if isinstance(output, PanelProof) and args.separable_layers:
+        parser.error(
+            "--proof-width-mm sets both panel dimensions; omit --separable-layers."
+        )
+    return output
 
 
 def _parse_screen_list(value: str | None) -> tuple[str, ...] | None:
@@ -3024,26 +2803,13 @@ def _figure_overrides(args: argparse.Namespace) -> dict:
     a rendered file. The stimulus-image file and the comparison are `render`'s
     own and are added there.
     """
-    overrides = {
-        key: getattr(args, key)
-        for key in (
-            "show_words",
-            "show_word_labels",
-            "show_fixations",
-            "show_order",
-            "show_saccades",
-            "show_heatmap",
-            "show_saccade_arrows",
-        )
-        # Only a flag on the line overrides the API's default.
-        if getattr(args, key) is not None
-    }
-    # Only when given — `plot_scanpath` turns the layer on for the
-    # frame it is handed, and an override is the one thing that says off.
-    if args.show_raw_gaze is False:
-        overrides["show_raw_gaze"] = False
-    if args.coordinate_grid or args.coordinate_grid_spacing is not None:
+    overrides = {}
+    if args.show_raw_gaze is not None:
+        overrides["show_raw_gaze"] = args.show_raw_gaze
+    if args.show_coordinate_grid or args.coordinate_grid_spacing is not None:
         overrides["show_coordinate_grid"] = True
+        # The grid switch alone requests automatic spacing, including when
+        # overriding a file saved with a manual interval.
         overrides["coordinate_grid_spacing"] = args.coordinate_grid_spacing
     for key in ("word_hover_fields", "fixation_hover_fields"):
         if (fields := getattr(args, key)) is not None:
@@ -3052,55 +2818,11 @@ def _figure_overrides(args: argparse.Namespace) -> dict:
     # it into colour kwargs and lets any explicit --*-color below win.
     if args.palette:
         overrides["palette"] = args.palette
-    if args.color_by:
-        overrides["color_by"] = args.color_by
-    if args.fixation_color:  # flat fixation colour
-        overrides["fixation_color"] = args.fixation_color
-    if args.fixation_symbol:  # marker shape
-        overrides["fixation_symbol"] = args.fixation_symbol
     if args.heatmap_metric:
         overrides["heatmap_metric"] = args.heatmap_metric
-    if args.heatmap_style:
-        overrides["heatmap_style"] = {
-            "word-boxes": "Word boxes",
-            "smoothed": "Smoothed",
-        }[args.heatmap_style]
-    if args.heatmap_sigma is not None:
-        overrides["heatmap_sigma_px"] = args.heatmap_sigma
-    if args.heatmap_colorscale:
-        overrides["heatmap_colorscale"] = args.heatmap_colorscale
-    if args.heatmap_norm:
-        overrides["heatmap_norm"] = args.heatmap_norm.capitalize()  # linear→Linear
-    if args.fixation_colorscale:
-        overrides["fixation_colorscale"] = args.fixation_colorscale
-    if args.marker_size_range:
-        overrides["marker_size_range"] = tuple(args.marker_size_range)
-    if args.saccade_color:
-        overrides["saccade_color"] = args.saccade_color
-    if args.saccade_style:
-        overrides["saccade_style"] = args.saccade_style
-    if args.saccade_width is not None:
-        overrides["saccade_width"] = args.saccade_width
-    # Colour saccades by reading type. Either flag turns the mode on; each
-    # CLASS=COLOR pair overrides one class colour; --no-saccade-type-legend hides
-    # the colour key.
-    # --saccade-color-by-direction is the two-way fold; the full five-way
-    # split wins if both are given (it's the more specific request).
-    if args.saccade_color_by_direction:
-        overrides["saccade_color_mode"] = "Forward / regression"
-    # A class colour beside --saccade-color-by-direction recolours the
-    # two-way split rather than overriding the mode the user asked for, so the
-    # fold's own colours have a flag too.
-    if args.saccade_color_by_type or (
-        args.saccade_type_colors and not args.saccade_color_by_direction
-    ):
+    # Naming class colors selects By type unless the command names a mode.
+    if args.saccade_type_colors and args.saccade_color_mode is None:
         overrides["saccade_color_mode"] = "By type"
-    if not args.saccade_type_legend:
-        overrides["saccade_type_legend"] = False
-    if not args.show_color_legend:
-        overrides["show_color_legend"] = False
-    if not args.show_highlight_legend:
-        overrides["show_highlight_legend"] = False
     if args.saccade_type_colors:
         # Over the palette's class colours when one is named: the explicit dict
         # wins over `--palette` wholesale in `api._expand_palette`, so starting
@@ -3121,15 +2843,10 @@ def _figure_overrides(args: argparse.Namespace) -> dict:
                 )
             class_colors[cls_name] = color.strip()
         overrides["saccade_class_colors"] = class_colors
-    # The critical-span pair. `--highlight-column ''` is a real request (mark
-    # nothing) and must survive the truthiness test the other options use, so it
-    # is compared against None.
+    # `--highlight-column ''` is a real request (mark nothing) and must survive
+    # the truthiness test the other options use, so it is compared against None.
     if args.highlight_column is not None:
         overrides["highlight_column"] = args.highlight_column or None
-    if args.critical_span_style:
-        overrides["critical_span_style"] = _CRITICAL_SPAN_STYLES[
-            args.critical_span_style
-        ]
     if args.fixation_flags:
         overrides["fixation_flags"] = _parse_fixation_flags(args.fixation_flags)
     if args.legend_layout:
@@ -3142,114 +2859,316 @@ def _figure_overrides(args: argparse.Namespace) -> dict:
             args.saccade_classes, "--saccade-classes"
         )
     # Linear-reading mode.
-    if args.saccade_arcs:
-        overrides["saccade_render_mode"] = "Arc"
-    if args.snap_fixations:
-        overrides["fixation_snap_to_line"] = True
-    if args.snap_position is not None:
-        overrides["fixation_snap_position"] = args.snap_position
     if args.illustration:
-        preset = dict(
-            show_words=False,
-            show_word_labels=True,
-            show_fixations=True,
-            show_order=False,
-            show_saccades=True,
-            show_saccade_arrows=False,
-            show_heatmap=False,
-            color_by=UNIFORM_COLOR_FIELD,
-            saccade_color_mode="One color",
-            saccade_render_mode="Arc",
-            fixation_snap_to_line=True,
-            fixation_opacity=1.0,
-        )
+        from .api import ILLUSTRATION_PRESET
+
         # An explicit flag wins over the preset, as it does over
         # `plot_scanpath(illustration=True, …)`, so the preset must not
-        # overwrite `--color-by`, `--no-labels` and the rest set above. A layer
-        # switch is in `overrides` only when its flag was given.
-        stated = {key for key in preset if key in overrides}
-        overrides.update({k: v for k, v in preset.items() if k not in stated})
+        # overwrite `--no-labels`, `--saccade-arcs` and the rest set above. A
+        # layer switch is in `overrides` only when its flag was given.
+        overrides = {**ILLUSTRATION_PRESET, **overrides}
     # The rest of the figure options. After `--illustration` on purpose,
     # so an explicit flag wins over the preset — the order `plot_scanpath`'s own
     # `illustration=True` applies them in.
-    for key in _DIRECT_OPTION_FLAGS:
-        value = getattr(args, key)
-        if value is not None:
-            # `--word-hover-measure ''` is the real request "no measure on
-            # hover", the option's own `None` — the `--highlight-column ''` rule.
-            overrides[key] = None if value == "" and key in _NONE_WHEN_EMPTY else value
-    for key, flipped in _SWITCH_OPTION_FLAGS.items():
-        if getattr(args, key) == flipped:
-            overrides[key] = flipped
-    if args.crop_margin is not None:
+    overrides.update(_field_flag_values(args, replay_only=False))
+    if (measure := args.word_hover_measure) is not None:
+        # `--word-hover-measure ''` is the real request "no measure on
+        # hover", the option's own `None` — the `--highlight-column ''` rule.
+        overrides["word_hover_measure"] = measure or None
+    if args.crop_margin is not None and args.fit_to_monitor is None:
         # A margin is only drawn around a cropped view.
         overrides["fit_to_monitor"] = False
-    if args.marker_duration_range:
-        overrides["marker_duration_range"] = tuple(args.marker_duration_range)
-    if args.fixation_color_range:
-        overrides["fixation_color_range"] = tuple(args.fixation_color_range)
-    if args.heatmap_range:
-        overrides["heatmap_range"] = tuple(args.heatmap_range)
-    for bar in ("fixation", "heatmap"):
-        orientation = getattr(args, f"{bar}_colorbar_orientation")
-        if orientation:
-            overrides[f"{bar}_colorbar_orientation"] = orientation.capitalize()
-    if args.stimulus_image_opacity is not None:
-        overrides["background_image_opacity"] = args.stimulus_image_opacity
     return overrides
+
+
+def _saved_render_args(
+    parser: argparse.ArgumentParser, argv: list[str]
+) -> tuple[argparse.Namespace, SavedView | None]:
+    from .code_snippet import kept_columns
+    from .saved_view import read_view
+
+    args = parser.parse_args(argv)
+    if args.settings is None:
+        return args, None
+    try:
+        view = read_view(args.settings, animate=args.animate)
+    except (OSError, TypeError, ValueError) as exc:
+        parser.error(f"--settings: {exc}")
+    defaults = dict(
+        participant=view.participant or None,
+        trial=view.trial or None,
+        screen=None if args.screens or args.all_screens else view.screen,
+        animate=view.mode.animates,
+        font_size=view.base_font_size,
+        font_family=view.font_family or None,
+        illustration_label=None,
+        playback_speed=view.playback_speed,
+        autoplay=view.autoplay,
+        drift_correction=view.drift_correction,
+        drift_connectors=view.drift_connectors,
+    )
+    if view.dataset_name == DEMO_CHOICE and not any(
+        (
+            args.words,
+            args.fixations,
+            args.raw_gaze,
+            args.authoring,
+            args.potec,
+            args.onestop,
+            args.multipleye,
+            args.eyelink_study,
+        )
+    ):
+        defaults["sample"] = True
+    if (
+        (args.sample or defaults.get("sample"))
+        and view.settings.get("show_raw_gaze")
+        and not args.raw_gaze
+        and args.show_raw_gaze is not False
+    ):
+        defaults["sample_raw_gaze"] = True
+    for name, window in (
+        ("fix_index_range", view.fix_index_range),
+        ("compare_fix_index_range", view.fix_index_range_b),
+    ):
+        if window:
+            defaults[name] = "all" if window == "all" else f"{window[0]}:{window[1]}"
+    if other := view.compare:
+        defaults.update(
+            compare_participant=other.participant,
+            compare_trial=other.trial,
+            compare_screen=other.screen,
+            compare_layout=cli_choice(other.layout),
+            compare_stimulus=other.compare_stimulus,
+        )
+        if other.labels and view.mode is Mode.COMPARISON:
+            defaults.update(label_a=other.labels[0], label_b=other.labels[1])
+        if other.canvas and (
+            args.compare_participant or other.participant,
+            args.compare_trial or other.trial,
+            args.compare_screen or other.screen,
+        ) == (other.participant, other.trial, other.screen):
+            defaults["compare_canvas"] = f"{other.canvas[0]}x{other.canvas[1]}"
+        if other.dataset:
+            if not (
+                args.compare_words
+                or args.compare_fixations
+                or (view.mode.animates and args.compare_raw_gaze)
+            ):
+                parser.error(
+                    f"--settings: supply the tables for scanpath B's dataset {other.dataset!r}."
+                )
+            defaults["compare_dataset_name"] = other.dataset
+    parser.set_defaults(**defaults)
+    args = parser.parse_args(argv)
+    if args.illustration_label is None:
+        args.illustration_label = view.illustration_label
+    else:
+        from dataclasses import replace
+
+        view = replace(
+            view,
+            settings={
+                k: v for k, v in view.settings.items() if k != "illustration_reasons"
+            },
+        )
+    if (
+        view.requested_comparison
+        and not view.mode.compares
+        and _comparison_ids(args) is None
+    ):
+        # A hidden or empty B leaves an A-only replay. B's input can still
+        # accompany the saved settings, as it did in the app.
+        args.compare_words = args.compare_fixations = args.compare_raw_gaze = None
+        args.compare_word_schema = args.compare_fix_schema = (
+            args.compare_raw_gaze_schema
+        ) = None
+    args.keep_columns = list(
+        dict.fromkeys([*(args.keep_columns or ()), *kept_columns(view.settings)])
+    )
+    return args, view
+
+
+#: What a ``render`` input loads: words, fixations, the loader's map of the
+#: dataset's own column names, and the screen the source fixes, if any.
+_RenderTables = tuple[
+    pd.DataFrame, pd.DataFrame, dict[str, Any], tuple[int, int] | None
+]
+
+
+def _render_sample(_args: argparse.Namespace) -> _RenderTables:
+    from . import api
+
+    try:
+        data = api.load_sample_data(names="canonical")
+    except FileNotFoundError as exc:
+        raise SystemExit(str(exc)) from None
+    words, fixations = data
+    return words, fixations, dict(data.column_names), source_canvas(SOURCE_DEMO)
+
+
+def _render_authoring(args: argparse.Namespace) -> _RenderTables:
+    from . import api
+
+    try:
+        words, fixations = api.load_authored_scanpath(args.authoring)
+    except FileNotFoundError:
+        raise SystemExit(f"--authoring: file not found: {args.authoring}") from None
+    except (ValueError, OSError) as exc:
+        raise SystemExit(str(exc)) from exc
+    return words, fixations, {}, api._recorded_screen(words, fixations)
+
+
+def _render_potec(args: argparse.Namespace) -> _RenderTables:
+    from .data import split_composite_id
+    from .datasets import load_potec
+
+    try:
+        data = load_potec(
+            args.potec,
+            names="canonical",
+            # Narrow the 900-file load when the trial is known — its
+            # text is the part after the reader (`0_b0` → `b0`); reader
+            # ids always need the full reader list for --list-trials so
+            # only narrow with an explicit -p.
+            readers=[args.participant] if args.participant else None,
+            texts=[split_composite_id(args.trial)[-1]] if args.trial else None,
+            download=True,
+        )
+    except (ValueError, FileNotFoundError, OSError) as exc:
+        raise SystemExit(str(exc))
+    words, fixations = data
+    return words, fixations, dict(data.column_names), source_canvas(SOURCE_POTEC)
+
+
+def _render_onestop(args: argparse.Namespace) -> _RenderTables:
+    from .datasets import load_onestop
+
+    try:
+        data = load_onestop(
+            args.onestop,
+            regime=args.onestop_regime,
+            parts=args.onestop_part,  # None → Paragraph default
+            variant=args.onestop_variant,
+            # The lacclab variant is local (no download); the public one
+            # fetches the chosen regime + parts from OSF on first use.
+            download=args.onestop_variant == "public",
+            names="canonical",
+        )
+    except (ValueError, FileNotFoundError, OSError) as exc:
+        raise SystemExit(str(exc))
+    words, fixations = data
+    return words, fixations, dict(data.column_names), source_canvas(SOURCE_ONESTOP)
+
+
+def _render_multipleye(args: argparse.Namespace) -> _RenderTables:
+    try:
+        data, args.participant = _load_multipleye_render(
+            args.multipleye, args.participant
+        )
+    except (ValueError, FileNotFoundError, OSError) as exc:
+        raise SystemExit(str(exc))
+    words, fixations = data
+    # Each fixation carries the session set's monitor (`canvas_width`), so
+    # the screen is read off the data.
+    return (
+        words,
+        fixations,
+        dict(data.column_names),
+        source_canvas(SOURCE_MULTIPLEYE),
+    )
+
+
+def _render_eyelink(args: argparse.Namespace) -> _RenderTables:
+    from . import api
+
+    try:
+        words, fixations, display = _load_eyelink_render(
+            args.eyelink_study, args.participant, args.trial
+        )
+    except (ValueError, ImportError, FileNotFoundError, OSError) as exc:
+        raise SystemExit(str(exc))
+    return words, fixations, {}, display or api._recorded_screen(words, fixations)
+
+
+def _render_own_tables(
+    args: argparse.Namespace,
+    word_schema: dict[str, Any] | None,
+    fix_schema: dict[str, Any] | None,
+) -> _RenderTables:
+    from . import api
+
+    manifest = _trial_parts_manifest(args.trial_parts_manifest)
+    # Guarded like every other input source: otherwise a missing file or an
+    # unrecognised column ends the run in a traceback whose hint names a
+    # `word_schema=` argument the command line cannot pass.
+    if not (args.words or args.fixations):
+        # Raw gaze alone. The two frames are the empty canonical
+        # ones `load_scanpath_data` returns for a table it is not given;
+        # `render` loads the samples with every other raw-gaze input.
+        from .data import empty_fixations_frame, empty_words_frame
+
+        return empty_words_frame(), empty_fixations_frame(), {}, None
+    try:
+        data = api.load_scanpath_data(
+            args.words,
+            args.fixations,
+            word_schema=word_schema,
+            fix_schema=fix_schema,
+            image_root=args.image_root,
+            image_pattern=args.image_pattern,
+            trial_parts_manifest=manifest,
+            keep_columns=args.keep_columns,
+            names="canonical",
+        )
+    except (ValueError, OSError) as exc:
+        raise SystemExit(_load_error_message(exc)) from exc
+    words, fixations = data
+    return words, fixations, dict(data.column_names), None
+
+
+#: ``render``'s built-in sources, in the order their flags are checked; the
+#: first one set wins, else the user's own tables.
+_RENDER_SOURCES = (
+    ("sample", _render_sample),
+    ("authoring", _render_authoring),
+    ("potec", _render_potec),
+    ("onestop", _render_onestop),
+    ("multipleye", _render_multipleye),
+    ("eyelink_study", _render_eyelink),
+)
+
+
+def _load_render_tables(
+    args: argparse.Namespace,
+    word_schema: dict[str, Any] | None,
+    fix_schema: dict[str, Any] | None,
+) -> _RenderTables:
+    """``render``'s words and fixations from whichever input it was given.
+
+    `render` works in the internal names, which the metadata joins, the trial
+    checks and every option below are written against, and keeps each
+    loader's map of the dataset's own names (`ScanpathData.column_names`) for
+    what it prints, writes and draws. Each fixed-screen source's monitor is
+    `code_snippet.source_canvas`, the table `api.figure_code` reads too, so
+    both flavours of a recipe agree. Every loader failure ends the run with a
+    message, never a traceback.
+    """
+    for flag, load in _RENDER_SOURCES:
+        if getattr(args, flag):
+            return load(args)
+    return _render_own_tables(args, word_schema, fix_schema)
 
 
 def render(argv: list[str]) -> None:
     parser = _render_parser()
-    args = parser.parse_args(argv)
-    args.compare_with = _comparison_ids(args)
-    if args.proof_width_mm is not None:
-        if not 1 <= args.proof_width_mm <= 2000:
-            parser.error("--proof-width-mm must be between 1 and 2000 mm.")
-        if not args.compare_with or args.compare_layout == "overlay" or args.animate:
-            parser.error(
-                "--proof-width-mm requires a static side-by-side or stacked comparison."
-            )
-        if not str(args.output).lower().endswith(".svg"):
-            parser.error(
-                "--proof-width-mm writes a comparison SVG. Choose an .svg output."
-            )
-        if (
-            args.separable_layers
-            or args.width
-            or args.height
-            or args.dpi
-            or args.scale != 2
-        ):
-            parser.error(
-                "--proof-width-mm sets both panel dimensions. Omit other image sizing and layer options."
-            )
-    _apply_shared_colorbar_flags(args)
-    # Reject unsupported output sizes before loading the dataset.
-    printed = args.width_mm is not None or args.width_in is not None
-    publication_output = (
-        str(args.output).lower().endswith((".publication.json", ".publication.html"))
-    )
-    if args.dpi is not None and not (printed or publication_output):
-        parser.error(
-            "Use --dpi with --width-mm or --width-in to set the PNG print resolution."
-        )
-    if (
-        printed
-        and args.output
-        and not publication_output
-        and not str(args.output).lower().endswith(".png")
-    ):
-        parser.error(
-            "Print width applies to PNG files and publication projects. Use .png, .publication.json or .publication.html "
-            "with --width-mm or --width-in."
-        )
-    if (
-        args.compact_png
-        and args.output
-        and not str(args.output).lower().endswith(".png")
-    ):
-        parser.error("--compact-png compresses a PNG. Choose a .png output.")
+    args, saved_view = _saved_render_args(parser, argv)
+    args.sample_raw_gaze = _use_sample_gaze(args)
+    args.compare_ids = _comparison_ids(args)
+    args.compare_extras = _comparison_extras(args)
+    mode = Mode.from_flags(animate=args.animate, compare=args.compare_ids is not None)
+    # Reject an output the flags can't size before loading the dataset.
+    output = _render_output(parser, args, mode)
     # Validate everything derivable from argv before the (possibly minutes-long
     # on full corpora) data load.
     corpus_inputs = [
@@ -3302,16 +3221,18 @@ def render(argv: list[str]) -> None:
         )
     if args.sample_raw_gaze and args.raw_gaze:
         raise SystemExit("Pass --raw-gaze PATH or --sample-raw-gaze, not both.")
-    if args.show_raw_gaze is False and not (args.raw_gaze or args.sample_raw_gaze):
+    if args.show_raw_gaze is False and not (
+        args.raw_gaze or args.sample_raw_gaze or args.compare_raw_gaze or saved_view
+    ):
         print(
             "Warning: --no-raw-gaze hides the raw-gaze layer, and no --raw-gaze "
             "table was given; ignoring it.",
             file=sys.stderr,
         )
-    if args.compare_raw_gaze and args.compare_with is None:
+    if args.compare_raw_gaze and not mode.compares:
         raise SystemExit(
-            "--compare-raw-gaze is scanpath B's raw gaze; pass --compare-with "
-            "PARTICIPANT:TRIAL too."
+            "--compare-raw-gaze is scanpath B's raw gaze; pass "
+            "--compare-participant and --compare-trial too."
         )
     second_dataset_flags = [
         flag
@@ -3325,10 +3246,10 @@ def render(argv: list[str]) -> None:
         )
         if given
     ]
-    if second_dataset_flags and args.compare_with is None:
+    if second_dataset_flags and not mode.compares:
         raise SystemExit(
             f"{', '.join(second_dataset_flags)} load scanpath B's dataset; pass "
-            "--compare-with PARTICIPANT:TRIAL too."
+            "--compare-participant and --compare-trial too."
         )
     if args.raw_gaze_schema is not None and not args.raw_gaze:
         raise SystemExit(
@@ -3364,10 +3285,10 @@ def render(argv: list[str]) -> None:
         )
         if given
     ]
-    if compare_only and args.compare_with is None:
+    if compare_only and not mode.compares:
         raise SystemExit(
             f"{', '.join(compare_only)} style a comparison of two scanpaths; "
-            "pass --compare-with PARTICIPANT:TRIAL too."
+            "pass --compare-participant and --compare-trial too."
         )
     # A comparison is one figure of two readings; --all-screens writes one figure
     # per child screen of a multipart trial. There is no defined pairing between
@@ -3381,16 +3302,18 @@ def render(argv: list[str]) -> None:
                 "--screen renders one screen and --screens several; pass one of them."
             )
         args.all_screens = True
-    if args.compare_with is not None and args.all_screens:
+    if mode.compares and args.all_screens:
         raise SystemExit(
-            "--compare-with cannot be combined with --all-screens or --screens: a comparison "
+            "A comparison cannot be combined with --all-screens or --screens: it "
             "is a single figure of two trials. Render one screen at a time with "
             "--screen SCREEN_ID."
         )
     # `compare_scanpaths` takes `labels` as a pair or not at all — there is no
     # way to name one side and leave the builder to compose the other — so a
     # lone flag is refused rather than silently dropped.
-    if (args.label_a is None) != (args.label_b is None):
+    if (args.label_a is None) != (args.label_b is None) and not (
+        mode is Mode.CO_REPLAY and saved_view and saved_view.replay_labels
+    ):
         raise SystemExit(
             "--label-a and --label-b go together: name both scanpaths, or neither."
         )
@@ -3400,8 +3323,8 @@ def render(argv: list[str]) -> None:
     # drawing both.
     reading_chart = (args.x_field or "x", args.y_field or "y") != ("x", "y")
     if (
-        args.compare_with is not None
-        and not args.animate
+        mode.compares
+        and not mode.animates
         and (args.compare_layout != "overlay" or reading_chart)
         and args.compare_stimulus != "both"
     ):
@@ -3416,31 +3339,39 @@ def render(argv: list[str]) -> None:
             + "Ignoring it.",
             file=sys.stderr,
         )
-    if args.label_a is not None and args.compare_with is None:
+    if args.label_a is not None and not mode.compares:
         raise SystemExit(
             "--label-a/--label-b label the two scanpaths of a comparison or of "
-            "an --animate co-animation; both need --compare-with."
+            "an --animate co-animation; both need --compare-participant and "
+            "--compare-trial."
         )
     canvas = _parse_canvas(args.canvas)
     if args.coordinate_grid_spacing is not None and args.coordinate_grid_spacing <= 0:
         raise SystemExit("--coordinate-grid-spacing must be a positive number.")
     if args.crop_margin is not None and args.crop_margin < 0:
         raise SystemExit("--crop-margin must be zero or more pixels.")
-    if (
-        args.animate
-        and args.output
-        and not args.output.lower().endswith((".html", ".publication.json"))
+    if mode.animates and not (
+        output is None or isinstance(output, Interactive | Video | Publication)
     ):
         raise SystemExit(
-            "--animate writes interactive .html files or a .publication.json recipe. For GIF or "
-            "MP4, use the app's Export, or "
-            "scanpath_studio.animation_export.export_animation in Python."
+            "--animate writes an interactive .html page, a .gif or .mp4, or a "
+            ".publication.json / .publication.html project."
         )
-    if args.animate and args.show_fixations is False and args.show_saccades is False:
+    if isinstance(output, Video) and not mode.animates:
+        raise SystemExit("A .gif or .mp4 is a replay: add --animate.")
+    if (
+        mode.animates
+        and args.show_fixations is False
+        and args.show_saccades is False
+        and not (
+            args.show_raw_gaze is not False
+            and (args.raw_gaze or args.sample_raw_gaze or args.compare_raw_gaze)
+        )
+    ):
         raise SystemExit(
             "--animate with --no-fixations and --no-saccades leaves nothing to "
             "replay: the replay draws the fixations and the saccades between "
-            "them, and no heatmap or raw gaze. Drop one of the two, or drop "
+            "them. Supply timestamped raw gaze, drop one of the two flags, or drop "
             "--animate for a static figure."
         )
     # The connectors draw *between* the original and corrected y, so on
@@ -3455,119 +3386,10 @@ def render(argv: list[str]) -> None:
 
     from . import api
 
-    # `render` works in the internal names, which the metadata joins,
-    # the trial checks and every option below are written against, and keeps
-    # each loader's map of the dataset's own names (`ScanpathData.column_names`)
-    # for what it prints, writes and draws.
-    column_names: dict = {}
-    # Each fixed-screen source's monitor is `code_snippet.source_canvas`, the
-    # table `api.figure_code` reads too, so both flavours of a recipe agree.
-    if args.sample:
-        try:
-            data = api.load_sample_data(names="canonical")
-        except FileNotFoundError as exc:
-            raise SystemExit(str(exc)) from None
-        words, fixations = data
-        column_names = dict(data.column_names)
-        canvas = canvas or source_canvas(SOURCE_DEMO)
-    elif args.authoring:
-        try:
-            words, fixations = api.load_authored_scanpath(args.authoring)
-        except FileNotFoundError:
-            raise SystemExit(f"--authoring: file not found: {args.authoring}") from None
-        except (ValueError, OSError) as exc:
-            raise SystemExit(str(exc)) from exc
-        canvas = canvas or api._recorded_screen(words, fixations)
-    elif args.potec:
-        from .data import split_composite_id
-        from .datasets import load_potec
-
-        try:
-            data = load_potec(
-                args.potec,
-                names="canonical",
-                # Narrow the 900-file load when the trial is known — its
-                # text is the part after the reader (`0_b0` → `b0`); reader
-                # ids always need the full reader list for --list-trials so
-                # only narrow with an explicit -p.
-                readers=[args.participant] if args.participant else None,
-                texts=[split_composite_id(args.trial)[-1]] if args.trial else None,
-                download=True,
-            )
-        except (ValueError, FileNotFoundError, OSError) as exc:
-            raise SystemExit(str(exc))
-        words, fixations = data
-        column_names = dict(data.column_names)
-        canvas = canvas or source_canvas(SOURCE_POTEC)
-    elif args.onestop:
-        from .datasets import load_onestop
-
-        try:
-            data = load_onestop(
-                args.onestop,
-                regime=args.onestop_regime,
-                parts=args.onestop_part,  # None → Paragraph default
-                variant=args.onestop_variant,
-                # The lacclab variant is local (no download); the public one
-                # fetches the chosen regime + parts from OSF on first use.
-                download=args.onestop_variant == "public",
-                names="canonical",
-            )
-        except (ValueError, FileNotFoundError, OSError) as exc:
-            raise SystemExit(str(exc))
-        words, fixations = data
-        column_names = dict(data.column_names)
-        canvas = canvas or source_canvas(SOURCE_ONESTOP)
-    elif args.multipleye:
-        try:
-            data, args.participant = _load_multipleye_render(
-                args.multipleye, args.participant
-            )
-        except (ValueError, FileNotFoundError, OSError) as exc:
-            raise SystemExit(str(exc))
-        words, fixations = data
-        column_names = dict(data.column_names)
-        # Each fixation carries the session set's monitor (`canvas_width`), so
-        # the screen is read off the data.
-        canvas = canvas or source_canvas(SOURCE_MULTIPLEYE)
-    elif args.eyelink_study:
-        try:
-            words, fixations, display = _load_eyelink_render(
-                args.eyelink_study, args.participant, args.trial
-            )
-        except (ValueError, ImportError, FileNotFoundError, OSError) as exc:
-            raise SystemExit(str(exc))
-        column_names = {}
-        canvas = canvas or display or api._recorded_screen(words, fixations)
-    else:
-        manifest = _trial_parts_manifest(args.trial_parts_manifest)
-        # Guarded like every other input branch: otherwise a missing file or an
-        # unrecognised column ends the run in a traceback whose hint names a
-        # `word_schema=` argument the command line cannot pass.
-        if not (args.words or args.fixations):
-            # Raw gaze alone. The two frames are the empty canonical
-            # ones `load_scanpath_data` returns for a table it is not given;
-            # the samples are loaded below with every other raw-gaze input.
-            from .data import empty_fixations_frame, empty_words_frame
-
-            words, fixations = empty_words_frame(), empty_fixations_frame()
-        else:
-            try:
-                data = api.load_scanpath_data(
-                    args.words,
-                    args.fixations,
-                    word_schema=word_schema,
-                    fix_schema=fix_schema,
-                    image_root=args.image_root,
-                    image_pattern=args.image_pattern,
-                    trial_parts_manifest=manifest,
-                    keep_columns=args.keep_columns,
-                    names="canonical",
-                )
-            except (ValueError, OSError) as exc:
-                raise SystemExit(_load_error_message(exc)) from exc
-            words, fixations = data
-            column_names = dict(data.column_names)
+    words, fixations, column_names, source_screen = _load_render_tables(
+        args, word_schema, fix_schema
+    )
+    canvas = canvas or source_screen
 
     if args.image_root and not (args.words or args.fixations):
         # --sample and the corpora take the folder the way a script
@@ -3648,31 +3470,55 @@ def render(argv: list[str]) -> None:
             & (fixations["trial_id"].astype(str) == str(trial))
         ).any()
     )
-    if trial_fixations_missing:
-        # Say it in the command's own terms before the API says it in
-        # Python's. Both modes are made of fixations, and none are detected
-        # from the samples. Decided for this trial, not the dataset.
-        for flag, given in (
-            ("--animate", args.animate),
-            ("--compare-with", args.compare_with is not None),
-        ):
-            if given:
-                raise SystemExit(
-                    f"{flag} draws fixations, and this trial has none — only "
-                    "raw gaze samples, which Scanpath Studio does not turn into "
-                    f"fixations. Drop {flag} to draw the samples."
-                )
+    if trial_fixations_missing and mode is Mode.COMPARISON:
+        raise SystemExit(
+            "--compare-participant and --compare-trial draw fixations, and this trial "
+            "has only raw gaze samples, which Scanpath Studio does not turn into fixations. "
+            "Use --animate to replay the samples."
+        )
     against = (
-        f", compared with participant={args.compare_with[0]!r} trial={args.compare_with[1]!r}"
-        if args.compare_with
+        f", compared with participant={args.compare_ids[0]!r} trial={args.compare_ids[1]!r}"
+        if args.compare_ids
         else ""
     )
+    for participant_x, trial_x, _screen_x in args.compare_extras:
+        against += f" and participant={participant_x!r} trial={trial_x!r}"
     print(
         f"Rendering participant={participant} trial={trial}{against}",
         file=sys.stderr,
     )
 
-    overrides = _figure_overrides(args)
+    report = None
+    if saved_view is not None:
+        from dataclasses import replace
+
+        from .preprocessing import report_row
+
+        saved_view = replace(
+            saved_view, participant=participant, trial=trial, screen=args.screen
+        )
+        try:
+            fixations, reports = saved_view.prepare_fixations(words, fixations)
+            if not args.all_screens:
+                saved_view = saved_view.resolve(words, fixations, raw_gaze)
+                if args.canvas is None and saved_view.canvas:
+                    canvas = saved_view.canvas
+        except (ValueError, TypeError, KeyError) as exc:
+            parser.error(f"--settings: {exc}")
+        report = report_row(reports, participant, trial)
+        if args.title is None:
+            args.title = saved_view.title
+        if args.caption is None:
+            args.caption = saved_view.caption
+    explicit = _figure_overrides(args)
+    overrides = saved_view.figure_options(explicit, mode) if saved_view else explicit
+    if (
+        args.illustration
+        and args.show_raw_gaze is None
+        and not mode.animates
+        and not api.illustration_shows_raw_gaze(fixations)
+    ):
+        overrides["show_raw_gaze"] = False
     # Image stimulus background. make_scanpath_figure only draws the image
     # when a size is known, so default to the PNG's own pixel size, then the
     # canvas.
@@ -3697,13 +3543,16 @@ def render(argv: list[str]) -> None:
             "--show-stimulus-image to draw it.",
             file=sys.stderr,
         )
-    if args.compare_with is not None:
+    if mode.compares:
         if args.show_legend is not None:
             overrides["show_legend"] = args.show_legend
         for side in ("a", "b"):
             style = _parse_style_spec(getattr(args, f"style_{side}"), f"--style-{side}")
             if style:
-                overrides[f"style_{side}"] = style
+                overrides[f"style_{side}"] = {
+                    **overrides.get(f"style_{side}", {}),
+                    **style,
+                }
         # B's own filters. A comparison reads them off B's style; the
         # co-animation takes B's flags as a setting and draws every class.
         b_flags = (
@@ -3718,7 +3567,7 @@ def render(argv: list[str]) -> None:
             if args.compare_saccade_classes
             else None
         )
-        if args.animate:
+        if mode.animates:
             if b_classes is not None:
                 raise SystemExit(
                     "--compare-saccade-classes filters a comparison figure; the "
@@ -3758,10 +3607,55 @@ def render(argv: list[str]) -> None:
         # names — the frames themselves stay canonical.
         column_names=column_names or None,
     )
+
+    if (
+        mode.compares
+        and saved_view
+        and saved_view.editor_canvas
+        and not (args.compare_words or args.compare_fixations or args.compare_raw_gaze)
+    ):
+        common["canvas_size"] = saved_view.editor_canvas
+
+    def render_screens(options: dict) -> dict:
+        from dataclasses import replace
+
+        def screen_options(screen: str | None) -> dict:
+            assert saved_view is not None
+            resolved = replace(saved_view, screen=screen).resolve(
+                words, fixations, raw_gaze
+            )
+            changes = {
+                key: value
+                for key, value in resolved.settings.items()
+                if key.startswith("background_image")
+                and key not in saved_view.settings
+                and not args.stimulus_image
+            }
+            if args.canvas is None and resolved.canvas:
+                changes["canvas_size"] = resolved.canvas
+            if args.title == saved_view.title:
+                changes["title"] = resolved.title
+            if args.caption == saved_view.caption:
+                changes["caption"] = resolved.caption
+            return changes
+
+        return api._render_parent_trial(
+            words,
+            fixations,
+            participant,
+            trial,
+            animate=mode.animates,
+            transition_mode=args.screen_transition,
+            screens=chosen_screens,
+            options=options,
+            screen_options=screen_options if saved_view is not None else None,
+        )
+
     if args.print_code:
         _print_reproduction_code(
             api,
             args,
+            mode,
             overrides,
             canvas,
             participant,
@@ -3769,7 +3663,7 @@ def render(argv: list[str]) -> None:
             raw_gaze=raw_gaze is not None,
         )
     try:
-        if args.animate:
+        if mode.animates:
             # Which options the replay takes is `figure_options("animation")` —
             # the set `animate_scanpath` validates against and the snippet
             # serializer diffs against — never a hand-kept list here, which
@@ -3798,62 +3692,54 @@ def render(argv: list[str]) -> None:
                 ignored.append("drift_correction")
             if args.drift_connectors:
                 ignored.append("drift_connectors")
-            # Raw gaze is a `plot_scanpath` frame; the replay draws none.
             if raw_gaze is not None:
-                ignored.append("raw_gaze")
-            if args.compare_raw_gaze:
-                ignored.append("compare_raw_gaze")
+                anim_kwargs["raw_gaze"] = raw_gaze
             if ignored:
                 print(
                     f"Warning: --animate cannot draw these, ignoring them: "
-                    f"{', '.join(_flags_for(ignored, overrides))}",
+                    f"{', '.join(_flags_for(ignored, parser, argv))}",
                     file=sys.stderr,
                 )
-            # `--animate --compare-with` is the *dual* co-animation
+            # `--animate` with a comparison is the *dual* co-animation
             # the app renders when both modes are on — both readings on one clock.
             # That is an overlay, so it needs one coordinate space, and it is gated
             # on the same `setups_comparable` predicate the static overlay uses.
-            if args.compare_with is not None:
+            if mode.compares:
                 anim_kwargs.update(
                     _compare_animation_frames(api, args, words, fixations, canvas)
                 )
+                if isinstance(common["canvas_size"], DatasetCanvas):
+                    anim_kwargs.setdefault("setup", _compare_setup_snapshot(canvas))
                 anim_kwargs["compare_stimulus"] = args.compare_stimulus
+                if args.compare_extras:
+                    anim_kwargs["extra_scanpaths"] = _extra_scanpaths(args)
                 # `animate_scanpath` names the co-animation's two trace labels
                 # `label_a` / `label_b` where `compare_scanpaths` takes one
                 # `labels=` pair, but to the user they are the same thing, so
                 # one flag pair serves both.
-                labels = _compare_labels(args)
-                if labels is not None:
-                    anim_kwargs["label_a"], anim_kwargs["label_b"] = labels
+                anim_kwargs.update(_replay_label_overrides(args))
                 # B's own window.
                 if args.compare_fix_index_range:
-                    anim_kwargs["fix_index_range_b"] = _parse_fix_index_range(
+                    anim_kwargs["fix_index_range_b"] = _parse_compare_window(
                         args.compare_fix_index_range
                     )
-            animation_options = dict(
+            animation_options: dict[str, Any] = dict(
                 playback_speed=args.playback_speed,
                 autoplay=args.autoplay,
                 # The fixation-index window replays too — same parameter, same
                 # semantics.
                 fix_index_range=_parse_fix_index_range(args.fix_index_range),
                 illustration_label=args.illustration_label,
-                anim_grid_step_ms=args.anim_grid_step_ms,
-                anim_max_frames=args.anim_max_frames,
-                **_animation_only(args),
-                **anim_kwargs,
+                **(anim_kwargs | _animation_only(args)),
                 **common,
             )
+            if saved_view is not None and mode.compares:
+                for key, label in zip(
+                    ("label_a", "label_b"), saved_view.replay_labels, strict=False
+                ):
+                    animation_options.setdefault(key, label)
             if args.all_screens:
-                figures = api.render_parent_trial(
-                    words,
-                    fixations,
-                    participant,
-                    trial,
-                    animate=True,
-                    transition_mode=args.screen_transition,
-                    screens=chosen_screens,
-                    **animation_options,
-                )
+                figures = render_screens(animation_options)
                 fig = next(iter(figures.values()))
             else:
                 from .experimental_setup import IncomparableScreensError
@@ -3878,39 +3764,23 @@ def render(argv: list[str]) -> None:
                         "--compare-layout side-by-side (or stacked) to compare "
                         "them in separate panels." + _inferred_screen_hint(args, canvas)
                     ) from None
-        elif args.compare_with is not None:
-            # `is not None`, not truthiness: `--compare-with ""` is a malformed
-            # request, and falling through here would silently render an ordinary
-            # single-trial figure for someone who asked for a comparison.
+        elif mode.compares:
             # Compare owns the whole figure, so it is a peer of the
             # animate/static branches rather than an option on one of them: the
             # comparison builder takes neither `--animate`'s playback settings
             # nor the static path's per-layer extras.
             from .experimental_setup import IncomparableScreensError
 
-            compare_participant, compare_trial = args.compare_with
+            compare_participant, compare_trial = args.compare_ids
             loaded_b, loaded_fix_b, cross_dataset = _compare_second_dataset(
                 api, args, words, fixations
             )
-            raw_gaze_b = None
-            if args.compare_raw_gaze:
-                if not cross_dataset:
-                    raise SystemExit(
-                        "--compare-raw-gaze is the second dataset's raw gaze; pass "
-                        "--compare-words/--compare-fixations too, or use "
-                        "--raw-gaze, which covers both scanpaths of one dataset."
-                    )
-                try:
-                    raw_gaze_b = api.load_raw_gaze(
-                        args.compare_raw_gaze,
-                        raw_gaze_schema=_compare_schemas(args).get("raw_gaze_schema"),
-                        names="canonical",
-                    )
-                except (ValueError, FileNotFoundError, OSError) as exc:
-                    raise SystemExit(
-                        "--compare-raw-gaze: "
-                        + _load_error_message(exc, schema_flags=_COMPARE_SCHEMA_FLAGS)
-                    )
+            if args.compare_raw_gaze and not cross_dataset:
+                # A separate samples-only recording supplies B on its own, as
+                # in the co-animation: B is drawn without a scanpath.
+                loaded_b, loaded_fix_b = words.iloc[:0], fixations.iloc[:0]
+                cross_dataset = True
+            raw_gaze_b = _load_compare_samples(api, args, cross_dataset)
             # None keeps `compare_scanpaths` on its same-dataset path, which is
             # what skips the namespacing.
             words_b = loaded_b if cross_dataset else None
@@ -3942,12 +3812,13 @@ def render(argv: list[str]) -> None:
                     # trials while the `--print-code` recipe said otherwise.
                     fix_index_range=_parse_fix_index_range(args.fix_index_range),
                     # B's own window, when given.
-                    fix_index_range_b=_parse_fix_index_range(
+                    fix_index_range_b=_parse_compare_window(
                         args.compare_fix_index_range
                     ),
                     # Each reading's samples under its scanpath.
                     raw_gaze=raw_gaze,
                     raw_gaze_b=raw_gaze_b,
+                    extra_scanpaths=_extra_scanpaths(args),
                     **overrides,
                     **common,  # carries canvas_size / fonts / title / caption
                 )
@@ -3974,14 +3845,7 @@ def render(argv: list[str]) -> None:
                 **common,
             )
             if args.all_screens:
-                figures = api.render_parent_trial(
-                    words,
-                    fixations,
-                    participant,
-                    trial,
-                    screens=chosen_screens,
-                    **static_options,
-                )
+                figures = render_screens(static_options)
                 fig = next(iter(figures.values()))
             else:
                 fig = api.plot_scanpath(
@@ -3992,10 +3856,15 @@ def render(argv: list[str]) -> None:
                     screen=args.screen,
                     **static_options,
                 )
+        if report is not None:
+            from .preprocessing import annotate_report
+
+            for target_figure in figures.values() if args.all_screens else (fig,):
+                annotate_report(target_figure, report)
         if args.all_screens:
             target = Path(args.output)
             stem, suffix = target.stem, target.suffix
-            if publication_output:
+            if isinstance(output, Publication):
                 stem, marker = stem.rsplit(".", 1)
                 suffix = f".{marker}{suffix}"
             written = []
@@ -4027,7 +3896,7 @@ def render(argv: list[str]) -> None:
         layer_paths = None
         if args.separable_layers:
             suffix = os.path.splitext(args.output)[1].lower().lstrip(".")
-            if args.animate or suffix not in ("svg", "pdf", "png"):
+            if mode.animates or suffix not in ("svg", "pdf", "png"):
                 print(
                     "Warning: --separable-layers needs a static image output "
                     "(.svg/.pdf/.png) and no --animate; skipping the layer split.",
@@ -4041,6 +3910,10 @@ def render(argv: list[str]) -> None:
                     fmt=suffix,
                     **_save_kwargs(args),
                 )
+    except (TypeError, KeyError) as exc:
+        if saved_view is not None:
+            parser.error(f"--settings: {exc}")
+        raise
     except (ValueError, RuntimeError, OSError) as exc:
         raise SystemExit(str(exc))
     print(f"Wrote {out}", file=sys.stderr)
@@ -4325,7 +4198,7 @@ def _corpus_parser() -> argparse.ArgumentParser:
         "--output",
         required=True,
         metavar="PATH",
-        help="Output file; any extension save_figure writes (.html, .png, .svg, .pdf).",
+        help="Output file: .html, .png, .svg or .pdf.",
     )
     parser.add_argument(
         "--measure-label",
@@ -4404,7 +4277,10 @@ def _add_parser() -> argparse.ArgumentParser:
         "as the app's Add dataset does, without opening the app. It is saved "
         "where a local run keeps its added datasets (see `cache`); the next "
         "`scanpath-studio` opens on it, and an app already open shows it once "
-        "its browser tab is reloaded. Same as api.add_dataset.",
+        "its browser tab is reloaded. A compressed copy of the files is saved "
+        "with it, so Edit dataset can read them again under another mapping; "
+        "it takes space in the cache and never leaves the app. Same as "
+        "api.add_dataset.",
     )
     parser.add_argument("name", help="The name the dataset list shows.")
     parser.add_argument(
@@ -4431,7 +4307,8 @@ def _add_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--trial-parts-manifest",
         metavar="PATH",
-        help="JSON manifest assigning source rows to ordered screens.",
+        help="JSON manifest assigning source rows to ordered screens. The "
+        "dataset then keeps no copy of its files.",
     )
     parser.add_argument(
         "--canvas",
@@ -4715,6 +4592,7 @@ _OPEN_SKIPPED_FLAGS = frozenset(
         "font_family",
         "font_size",
         "height",
+        "frame_cap",
         "print_code",
         "print_code_explicit",
         "proof_width_mm",
@@ -4797,12 +4675,13 @@ def _open_parser() -> argparse.ArgumentParser:
             figure._add_action(action)
     taken = {flag for action in parser._actions for flag in action.option_strings}
     parser.set_defaults(
+        autoplay=None,
         _render_only=sorted(
             flag
             for action in render._actions
             for flag in action.option_strings
             if flag not in taken
-        )
+        ),
     )
     return parser
 
@@ -4841,8 +4720,13 @@ def _open_when_ready(url: str, port: int, wait_s: float = 120.0) -> None:
 def open_link(argv: list[str]) -> None:
     """Open the app on a dataset, a reading and a figure (`api.app_link`)."""
     parser = _open_parser()
-    render_only = set(parser.get_default("_render_only"))
     given = [word.split("=")[0] for word in argv if word.startswith("-")]
+    if "--compare-with" in given:
+        parser.error(
+            "--compare-with is gone, and a link has no scanpath B; render names "
+            "B with --compare-participant ID --compare-trial ID."
+        )
+    render_only = parser.get_default("_render_only")
     refused = [flag for flag in given if flag in render_only]
     if refused:
         parser.error(
@@ -4851,7 +4735,6 @@ def open_link(argv: list[str]) -> None:
             "file, and no image."
         )
     args = parser.parse_args(argv)
-    _apply_shared_colorbar_flags(args)
 
     from . import api
 
@@ -4867,9 +4750,6 @@ def open_link(argv: list[str]) -> None:
                 "own. Choose it in the app."
             )
     options = _figure_overrides(args)
-    for key in ("anim_grid_step_ms", "anim_max_frames"):
-        if getattr(args, key) is not None:
-            options[key] = getattr(args, key)
     options.update(_animation_only(args))
     if args.fix_index_range:
         options["fix_index_range"] = _parse_fix_index_range(args.fix_index_range)
@@ -4877,8 +4757,8 @@ def open_link(argv: list[str]) -> None:
         options["illustration_label"] = args.illustration_label
     if args.playback_speed != 1.0:
         options["playback_speed"] = args.playback_speed
-    if not args.autoplay:
-        options["autoplay"] = False
+    if args.autoplay is not None:
+        options["autoplay"] = args.autoplay
     try:
         url = api.app_link(
             args.name,
@@ -4925,12 +4805,549 @@ def open_link(argv: list[str]) -> None:
     launch_app([f"--server.port={args.port}", "--server.headless=true"])
 
 
+#: render's figure flags `export` takes in its input group, as render spells them.
+_EXPORT_INPUT_FLAGS = (
+    "raw_gaze",
+    "raw_gaze_schema",
+    "sample_raw_gaze",
+    "canvas",
+    "font_size",
+    "font_family",
+)
+#: render's figure flags `export` has no use for: a replay's, one file's size
+#: and text (a bundle has its own), the stimulus image given as a file, and
+#: the experimental drift correction, which the bundle takes from the app's
+#: panel alone.
+_EXPORT_SKIPPED_FLAGS = frozenset(
+    {
+        "anim_grid_step_ms",
+        "anim_max_frames",
+        "autoplay",
+        "caption",
+        "compact_png",
+        "dpi",
+        "drift_connectors",
+        "drift_correction",
+        "fade_fixations",
+        "fade_opacity",
+        "fix_index_range",
+        "gaze_history",
+        "gaze_trail_ms",
+        "gaze_hold",
+        "gaze_fade",
+        "frame_cap",
+        "grow_fixations",
+        "grow_start",
+        "height",
+        "playback_speed",
+        "print_code",
+        "print_code_explicit",
+        "proof_width_mm",
+        "scale",
+        "separable_layers",
+        "stimulus_image",
+        "stimulus_image_origin",
+        "stimulus_image_size",
+        "title",
+        "width",
+        "width_in",
+        "width_mm",
+    }
+)
+#: render's flags whose job a bundle flag does under another name.
+_EXPORT_RENAMED_FLAGS = {
+    "--title": "--title-pattern",
+    "--caption": "--caption-pattern",
+    "--screen": "--screens",
+    "--scale": "--png-scale",
+    "--width-in": "--width-mm",
+}
+#: ``--formats``' words, as `ExportOptions` fields.
+_EXPORT_FORMATS = {
+    "png": "include_png",
+    "tiff": "include_tiff",
+    "svg": "include_svg",
+    "pdf": "include_pdf",
+    "html": "include_html",
+}
+
+
+def _export_tables() -> dict[str, str]:
+    """``--tables``' words, as `ExportOptions` fields: the app's computed
+    measures only while they are enabled."""
+    tables = {
+        "fixations": "include_fixations",
+        "raw-gaze": "include_raw_gaze",
+        "word-measures": "include_measures",
+    }
+    if _computed_measures_on():
+        tables["computed-measures"] = "include_analysis_family"
+    return tables
+
+
+def _export_parser() -> argparse.ArgumentParser:
+    """The `export` parser: its input and bundle flags, and `render`'s figure
+    flags as they are (its own argparse actions, as `open` takes them)."""
+    parser = _ShortErrorParser(
+        prog="scanpath-studio export",
+        allow_abbrev=False,
+        description="Write many trials' figures and tables into one ZIP, the "
+        "bundle the app's Export → Export bundle builds. Same as "
+        "api.export_bundle. HTML figures need nothing else; PNG, SVG, PDF and "
+        "TIFF need Chrome, Chromium or Edge, or run `plotly_get_chrome -y` once.",
+    )
+    _export_bundle_flags(parser)
+    src = parser.add_argument_group(
+        "input (the bundled demo or your own tables, as for render)"
+    )
+    src.add_argument(
+        "--sample", action="store_true", help="Use the bundled demo, from OneStop."
+    )
+    src.add_argument(
+        "--words", metavar="PATH", nargs="+", help="The Words table(s), as for render."
+    )
+    src.add_argument(
+        "--fixations",
+        metavar="PATH",
+        nargs="+",
+        help="The Fixations table(s), as for render.",
+    )
+    _add_schema_flags(src)
+    _export_metadata_flags(src)
+    render = _render_parser()
+    by_dest = {action.dest: action for action in render._actions}
+    for dest in ("image_root", "image_pattern"):
+        src._add_action(by_dest[dest])
+    (viz,) = (
+        g for g in render._action_groups if (g.title or "").startswith("visualization")
+    )
+    figure = parser.add_argument_group(
+        "figure (the flags render takes, spelled the same; see `scanpath-studio "
+        "render --help`)"
+    )
+    for action in viz._group_actions:
+        if action.dest in _EXPORT_INPUT_FLAGS:
+            src._add_action(action)
+        elif action.dest not in _EXPORT_SKIPPED_FLAGS:
+            figure._add_action(action)
+    taken = {flag for action in parser._actions for flag in action.option_strings}
+    parser.set_defaults(
+        # The skipped flags stay in the namespace at render's defaults, so
+        # `_figure_overrides` reads them as not given.
+        **{
+            action.dest: action.default
+            for action in viz._group_actions
+            if action.dest in _EXPORT_SKIPPED_FLAGS
+        },
+        _render_only=sorted(
+            flag
+            for action in render._actions
+            for flag in action.option_strings
+            if flag not in taken
+        ),
+    )
+    return parser
+
+
+def _export_bundle_flags(parser: argparse.ArgumentParser) -> None:
+    """`export`'s bundle flags: the choices of the app's Export bundle."""
+    # Through `api`, which quiets Streamlit's warnings for a script with no app.
+    from .api import ExportOptions
+
+    defaults = ExportOptions()
+    default_pattern, default_dpi = defaults.path_pattern, defaults.print_dpi
+
+    parser.add_argument(
+        "-o", "--output", required=True, metavar="PATH", help="The .zip to write."
+    )
+    parser.add_argument(
+        "--formats",
+        default="png,svg",
+        metavar="LIST",
+        help="The figure formats, comma-separated: png, tiff, svg, pdf, html, or "
+        "none (default: png,svg).",
+    )
+    parser.add_argument(
+        "--tables",
+        metavar="LIST",
+        help=f"The tables, comma-separated: {', '.join(_export_tables())} "
+        "(default: none).",
+    )
+    parser.add_argument(
+        "--table-format",
+        choices=TABLE_FORMATS,
+        default="csv",
+        help="The tables' file format (default: csv).",
+    )
+    parser.add_argument(
+        "--combine-trials",
+        action="store_true",
+        help="Write each table once under aggregate/, every trial in it, instead "
+        "of one file per trial.",
+    )
+    parser.add_argument(
+        "--separable-layers",
+        action="store_true",
+        help="Also write each figure's layers as separate files under layers/.",
+    )
+    parser.add_argument(
+        "--no-settings-file",
+        dest="include_plot_config",
+        action="store_false",
+        help="Leave out each figure's settings file, plot_config.json.",
+    )
+    parser.add_argument(
+        "--annotations",
+        metavar="FILE",
+        help="An annotations.json (or CSV) of favorites, tags and notes to write "
+        "into the bundle, for the exported trials.",
+    )
+    scope = parser.add_argument_group(
+        "trials (every trial by default; the app's Trials to include)"
+    )
+    scope.add_argument("-p", "--participant", help="Only this participant's trials.")
+    scope.add_argument(
+        "-t", "--trial", help="Only this trial of the participant -p names."
+    )
+    scope.add_argument("--text", help="Only the readings of this text.")
+    scope.add_argument(
+        "--screens",
+        metavar="LIST",
+        help="Only these screens of a multipart trial, comma-separated screen "
+        "IDs (e.g. Paragraph).",
+    )
+    names = parser.add_argument_group("file names, title and caption")
+    names.add_argument(
+        "--path-pattern",
+        default=default_pattern,
+        help="Where each file goes in the ZIP, with {artifact}.{ext} and the "
+        f"trial's fields (default: {default_pattern}).",
+    )
+    names.add_argument(
+        "--title-pattern",
+        default="",
+        help="A title drawn on each figure, e.g. '{participant_id} · {trial_id}'.",
+    )
+    names.add_argument("--caption-pattern", default="", help="A caption, likewise.")
+    names.add_argument(
+        "--dataset-name",
+        help="What {dataset_name} stands for, and the dataset README.md names "
+        f"(default: with --sample, {DEMO_CHOICE!r}, which also cites its corpus).",
+    )
+    size = parser.add_argument_group("image files")
+    size.add_argument(
+        "--png-scale",
+        type=int,
+        choices=range(1, 5),
+        default=defaults.png_scale,
+        metavar="N",
+        help=f"The PNG and TIFF scale factor, 1 to 4 (default: {defaults.png_scale}).",
+    )
+    size.add_argument(
+        "--width-mm",
+        dest="print_width_mm",
+        type=_bounded(float, 1, 1000),
+        metavar="MM",
+        help="Size every figure to this print width, in place of --png-scale.",
+    )
+    size.add_argument(
+        "--dpi",
+        dest="print_dpi",
+        type=_bounded(int, 50, 1200),
+        default=default_dpi,
+        metavar="N",
+        help=f"The PNG and TIFF resolution at --width-mm (default: {default_dpi}).",
+    )
+    size.add_argument(
+        "--compact-png",
+        action="store_true",
+        help="Compress PNG files losslessly: smaller files, a slower build.",
+    )
+    size.add_argument(
+        "--html-self-contained",
+        action="store_true",
+        help="Embed the plotting library in each HTML figure, so it opens "
+        "offline (about 4.8 MB more each).",
+    )
+
+
+def _bounded(
+    kind: type[int | float], low: float, high: float
+) -> Callable[[str], float]:
+    """An argparse ``type=`` for a number of ``kind`` from ``low`` to ``high``,
+    the bounds the app's Export bundle panel sets."""
+
+    def read(value: str) -> float:
+        try:
+            number = kind(value)
+        except ValueError:
+            raise argparse.ArgumentTypeError(
+                f"expected a number, got {value!r}"
+            ) from None
+        if not low <= number <= high:
+            raise argparse.ArgumentTypeError(f"{value} is not {low:g} to {high:g}")
+        return number
+
+    return read
+
+
+def _export_metadata_flags(group: argparse._ArgumentGroup) -> None:
+    """`export`'s metadata tables, and the fields of each the bundle keeps."""
+    for grain, row in (
+        ("participant", "one row per participant"),
+        ("trial", "one row per trial"),
+        ("text", "one row per text"),
+    ):
+        group.add_argument(
+            f"--{grain}-metadata",
+            metavar="FILE",
+            nargs="+",
+            help=f"A {grain} metadata table, {row}, written under metadata/. Its "
+            f"fields can be named in the patterns, as {{{grain}s.FIELD}}.",
+        )
+        group.add_argument(
+            f"--{grain}-metadata-fields",
+            metavar="LIST",
+            help=f"The --{grain}-metadata fields to write, comma-separated "
+            "(default: all of them; '' for none).",
+        )
+    group.add_argument(
+        "--trial-metadata-participant-column",
+        "--trial-metadata-reader-column",
+        dest="trial_metadata_reader_column",
+        metavar="COLUMN",
+        help="Key the --trial-metadata table by participant and trial, with this "
+        "column as the participant ID, as for render.",
+    )
+
+
+def _export_options(args: argparse.Namespace) -> ExportOptions:
+    """The bundle `export`'s flags ask for."""
+    from .export import AllTrials, ExportOptions, OneParticipant, OneText, OneTrial
+
+    if args.trial and not args.participant:
+        raise SystemExit("-t/--trial names a trial of one participant: pass -p too.")
+    if args.text and args.participant:
+        raise SystemExit("--text and -p/--participant pick trials two ways: pass one.")
+    scope = (
+        OneText(args.text)
+        if args.text
+        else OneTrial(args.participant, args.trial)
+        if args.trial
+        else OneParticipant(args.participant)
+        if args.participant
+        else AllTrials()
+    )
+    return ExportOptions(
+        **_export_choices(args.formats, _EXPORT_FORMATS, "--formats"),
+        **_export_choices(args.tables or "", _export_tables(), "--tables"),
+        include_annotations=args.annotations is not None,
+        include_plot_config=args.include_plot_config,
+        combine_trials=args.combine_trials,
+        separable_layers=args.separable_layers,
+        table_format=args.table_format,
+        png_scale=args.png_scale,
+        path_pattern=args.path_pattern,
+        title_pattern=args.title_pattern,
+        caption_pattern=args.caption_pattern,
+        dataset_name=(
+            args.dataset_name
+            if args.dataset_name is not None
+            else DEMO_CHOICE
+            if args.sample
+            else ""
+        ),
+        metadata_fields=_field_list(args.participant_metadata_fields),
+        trial_metadata_fields=_field_list(args.trial_metadata_fields),
+        text_metadata_fields=_field_list(args.text_metadata_fields),
+        html_self_contained=args.html_self_contained,
+        scope=scope,
+        screens=_parse_screen_list(args.screens),
+        compact_pngs=args.compact_png,
+        print_width_mm=args.print_width_mm,
+        print_dpi=args.print_dpi,
+    )
+
+
+def _export_choices(value: str, fields: Mapping[str, str], flag: str) -> dict:
+    """A comma-separated ``--formats`` / ``--tables`` as `ExportOptions`
+    switches, every one of ``fields`` on or off."""
+    words = {part.strip().lower() for part in value.split(",") if part.strip()}
+    words.discard("none")
+    unknown = sorted(words - set(fields))
+    if unknown:
+        raise SystemExit(
+            f"{flag}: unknown {', '.join(unknown)}; choose from {', '.join(fields)}."
+        )
+    return {field: word in words for word, field in fields.items()}
+
+
+def _field_list(value: str | None) -> tuple[str, ...] | None:
+    """A ``--*-metadata-fields`` list: ``None`` (every field) when not given."""
+    if value is None:
+        return None
+    return tuple(part.strip() for part in value.split(",") if part.strip())
+
+
+def _use_sample_gaze(args: argparse.Namespace) -> bool:
+    """The explicit demo table, or the demo samples requested by a visible raw-gaze layer."""
+    return args.sample_raw_gaze or bool(
+        args.sample and args.show_raw_gaze and not args.raw_gaze
+    )
+
+
+def _export_frames(args: argparse.Namespace):
+    """``(words, fixations, raw_gaze)`` as `export`'s input flags load them."""
+    from . import api
+
+    if sum([args.sample, bool(args.words or args.fixations)]) != 1 and not (
+        args.raw_gaze and not args.sample
+    ):
+        raise SystemExit(
+            "Provide one input: --sample, or your own tables (--words and/or "
+            "--fixations; --raw-gaze alone for raw gaze only)."
+        )
+    if args.sample_raw_gaze and not args.sample:
+        raise SystemExit("--sample-raw-gaze needs --sample.")
+    words = fixations = None
+    try:
+        if args.sample:
+            words, fixations = api.load_sample_data()
+        elif args.words or args.fixations:
+            words, fixations = api.load_scanpath_data(
+                args.words,
+                args.fixations,
+                word_schema=_parse_schema_arg(args.word_schema, "--word-schema"),
+                fix_schema=_parse_schema_arg(args.fix_schema, "--fix-schema"),
+                image_root=args.image_root,
+                image_pattern=args.image_pattern,
+                keep_columns=args.keep_columns,
+            )
+        if args.image_root and args.sample:
+            words, fixations = api.attach_stimulus_images(
+                words, fixations, args.image_root, args.image_pattern
+            )
+    except (ValueError, OSError) as exc:
+        raise SystemExit(_load_error_message(exc)) from exc
+    raw_gaze = None
+    if args.raw_gaze or args.sample_raw_gaze:
+        schema = _parse_schema_arg(args.raw_gaze_schema, "--raw-gaze-schema")
+        try:
+            raw_gaze = (
+                api.load_sample_raw_gaze()
+                if args.sample_raw_gaze
+                else api.load_raw_gaze(args.raw_gaze, raw_gaze_schema=schema)
+            )
+        except (ValueError, OSError) as exc:
+            raise SystemExit("--raw-gaze: " + _load_error_message(exc)) from exc
+    return words, fixations, raw_gaze
+
+
+def _export_metadata(args: argparse.Namespace, *frames) -> list:
+    """The metadata tables `export`'s flags name, checked against every
+    reading the tables hold."""
+    from . import api
+    from . import metadata as _metadata
+
+    readings = _metadata.recording_keys(
+        *(None if frame is None else _cn.to_canonical_frame(frame) for frame in frames)
+    )
+    if args.trial_metadata_reader_column and not args.trial_metadata:
+        raise SystemExit(
+            "--trial-metadata-participant-column needs --trial-metadata: it names "
+            "a column in that table."
+        )
+    for grain in ("participant", "trial", "text"):
+        if getattr(args, f"{grain}_metadata_fields") is not None and not getattr(
+            args, f"{grain}_metadata"
+        ):
+            raise SystemExit(
+                f"--{grain}-metadata-fields needs --{grain}-metadata: it names "
+                "fields of that table."
+            )
+    loaders = {
+        "participant": lambda path: api.load_participant_metadata(
+            path, participants=readings
+        ),
+        "trial": lambda path: api.load_trial_metadata(
+            path,
+            participant_column=args.trial_metadata_reader_column,
+            trials=readings,
+        ),
+        "text": lambda path: api.load_text_metadata(path, texts=readings),
+    }
+    tables = []
+    for grain, load in loaders.items():
+        path = getattr(args, f"{grain}_metadata")
+        if path:
+            try:
+                tables.append(load(path))
+            except (ValueError, OSError) as exc:
+                raise SystemExit(f"--{grain}-metadata: {exc}") from exc
+    return tables
+
+
+def export(argv: list[str]) -> None:
+    """Write an export bundle (`api.export_bundle`)."""
+    import warnings
+
+    parser = _export_parser()
+    given = [word.split("=")[0] for word in argv if word.startswith("-")]
+    render_only = parser.get_default("_render_only")
+    refused = [flag for flag in given if flag in render_only]
+    if refused:
+        hints = [
+            f"{_EXPORT_RENAMED_FLAGS[flag]} for {flag}"
+            for flag in refused
+            if flag in _EXPORT_RENAMED_FLAGS
+        ]
+        parser.error(
+            f"{', '.join(refused)}: render's, not export's. A bundle holds still "
+            "figures and names its own files, titles and sizes"
+            + (f"; use {', '.join(hints)}." if hints else ".")
+        )
+    args = parser.parse_args(argv)
+    if not args.output.lower().endswith(".zip"):
+        parser.error("-o/--output is the bundle's .zip file.")
+    options = _export_options(args)
+    args.sample_raw_gaze = _use_sample_gaze(args)
+    words, fixations, raw_gaze = _export_frames(args)
+    metadata = _export_metadata(args, words, fixations, raw_gaze)
+
+    from . import api
+
+    with warnings.catch_warnings():
+        # Failed figures end the command with an error, once the bundle that
+        # lists them is written.
+        warnings.simplefilter("error", api._BundleFailureWarning)
+        try:
+            path = api.export_bundle(
+                words,
+                fixations,
+                args.output,
+                options=options,
+                raw_gaze=raw_gaze,
+                canvas_size=_parse_canvas(args.canvas),
+                base_font_size=args.font_size or 16,
+                font_family=args.font_family,
+                metadata=metadata,
+                annotations=args.annotations,
+                illustration=args.illustration,
+                illustration_label=str(args.illustration_label or "auto").lower(),
+                **_figure_overrides(args),
+            )
+        except (TypeError, ValueError, OSError, api._BundleFailureWarning) as exc:
+            raise SystemExit(str(exc)) from exc
+    print(f"Wrote {path}", file=sys.stderr)
+
+
 def _annotations_parser() -> argparse.ArgumentParser:
     """The `annotations` parser (see `_analyze_parser`)."""
     parser = _ShortErrorParser(
         prog="scanpath-studio annotations",
         description="Read or write the favorites, tags and notes saved on a "
-        "dataset you added, without opening the app. Same as "
+        "dataset, one you added or a built-in or public one such as 'Bundled "
+        "demo', without opening the app. Same as "
         "api.read_annotations and api.write_annotations.",
     )
     commands = parser.add_subparsers(dest="action", metavar="{export,import}")
@@ -4939,7 +5356,7 @@ def _annotations_parser() -> argparse.ArgumentParser:
         "export",
         prog="scanpath-studio annotations export",
         help="write a dataset's annotations to a file",
-        description="Write a saved dataset's annotations to a file: .json is the "
+        description="Write a dataset's annotations to a file: .json is the "
         "file the app's Data Management → Annotations → Export saves, .csv a "
         "table with one row per annotated reading (tags separated by ';').",
     )
@@ -4958,7 +5375,7 @@ def _annotations_parser() -> argparse.ArgumentParser:
         "import",
         prog="scanpath-studio annotations import",
         help="save annotations from a file on a dataset",
-        description="Save annotations from a file on a saved dataset: the app's "
+        description="Save annotations from a file on a dataset: the app's "
         "exported .json, or a .csv with participant_id, trial_id, optional "
         "screen_id, and any of favorite, tags (separated by ';') and note. "
         "Tags are added to a reading's own, and a favorite or note given "
@@ -5056,8 +5473,9 @@ def _cache_parser() -> argparse.ArgumentParser:
     parser = _ShortErrorParser(
         prog="scanpath-studio cache",
         description="Show what a local run has saved on this computer "
-        "(uploaded datasets, column mappings, view settings, saved designs, "
-        "metadata tables and annotations) and where, or delete it. A hosted "
+        "(uploaded datasets, with a compressed copy of the files a dataset was "
+        "added from where it keeps one, column mappings, view settings, saved "
+        "designs, metadata tables and annotations) and where, or delete it. A hosted "
         "app saves nothing by default. Set SCANPATH_STUDIO_STATE_DIR to keep "
         "it in another folder.",
     )
@@ -5433,10 +5851,97 @@ def check(argv: list[str]) -> None:
     print(_health_report(findings, counts))
 
 
-_HELP = f"""scanpath-studio {__version__} — visualize eye-tracking-while-reading scanpaths
+def _publication(argv: list[str]) -> None:
+    """``scanpath-studio publication RECIPE -o OUT``: render a figure project
+    saved in Prepare figure."""
+    from .api import save_publication
 
-usage:
-  scanpath-studio                  launch the interactive app (Streamlit)
+    parser = argparse.ArgumentParser(
+        prog="scanpath-studio publication",
+        description="Render a figure project saved in Prepare figure.",
+    )
+    parser.add_argument("recipe", type=Path)
+    parser.add_argument("-o", "--output", required=True, type=Path)
+    args = parser.parse_args(argv)
+    try:
+        save_publication(
+            json.loads(args.recipe.read_text(encoding="utf-8")), args.output
+        )
+    except (ValueError, RuntimeError, OSError) as exc:
+        parser.error(str(exc))
+
+
+def _analyze_command(argv: list[str]) -> None:
+    from .constants import EXPERIMENTAL_ENV_VAR
+
+    if not _computed_measures_on():
+        raise SystemExit(
+            "scanpath-studio: `analyze` is experimental and off by default: the "
+            "tables it writes are computed by Scanpath Studio and have not "
+            f"been validated yet. Set {EXPERIMENTAL_ENV_VAR}=1 to use it anyway."
+        )
+    analyze(argv)
+
+
+def _check_command(argv: list[str]) -> None:
+    from .constants import EXPERIMENTAL_ENV_VAR
+
+    if not _data_checks_on():
+        raise SystemExit(
+            "scanpath-studio: `check` is experimental and off by default. "
+            f"Set {EXPERIMENTAL_ENV_VAR}=1 to use it anyway."
+        )
+    check(argv)
+
+
+def _import_eyelink_command(argv: list[str]) -> None:
+    from . import eyelink
+
+    try:
+        eyelink._require_enabled("`import-eyelink`")
+    except ValueError as exc:
+        print(f"scanpath-studio: {exc}", file=sys.stderr)
+        raise SystemExit(2) from None
+    import_eyelink(argv)
+
+
+def _always() -> bool:
+    return True
+
+
+def _computed_measures_on() -> bool:
+    # Looked up on each call, so a test that switches the gate is seen.
+    from .constants import computed_measures_enabled
+
+    return computed_measures_enabled()
+
+
+def _data_checks_on() -> bool:
+    from .constants import data_checks_enabled
+
+    return data_checks_enabled()
+
+
+@dataclass(frozen=True, kw_only=True)
+class _Command:
+    """One subcommand: the word, what runs it, its lines in ``--help``, and
+    whether this build offers it (the experimental ones are listed and
+    suggested only when they are on)."""
+
+    name: str
+    run: Callable[[list[str]], None]
+    usage: str
+    offered: Callable[[], bool] = _always
+
+
+#: Every subcommand, in ``--help`` order. `main` dispatches from it, ``--help``
+#: is written from it, and a mistyped word is matched against it. Each ``run``
+#: looks its function up when called, so a test that replaces one is obeyed.
+_COMMANDS: tuple[_Command, ...] = (
+    _Command(
+        name="run",
+        run=lambda argv: launch_app(argv),
+        usage="""\
   scanpath-studio run [args…]      same, forwarding args to `streamlit run`
                                    (its --help lists Streamlit's options only)
   scanpath-studio [run] --no-persist
@@ -5444,28 +5949,131 @@ usage:
                                    (this run only; see `cache` below)
   scanpath-studio [run] --download-dir DIR
                                    where Download saves public datasets when
-                                   the Data Management page's Download folder is blank
-  scanpath-studio render …         render one trial to .html/.png/.svg/.pdf
-                                   (see `scanpath-studio render --help`)
-  scanpath-studio corpus …         render a corpus figure from a tidy CSV
-  scanpath-studio recipe …         reproduce a cohort or difference profile CSV from its recipe
-  scanpath-studio publication …    render a publication figure recipe
-  scanpath-studio check …          run the Data checks on your tables
-  scanpath-studio add NAME …       add your tables to the app's dataset list
-  scanpath-studio remove NAME      remove a dataset you added from that list
+                                   the Data Management page's Download folder is blank""",
+    ),
+    _Command(
+        name="render",
+        run=lambda argv: render(argv),
+        usage="""\
+  scanpath-studio render …         render one trial to .html/.png/.svg/.pdf,
+                                   or its replay to .gif/.mp4
+                                   (see `scanpath-studio render --help`)""",
+    ),
+    _Command(
+        name="export",
+        run=lambda argv: export(argv),
+        usage="""\
+  scanpath-studio export …         write many trials' figures and tables to one
+                                   ZIP, as the app's Export bundle""",
+    ),
+    _Command(
+        name="analyze",
+        run=_analyze_command,
+        usage="  scanpath-studio analyze …        export preprocessing + the full "
+        "measure family",
+        offered=_computed_measures_on,
+    ),
+    _Command(
+        name="corpus",
+        run=lambda argv: corpus(argv),
+        usage="  scanpath-studio corpus …         render a corpus figure from a tidy CSV",
+    ),
+    _Command(
+        name="recipe",
+        run=lambda argv: recipe(argv),
+        usage="  scanpath-studio recipe …         reproduce a cohort or difference "
+        "profile CSV from its recipe",
+    ),
+    _Command(
+        name="publication",
+        run=_publication,
+        usage="  scanpath-studio publication …    render a publication figure recipe",
+    ),
+    _Command(
+        name="check",
+        run=_check_command,
+        usage="  scanpath-studio check …          run the Data checks on your tables",
+        offered=_data_checks_on,
+    ),
+    _Command(
+        name="add",
+        run=lambda argv: add(argv),
+        usage="  scanpath-studio add NAME …       add your tables to the app's dataset list",
+    ),
+    _Command(
+        name="import-eyelink",
+        run=_import_eyelink_command,
+        usage="""\
+  scanpath-studio import-eyelink PATH… --study-dir DIR
+                                   read EyeLink recordings into a study folder""",
+        offered=lambda: eyelink_import_enabled(),
+    ),
+    _Command(
+        name="remove",
+        run=lambda argv: remove(argv),
+        usage="  scanpath-studio remove NAME      remove a dataset you added from that list",
+    ),
+    _Command(
+        name="annotations",
+        run=lambda argv: annotations(argv),
+        usage="""\
   scanpath-studio annotations export|import NAME …
                                    read or write a dataset's favorites, tags
-                                   and notes
+                                   and notes""",
+    ),
+    _Command(
+        name="open",
+        run=lambda argv: open_link(argv),
+        usage="""\
   scanpath-studio open NAME …      open the app on one of them, at a reading,
-                                   with render's figure flags (--print: the link)
-  scanpath-studio cache …          show / clear the on-device recovery cache
+                                   with render's figure flags (--print: the link)""",
+    ),
+    _Command(
+        name="cache",
+        run=lambda argv: cache(argv),
+        usage="  scanpath-studio cache …          show / clear the on-device recovery cache",
+    ),
+    _Command(
+        name="version",
+        run=lambda argv: version(argv),
+        usage="""\
   scanpath-studio version [--check]
                                    show this build and how it was installed;
                                    --check asks GitHub whether a newer
-                                   release is out
+                                   release is out""",
+    ),
+    _Command(
+        name="cite",
+        run=lambda argv: cite(argv),
+        usage="""\
   scanpath-studio cite [--format F] [--corpus C]
                                    print how to cite Scanpath Studio (BibTeX,
-                                   APA, RIS, CSL-JSON or a figure credit)
+                                   APA, RIS, CSL-JSON or a figure credit)""",
+    ),
+)
+
+
+_COMMANDS_BY_NAME: Mapping[str, _Command] = {
+    command.name: command for command in _COMMANDS
+}
+
+
+def _offered() -> dict[str, _Command]:
+    """The commands this build offers, by name."""
+    return {command.name: command for command in _COMMANDS if command.offered()}
+
+
+def _commands() -> tuple[str, ...]:
+    return tuple(_offered())
+
+
+def _help_text() -> str:
+    lines = "\n".join(command.usage for command in _offered().values())
+    return f"""scanpath-studio {__version__} — visualize eye-tracking-while-reading scanpaths
+
+usage:
+  scanpath-studio                  launch the interactive app (Streamlit)
+{lines}
   scanpath-studio --version        print the version
 
 Other flags are passed to `streamlit run` (e.g.
@@ -5473,59 +6081,6 @@ Other flags are passed to `streamlit run` (e.g.
 The app listens on this computer only. `--server.address 0.0.0.0` serves it
 on your network, with no login, and turns local folder access off unless
 SCANPATH_LOCAL_FS=1."""
-
-
-#: The subcommands `main` dispatches, for the did-you-mean below.
-_COMMANDS = (
-    "run",
-    "render",
-    "analyze",
-    "corpus",
-    "recipe",
-    "publication",
-    "check",
-    "add",
-    "import-eyelink",
-    "remove",
-    "annotations",
-    "open",
-    "cache",
-    "version",
-    "cite",
-)
-
-
-def _commands() -> tuple[str, ...]:
-    """The commands this build offers: `analyze` is experimental, like the other
-    computed measures (`constants.computed_measures_enabled`)."""
-    from .constants import computed_measures_enabled
-
-    return tuple(
-        c
-        for c in _COMMANDS
-        if (c != "analyze" or computed_measures_enabled())
-        and (c != "import-eyelink" or eyelink_import_enabled())
-    )
-
-
-def _help_text() -> str:
-    from .constants import computed_measures_enabled
-
-    text = _HELP
-    if computed_measures_enabled():
-        text = text.replace(
-            "  scanpath-studio corpus …",
-            "  scanpath-studio analyze …        export preprocessing + the full "
-            "measure family\n  scanpath-studio corpus …",
-        )
-    if eyelink_import_enabled():
-        text = text.replace(
-            "  scanpath-studio remove NAME",
-            "  scanpath-studio import-eyelink PATH… --study-dir DIR\n"
-            "                                   read EyeLink recordings into a study "
-            "folder\n  scanpath-studio remove NAME",
-        )
-    return text
 
 
 def _refuse_unknown_command(word: str) -> None:
@@ -5592,69 +6147,12 @@ def main(argv: list[str] | None = None) -> None:
         )
     ):
         _refuse_misplaced_options(argv)
+    # An experimental command that is off still runs, to say so.
+    command = _COMMANDS_BY_NAME.get(argv[0]) if argv else None
     if not argv:
         launch_app([])
-    elif argv[0] == "run":
-        launch_app(argv[1:])
-    elif argv[0] == "render":
-        render(argv[1:])
-    elif argv[0] == "analyze":
-        from .constants import EXPERIMENTAL_ENV_VAR, computed_measures_enabled
-
-        if not computed_measures_enabled():
-            raise SystemExit(
-                "scanpath-studio: `analyze` is experimental and off by default: the "
-                "tables it writes are computed by Scanpath Studio and have not "
-                f"been validated yet. Set {EXPERIMENTAL_ENV_VAR}=1 to use it anyway."
-            )
-        analyze(argv[1:])
-    elif argv[0] == "publication":
-        import json
-
-        from .api import save_publication
-
-        parser = argparse.ArgumentParser(
-            prog="scanpath-studio publication",
-            description="Render a figure project saved in Prepare figure.",
-        )
-        parser.add_argument("recipe", type=Path)
-        parser.add_argument("-o", "--output", required=True, type=Path)
-        args = parser.parse_args(argv[1:])
-        try:
-            save_publication(
-                json.loads(args.recipe.read_text(encoding="utf-8")), args.output
-            )
-        except (ValueError, RuntimeError, OSError) as exc:
-            parser.error(str(exc))
-    elif argv[0] == "recipe":
-        recipe(argv[1:])
-    elif argv[0] == "corpus":
-        corpus(argv[1:])
-    elif argv[0] == "check":
-        check(argv[1:])
-    elif argv[0] == "add":
-        add(argv[1:])
-    elif argv[0] == "import-eyelink":
-        from . import eyelink
-
-        try:
-            eyelink._require_enabled("`import-eyelink`")
-        except ValueError as exc:
-            print(f"scanpath-studio: {exc}", file=sys.stderr)
-            raise SystemExit(2) from None
-        import_eyelink(argv[1:])
-    elif argv[0] == "remove":
-        remove(argv[1:])
-    elif argv[0] == "annotations":
-        annotations(argv[1:])
-    elif argv[0] == "open":
-        open_link(argv[1:])
-    elif argv[0] == "cache":
-        cache(argv[1:])
-    elif argv[0] == "version":
-        version(argv[1:])
-    elif argv[0] == "cite":
-        cite(argv[1:])
+    elif command is not None:
+        command.run(argv[1:])
     elif argv[0] in ("-h", "--help"):
         print(_help_text())
     elif argv[0] in ("-V", "--version"):
@@ -5662,7 +6160,7 @@ def main(argv: list[str] | None = None) -> None:
     elif not argv[0].startswith("-") and not argv[0].endswith(".py"):
         _refuse_unknown_command(argv[0])
     else:
-        # Backward compatibility: bare streamlit flags launch the app.
+        # Bare streamlit flags launch the app with them.
         launch_app(argv)
 
 

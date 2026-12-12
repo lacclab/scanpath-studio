@@ -16,21 +16,18 @@ from __future__ import annotations
 
 import pytest
 
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
 
 
 def _off_app():
-    """One `_labeled` row and one slider, both inside an off layer."""
-    import streamlit as st
-
-    from scanpath_studio.controls import _labeled, _layer_off, _numeric_slider
+    """One `Form.field` row and one slider, both inside an off layer."""
+    from scanpath_studio.controls import _SLIDER_W, _form, _layer_off, _numeric_slider
 
     with _layer_off("↗️ Saccades", off=True):
-        _labeled(
-            st,
+        _form().field(
             "selectbox",
             "Line style",
             options=["solid", "dash"],
@@ -38,9 +35,8 @@ def _off_app():
             help="Saccade line style.",
         )
         _numeric_slider(
-            st,
+            _form().row("Line width", split=_SLIDER_W),
             "Line width",
-            label_left=True,
             key="global_saccade_width",
             min_value=0.5,
             max_value=6.0,
@@ -50,13 +46,10 @@ def _off_app():
 
 def _on_app():
     """The same row with the layer on — nothing is greyed."""
-    import streamlit as st
-
-    from scanpath_studio.controls import _labeled, _layer_off
+    from scanpath_studio.controls import _form, _layer_off
 
     with _layer_off("↗️ Saccades", off=False):
-        _labeled(
-            st,
+        _form().field(
             "selectbox",
             "Line style",
             options=["solid", "dash"],
@@ -78,8 +71,10 @@ class TestTheLayerOffGate:
         assert "Saccades" in style.proto.help
         assert "Saccade line style." in style.proto.help
         # The slider *and* its typed box both grey.
-        assert at.slider(key="global_saccade_width").proto.disabled
-        assert at.number_input(key="global_saccade_width__num").proto.disabled
+        assert at.slider(key=editor_key(at, "global_saccade_width")).proto.disabled
+        assert at.number_input(
+            key=editor_key(at, "global_saccade_width", "__num")
+        ).proto.disabled
         # Plus one caption at the head of the popover, for the case where the
         # user never hovers a control.
         assert any("Turn the layer on" in (c.value or "") for c in at.caption)
@@ -109,35 +104,64 @@ class TestTheLayerOffGate:
 #: layer off it must still RENDER (`in at.session_state` proves nothing — the
 #: `global_*` defaults are seeded whether or not the widget draws) and be greyed.
 _LAYER_CONTROLS = [
-    ("global_show_saccades", "slider", "global_saccade_width"),
-    ("global_show_heatmap", "selectbox", "global_heatmap_metric"),
-    ("global_show_raw_gaze", "slider", "global_raw_gaze_marker_size"),
-    ("global_show_words", "color_picker", "global_word_box_fill_color"),
+    ("sac", "global_show_saccades", "slider", "global_saccade_width"),
+    ("heatmap", "global_show_heatmap", "selectbox", "global_heatmap_metric"),
+    ("rawgaze", "global_show_raw_gaze", "slider", "global_raw_gaze_marker_size"),
+    ("boxes", "global_show_words", "color_picker", "global_word_box_fill_color"),
 ]
 
 
 @pytest.mark.timeout(180)
-@pytest.mark.parametrize("toggle_key, kind, setting_key", _LAYER_CONTROLS)
+@pytest.mark.parametrize("menu, toggle_key, kind, setting_key", _LAYER_CONTROLS)
 def test_the_rail_still_renders_a_layers_settings_with_the_layer_off(
-    toggle_key, kind, setting_key
+    menu, toggle_key, kind, setting_key
 ):
     """The real rail, not the helper: the popover body is not gated away."""
     at = AppTest.from_file(str(APP_SCRIPT), default_timeout=180)
+    at.session_state[f"plot_menu_{menu}"] = True
     at.session_state[toggle_key] = False
     at.run()
     assert not at.exception, at.exception
 
-    control = getattr(at, kind)(key=setting_key)
+    control = getattr(at, kind)(key=editor_key(at, setting_key))
     assert control.proto.disabled
     assert "Turn the layer on" in control.proto.help
 
 
 @pytest.mark.timeout(180)
-@pytest.mark.parametrize("toggle_key, kind, setting_key", _LAYER_CONTROLS)
-def test_the_same_controls_are_live_with_the_layer_on(toggle_key, kind, setting_key):
+@pytest.mark.parametrize("menu, toggle_key, kind, setting_key", _LAYER_CONTROLS)
+def test_the_same_controls_are_live_with_the_layer_on(
+    menu, toggle_key, kind, setting_key
+):
     """The other half: greying is the layer's doing, not a permanent state."""
     at = AppTest.from_file(str(APP_SCRIPT), default_timeout=180)
+    at.session_state[f"plot_menu_{menu}"] = True
     at.session_state[toggle_key] = True
     at.run()
     assert not at.exception, at.exception
-    assert not getattr(at, kind)(key=setting_key).proto.disabled
+    assert not getattr(at, kind)(key=editor_key(at, setting_key)).proto.disabled
+
+
+def test_a_greyed_rows_caption_says_why_as_its_title_does():
+    """While a layer is off, a grouped row's caption carries the reason on its
+    tooltip, as a plain row's title does."""
+    from scanpath_studio import controls
+
+    class Host:
+        def __init__(self) -> None:
+            self.marks: list[str] = []
+
+        def columns(self, weights, **_kwargs):
+            return [self] * len(weights)
+
+        def markdown(self, body, **_kwargs) -> None:
+            self.marks.append(body)
+
+    host = Host()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(controls, "_HERE", host)
+        with controls._using(controls.Form(gate="Turn the layer on")):
+            controls._form().sub("Range", "What the range spans")
+            controls._form().row("Width", "How wide")
+    assert len(host.marks) == 2
+    assert all("Turn the layer on" in mark for mark in host.marks)

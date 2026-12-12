@@ -1,9 +1,11 @@
 ---
 paths:
   - "scanpath_studio/data.py"
+  - "scanpath_studio/data_fields.py"
   - "scanpath_studio/column_names.py"
   - "scanpath_studio/multipart.py"
   - "scanpath_studio/metadata.py"
+  - "scanpath_studio/dataset_store.py"
   - "scanpath_studio/measures.py"
   - "scanpath_studio/datasets.py"
   - "scanpath_studio/eyelink.py"
@@ -14,7 +16,7 @@ paths:
   - "scanpath_studio/update_sample_data.py"
   - "scanpath_studio/synthetic.py"
   - "scanpath_studio/api.py"
-  - "scanpath_studio/utils.py"
+  - "scanpath_studio/trial_picker.py"
   - "scanpath_studio/data_health.py"
   - "scanpath_studio/study_checks.py"
   - "tests/synthetic_data.py"
@@ -24,7 +26,7 @@ paths:
   - "scanpath_studio/url_state.py"
   - "scanpath_studio/controls.py"
   - "scanpath_studio/wizard.py"
-  - "scanpath_studio/compare_source.py"
+  - "scanpath_studio/data_source.py"
 ---
 
 # Data
@@ -36,15 +38,17 @@ paths:
   annotations & filtering*.
 - **One trial pool, the union, on every surface**: a trial is listed when any
   table has it, and a table that lacks it draws as an empty layer
-  (`data.trial_pool`; `utils.combo_source` in the app).
+  (`data.trial_pool`; `trial_picker.combo_source` in the app).
 - **Raw gaze can be a dataset's only table**; nothing derives fixations from
   samples, and the Raw gaze layer then turns on by default.
 - **Column auto-detection** (`data.pick_column`) ignores case and separators
   and one trailing unit block (`Fixation Duration [ms]` == `fixation_duration`),
-  so `*_CANDIDATES` lists hold only distinct conventions. A whole-token match
-  (`AOI_LEFT`) is taken only when exactly one column survives it.
-- **`*` on a mapping field means exactly "validation blocks without it."**
-  Without X/Y, fixations whose Word IDs name no word of their trial are refused
+  so a field's `candidates` (`data_fields`) hold only distinct conventions. A
+  whole-token match (`AOI_LEFT`) is taken only when exactly one column
+  survives it.
+- **`*` on a mapping field means exactly "validation blocks without it"**
+  (`Field.required`, or a group of `data_fields.ALTERNATIVES`). Without X/Y,
+  fixations whose Word IDs name no word of their trial are refused
   (`harmonize_frames` → `UnplacedFixationsError`).
 - **pandas joins NaN to NaN** in `merge` and `Series.map(dict)`: drop missing
   keys before any lookup keyed on a word id.
@@ -55,8 +59,11 @@ paths:
   corpus** (`constants.DATASET_SETUP_OVERRIDES_KEY`); a share link elides it
   against the source's screen.
 - **Every fingerprint is exact** — a frame hashed in full or named by its source
-  (`data.stamp_source` / `adopt_source`, `frame_cache`, `assign_derived`), never
-  sampled. A new large per-rerun frame needs one, or it is hashed every run.
+  (`data.stamp_source` / `adopt_source`, `frame_cache`, `assign_derived`,
+  `assign_new`, the files a restore read), never sampled. A new large per-rerun
+  frame needs one, or it is hashed every run. A table put in `_datasets` arrives
+  named, since nothing names the store on a rerun: a new way in adds a case to
+  `TestEveryWayIntoTheStoreNamesItsTables` (`tests/test_frame_cache.py`).
 - The bundled `raw_gaze.parquet` (Parquet only: no CSV copy in the wheel)
   carries the two L1 readers' recorded EyeLink gaze positions for every screen
   of all 24 readings. Extract samples within each screen's interest period in

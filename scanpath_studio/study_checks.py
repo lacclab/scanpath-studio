@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pandas as pd
 
 from .data import time_unit_ms, trial_keys
+from .data_fields import column_fields
 
 _READING = ["participant_id", "trial_id"]
 
@@ -118,7 +121,9 @@ def reconcile_run_sheet(
     return pd.DataFrame(rows, columns=[*keys, "status", "tables", "planned_omission"])
 
 
-def compare_file_mapping(filename, header, mapping: dict) -> list[dict]:
+def compare_file_mapping(
+    filename, header, mapping: dict[str, Any]
+) -> list[dict[str, Any]]:
     """Report mapped input names missing from this file, including time-unit changes."""
     import re
 
@@ -126,7 +131,7 @@ def compare_file_mapping(filename, header, mapping: dict) -> list[dict]:
         return re.sub(r"\s*[\[(][^\[\]()]*[\])]\s*$", "", name).strip().casefold()
 
     rows = []
-    for field, mapped in mapping.items():
+    for field, mapped in column_fields(mapping).items():
         names = mapped if isinstance(mapped, list) else [mapped]
         for name in names:
             if not isinstance(name, str) or name in header:

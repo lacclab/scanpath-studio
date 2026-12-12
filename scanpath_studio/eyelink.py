@@ -20,11 +20,11 @@ import tempfile
 import types
 import warnings
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Generator, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import NamedTuple
+from typing import IO, Any, NamedTuple, cast
 
 import numpy as np
 import pandas as pd
@@ -32,6 +32,7 @@ from pandas.api.types import union_categoricals
 
 from scanpath_studio import constants
 from scanpath_studio import progress as progress_mod
+from scanpath_studio.documents import DocumentError, DocumentFormat, decode, envelope
 from scanpath_studio.file_lock import file_lock
 
 EDF2ASC_ENV = "SCANPATH_EDF2ASC"
@@ -110,7 +111,7 @@ def convert_edf(edf: Path, out_dir: Path, *, samples: bool = False) -> Path:
                 "Rosetta with: softwareupdate --install-rosetta --agree-to-license"
             )
         raise Edf2AscError(f"Could not run {exe}: {exc}.{hint}") from exc
-    asc = out_dir / f"{edf.stem}.asc"
+    asc = out_dir / f"{_participant(edf)}.asc"
     if run.returncode != 0 or not asc.is_file():
         output = ((run.stdout or "") + (run.stderr or "")).strip()
         raise Edf2AscError(
@@ -145,6 +146,9 @@ class AscRecording:
     # sample line does not name its eyes, so when blocks differ the samples
     # are left out (``samples`` is empty).
     eyes: tuple[tuple[str, ...], ...] = ()
+    # EyeLink's own saccade events (`SACCADE_EVENT_COLUMNS`), from the ESACC
+    # lines; a value the tracker could not measure is missing.
+    saccades: pd.DataFrame | None = None
 
     @property
     def eyes_switched(self) -> bool:
@@ -297,34 +301,34 @@ def _parse_asc(lines: list[str], name: str):
     with warnings.catch_warnings():
         for pattern in _QUIET_PYMOVEMENTS:
             warnings.filterwarnings("ignore", message=pattern)
-        return pm.gaze.from_asc(_DecodedLines(lines, name), events=True, messages=True)
+        # A text stream, though not a `typing.IO`, which pymovements names.
+        stream = cast("IO[str]", _DecodedLines(lines, name))
+        return pm.gaze.from_asc(stream, events=True, messages=True)
 
 
 def _scan_lines(lines: list[str]):
     """The facts pymovements does not keep: each EFIX line's position and
-    duration, the START / END lines, the eyes each START line records (in
-    order, each set once) and what the ``PUPIL`` line says the samples' pupil
-    values measure (``"area"`` / ``"diameter"``)."""
+    duration, the ESACC lines (`_saccade_event`), the START / END lines, the
+    eyes each START line records (in order, each set once) and what the ``PUPIL`` line says the samples' pupil
+    values measure (``"area"`` / ``"diameter"``).
+
+    Raises ``ValueError`` naming an ``EFIX``, ``START`` or ``END`` line that
+    lacks the fields it is read for, or holds no number where one is."""
     efix: dict[tuple[str, int], tuple[int, float, float]] = {}
+    esacc: list[_SaccadeEvent | None] = []
     order: list[tuple[str, int]] = []
     eyes: list[tuple[str, ...]] = []
     pupil: str | None = None
     for line in lines:
-        if line.startswith("EFIX"):
-            f = line.split()
-            efix[(f[1], int(f[2]))] = (int(f[4]), float(f[5]), float(f[6]))
-        elif line.startswith("START"):
-            f = line.split()
-            time = int(f[1])
-            order.append(("start", time))
-            recorded = tuple(
-                _EYE_LETTER[t.lower()] for t in f[2:] if t.lower() in _EYE_LETTER
-            )
-            if recorded and recorded not in eyes:
-                eyes.append(recorded)
-        elif line.startswith("END"):
-            f = line.split()
-            order.append(("end", int(f[1])))
+        if line.startswith(("EFIX", "START", "END")):
+            try:
+                _scan_event_line(line, efix, order, eyes)
+            except (IndexError, ValueError):
+                raise ValueError(
+                    f"The ASC file has a line that cannot be read: {line.strip()[:80]!r}"
+                ) from None
+        elif line.startswith("ESACC"):
+            esacc.append(_saccade_event(line.split()))
         elif pupil is None and line.startswith("PUPIL"):
             f = line.split()
             if len(f) > 1 and f[1].lower() in ("area", "diameter"):
@@ -341,7 +345,73 @@ def _scan_lines(lines: list[str]):
             open_start = None
     if open_start is not None:
         blocks.append((open_start, None))
-    return efix, blocks, eyes, pupil
+    saccades = pd.DataFrame(
+        [row for row in esacc if row is not None], columns=SACCADE_EVENT_COLUMNS
+    )
+    return efix, blocks, eyes, pupil, saccades
+
+
+#: An ESACC line's fields after its eye: onset, offset, duration, start x / y,
+#: end x / y, amplitude (degrees) and peak velocity (degrees per second).
+SACCADE_EVENT_COLUMNS = [
+    "eye",
+    "onset",
+    "offset",
+    "duration_ms",
+    "start_x",
+    "start_y",
+    "end_x",
+    "end_y",
+    "amplitude_deg",
+    "peak_velocity_deg_s",
+]
+
+
+#: One ESACC line's values, in `SACCADE_EVENT_COLUMNS` order.
+_SaccadeEvent = tuple[str | int | float, ...]
+
+
+def _number(field: str) -> float:
+    """An ESACC value; EyeLink writes ``.`` for one it lost (around a blink)."""
+    try:
+        return float(field)
+    except ValueError:
+        return np.nan
+
+
+def _saccade_event(fields: list[str]) -> _SaccadeEvent | None:
+    """One ESACC line's values (`SACCADE_EVENT_COLUMNS`), or ``None`` for a
+    line too short to be one.  A line with resolution columns (``-res``) has
+    two more fields after the peak velocity, which are not kept."""
+    if len(fields) < 11 or fields[1] not in ("L", "R"):
+        return None
+    try:
+        onset, offset = int(fields[2]), int(fields[3])
+    except ValueError:
+        return None
+    values = [_number(field) for field in fields[4:11]]
+    return (fields[1], onset, offset, *values)
+
+
+def _scan_event_line(
+    line: str,
+    efix: dict[tuple[str, int], tuple[int, float, float]],
+    order: list[tuple[str, int]],
+    eyes: list[tuple[str, ...]],
+) -> None:
+    """Read one ``EFIX``, ``START`` or ``END`` line into `_scan_lines`' tables."""
+    f = line.split()
+    if line.startswith("EFIX"):
+        efix[(f[1], int(f[2]))] = (int(f[4]), float(f[5]), float(f[6]))
+    elif line.startswith("START"):
+        order.append(("start", int(f[1])))
+        recorded = tuple(
+            _EYE_LETTER[t.lower()] for t in f[2:] if t.lower() in _EYE_LETTER
+        )
+        if recorded and recorded not in eyes:
+            eyes.append(recorded)
+    else:
+        order.append(("end", int(f[1])))
 
 
 def _fixation_frame(events, efix) -> pd.DataFrame:
@@ -413,13 +483,16 @@ def _sample_frame(frame, eyes: tuple[str, ...]) -> pd.DataFrame:
 
 
 def read_asc(path: Path, *, samples: bool = False) -> AscRecording:
-    """Read an EyeLink ASC file: its fixation events, messages, recording blocks
-    and display size, and with ``samples`` its raw gaze samples."""
+    """Read an EyeLink ASC file: its fixation and saccade events, messages,
+    recording blocks and display size, and with ``samples`` its raw gaze
+    samples.
+
+    Raises ``ValueError`` for an event line it cannot read (`_scan_lines`)."""
     _require_enabled("read_asc")
     path = Path(path)
     lines = _asc_lines(path, samples=samples)
     gaze = _parse_asc(lines, str(path))
-    efix, blocks, eyes, pupil = _scan_lines(lines)
+    efix, blocks, eyes, pupil, saccades = _scan_lines(lines)
     del lines
     messages = _message_frame(gaze.messages)
     frame = None
@@ -437,6 +510,7 @@ def read_asc(path: Path, *, samples: bool = False) -> AscRecording:
         display=_display_size(messages),
         pupil=pupil,
         eyes=tuple(eyes),
+        saccades=saccades,
     )
 
 
@@ -637,7 +711,7 @@ def _last_time(rec: AscRecording) -> int:
     return int(max(s.max() for s in times if len(s)))
 
 
-def _trial_block(blocks: list, begin: int, following: int | None):
+def _trial_block(blocks: list[Any], begin: int, following: int | None):
     """The recording block of the trial whose TRIALID is at ``begin``."""
     for block in blocks:
         if block.start >= begin and (following is None or block.start < following):
@@ -781,7 +855,7 @@ def resolve_session_dir(
     source = Path(source)
     candidates = [session_dir, source.parent]
     if experiment_dir is not None:
-        candidates.append(Path(experiment_dir) / "results" / source.stem)
+        candidates.append(Path(experiment_dir) / "results" / _participant(source))
     names = _named_files(rec)
     for candidate in candidates:
         if candidate is None:
@@ -826,7 +900,7 @@ def _trial_displays(
     groups: list[tuple[int, pd.DataFrame, Path | None, str | None, int | None]] = []
     files = 0
     inline: dict[int, Display] = {}
-    inline_boxes: dict[int, list] = {}
+    inline_boxes: dict[int, list[Any]] = {}
     for time, text in zip(messages["time"], messages["text"]):
         parts = text.split()
         if parts[:2] == ["!V", "DRAW_LIST"] and len(parts) > 2:
@@ -1050,6 +1124,17 @@ FIXATION_COLUMNS = [
     "eye",
     "image_path",
 ]
+#: The recorded saccade leaving each fixation, as the fixation table carries it:
+#: each `SACCADE_EVENT_COLUMNS` value → its canonical fixation column.
+NEXT_SACCADE_COLUMNS = {
+    "start_x": "next_saccade_start_x",
+    "start_y": "next_saccade_start_y",
+    "end_x": "next_saccade_end_x",
+    "end_y": "next_saccade_end_y",
+    "duration_ms": "next_saccade_duration_ms",
+    "amplitude_deg": "next_saccade_amplitude_deg",
+    "peak_velocity_deg_s": "next_saccade_peak_velocity_deg_s",
+}
 # ``pupil`` is named by what the recording's PUPIL line says it measures:
 # ``pupil_area`` or ``pupil_diameter``.
 RAW_GAZE_COLUMNS = [
@@ -1147,7 +1232,7 @@ def _screen_images(
     from PIL import Image
 
     paths: list[str | None] = []
-    composed: dict[tuple, str | None] = {}
+    composed: dict[tuple[Any, ...], str | None] = {}
     missing: set[Path] = set()
     if size is None and screens["display"].notna().any():
         notes.append(
@@ -1212,6 +1297,36 @@ def _text_ids(screens: pd.DataFrame) -> dict[str, str]:
     return ids
 
 
+def _next_saccades(
+    fixations: pd.DataFrame, saccades: pd.DataFrame | None
+) -> pd.DataFrame:
+    """The recorded saccade leaving each fixation (`NEXT_SACCADE_COLUMNS`), in
+    ``fixations``' row order: the eye's first saccade that starts at or after
+    the fixation's offset and before the eye's next fixation.  A fixation that
+    no saccade leaves (the reading's last, or the tracker parsed none) has
+    missing values."""
+    out = pd.DataFrame(
+        np.nan, index=fixations.index, columns=list(NEXT_SACCADE_COLUMNS.values())
+    )
+    if saccades is None or saccades.empty:
+        return out
+    for eye, own in fixations.groupby("eye", sort=False):
+        events = saccades[saccades["eye"] == eye].sort_values("onset", kind="stable")
+        if events.empty:
+            continue
+        own = own.sort_values("onset", kind="stable")
+        starts = events["onset"].to_numpy()
+        at = np.searchsorted(starts, own["offset"].to_numpy(), side="left")
+        found = at < len(starts)
+        # The saccade must begin before the eye's next fixation does.
+        following = np.append(own["onset"].to_numpy()[1:], np.iinfo(np.int64).max)
+        found[found] &= starts[at[found]] < following[found]
+        rows = events.iloc[at[found]]
+        for source, column in NEXT_SACCADE_COLUMNS.items():
+            out.loc[own.index[found], column] = rows[source].to_numpy()
+    return out
+
+
 def _fixation_table(
     rec: AscRecording, trials: pd.DataFrame, screens: pd.DataFrame, notes: list[str]
 ) -> pd.DataFrame:
@@ -1219,8 +1334,10 @@ def _fixation_table(
 
     A fixation that begins before its trial's first screen, or outside every
     trial (calibration, drift checks), is left out and counted in ``notes``.
+    Each carries the recorded saccade leaving it (`_next_saccades`).
     """
     fixations = rec.fixations.sort_values(["onset", "eye"], kind="stable")
+    fixations = pd.concat([fixations, _next_saccades(fixations, rec.saccades)], axis=1)
     onsets = fixations["onset"].to_numpy()
     parts, early = [], 0
     by_trial = dict(tuple(screens.groupby("trial_id", sort=False)))
@@ -1246,6 +1363,10 @@ def _fixation_table(
                     "timestamp_ms": inside["onset"].to_numpy() - trial.start,
                     "eye": inside["eye"].to_numpy(),
                     "image_path": shown["image_path"].to_numpy(),
+                    **{
+                        column: inside[column].to_numpy()
+                        for column in NEXT_SACCADE_COLUMNS.values()
+                    },
                 }
             )
         )
@@ -1372,7 +1493,7 @@ def session_tables(
     """
     _require_enabled("session_tables")
     source = Path(source)
-    if source.suffix.lower() == ".edf":
+    if _recording_suffix(source) == ".edf":
         if asc_dir is None:
             with tempfile.TemporaryDirectory() as tmp:
                 asc = convert_edf(source, Path(tmp), samples=raw_gaze)
@@ -1406,7 +1527,7 @@ def session_tables(
         notes.append(note + ".")
     image_paths = _screen_images(screens, rec.display, Path(image_dir), notes)
     screens = screens.assign(image_path=image_paths)
-    participant = source.stem
+    participant = _participant(source)
     text_ids = _text_ids(screens)
 
     def _finish(frame: pd.DataFrame, columns: list[str]) -> pd.DataFrame:
@@ -1415,7 +1536,14 @@ def session_tables(
         )
         return frame[columns].reset_index(drop=True)
 
-    fixations = _finish(_fixation_table(rec, trials, screens, notes), FIXATION_COLUMNS)
+    fixations = _fixation_table(rec, trials, screens, notes)
+    # A recording converted with no saccade events carries no saccade columns.
+    recorded = [
+        column
+        for column in NEXT_SACCADE_COLUMNS.values()
+        if column in fixations and fixations[column].notna().any()
+    ]
+    fixations = _finish(fixations, FIXATION_COLUMNS + recorded)
     words = _finish(_word_table(screens), WORD_COLUMNS)
     metadata = trial_vars(rec, trials)
     metadata.insert(0, "participant_id", participant)
@@ -1447,15 +1575,38 @@ def session_tables(
 
 #: Bumped whenever the tables read from the same recording change, so that a
 #: study folder reads every session again.
-PARSER_VERSION = 5
+PARSER_VERSION = 6
 MANIFEST_VERSION = 1
 _MANIFEST = "manifest.json"
+STUDY_MANIFEST = DocumentFormat(
+    name="study folder",
+    version=MANIFEST_VERSION,
+    not_this="The study folder's manifest.json is not one Scanpath Studio wrote.",
+    version_key="version",
+)
 # The per-participant tables of a study folder, one subfolder each.
 _STUDY_TABLES = ("fixations", "words", "trial_metadata", "raw_gaze")
 #: Sessions read at once by default with raw gaze: reading one session's
 #: samples takes about 2 GB at its peak (a OneStop session, 1000 Hz).
 RAW_GAZE_WORKERS = 2
 _RECORDING_SUFFIXES = (".edf", ".asc")
+
+
+def _recording_suffix(path: Path) -> str:
+    """``path``'s recording extension (``.edf`` / ``.asc``), lower-cased, or ``""``.
+
+    Read from the name itself, not ``Path.suffix``: from Python 3.14 a name
+    of leading dots such as ``..asc`` has no suffix there, so the same folder
+    would hold different recordings depending on the interpreter.
+    """
+    name = path.name.lower()
+    return next((s for s in _RECORDING_SUFFIXES if name.endswith(s)), "")
+
+
+def _participant(path: Path) -> str:
+    """The participant a recording names: its file name without the extension."""
+    suffix = _recording_suffix(path)
+    return path.name[: -len(suffix)] if suffix else path.stem
 
 
 @dataclass
@@ -1503,15 +1654,15 @@ def study_sources(paths: str | Path | Iterable[str | Path]) -> list[Path]:
     for path in map(Path, paths):
         if path.is_dir():
             found = sorted(
-                p
-                for p in path.rglob("*")
-                if p.suffix.lower() in _RECORDING_SUFFIXES and p.is_file()
+                p for p in path.rglob("*") if _recording_suffix(p) and p.is_file()
             )
-            edfs = {p.stem for p in found if p.suffix.lower() == ".edf"}
+            edfs = {_participant(p) for p in found if _recording_suffix(p) == ".edf"}
             sources += [
-                p for p in found if p.suffix.lower() == ".edf" or p.stem not in edfs
+                p
+                for p in found
+                if _recording_suffix(p) == ".edf" or _participant(p) not in edfs
             ]
-        elif path.is_file() and path.suffix.lower() in _RECORDING_SUFFIXES:
+        elif path.is_file() and _recording_suffix(path):
             sources.append(path)
         elif path.exists():
             raise ValueError(f"{path} is not an .edf or .asc recording.")
@@ -1522,8 +1673,8 @@ def study_sources(paths: str | Path | Iterable[str | Path]) -> list[Path]:
         raise ValueError("No .edf or .asc recordings were found.")
     by_stem: dict[str, list[Path]] = {}
     for source in sources:
-        _check_participant(source.stem, f"the name of {source}")
-        by_stem.setdefault(source.stem, []).append(source)
+        _check_participant(_participant(source), f"the name of {source}")
+        by_stem.setdefault(_participant(source), []).append(source)
     clashes = [
         f"{stem} ({', '.join(map(str, files))})"
         for stem, files in by_stem.items()
@@ -1554,16 +1705,16 @@ def _check_participant(pid: str, where: str) -> str:
     return pid
 
 
-def _read_manifest(study_dir: Path) -> dict:
+def _read_manifest(study_dir: Path) -> dict[str, Any]:
     path = study_dir / _MANIFEST
     if not path.is_file():
-        return {"version": MANIFEST_VERSION, "display": None, "sessions": {}}
-    manifest = json.loads(path.read_text(encoding="utf-8"))
-    if manifest.get("version") != MANIFEST_VERSION:
-        raise ValueError(
-            f"{path} has manifest version {manifest.get('version')}; this version "
-            f"of Scanpath Studio reads version {MANIFEST_VERSION}."
+        return envelope(STUDY_MANIFEST, {"display": None, "sessions": {}})
+    try:
+        manifest: dict[str, Any] = decode(
+            STUDY_MANIFEST, json.loads(path.read_text(encoding="utf-8"))
         )
+    except DocumentError as exc:
+        raise DocumentError(f"{study_dir}: {exc}", newer=exc.newer) from exc
     for pid in manifest.get("sessions", {}):
         _check_participant(pid, f"a session in {path}")
     return manifest
@@ -1585,7 +1736,7 @@ def _replace_atomically(path: Path, write: Callable[[str], None]) -> None:
         raise
 
 
-def _write_manifest(study_dir: Path, manifest: dict) -> None:
+def _write_manifest(study_dir: Path, manifest: dict[str, Any]) -> None:
     def write(partial: str) -> None:
         Path(partial).write_text(
             json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8"
@@ -1594,7 +1745,9 @@ def _write_manifest(study_dir: Path, manifest: dict) -> None:
     _replace_atomically(study_dir / _MANIFEST, write)
 
 
-def _unchanged(entry: dict | None, key: dict, raw_gaze: bool) -> bool:
+def _unchanged(
+    entry: dict[str, Any] | None, key: dict[str, Any], raw_gaze: bool
+) -> bool:
     """Whether a session's manifest entry still holds for its recording and
     the folders it is read with (``key``, `_session_key`).  An entry left
     ``"writing"`` by an import that stopped part way never holds."""
@@ -1611,7 +1764,7 @@ def _session_key(
     stat: os.stat_result,
     session_dir: Path | None,
     experiment_dir: Path | None,
-) -> dict:
+) -> dict[str, Any]:
     """What a session's tables are read from: its recording (path, size and
     modification time), the folders given to find its session files in and
     the parser version.  A change in any of them reads it again."""
@@ -1625,7 +1778,7 @@ def _session_key(
     }
 
 
-def _ok_sessions(sessions: dict) -> list[str]:
+def _ok_sessions(sessions: dict[str, Any]) -> list[str]:
     return [pid for pid, entry in sessions.items() if entry.get("status") == "ok"]
 
 
@@ -1648,11 +1801,11 @@ def _check_dependencies(sources: Iterable[Path]) -> None:
         import pymovements  # noqa: F401
     except ImportError as exc:
         raise ImportError(_MISSING_PYMOVEMENTS) from exc
-    if any(source.suffix.lower() == ".edf" for source in sources):
+    if any(_recording_suffix(source) == ".edf" for source in sources):
         find_edf2asc()
 
 
-def _read_session(job: dict) -> SessionTables | str:
+def _read_session(job: dict[str, Any]) -> SessionTables | str:
     """One session's tables, or the message of the error that stopped them.
 
     Run in a worker process, so the error comes back as text: a failed session
@@ -1665,7 +1818,7 @@ def _read_session(job: dict) -> SessionTables | str:
 
 
 @contextmanager
-def _main_hidden() -> Iterator[None]:
+def _main_hidden() -> Generator[None]:
     """Start spawned workers without re-running the parent's ``__main__``.
 
     A spawned process imports the parent's main script before it runs a task.
@@ -1684,7 +1837,9 @@ def _main_hidden() -> Iterator[None]:
             sys.modules["__main__"] = main
 
 
-def _read_sessions(jobs: list[dict], workers: int) -> Iterator[tuple[int, object]]:
+def _read_sessions(
+    jobs: list[dict[str, Any]], workers: int
+) -> Iterator[tuple[int, object]]:
     """``(index, result)`` for each job as it finishes: in this process with
     one worker, else in a pool of ``workers`` spawned processes."""
     if workers == 1 or len(jobs) <= 1:
@@ -1702,7 +1857,7 @@ def _read_sessions(jobs: list[dict], workers: int) -> Iterator[tuple[int, object
     # is submitted at a time and each future is dropped once its result is
     # taken: the parent holds a few sessions, not the whole study.
     queued = iter(enumerate(jobs))
-    running: dict = {}
+    running: dict[Any, int] = {}
     try:
         while True:
             # The pool starts its worker processes inside ``submit``.
@@ -1727,7 +1882,7 @@ def _read_sessions(jobs: list[dict], workers: int) -> Iterator[tuple[int, object
         pool.shutdown(wait=True, cancel_futures=True)
 
 
-def _map_paths(values: pd.Series, convert: Callable) -> pd.Categorical:
+def _map_paths(values: pd.Series, convert: Callable[..., Any]) -> pd.Categorical:
     """``convert`` applied to each distinct value of ``values`` once, as a
     categorical: a session's tables name a few image files over thousands of
     rows.  A missing value, or one ``convert`` makes ``None``, is missing."""
@@ -1798,7 +1953,7 @@ def _write_session(study_dir: Path, pid: str, tables: SessionTables) -> None:
 
 
 def _study_display(
-    sessions: dict, pids: Iterable[str]
+    sessions: dict[str, Any], pids: Iterable[str]
 ) -> tuple[tuple[int, int] | None, dict[str, list[str]]]:
     """The display size the sessions ``pids`` share, and a note on each one
     whose display differs from the most common when they do not share one."""
@@ -1882,9 +2037,9 @@ def import_eyelink(
         manifest = _read_manifest(study_dir)
         sessions = manifest["sessions"]
         report = StudyReport(study_dir, [], [], {}, {})
-        pending: list[tuple[str, Path, dict]] = []
+        pending: list[tuple[str, Path, dict[str, Any]]] = []
         for source in sources:
-            pid = source.stem
+            pid = _participant(source)
             key = _session_key(source, source.stat(), session_dir, experiment_dir)
             stored = sessions.get(pid, {}).get("source")
             if stored is not None and stored != key["source"] and not rebuild:
@@ -1903,7 +2058,7 @@ def import_eyelink(
             _check_dependencies(source for _, source, _ in pending)
         asc_dir = study_dir / "asc" if keep_asc else None
         if asc_dir is not None and any(
-            s.suffix.lower() == ".edf" for _, s, _ in pending
+            _recording_suffix(s) == ".edf" for _, s, _ in pending
         ):
             asc_dir.mkdir(exist_ok=True)
         jobs = [
@@ -1913,7 +2068,7 @@ def import_eyelink(
                 "session_dir": session_dir,
                 "experiment_dir": experiment_dir,
                 "raw_gaze": raw_gaze,
-                "asc_dir": asc_dir if source.suffix.lower() == ".edf" else None,
+                "asc_dir": asc_dir if _recording_suffix(source) == ".edf" else None,
             }
             for _, source, _ in pending
         ]

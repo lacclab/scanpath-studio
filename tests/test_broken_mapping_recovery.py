@@ -17,10 +17,12 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio.constants import _VIEW_SCANPATH, ICONS
+from scanpath_studio.constants import _VIEW_SCANPATH
+from scanpath_studio.icons import ICONS
 from tests.conftest import (
     APP_SCRIPT,
     edit_builtin_mapping,
+    editor_key,
     open_data_view,
     open_dataset_editor,
     pin_data_view,
@@ -78,7 +80,10 @@ def test_the_rejected_mapping_stays_editable_so_it_can_be_undone():
     # The panel that made the mistake is still in ✏️ Edit dataset, still
     # holding it.
     open_dataset_editor(at, timeout=180)
-    assert at.selectbox(key="col_map_fix_screen_id").value == BOGUS_SCREEN_COLUMN
+    assert (
+        at.selectbox(key=editor_key(at, "col_map_fix_screen_id")).value
+        == BOGUS_SCREEN_COLUMN
+    )
 
     _remap(at, {"col_map_fix_screen_id": DEMO_SCREEN_COLUMN})
 
@@ -203,6 +208,44 @@ def test_the_open_wizard_survives_an_upload_the_pipeline_rejects(one_sided_uploa
     assert finalize and finalize[0].disabled
 
 
+def test_the_wizard_adds_a_dataset_whose_screen_has_no_fixations(monkeypatch):
+    """A screen the recording missed — word boxes on page p2, no fixations
+    there — is a gap in the data, not a mapping mistake: the wizard says which
+    screen, and ✅ Add dataset stays on."""
+    from scanpath_studio import app
+
+    words = _WIZARD_WORDS.assign(page=["p1", "p1", "p2"])
+    fixations = _WIZARD_FIXATIONS.assign(page=["p1"] * 3)
+    monkeypatch.setattr(
+        app,
+        "_read_uploaded_frame",
+        lambda **kw: {"col_map_words": words, "col_map_fix": fixations}.get(
+            kw["state_prefix"], pd.DataFrame()
+        ),
+    )
+    at = _upload_apptest(wizard_active=True)
+
+    assert not at.exception
+    assert not [e.value for e in at.error]
+    assert any("r0/t0/p2" in w.value for w in at.warning), [w.value for w in at.warning]
+    finalize = [b for b in at.button if b.key == "wizard_finalize"]
+    assert finalize and not finalize[0].disabled
+    payload = at.session_state["_wizard_finalize_payload"]
+    assert set(payload["words"]["screen_id"]) == {"p1", "p2"}
+    assert set(payload["fixations"]["screen_id"]) == {"p1"}
+
+    # Added, the screen is one step of the trial, drawn with no fixations.
+    finalize[0].click().run(timeout=180)
+    assert not at.exception
+    pin_view(at, _VIEW_SCANPATH)
+    at.run(timeout=180)
+    assert not at.exception
+    assert len(at.selectbox(key=editor_key(at, "single_screen_id")).options) == 2
+    at.button(key="single_screen_next").click().run(timeout=180)
+    assert not at.exception
+    assert at.selectbox(key=editor_key(at, "single_screen_id")).value == "p2"
+
+
 def _upload_text_word_ids(
     monkeypatch, *, word_ids, fixation_ids, keep_xy: bool = False
 ) -> AppTest:
@@ -290,7 +333,7 @@ def test_a_blank_fixation_word_id_beside_text_ones_is_not_warned_about(monkeypat
         keep_xy=True,
     )
 
-    assert at.selectbox(key="col_map_fix_word_id").value == "word_id"
+    assert at.selectbox(key=editor_key(at, "col_map_fix_word_id")).value == "word_id"
     assert not [w.value for w in at.warning if "Word IDs are numbers" in w.value]
 
 
@@ -482,12 +525,14 @@ def test_the_scanpath_view_says_when_the_data_checks_fail_badly():
     """Duration mapped to the word labels: every fixation reads as 0 ms and
     the figure still draws. The Scanpath view says so and links the checks."""
     at = _boot()
-    assert not any("Data checks found problems" in w.value for w in at.warning)
+    assert not any("Values in this dataset look wrong" in w.value for w in at.warning)
 
     at = _remap(at, {"col_map_fix_duration": "CURRENT_FIX_INTEREST_AREA_LABEL"})
 
     assert not at.exception
-    (notice,) = [w.value for w in at.warning if "Data checks found problems" in w.value]
+    (notice,) = [
+        w.value for w in at.warning if "Values in this dataset look wrong" in w.value
+    ]
     assert "**Fixations lasting 0 ms or less**: 3,009 of 3,020 fixation rows." in (
         notice
     )

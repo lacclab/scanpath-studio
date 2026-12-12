@@ -5,8 +5,9 @@ from __future__ import annotations
 import pytest
 
 from scanpath_studio import plots, replay_frames
-from scanpath_studio.constants import DEFAULT_FADE_OPACITY, DEFAULT_GROW_START
+from scanpath_studio.figure_style import DEFAULT_FADE_OPACITY, DEFAULT_GROW_START
 from scanpath_studio.synthetic import load_synthetic_data
+from tests.conftest import editor_key
 
 
 def _replay(**options):
@@ -92,7 +93,7 @@ def test_the_static_builder_refuses_the_replay_options():
     ("state", "greyed"),
     [
         ({}, False),
-        ({"global_show_fix": False}, True),
+        ({"global_show_fixations": False}, True),
         ({"global_fixation_symbol": "heart"}, True),
     ],
     ids=["markers", "no-fixations", "glyph"],
@@ -107,10 +108,10 @@ def test_the_playback_checkboxes_grey_when_they_would_do_nothing(state, greyed):
     for key, value in state.items():
         at.session_state[key] = value
     at.run()
-    at.toggle(key="single_animate").set_value(True).run()
+    at.toggle(key=editor_key(at, "single_animate")).set_value(True).run()
     assert not at.exception
-    for key in ("global_anim_grow_fixations", "global_anim_fade_fixations"):
-        assert at.checkbox(key=key).disabled is greyed
+    for key in ("global_grow_fixations", "global_fade_fixations"):
+        assert at.checkbox(key=editor_key(at, key)).disabled is greyed
 
 
 def test_fading_dims_the_earlier_numbers_and_every_saccade():

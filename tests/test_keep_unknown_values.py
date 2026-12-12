@@ -18,6 +18,8 @@ from streamlit.testing.v1 import AppTest
 from scanpath_studio import controls
 from scanpath_studio import metadata as md
 from scanpath_studio.data import filter_trials
+from scanpath_studio.trial_filters import Range, TrialFilters
+from tests.conftest import editor_key
 
 
 @pytest.fixture(autouse=True)
@@ -89,19 +91,22 @@ class TestOrdinaryNumericFields:
 
     def test_kept_by_default(self):
         result = self._compute((0.0, 0.5))
-        assert result["ranges"] == {"score": (0.0, 0.5)}
-        assert result["ranges_drop_unknown"] == ()
+        assert result.filters == (
+            Range("score", 0.0, 0.5, True, ("filter_score_range",)),
+        )
+        assert result.select_params()[3] == ()
 
     def test_off_at_full_extent_still_narrows_to_the_measured(self):
         result = self._compute((0.2, 0.9), keep=False)
-        assert result["ranges"] == {"score": (0.2, 0.9)}
-        assert result["ranges_drop_unknown"] == ("score",)
-        assert result["metadata_keys"]["score"] == "filter_score_range"
+        assert result.filters == (
+            Range("score", 0.2, 0.9, False, ("filter_score_range",)),
+        )
+        assert result.select_params()[3] == ("score",)
 
     def test_the_choice_is_read_back_from_the_mirror(self):
         """A run where the panel is not drawn (another view) keeps it."""
         result = self._compute((0.2, 0.9), keep=False, mirror=True)
-        assert result["ranges_drop_unknown"] == ("score",)
+        assert result.select_params()[3] == ("score",)
 
 
 def _filter_panel_app() -> None:
@@ -128,13 +133,13 @@ class TestThePanel:
     def test_the_choice_is_drawn_with_its_count_and_survives_a_view_switch(self):
         at = AppTest.from_function(_filter_panel_app).run()
         assert not at.exception, at.exception
-        box = at.checkbox(key="filter_keepunknown_score_range")
+        box = at.checkbox(key=editor_key(at, "filter_keepunknown_score_range"))
         assert box.label == "Keep unknown values" and box.value is True
         captions = [c.value for c in at.caption]
         assert "1 trial has no value and is kept." in captions
 
         box.uncheck().run()
-        assert at.session_state["_trial_filters"]["ranges_drop_unknown"] == ("score",)
+        assert at.session_state["_trial_filters"].select_params()[3] == ("score",)
         assert "1 trial has no value and is left out." in [c.value for c in at.caption]
 
         # Another view drops the widget; coming back finds the choice again.
@@ -142,8 +147,11 @@ class TestThePanel:
         at.run()
         at.query_params["view"] = "scanpath"
         at.run()
-        assert at.checkbox(key="filter_keepunknown_score_range").value is False
-        assert at.session_state["_trial_filters"]["ranges_drop_unknown"] == ("score",)
+        assert (
+            at.checkbox(key=editor_key(at, "filter_keepunknown_score_range")).value
+            is False
+        )
+        assert at.session_state["_trial_filters"].select_params()[3] == ("score",)
 
 
 # -- metadata tables ----------------------------------------------------------
@@ -153,7 +161,7 @@ LOADED = {("p1", "t1"), ("p2", "t1"), ("p3", "t1"), ("p4", "t1")}
 
 def _paired_trials():
     """Four readers: p1 10, p2 90, p3 missing, p4 no row."""
-    return md.build_trial_metadata(
+    return md.Grain.TRIAL.build(
         pd.DataFrame(
             {
                 "reader": ["p1", "p2", "p3"],
@@ -171,63 +179,61 @@ class TestMetadataRanges:
     def test_a_reader_keyed_trial_table(self):
         built = _paired_trials()
         ranges = {"score": (0.0, 20.0)}
-        assert md.trials_matching(built, ranges=ranges, keys=LOADED) == {
+        assert md.matching(built, ranges=ranges, keys=LOADED) == {
             ("p1", "t1"),
             ("p3", "t1"),
             ("p4", "t1"),
         }
-        assert md.trials_matching(
+        assert md.matching(
             built, ranges=ranges, keys=LOADED, keep_unknown={"score": False}
         ) == {("p1", "t1")}
         assert md.unknown_count(built, "score", LOADED) == 2
 
     def test_a_trial_id_keyed_table_counts_readings(self):
-        built = md.build_trial_metadata(
+        built = md.Grain.TRIAL.build(
             pd.DataFrame({"trial": ["t1", "t2"], "score": [10, None]}),
             "trial",
             keys={("p1", "t1"), ("p2", "t1"), ("p1", "t2"), ("p1", "t3")},
         )
         loaded = {("p1", "t1"), ("p2", "t1"), ("p1", "t2"), ("p1", "t3")}
-        assert md.trials_matching(
+        assert md.matching(
             built, ranges={"score": (0, 50)}, keys=loaded, keep_unknown={"score": False}
         ) == {("p1", "t1"), ("p2", "t1")}
         assert md.unknown_count(built, "score", loaded) == 2
 
     def test_the_participant_table(self):
-        built = md.build_participant_metadata(
+        built = md.Grain.PARTICIPANT.build(
             pd.DataFrame({"reader": ["p1", "p2", "p3"], "age": [20, 40, None]}),
             "reader",
-            participants=["p1", "p2", "p3", "p4"],
+            keys=["p1", "p2", "p3", "p4"],
         )
         ranges = {"age": (0.0, 30.0)}
-        assert md.participants_matching(built, ranges=ranges) == {"p1", "p3", "p4"}
-        assert md.participants_matching(
-            built, ranges=ranges, keep_unknown={"age": False}
-        ) == {"p1"}
+        assert md.matching(built, ranges=ranges) == {"p1", "p3", "p4"}
+        assert md.matching(built, ranges=ranges, keep_unknown={"age": False}) == {"p1"}
         assert md.unknown_count(built, "age") == 2
 
     def test_the_text_table(self):
-        built = md.build_text_metadata(
+        built = md.Grain.TEXT.build(
             pd.DataFrame({"text": ["a", "b", "c"], "length": [100, 300, None]}),
             "text",
             keys=["a", "b", "c", "d"],
         )
         ranges = {"length": (0.0, 200.0)}
-        assert md.texts_matching(built, ranges=ranges) == {"a", "c", "d"}
-        assert md.texts_matching(
-            built, ranges=ranges, keep_unknown={"length": False}
-        ) == {"a"}
+        assert md.matching(built, ranges=ranges) == {"a", "c", "d"}
+        assert md.matching(built, ranges=ranges, keep_unknown={"length": False}) == {
+            "a"
+        }
         assert md.unknown_count(built, "length") == 2
 
     def test_one_field_leaving_out_unknowns_leaves_out_the_unlisted(self):
         """A reader with no row is unknown for every field, so one range that
         leaves unknowns out is enough to leave them out."""
-        built = md.build_participant_metadata(
+        built = md.Grain.PARTICIPANT.build(
             pd.DataFrame({"reader": ["p1", "p2"], "age": [20, 40], "iq": [None, 1]}),
             "reader",
-            participants=["p1", "p2", "p3"],
+            keys=["p1", "p2", "p3"],
         )
-        assert md.participants_matching(
+        assert md.matching(
             built,
             ranges={"age": (0, 50), "iq": (0, 5)},
             keep_unknown={"age": False},
@@ -251,31 +257,39 @@ def _metadata_panel_app() -> None:
     keys = {("p1", "t1"), ("p2", "t2"), ("p3", "t3")}
     grain = st.query_params.get("grain", "trial")
     if grain == "trial":
-        table = md.build_trial_metadata(
+        table = md.Grain.TRIAL.build(
             pd.DataFrame({"trial": ["t1", "t2"], "level": [20, None]}),
             "trial",
             keys=keys,
         )
     else:
-        table = md.build_participant_metadata(
+        table = md.Grain.PARTICIPANT.build(
             pd.DataFrame({"reader": ["p1", "p2"], "level": [20, None]}),
             "reader",
-            participants=["p1", "p2", "p3"],
+            keys=["p1", "p2", "p3"],
         )
-    st.session_state[md.grain_keys(grain)[0]] = table
+    st.session_state[md.Grain(grain).session_key] = table
     st.session_state["wizard_filter_fields"] = []
     render_trial_filters(frame, frame, host=st)
 
 
+def _kept_readings(filters):
+    return filters.readings
+
+
+def _kept_readers(filters):
+    return filters.select_params()[0]
+
+
 @pytest.mark.parametrize(
-    ("grain", "key", "slot", "expected"),
+    ("grain", "key", "kept", "expected"),
     [
-        ("trial", "filter_keepunknown_trialmeta_level", "trial_keys", {("p1", "t1")}),
-        ("participant", "filter_keepunknown_meta_level", "participants", ["p1"]),
+        ("trial", "filter_keepunknown_trialmeta_level", _kept_readings, {("p1", "t1")}),
+        ("participant", "filter_keepunknown_meta_level", _kept_readers, ["p1"]),
     ],
 )
 def test_a_constant_metadata_field_can_still_leave_its_unknowns_out(
-    grain, key, slot, expected
+    grain, key, kept, expected
 ):
     """One value among missing rows: no slider, the value shown, and the
     choice is the narrowing it offers — counted over the loaded records."""
@@ -288,28 +302,18 @@ def test_a_constant_metadata_field_can_still_leave_its_unknowns_out(
     captions = [c.value for c in at.caption]
     assert f"2 {noun} have no value and are kept." in captions
     assert any("20" in c and "that has a value" in c for c in captions)
-    assert at.session_state["_trial_filters"][slot] is None
+    assert kept(at.session_state["_trial_filters"]) is None
 
-    at.checkbox(key=key).uncheck().run()
+    at.checkbox(key=editor_key(at, key)).uncheck().run()
     assert not at.exception, at.exception
-    result = at.session_state["_trial_filters"][slot]
-    assert (set(result) if slot == "trial_keys" else result) == expected
+    assert kept(at.session_state["_trial_filters"]) == expected
 
 
 def test_the_empty_pool_diagnosis_names_and_applies_the_choice():
     from scanpath_studio.app import _filter_diagnosis_steps
 
     steps = _filter_diagnosis_steps(
-        {
-            "participants": None,
-            "metadata": {},
-            "ranges": {"score": (0.0, 1.0)},
-            "ranges_drop_unknown": ("score",),
-            "metadata_keys": {"score": "filter_score_range"},
-            "favorites_only": False,
-            "required_tags": [],
-            "excluded_tags": [],
-        }
+        TrialFilters((Range("score", 0.0, 1.0, False, ("filter_score_range",)),))
     )
     [(label, apply, keys)] = steps
     assert label.endswith("(unknown values excluded)")

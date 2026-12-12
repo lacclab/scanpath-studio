@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio.constants import FONT_FAMILY
 from scanpath_studio.experimental_setup import stimulus_font_css, stimulus_font_name
+from scanpath_studio.figure_style import FONT_FAMILY
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest

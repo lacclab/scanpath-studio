@@ -10,6 +10,8 @@ from __future__ import annotations
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from tests.conftest import editor_key, is_restored
+
 
 def _editor_app(kind: str = "fixations") -> None:
     import pandas as pd
@@ -19,9 +21,9 @@ def _editor_app(kind: str = "fixations") -> None:
         _close_dataset_editor,
         _edit_open_dataset,
     )
-    from scanpath_studio.column_names import from_schema
     from scanpath_studio.constants import DATASET_EDITOR_OPEN_KEY
-    from scanpath_studio.data import normalize_fixations, normalize_words
+    from scanpath_studio.data import normalize
+    from scanpath_studio.data_fields import TableKind
     from scanpath_studio.tabs import _apply_remap, _render_remap_editor
 
     name = "Probe"
@@ -44,16 +46,16 @@ def _editor_app(kind: str = "fixations") -> None:
             "y": "fy",
             "duration": "dwell",
         }
+        fixations = normalize(
+            TableKind.FIXATIONS,
+            fix_raw,
+            fix_schema,
+            keep_columns={"alternative", "block", "item"},
+        )
         entry = {
-            "fixations": normalize_fixations(
-                fix_raw, fix_schema, keep_columns={"alternative", "block", "item"}
-            ),
+            "fixations": fixations.frame,
             "schemas": {"fixations": fix_schema},
-            "column_names": {
-                "fixations": from_schema(
-                    "fixations", fix_schema, fix_raw.columns
-                ).to_payload()
-            },
+            "column_names": {"fixations": fixations.names.to_payload()},
             "composite_trial_columns": ["item", "block"],
         }
         if kind == "words":
@@ -82,9 +84,9 @@ def _editor_app(kind: str = "fixations") -> None:
                 "bottom": "B",
                 "measure_tfd": "IA_DWELL_TIME",
             }
-            entry["words"] = normalize_words(
-                word_raw, word_schema, keep_columns={"item", "block"}
-            )
+            entry["words"] = normalize(
+                TableKind.WORDS, word_raw, word_schema, keep_columns={"item", "block"}
+            ).frame
             entry["schemas"]["words"] = word_schema
         st.session_state["_datasets"] = {name: entry}
         st.session_state["data_source_choice"] = name
@@ -105,23 +107,28 @@ def _close_and_reopen(at: AppTest) -> AppTest:
 
 
 def test_saving_a_changed_mapping_requests_a_trial_identity_check():
-    from scanpath_studio.constants import TRIAL_IDENTITY_CHECK_KEY
+    from scanpath_studio import dialogs
+    from tests.conftest import armed_dialog
 
     at = AppTest.from_function(_editor_app).run()
-    at.multiselect(key="remap_Probe_fixations_trial").set_value(["item"]).run()
-    assert TRIAL_IDENTITY_CHECK_KEY not in at.session_state
+    at.multiselect(key=editor_key(at, "remap_Probe_fixations_trial")).set_value(
+        ["item"]
+    ).run()
+    assert armed_dialog(at) is None
     next(button for button in at.button if button.label == "Save").click().run()
     assert not at.exception
-    assert at.session_state[TRIAL_IDENTITY_CHECK_KEY] == "edit"
+    assert armed_dialog(at) == dialogs.MappingSaved("Probe")
 
 
 class TestCancelledMappingDoesNotReturn:
     def test_a_cancelled_x_pick_reopens_on_the_saved_column(self):
         at = AppTest.from_function(_editor_app).run()
-        at.selectbox(key="remap_Probe_fixations_x").set_value("alternative").run()
+        at.selectbox(key=editor_key(at, "remap_Probe_fixations_x")).set_value(
+            "alternative"
+        ).run()
         assert at.session_state["_remap_dirty"]
         _close_and_reopen(at)
-        assert at.selectbox(key="remap_Probe_fixations_x").value == "x"
+        assert at.selectbox(key=editor_key(at, "remap_Probe_fixations_x")).value == "x"
         assert at.session_state["pending_probe"]["fixations"]["x"] == "x"
         assert not at.session_state["_remap_dirty"]
         # Saving the untouched reopened editor keeps the stored values.
@@ -133,27 +140,39 @@ class TestCancelledMappingDoesNotReturn:
         # The setup form persists its widgets across runs and seeds them with
         # `setdefault`, so the end of an edit has to clear them too.
         at = AppTest.from_function(_editor_app).run()
-        mode = at.segmented_control(key="edit_Probe_setup_geometry_mode")
+        mode = at.segmented_control(
+            key=editor_key(at, "edit_Probe_setup_geometry_mode")
+        )
         saved = mode.value
         other = next(o for o in mode.options if o != saved)
         mode.set_value(other).run()
         _close_and_reopen(at)
-        assert at.segmented_control(key="edit_Probe_setup_geometry_mode").value == saved
+        assert (
+            at.segmented_control(
+                key=editor_key(at, "edit_Probe_setup_geometry_mode")
+            ).value
+            == saved
+        )
 
     def test_a_draft_survives_reruns_within_one_edit(self):
         at = AppTest.from_function(_editor_app).run()
-        at.selectbox(key="remap_Probe_fixations_x").set_value("alternative").run()
+        at.selectbox(key=editor_key(at, "remap_Probe_fixations_x")).set_value(
+            "alternative"
+        ).run()
         at.run()
-        assert at.selectbox(key="remap_Probe_fixations_x").value == "alternative"
+        assert (
+            at.selectbox(key=editor_key(at, "remap_Probe_fixations_x")).value
+            == "alternative"
+        )
         assert at.session_state["_remap_dirty"]
 
     def test_a_cancelled_composite_trial_id_comes_back_composed(self):
         at = AppTest.from_function(_editor_app).run()
-        trial = at.multiselect(key="remap_Probe_fixations_trial")
+        trial = at.multiselect(key=editor_key(at, "remap_Probe_fixations_trial"))
         assert list(trial.value) == ["item", "block"]
         trial.set_value(["item"]).run()
         _close_and_reopen(at)
-        trial = at.multiselect(key="remap_Probe_fixations_trial")
+        trial = at.multiselect(key=editor_key(at, "remap_Probe_fixations_trial"))
         assert list(trial.value) == ["item", "block"]
         assert not at.session_state["_remap_dirty"]
 
@@ -162,23 +181,28 @@ class TestCancelledMappingDoesNotReturn:
         # so the measure is the Words edit to cancel here.
         at = AppTest.from_function(_editor_app, kwargs={"kind": "words"}).run()
         assert not at.exception
-        measure = at.selectbox(key="remap_Probe_words_measure_tfd")
+        measure = at.selectbox(key=editor_key(at, "remap_Probe_words_measure_tfd"))
         assert measure.value == "total_fixation_duration_ms"
         measure.set_value(None).run()
         assert at.session_state["_remap_dirty"]
         _close_and_reopen(at)
         assert (
-            at.selectbox(key="remap_Probe_words_measure_tfd").value
+            at.selectbox(key=editor_key(at, "remap_Probe_words_measure_tfd")).value
             == "total_fixation_duration_ms"
         )
-        assert at.radio(key="remap_Probe_words_box_format").value == "Origin + size"
+        assert (
+            at.radio(key=editor_key(at, "remap_Probe_words_box_format")).value
+            == "Origin + size"
+        )
         assert not at.session_state["_remap_dirty"]
 
     def test_touch_marks_from_a_cancelled_edit_are_dropped(self):
         from scanpath_studio.controls import TOUCHED_FIELDS_KEY
 
         at = AppTest.from_function(_editor_app).run()
-        at.selectbox(key="remap_Probe_fixations_x").set_value("alternative").run()
+        at.selectbox(key=editor_key(at, "remap_Probe_fixations_x")).set_value(
+            "alternative"
+        ).run()
         assert "remap_Probe_fixations_x" in at.session_state[TOUCHED_FIELDS_KEY]
         _close_and_reopen(at)
         touched = at.session_state[TOUCHED_FIELDS_KEY]
@@ -189,7 +213,8 @@ def _invalid_mapping_app() -> None:
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.data import normalize_fixations, normalize_words
+    from scanpath_studio.data import normalize
+    from scanpath_studio.data_fields import TableKind
     from scanpath_studio.tabs import _apply_remap, render_dataset_editor_footer
 
     if "_datasets" not in st.session_state:
@@ -243,12 +268,12 @@ def _invalid_mapping_app() -> None:
         }
         st.session_state["_datasets"] = {
             "Probe": {
-                "fixations": normalize_fixations(
-                    fix_raw, fix_schema, keep_columns={"block"}
-                ),
-                "words": normalize_words(
-                    word_raw, word_schema, keep_columns={"alt_text"}
-                ),
+                "fixations": normalize(
+                    TableKind.FIXATIONS, fix_raw, fix_schema, keep_columns={"block"}
+                ).frame,
+                "words": normalize(
+                    TableKind.WORDS, word_raw, word_schema, keep_columns={"alt_text"}
+                ).frame,
                 "schemas": {"fixations": fix_schema, "words": word_schema},
             }
         }
@@ -286,7 +311,9 @@ class TestAnInvalidStoredMappingIsReportedNotRaised:
 
     def test_a_blocked_save_is_not_repeated_in_every_field(self):
         at = AppTest.from_function(_editor_app).run()
-        at.selectbox(key="remap_Probe_fixations_x").set_value(None).run()
+        at.selectbox(key=editor_key(at, "remap_Probe_fixations_x")).set_value(
+            None
+        ).run()
         at.button[2].click().run()
         assert at.session_state["_remap_problems"]["fixations"]
         assert not any("Fix these" in warning.value for warning in at.warning)
@@ -415,7 +442,8 @@ def _raw_gaze_app(content: bytes) -> None:
 
     from scanpath_studio.app import _close_dataset_editor, _edit_open_dataset
     from scanpath_studio.constants import DATASET_EDITOR_OPEN_KEY
-    from scanpath_studio.data import normalize_fixations
+    from scanpath_studio.data import normalize
+    from scanpath_studio.data_fields import TableKind
     from scanpath_studio.tabs import _apply_remap, _render_remap_editor
 
     class Upload(io.BytesIO):
@@ -443,7 +471,9 @@ def _raw_gaze_app(content: bytes) -> None:
         }
         st.session_state["_datasets"] = {
             name: {
-                "fixations": normalize_fixations(raw.astype({"x": int}), schema),
+                "fixations": normalize(
+                    TableKind.FIXATIONS, raw.astype({"x": int}), schema
+                ).frame,
                 "schemas": {"fixations": schema},
                 "setup": {
                     "canvas_width": 1280,
@@ -561,7 +591,7 @@ class TestNameDescriptionAndMetadataWaitForSave:
         from scanpath_studio import metadata as md
 
         raw = pd.DataFrame({"participant_id": ids, "age": [30] * len(ids)})
-        return raw, md.build_participant_metadata(raw, "participant_id")
+        return raw, md.Grain.PARTICIPANT.build(raw, "participant_id")
 
     def _attach(self, state, ids, file_sig):
         from scanpath_studio import metadata as md
@@ -603,7 +633,7 @@ class TestNameDescriptionAndMetadataWaitForSave:
         app.apply_editor_restore()
         assert state[md.SESSION_KEY] is original
         # Its file is no longer in the uploader: it is back as a restored table.
-        assert md.is_restored(state, "participant")
+        assert is_restored(state, "participant")
         assert "participant_metadata_upload" not in state
 
     def test_an_untouched_table_is_left_alone(self, monkeypatch):
@@ -732,7 +762,11 @@ class TestAStoredWordBoxCannotBeMappedAsEdges:
 
         at = AppTest.from_function(_editor_app, args=("words",)).run()
         assert not at.exception
-        (radio,) = [r for r in at.radio if r.key == "remap_Probe_words_box_format"]
+        (radio,) = [
+            r
+            for r in at.radio
+            if r.key == editor_key(at, "remap_Probe_words_box_format")
+        ]
         assert radio.disabled
         assert radio.value == "Origin + size"
         assert any(STORED_BOX_FORMAT_REASON in c.value for c in at.caption)
@@ -751,7 +785,11 @@ class TestAStoredWordBoxCannotBeMappedAsEdges:
     def test_a_words_table_being_added_can_still_be_edges(self):
         at = AppTest.from_function(_editor_with_added_words_app).run()
         assert not at.exception
-        radios = [r for r in at.radio if r.key == "remap_Probe_words_add_box_format"]
+        radios = [
+            r
+            for r in at.radio
+            if r.key == editor_key(at, "remap_Probe_words_add_box_format")
+        ]
         assert radios, [r.key for r in at.radio]
         assert not radios[0].disabled
         assert radios[0].value == "Edges"
@@ -766,12 +804,7 @@ def _metadata_upload_app(live, grain="trial"):
     readings = pd.DataFrame(
         {"participant_id": ["p"], "trial_id": ["t"], "text_id": ["a"]}
     )
-    renderer, ids = {
-        "participant": (editor.render_participant_metadata_section, ["p"]),
-        "trial": (editor.render_trial_metadata_section, readings),
-        "text": (editor.render_text_metadata_section, {"a"}),
-    }[grain]
-    renderer(ids if live else None, live_join=live)
+    editor.render_metadata_section(grain, readings if live else None, live_join=live)
     st.button(
         "Save", on_click=editor.commit_deferred_metadata, args=({"words": readings},)
     )
@@ -784,7 +817,7 @@ def test_removing_a_wizard_upload_excludes_it_from_the_saved_dataset(grain):
     at = AppTest.from_function(_metadata_upload_app, args=(False, grain)).run()
     contents = f"{grain}_id,genre\nt,fiction\n".encode()
     at.file_uploader[0].upload("metadata.csv", contents).run()
-    attached, raw, _ = md.grain_keys(grain)
+    attached, raw = md.Grain(grain).session_key, md.Grain(grain).raw_key
     assert raw in at.session_state
     assert at.get("popover")[0].proto.popover.label == "Preview the first rows"
     at.file_uploader[0].clear().run()
@@ -805,7 +838,9 @@ def test_replacing_a_metadata_upload_drops_the_previous_mapping():
     ).run()
     assert not at.exception
     assert md.TRIAL_SESSION_KEY not in at.session_state
-    at.multiselect(key="trial_metadata_id_column").set_value(["custom"]).run()
+    at.multiselect(key=editor_key(at, "trial_metadata_id_column")).set_value(
+        ["custom"]
+    ).run()
     assert at.session_state[md.TRIAL_SESSION_KEY].names == ("current",)
     at.file_uploader[0].set_value(
         [("broken.parquet", b"invalid", "application/octet-stream")]
@@ -813,3 +848,119 @@ def test_replacing_a_metadata_upload_drops_the_previous_mapping():
     assert not at.exception
     assert md.TRIAL_SESSION_KEY not in at.session_state
     assert md.TRIAL_RAW_SESSION_KEY not in at.session_state
+
+
+def test_temporarily_clearing_a_metadata_id_preserves_the_chosen_fields():
+    from scanpath_studio import metadata as md
+
+    at = AppTest.from_function(_metadata_upload_app, args=(False,)).run()
+    at.file_uploader[0].upload(
+        "metadata.csv", b"orig_id,other_id,genre,private\nt,1,story,hidden\n"
+    ).run()
+
+    def choose_id():
+        return at.multiselect(key=editor_key(at, "trial_metadata_id_column"))
+
+    choose_id().set_value(["orig_id"]).run()
+    at.multiselect(key=editor_key(at, "trial_metadata_keep_fields")).set_value(
+        ["genre"]
+    ).run()
+    choose_id().set_value([]).run()
+    choose_id().set_value(["orig_id"]).run()
+    at.button[0].click().run()
+    assert not at.exception
+    assert at.session_state[md.TRIAL_SESSION_KEY].names == ("genre",)
+
+
+@pytest.mark.parametrize(
+    "action", ["change_id_and_fields", "replace", "remove", "first_upload"]
+)
+@pytest.mark.parametrize("save_first", [False, True])
+def test_metadata_saved_from_the_submitted_files_and_choices(action, save_first):
+    from streamlit.proto.WidgetStates_pb2 import WidgetStates
+
+    from scanpath_studio import metadata as md
+
+    at = AppTest.from_function(_metadata_upload_app, args=(False,)).run()
+    edits = []
+    if action != "first_upload":
+        at.file_uploader[0].upload(
+            "metadata.csv", b"trial_id,alternate,genre,notes\nt,001,story,old\n"
+        ).run()
+        edits.extend(
+            [
+                at.multiselect(key=editor_key(at, "trial_metadata_id_column"))
+                .set_value(["alternate"])
+                ._widget_state,
+                at.multiselect(key=editor_key(at, "trial_metadata_keep_fields"))
+                .set_value(["genre"])
+                ._widget_state,
+            ]
+        )
+    if action in ("replace", "first_upload"):
+        edits.append(
+            at.file_uploader[0]
+            .set_value([("new.csv", b"trial_id,condition\n002,new\n", "text/csv")])
+            ._widget_state
+        )
+    elif action == "remove":
+        edits.append(at.file_uploader[0].clear()._widget_state)
+    save = at.button[0].click()._widget_state
+    packet = [save, *edits] if save_first else [*edits, save]
+    changed = {event.id for event in packet}
+    others = [
+        event
+        for event in at._tree.get_widget_states().widgets
+        if event.id not in changed
+    ]
+    at._run(WidgetStates(widgets=[*others, *packet]))
+    assert not at.exception
+    if action == "remove":
+        assert md.TRIAL_SESSION_KEY not in at.session_state
+        return
+    saved = at.session_state[md.TRIAL_SESSION_KEY]
+    if action == "change_id_and_fields":
+        assert saved.id_columns == ("alternate",)
+        assert saved.names == ("genre",)
+        assert saved.frame["trial_id"].tolist() == ["001"]
+    else:
+        assert saved.source_name == "new.csv"
+        assert saved.names == ("condition",)
+        assert saved.frame["trial_id"].tolist() == ["002"]
+
+
+@pytest.mark.parametrize("replacing", [False, True])
+@pytest.mark.parametrize("save_first", [False, True])
+def test_a_multipart_metadata_upload_saves_the_same_reader_ids_as_its_preview(
+    replacing, save_first
+):
+    from streamlit.proto.WidgetStates_pb2 import WidgetStates
+
+    from scanpath_studio import metadata as md
+
+    at = AppTest.from_function(_metadata_upload_app, args=(False, "participant")).run()
+    if replacing:
+        at.file_uploader[0].upload(
+            "old.csv", b"participant_id,note\np,previous\n"
+        ).run()
+    files = (
+        at.file_uploader[0]
+        .set_value(
+            [
+                ("first.csv", b"panelist,genre\n001,A\n", "text/csv"),
+                ("second.csv", b"genre,panelist\nB,002\n", "text/csv"),
+            ]
+        )
+        ._widget_state
+    )
+    save = at.button[0].click()._widget_state
+    at._run(WidgetStates(widgets=[save, files] if save_first else [files, save]))
+    assert not at.exception
+    saved = at.session_state[md.Grain.PARTICIPANT.session_key]
+    assert saved.id_column == "panelist"
+    assert saved.frame["participant_id"].tolist() == ["001", "002"]
+    at.run()
+    assert at.session_state[md.Grain.PARTICIPANT.raw_key]["panelist"].tolist() == [
+        "001",
+        "002",
+    ]

@@ -23,7 +23,7 @@ from pathlib import Path
 import pytest
 from streamlit.proto.LabelVisibility_pb2 import LabelVisibility
 
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_key, needs_node, run_node
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -35,12 +35,9 @@ COLLAPSED = LabelVisibility.LabelVisibilityOptions.COLLAPSED
 
 def _row_app():
     """One converted control, standing in for every rail row."""
-    import streamlit as st
+    from scanpath_studio.controls import _form
 
-    from scanpath_studio.controls import _labeled
-
-    _labeled(
-        st,
+    _form().field(
         "selectbox",
         "Color fixations by",
         options=["(uniform)", "duration_ms"],
@@ -52,21 +49,16 @@ def _row_app():
 
 def _plain_row_app():
     """A control with no help — no tooltip affordance to add."""
-    import streamlit as st
+    from scanpath_studio.controls import _form
 
-    from scanpath_studio.controls import _labeled
-
-    _labeled(st, "selectbox", "Marker shape", options=["circle"], key="global_x")
+    _form().field("selectbox", "Marker shape", options=["circle"], key="global_x")
 
 
 def _unsafe_row_app():
     """A label and a help string that would be markup if left unescaped."""
-    import streamlit as st
+    from scanpath_studio.controls import _form
 
-    from scanpath_studio.controls import _labeled
-
-    _labeled(
-        st,
+    _form().field(
         "selectbox",
         '<b>Size</b> & "shape"',
         options=["a"],
@@ -77,12 +69,9 @@ def _unsafe_row_app():
 
 def _gated_row_app():
     """A control greyed by the mode gate, whose help is therefore two paragraphs."""
-    import streamlit as st
+    from scanpath_studio.controls import _form, _gated_help
 
-    from scanpath_studio.controls import _gated_help, _labeled
-
-    _labeled(
-        st,
+    _form().field(
         "selectbox",
         "Playback speed",
         options=["a"],
@@ -97,14 +86,11 @@ def _gated_row_app():
 
 def _slider_app():
     """The slider + typed box, in its `label | slider | box` form."""
-    import streamlit as st
-
-    from scanpath_studio.controls import _numeric_slider
+    from scanpath_studio.controls import _SLIDER_W, _form, _numeric_slider
 
     _numeric_slider(
-        st,
+        _form().row("Opacity", "Fixation marker opacity.", split=_SLIDER_W),
         "Opacity",
-        label_left=True,
         key="global_fixation_opacity",
         min_value=0.1,
         max_value=1.0,
@@ -215,22 +201,22 @@ class TestOneRow:
 
 
 class TestSliderRow:
-    def test_the_slider_still_owns_the_canonical_key(self):
-        """The slider + box contract survives the extra column (the box keeps
-        the shadow)."""
+    def test_the_slider_and_box_edit_the_same_setting(self):
         at = AppTest.from_function(_slider_app)
         at.session_state["global_fixation_opacity"] = 0.7
         at.run(timeout=30)
         assert not at.exception, at.exception
 
-        assert at.slider(key="global_fixation_opacity").value == pytest.approx(0.7)
+        assert at.slider(
+            key=editor_key(at, "global_fixation_opacity")
+        ).value == pytest.approx(0.7)
         assert at.number_input(
-            key="global_fixation_opacity__num"
+            key=editor_key(at, "global_fixation_opacity", "__num")
         ).value == pytest.approx(0.7)
         # Typing an exact value still writes the canonical key.
-        at.number_input(key="global_fixation_opacity__num").set_value(0.35).run(
-            timeout=30
-        )
+        at.number_input(
+            key=editor_key(at, "global_fixation_opacity", "__num")
+        ).set_value(0.35).run(timeout=30)
         assert at.session_state["global_fixation_opacity"] == pytest.approx(0.35)
 
     def test_the_slider_label_moves_to_the_column(self):
@@ -238,30 +224,74 @@ class TestSliderRow:
         at.run(timeout=30)
         (label,) = _label_markup(at)
         assert ">Opacity</span>" in label
-        slider = at.slider(key="global_fixation_opacity")
+        slider = at.slider(key=editor_key(at, "global_fixation_opacity"))
         assert slider.label == "Opacity"
         assert slider.proto.label_visibility.value == COLLAPSED
 
 
-def test_a_tooltip_with_no_room_below_opens_upward():
+TIP_PLACEMENT = r"""
+const listeners = {};
+const body = {};
+globalThis.document = {
+  body,
+  documentElement: { clientHeight: 800 },
+  addEventListener: (type, fn) => { listeners[type] = fn; },
+};
+class Element {
+  constructor(parentElement, rect, overflowY = "visible") {
+    Object.assign(this, { parentElement, rect, overflowY, up: false });
+    this.classList = { toggle: (name, on) => { if (name === "sps-tip-up") this.up = on; } };
+  }
+  getBoundingClientRect() { return this.rect; }
+  closest(selector) { return selector === ".sps-fhelp" && this.isTip ? this : null; }
+}
+globalThis.Element = Element;
+globalThis.getComputedStyle = (el, pseudo) =>
+  pseudo ? { height: "80px" } : { overflowY: el.overflowY };
+__SCRIPT__
+// A popover from 100 px to 500 px down a page 800 px tall.
+const popover = new Element(body, { top: 100, bottom: 500 }, "auto");
+const enter = (type, parent, top) => {
+  const tip = new Element(parent, { top, bottom: top + 20 });
+  tip.isTip = true;
+  listeners[type]({ target: tip });
+  return tip.up;
+};
+console.log(JSON.stringify({
+  lastRow: enter("mouseover", popover, 450),
+  firstRow: enter("mouseover", popover, 120),
+  focused: enter("focusin", popover, 450),
+  pageBottom: enter("mouseover", body, 760),
+}));
+"""
+
+
+@needs_node
+def test_a_tooltip_with_no_room_below_opens_upward(tmp_path):
     """A tooltip on a popover's last row must not open past the popover's
     bottom edge: the popover would scroll while it shows — and a scrollbar that
     takes room narrows the rows, slides the title from under the pointer and
     shakes the popover for as long as the pointer rests there.
 
-    The page installs a hover listener that marks such a title `sps-tip-up`,
-    and the stylesheet draws that tooltip above the title instead."""
-    from scanpath_studio import app
-    from scanpath_studio.styles import get_app_css
+    The page script `field_tip_placement.js` marks such a title `sps-tip-up`
+    on hover or focus, and the stylesheet draws that tooltip above the title
+    instead (`test_the_stylesheet_opens_a_marked_tooltip_upward`)."""
+    from scanpath_studio import page_scripts
 
-    script = app._FIELD_TIP_PLACEMENT_SCRIPT
-    assert '"mouseover"' in script and '"focusin"' in script
-    assert 'closest(".sps-fhelp")' in script
-    assert '"sps-tip-up"' in script
-    # Installed in the parent page once, like the other page scripts.
-    assert "__spsFieldTipPlacementInstalled" in script
-    configure = Path(app.__file__).read_text(encoding="utf-8")
-    assert "embed_html_iframe(_FIELD_TIP_PLACEMENT_SCRIPT, height=0)" in configure
+    placement = page_scripts.load("field_tip_placement")
+    assert placement in page_scripts.always_on()
+    harness = TIP_PLACEMENT.replace("__SCRIPT__", placement.source)
+    assert run_node(tmp_path, harness) == {
+        "lastRow": True,
+        "firstRow": False,
+        "focused": True,
+        "pageBottom": True,
+    }
+
+
+def test_the_stylesheet_opens_a_marked_tooltip_upward():
+    """A title the page script marks `sps-tip-up` draws its tooltip above it."""
+    from scanpath_studio.styles import get_app_css
 
     css = " ".join(get_app_css().split())
     assert (
@@ -281,9 +311,11 @@ def test_fixation_controls_drop_the_linear_reading_subheading():
 class TestTheRealRail:
     """The whole rail, through the app, not one control in isolation."""
 
-    def test_rail_controls_keep_their_wire_format_keys(self):
+    def test_rail_controls_keep_their_settings(self):
         at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
         at.session_state["data_source_choice"] = "Synthetic test trial"
+        at.session_state["plot_menu_fix"] = True
+        at.session_state["plot_menu_hover"] = True
         at.run()
         assert not at.exception, at.exception
 
@@ -295,16 +327,19 @@ class TestTheRealRail:
         # One converted control per widget kind that the Fixations section opens
         # with: a selectbox, a range slider and a multiselect.
         for key in (
-            "global_color_by",
-            "global_align_algorithm",
-            "global_marker_size_range",
-            "global_fixation_hover_fields",
+            editor_key(at, "global_color_by"),
+            editor_key(at, "global_drift_correction"),
+            editor_key(at, "global_marker_size_range"),
         ):
             assert key in keys, f"{key} is gone from the rail"
+        fields = next(w for w in at.multiselect if w.label == "Fields on a fixation")
+        assert fields.value == at.session_state["global_fixation_hover_fields"]
 
     def test_rail_rows_render_their_titles_as_label_columns(self):
         at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
         at.session_state["data_source_choice"] = "Synthetic test trial"
+        at.session_state["plot_menu_fix"] = True
+        at.session_state["plot_menu_sac"] = True
         at.run()
         labels = " ".join(_label_markup(at))
         assert labels, "no `label | field` row labels rendered anywhere in the rail"

@@ -8,6 +8,7 @@ import pytest
 
 from scanpath_studio import app, cli
 from scanpath_studio.constants import DOWNLOAD_DIR_ENV, DOWNLOAD_DIR_KEY
+from tests.conftest import editor_key
 
 
 def test_a_corpus_default_lands_in_the_download_folder(monkeypatch, tmp_path):
@@ -68,8 +69,10 @@ def test_the_data_page_box_follows_the_folder_until_edited(tmp_path):
     pin_data_view(at, section="Saved work")
     at.run()
     assert not at.exception, at.exception
-    assert at.text_input(key="potec_dir").value == str(tmp_path / "first" / "PoTeC")
-    folder = at.text_input(key=DOWNLOAD_DIR_KEY)
+    assert at.text_input(key=editor_key(at, "potec_dir")).value == str(
+        tmp_path / "first" / "PoTeC"
+    )
+    folder = at.text_input(key=editor_key(at, DOWNLOAD_DIR_KEY))
     assert folder.value == str(tmp_path / "first")
     assert any(
         f"saves it to `{tmp_path / 'first' / 'PoTeC'}`" in str(i.value) for i in at.info
@@ -78,15 +81,19 @@ def test_the_data_page_box_follows_the_folder_until_edited(tmp_path):
     pin_data_view(at, section="Saved work")  # AppTest forgets the page between runs
     folder.set_value(str(tmp_path / "second")).run()
     assert not at.exception, at.exception
-    assert at.text_input(key="potec_dir").value == str(tmp_path / "second" / "PoTeC")
+    assert at.text_input(key=editor_key(at, "potec_dir")).value == str(
+        tmp_path / "second" / "PoTeC"
+    )
 
     mine = str(tmp_path / "mine")
     pin_data_view(at, section="Saved work")
-    at.text_input(key="potec_dir").set_value(mine).run()
+    at.text_input(key=editor_key(at, "potec_dir")).set_value(mine).run()
     pin_data_view(at, section="Saved work")
-    at.text_input(key=DOWNLOAD_DIR_KEY).set_value(str(tmp_path / "third")).run()
+    at.text_input(key=editor_key(at, DOWNLOAD_DIR_KEY)).set_value(
+        str(tmp_path / "third")
+    ).run()
     assert not at.exception, at.exception
-    assert at.text_input(key="potec_dir").value == mine
+    assert at.text_input(key=editor_key(at, "potec_dir")).value == mine
 
 
 def test_compare_looks_in_the_download_folder_too(monkeypatch, tmp_path):
@@ -94,14 +101,14 @@ def test_compare_looks_in_the_download_folder_too(monkeypatch, tmp_path):
     after every restart), so it has to default to the same folder."""
     import streamlit as st
 
-    from scanpath_studio import compare_source
+    from scanpath_studio import data_source
 
     monkeypatch.setenv(DOWNLOAD_DIR_ENV, str(tmp_path))
     for key in ("potec_dir", "onestop_public_dir", "onestop_variant"):
         st.session_state.pop(key, None)
-    root, _ = compare_source._public_location("PoTeC — Potsdam Textbook Corpus")
+    root = data_source.Public("PoTeC — Potsdam Textbook Corpus").location()
     assert root == str(tmp_path / "PoTeC")
-    root, _ = compare_source._public_location(app.ONESTOP_REGIME_CHOICES["repeated"])
+    root = data_source.Public(app.ONESTOP_REGIME_CHOICES["repeated"]).location()
     assert root == str(tmp_path / "OneStop")
 
 

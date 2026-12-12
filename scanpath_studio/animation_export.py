@@ -15,7 +15,8 @@ How it stays faithful to what the user sees on screen:
   order numbers and the orange current-fixation highlight all match the live view.
 * **Same clock.** The on-screen replay takes ``reading span / playback speed``
   (the wall-clock player); the clip spreads that over its frames, so its
-  runtime equals the playback time quoted on screen (``animation_playback_ms``).
+  runtime equals the playback time quoted on screen
+  (``animation_timeline_summary``'s ``playback_ms``).
   A replay faster than the format can show drops frames to stay on time, as the
   player does between display ticks (:func:`clip_frame_count`).
 * **Same readout.** The slider's "Elapsed: X.Xs" value is re-drawn as a static
@@ -35,15 +36,19 @@ import queue
 import threading
 from collections.abc import Callable, Iterable
 from time import perf_counter
+from typing import Any
 
 import numpy as np
 import plotly.graph_objects as go
 
+from . import replay_frames
 from .export_status import ExportStage, StatusCallback, emit_status
 from .file_citation import mp4_metadata_args, stamp
 
 # The interactive formats live elsewhere; these are the rasterized clip formats.
 VIDEO_FORMATS: tuple[str, ...] = ("gif", "mp4")
+#: Optional limit for a quicker clip export. The replay keeps its duration.
+EXPORT_FRAME_CAP = 250
 
 # A GIF's cost grows with its raster pixels — every frame is decoded,
 # palette-quantized and written whole (``disposal=2`` stores full frames, not
@@ -137,7 +142,7 @@ class RendererStoppedError(AnimationExportError):
     browser it started closed at once."""
 
 
-def warm_calc_fig(fig, opts: dict):
+def warm_calc_fig(fig, opts: dict[str, Any]):
     """``kaleido.calc_fig_sync`` that cannot wait forever.
 
     The warm server runs in a thread of its own. When its browser fails to
@@ -236,21 +241,22 @@ def _static_base(fig: go.Figure) -> go.Figure:
     """A frameless deep copy of ``fig`` with interactive controls removed.
 
     The play/pause/restart buttons and the slider are meaningless in a rasterized
-    clip — and worse, they'd be burnt into every frame. ``update_layout`` can't
-    clear array layout properties (passing ``None`` is a no-op and ``[]`` doesn't
-    truncate the existing entries), so we assign the attributes directly. The
-    reserved control band is then reclaimed so the clip isn't topped by an empty
+    clip. Leave them out of the copied layout and reclaim their reserved
+    control band so the clip isn't topped by an empty
     strip; a slim margin remains for the "Elapsed" annotation. Only the control
     band is reclaimed: the other margins hold a title, a caption, a color bar or
     the coordinate-grid ticks, and are kept as they are. The replay's clock
     on ``layout.meta`` goes too — only the live player reads it, and it
     would otherwise ride into every frame Kaleido renders.
     """
-    base = go.Figure(fig)
-    base.frames = ()
-    base.layout.updatemenus = []
-    base.layout.sliders = []
-    base.layout.meta = None
+    # Plotly copies each supplied property. Its layout.to_plotly_json() would
+    # first deep-copy the entire sample history, even for a one-frame export.
+    layout = {
+        key: value
+        for key, value in fig.layout._props.items()
+        if key not in {"meta", "sliders", "updatemenus"}
+    }
+    base = go.Figure(data=fig.data, layout=layout)
     base.update_layout(
         margin=dict(t=int(fig.layout.margin.t or 0) - _control_band_trim(fig)),
         height=_static_height(fig),
@@ -345,7 +351,7 @@ def check_gif_budget(
         f"a {n_frames}-frame GIF at {width}×{height} px and {scale:g}× is "
         f"{total / 1e6:,.0f} megapixels, over the "
         f"{budget / 1e6:,.0f}-megapixel limit for one GIF"
-        f"{' on this shared server' if shared else ''}. Export **MP4** instead, or "
+        f"{' on this shared server' if shared else ''}. Choose MP4 instead, or "
         f"{shorter}lower the resolution."
     )
 
@@ -382,6 +388,34 @@ def _select_frames(n: int, max_frames: int | None) -> list[int]:
     return sorted({round(i) for i in np.linspace(0, n - 1, max_frames)})
 
 
+def _frame_count(fig: go.Figure) -> int:
+    meta = fig.layout.meta
+    if isinstance(meta, dict) and meta.get(replay_frames.COMPACT):
+        return len(meta["scanpath_frame_times_ms"])
+    return len(fig.frames)
+
+
+def _frame_updates(fig, indices):
+    """Yield only the selected frames, expanding a compact history one frame at a time."""
+    frames = fig.frames
+    meta = fig.layout.meta
+    if isinstance(meta, dict) and meta.get(replay_frames.COMPACT):
+        terminal = frames[0].to_plotly_json()
+        for k in indices:
+            frame = replay_frames.at_time(
+                terminal,
+                meta[replay_frames.READINGS],
+                meta["scanpath_frame_times_ms"][k],
+                str(k),
+            )
+            yield k, zip(frame["traces"], frame["data"])
+    else:
+        for k in indices:
+            frame = frames[k]
+            slots = range(len(frame.data)) if frame.traces is None else frame.traces
+            yield k, zip(slots, frame.data)
+
+
 def render_png_frames(
     fig: go.Figure,
     *,
@@ -407,15 +441,15 @@ def render_png_frames(
             "the HTML export, or run `pip install kaleido`."
         ) from exc
 
-    frames = list(fig.frames or ())
-    if not frames:
+    n_frames = _frame_count(fig)
+    if not n_frames:
         raise AnimationExportError("This animation has no frames to export.")
 
-    indices = frame_indices if frame_indices is not None else list(range(len(frames)))
+    indices = frame_indices if frame_indices is not None else list(range(n_frames))
     base = _static_base(fig)
     width = int(fig.layout.width or 900)
     height = int(base.layout.height)
-    elapsed = _elapsed_labels(fig, len(frames)) if show_elapsed else None
+    elapsed = _elapsed_labels(fig, n_frames) if show_elapsed else None
     elapsed_index = _add_elapsed_annotation(base) if elapsed is not None else None
 
     # A single warm browser renders every frame fast; if it won't start, fall back
@@ -434,11 +468,10 @@ def render_png_frames(
 
         pngs: list[bytes] = []
         try:
-            for done, k in enumerate(indices, start=1):
-                frame = frames[k]
-                for data_obj, trace_idx in zip(frame.data, frame.traces):
-                    base.data[trace_idx].update(data_obj)
-                if elapsed_index is not None:
+            for done, (k, updates) in enumerate(_frame_updates(fig, indices), start=1):
+                for trace_idx, change in updates:
+                    base.data[trace_idx].update(change)
+                if elapsed_index is not None and elapsed is not None:
                     base.layout.annotations[
                         elapsed_index
                     ].text = f"Elapsed: {elapsed[k]}"
@@ -461,7 +494,7 @@ def render_png_frames(
                     raise AnimationExportError(
                         CHROME_INSTALL_HINT
                         if not chrome_available()
-                        else f"Frame {k + 1} of {len(frames)} couldn't be drawn "
+                        else f"Frame {k + 1} of {n_frames} couldn't be drawn "
                         f"({exc}). Try again, or export the HTML replay."
                     ) from exc
                 pngs.append(bytes(png))
@@ -677,7 +710,7 @@ def export_animation(
                 "make_scanpath_animation); pass frame_duration_ms."
             )
 
-    n_total = len(fig.frames or ())
+    n_total = _frame_count(fig)
     if frame_duration_ms <= 0 or not np.isfinite(frame_duration_ms):
         raise ValueError("Frame duration must be a positive finite time in ms.")
     count = clip_frame_count(n_total, frame_duration_ms, fmt, max_frames)

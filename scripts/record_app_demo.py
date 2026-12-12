@@ -456,19 +456,19 @@ def story(s: Session) -> None:
     # after a preset is put back, while one after any other change holds.
     s.pick("plot_menu_heatmap", "Colors", "Oranges")
     s.wait(600)
-    s.toggle("global_show_fix", True)
+    s.toggle("plot_layer_fix", True)
     s.pick("plot_menu_fix", "Color fixations by", "Duration (ms)")
-    s.toggle("global_show_saccades", True)
+    s.toggle("plot_layer_sac", True)
     arrows = s.popover("plot_menu_sac").locator(
-        ".st-key-global_show_saccade_arrows label"
+        '[class*="st-key-_global_show_saccade_arrows_"] label'
     )
     s.glide(arrows)
     s.idle()
     s.wait(900)
     s.close_popover()
-    s.toggle("global_show_words", True)
+    s.toggle("plot_layer_boxes", True)
     s.wait(500)
-    s.toggle("global_show_heatmap", False)
+    s.toggle("plot_layer_heatmap", False)
     s.park()
     s.idle()
     s.wait(1200)

@@ -323,6 +323,7 @@ def test_overview_opens_the_right_table_and_all_six_stay_on_the_page(app_url, br
         # page scrolls to it, and that scroll runs from an iframe that loads
         # later. Wait for the scroll itself: one that starts after the click
         # on Texts below would carry Texts back out of view.
+        # The script sets the section 56 px below the scroller's top.
         page.wait_for_function(
             """() => {
                 const el = document.querySelector(".st-key-data_table_words");

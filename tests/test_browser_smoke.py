@@ -322,9 +322,6 @@ def test_overview_opens_the_right_table_and_all_six_stay_on_the_page(app_url, br
         sync_api.expect(
             page.get_by_role("heading", name="Words", exact=True)
         ).to_be_in_viewport()
-        # The click's run can be followed by another that lays the tables out
-        # again; a link followed before it ends can land on a moving page.
-        _settle(page)
         links = page.locator(".st-key-data_table_links")
         for label in (
             "Fixations",
@@ -695,8 +692,8 @@ def test_fixation_settings_and_visibility_are_independent(page):
     assert "Size" in body.first.inner_text()
     sync_api.expect(switch).to_be_checked()
     page.keyboard.press("Escape")
-    sync_api.expect(body).to_have_count(0)
     _settle(page)
+    sync_api.expect(body).to_have_count(0)
     for shown in (False, True):
         switch.press("Space")
         _settle(page)

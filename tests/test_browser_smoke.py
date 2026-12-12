@@ -319,9 +319,16 @@ def test_overview_opens_the_right_table_and_all_six_stay_on_the_page(app_url, br
         page = context.new_page()
         page.goto(f"{app_url}/data?source=demo")
         page.get_by_role("button", name=re.compile(r"^Words 4,004")).click()
-        sync_api.expect(
-            page.get_by_role("heading", name="Words", exact=True)
-        ).to_be_in_viewport()
+        # The Words heading can already sit inside this viewport before the
+        # page scrolls to it, and that scroll runs from an iframe that loads
+        # later. Wait for the scroll itself: one that starts after the click
+        # on Texts below would carry Texts back out of view.
+        page.wait_for_function(
+            """() => {
+                const el = document.querySelector(".st-key-data_table_words");
+                return !!el && el.getBoundingClientRect().top < 120;
+            }"""
+        )
         links = page.locator(".st-key-data_table_links")
         for label in (
             "Fixations",

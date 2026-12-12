@@ -686,9 +686,14 @@ def test_fixation_settings_and_visibility_are_independent(page):
     row.get_by_role("button", name="Fixations", exact=True).click()
     body = page.locator('[data-testid="stPopoverBody"]')
     body.first.wait_for(state="visible", timeout=15_000)
+    # The layer menus draw their fields in the run that opening them starts;
+    # Escape pressed during it can leave the menu open over the page.
+    _settle(page)
     assert "Size" in body.first.inner_text()
     sync_api.expect(switch).to_be_checked()
     page.keyboard.press("Escape")
+    _settle(page)
+    sync_api.expect(body).to_have_count(0)
     for shown in (False, True):
         switch.press("Space")
         _settle(page)
@@ -997,7 +1002,10 @@ def test_chart_controls_survive_navigation_presets_and_reset(app_url, browser):
         click("plot_menu_fix")
         page.locator('[class*="st-key-_global_show_order_"] label').click()
         _settle(page)
+        # Closing a layer menu reruns the app, which can redraw the figure's
+        # frame under a read of it.
         page.keyboard.press("Escape")
+        _settle(page)
         first = chart()
         assert first["axes"] == ["Fixation order", "Seconds since first fixation onset"]
         assert first["mode"] == "markers+text"
@@ -1007,6 +1015,7 @@ def test_chart_controls_survive_navigation_presets_and_reset(app_url, browser):
         page.locator('[class*="st-key-_global_show_order_"] label').click()
         _settle(page)
         page.keyboard.press("Escape")
+        _settle(page)
         assert chart() == first
         assert page.locator(".st-key-viz_redo button").first.is_disabled()
 

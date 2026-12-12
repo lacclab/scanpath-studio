@@ -9558,6 +9558,87 @@ def _load_builtin_source(
     )
 
 
+def _render_editor_stimulus_images(
+    images_body: DeltaGenerator,
+    images_token: str,
+    images_unresolved: tuple[pd.DataFrame | None, pd.DataFrame | None],
+    *,
+    stimulus_images: StimulusImages,
+    images_owner: str,
+) -> None:
+    """✏️ Edit dataset's stimulus images part: the folder and pattern fields
+    for the dataset ``images_token`` names, and what they find."""
+    folder_key, pattern_key = _stimulus_field_keys(images_token)
+    saved_images = dataset_stimulus_images(images_token)
+    folder, pattern = render_stimulus_images_fields(
+        images_body, folder_key, pattern_key, saved=saved_images
+    )
+    typed = stimulus_image_source({"folder": folder, "pattern": pattern})
+    # What is saved was already looked up for the figures; a draft
+    # is tried on the frames as they came, before any folder.
+    render_stimulus_images_preview(
+        images_body,
+        folder,
+        pattern,
+        images_unresolved,
+        saved=stimulus_images
+        if typed == saved_images and images_owner == images_token
+        else None,
+    )
+
+
+def _render_editor_metadata(metadata_keys: pd.DataFrame | None) -> None:
+    """✏️ Edit dataset's Metadata part: a section per grain, checked against
+    the readings ``metadata_keys`` lists."""
+    # Share the import wizard's metadata controls and validate attachments
+    # against the whole dataset, regardless of the trial filters.
+    from scanpath_studio.fields import row_label
+    from scanpath_studio.wizard import _META_ROW_W
+
+    meta_heading_row = st.columns([_META_ROW_W[0], 1 - _META_ROW_W[0]], gap="small")
+    row_label(
+        meta_heading_row[0].container(key="wiz_map_meta_heading_edit"),
+        "Metadata",
+        "Optional tables with one row per participant, trial or text. "
+        "Their columns work like fields in the data: filters, trial "
+        "labels, sorting, inspection and export.",
+        emphasis=True,
+    )
+    for grain in metadata_mod.Grain:
+        block = st.container(key=f"wiz_map_block_meta_{grain}_edit")
+        row = block.columns(_META_ROW_W, gap="small")
+        render_metadata_section(
+            grain,
+            metadata_keys,
+            host=row[1],
+            upload_host=row[0].container(key=f"wiz_map_upload_meta_{grain}_edit"),
+        )
+        st.markdown('<div class="sps-wiz-blockgap"></div>', unsafe_allow_html=True)
+
+
+def _render_editor_footers(
+    editor_footer_slot: DeltaGenerator,
+    data_choice: str,
+    *,
+    mapping_editor_rendered: bool,
+) -> None:
+    """✏️ Edit dataset's commit row, and a built-in source's own Save."""
+    render_dataset_editor_footer(editor_footer_slot)
+    if mapping_editor_rendered:
+        _render_builtin_editor_footer(editor_footer_slot)
+    elif str(st.session_state.get("data_source_choice") or "") not in (
+        st.session_state.get("_datasets") or {}
+    ) and data_choice not in (
+        UPLOAD_CHOICE,
+        AUTHOR_CHOICE,
+        *MANUAL_SAMPLE_CHOICES,
+    ):
+        # A source with no mapping panels (the synthetic trial, a server
+        # bundle) still has a name, a description and metadata tables to
+        # save — and they wait for Save like everything else.
+        _render_builtin_editor_footer(editor_footer_slot, mapping=False)
+
+
 def _run_app() -> None:
     """One script run, top to bottom (``main`` wraps it in a loading scope).
 
@@ -10903,76 +10984,24 @@ def _run_app() -> None:
                     fixations=fixations_all,
                 )
             if local_filesystem_enabled():
-                images_body = _editor_part(setup_stimulus_slot, "edit_stimulus")
-                images_token = str(
-                    st.session_state.get("data_source_choice") or data_choice
-                )
-                folder_key, pattern_key = _stimulus_field_keys(images_token)
-                saved_images = dataset_stimulus_images(images_token)
-                folder, pattern = render_stimulus_images_fields(
-                    images_body, folder_key, pattern_key, saved=saved_images
-                )
-                typed = stimulus_image_source({"folder": folder, "pattern": pattern})
-                # What is saved was already looked up for the figures; a draft
-                # is tried on the frames as they came, before any folder.
-                render_stimulus_images_preview(
-                    images_body,
-                    folder,
-                    pattern,
+                _render_editor_stimulus_images(
+                    _editor_part(setup_stimulus_slot, "edit_stimulus"),
+                    str(st.session_state.get("data_source_choice") or data_choice),
                     images_unresolved,
-                    saved=stimulus_images
-                    if typed == saved_images and images_owner == images_token
-                    else None,
+                    stimulus_images=stimulus_images,
+                    images_owner=images_owner,
                 )
             with _editor_part(setup_identity_slot, "edit_identity"):
                 render_trial_identity_section()
             with setup_metadata_slot:
-                # Share the import wizard's metadata controls and validate attachments
-                # against the whole dataset, regardless of the trial filters.
-                from scanpath_studio.fields import row_label
-                from scanpath_studio.wizard import _META_ROW_W
-
-                meta_heading_row = st.columns(
-                    [_META_ROW_W[0], 1 - _META_ROW_W[0]], gap="small"
-                )
-                row_label(
-                    meta_heading_row[0].container(key="wiz_map_meta_heading_edit"),
-                    "Metadata",
-                    "Optional tables with one row per participant, trial or text. "
-                    "Their columns work like fields in the data: filters, trial "
-                    "labels, sorting, inspection and export.",
-                    emphasis=True,
-                )
-                for grain in metadata_mod.Grain:
-                    block = st.container(key=f"wiz_map_block_meta_{grain}_edit")
-                    row = block.columns(_META_ROW_W, gap="small")
-                    render_metadata_section(
-                        grain,
-                        metadata_keys,
-                        host=row[1],
-                        upload_host=row[0].container(
-                            key=f"wiz_map_upload_meta_{grain}_edit"
-                        ),
-                    )
-                    st.markdown(
-                        '<div class="sps-wiz-blockgap"></div>', unsafe_allow_html=True
-                    )
+                _render_editor_metadata(metadata_keys)
             # And the screen's one commit at its foot, in the slot
             # reserved after every section it saves.
-            render_dataset_editor_footer(editor_footer_slot)
-            if mapping_editor_rendered:
-                _render_builtin_editor_footer(editor_footer_slot)
-            elif str(st.session_state.get("data_source_choice") or "") not in (
-                st.session_state.get("_datasets") or {}
-            ) and data_choice not in (
-                UPLOAD_CHOICE,
-                AUTHOR_CHOICE,
-                *MANUAL_SAMPLE_CHOICES,
-            ):
-                # A source with no mapping panels (the synthetic trial, a server
-                # bundle) still has a name, a description and metadata tables to
-                # save — and they wait for Save like everything else.
-                _render_builtin_editor_footer(editor_footer_slot, mapping=False)
+            _render_editor_footers(
+                editor_footer_slot,
+                data_choice,
+                mapping_editor_rendered=mapping_editor_rendered,
+            )
         if workspace_open and current_page.open and not editing:
             with setup_body_slot:
                 _render_current_dataset(

@@ -88,6 +88,9 @@ class CompareTarget:
     #: C's and D's legend names as the figure drew them, aligned with
     #: ``extras``; ``None`` keeps a reading's default name.
     extra_labels: tuple[str | None, ...] = ()
+    #: C or D read from another dataset, which ``extras`` leaves out:
+    #: ``(letter, dataset)`` each, so the snippet's notes can say so.
+    omitted_extras: tuple[tuple[str, str], ...] = ()
     #: The palette C and D take their colours from, when it is not the default:
     #: their styles follow it, and no flag or keyword spells them out.
     palette: str | None = None

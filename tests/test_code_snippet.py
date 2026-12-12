@@ -243,6 +243,37 @@ def test_a_comparison_loads_its_raw_gaze():
 
 
 @pytest.mark.parametrize(
+    ("omitted", "said"),
+    [
+        ((), None),
+        ((("C", "Dataset C"),), "leaves out scanpath C (from `Dataset C`)."),
+        (
+            (("C", "Corpus X"), ("D", "Corpus Y")),
+            "leaves out scanpath C (from `Corpus X`) and scanpath D (from `Corpus Y`).",
+        ),
+    ],
+)
+def test_a_later_scanpath_from_another_dataset_is_named_as_left_out(omitted, said):
+    """The snippets add only A's dataset's readings after B, so the
+    notes name each C or D they drop and its dataset."""
+    state = _state(
+        "comparison",
+        compare=cs.CompareTarget(
+            participant="p2",
+            trial="t2",
+            extras=(("p3", "t3", None),),
+            omitted_extras=omitted,
+        ),
+    )
+    notes = [n for n in cs.reproduction_code(DEMO, state).caveats if "after B" in n]
+    if said is None:
+        assert notes == []
+    else:
+        assert len(notes) == 1
+        assert notes[0].endswith(said)
+
+
+@pytest.mark.parametrize(
     ("paths", "named"), [(("b_gaze.csv",), "b_gaze.csv"), ((), "B_RAW_GAZE")]
 )
 def test_a_second_datasets_raw_gaze_is_loaded_as_b(paths, named):

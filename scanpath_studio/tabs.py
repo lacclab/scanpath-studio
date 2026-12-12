@@ -9313,6 +9313,12 @@ def render_single_trial_tab(
                     for meta in extra_metas
                     if not meta.get("dataset")
                 ),
+                # The rest, which the snippet's notes name as left out.
+                omitted_extras=tuple(
+                    (str(meta["letter"]), _dataset_label(meta["dataset"]))
+                    for meta in extra_metas
+                    if meta.get("dataset")
+                ),
                 palette=str(st.session_state.get("global_palette") or DEFAULT_PALETTE)
                 if extra_metas
                 else None,

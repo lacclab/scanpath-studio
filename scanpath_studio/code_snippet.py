@@ -2349,32 +2349,55 @@ def state_caveats(source: SnippetSource, state: ViewRequest) -> list[str]:
         notes.append(
             "Fill in the missing participant or trial ID for scanpath B before running the code."
         )
-    other = second_dataset(state)
-    if other is not None:
-        note = (
-            f"Scanpath B comes from a second dataset (`{other.dataset}`), so "
-            f"`{other.participant}` is a participant in that dataset, not this one."
-        )
-        if not (other.samples_only or other.words or other.fixations):
-            note += (
-                f" The snippet loads it from `{B_WORDS_PLACEHOLDER}` / "
-                f"`{B_FIXATIONS_PLACEHOLDER}` (`--compare-words` / "
-                "`--compare-fixations` on the CLI). Point those at its tables."
-            )
-        if state.mode.animates and other.canvas is None:
-            # With `dataset_b=`, `animate_scanpath` checks the two screens as
-            # the app did before drawing this — and a screen nobody states is
-            # read off that trial's data, which rarely matches, so the note asks
-            # for B's.
-            note += (
-                " A co-animation needs both scanpaths on the same screen, so also "
-                "give B's screen, as `setup_b=` (`--canvas-b` on the CLI). "
-                "Without it, B's screen is read from its data and may not match."
-            )
-        if other.caveats:
-            note += f" About `{other.dataset}`: " + " ".join(other.caveats)
+    if note := _second_dataset_note(state):
+        notes.append(note)
+    if note := _omitted_extras_note(state):
         notes.append(note)
     return notes
+
+
+def _second_dataset_note(state: ViewRequest) -> str:
+    """Whose participant scanpath B is when it comes from a second dataset,
+    and what the snippets need from that dataset; empty otherwise."""
+    other = second_dataset(state)
+    if other is None:
+        return ""
+    note = (
+        f"Scanpath B comes from a second dataset (`{other.dataset}`), so "
+        f"`{other.participant}` is a participant in that dataset, not this one."
+    )
+    if not (other.samples_only or other.words or other.fixations):
+        note += (
+            f" The snippet loads it from `{B_WORDS_PLACEHOLDER}` / "
+            f"`{B_FIXATIONS_PLACEHOLDER}` (`--compare-words` / "
+            "`--compare-fixations` on the CLI). Point those at its tables."
+        )
+    if state.mode.animates and other.canvas is None:
+        # With `dataset_b=`, `animate_scanpath` checks the two screens as
+        # the app did before drawing this — and a screen nobody states is
+        # read off that trial's data, which rarely matches, so the note asks
+        # for B's.
+        note += (
+            " A co-animation needs both scanpaths on the same screen, so also "
+            "give B's screen, as `setup_b=` (`--canvas-b` on the CLI). "
+            "Without it, B's screen is read from its data and may not match."
+        )
+    if other.caveats:
+        note += f" About `{other.dataset}`: " + " ".join(other.caveats)
+    return note
+
+
+def _omitted_extras_note(state: ViewRequest) -> str:
+    """Name the scanpaths after B that the snippets leave out: they load only
+    readings of A's dataset after B."""
+    compare = state.compare
+    if not state.mode.compares or compare is None or not compare.omitted_extras:
+        return ""
+    named = " and ".join(
+        f"scanpath {letter} (from `{dataset}`)"
+        for letter, dataset in compare.omitted_extras
+    )
+    return f"The code adds scanpaths after B only from this dataset, so it leaves out {named}."
 
 
 def reproduction_code(

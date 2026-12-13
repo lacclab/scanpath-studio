@@ -481,6 +481,33 @@ def get_app_css() -> str:
         content: "⇅";
         content: "⇅" / "";
     }
+    /* An icon-only button's label is only the clipped name below, but it is
+       still a flex item, so the gap Streamlit puts after the icon pushed the
+       icon off centre. A label with visible text keeps its gap; the rail tiles
+       set their own, which outranks this. */
+    button [data-has-shortcut]:has(p > em:only-child) { gap: 0; }
+    /* Essentials' "More" lists: a narrow menu of one-line rows, each a
+       feature by name (its description on hover), then Switch to Full. */
+    [data-testid="stPopoverBody"]:has([class*="st-key-more_to_advanced_"]) {
+        width: 18rem !important;
+        min-width: 0 !important;
+    }
+    [data-testid="stVerticalBlock"]:has(> [class*="st-key-more_to_advanced_"]) {
+        max-width: 18rem;
+        gap: 0.1rem;
+    }
+    [class*="st-key-more_"][class*="_tool_"] button,
+    [class*="st-key-more_"][class*="_tool_"] button > div {
+        justify-content: flex-start;
+    }
+    [class*="st-key-more_"][class*="_tool_"] button {
+        padding: 0.3rem 0.5rem;
+        border-radius: 0.5rem;
+    }
+    [class*="st-key-more_"][class*="_tool_"] button:hover {
+        background: var(--sps-hover-soft);
+    }
+    [class*="st-key-more_to_advanced_"] { margin-top: 0.35rem; }
     /* An icon-only *button* names itself with `icons.spoken`, an
        `<em>` in its label clipped the same way, so the glyph or icon stays
        all that is drawn. No button label uses emphasis for anything else

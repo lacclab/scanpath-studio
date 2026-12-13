@@ -351,7 +351,7 @@ def test_more_lists_cover_the_spec():
     assert set(more) == {"picker", "rail", "subtabs"}
 
     def titles(area: str) -> str:
-        return " | ".join(title for title, _ in more[area]).lower()
+        return " | ".join(title for _, title, _ in more[area]).lower()
 
     for word in ("filter", "sort", "slider", "trial summary table"):
         assert word in titles("picker")
@@ -365,13 +365,32 @@ def test_more_lists_cover_the_spec():
         "my presets",
     ):
         assert word in titles("rail")
-    assert [t.split(" ", 1)[1] for t, _ in more["subtabs"]] == [
+    assert [title for _, title, _ in more["subtabs"]] == [
         "Annotations",
         "Stimulus & context",
         "Comparisons",
         "Export bundle",
     ]
-    assert all(line.strip() for items in more.values() for _, line in items)
+    # Each subtab row wears the icon of the Full subtab it opens.
+    subtab_icons = [
+        tabs.SUBTAB_ANNOTATIONS,
+        tabs.SUBTAB_STIMULUS,
+        tabs.SUBTAB_COMPARISONS,
+        tabs.SUBTAB_EXPORT,
+    ]
+    assert [icon for icon, _, _ in more["subtabs"]] == [
+        label.split(" ", 1)[0] for label in subtab_icons
+    ]
+    assert all(line.strip() for items in more.values() for *_, line in items)
+
+
+def test_a_more_row_switches_to_advanced():
+    at = _boot()
+    at.session_state["single_subtab"] = tabs.SUBTAB_MORE
+    at.run()
+    at.button(key="more_subtabs_tool_2").click().run()
+    assert not at.exception
+    assert at.session_state["ui_mode"] == "full"
 
 
 def test_more_button_switches_to_advanced():
@@ -952,7 +971,7 @@ def test_simple_more_subtab_lists_advanced_and_switches():
     at.session_state["single_subtab"] = tabs.SUBTAB_MORE
     at.run()
     assert not at.exception
-    assert any("Annotations" in str(m.value) for m in at.markdown)
+    assert "Annotations" in at.button(key="more_subtabs_tool_0").label
     at.button(key="more_to_advanced_subtabs").click().run()
     assert not at.exception
     assert at.session_state["ui_mode"] == "full"
@@ -1166,7 +1185,7 @@ def test_simple_hides_the_trial_summary_table_by_css():
 
 
 def test_more_picker_describes_the_summary_table():
-    lines = dict(ui_mode.MORE_IN_ADVANCED["picker"])
+    lines = {title: line for _, title, line in ui_mode.MORE_IN_ADVANCED["picker"]}
     text = " ".join(lines).lower()
     assert "trial summary table" in text and "chips" not in text
     line = next(v for k, v in lines.items() if "summary" in k.lower())

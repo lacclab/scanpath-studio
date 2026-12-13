@@ -5320,6 +5320,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - A PDF export whose trailer lacks its /Size or /Root entry is now saved without the citation stamp, instead of failing.
 - Scanpath figures no longer jitter between two sizes in browsers that always show scrollbars.
 - The Scanpath A and B titles in the layer menus sit on their own line, so they are no longer cut off.
+- In Full mode, the Layers, Axes and Figure menus open with every setting already in place, instead of filling in a moment after they open.
 
 ## Release v0.50.0
 

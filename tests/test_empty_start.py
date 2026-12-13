@@ -3,10 +3,13 @@ the default dataset. A link or a restored session opens what it names."""
 
 from __future__ import annotations
 
+import json
+
+import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import persistence
+from scanpath_studio import api, app, dialogs, persistence
 from scanpath_studio.constants import (
     _VIEW_CORPUS,
     _VIEW_DATA,
@@ -18,7 +21,7 @@ from scanpath_studio.constants import (
     EXAMPLE_CHOICE,
     NO_DATASET_CHOICE,
 )
-from scanpath_studio.empty_start import OPEN_EMPTY_ENV, opens_empty
+from scanpath_studio.empty_start import OPEN_EMPTY_ENV, YOUR_DATASETS_SHOWN, opens_empty
 from tests.conftest import APP_SCRIPT, pin_data_view, pin_view
 
 pytestmark = pytest.mark.timeout(240)
@@ -43,6 +46,58 @@ def desktop(monkeypatch):
 @pytest.fixture
 def forced(monkeypatch):
     monkeypatch.setenv(OPEN_EMPTY_ENV, "1")
+
+
+@pytest.fixture
+def saving(monkeypatch, tmp_path):
+    """Saving on, into a cache folder of the test's own."""
+    root = tmp_path / "cache"
+    monkeypatch.setenv(persistence.STATE_DIR_ENV_VAR, str(root))
+    monkeypatch.setenv(persistence.PERSIST_ENV_VAR, "1")
+    return root
+
+
+@pytest.fixture
+def confirm_inline(monkeypatch):
+    """AppTest does not run an `st.dialog` body; drawn inline, the real
+    Remove button can be clicked."""
+    monkeypatch.setattr(
+        app, "_delete_confirmation_dialog", app._delete_confirmation_dialog.__wrapped__
+    )
+
+
+def _upload(text: str) -> dict:
+    words, fixations = api.build_authored_scanpath(text)
+    return {
+        "words": words.assign(participant_id="reader", trial_id="t1"),
+        "fixations": fixations.assign(participant_id="reader", trial_id="t1"),
+        "raw_gaze": pd.DataFrame(),
+        "filter_fields": [],
+        "composite_trial_columns": [],
+    }
+
+
+def _with_datasets(*names: str, **state) -> AppTest:
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
+    at.session_state["_datasets"] = {name: _upload(f"Read {name}") for name in names}
+    for key, value in state.items():
+        at.session_state[key] = value
+    return _run(at)
+
+
+def _remove(at: AppTest, token: str) -> None:
+    """Data Management's Remove, through the confirmation's own button."""
+    pin_data_view(at, section=DATA_LIBRARY)
+    _run(at)
+    at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.RemoveDataset(token)
+    _run(at)
+    at.button(key="dataset_delete_confirm").click()
+    _run(at)
+    assert token not in at.session_state["_datasets"]
+
+
+def _saved_session(root) -> dict:
+    return json.loads((root / "manifest.json").read_text())["session"]
 
 
 def _run(at: AppTest) -> AppTest:
@@ -190,6 +245,91 @@ class TestThePanelsWaysOut:
         _run(at)
         assert at.session_state["data_source_choice"] == NO_DATASET_CHOICE
         assert _shows_panel(at)
+
+
+class TestYourDatasets:
+    def test_removing_the_open_dataset_leaves_the_others_one_click_away(
+        self, forced, confirm_inline
+    ):
+        at = _with_datasets("Pilot A", "Pilot B", data_source_choice="Pilot A")
+        _remove(at, "Pilot A")
+        assert at.session_state["data_source_choice"] == NO_DATASET_CHOICE
+        pin_view(at, _VIEW_SCANPATH)
+        _run(at)
+        assert _shows_panel(at)
+        yours = at.button(key="open_recordings_yours_0")
+        assert yours.label == "Pilot B"
+        yours.click()
+        _run(at)
+        assert at.session_state["data_source_choice"] == "Pilot B"
+        assert not _shows_panel(at)
+
+    def test_a_handful_are_named_and_all_datasets_lists_the_rest(self, forced):
+        names = [f"Study {n}" for n in range(YOUR_DATASETS_SHOWN + 2)]
+        at = _with_datasets(*names)
+        shown = {k for k in _keys(at) if k.startswith("open_recordings_yours_")}
+        assert len(shown) == YOUR_DATASETS_SHOWN
+        at.session_state[app._DATASET_SEARCH_KEY] = "left over"
+        at.button(key="open_recordings_all_datasets").click()
+        _run(at)
+        assert at.session_state["main_nav"] == _VIEW_DATA
+        assert at.session_state[DATA_WORKSPACE_KEY] == DATA_LIBRARY
+        assert at.session_state[app._DATASET_SEARCH_KEY] == ""
+        assert not at.session_state[app._DATASET_KIND_FILTER_KEY]
+
+    def test_without_any_there_is_no_line_for_them(self, forced):
+        at = _fresh()
+        assert not any(k.startswith("open_recordings_yours_") for k in _keys(at))
+        assert "open_recordings_all_datasets" not in _keys(at)
+
+    def test_the_dataset_library_lists_every_dataset_once_you_have_one(self, forced):
+        # Where public datasets are offered, which is when it would show them alone.
+        assert app.public_datasets_enabled() and app.public_dataset_registry()
+        at = _with_datasets("Pilot A")
+        at.button(key="open_recordings_library").click()
+        _run(at)
+        assert at.session_state[DATA_WORKSPACE_KEY] == DATA_LIBRARY
+        assert not at.session_state[app._DATASET_KIND_FILTER_KEY]
+
+
+class TestWhereTheFilesGo:
+    def test_a_copy_on_this_computer_says_they_stay_here(self, forced):
+        assert "The files stay on this computer." in _text(_fresh())
+
+    def test_a_server_does_not_claim_it(self, forced, monkeypatch):
+        monkeypatch.setenv("SCANPATH_LOCAL_FS", "0")
+        assert "stay on this computer" not in _text(_fresh())
+
+
+class TestSavedWhileEmpty:
+    def test_a_change_made_while_empty_survives_a_reload(self, forced, saving):
+        at = _fresh()
+        pin_view(at, _VIEW_CORPUS)
+        _run(at)
+        assert _saved_session(saving)["main_nav"] == _VIEW_CORPUS
+        reloaded = _fresh()
+        assert reloaded.session_state["main_nav"] == _VIEW_CORPUS
+        assert reloaded.session_state["data_source_choice"] == NO_DATASET_CHOICE
+        assert _shows_panel(reloaded)
+
+    def test_a_dataset_removed_while_empty_stays_removed(
+        self, forced, saving, confirm_inline
+    ):
+        at = _with_datasets("Pilot A", "Pilot B")
+        assert at.session_state["data_source_choice"] == NO_DATASET_CHOICE
+        _remove(at, "Pilot A")
+        reloaded = _fresh()
+        assert set(reloaded.session_state["_datasets"]) == {"Pilot B"}
+
+    def test_no_dataset_is_never_saved_as_the_selection(
+        self, forced, saving, confirm_inline
+    ):
+        at = _with_datasets("Pilot A", data_source_choice="Pilot A")
+        assert _saved_session(saving)["data_source_choice"] == "Pilot A"
+        _remove(at, "Pilot A")
+        assert at.session_state["data_source_choice"] == NO_DATASET_CHOICE
+        assert "data_source_choice" not in _saved_session(saving)
+        assert NO_DATASET_CHOICE not in (saving / "manifest.json").read_text()
 
 
 def test_a_reload_restores_the_dataset_once_one_is_open(forced, monkeypatch):

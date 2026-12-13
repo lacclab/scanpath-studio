@@ -20,7 +20,9 @@ An installed copy (the desktop app or `scanpath-studio`) starts with no dataset
 open, on **Open your recordings**: **Import files** opens the steps under
 [Add your own data](#add-your-own-data), **Draw a scanpath** opens the drawing
 canvas, and the line under them opens **Example study**, **Sample data** or
-**Dataset library**. Once you open a dataset, the app reopens it the next time
+**Dataset library**. Once you have datasets of your own, **Your datasets** names
+them there, one click each, and **Dataset library** lists every dataset, not
+only the public ones. Once you open a dataset, the app reopens it the next time
 it starts. A link opens the dataset it names, and the online app opens the
 sample data.
 

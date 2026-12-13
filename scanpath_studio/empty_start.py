@@ -66,42 +66,109 @@ def opens_empty() -> bool:
     return persistence.server_bound_to_loopback() and local_filesystem_enabled()
 
 
-def _open_builtin(token: str) -> None:
-    """Open a built-in dataset through the pre-widget seam (an ``on_click``)."""
+#: How many of the user's own datasets the panel names before **All datasets**.
+YOUR_DATASETS_SHOWN = 4
+
+
+def _your_datasets() -> list[str]:
+    """The user's own datasets (added, imported or drawn and saved), in the
+    order they were added."""
+    from .app import HIDDEN_DATASETS_KEY
+
+    hidden = set(st.session_state.get(HIDDEN_DATASETS_KEY) or ())
+    return [
+        str(token)
+        for token in st.session_state.get("_datasets") or {}
+        if token not in hidden
+    ]
+
+
+def _open_dataset(token: str) -> None:
+    """Open a dataset through the pre-widget seam (an ``on_click``)."""
     st.session_state["_pending_source_choice"] = token
 
 
 def _open_sample_data() -> None:
     """Open the sample data, downloading it first if it isn't here yet."""
     st.session_state[SAMPLE_DOWNLOAD_ASKED_KEY] = True
-    _open_builtin(DEMO_CHOICE)
+    _open_dataset(DEMO_CHOICE)
 
 
-def _open_dataset_library() -> None:
-    """The Dataset library, on its public datasets where they are offered."""
+def _open_all_datasets() -> None:
+    """The Dataset library listing every dataset, with no search or kind
+    filter left over from an earlier visit."""
     from . import app
 
-    if app.public_datasets_enabled() and app.public_dataset_registry():
-        app._open_public_dataset_library()
-        return
+    st.session_state[app._DATASET_KIND_FILTER_KEY] = []
+    st.session_state[app._DATASET_SEARCH_KEY] = ""
     app._show_dataset_library()
     st.session_state["main_nav"] = _VIEW_DATA
 
 
+def _open_dataset_library() -> None:
+    """The Dataset library: every dataset once the user has their own, else
+    its public datasets where they are offered."""
+    from . import app
+
+    if (
+        not _your_datasets()
+        and app.public_datasets_enabled()
+        and app.public_dataset_registry()
+    ):
+        app._open_public_dataset_library()
+        return
+    _open_all_datasets()
+
+
+def _render_your_datasets(host: DeltaGenerator, tokens: list[str]) -> None:
+    """**Your datasets**: the first few of the user's own, one click each to
+    open, then **All datasets** for the rest."""
+    from . import app
+
+    row = host.container(horizontal=True, vertical_alignment="center", gap="xsmall")
+    row.caption("Your datasets:", width="content")
+    stored = st.session_state.get("_datasets") or {}
+    for index, token in enumerate(tokens[:YOUR_DATASETS_SHOWN]):
+        drawn = bool((stored.get(token) or {}).get("authoring"))
+        row.button(
+            app._dataset_display_name(token),
+            icon=ICONS["author" if drawn else "private"],
+            key=f"open_recordings_yours_{index}",
+            type="tertiary",
+            on_click=_open_dataset,
+            args=(token,),
+        )
+    if len(tokens) > YOUR_DATASETS_SHOWN:
+        row.button(
+            "All datasets",
+            key="open_recordings_all_datasets",
+            type="tertiary",
+            on_click=_open_all_datasets,
+            help="Every dataset, in the Dataset library.",
+        )
+
+
 def render_open_recordings(host: DeltaGenerator) -> None:
     """**Open your recordings**: the Scanpath and Corpus Analysis views while
-    no dataset is open. Import and drawing lead; the bundled datasets and the
-    Dataset library sit on one quiet line under them."""
+    no dataset is open. Import and drawing lead; the user's own datasets, when
+    there are any, and then the bundled datasets and the Dataset library sit on
+    quiet lines under them."""
     from . import app
     from .wizard import _enter_add_data_wizard
 
     with host.container(border=True, key="open_recordings_panel"):
         st.markdown(f"### {ICONS['upload']} Open your recordings")
+        # Only a copy on the user's own computer keeps the files there; a
+        # server forced to open empty (`OPEN_EMPTY_ENV`) receives them.
+        local = (
+            " The files stay on this computer."
+            if app.local_filesystem_enabled()
+            else ""
+        )
         st.markdown(
             "Import a fixation report and its interest areas (word boxes) "
             "from EyeLink, Tobii or your own pipeline, as CSV, Excel or "
-            "Parquet tables. Raw gaze samples are optional. The files stay "
-            "on this computer."
+            f"Parquet tables. Raw gaze samples are optional.{local}"
         )
         actions = st.container(horizontal=True, gap="small")
         actions.button(
@@ -120,6 +187,8 @@ def render_open_recordings(host: DeltaGenerator) -> None:
             on_click=app._enter_manual_dataset,
             help="Write a text and place its fixations by hand.",
         )
+        if yours := _your_datasets():
+            _render_your_datasets(st.container(), yours)
         others = st.container(
             horizontal=True, vertical_alignment="center", gap="xsmall"
         )
@@ -128,7 +197,7 @@ def render_open_recordings(host: DeltaGenerator) -> None:
             EXAMPLE_NAME,
             key="open_recordings_example",
             type="tertiary",
-            on_click=_open_builtin,
+            on_click=_open_dataset,
             args=(EXAMPLE_CHOICE,),
             help="Six made-up readers, built into the app.",
         )
@@ -145,7 +214,10 @@ def render_open_recordings(host: DeltaGenerator) -> None:
             key="open_recordings_library",
             type="tertiary",
             on_click=_open_dataset_library,
-            help="Public eye-tracking-while-reading corpora.",
+            help="Every dataset, yours and the public eye-tracking-while-reading "
+            "corpora."
+            if yours
+            else "Public eye-tracking-while-reading corpora.",
         )
 
 

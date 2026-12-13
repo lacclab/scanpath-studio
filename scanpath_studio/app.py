@@ -10646,8 +10646,8 @@ def _run_app() -> None:
         """The run's last UI, once, on whichever path ``main`` leaves by.
 
         🗂️ Data → *Saved work* reports what **this run** just
-        persisted, so it has to come after `save_local_state` — which the early
-        returns never reach. Each of them calls this instead, and the epilogue
+        persisted, so it has to come after `save_local_state` — which most
+        early returns never reach. Each of them calls this instead, and the epilogue
         calls it for the ordinary path, so exactly one runs per script run.
         That is what keeps its widgets single.
 
@@ -10949,6 +10949,9 @@ def _run_app() -> None:
             page, data_choice, view=active_view, view_switched=False, finalizing=False
         )
         page.release()
+        # What changes while no dataset is open (a dataset removed, a page
+        # switched) is saved as on any run; the selection itself is not.
+        save_local_state(st.session_state, app_url)
         _finish_page(tutorial_context)
         return
     if data_view and editing:

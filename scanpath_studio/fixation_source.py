@@ -135,7 +135,7 @@ def explain(
         normalized = row.get(column)
         if cell in row:
             raw = _value(row[cell])
-        elif name and where["Row"] is not None and entry.kind == MAPPED:
+        elif entry and name and where["Row"] is not None and entry.kind == MAPPED:
             previous = {"duration_ms": "original_duration_ms", "y": "y_original"}.get(
                 column, column
             )

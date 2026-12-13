@@ -1383,6 +1383,7 @@ def _start_swap(
         )
         command = helper_command(script, plan.install.system)
         with open(plan.state / "helper.log", "w", encoding="utf-8") as log:
+            helper = None
             for attempt, detach in enumerate(attempts, start=1):
                 try:
                     helper = popen(
@@ -1397,6 +1398,9 @@ def _start_swap(
                 except OSError:
                     if attempt == len(attempts):
                         raise
+            # The loop either broke with the helper started or re-raised the last
+            # attempt's OSError.
+            assert helper is not None
     except (OSError, ValueError) as error:
         pending.unlink(missing_ok=True)
         raise UpdateFailed(
@@ -1602,6 +1606,8 @@ def prepare(
     reason = refusal(check, install, run=run, machine=machine)
     if reason is not None:
         raise UpdateFailed(reason)
+    # No refusal means an install, a release to update to and its asset.
+    assert install is not None and check.latest is not None
 
     def step(index: int) -> None:
         progress.step_to(index)
@@ -1619,6 +1625,7 @@ def prepare(
             if _pending(state) is not None:
                 raise UpdateFailed("An update is already under way.")
             asset = asset_for(check, install, machine=machine)
+            assert asset is not None
             clear_attempt(state)
             step(0)
             archive = download(

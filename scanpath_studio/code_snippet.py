@@ -460,8 +460,9 @@ def upload_source(
     recipe = recipe if isinstance(recipe, dict) else {}
     if isinstance(multipleye := recipe.get("multipleye"), dict):
         return multipleye_source(label, multipleye, edited=bool(recipe.get("schemas")))
-    schemas = recipe.get("schemas") if isinstance(recipe.get("schemas"), dict) else {}
-    notes = [
+    given_schemas = recipe.get("schemas")
+    schemas = given_schemas if isinstance(given_schemas, dict) else {}
+    notes: list[str] = [
         "This dataset was added in the app, so the snippet can't name its files. "
         "Replace "
         + " and ".join(
@@ -1872,6 +1873,7 @@ def python_snippet(
     raw_gaze_b = _second_raw_gaze(state)
     if raw_gaze_b is not None:
         # Only a second dataset brings B's own samples, so `other` is set.
+        assert other is not None
         schema = other.schemas.get("raw_gaze_schema")
         extra = f", raw_gaze_schema={_py(schema)}" if schema else ""
         lines.append(
@@ -2223,7 +2225,7 @@ def cli_snippet(
         argv += _id_argument("--compare-trial", trial_b)
     if state.screen:
         argv += _id_argument("--screen", state.screen)
-    if state.names_screen_b:
+    if state.names_screen_b and state.compare is not None and state.compare.screen:
         argv += _id_argument("--compare-screen", state.compare.screen)
     if state.mode.compares and state.compare is not None:
         argv += _extra_scanpaths_cli(state)
@@ -2289,6 +2291,7 @@ def cli_snippet(
     raw_gaze_b = _second_raw_gaze(state)
     if raw_gaze_b is not None:
         argv += ["--compare-raw-gaze", *raw_gaze_b]
+        assert other is not None  # only a second dataset brings B's own samples
         if schema := other.schemas.get("raw_gaze_schema"):
             argv += [
                 "--compare-raw-gaze-schema",

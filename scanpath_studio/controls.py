@@ -812,7 +812,7 @@ def _compared_have_durations(
     return has_durations(other)
 
 
-def _gated_help(base: str | None, reason: str) -> str | None:
+def _gated_help(base: str | None, reason: str | None) -> str | None:
     """Prefix ``reason`` (from :func:`_mode_gate`) onto a control's help text."""
     if not reason:
         return base
@@ -2490,6 +2490,7 @@ def _render_view_controls(
     names = list(PALETTES)
     if palette == CUSTOM_PALETTE:
         names.append(CUSTOM_PALETTE)
+    row = []  # every even index, the first included, starts a row of two
     for index, name in enumerate(names):
         if index % 2 == 0:
             row = grid.columns(2, gap="small", wrap=False)
@@ -5029,9 +5030,13 @@ def _render_heatmap_blur_row(
             (fixations, "x", "y"),
             word_frames=[] if trial_words is None else [trial_words],
         )
+        # The ranges are all known or all None.
         shown = (
             interpolated_sigma_px(x_max - x_min, y_max - y_min)
             if x_min is not None
+            and x_max is not None
+            and y_min is not None
+            and y_max is not None
             else DEFAULT_HEATMAP_SIGMA_PX
         )
     else:
@@ -6721,7 +6726,7 @@ def _layer_row(
     visibility_key: str,
     disabled: bool,
     help: str | None,
-    note: str = "",
+    note: str | None = "",
     on_change: Callable[[], None] | None = None,
 ):
     """Open a layer's settings by name, or change visibility with its switch."""

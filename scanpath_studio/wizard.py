@@ -1031,7 +1031,7 @@ def case_only_hint(
         if not fixation_ids or not word_ids:
             continue
         count, example = case_only_matches(fixation_ids, word_ids)
-        if not count:
+        if not count or example is None:
             continue
         fix = (
             "Turn on **Lowercase** on each *Derive columns from text* line that "
@@ -1606,6 +1606,9 @@ def _wizard_filename_derive(body: DeltaGenerator, draft: WizardDraft) -> WizardD
             }
         )
 
+    # line_count is at least 1 and every line reserves both cells; the last
+    # line's get the buttons.
+    assert another_col is not None and apply_col is not None
     if another_col.button(
         f"{ICONS['add']} Add line",
         key="wizard_filename_another",
@@ -2361,7 +2364,7 @@ def _copy_dataset_setup() -> None:
     """*Copy its setup*: the chosen dataset's setup onto this screen."""
     name = st.session_state.get(_COPY_FROM_KEY)
     config = _dataset_setup_config(name) if name else None
-    if config is not None:
+    if name and config is not None:
         _apply_setup_config(
             config, source=app._dataset_display_name(name), kind="dataset"
         )
@@ -4034,7 +4037,7 @@ def _render_multipleye_setup(body, s1, active: bool, part) -> _UploadResult:
                     *(c for c in words_raw.columns if str(c).startswith("IA_")),
                 },
             )
-            if has_words
+            if word_schema is not None
             else None
         )
         try:

@@ -161,18 +161,20 @@ def warm_calc_fig(fig, opts: dict[str, Any]):
         from kaleido._sync_server import GlobalKaleidoServer, Task
 
         server = GlobalKaleidoServer()
-        running = server.is_running()
-        thread, tasks, results = (
-            (server._thread, server._task_queue, server._return_queue)
-            if running
-            else (None, None, None)
+        warm = (
+            (server._thread, server._task_queue, server._return_queue, Task)
+            if server.is_running()
+            else None
         )
     except Exception:
-        running = False
-    if not running:
+        warm = None
+    if warm is None:
         return cold_calc_fig(fig, opts, chromium_browser_path())
+    thread, tasks, results, task_type = warm
+    # A running server has its thread and both queues.
+    assert thread is not None and tasks is not None and results is not None
 
-    tasks.put(Task("calc_fig", (fig,), {"opts": opts}))
+    tasks.put(task_type("calc_fig", (fig,), {"opts": opts}))
     while True:
         try:
             result = results.get(timeout=_WARM_POLL_S)
@@ -595,6 +597,7 @@ def encode_gif(
 
     def _flush() -> None:
         nonlocal wrote_header
+        assert pending is not None  # flushed only once a frame is held
         info = {"duration": pending_ms, "disposal": 2, "loop": loop, "optimize": True}
         if not wrote_header:
             # `getheader` also normalizes the palette in place, so the frame and

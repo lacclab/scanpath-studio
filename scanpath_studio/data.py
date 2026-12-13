@@ -21,7 +21,7 @@ from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field, replace
 from importlib import resources
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, NamedTuple, assert_never, cast
+from typing import TYPE_CHECKING, Any, NamedTuple, TypeGuard, assert_never, cast
 
 import numpy as np
 import pandas as pd
@@ -2284,6 +2284,9 @@ def _read_delimited(
             scan = _scan_records(buf, sep, len(header), bom, nrows)
             source = buf
         else:
+            # A stream that can't be reread was buffered above, unless `reopen`
+            # was given.
+            assert reopen is not None
             scanned = stack.enter_context(reopen())
             scan = _scan_records(
                 scanned, sep, len(header), _bom_encoding(scanned.peek(4)[:4]), nrows
@@ -2554,6 +2557,8 @@ def _record_widths(lines, sep: str):
     """Yield the first line, last occupied field and number of fields of each
     logical CSV row."""
     quoted = False
+    # Set again by every row's first line, which is never inside quotes.
+    first_line, field, width = 0, 1, 0
     for line_number, line in enumerate(lines):
         line = line.rstrip("\r\n")
         if not quoted:
@@ -2863,6 +2868,7 @@ class ColumnParse:
         if self.failed is None or self.failed.empty:
             return None
         failed, empty = self.failed, self.empty
+        assert empty is not None  # given with `failed`
         if keep is not None:
             failed = failed[keep.loc[failed.index].to_numpy()]
             empty = empty[keep]
@@ -8910,7 +8916,7 @@ def trial_keys(frame: pd.DataFrame) -> set[Any]:
     }
 
 
-def names_readings(frame: pd.DataFrame | None) -> bool:
+def names_readings(frame: pd.DataFrame | None) -> TypeGuard[pd.DataFrame]:
     """Whether ``frame``'s rows are readings a trial pool may list.
 
     Not a stimulus-level Words table that has not been broadcast onto the

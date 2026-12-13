@@ -17,7 +17,7 @@ drift-corrected positions included; word boxes by the data's own rectangles
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, NamedTuple, cast
+from typing import TYPE_CHECKING, NamedTuple
 
 import numpy as np
 import pandas as pd
@@ -125,7 +125,7 @@ def _word_lookup(words: pd.DataFrame) -> pd.DataFrame:
 
 
 def _rounded(values: pd.Series, digits: int) -> pd.Series:
-    return cast("pd.Series", pd.to_numeric(values, errors="coerce")).round(digits)
+    return pd.to_numeric(values, errors="coerce").round(digits)
 
 
 def fixation_table(fixations: pd.DataFrame, words: pd.DataFrame) -> pd.DataFrame:
@@ -161,7 +161,7 @@ def fixation_table(fixations: pd.DataFrame, words: pd.DataFrame) -> pd.DataFrame
     else:
         table["Word ID"] = pd.NA
         table["Word"] = pd.NA
-    return cast("pd.DataFrame", table[columns])
+    return table[columns]
 
 
 def aoi_table(words: pd.DataFrame) -> pd.DataFrame:
@@ -182,7 +182,7 @@ def aoi_table(words: pd.DataFrame) -> pd.DataFrame:
             "Height": _rounded(rows["height"], 1),
         }
     )
-    return cast("pd.DataFrame", table[columns])
+    return table[columns]
 
 
 def aoi_boxes(words: pd.DataFrame) -> list[list[float] | None]:

@@ -184,12 +184,13 @@ def steps_html(snap: Snapshot) -> str:
 def bar_html(snap: Snapshot) -> str:
     """A thin bar: filling when a total is known, sliding otherwise — and full
     once the task has finished (a kept page card, every step ticked)."""
-    if snap.finished or snap.total:
-        pct = (
-            100
-            if snap.finished
-            else max(0, min(100, round(100 * (snap.done or 0) / snap.total)))
-        )
+    if snap.finished:
+        pct = 100
+    elif snap.total:
+        pct = max(0, min(100, round(100 * (snap.done or 0) / snap.total)))
+    else:
+        pct = None
+    if pct is not None:
         return (
             '<div class="sps-bar" role="progressbar" aria-valuemin="0" '
             f'aria-valuemax="100" aria-valuenow="{pct}">'
@@ -592,21 +593,24 @@ class Card:
         return self
 
     def _paint(self) -> None:
-        snap = self._task.snapshot()
-        self._head.markdown(
-            head_html(snap, last=self._last_duration), unsafe_allow_html=True
-        )
+        task, head, detail, bar = self._task, self._head, self._detail, self._bar
+        # Painted only once open() has made the task and its slots.
+        assert task is not None and head is not None
+        assert detail is not None and bar is not None
+        snap = task.snapshot()
+        head.markdown(head_html(snap, last=self._last_duration), unsafe_allow_html=True)
         body = steps_html(snap) if self._step_list and snap.steps else detail_html(snap)
         if body:
-            self._detail.markdown(body, unsafe_allow_html=True)
+            detail.markdown(body, unsafe_allow_html=True)
         else:
-            self._detail.empty()
-        self._bar.markdown(bar_html(snap), unsafe_allow_html=True)
+            detail.empty()
+        bar.markdown(bar_html(snap), unsafe_allow_html=True)
 
     def _show(self) -> None:
         if self._skeleton_ph is not None:
             self._skeleton_ph.markdown(self._skeleton, unsafe_allow_html=True)
         self._paint()
+        assert self._reveal is not None  # made by open() with the other slots
         self._reveal.markdown(
             f'<span class="{self._reveal_class}"></span>', unsafe_allow_html=True
         )

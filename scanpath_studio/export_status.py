@@ -57,7 +57,7 @@ class ExportStatus:
         estimate that lurches with each slow trial reads as broken.
         """
         rate = self.rate_per_s
-        if rate is None or self.total is None:
+        if rate is None or self.total is None or self.completed is None:
             return None
         return max(0.0, (self.total - self.completed) / rate)
 

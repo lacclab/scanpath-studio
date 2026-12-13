@@ -1501,7 +1501,7 @@ def _multipleye_place_on_screen(
         for col, shift in (("location_x", dx), ("location_y", dy)):
             if col in fixations.columns:
                 fixations[col] = pd.to_numeric(fixations[col], errors="coerce") + shift
-        if origin is not None:
+        if origin is not None and screen.monitor_px is not None:
             fixations["canvas_width"] = screen.monitor_px[0]
             fixations["canvas_height"] = screen.monitor_px[1]
     out = []
@@ -2136,7 +2136,7 @@ def _multipleye_questions_from_frame(qs: pd.DataFrame) -> dict[str, Any]:
         if sort_cols:
             group = group.sort_values(sort_cols)
         items = []
-        for _, r in group.iterrows():
+        for r in group.to_dict("records"):
             distractors = [
                 str(r[c]).strip()
                 for c in ("distractor_a", "distractor_b", "distractor_c")

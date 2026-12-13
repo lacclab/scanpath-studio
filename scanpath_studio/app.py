@@ -1239,6 +1239,13 @@ def _public_dataset_button(key: str) -> None:
         on_click=_open_public_dataset_library,
         width="stretch",
     )
+    # The list is short and growing: say so, so the entry doesn't read as a
+    # full catalogue.
+    corpora = {
+        spec.get("family") or token for token, spec in public_dataset_registry().items()
+    }
+    count = "One corpus" if len(corpora) == 1 else f"{len(corpora)} corpora"
+    st.caption(f":gray-badge[Beta] {count} so far. More are being added.")
 
 
 def _render_downloads(host) -> None:

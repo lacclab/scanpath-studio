@@ -7,8 +7,9 @@ the default dataset, which is what a visitor came to look at. A link, or a
 session the recovery cache restores, opens what it names either way.
 
 While no dataset is open the selection is `NO_DATASET_CHOICE`. The Scanpath
-view keeps its page (the picker row, with the trial picker disabled, and the
-Plot controls rail) and draws the panel below where its figure stands;
+view keeps its page (the picker row, with the trial picker and its buttons
+disabled, the Plot controls rail and the subtab bar) and draws the panel
+where its figure stands;
 Corpus Analysis keeps its dataset row and draws it where its charts stand;
 Data Management's *Current dataset* says so. Leaving something with nothing to
 go back to (cancelling the import, a load, the drawing canvas, or removing
@@ -173,8 +174,7 @@ def render_open_recordings(host: DeltaGenerator) -> None:
         )
         st.markdown(
             "Import fixations, interest areas (word boxes) and raw gaze "
-            "samples from any eye tracker, as CSV, Excel or Parquet "
-            f"tables.{local}"
+            f"samples from any eye tracker.{local}"
         )
         actions = st.container(horizontal=True, gap="small")
         actions.button(

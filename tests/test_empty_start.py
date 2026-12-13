@@ -20,8 +20,10 @@ from scanpath_studio.constants import (
     EXAMPLE_CHOICE,
     NO_DATASET_CHOICE,
     VIEW_DATA,
+    drift_correction_enabled,
 )
 from scanpath_studio.empty_start import OPEN_EMPTY_ENV, YOUR_DATASETS_SHOWN, opens_empty
+from scanpath_studio.tabs import subtab_labels_for
 from tests.conftest import APP_SCRIPT, keys_around, pin_data_view, pin_view
 
 pytestmark = pytest.mark.timeout(240)
@@ -135,6 +137,24 @@ def _shows_the_scanpath_page_without_a_scanpath(at: AppTest) -> None:
     assert trial.disabled and not trial.options
     assert at.button(key="single_no_dataset_prev_trial").disabled
     assert at.button(key="single_no_dataset_next_trial").disabled
+    # The row's ⇅ 🔎 ◫ ✏️ and Essentials' ＋ More, each in its usual cell.
+    popovers = {p.key: p for p in at.get("popover")}
+    for key, cell in (
+        ("iconpop_sort_trial_single_no_dataset", "railbtn_single_sort"),
+        ("iconpop_no_dataset_filter_trials", "adv_only_trial_filters"),
+        ("iconpop_no_dataset_chip_fields", "adv_only_chip_fields"),
+        ("iconpop_more_no_dataset_picker", "simple_only_picker_more"),
+    ):
+        assert popovers[key].proto.popover.disabled, key
+        assert cell in keys_around(at, key), key
+    assert at.button(key="no_dataset_data_panel_toggle").disabled
+    assert "railbtn_single_filter" in keys_around(at, "no_dataset_data_panel_toggle")
+    # The mode's subtabs under the frame, the open one saying what it needs.
+    simple = at.session_state[ui_mode.UI_MODE] == ui_mode.SIMPLE
+    labels = subtab_labels_for(simple, line_assignment=drift_correction_enabled())
+    assert [t.label for t in at.tabs][: len(labels)] == labels
+    note = "Open a dataset to export." if simple else "Open a dataset to annotate"
+    assert any(c.value.startswith(note) for c in at.caption)
     assert "scanpath_rail" in keys_around(at, "plot_controls_header")
     # The panel stands in the figure's frame, and no figure is built.
     assert "no_dataset_figure" in keys_around(at, "open_recordings_panel")
@@ -142,6 +162,8 @@ def _shows_the_scanpath_page_without_a_scanpath(at: AppTest) -> None:
     # Nothing a link, Share or the next dataset reads.
     assert "single_trial_id" not in at.session_state
     assert "_share_selection" not in at.session_state
+    assert "single_subtab" not in at.session_state
+    assert "single_trial_sort" not in at.session_state
 
 
 class TestWhoOpensEmpty:
@@ -170,6 +192,10 @@ class TestFirstVisit:
         assert at.session_state["data_source_choice"] == NO_DATASET_CHOICE
         assert _shows_panel(at)
         assert "Open your recordings" in _text(at)
+        assert (
+            "Import fixations, interest areas (word boxes) and raw gaze samples "
+            "from any eye tracker. The files stay on this computer."
+        ) in _text(at)
         _shows_the_scanpath_page_without_a_scanpath(at)
         # Nothing to tour yet, and the first visit's offer is kept for later.
         assert "sample_invitation_replay" not in _keys(at)
@@ -215,6 +241,14 @@ class TestFirstVisit:
         _run(at)
         assert at.session_state["global_anim_quality"] == "Standard"
         assert at.session_state["_quick_view_selection"] == "scanpath"
+        _shows_the_scanpath_page_without_a_scanpath(at)
+
+    def test_essentials_while_empty_keeps_its_row_and_subtabs(self, forced):
+        at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
+        at.session_state[ui_mode.UI_MODE] = ui_mode.SIMPLE
+        at.session_state[ui_mode.CHOSEN_KEY] = True
+        _run(at)
+        _shows_the_scanpath_page_without_a_scanpath(at)
 
     def test_the_dataset_picker_opens_any_dataset(self, forced):
         at = _fresh()

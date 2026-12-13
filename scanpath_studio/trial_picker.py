@@ -1823,15 +1823,21 @@ def _select_trial_none_mode(
 
 
 def render_empty_trial_row(
-    key_prefix: str, *, leading_renderer: Callable[[Any], None]
+    key_prefix: str,
+    *,
+    leading_renderer: Callable[[Any], None],
+    filter_renderer: Callable[[Any], None],
 ) -> None:
     """The picker row while no dataset is open: the dataset cell, then the
-    trial picker and its ◀ ▶ steps drawn disabled, with nothing to pick.
+    trial picker, its ◀ ▶ steps and its ⇅ sort drawn disabled, with nothing to
+    pick. ``filter_renderer`` fills the cluster's filter cell, as the row with
+    a dataset hands it the 🔎 filters.
 
-    The same tracks and step cluster as the row with a dataset
+    The same tracks and clusters as the row with a dataset
     (`_select_trial_none_mode`), so the page keeps its layout. Its widgets have
-    keys of their own: they never write the trial a link or the next dataset
-    reads (``{key_prefix}_trial_id``)."""
+    keys of their own: they never write the trial, the sort or the filters a
+    link or the next dataset reads (``{key_prefix}_trial_id``,
+    ``{key_prefix}_trial_sort``)."""
     lead_col, sel_col, slider_col, trail_col = st.columns(
         SELECTOR_ROW_GRID, vertical_alignment="bottom"
     )
@@ -1853,9 +1859,8 @@ def render_empty_trial_row(
         disabled=True,
         label_visibility="collapsed",
     )
-    steps = trail_col.container(key=f"railbtn_{key_prefix}_trail").container(
-        key=f"railbtn_{key_prefix}_step"
-    )
+    trail = trail_col.container(key=f"railbtn_{key_prefix}_trail")
+    steps = trail.container(key=f"railbtn_{key_prefix}_step")
     for glyph, name, step in (
         ("◀", "Previous trial", "prev"),
         ("▶", "Next trial", "next"),
@@ -1866,6 +1871,20 @@ def render_empty_trial_row(
             wrap=True,
             disabled=True,
         )
+    # Named for screen readers; `styles.py` draws ⇅ alone, as on the live sort.
+    _advanced_part(
+        trail.container(key=f"railbtn_{key_prefix}_sort"),
+        ui_mode.TRIAL_SORT,
+        key_prefix,
+    ).popover(
+        "Sort the trial list",
+        width="content",
+        wrap=True,
+        help="Open a dataset to sort its trials.",
+        disabled=True,
+        key=f"iconpop_sort_trial_{key_prefix}_no_dataset",
+    )
+    filter_renderer(trail.container(key=f"railbtn_{key_prefix}_filter"))
 
 
 def select_trial(

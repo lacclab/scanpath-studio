@@ -8680,10 +8680,11 @@ def render_scanpath_view_without_data(
 
     Nothing here reads a dataset. The rail is drawn from the canonical empty
     tables, so its presets and palette work and carry over to the first
-    dataset opened; the trial picker and its steps, and the transport bar,
-    are drawn disabled. What needs a reading is left out: the filters, the
-    trial's chips, the subtabs (Export, Share, …) and the screen settings.
-    The figure's text defaults are the caller's to seed (`app` pins them).
+    dataset opened; the trial picker, its steps, sort and filters, and the
+    transport bar are drawn disabled; the subtab bar is the mode's own, each
+    subtab saying what it needs. What shows a reading is left out: the
+    trial's chips and the screen navigator. The figure's text defaults are
+    the caller's to seed (`app` pins them).
     """
     fixations, words = empty_fixations_frame(), empty_words_frame()
     # Seeded before any control draws, as the run with a dataset seeds them
@@ -8696,7 +8697,11 @@ def render_scanpath_view_without_data(
         rail = st.container(key="scanpath_rail")
     with plot_col:
         with st.container(key="tour_grp_trial_picker"):
-            render_empty_trial_row("single", leading_renderer=data_source_renderer)
+            render_empty_trial_row(
+                "single",
+                leading_renderer=data_source_renderer,
+                filter_renderer=_render_idle_trial_filters,
+            )
         if st.session_state.setdefault(SINGLE_ANIMATE, False):
             _render_idle_transport(st.container(key="no_dataset_transport"))
         figure_renderer(
@@ -8707,6 +8712,7 @@ def render_scanpath_view_without_data(
                 horizontal_alignment="center",
             )
         )
+        _render_idle_subtabs(st.container(key="tour_grp_subtabs"))
     rail_slots: dict[str, Any] = {}
     with rail:
         with st.container(key="plot_controls_header"):
@@ -8748,6 +8754,75 @@ def render_scanpath_view_without_data(
             mode=Mode.from_flags(animate=False, compare=False),
         )
     rail_slots["view_tiles"](comparing=False)
+
+
+def _render_idle_trial_filters(host: DeltaGenerator) -> None:
+    """The trial row's filter cell with no dataset open: the 🔎 filters, the
+    data panel's button, the ✏️ trial summary menu and Essentials' ＋ More,
+    each where `_render_trial_filters` draws it, disabled and under a key of
+    its own."""
+    ui_mode.advanced_only(host, "trial_filters").popover(
+        "Filter the trial list",
+        icon=_FILTER_ICON,
+        width="content",
+        help="Open a dataset to filter its trials.",
+        disabled=True,
+        key="iconpop_no_dataset_filter_trials",
+    )
+    host.button(
+        spoken("Show the data panel"),
+        icon=":material/left_panel_open:",
+        key="no_dataset_data_panel_toggle",
+        help="Open a dataset to see a trial’s fixations and areas of interest "
+        "beside the plot.",
+        disabled=True,
+    )
+    ui_mode.advanced_only(host, "chip_fields").popover(
+        "Trial summary above the plot",
+        icon=ICONS["edit"],
+        width="content",
+        wrap=True,
+        help="Open a dataset to choose the trial summary’s fields.",
+        disabled=True,
+        key="iconpop_no_dataset_chip_fields",
+    )
+    ui_mode.simple_only(host, "picker_more").popover(
+        "More",
+        icon=ICONS["add"],
+        width="content",
+        help="Open a dataset to see what Full adds to the trial list.",
+        disabled=True,
+        key="iconpop_more_no_dataset_picker",
+    )
+
+
+#: What each subtab says while no dataset is open, by its label. Essentials'
+#: ＋ More needs no reading and draws its list.
+_IDLE_SUBTAB_NOTES = {
+    SUBTAB_ANNOTATIONS: "Open a dataset to annotate its trials.",
+    SUBTAB_STIMULUS: "Open a dataset to see a trial’s text and context.",
+    SUBTAB_COMPARISONS: "Open a dataset to compare a trial with others.",
+    SUBTAB_LINE_ASSIGNMENT: "Open a dataset to compare its line assignments.",
+    SUBTAB_EXPORT: "Open a dataset to export.",
+    SUBTAB_SHARE: "Open a dataset to share.",
+}
+
+
+def _render_idle_subtabs(host: DeltaGenerator) -> None:
+    """The subtab bar under the figure with no dataset open: the mode's
+    subtabs, each saying it needs a dataset. Its own key, so the subtab open
+    here is not the one the view with a dataset opens on (``single_subtab``)."""
+    labels = subtab_labels_for(
+        ui_mode.is_simple(), line_assignment=drift_correction_enabled()
+    )
+    tabs = host.tabs(labels, key="single_no_dataset_subtab", on_change="rerun")
+    for label, tab in zip(labels, tabs, strict=True):
+        if not tab.open:
+            continue
+        if label == SUBTAB_MORE:
+            ui_mode.render_more_list(tab, "subtabs")
+        else:
+            tab.caption(_IDLE_SUBTAB_NOTES[label])
 
 
 def _render_idle_transport(host: DeltaGenerator) -> None:

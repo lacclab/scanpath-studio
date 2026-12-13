@@ -710,7 +710,7 @@ An installed copy (the desktop app or `scanpath-studio`) starts with no dataset 
 
 - **Example study** is generated data by six fictional readers. No real person's eye movements are in it; the app makes it up, the same way every time, so you can try every page on a small complete study. Three readers have English as their first language (L1) and three as their second (L2). Each reads four short texts, three in English and one in Hebrew that reads right to left, either for comprehension or skimming. Each reading is a passage screen followed by a question screen on a 1920×1080 screen, with 500 Hz gaze samples. One reading has a blink and another drifts slowly down the screen. The columns `reader_group`, `condition`, `text_title` and `text_language` carry the design, and the Words table brings its own reading measures. A link opens it with `?source=example`, the CLI with `--example` and Python with load_example_data.
 - **Sample data** includes 24 readings by two L1 English readers of the same 12 paragraphs, from [OneStop](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/public-datasets/index.md). Each reading keeps every screen the reader saw: the article's title (first paragraph only), the question preview, the paragraph, the question, the answers and the feedback. Each screen shows the experiment's own stimulus image, placed where the experiment drew it. The 1,000 Hz EyeLink samples cover each screen from its onset to the response that ended it. Each sample keeps its timestamp, screen coordinates, pupil area in tracker units and tracked eye. During tracking loss the coordinates and the pupil area are blank. An installed copy downloads it (about 7 MB) from **Dataset library** the first time it is opened; **Select dataset** lists it once it is on your computer.
-- **Hand-drawn sample (English)** and **Hand-drawn sample (Hebrew)** are in **Dataset library**; **Select dataset** lists one while it is open. The English text reads left to right and the Hebrew text reads right to left. To edit either example, open it, go to **Data Management** and click **Edit drawing** beside its name. You can change the text, move a fixation or add a visit. **Save dataset** saves your version under its own name.
+- Any **Example study** reading also opens as a drawing you can edit. With Example study open, go to **Data Management** and click **Draw this reading** beside its name: the drawing editor opens on the reading selected in the Scanpath View, its passage laid out as the reader saw it, with their fixations. You can change the text, move a fixation or add a visit, and **Save dataset** saves your version as a dataset of its own. In the drawing editor, **Start from an Example study reading** loads any other reading; **Undo** brings back the draft it replaced. In Python, example_reading_draft gives the same draft as JSON, which the CLI's `--authoring` renders.
 - **+** → **Import files**: your own tables.
 - **+** → **Draw a scanpath**: write a text and place its fixations by hand.
 - **+** → **Open a public dataset**: a published eye-tracking corpus, listed in **Dataset library**. See [Public datasets](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/public-datasets/index.md) for what each one holds.
@@ -1494,6 +1494,7 @@ Every function on this page is importable from `scanpath_studio`. The figure bui
 | **Draw a scanpath**                                                                                           |                                                                                       |
 | build_authored_scanpath                                                                                       | Build normalized Words and Fixations frames from a hand-drawn scanpath.               |
 | load_authored_scanpath                                                                                        | Load a draft file as normalized Words and Fixations frames.                           |
+| example_reading_draft                                                                                         | One Example study reading's passage as a drawing draft.                               |
 | **Inspect**                                                                                                   |                                                                                       |
 | list_trials                                                                                                   | List every plottable trial: one row per participant and trial.                        |
 | list_parts                                                                                                    | List the ordered screens of multipart data, optionally for one trial.                 |
@@ -2064,6 +2065,29 @@ Parameters:
 Returns:
 
 - `tuple[DataFrame, DataFrame]` – The (words, fixations) frames, ready to plot.
+
+### example_reading_draft
+
+```
+example_reading_draft(participant_id, trial_id)
+```
+
+One Example study reading's passage as a drawing draft.
+
+The draft holds the reading's text in its own lines, laid out on its screen, and its fixations, as the app's *Draw a scanpath* opens it from **Draw this reading** or **Start from an Example study reading**. Edit the JSON, then plot it with `load_authored_scanpath`, render it with the CLI's `--authoring`, or open it in the app with **Load a saved draft**.
+
+Parameters:
+
+- **`participant_id`** (`str`) – The reader, p01 to p06.
+- **`trial_id`** (`str`) – The text they read: ferry, bees, maps or fisherman.
+
+Returns:
+
+- `str` – The draft, as the JSON the app's Download draft (JSON) saves.
+
+Raises:
+
+- `ValueError` – The Example study has no such reading.
 
 ## Inspect
 
@@ -3956,7 +3980,7 @@ Every `render` flag, generated from the command's parser, with the defaults and 
 | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--sample`                                                             | switch                                                                             | —               | Use the sample data, from OneStop: 2 participants, 12 trials each, every screen of a trial from title to feedback (`--list-trials` shows them; `--screen` picks one). The first use downloads it (about 7 MB).                                                                                                                                                      |
 | `--example`                                                            | switch                                                                             | —               | Use the example study: generated readings by 6 fictional readers of 4 short texts (one in Hebrew), each a passage screen and a question screen (`--list-trials` shows them; `--screen` picks one).                                                                                                                                                                  |
-| `--authoring`                                                          | `PATH`                                                                             | —               | A draft file from the app's Draw a scanpath screen.                                                                                                                                                                                                                                                                                                                 |
+| `--authoring`                                                          | `PATH`                                                                             | —               | A draft file from the app's Draw a scanpath screen, or from `scanpath-studio draft`.                                                                                                                                                                                                                                                                                |
 | `--words`                                                              | `PATH [PATH ...]`                                                                  | —               | The Words table: CSV, TSV, TXT, TAB, Parquet, Feather, XLSX or XLS, or a .zip of them. Columns are auto-detected from EyeLink, Gazepoint, Tobii, SMI, Pupil Labs and snake_case names. Several paths, or a quoted glob, are stacked into one table.                                                                                                                 |
 | `--fixations`                                                          | `PATH [PATH ...]`                                                                  | —               | The Fixations table, in the formats `--words` reads and auto-detected the same way. Several paths, or a quoted glob, are stacked into one table (e.g. one file per participant).                                                                                                                                                                                    |
 | `--image-root`                                                         | `DIR`                                                                              | —               | A folder of stimulus images. Each row's image is found with `--image-pattern` and stored in its image_path column. Add `--show-stimulus-image` to draw them. Works with every input, including `--sample` and the public datasets.                                                                                                                                  |
@@ -4387,6 +4411,20 @@ scanpath-studio recipe profile.recipe.json --example -o profile.csv
 | `--text-metadata`        | `TEXT_METADATA`             | —        | The text metadata table used by the recipe's filters.                                                                                                                                                                                                                                                                                                               |
 | `--annotations`          | `ANNOTATIONS`               | —        | Annotations JSON used for favorites or tag filters.                                                                                                                                                                                                                                                                                                                 |
 | `-o` `--output`          | `OUTPUT`                    | required | Where to write the reproduced CSV.                                                                                                                                                                                                                                                                                                                                  |
+
+## draft
+
+Write an [Example study](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/index.md) reading as a drawing draft: its passage in the study's own lines and its fixations, the JSON the app's **Draw a scanpath** editor saves. Edit it, render it with `render --authoring`, or open it in the app with **Load a saved draft**.
+
+```
+scanpath-studio draft --example p02 bees -o bees.json
+scanpath-studio render --authoring bees.json -o bees.png
+```
+
+| Option          | Value               | Default  | Description                                                                                 |
+| --------------- | ------------------- | -------- | ------------------------------------------------------------------------------------------- |
+| `--example`     | `PARTICIPANT TRIAL` | required | The Example study reading: a reader p01 to p06 and a text (ferry, bees, maps or fisherman). |
+| `-o` `--output` | `FILE`              | —        | Write the draft to FILE instead of printing it.                                             |
 
 ## add
 
@@ -5355,6 +5393,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - Open a public dataset, in the + menu and in Data Management's Add dataset menu, is marked Beta and says how many corpora there are so far.
 - The desktop app and `scanpath-studio` now open with no dataset: the Scanpath View page with no scanpath, its dataset picker reading No dataset open and Open your recordings where the figure stands, with Import files and Draw a scanpath, a line naming your own datasets once you have some, and a line to try Example study, Sample data or the Dataset library; they reopen the dataset you last had open, links still open what they name, the online app still opens the sample data, and leaving an import, a drawing or a load with nothing to go back to returns there instead of to an example.
 - Buttons that read as plain text now look clickable: Figure style in Corpus Analysis is a bordered pill, Add scanpath, Back to texts, Clear filters, Edit in Full, Switch to Full, Undo, Re-estimate, Go to Data Management and Dismiss on the backup reminder, the Annotations pointer and the About dialog's Troubleshooting and Debug are bordered buttons, and dataset names in the Dataset library are drawn as links.
+- Any Example study reading opens as a drawing to edit: **Draw this reading** in Data Management, or **Start from an Example study reading** in the drawing editor, and `example_reading_draft` in Python. The two hand-drawn samples leave the Dataset library; old links to them still open.
 
 ### Removed
 

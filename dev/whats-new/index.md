@@ -85,6 +85,7 @@
 - Open a public dataset, in the + menu and in Data Management's Add dataset menu, is marked Beta and says how many corpora there are so far.
 - The desktop app and `scanpath-studio` now open with no dataset: the Scanpath View page with no scanpath, its dataset picker reading No dataset open and Open your recordings where the figure stands, with Import files and Draw a scanpath, a line naming your own datasets once you have some, and a line to try Example study, Sample data or the Dataset library; they reopen the dataset you last had open, links still open what they name, the online app still opens the sample data, and leaving an import, a drawing or a load with nothing to go back to returns there instead of to an example.
 - Buttons that read as plain text now look clickable: Figure style in Corpus Analysis is a bordered pill, Add scanpath, Back to texts, Clear filters, Edit in Full, Switch to Full, Undo, Re-estimate, Go to Data Management and Dismiss on the backup reminder, the Annotations pointer and the About dialog's Troubleshooting and Debug are bordered buttons, and dataset names in the Dataset library are drawn as links.
+- Any Example study reading opens as a drawing to edit: **Draw this reading** in Data Management, or **Start from an Example study reading** in the drawing editor, and `example_reading_draft` in Python. The two hand-drawn samples leave the Dataset library; old links to them still open.
 
 ### Removed
 

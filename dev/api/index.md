@@ -40,6 +40,7 @@ Every function on this page is importable from `scanpath_studio`. The figure bui
 | **Draw a scanpath**                                                                                           |                                                                                       |
 | build_authored_scanpath                                                                                       | Build normalized Words and Fixations frames from a hand-drawn scanpath.               |
 | load_authored_scanpath                                                                                        | Load a draft file as normalized Words and Fixations frames.                           |
+| example_reading_draft                                                                                         | One Example study reading's passage as a drawing draft.                               |
 | **Inspect**                                                                                                   |                                                                                       |
 | list_trials                                                                                                   | List every plottable trial: one row per participant and trial.                        |
 | list_parts                                                                                                    | List the ordered screens of multipart data, optionally for one trial.                 |
@@ -610,6 +611,29 @@ Parameters:
 Returns:
 
 - `tuple[DataFrame, DataFrame]` – The (words, fixations) frames, ready to plot.
+
+### example_reading_draft
+
+```
+example_reading_draft(participant_id, trial_id)
+```
+
+One Example study reading's passage as a drawing draft.
+
+The draft holds the reading's text in its own lines, laid out on its screen, and its fixations, as the app's *Draw a scanpath* opens it from **Draw this reading** or **Start from an Example study reading**. Edit the JSON, then plot it with `load_authored_scanpath`, render it with the CLI's `--authoring`, or open it in the app with **Load a saved draft**.
+
+Parameters:
+
+- **`participant_id`** (`str`) – The reader, p01 to p06.
+- **`trial_id`** (`str`) – The text they read: ferry, bees, maps or fisherman.
+
+Returns:
+
+- `str` – The draft, as the JSON the app's Download draft (JSON) saves.
+
+Raises:
+
+- `ValueError` – The Example study has no such reading.
 
 ## Inspect
 

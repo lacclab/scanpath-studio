@@ -2577,6 +2577,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#scanpath_studio.api.example_reading_draft" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;example_reading_draft
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -3686,6 +3697,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#scanpath_studio.api.example_reading_draft" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;example_reading_draft
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -4568,6 +4590,10 @@ builders also take the <a href="#figure-options">figure options</a> as keywords.
 <tr>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_authored_scanpath&lt;/span&gt;" href="#scanpath_studio.api.load_authored_scanpath"><code>load_authored_scanpath</code></a></td>
 <td>Load a draft file as normalized Words and Fixations frames.</td>
+</tr>
+<tr>
+<td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;example_reading_draft&lt;/span&gt;" href="#scanpath_studio.api.example_reading_draft"><code>example_reading_draft</code></a></td>
+<td>One Example study reading's passage as a drawing draft.</td>
 </tr>
 <tr>
 <td><strong>Inspect</strong></td>
@@ -6325,6 +6351,77 @@ scanpath</em>: its path, or its text.</p>
           –
           <div class="doc-md-description">
             <p>The <code>(words, fixations)</code> frames, ready to plot.</p>
+          </div>
+        </li>
+    </ul>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="scanpath_studio.api.example_reading_draft" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <span class="doc doc-object-name doc-function-name">example_reading_draft</span>
+
+
+<a href="#scanpath_studio.api.example_reading_draft" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">example_reading_draft</span><span class="p">(</span><span class="n">participant_id</span><span class="p">,</span> <span class="n">trial_id</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents first">
+
+        <p>One Example study reading's passage as a drawing draft.</p>
+<p>The draft holds the reading's text in its own lines, laid out on its screen,
+and its fixations, as the app's <em>Draw a scanpath</em> opens it from <strong>Draw this
+reading</strong> or <strong>Start from an Example study reading</strong>. Edit the JSON, then
+plot it with <code>load_authored_scanpath</code>, render it with the CLI's
+<code>--authoring</code>, or open it in the app with <strong>Load a saved draft</strong>.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <ul>
+        <li class="doc-section-item field-body">
+            <b><code>participant_id</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a></code>)
+          –
+          <div class="doc-md-description">
+            <p>The reader, <code>p01</code> to <code>p06</code>.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>trial_id</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a></code>)
+          –
+          <div class="doc-md-description">
+            <p>The text they read: <code>ferry</code>, <code>bees</code>, <code>maps</code> or
+<code>fisherman</code>.</p>
+          </div>
+        </li>
+    </ul>
+
+
+<p><span class="doc-section-title">Returns:</span></p>
+    <ul>
+        <li class="doc-section-item field-body">
+              <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a></code>
+          –
+          <div class="doc-md-description">
+            <p>The draft, as the JSON the app's <strong>Download draft (JSON)</strong> saves.</p>
+          </div>
+        </li>
+    </ul>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <ul>
+        <li class="doc-section-item field-body">
+              <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError">ValueError</a></code>
+            –
+          <div class="doc-md-description">
+            <p>The Example study has no such reading.</p>
           </div>
         </li>
     </ul>
